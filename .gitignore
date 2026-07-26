@@ -1,0 +1,32 @@
+node_modules/
+dist/
+.next/
+out/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Sorties de test et artefacts locaux
+test-results/
+playwright-report/
+blob-report/
+.bookforge-test/
+tmp/
+
+# Secrets et configuration locale (doc 18) — jamais dans le dépôt
+.env
+.env.local
+.env.*.local
+secrets/
+*.pem
+*.key
+
+# Volumes docker locaux
+.docker-data/
+
+# Binaires externes téléchargés par scripts/install-tools.mjs (epubcheck…)
+.tools/
+
+# OS
+.DS_Store
+Thumbs.db

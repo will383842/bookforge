@@ -1,0 +1,19 @@
+{
+  "name": "@bookforge/shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Types du domaine, machine à états, constantes, chemins, balises du pivot (docs/02 §2)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./paths": "./src/paths.ts",
+    "./config": "./src/config.ts",
+    "./constants": "./src/constants.ts",
+    "./logger": "./src/logger.ts",
+    "./errors": "./src/errors.ts"
+  },
+  "dependencies": {
+    "pino": "^9.6.0",
+    "zod": "^3.24.1"
+  }
+}

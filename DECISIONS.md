@@ -1,0 +1,84 @@
+# DECISIONS.md — écarts et arbitrages d'implémentation
+
+Ce fichier consigne chaque décision prise par l'autopilot là où les docs laissaient une
+ambiguïté, ainsi que chaque écart assumé. Format : `D-nnn` — quoi / pourquoi / impact.
+
+---
+
+## D-001 — `docs/` est le dossier livré renommé, pas une copie
+
+**Quoi.** Le dossier fourni `bookforge-impl/` (21 fichiers de spec : 00→19 + 99) a été
+renommé en `docs/` à la racine du dépôt, au lieu d'être copié.
+**Pourquoi.** docs/17 §1 exige un dépôt contenant `docs/` avec ces 21 fichiers. Copier
+aurait créé deux sources de vérité divergentes pour les mêmes specs.
+**Impact.** Aucun sur le code. `bookforge-impl/` n'existe plus ; les specs sont dans `docs/`.
+
+## D-002 — Paquets internes « source-first » (pas d'étape de build par paquet)
+
+**Quoi.** Les `packages/*` exposent directement leur TypeScript (`"exports": "./src/index.ts"`).
+Aucun `tsc` par paquet, aucun `dist/` intermédiaire. Le typage global est vérifié par un
+`tsc --noEmit` unique à la racine ; l'exécution passe par `tsx` (CLI/worker en dev),
+`transpilePackages` (Next), et la transformation native de Vitest (tests).
+**Pourquoi.** docs/03 impose TS strict + ESM partout, mais ne prescrit aucun schéma de
+compilation. Le mode source-first est l'option la plus simple : pas de build à ordonner
+entre 8 paquets, pas de `dist/` obsolète pendant les tests, un seul point de vérité de
+typage. Les artefacts de production (worker bundlé, studio Next) sont produits au niveau
+des apps, ce que le gate vérifie (`build`).
+**Impact.** Les paquets ne sont pas publiables tels quels sur npm — non pertinent
+(ADR-1 : outil local mono-utilisateur, jamais distribué en paquets).
+
+## D-003 — Le CLI `bookforge` est un paquet du monorepo appelé via `pnpm bookforge`
+
+**Quoi.** `packages/cli` (nom `@bookforge/cli`, bin `bookforge`) ; la racine expose
+`pnpm bookforge <commande>` → `tsx packages/cli/src/cli.ts <commande>`.
+**Pourquoi.** docs/02 §5 cite `pnpm bookforge up` / `pnpm bookforge doctor` sans dire où
+vit le binaire. Un paquet dédié respecte les frontières de modules de docs/02 §2 (le CLI
+n'est ni l'UI ni le worker) et `pnpm bookforge` fonctionne sans installation globale.
+**Impact.** `bookforge doctor` (forme courte des docs) fonctionne aussi après
+`pnpm link --global`, documenté dans le RUNBOOK.
+
+## D-004 — `scripts/install.sh` reste le script d'installation normatif, avec un miroir Windows
+
+**Quoi.** `scripts/install.sh` (bash, idempotent) est le script de référence exigé par
+docs/03 §3. Un miroir `scripts/install.ps1` est fourni parce que la machine cible de Will
+est Windows 11 ; les deux appellent la même logique de vérification (`bookforge doctor`).
+**Pourquoi.** docs/17 lot 0 exige `scripts/install.sh` nommément ; l'exécuter sur Windows
+suppose Git Bash (présent, mais non garanti). Le miroir évite un prérequis caché.
+**Impact.** Deux scripts à maintenir en parallèle. Les deux sont minces : la logique
+réelle est dans le CLI (`doctor`, `up`), pas dans les scripts.
+
+## D-005 — Le gate est un script Node (`scripts/gate.mjs`) à étapes déclaratives
+
+**Quoi.** `pnpm gate` exécute `scripts/gate.mjs`, qui enchaîne les étapes de docs/16 §3
+(tsc, eslint, prettier, vitest, Livre d'Or, builds) en affichant un tableau de résultats
+et la durée totale (budget < 10 min).
+**Pourquoi.** Un enchaînement `&&` de scripts npm ne dit pas quelle étape a coûté du
+temps, ne peut pas déclarer une étape « pas encore disponible à ce lot » (le Livre d'Or
+n'existe qu'au lot 3, les builds qu'aux lots 3/8), et casse entre bash et PowerShell.
+**Impact.** Une étape absente est affichée `SKIP (lot N)` avec la raison, jamais
+silencieusement omise ; le gate échoue si une étape déclarée disponible échoue.
+
+## D-006 — Ports docker décalés (5433 / 6380) et epubcheck dans `.tools/`
+
+**Quoi.** `docker-compose.yml` publie Postgres sur 5433 et Redis sur 6380 au lieu de
+5432/6379. Le jar epubcheck est téléchargé dans `.tools/epubcheck/` (ignoré par git),
+surchargeable par `EPUBCHECK_JAR`.
+**Pourquoi.** Les docs fixent les ports applicatifs (4780/4781) mais pas ceux des
+services. La machine de Will fait tourner d'autres projets : un conflit sur 5432 se
+manifesterait par un `bookforge up` qui « réussit » en parlant à la mauvaise base — bien
+pire qu'un port inhabituel. docs/03 §3 exige un contrôle des binaires sans dire où les
+poser ; `.tools/` garde le dépôt propre et le chemin unique.
+**Impact.** `DATABASE_URL`/`REDIS_URL` de `.env.example` portent ces ports ; le doctor
+lit l'URL et retombe sur ces valeurs si elle est absente.
+
+## D-007 — Seuils de couverture armés au lot 10
+
+**Quoi.** `vitest run --coverage` produit le rapport dès le lot 0, mais aucun seuil
+n'est bloquant avant le lot 10.
+**Pourquoi.** docs/16 §2 exige 80 % sur `packages/*` et 100 % sur la machine à états, le
+parseur pivot, le linter de prompts et les calculs KDP — fichiers qui n'existent qu'aux
+lots 3 et 6. Un seuil global armé au lot 0 se mesurerait sur deux paquets et n'aurait
+aucun rapport avec l'exigence. docs/17 place « couverture aux seuils » dans le gate du
+lot 10 : c'est là qu'il est armé, sur les vraies cibles.
+**Impact.** Entre les lots 1 et 9, la couverture est surveillée (rapport dans le gate)
+mais ne bloque pas ; le lot 10 la rend bloquante.

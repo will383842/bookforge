@@ -1,0 +1,122 @@
+/**
+ * Point d'entrée du CLI `bookforge` (docs/02 §5).
+ * Commandes du lot 0 : `doctor`, `up`, `help`, `version`.
+ * Les commandes des lots suivants (`backup`, `restore`, `smoke`, `calibrate`) sont
+ * déclarées ici avec leur lot d'arrivée, pour que `bookforge help` ne mente jamais.
+ */
+
+import { parseArgs } from "node:util";
+import { getRuntime } from "@bookforge/shared";
+import { realDoctorDeps, runDoctor } from "./commands/doctor";
+import { realUpDeps, runUp } from "./commands/up";
+import { renderDoctorReport } from "./lib/render";
+import { repoRoot } from "./lib/repo";
+
+const VERSION = "1.0.0";
+
+interface CommandSpec {
+  name: string;
+  summary: string;
+  /** Lot d'arrivée si la commande n'est pas encore disponible. */
+  arrivesInLot?: number;
+}
+
+const COMMANDS: readonly CommandSpec[] = [
+  { name: "doctor", summary: "vérifie l'état complet du système (prérequis, services, session)" },
+  { name: "up", summary: "démarre tout : services, migrations, worker, studio, navigateur" },
+  { name: "backup", summary: "sauvegarde base + assets + exports", arrivesInLot: 1 },
+  { name: "restore", summary: "restaure une sauvegarde datée", arrivesInLot: 1 },
+  { name: "smoke", summary: "test d'intégration réel (--real consomme du quota)", arrivesInLot: 2 },
+  { name: "calibrate", summary: "étalonne les juges sur des livres exemples", arrivesInLot: 4 },
+];
+
+function renderHelp(): string {
+  const width = Math.max(...COMMANDS.map((c) => c.name.length));
+  const lines = [
+    "",
+    "  bookforge — usine locale de production de livres",
+    "",
+    "  Usage : pnpm bookforge <commande> [options]",
+    "",
+    "  Commandes :",
+    ...COMMANDS.map((c) => {
+      const suffix =
+        c.arrivesInLot === undefined ? "" : `  (indisponible — arrive au lot ${c.arrivesInLot})`;
+      return `    ${c.name.padEnd(width)}  ${c.summary}${suffix}`;
+    }),
+    "",
+    "  Options :",
+    "    --json      sortie machine (doctor)",
+    "    --no-color  désactive les couleurs",
+    "    --help      cette aide",
+    "    --version   version de l'outil",
+    "",
+  ];
+  return lines.join("\n");
+}
+
+export async function main(argv: readonly string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    strict: false,
+    options: {
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", default: false },
+      version: { type: "boolean", default: false },
+      real: { type: "boolean", default: false },
+    },
+  });
+
+  const command = positionals[0] ?? (values.help ? "help" : "");
+
+  if (values.version === true) {
+    process.stdout.write(`${VERSION}\n`);
+    return 0;
+  }
+  if (command === "" || command === "help" || values.help === true) {
+    process.stdout.write(renderHelp());
+    return command === "" && values.help !== true ? 1 : 0;
+  }
+
+  const known = COMMANDS.find((c) => c.name === command);
+  if (!known) {
+    process.stderr.write(`\n  Commande inconnue : « ${command} ».\n${renderHelp()}`);
+    return 1;
+  }
+  if (known.arrivesInLot !== undefined) {
+    process.stderr.write(
+      `\n  La commande « ${command} » n'est pas encore implémentée (arrive au lot ${known.arrivesInLot}).\n\n`,
+    );
+    return 1;
+  }
+
+  const { paths, config } = getRuntime({ reload: true });
+
+  if (command === "doctor") {
+    const report = await runDoctor(realDoctorDeps(paths, config), { repoRoot: repoRoot() });
+    if (values.json === true) {
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    } else {
+      process.stdout.write(renderDoctorReport(report));
+    }
+    return report.ok ? 0 : 1;
+  }
+
+  if (command === "up") {
+    const root = repoRoot();
+    const result = await runUp(realUpDeps(root, paths));
+    for (const step of result.steps) {
+      const marker = step.status === "ok" ? "OK" : step.status === "skipped" ? "IGNORÉE" : "ÉCHEC";
+      process.stdout.write(`  [${marker}] ${step.label} — ${step.detail}\n`);
+    }
+    if (!result.ok) {
+      process.stdout.write("\n  Démarrage incomplet : lancer `pnpm bookforge doctor`.\n");
+    }
+    return result.ok ? 0 : 1;
+  }
+
+  return 1;
+}
+
+export { renderHelp, COMMANDS };

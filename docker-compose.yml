@@ -1,0 +1,48 @@
+# BookForge — services locaux (ADR-4). Un seul `docker compose up -d` lance tout.
+# Ports décalés des valeurs par défaut pour ne pas entrer en conflit avec un autre
+# Postgres/Redis déjà présent sur la machine (voir DECISIONS.md D-006).
+
+name: bookforge
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bookforge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bookforge
+      POSTGRES_PASSWORD: bookforge
+      POSTGRES_DB: bookforge
+      # Accélère les runs de test ; les données de dev ne valent pas un fsync par écriture.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookforge -d bookforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    container_name: bookforge-redis
+    restart: unless-stopped
+    # BullMQ exige noeviction : une clé de job évincée = un job perdu (docs/06 §5).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres-data:
+    name: bookforge-postgres-data
+  redis-data:
+    name: bookforge-redis-data

@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * `pnpm gate` — la commande des gates du Playbook (docs/16 §3, docs/17 §4).
+ *
+ * gate = tsc --noEmit + eslint + prettier check + vitest + Livre d'Or + build studio/worker.
+ * Budget : < 10 min (docs/16 §3). Une étape dont le code n'existe pas encore est
+ * affichée `IGNORÉE` avec son lot d'arrivée — jamais omise en silence.
+ */
+
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const BUDGET_MS = 10 * 60 * 1000;
+
+const has = (...segments) => existsSync(join(REPO_ROOT, ...segments));
+
+/**
+ * @typedef {{ key: string, label: string, command: string, args: string[],
+ *   available: () => boolean, unavailableReason?: string }} GateStep
+ */
+
+/** @type {GateStep[]} */
+const STEPS = [
+  {
+    key: "prettier",
+    label: "format (prettier --check)",
+    command: "pnpm",
+    args: ["exec", "prettier", "--check", "."],
+    available: () => true,
+  },
+  {
+    key: "eslint",
+    label: "lint (eslint)",
+    command: "pnpm",
+    args: ["exec", "eslint", "."],
+    available: () => true,
+  },
+  {
+    key: "typecheck",
+    label: "typage (tsc --noEmit)",
+    command: "pnpm",
+    args: ["exec", "tsc", "--noEmit"],
+    available: () => true,
+  },
+  {
+    key: "typecheck-studio",
+    label: "typage studio (tsc --noEmit)",
+    command: "pnpm",
+    args: ["--filter", "@bookforge/studio", "run", "typecheck"],
+    available: () => has("apps", "studio", "tsconfig.json"),
+    unavailableReason: "apps/studio arrive au lot 8",
+  },
+  {
+    key: "vitest",
+    label: "tests unitaires + intégration (vitest)",
+    command: "pnpm",
+    args: ["exec", "vitest", "run", "--reporter=dot"],
+    available: () => true,
+  },
+  {
+    key: "livre-dor",
+    label: "Livre d'Or (e2e maître, mock)",
+    command: "pnpm",
+    args: ["exec", "vitest", "run", "--config", "vitest.livre-dor.config.ts"],
+    available: () => has("vitest.livre-dor.config.ts"),
+    unavailableReason: "le Livre d'Or arrive au lot 3",
+  },
+  {
+    key: "build-worker",
+    label: "build worker",
+    command: "pnpm",
+    args: ["--filter", "@bookforge/worker", "run", "build"],
+    available: () => has("apps", "worker", "package.json"),
+    unavailableReason: "apps/worker arrive au lot 3",
+  },
+  {
+    key: "build-studio",
+    label: "build studio (production)",
+    command: "pnpm",
+    args: ["--filter", "@bookforge/studio", "run", "build"],
+    available: () => has("apps", "studio", "package.json"),
+    unavailableReason: "apps/studio arrive au lot 8",
+  },
+];
+
+const ESC = String.fromCharCode(27);
+const color = (code, text) =>
+  process.stdout.isTTY && !process.env.NO_COLOR ? `${ESC}[${code}m${text}${ESC}[0m` : text;
+const green = (t) => color(32, t);
+const red = (t) => color(31, t);
+const gray = (t) => color(90, t);
+const bold = (t) => color(1, t);
+
+function run(step) {
+  return new Promise((resolvePromise) => {
+    const startedAt = Date.now();
+    const child = spawn(step.command, step.args, {
+      cwd: REPO_ROOT,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    });
+    child.on("error", (error) => {
+      resolvePromise({ ok: false, durationMs: Date.now() - startedAt, detail: error.message });
+    });
+    child.on("close", (code) => {
+      resolvePromise({
+        ok: code === 0,
+        durationMs: Date.now() - startedAt,
+        detail: `code ${code}`,
+      });
+    });
+  });
+}
+
+const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+const results = [];
+const startedAt = Date.now();
+
+for (const step of STEPS) {
+  if (only.length > 0 && !only.includes(step.key)) continue;
+
+  if (!step.available()) {
+    results.push({ step, status: "skip", durationMs: 0, detail: step.unavailableReason ?? "" });
+    continue;
+  }
+
+  process.stdout.write(`\n${bold(`── ${step.label}`)}\n`);
+  const outcome = await run(step);
+  results.push({
+    step,
+    status: outcome.ok ? "ok" : "fail",
+    durationMs: outcome.durationMs,
+    detail: outcome.detail,
+  });
+  if (!outcome.ok) break; // Inutile de continuer : le gate est déjà rouge.
+}
+
+const totalMs = Date.now() - startedAt;
+const failed = results.filter((r) => r.status === "fail");
+const width = Math.max(...results.map((r) => r.step.label.length));
+
+process.stdout.write(`\n${bold("  RÉCAPITULATIF DU GATE")}\n\n`);
+for (const result of results) {
+  const marker =
+    result.status === "ok"
+      ? green("  OK   ")
+      : result.status === "fail"
+        ? red("  ÉCHEC")
+        : gray("  N/A  ");
+  const duration =
+    result.status === "skip"
+      ? gray(result.detail ? `ignorée — ${result.detail}` : "ignorée")
+      : gray(`${(result.durationMs / 1000).toFixed(1)} s`);
+  process.stdout.write(`${marker} ${result.step.label.padEnd(width)}  ${duration}\n`);
+}
+
+const budget =
+  totalMs > BUDGET_MS
+    ? red(`  budget dépassé (> ${BUDGET_MS / 60000} min)`)
+    : gray(`  budget respecté (< ${BUDGET_MS / 60000} min)`);
+process.stdout.write(`\n  Durée totale : ${(totalMs / 1000).toFixed(1)} s${budget}\n`);
+
+if (failed.length > 0) {
+  process.stdout.write(
+    `\n${red(`  GATE ROUGE — ${failed.map((f) => f.step.label).join(", ")}`)}\n\n`,
+  );
+  process.exit(1);
+}
+process.stdout.write(`\n${green("  GATE VERT")}\n\n`);

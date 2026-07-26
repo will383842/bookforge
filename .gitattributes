@@ -1,0 +1,17 @@
+# Fins de ligne normalisées en LF partout : Prettier est configuré `endOfLine: lf`,
+# et une conversion CRLF au checkout ferait échouer `prettier --check` (donc le gate)
+# sur un clone frais sous Windows.
+* text=auto eol=lf
+
+# Scripts PowerShell : CRLF attendu par l'hôte Windows.
+*.ps1 text eol=crlf
+
+# Binaires.
+*.jar binary
+*.png binary
+*.jpg binary
+*.pdf binary
+*.epub binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

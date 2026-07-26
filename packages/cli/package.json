@@ -1,0 +1,18 @@
+{
+  "name": "@bookforge/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CLI d'exploitation locale : doctor, up, backup, restore, smoke (docs/02 §5)",
+  "bin": {
+    "bookforge": "./bin/bookforge.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./doctor": "./src/commands/doctor.ts",
+    "./up": "./src/commands/up.ts"
+  },
+  "dependencies": {
+    "@bookforge/shared": "workspace:*"
+  }
+}
