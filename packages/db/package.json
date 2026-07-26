@@ -1,0 +1,30 @@
+{
+  "name": "@bookforge/db",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Schéma Prisma (docs/04), migrations, client typé, seeds (docs/02 §2)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./seed": "./src/seed.ts",
+    "./backup": "./src/backup.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "generate": "node --import tsx ../../scripts/with-env.ts prisma generate",
+    "migrate:dev": "node --import tsx ../../scripts/with-env.ts prisma migrate dev",
+    "migrate:deploy": "node --import tsx ../../scripts/with-env.ts prisma migrate deploy",
+    "migrate:reset": "node --import tsx ../../scripts/with-env.ts prisma migrate reset --force",
+    "seed": "node --import tsx ../../scripts/with-env.ts tsx src/seed-cli.ts",
+    "studio": "node --import tsx ../../scripts/with-env.ts prisma studio",
+    "validate": "node --import tsx ../../scripts/with-env.ts prisma validate",
+    "format": "node --import tsx ../../scripts/with-env.ts prisma format"
+  },
+  "dependencies": {
+    "@bookforge/shared": "workspace:*",
+    "@prisma/client": "^6.19.3"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
+  }
+}
