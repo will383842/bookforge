@@ -57,7 +57,10 @@ const STEPS = [
     key: "vitest",
     label: "tests unitaires + intégration (vitest)",
     command: "pnpm",
-    args: ["exec", "vitest", "run", "--reporter=dot"],
+    // `--coverage` dès le lot 0 : le rapport est produit à chaque gate, ce qui rend la
+    // couverture visible en continu. Les SEUILS bloquants sont armés au lot 10
+    // (DECISIONS D-007), sur les cibles de docs/16 §2.
+    args: ["exec", "vitest", "run", "--reporter=dot", "--coverage"],
     available: () => true,
   },
   {
@@ -116,6 +119,19 @@ function run(step) {
 }
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+
+// Un filtre qui ne désigne aucune étape connue (faute de frappe, étape renommée) ne doit
+// JAMAIS produire un « GATE VERT » : zéro étape exécutée n'est pas zéro étape en échec.
+// C'est le pire faux positif possible pour un gate qualité.
+const unknown = only.filter((key) => !STEPS.some((step) => step.key === key));
+if (unknown.length > 0) {
+  process.stderr.write(
+    `\n  Étape(s) de gate inconnue(s) : ${unknown.join(", ")}\n` +
+      `  Étapes disponibles : ${STEPS.map((s) => s.key).join(", ")}\n\n`,
+  );
+  process.exit(2);
+}
+
 const results = [];
 const startedAt = Date.now();
 
@@ -140,7 +156,16 @@ for (const step of STEPS) {
 
 const totalMs = Date.now() - startedAt;
 const failed = results.filter((r) => r.status === "fail");
-const width = Math.max(...results.map((r) => r.step.label.length));
+const width = Math.max(0, ...results.map((r) => r.step.label.length));
+
+// Aucune étape n'a pu tourner (toutes indisponibles) : le gate n'a rien vérifié, donc il
+// ne peut pas être vert.
+if (results.every((r) => r.status === "skip")) {
+  process.stderr.write(
+    `\n  Aucune étape de gate exécutable : le gate n'a rien vérifié, il n'est pas vert.\n\n`,
+  );
+  process.exit(1);
+}
 
 process.stdout.write(`\n${bold("  RÉCAPITULATIF DU GATE")}\n\n`);
 for (const result of results) {

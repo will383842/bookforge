@@ -80,5 +80,34 @@ parseur pivot, le linter de prompts et les calculs KDP — fichiers qui n'existe
 lots 3 et 6. Un seuil global armé au lot 0 se mesurerait sur deux paquets et n'aurait
 aucun rapport avec l'exigence. docs/17 place « couverture aux seuils » dans le gate du
 lot 10 : c'est là qu'il est armé, sur les vraies cibles.
-**Impact.** Entre les lots 1 et 9, la couverture est surveillée (rapport dans le gate)
-mais ne bloque pas ; le lot 10 la rend bloquante.
+**Impact.** Entre les lots 1 et 9, la couverture est surveillée (rapport dans le gate,
+étape `vitest --coverage`) mais ne bloque pas ; le lot 10 la rend bloquante.
+
+## D-008 — Dans `install.sh`, le doctor complet passe à l'étape 5, pas à l'étape 1
+
+**Quoi.** docs/03 §3 ordonne « 1. Vérification des prérequis (doctor) … 5. `pnpm bookforge up` ».
+Le script fait à l'étape 1 les vérifications qui ne dépendent de rien (node ≥ 20, pnpm,
+docker, java) et rejoue le **doctor complet** à l'étape 5, juste avant le démarrage.
+**Pourquoi.** `bookforge doctor` est du TypeScript exécuté par `tsx` : il ne peut pas
+tourner avant l'étape 3 (`pnpm install`). Le placer littéralement en étape 1 donnerait
+soit un plantage, soit un script qui installe en douce avant de « vérifier » — moins
+honnête que d'annoncer les deux temps.
+**Impact.** L'ordre des cinq étapes de docs/03 §3 est respecté ; seule la nature de la
+vérification de l'étape 1 est allégée, et le tableau complet est affiché avant le
+démarrage, quand il est le plus utile.
+
+## D-009 — `install-tools.mjs` télécharge epubcheck, et contrôle seulement gs/mmdc/Chromium
+
+**Quoi.** docs/03 §3 étape 4 parle de « téléchargement/contrôle des binaires (epubcheck,
+ghostscript, mmdc, navigateur Playwright) ». Seul epubcheck est réellement téléchargé par
+le script. Ghostscript est contrôlé (installation système, non npm). `mmdc`
+(`@mermaid-js/mermaid-cli`) et Chromium (`playwright install chromium`) seront ajoutés
+comme dépendances du monorepo aux lots où ils deviennent nécessaires (lot 5 pour mmdc,
+lot 6 pour Chromium/PDF, lot 8 pour l'e2e) — `install-tools.mjs` les contrôlera alors.
+**Pourquoi.** Installer un paquet npm lourd (Chromium ≈ 150 Mo) au lot 0 pour un besoin
+du lot 6 allonge l'installation sans rien apporter, et Ghostscript n'a pas de canal npm
+fiable multi-plateformes. Le doctor annonce l'absence en avertissement explicite, avec la
+commande exacte à lancer : rien n'est masqué.
+**Impact.** Entre les lots 0 et 5, `bookforge doctor` affiche 2 à 3 avertissements
+attendus. Ils disparaissent au fil des lots ; le lot 10 vérifie qu'il n'en reste aucun
+d'injustifié.

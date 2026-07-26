@@ -80,4 +80,29 @@ describe("configuration (docs/03 §4)", () => {
     writeFileSync(file, "{ ceci n'est pas du json ");
     expect(() => loadConfigFile(file)).toThrowError(/JSON valide/);
   });
+
+  it("CASSEUR — lève CONFIG_INVALID quand le fichier ne contient que `null` (JSON valide mais dépourvu de sens)", () => {
+    // `parseConfig` fait `configSchema.safeParse(raw ?? {})` : le littéral JSON
+    // `null` est nullish, donc `??` le transforme silencieusement en `{}` et le
+    // schéma « valide » une config entièrement par défaut. Sans ce `?? {}`, zod
+    // rejetterait `null` (« Expected object, received null ») comme il rejette déjà
+    // un tableau ou un nombre à la racine (déjà correctement gérés par ailleurs).
+    // Ce cas précis contredit le contrat explicite du module : « une configuration
+    // silencieusement corrigée serait pire qu'une erreur. »
+    const file = join(dir, "null.json");
+    writeFileSync(file, "null");
+    expect(() => loadConfigFile(file)).toThrowError();
+  });
+
+  it("CASSEUR — refuse un champ imbriqué inconnu (typo) au lieu de le supprimer en silence", () => {
+    // Seul le schéma RACINE porte `.strict()`. Les objets imbriqués (`defaults`,
+    // `limits`, `llm`, `backups`) utilisent `z.object({...})` sans `.strict()` : zod
+    // les « nettoie » par défaut (`strip`) au lieu de rejeter les clés inconnues.
+    // Une faute de frappe comme `wordCoutn` (au lieu de `wordCount`) est donc
+    // silencieusement supprimée et `wordCount` retombe à sa valeur par défaut
+    // (25 000) sans la moindre erreur — alors que le même genre de faute de frappe
+    // AU NIVEAU RACINE (`{ inconnu: true }`) est correctement rejetée juste au-dessus.
+    const result = configSchema.safeParse({ defaults: { wordCoutn: 40_000 } });
+    expect(result.success).toBe(false);
+  });
 });

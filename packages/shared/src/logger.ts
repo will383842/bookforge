@@ -8,15 +8,24 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import pino, { type Logger, type LoggerOptions } from "pino";
 
-/** Motifs de secrets masqués dans tous les logs (docs/18 §1). */
+/**
+ * Motifs de secrets masqués dans tous les logs (docs/18 §1).
+ *
+ * Le dernier motif accepte des sauts de ligne et des espaces entre la clé et sa valeur :
+ * un JSON indenté sur plusieurs lignes (`"api_key":\n  "…"`) est le cas le plus fréquent
+ * dans un log d'erreur, et c'est exactement celui qui laissait passer le secret.
+ */
 const SECRET_PATTERNS: readonly RegExp[] = [
-  /sk-[A-Za-z0-9_-]{8,}/g, // clés OpenAI / Anthropic
-  /sk-ant-[A-Za-z0-9_-]{8,}/g,
+  /sk-ant-[A-Za-z0-9_-]{8,}/g, // clés Anthropic (avant le motif générique `sk-`)
+  /sk-[A-Za-z0-9_-]{8,}/g, // clés OpenAI et apparentées
   /Bearer\s+[A-Za-z0-9._~+/-]{12,}=*/gi,
-  /(?<=(?:password|mot_de_passe|token|jeton|secret|api[_-]?key)["'\s:=]{1,4})[^\s"',}]{6,}/gi,
+  /(?<=(?:password|mot_de_passe|passwd|token|jeton|secret|api[_-]?key|authorization)\s*["']?\s*[:=]\s*["']?)[^\s"',}\]]{6,}/gi,
 ];
 
 export const REDACTED = "[secret masqué]";
+
+/** Marqueur d'une structure cyclique — un log ne doit jamais boucler. */
+export const CYCLIC = "[référence cyclique]";
 
 /** Masque tout secret reconnaissable dans une chaîne. */
 export function redactSecrets(text: string): string {
@@ -27,22 +36,44 @@ export function redactSecrets(text: string): string {
   return out;
 }
 
-/** Masque récursivement les secrets d'une valeur quelconque destinée au log. */
-export function redactValue<T>(value: T, depth = 0): T {
-  if (depth > 6) return value;
-  if (typeof value === "string") return redactSecrets(value) as unknown as T;
-  if (Array.isArray(value)) {
-    return value.map((item) => redactValue(item, depth + 1)) as unknown as T;
-  }
-  if (value !== null && typeof value === "object") {
-    const source = value as Record<string, unknown>;
+/**
+ * Nombre maximal de nœuds parcourus par appel. Ce n'est PAS une limite de profondeur :
+ * un secret enfoui à trente niveaux doit être masqué comme les autres (docs/18 §1).
+ * C'est un garde-fou de coût, qui remplace la structure restante par un marqueur au lieu
+ * de la recopier telle quelle — donc sans jamais laisser fuir un secret non inspecté.
+ */
+const MAX_NODES = 20_000;
+export const TRUNCATED = "[structure tronquée]";
+
+/**
+ * Masque récursivement les secrets d'une valeur destinée au log : chaînes, éléments de
+ * tableaux, valeurs d'objets ET **noms de propriétés** (une clé API utilisée comme clé
+ * d'objet est un secret comme un autre). Les cycles sont détectés, jamais suivis.
+ */
+export function redactValue<T>(value: T): T {
+  const seen = new WeakSet<object>();
+  let budget = MAX_NODES;
+
+  const walk = (input: unknown): unknown => {
+    if (budget <= 0) return TRUNCATED;
+    budget -= 1;
+
+    if (typeof input === "string") return redactSecrets(input);
+    if (input === null || typeof input !== "object") return input;
+
+    if (seen.has(input)) return CYCLIC;
+    seen.add(input);
+
+    if (Array.isArray(input)) return input.map(walk);
+
     const out: Record<string, unknown> = {};
-    for (const [key, inner] of Object.entries(source)) {
-      out[key] = redactValue(inner, depth + 1);
+    for (const [key, inner] of Object.entries(input as Record<string, unknown>)) {
+      out[redactSecrets(key)] = walk(inner);
     }
-    return out as unknown as T;
-  }
-  return value;
+    return out;
+  };
+
+  return walk(value) as T;
 }
 
 export interface LoggerConfig {

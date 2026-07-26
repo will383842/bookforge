@@ -28,8 +28,25 @@ export type ExecFn = (
  * on réessaie avec `shell: true`. Les arguments sont toujours fixés par le code,
  * jamais saisis par l'utilisateur : aucune injection possible.
  */
-export const execCommand: ExecFn = (command, args, options = {}) =>
-  spawnOnce(command, args, options, false);
+export const execCommand: ExecFn = (command, args, options = {}) => {
+  // Le contrôle est fait ICI, avant toute tentative : sous Windows, un `.cmd` force le
+  // repli par shell, et cmd.exe développerait alors `%VAR%` même entre guillemets. On
+  // refuse donc l'appel d'entrée de jeu, pas seulement dans la branche shell — sinon la
+  // ligne de commande reconstruite passerait le contrôle avec un tableau d'arguments vide.
+  if (hasWindowsExpansion(args)) {
+    return Promise.resolve({
+      ok: false,
+      code: null,
+      stdout: "",
+      stderr:
+        "Argument contenant « % » refusé : sous Windows, cmd.exe développerait la " +
+        "variable d'environnement avant l'appel (aucun échappement fiable n'existe).",
+      notFound: false,
+      timedOut: false,
+    });
+  }
+  return spawnOnce(command, args, options, false);
+};
 
 /** Cite un argument pour un passage par shell (Windows cmd.exe ou POSIX sh). */
 export function quoteForShell(value: string): string {
@@ -37,6 +54,19 @@ export function quoteForShell(value: string): string {
   return process.platform === "win32"
     ? `"${value.replace(/"/g, '""')}"`
     : `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * `cmd.exe` développe `%VARIABLE%` AVANT de passer la ligne au programme, y compris
+ * entre guillemets : aucun échappement fiable n'existe hors fichier batch. Un argument
+ * contenant `%` est donc REFUSÉ dans le repli par shell, plutôt que d'injecter
+ * silencieusement le contenu d'une variable d'environnement dans une commande.
+ *
+ * Aucun appel de BookForge ne passe de `%` : tous les arguments sont des constantes du
+ * code (docs/05, docs/13). Ce garde-fou protège les évolutions futures.
+ */
+export function hasWindowsExpansion(args: readonly string[]): boolean {
+  return process.platform === "win32" && args.some((arg) => arg.includes("%"));
 }
 
 /** Ligne de commande complète, arguments cités — utilisée pour le repli par shell. */
@@ -58,19 +88,74 @@ function spawnOnce(
     let settled = false;
     let timedOut = false;
 
-    const child = spawn(command, [...args], {
-      cwd: options.cwd,
-      shell: useShell,
-      windowsHide: true,
-    });
+    if (useShell && hasWindowsExpansion(args)) {
+      resolvePromise({
+        ok: false,
+        code: null,
+        stdout: "",
+        stderr:
+          "Argument contenant « % » refusé : cmd.exe développerait la variable " +
+          "d'environnement avant l'appel (aucun échappement fiable).",
+        notFound: false,
+        timedOut: false,
+      });
+      return;
+    }
+
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(command, [...args], {
+        cwd: options.cwd,
+        shell: useShell,
+        windowsHide: true,
+      });
+    } catch (error) {
+      // Depuis le correctif de sécurité de Node, `spawn` d'un `.cmd`/`.bat` sans shell
+      // lève EINVAL de façon SYNCHRONE : l'événement « error » n'arrive jamais. Sans ce
+      // try/catch, la promesse rejette et l'appelant (doctor, gate) plante au lieu
+      // d'obtenir un `ExecResult`.
+      const errno = error as NodeJS.ErrnoException;
+      const wrapperOnWindows =
+        process.platform === "win32" &&
+        !useShell &&
+        (errno.code === "EINVAL" || errno.code === "ENOENT");
+      if (wrapperOnWindows) {
+        void spawnOnce(commandLine(command, args), [], options, true).then(resolvePromise);
+        return;
+      }
+      resolvePromise({
+        ok: false,
+        code: null,
+        stdout: "",
+        stderr: errno.message ?? String(error),
+        notFound: errno.code === "ENOENT",
+        timedOut: false,
+      });
+      return;
+    }
+
+    /**
+     * Délai dépassé : SIGTERM, puis SIGKILL après un sursis. Sur POSIX, un processus peut
+     * IGNORER SIGTERM ; sans escalade, `close` n'arriverait jamais et la promesse ne se
+     * résoudrait pas — le doctor ou le gate resteraient suspendus indéfiniment. On force
+     * donc la résolution, même si l'enfant refuse de mourir.
+     */
+    const KILL_GRACE_MS = 2_000;
+    let killTimer: NodeJS.Timeout | undefined;
 
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill();
+      killTimer = setTimeout(() => {
+        child.kill("SIGKILL");
+        settle({ ok: false, code: null, stdout, stderr, notFound: false, timedOut: true });
+      }, KILL_GRACE_MS);
+      killTimer.unref?.();
     }, timeoutMs);
 
     const settle = (result: ExecResult): void => {
       if (settled) return;
+      if (killTimer) clearTimeout(killTimer);
       settled = true;
       clearTimeout(timer);
       resolvePromise(result);

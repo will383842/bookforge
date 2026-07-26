@@ -1,7 +1,16 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
+import type * as NodeOs from "node:os";
 import { join, resolve, sep } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_ROOT_NAME } from "./constants";
 import {
   DATA_ROOT_ENV,
@@ -13,6 +22,24 @@ import {
   resolveDataRoot,
 } from "./paths";
 import { isBookForgeError } from "./errors";
+
+// `getRuntime()` appelle `homedir()` en interne, sans jamais l'exposer en option :
+// pour tester sa résolution sans jamais toucher le VRAI dossier personnel de la
+// machine qui exécute les tests, on intercepte `node:os` et on ne redéfinit
+// `homedir()` que le temps du test qui en a besoin (voir plus bas).
+const { getHomedirOverride, setHomedirOverride } = vi.hoisted(() => {
+  let value: string | undefined;
+  return {
+    getHomedirOverride: () => value,
+    setHomedirOverride: (next: string | undefined) => {
+      value = next;
+    },
+  };
+});
+vi.mock("node:os", async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeOs>();
+  return { ...actual, homedir: () => getHomedirOverride() ?? actual.homedir() };
+});
 
 let dir: string;
 const savedEnv = process.env[DATA_ROOT_ENV];
@@ -79,6 +106,23 @@ describe("arborescence (docs/02 §4)", () => {
       expect(existsSync(target)).toBe(true);
     }
   });
+
+  it.skipIf(process.platform === "win32")(
+    "ferme le dossier secrets dès sa création : 0700, quel que soit l'umask (docs/18 §1)",
+    () => {
+      const paths = createPaths(dir);
+      // Un umask permissif ne doit PAS pouvoir laisser le dossier des secrets ouvert.
+      const previousUmask = process.umask(0o000);
+      try {
+        paths.ensureBaseDirs();
+      } finally {
+        process.umask(previousUmask);
+      }
+      const mode = statSync(paths.secrets).mode & 0o777;
+      expect(mode & 0o077).toBe(0);
+      expect(mode).toBe(0o700);
+    },
+  );
 });
 
 describe("garde-fous d'évasion de chemin (docs/18 §4)", () => {
@@ -136,5 +180,119 @@ describe("runtime résolu", () => {
     expect(getRuntime()).toBe(first);
     resetRuntimeCache();
     expect(getRuntime()).not.toBe(first);
+  });
+});
+
+describe("CASSEUR — collision de casse Windows/NTFS (docs/18 §4)", () => {
+  /*
+   * Trouvaille du Casseur : `bookAssets("LIVRE1")` et `bookAssets("livre1")` produisent
+   * deux chemins logiques distincts, mais NTFS (et APFS par défaut) est insensible à la
+   * casse — un seul répertoire réel, donc deux livres qui s'écrasent en silence. Aucune
+   * comparaison de chaînes ne peut rattraper ça après coup.
+   *
+   * Correction retenue : la situation est rendue impossible à la source. Les segments de
+   * répertoire de données doivent être en minuscules (`assertCaseSafeSegment`), ce que
+   * `cuid()` garantit déjà. Les tests ci-dessous vérifient la règle, pas le symptôme.
+   */
+  it("refuse un identifiant de livre contenant des majuscules", () => {
+    const paths = createPaths(dir);
+    expect(() => paths.bookAssets("LIVRE1")).toThrowError(/majuscules/);
+    expect(() => paths.bookAssets("Livre1")).toThrowError(/majuscules/);
+    expect(() => paths.bookExports("OK", "1.0")).toThrowError(/majuscules/);
+    expect(() => paths.bookExports("ok", "V1.0")).toThrowError(/majuscules/);
+  });
+
+  it("porte le code PATH_ESCAPE et nomme le champ fautif", () => {
+    const paths = createPaths(dir);
+    try {
+      paths.bookAssets("LIVRE1");
+      expect.unreachable("un identifiant en majuscules doit être refusé");
+    } catch (error) {
+      expect(isBookForgeError(error)).toBe(true);
+      if (!isBookForgeError(error)) return;
+      expect(error.code).toBe("PATH_ESCAPE");
+      expect(error.message).toContain("Identifiant de livre");
+    }
+  });
+
+  it("accepte les identifiants réellement produits par cuid() et les libellés de version", () => {
+    const paths = createPaths(dir);
+    expect(paths.bookAssets("clh7x9a0000008l3f2k1m4n5")).toContain("clh7x9a0000008l3f2k1m4n5");
+    expect(paths.bookExports("clh7x9a0000008l3f2k1m4n5", "1.0")).toContain("1.0");
+  });
+
+  it("deux identifiants valides ne peuvent plus entrer en collision de casse", () => {
+    const paths = createPaths(dir);
+    // Deux segments acceptés étant tous deux en minuscules, leur égalité
+    // insensible à la casse implique leur égalité stricte : plus de collision possible.
+    const a = paths.bookAssets("livre1");
+    const b = paths.bookAssets("livre2");
+    expect(a.toLowerCase()).not.toBe(b.toLowerCase());
+    mkdirSync(a, { recursive: true });
+    writeFileSync(join(a, "manifest.json"), "livre1");
+    mkdirSync(b, { recursive: true });
+    writeFileSync(join(b, "manifest.json"), "livre2");
+    expect(readFileSync(join(a, "manifest.json"), "utf8")).toBe("livre1");
+    expect(readFileSync(join(b, "manifest.json"), "utf8")).toBe("livre2");
+  });
+});
+
+describe("CASSEUR — BOOKFORGE_HOME pointant vers un fichier (pas un dossier)", () => {
+  it("ensureBaseDirs() devrait échouer proprement (BookForgeError), pas avec une erreur Node brute", () => {
+    const fileNotDir = join(dir, "ceci-est-un-fichier");
+    writeFileSync(fileNotDir, "je ne suis pas un dossier");
+    const paths = createPaths(fileNotDir);
+    let thrown: unknown;
+    try {
+      paths.ensureBaseDirs();
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeDefined();
+    // Le contrat implicite du module (toutes les erreurs utilisateur passent par
+    // BookForgeError, cf. errors.ts) n'est pas respecté ici : ensureBaseDirs laisse
+    // fuiter l'EEXIST/ENOTDIR brut de Node.
+    expect(isBookForgeError(thrown)).toBe(true);
+  });
+});
+
+describe("CASSEUR — cohérence config/chemins de getRuntime() (docs/02 §4)", () => {
+  it("le config utilisé doit provenir du MÊME fichier que paths.configFile, même quand config.dataRoot redirige la racine", () => {
+    // Sans BOOKFORGE_HOME, getRuntime() résout d'abord une racine « par défaut »
+    // (ici : home simulé) pour y lire config.json, PUIS recalcule la racine finale
+    // à partir de `config.dataRoot`. Si ce dernier redirige vers un autre dossier,
+    // `paths.configFile` pointe désormais vers un fichier qui n'a jamais été lu —
+    // le `config` mis en cache reste celui du fichier « bootstrap » d'origine.
+    const home = join(dir, "home-simule");
+    const externalRoot = join(dir, "disque-externe", "BookForge");
+    mkdirSync(home, { recursive: true });
+    mkdirSync(externalRoot, { recursive: true });
+
+    const bootstrapConfigDir = join(home, DATA_ROOT_NAME);
+    mkdirSync(bootstrapConfigDir, { recursive: true });
+    writeFileSync(
+      join(bootstrapConfigDir, "config.json"),
+      JSON.stringify({ version: 1, dataRoot: externalRoot, uiLocale: "fr" }, null, 2),
+    );
+    // La « vraie » configuration de l'utilisateur vit désormais à la racine externe,
+    // avec un réglage différent du fichier bootstrap (llm.mode).
+    writeFileSync(
+      join(externalRoot, "config.json"),
+      JSON.stringify({ version: 1, llm: { mode: "claude-max", concurrency: 1 } }, null, 2),
+    );
+
+    delete process.env[DATA_ROOT_ENV];
+    setHomedirOverride(home);
+    try {
+      const runtime = getRuntime({ reload: true });
+      expect(runtime.paths.root).toBe(resolve(externalRoot));
+      // Le fichier que `paths.configFile` désigne est bien celui de la racine externe…
+      expect(runtime.paths.configFile).toBe(resolve(join(externalRoot, "config.json")));
+      // …donc le `config` résolu devrait refléter SON contenu (llm.mode = claude-max),
+      // pas celui du fichier bootstrap resté en `mock` par défaut.
+      expect(runtime.config.llm.mode).toBe("claude-max");
+    } finally {
+      setHomedirOverride(undefined);
+    }
   });
 });

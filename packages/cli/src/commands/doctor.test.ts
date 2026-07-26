@@ -323,3 +323,25 @@ describe("résolution des points d'accès et des outils", () => {
     expect(epubcheckJarPath({ EPUBCHECK_JAR: "/ailleurs/ec.jar" }, "/repo")).toMatch(/ec\.jar$/);
   });
 });
+
+describe("CASSEUR — une sonde qui lève au lieu de renvoyer un statut", () => {
+  it("runDoctor devrait quand même produire un rapport (pas planter tout le doctor)", async () => {
+    // Aucun `try/catch` n'entoure les appels de sondes dans `runDoctor` : si UNE seule
+    // dépendance (ici `tcpProbe`, pour Postgres) rejette au lieu de résoudre en
+    // `false`, `runDoctor` lève entièrement. Le rapport n'est jamais produit, aucune
+    // des vérifications suivantes (redis, disque, racine-données, secrets…) n'est
+    // exécutée, et l'utilisateur voit une pile d'erreurs Node brute au lieu du
+    // tableau vert/rouge — alors que docs/02 §5 présente `doctor` comme « l'outil
+    // anti-frustration n°1 » censé montrer l'état RÉEL de tout le système en une
+    // passe, jamais s'interrompre au milieu.
+    await expect(
+      runDoctor(
+        healthyDeps({
+          tcpProbe: async () => {
+            throw new Error("sonde Postgres cassée (ex. DNS down, pare-feu, etc.)");
+          },
+        }),
+      ),
+    ).resolves.toBeDefined();
+  });
+});

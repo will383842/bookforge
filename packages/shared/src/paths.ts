@@ -6,7 +6,7 @@
  * donc le SEUL endroit autorisé à composer des chemins de données utilisateur.
  */
 
-import { existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { DATA_ROOT_NAME } from "./constants";
@@ -54,6 +54,33 @@ export function assertSafeSegment(segment: string, label = "segment"): string {
     );
   }
   return trimmed;
+}
+
+/**
+ * Segment de RÉPERTOIRE de données (livre, édition) : en plus des règles de
+ * `assertSafeSegment`, il ne doit contenir aucune majuscule.
+ *
+ * Pourquoi : NTFS (Windows) et APFS (macOS, par défaut) sont insensibles à la casse.
+ * `assets/LIVRE1` et `assets/livre1` sont deux chemins logiques différents mais UN SEUL
+ * répertoire réel : deux livres distincts écriraient leurs artefacts au même endroit, et
+ * l'un écraserait l'autre en silence. Aucune comparaison de chaînes ne peut détecter ça
+ * après coup ; on interdit donc la situation à la source.
+ *
+ * Ce n'est pas une contrainte gênante : les identifiants viennent de `cuid()` (minuscules
+ * et chiffres) et les libellés d'édition sont des numéros de version (« 1.0 »).
+ */
+export function assertCaseSafeSegment(segment: string, label = "segment"): string {
+  const safe = assertSafeSegment(segment, label);
+  if (safe !== safe.toLowerCase()) {
+    throw new BookForgeError(
+      "PATH_ESCAPE",
+      `${label} « ${segment} » contient des majuscules : les systèmes de fichiers Windows et macOS ` +
+        `étant insensibles à la casse, deux identifiants ne différant que par la casse ` +
+        `partageraient le même répertoire. Utiliser un identifiant en minuscules.`,
+      { segment },
+    );
+  }
+  return safe;
 }
 
 /** Vérifie qu'un chemin résolu reste sous la racine ; sinon `PATH_ESCAPE`. */
@@ -113,13 +140,13 @@ export function createPaths(root: string): BookForgePaths {
     logs: dir("logs"),
 
     bookAssets(bookId) {
-      return join(paths.assets, assertSafeSegment(bookId, "Identifiant de livre"));
+      return join(paths.assets, assertCaseSafeSegment(bookId, "Identifiant de livre"));
     },
     bookExports(bookId, edition) {
       return join(
         paths.exports,
-        assertSafeSegment(bookId, "Identifiant de livre"),
-        assertSafeSegment(edition, "Édition"),
+        assertCaseSafeSegment(bookId, "Identifiant de livre"),
+        assertCaseSafeSegment(edition, "Édition"),
       );
     },
     kdpKit(bookId, edition) {
@@ -137,7 +164,28 @@ export function createPaths(root: string): BookForgePaths {
         paths.backups,
         paths.logs,
       ]) {
-        mkdirSync(target, { recursive: true });
+        try {
+          mkdirSync(target, { recursive: true });
+        } catch (cause) {
+          // Cas réel : `BOOKFORGE_HOME` pointe vers un FICHIER, ou un disque externe
+          // absent, ou un dossier en lecture seule. Node lève un ENOTDIR/EACCES brut,
+          // illisible pour Will. On le traduit en erreur de configuration explicite.
+          const code = (cause as NodeJS.ErrnoException).code;
+          throw new BookForgeError(
+            "CONFIG_INVALID",
+            `Impossible de créer le répertoire de données « ${target} » (${code ?? "erreur système"}). ` +
+              `Vérifier ${DATA_ROOT_ENV} ou « dataRoot » dans config.json : la racine doit être ` +
+              `un répertoire accessible en écriture.`,
+            { target, root: rootResolved, code },
+            { cause },
+          );
+        }
+      }
+      // Le dossier des secrets doit être fermé DÈS SA CRÉATION (docs/02 §4, docs/18 §1).
+      // `mode` passé à mkdirSync ne suffit pas : il est filtré par l'umask du système,
+      // qui laisserait typiquement 0755. On force donc les permissions après coup.
+      if (process.platform !== "win32") {
+        chmodSync(paths.secrets, 0o700);
       }
     },
   };
@@ -157,15 +205,24 @@ export function getRuntime(options?: { reload?: boolean }): {
 } {
   if (cached && !options?.reload) return cached;
 
-  // La racine peut être fixée par l'environnement sans qu'aucun config.json n'existe :
-  // on résout d'abord une racine provisoire pour y trouver le fichier, puis on
-  // laisse `config.dataRoot` la redéfinir s'il est renseigné.
-  const provisionalRoot = resolveDataRoot();
-  const provisionalConfigFile = join(provisionalRoot, "config.json");
-  const config = loadConfigFile(provisionalConfigFile);
-  const finalRoot = process.env[DATA_ROOT_ENV]?.trim()
-    ? provisionalRoot
-    : resolveDataRoot({ configDataRoot: config.dataRoot });
+  // Amorçage en deux temps. Le premier `config.json` lu ne sert qu'à répondre à UNE
+  // question : « où est la racine des données ? » (champ `dataRoot`). Si la réponse
+  // désigne une autre racine, c'est le `config.json` de CETTE racine qui gouverne tout
+  // le reste — sinon `paths.configFile` et la configuration effective désigneraient deux
+  // fichiers différents, et Will modifierait un fichier sans effet.
+  //
+  // La redirection n'est suivie QU'UNE FOIS : un `dataRoot` dans le second fichier est
+  // ignoré (aucune chaîne de renvois, donc aucune boucle possible).
+  const bootstrapRoot = resolveDataRoot();
+  const bootstrapConfig = loadConfigFile(join(bootstrapRoot, "config.json"));
+
+  const envForces = Boolean(process.env[DATA_ROOT_ENV]?.trim());
+  const finalRoot = envForces
+    ? bootstrapRoot
+    : resolveDataRoot({ configDataRoot: bootstrapConfig.dataRoot });
+
+  const config =
+    finalRoot === bootstrapRoot ? bootstrapConfig : loadConfigFile(join(finalRoot, "config.json"));
 
   cached = { paths: createPaths(finalRoot), config };
   return cached;

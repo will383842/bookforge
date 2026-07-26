@@ -24,6 +24,7 @@
     "clean": "turbo run clean && rimraf .turbo"
   },
   "devDependencies": {
+    "@bookforge/shared": "workspace:*",
     "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^3.0.5",
     "eslint": "^9.18.0",

@@ -54,6 +54,7 @@ export const configSchema = z
         /** CHECKPOINT-1 : désactivé par défaut (docs/10 §1). */
         tocCheckpoint: z.boolean().default(false),
       })
+      .strict()
       .default({}),
 
     /** Plafonds / garde-fous quota (docs/03 §4, docs/10 §1). */
@@ -64,6 +65,7 @@ export const configSchema = z
         /** Boucles de réécriture maximales par chapitre avant arbitrage (docs/08). */
         maxLoopsPerChapter: z.number().int().min(1).max(10).default(3),
       })
+      .strict()
       .default({}),
 
     /** Passerelle LLM (docs/05). `mock` par défaut : l'outil démarre sans quota (ADR-8). */
@@ -73,6 +75,7 @@ export const configSchema = z
         /** Concurrence de la file d'attente — 1 imposé par ADR-10. */
         concurrency: z.literal(1).default(1),
       })
+      .strict()
       .default({}),
 
     /** Sauvegardes automatiques (docs/18 §2). */
@@ -83,6 +86,7 @@ export const configSchema = z
         keepWeekly: z.number().int().min(1).default(4),
         keepMonthly: z.number().int().min(1).default(6),
       })
+      .strict()
       .default({}),
   })
   .strict();
@@ -100,7 +104,10 @@ export function defaultConfig(): BookForgeConfig {
  * champs fautifs : une configuration silencieusement corrigée serait pire qu'une erreur.
  */
 export function parseConfig(raw: unknown, source = "config.json"): BookForgeConfig {
-  const result = configSchema.safeParse(raw ?? {});
+  // Pas de `raw ?? {}` : un fichier contenant `null` est un JSON valide mais dépourvu de
+  // sens, et le remplacer en silence par les défauts masquerait un fichier corrompu.
+  // Seul un fichier ABSENT ou VIDE vaut « défauts » (cf. loadConfigFile).
+  const result = configSchema.safeParse(raw);
   if (!result.success) {
     const issues = result.error.issues.map(
       (i) => `${i.path.join(".") || "(racine)"} : ${i.message}`,

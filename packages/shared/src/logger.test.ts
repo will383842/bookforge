@@ -43,6 +43,44 @@ describe("filtre de rédaction des secrets (docs/18 §1)", () => {
     for (let i = 0; i < 20; i += 1) deep = { suivant: deep };
     expect(() => redactValue(deep)).not.toThrow();
   });
+
+  it("CASSEUR — masque un secret même au-delà de la limite de profondeur (docs/18 §1)", () => {
+    // `redactValue` a un garde-fou `depth > 6 return value` destiné à éviter une
+    // récursion infinie sur une structure cyclique. Mais au-delà de cette profondeur,
+    // il renvoie la valeur ORIGINALE telle quelle (pas une copie non redigée : LA
+    // valeur, secret inclus). Une structure de config/log métier avec 7+ niveaux
+    // d'imbrication (courant pour des options LLM/pipeline riches) ferait fuiter le
+    // secret intégralement, en violation directe de « une clé API ne doit JAMAIS
+    // apparaître dans un log » (docs/18 §1).
+    type Nested = { suivant?: Nested; secret?: string };
+    let deep: Nested = { secret: "sk-proj-SECRETPROFOND999" };
+    for (let i = 0; i < 8; i += 1) deep = { suivant: deep };
+    const redacted = redactValue(deep);
+    expect(JSON.stringify(redacted)).not.toContain("SECRETPROFOND999");
+  });
+
+  it("CASSEUR — masque un secret utilisé comme CLÉ d'un objet, pas seulement comme valeur", () => {
+    // `redactValue` ne redige que les VALEURS (`out[key] = redactValue(inner, ...)`) ;
+    // la clé elle-même est recopiée sans passer par `redactSecrets`. Si un objet est
+    // indexé par un jeton/secret (ex. cache/idempotency keyed par une clé API), ce
+    // secret apparaît en clair dans le log malgré la rédaction.
+    const value = redactValue({ "sk-ant-api03-CLEDANSLACLE00": true });
+    expect(JSON.stringify(value)).not.toContain("CLEDANSLACLE00");
+  });
+});
+
+describe("CASSEUR — rédaction d'un secret séparé de sa clé par un saut de ligne", () => {
+  it("masque un secret même quand la valeur est sur la ligne suivante (JSON indenté)", () => {
+    // Le lookbehind `(?:...|api[_-]?key)["'\s:=]{1,4}` n'autorise que 1 à 4 caractères
+    // de séparateur entre le mot-clé et la valeur. Un texte multi-lignes indenté (ex.
+    // sortie de `JSON.stringify(x, null, 2)` quand la valeur provoque un retour à la
+    // ligne, ou un message d'erreur de sous-processus pretty-printé) dépasse
+    // facilement ces 4 caractères (guillemet + deux-points + saut de ligne +
+    // indentation), et le secret n'est alors PAS masqué.
+    const text = '{\n  "api_key":\n    "verysecretvalue1234"\n}';
+    const out = redactSecrets(text);
+    expect(out).not.toContain("verysecretvalue1234");
+  });
 });
 
 describe("fichier de log tournant (docs/18 §3)", () => {

@@ -5,6 +5,7 @@
 
 export * from "./constants";
 export * from "./config";
+export * from "./env";
 export * from "./errors";
 export * from "./paths";
 export * from "./logger";

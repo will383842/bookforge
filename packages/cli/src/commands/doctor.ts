@@ -510,22 +510,72 @@ export async function runDoctor(
   const optionalBinaries = EXTERNAL_BINARIES.filter((b) => !b.required);
 
   const checks: CheckResult[] = [];
-  checks.push(checkNode(deps));
-  checks.push(await checkPnpm(deps));
-  checks.push(await checkBinary(deps, docker));
-  checks.push(await checkDockerDaemon(deps));
-  checks.push(await checkPostgres(deps));
-  checks.push(await checkRedis(deps));
-  checks.push(await checkBinary(deps, java));
-  checks.push(await checkEpubcheck(deps, repoRoot));
+
+  /**
+   * Une sonde qui lève (DNS mort, permission refusée, binaire qui plante) ne doit JAMAIS
+   * emporter tout le doctor : c'est précisément quand la machine va mal qu'on a besoin du
+   * tableau. L'exception devient une ligne en échec, avec son message.
+   */
+  const safely = async (
+    key: string,
+    label: string,
+    category: CheckCategory,
+    required: boolean,
+    run: () => CheckResult | Promise<CheckResult>,
+  ): Promise<void> => {
+    try {
+      checks.push(await run());
+    } catch (error) {
+      checks.push({
+        key,
+        label,
+        category,
+        required,
+        status: "fail",
+        detail: `la vérification a échoué : ${error instanceof Error ? error.message : String(error)}`,
+        fix: "Anomalie de la sonde elle-même — relancer, puis signaler si cela persiste.",
+      });
+    }
+  };
+
+  await safely("node", `Node.js ≥ ${REQUIREMENTS.nodeMajorMin}`, "runtime", true, () =>
+    checkNode(deps),
+  );
+  await safely("pnpm", `pnpm ≥ ${REQUIREMENTS.pnpmMajorMin}`, "runtime", true, () =>
+    checkPnpm(deps),
+  );
+  await safely("docker", `docker — ${docker.usage}`, "binaires", true, () =>
+    checkBinary(deps, docker),
+  );
+  await safely("docker-daemon", "démon Docker démarré", "services", true, () =>
+    checkDockerDaemon(deps),
+  );
+  await safely("postgres", "PostgreSQL joignable", "services", true, () => checkPostgres(deps));
+  await safely("redis", "Redis joignable (BullMQ)", "services", true, () => checkRedis(deps));
+  await safely("java", `Java ≥ ${REQUIREMENTS.javaMajorMin} (epubcheck)`, "binaires", true, () =>
+    checkBinary(deps, java),
+  );
+  await safely("epubcheck", "epubcheck (jar)", "binaires", true, () =>
+    checkEpubcheck(deps, repoRoot),
+  );
   for (const binary of optionalBinaries) {
-    checks.push(await checkBinary(deps, binary));
+    await safely(binary.key, `${binary.command} — ${binary.usage}`, "binaires", false, () =>
+      checkBinary(deps, binary),
+    );
   }
-  checks.push(await checkPlaywrightChromium(deps));
-  checks.push(await checkClaudeSession(deps));
-  checks.push(await checkDisk(deps));
-  checks.push(await checkDataRoot(deps));
-  checks.push(await checkSecretsDir(deps));
+  await safely("chromium", "Chromium headless (Playwright)", "binaires", false, () =>
+    checkPlaywrightChromium(deps),
+  );
+  await safely("claude", "session Claude Max", "claude", true, () => checkClaudeSession(deps));
+  await safely("disque", `espace libre ≥ ${REQUIREMENTS.freeDiskGbMin} Go`, "disque", true, () =>
+    checkDisk(deps),
+  );
+  await safely("racine-donnees", "racine des données (docs/02 §4)", "données", true, () =>
+    checkDataRoot(deps),
+  );
+  await safely("secrets", "permissions du dossier secrets", "données", false, () =>
+    checkSecretsDir(deps),
+  );
 
   return {
     checks,
