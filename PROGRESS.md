@@ -86,45 +86,71 @@ bloqué).
 
 ### Ce qui est en cours, précisément
 
-**Lot 1 — Données : commencé, non terminé** (commit séparé, explicitement marqué
-« en cours »). Ce qui existe déjà et fonctionne :
+**Lot 1 — Données : bien avancé, PAS terminé** (pause demandée par Will le 2026-07-27).
+`pnpm gate` est VERT dans cet état.
 
-- `packages/db/prisma/schema.prisma` : transcription complète et validée de docs/04
-  (34 modèles, relations inverses, horodatages, suppression douce, index de docs/04 §5).
-- Deux migrations **appliquées** à la base locale :
-  `20260726230000_init` et `20260726231000_run_actif_unique_par_livre` (l'index unique
-  partiel « un seul run actif par livre » exigé par docs/04 §3, en SQL brut commenté).
-- `packages/db/package.json` : scripts `generate`, `migrate:dev|deploy|reset`, `seed`,
-  `studio`, `validate` — tous passant par `scripts/with-env.ts` pour que `DATABASE_URL`
-  ait une source unique (le `.env` racine).
-- `packages/shared/src/env.ts` : chargeur `.env` maison, testé (13 tests).
-- `packages/shared/src/schemas/` : amorcé — `common.ts` (langues, notes, curseurs,
-  publics, clés de moules, phases de prompts, sources) et `persona.ts` (`StyleGuide`,
-  `SampleTexts`, `NarrationMechanics`).
+Fait et vérifié en exécution réelle :
 
-**Reste à faire pour finir le lot 1** (gate : « migrate+seed rejouables ; test restore ;
-typage db exporté ») :
+- `packages/db/prisma/schema.prisma` : transcription complète et validée de docs/04 —
+  **26 modèles** (les 26 du doc, ni plus ni moins), relations inverses, horodatages,
+  suppression douce sur Book/AuthorPersona/Edition uniquement, les 5 index de docs/04 §5.
+- Deux migrations appliquées, plus `migration_lock.toml` :
+  `20260726230000_init` et `20260726231000_run_actif_unique_par_livre` (index unique
+  partiel « un seul run actif par livre », docs/04 §3, en SQL brut commenté).
+- **Les 24 champs `Json` ont tous leur schéma zod miroir** (docs/04 préambule), répartis
+  en `common / persona / mold / book / judge / pipeline / fabrication`, et recensés dans
+  le registre `JSON_FIELD_SCHEMAS` de `packages/shared/src/schemas/index.ts`.
+- `packages/db/src/` : `client.ts` (singleton Prisma + `pingDatabase`), `seed.ts` +
+  `seed-cli.ts`, `backup.ts` (dump/restore via `docker compose exec`, rotation 7/4/6),
+  `index.ts`.
+- **Seeds idempotents exécutés deux fois de suite** : 9 moules, 44 définitions de juges
+  (22 × 2 langues, grilles ancrées de docs/08 §2), 3 profils de narration, 1 persona,
+  57 gabarits de prompts — comptes vérifiés en base après double passage, zéro doublon.
+- `packages/shared/src/env.ts` : chargeur `.env` maison, **11 tests**.
 
-1. Terminer les schémas zod miroirs de TOUS les champs `Json` de docs/04 :
-   `MoldConfig`, `JudgeRubric`, `Sliders`, `IdentityCard`, `BookBible`, `ChapterBrief`,
-   `QualityReport`, `KdpKit`, `RunScope`, `CostTokens`, `ArtifactRef`,
-   `PromptSnapshotContent`, `Charges` (verdicts), `CoverLayers`, `TestedModels`,
-   `ChecksLog`, `CommandPayload`, `AppEventData`, `FactUsedIn`, `SharedBible`.
-2. Écrire le **test de croisement** exigé par docs/16 §2 : parcourir `schema.prisma`,
-   lister tous les champs `Json`, et échouer si l'un n'a pas de schéma zod enregistré —
-   c'est ce qui empêche « un champ ajouté en base sans son schéma zod ».
-3. `packages/db/src/` : `index.ts` (client Prisma singleton + types exportés),
-   `seed.ts` + `seed-cli.ts` (seeds **idempotents** : 9 moules, 44 `JudgeDefinition`
-   (22 juges × 2 langues), 3 profils de narration, 1 persona d'exemple, gabarits vides
-   des 57 prompts — cf. docs/03 §3), `testing.ts` (base de test + réinitialisation),
-   `backup.ts` (dump pg + archive incrémentale de `assets/`/`exports/`, rotation
-   7/4/6 — docs/18 §2).
-4. Commandes CLI `bookforge backup` et `bookforge restore <date>` (déjà annoncées comme
-   « arrive au lot 1 » par `bookforge help`), avec le **test de restauration** exigé par
-   docs/16 §1 et docs/18 §2.
-5. Remplacer les sondes TCP du doctor pour Postgres/Redis par de vraies requêtes
-   (`SELECT 1` / `PING`) maintenant que `packages/db` existe.
+**Reste à faire pour finir le lot 1** (gate exigé : « migrate+seed rejouables ; test
+restore ; typage db exporté ») :
+
+1. **Tests manquants** — c'est le gros du reliquat, et c'est bloquant (docs/16 : les
+   tests s'écrivent AVEC le lot) :
+   - test de croisement `schema.prisma` ↔ registre zod (docs/16 §2) : lire le schéma,
+     extraire tous les champs `Json`, échouer si l'un n'a pas d'entrée. Le registre
+     existe, le test qui le garde n'existe pas encore ;
+   - tests unitaires des 7 fichiers de schémas zod (fixtures valides ET invalides,
+     docs/16 §1) ;
+   - tests d'intégration `packages/db` : seeds rejouables, invariants du référentiel,
+     verrou « un seul run actif par livre » ;
+   - **test de restauration** (docs/18 §2 : « restore TESTÉ en CI — c'est le test qui
+     compte ») : backup → destruction → restore → comparaison.
+2. `packages/db/src/testing.ts` : base de test isolée + réinitialisation entre fichiers
+   (l'entrée `./testing` a été retirée de `package.json` en attendant, pour ne pas
+   exposer un chemin inexistant).
+3. Commandes CLI `bookforge backup` et `bookforge restore <date>` (annoncées « arrive au
+   lot 1 » par `bookforge help`) branchées sur `packages/db/src/backup.ts`.
+4. Remplacer les sondes TCP du doctor (Postgres/Redis) par de vraies requêtes —
+   `pingDatabase` existe déjà côté db, il reste à le brancher.
+5. Trancher les **deux écarts inter-docs** relevés par l'audit (docs/16 §2) :
+   - `PipelineRun.kind` suit docs/04 (`full|update-chapter|update-visuals|
+retest-artifacts|translate|refabricate`) mais **docs/15 §1** — normatif pour les
+     mises à jour — liste en plus `refresh-facts` et `new-edition-full`, et nomme
+     `translate-sync` là où docs/04 écrit `translate`. À arbitrer avant le lot 9 ;
+   - la phase de prompt `moule` existe dans le code (exigée par docs/10 §4) mais pas
+     dans l'énumération de docs/04 : à consigner en décision.
 6. `pnpm gate` vert, relecture adversariale à deux agents, commit `lot-1: …`.
+
+### Audit de vérification du 2026-07-27 (lecture seule)
+
+Un agent a relu tout l'existant contre les docs. Résultat : **schéma Prisma conforme
+champ par champ**, règle des clés étrangères respectée (seul `LlmCall` découplé), les
+5 index exigés présents, `deletedAt` au bon endroit, migration de l'index partiel exacte,
+`MOLD_KEYS`/`AUDIENCES`/`CHAPTER_KINDS`/ports cohérents avec les docs, et **toutes les
+corrections de la relecture du lot 0 vérifiées présentes dans le code**.
+
+Trois affirmations fausses de ce journal ont été corrigées ci-dessus : « 34 modèles »
+(→ 26), « env.ts testé (13 tests) » (→ 11), et une liste « reste à faire » devenue
+obsolète. Deux défauts réels ont été corrigés dans la foulée : `seed/molds.ts` ne
+compilait pas (structure littérale ne portant pas les défauts zod) et `package.json`
+exposait des chemins inexistants.
 
 ### Ordre des lots restants
 

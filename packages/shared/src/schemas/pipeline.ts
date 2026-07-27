@@ -1,0 +1,208 @@
+/**
+ * Miroirs zod des champs `Json` du pipeline (docs/04, docs/06) :
+ * `PipelineRun.scope`, `PipelineRun.costTokens`, `StepState.artifactRef`,
+ * `PromptSnapshot.content`, `CommandQueue.payload`, `AppEvent.data`.
+ */
+
+import { z } from "zod";
+import { localeSchema, modelIntentSchema } from "./common";
+
+/** `kind` d'un run (docs/04 `PipelineRun.kind`, docs/15). */
+export const RUN_KINDS = [
+  "full",
+  "update-chapter",
+  "update-visuals",
+  "retest-artifacts",
+  "translate",
+  "refabricate",
+] as const;
+export const runKindSchema = z.enum(RUN_KINDS);
+export type RunKind = z.output<typeof runKindSchema>;
+
+/** Statuts d'un run (docs/04 `PipelineRun.status`, docs/06 §1). */
+export const RUN_STATUSES = [
+  "running",
+  "paused_quota",
+  "paused_user",
+  "failed",
+  "completed",
+  "cancelled",
+] as const;
+export const runStatusSchema = z.enum(RUN_STATUSES);
+export type RunStatus = z.output<typeof runStatusSchema>;
+
+/** Statuts d'une étape (docs/04 `StepState.status`, docs/06 §1). */
+export const STEP_STATUSES = ["pending", "running", "done", "failed", "skipped"] as const;
+export const stepStatusSchema = z.enum(STEP_STATUSES);
+export type StepStatus = z.output<typeof stepStatusSchema>;
+
+/**
+ * Statuts d'un run considérés comme ACTIFS : ils occupent le verrou « un seul run actif
+ * par livre » (docs/04 §3, docs/06 §4). Source de vérité partagée entre le code et la
+ * migration SQL qui crée l'index unique partiel — un test vérifie qu'ils coïncident.
+ */
+export const ACTIVE_RUN_STATUSES = ["running", "paused_quota", "paused_user"] as const;
+
+/**
+ * `PipelineRun.scope` — « périmètre pour les updates » (docs/04). Un run partiel ne
+ * régénère que ce qui est désigné ici (docs/15).
+ */
+export const runScopeSchema = z
+  .object({
+    /** Positions de chapitres concernées (update-chapter). */
+    chapterPositions: z.array(z.number().int().min(0)).default([]),
+    /** Clés `{{fig:...}}` concernées (update-visuals). */
+    figKeys: z.array(z.string()).default([]),
+    /** Identifiants d'artefacts à re-tester (retest-artifacts). */
+    artifactIds: z.array(z.string()).default([]),
+    /** Langues concernées (translate). */
+    locales: z.array(localeSchema).default([]),
+    /** Motif humain de la mise à jour — figure dans le changelog de l'édition. */
+    reason: z.string().optional(),
+  })
+  .strict();
+export type RunScope = z.output<typeof runScopeSchema>;
+
+/**
+ * `PipelineRun.costTokens` — « compteurs par étape » (docs/04). Alimente le modèle de
+ * coût-temps affiché par le wizard (docs/05 §3).
+ */
+export const costTokensSchema = z
+  .object({
+    byStep: z
+      .record(
+        z
+          .object({
+            calls: z.number().int().min(0).default(0),
+            approxTokens: z.number().int().min(0).default(0),
+            durationMs: z.number().int().min(0).default(0),
+          })
+          .strict(),
+      )
+      .default({}),
+    totals: z
+      .object({
+        calls: z.number().int().min(0).default(0),
+        approxTokens: z.number().int().min(0).default(0),
+        durationMs: z.number().int().min(0).default(0),
+        /** Nombre de pauses quota subies — donnée honnête pour l'UI (docs/05 §3). */
+        quotaPauses: z.number().int().min(0).default(0),
+      })
+      .strict()
+      .default({}),
+  })
+  .strict();
+export type CostTokens = z.output<typeof costTokensSchema>;
+
+/**
+ * `StepState.artifactRef` — « référence de l'artefact produit (version, asset…) »
+ * (docs/04). C'est ce qui permet à l'idempotence par `inputHash` de RÉUTILISER un
+ * artefact au lieu de le régénérer (docs/04 §1).
+ */
+export const artifactRefSchema = z
+  .object({
+    type: z.enum([
+      "chapter_version",
+      "asset",
+      "export",
+      "verdict",
+      "compiled_prompts",
+      "fact_batch",
+      "identity_card",
+      "bible",
+      "brief_batch",
+      "glossary",
+      "artifact_test",
+      "cover_design",
+      "none",
+    ]),
+    /** Identifiants produits par l'étape. */
+    ids: z.array(z.string()).default([]),
+    /** Chemins de fichiers écrits, relatifs à la racine de données (docs/02 §4). */
+    paths: z.array(z.string()).default([]),
+    /** Contrôle d'intégrité de ce qui a été écrit (docs/18 §4). */
+    checksums: z.record(z.string()).default({}),
+  })
+  .strict();
+export type ArtifactRef = z.output<typeof artifactRefSchema>;
+
+/**
+ * `PromptSnapshot.content` — « les 57 prompts compilés exacts + versions des gabarits »
+ * (docs/04, docs/07 §4). Gel du PromptSet au lancement : un livre est toujours
+ * re-générable et diagnosticable avec ses prompts d'époque.
+ */
+export const promptSnapshotContentSchema = z
+  .object({
+    frozenAt: z.string().min(1),
+    prompts: z
+      .array(
+        z
+          .object({
+            templateKey: z.string().min(1),
+            templateVersion: z.number().int().min(1),
+            model: modelIntentSchema,
+            content: z.string().min(1),
+            /** Votre édition manuelle prime et survit aux recompilations (docs/07 §1). */
+            editedByUser: z.boolean().default(false),
+          })
+          .strict(),
+      )
+      .min(1),
+    /** Rapport du juge des prompts, niveau 2 de VÉRIF-PROMPTS (docs/07 §4). */
+    verification: z
+      .object({
+        linterPassed: z.boolean(),
+        judgePassed: z.boolean(),
+        corrections: z.array(z.string()).default([]),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type PromptSnapshotContent = z.output<typeof promptSnapshotContentSchema>;
+
+/** Commandes UI → worker (docs/02 §3, docs/04 `CommandQueue`). */
+export const COMMAND_NAMES = [
+  "start-run",
+  "pause-run",
+  "resume-run",
+  "cancel-run",
+  "retry-step",
+  "regenerate-chapter",
+  "approve-checkpoint",
+  "arbitrate-verdict",
+  "rebuild-exports",
+] as const;
+export const commandNameSchema = z.enum(COMMAND_NAMES);
+
+/** `CommandQueue.payload` — le contenu d'une commande UI. */
+export const commandPayloadSchema = z
+  .object({
+    command: commandNameSchema,
+    bookId: z.string().optional(),
+    runId: z.string().optional(),
+    stepKey: z.string().optional(),
+    chapterPosition: z.number().int().min(0).optional(),
+    verdictId: z.string().optional(),
+    /** Décision d'arbitrage humain (docs/08 §2 : aucun abaissement de seuil). */
+    decision: z.enum(["accept", "reject", "rewrite"]).optional(),
+    note: z.string().optional(),
+  })
+  .strict();
+export type CommandPayload = z.output<typeof commandPayloadSchema>;
+
+/** `AppEvent.data` — contexte structuré d'un événement de journal (docs/18 §3). */
+export const appEventDataSchema = z
+  .object({
+    runId: z.string().optional(),
+    bookId: z.string().optional(),
+    stepKey: z.string().optional(),
+    /** Progression globale pondérée par coût estimé (docs/06 §6). */
+    progress: z.number().min(0).max(1).optional(),
+    durationMs: z.number().int().min(0).optional(),
+    error: z.string().optional(),
+    /** Détails libres — jamais de secret : le logger rédige (docs/18 §1). */
+    details: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+  })
+  .strict();
+export type AppEventData = z.output<typeof appEventDataSchema>;

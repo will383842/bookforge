@@ -7,8 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./seed": "./src/seed.ts",
-    "./backup": "./src/backup.ts",
-    "./testing": "./src/testing.ts"
+    "./backup": "./src/backup.ts"
   },
   "scripts": {
     "generate": "node --import tsx ../../scripts/with-env.ts prisma generate",

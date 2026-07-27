@@ -1,0 +1,1510 @@
+/**
+ * Les 44 `JudgeDefinition` : (17 juges + 5 juges fiction) × 2 langues
+ * (docs/03 §3, docs/08 §1, annexe 99 D.1).
+ *
+ * docs/08 §2 impose des **grilles ancrées** : « chaque note est définie par des exemples
+ * concrets ("6/10 = un lecteur motivé finit le chapitre mais ne le recommande pas"), pas
+ * par des adjectifs ». Chaque critère porte donc au moins trois ancres chiffrées.
+ *
+ * La version anglaise n'est PAS une copie : docs/08 §1 précise que J1-EN est calibré sur
+ * les listes de fréquence de l'anglais et que J9 devient « Juge Langue anglaise » avec
+ * ses propres règles typographiques.
+ */
+
+import type { JudgeRubric, Locale } from "@bookforge/shared";
+import { judgeRubricSchema } from "@bookforge/shared";
+
+export interface JudgeSeed {
+  key: string;
+  language: Locale;
+  name: string;
+  rubric: JudgeRubric;
+  blocking: boolean;
+  version: number;
+}
+
+/** Cibles usuelles : un juge de chapitre relit aussi le manuscrit complet (docs/08 §3). */
+const CHAPTER_AND_BOOK = ["chapter_version", "book"] as const;
+
+interface JudgeSpec {
+  key: string;
+  blocking: boolean;
+  /** Seuil surchargeant le défaut 8,5 (docs/08 §1). */
+  threshold?: number;
+  minCharges?: number;
+  targets?: readonly ("chapter_version" | "book" | "asset" | "audio_segment" | "artifact")[];
+  comparative?: boolean;
+  multimodal?: boolean;
+  fr: { name: string; mission: string; criteria: CriterionSpec[] };
+  en: { name: string; mission: string; criteria: CriterionSpec[] };
+}
+
+interface CriterionSpec {
+  key: string;
+  label: string;
+  weight?: number;
+  /** Ancres : [note, signification concrète]. Au moins trois par critère. */
+  anchors: [number, string][];
+}
+
+function buildRubric(spec: JudgeSpec, locale: Locale): JudgeRubric {
+  const side = locale === "fr" ? spec.fr : spec.en;
+  return judgeRubricSchema.parse({
+    mission: side.mission,
+    criteria: side.criteria.map((criterion) => ({
+      key: criterion.key,
+      label: criterion.label,
+      weight: criterion.weight ?? 1,
+      anchors: criterion.anchors.map(([score, meaning]) => ({ score, meaning })),
+    })),
+    threshold: spec.threshold ?? 8.5,
+    minCharges: spec.minCharges ?? 3,
+    targets: spec.targets ?? CHAPTER_AND_BOOK,
+    comparative: spec.comparative ?? false,
+    multimodal: spec.multimodal ?? false,
+  });
+}
+
+/* ------------------------------------------------------------------ les 17 juges */
+
+const JUDGE_SPECS: readonly JudgeSpec[] = [
+  {
+    key: "J1-enfant",
+    blocking: true,
+    // « ✔ (9/10 si le titre promet la simplicité) » — surcharge par moule/options.
+    comparative: true,
+    fr: {
+      name: "Juge Enfant de 10 ans (« Léo »)",
+      mission:
+        "Simuler un lecteur de 10 ans : citer chaque phrase incomprise, et mesurer longueur des phrases, mots rares, densité de concepts. Tout le livre doit être compréhensible sans bagage technique.",
+      criteria: [
+        {
+          key: "comprehension",
+          label: "Compréhension immédiate",
+          weight: 0.5,
+          anchors: [
+            [3, "Plus de cinq phrases par page sont incompréhensibles sans relire."],
+            [6, "Une ou deux phrases par page demandent une relecture."],
+            [9, "Tout se comprend à la première lecture, y compris les passages techniques."],
+          ],
+        },
+        {
+          key: "phrases",
+          label: "Longueur et simplicité des phrases",
+          weight: 0.25,
+          anchors: [
+            [3, "Phrases de plus de 30 mots fréquentes, plusieurs idées par phrase."],
+            [6, "Moyenne autour de 18 mots, quelques phrases dépassent 25 mots."],
+            [9, "Moyenne de 12 mots, jamais plus de 25 (annexe 99 D.3)."],
+          ],
+        },
+        {
+          key: "concepts",
+          label: "Densité de concepts nouveaux",
+          weight: 0.25,
+          anchors: [
+            [3, "Plusieurs concepts neufs par page, sans analogie."],
+            [6, "Un concept neuf par page, l'analogie arrive après le mot exact."],
+            [9, "Un concept neuf par page, précédé de son analogie du quotidien."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Ten-Year-Old Reader Judge (“Leo”)",
+      mission:
+        "Read as a ten-year-old would: quote every sentence you could not follow, and measure sentence length, rare words (English frequency lists) and density of new concepts. The whole book must be understandable with no technical background.",
+      criteria: [
+        {
+          key: "comprehension",
+          label: "Immediate comprehension",
+          weight: 0.5,
+          anchors: [
+            [3, "More than five sentences per page cannot be followed without rereading."],
+            [6, "One or two sentences per page require a second pass."],
+            [9, "Everything lands on first reading, technical passages included."],
+          ],
+        },
+        {
+          key: "sentences",
+          label: "Sentence length and simplicity",
+          weight: 0.25,
+          anchors: [
+            [3, "Sentences over 30 words are common; several ideas per sentence."],
+            [6, "Average near 18 words; some sentences exceed 25."],
+            [9, "Average of 12 words, never above 25."],
+          ],
+        },
+        {
+          key: "concepts",
+          label: "Density of new concepts",
+          weight: 0.25,
+          anchors: [
+            [3, "Several new concepts per page, no analogy offered."],
+            [6, "One new concept per page; the analogy comes after the term."],
+            [9, "One new concept per page, introduced by an everyday analogy first."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J2-anti-jargon",
+    blocking: true,
+    fr: {
+      name: "Juge Anti-jargon",
+      mission:
+        "Zéro terme technique non expliqué par une analogie dans la même page. Appliquer la liste noire compilée pour ce livre.",
+      criteria: [
+        {
+          key: "termes-non-expliques",
+          label: "Termes techniques non expliqués",
+          anchors: [
+            [3, "Plus de trois termes de la liste noire utilisés tels quels."],
+            [6, "Un terme technique expliqué une page plus loin, pas sur place."],
+            [9, "Chaque terme technique est reformulé ou imagé dans la même page."],
+          ],
+        },
+        {
+          key: "analogies",
+          label: "Qualité des reformulations",
+          anchors: [
+            [3, "Les reformulations utilisent d'autres termes techniques."],
+            [6, "Reformulations correctes mais abstraites."],
+            [9, "Chaque reformulation s'appuie sur une situation du quotidien."],
+          ],
+        },
+        {
+          key: "constance",
+          label: "Constance terminologique",
+          anchors: [
+            [3, "Le même concept est désigné par trois mots différents."],
+            [6, "Une dérive terminologique ponctuelle."],
+            [9, "Un concept = un mot, celui de la bible, partout."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Anti-Jargon Judge",
+      mission:
+        "No technical term may appear without a same-page plain-language explanation. Enforce this book's compiled blocklist.",
+      criteria: [
+        {
+          key: "unexplained-terms",
+          label: "Unexplained technical terms",
+          anchors: [
+            [3, "More than three blocklisted terms used as-is."],
+            [6, "One technical term explained a page later, not on the spot."],
+            [9, "Every technical term is reframed or illustrated on the same page."],
+          ],
+        },
+        {
+          key: "analogies",
+          label: "Quality of plain-language rewording",
+          anchors: [
+            [3, "Rewordings rely on further technical terms."],
+            [6, "Rewordings are correct but abstract."],
+            [9, "Every rewording rests on an everyday situation."],
+          ],
+        },
+        {
+          key: "consistency",
+          label: "Terminological consistency",
+          anchors: [
+            [3, "The same concept is named three different ways."],
+            [6, "One isolated terminology drift."],
+            [9, "One concept, one word — the bible's word — everywhere."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J3-exactitude",
+    blocking: true,
+    fr: {
+      name: "Juge Exactitude",
+      mission:
+        "Croiser chaque affirmation avec la FactBase. Toute statistique, date ou nom sans source est une faute majeure.",
+      criteria: [
+        {
+          key: "sources",
+          label: "Affirmations sourcées",
+          weight: 0.6,
+          anchors: [
+            [3, "Plusieurs chiffres ou dates sans aucune source."],
+            [6, "Une affirmation chiffrée non sourcée subsiste."],
+            [9, "Chaque affirmation vérifiable renvoie à un fait de la FactBase."],
+          ],
+        },
+        {
+          key: "fidelite",
+          label: "Fidélité à la source",
+          weight: 0.4,
+          anchors: [
+            [3, "Un chiffre est déformé ou sorti de son contexte."],
+            [6, "Une nuance de la source est perdue dans la reformulation."],
+            [9, "Chaque reprise respecte le sens et la portée de la source."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Accuracy Judge",
+      mission:
+        "Cross-check every claim against the FactBase. Any statistic, date or name without a source is a major fault.",
+      criteria: [
+        {
+          key: "sources",
+          label: "Sourced claims",
+          weight: 0.6,
+          anchors: [
+            [3, "Several figures or dates carry no source at all."],
+            [6, "One unsourced quantified claim remains."],
+            [9, "Every checkable claim maps to a FactBase entry."],
+          ],
+        },
+        {
+          key: "faithfulness",
+          label: "Faithfulness to the source",
+          weight: 0.4,
+          anchors: [
+            [3, "A figure is distorted or taken out of context."],
+            [6, "A nuance of the source is lost in the rewording."],
+            [9, "Every restatement preserves the meaning and scope of its source."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J4-coherence",
+    blocking: true,
+    fr: {
+      name: "Juge Cohérence",
+      mission:
+        "Traquer les contradictions entre chapitres, les promesses du contrat de lecture non tenues, et la terminologie qui dérive.",
+      criteria: [
+        {
+          key: "contradictions",
+          label: "Contradictions internes",
+          anchors: [
+            [3, "Deux passages affirment le contraire l'un de l'autre."],
+            [6, "Une tension non résolue entre deux chapitres."],
+            [9, "Aucune contradiction ; les nuances sont explicitées."],
+          ],
+        },
+        {
+          key: "promesses",
+          label: "Promesses tenues (contrat de lecture S5)",
+          anchors: [
+            [3, "Deux promesses du contrat ne sont jamais honorées."],
+            [6, "Une promesse est honorée partiellement."],
+            [9, "Chaque promesse du contrat est tenue et identifiable."],
+          ],
+        },
+        {
+          key: "terminologie",
+          label: "Stabilité de la terminologie",
+          anchors: [
+            [3, "La terminologie dérive dans la moitié du livre."],
+            [6, "Une dérive isolée."],
+            [9, "Terminologie strictement conforme à la bible."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Consistency Judge",
+      mission:
+        "Hunt contradictions across chapters, unmet reading-contract promises, and drifting terminology.",
+      criteria: [
+        {
+          key: "contradictions",
+          label: "Internal contradictions",
+          anchors: [
+            [3, "Two passages state the opposite of each other."],
+            [6, "One unresolved tension between two chapters."],
+            [9, "No contradiction; nuances are made explicit."],
+          ],
+        },
+        {
+          key: "promises",
+          label: "Promises kept (reading contract S5)",
+          anchors: [
+            [3, "Two contract promises are never honoured."],
+            [6, "One promise is only partly honoured."],
+            [9, "Every promise is kept and identifiable."],
+          ],
+        },
+        {
+          key: "terminology",
+          label: "Terminology stability",
+          anchors: [
+            [3, "Terminology drifts through half the book."],
+            [6, "One isolated drift."],
+            [9, "Terminology strictly matches the bible."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J5-anti-redondance",
+    blocking: true,
+    fr: {
+      name: "Juge Anti-redondance",
+      mission:
+        "Détecter idées, exemples et formules répétés à l'intérieur d'un chapitre et entre tous les couples de chapitres. Nuance : le mantra central DOIT revenir, ses formulations jamais.",
+      criteria: [
+        {
+          key: "idees",
+          label: "Idées recyclées",
+          anchors: [
+            [3, "Trois idées sont resservies sans apport nouveau."],
+            [6, "Une idée réapparaît sans progression."],
+            [9, "Chaque reprise sert une progression explicite."],
+          ],
+        },
+        {
+          key: "formules",
+          label: "Formules répétées",
+          anchors: [
+            [3, "La même formulation revient mot pour mot plus de deux fois."],
+            [6, "Une formulation revient à l'identique une fois."],
+            [9, "Le mantra revient ; sa formulation change à chaque fois."],
+          ],
+        },
+        {
+          key: "exemples",
+          label: "Exemples recyclés",
+          anchors: [
+            [3, "Le même exemple illustre trois points différents."],
+            [6, "Un exemple est réutilisé une fois sans être requalifié."],
+            [9, "Chaque exemple sert un point unique, ou est explicitement rappelé."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Anti-Redundancy Judge",
+      mission:
+        "Detect ideas, examples and phrasings repeated inside a chapter and across every pair of chapters. Caveat: the central mantra MUST recur; its wording never should.",
+      criteria: [
+        {
+          key: "ideas",
+          label: "Recycled ideas",
+          anchors: [
+            [3, "Three ideas are served again with nothing new."],
+            [6, "One idea reappears without progression."],
+            [9, "Every restatement serves an explicit progression."],
+          ],
+        },
+        {
+          key: "phrasings",
+          label: "Repeated phrasings",
+          anchors: [
+            [3, "The same wording recurs verbatim more than twice."],
+            [6, "One wording recurs verbatim once."],
+            [9, "The mantra recurs; its wording changes every time."],
+          ],
+        },
+        {
+          key: "examples",
+          label: "Recycled examples",
+          anchors: [
+            [3, "The same example illustrates three different points."],
+            [6, "One example is reused once without requalification."],
+            [9, "Each example serves a single point, or is explicitly called back."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J6-ennui",
+    blocking: true,
+    comparative: true,
+    fr: {
+      name: "Juge Ennui",
+      mission:
+        "Noter chaque page sur « ai-je envie de tourner la page ? ». Signaler tout passage de plus de 600 mots sans histoire, exemple ni surprise.",
+      criteria: [
+        {
+          key: "envie",
+          label: "Envie de continuer",
+          weight: 0.6,
+          anchors: [
+            [3, "J'ai décroché deux fois dans le chapitre."],
+            [6, "Un lecteur motivé finit le chapitre mais ne le recommande pas."],
+            [9, "Je tourne la page sans y penser, jusqu'au bout."],
+          ],
+        },
+        {
+          key: "plages-arides",
+          label: "Plages sans concret",
+          weight: 0.4,
+          anchors: [
+            [3, "Plus de 1 000 mots d'affilée sans histoire ni exemple."],
+            [6, "Une plage de 600 à 800 mots sans concret."],
+            [9, "Jamais plus de 400 mots sans histoire, exemple ou surprise."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Boredom Judge",
+      mission:
+        "Score every page on “do I want to turn it?”. Flag any stretch over 600 words with no story, example or surprise.",
+      criteria: [
+        {
+          key: "pull",
+          label: "Desire to keep reading",
+          weight: 0.6,
+          anchors: [
+            [3, "I disengaged twice within the chapter."],
+            [6, "A motivated reader finishes the chapter but would not recommend it."],
+            [9, "I turn pages without noticing, all the way through."],
+          ],
+        },
+        {
+          key: "dry-stretches",
+          label: "Stretches without concreteness",
+          weight: 0.4,
+          anchors: [
+            [3, "Over 1,000 consecutive words with no story or example."],
+            [6, "One 600-to-800-word stretch with nothing concrete."],
+            [9, "Never more than 400 words without story, example or surprise."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J7-originalite",
+    blocking: true,
+    comparative: true,
+    fr: {
+      name: "Juge Originalité",
+      mission:
+        "Chasser les généralités que contiennent tous les livres du marché sur ce sujet, et exiger l'angle contre-intuitif promis par le positionnement.",
+      criteria: [
+        {
+          key: "generalites",
+          label: "Généralités interchangeables",
+          anchors: [
+            [3, "La moitié du chapitre pourrait figurer dans n'importe quel livre du domaine."],
+            [6, "Un développement entier reste générique."],
+            [9, "Chaque section porte un angle qu'on ne lit pas ailleurs."],
+          ],
+        },
+        {
+          key: "angle",
+          label: "Angle contre-intuitif tenu",
+          anchors: [
+            [3, "L'angle promis est absent du chapitre."],
+            [6, "L'angle est mentionné mais pas démontré."],
+            [9, "L'angle structure le raisonnement et surprend au moins une fois."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Originality Judge",
+      mission:
+        "Hunt the generalities every book in this niche already contains, and demand the counter-intuitive angle the positioning promised.",
+      criteria: [
+        {
+          key: "generalities",
+          label: "Interchangeable generalities",
+          anchors: [
+            [3, "Half the chapter could sit in any book on the topic."],
+            [6, "One whole section stays generic."],
+            [9, "Every section carries an angle you do not read elsewhere."],
+          ],
+        },
+        {
+          key: "angle",
+          label: "Counter-intuitive angle held",
+          anchors: [
+            [3, "The promised angle is absent from the chapter."],
+            [6, "The angle is mentioned but never demonstrated."],
+            [9, "The angle structures the argument and surprises at least once."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J8-voix-auteur",
+    blocking: true,
+    fr: {
+      name: "Juge Voix d'auteur",
+      mission:
+        "Comparer au style guide du persona : le livre doit sonner comme UN auteur humain, pas comme un modèle.",
+      criteria: [
+        {
+          key: "fidelite-style",
+          label: "Fidélité au style guide",
+          anchors: [
+            [3, "Le ton contredit le style guide sur plusieurs pages."],
+            [6, "Le ton est conforme mais impersonnel."],
+            [9, "On reconnaît la voix du persona dans chaque page."],
+          ],
+        },
+        {
+          key: "tics-ia",
+          label: "Absence de tics de modèle",
+          anchors: [
+            [3, "Symétries mécaniques, listes réflexes, « il est important de noter »."],
+            [6, "Un ou deux tics résiduels."],
+            [9, "Aucun tic de modèle ; le rythme est humain et varié."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Author Voice Judge",
+      mission:
+        "Compare against the persona's style guide: the book must sound like ONE human author, not like a model.",
+      criteria: [
+        {
+          key: "style-fidelity",
+          label: "Fidelity to the style guide",
+          anchors: [
+            [3, "The tone contradicts the style guide over several pages."],
+            [6, "The tone complies but stays impersonal."],
+            [9, "The persona's voice is recognisable on every page."],
+          ],
+        },
+        {
+          key: "model-tics",
+          label: "Absence of model tics",
+          anchors: [
+            [3, "Mechanical symmetry, reflex lists, “it's important to note”."],
+            [6, "One or two residual tics."],
+            [9, "No model tics; rhythm is human and varied."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J9-langue",
+    blocking: true,
+    fr: {
+      name: "Juge Langue française",
+      mission:
+        "Grammaire, typographie française (espaces insécables, guillemets « », tirets cadratins), niveau de langue, tics résiduels.",
+      criteria: [
+        {
+          key: "grammaire",
+          label: "Grammaire et orthographe",
+          anchors: [
+            [3, "Plus de trois fautes par page."],
+            [6, "Une faute par page."],
+            [9, "Aucune faute ; accords et concordances impeccables."],
+          ],
+        },
+        {
+          key: "typographie",
+          label: "Typographie française",
+          anchors: [
+            [3, "Guillemets droits, espaces manquantes avant « : » et « ? »."],
+            [6, "Typographie correcte sauf sur les nombres et les tirets."],
+            [9, "Espaces insécables, guillemets français, tirets cadratins : tout est juste."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "English Language Judge",
+      mission:
+        "Grammar, English typographic conventions (curly quotes, em dashes without spaces, serial comma policy), register, residual tics.",
+      criteria: [
+        {
+          key: "grammar",
+          label: "Grammar and spelling",
+          anchors: [
+            [3, "More than three errors per page."],
+            [6, "One error per page."],
+            [9, "No errors; agreement and tense sequences are flawless."],
+          ],
+        },
+        {
+          key: "typography",
+          label: "English typography",
+          anchors: [
+            [3, "Straight quotes, French spacing before punctuation left over from the source."],
+            [6, "Typography correct except for dashes and numerals."],
+            [9, "Curly quotes, em dashes, numerals and units all follow English usage."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J10-structure",
+    blocking: true,
+    fr: {
+      name: "Juge Structure",
+      mission:
+        "Équilibre des chapitres (±20 %), progression, qualité des ouvertures, transitions et titres. Bloquer si l'écart au contrat de longueur dépasse ±15 % du total.",
+      criteria: [
+        {
+          key: "equilibre",
+          label: "Équilibre des chapitres",
+          anchors: [
+            [3, "Un chapitre fait le double d'un autre."],
+            [6, "Écart de 30 % entre le plus court et le plus long."],
+            [9, "Tous les chapitres tiennent dans ±20 % de la cible."],
+          ],
+        },
+        {
+          key: "progression",
+          label: "Progression",
+          anchors: [
+            [3, "L'ordre des chapitres pourrait être permuté sans perte."],
+            [6, "La progression existe mais n'est pas sensible à la lecture."],
+            [9, "Chaque chapitre suppose le précédent et prépare le suivant."],
+          ],
+        },
+        {
+          key: "ouvertures",
+          label: "Ouvertures et titres",
+          anchors: [
+            [3, "Ouverture en « Dans ce chapitre nous allons »."],
+            [6, "Ouverture correcte mais sans accroche."],
+            [9, "Chaque ouverture accroche par une histoire ou une question."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Structure Judge",
+      mission:
+        "Chapter balance (±20%), progression, quality of openings, transitions and titles. Block if the total length deviates more than ±15% from contract.",
+      criteria: [
+        {
+          key: "balance",
+          label: "Chapter balance",
+          anchors: [
+            [3, "One chapter is twice the length of another."],
+            [6, "30% gap between shortest and longest."],
+            [9, "Every chapter sits within ±20% of target."],
+          ],
+        },
+        {
+          key: "progression",
+          label: "Progression",
+          anchors: [
+            [3, "Chapters could be reordered with no loss."],
+            [6, "Progression exists but is not felt while reading."],
+            [9, "Each chapter assumes the previous one and sets up the next."],
+          ],
+        },
+        {
+          key: "openings",
+          label: "Openings and titles",
+          anchors: [
+            [3, "Opens with “In this chapter we will”."],
+            [6, "Correct opening with no hook."],
+            [9, "Every opening hooks with a story or a question."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J11-visuel",
+    blocking: true,
+    multimodal: true,
+    targets: ["asset"],
+    minCharges: 1,
+    fr: {
+      name: "Juge Visuel",
+      mission:
+        "Regarder chaque image produite : lisibilité, cohérence avec la charte, absence de texte déformé, message compris en 3 secondes, lisibilité en niveaux de gris (e-ink et print N&B).",
+      criteria: [
+        {
+          key: "lisibilite",
+          label: "Lisibilité",
+          anchors: [
+            [3, "Texte illisible ou éléments qui se chevauchent."],
+            [6, "Lisible en couleur, confus en niveaux de gris."],
+            [9, "Lisible en couleur ET en niveaux de gris, à taille réduite."],
+          ],
+        },
+        {
+          key: "message",
+          label: "Message compris en 3 secondes",
+          anchors: [
+            [3, "Le message ne se dégage pas, plus de 7 éléments."],
+            [6, "Le message demande une lecture attentive."],
+            [9, "Un seul message, saisi immédiatement."],
+          ],
+        },
+        {
+          key: "charte",
+          label: "Conformité à la charte",
+          anchors: [
+            [3, "Palette et typographie sans rapport avec la charte."],
+            [6, "Charte respectée à l'exception de la typographie."],
+            [9, "Palette, typographie et style strictement conformes."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Visual Judge",
+      mission:
+        "Look at every produced image: legibility, chart conformity, no distorted text, message grasped in 3 seconds, greyscale legibility (e-ink and B&W print).",
+      criteria: [
+        {
+          key: "legibility",
+          label: "Legibility",
+          anchors: [
+            [3, "Unreadable text or overlapping elements."],
+            [6, "Readable in colour, confusing in greyscale."],
+            [9, "Readable in colour AND greyscale, at reduced size."],
+          ],
+        },
+        {
+          key: "message",
+          label: "Message grasped in 3 seconds",
+          anchors: [
+            [3, "No message emerges; more than 7 elements."],
+            [6, "The message requires careful reading."],
+            [9, "One single message, grasped instantly."],
+          ],
+        },
+        {
+          key: "chart",
+          label: "Art-direction conformity",
+          anchors: [
+            [3, "Palette and type unrelated to the chart."],
+            [6, "Chart respected except for typography."],
+            [9, "Palette, type and style strictly conformant."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J12-ecoute",
+    blocking: true,
+    targets: ["audio_segment"],
+    fr: {
+      name: "Juge Écoute",
+      mission:
+        "Analyser la transcription re-générée depuis l'audio : mots écorchés, nombres mal lus, sigles mal prononcés, naturel et rythme. (Pipeline audio — V1.1.)",
+      criteria: [
+        {
+          key: "prononciation",
+          label: "Prononciation",
+          anchors: [
+            [3, "Plusieurs noms propres ou sigles écorchés."],
+            [6, "Un sigle mal prononcé."],
+            [9, "Tout est correctement prononcé, lexique de prononciation appliqué."],
+          ],
+        },
+        {
+          key: "rythme",
+          label: "Naturel et rythme",
+          anchors: [
+            [3, "Débit monotone, pauses au mauvais endroit."],
+            [6, "Rythme correct mais sans respiration."],
+            [9, "On croit entendre un narrateur humain."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Listening Judge",
+      mission:
+        "Analyse the transcript regenerated from the audio: mangled words, misread numbers, mispronounced acronyms, naturalness and pacing. (Audio pipeline — V1.1.)",
+      criteria: [
+        {
+          key: "pronunciation",
+          label: "Pronunciation",
+          anchors: [
+            [3, "Several proper nouns or acronyms mangled."],
+            [6, "One acronym mispronounced."],
+            [9, "Everything pronounced correctly; pronunciation lexicon applied."],
+          ],
+        },
+        {
+          key: "pacing",
+          label: "Naturalness and pacing",
+          anchors: [
+            [3, "Monotone delivery, pauses in the wrong places."],
+            [6, "Correct pacing but no breathing."],
+            [9, "It sounds like a human narrator."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J13-buzz",
+    blocking: true,
+    targets: ["book"],
+    fr: {
+      name: "Juge Buzz",
+      mission:
+        "Verdict final de marketabilité : ce livre a-t-il réuni les ingrédients du bouche-à-oreille ? Inclut la « surlignabilité » — les phrases-choc marquent-elles réellement ?",
+      criteria: [
+        {
+          key: "surlignabilite",
+          label: "Surlignabilité",
+          anchors: [
+            [3, "Aucune phrase qu'on aurait envie de surligner."],
+            [6, "Deux ou trois phrases marquantes dans tout le livre."],
+            [9, "Deux à trois phrases marquantes par chapitre, intégrées naturellement."],
+          ],
+        },
+        {
+          key: "promesse",
+          label: "Promesse et ennemi commun",
+          anchors: [
+            [3, "Ni promesse claire ni angle qui divise."],
+            [6, "Promesse claire mais consensuelle."],
+            [9, "Promesse nette, ennemi commun identifié, idée contre-intuitive assumée."],
+          ],
+        },
+        {
+          key: "partage",
+          label: "Envie d'en parler",
+          anchors: [
+            [3, "Rien à raconter à un ami après lecture."],
+            [6, "Une idée à raconter."],
+            [9, "Trois idées qu'on a envie de raconter le soir même."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Buzz Judge",
+      mission:
+        "Final marketability verdict: does this book have the ingredients of word of mouth? Includes “highlightability” — do the signature lines actually land?",
+      criteria: [
+        {
+          key: "highlightability",
+          label: "Highlightability",
+          anchors: [
+            [3, "Not one sentence worth highlighting."],
+            [6, "Two or three memorable lines in the whole book."],
+            [9, "Two to three memorable lines per chapter, naturally embedded."],
+          ],
+        },
+        {
+          key: "promise",
+          label: "Promise and common enemy",
+          anchors: [
+            [3, "Neither a clear promise nor a dividing angle."],
+            [6, "Clear but consensual promise."],
+            [9, "Sharp promise, identified common enemy, owned counter-intuitive idea."],
+          ],
+        },
+        {
+          key: "shareability",
+          label: "Urge to talk about it",
+          anchors: [
+            [3, "Nothing to tell a friend afterwards."],
+            [6, "One idea worth retelling."],
+            [9, "Three ideas you want to retell the same evening."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J14-transformation",
+    blocking: true,
+    fr: {
+      name: "Juge Transformation",
+      mission:
+        "Écrire noir sur blanc ce que le lecteur SAIT ou SAIT FAIRE à la fin du chapitre qu'il ne savait pas avant. Un chapitre sans transformation nette est refusé.",
+      criteria: [
+        {
+          key: "acquis",
+          label: "Acquis explicite",
+          weight: 0.6,
+          anchors: [
+            [3, "Impossible de nommer un acquis à la fin du chapitre."],
+            [6, "Un acquis, mais flou ou déjà connu du public visé."],
+            [9, "Un acquis nommable en une phrase, nouveau pour le public visé."],
+          ],
+        },
+        {
+          key: "capacite",
+          label: "Capacité d'agir",
+          weight: 0.4,
+          anchors: [
+            [3, "Aucun pas concret proposé."],
+            [6, "Un pas concret, mais sans mode d'emploi."],
+            [9, "Un pas concret que le lecteur peut faire le jour même."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Transformation Judge",
+      mission:
+        "State in plain words what the reader KNOWS or CAN DO at the end of the chapter that they could not before. A chapter without clear transformation is rejected.",
+      criteria: [
+        {
+          key: "gain",
+          label: "Explicit gain",
+          weight: 0.6,
+          anchors: [
+            [3, "No gain can be named at the end of the chapter."],
+            [6, "One gain, but vague or already known to the target reader."],
+            [9, "One gain nameable in a sentence, new to the target reader."],
+          ],
+        },
+        {
+          key: "capability",
+          label: "Ability to act",
+          weight: 0.4,
+          anchors: [
+            [3, "No concrete step offered."],
+            [6, "One concrete step, with no instructions."],
+            [9, "One concrete step the reader can take the same day."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J15-tension",
+    blocking: true,
+    fr: {
+      name: "Juge Tension",
+      mission:
+        "Noter le « tenir en haleine » page par page. Simuler un lecteur du soir : « à quelle page aurais-je posé le livre ? » — la réponse doit être « jamais ».",
+      criteria: [
+        {
+          key: "boucles",
+          label: "Boucles ouvertes",
+          anchors: [
+            [3, "Aucune question en suspens : rien ne tire vers l'avant."],
+            [6, "Une boucle ouverte, refermée trop vite."],
+            [9, "Toujours au moins une question ouverte qui tire le lecteur."],
+          ],
+        },
+        {
+          key: "fins-de-chapitre",
+          label: "Fins de chapitre en tremplin",
+          anchors: [
+            [3, "Le chapitre se termine par un résumé plat."],
+            [6, "La fin annonce la suite sans donner envie."],
+            [9, "La fin donne envie de commencer le suivant immédiatement."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Tension Judge",
+      mission:
+        "Score page-turning pull page by page. Simulate a bedtime reader: “at which page would I have put the book down?” — the answer must be “never”.",
+      criteria: [
+        {
+          key: "open-loops",
+          label: "Open loops",
+          anchors: [
+            [3, "No question left hanging: nothing pulls forward."],
+            [6, "One open loop, closed too quickly."],
+            [9, "Always at least one open question pulling the reader on."],
+          ],
+        },
+        {
+          key: "chapter-endings",
+          label: "Chapter endings as springboards",
+          anchors: [
+            [3, "The chapter ends on a flat summary."],
+            [6, "The ending announces what follows without creating desire."],
+            [9, "The ending makes you start the next chapter immediately."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J16-banc-essai",
+    blocking: true,
+    targets: ["artifact"],
+    minCharges: 1,
+    fr: {
+      name: "Juge Banc d'Essai",
+      mission:
+        "Aucun prompt, skill ou automatisation ne figure dans le livre sans avoir été réellement exécuté et validé sur les modèles cibles. Juger les SORTIES obtenues, pas le texte du prompt.",
+      criteria: [
+        {
+          key: "execution",
+          label: "Exécution réelle",
+          anchors: [
+            [3, "Aucun test réel : les sorties montrées sont inventées."],
+            [6, "Un seul cas d'entrée testé."],
+            [9, "Deux à trois cas d'entrée testés, sorties réelles reproduites dans le livre."],
+          ],
+        },
+        {
+          key: "tenue-de-promesse",
+          label: "La sortie fait ce que le livre promet",
+          anchors: [
+            [3, "La sortie ne correspond pas à la promesse de la fiche."],
+            [6, "La sortie correspond partiellement."],
+            [9, "La sortie fait exactement ce que la fiche annonce, de façon constante."],
+          ],
+        },
+        {
+          key: "completude-fiche",
+          label: "Complétude de la fiche",
+          anchors: [
+            [3, "Ni variables, ni exemple, ni erreurs classiques."],
+            [6, "Fiche complète sauf les variantes."],
+            [
+              9,
+              "Objectif, prompt copiable, variables, exemple réel, variantes, erreurs classiques.",
+            ],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Test Bench Judge",
+      mission:
+        "No prompt, skill or automation appears in the book without having been actually executed and validated on the target models. Judge the OUTPUTS obtained, not the prompt text.",
+      criteria: [
+        {
+          key: "execution",
+          label: "Real execution",
+          anchors: [
+            [3, "No real test: the shown outputs are invented."],
+            [6, "Only one input case tested."],
+            [9, "Two to three input cases tested; real outputs reproduced in the book."],
+          ],
+        },
+        {
+          key: "promise-kept",
+          label: "The output does what the book promises",
+          anchors: [
+            [3, "The output does not match the card's promise."],
+            [6, "The output partly matches."],
+            [9, "The output does exactly what the card claims, consistently."],
+          ],
+        },
+        {
+          key: "card-completeness",
+          label: "Card completeness",
+          anchors: [
+            [3, "No variables, no example, no common mistakes."],
+            [6, "Complete card except variants."],
+            [9, "Goal, copyable prompt, variables, real example, variants, common mistakes."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J17-fluidite",
+    blocking: true,
+    targets: ["book"],
+    fr: {
+      name: "Juge Fluidité inter-chapitres",
+      mission:
+        "Ne pas juger les chapitres un par un mais la LECTURE CONTINUE : pour chaque couture (fin du chapitre N + début du N+1), la transition est-elle naturelle, la promesse du tremplin tenue, les rappels dosés, l'énergie de lecture en hausse ? Citer les DEUX passages de chaque couture défaillante.",
+      criteria: [
+        {
+          key: "transition",
+          label: "Naturel de la transition",
+          anchors: [
+            [3, "Rupture de ton ou de sujet entre les deux chapitres."],
+            [6, "Transition correcte mais mécanique (« nous venons de voir… »)."],
+            [9, "On passe d'un chapitre à l'autre sans sentir la couture."],
+          ],
+        },
+        {
+          key: "promesse-tremplin",
+          label: "Promesse du tremplin tenue",
+          anchors: [
+            [3, "Le chapitre suivant ne traite pas ce que la fin du précédent annonçait."],
+            [6, "La promesse est tenue tardivement dans le chapitre."],
+            [9, "Le chapitre suivant ouvre exactement sur la promesse faite."],
+          ],
+        },
+        {
+          key: "rappels",
+          label: "Dosage des rappels",
+          anchors: [
+            [3, "Redite complète du chapitre précédent, ou amnésie totale."],
+            [6, "Rappel un peu long ou un peu court."],
+            [9, "Le rappel tient en une phrase et suffit."],
+          ],
+        },
+        {
+          key: "energie",
+          label: "Énergie de lecture",
+          anchors: [
+            [3, "L'énergie retombe nettement à la couture."],
+            [6, "L'énergie se maintient sans monter."],
+            [9, "L'énergie monte d'un chapitre à l'autre."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Cross-Chapter Flow Judge",
+      mission:
+        "Do not judge chapters one by one but CONTINUOUS READING: for each seam (end of chapter N + start of N+1), is the transition natural, the springboard promise kept, the recaps well dosed, the reading energy rising? Quote BOTH passages of every failing seam.",
+      criteria: [
+        {
+          key: "transition",
+          label: "Naturalness of the transition",
+          anchors: [
+            [3, "Break in tone or subject between the two chapters."],
+            [6, "Correct but mechanical transition (“as we have just seen…”)."],
+            [9, "You move from one chapter to the next without feeling the seam."],
+          ],
+        },
+        {
+          key: "springboard",
+          label: "Springboard promise kept",
+          anchors: [
+            [3, "The next chapter does not address what the previous ending announced."],
+            [6, "The promise is kept late in the chapter."],
+            [9, "The next chapter opens exactly on the promise made."],
+          ],
+        },
+        {
+          key: "recaps",
+          label: "Recap dosage",
+          anchors: [
+            [3, "Full repetition of the previous chapter, or total amnesia."],
+            [6, "Recap slightly too long or too short."],
+            [9, "The recap fits in one sentence and is enough."],
+          ],
+        },
+        {
+          key: "energy",
+          label: "Reading energy",
+          anchors: [
+            [3, "Energy clearly drops at the seam."],
+            [6, "Energy holds without rising."],
+            [9, "Energy rises from one chapter to the next."],
+          ],
+        },
+      ],
+    },
+  },
+];
+
+/* -------------------------------------------------------- les 5 juges fiction */
+
+const FICTION_JUDGE_SPECS: readonly JudgeSpec[] = [
+  {
+    key: "J-F1-intrigue",
+    blocking: true,
+    fr: {
+      name: "Juge Intrigue",
+      mission:
+        "Juger la mécanique narrative : enjeu clair, obstacles croissants, retournements préparés, promesse de genre tenue.",
+      criteria: [
+        {
+          key: "enjeu",
+          label: "Clarté de l'enjeu",
+          anchors: [
+            [3, "On ne sait pas ce qui est en jeu dans la scène."],
+            [6, "L'enjeu existe mais reste abstrait."],
+            [9, "L'enjeu est concret et coûteux pour le personnage."],
+          ],
+        },
+        {
+          key: "escalade",
+          label: "Escalade des obstacles",
+          anchors: [
+            [3, "Les obstacles se répètent au même niveau."],
+            [6, "Une escalade, puis un plateau."],
+            [9, "Chaque obstacle dépasse le précédent."],
+          ],
+        },
+        {
+          key: "retournements",
+          label: "Retournements préparés",
+          anchors: [
+            [3, "Le retournement sort de nulle part."],
+            [6, "Le retournement est préparé mais prévisible."],
+            [9, "Surprenant à la lecture, évident à la relecture."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Plot Judge",
+      mission:
+        "Judge narrative mechanics: clear stakes, escalating obstacles, set-up reversals, genre promise kept.",
+      criteria: [
+        {
+          key: "stakes",
+          label: "Clarity of stakes",
+          anchors: [
+            [3, "You cannot tell what is at stake in the scene."],
+            [6, "Stakes exist but stay abstract."],
+            [9, "Stakes are concrete and costly for the character."],
+          ],
+        },
+        {
+          key: "escalation",
+          label: "Obstacle escalation",
+          anchors: [
+            [3, "Obstacles repeat at the same level."],
+            [6, "One escalation, then a plateau."],
+            [9, "Every obstacle exceeds the previous one."],
+          ],
+        },
+        {
+          key: "reversals",
+          label: "Set-up reversals",
+          anchors: [
+            [3, "The reversal comes out of nowhere."],
+            [6, "The reversal is set up but predictable."],
+            [9, "Surprising on first read, obvious on reread."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J-F2-personnages",
+    blocking: true,
+    fr: {
+      name: "Juge Personnages",
+      mission:
+        "Juger désir, faille, voix propre et évolution : un personnage doit vouloir quelque chose et changer.",
+      criteria: [
+        {
+          key: "desir",
+          label: "Désir et faille",
+          anchors: [
+            [3, "Le personnage subit sans rien vouloir."],
+            [6, "Un désir énoncé mais jamais agi."],
+            [9, "Un désir agi, contredit par une faille intime."],
+          ],
+        },
+        {
+          key: "voix",
+          label: "Voix propre",
+          anchors: [
+            [3, "Tous les personnages parlent pareil."],
+            [6, "Deux voix distinctes, les autres interchangeables."],
+            [9, "On reconnaît chaque personnage à sa réplique, sans incise."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Character Judge",
+      mission:
+        "Judge desire, flaw, distinct voice and change: a character must want something and be altered.",
+      criteria: [
+        {
+          key: "desire",
+          label: "Desire and flaw",
+          anchors: [
+            [3, "The character endures without wanting anything."],
+            [6, "A desire is stated but never acted on."],
+            [9, "A desire acted on, contradicted by an inner flaw."],
+          ],
+        },
+        {
+          key: "voice",
+          label: "Distinct voice",
+          anchors: [
+            [3, "Every character speaks the same way."],
+            [6, "Two distinct voices, the rest interchangeable."],
+            [9, "You know who speaks from the line alone, without a tag."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J-F3-continuite",
+    blocking: true,
+    fr: {
+      name: "Juge Continuité",
+      mission:
+        "Vérifier la bible narrative : chronologie, géographie, détails physiques, règles de l'univers, objets et blessures.",
+      criteria: [
+        {
+          key: "chronologie",
+          label: "Chronologie",
+          anchors: [
+            [3, "Deux événements incompatibles dans le temps."],
+            [6, "Une imprécision de durée."],
+            [9, "Chronologie vérifiable de bout en bout."],
+          ],
+        },
+        {
+          key: "details",
+          label: "Détails et règles de l'univers",
+          anchors: [
+            [3, "Un personnage change d'apparence ou de nom."],
+            [6, "Un détail secondaire incohérent."],
+            [9, "Tous les détails concordent avec la bible."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Continuity Judge",
+      mission:
+        "Check the story bible: chronology, geography, physical details, world rules, objects and injuries.",
+      criteria: [
+        {
+          key: "chronology",
+          label: "Chronology",
+          anchors: [
+            [3, "Two events cannot both be true in time."],
+            [6, "One imprecision about duration."],
+            [9, "Chronology verifiable end to end."],
+          ],
+        },
+        {
+          key: "details",
+          label: "Details and world rules",
+          anchors: [
+            [3, "A character changes appearance or name."],
+            [6, "One inconsistent secondary detail."],
+            [9, "Every detail matches the bible."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J-F4-emotion",
+    blocking: true,
+    fr: {
+      name: "Juge Émotion",
+      mission:
+        "Mesurer l'effet réel sur le lecteur : la scène produit-elle l'émotion visée, sans la nommer à la place du lecteur ?",
+      criteria: [
+        {
+          key: "effet",
+          label: "Émotion produite",
+          anchors: [
+            [3, "Aucune émotion ; la scène informe."],
+            [6, "L'émotion est comprise mais pas ressentie."],
+            [9, "L'émotion est ressentie physiquement à la lecture."],
+          ],
+        },
+        {
+          key: "montre-ne-dis-pas",
+          label: "Montrer plutôt que nommer",
+          anchors: [
+            [3, "L'émotion est nommée à la place du lecteur (« il était triste »)."],
+            [6, "Alternance de scènes montrées et d'émotions nommées."],
+            [9, "L'émotion naît des gestes et des détails, jamais de l'étiquette."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Emotion Judge",
+      mission:
+        "Measure the real effect on the reader: does the scene produce the intended emotion without naming it on the reader's behalf?",
+      criteria: [
+        {
+          key: "effect",
+          label: "Emotion produced",
+          anchors: [
+            [3, "No emotion; the scene informs."],
+            [6, "The emotion is understood but not felt."],
+            [9, "The emotion is physically felt while reading."],
+          ],
+        },
+        {
+          key: "show-dont-tell",
+          label: "Show rather than name",
+          anchors: [
+            [3, "The emotion is named for the reader (“he was sad”)."],
+            [6, "Alternates shown scenes and named emotions."],
+            [9, "Emotion arises from gesture and detail, never from a label."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "J-F5-prose",
+    blocking: true,
+    fr: {
+      name: "Juge Prose",
+      mission:
+        "Juger la phrase elle-même : musicalité, variété des rythmes, justesse des images, absence de remplissage.",
+      criteria: [
+        {
+          key: "rythme",
+          label: "Variété du rythme",
+          anchors: [
+            [3, "Toutes les phrases ont la même longueur et la même structure."],
+            [6, "Le rythme varie par endroits."],
+            [9, "Le rythme épouse l'action : phrases courtes dans l'urgence, amples ailleurs."],
+          ],
+        },
+        {
+          key: "images",
+          label: "Justesse des images",
+          anchors: [
+            [3, "Métaphores usées ou incohérentes entre elles."],
+            [6, "Images correctes mais attendues."],
+            [9, "Chaque image est neuve et sert la scène."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Prose Judge",
+      mission:
+        "Judge the sentence itself: musicality, rhythmic variety, precision of imagery, absence of filler.",
+      criteria: [
+        {
+          key: "rhythm",
+          label: "Rhythmic variety",
+          anchors: [
+            [3, "Every sentence has the same length and shape."],
+            [6, "Rhythm varies in places."],
+            [9, "Rhythm follows the action: short under pressure, ample elsewhere."],
+          ],
+        },
+        {
+          key: "imagery",
+          label: "Precision of imagery",
+          anchors: [
+            [3, "Worn or mutually inconsistent metaphors."],
+            [6, "Correct but expected images."],
+            [9, "Every image is fresh and serves the scene."],
+          ],
+        },
+      ],
+    },
+  },
+];
+
+/** Les 22 juges (17 + 5 fiction), toutes langues confondues. */
+export const ALL_JUDGE_SPECS: readonly JudgeSpec[] = [...JUDGE_SPECS, ...FICTION_JUDGE_SPECS];
+
+/** Les 44 définitions à seeder : 22 juges × 2 langues (docs/03 §3, docs/08 §1). */
+export const JUDGE_SEEDS: readonly JudgeSeed[] = ALL_JUDGE_SPECS.flatMap((spec) =>
+  (["fr", "en"] as const).map((language) => ({
+    key: spec.key,
+    language,
+    name: language === "fr" ? spec.fr.name : spec.en.name,
+    rubric: buildRubric(spec, language),
+    blocking: spec.blocking,
+    version: 1,
+  })),
+);

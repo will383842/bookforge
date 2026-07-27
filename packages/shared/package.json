@@ -10,7 +10,9 @@
     "./config": "./src/config.ts",
     "./constants": "./src/constants.ts",
     "./logger": "./src/logger.ts",
-    "./errors": "./src/errors.ts"
+    "./errors": "./src/errors.ts",
+    "./env": "./src/env.ts",
+    "./schemas": "./src/schemas/index.ts"
   },
   "dependencies": {
     "pino": "^9.6.0",

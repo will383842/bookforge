@@ -1,0 +1,234 @@
+/**
+ * Miroirs zod des champs `Json` de la fabrication et des visuels (docs/04) :
+ * `Edition.kdpKit`, `Export.checksLog`, `CoverDesign.layers`,
+ * `BookArtifact.testedModels`.
+ *
+ * ZONE ARGENT : les calculs de redevance KDP sont traités comme critiques
+ * (docs/17 §2 — « tout ce qui touche l'argent […] jamais de contournement silencieux »).
+ * Les chiffres encodés ici viennent de l'annexe 99 K.3, vérifiés en juillet 2026.
+ */
+
+import { z } from "zod";
+import { localeSchema } from "./common";
+
+/* ------------------------------------------------------------------- kit KDP */
+
+/** Marchés KDP pour lesquels un prix est calculé (annexe 99 K.5). */
+export const KDP_MARKETPLACES = ["fr", "com", "co.uk", "de"] as const;
+export const kdpMarketplaceSchema = z.enum(KDP_MARKETPLACES);
+
+/**
+ * Prix d'un marché avec sa redevance nette. La règle des 70 % n'est valable QUE dans la
+ * fourchette 2,99–9,99 $, et le coût de livraison de 0,15 $/Mo s'en déduit (K.3) : un
+ * ebook illustré de 20 Mo perd 3 $ par vente. Ces trois nombres doivent rester visibles.
+ */
+export const kdpPriceSchema = z
+  .object({
+    marketplace: kdpMarketplaceSchema,
+    listPrice: z.number().positive(),
+    currency: z.string().min(1),
+    royaltyRate: z.union([z.literal(0.35), z.literal(0.7)]),
+    deliveryCost: z.number().min(0),
+    netRoyalty: z.number(),
+  })
+  .strict();
+
+/**
+ * Déclaration de contenu IA — « le point le plus critique du projet » (annexe 99 K.1).
+ * Trois cases distinctes à la soumission : texte, images, traduction. Un livre ne peut
+ * pas être marqué « prêt à publier » sans cette fiche.
+ */
+export const aiDisclosureSchema = z
+  .object({
+    text: z.enum(["ai-generated", "ai-assisted", "human"]),
+    images: z.enum(["ai-generated", "ai-assisted", "human", "none"]),
+    translation: z.enum(["ai-generated", "ai-assisted", "human", "none"]),
+    /** Formulation exacte proposée à la soumission. */
+    statement: z.string().min(1),
+  })
+  .strict();
+
+/** Une ligne de la checklist de publication (annexe 99 K.6). */
+export const checklistItemSchema = z
+  .object({
+    key: z.string().min(1),
+    label: z.string().min(1),
+    /** Coché automatiquement par une validation de l'outil, ou à cocher à la main. */
+    automatic: z.boolean(),
+    checked: z.boolean(),
+    detail: z.string().optional(),
+  })
+  .strict();
+
+/**
+ * `Edition.kdpKit` — « description, mots-clés, catégories, prix, déclaration IA »
+ * (docs/04). Les cardinalités sont celles d'Amazon : 7 mots-clés, 3 catégories
+ * (docs/13 §3, annexe 99 K.6).
+ */
+export const kdpKitSchema = z
+  .object({
+    /** Description Amazon en HTML autorisé, écrite en copywriting AIDA (Z3). */
+    descriptionHtml: z.string().min(1),
+    keywords: z.array(z.string().min(1)).max(7),
+    categories: z.array(z.string().min(1)).max(3),
+    prices: z.array(kdpPriceSchema).default([]),
+    aiDisclosure: aiDisclosureSchema,
+    checklist: z.array(checklistItemSchema).default([]),
+    /** Série Amazon : les collections sont déclarées en série (K.4). */
+    seriesName: z.string().optional(),
+    isbn: z.string().optional(),
+    /** Exclusivité KDP Select : décision stratégique par livre (K.3). */
+    kdpSelect: z.boolean().default(false),
+    /** Personne responsable UE, obligatoire pour l'imprimé vendu en UE (K.5, GPSR). */
+    gpsrResponsible: z.string().optional(),
+  })
+  .strict();
+export type KdpKit = z.output<typeof kdpKitSchema>;
+
+/* --------------------------------------------------------- validations d'export */
+
+/** Résultat d'une validation de fabrication (docs/13 §1.4 et §2). */
+export const validationResultSchema = z
+  .object({
+    key: z.string().min(1),
+    label: z.string().min(1),
+    /** Une validation bloquante en échec interdit la publication (docs/13 §1.4). */
+    blocking: z.boolean(),
+    passed: z.boolean(),
+    detail: z.string().optional(),
+    /** Détail brut de l'outil (sortie epubcheck, pdffonts…). */
+    output: z.string().optional(),
+  })
+  .strict();
+
+/** `Export.checksLog` — « détail des validations » (docs/04, docs/13). */
+export const checksLogSchema = z
+  .object({
+    checks: z.array(validationResultSchema).default([]),
+    /** epubcheck : ZÉRO erreur exigé, les avertissements sont listés (docs/13 §1.4). */
+    epubcheck: z
+      .object({
+        errors: z.number().int().min(0),
+        warnings: z.number().int().min(0),
+        fatal: z.number().int().min(0).default(0),
+        messages: z.array(z.string()).default([]),
+      })
+      .strict()
+      .optional(),
+    /** Budget de poids : < 5 Mo par livre (annexe 99 K.3). */
+    sizeBudget: z
+      .object({
+        bytes: z.number().int().min(0),
+        limitBytes: z.number().int().min(0),
+        withinBudget: z.boolean(),
+        recompressed: z.boolean().default(false),
+      })
+      .strict()
+      .optional(),
+    /** PDF print : ≥ 24 pages (minimum KDP), fontes toutes embarquées (docs/13 §2). */
+    printChecks: z
+      .object({
+        pageCount: z.number().int().min(0),
+        fontsEmbedded: z.boolean(),
+        grayscale: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    checksum: z.string().optional(),
+  })
+  .strict();
+export type ChecksLog = z.output<typeof checksLogSchema>;
+
+/* ------------------------------------------------------------------ couverture */
+
+/** Une couche du studio couverture (docs/11, docs/04 `CoverDesign.layers`). */
+export const coverLayerSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("background"),
+      /** Fond : image importée, générée, ou aplat/dégradé purement local (ADR-3). */
+      source: z.enum(["asset", "solid", "gradient", "pattern"]),
+      assetId: z.string().optional(),
+      colors: z.array(z.string()).default([]),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("text"),
+      role: z.enum(["title", "subtitle", "author", "series", "banner"]),
+      content: z.string(),
+      fontFamily: z.string().min(1),
+      fontSizePt: z.number().positive(),
+      color: z.string().min(1),
+      x: z.number(),
+      y: z.number(),
+      maxWidth: z.number().positive().optional(),
+      align: z.enum(["left", "center", "right"]).default("center"),
+      uppercase: z.boolean().default(false),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("shape"),
+      shape: z.enum(["rect", "line", "circle"]),
+      color: z.string().min(1),
+      x: z.number(),
+      y: z.number(),
+      width: z.number(),
+      height: z.number(),
+      opacity: z.number().min(0).max(1).default(1),
+    })
+    .strict(),
+]);
+
+/**
+ * `CoverDesign.layers`. Les dimensions par défaut sont celles exigées par KDP pour la
+ * couverture ebook : 2560 × 1600 (annexe 99 K.6).
+ */
+export const coverLayersSchema = z
+  .object({
+    canvas: z
+      .object({
+        width: z.number().int().positive().default(1600),
+        height: z.number().int().positive().default(2560),
+        /** Dos calculé depuis le nombre de pages, pour le full-wrap print (docs/11). */
+        spineMm: z.number().min(0).optional(),
+        bleedMm: z.number().min(0).default(3),
+      })
+      .strict()
+      .default({}),
+    layers: z.array(coverLayerSchema).default([]),
+    palette: z.array(z.string()).default([]),
+  })
+  .strict();
+export type CoverLayers = z.output<typeof coverLayersSchema>;
+
+/* ------------------------------------------------------------- banc d'essai */
+
+/**
+ * `BookArtifact.testedModels` — « versions/dates de modèles testés (affichés dans le
+ * livre) » (docs/04). docs/10 §5 : sans clés tierces, le livre affiche honnêtement
+ * « testés sur Claude <version>, <date> » et J16 adapte son verdict au périmètre
+ * réellement testé.
+ */
+export const testedModelsSchema = z
+  .object({
+    models: z
+      .array(
+        z
+          .object({
+            runner: z.enum(["claude", "chatgpt", "gemini"]),
+            model: z.string().min(1),
+            testedAt: z.string().min(1),
+            casesRun: z.number().int().min(1),
+            passed: z.boolean(),
+          })
+          .strict(),
+      )
+      .default([]),
+    /** Phrase exacte imprimée dans le livre. */
+    disclosure: z.string().min(1),
+    locale: localeSchema.default("fr"),
+  })
+  .strict();
+export type TestedModels = z.output<typeof testedModelsSchema>;

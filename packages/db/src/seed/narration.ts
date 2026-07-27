@@ -1,0 +1,85 @@
+/**
+ * Les 3 profils de narration de démonstration (docs/03 §3, docs/10 §3).
+ *
+ * N.7 / docs/10 §3 : « descriptions analytiques, zéro extrait protégé ». Ces profils
+ * décrivent des MÉCANIQUES d'écriture ; aucun ne cite ni ne reproduit le texte d'un
+ * auteur réel, et `inspiredBy` reste une indication non contractuelle.
+ */
+
+import type { NarrationMechanics } from "@bookforge/shared";
+import { narrationMechanicsSchema } from "@bookforge/shared";
+
+export interface NarrationSeed {
+  name: string;
+  inspiredBy?: string;
+  mechanics: NarrationMechanics;
+}
+
+export const NARRATION_SEEDS: readonly NarrationSeed[] = [
+  {
+    name: "Fable à deux mentors",
+    mechanics: narrationMechanicsSchema.parse({
+      structure:
+        "Chaque chapitre s'ouvre sur une scène courte où un apprenant pose une question naïve à deux mentors qui ne sont pas d'accord ; l'exposé naît de leur désaccord, et se referme sur la synthèse que l'apprenant formule lui-même.",
+      rhythm:
+        "Alternance serrée : 150 à 250 mots de scène, puis 600 à 900 mots d'exposé, puis un retour de scène de 100 mots. Jamais deux exposés consécutifs sans scène.",
+      readerRelation:
+        "Le lecteur est l'apprenant : on ne lui explique pas, on répond à sa question. Adresse directe rare mais assumée aux moments de bascule.",
+      devices: [
+        "Désaccord fondé entre les deux mentors : chacun a raison sur un aspect",
+        "La question naïve est toujours celle que le lecteur n'ose pas poser",
+        "La synthèse est formulée par l'apprenant, jamais par le narrateur",
+      ],
+      avoids: [
+        "Le mentor qui a toujours raison",
+        "La scène décorative qui n'apporte pas l'objection du chapitre",
+        "Le tutoiement du lecteur",
+      ],
+      analysisSources: ["Analyses publiques du dialogue socratique en vulgarisation"],
+    }),
+  },
+  {
+    name: "Frontal provocateur",
+    mechanics: narrationMechanicsSchema.parse({
+      structure:
+        "Chaque chapitre commence par une affirmation qui contredit le sens commun, puis démonte l'objection la plus forte avant de construire la démonstration. La nuance arrive en dernier, jamais en préambule.",
+      rhythm:
+        "Phrases courtes en ouverture (moins de 12 mots), amplitude croissante à mesure que l'argument se construit, retour au court pour la chute.",
+      readerRelation:
+        "Frontal et respectueux : on prête au lecteur l'objection, on ne la lui impose pas. Le « vous » est fréquent, jamais condescendant.",
+      devices: [
+        "Affirmation contre-intuitive en première ligne",
+        "L'objection la plus forte est traitée avant les faciles",
+        "Chute d'une seule phrase, sans reformulation",
+      ],
+      avoids: [
+        "La provocation gratuite sans démonstration derrière",
+        "Le sarcasme envers le lecteur ou une profession",
+        "La nuance placée trop tôt, qui désamorce l'argument",
+      ],
+      analysisSources: ["Analyses publiques de l'essai polémique argumenté"],
+    }),
+  },
+  {
+    name: "Anecdotes en rafale bienveillantes",
+    mechanics: narrationMechanicsSchema.parse({
+      structure:
+        "Trois à cinq histoires courtes par chapitre, apparemment sans lien, dont le point commun n'apparaît qu'à la fin. Le concept est nommé après avoir été vécu trois fois.",
+      rhythm:
+        "Séquences de 200 à 400 mots par histoire, transitions d'une seule phrase, accélération sur les deux dernières.",
+      readerRelation:
+        "Chaleureux et complice : le narrateur se met en scène avec ses propres erreurs avant d'évoquer celles des autres.",
+      devices: [
+        "Le point commun révélé après coup, jamais annoncé",
+        "Le narrateur s'inclut dans les erreurs racontées",
+        "Une histoire par type de lecteur visé, pour que chacun s'y reconnaisse",
+      ],
+      avoids: [
+        "L'anecdote invérifiable présentée comme un fait",
+        "La morale explicite à la fin de chaque histoire",
+        "L'accumulation sans révélation du fil conducteur",
+      ],
+      analysisSources: ["Analyses publiques du récit d'expérience en non-fiction grand public"],
+    }),
+  },
+];
