@@ -19,6 +19,7 @@ import { createGzip, createGunzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { BookForgeError, type BookForgePaths } from "@bookforge/shared";
+import { parsePostgresUrl } from "./client";
 
 /** Nom du service Postgres dans `docker-compose.yml`. */
 export const POSTGRES_SERVICE = "postgres";
@@ -67,32 +68,12 @@ export function parseBackupId(id: string): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-/** Composants de connexion extraits d'une URL Postgres. */
-export function parseDatabaseUrl(url: string): {
-  user: string;
-  password: string;
-  database: string;
-  host: string;
-  port: number;
-} {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch (cause) {
-    throw new BookForgeError("CONFIG_INVALID", `DATABASE_URL illisible : ${url}`, {}, { cause });
-  }
-  const database = parsed.pathname.replace(/^\//, "");
-  if (!database) {
-    throw new BookForgeError("CONFIG_INVALID", "DATABASE_URL ne désigne aucune base de données.");
-  }
-  return {
-    user: decodeURIComponent(parsed.username || "postgres"),
-    password: decodeURIComponent(parsed.password || ""),
-    database,
-    host: parsed.hostname || "localhost",
-    port: parsed.port ? Number.parseInt(parsed.port, 10) : 5432,
-  };
-}
+/**
+ * Composants de connexion extraits d'une URL Postgres. La fonction vit dans `client.ts`
+ * (elle sert aussi à l'outillage de test) ; elle est réexportée ici sous son nom
+ * historique pour que la sauvegarde reste lisible de bout en bout.
+ */
+export const parseDatabaseUrl = parsePostgresUrl;
 
 const defaultExec: RunCommand = (command, args, options) =>
   new Promise((resolvePromise) => {

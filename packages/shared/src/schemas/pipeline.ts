@@ -7,17 +7,41 @@
 import { z } from "zod";
 import { localeSchema, modelIntentSchema } from "./common";
 
-/** `kind` d'un run (docs/04 `PipelineRun.kind`, docs/15). */
+/**
+ * `kind` d'un run. docs/04 et docs/15 §1 divergent : docs/04 énumère
+ * `full|update-chapter|update-visuals|retest-artifacts|translate|refabricate`, tandis que
+ * docs/15 §1 — normatif pour les mises à jour, c'est son sujet — décrit sept types dont
+ * deux absents de docs/04 (`refresh-facts`, `new-edition-full`) et nomme `translate-sync`
+ * ce que docs/04 appelle `translate`.
+ *
+ * Arbitrage (DECISIONS D-010) : union des deux, en retenant les noms de docs/15 §1 pour
+ * les mises à jour. `full` (docs/04, docs/06 §2) reste la génération initiale.
+ */
 export const RUN_KINDS = [
+  /** Génération initiale complète (docs/06 §2). */
   "full",
+  /** Réécriture ciblée de chapitres + juges sur diff + re-fabrication (docs/15 §1). */
   "update-chapter",
+  /** Régénération de visuels choisis → J11 → re-fabrication (docs/15 §1). */
   "update-visuals",
+  /** Banc d'essai complet + rapport « ce qui a vieilli » (docs/15 §1, annexe 99 L.4). */
   "retest-artifacts",
-  "translate",
+  /** Re-vérification web des faits datés → réécritures ciblées (docs/15 §1). */
+  "refresh-facts",
+  /** Retraduction des seuls chapitres FR modifiés (docs/15 §1, docs/12 §2). */
+  "translate-sync",
+  /** Fabrication seule, zéro appel LLM (docs/15 §1). */
   "refabricate",
+  /** Re-run complet avec les gabarits actuels — seconde édition majeure (docs/15 §1). */
+  "new-edition-full",
 ] as const;
 export const runKindSchema = z.enum(RUN_KINDS);
 export type RunKind = z.output<typeof runKindSchema>;
+
+/** Les runs de mise à jour : tout sauf la génération initiale (docs/15 §1). */
+export const UPDATE_RUN_KINDS = RUN_KINDS.filter(
+  (kind): kind is Exclude<RunKind, "full"> => kind !== "full",
+);
 
 /** Statuts d'un run (docs/04 `PipelineRun.status`, docs/06 §1). */
 export const RUN_STATUSES = [

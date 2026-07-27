@@ -251,7 +251,11 @@ model PipelineRun {
   book         Book            @relation(fields: [bookId], references: [id])
   editionId    String?
   edition      Edition?        @relation(fields: [editionId], references: [id])
-  kind         String // full|update-chapter|update-visuals|retest-artifacts|translate|refabricate
+  // full (docs/04, docs/06 §2) + les 7 types de mise à jour de docs/15 §1.
+  // Union arbitrée entre docs/04 et docs/15 — voir DECISIONS D-010. Valeurs :
+  // full|update-chapter|update-visuals|retest-artifacts|refresh-facts|translate-sync|
+  // refabricate|new-edition-full  (source de vérité : RUN_KINDS de packages/shared)
+  kind         String
   scope        Json? // périmètre pour les updates
   status       String // running|paused_quota|paused_user|failed|completed|cancelled
   pausedReason String?

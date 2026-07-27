@@ -111,3 +111,31 @@ commande exacte à lancer : rien n'est masqué.
 **Impact.** Entre les lots 0 et 5, `bookforge doctor` affiche 2 à 3 avertissements
 attendus. Ils disparaissent au fil des lots ; le lot 10 vérifie qu'il n'en reste aucun
 d'injustifié.
+
+## D-010 — `PipelineRun.kind` : union de docs/04 et docs/15, noms de docs/15
+
+**Quoi.** `RUN_KINDS` vaut `full`, `update-chapter`, `update-visuals`, `retest-artifacts`,
+`refresh-facts`, `translate-sync`, `refabricate`, `new-edition-full`.
+**Pourquoi.** Les deux docs divergent : docs/04 (commentaire du champ) énumère six
+valeurs, docs/15 §1 en décrit sept — dont `refresh-facts` et `new-edition-full`, absents
+de docs/04, et nomme `translate-sync` ce que docs/04 appelle `translate`. docs/15 a les
+mises à jour pour SUJET et en donne le tableau complet avec cas d'usage : c'est la source
+la plus précise. Retenir la liste courte rendrait deux mises à jour de docs/15
+inexprimables, et le gate du lot 9 (« chaque `kind` de run partiel testé ») impossible à
+satisfaire. `full` vient de docs/04 et docs/06 §2 et n'existe pas dans docs/15 : il est
+conservé.
+**Impact.** Le commentaire de `schema.prisma` renvoie à `RUN_KINDS` (source de vérité
+unique). Aucune migration : le champ reste un `String`, validé par zod à la frontière.
+
+## D-011 — La phase de prompt `moule` existe en base sans figurer dans docs/04
+
+**Quoi.** `PROMPT_PHASES` ajoute `moule` aux neuf phases énumérées par docs/04
+(`strategie|recherche|architecture|ecriture|reecriture|images|audio|traduction|buzz`).
+**Pourquoi.** docs/10 §4 l'exige explicitement : « les gabarits de moule sont des
+`PromptTemplate` supplémentaires **de phase `moule`**, déclarés par la config du moule qui
+les possède ». Sans cette phase, les gabarits propres à un moule (`P1-fiche-artefact`,
+`X1-exercice`…) seraient indiscernables des 57 gabarits cœur, et le test de comptage
+« 57 + somme des gabarits déclarés par les moules seedés » (docs/10 §4) ne pourrait pas
+être écrit.
+**Impact.** Le décompte des 57 se fait en excluant la phase `moule` — c'est exactement ce
+que docs/10 §4 demande.

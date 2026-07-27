@@ -113,29 +113,30 @@ restore ; typage db exporté ») :
 
 1. **Tests manquants** — c'est le gros du reliquat, et c'est bloquant (docs/16 : les
    tests s'écrivent AVEC le lot) :
-   - test de croisement `schema.prisma` ↔ registre zod (docs/16 §2) : lire le schéma,
-     extraire tous les champs `Json`, échouer si l'un n'a pas d'entrée. Le registre
-     existe, le test qui le garde n'existe pas encore ;
+   - ~~test de croisement `schema.prisma` ↔ registre zod~~ **FAIT** :
+     `packages/db/src/schema-coherence.test.ts` (11 tests) mécanise la revue de cohérence
+     de docs/16 §2 — 26 modèles exacts, les 5 index de docs/04 §5, suppression douce aux
+     3 bons endroits, horodatage partout, règle des clés étrangères (`LlmCall` seul
+     découplé), chaque champ `Json` associé à son schéma zod et réciproquement, et les
+     statuts de l'index unique partiel liés au code ;
    - tests unitaires des 7 fichiers de schémas zod (fixtures valides ET invalides,
-     docs/16 §1) ;
+     docs/16 §1) — **à faire** ;
    - tests d'intégration `packages/db` : seeds rejouables, invariants du référentiel,
-     verrou « un seul run actif par livre » ;
+     verrou « un seul run actif par livre » — **à faire** (l'outillage est prêt) ;
    - **test de restauration** (docs/18 §2 : « restore TESTÉ en CI — c'est le test qui
-     compte ») : backup → destruction → restore → comparaison.
-2. `packages/db/src/testing.ts` : base de test isolée + réinitialisation entre fichiers
-   (l'entrée `./testing` a été retirée de `package.json` en attendant, pour ne pas
-   exposer un chemin inexistant).
+     compte ») : backup → destruction → restore → comparaison — **à faire**.
+2. ~~`packages/db/src/testing.ts`~~ **FAIT** : base de test isolée (`TEST_DATABASE_URL`,
+   sinon `<base>_test` — jamais la base de travail par accident), création à la volée,
+   migration, `resetTestDatabase`, et détection d'indisponibilité pour que les tests
+   d'intégration s'ignorent explicitement plutôt que de passer en silence.
 3. Commandes CLI `bookforge backup` et `bookforge restore <date>` (annoncées « arrive au
-   lot 1 » par `bookforge help`) branchées sur `packages/db/src/backup.ts`.
+   lot 1 » par `bookforge help`) branchées sur `packages/db/src/backup.ts` — **à faire**.
 4. Remplacer les sondes TCP du doctor (Postgres/Redis) par de vraies requêtes —
-   `pingDatabase` existe déjà côté db, il reste à le brancher.
-5. Trancher les **deux écarts inter-docs** relevés par l'audit (docs/16 §2) :
-   - `PipelineRun.kind` suit docs/04 (`full|update-chapter|update-visuals|
-retest-artifacts|translate|refabricate`) mais **docs/15 §1** — normatif pour les
-     mises à jour — liste en plus `refresh-facts` et `new-edition-full`, et nomme
-     `translate-sync` là où docs/04 écrit `translate`. À arbitrer avant le lot 9 ;
-   - la phase de prompt `moule` existe dans le code (exigée par docs/10 §4) mais pas
-     dans l'énumération de docs/04 : à consigner en décision.
+   `pingDatabase` existe déjà côté db, il reste à le brancher — **à faire**.
+5. ~~Trancher les deux écarts inter-docs~~ **FAIT** : décisions **D-010** (`RUN_KINDS` =
+   union de docs/04 et docs/15 §1, avec les noms de docs/15 : ajout de `refresh-facts` et
+   `new-edition-full`, `translate` devient `translate-sync`) et **D-011** (la phase de
+   prompt `moule` est exigée par docs/10 §4 même si docs/04 ne l'énumère pas).
 6. `pnpm gate` vert, relecture adversariale à deux agents, commit `lot-1: …`.
 
 ### Audit de vérification du 2026-07-27 (lecture seule)

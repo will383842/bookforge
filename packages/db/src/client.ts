@@ -28,6 +28,36 @@ export function databaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   return url;
 }
 
+/** Composants d'une URL Postgres — partagé par la sauvegarde et l'outillage de test. */
+export function parsePostgresUrl(url: string): {
+  user: string;
+  password: string;
+  database: string;
+  host: string;
+  port: number;
+} {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch (cause) {
+    throw new BookForgeError("CONFIG_INVALID", `URL PostgreSQL illisible : ${url}`, {}, { cause });
+  }
+  const database = parsed.pathname.replace(/^\//, "");
+  if (!database) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      "L'URL PostgreSQL ne désigne aucune base de données.",
+    );
+  }
+  return {
+    user: decodeURIComponent(parsed.username || "postgres"),
+    password: decodeURIComponent(parsed.password || ""),
+    database,
+    host: parsed.hostname || "localhost",
+    port: parsed.port ? Number.parseInt(parsed.port, 10) : 5432,
+  };
+}
+
 export interface CreateClientOptions {
   /** Surcharge de l'URL — utilisée par la base de test (docs/16 §1). */
   url?: string;
