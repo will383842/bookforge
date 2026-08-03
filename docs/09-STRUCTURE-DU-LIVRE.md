@@ -25,7 +25,7 @@ La colonne **Page print** donne la place imposée dans le brochage. Convention d
 | n+3 | **Lexique** | recto | généré depuis `GlossaryEntry` | chaque terme avec sa définition simple validée J1/J2 ; ebook : entrées liées depuis le texte |
 | n+4 | Ressources / pour aller plus loin | recto | issu de la FactBase (sources publiques citées) | optionnel par moule |
 | n+5 | Bio de l'auteur | recto | Z7 | règles N.14 (rien d'inventé vérifiable) |
-| n+6 | Page marque (si brand) | recto | corpus R6 | Axion-IA + lien |
+| n+6 | **Page Axion-IA** (si toggle ≠ « aucune ») | recto | gabarit fixe + corpus R6 au niveau « marque » | ce que fait Axion-IA en concret + **QR vers la réservation d'appel** — composition et ton : §6 bis |
 | n+7 | Demande d'avis | recto | gabarit fixe | formulation conforme aux règles Amazon. **Dernière page de texte** — c'est le dernier mot que le lecteur lit |
 
 Adaptation à la longueur (doc 06 §3) : sous 8 000 mots, préambule et « Essentiel » se compactent (fusion possible préambule/introduction signalée par l'architecte) ; le lexique n'apparaît qu'à partir de 6 termes.
@@ -49,7 +49,7 @@ Adaptation à la longueur (doc 06 §3) : sous 8 000 mots, préambule et « Essen
 
 ## 4. Variante fiction
 
-Remplace 8-10, les chapitres 11..n et n+1/n+2 par : accroche/4e de couverture (spécifique genre — composition doc 11 §4.3), prologue optionnel, scènes/chapitres SANS « À retenir » ni lexique (sauf glossaire d'univers si SF — option du moule), note d'auteur finale, teaser du tome suivant si série. Le reste (couverture, faux-titre, page de titre, copyright, message aux lecteurs, sommaire, avertissement, bio, avis) est identique.
+Remplace 8-10, les chapitres 11..n et n+1/n+2 par : accroche/4e de couverture (spécifique genre — composition doc 11 §4.3), prologue optionnel, scènes/chapitres SANS « À retenir » ni lexique (sauf glossaire d'univers si SF — option du moule), note d'auteur finale, teaser du tome suivant si série. Le reste (couverture, faux-titre, page de titre, copyright, message aux lecteurs, sommaire, avertissement, bio, page Axion-IA selon toggle, avis) est identique.
 
 ## 5. Page d'ouverture de chapitre
 
@@ -72,9 +72,26 @@ Ebook : la page d'ouverture devient un `<section>` avec saut de page CSS (`break
 - **Taille imprimée ≥ 2 cm de côté**, zone de silence (marge blanche) d'au moins 4 modules conservée — les trois contraintes vont ensemble, en violer une suffit.
 - **Test de scannabilité automatique** à la fabrication : le PDF est rastérisé à la taille réelle et le QR est **relu par un décodeur**. Il doit rendre l'URL attendue, sinon échec de fabrication. Un QR qu'on n'a pas relu est un QR dont on ignore s'il marche.
 
-**L'URL** est une adresse courte `/r/<code>` portant le **`campaignCode`** de l'édition — **un par `Edition`**, qui porte déjà le livre, la langue et le numéro de version (doc 04). Le **format** n'entre pas dans le code : c'est un suffixe d'URL ajouté à la fabrication (`?f=p` print, `?f=e` ebook). Le QR imprimé et le lien de l'ebook partagent donc le code, jamais le suffixe — le suivi distingue livre, édition, langue ET format sans casser l'unicité du champ. Le code figure dans le kit KDP.
+**L'URL** est une adresse courte `/r/<code>` portant le **`campaignCode`** de l'édition — **un par `Edition`**, qui porte déjà le livre, la langue et le numéro de version (doc 04). Le **format** et la **destination** n'entrent pas dans le code : ce sont des paramètres d'URL posés à la fabrication — `?f=p|e` (print/ebook) et `?d=news|appel|contact` (lettre d'information, réservation d'appel, écrire). Le serveur résout `d` vers la page réelle du moment (`/fr/appel`, `/fr/contact`, inscription lettre) : **aucune URL finale n'est jamais imprimée**, seule l'indirection l'est — une page du site peut déménager, un QR imprimé ne se corrige pas. Le suivi distingue donc livre, édition, langue, format ET destination sans casser l'unicité du champ. Le code figure dans le kit KDP.
 
 **Limite de périmètre — la moitié qui n'appartient pas à BookForge.** BookForge est local et mono-utilisateur (ADR-1) : il **génère** le code et le QR, il ne peut ni servir la redirection ni compter les scans. La route `/r/<code>`, le comptage et le tableau de bord de pilotage vivent sur **axion-ia.com** et dans sa console d'administration — autre dépôt, autre chantier, avec ses propres obligations (consentement de la lettre d'information et finalité du suivi de source côté RGPD). Ce dossier s'arrête au contrat : forme du code, forme de l'URL, et le fait que la destination doit exister avant qu'un livre parte à l'impression — un QR imprimé est irrévocable.
+
+## 6 bis. La page Axion-IA (n+6) — le pont du livre vers les services
+
+C'est la page qui sert l'objectif de fond de toute la collection : faire d'Axion-IA la référence française du déploiement de l'IA en entreprise, de la formation des équipes, des audits et du coaching individuel. Elle n'existe qu'aux niveaux « mention discrète » (version sobre) et « livre de marque » (version enrichie du corpus R6) — au niveau « aucune », elle est absente et le scan mécanique y veille (doc 10 §1).
+
+**Composition (gabarit fixe — pas de 58e prompt ; le niveau « marque » y injecte le corpus R6)** :
+
+1. **Ce que fait Axion-IA**, en 3-4 lignes **concrètes** : déployer l'IA dans les entreprises, former les équipes, auditer l'existant, accompagner les dirigeants en coaching individuel. Des verbes et des faits — aucun superlatif, aucun « leader », aucun « n°1 » : la page qui se proclame référence prouve exactement l'inverse. C'est le livre entier qui fait la démonstration ; cette page ne fait que tendre la main.
+2. **Pour qui** : une ligne (dirigeants et équipes de TPE/PME, principalement).
+3. **Une preuve** : un cas réel en une phrase, chiffré si possible — au niveau « marque », tiré du corpus R6 ; au niveau discret, formulation générique du gabarit.
+4. **L'invitation, à deux portes** : **UN SEUL QR**, qui mène à la **réservation d'appel** (`?d=appel` — c'est le funnel principal) ; en dessous, une ligne texte « ou écrivez-nous : axion-ia.com » pour ceux qui n'aiment pas les appels (`?d=contact` en ebook, URL affichée en clair en print). Deux QR côte à côte se cannibalisent et sèment le doute — jamais.
+
+**Ton** : celui du reste du livre — chaleureux, factuel, jamais publicitaire. Le **Juge Voix (J8)** relit cette page comme n'importe quelle autre, et le contrôle du toggle (doc 10 §1) compte ses références. Budget : **120 mots maximum** hors invitation — une page qui se lit en 30 secondes, pas une plaquette.
+
+**Mécanique QR** : identique au §6 — même `campaignCode`, paramètre `?d=appel`, mêmes exigences (vectoriel, correction M/Q, ≥ 2 cm, zone de silence, **relecture par décodeur à la fabrication**). Le suivi côté axion-ia.com distingue ainsi, par livre et par édition, qui a scanné pour la lettre d'information (page 5) et qui a scanné pour un appel (page n+6) — deux intentions très différentes, deux signaux de pilotage.
+
+**Ordre des dernières pages, inchangé et volontaire** : bio de l'auteur (n+5) → page Axion-IA (n+6) → demande d'avis (n+7). La bio crédibilise, la page convertit, l'avis reste le dernier mot — un lecteur qui vient de finir un bon livre est au maximum de sa bienveillance, et c'est l'avis Amazon qui fait vendre le suivant.
 
 ## 7. Folios et en-têtes courants (print)
 

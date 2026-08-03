@@ -26,7 +26,7 @@ W6 assure déjà la micro-typographie française (espaces insécables, guillemet
 - **Un seul niveau de renfoncement** : premier paragraphe après un titre ou un blanc sans alinéa, les suivants avec — convention constante, jamais mélangée avec un espacement inter-paragraphes.
 - **Encadrés et visuels** ancrés au plus près de leur appel, jamais rejetés à plus d'une page ; légende solidaire de son visuel.
 
-**Validations bloquantes ajoutées** : grille de ligne de base respectée, aucune page de texte courant hors des bornes d'empagement, zéro veuve/orpheline, aucun intertitre orphelin en pied de page, discipline recto des liminaires et ouvertures de chapitre (doc 09 §3), en-têtes courants conformes (verso = livre, recto = chapitre), **QR de la page 5 relu par un décodeur et rendant l'URL attendue** quand le toggle marque l'inclut — et **absence vérifiée** de QR et d'invitation au niveau « aucune » (doc 09 §6).
+**Validations bloquantes ajoutées** : grille de ligne de base respectée, aucune page de texte courant hors des bornes d'empagement, zéro veuve/orpheline, aucun intertitre orphelin en pied de page, discipline recto des liminaires et ouvertures de chapitre (doc 09 §3), en-têtes courants conformes (verso = livre, recto = chapitre), **chaque QR du livre (page 5 et page Axion-IA n+6) relu par un décodeur et rendant l'URL attendue avec sa destination `?d=`** quand le toggle marque l'inclut — et **absence vérifiée** de tout QR, invitation et page Axion-IA au niveau « aucune » (doc 09 §6 et §6 bis).
 
 ## 3. Kit KDP (par édition)
 

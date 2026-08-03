@@ -408,3 +408,44 @@ parallélisation achète du temps mur, pas des exemptions.
 opérationnelles Windows (pnpm install par worktree, jonction node_modules retirée avant
 worktree remove) sont encodées dans le §4 bis pour que les escouades ne les redécouvrent
 pas une par une.
+
+## D-017 — La page Axion-IA (n+6) : le pont du livre vers les services, sous le toggle
+
+**Quoi.** docs/09 §6 bis : la ligne n+6 « Page marque (si brand) — Axion-IA + lien »,
+jusqu'ici vide de toute spécification, devient la **page Axion-IA** : ce que fait
+Axion-IA en 3-4 lignes concrètes (déploiement de l'IA en entreprise, formation des
+équipes, audits, coaching individuel), pour qui, une preuve, et **un seul QR** vers la
+réservation d'appel (`?d=appel`) avec la ligne « ou écrivez-nous » en texte. Le contrat
+d'URL du §6 gagne le paramètre de **destination** `?d=news|appel|contact`, résolu côté
+serveur — **aucune URL finale n'est jamais imprimée**, seule l'indirection `/r/<code>`
+l'est. Répercussions : docs/10 §1 (les deux niveaux nomment la page), docs/13 §2 bis
+(TOUS les QR relus par décodeur, absence prouvée au niveau « aucune »), docs/16 §1
+(le test cite chaque QR et — défaut résiduel de D-015 rattrapé — abandonne la tuple
+périmée « (bookId, edition, locale, format) » au profit du contrat code + paramètres).
+
+**Pourquoi.** L'objectif de la collection est explicite : faire d'Axion-IA la référence
+française du déploiement de l'IA, des formations, des audits et du coaching. Le livre est
+l'outil de crédibilité ; sans page de conversion, cette crédibilité s'évapore à la
+dernière page. La case existait (n+6) mais ne disait rien — ni contenu, ni ton, ni
+destination — et une page de marque non spécifiée finit toujours en plaquette.
+
+Trois choix argumentés :
+
+1. **Un seul QR, vers l'appel.** Le funnel d'Axion-IA est la réservation d'appel ; deux QR
+   côte à côte se cannibalisent. Le contact reste accessible en ligne de texte. Et la
+   distinction `?d=` fait des scans un signal de pilotage : qui veut la lettre (page 5) vs
+   qui veut un appel (n+6) — deux intentions, deux courbes.
+2. **Aucun superlatif.** Pas de « n°1 », pas de « leader » : une page qui se proclame
+   référence prouve l'inverse. La démonstration, c'est le livre entier ; la page tend la
+   main en 120 mots, relue par le Juge Voix comme n'importe quelle page.
+3. **L'indirection est totale.** `/fr/appel` et `/fr/contact` existent aujourd'hui, mais
+   une page du site peut déménager, un locale EN peut se réactiver — un QR imprimé, lui,
+   ne se corrige jamais. Le serveur résout `?d=appel` vers la page du moment ; le livre
+   n'imprime que le code.
+
+**Ordre final conservé** : bio (n+5) → page Axion-IA (n+6) → demande d'avis (n+7). La bio
+crédibilise, la page convertit, l'avis garde le dernier mot.
+
+**Impact.** Gabarit fixe — le référentiel reste à 57. Lot 6 : composition de la page et
+validation des deux QR. Hors dépôt (axion-ia.com) : la route `/r/<code>` doit résoudre
+`?d=` — le contrat est posé ici, la route reste l'autre moitié du chantier (D-013/D-014).

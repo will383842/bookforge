@@ -287,3 +287,18 @@ les unités sans couplage, zones single-writer, worktrees isolés, plafonds honn
 prompt maître et CLAUDE.md (racine + miroir §2) mis à jour pour l'invoquer. Décision
 **D-016**. Les lots, gates et relectures sont inchangés — la parallélisation achète du
 temps mur, pas des exemptions.
+
+---
+
+## Hors lot — amendement des specs : page Axion-IA n+6 (2026-08-03)
+
+La case « Page marque (si brand) » de docs/09 §1, vide de toute spécification, devient la
+**page Axion-IA** (docs/09 §6 bis) : 3-4 lignes concrètes sur les services, une preuve,
+UN SEUL QR vers la réservation d'appel (`?d=appel`, le funnel), contact en ligne de texte,
+120 mots max, zéro superlatif, relue par le Juge Voix, absente au niveau « aucune ».
+Contrat d'URL généralisé avec la destination `?d=news|appel|contact` résolue côté serveur.
+Décision **D-017** — rattrape aussi un défaut résiduel de D-015 dans le test QR de docs/16.
+
+**Dette (hors dépôt)** : la route `/r/<code>` d'axion-ia.com doit résoudre `?d=` vers
+`/fr/appel`, `/fr/contact` et l'inscription à la lettre — à construire AVANT la première
+impression, avec le comptage par (code, destination) dans la console de pilotage.
