@@ -11,7 +11,8 @@
 ## 2. PDF print (broché 6×9", N&B)
 
 - HTML print dédié + CSS paged media rendu par Chromium headless : marges miroir, gouttière selon pageCount (table KDP), veuves/orphelines contrôlées, folios, en-têtes de chapitre, images 300 DPI N&B (variantes e-ink réutilisées).
-- Post-traitement Ghostscript : fontes embarquées, conversion niveaux de gris de l'intérieur, aplatissement. Validations : nombre de pages ≥ 24 (minimum KDP), zones de sécurité, fontes toutes embarquées (vérifié via pdffonts). Pas d'exigence PDF/X (KDP ne l'exige pas ; Chromium ne le produit pas — décision assumée). Grands caractères : même chaîne, feuille de style dédiée (corps 16-18 pt) — option de l'édition.
+- **Ordre imposé** : le PDF intérieur est produit AVANT le full-wrap, car le `pageCount` final conditionne à la fois le dos et l'autorisation du texte de dos (doc 11 §4). Un full-wrap fabriqué à partir d'un `pageCount` périmé est un défaut d'impression garanti : la fabrication rejette un `CoverDesign` dont le `pageCount` de référence diffère de celui du PDF intérieur qui vient d'être produit.
+- Post-traitement Ghostscript : fontes embarquées, conversion niveaux de gris de l'intérieur, aplatissement. Validations : nombre de pages ≥ 24 (minimum KDP), zones de sécurité, fontes toutes embarquées (vérifié via pdffonts), **les sept invariants du panneau arrière (doc 11 §4.4)**, full-wrap aplati en un seul PDF sans traits de coupe. Pas d'exigence PDF/X (KDP ne l'exige pas ; Chromium ne le produit pas — décision assumée). Grands caractères : même chaîne, feuille de style dédiée (corps 16-18 pt) — option de l'édition.
 
 ## 3. Kit KDP (par édition)
 

@@ -167,3 +167,30 @@ pnpm install
 pnpm bookforge doctor            # doit afficher PRÊT (avertissements gs/mmdc/Playwright normaux)
 pnpm gate                        # doit être VERT
 ```
+
+---
+
+## Hors lot — amendement des specs : quatrième de couverture (2026-08-03)
+
+**Constat.** Les docs produisaient le _contenu_ d'une 4e (Z3 dérivé, Z5, Z7, et la variante
+fiction de docs/09 §4) mais aucune _surface_ ne le portait : `CoverDesign.layers`
+(docs/11 §3) n'énumérait que six couches, toutes de la face avant, et l'export full-wrap
+ne spécifiait que le calcul du dos. Le panneau arrière serait parti vide, et le code-barres
+imprimé par KDP aurait recouvert ce qu'on y aurait mis.
+
+**Fait.** docs/11 §4 (géométrie des trois panneaux, sept couches du panneau arrière,
+variante fiction, sept invariants mécaniques bloquants, contrôle J11 « lisible en 15 s »),
+et ses répercussions : docs/09 §1 (la page 5 est intérieure, distincte du carton),
+docs/13 §2 (ordre imposé PDF intérieur → full-wrap, le `pageCount` conditionne le dos),
+docs/14 (vue full-wrap dépliée dans l'onglet Couverture et au checkpoint),
+docs/16 §1 (sept tests unitaires + Livre d'Or). Décision **D-012**.
+
+**Non fait, volontairement.** Aucun 58e prompt : docs/07 §1 pose que 57 est LE référentiel
+unique (seeds, test de comptage, linter). Aucune ligne de code : l'Atelier images est au
+lot 5, la base du lot 1 n'a rien à migrer (`CoverDesign.layers` est un `Json`).
+
+**Dette créée.** Lot 5 : table `packages/fabrication/kdp-specs.ts` — les valeurs numériques
+(fond perdu, marge de sécurité, gabarit du code-barres, seuil de pages du texte de dos,
+épaisseur papier) sont posées comme **repères à revérifier contre la doc KDP en vigueur**,
+avec la date de vérification inscrite dans la table. Ne pas les figer sans cette
+vérification.

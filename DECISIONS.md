@@ -139,3 +139,42 @@ les possède ». Sans cette phase, les gabarits propres à un moule (`P1-fiche-a
 être écrit.
 **Impact.** Le décompte des 57 se fait en excluant la phase `moule` — c'est exactement ce
 que docs/10 §4 demande.
+
+## D-012 — La 4e de couverture est une SURFACE ajoutée aux specs, pas un 58e prompt
+
+**Quoi.** Ajout de docs/11 §4 (géométrie du full-wrap, sept couches du panneau arrière,
+variante fiction, sept invariants mécaniques, contrôle J11), avec ses répercussions dans
+docs/09 §1, docs/13 §2, docs/14 et docs/16 §1. Le **texte** de la 4e est un dérivé de
+prompts existants — Z3 pour l'accroche/bénéfices/pitch, Z5 pour la preuve, Z7 pour la
+bio, Z4 pour la catégorie. **Aucun gabarit n'est créé.**
+
+**Pourquoi.** Les docs produisaient déjà le contenu d'une 4e (docs/09 §1 ligne 5 :
+« Z3 dérivé, version courte "4e de couverture" » ; docs/06 : « le résumé/4e de couv Z3,
+la bio Z7 et les citations Z5 ENTRENT dans le livre » ; docs/09 §4 pour la fiction) mais
+**aucune surface ne le portait** : `CoverDesign.layers` (docs/11 §3) n'énumérait que six
+couches, toutes de la face avant, et l'export full-wrap ne spécifiait que le calcul du
+dos. Trois conséquences concrètes si on ne comble pas : le panneau arrière part vide, le
+code-barres imprimé par KDP recouvre ce qu'on y aurait mis, et le texte de dos est composé
+sans savoir que KDP l'interdit sous un seuil de pages.
+
+Créer un prompt dédié aurait été le réflexe naturel — et une faute. docs/07 §1 pose que
+**57 est LE référentiel unique du projet** (seeds, tests de comptage, linter) ; un 58e
+gabarit cassait le seed, le test de comptage et le linter d'un coup, pour un contenu que
+Z3 produit déjà. Le dérivé était d'ailleurs l'intention d'origine de docs/09 : il lui
+manquait seulement une cible physique.
+
+Le budget de 150 mots du panneau arrière est plus court que les 150-250 mots du résumé
+intérieur : c'est une contrainte de surface (6×9 pouces moins la zone code-barres), pas un
+choix éditorial. Les deux textes coexistent et diffèrent — l'invariant 7 l'impose.
+
+Les valeurs numériques KDP (fond perdu, marge de sécurité, gabarit du code-barres, seuil
+du texte de dos, épaisseur papier) sont posées comme **repères à revérifier au lot 5** et
+centralisées dans une table datée, plutôt qu'affirmées ici comme définitives : c'est la
+règle d'honnêteté que l'annexe 99 applique déjà aux contraintes Virtual Voice.
+
+**Impact.** Aucun code existant touché — l'Atelier images est au lot 5, la base au lot 1
+n'a pas de champ à migrer (`CoverDesign.layers` est un `Json` : les couches gagnent un
+attribut de panneau, le schéma zod correspondant l'exprimera au lot 5). Lot 5 : sept tests
+unitaires supplémentaires et la table `packages/fabrication/kdp-specs.ts`. Lot 6 :
+l'ordre PDF intérieur → full-wrap devient contractuel (le `pageCount` conditionne le dos).
+Lot 8 : la vue full-wrap dépliée dans l'onglet Couverture et au checkpoint.

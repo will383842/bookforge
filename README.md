@@ -19,11 +19,11 @@ d'implémentation** : le code s'y conforme, les tests le vérifient.
 
 ## État
 
-| Lot | Sujet | État |
-|---|---|---|
-| 0 | Socle (monorepo, doctor, gate) | **clos** |
-| 1 | Base de données (Prisma, zod, seeds) | **en cours** |
-| 2 → 10 | LLM, pipeline, Tribunal, visuels, fabrication, EN, studio, éditions, durcissement | à venir |
+| Lot    | Sujet                                                                             | État         |
+| ------ | --------------------------------------------------------------------------------- | ------------ |
+| 0      | Socle (monorepo, doctor, gate)                                                    | **clos**     |
+| 1      | Base de données (Prisma, zod, seeds)                                              | **en cours** |
+| 2 → 10 | LLM, pipeline, Tribunal, visuels, fabrication, EN, studio, éditions, durcissement | à venir      |
 
 Le détail du reste-à-faire du lot 1 est en fin de [`PROGRESS.md`](PROGRESS.md).
 

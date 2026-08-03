@@ -6,11 +6,11 @@ Structure contractuelle de tout livre non-fiction produit (le moule fiction a sa
 
 | # | Élément | Produit par | Notes |
 |---|---|---|---|
-| 1 | Couverture | Studio couverture (doc 11) | image + typo composée |
+| 1 | Couverture | Studio couverture (doc 11) | image + typo composée. En print, la couverture est un **full-wrap** : panneau arrière (4e), dos, face avant — doc 11 §4 |
 | 2 | Page de titre | fabrication | titre, sous-titre, persona |
 | 3 | Copyright / mentions | fabrication | éditeur, ISBN, année, mention IA choisie, dépôt légal (print) |
 | 4 | **Sommaire** | fabrication (généré, jamais écrit) | ancré, s'adapte au nombre réel de chapitres |
-| 5 | **Résumé du livre** | Z3 dérivé (version courte « 4e de couverture ») | 150-250 mots, donne envie SANS déflorer |
+| 5 | **Résumé du livre** | Z3 dérivé | 150-250 mots, donne envie SANS déflorer. C'est une **page intérieure** — à ne pas confondre avec la 4e de couverture physique (doc 11 §4), qui est un dérivé Z3 **plus court** (≤ 150 mots) et différemment composé |
 | 6 | **Préambule** | prompt dédié **E0** (catalogue → **57 prompts** avec E9) | 1-2 pages : pourquoi ce livre existe, à qui il s'adresse, comment le lire — voix de l'auteur |
 | 7 | **Introduction** | E5 (écrite en DERNIER) | la page la plus lue sur Amazon : traitée comme page de vente |
 | 8..n | **Chapitres** | E2/E3 + visuels | chaque chapitre se termine par un encadré **« À retenir »** (3-5 points, balise `{{aretenir}}`, style visuel dédié) + le pas d'action concret |
@@ -37,4 +37,4 @@ Adaptation à la longueur (doc 06 §3) : sous 8 000 mots, préambule et « Essen
 
 ## 4. Variante fiction
 
-Remplace 5-8 et n+1/n+2 par : accroche/4e de couverture (spécifique genre), prologue optionnel, scènes/chapitres SANS « À retenir » ni lexique (sauf glossaire d'univers si SF — option du moule), note d'auteur finale, teaser du tome suivant si série. Le reste (couverture, copyright, bio, avis) est identique.
+Remplace 5-8 et n+1/n+2 par : accroche/4e de couverture (spécifique genre — composition doc 11 §4.3), prologue optionnel, scènes/chapitres SANS « À retenir » ni lexique (sauf glossaire d'univers si SF — option du moule), note d'auteur finale, teaser du tome suivant si série. Le reste (couverture, copyright, bio, avis) est identique.
