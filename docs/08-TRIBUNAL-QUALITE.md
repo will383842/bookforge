@@ -7,6 +7,18 @@
 
 - Un juge = une fonction pure `judge(target, context) → VerdictPayload` qui construit son prompt depuis la grille et appelle la passerelle. Les juges ne voient JAMAIS les prompts d'écriture ni les verdicts des autres juges (indépendance) ; ils reçoivent le texte comme manuscrit anonyme + le contrat de lecture + (pour les juges comparatifs) les extraits d'étalonnage autorisés (N.7).
 
+## 1 bis. Garde-fou chiffré de lisibilité (avant les juges, à chaque version)
+
+L'annexe 99 exige des « indices de lisibilité calculés mécaniquement (Flesch adapté FR / Kandel-Moles) en garde-fou chiffré à chaque version ». Cette exigence n'était portée par **aucun** doc d'implémentation : elle l'est ici.
+
+`packages/tribunal/readability.ts` calcule sur chaque `ChapterVersion`, **avant** tout appel LLM — donc gratuitement, et sur toutes les versions y compris intermédiaires : longueur moyenne de phrase, part de phrases > 25 mots, longueur moyenne des mots, part de mots hors liste de fréquence du français, densité de concepts nouveaux (termes du glossaire par millier de mots), et l'indice de lisibilité adapté au français.
+
+Ces mesures ne remplacent pas J1, elles le **cadrent**. Un indice hors bornes déclenche W3 (`simplificateur-radical`) **sans consommer de boucle de juge** : trois allers-retours de Tribunal sur un texte dont on savait mécaniquement qu'il était trop dense sont trois allers-retours gaspillés. Les bornes (phrase moyenne ≈ 12 mots, jamais plus de 25 — annexe 99) vivent dans le moule et se durcissent quand le titre promet la simplicité, exactement comme le seuil de J1.
+
+Les valeurs sont archivées dans `Edition.qualityReport` et affichées au checkpoint : elles rendent visible une dérive que les notes de juges lissent. Un livre dont la lisibilité se dégrade de chapitre en chapitre le montre ici avant de le montrer ailleurs.
+
+Le calcul est **purement mécanique et testé** (doc 16 §1) : textes fixtures de difficulté connue, bornes vérifiées de part et d'autre. Aucun appel LLM, donc aucune variance entre deux exécutions.
+
 ## 2. Anti-complaisance câblée (pas juste promise)
 
 1. **Reproches matériels vérifiés mécaniquement** : chaque reproche du verdict doit contenir une citation exacte présente dans le texte cible (vérif par recherche de sous-chaîne normalisée). Citation introuvable → verdict rejeté, juge relancé (1 fois), sinon `schema_error`.

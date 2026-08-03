@@ -194,3 +194,37 @@ lot 5, la base du lot 1 n'a rien à migrer (`CoverDesign.layers` est un `Json`).
 épaisseur papier) sont posées comme **repères à revérifier contre la doc KDP en vigueur**,
 avec la date de vérification inscrite dans la table. Ne pas les figer sans cette
 vérification.
+
+---
+
+## Hors lot — amendement des specs : liminaires, mise en page, lisibilité, mots-clés (2026-08-03)
+
+**Vérifié d'abord, écrit ensuite.** Quatre exigences formulées étaient **déjà couvertes, et
+plus strictement que demandé** — rien n'a été ajouté pour elles : « À retenir » en fin de
+chapitre (invariant mécanique docs/09 §3), lecture accessible à un enfant de 12 ans (les
+specs visent **10 ans** : J1 bloquant à 9/10 si le titre promet la simplicité, plus W3, J2
+et les 30+ analogies de R5), traduction anglaise (doc 12 + Tribunal EN complet, 44 grilles),
+recherche de titre (S3/S4/S6/Z1/Z4).
+
+**Sept manques réels, comblés.** Liminaires avec discipline recto (faux-titre 1, blanche 2,
+titre + logo éditeur 3, mentions légales 4, message aux lecteurs + QR 5, sommaire 7,
+avertissement ensuite) · page d'ouverture de chapitre · message aux lecteurs et QR traçable ·
+folios et en-têtes courants (verso = livre, recto = chapitre) · contrat typographique macro
+(grille de ligne de base, empagement, césure, orphelins) · indices de lisibilité mécaniques ·
+séparation attesté/proposé sur les mots-clés. Décision **D-013**.
+
+**Non fait, volontairement.** Aucun prompt ajouté : le message aux lecteurs et l'avertissement
+sont des gabarits fixes, comme la demande d'avis. 57 reste le référentiel unique.
+
+**Dette créée — deux points à ne pas perdre.**
+
+1. **Le QR n'est traçable qu'à moitié dans ce dépôt.** BookForge est local : la route
+   `/r/<code>`, le comptage des scans et le tableau de bord de pilotage vivent sur
+   **axion-ia.com** (autre dépôt), avec leurs obligations RGPD. **La destination doit
+   exister avant qu'un livre parte à l'impression** — un QR imprimé est irrévocable.
+2. **La moisson d'autocomplétion Amazon** (lot 3) dépend de points d'entrée non
+   contractuels. Le repli « tous les mots-clés en proposés » doit être visible dans l'UI et
+   dans le kit KDP, jamais silencieux.
+
+Le lot 6 (fabrication) est le plus chargé par cette décision : liminaires, discipline recto,
+contrat typographique, en-têtes courants, relecture du QR par un décodeur.

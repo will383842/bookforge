@@ -178,3 +178,73 @@ attribut de panneau, le schéma zod correspondant l'exprimera au lot 5). Lot 5 :
 unitaires supplémentaires et la table `packages/fabrication/kdp-specs.ts`. Lot 6 :
 l'ordre PDF intérieur → full-wrap devient contractuel (le `pageCount` conditionne le dos).
 Lot 8 : la vue full-wrap dépliée dans l'onglet Couverture et au checkpoint.
+
+## D-013 — Liminaires, mise en page et honnêteté des mots-clés : ce qui manquait vraiment
+
+**Quoi.** Sept ajouts, après vérification de ce que les docs couvraient déjà :
+
+1. docs/09 §1 — tableau des liminaires refait avec **colonne « Page print »** et discipline
+   **recto = page impaire** : faux-titre (1), blanche (2), page de titre + **logo éditeur**
+   (3), copyright et mentions légales (4), **message aux lecteurs + QR** (5), sommaire (7),
+   **avertissement** après le sommaire. Plus un paragraphe « Ebook » : la pagination
+   n'existe pas en EPUB reflowable, folios et pages blanches sont **print seulement**, et
+   le QR y devient un lien.
+2. docs/09 §5 — **page d'ouverture de chapitre** en belle page : numéro, titre E7,
+   promesse S5 optionnelle ; ni folio ni en-tête.
+3. docs/09 §6 — **message aux lecteurs et QR traçable** : gabarit fixe, QR vectoriel,
+   correction d'erreur M/Q, ≥ 2 cm, zone de silence, **relecture du QR par un décodeur**
+   à la fabrication, code de campagne unique par `(bookId, edition, locale, format)`.
+4. docs/09 §7 — **folios et en-têtes courants** : verso = titre du livre, recto = titre du
+   chapitre ; absents des ouvertures et des liminaires ; forme courte produite par E7.
+5. docs/13 §2 bis — **contrat typographique macro** : grille de ligne de base, échelle
+   typographique, empagement 60-70 signes, césure française bornée, veuves/orphelines et
+   intertitres orphelins, renfoncement unique, ancrage des visuels. Avec leurs validations
+   bloquantes.
+6. docs/08 §1 bis — **indices de lisibilité mécaniques**.
+7. docs/07 §4 bis — **attesté vs proposé** pour les mots-clés et la recherchabilité.
+
+**Pourquoi.** Plusieurs exigences formulées étaient **déjà satisfaites, et plus strictement
+que demandé** — elles n'ont donc rien ajouté : le « À retenir » de fin de chapitre est un
+invariant mécanique de docs/09 §3 ; la lecture accessible à un enfant de 12 ans est visée
+à **10 ans** par J1 (bloquant, seuil porté à 9/10 quand le titre promet la simplicité),
+servie par W3, J2 et les 30+ analogies de R5 ; la traduction anglaise est le doc 12 entier
+avec Tribunal EN complet ; la recherche de titre est S3/S4/S6/Z1/Z4. Les reprendre aurait
+créé des doublons contradictoires.
+
+Restaient sept manques réels. Les cinq premiers sont des **surfaces** : docs/09 énumérait
+les pièces sans jamais dire où elles tombent, et docs/13 ne connaissait que « folios,
+en-têtes de chapitre » — sans discipline recto, un livre broché ouvre ses chapitres en
+page gauche une fois sur deux, ce qu'aucun lecteur ne pardonne à un éditeur.
+
+Le sixième est une **promesse non tenue** : l'annexe 99 exige des indices de lisibilité
+« calculés mécaniquement, en garde-fou chiffré à chaque version » et aucun doc
+d'implémentation ne la reprenait. Elle serait morte au lot 4. Le gain n'est pas seulement
+la conformité : un garde-fou mécanique déclenche W3 **sans consommer de boucle de juge**,
+là où trois allers-retours de Tribunal sur un texte mesurablement trop dense sont trois
+allers-retours gaspillés.
+
+Le septième est le plus inconfortable. **Amazon n'expose aucun volume de recherche** : un
+prompt qui prétend « trouver les mots-clés les plus recherchés » rend une opinion habillée
+en étude. Deux sources sont réellement observables — l'autocomplétion Amazon et le
+classement des comparables — d'où la séparation **attesté / proposé** et le repli explicite
+si la moisson échoue. Le kit KDP doit dire ce qu'il sait et ce qu'il suppose.
+
+**Aucun prompt ajouté.** Le message aux lecteurs et l'avertissement sont des **gabarits
+fixes**, comme la demande d'avis (docs/09, ligne n+7) : docs/07 §1 pose que 57 est le
+référentiel unique, et deux textes invariants n'ont pas besoin d'un modèle pour être écrits.
+
+**Limite de périmètre assumée — le QR n'est traçable qu'à moitié ici.** BookForge est local
+et mono-utilisateur (ADR-1) : il génère le code et le QR, il ne peut ni servir la
+redirection ni compter les scans. La route `/r/<code>`, le comptage et le tableau de bord de
+pilotage appartiennent à **axion-ia.com** et à sa console — autre dépôt, chantier séparé,
+avec ses propres obligations RGPD (consentement de la lettre d'information, finalité du
+suivi de source). Ce dossier s'arrête au contrat : forme du code, forme de l'URL, et
+l'exigence que **la destination existe avant qu'un livre parte à l'impression** — un QR
+imprimé est irrévocable.
+
+**Impact.** Aucun code existant touché (lot 1). Lot 3 : Z1/Z4 gagnent la distinction
+attesté/proposé et la moisson d'autocomplétion. Lot 4 : `packages/tribunal/readability.ts`
+et le branchement W3 hors boucle de juge. Lot 6 : les liminaires, la discipline recto, le
+contrat typographique, les en-têtes courants et la relecture du QR — c'est le lot le plus
+chargé par cette décision. Lot 8 : rien. Le Livre d'Or (docs/16) vérifie l'ensemble de
+bout en bout dès qu'il existe.
