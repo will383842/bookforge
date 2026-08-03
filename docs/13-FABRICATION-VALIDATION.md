@@ -26,7 +26,7 @@ W6 assure déjà la micro-typographie française (espaces insécables, guillemet
 - **Un seul niveau de renfoncement** : premier paragraphe après un titre ou un blanc sans alinéa, les suivants avec — convention constante, jamais mélangée avec un espacement inter-paragraphes.
 - **Encadrés et visuels** ancrés au plus près de leur appel, jamais rejetés à plus d'une page ; légende solidaire de son visuel.
 
-**Validations bloquantes ajoutées** : grille de ligne de base respectée, aucune page de texte courant hors des bornes d'empagement, zéro veuve/orpheline, aucun intertitre orphelin en pied de page, discipline recto des liminaires et ouvertures de chapitre (doc 09 §3), en-têtes courants conformes (verso = livre, recto = chapitre), **QR de la page 5 relu par un décodeur et rendant l'URL attendue** (doc 09 §6).
+**Validations bloquantes ajoutées** : grille de ligne de base respectée, aucune page de texte courant hors des bornes d'empagement, zéro veuve/orpheline, aucun intertitre orphelin en pied de page, discipline recto des liminaires et ouvertures de chapitre (doc 09 §3), en-têtes courants conformes (verso = livre, recto = chapitre), **QR de la page 5 relu par un décodeur et rendant l'URL attendue** quand le toggle marque l'inclut — et **absence vérifiée** de QR et d'invitation au niveau « aucune » (doc 09 §6).
 
 ## 3. Kit KDP (par édition)
 
@@ -45,7 +45,7 @@ Généré dans `exports/<bookId>/<edition>/paquet-web/` :
 - **Extraits citables** : le préambule (E0) et « L'essentiel du livre » (E9), en texte propre. Ce sont les deux meilleurs candidats — le premier dit pourquoi le livre existe, le second est la synthèse relisible en 10 minutes. Ils sont publiables sans déflorer le livre, et ce sont eux qui rendent la page citable (§3 ter).
 - **`metadonnees.json`** : titre, sous-titre, auteur, langue, édition, date, catégories, mots-clés avec leur statut, ISBN/ASIN **s'ils sont connus**, `campaignCode` du QR, et un bloc **JSON-LD `Book`** prêt à poser sur la page.
 
-**Le piège d'ordonnancement, à ne pas rater.** L'ASIN et l'URL Amazon **n'existent pas au moment de la fabrication** : Amazon les attribue à la publication. Le paquet web est donc produit avec ces champs vides, et la page du site ne peut pas afficher son bouton d'achat tant qu'ils ne sont pas revenus (doc 15 §3). Le QR de la page 5, lui, est imprimé bien avant — c'est précisément pourquoi il pointe vers une URL **de campagne maîtrisée** et jamais vers Amazon (doc 09 §6) : une URL Amazon n'est pas connue à l'impression, et un QR imprimé ne se corrige pas.
+**Le piège d'ordonnancement, à ne pas rater.** L'ASIN et l'URL Amazon **n'existent pas au moment de la fabrication** : Amazon les attribue à la publication. Le paquet web est donc produit avec ces champs vides, et la page du site ne peut pas afficher son bouton d'achat tant qu'ils ne sont pas revenus (doc 15 §2 bis). Le QR de la page 5, lui, est imprimé bien avant — c'est précisément pourquoi il pointe vers une URL **de campagne maîtrisée** et jamais vers Amazon (doc 09 §6) : une URL Amazon n'est pas connue à l'impression, et un QR imprimé ne se corrige pas.
 
 ## 3 ter. Ce qui est indexable, et ce qui ne l'est pas
 

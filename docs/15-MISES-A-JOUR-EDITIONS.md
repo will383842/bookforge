@@ -31,7 +31,7 @@ Publier n'est pas la fin du cycle : Amazon **rend** des informations que l'outil
 
 Tant que l'ASIN manque, l'édition est `published` côté KDP mais le paquet web (doc 13 §3 bis) reste **incomplet** : l'UI le signale et le bouton d'achat de la page produit n'a pas de destination. Visible plutôt que silencieux — une page produit sans lien d'achat est une vente perdue qu'aucun test automatique ne détectera.
 
-**Le `campaignCode` du QR est figé à la fabrication** et ne bouge JAMAIS pour une édition déjà imprimée : des exemplaires papier circulent avec ce code au dos de leur page 5. Une nouvelle édition **imprimée** obtient un nouveau code ; une mise à jour d'ebook conserve celui de l'édition papier en circulation.
+**Les `campaignCode` ne sont jamais réutilisés ni retirés.** Chaque `Edition` naît avec le sien (doc 09 §6) ; une mise à jour crée une édition, donc un code. Les exemplaires imprimés d'une édition `superseded` circulent pour toujours avec leur code en page 5 : côté axion-ia.com, un code imprimé reste résolu **à vie** — il peut rediriger vers la page de l'édition courante, mais il ne meurt jamais. C'est même un gain de suivi : un scan dit QUELLE édition papier est entre les mains du lecteur.
 
 ## 3. Rappels programmés
 

@@ -36,7 +36,7 @@ model PromptTemplate {         // les 57 gabarits maîtres, versionnés
   id            String  @id @default(cuid())
   key           String            // ex. "S1-carte-identite"
   version       Int
-  phase         String            // strategie|recherche|architecture|ecriture|reecriture|images|audio|traduction|buzz
+  phase         String            // strategie|recherche|architecture|ecriture|reecriture|images|audio|traduction|buzz|moule (D-011 — les gabarits de moule ont la phase `moule` et sont HORS du décompte des 57)
   model         String            // "opus" | "sonnet" (résolus par la passerelle)
   template      String            // texte du gabarit avec variables {{...}}
   outputSchema  Json              // JSON Schema de la sortie attendue
@@ -69,7 +69,7 @@ model Book {
   narration     NarrationProfile? @relation(fields: [narrationId], references: [id])
   audience      String            // dirigeants|grand-public|debutants|experts|tous
   sliders       Json              // technicité, ton, densité, humour (0-100)
-  brand         String?           // "axion-ia" | null
+  brand         String?           // toggle marque 3 niveaux (doc 10 §1) : null/"aucune" | "mention" | "marque" — le commentaire 2 états d'origine était périmé depuis la v1.2
   targetWords   Int     @default(25000)
   status        String            // draft|generating|paused|awaiting_review|ready|published|archived
   identityCard  Json?             // Carte d'Identité du Livre (S1)
@@ -106,8 +106,8 @@ model Edition {                // le cœur du système de mises à jour (doc 15)
   exports       Export[]
   qualityReport Json?             // rapport complet du Tribunal pour CETTE édition
   kdpKit        Json?             // description, mots-clés, catégories, prix, déclaration IA
-  // --- Retour de publication : rempli APRÈS la mise en ligne, jamais avant (doc 15 §3) ---
-  campaignCode   String? @unique  // code du QR de la page 5 (doc 09 §6), unique par (book, edition, language, format)
+  // --- Retour de publication : rempli APRÈS la mise en ligne, jamais avant (doc 15 §2 bis) ---
+  campaignCode   String? @unique  // code du QR de la page 5 (doc 09 §6) — un par édition ; le FORMAT est un suffixe d'URL, pas une partie du code
   asin           String?          // attribué par Amazon à la publication — inconnu à la fabrication
   amazonUrl      String?          // URL de la fiche produit du marketplace principal
   printIsbn      String?          // ISBN broché (KDP gratuit ou AFNIL) — distinct de l'ASIN ebook
@@ -183,7 +183,7 @@ model PipelineRun {             // un lancement (génération initiale OU mise �
   bookId        String
   book          Book    @relation(fields: [bookId], references: [id])
   editionId     String?
-  kind          String            // full|update-chapter|update-visuals|retest-artifacts|translate|refabricate
+  kind          String            // RUN_KINDS (D-010) : full|update-chapter|update-visuals|retest-artifacts|refresh-facts|translate-sync|refabricate|new-edition-full — la liste complète est celle de doc 15 §1
   scope         Json?             // périmètre pour les updates
   status        String            // running|paused_quota|paused_user|failed|completed|cancelled
   pausedReason  String?
@@ -283,7 +283,7 @@ model CoverDesign {              // studio couverture (doc 11)
   id            String  @id @default(cuid())
   editionId     String
   edition       Edition @relation(fields: [editionId], references: [id])
-  layers        Json              // couches SVG : fond, titre, sous-titre, auteur, bandeau
+  layers        Json              // couches SVG nommées, chacune avec son panneau front|spine|back (doc 11 §3-§4) : fond, titre, sous-titre, auteur, bandeau + couches back.* du panneau arrière
   chosenBgAssetId String?
   finalAssetId  String?
 }

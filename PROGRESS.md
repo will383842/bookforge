@@ -258,3 +258,22 @@ touchaient aucun code ; celui-ci si.
    circulent avec ce code. Ne jamais le régénérer sur `refabricate`.
 3. **Hors dépôt, sur axion-ia.com** : page produit par livre, route `/r/<code>` + comptage,
    tableau de bord de pilotage. La destination du QR doit exister **avant** toute impression.
+
+---
+
+## Hors lot — audit de cohérence intégral (2026-08-03)
+
+Lecture des 21 docs (dont les 8 jamais relus depuis D-012/013/014) + résolution mécanique
+de tous les renvois « doc N §X » + recontrôle des comptages 57/17+5/44. **11 défauts
+corrigés — 4 venaient de mes trois amendements, 7 étaient préexistants.** Détail : D-015.
+
+Les trois qui auraient coûté cher : `campaignCode` prétendait porter un axe FORMAT que son
+`@unique` sur `Edition` ne peut pas exprimer (résolu : format = suffixe d'URL) ; la page 5
+newsletter + le logo éditeur violaient le scan mécanique du toggle marque « aucune »
+(résolu : la page obéit au toggle, vérifié dans les deux sens à la fabrication) ; le
+schéma NORMATIF docs/04 portait trois commentaires périmés (RUN_KINDS d'avant D-010,
+phase `moule` absente, brand à 2 états pour un toggle à 3) que l'autopilot aurait
+transcrits tels quels au lot suivant.
+
+**Reste sain et vérifié** : comptages, ordre contractuel du DAG, renvois inter-docs (tous
+résolvent), `aplus` déjà présent dans les types d'assets/exports.

@@ -57,6 +57,7 @@ Règle de dépendance : `studio` et `worker` dépendent des packages ; les packa
   secrets/               # jeton Claude, clé OpenAI éventuelle — chmod 600 (doc 18)
   assets/<bookId>/       # images sources, fonds de couverture, SVG schémas
   exports/<bookId>/<edition>/   # kit-kdp/ : epub, pdf, couvertures, métadonnées, rapport qualité
+                                # paquet-web/ : jaquettes web, textes, extraits, metadonnees.json (doc 13 §3 bis)
   backups/               # dumps quotidiens (doc 18)
   logs/
 ```

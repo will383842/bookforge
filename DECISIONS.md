@@ -313,3 +313,66 @@ une migration sur des données réelles. Lot 3 : Z6/Z7/A+ écrivent dans le kit.
 paquet web et les jaquettes redimensionnées. Lot 8 : l'écran « Publication » et le signalement
 « paquet web incomplet ». Hors dépôt : la page produit, la route `/r/<code>` et le
 tableau de bord de pilotage sur axion-ia.com.
+
+## D-015 — Audit de cohérence intégral du dossier (2026-08-03) : 11 défauts, dont 4 des amendements récents
+
+**Quoi.** Lecture intégrale des 21 docs (les 8 jamais relus depuis les amendements D-012
+à D-014 compris : 02, 05, 06, 10, 12, 17, 18, 19, plus le 04 en entier), puis vérification
+mécanique : chaque renvoi « doc N §X » résolu contre les sections réelles, comptages
+(57 prompts, 17+5 juges, 44 seeds) recontrôlés sur les cinq docs qui les portent.
+
+**Défauts des amendements D-012/D-013/D-014 (les miens), corrigés :**
+
+1. **Deux renvois cassés** : docs/04 et docs/13 §3 bis pointaient « doc 15 §3 » pour le
+   retour de publication, qui vit en §2 bis — §3 est « Rappels programmés ». Un lecteur
+   arrivait sur la mauvaise section.
+2. **Contradiction `campaignCode`** : docs/09 §6 le déclarait unique par (livre, édition,
+   langue, FORMAT) mais le champ vit sur `Edition`, qui n'a pas d'axe format — un seul
+   `@unique` ne peut pas distinguer print d'ebook. Résolu : **un code par `Edition`**
+   (livre + langue + version), le format est un **suffixe d'URL** posé à la fabrication
+   (`?f=p` / `?f=e`). Corollaire dans docs/15 §2 bis : chaque édition naît avec son code,
+   aucun code n'est jamais réutilisé ni retiré — un code imprimé reste résolu à vie côté
+   serveur, et un scan dit désormais QUELLE édition papier est entre les mains du lecteur.
+3. **Portée fiction fausse** : docs/09 §4 disait « Remplace 8-10 » après la renumérotation
+   D-013, excluant les chapitres 11..n que son propre texte de remplacement décrit.
+4. **Conflit frontal avec le toggle marque** : la page 5 (invitation newsletter + QR,
+   D-013) et le logo éditeur en page de titre violaient le niveau « aucune » du toggle
+   (docs/10 §1 : zéro référence à axion-ia.com, vérifié par SCAN MÉCANIQUE du manuscrit).
+   Le scan aurait rougi sur chaque livre sans marque — et il aurait eu raison. Résolu :
+   la page 5 et le logo obéissent au toggle (« aucune » = mot de l'auteur sans invitation
+   ni QR, pas de logo) ; aux niveaux discret/marque, la page 5 est une surface autorisée
+   hors décompte des 2 références du corps. La validation de fabrication vérifie les deux
+   sens : QR décodé quand il doit exister, absence prouvée quand il ne doit pas.
+
+**Défauts préexistants, corrigés :**
+
+5. docs/04 `PipelineRun.kind` énumérait encore la liste d'avant D-010 (sans
+   `refresh-facts` ni `new-edition-full`, avec `translate` au lieu de `translate-sync`).
+   Le schéma est NORMATIF : l'autopilot du lot 3 l'aurait transcrit tel quel.
+6. docs/04 `PromptTemplate.phase` ignorait la phase `moule` de D-011.
+7. docs/04 `CoverDesign.layers` décrivait cinq couches sans panneaux — périmé depuis
+   D-012 (attribut front|spine|back, couches back.*).
+8. docs/04 `Book.brand` commentait « "axion-ia" | null » : DEUX états pour un toggle à
+   TROIS niveaux depuis la v1.2 (docs/10 §1, docs/19 §3). Personne ne l'avait rattrapé.
+9. docs/02 §4 : l'arborescence `exports/` ignorait `paquet-web/` (D-014).
+10. docs/06 §2 : le DAG s'arrêtait à « kit KDP » sans le paquet web (D-014).
+11. docs/14 : l'écran « Publication » invoqué par docs/15 §2 bis n'existait dans AUCUN
+    écran du studio — le lot 8 ne l'aurait jamais construit. Ajouté à l'onglet Éditions ;
+    l'onglet Exports affiche aussi le paquet web. (Corrige au passage l'attribution de
+    D-014 : l'écran est du lot 8, la logique d'édition du lot 9.)
+
+**Vérifié sain, sans modification** : comptages 57/17+5/44 cohérents sur docs/00, 03, 07,
+08, 19 ; règle A1×3 (un gabarit, trois exécutions) ; ordre contractuel du DAG (toutes les
+pièces avant W4-W6, avant double jury, avant fabrication) ; `Asset.type` et `Export.type`
+portaient déjà `aplus` (D-014 s'y adosse sans migration) ; les invariants d'imposition
+D-013 référencés par docs/13 et testés par docs/16 ; l'élément 8 de docs/09 §1 cité par
+docs/13 §3 bis pointe bien le Résumé ; tous les renvois inter-docs restants résolvent.
+
+**Leçon** (la même que les notes de mémoire du projet) : un amendement qui référence une
+section doit être suivi d'une résolution mécanique de TOUS ses renvois, et un champ ajouté
+au schéma doit être confronté aux contraintes d'unicité qu'il prétend porter. Deux des
+quatre défauts récents étaient exactement cela.
+
+**Impact.** Docs seulement — aucun code existant touché ; le lot 1 reprendra docs/04
+(champs D-014 + commentaires corrigés) comme prévu. Rien de nouveau pour les lots 3-9 :
+les corrections précisent des contrats existants sans en créer.

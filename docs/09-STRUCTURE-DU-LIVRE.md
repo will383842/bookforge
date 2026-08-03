@@ -11,9 +11,9 @@ La colonne **Page print** donne la place imposée dans le brochage. Convention d
 | 1 | Couverture | — | Studio couverture (doc 11) | image + typo composée. En print, la couverture est un **full-wrap** : panneau arrière (4e), dos, face avant — doc 11 §4 |
 | 2 | **Faux-titre** | 1 (recto) | fabrication | titre seul, composé grand, rien d'autre. C'est lui qui cale toute la pagination qui suit |
 | — | page blanche | 2 (verso) | fabrication | insérée d'office |
-| 3 | **Page de titre** | 3 (recto) | fabrication | titre, sous-titre, persona, **logo éditeur** (Axion-IA, `identityCard.brandLevel` ≠ `aucune`) et nom du site |
+| 3 | **Page de titre** | 3 (recto) | fabrication | titre, sous-titre, persona ; **logo éditeur** (Axion-IA) et nom du site si le toggle marque (doc 10 §1) ≠ « aucune » — au niveau « aucune », le scan mécanique interdit toute référence |
 | 4 | **Copyright / mentions légales** | 4 (verso) | fabrication | éditeur et raison sociale, auteur, année, « tous droits réservés », ISBN, mention IA choisie, dépôt légal (print), contact. Verso de la page de titre — jamais ailleurs |
-| 5 | **Message aux lecteurs** | 5 (recto) | gabarit fixe (§6) | mot court signé de l'auteur + invitation à rejoindre la lettre d'information Axion-IA + **QR traçable** (print) ou lien (ebook) — §6 |
+| 5 | **Message aux lecteurs** | 5 (recto) | gabarit fixe (§6) | mot court signé de l'auteur ; invitation à la lettre d'information + **QR traçable** (print) ou lien (ebook) **selon le toggle marque** — §6 |
 | 6 | **Sommaire** | 7 (recto) | fabrication (généré, jamais écrit) | ancré, s'adapte au nombre réel de chapitres. Commence en belle page, d'où le saut de la page 6 |
 | 7 | **Avertissement** | recto suivant le sommaire | gabarit fixe par catégorie de sujet (N.14) | portée du livre, limites, non-substitution à un conseil professionnel qualifié. **Obligatoire** dès que le sujet touche santé, argent ou droit ; recommandé partout ailleurs |
 | 8 | **Résumé du livre** | recto | Z3 dérivé | 150-250 mots, donne envie SANS déflorer. C'est une **page intérieure** — à ne pas confondre avec la 4e de couverture physique (doc 11 §4), qui est un dérivé Z3 **plus court** (≤ 150 mots) et différemment composé |
@@ -49,7 +49,7 @@ Adaptation à la longueur (doc 06 §3) : sous 8 000 mots, préambule et « Essen
 
 ## 4. Variante fiction
 
-Remplace 8-10 et n+1/n+2 par : accroche/4e de couverture (spécifique genre — composition doc 11 §4.3), prologue optionnel, scènes/chapitres SANS « À retenir » ni lexique (sauf glossaire d'univers si SF — option du moule), note d'auteur finale, teaser du tome suivant si série. Le reste (couverture, faux-titre, page de titre, copyright, message aux lecteurs, sommaire, avertissement, bio, avis) est identique.
+Remplace 8-10, les chapitres 11..n et n+1/n+2 par : accroche/4e de couverture (spécifique genre — composition doc 11 §4.3), prologue optionnel, scènes/chapitres SANS « À retenir » ni lexique (sauf glossaire d'univers si SF — option du moule), note d'auteur finale, teaser du tome suivant si série. Le reste (couverture, faux-titre, page de titre, copyright, message aux lecteurs, sommaire, avertissement, bio, avis) est identique.
 
 ## 5. Page d'ouverture de chapitre
 
@@ -63,6 +63,8 @@ Ebook : la page d'ouverture devient un `<section>` avec saut de page CSS (`break
 
 **Contenu** (gabarit fixe, pas un prompt — le référentiel reste à 57, docs/07 §1) : 100-150 mots à la voix du persona, qui remercie, dit en une phrase ce que le lecteur va gagner, et invite à rejoindre la lettre d'information Axion-IA. Ton du gabarit : chaleureux, jamais commercial. Un encart d'inscription qui sonne comme une publicité en page 5 fait refermer le livre.
 
+**La page obéit au toggle marque (doc 10 §1).** Niveau « aucune » = zéro référence à axion-ia.com, vérifié par scan mécanique du manuscrit : la page 5 garde le mot de l'auteur mais **sans invitation ni QR** — sinon le scan rougirait, et il aurait raison. Niveaux « mention discrète » et « livre de marque » : invitation + QR présents ; la page 5 est une **surface autorisée** du niveau discret, hors décompte des 2 références contextuelles du corps (doc 10 §1).
+
 **Le QR** est composé par la fabrication, jamais dessiné à la main :
 
 - **Vectoriel** (SVG intégré au PDF), jamais une image bitmap : un QR pixellisé à 300 DPI perd ses angles et cesse d'être scannable.
@@ -70,7 +72,7 @@ Ebook : la page d'ouverture devient un `<section>` avec saut de page CSS (`break
 - **Taille imprimée ≥ 2 cm de côté**, zone de silence (marge blanche) d'au moins 4 modules conservée — les trois contraintes vont ensemble, en violer une suffit.
 - **Test de scannabilité automatique** à la fabrication : le PDF est rastérisé à la taille réelle et le QR est **relu par un décodeur**. Il doit rendre l'URL attendue, sinon échec de fabrication. Un QR qu'on n'a pas relu est un QR dont on ignore s'il marche.
 
-**L'URL** est une adresse courte portant un **code de campagne** unique par `(bookId, edition, locale, format)` — un livre FR broché et sa version EN ebook ne partagent jamais un code, sinon le suivi ne distingue rien. Le code est stocké sur l'`Edition` et figure dans le kit KDP.
+**L'URL** est une adresse courte `/r/<code>` portant le **`campaignCode`** de l'édition — **un par `Edition`**, qui porte déjà le livre, la langue et le numéro de version (doc 04). Le **format** n'entre pas dans le code : c'est un suffixe d'URL ajouté à la fabrication (`?f=p` print, `?f=e` ebook). Le QR imprimé et le lien de l'ebook partagent donc le code, jamais le suffixe — le suivi distingue livre, édition, langue ET format sans casser l'unicité du champ. Le code figure dans le kit KDP.
 
 **Limite de périmètre — la moitié qui n'appartient pas à BookForge.** BookForge est local et mono-utilisateur (ADR-1) : il **génère** le code et le QR, il ne peut ni servir la redirection ni compter les scans. La route `/r/<code>`, le comptage et le tableau de bord de pilotage vivent sur **axion-ia.com** et dans sa console d'administration — autre dépôt, autre chantier, avec ses propres obligations (consentement de la lettre d'information et finalité du suivi de source côté RGPD). Ce dossier s'arrête au contrat : forme du code, forme de l'URL, et le fait que la destination doit exister avant qu'un livre parte à l'impression — un QR imprimé est irrévocable.
 

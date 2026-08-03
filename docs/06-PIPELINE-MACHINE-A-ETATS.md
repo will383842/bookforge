@@ -38,6 +38,7 @@ S1 carte-identité → S2 compilation des 57 prompts → VÉRIF-PROMPTS (doc 07 
      (la version exacte qui part en fabrication) → [contrôle marque si toggle ≠ livre de marque]
   → visuels (doc 11) ∥ couverture ∥ [banc d'essai si moule artefact]
   → contrôle plagiat (N.15) → fabrication FR (doc 13) → kit KDP (métadonnées, prix, déclaration IA)
+     + paquet web (doc 13 §3 bis)
   → U1 adaptation orale + U5 lexique de prononciation (texte audio-ready archivé — synthèse en V1.1)
   → traduction EN (doc 12) → Tribunal EN → fabrication EN
   → CHECKPOINT FINAL humain (bloquant, ADR-9) → ready
