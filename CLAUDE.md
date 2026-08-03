@@ -11,4 +11,7 @@
   = tests obligatoires AVANT implémentation (TDD sur ces zones).
 - Si une ambiguïté réelle bloque : choisir l'option la plus simple compatible avec les
   docs, la noter dans DECISIONS.md, continuer. Ne JAMAIS s'arrêter pour demander.
+- Paralléliser au sein de chaque lot selon docs/17 §4 bis : escouades en worktrees
+  isolés, un seul écrivain par paquet, l'orchestrateur intègre seul, gate après chaque
+  merge. Zones single-writer : packages/shared, schema.prisma+migrations, config monorepo.
 - Journal de bord : append dans PROGRESS.md à chaque fin de lot (fait, décisions, dette).

@@ -24,12 +24,15 @@ Ce document est le point d'entrée du codage. Il est écrit pour être exécuté
   = tests obligatoires AVANT implémentation (TDD sur ces zones).
 - Si une ambiguïté réelle bloque : choisir l'option la plus simple compatible avec les
   docs, la noter dans DECISIONS.md, continuer. Ne JAMAIS s'arrêter pour demander.
+- Paralléliser au sein de chaque lot selon docs/17 §4 bis : escouades en worktrees
+  isolés, un seul écrivain par paquet, l'orchestrateur intègre seul, gate après chaque
+  merge. Zones single-writer : packages/shared, schema.prisma+migrations, config monorepo.
 - Journal de bord : append dans PROGRESS.md à chaque fin de lot (fait, décisions, dette).
 ```
 
 ## 3. PROMPT MAÎTRE (à coller dans Claude Code pour tout lancer)
 
-> Lis `CLAUDE.md` puis `docs/00` et `docs/17` en entier. Exécute le plan de lots du §4 de docs/17 dans l'ordre, en autopilot complet : pour chaque lot — implémente selon les docs référencés, écris les tests exigés par docs/16, exécute `pnpm gate` jusqu'au vert, lance la relecture adversariale du §5 et corrige les écarts, commit, passe au lot suivant. Ne t'arrête qu'à la fin du lot 10, ou si un gate reste rouge après 5 tentatives sincères de correction (dans ce cas : documente précisément le blocage dans BLOCKED.md et passe aux parties non dépendantes). Commence maintenant par le lot 0.
+> Lis `CLAUDE.md` puis `docs/00` et `docs/17` en entier. Exécute le plan de lots du §4 de docs/17 dans l'ordre, en autopilot complet : pour chaque lot — découpe le travail et parallélise en escouades selon le §4 bis (orchestrateur intégrateur unique, worktrees isolés, fan-out massif sur les unités sans couplage), implémente selon les docs référencés, écris les tests exigés par docs/16, exécute `pnpm gate` jusqu'au vert, lance la relecture adversariale du §5 et corrige les écarts, commit, passe au lot suivant. Ne t'arrête qu'à la fin du lot 10, ou si un gate reste rouge après 5 tentatives sincères de correction (dans ce cas : documente précisément le blocage dans BLOCKED.md et passe aux parties non dépendantes). Commence maintenant par le lot 0.
 
 ## 4. Les 11 lots (ordre strict ; « Gate » = conditions TOUTES vertes pour continuer)
 
@@ -54,6 +57,36 @@ Ce document est le point d'entrée du codage. Il est écrit pour être exécuté
 **Lot 9 — Éditions & mises à jour.** Doc 15 intégral. *Gate : chaque `kind` de run partiel testé ; Livre d'Or : update-chapter puis translate-sync puis refabricate verts.*
 
 **Lot 10 — Durcissement.** Doc 18 (sauvegardes auto, chiffrement pratique des secrets, journal), runners OpenAI/Gemini optionnels du banc d'essai (doc 10 §5), polissage UX des états d'erreur, revue de couverture, TODO/dette apurés, `docs/RUNBOOK.md` final (exploitation quotidienne). *Gate : `pnpm gate` complet < 10 min ; couverture aux seuils ; audit final §5 sans écart critique.*
+
+## 4 bis. Parallélisation intra-lot : la hiérarchie d'agents (vitesse SANS toucher aux gates)
+
+Les lots restent séquentiels — leurs gates sont le mécanisme qualité et ne se négocient pas. Mais **à l'intérieur d'un lot**, le travail se découpe et s'exécute en escouades parallèles dès que les unités sont indépendantes. La hiérarchie :
+
+- **Orchestrateur (1, la session principale)** : découpe le lot en chantiers indépendants (par paquet, par fichier, par unité de contenu), lance les escouades, **intègre seul** — il est l'unique auteur des merges — et fait tourner le gate après chaque intégration. Il ne code pas pendant que les escouades tournent : il arbitre.
+- **Escouades d'implémentation (N en parallèle)** : chacune reçoit un chantier + le doc de spec correspondant + l'interdiction d'en sortir. Chaque escouade livre **code + tests de son chantier** (jamais l'un sans l'autre). Deux escouades ne touchent JAMAIS le même paquet.
+- **Vérificateurs (N en parallèle)** : la relecture adversariale du §5 se parallélise par chantier — un Conformité et un Casseur **par module**, jamais l'auteur du code relu. Ils tournent pendant que d'autres escouades implémentent encore : la vérification ne fait pas la queue derrière l'écriture.
+
+**Où le fan-out massif est rentable (20-40 agents utiles, qualité intacte)** — les unités sans couplage, où l'intégration est une addition de fichiers :
+
+- Lot 3 : les **57 prompts** — un agent par gabarit (rédaction + schéma zod + fixture + test) ; VÉRIF-PROMPTS et le juge des prompts recroisent l'ensemble APRÈS, précisément parce qu'ils sont conçus pour attraper les incohérences entre auteurs.
+- Lot 4 : les **44 grilles de juges** (22 clés × 2 langues) — un agent par grille.
+- Lot 1 : les **7 fichiers de schémas zod** et leurs tests de fixtures.
+- Lot 7 : les fixtures EN du Livre d'Or, chapitre par chapitre.
+- Lot 8 : un agent par écran du studio (les écrans partagent la couche tRPC, pas leurs composants).
+- Tous les lots : le **fan-out de vérification** — un Casseur par module en parallèle coûte le même temps mur qu'un seul.
+
+**Où le parallélisme est INTERDIT (un seul écrivain, toujours)** :
+
+- `packages/shared` (machine à états, balises du pivot, constantes) : tout le monde en dépend — un conflit ici se propage partout.
+- `packages/db/prisma/schema.prisma` et les migrations : JAMAIS deux migrations concurrentes.
+- La configuration du monorepo (tsconfig, eslint, turbo, gate).
+- L'intégration elle-même : l'orchestrateur merge seul, séquentiellement, gate après chaque merge — un chantier qui casse le gate est **rendu à son escouade** avec le rapport d'échec, pendant que l'intégration des autres continue.
+
+**Mécanique d'isolement (obligatoire)** : chaque escouade travaille dans un **worktree git isolé** sur sa branche `lot-N/<chantier>`. Sous Windows : chaque worktree fait son propre `pnpm install` — jamais de jonction `node_modules` partagée, et retirer la jonction AVANT tout `worktree remove`.
+
+**Les plafonds, dits honnêtement.** La limite réelle n'est pas le nombre d'agents. C'est (1) le **quota du compte** — les agents de codage consomment le même abonnement que tout le reste, et la discipline ADR-10 (parallélisme raisonnable, pas de contournement) s'applique au codage comme à la génération ; (2) le **coût d'intégration** — au-delà de ~6-8 escouades simultanées sur du code couplé, le temps de merge + gate dépasse le gain ; sur les unités sans couplage (prompts, grilles, fixtures), le fan-out à 20-40 reste une addition de fichiers et vaut son coût. Le bon réglage est **par nature de chantier**, pas un chiffre global.
+
+**Invariant final** : les gates du §4 et la relecture du §5 s'appliquent au **résultat intégré**, jamais aux chantiers isolés. Rien ne passe au lot suivant sans gate vert global — la parallélisation achète du temps mur, pas des exemptions.
 
 ## 5. Relecture adversariale de fin de lot (obligatoire, automatisée par l'autopilot)
 

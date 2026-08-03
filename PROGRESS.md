@@ -277,3 +277,13 @@ transcrits tels quels au lot suivant.
 
 **Reste sain et vérifié** : comptages, ordre contractuel du DAG, renvois inter-docs (tous
 résolvent), `aplus` déjà présent dans les types d'assets/exports.
+
+---
+
+## Hors lot — amendement du playbook : parallélisation intra-lot (2026-08-03)
+
+docs/17 §4 bis créé (hiérarchie orchestrateur/escouades/vérificateurs, fan-out 20-40 sur
+les unités sans couplage, zones single-writer, worktrees isolés, plafonds honnêtes),
+prompt maître et CLAUDE.md (racine + miroir §2) mis à jour pour l'invoquer. Décision
+**D-016**. Les lots, gates et relectures sont inchangés — la parallélisation achète du
+temps mur, pas des exemptions.

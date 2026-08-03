@@ -376,3 +376,35 @@ quatre défauts récents étaient exactement cela.
 **Impact.** Docs seulement — aucun code existant touché ; le lot 1 reprendra docs/04
 (champs D-014 + commentaires corrigés) comme prévu. Rien de nouveau pour les lots 3-9 :
 les corrections précisent des contrats existants sans en créer.
+
+## D-016 — Parallélisation intra-lot : hiérarchie d'agents, fan-out par nature de chantier
+
+**Quoi.** docs/17 §4 bis : orchestrateur intégrateur unique, escouades d'implémentation en
+worktrees git isolés (une par chantier, jamais deux sur le même paquet), vérificateurs
+adversariaux parallélisés par module. Fan-out massif (20-40 agents) autorisé et nommé sur
+les unités sans couplage : 57 prompts (lot 3), 44 grilles de juges (lot 4), 7 schémas zod
+(lot 1), fixtures EN (lot 7), écrans du studio (lot 8), et le fan-out de vérification
+partout. Zones single-writer : `packages/shared`, `schema.prisma` + migrations, config du
+monorepo, et l'intégration elle-même. Prompt maître (§3) et `CLAUDE.md` (racine + bloc §2)
+mis à jour pour invoquer le §4 bis — sans quoi la section serait restée lettre morte.
+
+**Pourquoi.** Le playbook prescrivait des lots séquentiels et ne parallélisait que la
+relecture (§5, deux sous-agents). La demande est d'aller vite avec de nombreux agents SANS
+perdre la qualité — et la réponse honnête n'est pas « 40 agents partout » mais « le
+fan-out suit la nature du chantier ». Sur les unités sans couplage, l'intégration est une
+addition de fichiers : 40 agents y sont une pure multiplication de vitesse, et les
+recroisements existants (VÉRIF-PROMPTS, juge des prompts, étalonnage) sont précisément
+conçus pour attraper les incohérences entre auteurs multiples. Sur le code couplé,
+au-delà de ~6-8 escouades le temps de merge + gate dépasse le gain, et deux écrivains sur
+`packages/shared` ou une migration concurrente créent des défauts qu'aucun gate ne rattrape
+à coût nul. Les deux vraies limites sont nommées : le quota du compte (ADR-10 s'applique
+au codage comme à la génération) et le coût d'intégration.
+
+**Ce qui ne change PAS** : l'ordre des lots, les gates, la relecture adversariale, le
+Livre d'Or. Les gates s'appliquent au résultat intégré, jamais aux chantiers isolés — la
+parallélisation achète du temps mur, pas des exemptions.
+
+**Impact.** Process de codage uniquement — aucun code, aucun schéma. Les leçons
+opérationnelles Windows (pnpm install par worktree, jonction node_modules retirée avant
+worktree remove) sont encodées dans le §4 bis pour que les escouades ne les redécouvrent
+pas une par une.
