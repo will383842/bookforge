@@ -248,3 +248,68 @@ et le branchement W3 hors boucle de juge. Lot 6 : les liminaires, la discipline 
 contrat typographique, les en-têtes courants et la relecture du QR — c'est le lot le plus
 chargé par cette décision. Lot 8 : rien. Le Livre d'Or (docs/16) vérifie l'ensemble de
 bout en bout dès qu'il existe.
+
+## D-014 — Présence web et retour de publication : le contrat de sortie, pas la page
+
+**Quoi.** Quatre ajouts et un champ de schéma :
+
+1. docs/13 §3 — le kit KDP **livre réellement** ce que le Bureau du Buzz produit :
+   `plan-de-lancement.md` (Z6), `bio-author-central.md` (Z7), `contenu-a-plus/`
+   (description A+, images dérivées de la couverture et des citations Z5, notées J13),
+   `citations.md` (Z5).
+2. docs/13 §3 bis — **paquet web** `exports/<bookId>/<edition>/paquet-web/` : jaquettes web
+   dérivées des mêmes fichiers que le kit, accroche, résumé, bio, changelog, **extraits
+   citables** (préambule E0 et « L'essentiel du livre » E9), `metadonnees.json` avec bloc
+   **JSON-LD `Book`**.
+3. docs/13 §3 ter — ce qui est indexable et ce qui ne l'est pas, et la contrainte
+   d'identité d'auteur (nom rigoureusement identique livres / Author Central / site,
+   alimenté par la seule `AuthorPersona`).
+4. docs/15 §2 bis — **retour de publication** : écran de saisie manuelle ASIN, URL,
+   ISBN broché, `webPublishedAt` ; règle de non-mutation du `campaignCode`.
+5. docs/04 — `Edition` gagne `campaignCode` (unique), `asin`, `amazonUrl`, `printIsbn`,
+   `webPublishedAt`.
+
+**Pourquoi.** La question posée était « faut-il prévoir la page du site ici ou après ? ».
+La réponse est **les deux moitiés, chacune à sa place** — même partage que le QR en D-013.
+ADR-1 fixe BookForge local et mono-utilisateur, et docs/01 §2 exclut explicitement le
+cloud : l'outil **ne peut pas** publier une page web, et rien ne doit le lui faire croire.
+Mais si le contrat de sortie n'est pas écrit maintenant, chaque livre demandera une
+re-saisie manuelle de sa jaquette, de son résumé et de ses métadonnées — un coût qui se
+paie à chaque titre, indéfiniment, pour une section de spec qui coûte une page.
+
+Le point 1 corrige un trou de la même famille que la 4e de couverture (D-012) : Z6 et Z7
+étaient **produits mais non livrés**. L'annexe 99 E.4 promet un kit de lancement complet ;
+docs/13 §3 ne listait ni le plan Z6, ni la bio Author Central Z7, ni la description A+.
+Deux prompts consommaient du quota pour une sortie qui n'atteignait jamais l'utilisateur.
+
+Le point 3 énonce ce que l'intuition refuse : **le contenu d'un livre Kindle n'est pas
+indexable**. Ni les moteurs ni les modèles ne lisent l'intérieur d'un EPUB vendu sur
+Amazon. Espérer un « référencement du livre par les IA » sans page web publique est un
+contresens. La seule surface maîtrisée et lisible est la page sur axion-ia.com — d'où les
+extraits citables dans le paquet web plutôt qu'une simple vignette avec un lien d'achat.
+
+Le point 4 traite un piège d'ordonnancement facile à découvrir trop tard : **l'ASIN
+n'existe pas à la fabrication**, Amazon l'attribue à la publication. Le paquet web sort
+donc avec un bouton d'achat sans destination, et l'UI doit le dire. C'est aussi la raison
+pour laquelle le QR de la page 5 pointe vers une URL de campagne maîtrisée et **jamais**
+vers Amazon (docs/09 §6) : au moment où l'on imprime, l'URL Amazon est inconnue — et un QR
+imprimé ne se corrige pas.
+
+**Rien ajouté pour quatre demandes déjà satisfaites**, vérification faite : l'analyse
+multi-angles est le Tribunal (structure → J10, redondance → J5 par empreintes, phrases-choc
+→ E10 + critère de surlignabilité de J13 + Z5, harmonie → J17 + J4 + double jury final sur
+manuscrit assemblé **chapitres en ordre mélangé**, impact → J14 Transformation et J15
+Tension, plaisir → J6 Ennui, facilité → J1/J2/W3 et les indices mécaniques de D-013) —
+docs/08 §1 note lui-même que l'ensemble est jugé **quatre fois sous quatre angles** ;
+l'audio est décidé (U1-U5 dans les 57, J12, interfaces `TtsEngine`/`MasteringChain` posées
+en V1, synthèse en V1.1 — docs/01 §2) ; l'anglais est le doc 12 entier, optionnel par livre
+via `config.defaults.locales` ; le référencement Amazon est Z1/Z3/Z4/Z5/Z6/Z7 avec Z8
+bloquant et la checklist K.6.
+
+**Impact — celui-ci touche du code, contrairement à D-012 et D-013.** Cinq champs sur
+`Edition` : `schema.prisma`, une migration, le schéma zod miroir et les tests du lot 1, qui
+est **en cours et en pause**. C'est le bon moment ; l'ajouter après le lot 6 aurait coûté
+une migration sur des données réelles. Lot 3 : Z6/Z7/A+ écrivent dans le kit. Lot 6 : le
+paquet web et les jaquettes redimensionnées. Lot 8 : l'écran « Publication » et le signalement
+« paquet web incomplet ». Hors dépôt : la page produit, la route `/r/<code>` et le
+tableau de bord de pilotage sur axion-ia.com.

@@ -30,7 +30,32 @@ W6 assure déjà la micro-typographie française (espaces insécables, guillemet
 
 ## 3. Kit KDP (par édition)
 
-Généré dans `exports/<bookId>/<edition>/kit-kdp/` : epub final, pdf print, couvertures (ebook + full-wrap), `metadonnees.md` (description HTML autorisé, 7 mots-clés, 3 catégories, prix par marché avec calcul de redevance nette — 0,15 $/Mo encodé), `declaration-ia.md` pré-remplie (annexe 99 K.1), `checklist-publication.md` (K.6 complète, cases pré-cochées par les validations automatiques), captures du rendu. Objectif : publier sur KDP en ~10 minutes sans réfléchir.
+Généré dans `exports/<bookId>/<edition>/kit-kdp/` : epub final, pdf print, couvertures (ebook + full-wrap), `metadonnees.md` (description HTML autorisé, 7 mots-clés **avec leur statut attesté/proposé — doc 07 §4 bis**, 3 catégories, prix par marché avec calcul de redevance nette — 0,15 $/Mo encodé), `declaration-ia.md` pré-remplie (annexe 99 K.1), `checklist-publication.md` (K.6 complète, cases pré-cochées par les validations automatiques), captures du rendu. Objectif : publier sur KDP en ~10 minutes sans réfléchir.
+
+**Le kit livre aussi ce que le Bureau du Buzz a produit** — sans quoi Z6 et Z7 tournent, consomment du quota, et leur sortie n'atteint jamais l'utilisateur : `plan-de-lancement.md` (Z6 : calendrier des 7 premiers jours, prix de lancement et bascule, e-mail de demande d'avis, posts réseaux prêts, checklist Amazon Ads amorcée avec les mots-clés Z4), `bio-author-central.md` (Z7, prête à coller dans Amazon Author Central), `contenu-a-plus/` (description A+ : blocs de texte + images dérivées de la couverture et des citations Z5, aux gabarits Amazon, notées par J13), et `citations.md` (les 20 phrases Z5, les 10 retenues signalées). L'annexe 99 E.4 les promettait déjà ; ce paragraphe leur donne une surface de livraison.
+
+## 3 bis. Paquet web (vers axion-ia.com)
+
+Chaque livre doit exister sur le site : jaquette, résumé court, lien d'achat. **BookForge ne peut pas le publier** — ADR-1 le veut local et mono-utilisateur, et le périmètre V1 exclut explicitement le cloud. Ce qu'il peut et doit faire, c'est produire un **paquet consommable** pour que la mise en ligne soit une reprise de fichiers, pas une re-saisie manuelle à chaque titre.
+
+Généré dans `exports/<bookId>/<edition>/paquet-web/` :
+
+- **Jaquette web** : face avant en plusieurs largeurs (vignette, carte, page produit), WebP + AVIF, plus le full-wrap déplié pour la page détaillée. Les mêmes fichiers que le kit KDP, redimensionnés pour le web — jamais une re-génération, sinon les deux divergent.
+- **Textes** : accroche (Z3 dérivé ≤ 150 mots, le même que la 4e — doc 11 §4), résumé long (l'élément 8 de doc 09 §1), bio auteur (Z7), et le `changelog` de l'édition (doc 15 §2 le désignait déjà comme « texte "ce qui change" pour la page produit »).
+- **Extraits citables** : le préambule (E0) et « L'essentiel du livre » (E9), en texte propre. Ce sont les deux meilleurs candidats — le premier dit pourquoi le livre existe, le second est la synthèse relisible en 10 minutes. Ils sont publiables sans déflorer le livre, et ce sont eux qui rendent la page citable (§3 ter).
+- **`metadonnees.json`** : titre, sous-titre, auteur, langue, édition, date, catégories, mots-clés avec leur statut, ISBN/ASIN **s'ils sont connus**, `campaignCode` du QR, et un bloc **JSON-LD `Book`** prêt à poser sur la page.
+
+**Le piège d'ordonnancement, à ne pas rater.** L'ASIN et l'URL Amazon **n'existent pas au moment de la fabrication** : Amazon les attribue à la publication. Le paquet web est donc produit avec ces champs vides, et la page du site ne peut pas afficher son bouton d'achat tant qu'ils ne sont pas revenus (doc 15 §3). Le QR de la page 5, lui, est imprimé bien avant — c'est précisément pourquoi il pointe vers une URL **de campagne maîtrisée** et jamais vers Amazon (doc 09 §6) : une URL Amazon n'est pas connue à l'impression, et un QR imprimé ne se corrige pas.
+
+## 3 ter. Ce qui est indexable, et ce qui ne l'est pas
+
+À énoncer clairement, parce que l'intuition trompe : **le contenu d'un livre Kindle n'est pas indexable**. Ni Google, ni Bing, ni un modèle de langage ne lisent l'intérieur d'un EPUB vendu sur Amazon. La fiche produit Amazon est indexée, mais c'est la page d'Amazon, pas la vôtre, et son contenu est contraint.
+
+La seule surface que vous maîtrisez et qui soit réellement lisible par les moteurs et les modèles est **la page du livre sur axion-ia.com**. C'est donc elle qui porte l'enjeu, et le paquet web (§3 bis) existe pour l'alimenter : extraits en clair, JSON-LD `Book` lié à un `Person` auteur stable, résumé, citations. Un livre dont on ne publie que la couverture et un lien d'achat n'apporte rien à l'indexation — c'est une vignette, pas du contenu.
+
+**Contrainte d'identité, à tenir sans exception** : le nom d'auteur doit être **rigoureusement identique**, caractère pour caractère, entre les livres (page de titre et copyright), Amazon Author Central (Z7), et le site. Une variante d'orthographe ou d'accentuation suffit à casser le rapprochement que font les moteurs et les modèles entre les trois. Le nom vit dans `AuthorPersona` et **une seule** source l'alimente partout — jamais une chaîne recopiée dans un gabarit.
+
+Le reste — structuration du site, maillage, page auteur, politique de crawl des robots d'IA — appartient à **axion-ia.com** et à ses propres audits, pas à ce dossier.
 
 ## 4. Audio (V1.1 — interfaces posées en V1)
 

@@ -106,6 +106,12 @@ model Edition {                // le cœur du système de mises à jour (doc 15)
   exports       Export[]
   qualityReport Json?             // rapport complet du Tribunal pour CETTE édition
   kdpKit        Json?             // description, mots-clés, catégories, prix, déclaration IA
+  // --- Retour de publication : rempli APRÈS la mise en ligne, jamais avant (doc 15 §3) ---
+  campaignCode   String? @unique  // code du QR de la page 5 (doc 09 §6), unique par (book, edition, language, format)
+  asin           String?          // attribué par Amazon à la publication — inconnu à la fabrication
+  amazonUrl      String?          // URL de la fiche produit du marketplace principal
+  printIsbn      String?          // ISBN broché (KDP gratuit ou AFNIL) — distinct de l'ASIN ebook
+  webPublishedAt DateTime?        // mise en ligne de la page sur axion-ia.com (doc 13 §3 bis)
 }
 
 // ===================== MANUSCRIT =====================

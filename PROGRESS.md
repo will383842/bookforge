@@ -228,3 +228,33 @@ sont des gabarits fixes, comme la demande d'avis. 57 reste le référentiel uniq
 
 Le lot 6 (fabrication) est le plus chargé par cette décision : liminaires, discipline recto,
 contrat typographique, en-têtes courants, relecture du QR par un décodeur.
+
+---
+
+## Hors lot — amendement des specs : présence web et retour de publication (2026-08-03)
+
+**Fait.** docs/13 §3 (le kit livre enfin Z6, Z7 et la description A+ — produits mais non
+livrés, même famille de trou que la 4e de couverture), §3 bis (paquet web vers
+axion-ia.com : jaquettes, textes, extraits citables E0/E9, JSON-LD `Book`), §3 ter (ce qui
+est indexable, contrainte d'identité d'auteur) ; docs/15 §2 bis (retour de publication) ;
+docs/04 (`Edition` : `campaignCode`, `asin`, `amazonUrl`, `printIsbn`, `webPublishedAt`).
+Décision **D-014**.
+
+**Rien ajouté** pour l'analyse multi-angles (Tribunal, jugé quatre fois sous quatre angles),
+l'audio (U1-U5, J12, V1.1 — décidé docs/01 §2), l'anglais (doc 12, optionnel par livre) et
+le référencement Amazon (Z1/Z3/Z4/Z5/Z6/Z7 + Z8 bloquant) : déjà couverts.
+
+**⚠️ Celui-ci touche le lot 1, en cours.** Cinq champs ajoutés sur `Edition` dans le schéma
+NORMATIF docs/04 : `schema.prisma`, une migration, le schéma zod miroir et ses tests sont à
+reprendre **avant de clore le lot 1**. Les deux amendements précédents (D-012, D-013) ne
+touchaient aucun code ; celui-ci si.
+
+**Dette créée.**
+
+1. **L'ASIN n'existe pas à la fabrication** — le paquet web sort avec un bouton d'achat sans
+   destination jusqu'à saisie manuelle (docs/15 §2 bis). L'UI doit le signaler ; un test ne
+   peut pas l'attraper.
+2. **Le `campaignCode` est immuable pour une édition imprimée** : des exemplaires papier
+   circulent avec ce code. Ne jamais le régénérer sur `refabricate`.
+3. **Hors dépôt, sur axion-ia.com** : page produit par livre, route `/r/<code>` + comptage,
+   tableau de bord de pilotage. La destination du QR doit exister **avant** toute impression.

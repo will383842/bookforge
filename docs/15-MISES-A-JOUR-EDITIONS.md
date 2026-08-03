@@ -21,6 +21,18 @@ Exigence : « si on veut générer des mises à jour, que ce soit facilement fai
 - Checkpoint humain proportionné : mise à jour mineure = revue du diff uniquement.
 - Côté KDP : le kit de l'édition contient le rappel des étapes de mise à jour Amazon (remplacement du fichier, les mises à jour ne comptent pas dans la limite des 3 titres/jour) ; numéro de version affiché en page copyright.
 
+## 2 bis. Retour de publication (la boucle qui se referme)
+
+Publier n'est pas la fin du cycle : Amazon **rend** des informations que l'outil ne pouvait pas connaître avant. Un écran « Publication » par édition les recueille, saisies à la main — aucun accès automatisé à KDP, c'est interdit par les CGU et explicitement EXCLU du périmètre (doc 01 §2) :
+
+- **ASIN** et **URL de la fiche**, une fois le titre en ligne ;
+- **ISBN broché** si la version imprimée est publiée ;
+- la coche « page du site en ligne » (`webPublishedAt`).
+
+Tant que l'ASIN manque, l'édition est `published` côté KDP mais le paquet web (doc 13 §3 bis) reste **incomplet** : l'UI le signale et le bouton d'achat de la page produit n'a pas de destination. Visible plutôt que silencieux — une page produit sans lien d'achat est une vente perdue qu'aucun test automatique ne détectera.
+
+**Le `campaignCode` du QR est figé à la fabrication** et ne bouge JAMAIS pour une édition déjà imprimée : des exemplaires papier circulent avec ce code au dos de leur page 5. Une nouvelle édition **imprimée** obtient un nouveau code ; une mise à jour d'ebook conserve celui de l'édition papier en circulation.
+
 ## 3. Rappels programmés
 
 Réglage par livre : « me proposer un re-test/refresh tous les N mois » → à l'échéance, le livre affiche le badge « mise à jour disponible » en bibliothèque avec le bouton du run adapté (jamais de lancement automatique — c'est vous qui déclenchez, quota oblige).
