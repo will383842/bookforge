@@ -1,0 +1,42 @@
+{
+  "philosophy": "progression par la pratique : commencer par le geste, expliquer ensuite",
+  "workingTitle": "Guide de test",
+  "rationale": "Faire agir dès la première page, quitte à n'expliquer le pourquoi qu'ensuite, pour un lecteur qui n'aime pas la théorie.",
+  "chapterCount": 3,
+  "chapterCountRationale": "Longueur visée 4 500 mots, fourchette du moule guide 1 300 à 1 600 mots par chapitre : 4 500 divisé par 1 450 donne 3,1, donc 3 chapitres.",
+  "readerJourney": "Du premier geste au raisonnement, à rebours de l'ordre habituel.",
+  "chapters": [
+    {
+      "position": 1,
+      "workingTitle": "Copiez trois fichiers ce soir",
+      "promise": "Passer de zéro copie à une copie en cinq minutes.",
+      "keyIdea": "Le premier geste vaut mieux que la meilleure organisation repoussée.",
+      "targetWords": 1400,
+      "openingHook": "Cinq minutes, une clé USB, trois fichiers.",
+      "dependsOn": []
+    },
+    {
+      "position": 2,
+      "workingTitle": "Pourquoi une copie ne suffit jamais",
+      "promise": "Comprendre ce qui détruit une copie unique.",
+      "keyIdea": "Un sinistre détruit un lieu, pas un fichier.",
+      "targetWords": 1500,
+      "openingHook": "Un incendie efface des milliers de sites en une nuit.",
+      "dependsOn": [1]
+    },
+    {
+      "position": 3,
+      "workingTitle": "Vérifier, une fois par an",
+      "promise": "Transformer une habitude en preuve.",
+      "keyIdea": "Ce qui n'est pas vérifié n'est pas protégé.",
+      "targetWords": 1400,
+      "openingHook": "Personne ne veut de sauvegardes.",
+      "dependsOn": [2]
+    }
+  ],
+  "totalTargetWords": 4300,
+  "risks": [
+    "Commencer par le geste avant le risque prive le livre de sa tension initiale.",
+    "Le chapitre 1 devient un mode d'emploi difficile à sourcer."
+  ]
+}

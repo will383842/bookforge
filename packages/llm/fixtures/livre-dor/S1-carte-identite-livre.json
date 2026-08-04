@@ -1,0 +1,28 @@
+{
+  "subject": "la sauvegarde des fichiers personnels et sa vérification",
+  "subGenre": "guide pratique de sécurité domestique du numérique",
+  "reader": {
+    "audience": "grand-public",
+    "level": "débutant à l'aise avec un ordinateur, sans culture technique",
+    "description": "Une personne qui utilise un ordinateur tous les jours, qui a déjà entendu parler de sauvegarde, qui n'a jamais restauré un fichier et qui repousse le sujet depuis des années."
+  },
+  "implicitPromise": "En moins de deux heures de lecture, savoir exactement combien de copies de mes fichiers existent, où elles sont, et si elles fonctionnent.",
+  "expectedTone": "Calme, concret, sans dramatisation ni jargon ; une voix qui explique plutôt qu'elle n'alerte.",
+  "differentiatingAngle": "Le livre ne parle ni de matériel ni de logiciels : il traite la sauvegarde comme un problème d'organisation dont le seul indicateur fiable est la restauration effectivement testée.",
+  "dangers": {
+    "cliches": [
+      "la peur comme moteur (« vous allez tout perdre »)",
+      "le comparatif de disques durs déguisé en conseil",
+      "la promesse de tranquillité définitive"
+    ],
+    "frequentFactualErrors": [
+      "présenter la synchronisation en ligne comme une sauvegarde",
+      "présenter la redondance de disques comme une protection contre la suppression",
+      "citer des chiffres de perte de données sans source"
+    ],
+    "sensitiveTopics": [
+      "données personnelles et vie privée des tiers présents sur les copies",
+      "chiffrement et perte de clé, irréversible pour l'utilisateur"
+    ]
+  }
+}

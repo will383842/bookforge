@@ -18,7 +18,7 @@ selfChecks:
   - "Chaque avis hostile porte la correction à faire AVANT publication."
   - "Un verdict négatif énumère ses motifs bloquants."
 minChars: 900
-maxChars: 600000
+maxChars: 178000
 ---
 
 RÔLE : tu rends le verdict final du Bureau du Buzz — ce livre a-t-il réuni les ingrédients

@@ -17,7 +17,7 @@ selfChecks:
   - "`sources` est non vide et chaque entrée est une URL http(s) réellement consultée."
   - "Aucune estimation de volume de recherche n'apparaît nulle part : Amazon n'en publie pas."
 minChars: 1600
-maxChars: 40000
+maxChars: 8000
 ---
 
 RÔLE : tu relèves sur la place de marché ce que font réellement les livres concurrents, et tu sépares ce que tu as lu de ce que tu en déduis.

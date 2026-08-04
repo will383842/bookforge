@@ -20,7 +20,7 @@ selfChecks:
   - "Aucune balise autre que fig, encadre, aretenir, lexique, action."
   - "Le nombre de mots est dans une marge de 10 % autour de la cible."
 minChars: 900
-maxChars: 12000
+maxChars: 99000
 ---
 
 RÔLE : tu rédiges UN chapitre du livre, prêt à lire, dans la voix de l'auteur.

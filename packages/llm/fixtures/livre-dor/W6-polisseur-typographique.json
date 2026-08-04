@@ -1,0 +1,49 @@
+{
+  "wordCountBefore": 5251,
+  "wordCountAfter": 5251,
+  "language": "fr",
+  "edits": [
+    {
+      "chapterId": "chapitre-1",
+      "before": "qui s'usent ; sa défaillance",
+      "after": "qui s'usent ; sa défaillance",
+      "rule": "espace-insecable"
+    },
+    {
+      "chapterId": "chapitre-1",
+      "before": "« si mon ordinateur tombe en panne »",
+      "after": "« si mon ordinateur tombe en panne »",
+      "rule": "guillemets"
+    },
+    {
+      "chapterId": "chapitre-1",
+      "before": "une question unique : combien de temps",
+      "after": "une question unique : combien de temps",
+      "rule": "espace-insecable"
+    },
+    {
+      "chapterId": "chapitre-2",
+      "before": "La règle 3-2-1 est une géométrie, pas un calendrier.",
+      "after": "La règle 3‑2‑1 est une géométrie, pas un calendrier.",
+      "rule": "tiret"
+    },
+    {
+      "chapterId": "chapitre-3",
+      "before": "Une sauvegarde n'est pas un objet",
+      "after": "Une sauvegarde n’est pas un objet",
+      "rule": "apostrophe"
+    }
+  ],
+  "untouched": [
+    {
+      "chapterId": "chapitre-1",
+      "passage": "{{fig:graphique-causes-de-perte}}",
+      "reason": "Passage contenant une balise du pivot : la composition typographique ne s'y applique pas."
+    },
+    {
+      "chapterId": "chapitre-3",
+      "passage": "Notez trois chiffres à la fin du test",
+      "reason": "Le passage est dans un encadré d'action dont la composition est décidée par la feuille de style, pas par cette passe."
+    }
+  ]
+}

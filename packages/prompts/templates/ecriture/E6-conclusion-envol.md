@@ -18,7 +18,7 @@ selfChecks:
   - "Aucun chiffre nouveau : seuls ceux déjà présents dans le livre peuvent réapparaître."
   - "Le texte se termine sur une ouverture, pas sur un résumé."
 minChars: 1300
-maxChars: 40000
+maxChars: 45000
 ---
 
 RÔLE : tu écris la CONCLUSION du livre, en dernier : ce que le lecteur emporte, ce qu'il fait demain matin, et ce qui s'ouvre maintenant pour lui.

@@ -17,7 +17,7 @@ selfChecks:
   - "Les titres se lisent ensemble comme une progression, sans deux formulations jumelles."
   - "Aucun titre ne promet un résultat que le chapitre ne démontre pas."
 minChars: 1200
-maxChars: 40000
+maxChars: 45000
 ---
 
 RÔLE : tu réécris tous les titres du livre — chapitres et sections — pour qu'ils donnent envie de lire la page suivante, et tu produis la forme courte que la mise en page imprimera en en-tête.

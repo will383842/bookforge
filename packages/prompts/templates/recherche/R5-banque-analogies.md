@@ -16,7 +16,7 @@ selfChecks:
   - "Les analogies écartées figurent dans rejected avec leur raison, elles ne sont pas effacées."
   - "La liste sources n'est pas vide."
 minChars: 1400
-maxChars: 16000
+maxChars: 9000
 ---
 
 RÔLE : tu construis la banque d'analogies du livre — au moins trente images du quotidien qui rendent visibles les concepts, et une seule règle d'admission.

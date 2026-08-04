@@ -1,0 +1,162 @@
+{
+  "attestedPool": [
+    {
+      "phrase": "sauvegarder ses données",
+      "prefix": "sauvegarder ses",
+      "marketplace": "amazon.fr",
+      "rank": 1,
+      "observedAt": "2026-07-18"
+    },
+    {
+      "phrase": "sauvegarde photos ordinateur",
+      "prefix": "sauvegarde photo",
+      "marketplace": "amazon.fr",
+      "rank": 3,
+      "observedAt": "2026-07-18"
+    },
+    {
+      "phrase": "protéger ses données personnelles",
+      "prefix": "protéger ses données",
+      "marketplace": "amazon.fr",
+      "rank": 2,
+      "observedAt": "2026-07-18"
+    },
+    {
+      "phrase": "guide sauvegarde débutant",
+      "prefix": "guide sauvegarde",
+      "marketplace": "amazon.fr",
+      "rank": 5,
+      "observedAt": "2026-07-18"
+    },
+    {
+      "phrase": "rançongiciel se protéger",
+      "prefix": "rançongiciel",
+      "marketplace": "amazon.fr",
+      "rank": 4,
+      "observedAt": "2026-07-18"
+    },
+    {
+      "phrase": "backup personal files guide",
+      "prefix": "backup personal",
+      "marketplace": "amazon.com",
+      "rank": 2,
+      "observedAt": "2026-07-18"
+    }
+  ],
+  "proposedPool": [
+    {
+      "phrase": "restaurer ses fichiers",
+      "rationale": "Verbe central du livre, absent des suggestions relevées mais probablement recherché après un incident."
+    },
+    {
+      "phrase": "règle 3-2-1 sauvegarde",
+      "rationale": "Formulation technique connue des lecteurs avertis, non observée dans l'autocomplétion."
+    },
+    {
+      "phrase": "sauvegarde sans logiciel",
+      "rationale": "Correspond à la promesse du livre, qui ne cite aucun outil."
+    }
+  ],
+  "retained": [
+    {
+      "status": "attested",
+      "phrase": "sauvegarder ses données",
+      "source": {
+        "phrase": "sauvegarder ses données",
+        "prefix": "sauvegarder ses",
+        "marketplace": "amazon.fr",
+        "rank": 1,
+        "observedAt": "2026-07-18"
+      }
+    },
+    {
+      "status": "attested",
+      "phrase": "sauvegarde photos ordinateur",
+      "source": {
+        "phrase": "sauvegarde photos ordinateur",
+        "prefix": "sauvegarde photo",
+        "marketplace": "amazon.fr",
+        "rank": 3,
+        "observedAt": "2026-07-18"
+      }
+    },
+    {
+      "status": "attested",
+      "phrase": "protéger ses données personnelles",
+      "source": {
+        "phrase": "protéger ses données personnelles",
+        "prefix": "protéger ses données",
+        "marketplace": "amazon.fr",
+        "rank": 2,
+        "observedAt": "2026-07-18"
+      }
+    },
+    {
+      "status": "attested",
+      "phrase": "guide sauvegarde débutant",
+      "source": {
+        "phrase": "guide sauvegarde débutant",
+        "prefix": "guide sauvegarde",
+        "marketplace": "amazon.fr",
+        "rank": 5,
+        "observedAt": "2026-07-18"
+      }
+    },
+    {
+      "status": "attested",
+      "phrase": "rançongiciel se protéger",
+      "source": {
+        "phrase": "rançongiciel se protéger",
+        "prefix": "rançongiciel",
+        "marketplace": "amazon.fr",
+        "rank": 4,
+        "observedAt": "2026-07-18"
+      }
+    },
+    {
+      "status": "proposed",
+      "phrase": "restaurer ses fichiers",
+      "rationale": "Verbe central du livre, absent des suggestions relevées mais probablement recherché après un incident."
+    },
+    {
+      "status": "proposed",
+      "phrase": "règle 3-2-1 sauvegarde",
+      "rationale": "Formulation technique connue des lecteurs avertis, non observée dans l'autocomplétion."
+    }
+  ],
+  "categories": [
+    {
+      "path": "Livres > Informatique et Internet > Sécurité et chiffrement",
+      "evidence": [
+        {
+          "comparableTitle": "Sauvegarder ses données personnelles",
+          "bsr": 41250,
+          "marketplace": "amazon.fr"
+        },
+        {
+          "comparableTitle": "Protéger sa vie numérique",
+          "bsr": 88010,
+          "marketplace": "amazon.fr"
+        }
+      ],
+      "rationale": "Les deux comparables relevés dans cette catégorie affichent un classement atteignable pour un format court."
+    },
+    {
+      "path": "Livres > Informatique et Internet > Systèmes d'exploitation",
+      "evidence": [
+        {
+          "comparableTitle": "Le guide du disque dur externe",
+          "marketplace": "amazon.fr"
+        }
+      ],
+      "rationale": "Catégorie du seul comparable dont le classement n'était pas affiché : le choix est un pari assumé, sans preuve de position."
+    },
+    {
+      "path": "Livres > Vie pratique > Organisation personnelle",
+      "evidence": [],
+      "rationale": "Aucun comparable relevé : catégorie choisie sur le seul argument que le livre traite d'organisation et non de technique. C'est un pari, il est déclaré comme tel."
+    }
+  ],
+  "attestationAvailable": true,
+  "notes": "Moisson réalisée le 18 juillet 2026 sur amazon.fr et amazon.com, par expansion progressive de cinq préfixes."
+}

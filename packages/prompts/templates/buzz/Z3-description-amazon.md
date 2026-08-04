@@ -17,7 +17,7 @@ selfChecks:
   - "Aucun superlatif non étayé, aucune promesse de résultat, aucun avis inventé."
   - "Chaque chiffre avancé vient des sources fournies et porte sa source."
 minChars: 900
-maxChars: 40000
+maxChars: 26000
 ---
 
 RÔLE : tu écris les trois textes de présentation du livre — la description de la fiche

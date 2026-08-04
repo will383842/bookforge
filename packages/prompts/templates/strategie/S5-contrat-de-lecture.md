@@ -18,7 +18,7 @@ selfChecks:
   - "Aucune capacité promise ne dépend d'un outil, d'un achat ou d'un accompagnement extérieur au livre."
   - "`outOfScope` nomme au moins deux attentes que ce livre ne satisfera PAS."
 minChars: 1400
-maxChars: 60000
+maxChars: 23000
 ---
 
 RÔLE : tu rédiges le contrat de lecture — ce que le lecteur saura faire et croira différemment à la fin, unité par unité — et il servira de référence à tous les juges.

@@ -1,0 +1,29 @@
+{
+  "content": "Vous avez trois copies de vos fichiers. Vous en êtes presque sûr.\n\nC'est ce « presque » qui coûte cher, et il coûte toujours au même moment : celui où l'on découvre que la sauvegarde tournait depuis des mois sans rien enregistrer, que le mot de passe du service distant était sur la machine perdue, ou que le dossier des photos n'était pas dans le périmètre copié.\n\nCe guide ne vous demandera pas d'acheter du matériel, ne citera aucune marque et ne vous promettra aucune tranquillité définitive. Il tient en trois idées, une par chapitre. Ce que vous risquez vraiment de perdre, et pourquoi la panne qui vous fait peur est la moins dangereuse des trois causes. Comment ranger vos copies selon une règle qui a survécu à trois générations de matériel. Et comment vérifier, une fois par an, en quarante minutes, que le chemin du retour existe vraiment.\n\nUne sauvegarde jamais restaurée est une hypothèse. Le reste de ce livre sert à en faire une preuve.",
+  "wordCount": 164,
+  "firstScreenWords": 96,
+  "shareableLine": "Une sauvegarde jamais restaurée est une hypothèse.",
+  "graspedInFiveSeconds": "Ce livre sert à savoir si vos fichiers sont réellement sauvegardés, et à le prouver.",
+  "objections": [
+    {
+      "objection": "Encore un livre qui compare du matériel qui ne se vendra plus dans deux ans.",
+      "answered": true,
+      "where": "Troisième paragraphe : le livre annonce qu'il ne cite aucune marque."
+    },
+    {
+      "objection": "On m'apprend à sauvegarder, jamais à récupérer.",
+      "answered": true,
+      "where": "Troisième paragraphe : un chapitre entier est consacré au test de restauration."
+    },
+    {
+      "objection": "C'est trop technique pour moi.",
+      "answered": true,
+      "where": "Deuxième paragraphe : les exemples d'échec sont tous des problèmes d'organisation."
+    },
+    {
+      "objection": "Je n'ai pas le temps de m'en occuper.",
+      "answered": false
+    }
+  ],
+  "rationale": "La page ouvre sur une phrase que le lecteur peut se dire à lui-même, puis démonte le « presque » par trois échecs concrets, et referme sur le mantra du livre, qui est aussi la phrase la plus partageable."
+}

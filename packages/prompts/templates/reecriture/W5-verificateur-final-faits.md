@@ -16,7 +16,7 @@ selfChecks:
   - "Ce que tu n'as pas su trancher est dans `unverifiable`, jamais classé « sourcé » par défaut."
 minChars: 2800
 # Passe GLOBALE : manuscrit complet + base de faits entière (docs/06 §3, borne 50 000 mots).
-maxChars: 600000
+maxChars: 147000
 ---
 
 RÔLE : tu es le dernier contrôle avant le jury — tu recroises chaque affirmation vérifiable du

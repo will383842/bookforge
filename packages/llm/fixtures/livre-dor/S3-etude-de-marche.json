@@ -1,0 +1,90 @@
+{
+  "attestedComparables": [
+    {
+      "title": "Sauvegarder ses données personnelles",
+      "author": "M. Perrin",
+      "asin": "B08QW1TEST",
+      "marketplace": "amazon.fr",
+      "averageRating": 4.2,
+      "reviewCount": 118,
+      "bestSellerRank": 41250,
+      "categories": ["Informatique et Internet", "Sécurité et chiffrement"],
+      "observedOn": "2026-07-18",
+      "sourceUrl": "https://www.amazon.fr/dp/B08QW1TEST"
+    },
+    {
+      "title": "Le guide du disque dur externe",
+      "author": "L. Fabre",
+      "asin": "B07ZZ2TEST",
+      "marketplace": "amazon.fr",
+      "averageRating": 3.8,
+      "reviewCount": 46,
+      "bestSellerRank": null,
+      "categories": ["Informatique et Internet"],
+      "observedOn": "2026-07-18",
+      "sourceUrl": "https://www.amazon.fr/dp/B07ZZ2TEST"
+    },
+    {
+      "title": "Protéger sa vie numérique",
+      "author": "A. Dufour",
+      "asin": "B09KK3TEST",
+      "marketplace": "amazon.fr",
+      "averageRating": null,
+      "reviewCount": null,
+      "bestSellerRank": 88010,
+      "categories": ["Informatique et Internet", "Vie privée"],
+      "observedOn": "2026-07-18",
+      "sourceUrl": "https://www.amazon.fr/dp/B09KK3TEST"
+    }
+  ],
+  "attestedComplaints": [
+    {
+      "theme": "obsolescence du matériel cité",
+      "quote": "Le livre passe son temps à comparer des modèles qui ne se vendent plus.",
+      "sourceUrl": "https://www.amazon.fr/dp/B07ZZ2TEST",
+      "targetedBook": "Le guide du disque dur externe"
+    },
+    {
+      "theme": "absence de mode d'emploi de la restauration",
+      "quote": "On apprend à sauvegarder, jamais à récupérer. C'est pourtant ce que je cherchais.",
+      "sourceUrl": "https://www.amazon.fr/dp/B08QW1TEST",
+      "targetedBook": "Sauvegarder ses données personnelles"
+    }
+  ],
+  "proposedOpportunities": [
+    {
+      "opportunity": "Un guide qui ne cite aucune marque et se concentre sur la restauration vieillirait beaucoup moins vite que ses concurrents.",
+      "basis": "Les deux griefs relevés portent l'un sur l'obsolescence du matériel cité, l'autre sur l'absence de procédure de récupération.",
+      "confidence": "moyenne"
+    },
+    {
+      "opportunity": "Un format court, lisible en deux heures, correspond à un sujet que le lecteur repousse depuis des années.",
+      "basis": "Les comparables relevés dépassent tous les 200 pages alors que la promesse tient en une règle et un test.",
+      "confidence": "faible"
+    }
+  ],
+  "notEvaluated": [
+    "Volumes de recherche des expressions liées à la sauvegarde : aucune place de marché ne les publie.",
+    "Ventes réelles des comparables : seules les positions de classement sont observables."
+  ],
+  "sources": [
+    {
+      "url": "https://www.cybermalveillance.gouv.fr/",
+      "title": "Cybermalveillance.gouv.fr — assistance aux victimes",
+      "consultedOn": "2026-07-18",
+      "quote": "Les sauvegardes régulières sont la première mesure de protection contre les rançongiciels."
+    },
+    {
+      "url": "https://www.cnil.fr/",
+      "title": "CNIL — Commission nationale de l'informatique et des libertés",
+      "consultedOn": "2026-07-18",
+      "quote": "La sécurité des données personnelles suppose des sauvegardes et des restaurations testées."
+    },
+    {
+      "url": "https://fr.wikipedia.org/wiki/Sauvegarde_(informatique)",
+      "title": "Sauvegarde (informatique) — Wikipédia",
+      "consultedOn": "2026-07-18",
+      "quote": "Une sauvegarde est une copie de données destinée à permettre leur restauration."
+    }
+  ]
+}

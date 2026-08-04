@@ -16,7 +16,7 @@ selfChecks:
   - "Ce que la page ne dit pas est déclaré dans notFound, jamais deviné."
   - "La liste sources n'est pas vide."
 minChars: 1400
-maxChars: 16000
+maxChars: 9000
 ---
 
 RÔLE : tu transformes UNE page web en faits atomiques sourcés, utilisables tels quels par un rédacteur qui n'aura pas lu la page.

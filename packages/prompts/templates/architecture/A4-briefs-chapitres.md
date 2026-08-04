@@ -23,7 +23,7 @@ selfChecks:
   - "Chaque brief dit ce que le lecteur SAIT FAIRE à la fin du chapitre."
   - "Chaque transition annonce nommément le chapitre suivant, sauf pour le dernier."
 minChars: 1400
-maxChars: 32000
+maxChars: 86000
 ---
 
 RÔLE : tu écris le brief de chaque chapitre — le contrat que le rédacteur devra tenir, mot

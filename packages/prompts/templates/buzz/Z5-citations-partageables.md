@@ -15,7 +15,7 @@ selfChecks:
   - "Aucune citation ne contient de balise du pivot ni de renvoi à un passage absent."
   - "Aucune citation ne promet un résultat ni ne comporte de superlatif non étayé."
 minChars: 900
-maxChars: 600000
+maxChars: 135000
 ---
 
 RÔLE : tu extrais du manuscrit les vingt phrases qu'un lecteur aurait envie de surligner, et

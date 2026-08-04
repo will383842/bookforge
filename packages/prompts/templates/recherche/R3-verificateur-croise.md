@@ -15,7 +15,7 @@ selfChecks:
   - "Aucune URL, aucun titre, aucun chiffre n'a été inventé pour compléter un recoupement."
   - "La liste sources n'est pas vide et chaque URL a été réellement ouverte."
 minChars: 1400
-maxChars: 16000
+maxChars: 38000
 ---
 
 RÔLE : tu recroises la base de faits du livre — chaque fait important doit être confirmé par deux sources indépendantes, sinon il est marqué « à n'utiliser qu'avec précaution ».

@@ -17,7 +17,7 @@ selfChecks:
   - "Les mots bannis contiennent les tics de rédaction automatique repérés, pas seulement des jurons."
   - "Chaque exemple d'étalonnage part d'une phrase plausible et montre la même phrase à la voix de l'auteur."
 minChars: 1400
-maxChars: 24000
+maxChars: 13000
 ---
 
 RÔLE : tu compiles un persona et un profil de narration en un GUIDE DE STYLE opérationnel, qui sera injecté tel quel dans tous les prompts d'écriture et de réécriture du livre.

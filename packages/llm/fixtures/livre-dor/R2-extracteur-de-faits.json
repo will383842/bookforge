@@ -1,0 +1,196 @@
+{
+  "facts": [
+    {
+      "id": "f01",
+      "claim": "Une sauvegarde est une copie de données conservée séparément afin de permettre la restauration après un incident.",
+      "source": {
+        "url": "https://fr.wikipedia.org/wiki/Sauvegarde_(informatique)",
+        "title": "Sauvegarde (informatique) — Wikipédia",
+        "quote": "Une sauvegarde est une copie de sécurité de données.",
+        "date": "2026-05-02",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": false
+    },
+    {
+      "id": "f02",
+      "claim": "La règle dite 3-2-1 recommande trois copies des données, sur deux types de supports différents, dont une conservée hors site.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Backup",
+        "title": "Backup — Wikipedia",
+        "quote": "The 3-2-1 rule: three copies, two media, one off-site.",
+        "date": "2026-04-11",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": true
+    },
+    {
+      "id": "f03",
+      "claim": "Une sauvegarde incrémentale ne copie que les données modifiées depuis la sauvegarde précédente.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Incremental_backup",
+        "title": "Incremental backup — Wikipedia",
+        "quote": "An incremental backup only copies data changed since the previous backup.",
+        "date": "2026-03-20",
+        "reliability": 4
+      },
+      "reliability": 5,
+      "critical": false
+    },
+    {
+      "id": "f04",
+      "claim": "Un rançongiciel chiffre les fichiers de la victime et réclame une rançon en échange de la clé de déchiffrement.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Ransomware",
+        "title": "Ransomware — Wikipedia",
+        "quote": "Ransomware encrypts the victim's files and demands a ransom payment.",
+        "date": "2026-06-01",
+        "reliability": 4
+      },
+      "reliability": 5,
+      "critical": true
+    },
+    {
+      "id": "f05",
+      "claim": "Le RAID répartit les données sur plusieurs disques pour tolérer une panne, mais ne protège pas d'une suppression de fichier.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/RAID",
+        "title": "RAID — Wikipedia",
+        "quote": "RAID provides fault tolerance, not protection against accidental deletion.",
+        "date": "2026-02-14",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": true
+    },
+    {
+      "id": "f06",
+      "claim": "L'algorithme de chiffrement AES a été normalisé par le NIST en 2001.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Advanced_Encryption_Standard",
+        "title": "Advanced Encryption Standard — Wikipedia",
+        "quote": "AES was established by NIST in 2001.",
+        "date": "2026-01-30",
+        "reliability": 5
+      },
+      "reliability": 5,
+      "critical": false
+    },
+    {
+      "id": "f07",
+      "claim": "Un incendie a détruit un centre de données d'OVHcloud à Strasbourg en mars 2021, avec perte de données pour des clients sans copie externe.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/OVHcloud",
+        "title": "OVHcloud — Wikipedia",
+        "quote": "In March 2021 a fire destroyed the SBG2 data centre in Strasbourg.",
+        "date": "2026-05-19",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": true
+    },
+    {
+      "id": "f08",
+      "claim": "Un disque dur mécanique comporte des pièces mobiles dont l'usure conduit à une défaillance en service.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Hard_disk_drive",
+        "title": "Hard disk drive — Wikipedia",
+        "quote": "Hard disk drives contain moving parts subject to mechanical wear.",
+        "date": "2026-03-05",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": false
+    },
+    {
+      "id": "f09",
+      "claim": "Le stockage en nuage confie les fichiers à un hébergeur distant, accessible par le réseau.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Cloud_storage",
+        "title": "Cloud storage — Wikipedia",
+        "quote": "Cloud storage keeps data on remote servers accessed over a network.",
+        "date": "2026-04-02",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": false
+    },
+    {
+      "id": "f10",
+      "claim": "L'attaque WannaCry de mai 2017 a rendu inutilisables des systèmes du service de santé britannique.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/WannaCry_ransomware_attack",
+        "title": "WannaCry ransomware attack — Wikipedia",
+        "quote": "The May 2017 WannaCry attack disrupted National Health Service systems.",
+        "date": "2026-06-12",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": false
+    },
+    {
+      "id": "f11",
+      "claim": "Cybermalveillance.gouv.fr est le dispositif public français d'assistance aux victimes d'actes de cybermalveillance.",
+      "source": {
+        "url": "https://www.cybermalveillance.gouv.fr/",
+        "title": "Cybermalveillance.gouv.fr — assistance aux victimes",
+        "quote": "Le dispositif accompagne les victimes d'actes de cybermalveillance.",
+        "date": "2026-07-18",
+        "reliability": 5
+      },
+      "reliability": 5,
+      "critical": false
+    },
+    {
+      "id": "f12",
+      "claim": "Une mémoire flash et un disque mécanique ne présentent pas les mêmes modes de défaillance.",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Solid-state_drive",
+        "title": "Solid-state drive — Wikipedia",
+        "quote": "Solid-state drives have no moving parts and fail differently from hard disks.",
+        "date": "2026-03-28",
+        "reliability": 4
+      },
+      "reliability": 4,
+      "critical": false
+    }
+  ],
+  "notFound": [
+    {
+      "question": "Quelle proportion des foyers français dispose d'une copie hors site de ses fichiers ?",
+      "reason": "Aucune enquête publique consultée ne publie ce chiffre pour les particuliers."
+    },
+    {
+      "question": "Quel est le coût moyen d'une perte de données pour un particulier ?",
+      "reason": "Les chiffres trouvés portent sur des entreprises et ne sont pas transposables."
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://fr.wikipedia.org/wiki/Sauvegarde_(informatique)",
+      "title": "Sauvegarde (informatique) — Wikipédia",
+      "quote": "Une sauvegarde est une copie de sécurité de données.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Backup",
+      "title": "Backup — Wikipedia",
+      "quote": "The 3-2-1 rule recommends three copies of data.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Ransomware",
+      "title": "Ransomware — Wikipedia",
+      "quote": "Ransomware encrypts the victim's files.",
+      "reliability": 4
+    },
+    {
+      "url": "https://www.cybermalveillance.gouv.fr/",
+      "title": "Cybermalveillance.gouv.fr — assistance aux victimes",
+      "quote": "La sauvegarde est la mesure la plus efficace contre les rançongiciels.",
+      "reliability": 5
+    }
+  ]
+}

@@ -20,6 +20,20 @@ import type { LlmGateway, LlmRequest } from "./types";
 /** Réponse simulée : un objet (sérialisé en JSON) ou du texte brut déjà formé. */
 export type MockFixture = unknown | ((request: LlmRequest) => unknown);
 
+/**
+ * Clé d'une fixture visant UNE étape précise : `<promptKey>@<stepKey assaini>`.
+ *
+ * Les `:` du `stepKey` (`E3:chapitre:2`) deviennent des `-`, parce que les fixtures sont des
+ * FICHIERS et que `:` est interdit dans un nom de fichier Windows — un dépôt doit se cloner
+ * partout. La règle vit ici, dans le code qui cherche, et non dans une note à côté du dossier
+ * qui range : elle avait justement été écrite pour les fixtures sans l'être pour le mock, si
+ * bien que les trois chapitres du Livre d'Or recevaient la même réponse. Le test l'a dit —
+ * mais un test moins exigeant aurait validé trois chapitres identiques.
+ */
+export function fixtureKey(promptKey: string, stepKey: string): string {
+  return `${promptKey}@${stepKey.replaceAll(":", "-")}`;
+}
+
 /** Modes d'échec simulables, un par ligne du contrat docs/05 §5. */
 export interface MockScenario {
   /** Rend une sortie non conforme au premier appel, puis la fixture. */
@@ -102,15 +116,31 @@ export class MockTransport implements LlmTransport {
       return Promise.resolve({ text: '{"reponse":"volontairement non conforme"}' });
     }
 
-    const fixture = this.#fixtures[request.promptKey];
+    // Résolution en deux temps : la fixture de l'ÉTAPE d'abord, celle du gabarit ensuite.
+    //
+    // docs/05 §5 dit « déterministe par `promptKey` », et ça reste vrai — mais un même
+    // gabarit est exécuté plusieurs fois dans un run (E3 une fois par chapitre, A1 trois
+    // fois). Une seule fixture par clé rendrait les trois chapitres du Livre d'Or
+    // IDENTIQUES : le test passerait en ne prouvant rien, et tout jugement de cohérence
+    // deviendrait vide de sens. La clé d'étape (`E3:chapitre:2`) est le discriminant
+    // naturel — c'est déjà l'identité d'une exécution en base (`StepState.stepKey`).
+    const stepKey = request.meta.stepKey;
+    const variante = stepKey === undefined ? undefined : fixtureKey(request.promptKey, stepKey);
+    const fixture =
+      (variante === undefined ? undefined : this.#fixtures[variante]) ??
+      this.#fixtures[request.promptKey];
     if (fixture === undefined) {
       // Un mock qui invente une réponse ferait passer un test qui ne prouve rien. Mieux
       // vaut dire exactement quelle fixture manque : c'est actionnable.
+      const attendu =
+        variante === undefined
+          ? `« ${request.promptKey} »`
+          : `« ${variante} » ou « ${request.promptKey} »`;
       return Promise.reject(
         new BookForgeError(
           "CONFIG_INVALID",
-          `Aucune fixture mock pour « ${request.promptKey} » : ajoutez-la à packages/llm/fixtures (docs/05 §5).`,
-          { promptKey: request.promptKey },
+          `Aucune fixture mock pour ${attendu} : ajoutez-la à packages/llm/fixtures (docs/05 §5).`,
+          { promptKey: request.promptKey, stepKey },
         ),
       );
     }

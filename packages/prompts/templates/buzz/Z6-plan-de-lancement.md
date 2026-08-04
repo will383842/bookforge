@@ -16,7 +16,7 @@ selfChecks:
   - "Les posts sont prêts à publier : aucun crochet à compléter, aucun compte de caractères faux."
   - "Aucune prévision de ventes, de classement ni de revenus n'apparaît nulle part."
 minChars: 900
-maxChars: 40000
+maxChars: 25000
 ---
 
 RÔLE : tu produis le kit de lancement du livre — sept jours d'actions, une politique de

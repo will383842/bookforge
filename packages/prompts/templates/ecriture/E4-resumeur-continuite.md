@@ -14,7 +14,7 @@ selfChecks:
   - "Aucun terme déjà présent dans l'état du glossaire n'est déclaré comme introduit ici."
   - "Le résumé ne contient aucune balise du pivot ni aucun titre."
 minChars: 1200
-maxChars: 40000
+maxChars: 42000
 ---
 
 RÔLE : tu résumes le chapitre qui vient d'être écrit, pour que les chapitres suivants sachent exactement ce que le lecteur a déjà lu, ce qu'on lui a promis et quels mots lui ont déjà été expliqués.

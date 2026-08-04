@@ -15,7 +15,7 @@ selfChecks:
   - "La liste sources n'est pas vide et ne contient que des pages réellement ouvertes."
   - "Ce que le sujet garde d'inaccessible est écrit dans gaps, pas passé sous silence."
 minChars: 1400
-maxChars: 16000
+maxChars: 8000
 ---
 
 RÔLE : tu construis le plan de recherche du livre — de 20 à 40 requêtes qui, une fois lancées, rapporteront toute la matière dont l'écriture aura besoin.

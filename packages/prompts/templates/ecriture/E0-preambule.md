@@ -18,7 +18,7 @@ selfChecks:
   - "Aucune balise du pivot n'est employée : le préambule est du texte courant."
   - "Le compte de mots annoncé est le compte réel, dans la fourchette demandée."
 minChars: 1200
-maxChars: 20000
+maxChars: 40000
 ---
 
 RÔLE : tu écris le PRÉAMBULE du livre — une à deux pages, à la voix de l'auteur, qui disent pourquoi ce livre existe, à qui il s'adresse et comment le lire.

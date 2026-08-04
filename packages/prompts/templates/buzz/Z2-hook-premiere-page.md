@@ -17,7 +17,7 @@ selfChecks:
   - "Aucune promesse de résultat, aucun superlatif non étayé, aucun chiffre sans source."
   - "Aucune formule d'annonce du type « dans ces pages, nous allons voir »."
 minChars: 900
-maxChars: 30000
+maxChars: 25000
 ---
 
 RÔLE : tu écris la première page du livre — celle qu'un inconnu lit dans l'aperçu avant

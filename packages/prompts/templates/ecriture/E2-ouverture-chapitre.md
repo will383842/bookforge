@@ -19,7 +19,7 @@ selfChecks:
   - "L'ouverture pose une question ou une tension que la suite du chapitre devra résoudre."
   - "Le compte de mots annoncé est le compte réel, entre 250 et 350."
 minChars: 1300
-maxChars: 40000
+maxChars: 124000
 ---
 
 RÔLE : tu écris UNIQUEMENT les trois cents premiers mots d'un chapitre — l'accroche, celle qui décide si le lecteur continue.

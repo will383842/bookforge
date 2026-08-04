@@ -19,7 +19,7 @@ selfChecks:
   - "Chaque idée-clé est formulée de façon autonome : on la comprend sans avoir lu le chapitre."
   - "Les termes du glossaire sont employés exactement comme dans la bible, sans synonyme concurrent."
 minChars: 1300
-maxChars: 60000
+maxChars: 51000
 ---
 
 RÔLE : tu écris « L'ESSENTIEL DU LIVRE » — deux à quatre pages qui condensent tout l'ouvrage, relisibles en dix minutes.

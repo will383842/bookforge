@@ -1,0 +1,30 @@
+{
+  "authorName": "Claire Vasseur",
+  "bioLong": "Claire Vasseur accompagne depuis douze ans des particuliers et de petites structures dans l'organisation de leurs fichiers. Formatrice indépendante, elle intervient dans des médiathèques et des associations, où elle anime des ateliers consacrés à la sauvegarde et à la récupération de documents personnels.\n\nSon travail part d'un constat simple : la plupart des pertes de données ne viennent pas d'une défaillance technique mais d'une organisation jamais vérifiée. Elle a donc pris l'habitude de commencer ses ateliers par un test de restauration, avant toute explication, et de laisser les participants découvrir eux-mêmes ce qui manque.\n\nElle écrit sans citer de marques, par choix : les outils changent tous les trois ans, les principes non. Guide de test est son premier ouvrage.",
+  "bioLongCharCount": 783,
+  "bioShort": "Claire Vasseur est formatrice indépendante. Elle anime depuis douze ans des ateliers consacrés à la sauvegarde et à la récupération de fichiers personnels, en médiathèques et en associations.",
+  "bioShortCharCount": 191,
+  "claims": [
+    {
+      "claim": "Formatrice indépendante.",
+      "sourceField": "profession"
+    },
+    {
+      "claim": "Douze ans d'ateliers sur la sauvegarde de fichiers personnels.",
+      "sourceField": "experienceYears"
+    },
+    {
+      "claim": "Interventions en médiathèques et en associations.",
+      "sourceField": "context"
+    },
+    {
+      "claim": "Guide de test est son premier ouvrage.",
+      "sourceField": "publishedBooks"
+    }
+  ],
+  "omitted": [
+    "Aucun diplôme n'est mentionné : la fiche du persona n'en indique pas.",
+    "Aucune ville ni employeur n'est cité : la fiche ne les porte pas.",
+    "Aucun chiffre de participants formés n'est avancé, faute de source dans la fiche."
+  ]
+}

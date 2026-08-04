@@ -18,7 +18,7 @@ selfChecks:
   - "Le niveau du lecteur est décrit par ce qu'il sait DÉJÀ, pas par une étiquette."
   - "Aucun superlatif, aucune promesse de résultat, aucun chiffre avancé."
 minChars: 1200
-maxChars: 20000
+maxChars: 6000
 ---
 
 RÔLE : tu transformes un titre en Carte d'Identité du livre, le document dont tous les autres prompts hériteront.

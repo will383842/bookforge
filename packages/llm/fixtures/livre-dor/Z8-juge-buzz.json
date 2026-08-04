@@ -1,0 +1,118 @@
+{
+  "criteria": [
+    {
+      "key": "promesse",
+      "score": 9,
+      "evidence": [
+        "combien de copies de vos fichiers existent réellement en ce moment, où elles se trouvent"
+      ],
+      "comment": "La promesse est énoncée dans l'introduction et tenue par le test du chapitre 3, chiffres à l'appui."
+    },
+    {
+      "key": "repetabilite",
+      "score": 9.2,
+      "evidence": [
+        "Synchroniser n'est pas sauvegarder",
+        "Trois copies, deux supports, un ailleurs."
+      ],
+      "comment": "Deux formules se répètent sans effort après une seule lecture, et la troisième tient en trois chiffres."
+    },
+    {
+      "key": "concepts-signatures",
+      "score": 8.4,
+      "evidence": ["le voyant reste vert"],
+      "comment": "Le voyant vert est nommé et réemployé, mais le chemin du retour reste implicite dans le chapitre 2."
+    },
+    {
+      "key": "satisfaction-finale",
+      "score": 8.8,
+      "evidence": ["Vous serez passé de zéro copie à une copie"],
+      "comment": "La conclusion ramène le lecteur à un geste unique et daté plutôt qu'à un programme."
+    },
+    {
+      "key": "emotion",
+      "score": 8.1,
+      "evidence": ["un serveur d'une agence du Ghana"],
+      "comment": "Les trois ouvertures narratives portent l'émotion ; le corps des chapitres reste volontairement sec."
+    },
+    {
+      "key": "surlignabilite",
+      "score": 9.1,
+      "evidence": ["personne ne veut de sauvegardes, tout le monde veut des restaurations"],
+      "comment": "Une dizaine de phrases tiennent seules hors du livre, ce qui est beaucoup pour quatre mille mots."
+    },
+    {
+      "key": "premiere-page",
+      "score": 8.9,
+      "evidence": ["Une sauvegarde jamais restaurée est une hypothèse."],
+      "comment": "La première page pose une phrase que le lecteur peut se dire à lui-même, puis la démonte en trois échecs concrets."
+    },
+    {
+      "key": "couverture-titre",
+      "score": 7.2,
+      "evidence": ["Guide de test", "Sauvegarder ses fichiers, et le prouver"],
+      "comment": "Le titre principal est imposé par le mode test et ne dit rien du sujet : tout repose sur le sous-titre."
+    },
+    {
+      "key": "avis-anticipes",
+      "score": 8.3,
+      "evidence": ["Il ne vous demandera pas de devenir informaticien"],
+      "comment": "Les objections relevées à l'étude de marché sont traitées dès la première page, sauf celle du manque de temps."
+    },
+    {
+      "key": "difference",
+      "score": 8.7,
+      "evidence": ["Le test de restauration en quarante minutes"],
+      "comment": "Un tiers du livre consacré à la restauration : aucun comparable relevé ne le fait."
+    }
+  ],
+  "overall": 8.6,
+  "passed": true,
+  "repeatableIdeas": [
+    "Synchroniser n'est pas sauvegarder : le nuage recopie vos erreurs.",
+    "Trois copies, deux supports, un ailleurs.",
+    "Une sauvegarde jamais restaurée est une hypothèse."
+  ],
+  "bestQuotes": [
+    "personne ne veut de sauvegardes, tout le monde veut des restaurations",
+    "Les dispositifs de sauvegarde ne préviennent pas quand ils s'arrêtent.",
+    "Trois copies rangées dans le même appartement forment une seule copie répartie sur trois boîtiers.",
+    "Toute votre confiance repose sur une opération que vous n'avez jamais faite."
+  ],
+  "anticipatedReviews": [
+    {
+      "stars": 5,
+      "title": "Enfin un livre qui parle de récupérer",
+      "body": "J'ai fait le test du chapitre 3 le samedi suivant. Quarante minutes, et j'ai découvert que la moitié de mes photos n'étaient dans aucune sauvegarde. Le livre est court, c'est une qualité."
+    },
+    {
+      "stars": 5,
+      "title": "Aucune marque, aucun jargon",
+      "body": "Je redoutais un comparatif de disques durs. Il n'y en a pas une ligne. On sort avec une règle, un test et une feuille à remplir."
+    },
+    {
+      "stars": 5,
+      "title": "Les histoires font passer la pilule",
+      "body": "Les ouvertures de chapitre sont de vraies histoires, sourcées, et elles donnent envie de lire la suite. Le passage sur le serveur du Ghana est saisissant."
+    },
+    {
+      "stars": 1,
+      "title": "Beaucoup trop court",
+      "body": "Quatre mille mots pour le prix d'un livre, c'est peu. J'aurais aimé des chapitres sur les téléphones et sur les NAS.",
+      "preventiveFix": "Annoncer explicitement le format court et le périmètre dans la description et sur la première page, avant l'achat."
+    },
+    {
+      "stars": 1,
+      "title": "Aucun outil recommandé",
+      "body": "Le livre refuse de citer le moindre logiciel. Résultat : je sais quoi faire, pas avec quoi.",
+      "preventiveFix": "Ajouter dans la page Ressources une liste de critères de choix d'un outil, sans citer de marque, et le dire dans la description."
+    },
+    {
+      "stars": 1,
+      "title": "Rien de neuf",
+      "body": "La règle 3-2-1 est connue depuis vingt ans. Je m'attendais à autre chose.",
+      "preventiveFix": "Mettre en avant dès le sous-titre et la première page que l'apport du livre est le test de restauration, pas la règle."
+    }
+  ],
+  "blockingReasons": []
+}

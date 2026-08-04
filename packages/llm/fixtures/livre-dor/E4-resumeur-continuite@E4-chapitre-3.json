@@ -1,0 +1,5 @@
+{
+  "summary": "Le chapitre 3 fait le chemin du retour. Il établit qu'une sauvegarde jamais restaurée est une hypothèse, décrit le test de quarante minutes avec trois fichiers et une date ancienne, liste ce que le premier test révèle toujours — périmètre, identifiants, clés, lenteur — et fixe le calendrier minimal : un fichier par trimestre, un test complet par an, une feuille de papier rangée hors de l'ordinateur.",
+  "promises": [],
+  "introducedTerms": ["test de restauration", "plan de reprise", "chemin du retour"]
+}

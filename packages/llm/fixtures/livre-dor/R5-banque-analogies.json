@@ -1,0 +1,289 @@
+{
+  "analogies": [
+    {
+      "concept": "sauvegarde",
+      "analogy": "une photocopie de vos papiers rangée chez le voisin",
+      "mapping": "Le papier original est le fichier, la photocopie est la copie, le voisin est le second lieu.",
+      "limit": "Une photocopie ne vieillit pas comme un fichier : un support numérique peut devenir illisible sans se déchirer.",
+      "domain": "voisinage",
+      "childTest": true
+    },
+    {
+      "concept": "règle 3-2-1",
+      "analogy": "trois trousseaux de clés rangés à trois endroits différents",
+      "mapping": "Chaque trousseau est une copie, le type de rangement est le support, le troisième endroit est l'extérieur.",
+      "limit": "Un trousseau perdu se refait chez un serrurier ; un fichier perdu ne se refait nulle part.",
+      "domain": "maison",
+      "childTest": true
+    },
+    {
+      "concept": "sauvegarde incrémentale",
+      "analogy": "un carnet où l'on note chaque soir seulement ce qui a changé",
+      "mapping": "Le carnet complet est la première copie, les notes du soir sont les incréments.",
+      "limit": "Un carnet se relit dans le désordre, une chaîne d'incréments cassée au milieu ne se relit plus.",
+      "domain": "écriture",
+      "childTest": true
+    },
+    {
+      "concept": "sauvegarde complète",
+      "analogy": "déménager tout l'appartement à chaque fois qu'on change un meuble",
+      "mapping": "Le camion représente la copie intégrale, refaite en entier à chaque passage.",
+      "limit": "Un déménagement coûte de la fatigue, une copie complète ne coûte que du temps machine.",
+      "domain": "déménagement",
+      "childTest": true
+    },
+    {
+      "concept": "restauration",
+      "analogy": "remonter un meuble en kit à partir de la notice",
+      "mapping": "Les pièces sont les fichiers copiés, la notice est la procédure de récupération.",
+      "limit": "Un meuble mal remonté tient quand même debout ; un fichier mal restauré ne s'ouvre pas du tout.",
+      "domain": "bricolage",
+      "childTest": true
+    },
+    {
+      "concept": "test de restauration",
+      "analogy": "un exercice d'évacuation incendie dans une école",
+      "mapping": "L'alarme est le test, la sortie effective est le fichier réellement rouvert.",
+      "limit": "Une évacuation se pratique en groupe ; un test de restauration se fait seul et personne ne vous rappelle de le faire.",
+      "domain": "école",
+      "childTest": true
+    },
+    {
+      "concept": "rançongiciel",
+      "analogy": "un serrurier qui change votre serrure et vous vend la clé",
+      "mapping": "La serrure est le chiffrement imposé, la clé vendue est la rançon.",
+      "limit": "Un serrurier laisse la porte intacte ; un rançongiciel peut aussi avoir copié ce qu'il y avait derrière.",
+      "domain": "serrurerie",
+      "childTest": true
+    },
+    {
+      "concept": "chiffrement",
+      "analogy": "un coffre-fort dont vous seul connaissez la combinaison",
+      "mapping": "Le coffre est le fichier chiffré, la combinaison est la clé.",
+      "limit": "Un coffre-fort se perce ; un chiffrement correct ne se perce pas, et la clé perdue l'est définitivement.",
+      "domain": "banque",
+      "childTest": true
+    },
+    {
+      "concept": "redondance de disques",
+      "analogy": "deux roues jumelées à l'arrière d'un camion",
+      "mapping": "Les deux roues sont les disques, la crevaison de l'une est la panne d'un disque.",
+      "limit": "Les roues jumelées ne protègent pas d'une erreur de conduite, exactement comme la redondance ne protège pas d'une suppression.",
+      "domain": "route",
+      "childTest": true
+    },
+    {
+      "concept": "synchronisation",
+      "analogy": "un miroir qui reproduit fidèlement toutes vos grimaces",
+      "mapping": "Le reflet est la copie distante, la grimace est votre erreur.",
+      "limit": "Un miroir n'a pas de mémoire ; certains services conservent tout de même quelques jours d'historique.",
+      "domain": "salle de bains",
+      "childTest": true
+    },
+    {
+      "concept": "copie hors site",
+      "analogy": "garder un double des clés chez sa sœur",
+      "mapping": "Le double est la troisième copie, le domicile de la sœur est le second lieu.",
+      "limit": "Un double de clés se récupère en une heure ; une copie distante peut demander plusieurs jours de transfert.",
+      "domain": "famille",
+      "childTest": true
+    },
+    {
+      "concept": "versionnage",
+      "analogy": "les couches de peinture successives sur un mur",
+      "mapping": "Chaque couche est une version datée que l'on peut retrouver en grattant.",
+      "limit": "On ne revient pas vraiment à une couche de peinture ancienne, alors qu'une version se restaure telle quelle.",
+      "domain": "peinture",
+      "childTest": true
+    },
+    {
+      "concept": "corruption silencieuse",
+      "analogy": "un pot de confiture qui moisit au fond du placard",
+      "mapping": "La moisissure invisible est l'altération du fichier, le placard fermé est le disque qu'on n'ouvre jamais.",
+      "limit": "La moisissure se voit à l'ouverture du pot ; un fichier corrompu peut s'ouvrir et rester faux.",
+      "domain": "cuisine",
+      "childTest": true
+    },
+    {
+      "concept": "panne de disque",
+      "analogy": "un pneu qui éclate sur l'autoroute",
+      "mapping": "L'éclatement est la défaillance, la roue de secours est la copie.",
+      "limit": "Un pneu prévient parfois par une vibration ; un disque peut s'arrêter sans le moindre signe.",
+      "domain": "voiture",
+      "childTest": true
+    },
+    {
+      "concept": "disque externe",
+      "analogy": "une valise rangée à la cave",
+      "mapping": "La valise est le support, la cave est l'emplacement, le contenu est la copie.",
+      "limit": "Une valise ne s'use pas en restant fermée, un disque non alimenté pendant des années peut devenir illisible.",
+      "domain": "maison",
+      "childTest": true
+    },
+    {
+      "concept": "stockage en ligne",
+      "analogy": "un garde-meuble loué à l'autre bout de la ville",
+      "mapping": "Le box loué est l'espace distant, le loyer est l'abonnement, la distance est la protection.",
+      "limit": "Un garde-meuble ne lit pas vos cartons ; un service en ligne peut techniquement lire vos fichiers non chiffrés.",
+      "domain": "logistique",
+      "childTest": true
+    },
+    {
+      "concept": "quota de stockage",
+      "analogy": "la contenance d'un congélateur",
+      "mapping": "Les bacs sont l'espace disponible, les plats sont les fichiers.",
+      "limit": "Un congélateur plein se voit d'un coup d'œil, un quota atteint se signale parfois par un simple message ignoré.",
+      "domain": "cuisine",
+      "childTest": true
+    },
+    {
+      "concept": "rotation des supports",
+      "analogy": "les serviettes qu'on alterne dans la salle de bains",
+      "mapping": "La serviette propre est le support neuf, celle au lavage est le support en repos.",
+      "limit": "Une serviette se lave indéfiniment ; un support de sauvegarde a un nombre d'usages limité.",
+      "domain": "salle de bains",
+      "childTest": true
+    },
+    {
+      "concept": "point de restauration",
+      "analogy": "un signet posé dans un roman en cours",
+      "mapping": "Le signet est la date choisie, la page est l'état du dossier à ce moment.",
+      "limit": "On peut relire un roman depuis n'importe quelle page ; toutes les dates ne sont pas conservées par un dispositif.",
+      "domain": "lecture",
+      "childTest": true
+    },
+    {
+      "concept": "plan de reprise",
+      "analogy": "l'itinéraire de secours quand l'autoroute est bloquée",
+      "mapping": "La déviation est la procédure, la carte consultée à l'avance est la préparation.",
+      "limit": "Une déviation s'improvise ; une reprise informatique improvisée coûte des jours.",
+      "domain": "route",
+      "childTest": true
+    },
+    {
+      "concept": "redondance",
+      "analogy": "emporter deux paires de lunettes en voyage",
+      "mapping": "La seconde paire est la copie, le voyage est la période de risque.",
+      "limit": "Deux paires dans le même sac ne protègent pas du vol du sac, ce que la règle du lieu unique rappelle.",
+      "domain": "voyage",
+      "childTest": true
+    },
+    {
+      "concept": "archivage",
+      "analogy": "les cartons rangés au grenier avec une étiquette",
+      "mapping": "L'étiquette est l'index, le grenier est le stockage froid rarement consulté.",
+      "limit": "Un carton se rouvre toujours ; un format de fichier ancien peut n'avoir plus aucun logiciel pour l'ouvrir.",
+      "domain": "grenier",
+      "childTest": true
+    },
+    {
+      "concept": "sauvegarde automatique",
+      "analogy": "un arrosage automatique de jardin",
+      "mapping": "Le programmateur est la planification, l'eau est la copie effective.",
+      "limit": "Une plante fanée signale un arrosage en panne ; une sauvegarde en panne ne fane pas.",
+      "domain": "jardin",
+      "childTest": true
+    },
+    {
+      "concept": "journal de sauvegarde",
+      "analogy": "le carnet de santé d'un enfant",
+      "mapping": "Les dates de vaccination sont les dates de copie, les remarques sont les échecs consignés.",
+      "limit": "Le carnet de santé est rempli par un professionnel ; le journal de sauvegarde n'est rempli que si vous le faites.",
+      "domain": "santé",
+      "childTest": true
+    },
+    {
+      "concept": "compression",
+      "analogy": "un sac de couchage rangé dans sa housse",
+      "mapping": "La housse est l'archive compressée, le sac déplié est le fichier utilisable.",
+      "limit": "Un sac de couchage se déplie toujours ; une archive compressée abîmée peut devenir totalement irrécupérable.",
+      "domain": "camping",
+      "childTest": true
+    },
+    {
+      "concept": "déduplication",
+      "analogy": "ne pas racheter un livre qu'on a déjà dans la bibliothèque",
+      "mapping": "Le rayon est le stockage, le doublon évité est l'espace économisé.",
+      "limit": "Un doublon de livre reste lisible séparément ; en déduplication, l'unique exemplaire abîmé affecte toutes les copies.",
+      "domain": "bibliothèque",
+      "childTest": true
+    },
+    {
+      "concept": "mot de passe maître",
+      "analogy": "la clé du tableau à clés de l'immeuble",
+      "mapping": "Le tableau est le gestionnaire de mots de passe, la petite clé ouvre tout le reste.",
+      "limit": "Une clé perdue se remplace par le syndic ; un mot de passe maître perdu ne se remplace pas.",
+      "domain": "immeuble",
+      "childTest": true
+    },
+    {
+      "concept": "double authentification",
+      "analogy": "un badge et un code à l'entrée d'un bâtiment",
+      "mapping": "Le badge est ce que vous possédez, le code est ce que vous savez.",
+      "limit": "Un gardien peut vous laisser entrer sans badge ; un service ne fait aucune exception.",
+      "domain": "bureau",
+      "childTest": true
+    },
+    {
+      "concept": "durée de conservation",
+      "analogy": "la date de péremption imprimée sur un yaourt",
+      "mapping": "La date est la limite de rétention, le yaourt jeté est la version supprimée.",
+      "limit": "Un yaourt périmé reste souvent consommable ; une version supprimée par le dispositif a réellement disparu.",
+      "domain": "cuisine",
+      "childTest": true
+    },
+    {
+      "concept": "débit de connexion",
+      "analogy": "la largeur d'un tuyau d'arrosage",
+      "mapping": "Le tuyau est la connexion, la quantité d'eau est le volume à transférer.",
+      "limit": "On peut ouvrir un second robinet dans un jardin ; une connexion domestique ne se dédouble pas.",
+      "domain": "jardin",
+      "childTest": true
+    },
+    {
+      "concept": "sauvegarde différentielle",
+      "analogy": "une liste de courses qui repart toujours du dernier grand ravitaillement",
+      "mapping": "Le grand ravitaillement est la dernière copie complète, la liste est l'écart accumulé.",
+      "limit": "Une liste de courses s'allonge sans conséquence ; une différentielle grossit jusqu'à coûter aussi cher qu'une copie complète.",
+      "domain": "courses",
+      "childTest": true
+    }
+  ],
+  "rejected": [
+    {
+      "concept": "sauvegarde",
+      "analogy": "un filet de sécurité de trapéziste",
+      "reason": "L'image suggère un rattrapage instantané, alors qu'une restauration prend du temps et peut échouer."
+    },
+    {
+      "concept": "chiffrement",
+      "analogy": "une langue secrète inventée entre enfants",
+      "reason": "Elle laisse croire qu'un chiffrement se devine avec de la patience, ce qui est faux et dangereux."
+    },
+    {
+      "concept": "nuage",
+      "analogy": "un nuage dans le ciel",
+      "reason": "Image d'origine commerciale qui suggère l'immatérialité alors qu'il s'agit de machines."
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://en.wikipedia.org/wiki/Solid-state_drive",
+      "title": "Solid-state drive — Wikipedia",
+      "quote": "Solid-state drives have no moving parts.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Hard_disk_drive",
+      "title": "Hard disk drive — Wikipedia",
+      "quote": "Hard disk drives contain moving parts subject to wear.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Advanced_Encryption_Standard",
+      "title": "Advanced Encryption Standard — Wikipedia",
+      "quote": "AES was established by NIST in 2001.",
+      "reliability": 5
+    }
+  ]
+}

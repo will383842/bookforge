@@ -20,7 +20,7 @@ selfChecks:
   - "Rien n'est promis que les chapitres résumés ne tiennent réellement."
   - "Aucune promesse de résultat chiffrée, aucun superlatif non étayé."
 minChars: 1400
-maxChars: 60000
+maxChars: 101000
 ---
 
 RÔLE : tu écris l'INTRODUCTION du livre, en dernier, une fois tous les chapitres écrits — la page la plus lue de tout le livre.

@@ -1,0 +1,196 @@
+{
+  "stories": [
+    {
+      "id": "s01",
+      "title": "Le film effacé par une commande de nettoyage",
+      "summary": "En 1998, une commande de suppression lancée sur le serveur d'un studio d'animation vide les répertoires d'un long-métrage en cours. Les sauvegardes du studio n'enregistraient plus rien depuis des semaines, sans que personne l'ait remarqué. Le projet est sauvé par la copie qu'une responsable technique avait ramenée chez elle pour travailler pendant son congé.",
+      "protagonist": "Une responsable technique du studio, en congé au moment de l'incident",
+      "when": "1998",
+      "illustrates": "Une sauvegarde jamais relue n'enregistre parfois plus rien depuis longtemps.",
+      "hook": "Deux ans de travail se sont effacés à la vitesse d'un disque dur.",
+      "emotion": "surprise",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Toy_Story_2",
+        "title": "Toy Story 2 — Wikipedia",
+        "quote": "A production incident nearly destroyed the film's files.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s02",
+      "title": "Cinq sauvegardes, une seule utilisable",
+      "summary": "En janvier 2017, un administrateur d'une plateforme de développement supprime par erreur un répertoire du serveur de production. L'équipe essaie successivement cinq mécanismes de sauvegarde : quatre échouent pour des raisons différentes. C'est une photographie de disque prise par hasard six heures plus tôt qui permet de repartir, et l'incident est raconté publiquement pendant la réparation.",
+      "protagonist": "L'administrateur de garde ce soir-là",
+      "when": "31 janvier 2017",
+      "illustrates": "Accumuler les dispositifs ne remplace jamais la vérification d'un seul.",
+      "hook": "Cinq sauvegardes, et pas une seule qui fonctionne quand il faut.",
+      "emotion": "empathie",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/GitLab",
+        "title": "GitLab — Wikipedia",
+        "quote": "GitLab suffered a data loss incident in 2017.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s03",
+      "title": "L'incendie qui a effacé des milliers de sites",
+      "summary": "En mars 2021, un incendie détruit un bâtiment entier d'un grand hébergeur français à Strasbourg. Des milliers de sites disparaissent en une nuit. Les clients qui repartent rapidement sont ceux dont une copie vivait ailleurs ; ceux dont l'unique sauvegarde se trouvait dans le même bâtiment ne repartent pas du tout.",
+      "protagonist": "Les clients hébergés dans le bâtiment détruit",
+      "when": "mars 2021",
+      "illustrates": "Un sinistre détruit un lieu, pas un fichier : d'où la copie hors site.",
+      "hook": "Leur sauvegarde était parfaite. Elle était dans la salle d'à côté.",
+      "emotion": "peur",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/OVHcloud",
+        "title": "OVHcloud — Wikipedia",
+        "quote": "A fire destroyed the SBG2 data centre in Strasbourg in March 2021.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s04",
+      "title": "Le serveur du Ghana",
+      "summary": "En juin 2017, un logiciel malveillant paralyse le réseau mondial d'un armateur et rend inutilisables des dizaines de milliers de postes. Toutes les copies de l'annuaire informatique sont atteintes, sauf une, sur un serveur d'une agence africaine resté hors tension à cause d'une coupure de courant. Ce hasard sert de point de départ à la reconstruction.",
+      "protagonist": "L'équipe informatique de l'armateur et l'agence d'Accra",
+      "when": "juin 2017",
+      "illustrates": "Le chemin du retour n'existe que s'il a été parcouru au moins une fois.",
+      "hook": "Une panne de courant au Ghana a sauvé un armateur mondial.",
+      "emotion": "admiration",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Maersk",
+        "title": "Maersk — Wikipedia",
+        "quote": "Maersk was severely affected by the 2017 NotPetya attack.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s05",
+      "title": "Les bandes de la Lune réutilisées",
+      "summary": "Les bandes d'enregistrement originales des premières images de l'alunissage de 1969 ont été réemployées pour d'autres enregistrements, faute de politique de conservation. Les images qui subsistent proviennent de copies de diffusion, de qualité inférieure. Personne n'avait décidé de les détruire : elles sont devenues un stock de supports vierges.",
+      "protagonist": "Les archivistes de l'agence spatiale",
+      "when": "années 1970 et 1980",
+      "illustrates": "Une politique de conservation absente équivaut à une politique de destruction.",
+      "hook": "Les bandes originales de l'alunissage ont servi à enregistrer autre chose.",
+      "emotion": "indignation",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Apollo_11_missing_tapes",
+        "title": "Apollo 11 missing tapes — Wikipedia",
+        "quote": "The original tapes were erased and reused.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s06",
+      "title": "Douze ans de musique disparus dans une migration",
+      "summary": "Un réseau social historique annonce en 2019 la perte des fichiers musicaux déposés par ses utilisateurs pendant douze ans, à la suite d'une migration de serveurs mal maîtrisée. Des dizaines de millions de morceaux, dont beaucoup n'existaient nulle part ailleurs, deviennent inaccessibles sans que personne ait attaqué le service.",
+      "protagonist": "Les musiciens amateurs qui déposaient leurs morceaux",
+      "when": "2019",
+      "illustrates": "Confier ses fichiers à un service ne les sauvegarde pas.",
+      "hook": "Aucun pirate n'est intervenu. Une migration a suffi.",
+      "emotion": "indignation",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Myspace",
+        "title": "Myspace — Wikipedia",
+        "quote": "Myspace lost user-uploaded music during a server migration.",
+        "reliability": 3
+      }
+    },
+    {
+      "id": "s07",
+      "title": "L'industriel qui a tout arrêté et tout raconté",
+      "summary": "En mars 2019, un groupe industriel norvégien est frappé par un rançongiciel qui chiffre ses systèmes. La direction refuse de payer, bascule des usines en fonctionnement manuel et publie chaque jour l'état de la reconstruction à partir des sauvegardes. La transparence devient un élément de la réponse à l'incident.",
+      "protagonist": "La direction du groupe industriel",
+      "when": "mars 2019",
+      "illustrates": "Une restauration préparée permet de refuser la rançon.",
+      "hook": "Ils ont refusé de payer et ont raconté chaque journée.",
+      "emotion": "admiration",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Norsk_Hydro",
+        "title": "Norsk Hydro — Wikipedia",
+        "quote": "Norsk Hydro was hit by ransomware in March 2019 and refused to pay.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s08",
+      "title": "Les hôpitaux à l'arrêt",
+      "summary": "En mai 2017, un rançongiciel se propage à travers le monde et atteint des établissements du service de santé britannique. Des rendez-vous sont annulés, des interventions reportées. Les données n'ont pas été détruites : elles sont devenues illisibles, ce qui produit exactement les mêmes effets pour ceux qui en dépendent.",
+      "protagonist": "Les équipes hospitalières britanniques",
+      "when": "mai 2017",
+      "illustrates": "L'indisponibilité produit les mêmes conséquences que la destruction.",
+      "hook": "Les dossiers étaient intacts. Personne ne pouvait les ouvrir.",
+      "emotion": "peur",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/WannaCry_ransomware_attack",
+        "title": "WannaCry ransomware attack — Wikipedia",
+        "quote": "The attack disrupted National Health Service systems.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s09",
+      "title": "Une ville tenue en otage",
+      "summary": "En mai 2019, l'administration d'une grande ville américaine est paralysée par un rançongiciel. Les services de facturation et de gestion immobilière restent indisponibles pendant des semaines, et la remise en état coûte bien davantage que la rançon réclamée. Les sauvegardes existaient pour une partie seulement des systèmes.",
+      "protagonist": "Les services municipaux et leurs agents",
+      "when": "mai 2019",
+      "illustrates": "Un périmètre de sauvegarde partiel se découvre toujours pendant l'incident.",
+      "hook": "La rançon coûtait moins cher que la reconstruction. Ils ont quand même reconstruit.",
+      "emotion": "indignation",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/2019_Baltimore_ransomware_attack",
+        "title": "2019 Baltimore ransomware attack — Wikipedia",
+        "quote": "The 2019 ransomware attack disrupted Baltimore city services.",
+        "reliability": 4
+      }
+    },
+    {
+      "id": "s10",
+      "title": "La bibliothèque qui se copie elle-même",
+      "summary": "Une fondation qui archive le web conserve ses collections en plusieurs exemplaires répartis sur des sites géographiquement distincts, précisément pour qu'aucun sinistre local ne puisse effacer la mémoire qu'elle conserve. Le principe appliqué à des dizaines de pétaoctets est exactement celui que ce livre applique à un dossier de photos.",
+      "protagonist": "Les équipes techniques de la fondation d'archivage",
+      "when": "depuis les années 2000",
+      "illustrates": "La copie hors site est le même principe à toutes les échelles.",
+      "hook": "Ils archivent le web, et ils rangent le double ailleurs.",
+      "emotion": "admiration",
+      "source": {
+        "url": "https://en.wikipedia.org/wiki/Internet_Archive",
+        "title": "Internet Archive — Wikipedia",
+        "quote": "The Internet Archive maintains copies of its collections in multiple locations.",
+        "reliability": 4
+      }
+    }
+  ],
+  "notFound": [
+    {
+      "question": "Une histoire de perte de données strictement domestique et documentée publiquement.",
+      "reason": "Les récits de particuliers trouvés sont anonymes et invérifiables : aucun n'est retenu."
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://en.wikipedia.org/wiki/Toy_Story_2",
+      "title": "Toy Story 2 — Wikipedia",
+      "quote": "A production incident nearly destroyed the film's files.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/GitLab",
+      "title": "GitLab — Wikipedia",
+      "quote": "GitLab suffered a data loss incident in 2017.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/OVHcloud",
+      "title": "OVHcloud — Wikipedia",
+      "quote": "A fire destroyed the SBG2 data centre.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Maersk",
+      "title": "Maersk — Wikipedia",
+      "quote": "Maersk was severely affected by the 2017 attack.",
+      "reliability": 4
+    }
+  ]
+}

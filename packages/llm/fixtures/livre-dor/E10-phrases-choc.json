@@ -1,0 +1,52 @@
+{
+  "lines": [
+    {
+      "chapterIndex": 1,
+      "text": "Un voyant vert n'est pas une preuve : c'est une habitude.",
+      "placement": "pivot",
+      "anchor": "Les dispositifs de sauvegarde ne préviennent pas quand ils s'arrêtent.",
+      "mode": "insere-apres",
+      "reason": "Le concept-signature du livre doit apparaître en toutes lettres au moins une fois."
+    },
+    {
+      "chapterIndex": 1,
+      "text": "Vous supprimez, il supprime.",
+      "placement": "ouverture",
+      "anchor": "Vous supprimez, il supprime.",
+      "mode": "remplace",
+      "reason": "La phrase existe déjà et fonctionne : elle est conservée telle quelle et signalée comme phrase-choc."
+    },
+    {
+      "chapterIndex": 2,
+      "text": "Trois chiffres protègent mieux que cinq dispositifs.",
+      "placement": "ouverture",
+      "anchor": "Elle tient en trois chiffres.",
+      "mode": "insere-apres",
+      "reason": "L'ouverture du chapitre 2 se termine sur une attente : une formule la referme."
+    },
+    {
+      "chapterIndex": 2,
+      "text": "Trois copies dans la même pièce ne font qu'une copie en trois exemplaires.",
+      "placement": "pivot",
+      "anchor": "Trois copies rangées dans le même appartement forment une seule copie répartie sur trois boîtiers.",
+      "mode": "insere-apres",
+      "reason": "L'idée mérite une formulation plus courte, surlignable telle quelle."
+    },
+    {
+      "chapterIndex": 3,
+      "text": "Personne ne veut de sauvegardes ; tout le monde veut des restaurations.",
+      "placement": "pivot",
+      "anchor": "personne ne veut de sauvegardes, tout le monde veut des restaurations",
+      "mode": "remplace",
+      "reason": "La formule est la meilleure du livre : elle est isolée pour être citable hors contexte."
+    },
+    {
+      "chapterIndex": 3,
+      "text": "Une sauvegarde jamais restaurée est une hypothèse.",
+      "placement": "fin-de-chapitre",
+      "anchor": "C'est tout.",
+      "mode": "insere-apres",
+      "reason": "Le mantra central doit refermer le dernier chapitre."
+    }
+  ]
+}

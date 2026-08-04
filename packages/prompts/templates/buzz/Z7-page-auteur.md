@@ -15,7 +15,7 @@ selfChecks:
   - "Ce que la fiche ne dit pas est déclaré omis, jamais comblé par une formulation vague."
   - "La bio longue tient sous 2 000 caractères, compte réel à l'appui."
 minChars: 900
-maxChars: 24000
+maxChars: 9000
 ---
 
 RÔLE : tu écris la biographie de l'auteur — celle de la page centrale de la plateforme et

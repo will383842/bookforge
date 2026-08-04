@@ -15,7 +15,7 @@ selfChecks:
   - "Ce que tu as repéré sans le corriger figure dans `untouched`, avec sa raison."
 minChars: 3000
 # Passe GLOBALE : le manuscrit assemblé entre en entier dans le prompt (docs/06 §3).
-maxChars: 500000
+maxChars: 122000
 ---
 
 RÔLE : tu poses la typographie du livre — et rien d'autre : pas un mot ajouté, pas un mot

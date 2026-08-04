@@ -42,6 +42,7 @@ import {
   promptSnapshotContentSchema,
   runPlanSchema,
   runScopeSchema,
+  stepOutputSchema,
 } from "./pipeline";
 import {
   checksLogSchema,
@@ -85,6 +86,7 @@ export const JSON_FIELD_SCHEMAS: Readonly<Record<JsonFieldKey, ZodTypeAny>> = Ob
   "PipelineRun.costTokens": costTokensSchema,
   "PipelineRun.plan": runPlanSchema,
   "StepState.artifactRef": artifactRefSchema,
+  "StepState.output": stepOutputSchema,
   "PromptSnapshot.content": promptSnapshotContentSchema,
 
   // ------------------------------------------------------------------- jugements

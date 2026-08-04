@@ -1,0 +1,55 @@
+{
+  "glossary": [
+    {
+      "term": "restauration",
+      "definition": "Opération qui consiste à récupérer un fichier depuis une sauvegarde et à le remettre en état d'être ouvert.",
+      "forbiddenSynonyms": ["récupération de données", "rapatriement", "rollback"],
+      "chapterPositions": [1, 2, 3]
+    },
+    {
+      "term": "sauvegarde incrémentale",
+      "definition": "Copie qui n'enregistre que ce qui a changé depuis la copie précédente, ce qui permet de conserver un historique sans tout recopier.",
+      "forbiddenSynonyms": ["backup incrémental", "copie différentielle"],
+      "chapterPositions": [1, 2, 3]
+    },
+    {
+      "term": "rançongiciel",
+      "definition": "Programme malveillant qui rend les fichiers illisibles et réclame une somme d'argent en échange du moyen de les rouvrir.",
+      "forbiddenSynonyms": ["ransomware", "virus de rançon"],
+      "chapterPositions": [1, 2, 3]
+    },
+    {
+      "term": "chiffrement",
+      "definition": "Transformation d'un fichier en texte illisible sans la clé correspondante, afin qu'un support perdu reste inexploitable.",
+      "forbiddenSynonyms": ["cryptage", "encryption"],
+      "chapterPositions": [1, 2, 3]
+    }
+  ],
+  "recurringExamples": [
+    {
+      "name": "Camille",
+      "role": "photographe de mariages, cas fil rouge du particulier qui produit des fichiers irremplaçables",
+      "description": "Camille vide ses cartes mémoire chaque dimanche dans un dossier synchronisé et découvre qu'une suppression se propage aussitôt ; elle revient au chapitre 3 pour le test de restauration.",
+      "chapterPositions": [1, 3]
+    },
+    {
+      "name": "L'association de quartier",
+      "role": "cas fil rouge du lieu unique",
+      "description": "Une association dont les trois copies tiennent dans le même sac, volé un soir de réunion : elle illustre la copie hors site du chapitre 2 et le périmètre oublié du chapitre 3.",
+      "chapterPositions": [2, 3]
+    }
+  ],
+  "arcs": [
+    "Du voyant vert à la preuve écrite : le livre remplace progressivement l'impression de sécurité par un chiffre.",
+    "Du geste isolé à la routine annuelle : chaque chapitre ajoute un rendez-vous au calendrier du lecteur."
+  ],
+  "styleRules": [
+    "Vouvoyer le lecteur, sans exception.",
+    "Ne citer aucune marque de matériel, de logiciel ni de service.",
+    "Introduire chaque terme du glossaire par la balise lexique à sa première apparition dans le chapitre.",
+    "N'employer aucun chiffre qui ne soit rattaché à un fait de l'inventaire.",
+    "Terminer chaque chapitre par un encadré À retenir de trois à cinq puces, puis par un pas d'action."
+  ],
+  "mantra": "Une sauvegarde jamais restaurée est une hypothèse.",
+  "signatureConcept": "Le voyant vert"
+}

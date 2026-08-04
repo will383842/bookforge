@@ -16,7 +16,7 @@ selfChecks:
   - "Chaque écart annoncé face à un concurrent cite la page où ce concurrent a été observé."
   - "`sources` est non vide et chaque entrée est une URL http(s) réellement consultée."
 minChars: 1500
-maxChars: 40000
+maxChars: 8000
 ---
 
 RÔLE : tu fixes les trois ingrédients dont on parle — la promesse, l'ennemi commun, l'idée contre-intuitive — en montrant ce qui est observé et ce qui est jugé.

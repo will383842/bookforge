@@ -1,0 +1,65 @@
+{
+  "briefs": [
+    {
+      "position": 1,
+      "workingTitle": "Ce qui disparaît pendant que vous travaillez",
+      "brief": {
+        "objective": "Faire voir au lecteur ce qu'il perdrait ce soir et pourquoi il ne le voit pas.",
+        "promise": "Voir en une lecture ce que vous perdriez ce soir, et pourquoi vous ne le voyez pas.",
+        "factIds": ["f04", "f05", "f08", "f10"],
+        "openingStory": "Le long-métrage effacé en 1998 et sauvé par la copie ramenée à la maison (s01).",
+        "plannedVisuals": [
+          {
+            "figKey": "graphique-causes-de-perte",
+            "type": "chart",
+            "message": "Les causes silencieuses de perte pèsent plus lourd que la panne matérielle visible."
+          }
+        ],
+        "transition": "Annonce le chapitre 2 : la règle qui rend la réponse possible.",
+        "targetWords": 1500,
+        "transformation": "Le lecteur sait distinguer une synchronisation d'une sauvegarde et sait trier ses fichiers par coût de reconstitution."
+      }
+    },
+    {
+      "position": 2,
+      "workingTitle": "La règle 3-2-1, une fois pour toutes",
+      "brief": {
+        "objective": "Donner la règle des trois copies et la rendre vérifiable en une minute.",
+        "promise": "Retenir la seule règle de sauvegarde qui survit à tous les changements de matériel.",
+        "factIds": ["f02", "f03", "f06", "f07"],
+        "openingStory": "Les cinq sauvegardes inutilisables de l'incident de 2017 (s02).",
+        "plannedVisuals": [
+          {
+            "figKey": "schema-regle-3-2-1",
+            "type": "schema",
+            "message": "Trois copies, deux types de supports, un lieu différent : une seule figure suffit à la règle."
+          }
+        ],
+        "transition": "Annonce le chapitre 3 : trois copies deviennent trois presse-papiers si le retour échoue.",
+        "targetWords": 1400,
+        "transformation": "Le lecteur sait compter ses copies et nommer celle qui lui manque."
+      }
+    },
+    {
+      "position": 3,
+      "workingTitle": "Restaurer, le seul test qui compte",
+      "brief": {
+        "objective": "Faire exécuter un test de restauration complet et en tirer trois chiffres.",
+        "promise": "Faire une fois, en quarante minutes, le chemin du retour que personne ne fait jamais.",
+        "factIds": ["f01", "f03", "f04", "f09"],
+        "openingStory": "Le serveur du Ghana resté hors tension pendant l'attaque de 2017 (s04).",
+        "plannedVisuals": [
+          {
+            "figKey": "schema-cycle-de-restauration",
+            "type": "schema",
+            "message": "Le test de restauration est un cycle en quatre temps qui se termine par l'ouverture du fichier."
+          }
+        ],
+        "targetWords": 1400,
+        "transformation": "Le lecteur sait mener un test de restauration et consigner durée, taux de récupération et ancienneté."
+      }
+    }
+  ],
+  "totalTargetWords": 4300,
+  "wordBudgetNote": "Longueur visée 4 500 mots, somme des briefs 4 300 mots, soit un écart de 4,4 %, sous la tolérance de 10 %. Le format court du mode test élargit volontairement la fourchette du moule guide, exception documentée par docs/16."
+}

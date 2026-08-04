@@ -1,0 +1,231 @@
+{
+  "evaluations": [
+    {
+      "candidateIndex": 1,
+      "philosophy": "progression par la prise de conscience : montrer le risque, puis la règle, puis la preuve",
+      "criteria": [
+        {
+          "criterion": "promesse-tenue",
+          "score": 9.2,
+          "justification": "Les trois chapitres couvrent exactement les trois promesses du contrat de lecture : voir, ranger, prouver."
+        },
+        {
+          "criterion": "progression",
+          "score": 9,
+          "justification": "Chaque chapitre dépend explicitement du précédent, et le troisième ne peut se lire seul."
+        },
+        {
+          "criterion": "equilibre",
+          "score": 9.4,
+          "justification": "1 500, 1 400 et 1 400 mots : aucun chapitre ne s'écarte de plus de 4 % de la moyenne."
+        },
+        {
+          "criterion": "couverture",
+          "score": 9.1,
+          "justification": "Les trois causes de perte, la règle et le test sont tous traités, aucun angle du contrat ne reste dehors."
+        },
+        {
+          "criterion": "non-redondance",
+          "score": 8.8,
+          "justification": "Aucune idée directrice n'est répétée d'un chapitre à l'autre, le mantra excepté."
+        },
+        {
+          "criterion": "accroche",
+          "score": 9.3,
+          "justification": "Trois ouvertures narratives sourcées et distinctes : un studio, une plateforme, un armateur."
+        },
+        {
+          "criterion": "matiere-disponible",
+          "score": 9.5,
+          "justification": "Chaque chapitre s'appuie sur des faits et des histoires présents à l'inventaire, sans exception."
+        },
+        {
+          "criterion": "niveau-du-lecteur",
+          "score": 9,
+          "justification": "Aucun prérequis technique ; chaque terme du glossaire est introduit avant d'être employé."
+        },
+        {
+          "criterion": "differenciation",
+          "score": 9.2,
+          "justification": "Le tiers du livre consacré au test de restauration est absent de tous les comparables relevés."
+        },
+        {
+          "criterion": "actionnabilite",
+          "score": 9.4,
+          "justification": "Trois pas d'action mesurés en minutes, un par chapitre, faisables le soir même."
+        }
+      ],
+      "total": 91.9,
+      "strengths": [
+        "Une ouverture narrative sourcée par chapitre.",
+        "Un pas d'action chiffré en minutes à chaque fin de chapitre."
+      ],
+      "weaknesses": ["Le premier chapitre doit être tenu court pour ne pas verser dans l'alarme."]
+    },
+    {
+      "candidateIndex": 2,
+      "philosophy": "progression par la pratique : commencer par le geste, expliquer ensuite",
+      "criteria": [
+        {
+          "criterion": "promesse-tenue",
+          "score": 7.4,
+          "justification": "Le premier chapitre fait agir mais ne dit pas encore ce que le lecteur risque, la promesse arrive après le geste."
+        },
+        {
+          "criterion": "progression",
+          "score": 6.8,
+          "justification": "Commencer par le geste oblige à revenir en arrière au chapitre 2 pour justifier ce qu'on a déjà fait faire."
+        },
+        {
+          "criterion": "equilibre",
+          "score": 9.2,
+          "justification": "1 400, 1 500 et 1 400 mots : équilibre équivalent, aucun écart notable."
+        },
+        {
+          "criterion": "couverture",
+          "score": 6.9,
+          "justification": "La distinction entre synchronisation et sauvegarde n'apparaît nulle part explicitement."
+        },
+        {
+          "criterion": "non-redondance",
+          "score": 7,
+          "justification": "Les chapitres 2 et 3 redisent tous deux que la copie unique ne suffit pas."
+        },
+        {
+          "criterion": "accroche",
+          "score": 6.5,
+          "justification": "L'ouverture du chapitre 1 est une consigne, non une scène : elle n'accroche personne."
+        },
+        {
+          "criterion": "matiere-disponible",
+          "score": 6.2,
+          "justification": "Le chapitre 1 exigerait un mode d'emploi outillé que l'inventaire de faits ne fournit pas."
+        },
+        {
+          "criterion": "niveau-du-lecteur",
+          "score": 7.1,
+          "justification": "Le geste initial suppose de savoir ce qu'est un support externe, jamais défini avant."
+        },
+        {
+          "criterion": "differenciation",
+          "score": 6.6,
+          "justification": "Un livre qui commence par un geste ressemble aux guides existants relevés à l'étude de marché."
+        },
+        {
+          "criterion": "actionnabilite",
+          "score": 7.8,
+          "justification": "Le pas d'action du chapitre 1 est le chapitre lui-même, les deux suivants sont plus vagues."
+        }
+      ],
+      "total": 71.5,
+      "strengths": ["Le lecteur agit dès la première page."],
+      "weaknesses": [
+        "L'ouverture du chapitre 1 n'est pas une scène.",
+        "La distinction synchronisation et sauvegarde disparaît."
+      ]
+    },
+    {
+      "candidateIndex": 3,
+      "philosophy": "progression par les objections : répondre une à une aux raisons de ne rien faire",
+      "criteria": [
+        {
+          "criterion": "promesse-tenue",
+          "score": 7.8,
+          "justification": "Les objections traitées recouvrent la promesse, mais la capacité finale de restaurer n'est promise qu'au dernier tiers."
+        },
+        {
+          "criterion": "progression",
+          "score": 7.2,
+          "justification": "Le démontage d'objections est une progression logique mais pas une progression de compétence."
+        },
+        {
+          "criterion": "equilibre",
+          "score": 9.2,
+          "justification": "1 500, 1 400 et 1 400 mots : équilibre identique aux deux autres candidates."
+        },
+        {
+          "criterion": "couverture",
+          "score": 7.1,
+          "justification": "Le tri des fichiers par coût de reconstitution n'est traité dans aucune des trois objections."
+        },
+        {
+          "criterion": "non-redondance",
+          "score": 6.6,
+          "justification": "Les objections 1 et 2 reposent sur le même argument du lieu unique."
+        },
+        {
+          "criterion": "accroche",
+          "score": 8.2,
+          "justification": "Les ouvertures sont vives mais reposent sur la contradiction, ce qui fatigue sur trois chapitres."
+        },
+        {
+          "criterion": "matiere-disponible",
+          "score": 6.8,
+          "justification": "L'objection sur le nuage demanderait des chiffres de marché absents de l'inventaire."
+        },
+        {
+          "criterion": "niveau-du-lecteur",
+          "score": 6.4,
+          "justification": "Le ton argumentatif suppose un lecteur déjà convaincu qu'il a tort."
+        },
+        {
+          "criterion": "differenciation",
+          "score": 6.9,
+          "justification": "Le format objections est fréquent dans la catégorie et ne différencie pas."
+        },
+        {
+          "criterion": "actionnabilite",
+          "score": 6.7,
+          "justification": "Deux chapitres sur trois se terminent par une prise de conscience, pas par un geste."
+        }
+      ],
+      "total": 72.9,
+      "strengths": ["Le démontage d'objections parle au lecteur qui repousse le sujet."],
+      "weaknesses": [
+        "Deux objections reposent sur le même argument.",
+        "Le ton argumentatif contredit l'exigence non polémique de la Carte d'Identité."
+      ]
+    }
+  ],
+  "chosenCandidateIndex": 1,
+  "choiceReason": "La candidate 1 devance les deux autres sur neuf critères sur dix, et l'écart le plus net porte sur la matière disponible et la différenciation, deux points où les candidates 2 et 3 exigeraient des données absentes de l'inventaire.",
+  "borrowings": [
+    {
+      "fromCandidateIndex": 2,
+      "what": "Le pas d'action de cinq minutes placé dès le premier chapitre.",
+      "why": "Il fait agir le lecteur sans attendre la règle du chapitre 2, sans coûter de tension narrative."
+    },
+    {
+      "fromCandidateIndex": 3,
+      "what": "La croyance « mes fichiers sont dans le nuage » traitée frontalement.",
+      "why": "C'est le malentendu que l'étude de marché relève le plus souvent : il devient une section du chapitre 1."
+    }
+  ],
+  "finalChapterCount": 3,
+  "chapterCountReason": "Longueur visée 4 500 mots et fourchette de 1 300 à 1 600 mots par chapitre pour le moule guide : trois chapitres restent la seule répartition qui tienne dans la fourchette sans écraser le dernier.",
+  "finalOutline": [
+    {
+      "position": 1,
+      "workingTitle": "Ce qui disparaît pendant que vous travaillez",
+      "promise": "Voir en une lecture ce que vous perdriez ce soir, et pourquoi vous ne le voyez pas.",
+      "targetWords": 1500
+    },
+    {
+      "position": 2,
+      "workingTitle": "La règle 3-2-1, une fois pour toutes",
+      "promise": "Retenir la seule règle de sauvegarde qui survit à tous les changements de matériel.",
+      "targetWords": 1400
+    },
+    {
+      "position": 3,
+      "workingTitle": "Restaurer, le seul test qui compte",
+      "promise": "Faire une fois, en quarante minutes, le chemin du retour que personne ne fait jamais.",
+      "targetWords": 1400
+    }
+  ],
+  "totalTargetWords": 4300,
+  "reservations": [
+    "Le chapitre 1 doit citer au moins deux faits confirmés pour ne pas être lu comme un discours de peur.",
+    "Le mantra ne doit apparaître qu'une fois par chapitre : ses reformulations sont interdites par la bible."
+  ]
+}

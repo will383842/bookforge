@@ -24,7 +24,7 @@ selfChecks:
   - "La somme des mots cibles est à 5 % près de la longueur visée."
   - "Aucun chapitre ne repose sur un fait absent de l'inventaire."
 minChars: 1400
-maxChars: 20000
+maxChars: 62000
 ---
 
 RÔLE : tu proposes UNE architecture complète du livre — combien de chapitres, dans quel

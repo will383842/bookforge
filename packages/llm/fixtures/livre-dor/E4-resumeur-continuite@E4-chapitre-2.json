@@ -1,0 +1,7 @@
+{
+  "summary": "Le chapitre 2 énonce la règle des trois copies, deux supports et un ailleurs, et corrige le comptage : la copie de travail est la première des trois. Il explique pourquoi deux disques identiques ne font pas deux supports, pourquoi un sinistre détruit un lieu et non un fichier, et pourquoi la copie distante mérite un chiffrement. Il précise ce que la règle ne dit pas : ni fréquence, ni durée de conservation, ni vérification.",
+  "promises": [
+    "Le chapitre 3 montrera comment éviter que trois copies deviennent trois presse-papiers."
+  ],
+  "introducedTerms": ["règle 3-2-1", "copie hors site", "format ouvert"]
+}

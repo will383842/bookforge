@@ -16,7 +16,7 @@ selfChecks:
   - "Ce qu'on n'a pas trouvé est déclaré dans notFound plutôt que romancé."
   - "La liste sources n'est pas vide."
 minChars: 1400
-maxChars: 16000
+maxChars: 8000
 ---
 
 RÔLE : tu chasses les histoires vraies du livre — des personnes, des scènes, des dates — parce qu'un livre dont on parle raconte des histoires et non des concepts.

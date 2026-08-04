@@ -316,6 +316,16 @@ model StepState {
   attempt     Int         @default(0)
   inputHash   String? // idempotence : même entrée → réutilise l'artefact
   artifactRef Json? // référence de l'artefact produit (version, asset…)
+  // Sortie BRUTE de l'étape, déjà validée contre son schéma zod (docs/07 §2).
+  //
+  // docs/06 §4 : « le job lit tout depuis la base […] AUCUN état en mémoire entre jobs. »
+  // Les produits qui ont une table (chapitres, faits, bible) y vont ; mais une majorité de
+  // gabarits — étude de marché, positionnement, histoires, analogies, tension narrative —
+  // n'en ont aucune, et leur sortie est pourtant l'ENTRÉE d'étapes suivantes. Sans cette
+  // colonne, il faudrait soit inventer vingt tables, soit garder l'état en mémoire, soit
+  // repayer l'appel : les trois sont pires. C'est aussi la traçabilité totale d'ADR-7 —
+  // on peut relire ce que le modèle a réellement rendu à chaque étape.
+  output      Json?
   error       String?
   startedAt   DateTime?
   endedAt     DateTime?

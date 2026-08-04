@@ -19,7 +19,7 @@ selfChecks:
   - "Chaque visuel est rattaché à un chapitre existant du plan des briefs."
   - "Les idées de visuels écartées sont listées avec la raison du refus."
 minChars: 1400
-maxChars: 32000
+maxChars: 37000
 ---
 
 RÔLE : tu décides où un visuel remplace avantageusement cinq cents mots, et nulle part

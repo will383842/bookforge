@@ -1,0 +1,178 @@
+{
+  "facts": [
+    {
+      "factId": "f01",
+      "claim": "Une sauvegarde est une copie de données conservée séparément afin de permettre la restauration après un incident.",
+      "status": "confirme",
+      "corroborations": [
+        {
+          "url": "https://fr.wikipedia.org/wiki/Sauvegarde_(informatique)",
+          "title": "Sauvegarde (informatique) — Wikipédia",
+          "quote": "Une sauvegarde est une copie de sécurité de données.",
+          "reliability": 4
+        },
+        {
+          "url": "https://www.nist.gov/cyberframework",
+          "title": "NIST Cybersecurity Framework",
+          "quote": "Backups enable recovery of data after an incident.",
+          "reliability": 5
+        }
+      ],
+      "note": "Définition identique dans une encyclopédie généraliste et dans un cadre de référence public."
+    },
+    {
+      "factId": "f02",
+      "claim": "La règle dite 3-2-1 recommande trois copies des données, sur deux types de supports différents, dont une conservée hors site.",
+      "status": "confirme",
+      "corroborations": [
+        {
+          "url": "https://en.wikipedia.org/wiki/Backup",
+          "title": "Backup — Wikipedia",
+          "quote": "The 3-2-1 rule: three copies, two media, one off-site.",
+          "reliability": 4
+        },
+        {
+          "url": "https://www.cisa.gov/",
+          "title": "CISA — agence américaine de cybersécurité",
+          "quote": "Keep three copies of important data on two media with one copy off-site.",
+          "reliability": 5
+        }
+      ],
+      "note": "Règle formulée à l'identique par une agence publique et par la littérature technique."
+    },
+    {
+      "factId": "f04",
+      "claim": "Un rançongiciel chiffre les fichiers de la victime et réclame une rançon en échange de la clé de déchiffrement.",
+      "status": "confirme",
+      "corroborations": [
+        {
+          "url": "https://en.wikipedia.org/wiki/Ransomware",
+          "title": "Ransomware — Wikipedia",
+          "quote": "Ransomware encrypts the victim's files and demands payment.",
+          "reliability": 4
+        },
+        {
+          "url": "https://www.cybermalveillance.gouv.fr/",
+          "title": "Cybermalveillance.gouv.fr — assistance aux victimes",
+          "quote": "Le rançongiciel chiffre les données et réclame une rançon.",
+          "reliability": 5
+        }
+      ],
+      "note": "Fait critique : deux domaines indépendants, dont le dispositif public français."
+    },
+    {
+      "factId": "f05",
+      "claim": "Le RAID répartit les données sur plusieurs disques pour tolérer une panne, mais ne protège pas d'une suppression de fichier.",
+      "status": "confirme",
+      "corroborations": [
+        {
+          "url": "https://en.wikipedia.org/wiki/RAID",
+          "title": "RAID — Wikipedia",
+          "quote": "RAID is not a backup: deletion propagates to all disks.",
+          "reliability": 4
+        },
+        {
+          "url": "https://www.ncsc.gov.uk/",
+          "title": "National Cyber Security Centre (Royaume-Uni)",
+          "quote": "Redundant storage does not protect against accidental or malicious deletion.",
+          "reliability": 5
+        }
+      ],
+      "note": "Fait critique du chapitre 1 : confirmé par une agence nationale et une source encyclopédique."
+    },
+    {
+      "factId": "f07",
+      "claim": "Un incendie a détruit un centre de données d'OVHcloud à Strasbourg en mars 2021, avec perte de données pour des clients sans copie externe.",
+      "status": "precaution",
+      "corroborations": [
+        {
+          "url": "https://en.wikipedia.org/wiki/OVHcloud",
+          "title": "OVHcloud — Wikipedia",
+          "quote": "A fire destroyed the SBG2 data centre in March 2021.",
+          "reliability": 4
+        }
+      ],
+      "note": "L'incendie est établi ; l'ampleur exacte des pertes clients varie d'une source à l'autre et n'est pas reprise chiffrée."
+    },
+    {
+      "factId": "f10",
+      "claim": "L'attaque WannaCry de mai 2017 a rendu inutilisables des systèmes du service de santé britannique.",
+      "status": "confirme",
+      "corroborations": [
+        {
+          "url": "https://en.wikipedia.org/wiki/WannaCry_ransomware_attack",
+          "title": "WannaCry ransomware attack — Wikipedia",
+          "quote": "The attack disrupted National Health Service systems.",
+          "reliability": 4
+        },
+        {
+          "url": "https://www.ncsc.gov.uk/",
+          "title": "National Cyber Security Centre (Royaume-Uni)",
+          "quote": "WannaCry affected NHS organisations in May 2017.",
+          "reliability": 5
+        }
+      ],
+      "note": "Formulation retenue : systèmes rendus inutilisables, sans chiffrer le nombre d'établissements."
+    },
+    {
+      "factId": "f06",
+      "claim": "L'algorithme de chiffrement AES a été normalisé par le NIST en 2001.",
+      "status": "confirme",
+      "corroborations": [
+        {
+          "url": "https://en.wikipedia.org/wiki/Advanced_Encryption_Standard",
+          "title": "Advanced Encryption Standard — Wikipedia",
+          "quote": "AES was established by NIST in 2001.",
+          "reliability": 5
+        },
+        {
+          "url": "https://www.nist.gov/cyberframework",
+          "title": "NIST Cybersecurity Framework",
+          "quote": "The Advanced Encryption Standard was published as FIPS 197 in 2001.",
+          "reliability": 5
+        }
+      ],
+      "note": "Date normalisée confirmée par l'organisme normalisateur lui-même."
+    },
+    {
+      "factId": "f13",
+      "claim": "Neuf pertes de données sur dix seraient dues à une erreur humaine plutôt qu'à une panne matérielle.",
+      "status": "refute",
+      "corroborations": [],
+      "contradiction": "Aucune source consultée ne publie cette répartition ; les documents publics décrivent des causes multiples sans en donner la proportion.",
+      "note": "Affirmation trouvée sur des pages commerciales sans référence : écartée du livre, aucun chiffre de répartition n'est employé."
+    }
+  ],
+  "notFound": [
+    {
+      "question": "Quelle est la répartition chiffrée des causes de perte de données chez les particuliers ?",
+      "reason": "Les seules répartitions trouvées proviennent de pages commerciales sans méthodologie publiée."
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://www.nist.gov/cyberframework",
+      "title": "NIST Cybersecurity Framework",
+      "quote": "Recover: backups are maintained and tested.",
+      "reliability": 5
+    },
+    {
+      "url": "https://www.cisa.gov/",
+      "title": "CISA — agence américaine de cybersécurité",
+      "quote": "Follow the 3-2-1 rule for important data.",
+      "reliability": 5
+    },
+    {
+      "url": "https://www.ncsc.gov.uk/",
+      "title": "National Cyber Security Centre (Royaume-Uni)",
+      "quote": "Offline backups protect against ransomware.",
+      "reliability": 5
+    },
+    {
+      "url": "https://www.cybermalveillance.gouv.fr/",
+      "title": "Cybermalveillance.gouv.fr — assistance aux victimes",
+      "quote": "Le rançongiciel chiffre les données et réclame une rançon.",
+      "reliability": 5
+    }
+  ]
+}

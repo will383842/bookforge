@@ -1,0 +1,127 @@
+{
+  "days": [
+    {
+      "day": 1,
+      "goal": "Mettre le livre en ligne au prix de lancement et prévenir le premier cercle.",
+      "actions": [
+        "Publier la fiche produit et vérifier que la description s'affiche correctement.",
+        "Envoyer le message d'annonce aux personnes qui ont relu le manuscrit."
+      ]
+    },
+    {
+      "day": 2,
+      "goal": "Publier le premier extrait utile.",
+      "actions": [
+        "Publier sur LinkedIn l'extrait sur la différence entre synchronisation et sauvegarde.",
+        "Répondre à chaque commentaire dans la journée."
+      ]
+    },
+    {
+      "day": 3,
+      "goal": "Faire circuler la règle des trois copies.",
+      "actions": [
+        "Publier le schéma de la règle 3-2-1 avec une légende de deux lignes.",
+        "Proposer le test de restauration en commentaire épinglé."
+      ]
+    },
+    {
+      "day": 4,
+      "goal": "Demander les premiers avis.",
+      "actions": [
+        "Envoyer le courriel de demande d'avis aux lecteurs de la première heure.",
+        "Vérifier que le lien de la fiche produit fonctionne depuis un téléphone."
+      ]
+    },
+    {
+      "day": 5,
+      "goal": "Toucher un public qui ne suit pas le sujet.",
+      "actions": [
+        "Publier l'histoire du long-métrage effacé, sans lien commercial.",
+        "Reprendre en fin de message la promesse du livre en une phrase."
+      ]
+    },
+    {
+      "day": 6,
+      "goal": "Répondre aux objections d'achat.",
+      "actions": [
+        "Publier une réponse à l'objection « c'est trop technique pour moi ».",
+        "Citer le passage de la première page qui y répond."
+      ]
+    },
+    {
+      "day": 7,
+      "goal": "Basculer au prix courant et faire le bilan.",
+      "actions": [
+        "Passer le prix au tarif courant sur les deux places de marché.",
+        "Noter le nombre d'avis obtenus et les questions les plus fréquentes."
+      ]
+    }
+  ],
+  "prices": [
+    {
+      "marketplace": "amazon.fr",
+      "currency": "EUR",
+      "launchPrice": 2.99,
+      "regularPrice": 6.99,
+      "switchOnDay": 7
+    },
+    {
+      "marketplace": "amazon.com",
+      "currency": "USD",
+      "launchPrice": 2.99,
+      "regularPrice": 7.99,
+      "switchOnDay": 7
+    }
+  ],
+  "reviewRequestEmail": {
+    "subject": "Une question sur le guide, si vous l'avez lu",
+    "body": "Bonjour,\n\nVous avez lu le guide ces derniers jours, et j'aimerais savoir une chose : avez-vous fait le test de restauration du chapitre 3 ? Si oui, combien de temps vous a-t-il pris ?\n\nSi le livre vous a été utile, un avis honnête sur la fiche produit aide beaucoup d'autres lecteurs à décider. S'il ne vous a pas convaincu, votre retour direct m'est tout aussi utile : répondez simplement à ce message.\n\nMerci du temps que vous y aurez consacré."
+  },
+  "socialPosts": [
+    {
+      "network": "linkedin",
+      "body": "Synchroniser n'est pas sauvegarder. Un service de synchronisation recopie vos erreurs avec la même diligence que votre travail : vous supprimez, il supprime. C'est le malentendu le plus coûteux du grand public, et il tient en une phrase. Le guide en compte deux autres.",
+      "charCount": 268,
+      "day": 2
+    },
+    {
+      "network": "x",
+      "body": "Trois copies, deux supports, un ailleurs. La règle a survécu à trois générations de matériel parce qu'elle ne parle d'aucune technologie.",
+      "charCount": 138,
+      "day": 3
+    },
+    {
+      "network": "newsletter",
+      "body": "En 1998, une commande de nettoyage a vidé les répertoires d'un long-métrage en cours. Les sauvegardes du studio n'enregistraient plus rien depuis des semaines. Le film a été sauvé par la copie qu'une responsable technique avait ramenée chez elle. Personne n'avait jamais essayé de relire les sauvegardes officielles : c'est exactement ce que ce guide vous demande de faire une fois par an.",
+      "charCount": 386,
+      "day": 5
+    }
+  ],
+  "adsSeed": [
+    {
+      "phrase": "sauvegarder ses données",
+      "status": "attested",
+      "matchType": "phrase"
+    },
+    {
+      "phrase": "sauvegarde photos ordinateur",
+      "status": "attested",
+      "matchType": "exact"
+    },
+    {
+      "phrase": "protéger ses données personnelles",
+      "status": "attested",
+      "matchType": "large"
+    },
+    {
+      "phrase": "restaurer ses fichiers",
+      "status": "proposed",
+      "matchType": "phrase"
+    }
+  ],
+  "caveats": [
+    "Ce calendrier ne prévoit aucun résultat de ventes ni de classement : il organise des actions, pas des effets.",
+    "Les prix sont recopiés de la grille calculée par l'outil ; aucune redevance n'a été recalculée ici.",
+    "Deux des sept mots-clés retenus sont proposés et non attestés : la dépense publicitaire les concernant est un pari."
+  ]
+}

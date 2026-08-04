@@ -20,7 +20,7 @@ selfChecks:
 minChars: 2700
 # Passe GLOBALE : le manuscrit assemblé entre en entier dans le prompt. 50 000 mots (borne
 # haute de docs/06 §3) pèsent déjà ~330 000 caractères, avant bible et glossaire.
-maxChars: 600000
+maxChars: 143000
 ---
 
 RÔLE : tu passes sur le livre ENTIER, déjà assemblé, pour le rendre cohérent d'un bout à

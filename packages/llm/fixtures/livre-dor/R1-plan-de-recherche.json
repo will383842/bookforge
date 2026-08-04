@@ -1,0 +1,203 @@
+{
+  "queries": [
+    {
+      "query": "definition sauvegarde informatique",
+      "angle": "etat-de-lart",
+      "intent": "Fixer le vocabulaire de base du livre.",
+      "locale": "fr",
+      "priority": 1
+    },
+    {
+      "query": "regle 3-2-1 sauvegarde origine",
+      "angle": "etat-de-lart",
+      "intent": "Retrouver la formulation canonique de la règle.",
+      "locale": "fr",
+      "priority": 1
+    },
+    {
+      "query": "backup 3-2-1 rule definition",
+      "angle": "etat-de-lart",
+      "intent": "Comparer la formulation anglophone de la règle.",
+      "locale": "en",
+      "priority": 1
+    },
+    {
+      "query": "difference synchronisation et sauvegarde",
+      "angle": "etat-de-lart",
+      "intent": "Documenter le malentendu central du livre.",
+      "locale": "fr",
+      "priority": 1
+    },
+    {
+      "query": "incremental backup how it works",
+      "angle": "etat-de-lart",
+      "intent": "Décrire la sauvegarde incrémentale sans jargon.",
+      "locale": "en",
+      "priority": 2
+    },
+    {
+      "query": "RAID does not replace backup",
+      "angle": "etat-de-lart",
+      "intent": "Étayer que la redondance n'est pas une sauvegarde.",
+      "locale": "en",
+      "priority": 1
+    },
+    {
+      "query": "chiffrement AES norme NIST",
+      "angle": "chiffres",
+      "intent": "Dater la normalisation de l'algorithme cité.",
+      "locale": "fr",
+      "priority": 2
+    },
+    {
+      "query": "taux de panne disques durs statistiques",
+      "angle": "chiffres",
+      "intent": "Chercher des taux de panne publiés et datés.",
+      "locale": "en",
+      "priority": 2
+    },
+    {
+      "query": "hard disk drive failure rate study",
+      "angle": "chiffres",
+      "intent": "Trouver une étude chiffrée sur la durée de vie des disques.",
+      "locale": "en",
+      "priority": 2
+    },
+    {
+      "query": "cout moyen incident rancongiciel PME",
+      "angle": "chiffres",
+      "intent": "Mesurer l'ordre de grandeur d'un incident.",
+      "locale": "fr",
+      "priority": 3
+    },
+    {
+      "query": "nombre de plaintes rancongiciel France",
+      "angle": "chiffres",
+      "intent": "Chercher un décompte officiel et daté.",
+      "locale": "fr",
+      "priority": 2
+    },
+    {
+      "query": "duree moyenne restauration donnees",
+      "angle": "chiffres",
+      "intent": "Chiffrer la lenteur réelle d'une restauration.",
+      "locale": "fr",
+      "priority": 3
+    },
+    {
+      "query": "Toy Story 2 deleted incident",
+      "angle": "histoires",
+      "intent": "Vérifier le récit d'ouverture du chapitre 1.",
+      "locale": "en",
+      "priority": 1
+    },
+    {
+      "query": "GitLab 2017 database incident postmortem",
+      "angle": "histoires",
+      "intent": "Vérifier le récit d'ouverture du chapitre 2.",
+      "locale": "en",
+      "priority": 1
+    },
+    {
+      "query": "Maersk NotPetya recovery Ghana",
+      "angle": "histoires",
+      "intent": "Vérifier le récit d'ouverture du chapitre 3.",
+      "locale": "en",
+      "priority": 1
+    },
+    {
+      "query": "incendie datacenter Strasbourg 2021 clients",
+      "angle": "histoires",
+      "intent": "Documenter la perte liée au lieu unique.",
+      "locale": "fr",
+      "priority": 1
+    },
+    {
+      "query": "WannaCry hopitaux britanniques 2017",
+      "angle": "histoires",
+      "intent": "Illustrer l'indisponibilité sans destruction.",
+      "locale": "fr",
+      "priority": 2
+    },
+    {
+      "query": "Apollo 11 bandes effacees",
+      "angle": "histoires",
+      "intent": "Illustrer la perte d'archives par réemploi de support.",
+      "locale": "fr",
+      "priority": 3
+    },
+    {
+      "query": "faut-il payer la rancon rancongiciel",
+      "angle": "controverses",
+      "intent": "Exposer le débat sans prendre parti.",
+      "locale": "fr",
+      "priority": 2
+    },
+    {
+      "query": "cloud souverain vie privee sauvegarde",
+      "angle": "controverses",
+      "intent": "Documenter l'objection à la copie en ligne.",
+      "locale": "fr",
+      "priority": 2
+    },
+    {
+      "query": "sauvegarde chiffree perte de cle debat",
+      "angle": "controverses",
+      "intent": "Peser le risque de la clé perdue.",
+      "locale": "fr",
+      "priority": 2
+    },
+    {
+      "query": "duree de vie support optique archivage debat",
+      "angle": "controverses",
+      "intent": "Confronter les promesses de longévité.",
+      "locale": "en",
+      "priority": 3
+    },
+    {
+      "query": "avenir stockage ADN archivage",
+      "angle": "futur",
+      "intent": "Situer les pistes d'archivage à très long terme.",
+      "locale": "fr",
+      "priority": 3
+    },
+    {
+      "query": "immutable backup ransomware protection",
+      "angle": "futur",
+      "intent": "Décrire les copies non modifiables.",
+      "locale": "en",
+      "priority": 2
+    },
+    {
+      "query": "sauvegarde automatique systemes grand public evolution",
+      "angle": "futur",
+      "intent": "Anticiper ce qui deviendra automatique.",
+      "locale": "fr",
+      "priority": 3
+    }
+  ],
+  "gaps": [
+    "Aucune requête ne couvre les sauvegardes de téléphones mobiles, hors périmètre décidé au contrat de lecture.",
+    "Les obligations réglementaires de conservation ne sont pas explorées : le livre s'adresse à des particuliers."
+  ],
+  "sources": [
+    {
+      "url": "https://fr.wikipedia.org/wiki/Sauvegarde_(informatique)",
+      "title": "Sauvegarde (informatique) — Wikipédia",
+      "quote": "Une sauvegarde est une copie de sécurité de données.",
+      "reliability": 4
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Backup",
+      "title": "Backup — Wikipedia",
+      "quote": "The 3-2-1 rule recommends three copies of data.",
+      "reliability": 4
+    },
+    {
+      "url": "https://www.cybermalveillance.gouv.fr/",
+      "title": "Cybermalveillance.gouv.fr — assistance aux victimes",
+      "quote": "La sauvegarde est la mesure la plus efficace contre les rançongiciels.",
+      "reliability": 5
+    }
+  ]
+}

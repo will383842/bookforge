@@ -1,0 +1,40 @@
+{
+  "chapterTitles": [
+    {
+      "index": 1,
+      "title": "Ce qui disparaît pendant que vous travaillez",
+      "shortTitle": "Ce qui disparaît",
+      "promise": "Voir en une lecture ce que vous perdriez ce soir, et pourquoi vous ne le voyez pas.",
+      "sectionTitles": [
+        "Trois façons de tout perdre, et une seule s'annonce",
+        "La synchronisation n'est pas une sauvegarde",
+        "Ce que vous perdriez vraiment",
+        "Le coût du silence"
+      ]
+    },
+    {
+      "index": 2,
+      "title": "La règle 3-2-1, une fois pour toutes",
+      "shortTitle": "La règle 3-2-1",
+      "promise": "Retenir la seule règle de sauvegarde qui survit à tous les changements de matériel.",
+      "sectionTitles": [
+        "Trois copies, deux supports, un ailleurs",
+        "Pourquoi deux supports différents",
+        "Pourquoi une copie hors de chez vous",
+        "Ce que la règle ne dit pas"
+      ]
+    },
+    {
+      "index": 3,
+      "title": "Restaurer, le seul test qui compte",
+      "shortTitle": "Restaurer",
+      "promise": "Faire une fois, en quarante minutes, le chemin du retour que personne ne fait jamais.",
+      "sectionTitles": [
+        "Une sauvegarde non testée est une hypothèse",
+        "Le test de restauration en quarante minutes",
+        "Ce qu'on découvre toujours en testant",
+        "Le calendrier minimal, et rien de plus"
+      ]
+    }
+  ]
+}

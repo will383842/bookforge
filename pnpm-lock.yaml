@@ -8,9 +8,21 @@ importers:
 
   .:
     devDependencies:
+      '@bookforge/db':
+        specifier: workspace:*
+        version: link:packages/db
+      '@bookforge/llm':
+        specifier: workspace:*
+        version: link:packages/llm
+      '@bookforge/prompts':
+        specifier: workspace:*
+        version: link:packages/prompts
       '@bookforge/shared':
         specifier: workspace:*
         version: link:packages/shared
+      '@bookforge/worker':
+        specifier: workspace:*
+        version: link:apps/worker
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.1

@@ -1,0 +1,41 @@
+{
+  "philosophy": "progression par les objections : répondre une à une aux raisons de ne rien faire",
+  "workingTitle": "Guide de test",
+  "rationale": "Chaque chapitre démonte une croyance qui empêche d'agir, ce qui donne un livre argumentatif plutôt que directif.",
+  "chapterCount": 3,
+  "chapterCountRationale": "Longueur visée 4 500 mots, fourchette du moule guide 1 300 à 1 600 mots par chapitre : 4 500 divisé par 1 450 donne 3,1, donc 3 chapitres.",
+  "readerJourney": "De la croyance confortable à la règle acceptée, par démontage successif.",
+  "chapters": [
+    {
+      "position": 1,
+      "workingTitle": "Mes fichiers sont dans le nuage",
+      "promise": "Démonter la croyance la plus répandue.",
+      "keyIdea": "La synchronisation recopie les erreurs.",
+      "targetWords": 1500,
+      "openingHook": "Un dossier effacé partout en moins d'une minute.",
+      "dependsOn": []
+    },
+    {
+      "position": 2,
+      "workingTitle": "J'ai déjà un disque externe",
+      "promise": "Montrer pourquoi une copie au même endroit n'en est pas une.",
+      "keyIdea": "Deux copies dans la même pièce forment une seule copie.",
+      "targetWords": 1400,
+      "openingHook": "Le sac volé contenait les trois copies.",
+      "dependsOn": [1]
+    },
+    {
+      "position": 3,
+      "workingTitle": "Ça marchera bien le jour où j'en aurai besoin",
+      "promise": "Remplacer l'espoir par un test.",
+      "keyIdea": "Le chemin du retour n'existe que s'il a été parcouru.",
+      "targetWords": 1400,
+      "openingHook": "Les copies existaient. Personne ne les avait jamais ouvertes.",
+      "dependsOn": [2]
+    }
+  ],
+  "totalTargetWords": 4300,
+  "risks": [
+    "Un livre construit sur des objections peut sembler polémique, ce que la Carte d'Identité interdit."
+  ]
+}

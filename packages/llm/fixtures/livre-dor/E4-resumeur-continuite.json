@@ -1,0 +1,14 @@
+{
+  "summary": "Le chapitre 1 pose les trois causes de perte — panne matérielle, erreur humaine, rançongiciel — et montre que la plus visible est la moins dangereuse. Il démonte la confusion entre synchronisation et sauvegarde, explique que la redondance de disques ne protège pas d'une suppression, et fait trier les fichiers par coût de reconstitution. Il se ferme sur le mode de défaillance réel des dispositifs domestiques : le silence.",
+  "promises": [
+    "Le chapitre 2 donnera la règle qui permet de répondre à la question du nombre de copies.",
+    "Le chapitre 3 traitera entièrement la question de la restauration."
+  ],
+  "introducedTerms": [
+    "rançongiciel",
+    "sauvegarde incrémentale",
+    "chiffrement",
+    "restauration",
+    "voyant vert"
+  ]
+}

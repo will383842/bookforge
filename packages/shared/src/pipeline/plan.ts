@@ -226,7 +226,10 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   push(llm("A2", "A2-juge-architectures", a1));
   push(llm("A3", "A3-bible-du-livre", ["A2"], { cost: 2 }));
   push(llm("A4", "A4-briefs-chapitres", ["A3"], { cost: 2 }));
-  push(llm("A5", "A5-plan-des-visuels", ["A3"]));
+  // A5 dépend de A4, et non de A3 : docs/06 §2 écrit une CHAÎNE — « A2 juge → A3 bible →
+  // A4 briefs → A5 plan visuels ». Le plan des visuels répartit les figures chapitre par
+  // chapitre ; sans les briefs, il n'a pas de chapitres où les poser.
+  push(llm("A5", "A5-plan-des-visuels", ["A4"]));
 
   /* --------------------------------------------------------------- écriture */
 

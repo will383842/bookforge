@@ -1,0 +1,56 @@
+{
+  "bookPromise": "À la fin de ce livre, vous saurez combien de copies de vos fichiers existent, où elles sont, et vous en aurez restauré une.",
+  "globalTransformation": {
+    "from": "Je sais qu'il faudrait que je m'en occupe, et je ne sais pas par où commencer.",
+    "to": "J'ai trois copies rangées selon une règle, et j'ai déjà restauré un fichier en me chronométrant."
+  },
+  "finalCapabilities": [
+    "Distinguer une synchronisation d'une sauvegarde en une phrase.",
+    "Appliquer la règle des trois copies, deux supports et un ailleurs à ses propres fichiers.",
+    "Mener un test de restauration de quarante minutes et en tirer trois chiffres.",
+    "Tenir une feuille de suivi et deux rendez-vous annuels."
+  ],
+  "chapters": [
+    {
+      "chapterIndex": 1,
+      "workingTitle": "Ce qui disparaît pendant que vous travaillez",
+      "beliefBefore": "Mes fichiers sont dans le nuage, donc ils sont sauvegardés.",
+      "beliefAfter": "La synchronisation recopie mes erreurs ; seule une copie avec historique me protège.",
+      "canDoAfter": [
+        "Nommer les trois causes de perte et dire laquelle est la moins dangereuse.",
+        "Trier ses fichiers selon le temps qu'il faudrait pour les reconstituer."
+      ],
+      "requiresAcquired": [],
+      "verifiableBy": "Le lecteur peut expliquer pourquoi un boîtier à plusieurs disques ne protège pas d'une suppression."
+    },
+    {
+      "chapterIndex": 2,
+      "workingTitle": "La règle 3-2-1, une fois pour toutes",
+      "beliefBefore": "Plus j'ai de dispositifs de sauvegarde, mieux je suis protégé.",
+      "beliefAfter": "Une règle simple et vérifiable en une minute protège mieux qu'un empilement d'outils.",
+      "canDoAfter": [
+        "Compter correctement ses copies, la copie de travail incluse.",
+        "Identifier laquelle des trois copies lui manque."
+      ],
+      "requiresAcquired": ["La distinction entre synchronisation et sauvegarde."],
+      "verifiableBy": "Le lecteur peut écrire en deux minutes les trois emplacements de ses trois copies."
+    },
+    {
+      "chapterIndex": 3,
+      "workingTitle": "Restaurer, le seul test qui compte",
+      "beliefBefore": "Si mes sauvegardes tournent, je pourrai récupérer mes fichiers.",
+      "beliefAfter": "Tant que je n'ai pas restauré, je n'ai qu'une hypothèse.",
+      "canDoAfter": [
+        "Mener le test de restauration de quarante minutes.",
+        "Consigner durée, taux de récupération et ancienneté de la version obtenue."
+      ],
+      "requiresAcquired": ["La règle des trois copies, deux supports et un ailleurs."],
+      "verifiableBy": "Le lecteur produit trois chiffres écrits après avoir restauré trois fichiers représentatifs."
+    }
+  ],
+  "outOfScope": [
+    "Les sauvegardes d'entreprise, les serveurs et les obligations réglementaires de conservation.",
+    "Le comparatif de matériels, de logiciels et de services en ligne.",
+    "La récupération de données sur un support déjà endommagé, qui relève d'un laboratoire spécialisé."
+  ]
+}

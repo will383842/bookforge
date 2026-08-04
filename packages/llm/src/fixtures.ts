@@ -26,16 +26,35 @@ export function loadFixtures(directory: string = fixturesRoot()): Record<string,
   if (!existsSync(directory)) return {};
   const fixtures: Record<string, MockFixture> = {};
 
-  for (const name of readdirSync(directory)) {
-    if (!name.endsWith(".json")) continue;
-    const promptKey = name.slice(0, -".json".length);
-    const path = join(directory, name);
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    // Descente récursive : les jeux de fixtures se rangent par dossier (`livre-dor/`), ce
+    // qui les rend lisibles et remplaçables d'un bloc. Un seul dossier plat aurait mêlé le
+    // Livre d'Or aux fixtures de démonstration, et personne n'aurait su lesquelles bouger.
+    if (entry.isDirectory()) {
+      Object.assign(fixtures, loadFixtures(join(directory, entry.name)));
+      continue;
+    }
+    if (!entry.name.endsWith(".json")) continue;
+    // Le nom porte `<promptKey>` ou `<promptKey>@<stepKey>`, les `:` du `stepKey` étant
+    // écrits `-` : `:` est interdit dans un nom de fichier Windows, et le dépôt doit se
+    // cloner partout. La clé rendue est celle que `MockTransport` cherche.
+    const clef = entry.name.slice(0, -".json".length);
+    const path = join(directory, entry.name);
+    if (fixtures[clef] !== undefined) {
+      // Deux fichiers pour une même clé : le second écraserait le premier en silence, et le
+      // Livre d'Or partirait avec un contenu que personne n'a choisi.
+      throw new BookForgeError(
+        "CONFIG_INVALID",
+        `Fixture en double pour « ${clef} » : deux fichiers la définissent, dont ${path}.`,
+        { path, key: clef },
+      );
+    }
     try {
-      fixtures[promptKey] = JSON.parse(readFileSync(path, "utf8")) as MockFixture;
+      fixtures[clef] = JSON.parse(readFileSync(path, "utf8")) as MockFixture;
     } catch (error) {
       throw new BookForgeError(
         "CONFIG_INVALID",
-        `Fixture illisible « ${name} » : ${error instanceof Error ? error.message : String(error)}`,
+        `Fixture illisible « ${entry.name} » : ${error instanceof Error ? error.message : String(error)}`,
         { path },
       );
     }

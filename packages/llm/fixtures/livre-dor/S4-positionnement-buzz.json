@@ -1,0 +1,78 @@
+{
+  "promise": "Savoir en deux heures si vos fichiers sont réellement protégés, et le prouver par une restauration.",
+  "commonEnemy": {
+    "name": "le voyant vert",
+    "description": "L'interface qui affiche que tout va bien sans avoir jamais vérifié quoi que ce soit, et qui remplace la preuve par une impression de sécurité.",
+    "attestedEvidence": [
+      {
+        "claim": "Les dispositifs de sauvegarde peuvent échouer sans le signaler, jusqu'à la tentative de restauration.",
+        "quote": "Backups must be tested regularly; an untested backup may fail when it is needed.",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Backup"
+      }
+    ]
+  },
+  "counterIntuitiveIdea": {
+    "statement": "Ce n'est pas le nombre de sauvegardes qui protège, c'est le nombre de restaurations réussies.",
+    "receivedWisdom": "On croit communément qu'accumuler les dispositifs de sauvegarde augmente la sécurité des données.",
+    "attestedEvidence": [
+      {
+        "claim": "Une organisation disposant de cinq mécanismes de sauvegarde n'a pu en utiliser qu'un seul lors d'un incident réel.",
+        "quote": "GitLab suffered a data loss incident in 2017 in which several backup procedures proved ineffective.",
+        "sourceUrl": "https://en.wikipedia.org/wiki/GitLab"
+      },
+      {
+        "claim": "Un incendie de centre de données a détruit les données de clients dont l'unique copie se trouvait sur le même site.",
+        "quote": "A fire destroyed one of OVHcloud's data centres in Strasbourg in March 2021.",
+        "sourceUrl": "https://en.wikipedia.org/wiki/OVHcloud"
+      }
+    ]
+  },
+  "repeatableIdeas": [
+    "Synchroniser n'est pas sauvegarder : le nuage recopie vos erreurs.",
+    "Trois copies, deux supports, un ailleurs.",
+    "Une sauvegarde jamais restaurée est une hypothèse."
+  ],
+  "differentiation": [
+    {
+      "comparable": "Le guide du disque dur externe",
+      "whatTheyDo": "Comparer des modèles de matériel et des logiciels du moment.",
+      "whatThisBookDoesInstead": "Ne citer aucune marque et traiter la sauvegarde comme un problème d'organisation vérifiable.",
+      "sourceUrl": "https://www.amazon.fr/dp/B07ZZ2TEST"
+    },
+    {
+      "comparable": "Sauvegarder ses données personnelles",
+      "whatTheyDo": "Détailler la mise en place des copies, sans procédure de récupération.",
+      "whatThisBookDoesInstead": "Consacrer un tiers du livre au test de restauration chronométré.",
+      "sourceUrl": "https://www.amazon.fr/dp/B08QW1TEST"
+    }
+  ],
+  "proposedClaims": [
+    {
+      "claim": "La restauration testée est le seul indicateur honnête d'une sauvegarde.",
+      "basis": "Déduction des incidents documentés où les copies existaient mais se sont révélées inutilisables."
+    }
+  ],
+  "notEvaluated": [
+    "Part des foyers français disposant d'une copie hors site : aucune source publique consultée ne la donne."
+  ],
+  "sources": [
+    {
+      "url": "https://en.wikipedia.org/wiki/GitLab",
+      "title": "GitLab — Wikipedia",
+      "consultedOn": "2026-07-18",
+      "quote": "GitLab suffered a data loss incident in 2017."
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/OVHcloud",
+      "title": "OVHcloud — Wikipedia",
+      "consultedOn": "2026-07-18",
+      "quote": "A fire destroyed one of OVHcloud's data centres in Strasbourg in March 2021."
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Backup",
+      "title": "Backup — Wikipedia",
+      "consultedOn": "2026-07-18",
+      "quote": "Backups must be tested regularly."
+    }
+  ]
+}

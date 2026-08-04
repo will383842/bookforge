@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { localeSchema, modelIntentSchema } from "./common";
+import { jsonValueSchema, localeSchema, modelIntentSchema } from "./common";
 
 /**
  * `kind` d'un run. docs/04 et docs/15 §1 divergent : docs/04 énumère
@@ -149,6 +149,25 @@ export const artifactRefSchema = z
   })
   .strict();
 export type ArtifactRef = z.output<typeof artifactRefSchema>;
+
+/**
+ * `StepState.output` — la sortie BRUTE d'une étape, déjà validée (ADR-7, docs/06 §4).
+ *
+ * Le miroir est volontairement large, et c'est un choix, pas un renoncement : la charge utile
+ * de cette colonne est la sortie d'UN des 57 gabarits, chacun ayant déjà SON schéma zod
+ * (`PROMPT_OUTPUT_SCHEMAS`), appliqué par la passerelle avant que rien ne soit écrit. La
+ * validation forte a donc lieu à la frontière, là où elle sert à quelque chose — refuser une
+ * réponse de modèle non conforme.
+ *
+ * Redéclarer ici une union des 57 schémas produirait une seconde définition à maintenir, qui
+ * divergerait au premier schéma modifié ; et un schéma plus permissif que la vraie union
+ * donnerait l'illusion d'un contrôle qui n'existe pas. Ce qui est réellement garanti — et
+ * donc ce qui est écrit — c'est que la valeur est du JSON sérialisable. `z.unknown()` aurait
+ * laissé passer `undefined` et les valeurs cycliques, que `JSON.stringify` transforme en
+ * `null` ou fait échouer à l'écriture.
+ */
+export const stepOutputSchema = jsonValueSchema;
+export type StepOutput = z.output<typeof stepOutputSchema>;
 
 /**
  * `PipelineRun.plan` — le DAG figé au lancement (docs/06 §1 : « un plan de run GÉNÉRÉ au

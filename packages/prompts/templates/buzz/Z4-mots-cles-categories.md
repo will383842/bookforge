@@ -16,7 +16,7 @@ selfChecks:
   - "Quand la moisson est indisponible, les sept retenus sont tous en proposés, sans exception."
   - "Chaque catégorie retenue s'appuie sur des comparables réellement relevés, cités."
 minChars: 900
-maxChars: 40000
+maxChars: 19000
 ---
 
 RÔLE : tu choisis les sept mots-clés et les trois catégories du livre, en séparant

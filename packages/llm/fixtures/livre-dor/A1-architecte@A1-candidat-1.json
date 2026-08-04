@@ -1,0 +1,41 @@
+{
+  "philosophy": "progression par la prise de conscience : montrer le risque, puis la règle, puis la preuve",
+  "workingTitle": "Guide de test",
+  "rationale": "Le lecteur visé repousse le sujet : il faut d'abord lui faire voir ce qu'il perdrait, sinon aucune règle ne sera appliquée.",
+  "chapterCount": 3,
+  "chapterCountRationale": "Longueur visée 4 500 mots, fourchette du moule guide 1 300 à 1 600 mots par chapitre : 4 500 divisé par 1 450 donne 3,1, donc 3 chapitres.",
+  "readerJourney": "De l'inconscience tranquille à la preuve écrite, en trois marches d'égale hauteur.",
+  "chapters": [
+    {
+      "position": 1,
+      "workingTitle": "Ce qui disparaît pendant que vous travaillez",
+      "promise": "Voir ce que vous perdriez ce soir et pourquoi vous ne le voyez pas.",
+      "keyIdea": "Les pertes silencieuses coûtent plus cher que les pannes visibles.",
+      "targetWords": 1500,
+      "openingHook": "Un long-métrage effacé en quelques secondes par une commande banale.",
+      "dependsOn": []
+    },
+    {
+      "position": 2,
+      "workingTitle": "La règle 3-2-1, une fois pour toutes",
+      "promise": "Retenir une règle qui survit à tous les changements de matériel.",
+      "keyIdea": "Trois copies, deux supports, un ailleurs : une géométrie, pas une technologie.",
+      "targetWords": 1400,
+      "openingHook": "Cinq mécanismes de sauvegarde et un seul utilisable.",
+      "dependsOn": [1]
+    },
+    {
+      "position": 3,
+      "workingTitle": "Restaurer, le seul test qui compte",
+      "promise": "Faire une fois le chemin du retour, chronomètre en main.",
+      "keyIdea": "Une sauvegarde jamais restaurée est une hypothèse.",
+      "targetWords": 1400,
+      "openingHook": "Un serveur resté hors tension au Ghana sert de plan de reprise mondial.",
+      "dependsOn": [2]
+    }
+  ],
+  "totalTargetWords": 4300,
+  "risks": [
+    "Le premier chapitre peut être lu comme alarmiste s'il n'est pas tenu par des cas réels sourcés."
+  ]
+}

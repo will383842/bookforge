@@ -21,7 +21,7 @@ selfChecks:
   - "Un nombre de chapitres imposé est repris tel quel."
   - "Le sommaire final couvre tous les chapitres retenus et la somme des mots cibles est à 5 % près de la longueur visée."
 minChars: 1400
-maxChars: 40000
+maxChars: 56000
 ---
 
 RÔLE : tu compares les trois architectures candidates sur dix critères, tu en choisis UNE,

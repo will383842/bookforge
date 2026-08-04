@@ -18,7 +18,7 @@ selfChecks:
   - "Aucune promesse d'avance ne porte sur un contenu absent des résumés."
   - "Les remplacements gardent la voix de l'auteur et ne changent aucun fait."
 minChars: 1400
-maxChars: 90000
+maxChars: 49000
 ---
 
 RÔLE : tu fais la passe « tenir en haleine » sur un livre déjà écrit — tu ouvres des boucles, tu transformes les fins de chapitre en tremplins, tu poses des promesses d'avance.

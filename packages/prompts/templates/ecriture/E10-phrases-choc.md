@@ -17,7 +17,7 @@ selfChecks:
   - "Aucune phrase n'avance de chiffre, ne promet un résultat ni n'emploie de superlatif non étayé."
   - "Chaque phrase s'enchaîne grammaticalement avec le texte qui l'entoure : on ne voit pas la couture."
 minChars: 1400
-maxChars: 90000
+maxChars: 130000
 ---
 
 RÔLE : tu forges deux à trois phrases marquantes par chapitre — des formules qu'on retient, qu'on surligne et qu'on répète — et tu dis exactement où les poser dans le texte existant.

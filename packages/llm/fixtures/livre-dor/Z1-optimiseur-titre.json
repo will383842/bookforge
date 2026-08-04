@@ -1,0 +1,193 @@
+{
+  "variants": [
+    {
+      "title": "Guide de test",
+      "subtitle": "Sauvegarder ses fichiers, et le prouver",
+      "promiseClarity": 9.1,
+      "curiosity": 8.4,
+      "searchability": {
+        "status": "attested",
+        "score": 8.8,
+        "evidence": [
+          {
+            "phrase": "sauvegarder ses données",
+            "prefix": "sauvegarder ses",
+            "marketplace": "amazon.fr",
+            "rank": 1,
+            "observedAt": "2026-07-18"
+          }
+        ]
+      },
+      "memorability": 8.8,
+      "thumbnailLegibility": 9.2,
+      "wordOfMouth": 8.6,
+      "ratedAverage": 8.8,
+      "rationale": "Titre imposé par le contrat de fabrication du livre de test ; le sous-titre porte seul la promesse et la preuve."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Trois copies, deux supports, un ailleurs",
+      "promiseClarity": 8.7,
+      "curiosity": 7.9,
+      "searchability": {
+        "status": "attested",
+        "score": 8.4,
+        "evidence": [
+          {
+            "phrase": "sauvegarde photos ordinateur",
+            "prefix": "sauvegarde photo",
+            "marketplace": "amazon.fr",
+            "rank": 3,
+            "observedAt": "2026-07-18"
+          }
+        ]
+      },
+      "memorability": 9,
+      "thumbnailLegibility": 9,
+      "wordOfMouth": 8.9,
+      "ratedAverage": 8.7,
+      "rationale": "Le sous-titre est la règle elle-même : mémorisable, mais il dit le moyen avant le bénéfice."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Ce que vous perdriez ce soir",
+      "promiseClarity": 8.2,
+      "curiosity": 9.3,
+      "searchability": {
+        "status": "not_evaluated",
+        "reason": "Aucune expression attestée de la moisson ne se retrouve dans cette variante."
+      },
+      "memorability": 7.8,
+      "thumbnailLegibility": 9.1,
+      "wordOfMouth": 8.8,
+      "ratedAverage": 8.6,
+      "rationale": "Curiosité forte, promesse floue : le lecteur ne sait pas ce qu'il saura faire."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "La sauvegarde expliquée une fois pour toutes",
+      "promiseClarity": 8.9,
+      "curiosity": 7.2,
+      "searchability": {
+        "status": "attested",
+        "score": 8.1,
+        "evidence": [
+          {
+            "phrase": "protéger ses données personnelles",
+            "prefix": "protéger ses données",
+            "marketplace": "amazon.fr",
+            "rank": 2,
+            "observedAt": "2026-07-18"
+          }
+        ]
+      },
+      "memorability": 8.1,
+      "thumbnailLegibility": 8.8,
+      "wordOfMouth": 7.9,
+      "ratedAverage": 8.2,
+      "rationale": "Promesse claire mais formule très employée dans la catégorie."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Le chemin du retour",
+      "promiseClarity": 6.8,
+      "curiosity": 9,
+      "searchability": {
+        "status": "not_evaluated",
+        "reason": "Aucune expression attestée de la moisson ne se retrouve dans cette variante."
+      },
+      "memorability": 7.4,
+      "thumbnailLegibility": 9.4,
+      "wordOfMouth": 8.1,
+      "ratedAverage": 8.1,
+      "rationale": "Beau titre, sujet illisible hors contexte : la recherchabilité chute."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Restaurer, c'est prouver",
+      "promiseClarity": 7.9,
+      "curiosity": 8.6,
+      "searchability": {
+        "status": "not_evaluated",
+        "reason": "Aucune expression attestée de la moisson ne se retrouve dans cette variante."
+      },
+      "memorability": 8.3,
+      "thumbnailLegibility": 9.3,
+      "wordOfMouth": 8.7,
+      "ratedAverage": 8.6,
+      "rationale": "Formule courte et surlignable, mais elle suppose déjà connu l'enjeu de la restauration."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Vos fichiers sont-ils vraiment sauvegardés ?",
+      "promiseClarity": 8.6,
+      "curiosity": 8.9,
+      "searchability": {
+        "status": "attested",
+        "score": 8.6,
+        "evidence": [
+          {
+            "phrase": "guide sauvegarde débutant",
+            "prefix": "guide sauvegarde",
+            "marketplace": "amazon.fr",
+            "rank": 5,
+            "observedAt": "2026-07-18"
+          }
+        ]
+      },
+      "memorability": 8.5,
+      "thumbnailLegibility": 8.2,
+      "wordOfMouth": 8.4,
+      "ratedAverage": 8.5,
+      "rationale": "Question directe, très recherchable ; la forme interrogative fatigue en vignette."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Sauvegarder, ranger, vérifier",
+      "promiseClarity": 8.4,
+      "curiosity": 7.1,
+      "searchability": {
+        "status": "not_evaluated",
+        "reason": "Aucune expression attestée de la moisson ne se retrouve dans cette variante."
+      },
+      "memorability": 8.7,
+      "thumbnailLegibility": 9.1,
+      "wordOfMouth": 8,
+      "ratedAverage": 8.3,
+      "rationale": "Le rythme ternaire porte la structure du livre mais ne promet rien."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Quarante minutes pour en avoir le cœur net",
+      "promiseClarity": 7.6,
+      "curiosity": 9.1,
+      "searchability": {
+        "status": "not_evaluated",
+        "reason": "Aucune expression attestée de la moisson ne se retrouve dans cette variante."
+      },
+      "memorability": 7.2,
+      "thumbnailLegibility": 8.7,
+      "wordOfMouth": 8.5,
+      "ratedAverage": 8.2,
+      "rationale": "Excellente curiosité, sujet absent du titre : inutilisable seul en vignette."
+    },
+    {
+      "title": "Guide de test",
+      "subtitle": "Le guide des trois copies",
+      "promiseClarity": 8,
+      "curiosity": 7.6,
+      "searchability": {
+        "status": "not_evaluated",
+        "reason": "Aucune expression attestée de la moisson ne se retrouve dans cette variante."
+      },
+      "memorability": 8.6,
+      "thumbnailLegibility": 9.2,
+      "wordOfMouth": 8.2,
+      "ratedAverage": 8.3,
+      "rationale": "Clair et mémorisable, mais proche d'un comparable relevé à l'étude de marché."
+    }
+  ],
+  "recommendedIndex": 0,
+  "recommendationRationale": "Le titre principal est imposé par le mode test ; parmi les sous-titres, celui qui associe le sujet et la preuve obtient la meilleure moyenne des critères réellement notés et reprend une expression attestée.",
+  "attestationAvailable": true
+}

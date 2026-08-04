@@ -1,0 +1,427 @@
+/**
+ * LE LIVRE D'OR — test e2e maître (docs/16 §1, gate du lot 3 : « Livre d'Or jusqu'au
+ * manuscrit complet en mock »).
+ *
+ * « Un livre fixture complet (Guide de test, 3 chapitres, ~4 500 mots […] 2 schémas, 1
+ * graphique, 4 termes de lexique) généré de bout en bout en MockGateway : wizard → pipeline
+ * […]. Toute évolution qui casse le Livre d'Or bloque le lot. »
+ *
+ * Ce que ce fichier prouve, contre une VRAIE base PostgreSQL et la vraie passerelle en mode
+ * mock (ADR-8) :
+ *
+ *  1. un livre lancé avec les seules options du wizard produit un plan de run exécutable ;
+ *  2. les 47 étapes LLM du chemin menant au manuscrit s'exécutent dans l'ordre du DAG, chacune
+ *     compilée, passée au linter, appelée, validée contre son schéma zod et rangée en base ;
+ *  3. le manuscrit obtenu est un vrai livre : préambule, introduction, trois chapitres,
+ *     conclusion, essentiel — en Markdown pivot valide, avec ses figures et son lexique ;
+ *  4. la reprise après coupure de docs/06 §5 fonctionne, et ne repaie RIEN.
+ *
+ * Le périmètre s'arrête au manuscrit complet parce que c'est ce que le lot 3 livre. Les
+ * verdicts (lot 4), les visuels (lot 5) et la fabrication (lot 6) l'étendront — le plan les
+ * déclare déjà, ce test ne les exécute pas et le dit.
+ *
+ * HONNÊTETÉ DU RAPPORT : sans base de test joignable, chaque test s'ARRÊTE par `ctx.skip`
+ * et apparaît IGNORÉ. Jamais vert en prétendant avoir vérifié quoi que ce soit.
+ */
+
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
+import {
+  countWords,
+  createLogger,
+  errorMessage,
+  parsePivot,
+  validateChapterStructure,
+  walkPivot,
+} from "@bookforge/shared";
+import { runSeeds, type PrismaClient } from "@bookforge/db";
+import {
+  createTestClient,
+  ensureTestDatabase,
+  isTestDatabaseReachable,
+  migrateTestDatabase,
+  resetTestDatabase,
+} from "@bookforge/db/testing";
+import { createMockGateway } from "@bookforge/llm";
+import { loadTemplates } from "@bookforge/prompts";
+import { launchRun } from "@bookforge/worker/run";
+import { driveRun, simulateCrash } from "@bookforge/worker/drive";
+import type { ExecutorDeps } from "@bookforge/worker/execute";
+
+/* ============================================================== mise en place */
+
+const log = createLogger({ name: "livre-dor", level: "warn" });
+
+let prisma: PrismaClient | undefined;
+let socleErreur: string | undefined;
+
+/** Résultat du run, calculé une fois dans `beforeAll` et relu par tous les tests. */
+let runId: string | undefined;
+let executed: string[] = [];
+let planKeys: string[] = [];
+let echecs: { stepKey: string; message: string }[] = [];
+let dureeMs = 0;
+
+function exige<T>(ctx: TestContext, valeur: T | undefined, quoi: string): T {
+  if (socleErreur !== undefined) ctx.skip(socleErreur);
+  if (valeur === undefined) ctx.skip(`${quoi} indisponible`);
+  return valeur as T;
+}
+
+function deps(client: PrismaClient): ExecutorDeps {
+  return {
+    prisma: client,
+    // Les fixtures du Livre d'Or vivent sur le DISQUE (docs/05 §5 : « fixtures VERSIONNÉES »).
+    // Les passer en mémoire ferait passer le test sur des données que le dépôt ne contient
+    // pas — et le prochain venu ne saurait pas avec quoi il a été vert.
+    gateway: createMockGateway(),
+    templates: new Map(loadTemplates().map((template) => [template.key, template])),
+    log,
+  };
+}
+
+beforeAll(async () => {
+  if (!(await ensureTestDatabase())) {
+    socleErreur = "base de test injoignable (docker compose up -d)";
+    return;
+  }
+  try {
+    migrateTestDatabase();
+    prisma = createTestClient();
+    await resetTestDatabase(prisma);
+    await runSeeds(prisma);
+  } catch (error) {
+    socleErreur = `socle de test indisponible : ${errorMessage(error)}`;
+    return;
+  }
+  if (!(await isTestDatabaseReachable())) {
+    socleErreur = "base de test injoignable après migration";
+    return;
+  }
+
+  const client = prisma;
+  const persona = await client.authorPersona.findFirstOrThrow();
+  const mold = await client.mold.findUniqueOrThrow({ where: { key: "guide" } });
+
+  // Le wizard réduit à sa forme minimale (docs/10 §1 : « je colle un titre, je clique
+  // Générer »), plus les seuls écarts que docs/16 documente pour le Livre d'Or : format
+  // court (« mode test qui élargit les bornes du wizard, exception documentée ») et FR seul,
+  // la traduction EN arrivant au lot 7.
+  const book = await client.book.create({
+    data: {
+      title: "Guide de test",
+      subtitle: "Sauvegarder ses fichiers, et le prouver",
+      personaId: persona.id,
+      moldId: mold.id,
+      audience: "grand-public",
+      sliders: { technicite: 40, ton: 55, densite: 50, humour: 25 },
+      brand: "aucune",
+      targetWords: 5_000,
+      forcedChapters: 3,
+      locales: ["fr"],
+      formats: ["ebook"],
+      status: "draft",
+    },
+  });
+
+  const lance = await launchRun(client, { bookId: book.id, until: ["MANUSCRIT-COMPLET"] });
+  runId = lance.runId;
+  planKeys = lance.plan.steps.map((step) => step.key);
+
+  const debut = Date.now();
+  const resultat = await driveRun(deps(client), lance.runId, { maxSteps: 300 });
+  dureeMs = Date.now() - debut;
+  executed = resultat.executed;
+  echecs = resultat.failed;
+}, 240_000);
+
+afterAll(async () => {
+  await prisma?.$disconnect();
+});
+
+/* ================================================================ le pipeline */
+
+describe("le pipeline mène le Livre d'Or jusqu'au manuscrit complet", () => {
+  it("n'a aucune étape en échec", (ctx) => {
+    exige(ctx, prisma, "base");
+    // Le message complet est dans l'assertion : un échec sans son motif obligerait à relancer
+    // le test pour savoir ce qui s'est passé.
+    expect(
+      echecs.map((e) => `${e.stepKey} → ${e.message}`),
+      "étapes en échec",
+    ).toEqual([]);
+  });
+
+  it("termine toutes les étapes du plan", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const etats = await client.stepState.findMany({
+      where: { runId: id },
+      select: { stepKey: true, status: true },
+    });
+    const pasFinies = etats.filter((etat) => etat.status !== "done").map((etat) => etat.stepKey);
+    expect(pasFinies, "étapes non terminées").toEqual([]);
+    expect(etats).toHaveLength(planKeys.length);
+  });
+
+  it("conclut le run", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id } });
+    expect(run.status).toBe("completed");
+  });
+
+  it("exécute VÉRIF-PROMPTS avant toute rédaction (docs/07 §4)", (ctx) => {
+    exige(ctx, prisma, "base");
+    const rang = (key: string): number => executed.indexOf(key);
+    expect(rang("VERIF-PROMPTS:linter")).toBeGreaterThanOrEqual(0);
+    expect(rang("VERIF-PROMPTS:linter")).toBeLessThan(rang("E3:chapitre:1"));
+    expect(rang("PROMPT-SNAPSHOT")).toBeLessThan(rang("E3:chapitre:1"));
+  });
+
+  it("gèle le PromptSet du run (docs/07 §4, traçabilité)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const gel = await client.promptSnapshot.findUnique({ where: { runId: id } });
+    expect(gel, "aucun PromptSnapshot archivé").not.toBeNull();
+    const contenu = gel?.content as { prompts?: unknown[] } | null;
+    expect(contenu?.prompts?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  it("tient la cible de durée de docs/16 (< 5 min)", (ctx) => {
+    exige(ctx, prisma, "base");
+    expect(dureeMs, `durée réelle : ${Math.round(dureeMs / 1000)} s`).toBeLessThan(300_000);
+  });
+});
+
+/* ================================================================ le manuscrit */
+
+describe("le manuscrit obtenu est un vrai livre (docs/09, docs/16)", () => {
+  async function pieces(client: PrismaClient) {
+    const id = runId ?? "";
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id },
+      select: { bookId: true },
+    });
+    return client.chapter.findMany({
+      where: { bookId: run.bookId, language: "fr" },
+      orderBy: { position: "asc" },
+      select: {
+        position: true,
+        kind: true,
+        title: true,
+        currentVersion: { select: { content: true, wordCount: true, summary: true } },
+      },
+    });
+  }
+
+  it("porte les pièces imposées par le gabarit du moule (docs/09 §1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const liste = await pieces(client);
+    const parKind = liste.map((piece) => piece.kind);
+    expect(parKind).toEqual([
+      "preambule",
+      "introduction",
+      "chapitre",
+      "chapitre",
+      "chapitre",
+      "conclusion",
+      "essentiel",
+    ]);
+  });
+
+  it("a écrit chaque pièce — aucune n'est restée sans texte", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    for (const piece of await pieces(client)) {
+      expect(piece.currentVersion, `${piece.kind} ${piece.position} sans version`).not.toBeNull();
+      expect(
+        (piece.currentVersion?.content ?? "").trim().length,
+        `${piece.kind} ${piece.position} vide`,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it("porte trois chapitres DISTINCTS, avec leur résumé de continuité", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const chapitres = (await pieces(client)).filter((piece) => piece.kind === "chapitre");
+    expect(chapitres).toHaveLength(3);
+    // Trois chapitres identiques feraient passer le test sans rien prouver : c'est
+    // précisément ce que les fixtures par `stepKey` existent pour éviter.
+    const contenus = new Set(chapitres.map((c) => c.currentVersion?.content));
+    expect(contenus.size, "les trois chapitres sont identiques").toBe(3);
+    for (const chapitre of chapitres) {
+      expect(chapitre.currentVersion?.summary, `${chapitre.title} sans résumé E4`).toBeTruthy();
+    }
+  });
+
+  it("est en Markdown pivot VALIDE (ADR-6, docs/09)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    for (const piece of await pieces(client)) {
+      const contenu = piece.currentVersion?.content ?? "";
+      // `parsePivot` lève sur toute balise hors de la liste fermée : c'est le contrôle.
+      expect(() => parsePivot(contenu), `${piece.title} : pivot invalide`).not.toThrow();
+    }
+  });
+
+  it("respecte la structure de chapitre exigée (docs/09 §1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const chapitres = (await pieces(client)).filter((piece) => piece.kind === "chapitre");
+    for (const chapitre of chapitres) {
+      const rapport = validateChapterStructure(parsePivot(chapitre.currentVersion?.content ?? ""));
+      expect(
+        rapport.errors.map((issue) => issue.message),
+        `${chapitre.title}`,
+      ).toEqual([]);
+    }
+  });
+
+  it("porte 2 schémas + 1 graphique et 4 termes de lexique (docs/16)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const chapitres = (await pieces(client)).filter((piece) => piece.kind === "chapitre");
+    const figures = new Set<string>();
+    const termes = new Set<string>();
+    for (const chapitre of chapitres) {
+      walkPivot(parsePivot(chapitre.currentVersion?.content ?? ""), (noeud) => {
+        if (noeud.type === "fig") figures.add(noeud.figKey);
+        if (noeud.type === "lexique") termes.add(noeud.term);
+      });
+    }
+    expect([...figures].sort(), "clés {{fig:…}} posées").toHaveLength(3);
+    expect([...termes].sort(), "termes {{lexique:…}} marqués").toHaveLength(4);
+  });
+
+  it("pèse environ 4 500 mots, comme docs/16 le décrit", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const chapitres = (await pieces(client)).filter((piece) => piece.kind === "chapitre");
+    const mots = chapitres.reduce(
+      (total, chapitre) => total + countWords(parsePivot(chapitre.currentVersion?.content ?? "")),
+      0,
+    );
+    // ±15 % : c'est le seuil que le Juge Structure applique à l'écart au contrat (docs/06 §3).
+    expect(mots, `mots réels dans les chapitres : ${mots}`).toBeGreaterThan(4_500 * 0.85);
+    expect(mots).toBeLessThan(4_500 * 1.15);
+  });
+
+  it("recompte les mots lui-même plutôt que de croire le modèle", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    for (const piece of await pieces(client)) {
+      const contenu = piece.currentVersion?.content ?? "";
+      // `wordCount` en base est calculé par le pipeline via le parseur pivot, jamais recopié
+      // depuis la réponse du modèle : un compte annoncé n'est pas un compte vérifié.
+      expect(piece.currentVersion?.wordCount, piece.title).toBe(countWords(parsePivot(contenu)));
+    }
+  });
+});
+
+/* =========================================================== ce qui est rangé */
+
+describe("ce que le pipeline a rangé en base (docs/04, ADR-7)", () => {
+  async function bookId(client: PrismaClient): Promise<string> {
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId ?? "" },
+      select: { bookId: true },
+    });
+    return run.bookId;
+  }
+
+  it("a posé la Carte d'Identité et la bible sur le livre", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const livre = await client.book.findUniqueOrThrow({ where: { id: await bookId(client) } });
+    expect(livre.identityCard, "Carte d'Identité absente").not.toBeNull();
+    expect(livre.bible, "bible absente").not.toBeNull();
+  });
+
+  it("a enregistré les faits avec leur source (N.1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const faits = await client.fact.findMany({ where: { bookId: await bookId(client) } });
+    expect(faits.length, "aucun fait enregistré").toBeGreaterThan(0);
+    for (const fait of faits) {
+      // « Une source sans URL n'est pas une source. »
+      expect(fait.sourceUrl, fait.claim.slice(0, 60)).toMatch(/^https?:\/\//);
+      expect(fait.sourceTitle.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("a alimenté le glossaire depuis la bible, sans l'approuver tout seul (ADR-9)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const termes = await client.glossaryEntry.findMany({ where: { bookId: await bookId(client) } });
+    expect(termes.length, "aucun terme de glossaire").toBeGreaterThan(0);
+    // L'approbation appartient au Tribunal et à l'humain : un terme auto-approuvé mettrait
+    // dans le livre une définition que personne n'a relue.
+    expect(termes.every((terme) => !terme.approved)).toBe(true);
+  });
+
+  it("garde la sortie brute de CHAQUE étape LLM (traçabilité ADR-7)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const etapes = await client.stepState.findMany({
+      where: { runId: runId ?? "", status: "done" },
+      select: { stepKey: true, output: true, inputHash: true },
+    });
+    const sansSortie = etapes.filter((etape) => etape.output === null).map((e) => e.stepKey);
+    expect(sansSortie, "étapes terminées sans sortie archivée").toEqual([]);
+  });
+});
+
+/* ============================================ reprise après coupure (docs/06 §5) */
+
+describe("reprise après coupure — le test de robustesse n°1 (docs/06 §5, docs/16)", () => {
+  it("reprend exactement où le run en était, et ne repaie RIEN", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const persona = await client.authorPersona.findFirstOrThrow();
+    const mold = await client.mold.findUniqueOrThrow({ where: { key: "guide" } });
+
+    const livre = await client.book.create({
+      data: {
+        title: "Guide de test",
+        subtitle: "Reprise après coupure",
+        personaId: persona.id,
+        moldId: mold.id,
+        audience: "grand-public",
+        sliders: { technicite: 40, ton: 55, densite: 50, humour: 25 },
+        brand: "aucune",
+        targetWords: 5_000,
+        forcedChapters: 3,
+        locales: ["fr"],
+        formats: ["ebook"],
+        status: "draft",
+      },
+    });
+
+    const executeur = deps(client);
+    const lance = await launchRun(client, { bookId: livre.id, until: ["MANUSCRIT-COMPLET"] });
+
+    // 1. On coupe le courant au milieu de la rédaction du deuxième chapitre.
+    const premier = await driveRun(executeur, lance.runId, {
+      stopBefore: (step) => step.key === "E3:chapitre:2",
+      maxSteps: 300,
+    });
+    expect(premier.interrupted, "la première passe aurait dû être interrompue").toBe(true);
+    expect(premier.executed).toContain("E3:chapitre:1");
+    expect(premier.executed).not.toContain("E3:chapitre:2");
+
+    // 2. La panne survient PENDANT une étape : elle reste `running`, orpheline.
+    await simulateCrash(executeur, lance.runId, "E3:chapitre:2");
+
+    const appelsAvant = executeur.gateway as unknown as {
+      transport: { callCount(key: string): number };
+    };
+    const rediges = appelsAvant.transport.callCount("E3-redacteur-chapitre");
+
+    // 3. Le worker redémarre et reprend.
+    const second = await driveRun(executeur, lance.runId, { maxSteps: 300 });
+
+    expect(second.failed.map((f) => `${f.stepKey} → ${f.message}`)).toEqual([]);
+    expect(second.status).toBe("completed");
+
+    // 4. Zéro artefact dupliqué : le chapitre 1, déjà écrit, n'a pas été réécrit.
+    expect(second.executed, "le chapitre 1 a été réécrit").not.toContain("E3:chapitre:1");
+    const apres = appelsAvant.transport.callCount("E3-redacteur-chapitre");
+    expect(apres - rediges, "appels de rédaction après reprise").toBe(2);
+
+    const versions = await client.chapterVersion.count({
+      where: { chapter: { bookId: livre.id, kind: "chapitre" } },
+    });
+    // Trois chapitres, une version chacun. Une quatrième signifierait qu'une étape a été
+    // rejouée et a produit un doublon — l'inverse exact de ce que docs/06 §5 exige.
+    expect(versions, "versions de chapitre après reprise").toBe(3);
+  }, 240_000);
+});

@@ -21,7 +21,7 @@ selfChecks:
   - "Le mantra est une phrase courte, réutilisable telle quelle, et ses reformulations sont interdites."
   - "Aucune règle de style ne contredit la voix de l'auteur ni les interdits du moule."
 minChars: 1400
-maxChars: 24000
+maxChars: 45000
 ---
 
 RÔLE : tu écris la bible du livre — le vocabulaire imposé, les exemples fil rouge, les arcs

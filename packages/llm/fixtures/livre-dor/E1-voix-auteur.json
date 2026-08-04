@@ -1,0 +1,42 @@
+{
+  "styleGuide": "Vouvoyez le lecteur du premier au dernier mot. Écrivez des phrases courtes : au-delà de vingt-cinq mots, coupez. Un paragraphe porte une idée et une seule.\n\nN'employez jamais un terme technique sans l'avoir expliqué dans la phrase qui précède, ou marqué comme terme du glossaire. Ne citez aucune marque : le livre doit rester lisible dans dix ans.\n\nChaque affirmation chiffrée renvoie à un fait de l'inventaire. En l'absence de fait, écrivez la limite plutôt que l'approximation : « aucune source publique consultée ne le dit » est une phrase acceptable dans ce livre.\n\nLe ton est celui d'un artisan qui explique son métier à un client : calme, précis, jamais condescendant, jamais alarmiste. On peut inquiéter par un fait, jamais par un adjectif.\n\nChaque chapitre se termine par un encadré À retenir de trois à cinq puces, puis par un pas d'action faisable le soir même, sans achat préalable.",
+  "address": "vouvoiement",
+  "person": "premiere-pluriel",
+  "sentenceRules": [
+    "Aucune phrase de plus de vingt-cinq mots.",
+    "Pas plus d'une subordonnée par phrase.",
+    "Une idée par paragraphe, quatre phrases au maximum.",
+    "Aucune énumération de plus de cinq éléments hors encadré À retenir."
+  ],
+  "preferredWords": ["copie", "support", "restauration", "vérifier", "chemin du retour"],
+  "bannedWords": [
+    "solution",
+    "révolutionnaire",
+    "il est important de noter que",
+    "dans ce chapitre, nous allons voir",
+    "sécurité totale",
+    "crypter"
+  ],
+  "signatureMoves": [
+    "Ouvrir sur une scène datée et sourcée, jamais sur une définition.",
+    "Retourner une évidence en fin de section, en une phrase courte.",
+    "Terminer par un geste chiffré en minutes."
+  ],
+  "calibrationExamples": [
+    {
+      "before": "Il est important de noter que la mise en place d'une solution de sauvegarde constitue un élément essentiel de toute stratégie de sécurité des données.",
+      "after": "Sauvegarder, c'est garder une copie ailleurs. Le reste est du détail.",
+      "reason": "La phrase d'origine ne dit rien et emploie deux termes bannis."
+    },
+    {
+      "before": "Les statistiques montrent que la majorité des pertes de données sont dues à des erreurs humaines.",
+      "after": "Aucune source publique consultée ne chiffre la part des erreurs humaines. Ce que l'on peut dire, c'est qu'une suppression se propage plus vite qu'une panne.",
+      "reason": "Un chiffre sans fait à l'inventaire est remplacé par ce qui est réellement établi."
+    },
+    {
+      "before": "Votre disque dur peut vous lâcher à tout moment et vous perdrez alors tout !",
+      "after": "Un disque mécanique s'use, et sa défaillance est datée. C'est la moins dangereuse des trois causes.",
+      "reason": "L'alarme est remplacée par un fait, conformément au ton de la Carte d'Identité."
+    }
+  ]
+}

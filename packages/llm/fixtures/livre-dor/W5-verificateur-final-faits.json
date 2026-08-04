@@ -1,0 +1,70 @@
+{
+  "wordCountBefore": 5251,
+  "wordCountAfter": 5251,
+  "findings": [
+    {
+      "claim": "En mai 2017, l'attaque WannaCry a paralysé des services hospitaliers britanniques",
+      "location": "chapitre 1, section « Trois façons de tout perdre, et une seule s'annonce »",
+      "kind": "date",
+      "status": "sourcee",
+      "factId": "f10",
+      "severity": "mineur",
+      "recommendation": "conserver",
+      "note": "Date et effet conformes au fait f10, lui-même confirmé par deux domaines indépendants."
+    },
+    {
+      "claim": "En mars 2021, un incendie détruit un bâtiment entier d'un grand hébergeur français à Strasbourg.",
+      "location": "chapitre 2, section « Pourquoi une copie hors de chez vous »",
+      "kind": "date",
+      "status": "sourcee",
+      "factId": "f07",
+      "severity": "mineur",
+      "recommendation": "conserver",
+      "note": "L'incendie et sa date sont établis ; le texte ne chiffre pas les pertes, conformément au statut de précaution du fait f07."
+    },
+    {
+      "claim": "Trois cents gigaoctets de données de production disparaissent en quelques secondes.",
+      "location": "chapitre 2, ouverture",
+      "kind": "nombre",
+      "status": "imprecise",
+      "severity": "important",
+      "recommendation": "attenuer",
+      "suggestedText": "Des centaines de gigaoctets de données de production disparaissent en quelques secondes.",
+      "note": "Le volume exact varie selon les récits publiés : l'ordre de grandeur est conservé, la précision est retirée."
+    },
+    {
+      "claim": "récupérer six cents gigaoctets par une connexion domestique prend plusieurs jours",
+      "location": "chapitre 3, section « Ce qu'on découvre toujours en testant »",
+      "kind": "nombre",
+      "status": "orpheline",
+      "severity": "important",
+      "recommendation": "attenuer",
+      "suggestedText": "récupérer plusieurs centaines de gigaoctets par une connexion domestique prend plusieurs jours",
+      "note": "Aucun fait de l'inventaire ne porte de débit de référence : le chiffre est présenté comme un exemple, pas comme une mesure."
+    },
+    {
+      "claim": "Un matin de 1998, dans les bureaux de Pixar",
+      "location": "chapitre 1, ouverture",
+      "kind": "nom-propre",
+      "status": "sourcee",
+      "factId": "f01",
+      "severity": "mineur",
+      "recommendation": "conserver",
+      "note": "Seul nom propre d'entreprise du livre, retenu parce que l'incident est publiquement documenté."
+    }
+  ],
+  "unverifiable": [
+    {
+      "claim": "Les sauvegardes n'avaient rien enregistré d'utilisable depuis des semaines.",
+      "location": "chapitre 1, ouverture",
+      "reason": "La durée exacte varie selon les témoignages publiés ; aucune source consultée ne la fixe, la formulation reste volontairement vague."
+    }
+  ],
+  "totals": {
+    "claimsChecked": 5,
+    "sourced": 3,
+    "orphan": 1,
+    "contradicted": 0,
+    "imprecise": 1
+  }
+}

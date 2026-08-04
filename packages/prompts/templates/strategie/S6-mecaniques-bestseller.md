@@ -16,7 +16,7 @@ selfChecks:
   - "Chaque boucle ouverte est refermée dans une unité strictement postérieure à celle où elle est ouverte."
   - "Aucune mécanique n'est décrite en général : chacune est écrite pour CE sujet et pour ce public."
 minChars: 1500
-maxChars: 40000
+maxChars: 14000
 ---
 
 RÔLE : tu appliques à ce livre les mécaniques qui font tenir les classiques du genre — concept nommé, mantra, transformation, tension, action immédiate.

@@ -16,7 +16,7 @@ selfChecks:
   - "La moyenne annoncée ne porte que sur les critères réellement notés."
   - "Aucune variante ne promet un résultat au lecteur ni ne se donne un superlatif non étayé."
 minChars: 900
-maxChars: 40000
+maxChars: 19000
 ---
 
 RÔLE : tu proposes dix couples titre/sous-titre pour ce livre et tu les notes sur six

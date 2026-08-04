@@ -19,7 +19,7 @@ selfChecks:
   - "Chaque interdit est formulé de façon vérifiable par un lecteur (mot banni, tournure bannie), jamais comme « éviter d'être trop technique »."
   - "Aucune spécialisation ne contredit une autre sur le ton, la narration ou la terminologie."
 minChars: 1400
-maxChars: 60000
+maxChars: 11000
 ---
 
 RÔLE : tu spécialises le catalogue de gabarits pour CE livre, sans jamais changer le rôle d'un gabarit.

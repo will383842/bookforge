@@ -1,0 +1,55 @@
+{
+  "wordCountBefore": 5251,
+  "wordCountAfter": 5251,
+  "edits": [
+    {
+      "chapterId": "chapitre-1",
+      "before": "ces boîtiers à plusieurs disques qui répartissent les données",
+      "after": "ces boîtiers à plusieurs disques, la redondance matérielle, qui répartissent les données",
+      "category": "terminologie",
+      "rationale": "Le terme employé au chapitre 1 doit être celui que la bible impose, sans quoi le rappel du chapitre 3 ne renvoie à rien."
+    },
+    {
+      "chapterId": "chapitre-2",
+      "before": "Une objection revient toujours à ce stade, et elle est légitime",
+      "after": "Une objection revient ici, et elle est légitime",
+      "category": "repetition",
+      "rationale": "La tournure « revient toujours » est employée deux fois dans le livre : la seconde occurrence est allégée."
+    },
+    {
+      "chapterId": "chapitre-3",
+      "before": "Les deux premiers chapitres vous ont montré ce que vous risquiez de perdre, puis comment ranger vos copies.",
+      "after": "Le premier chapitre vous a montré ce que vous risquiez de perdre, le deuxième comment ranger vos copies.",
+      "category": "transition",
+      "rationale": "La transition doit nommer les chapitres pour que le lecteur qui reprend le livre se resitue immédiatement."
+    }
+  ],
+  "terminology": [
+    {
+      "retained": "redondance matérielle",
+      "variantsReplaced": ["boîtier à plusieurs disques", "grappe de disques"],
+      "reason": "Un seul nom par concept : la bible impose la forme retenue, les variantes servent uniquement de glose à la première apparition."
+    },
+    {
+      "retained": "restauration",
+      "variantsReplaced": ["récupération", "rapatriement"],
+      "reason": "Terme du glossaire ; ses synonymes sont explicitement interdits par la bible."
+    }
+  ],
+  "repetitions": [
+    {
+      "idea": "La synchronisation recopie les erreurs de l'utilisateur.",
+      "chapterIds": ["chapitre-1", "chapitre-2"],
+      "keptIn": "chapitre-1",
+      "rationale": "L'idée est démontrée au chapitre 1 ; le chapitre 2 s'y réfère désormais en une incise au lieu de la réexpliquer."
+    }
+  ],
+  "removed": [],
+  "unresolved": [
+    {
+      "issue": "Les mots « copie » et « sauvegarde » restent parfois interchangeables dans le chapitre 2.",
+      "chapterIds": ["chapitre-2"],
+      "reason": "La distinction est volontaire à cet endroit : la règle compte des copies, dont l'original, et non des sauvegardes."
+    }
+  ]
+}

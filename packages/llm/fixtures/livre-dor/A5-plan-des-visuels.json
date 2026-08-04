@@ -1,0 +1,46 @@
+{
+  "visuals": [
+    {
+      "figKey": "graphique-causes-de-perte",
+      "chapterPosition": 1,
+      "type": "chart",
+      "title": "Ce qui fait disparaître des fichiers",
+      "singleMessage": "La panne matérielle est la cause la plus visible, pas la plus coûteuse.",
+      "factIds": ["f04", "f05", "f08"],
+      "placement": "Après la présentation des trois causes, avant l'encadré d'attention.",
+      "justification": "Trois causes comparées en une image évitent un paragraphe de comparaison que le lecteur ne retiendrait pas."
+    },
+    {
+      "figKey": "schema-regle-3-2-1",
+      "chapterPosition": 2,
+      "type": "schema",
+      "title": "Trois copies, deux supports, un ailleurs",
+      "singleMessage": "La règle décrit une géométrie de copies, jamais une technologie.",
+      "factIds": ["f02"],
+      "placement": "Juste après le comptage des trois copies, en tête de chapitre.",
+      "justification": "La règle est spatiale : un schéma la fixe en mémoire là où cinq cents mots ne le feraient pas."
+    },
+    {
+      "figKey": "schema-cycle-de-restauration",
+      "chapterPosition": 3,
+      "type": "schema",
+      "title": "Le test de restauration en quatre temps",
+      "singleMessage": "Un test de restauration se termine toujours par l'ouverture effective du fichier.",
+      "factIds": [],
+      "placement": "En ouverture de la section décrivant le test des quarante minutes.",
+      "justification": "La procédure comporte quatre étapes dans un ordre imposé : un schéma évite au lecteur de sauter la dernière."
+    }
+  ],
+  "totalVisuals": 3,
+  "ratioNote": "Ratio du moule guide : un visuel par 1 200 mots, plafond de 12. Longueur visée 4 500 mots, soit 3,75 visuels ; arrondi à 3 pour rester sous le plafond de deux schémas et un graphique fixé par le mode test.",
+  "droppedIdeas": [
+    {
+      "idea": "Une frise chronologique des incidents cités.",
+      "reason": "Décorative : les incidents servent d'ouvertures narratives, pas d'objet d'étude."
+    },
+    {
+      "idea": "Un tableau comparatif des supports de stockage.",
+      "reason": "Contredit l'interdit de la Carte d'Identité : le livre ne compare pas de matériel."
+    }
+  ]
+}

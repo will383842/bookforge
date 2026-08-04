@@ -1,0 +1,57 @@
+{
+  "globalDirectives": {
+    "register": "Vouvoiement, phrases courtes, aucun jargon non défini à sa première apparition.",
+    "narration": "Première personne du pluriel pour les passages de raisonnement, deuxième personne pour les consignes ; jamais de nous de majesté.",
+    "forbidden": [
+      "citer une marque de matériel ou de logiciel",
+      "annoncer un plan en début de chapitre",
+      "employer un chiffre sans identifiant de fait associé",
+      "promettre une sécurité totale"
+    ],
+    "imposedTerms": [
+      "sauvegarde",
+      "restauration",
+      "sauvegarde incrémentale",
+      "rançongiciel",
+      "chiffrement",
+      "règle 3-2-1"
+    ]
+  },
+  "specializations": [
+    {
+      "promptKey": "E3-redacteur-chapitre",
+      "contextNotes": "Chaque chapitre s'ouvre sur une histoire vraie sourcée, pose une seule idée directrice et se ferme sur un pas d'action faisable le soir même.",
+      "imposedAnalogies": ["le double des clés chez un proche", "l'exercice d'évacuation incendie"],
+      "forbidden": ["nommer un produit", "employer le mot solution au sens commercial"],
+      "extraSelfChecks": [
+        "Le chapitre contient exactement un encadré À retenir de trois à cinq puces.",
+        "Chaque terme du glossaire employé est marqué une fois par la balise lexique."
+      ],
+      "rationale": "La Carte d'Identité désigne un lecteur non technique qui repousse le sujet : seule une entrée par le récit et une sortie par un geste concret peuvent le faire agir."
+    },
+    {
+      "promptKey": "R2-extracteur-de-faits",
+      "contextNotes": "Les faits doivent être vérifiables par un lecteur non technique en ouvrant une seule page publique.",
+      "imposedAnalogies": [],
+      "forbidden": ["citer une statistique de marché sans page consultable"],
+      "extraSelfChecks": ["Chaque fait porte une URL publique accessible sans compte."],
+      "rationale": "Les erreurs factuelles listées dans la Carte d'Identité portent toutes sur des chiffres de perte de données non sourcés."
+    },
+    {
+      "promptKey": "A5-plan-des-visuels",
+      "contextNotes": "Trois visuels au total : deux schémas conceptuels et un graphique adossé à des faits identifiés.",
+      "imposedAnalogies": [],
+      "forbidden": ["produire un visuel décoratif sans message unique"],
+      "extraSelfChecks": ["Chaque graphique cite les identifiants des faits qui le nourrissent."],
+      "rationale": "Le format court impose un ratio de visuels serré : chaque figure doit remplacer un paragraphe, pas l'illustrer."
+    }
+  ],
+  "coverage": {
+    "promptsRequested": 57,
+    "promptsSpecialized": 57
+  },
+  "conflictsResolved": [
+    "E2 exige une accroche narrative et le moule guide interdit les anecdotes longues : l'histoire d'ouverture est plafonnée à 150 mots.",
+    "S6 impose un mantra répété et J5 traque les répétitions : le mantra est autorisé une fois par chapitre, ses reformulations sont interdites."
+  ]
+}

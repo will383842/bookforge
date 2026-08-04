@@ -1,0 +1,89 @@
+{
+  "signatureConcepts": [
+    {
+      "name": "Le voyant vert",
+      "definition": "Le signal rassurant d'un dispositif qui n'a jamais été vérifié : il informe sur son propre fonctionnement, jamais sur la récupérabilité des données.",
+      "distinguishes": "Il sépare la sensation d'être protégé de la preuve d'être protégé, c'est-à-dire la sauvegarde de la restauration.",
+      "whyMemorable": "Chacun a en tête une interface verte, et l'image se retourne d'un coup dès qu'on demande ce qu'elle prouve.",
+      "firstAppearsAt": 1,
+      "reusedAt": [2, 3]
+    },
+    {
+      "name": "Le chemin du retour",
+      "definition": "Le trajet inverse de la sauvegarde : retrouver, extraire et rouvrir un fichier depuis une copie, chronomètre en main.",
+      "distinguishes": "Il sépare l'acte fréquent et automatique de copier de l'acte rare et manuel de récupérer.",
+      "whyMemorable": "L'image du chemin fait sentir qu'un aller sans retour n'est pas un voyage, c'est un départ.",
+      "firstAppearsAt": 1,
+      "reusedAt": [3]
+    }
+  ],
+  "centralMantra": {
+    "statement": "Une sauvegarde jamais restaurée est une hypothèse.",
+    "anglesByUnit": [
+      {
+        "chapterIndex": 1,
+        "angle": "Les sauvegardes de Pixar tournaient et n'enregistraient rien : le dispositif existait, la preuve n'existait pas.",
+        "carriedByStory": "L'effacement du long-métrage en 1998 et la copie ramenée à la maison."
+      },
+      {
+        "chapterIndex": 2,
+        "angle": "Cinq dispositifs de sauvegarde, un seul utilisable : l'empilement n'a jamais valu vérification.",
+        "carriedByStory": "L'incident de base de données de 2017 raconté publiquement en direct."
+      },
+      {
+        "chapterIndex": 3,
+        "angle": "Le chemin du retour n'avait jamais été parcouru, et il a coûté des jours à une entreprise entière.",
+        "carriedByStory": "Le serveur resté hors tension au Ghana qui a servi de plan de reprise à un armateur mondial."
+      }
+    ],
+    "forbiddenRepetitions": [
+      "une sauvegarde non testée ne sert à rien",
+      "sauvegarder sans tester est inutile",
+      "une sauvegarde qu'on n'a pas testée n'est pas une sauvegarde"
+    ]
+  },
+  "readerTransformation": {
+    "from": "Je repousse le sujet parce que je ne sais pas où commencer.",
+    "to": "J'ai une règle, une feuille et un test annuel dans mon agenda.",
+    "milestones": [
+      "Chapitre 1 : trois fichiers irremplaçables copiés le soir même.",
+      "Chapitre 2 : les trois emplacements écrits en toutes lettres.",
+      "Chapitre 3 : un test de restauration mené et trois chiffres consignés."
+    ]
+  },
+  "immediateActions": [
+    {
+      "chapterIndex": 1,
+      "action": "Copier trois fichiers irremplaçables sur un support qui n'est pas l'ordinateur.",
+      "minutesToFirstResult": 5
+    },
+    {
+      "chapterIndex": 2,
+      "action": "Écrire sur une feuille les trois emplacements des trois copies.",
+      "minutesToFirstResult": 2
+    },
+    {
+      "chapterIndex": 3,
+      "action": "Poser deux rendez-vous de test dans l'agenda, à trois mois et à un an.",
+      "minutesToFirstResult": 3
+    }
+  ],
+  "tensionDevices": [
+    {
+      "kind": "promesse-d-avance",
+      "description": "Le chapitre 1 annonce que la question de la restauration sera tranchée au chapitre 3 et refuse d'y répondre tout de suite.",
+      "openedAt": 1,
+      "resolvedAt": 3
+    },
+    {
+      "kind": "boucle-ouverte",
+      "description": "Le chapitre 2 se clôt sur l'idée que trois copies peuvent devenir trois presse-papiers, sans dire encore comment l'éviter.",
+      "openedAt": 2,
+      "resolvedAt": 3
+    }
+  ],
+  "storyRule": {
+    "maxWordsWithoutStory": 600,
+    "rationale": "Le lecteur visé n'est pas technique : au-delà de six cents mots sans cas concret, l'exposé redevient un manuel et le livre est reposé."
+  }
+}

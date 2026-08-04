@@ -1,0 +1,174 @@
+{
+  "quotes": [
+    {
+      "text": "La sauvegarde qui vous sauve n'est jamais celle qui existe, c'est celle qui a été relue au moins une fois.",
+      "sourceLocation": "chapitre 1, ouverture",
+      "standalone": "La sauvegarde qui vous sauve n'est pas celle qui existe : c'est celle qui a été relue.",
+      "charCount": 106,
+      "selected": true,
+      "placement": "Page 5, message aux lecteurs",
+      "highlightability": 9.4
+    },
+    {
+      "text": "la copie qui survit est toujours celle qui se trouvait ailleurs",
+      "sourceLocation": "chapitre 1, ouverture",
+      "standalone": "La copie qui survit est toujours celle qui se trouvait ailleurs.",
+      "charCount": 63,
+      "selected": true,
+      "placement": "Chapitre 2, ouverture de la section sur la copie hors site",
+      "highlightability": 9.1
+    },
+    {
+      "text": "L'erreur humaine ne fait aucun bruit",
+      "sourceLocation": "chapitre 1, section « Trois façons de tout perdre, et une seule s'annonce »",
+      "standalone": "L'erreur humaine ne fait aucun bruit, et elle se propage.",
+      "charCount": 36,
+      "selected": false,
+      "highlightability": 8.6
+    },
+    {
+      "text": "Vous supprimez, il supprime.",
+      "sourceLocation": "chapitre 1, section « La synchronisation n'est pas une sauvegarde »",
+      "standalone": "Vous supprimez, il supprime.",
+      "charCount": 28,
+      "selected": true,
+      "placement": "Chapitre 1, encadré d'attention",
+      "highlightability": 9
+    },
+    {
+      "text": "Les dispositifs de sauvegarde ne préviennent pas quand ils s'arrêtent.",
+      "sourceLocation": "chapitre 1, section « Le coût du silence »",
+      "standalone": "Les dispositifs de sauvegarde ne préviennent pas quand ils s'arrêtent.",
+      "charCount": 70,
+      "selected": true,
+      "placement": "Quatrième de couverture",
+      "highlightability": 9.2
+    },
+    {
+      "text": "une sauvegarde jamais relue est une croyance, pas une protection",
+      "sourceLocation": "chapitre 1, section « Le coût du silence »",
+      "standalone": "Une sauvegarde jamais relue est une croyance, pas une protection.",
+      "charCount": 64,
+      "selected": true,
+      "placement": "Chapitre 3, ouverture",
+      "highlightability": 9.3
+    },
+    {
+      "text": "Protéger et exposer sont deux gestes que la même opération peut produire.",
+      "sourceLocation": "chapitre 1, section « Ce que vous perdriez vraiment »",
+      "standalone": "Protéger et exposer sont deux gestes que la même opération peut produire.",
+      "charCount": 73,
+      "selected": false,
+      "highlightability": 8.2
+    },
+    {
+      "text": "Une photo d'un dimanche de 2012 ne se reconstruit pas",
+      "sourceLocation": "chapitre 1, section « Ce que vous perdriez vraiment »",
+      "standalone": "Une photo d'un dimanche de 2012 ne se reconstruit pas, et aucun budget ne la rachètera.",
+      "charCount": 53,
+      "selected": false,
+      "highlightability": 8.9
+    },
+    {
+      "text": "l'accumulation de dispositifs ne produit pas de la sécurité, elle produit de la confusion",
+      "sourceLocation": "chapitre 2, ouverture",
+      "standalone": "L'accumulation de dispositifs ne produit pas de la sécurité : elle produit de la confusion.",
+      "charCount": 89,
+      "selected": true,
+      "placement": "Chapitre 2, encadré de citation",
+      "highlightability": 9
+    },
+    {
+      "text": "Elle tient en trois chiffres.",
+      "sourceLocation": "chapitre 2, ouverture",
+      "standalone": "Elle tient en trois chiffres.",
+      "charCount": 29,
+      "selected": false,
+      "highlightability": 7.8
+    },
+    {
+      "text": "Trois copies ne signifient donc pas trois sauvegardes en plus de l'original",
+      "sourceLocation": "chapitre 2, section « Trois copies, deux supports, un ailleurs »",
+      "standalone": "Trois copies ne veulent pas dire trois sauvegardes en plus de l'original.",
+      "charCount": 75,
+      "selected": false,
+      "highlightability": 8
+    },
+    {
+      "text": "Changer de support, c'est changer de mode de défaillance.",
+      "sourceLocation": "chapitre 2, section « Pourquoi deux supports différents »",
+      "standalone": "Changer de support, c'est changer de mode de défaillance.",
+      "charCount": 57,
+      "selected": false,
+      "highlightability": 8.8
+    },
+    {
+      "text": "Une copie illisible dans dix ans n'est pas une copie, c'est une boîte fermée dont on a perdu la clé.",
+      "sourceLocation": "chapitre 2, section « Pourquoi deux supports différents »",
+      "standalone": "Une copie illisible dans dix ans n'est pas une copie : c'est une boîte fermée dont on a perdu la clé.",
+      "charCount": 100,
+      "selected": true,
+      "placement": "Chapitre 2, encadré d'attention",
+      "highlightability": 9.1
+    },
+    {
+      "text": "Trois copies rangées dans le même appartement forment une seule copie répartie sur trois boîtiers.",
+      "sourceLocation": "chapitre 2, section « Pourquoi une copie hors de chez vous »",
+      "standalone": "Trois copies dans le même appartement forment une seule copie répartie sur trois boîtiers.",
+      "charCount": 98,
+      "selected": true,
+      "placement": "Chapitre 2, légende du schéma de la règle",
+      "highlightability": 9.2
+    },
+    {
+      "text": "La règle 3-2-1 est une géométrie, pas un calendrier.",
+      "sourceLocation": "chapitre 2, section « Ce que la règle ne dit pas »",
+      "standalone": "La règle 3-2-1 est une géométrie, pas un calendrier.",
+      "charCount": 52,
+      "selected": false,
+      "highlightability": 8.7
+    },
+    {
+      "text": "Trois copies parfaitement à jour d'un dossier déjà corrompu font trois copies corrompues.",
+      "sourceLocation": "chapitre 2, section « Ce que la règle ne dit pas »",
+      "standalone": "Trois copies à jour d'un dossier corrompu font trois copies corrompues.",
+      "charCount": 89,
+      "selected": false,
+      "highlightability": 8.5
+    },
+    {
+      "text": "Toute votre confiance repose sur une opération que vous n'avez jamais faite.",
+      "sourceLocation": "chapitre 3, section « Une sauvegarde non testée est une hypothèse »",
+      "standalone": "Toute votre confiance repose sur une opération que vous n'avez jamais faite.",
+      "charCount": 76,
+      "selected": true,
+      "placement": "Page 8, résumé du livre",
+      "highlightability": 9.4
+    },
+    {
+      "text": "personne ne veut de sauvegardes, tout le monde veut des restaurations",
+      "sourceLocation": "chapitre 3, section « Une sauvegarde non testée est une hypothèse »",
+      "standalone": "Personne ne veut de sauvegardes ; tout le monde veut des restaurations.",
+      "charCount": 69,
+      "selected": true,
+      "placement": "Quatrième de couverture",
+      "highlightability": 9.5
+    },
+    {
+      "text": "Un fichier restauré qui ne s'ouvre pas ne compte pas.",
+      "sourceLocation": "chapitre 3, section « Le test de restauration en quarante minutes »",
+      "standalone": "Un fichier restauré qui ne s'ouvre pas ne compte pas.",
+      "charCount": 53,
+      "selected": false,
+      "highlightability": 8.9
+    },
+    {
+      "text": "Le premier test échoue presque toujours quelque part, et c'est une excellente nouvelle",
+      "sourceLocation": "chapitre 3, section « Ce qu'on découvre toujours en testant »",
+      "standalone": "Le premier test échoue presque toujours quelque part, et c'est une excellente nouvelle.",
+      "charCount": 86,
+      "selected": false,
+      "highlightability": 8.6
+    }
+  ]
+}

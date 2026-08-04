@@ -687,3 +687,95 @@ retombe sur la progression 15/30/60.
   arrive au lot 3 avec les 57 schémas, comme docs/17 §4 le prévoit explicitement.
 - **`smoke --real` jamais exécuté** : le chemin ADR-2 n'est prouvé par aucun appel réel. À
   faire une fois avant de s'appuyer sur lui.
+
+## D-022 — Les 57 prompts et leurs schémas : arbitrages d'intégration (2026-08-04)
+
+Huit escouades ont rédigé les 57 gabarits et leurs neuf familles de schémas en parallèle
+(docs/17 §4 bis). L'intégration a dû trancher ce que deux auteurs indépendants ne pouvaient
+pas trancher chacun de leur côté.
+
+**1. `figKeySchema` est définie UNE fois, dans `architecture.ts`.** Deux familles en avaient
+écrit une version, de sévérités différentes : kebab-case strict côté architecture, « ni
+espace ni accolade » côté images. Deux validations pour la même clé sont pires qu'une seule
+imparfaite — une clé acceptée d'un côté et refusée de l'autre produit un visuel planifié que
+la fabrication ne retrouve pas, et le livre part avec un trou. A5 fixe les clés définitives
+(c'est son rôle), donc sa forme fait autorité et `images.ts` la réexporte.
+
+**2. `spineSafetyMm` est distincte de `safetyMm`.** Appliquer la marge de sécurité du texte
+courant aux deux bords d'un dos de dix millimètres est géométriquement impossible : la
+contrainte serait toujours en échec, donc désactivée un jour par quelqu'un. KDP a sa propre
+valeur, plus petite, qui vit dans la table versionnée comme les autres.
+
+**3. `PROMPT_OUTPUT_SCHEMAS` est CONSTRUIT, pas maintenu à la main.** Une liste écrite
+aurait divergé au premier schéma ajouté, et VÉRIF-PROMPTS aurait validé des noms morts —
+exactement ce que ce contrôle est censé empêcher. Le filtre exige la présence de
+`safeParse`, pas seulement le suffixe `Schema` : les familles exportent aussi des constantes
+numériques, et se fier au seul nom laissait entrer un nombre là où le linter attend un
+validateur.
+
+**4. Sept divergences de modèle entre l'en-tête des gabarits et le référentiel du seed.**
+docs/05 §3 ne descend pas au prompt près (« opus pour stratégie/architecture/juges de
+fond/traduction finale, sonnet pour rédaction/passes mécaniques »). Arbitrage : six passent
+en **opus** — direction artistique (I1), directions de couverture (I6), optimisation de
+titre (Z1), accroche de première page (Z2), description Amazon (Z3) et phrases-choc (E10)
+relèvent de la stratégie commerciale ou du geste d'écriture le plus exigeant, pas d'une
+passe mécanique. **U5 (lexique de prononciation) reste sonnet** : c'est une passe mécanique
+au sens strict, et l'en-tête du gabarit avait tort. Le modèle est une INTENTION qui coûte du
+quota ; tout mettre en opus par confort serait un écart silencieux à ADR-10.
+
+## D-023 — Plan de run, options de lancement et gel du PromptSet (2026-08-04)
+
+**1. Le plan de run est PERSISTÉ (`PipelineRun.plan`), pas recalculé.** docs/06 §5 exige
+qu'après extinction de la machine « le DAG reprenne EXACTEMENT où il était ». Or `StepState`
+ne porte AUCUNE arête : sans le plan, un worker qui redémarre ne sait plus quelles
+dépendances attendre. Et un plan recalculé n'offre pas la garantie demandée — il suffit
+qu'entre deux démarrages une config de moule ait changé ou qu'un seed ait tourné pour que le
+run reprenne sur une autre topologie. Le plan est donc un artefact du run, au même titre que
+le `PromptSnapshot`.
+
+**2. Les options de lancement de docs/10 §1 gagnent leurs colonnes** (`locales`, `formats`,
+`forcedChapters`, `checkpointToc`, `coverMode`). Elles décident de BRANCHES du plan ; les
+laisser hors de la base obligeait à les redemander à chaque relance, c'est-à-dire à
+replanifier autre chose que ce qui avait été lancé.
+
+**3. Un seul vocabulaire pour les formats, la marque et la couverture.** `config.ts` les
+déclarait déjà. Les redéclarer dans `schemas/common.ts` a effectivement produit deux
+énumérations divergentes en moins d'une heure (`large-print` contre `grands-caracteres`,
+`mention` contre `mention-discrete`) — soit un livre configuré d'un côté et fabriqué de
+l'autre. Le duplicata est le défaut ; l'import transversal est la correction. Le commentaire
+de `Book.brand` dans `schema.prisma`, qui annonçait les valeurs périmées, a été rectifié.
+
+**4. La cascade de longueur fait varier AUSSI les pièces fixes.** Les `targetWords` déclarés
+par un moule pour le préambule, l'introduction, la conclusion et l'essentiel valent pour le
+livre de référence (25 000 mots) et sont mis à l'échelle. Les garder constants ferait qu'un
+livre de 5 000 mots consacrerait les deux tiers de son budget à ses annexes et ne pourrait
+plus porter un seul chapitre — alors que docs/06 §3 exige « 2-3 chapitres compacts » dans ce
+cas précis. Quand aucun entier ne satisfait les deux bornes du moule, c'est la borne HAUTE
+qui l'emporte : dépasser `max` produit un pavé que le Juge Structure refuse, tandis que
+« chapitres compacts » est un cas nommé et accepté.
+
+**5. Le gel du PromptSet vient APRÈS le juge des prompts.** Figer avant archiverait des
+prompts que la recompilation ciblée (docs/07 §4, niveau 2) allait encore corriger : le livre
+ne serait pas re-générable « avec ses prompts d'époque ». `verification` est TOUJOURS écrit,
+même quand le juge n'a pas pu se prononcer — un gel sans verdict dirait « rien à signaler »
+là où il veut dire « rien n'a été vérifié ». Juge absent ⇒ `judgePassed: false`.
+
+**6. Version 1 d'un gabarit = le dépôt ; versions ≥ 2 = l'utilisateur.** `PromptTemplate`
+n'a aucun champ `editedByUser` (il vit sur `CompiledPrompt`). docs/07 §5 pose que « toute
+édition d'un gabarit maître crée une version » : le seed rétablit donc la v1 depuis le
+disque, texte compris, et ne lit ni n'écrit jamais une version supérieure. Conséquence
+assumée : éditer la v1 EN PLACE serait écrasé au prochain seed.
+
+**7. `outputSchema` en base est un RENVOI, pas une copie.** Le gabarit ne déclare qu'un nom
+zod, la colonne est un document JSON Schema : on y stocke `{"$ref": "<nomDuSchema>"}`.
+Convertir le zod en JSON Schema aurait créé une seconde définition, périmée dès la première
+évolution du schéma. Un `$ref` mort est un AVERTISSEMENT du seed, pas un blocage — le refus
+appartient à VÉRIF-PROMPTS niveau 1, qui le fait déjà (docs/07 §4).
+
+**8. Étapes déclarées mais pas encore exécutables.** Le plan porte `REJUGEMENT-DIFF`,
+`DOUBLE-JURY`, `TRIBUNAL:<locale>` et `BANC-ESSAI`, dont les exécuteurs arrivent au lot 4.
+Les omettre laisserait croire que la fabrication peut partir sans eux, alors que docs/06 §2
+pose l'inverse. À l'opposé, la boucle qualité par chapitre (juges → W1/W2/W3 → re-juges)
+n'est PAS déclarée : une étape planifiée que rien n'exécute laisse le run en attente
+indéfinie, ce qui est pire qu'une étape absente et datée. Elle s'insérera entre E4 et le
+chapitre suivant.

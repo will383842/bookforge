@@ -1,0 +1,37 @@
+{
+  "openLoops": [
+    {
+      "question": "Quelle restauration lanceriez-vous, avec quel outil, et en combien de temps ?",
+      "openedIn": 1,
+      "resolvedIn": 3
+    },
+    {
+      "question": "Comment éviter que trois copies deviennent trois presse-papiers ?",
+      "openedIn": 2,
+      "resolvedIn": 3
+    }
+  ],
+  "edits": [
+    {
+      "chapterIndex": 1,
+      "kind": "promesse-d-avance",
+      "anchor": "Le chapitre 3 y est entièrement consacré.",
+      "replacement": "Le chapitre 3 y est entièrement consacré, et il vous demandera quarante minutes de votre samedi.",
+      "reason": "La promesse gagne à être datée : une échéance retient mieux qu'une annonce."
+    },
+    {
+      "chapterIndex": 2,
+      "kind": "boucle-ouverte",
+      "anchor": "C'est le sujet du dernier chapitre, et c'est celui que tout le monde saute.",
+      "replacement": "C'est le sujet du dernier chapitre, et c'est celui que tout le monde saute. Vous allez comprendre pourquoi dans les trois premières lignes.",
+      "reason": "La boucle ouverte en fin de chapitre 2 doit tirer vers le chapitre 3, pas seulement l'annoncer."
+    },
+    {
+      "chapterIndex": 3,
+      "kind": "tremplin",
+      "anchor": "Un rendez-vous accepté vaut mieux qu'une bonne résolution",
+      "replacement": "Un rendez-vous accepté vaut mieux qu'une bonne résolution, et il coûte trente secondes",
+      "reason": "Le dernier pas d'action doit se chiffrer, comme les deux précédents."
+    }
+  ]
+}
