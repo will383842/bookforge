@@ -1,0 +1,15 @@
+{
+  "name": "@bookforge/prompts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Les 57 gabarits, le compilateur et VÉRIF-PROMPTS (docs/07)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./linter": "./src/linter.ts"
+  },
+  "dependencies": {
+    "@bookforge/shared": "workspace:*",
+    "zod": "^3.24.1"
+  }
+}

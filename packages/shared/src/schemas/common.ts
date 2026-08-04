@@ -56,6 +56,8 @@ export const PROMPT_PHASES = [
   "moule",
 ] as const;
 export const promptPhaseSchema = z.enum(PROMPT_PHASES);
+/** Phase d'un gabarit — l'en-tête d'un template la déclare (docs/07 §1). */
+export type PromptPhase = (typeof PROMPT_PHASES)[number];
 
 /** Intentions de modèle résolues par la passerelle (docs/05 §3). */
 export const MODEL_INTENTS = ["opus", "sonnet"] as const;
