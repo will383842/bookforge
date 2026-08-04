@@ -13,5 +13,6 @@ export * from "./schemas";
 export * from "./pipeline/transitions";
 export * from "./pipeline/dag";
 export * from "./pipeline/input-hash";
+export * from "./pipeline/plan";
 export * from "./pivot/parser";
 export * from "./pivot/structure";

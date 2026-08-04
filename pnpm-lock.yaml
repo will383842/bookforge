@@ -93,6 +93,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@bookforge/prompts':
+        specifier: workspace:*
+        version: link:../prompts
       '@bookforge/shared':
         specifier: workspace:*
         version: link:../shared

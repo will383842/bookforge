@@ -1,7 +1,7 @@
 ---
 key: U5-lexique-prononciation
 phase: audio
-model: opus
+model: sonnet
 outputSchema: pronunciationLexiconSchema
 variables:
   - identityCard

@@ -151,6 +151,60 @@ export const artifactRefSchema = z
 export type ArtifactRef = z.output<typeof artifactRefSchema>;
 
 /**
+ * `PipelineRun.plan` — le DAG figé au lancement (docs/06 §1 : « un plan de run GÉNÉRÉ au
+ * lancement à partir du moule + des options du livre »).
+ *
+ * Pourquoi le PERSISTER plutôt que le recalculer à chaque démarrage du worker : docs/06 §5
+ * exige qu'après extinction de la machine « le DAG reprenne EXACTEMENT où il était, zéro
+ * artefact dupliqué ». Un plan recalculé n'offre pas cette garantie — il suffit qu'entre
+ * deux démarrages la config d'un moule ait été modifiée, ou qu'un seed ait tourné, pour que
+ * le run reprenne sur une topologie différente de celle qu'il exécutait. Les `StepState`
+ * existants pointeraient alors vers des étapes disparues, et surtout, `readySteps` ne saurait
+ * plus quelles dépendances attendre : la table `StepState` ne porte AUCUNE arête.
+ *
+ * Le plan est donc un artefact du run, au même titre que le `PromptSnapshot` des prompts.
+ */
+export const runPlanStepSchema = z
+  .object({
+    /** Format de `StepState.stepKey` : `E3:chapitre:4` (docs/04). */
+    key: z.string().min(1),
+    dependsOn: z.array(z.string().min(1)).default([]),
+    /**
+     * Coût estimé, pour une barre de progression honnête (docs/06 §6). `.finite()` :
+     * `JSON.stringify(Infinity)` vaut `null`, un coût infini disparaîtrait au passage en
+     * base et fausserait la progression au lieu d'échouer.
+     */
+    cost: z.number().finite().nonnegative().default(1),
+    /** Gabarit exécuté, quand l'étape en exécute un. */
+    promptKey: z.string().min(1).optional(),
+    /** File BullMQ d'exécution (docs/06 §4). */
+    queue: z.enum(["llm", "render", "fabrication", "commands"]),
+    chapterIndex: z.number().int().positive().optional(),
+    locale: localeSchema.optional(),
+    /** Étape sans appel LLM : assemblage, contrôle mécanique, fabrication. */
+    mechanical: z.boolean().default(false),
+    /** Attente humaine bloquante (CHECKPOINT-1 et checkpoint final, ADR-9). */
+    humanGate: z.boolean().default(false),
+  })
+  .strict();
+export type RunPlanStep = z.output<typeof runPlanStepSchema>;
+
+export const runPlanSchema = z
+  .object({
+    steps: z.array(runPlanStepSchema).min(1),
+    /** Nombre de chapitres retenu — c'est A1/A2 qui s'y plie (docs/06 §3). */
+    chapterCount: z.number().int().positive(),
+    /** Mots visés par chapitre, une fois les pièces fixes déduites. */
+    wordsPerChapter: z.number().int().positive(),
+    /** Nombre de visuels planifiés (ratio du moule, borné). */
+    visualCount: z.number().int().nonnegative(),
+    /** Clé de l'étape après laquelle le manuscrit FR est COMPLET et assemblé. */
+    manuscriptCompleteKey: z.string().min(1),
+  })
+  .strict();
+export type RunPlan = z.output<typeof runPlanSchema>;
+
+/**
  * `PromptSnapshot.content` — « les 57 prompts compilés exacts + versions des gabarits »
  * (docs/04, docs/07 §4). Gel du PromptSet au lancement : un livre est toujours
  * re-générable et diagnosticable avec ses prompts d'époque.

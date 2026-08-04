@@ -107,8 +107,27 @@ model Book {
   narration            NarrationProfile? @relation(fields: [narrationId], references: [id])
   audience             String // dirigeants|grand-public|debutants|experts|tous
   sliders              Json // technicité, ton, densité, humour (0-100)
-  brand                String? // toggle marque à 3 niveaux (docs/10 §1) : null|"aucune" | "mention" | "marque"
+  // Toggle marque à 3 niveaux (docs/10 §1). Valeurs : aucune|mention-discrete|livre-de-marque
+  // (source de vérité : BRAND_LEVELS de packages/shared/src/config.ts). `null` = jamais
+  // tranché, ce qui n'est PAS « aucune » : « aucune » est un engagement de non-présence
+  // vérifié mécaniquement par l'étape CONTROLE-MARQUE, `null` ne dit rien à personne.
+  brand                String?
   targetWords          Int               @default(25000)
+
+  // --- Reste du formulaire de lancement (docs/10 §1, « champs contractuels ») ---
+  // Ces réglages décident de BRANCHES du plan de run (docs/06 §2) : les langues déclenchent
+  // la traduction, les formats la fabrication correspondante, le checkpoint une attente
+  // humaine. Les laisser hors de la base obligeait à les redemander à chaque relance d'un
+  // run — c'est-à-dire à replanifier autre chose que ce qui avait été lancé.
+  // Source de vérité des valeurs : OUTPUT_FORMATS / COVER_MODES de packages/shared.
+  locales              String[]          @default(["fr", "en"])
+  formats              String[]          @default(["ebook", "print"])
+  /// Nombre de chapitres FORCÉ en mode avancé ; `null` = auto, l'architecte calcule.
+  forcedChapters       Int?
+  /// CHECKPOINT-1 (sommaire + bible) — désactivé par défaut (docs/10 §1, docs/19).
+  checkpointToc        Boolean           @default(false)
+  /// ia|import|svg (ADR-3) ; `null` = « selon config » globale.
+  coverMode            String?
   status               String // draft|generating|paused|awaiting_review|ready|published|archived
   identityCard         Json? // Carte d'Identité du Livre (S1)
   bible                Json? // bible du livre / bible narrative (A3) — schéma BookBible
@@ -271,6 +290,11 @@ model PipelineRun {
   // refabricate|new-edition-full  (source de vérité : RUN_KINDS de packages/shared)
   kind         String
   scope        Json? // périmètre pour les updates
+  // Le DAG figé au lancement (docs/06 §1), miroir zod `runPlanSchema`. Persisté et non
+  // recalculé : docs/06 §5 exige qu'après extinction de la machine « le DAG reprenne
+  // EXACTEMENT où il était ». `StepState` ne porte aucune arête — sans cette colonne, un
+  // worker qui redémarre ne sait plus quelles dépendances attendre.
+  plan         Json?
   status       String // running|paused_quota|paused_user|failed|completed|cancelled
   pausedReason String?
   costTokens   Json? // compteurs par étape

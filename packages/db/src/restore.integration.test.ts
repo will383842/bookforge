@@ -32,7 +32,7 @@ import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vit
 import { BookForgeError, createPaths, errorMessage, type BookForgePaths } from "@bookforge/shared";
 import { parsePostgresUrl, type PrismaClient } from "./client";
 import { createBackup, restoreBackup, type BackupManifest, type RunCommand } from "./backup";
-import { runSeeds } from "./seed";
+import { expectedPromptTemplateCount, runSeeds } from "./seed";
 import {
   createTestClient,
   dbPackageRoot,
@@ -289,13 +289,17 @@ describe("sauvegarde → destruction → restauration (docs/18 §2, docs/16 §1)
     expect(afterRestore).toEqual(before);
   });
 
-  it("rend le référentiel seedé intégralement (9 / 44 / 3 / 1 / 57)", (ctx) => {
+  it("rend le référentiel seedé intégralement (9 / 44 / 3 / 1 / gabarits)", (ctx) => {
     const afterRestore = captured(ctx, countsAfterRestore, "comptes après restauration");
     expect(afterRestore.Mold).toBe(9);
     expect(afterRestore.JudgeDefinition).toBe(44);
     expect(afterRestore.NarrationProfile).toBe(3);
     expect(afterRestore.AuthorPersona).toBe(1);
-    expect(afterRestore.PromptTemplate).toBe(57);
+    // Pas `57` en dur : le seed écrit « 57 + somme des gabarits déclarés par les moules
+    // seedés » (docs/10 §4). Un nombre figé ici casserait au premier moule ajouté, et
+    // quelqu'un le remettrait à jour à la main — ce qui est très exactement le « code
+    // nouveau » que le critère d'acceptation de docs/10 §4 interdit.
+    expect(afterRestore.PromptTemplate).toBe(expectedPromptTemplateCount());
   });
 
   it("rend le livre repéré à l'identique, champ à champ", (ctx) => {

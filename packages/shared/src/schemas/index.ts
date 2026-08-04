@@ -20,6 +20,7 @@ export * from "./book";
 export * from "./judge";
 export * from "./pipeline";
 export * from "./fabrication";
+export * from "./launch";
 
 import { jsonSchemaDocumentSchema } from "./common";
 import { narrationMechanicsSchema, sampleTextsSchema, styleGuideSchema } from "./persona";
@@ -39,6 +40,7 @@ import {
   commandPayloadSchema,
   costTokensSchema,
   promptSnapshotContentSchema,
+  runPlanSchema,
   runScopeSchema,
 } from "./pipeline";
 import {
@@ -81,6 +83,7 @@ export const JSON_FIELD_SCHEMAS: Readonly<Record<JsonFieldKey, ZodTypeAny>> = Ob
   // -------------------------------------------------------------------- pipeline
   "PipelineRun.scope": runScopeSchema,
   "PipelineRun.costTokens": costTokensSchema,
+  "PipelineRun.plan": runPlanSchema,
   "StepState.artifactRef": artifactRefSchema,
   "PromptSnapshot.content": promptSnapshotContentSchema,
 

@@ -1,0 +1,515 @@
+/**
+ * Le PLAN DE RUN — docs/06 §1 : « Un `PipelineRun` est un DAG d'étapes déclaré par un plan
+ * de run GÉNÉRÉ AU LANCEMENT à partir du moule + des options du livre. »
+ *
+ * Ce module est la traduction exécutable du DAG type de docs/06 §2. Il est PUR : il ne lit
+ * ni base, ni disque, ni horloge — on lui donne un moule et des options, il rend une liste
+ * d'étapes et de dépendances. C'est ce qui le rend testable ligne à ligne, et c'est
+ * indispensable : une erreur d'arête ici ne casse rien visiblement, elle fait simplement
+ * écrire un chapitre avant que ses briefs n'existent.
+ *
+ * Trois exigences contractuelles gouvernent le tout :
+ *
+ * - **L'ordre de docs/06 §2 (paragraphe « Ordre contractuel à retenir »)** : TOUTES les
+ *   pièces du livre (préambule, intro, conclusion, essentiel, lexique, résumé, bio,
+ *   citations) existent AVANT les passes globales W4-W6, qui précèdent le double jury, qui
+ *   précède la fabrication. « Rien de ce qui figure dans le livre n'échappe au jugement
+ *   final, et la fabrication n'attend jamais un élément non produit. » C'est l'un des 18
+ *   constats de l'audit adversarial de docs/19 — l'ordre naïf était FAUX.
+ * - **La cascade de docs/06 §3** : le nombre de chapitres, les mots par chapitre et le
+ *   nombre de visuels se DÉDUISENT de `targetWords` et du moule. Rien n'est fixe.
+ * - **Le critère d'acceptation de docs/10 §4** : « Ajouter un moule = ajouter un fichier de
+ *   config + ses gabarits + seeds, AUCUN code nouveau. » Ce fichier ne contient donc AUCUN
+ *   `if (mold.key === …)`. Tout ce qu'un moule change passe par `MoldConfig`.
+ */
+
+import { BookForgeError } from "../errors";
+import type { MoldConfig } from "../schemas/mold";
+import type { LaunchOptions } from "../schemas/launch";
+import { TARGET_WORDS_DEFAULT } from "../schemas/launch";
+import type { RunPlan, RunPlanStep } from "../schemas/pipeline";
+import { runPlanSchema } from "../schemas/pipeline";
+import { validatePlan } from "./dag";
+
+/* ============================================================ formes du plan */
+
+/**
+ * Les formes du plan vivent dans `schemas/pipeline.ts`, pas ici.
+ *
+ * Ce n'est pas un rangement : `PipelineRun.plan` est une colonne `Json`, et docs/04 pose que
+ * « tous les `Json` sont doublés d'un schéma zod ». Déclarer ici une interface TypeScript
+ * jumelle du schéma aurait produit deux définitions de la même chose, dont une seule aurait
+ * été vérifiée à l'exécution — et c'est toujours l'autre qui dérive.
+ */
+export type { RunPlan, RunPlanStep } from "../schemas/pipeline";
+
+/** File BullMQ qui exécutera l'étape (docs/06 §4). */
+export type StepQueue = RunPlanStep["queue"];
+
+/**
+ * Ce qu'un appelant fournit pour construire une étape : le schéma applique ensuite ses
+ * défauts (`cost`, `mechanical`, `humanGate`, `dependsOn`).
+ */
+type StepDraft = Partial<RunPlanStep> & { key: string; queue: StepQueue };
+
+export interface BuildRunPlanInput {
+  options: LaunchOptions;
+  mold: MoldConfig;
+}
+
+/* ================================================== cascade de la longueur */
+
+/**
+ * Poids des pièces fixes (préambule, intro, conclusion, essentiel) déclaré par le moule.
+ *
+ * Les `targetWords` d'une pièce sont exprimés pour le livre de référence (25 000 mots) : ce
+ * sont les valeurs des seeds de moules. docs/06 §3 exige que « tout s'adapte en cascade :
+ * sommaire, briefs, nombre de visuels, profondeur du lexique, LONGUEUR DE L'ESSENTIEL ».
+ * Les garder constants ferait qu'un livre de 5 000 mots consacrerait 3 400 mots — les deux
+ * tiers — à ses annexes, et qu'il ne resterait pas de quoi faire un seul chapitre au format
+ * du moule. C'est précisément le cas que docs/06 §3 documente comme devant donner « 2-3
+ * chapitres compacts », et non zéro.
+ */
+function fixedWords(mold: MoldConfig, targetWords: number): number {
+  const facteur = targetWords / TARGET_WORDS_DEFAULT;
+  let total = 0;
+  for (const item of mold.structure.items) {
+    if (item.kind === "chapitre" || item.presence === "removed") continue;
+    total += Math.round((item.targetWords ?? 0) * facteur);
+  }
+  return total;
+}
+
+/**
+ * Nombre de chapitres déduit de `targetWords` et du moule (docs/06 §3).
+ *
+ * La cible est le milieu de la fourchette du moule ; les bornes servent ensuite de garde-fou.
+ * Quand aucun entier ne satisfait les deux bornes à la fois — cas des livres très courts —
+ * c'est la borne HAUTE qui l'emporte : dépasser `max` mots par chapitre produit un pavé que
+ * le Juge Structure refuserait, alors que passer sous `min` produit des « chapitres
+ * compacts », ce que docs/06 §3 nomme et accepte explicitement.
+ */
+export function chapterCount(mold: MoldConfig, targetWords: number, forced?: number): number {
+  if (forced !== undefined) return forced;
+
+  const budget = Math.max(0, targetWords - fixedWords(mold, targetWords));
+  const { min, max } = mold.wordsPerChapter;
+  const milieu = (min + max) / 2;
+
+  const vise = Math.max(1, Math.round(budget / milieu));
+  const planchers = Math.max(1, Math.ceil(budget / max)); // ne pas dépasser `max`
+  const plafonds = Math.max(1, Math.floor(budget / min)); // ne pas passer sous `min`
+
+  if (planchers > plafonds) return planchers;
+  return Math.min(Math.max(vise, planchers), plafonds);
+}
+
+/** Mots visés par chapitre, une fois les pièces fixes retirées et le compte arrêté. */
+export function wordsPerChapter(mold: MoldConfig, targetWords: number, chapters: number): number {
+  if (chapters <= 0) {
+    throw new BookForgeError("ILLEGAL_TRANSITION", "Un livre a au moins un chapitre.", {
+      chapters,
+    });
+  }
+  const budget = Math.max(0, targetWords - fixedWords(mold, targetWords));
+  return Math.round(budget / chapters);
+}
+
+/**
+ * Nombre de visuels planifiés — « ratio ~1/1 200 mots, borné par moule » (docs/06 §3,
+ * docs/10 §4). A5 se voit imposer ce nombre ; il ne l'invente pas.
+ */
+export function visualCount(mold: MoldConfig, targetWords: number): number {
+  return Math.min(mold.maxVisuals, Math.round(targetWords / mold.visualsPerWords));
+}
+
+/* ============================================================ construction */
+
+/** Fabrique d'étape, pour ne pas répéter la file et le coût à chaque ligne. */
+function llm(
+  key: string,
+  promptKey: string,
+  dependsOn: readonly string[],
+  extra: Partial<RunPlanStep> = {},
+): StepDraft {
+  return { key, promptKey, queue: "llm", cost: 1, dependsOn: [...dependsOn], ...extra };
+}
+
+function mecanique(
+  key: string,
+  dependsOn: readonly string[],
+  extra: Partial<RunPlanStep> = {},
+): StepDraft {
+  // Coût 0,2 : une étape mécanique ne consomme pas de quota et dure quelques secondes.
+  // Lui donner le même poids qu'un chapitre rendrait la barre de progression malhonnête
+  // (docs/06 §6 : « pas de 99 % qui dure une heure »).
+  return {
+    key,
+    queue: "commands",
+    cost: 0.2,
+    mechanical: true,
+    dependsOn: [...dependsOn],
+    ...extra,
+  };
+}
+
+/**
+ * Construit le plan complet d'un run `full` (docs/06 §2).
+ *
+ * Le plan est validé avant d'être rendu : `validatePlan` refuse les clés en double, les
+ * dépendances fantômes et les cycles. Un plan invalide ne doit JAMAIS atteindre la base —
+ * il y ferait un run qui n'avance pas, sans erreur nulle part.
+ */
+export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
+  const { options, mold } = input;
+  const chapitres = chapterCount(mold, options.targetWords, options.forcedChapters);
+  const motsParChapitre = wordsPerChapter(mold, options.targetWords, chapitres);
+  const visuels = visualCount(mold, options.targetWords);
+
+  const brouillon: StepDraft[] = [];
+  const push = (...ajouts: StepDraft[]): void => {
+    brouillon.push(...ajouts);
+  };
+
+  /* ---------------------------------------------------- stratégie (docs/06 §2) */
+
+  push(llm("S1", "S1-carte-identite-livre", [], { cost: 1.5 }));
+  push(llm("S2", "S2-compilateur-de-prompts", ["S1"], { cost: 2 }));
+
+  // VÉRIF-PROMPTS : « étape BLOQUANTE du DAG, juste après la compilation S2 » (docs/07 §4).
+  // Niveau 1 (linter mécanique) et niveau 2 (juge LLM, UN appel pour l'ensemble) sont deux
+  // étapes distinctes parce qu'elles échouent différemment : le linter bloque net, le juge
+  // rend des corrections appliquées par recompilation ciblée (une boucle).
+  push(mecanique("VERIF-PROMPTS:linter", ["S2"], { cost: 0.5 }));
+  push(
+    llm("VERIF-PROMPTS:juge", "S2-compilateur-de-prompts", ["VERIF-PROMPTS:linter"], {
+      cost: 1.5,
+    }),
+  );
+  // Le gel du PromptSet (docs/07 §4, « Traçabilité ») se fait APRÈS le juge : figer avant
+  // archiverait des prompts que la recompilation ciblée allait encore corriger, et le livre
+  // ne serait pas re-générable avec « ses prompts d'époque ».
+  push(mecanique("PROMPT-SNAPSHOT", ["VERIF-PROMPTS:juge"]));
+
+  const apresPrompts = ["PROMPT-SNAPSHOT"];
+  push(llm("S3", "S3-etude-de-marche", apresPrompts));
+  push(llm("S4", "S4-positionnement-buzz", apresPrompts));
+  push(llm("S6", "S6-mecaniques-bestseller", apresPrompts));
+  push(llm("S5", "S5-contrat-de-lecture", ["S3", "S4", "S6"]));
+
+  /* ------------------------------------------------------------- recherche */
+
+  const recherche = ["R1", "R2", "R3", "R4", "R5"];
+  push(llm("R1", "R1-plan-de-recherche", ["S5"]));
+  push(llm("R2", "R2-extracteur-de-faits", ["R1"], { cost: 2 }));
+  push(llm("R3", "R3-verificateur-croise", ["R2"]));
+  push(llm("R4", "R4-chasseur-histoires", ["R1"]));
+  push(llm("R5", "R5-banque-analogies", ["R1"]));
+
+  // R6 n'existe que si la marque est demandée (docs/06 §2 : « [∥ R6 corpus marque if brand] »).
+  // « aucune » est un engagement de non-présence vérifié mécaniquement (docs/10 §1) :
+  // planifier R6 dans ce cas produirait un corpus de marque pour un livre qui a promis de
+  // n'en porter aucune trace.
+  if (options.brand !== "aucune") {
+    push(llm("R6", "R6-corpus-marque", ["R1"]));
+    recherche.push("R6");
+  }
+
+  /* ---------------------------------------------------------- architecture */
+
+  // « A1×3 architectures candidates (UN gabarit A1 paramétré par {{philosophie}}, exécuté
+  // 3 fois — le comptage des 57 gabarits n'est pas affecté) » (docs/06 §2).
+  const a1 = [1, 2, 3].map((n) => `A1:candidat:${n}`);
+  for (const key of a1) {
+    push(llm(key, "A1-architecte", recherche, { cost: 1.5 }));
+  }
+  push(llm("A2", "A2-juge-architectures", a1));
+  push(llm("A3", "A3-bible-du-livre", ["A2"], { cost: 2 }));
+  push(llm("A4", "A4-briefs-chapitres", ["A3"], { cost: 2 }));
+  push(llm("A5", "A5-plan-des-visuels", ["A3"]));
+
+  /* --------------------------------------------------------------- écriture */
+
+  push(llm("E1", "E1-voix-auteur", ["A4"], { cost: 1.5 }));
+
+  // CHECKPOINT-1, optionnel et désactivé par défaut (docs/10 §1, docs/19). Quand il est
+  // absent, il ne laisse AUCUNE trace dans le plan : une étape « sautée » d'office
+  // apparaîtrait dans la timeline comme une attente qui n'a jamais eu lieu.
+  let avantChapitres = ["E1", "A5"];
+  if (options.checkpointToc) {
+    push(mecanique("CHECKPOINT-1", ["E1", "A5"], { humanGate: true, queue: "commands" }));
+    avantChapitres = ["CHECKPOINT-1"];
+  }
+
+  /*
+   * Chapitres — SÉQUENTIELS (docs/06 §2, en capitales dans le document).
+   *
+   * Ce n'est pas une limite technique : E4 produit le résumé de continuité qui alimente le
+   * chapitre suivant (`{{previousSummaries}}`). Paralléliser les chapitres produirait des
+   * chapitres qui s'ignorent — exactement le défaut que le Juge Cohérence est censé
+   * attraper, sauf qu'il serait devenu systématique.
+   */
+  let precedent = avantChapitres;
+  const finsDeChapitre: string[] = [];
+  for (let i = 1; i <= chapitres; i += 1) {
+    const ouverture = `E2:chapitre:${i}`;
+    const redaction = `E3:chapitre:${i}`;
+    const resume = `E4:chapitre:${i}`;
+    push(llm(ouverture, "E2-ouverture-chapitre", precedent, { chapterIndex: i }));
+    push(llm(redaction, "E3-redacteur-chapitre", [ouverture], { chapterIndex: i, cost: 4 }));
+    push(llm(resume, "E4-resumeur-continuite", [redaction], { chapterIndex: i }));
+    // La boucle qualité (juges du chapitre ∥ → W1/W2/W3 ciblées → re-juges, max 3) arrive au
+    // lot 4 : elle s'insérera ICI, entre E4 et le chapitre suivant. Ne pas la déclarer
+    // aujourd'hui est un choix explicite — une étape planifiée que rien n'exécute laisserait
+    // le run en attente indéfinie, ce qui est pire qu'une étape absente et datée.
+    precedent = [resume];
+    finsDeChapitre.push(resume);
+  }
+
+  // Gabarits propres au moule (docs/10 §4) : une étape par gabarit déclaré, sans une seule
+  // ligne de code par moule. Ils s'exécutent une fois les chapitres écrits — ce sont des
+  // pièces rapportées (fiches d'artefact, exercices, cas clients) qui référencent le texte.
+  const etapesMoule = mold.templates.map((template) => `MOULE:${template.key}`);
+  for (const template of mold.templates) {
+    push(llm(`MOULE:${template.key}`, template.key, precedent, { cost: 1.5 }));
+  }
+
+  /* ------------------------------------------------- passes globales du texte */
+
+  const apresChapitres = [...precedent, ...etapesMoule];
+  push(llm("E7", "E7-titres-internes", apresChapitres));
+  push(llm("E8", "E8-tension-narrative", apresChapitres, { cost: 2 }));
+  push(llm("E10", "E10-phrases-choc", apresChapitres, { cost: 2 }));
+
+  const apresPassesTexte = ["E7", "E8", "E10"];
+  // Ordre imposé par docs/09 §1 (« l'introduction est écrite en dernier ») et docs/06 §2 :
+  // E5 → E6 → E0 → E9, en série. Chacune résume ce que la précédente a figé.
+  push(llm("E5", "E5-intro-magistrale", apresPassesTexte, { cost: 1.5 }));
+  push(llm("E6", "E6-conclusion-envol", ["E5"], { cost: 1.5 }));
+  push(llm("E0", "E0-preambule", ["E6"]));
+  push(llm("E9", "E9-essentiel-du-livre", ["E0"], { cost: 1.5 }));
+
+  // Le lexique est GÉNÉRÉ depuis les `GlossaryEntry` approuvées (docs/06 §2) — donc
+  // mécanique, aucun appel LLM. Il reste planifié même quand le moule le déclare optionnel :
+  // c'est le nombre de termes approuvés (`glossaryMinTerms`) qui décide à l'exécution s'il
+  // produit une pièce ou rien, et cette décision-là dépend du contenu, pas des options.
+  push(mecanique("LEXIQUE", ["E9"]));
+
+  /* ------------------------------------------------------------------- buzz */
+
+  // « le résumé/4e de couv Z3, la bio Z7 et les citations Z5 ENTRENT dans le livre »
+  // (docs/06 §2) : le buzz précède donc les passes globales W4-W6 et le jugement final.
+  const buzzBase = ["LEXIQUE"];
+  push(llm("Z1", "Z1-optimiseur-titre", buzzBase));
+  push(llm("Z2", "Z2-hook-premiere-page", buzzBase));
+  push(llm("Z4", "Z4-mots-cles-categories", ["Z1"]));
+  push(llm("Z5", "Z5-citations-partageables", [...buzzBase, "E10"]));
+  push(llm("Z7", "Z7-page-auteur", buzzBase));
+  push(llm("Z3", "Z3-description-amazon", ["Z1", "Z4", "Z5"]));
+  push(llm("Z6", "Z6-plan-de-lancement", ["Z3"]));
+  push(llm("Z8", "Z8-juge-buzz", ["Z3", "Z6", "Z2", "Z7"]));
+
+  /* ------------------------------- passes globales sur le manuscrit COMPLET */
+
+  // docs/06 §2 : « W4 harmonisation → W5 vérif faits → W6 typographie (sur le manuscrit
+  // COMPLET assemblé) ». L'assemblage est explicite : sans lui, W4 recevrait des morceaux
+  // et « harmoniserait » ce qu'il aurait sous la main.
+  push(mecanique("ASSEMBLAGE", ["Z8", "E9"], { cost: 0.5 }));
+  push(llm("W4", "W4-harmonisateur", ["ASSEMBLAGE"], { cost: 2 }));
+  push(llm("W5", "W5-verificateur-final-faits", ["W4"], { cost: 2 }));
+  push(llm("W6", "W6-polisseur-typographique", ["W5"]));
+
+  // Le manuscrit FR est complet ici — c'est la frontière du gate du lot 3 (docs/17 :
+  // « Livre d'Or jusqu'au manuscrit complet en mock »).
+  const manuscriptCompleteKey = "MANUSCRIT-COMPLET";
+  push(mecanique(manuscriptCompleteKey, ["W6"], { cost: 0.5 }));
+
+  /* -------------------------------------------------- jugement final et contrôles */
+
+  // Re-jugement sur diff (N.5), double jury + J17 : lot 4. Les étapes sont déclarées ici
+  // parce que la fabrication en DÉPEND contractuellement (« rien de ce qui figure dans le
+  // livre n'échappe au jugement final ») et qu'un plan qui les omettrait laisserait croire
+  // que la fabrication peut partir sans elles.
+  push(mecanique("REJUGEMENT-DIFF", [manuscriptCompleteKey], { cost: 1 }));
+  push(mecanique("DOUBLE-JURY", ["REJUGEMENT-DIFF"], { cost: 2, queue: "llm" }));
+
+  let avantVisuels = ["DOUBLE-JURY"];
+  // « [contrôle marque si toggle ≠ livre de marque] » (docs/06 §2) : quand la marque est le
+  // sujet du livre, il n'y a rien à contrôler ; dans les deux autres cas, le scan du
+  // manuscrit est ce qui rend l'engagement de docs/10 §1 vérifiable et non déclaratif.
+  if (options.brand !== "livre-de-marque") {
+    push(mecanique("CONTROLE-MARQUE", ["DOUBLE-JURY"]));
+    avantVisuels = ["CONTROLE-MARQUE"];
+  }
+
+  /* -------------------------------------------------------- visuels et couverture */
+
+  push(llm("I1", "I1-directeur-artistique", ["A5"]));
+  const visuelsKeys: string[] = [];
+  for (let n = 1; n <= visuels; n += 1) {
+    const key = `I2:visuel:${n}`;
+    push(llm(key, "I2-concepteur-schema", ["I1", ...avantVisuels], { cost: 0.8 }));
+    const rendu = `RENDU:visuel:${n}`;
+    push({ key: rendu, queue: "render", cost: 0.5, mechanical: true, dependsOn: [key] });
+    visuelsKeys.push(rendu);
+  }
+  push(llm("I3", "I3-concepteur-graphique", ["I1", ...avantVisuels]));
+  push(llm("I4", "I4-prompteur-illustration", ["I1", ...avantVisuels]));
+  push(llm("I5", "I5-juge-visuel", [...visuelsKeys, "I3", "I4"]));
+  push(llm("I6", "I6-prompteur-couverture", ["I1", "Z1", ...avantVisuels]));
+  push({ key: "COUVERTURE", queue: "render", cost: 1, mechanical: true, dependsOn: ["I6"] });
+
+  // Banc d'essai des artefacts : seulement si le moule en produit (docs/10 §4/§5). Le moule
+  // le DÉCLARE — aucun `if` sur sa clé.
+  const bancEssai: string[] = [];
+  if (mold.artifactBench) {
+    push(mecanique("BANC-ESSAI", [manuscriptCompleteKey], { cost: 2, queue: "llm" }));
+    bancEssai.push("BANC-ESSAI");
+  }
+
+  /* ------------------------------------------------------------- fabrication FR */
+
+  push(mecanique("PLAGIAT", [manuscriptCompleteKey]));
+
+  const avantFabrication = ["PLAGIAT", "I5", "COUVERTURE", ...avantVisuels, ...bancEssai];
+  const fabricationsFr: string[] = [];
+  for (const format of options.formats) {
+    const key = `FABRICATION:fr:${format}`;
+    push({
+      key,
+      queue: "fabrication",
+      cost: 1.5,
+      mechanical: true,
+      locale: "fr",
+      dependsOn: avantFabrication,
+    });
+    fabricationsFr.push(key);
+  }
+  push(mecanique("KIT-KDP:fr", [...fabricationsFr, "Z3", "Z4"], { locale: "fr" }));
+  // Paquet web (docs/13 §3 bis) : la page publiée sur axion-ia.com. Elle part du même
+  // matériel que le kit KDP, et jamais avant lui.
+  push(mecanique("PAQUET-WEB:fr", ["KIT-KDP:fr"], { locale: "fr" }));
+
+  /* ------------------------------------------------------------------- audio */
+
+  // « U1 adaptation orale + U5 lexique de prononciation (texte audio-ready ARCHIVÉ —
+  // synthèse en V1.1) » : ces deux étapes sont planifiées même sans format `audio`, car
+  // docs/06 §2 les place dans le DAG type. Le format `audio` ajoute, lui, le découpage et
+  // le jugement d'écoute.
+  push(llm("U1", "U1-adaptateur-oral", [manuscriptCompleteKey], { cost: 2 }));
+  push(llm("U5", "U5-lexique-prononciation", [manuscriptCompleteKey]));
+  if (options.formats.includes("audio")) {
+    push(llm("U2", "U2-didascalies-voix", ["U1"]));
+    push(llm("U3", "U3-decoupeur-audio", ["U2"]));
+    push(llm("U4", "U4-juge-ecoute", ["U3", "U5"]));
+  }
+
+  /* --------------------------------------------------------------- traduction */
+
+  const traductions: string[] = [];
+  for (const locale of options.locales) {
+    if (locale === "fr") continue;
+    push(llm(`T1:${locale}`, "T1-bible-traduction", [manuscriptCompleteKey], { locale }));
+    const chapitresTraduits: string[] = [];
+    for (let i = 1; i <= chapitres; i += 1) {
+      const key = `T2:${locale}:chapitre:${i}`;
+      push(
+        llm(key, "T2-traducteur-chapitre", [`T1:${locale}`], {
+          locale,
+          chapterIndex: i,
+          cost: 2,
+        }),
+      );
+      chapitresTraduits.push(key);
+    }
+    push(llm(`T3:${locale}`, "T3-harmonisateur-en", chapitresTraduits, { locale, cost: 1.5 }));
+    push(llm(`T4:${locale}`, "T4-juge-natif", [`T3:${locale}`], { locale }));
+    // Tribunal EN (docs/12, lot 7) : déclaré pour la même raison que le double jury FR.
+    push(mecanique(`TRIBUNAL:${locale}`, [`T4:${locale}`], { locale, cost: 2, queue: "llm" }));
+
+    const fabricationsLocale: string[] = [];
+    for (const format of options.formats) {
+      const key = `FABRICATION:${locale}:${format}`;
+      push({
+        key,
+        queue: "fabrication",
+        cost: 1.5,
+        mechanical: true,
+        locale,
+        dependsOn: [`TRIBUNAL:${locale}`, "COUVERTURE"],
+      });
+      fabricationsLocale.push(key);
+    }
+    push(mecanique(`KIT-KDP:${locale}`, fabricationsLocale, { locale }));
+    traductions.push(`KIT-KDP:${locale}`);
+  }
+
+  /* ------------------------------------------------------- checkpoint final (ADR-9) */
+
+  // Bloquant, sans exception : ADR-9 (« l'humain valide ») et docs/06 §2 (« CHECKPOINT FINAL
+  // humain (bloquant) → ready »). C'est la seule étape que le pipeline ne peut pas franchir
+  // seul, et elle dépend de TOUT ce qui est livrable.
+  push(
+    mecanique("CHECKPOINT-FINAL", ["PAQUET-WEB:fr", ...traductions, "U1", "U5", "Z6"], {
+      humanGate: true,
+    }),
+  );
+
+  // Le plan est PARSÉ, pas seulement typé : c'est lui qui atterrit dans la colonne `Json`
+  // `PipelineRun.plan`, et docs/04 exige que tout `Json` franchisse son schéma zod. Le parse
+  // applique en outre les défauts (`mechanical`, `humanGate`, `dependsOn`) une seule fois,
+  // au lieu de les répéter sur chacune des ~120 étapes construites plus haut.
+  const plan = runPlanSchema.parse({
+    steps: brouillon,
+    chapterCount: chapitres,
+    wordsPerChapter: motsParChapitre,
+    visualCount: visuels,
+    manuscriptCompleteKey,
+  });
+
+  // `validatePlan` après le parse : il refuse les clés en double, les dépendances fantômes
+  // et les cycles. Un plan invalide ne doit JAMAIS atteindre la base — il y ferait un run
+  // qui n'avance pas, sans erreur nulle part.
+  validatePlan(plan.steps);
+  return plan;
+}
+
+/* ================================================================ sous-plans */
+
+/**
+ * Sous-plan menant aux étapes demandées : leur fermeture transitive de dépendances.
+ *
+ * C'est ce qui donne un sens exécutable au gate du lot 3 (« Livre d'Or jusqu'au manuscrit
+ * complet en mock ») sans écrire un second plan tronqué à côté du vrai — un plan de test
+ * distinct du plan de production ne testerait pas le plan de production.
+ *
+ * Les étapes rendues gardent leurs dépendances INTACTES : elles sont toutes présentes par
+ * construction, donc `validatePlan` continue de passer sur le sous-plan.
+ */
+export function subPlanThrough(
+  steps: readonly RunPlanStep[],
+  targets: readonly string[],
+): RunPlanStep[] {
+  const byKey = new Map(steps.map((step) => [step.key, step]));
+  for (const target of targets) {
+    if (!byKey.has(target)) {
+      throw new BookForgeError(
+        "ILLEGAL_TRANSITION",
+        `Étape cible inconnue dans le plan : ${target}.`,
+        { target },
+      );
+    }
+  }
+
+  const retenues = new Set<string>();
+  const descendre = (key: string): void => {
+    if (retenues.has(key)) return;
+    retenues.add(key);
+    for (const dependance of byKey.get(key)?.dependsOn ?? []) descendre(dependance);
+  };
+  for (const target of targets) descendre(target);
+
+  // L'ordre du plan d'origine est conservé : il est lisible par un humain (stratégie,
+  // recherche, architecture, écriture…) et la timeline de l'UI s'appuie dessus.
+  return steps.filter((step) => retenues.has(step.key));
+}

@@ -114,8 +114,27 @@ export function loadTemplates(root: string = templatesRoot()): PromptTemplate[] 
   return templates.sort((a, b) => a.key.localeCompare(b.key));
 }
 
+/**
+ * Les gabarits du catalogue CŒUR — les 57, à l'exclusion des gabarits de moule.
+ *
+ * docs/10 §4 fixe la règle de comptage « sans ambiguïté » : « le catalogue cœur compte 57
+ * gabarits (référentiel des tests) ; les gabarits de moule sont des `PromptTemplate`
+ * supplémentaires DE PHASE `moule` ». La phase est donc le seul discriminant, et il est
+ * mécanique : un gabarit de moule rangé ailleurs se ferait passer pour un gabarit cœur et
+ * fausserait silencieusement le référentiel — c'est exactement ce que `moldTemplateSchema`
+ * empêche côté config, et ce que cette fonction empêche côté disque.
+ */
+export function loadCoreTemplates(root: string = templatesRoot()): PromptTemplate[] {
+  return loadTemplates(root).filter((template) => template.phase !== "moule");
+}
+
+/** Les gabarits apportés par les moules (docs/10 §4) — comptés à part, jamais dans les 57. */
+export function loadMoldTemplates(root: string = templatesRoot()): PromptTemplate[] {
+  return loadTemplates(root).filter((template) => template.phase === "moule");
+}
+
 /** Clés déclarées au catalogue mais pas encore rédigées — le reste à faire, dit franchement. */
 export function missingTemplates(root: string = templatesRoot()): string[] {
-  const present = new Set(loadTemplates(root).map((template) => template.key));
+  const present = new Set(loadCoreTemplates(root).map((template) => template.key));
   return PROMPT_KEYS.filter((key) => !present.has(key));
 }

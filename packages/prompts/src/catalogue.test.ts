@@ -8,13 +8,25 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { CORE_PROMPT_COUNT, PROMPT_KEYS, loadTemplates, missingTemplates } from "./catalogue";
+import {
+  CORE_PROMPT_COUNT,
+  PROMPT_KEYS,
+  loadCoreTemplates,
+  loadMoldTemplates,
+  missingTemplates,
+} from "./catalogue";
 import { knownOutputSchemaNames } from "@bookforge/shared";
 import { CONTRACT_SECTIONS } from "./template";
 import { compilePrompt } from "./compiler";
 import { lintPrompt } from "./linter";
 
-const TEMPLATES = loadTemplates();
+/**
+ * Les 57 du catalogue CŒUR. Les gabarits de moule vivent dans le même arbre mais ne
+ * comptent PAS dans le référentiel (docs/10 §4) : les mêler ici ferait dire au test « 69 »
+ * là où le projet engage 57, et le chiffre 57 est LE référentiel unique (docs/07 §1).
+ */
+const TEMPLATES = loadCoreTemplates();
+const GABARITS_DE_MOULE = loadMoldTemplates();
 
 describe("le référentiel de 57 (docs/07 §1)", () => {
   it("déclare exactement 57 clés, sans doublon", () => {
@@ -127,6 +139,24 @@ describe("les 57 sont RÉDIGÉS (docs/17 §4, gate du lot 3)", () => {
       });
       const issues = lintPrompt(template, compiled, { language: "fr", knownSchemas });
       expect(issues, `${template.key} : ${issues.map((i) => i.message).join(" | ")}`).toEqual([]);
+    }
+  });
+
+  it("compte les gabarits de moule À PART, jamais dans les 57 (docs/10 §4)", () => {
+    // La règle de comptage de docs/10 §4 : « 57 + somme des gabarits déclarés par les moules
+    // seedés ». Elle n'a de sens que si les deux ensembles sont DISJOINTS et si la phase
+    // `moule` est le seul discriminant — sinon un gabarit de moule finirait par se compter
+    // deux fois, ou pas du tout.
+    expect(GABARITS_DE_MOULE.length).toBeGreaterThan(0);
+    for (const template of GABARITS_DE_MOULE) {
+      expect(template.phase, template.key).toBe("moule");
+      expect(PROMPT_KEYS as readonly string[], template.key).not.toContain(template.key);
+    }
+    for (const template of GABARITS_DE_MOULE) {
+      expect(
+        TEMPLATES.map((core) => core.key),
+        template.key,
+      ).not.toContain(template.key);
     }
   });
 

@@ -15,3 +15,10 @@ export * from "./images";
 export * from "./audio";
 export * from "./traduction";
 export * from "./buzz";
+/**
+ * Les gabarits de moule (docs/10 §4) sont hors des 57, mais leurs schémas de sortie vivent
+ * ici comme les autres : VÉRIF-PROMPTS croise TOUT `outputSchema` déclaré contre le registre
+ * réel, et un schéma absent du baril ferait échouer le linter sur un gabarit parfaitement
+ * valide — ou, pire, le laisserait passer avec un nom mort si le registre était optionnel.
+ */
+export * from "./moule";

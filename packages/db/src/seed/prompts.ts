@@ -1,13 +1,20 @@
 /**
- * Les 57 gabarits maîtres — **gabarits VIDES** au lot 1 (docs/17 lot 1 :
- * « seeds idempotents (moules, juges, profils, gabarits vides) »).
+ * Le RÉFÉRENTIEL des gabarits de prompts, et leur RÉSOLUTION depuis le disque.
  *
- * Le texte des 57 prompts et leurs schémas de sortie sont rédigés au lot 3
- * (docs/07 §3). Ce fichier fixe le RÉFÉRENTIEL : les clés, les phases et le modèle
- * visé — « le chiffre 57 est LE référentiel unique du projet (seeds, tests de comptage,
- * linter) » (docs/07 §1).
+ * Deux choses vivent ici, et il faut les distinguer pour ne pas se tromper de source de
+ * vérité :
  *
- * Décompte : 54 de l'annexe 99 PARTIE C (S1-S6, R1-R6, A1-A5, E1-E8, W1-W6, I1-I6,
+ *  1. **Le référentiel** (`PROMPT_TEMPLATE_SEEDS`, `MOLD_PROMPT_TEMPLATE_SEEDS`) : la
+ *     LISTE des clés qui doivent exister en base, avec leur rôle. « Le chiffre 57 est LE
+ *     référentiel unique du projet (seeds, tests de comptage, linter) » (docs/07 §1),
+ *     auquel s'ajoutent « les gabarits de moule […] déclarés par la config du moule qui
+ *     les possède » (docs/10 §4).
+ *  2. **Le contenu** : le texte, la phase, le modèle et le schéma de sortie viennent du
+ *     FICHIER `packages/prompts/templates/<phase>/<key>.md`, « le seed les charge en
+ *     base » (docs/07 §1). Le fichier prime : le référentiel ci-dessous ne sert qu'à
+ *     savoir CE QU'ON ATTEND, et de repli explicite quand un fichier manque encore.
+ *
+ * Décompte cœur : 54 de l'annexe 99 PARTIE C (S1-S6, R1-R6, A1-A5, E1-E8, W1-W6, I1-I6,
  * U1-U5, T1-T4, Z1-Z8) + E0 préambule + E9 essentiel-du-livre + E10 phrases-choc.
  * A1 est UN gabarit paramétré par `{{philosophie}}`, exécuté trois fois : le comptage
  * n'est pas affecté (docs/06 §2).
@@ -16,6 +23,9 @@
  * pour rédaction/passes mécaniques » (docs/05 §3).
  */
 
+import { loadTemplates, templatesRoot, type PromptTemplate } from "@bookforge/prompts";
+import { jsonSchemaDocumentSchema, knownOutputSchemaNames } from "@bookforge/shared";
+import { MOLD_SEEDS } from "./molds";
 import type { ModelIntent, PromptPhase } from "./types";
 
 export interface PromptTemplateSeed {
@@ -199,7 +209,7 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
   {
     key: "E10-phrases-choc",
     phase: "ecriture",
-    model: "sonnet",
+    model: "opus",
     role: "2-3 phrases marquantes par chapitre, intégrées naturellement (docs/07 §1)",
   },
 
@@ -245,7 +255,7 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
   {
     key: "I1-directeur-artistique",
     phase: "images",
-    model: "sonnet",
+    model: "opus",
     role: "Charte visuelle du livre depuis la Carte d'Identité",
   },
   {
@@ -275,7 +285,7 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
   {
     key: "I6-prompteur-couverture",
     phase: "images",
-    model: "sonnet",
+    model: "opus",
     role: "4 directions créatives de couverture argumentées",
   },
 
@@ -341,19 +351,19 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
   {
     key: "Z1-optimiseur-titre",
     phase: "buzz",
-    model: "sonnet",
+    model: "opus",
     role: "10 variantes de titre/sous-titre notées sur 6 critères de marché",
   },
   {
     key: "Z2-hook-premiere-page",
     phase: "buzz",
-    model: "sonnet",
+    model: "opus",
     role: "Première page partageable en capture d'écran",
   },
   {
     key: "Z3-description-amazon",
     phase: "buzz",
-    model: "sonnet",
+    model: "opus",
     role: "Description HTML Amazon en copywriting (AIDA)",
   },
   {
@@ -393,3 +403,273 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
  * c'est voulu — le catalogue est un contrat, pas une suggestion.
  */
 export const CORE_PROMPT_COUNT = 57;
+
+/* ------------------------------------------------- gabarits de moule (docs/10 §4) */
+
+/**
+ * Un gabarit APPARTENANT à un moule. docs/10 §4 : « les gabarits de moule sont des
+ * `PromptTemplate` supplémentaires de phase `moule`, déclarés par la config du moule qui
+ * les possède ».
+ *
+ * Cette liste n'est donc PAS écrite à la main : elle est DÉRIVÉE de `MOLD_SEEDS`. C'est la
+ * condition littérale de « ajouter un moule = ajouter un fichier de config + ses gabarits
+ * + seeds, AUCUN code nouveau » — un tableau recopié ici serait précisément le code
+ * nouveau que docs/10 §4 interdit, et il divergerait au premier moule ajouté.
+ */
+export interface MoldPromptTemplateSeed {
+  key: string;
+  phase: PromptPhase;
+  /**
+   * Intention de modèle de REPLI, utilisée seulement tant que le fichier `.md` du gabarit
+   * n'existe pas. Dès qu'il existe, c'est son en-tête qui fait foi (docs/07 §1).
+   * `sonnet` : un gabarit de moule produit une fiche structurée, donc « rédaction/passe
+   * mécanique » au sens de docs/05 §3.
+   */
+  model: ModelIntent;
+  role: string;
+  /** Moule propriétaire — sert aux messages d'erreur, jamais à un `if` (docs/10 §4). */
+  moldKey: string;
+}
+
+/** Modèle de repli d'un gabarit de moule non encore rédigé (docs/05 §3). */
+const MOLD_TEMPLATE_FALLBACK_MODEL: ModelIntent = "sonnet";
+
+export const MOLD_PROMPT_TEMPLATE_SEEDS: readonly MoldPromptTemplateSeed[] = MOLD_SEEDS.flatMap(
+  (mold) =>
+    mold.config.templates.map((template) => ({
+      key: template.key,
+      phase: template.phase,
+      model: MOLD_TEMPLATE_FALLBACK_MODEL,
+      role: template.description,
+      moldKey: mold.key,
+    })),
+);
+
+/**
+ * Le nombre de `PromptTemplate` que le seed doit écrire : « 57 + somme des gabarits
+ * déclarés par les moules seedés » (docs/10 §4), CALCULÉ et jamais constant.
+ */
+export function expectedPromptTemplateCount(): number {
+  return CORE_PROMPT_COUNT + MOLD_PROMPT_TEMPLATE_SEEDS.length;
+}
+
+/* ------------------------------------------------------ résolution depuis le disque */
+
+/** D'où vient un gabarit : du catalogue cœur des 57, ou de la config d'un moule. */
+export type PromptTemplateOrigin = "coeur" | "moule";
+
+/** Un gabarit ATTENDU en base, quelle que soit son origine. */
+export interface DeclaredPromptTemplate {
+  key: string;
+  phase: PromptPhase;
+  model: ModelIntent;
+  role: string;
+  origin: PromptTemplateOrigin;
+  /** Renseigné pour `origin === "moule"` uniquement. */
+  moldKey?: string;
+}
+
+/**
+ * Tous les gabarits attendus : les 57 du catalogue cœur, puis ceux des moules.
+ * Une seule liste, pour qu'aucune boucle du seed ne puisse en oublier une moitié.
+ */
+export function declaredPromptTemplates(): readonly DeclaredPromptTemplate[] {
+  return [
+    ...PROMPT_TEMPLATE_SEEDS.map((seed) => ({
+      key: seed.key,
+      phase: seed.phase,
+      model: seed.model,
+      role: seed.role,
+      origin: "coeur" as const,
+    })),
+    ...MOLD_PROMPT_TEMPLATE_SEEDS.map((seed) => ({
+      key: seed.key,
+      phase: seed.phase,
+      model: seed.model,
+      role: seed.role,
+      origin: "moule" as const,
+      moldKey: seed.moldKey,
+    })),
+  ];
+}
+
+/** Version des gabarits écrite par le seed : celle du DÉPÔT (voir `runSeeds`, docs/07 §5). */
+export const SEEDED_TEMPLATE_VERSION = 1;
+
+/** Placeholder explicite d'un gabarit dont le fichier `.md` n'existe pas encore. */
+export const EMPTY_TEMPLATE_MARKER =
+  "<!-- gabarit non rédigé : fichier packages/prompts/templates/<phase>/<clé>.md absent -->";
+
+/**
+ * Contenu de la colonne `PromptTemplate.outputSchema`.
+ *
+ * ARBITRAGE, à lire avant de « corriger » ce type. La colonne est un `Json` dont le miroir
+ * zod est `jsonSchemaDocumentSchema` (packages/shared/schemas/common.ts), c'est-à-dire un
+ * JSON Schema. Or un gabarit ne déclare PAS un JSON Schema : son en-tête porte le NOM d'un
+ * schéma zod (`outputSchema: voiceGuideSchema`, docs/07 §1 « réf zod »), et la vérité de la
+ * structure vit dans `packages/shared/schemas/prompts/` — « un par prompt, testés »
+ * (docs/07 §2). Les deux ne sont pas contradictoires mais ils ne sont pas non plus la même
+ * chose : convertir un schéma zod en JSON Schema ici produirait une SECONDE définition,
+ * silencieusement périmée dès la première évolution du zod.
+ *
+ * On stocke donc une RÉFÉRENCE, pas une copie : `{ $ref: "<nom du schéma zod>" }`. C'est un
+ * document JSON Schema valide (un schéma réduit à un `$ref` est la forme canonique du
+ * renvoi), il passe `jsonSchemaDocumentSchema`, et il ne peut pas mentir sur une structure
+ * puisqu'il n'en décrit aucune : il désigne celle qui fait foi. Le nom est vérifié contre
+ * `knownOutputSchemaNames()` par `checkSeedInvariants` — un `$ref` mort est un défaut,
+ * jamais un détail.
+ */
+export type PromptOutputSchemaRef = {
+  /** Nom du schéma zod de `packages/shared/schemas/prompts/`, absent si le gabarit manque. */
+  $ref?: string;
+  $comment: string;
+  /** Marqueur d'absence : ce gabarit n'a pas encore de fichier sur disque. */
+  "x-bookforge-template-missing"?: boolean;
+};
+
+/**
+ * Valide le document contre le miroir zod de la colonne avant de le rendre.
+ *
+ * Le résultat de `parse` est volontairement jeté : on ne veut pas la valeur convertie (le
+ * type `passthrough` de zod n'est pas assignable à l'entrée `Json` de Prisma), on veut le
+ * REFUS. Si le miroir de la colonne évolue et n'accepte plus cette forme, on l'apprend à
+ * l'écriture du seed et pas six mois plus tard dans un `Json` illisible.
+ */
+function checkedOutputSchema(document: PromptOutputSchemaRef): PromptOutputSchemaRef {
+  jsonSchemaDocumentSchema.parse(document);
+  return document;
+}
+
+function outputSchemaRef(schemaName: string): PromptOutputSchemaRef {
+  return checkedOutputSchema({
+    $ref: schemaName,
+    $comment:
+      "Renvoi vers le schéma zod de packages/shared/schemas/prompts/ — source de vérité " +
+      "de la sortie de ce prompt (docs/07 §2).",
+  });
+}
+
+function missingOutputSchema(key: string): PromptOutputSchemaRef {
+  return checkedOutputSchema({
+    $comment: `Schéma de sortie inconnu : le gabarit « ${key} » n'a pas encore de fichier .md.`,
+    "x-bookforge-template-missing": true,
+  });
+}
+
+/** Un gabarit prêt à être écrit en base, contenu réel ou placeholder ASSUMÉ. */
+export interface ResolvedPromptTemplate {
+  key: string;
+  version: number;
+  phase: PromptPhase;
+  model: ModelIntent;
+  template: string;
+  outputSchema: PromptOutputSchemaRef;
+  origin: PromptTemplateOrigin;
+  moldKey?: string;
+  /**
+   * `true` quand AUCUN fichier `.md` ne porte cette clé : `template` est un placeholder.
+   * Ce booléen est la raison d'être de ce module — sans lui, un gabarit absent serait
+   * indiscernable d'un gabarit rédigé, et le seed rendrait « tout est là » en mentant.
+   */
+  missing: boolean;
+}
+
+/** Ce que la résolution a trouvé, et surtout ce qu'elle n'a PAS trouvé. */
+export interface ResolvedPromptCatalogue {
+  templates: readonly ResolvedPromptTemplate[];
+  /** Clés déclarées SANS fichier sur disque, triées. Jamais tues. */
+  missingKeys: readonly string[];
+  /** Fichiers présents sur disque que personne ne déclare — un gabarit jamais seedé. */
+  orphanKeys: readonly string[];
+  /**
+   * En-têtes qui contredisent le référentiel (phase ou modèle). Non bloquant — le fichier
+   * fait foi (docs/07 §1) — mais SIGNALÉ : deux sources qui se contredisent, c'est une
+   * décision à prendre, pas un silence à garder.
+   */
+  divergences: readonly string[];
+}
+
+/**
+ * Confronte le référentiel au disque et produit les lignes à écrire.
+ *
+ * `loadTemplates` LÈVE sur un gabarit illisible (en-tête cassé, phase inconnue) : on laisse
+ * remonter. Un fichier à demi compris produirait un gabarit à demi valide en base, ce qui
+ * se paierait bien plus tard, loin de la cause.
+ *
+ * @param root racine des gabarits ; paramétrable pour les tests, jamais en production
+ */
+export function resolvePromptTemplates(root: string = templatesRoot()): ResolvedPromptCatalogue {
+  const onDisk = new Map<string, PromptTemplate>(
+    loadTemplates(root).map((template) => [template.key, template]),
+  );
+
+  const templates: ResolvedPromptTemplate[] = [];
+  const missingKeys: string[] = [];
+  const divergences: string[] = [];
+
+  for (const declared of declaredPromptTemplates()) {
+    const file = onDisk.get(declared.key);
+
+    if (!file) {
+      missingKeys.push(declared.key);
+      templates.push({
+        key: declared.key,
+        version: SEEDED_TEMPLATE_VERSION,
+        phase: declared.phase,
+        model: declared.model,
+        template: `${EMPTY_TEMPLATE_MARKER}\n\nRôle : ${declared.role}\n`,
+        outputSchema: missingOutputSchema(declared.key),
+        origin: declared.origin,
+        ...(declared.moldKey === undefined ? {} : { moldKey: declared.moldKey }),
+        missing: true,
+      });
+      continue;
+    }
+
+    // Le fichier fait foi (docs/07 §1) ; le référentiel sert de contrôle croisé. Une
+    // divergence n'est pas arbitrée ici — elle est REMONTÉE, pour que quelqu'un tranche.
+    if (file.phase !== declared.phase) {
+      divergences.push(
+        `${declared.key} : phase « ${file.phase} » dans le gabarit, « ${declared.phase} » au référentiel.`,
+      );
+    }
+    if (declared.origin === "coeur" && file.model !== declared.model) {
+      divergences.push(
+        `${declared.key} : modèle « ${file.model} » dans le gabarit, « ${declared.model} » au référentiel.`,
+      );
+    }
+
+    templates.push({
+      key: declared.key,
+      version: SEEDED_TEMPLATE_VERSION,
+      phase: file.phase,
+      model: file.model,
+      // Le texte complet, en-tête YAML exclu : la base stocke le PROMPT, pas ses
+      // métadonnées — celles-ci ont déjà leurs colonnes (`phase`, `model`, `outputSchema`).
+      template: file.body,
+      outputSchema: outputSchemaRef(file.outputSchema),
+      origin: declared.origin,
+      ...(declared.moldKey === undefined ? {} : { moldKey: declared.moldKey }),
+      missing: false,
+    });
+  }
+
+  const declaredKeys = new Set(templates.map((template) => template.key));
+  const orphanKeys = [...onDisk.keys()].filter((key) => !declaredKeys.has(key)).sort();
+
+  return { templates, missingKeys, orphanKeys, divergences };
+}
+
+/**
+ * Noms de schémas de sortie référencés par les gabarits résolus mais INEXISTANTS dans
+ * `packages/shared/schemas/prompts/`. Un `$ref` mort ferait échouer VÉRIF-PROMPTS niveau 1
+ * (docs/07 §4) au pire moment : juste avant une génération. Autant l'apprendre au seed.
+ */
+export function unknownOutputSchemaRefs(catalogue: ResolvedPromptCatalogue): string[] {
+  const known = new Set(knownOutputSchemaNames());
+  return catalogue.templates
+    .filter((template) => template.outputSchema.$ref !== undefined)
+    .filter((template) => !known.has(template.outputSchema.$ref as string))
+    .map((template) => `${template.key} → « ${template.outputSchema.$ref as string} »`)
+    .sort();
+}
