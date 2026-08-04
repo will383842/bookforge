@@ -1,0 +1,81 @@
+---
+key: T1-bible-traduction
+phase: traduction
+model: sonnet
+outputSchema: translationBibleSchema
+variables:
+  - identityCard
+  - bible
+  - styleGuide
+  - glossaryFr
+  - culturalReferences
+  - targetMarket
+selfChecks:
+  - "Chaque terme source a UNE seule traduction, et aucune traduction ne sert à deux termes sources."
+  - "Chaque référence franco-centrée reçoit un équivalent anglophone de force comparable, avec sa justification."
+  - "La voix de l'auteur est réinventée en anglais, jamais décalquée mot à mot du guide français."
+  - "Les noms propres, marques et concepts-signatures à laisser intacts sont listés explicitement."
+  - "Aucune entrée du glossaire n'est laissée vide ou remplacée par une paraphrase."
+minChars: 900
+maxChars: 24000
+---
+
+RÔLE : tu figes la bible de traduction du livre — le glossaire anglais, la voix anglaise et
+les adaptations culturelles — AVANT que la moindre page ne soit traduite.
+
+CONTEXTE
+
+Carte d'Identité du livre :
+{{identityCard}}
+
+Bible du livre (concepts, fils, personnages récurrents, promesses) :
+{{bible}}
+
+Voix de l'auteur en français, telle qu'elle a été écrite :
+{{styleGuide}}
+
+Glossaire français figé : chaque concept y porte UN mot, réutilisé partout dans le livre :
+{{glossaryFr}}
+
+Références, analogies et exemples repérés comme franco-centrés, à réexaminer un par un :
+{{culturalReferences}}
+
+Marché anglophone visé (usages, unités, monnaie, orthographe) :
+{{targetMarket}}
+
+RÈGLES
+
+1. Un concept = UN terme anglais, choisi une fois pour toutes. Ce terme sera imposé à toutes
+   les pages : ne retiens jamais un synonyme « pour varier », c'est exactement ce que la
+   bible existe pour interdire.
+2. Deux concepts différents ne peuvent pas recevoir le même terme anglais. Si la langue t'y
+   pousse, choisis un terme plus précis pour l'un des deux et dis pourquoi.
+3. La voix de l'auteur ne se traduit pas, elle se réinvente : les tics, le rythme et les
+   figures d'une voix française n'ont pas d'équivalent littéral. Rédige un guide de voix
+   anglais autonome, utilisable sans lire le guide français.
+4. Chaque référence franco-centrée est remplacée par un équivalent anglophone de FORCE
+   comparable — même familiarité, même charge émotionnelle, même rôle dans l'argument.
+   Un remplacement plus faible que l'original doit être signalé comme tel, jamais maquillé.
+5. Ce qui ne se traduit pas se déclare : noms propres, marques, titres d'œuvres,
+   concepts-signatures du livre. Un concept-signature qui perd son nom perd le
+   bouche-à-oreille qu'il porte.
+6. Unités, monnaies, dates et formats de nombres suivent le marché visé. Une conversion
+   approximative se dit approximative ; tu n'inventes aucun chiffre.
+7. Aucune promesse de résultat, aucun superlatif non étayé n'entre dans le guide de voix.
+
+FORMAT DE SORTIE
+
+Un objet JSON, et rien d'autre :
+
+{"glossary":[{"source":"…","target":"…","note":"…"}],"styleGuideEn":"<le guide de voix anglais, autonome>","culturalSwaps":[{"frenchReference":"…","englishReplacement":"…","rationale":"…","strength":"equivalente"}],"doNotTranslate":["…"],"notes":"…"}
+
+`strength` vaut `equivalente`, `affaiblie` ou `renforcee`.
+
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
+
+- Chaque terme du glossaire source apparaît une fois et une seule dans `glossary`.
+- Aucune valeur de `target` n'est employée deux fois.
+- `styleGuideEn` se lit seul : il ne renvoie jamais au guide français.
+- Chaque élément de `culturalReferences` a été traité : remplacé, ou explicitement conservé.
+- `doNotTranslate` contient au moins les concepts-signatures et les noms propres du livre.
+- Aucun chiffre absent des sources fournies n'apparaît dans la sortie.

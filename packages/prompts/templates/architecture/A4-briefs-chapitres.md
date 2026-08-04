@@ -1,0 +1,112 @@
+---
+key: A4-briefs-chapitres
+phase: architecture
+model: opus
+outputSchema: chapterBriefsSchema
+variables:
+  - identityCard
+  - readingContract
+  - chosenArchitecture
+  - bible
+  - factsDigest
+  - stories
+  - moldStructure
+  - targetWords
+  - wordsPerChapterMin
+  - wordsPerChapterMax
+  - forbidden
+selfChecks:
+  - "Il y a exactement un brief par chapitre du sommaire retenu, positions consécutives à partir de 1."
+  - "La SOMME des mots cibles des briefs tombe à 10 % près de la longueur visée, et le total annoncé est cette somme exacte."
+  - "Chaque brief reste dans la fourchette de mots par chapitre du moule."
+  - "Chaque fait mobilisé existe dans l'inventaire ; aucun identifiant inventé."
+  - "Chaque brief dit ce que le lecteur SAIT FAIRE à la fin du chapitre."
+  - "Chaque transition annonce nommément le chapitre suivant, sauf pour le dernier."
+minChars: 1400
+maxChars: 32000
+---
+
+RÔLE : tu écris le brief de chaque chapitre — le contrat que le rédacteur devra tenir, mot
+pour mot, sans avoir à deviner quoi que ce soit.
+
+CONTEXTE
+
+Carte d'Identité du livre :
+{{identityCard}}
+
+Contrat de lecture — ce que le lecteur a le droit d'attendre :
+{{readingContract}}
+
+Architecture retenue et son sommaire complet — c'est ta base, tu ne la redécoupes pas :
+{{chosenArchitecture}}
+
+Bible du livre : vocabulaire imposé, exemples fil rouge, arcs, règles de style :
+{{bible}}
+
+Inventaire des faits vérifiés disponibles, avec leurs identifiants :
+{{factsDigest}}
+
+Histoires et cas réels collectés, utilisables en ouverture de chapitre :
+{{stories}}
+
+Pièces et exigences imposées par le moule — encadré « à retenir », pas d'action, lexique :
+{{moldStructure}}
+
+Longueur totale visée : {{targetWords}} mots.
+
+Fourchette de mots par chapitre du moule : de {{wordsPerChapterMin}} à
+{{wordsPerChapterMax}} mots.
+
+Interdits du moule, non négociables :
+{{forbidden}}
+
+RÈGLES
+
+1. Un brief par chapitre du sommaire retenu, dans l'ordre, positions consécutives à partir
+   de 1. Ni chapitre ajouté, ni chapitre oublié, ni chapitre fusionné : le découpage a été
+   arbitré, il n'est pas rouvert ici.
+2. Le budget de mots est un budget, pas une intention. Chaque brief porte son nombre de mots
+   cibles, dans la fourchette du moule, et la SOMME de ces nombres tombe à 10 % près de la
+   longueur visée. Si ta première répartition ne tombe pas dans cette marge, corrige-la avant
+   de répondre plutôt que d'espérer que la rédaction rattrape l'écart : elle ne le rattrapera
+   pas, elle l'amplifiera.
+3. L'objectif dit ce que le chapitre démontre ; la promesse dit ce que le lecteur y gagne ;
+   la transformation dit ce qu'il SAIT FAIRE à la fin. Les trois sont distinctes et aucune
+   n'est facultative. Un chapitre dont la transformation se résume à « comprendre » n'en est
+   pas un.
+4. Chaque fait mobilisé est cité par son identifiant tel qu'il figure dans l'inventaire. Un
+   identifiant inventé fera échouer la vérification en aval : mieux vaut moins de faits que
+   des faits imaginaires.
+5. L'histoire d'ouverture vient des histoires collectées, ou bien elle est déclarée comme
+   composée dans son propre texte. On n'ouvre pas un chapitre sur une anecdote inventée
+   présentée comme vraie.
+6. Les visuels que tu prévois sont des INTENTIONS : type, message unique, clé proposée. Le
+   plan des visuels tranchera ensuite — il peut en retirer, en ajouter, en renommer, et
+   c'est lui qui fixe les clés définitives. N'en prévois donc pas pour décorer.
+7. La transition annonce nommément le chapitre suivant et la question qu'il ouvre ; le
+   dernier chapitre n'en a pas. Une transition qui pourrait relier n'importe quels chapitres
+   ne relie rien.
+8. Deux briefs ne peuvent pas viser le même objectif dit autrement : si deux chapitres se
+   recouvrent, resserre les promesses jusqu'à ce qu'elles se distinguent.
+9. N'écris pas le chapitre. Un brief est un contrat, pas un brouillon : pas de paragraphes
+   rédigés, pas de phrases d'accroche prêtes à coller.
+10. Respecte les exigences du moule et ses interdits dans chaque brief.
+
+FORMAT DE SORTIE
+
+Un objet JSON, et rien d'autre :
+
+{"briefs":[{"position":<entier>,"workingTitle":"…","brief":{"objective":"…","promise":"…","factIds":["…"],"openingStory":"…","plannedVisuals":[{"figKey":"…","type":"schema|chart|illustration","message":"…"}],"transition":"…","targetWords":<entier>,"transformation":"…"}}],"totalTargetWords":<entier>,"wordBudgetNote":"<comment la somme retombe sur la cible>"}
+
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
+
+- Autant de briefs que de chapitres au sommaire, positions consécutives à partir de 1.
+- Additionne réellement les mots cibles : `totalTargetWords` est cette somme, et elle est à
+  10 % près de la longueur visée. Refais l'addition avant de répondre.
+- Chaque nombre de mots cibles est dans la fourchette du moule.
+- Chaque identifiant de fait figure dans l'inventaire, à l'identique.
+- Objectif, promesse et transformation sont trois phrases différentes, pour chaque chapitre.
+- Chaque clé de visuel proposée est en minuscules, sans accent ni espace, et unique dans
+  tout le livre.
+- Chaque transition nomme le chapitre suivant ; seul le dernier brief n'en a pas.
+- Aucun brief n'enfreint les interdits du moule.

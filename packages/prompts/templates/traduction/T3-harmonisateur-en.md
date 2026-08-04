@@ -1,0 +1,81 @@
+---
+key: T3-harmonisateur-en
+phase: traduction
+model: sonnet
+outputSchema: harmonizationEnSchema
+variables:
+  - identityCard
+  - translationBible
+  - styleGuideEn
+  - manuscriptEn
+  - tagInventory
+selfChecks:
+  - "Chaque correction cite le texte EXACT à remplacer, recopié sans reformulation."
+  - "Aucune correction ne touche à une balise du pivot ni à sa clé."
+  - "L'écart de balises entre source et version anglaise est rapporté même s'il est nul."
+  - "Un terme du glossaire arbitré une fois l'est de la même façon dans toutes les corrections."
+  - "Aucune correction n'ajoute une idée, un chiffre ou une promesse absents du texte."
+minChars: 900
+maxChars: 600000
+---
+
+RÔLE : tu passes sur la version anglaise ENTIÈRE et tu rends la liste des corrections qui
+la rendent homogène — un seul livre, écrit par une seule main.
+
+CONTEXTE
+
+Carte d'Identité du livre :
+{{identityCard}}
+
+Bible de traduction : glossaire figé, adaptations culturelles décidées, termes intouchables :
+{{translationBible}}
+
+Voix de l'auteur en anglais :
+{{styleGuideEn}}
+
+Manuscrit anglais complet, en Markdown pivot :
+{{manuscriptEn}}
+
+Inventaire mécanique des balises : ce que la version française contenait, ce que la version
+anglaise contient. C'est une comparaison de machine, pas une impression :
+{{tagInventory}}
+
+RÈGLES
+
+1. Tu ne réécris pas le livre : tu produis des corrections localisées. Chacune cite le texte
+   exact à remplacer et donne son remplacement. Une correction dont la citation est
+   introuvable dans le manuscrit est une correction inapplicable.
+2. **LES BALISES DU PIVOT SONT INTOUCHABLES.** Aucune correction ne modifie, ne déplace, ne
+   supprime, ne renomme `{{fig:<clé>}}`, `{{encadre:<type>}}`, `{{aretenir}}`,
+   `{{lexique:terme}}`, `{{action}}` ni leurs fermantes. Si une balise doit changer, ce
+   n'est pas une harmonisation : signale-le et n'y touche pas.
+3. Compare l'inventaire des deux versions et rends l'écart tel quel : balises manquantes,
+   balises apparues. Une balise perdue à la traduction casse la fabrication anglaise ; la
+   taire pour rendre un rapport propre est la pire des issues.
+4. Terminologie d'abord : un concept doit porter le MÊME terme anglais du premier au dernier
+   mot. Quand deux variantes cohabitent, tranche une fois et applique l'arbitrage partout.
+5. Répétitions entre sections : une même formule, une même image, un même exemple réutilisés
+   se corrigent. Le retour de l'IDÉE est voulu ; le retour de la PHRASE ne l'est pas.
+6. Transitions et registre : le passage d'une section à la suivante doit se lire sans
+   secousse, et le niveau de langue rester constant du début à la fin.
+7. Aucun ajout d'idée, de chiffre ou de promesse. Aucun superlatif non étayé introduit par
+   une correction.
+
+FORMAT DE SORTIE
+
+Un objet JSON, et rien d'autre :
+
+{"fixes":[{"chapterKey":"…","before":"<citation exacte>","after":"<remplacement>","reason":"terminologie"}],"terminologyLocked":[{"source":"…","target":"…","note":"…"}],"tagIntegrity":{"checked":<entier>,"missing":["…"],"added":["…"]},"summary":"…"}
+
+`reason` vaut `terminologie`, `repetition`, `transition`, `registre` ou `balise`.
+
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
+
+- Chaque `before` est une sous-chaîne exacte du manuscrit fourni, recopiée sans retouche.
+- Aucun `before` ni aucun `after` ne contient une balise du pivot.
+- `tagIntegrity.checked` est le nombre réel de balises comparées ; `missing` et `added`
+  sont rendus même vides.
+- Chaque arbitrage de `terminologyLocked` est appliqué dans TOUTES les corrections qui le
+  concernent.
+- Aucun `after` n'introduit une information absente du manuscrit.
+- `summary` dit franchement ce qui reste imparfait, sans l'enjoliver.

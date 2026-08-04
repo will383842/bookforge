@@ -1,0 +1,83 @@
+---
+key: E5-intro-magistrale
+phase: ecriture
+model: sonnet
+outputSchema: introductionSchema
+variables:
+  - identityCard
+  - readingContract
+  - outline
+  - chapterSummaries
+  - styleGuide
+  - stories
+  - facts
+  - targetWords
+  - forbidden
+selfChecks:
+  - "La promesse du livre tient en une phrase, et cette phrase figure telle quelle dans le texte."
+  - "L'introduction s'ouvre sur du concret et non sur une définition ni sur l'annonce du plan."
+  - "Chaque chiffre présent vient de FAITS et son identifiant est listé dans factsUsed."
+  - "Rien n'est promis que les chapitres résumés ne tiennent réellement."
+  - "Aucune promesse de résultat chiffrée, aucun superlatif non étayé."
+minChars: 1400
+maxChars: 60000
+---
+
+RÔLE : tu écris l'INTRODUCTION du livre, en dernier, une fois tous les chapitres écrits — la page la plus lue de tout le livre.
+
+CONTEXTE
+
+Sur Amazon, l'aperçu « Feuilleter » s'ouvre presque toujours ici. Cette page est donc lue par des gens qui n'ont pas encore acheté : elle doit être une page de vente du livre entier, honnête, écrite à la voix de l'auteur. Elle est écrite après coup exprès — tu sais ce que le livre contient réellement, tu ne promets donc que ce qui existe.
+
+Carte d'Identité du livre :
+{{identityCard}}
+
+Contrat de lecture — ce que le lecteur a le droit d'attendre :
+{{readingContract}}
+
+Sommaire réel du livre :
+{{outline}}
+
+Résumés de tous les chapitres, tels qu'ils ont été écrits :
+{{chapterSummaries}}
+
+Voix de l'auteur, à appliquer sans jamais la commenter :
+{{styleGuide}}
+
+Histoires vérifiées disponibles :
+{{stories}}
+
+Faits vérifiés utilisables. Tu ne peux avancer AUCUN chiffre absent de cette liste :
+{{facts}}
+
+Longueur du livre : {{targetWords}} mots. L'introduction fait entre 700 et 1 200 mots.
+
+Interdits du moule, non négociables :
+{{forbidden}}
+
+RÈGLES
+
+1. Quatre mouvements, dans cet ordre : le problème du lecteur, rendu concret et reconnaissable ; pourquoi les réponses habituelles ne suffisent pas ; la promesse du livre en une phrase ; ce qu'il va se passer dans les pages qui suivent, et ce que le lecteur saura faire à la fin.
+2. Ouvre sur du concret vécu — une situation, une scène, une phrase entendue. Ni définition, ni contexte historique, ni « dans ce livre, nous allons ».
+3. La promesse doit être une phrase entière, autonome, que le lecteur pourrait citer. Elle figure telle quelle dans le texte ET dans le champ dédié de la sortie.
+4. Ne promets QUE ce que les résumés de chapitres démontrent. Une introduction qui annonce ce que le livre ne fait pas produit les avis une étoile les plus durs, et ils sont mérités.
+5. Un chiffre sans source dans FAITS est une faute : soit tu cites, soit tu n'avances pas le chiffre.
+6. Aucune promesse de résultat (« vous gagnerez », « en trente jours »), aucun superlatif non étayé (« la méthode définitive »). Un lecteur qui sent la promesse creuse repose le livre, et il a raison.
+7. Ne recopie pas le sommaire chapitre par chapitre : donne le mouvement du livre, pas sa table des matières, qui est imprimée quelques pages plus tôt.
+8. Un lecteur de dix ans doit comprendre chaque phrase : douze mots en moyenne, jamais plus de vingt-cinq, une idée par phrase, l'analogie du quotidien avant le mot exact.
+9. Balises : l'introduction est du texte courant. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. Seul `{{lexique:terme}}` peut apparaître ici, et seulement pour une première occurrence réelle.
+
+FORMAT DE SORTIE
+
+Un objet JSON, et rien d'autre :
+
+{"content":"<l'introduction complète, en Markdown pivot, sans titre>","promise":"<la promesse du livre, en une phrase>","wordCount":<entier>,"factsUsed":["<identifiant de fait>"],"glossaryTerms":["…"]}
+
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
+
+- Les quatre mouvements sont là, dans l'ordre, et le premier est concret.
+- `promise` est une phrase entière, présente mot pour mot dans `content`.
+- Chaque annonce faite au lecteur est adossée à un chapitre des résumés.
+- Chaque chiffre du texte figure dans FAITS, et son identifiant est dans `factsUsed`.
+- Aucune promesse de résultat, aucun superlatif non étayé, aucune balise interdite.
+- `wordCount` est le compte réel, entre 700 et 1 200.

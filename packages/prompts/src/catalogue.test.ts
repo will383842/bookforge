@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 import { CORE_PROMPT_COUNT, PROMPT_KEYS, loadTemplates, missingTemplates } from "./catalogue";
+import { knownOutputSchemaNames } from "@bookforge/shared";
 import { CONTRACT_SECTIONS } from "./template";
 import { compilePrompt } from "./compiler";
 import { lintPrompt } from "./linter";
@@ -95,16 +96,55 @@ describe("gabarits rédigés — chacun respecte le contrat (docs/07 §2)", () =
   });
 });
 
-describe("avancement de la rédaction des 57", () => {
-  it("dit franchement combien de gabarits restent à écrire", () => {
-    // Ce test ne ment pas sur l'avancement : il échouera quand les 57 seront là, et devra
-    // alors être remplacé par l'assertion stricte ci-dessous. Tant que ce n'est pas le cas,
-    // le nombre est visible à chaque gate plutôt que masqué.
+describe("les 57 sont RÉDIGÉS (docs/17 §4, gate du lot 3)", () => {
+  it("n'a plus aucun gabarit manquant", () => {
     const manquants = missingTemplates();
-    expect(TEMPLATES.length + manquants.length).toBe(CORE_PROMPT_COUNT);
-    expect(
-      manquants.length,
-      `gabarits restant à rédiger : ${manquants.length}`,
-    ).toBeLessThanOrEqual(CORE_PROMPT_COUNT);
+    expect(manquants, `gabarits non rédigés : ${manquants.join(", ")}`).toEqual([]);
+  });
+
+  it("compte exactement 57 gabarits sur disque", () => {
+    expect(TEMPLATES).toHaveLength(CORE_PROMPT_COUNT);
+  });
+
+  it("résout CHAQUE `outputSchema` déclaré contre le registre réel", () => {
+    // C'est ici que le contrôle « schéma de sortie référencé existant » de VÉRIF-PROMPTS
+    // (docs/07 §4, niveau 1) devient vrai : sans ce croisement, un gabarit pouvait citer un
+    // nom de schéma qui n'existe nulle part et le linter le validait quand même, faute de
+    // savoir à quoi comparer.
+    const connus = knownOutputSchemaNames();
+    for (const template of TEMPLATES) {
+      expect(connus, `${template.key} cite « ${template.outputSchema} », introuvable`).toContain(
+        template.outputSchema,
+      );
+    }
+  });
+
+  it("passe VÉRIF-PROMPTS avec la VRAIE liste de schémas", () => {
+    const knownSchemas = knownOutputSchemaNames();
+    for (const template of TEMPLATES) {
+      const compiled = compilePrompt(template, {
+        values: Object.fromEntries(template.variables.map((name) => [name, `<${name}>`])),
+      });
+      const issues = lintPrompt(template, compiled, { language: "fr", knownSchemas });
+      expect(issues, `${template.key} : ${issues.map((i) => i.message).join(" | ")}`).toEqual([]);
+    }
+  });
+
+  it("couvre les neuf phases, sans gabarit égaré", () => {
+    const parPhase = new Map<string, number>();
+    for (const template of TEMPLATES) {
+      parPhase.set(template.phase, (parPhase.get(template.phase) ?? 0) + 1);
+    }
+    expect(Object.fromEntries([...parPhase].sort())).toEqual({
+      architecture: 5,
+      audio: 5,
+      buzz: 8,
+      ecriture: 11,
+      images: 6,
+      recherche: 6,
+      reecriture: 6,
+      strategie: 6,
+      traduction: 4,
+    });
   });
 });

@@ -11,6 +11,7 @@
  */
 
 import type { ZodTypeAny } from "zod";
+import * as promptOutputSchemas from "./prompts";
 
 export * from "./common";
 export * from "./persona";
@@ -106,4 +107,34 @@ export function schemaForJsonField(key: JsonFieldKey): ZodTypeAny | undefined {
 /** Toutes les clés enregistrées, triées — utilisé par le test de croisement. */
 export function registeredJsonFields(): JsonFieldKey[] {
   return (Object.keys(JSON_FIELD_SCHEMAS) as JsonFieldKey[]).sort();
+}
+
+/* ------------------------------------------- schémas de sortie des 57 prompts (docs/07 §2) */
+
+export * from "./prompts";
+
+/**
+ * Registre `nom → schéma` des sorties de prompts.
+ *
+ * Il est CONSTRUIT, pas maintenu à la main : un gabarit déclare son `outputSchema` par une
+ * chaîne, et VÉRIF-PROMPTS doit pouvoir vérifier que ce nom existe réellement (docs/07 §4,
+ * niveau 1). Une liste écrite à la main aurait divergé au premier schéma ajouté, et le
+ * contrôle aurait validé des noms morts — exactement ce qu'il est censé empêcher.
+ */
+export const PROMPT_OUTPUT_SCHEMAS: Readonly<Record<string, ZodTypeAny>> = Object.freeze(
+  Object.fromEntries(
+    (Object.entries(promptOutputSchemas) as [string, unknown][]).filter(
+      // Le double filtre est nécessaire : les familles exportent aussi des CONSTANTES
+      // (`MIN_ATTESTED_KEYWORDS`, `SELECTED_QUOTES_COUNT`…). Se fier au seul suffixe `Schema`
+      // laisserait entrer un nombre là où le linter attend un validateur.
+      (entry): entry is [string, ZodTypeAny] =>
+        entry[0].endsWith("Schema") &&
+        typeof (entry[1] as { safeParse?: unknown } | null)?.safeParse === "function",
+    ),
+  ),
+);
+
+/** Les noms de schémas réellement disponibles — ce que le linter reçoit. */
+export function knownOutputSchemaNames(): string[] {
+  return Object.keys(PROMPT_OUTPUT_SCHEMAS).sort();
 }
