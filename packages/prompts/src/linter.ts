@@ -128,9 +128,10 @@ export function lintPrompt(
       );
     }
   } else if (options.language === "fr") {
-    const intrus = ENGLISH_MARKERS.filter((phrase) =>
-      compiled.content.toLowerCase().includes(phrase),
-    );
+    // Frontières de mot, comme pour le français : un `includes` nu faisait détecter
+    // « chapter » à l'intérieur du NOM DE VARIABLE `chapterBrief`, et bloquait un prompt
+    // parfaitement français à cause de son propre contexte injecté.
+    const intrus = ENGLISH_MARKERS.filter((phrase) => has(compiled.content, phrase));
     if (intrus.length > 0) {
       add(
         "LANGUE_INCOHERENTE",

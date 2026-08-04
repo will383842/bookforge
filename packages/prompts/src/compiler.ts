@@ -16,8 +16,19 @@
 
 import type { PromptTemplate } from "./template";
 
-/** Motif d'une variable : `{{nom}}`. Les balises du pivot (`{{fig:…}}`) ont un `:`. */
+/** Motif d'une variable : `{{nom}}`. */
 const VARIABLE = /\{\{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*\}\}/g;
+
+/**
+ * Balises du pivot qui n'ont PAS de deux-points et ressemblent donc exactement à des
+ * variables : `{{aretenir}}`, `{{action}}` et leurs fermantes.
+ *
+ * La collision est réelle et pas théorique : un prompt d'écriture DOIT montrer au modèle
+ * les balises qu'il attend de lui. Sans cette exclusion, `{{aretenir}}` était compté comme
+ * une variable non résolue, VÉRIF-PROMPTS bloquait le run, et la seule façon de le
+ * contourner aurait été de retirer du prompt l'exemple même de ce qu'on demande.
+ */
+const PIVOT_TAGS = new Set(["aretenir", "action", "fig", "lexique", "encadre"]);
 
 export interface CompileContext {
   /** Valeurs à injecter, par nom de variable. */
@@ -41,7 +52,7 @@ export function extractVariables(source: string): string[] {
   VARIABLE.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = VARIABLE.exec(source)) !== null) {
-    if (match[1]) found.add(match[1]);
+    if (match[1] && !PIVOT_TAGS.has(match[1])) found.add(match[1]);
   }
   return [...found];
 }
@@ -71,6 +82,9 @@ export function compilePrompt(
   const unresolved = new Set<string>();
 
   const content = template.body.replace(VARIABLE, (whole, name: string) => {
+    // Une balise du pivot traverse la compilation INTACTE : elle s'adresse au modèle, pas
+    // au compilateur.
+    if (PIVOT_TAGS.has(name)) return whole;
     const value = context.values[name];
     if (value === undefined || value === "") {
       unresolved.add(name);
