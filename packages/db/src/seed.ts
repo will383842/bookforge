@@ -90,7 +90,16 @@ export async function runSeeds(prisma: PrismaClient): Promise<SeedReport> {
       where: { penName: persona.penName },
       // Le persona d'exemple appartient à Will dès qu'il l'a modifié : on ne réécrit
       // que ce qui est absent, jamais ce qu'il a édité (`create` seulement).
-      update: {},
+      //
+      // `penName` est réaffecté à SA PROPRE VALEUR, et ce n'est pas un artifice décoratif :
+      // un `update: {}` ne donne aucune clause `SET` à Prisma, qui ne peut alors pas
+      // produire un `INSERT … ON CONFLICT DO UPDATE` et dégrade l'appel en
+      // lecture-puis-écriture NON ATOMIQUE. Deux `runSeeds` concurrents perdaient la course
+      // et l'un des deux mourait sur « Unique constraint failed on the fields: (penName) » —
+      // un gate rouge par intermittence, pire qu'un échec franc (docs/17 lot 1 : « seeds
+      // REJOUABLES »). Écrire la clé sur elle-même rend l'upsert atomique sans toucher à
+      // une seule donnée appartenant à Will.
+      update: { penName: persona.penName },
       create: {
         penName: persona.penName,
         bio: persona.bio,

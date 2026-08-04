@@ -146,6 +146,187 @@ export const chapterBriefSchema = z
   .strict();
 export type ChapterBrief = z.output<typeof chapterBriefSchema>;
 
+// ===================== ÉDITION : CODE DE CAMPAGNE ET RETOUR DE PUBLICATION =====================
+
+/**
+ * Format du `campaignCode` d'une `Edition` (docs/09 §6, D-014, D-015 §2).
+ *
+ * Dix caractères en base 32 « sans ambiguïté » : ni `i`, ni `l`, ni `o`, ni `u` — un code
+ * est recopié à la main par un lecteur qui n'arrive pas à scanner, et `1`/`l` ou `0`/`o`
+ * s'y confondent. Minuscules seulement : les QR d'URL sont plus compacts en un seul casse,
+ * et une URL recopiée en majuscules doit rester valide côté serveur.
+ *
+ * Le code ne porte NI le format NI la destination : ce sont des paramètres d'URL
+ * (`?f=`, `?d=`), sans quoi l'`@unique` de `Edition` prétendrait exprimer un axe format
+ * qu'il ne peut pas porter — c'est précisément le défaut corrigé par D-015 §2.
+ */
+export const CAMPAIGN_CODE_ALPHABET = "abcdefghjkmnpqrstvwxyz23456789";
+export const CAMPAIGN_CODE_LENGTH = 10;
+export const campaignCodeSchema = z
+  .string()
+  .regex(
+    new RegExp(`^[${CAMPAIGN_CODE_ALPHABET}]{${CAMPAIGN_CODE_LENGTH}}$`),
+    "Code de campagne invalide : 10 caractères parmi " + CAMPAIGN_CODE_ALPHABET,
+  );
+
+/** Format du support qui porte le QR — suffixe d'URL, jamais partie du code (docs/09 §6). */
+export const CAMPAIGN_FORMATS = ["p", "e"] as const;
+export const campaignFormatSchema = z.enum(CAMPAIGN_FORMATS);
+
+/**
+ * Destination visée par un QR — résolue CÔTÉ SERVEUR (docs/09 §6 et §6 bis, D-017).
+ * `news` = lettre d'information (page 5), `appel` = réservation d'appel (page Axion-IA
+ * n+6, le funnel), `contact` = écrire. Aucune URL finale n'est jamais imprimée : une page
+ * du site peut déménager, un QR imprimé ne se corrige jamais.
+ */
+export const CAMPAIGN_DESTINATIONS = ["news", "appel", "contact"] as const;
+export const campaignDestinationSchema = z.enum(CAMPAIGN_DESTINATIONS);
+
+/**
+ * L'URL courte imprimée : `<base>/r/<code>?f=…&d=…`. Seule cette indirection est imprimée.
+ * L'ordre des paramètres est fixe — le QR est relu par un décodeur à la fabrication
+ * (docs/13 §2 bis) et la comparaison se fait sur la chaîne exacte.
+ */
+export function campaignUrl(options: {
+  baseUrl: string;
+  code: string;
+  format: (typeof CAMPAIGN_FORMATS)[number];
+  destination: (typeof CAMPAIGN_DESTINATIONS)[number];
+}): string {
+  const code = campaignCodeSchema.parse(options.code);
+  const format = campaignFormatSchema.parse(options.format);
+  const destination = campaignDestinationSchema.parse(options.destination);
+  const base = options.baseUrl.replace(/\/+$/, "");
+  return `${base}/r/${code}?f=${format}&d=${destination}`;
+}
+
+/**
+ * ASIN Amazon : dix caractères alphanumériques majuscules. Attribué à la PUBLICATION,
+ * donc inconnu à la fabrication (D-014) — d'où l'optionalité dans le retour ci-dessous.
+ */
+export const asinSchema = z.string().regex(/^[A-Z0-9]{10}$/, "ASIN invalide (10 caractères).");
+
+/** Clé de contrôle ISBN-13 (norme ISO 2108) : poids 1/3 alternés, somme multiple de 10. */
+export function isValidIsbn13(raw: string): boolean {
+  const digits = raw.replace(/[\s-]/g, "");
+  if (!/^\d{13}$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < 13; i += 1) {
+    sum += Number(digits[i]) * (i % 2 === 0 ? 1 : 3);
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * ISBN broché. La clé de contrôle est VÉRIFIÉE : un ISBN mal recopié part à l'impression
+ * et sur la fiche produit, où il désigne un autre livre ou aucun. Les tirets sont tolérés
+ * à la saisie et retirés au stockage — une seule forme en base.
+ */
+export const printIsbnSchema = z
+  .string()
+  .transform((value) => value.replace(/[\s-]/g, ""))
+  .refine(isValidIsbn13, "ISBN-13 invalide (clé de contrôle fausse).");
+
+/**
+ * Domaines Amazon acceptés. Liste CLOSE, et c'est le fond du sujet : le contrôle d'origine
+ * était `/(^|\.)amazon\.[a-z.]{2,}$/`, dont la classe `[a-z.]` avale les points — si bien que
+ * `amazon.evil.com` et `www.amazon.fr.attaquant.tk` passaient pour des domaines Amazon.
+ * Cette URL devient le BOUTON D'ACHAT de la page produit (docs/15 §2 bis) : une adresse
+ * contrefaite y enverrait les lecteurs du livre.
+ */
+export const AMAZON_HOSTS = [
+  "amazon.fr",
+  "amazon.com",
+  "amazon.co.uk",
+  "amazon.de",
+  "amazon.es",
+  "amazon.it",
+  "amazon.ca",
+  "amazon.com.au",
+  "amazon.co.jp",
+  "amazon.nl",
+  "amazon.pl",
+  "amazon.se",
+  "amazon.com.br",
+  "amazon.com.mx",
+  "amazon.in",
+] as const;
+
+/** URL de fiche produit Amazon : HTTPS et domaine Amazon — pas n'importe quel lien. */
+export const amazonUrlSchema = z
+  .string()
+  .url()
+  .refine((value) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      return false;
+    }
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    return (AMAZON_HOSTS as readonly string[]).includes(host);
+  }, "L'URL de fiche doit être une URL HTTPS d'un domaine Amazon officiel.");
+
+/**
+ * Date de mise en ligne. `z.coerce.date()` était un piège double sur une frontière :
+ *
+ * 1. il LÈVE au lieu de refuser — `safeParse` recevant un `BigInt`, un `Symbol`, un objet
+ *    sans prototype ou un tableau très imbriqué remontait une `TypeError`/`RangeError` non
+ *    capturée à l'appelant, exactement comme l'ancien `isHttpUrl` ;
+ * 2. il COERCE l'absurde — `null`, `false` et `0` devenaient « 1970-01-01 », `true`
+ *    « 1970-01-01T00:00:00.001Z », `[2020]` le 1er janvier 2020. Un formulaire qui envoie
+ *    `{"webPublishedAt": null}` pour dire « pas encore publié » enregistrait donc une
+ *    publication en 1970, et c'est ce champ qui conditionne l'affichage du paquet web
+ *    (docs/15 §2 bis).
+ *
+ * On n'accepte donc qu'une vraie `Date` ou une chaîne ISO 8601 explicite.
+ */
+export const publishedAtSchema = z.union([
+  z.date(),
+  // Horodatage complet (`2026-08-03T10:00:00Z`, décalage accepté) …
+  z
+    .string()
+    .datetime({ offset: true })
+    .transform((value) => new Date(value)),
+  // … ou date seule (`2026-08-03`) : l'écran « Publication » ne demande qu'un jour, et
+  // `Date` la lit en UTC. Les deux formes sont EXPLICITES ; c'est la coercition ouverte
+  // sur `unknown` qui était le défaut, pas la souplesse de format.
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((value) => !Number.isNaN(new Date(value).getTime()), "Date impossible.")
+    .transform((value) => new Date(value)),
+]);
+
+/**
+ * Retour de publication (docs/15 §2 bis) — la saisie MANUELLE de l'écran « Publication ».
+ * Aucun accès automatisé à KDP : c'est interdit par les CGU et exclu du périmètre
+ * (docs/01 §2). Tous les champs sont optionnels : ils arrivent à des moments différents
+ * (l'ASIN à la mise en ligne ebook, l'ISBN broché seulement si le papier est publié).
+ *
+ * Le `campaignCode` ne figure PAS ici : il naît avec l'édition et n'est jamais ressaisi
+ * ni régénéré — des exemplaires papier circulent avec lui (docs/15 §2 bis).
+ */
+export const publicationFeedbackSchema = z
+  .object({
+    asin: asinSchema.optional(),
+    amazonUrl: amazonUrlSchema.optional(),
+    printIsbn: printIsbnSchema.optional(),
+    webPublishedAt: publishedAtSchema.optional(),
+  })
+  .strict();
+export type PublicationFeedback = z.output<typeof publicationFeedbackSchema>;
+
+/**
+ * Le paquet web est INCOMPLET tant que l'ASIN manque : le bouton d'achat de la page
+ * produit n'a alors aucune destination (docs/15 §2 bis). L'UI doit le signaler — aucun
+ * test automatique ne peut attraper une vente perdue, seule une alerte visible le peut.
+ */
+export function isWebPackageComplete(feedback: Pick<PublicationFeedback, "asin">): boolean {
+  return typeof feedback.asin === "string" && feedback.asin.length > 0;
+}
+
 /** `Fact.usedIn` — « positions de chapitres qui l'utilisent » (docs/04). */
 export const factUsedInSchema = z
   .object({

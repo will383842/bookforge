@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { createPaths, defaultConfig, type BookForgeConfig } from "@bookforge/shared";
 import {
   epubcheckJarPath,
+  redactSecrets,
   runDoctor,
   serviceEndpoint,
   type CheckResult,
   type DoctorDeps,
 } from "./doctor";
 import type { ExecResult } from "../lib/exec";
+
+/** URL de test — aucun secret réel (docs/18 §1). */
+const TEST_DATABASE_URL = "postgresql://bookforge:motdepasse@localhost:5433/bookforge";
+const TEST_REDIS_URL = "redis://localhost:6380";
 
 /* ------------------------------------------------------------------- doublures */
 
@@ -44,13 +49,15 @@ function healthyDeps(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
       if (command === "claude") return okExec("2.0.0");
       return missingExec();
     },
-    env: {},
+    env: { DATABASE_URL: TEST_DATABASE_URL, REDIS_URL: TEST_REDIS_URL },
     paths: createPaths("/tmp/bookforge-test"),
     config,
     nodeVersion: "v24.12.0",
     platform: "linux",
     freeDiskGb: async () => 250,
     tcpProbe: async () => true,
+    postgresQuery: async () => ({ ok: true, detail: "SELECT 1 exécuté" }),
+    redisPing: async () => ({ ok: true, detail: "PING → +PONG" }),
     pathExists: async () => true,
     posixMode: async () => 0o700,
     now: () => 0,
@@ -193,6 +200,164 @@ describe("bookforge doctor — affiche l'état RÉEL, jamais un état supposé",
     let t = 0;
     const report = await runDoctor(healthyDeps({ now: () => (t += 5) }));
     expect(report.durationMs).toBeGreaterThan(0);
+  });
+});
+
+describe("bookforge doctor — sondes de service : un port ouvert ne prouve RIEN (D-006)", () => {
+  /* --------------------------------------------------------------- PostgreSQL */
+
+  it("(1) rien n'écoute : le diagnostic dit le port muet et propose de démarrer le service", async () => {
+    const report = await runDoctor(healthyDeps({ tcpProbe: async () => false }));
+    const postgres = find(report.checks, "postgres");
+    expect(postgres.status).toBe("fail");
+    expect(postgres.detail).toMatch(/rien n'écoute/);
+    expect(postgres.fix).toBe("docker compose up -d postgres");
+  });
+
+  it("(1) n'interroge même pas la base quand le port est muet", async () => {
+    let queried = 0;
+    await runDoctor(
+      healthyDeps({
+        tcpProbe: async () => false,
+        postgresQuery: async () => {
+          queried += 1;
+          return { ok: true, detail: "SELECT 1 exécuté" };
+        },
+      }),
+    );
+    expect(queried).toBe(0);
+  });
+
+  it("(2) un port ouvert mais un SELECT 1 en échec ne passe PAS pour vert", async () => {
+    const report = await runDoctor(
+      healthyDeps({
+        tcpProbe: async () => true,
+        postgresQuery: async () => ({
+          ok: false,
+          detail: "P1000 : authentification refusée pour l'utilisateur « bookforge »",
+        }),
+      }),
+    );
+    const postgres = find(report.checks, "postgres");
+    expect(postgres.status).toBe("fail");
+    expect(postgres.detail).toMatch(/port ouvert/);
+    expect(postgres.detail).toMatch(/SELECT 1 a échoué/);
+    expect(postgres.detail).toMatch(/authentification refusée/);
+    // Un mot de passe faux ne se répare pas en redémarrant le conteneur : la
+    // réparation proposée DOIT différer de celle du cas (1).
+    expect(postgres.fix).not.toBe("docker compose up -d postgres");
+    expect(postgres.fix).toMatch(/DATABASE_URL/);
+    expect(report.ok).toBe(false);
+  });
+
+  it("(2) le port est ouvert mais DATABASE_URL manque : on l'avoue au lieu de deviner", async () => {
+    const report = await runDoctor(healthyDeps({ env: { REDIS_URL: TEST_REDIS_URL } }));
+    const postgres = find(report.checks, "postgres");
+    expect(postgres.status).toBe("fail");
+    expect(postgres.detail).toMatch(/DATABASE_URL est absente/);
+    expect(postgres.fix).toMatch(/\.env/);
+  });
+
+  it("(3) SELECT 1 répond : la ligne est verte et le dit", async () => {
+    const report = await runDoctor(healthyDeps());
+    const postgres = find(report.checks, "postgres");
+    expect(postgres.status).toBe("ok");
+    expect(postgres.detail).toMatch(/SELECT 1/);
+    expect(postgres.fix).toBeUndefined();
+  });
+
+  it("interroge la base désignée par DATABASE_URL, pas une base devinée", async () => {
+    const urls: string[] = [];
+    await runDoctor(
+      healthyDeps({
+        postgresQuery: async (url) => {
+          urls.push(url);
+          return { ok: true, detail: "SELECT 1 exécuté" };
+        },
+      }),
+    );
+    expect(urls).toEqual([TEST_DATABASE_URL]);
+  });
+
+  /* -------------------------------------------------------------------- Redis */
+
+  it("(1) rien n'écoute côté Redis : port muet et démarrage proposé", async () => {
+    const report = await runDoctor(healthyDeps({ tcpProbe: async () => false }));
+    const redis = find(report.checks, "redis");
+    expect(redis.status).toBe("fail");
+    expect(redis.detail).toMatch(/rien n'écoute/);
+    expect(redis.fix).toBe("docker compose up -d redis");
+  });
+
+  it("(1) n'envoie aucun PING quand le port est muet", async () => {
+    let pings = 0;
+    await runDoctor(
+      healthyDeps({
+        tcpProbe: async () => false,
+        redisPing: async () => {
+          pings += 1;
+          return { ok: true, detail: "PING → +PONG" };
+        },
+      }),
+    );
+    expect(pings).toBe(0);
+  });
+
+  it("(2) un port ouvert qui ne renvoie pas +PONG n'est pas un Redis — et le fix le dit", async () => {
+    const report = await runDoctor(
+      healthyDeps({
+        tcpProbe: async () => true,
+        redisPing: async () => ({ ok: false, detail: "-NOAUTH Authentication required." }),
+      }),
+    );
+    const redis = find(report.checks, "redis");
+    expect(redis.status).toBe("fail");
+    expect(redis.detail).toMatch(/port ouvert/);
+    expect(redis.detail).toMatch(/\+PONG/);
+    expect(redis.detail).toMatch(/NOAUTH/);
+    expect(redis.fix).not.toBe("docker compose up -d redis");
+    expect(redis.fix).toMatch(/REDIS_URL/);
+    expect(report.ok).toBe(false);
+  });
+
+  it("(3) +PONG reçu : la ligne est verte et cite la réponse", async () => {
+    const report = await runDoctor(healthyDeps());
+    const redis = find(report.checks, "redis");
+    expect(redis.status).toBe("ok");
+    expect(redis.detail).toMatch(/\+PONG/);
+    expect(redis.fix).toBeUndefined();
+  });
+
+  it("sonde l'hôte et le port de REDIS_URL", async () => {
+    const seen: string[] = [];
+    await runDoctor(
+      healthyDeps({
+        env: { DATABASE_URL: TEST_DATABASE_URL, REDIS_URL: "redis://cache.local:6399" },
+        redisPing: async (host, port) => {
+          seen.push(`${host}:${port}`);
+          return { ok: true, detail: "PING → +PONG" };
+        },
+      }),
+    );
+    expect(seen).toEqual(["cache.local:6399"]);
+  });
+
+  /* ------------------------------------------------------------- confidentialité */
+
+  it("n'écrit jamais un mot de passe de connexion dans le rapport", async () => {
+    const report = await runDoctor(
+      healthyDeps({
+        postgresQuery: async (url) => ({ ok: false, detail: redactSecrets(`connexion ${url}`) }),
+      }),
+    );
+    expect(JSON.stringify(report)).not.toMatch(/motdepasse/);
+  });
+
+  it("expurge les identifiants de n'importe quel message de sonde", () => {
+    expect(redactSecrets("postgresql://bookforge:motdepasse@localhost:5433/bookforge")).toBe(
+      "postgresql://***:***@localhost:5433/bookforge",
+    );
+    expect(redactSecrets("aucun secret ici")).toBe("aucun secret ici");
   });
 });
 

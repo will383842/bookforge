@@ -1,15 +1,21 @@
 /**
  * Point d'entrée du CLI `bookforge` (docs/02 §5).
- * Commandes du lot 0 : `doctor`, `up`, `help`, `version`.
- * Les commandes des lots suivants (`backup`, `restore`, `smoke`, `calibrate`) sont
- * déclarées ici avec leur lot d'arrivée, pour que `bookforge help` ne mente jamais.
+ * Commandes disponibles : `doctor`, `up`, `backup`, `restore`, `help`, `version`.
+ * Les commandes des lots suivants (`smoke`, `calibrate`) sont déclarées ici avec leur
+ * lot d'arrivée, pour que `bookforge help` ne mente jamais.
  */
 
 import { parseArgs } from "node:util";
 import { getRuntime } from "@bookforge/shared";
+import { runBackupCreate, runBackupList, runRestore, type BackupDeps } from "./commands/backup";
 import { realDoctorDeps, runDoctor } from "./commands/doctor";
 import { realUpDeps, runUp } from "./commands/up";
-import { renderDoctorReport } from "./lib/render";
+import {
+  renderBackupList,
+  renderBackupReport,
+  renderDoctorReport,
+  renderRestoreReport,
+} from "./lib/render";
 import { repoRoot } from "./lib/repo";
 
 const VERSION = "1.0.0";
@@ -24,8 +30,8 @@ interface CommandSpec {
 const COMMANDS: readonly CommandSpec[] = [
   { name: "doctor", summary: "vérifie l'état complet du système (prérequis, services, session)" },
   { name: "up", summary: "démarre tout : services, migrations, worker, studio, navigateur" },
-  { name: "backup", summary: "sauvegarde base + assets + exports", arrivesInLot: 1 },
-  { name: "restore", summary: "restaure une sauvegarde datée", arrivesInLot: 1 },
+  { name: "backup", summary: "sauvegarde base + assets + exports (--list pour la liste)" },
+  { name: "restore", summary: "restaure une sauvegarde datée — destructeur, exige --yes" },
   { name: "smoke", summary: "test d'intégration réel (--real consomme du quota)", arrivesInLot: 2 },
   { name: "calibrate", summary: "étalonne les juges sur des livres exemples", arrivesInLot: 4 },
 ];
@@ -47,6 +53,9 @@ function renderHelp(): string {
     "",
     "  Options :",
     "    --json      sortie machine (doctor)",
+    "    --list      liste les sauvegardes existantes (backup)",
+    "    --yes       confirme une opération destructrice (restore) — alias --oui",
+    "    --no-files  restaure la base seule, sans assets/ ni exports/ (restore)",
     "    --no-color  désactive les couleurs",
     "    --help      cette aide",
     "    --version   version de l'outil",
@@ -65,6 +74,9 @@ export async function main(argv: readonly string[]): Promise<number> {
       help: { type: "boolean", default: false },
       version: { type: "boolean", default: false },
       real: { type: "boolean", default: false },
+      list: { type: "boolean", default: false },
+      yes: { type: "boolean", default: false },
+      oui: { type: "boolean", default: false },
     },
   });
 
@@ -114,6 +126,37 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write("\n  Démarrage incomplet : lancer `pnpm bookforge doctor`.\n");
     }
     return result.ok ? 0 : 1;
+  }
+
+  if (command === "backup" || command === "restore") {
+    const root = repoRoot();
+
+    // `--list` ne touche à rien et n'a besoin d'aucune base : on ne réclame pas
+    // DATABASE_URL pour afficher un inventaire de fichiers.
+    if (command === "backup" && values.list === true) {
+      const report = await runBackupList({ paths, databaseUrl: "", repoRoot: root });
+      process.stdout.write(renderBackupList(report));
+      return 0;
+    }
+
+    // Import paresseux : `@bookforge/db` charge le client Prisma, inutile pour `doctor`.
+    const { databaseUrl } = await import("@bookforge/db");
+    const deps: BackupDeps = { paths, databaseUrl: databaseUrl(), repoRoot: root };
+
+    if (command === "backup") {
+      const report = await runBackupCreate(deps);
+      process.stdout.write(renderBackupReport(report));
+      return report.ok ? 0 : 1;
+    }
+
+    const report = await runRestore(deps, {
+      id: positionals[1] ?? "",
+      // Confirmation EXPLICITE, jamais déduite : sans elle, rien n'est détruit.
+      confirmed: values.yes === true || values.oui === true,
+      restoreFiles: values["no-files"] === true ? false : undefined,
+    });
+    process.stdout.write(renderRestoreReport(report));
+    return report.ok ? 0 : 1;
   }
 
   return 1;

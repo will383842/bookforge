@@ -1,5 +1,14 @@
-/** Rendu terminal : tableau du doctor, couleurs, largeurs. Sans dépendance externe. */
+/**
+ * Rendu terminal : tableaux du doctor et des sauvegardes, couleurs, largeurs.
+ * Sans dépendance externe.
+ */
 
+import type {
+  BackupCreateReport,
+  BackupListReport,
+  BackupSummary,
+  RestoreReport,
+} from "../commands/backup";
 import type { CheckResult, CheckStatus, DoctorReport } from "../commands/doctor";
 
 const ESC = `${String.fromCharCode(27)}[`;
@@ -94,5 +103,167 @@ export function renderDoctorReport(report: DoctorReport, colors = colorsEnabled(
   lines.push(`  Verdict : ${verdict}   ${paint(`(${report.durationMs} ms)`, "dim", colors)}`);
   lines.push("");
 
+  return lines.join("\n");
+}
+
+/* ------------------------------------------------- sauvegardes (docs/18 §2) */
+
+const BYTE_UNITS = ["o", "Ko", "Mo", "Go", "To"] as const;
+
+/** Taille lisible, à la française : `12,4 Mo`. */
+export function formatBytes(bytes: number): string {
+  let value = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  let unit = 0;
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const rendered = unit === 0 ? String(Math.round(value)) : value.toFixed(1).replace(".", ",");
+  return `${rendered} ${BYTE_UNITS[unit] ?? "o"}`;
+}
+
+/** Horodatage d'une sauvegarde : `2026-07-27 10:15:00 UTC` (les identifiants sont UTC). */
+export function formatBackupDate(date: Date): string {
+  return `${date.toISOString().slice(0, 19).replace("T", " ")} UTC`;
+}
+
+/** Niveau de rotation en toutes lettres. */
+export const TIER_LABEL: Record<BackupSummary["tier"], string> = {
+  daily: "quotidienne",
+  weekly: "hebdomadaire",
+  monthly: "mensuelle",
+};
+
+/** Rappel de la règle de conservation (docs/18 §2). */
+const ROTATION_RULE = "conservation : 7 quotidiennes, 4 hebdomadaires, 6 mensuelles";
+
+/** Petit tableau « libellé → valeur », aligné. */
+function renderPairs(
+  pairs: readonly (readonly [string, string])[],
+  colors: boolean,
+): readonly string[] {
+  const width = Math.max(...pairs.map(([key]) => displayWidth(key)), 0);
+  return pairs.map(([key, value]) => `  ${paint(pad(key, width), "dim", colors)}   ${value}`);
+}
+
+function renderFailure(title: string, message: string, colors: boolean): string {
+  return [
+    "",
+    paint(`  BookForge — ${title}`, "bold", colors),
+    "",
+    `  ${paint("ÉCHEC", "red", colors)}  ${message}`,
+    "",
+  ].join("\n");
+}
+
+/** Sortie de `bookforge backup`. */
+export function renderBackupReport(report: BackupCreateReport, colors = colorsEnabled()): string {
+  if (!report.ok || !report.backup) {
+    return renderFailure("sauvegarde", report.error ?? "sauvegarde impossible", colors);
+  }
+  const backup = report.backup;
+  const lines: string[] = ["", paint("  BookForge — sauvegarde", "bold", colors), ""];
+  lines.push(
+    ...renderPairs(
+      [
+        ["identifiant", backup.id],
+        ["date", formatBackupDate(backup.createdAt)],
+        ["emplacement", backup.directory],
+        ["taille", formatBytes(backup.sizeBytes)],
+        ["rotation", `${TIER_LABEL[backup.tier]} (${ROTATION_RULE})`],
+      ],
+      colors,
+    ),
+  );
+  lines.push("");
+
+  if (report.pruned.length > 0) {
+    lines.push(paint(`  PURGÉES PAR LA ROTATION (${report.pruned.length})`, "bold", colors));
+    for (const id of report.pruned) {
+      lines.push(`  ${paint("•", "yellow", colors)} ${id}`);
+    }
+  } else {
+    lines.push(paint("  Rotation : aucune sauvegarde à purger.", "dim", colors));
+  }
+  lines.push("");
+  lines.push(`  ${paint("Sauvegarde terminée.", "green", colors)}`);
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Sortie de `bookforge backup --list`. */
+export function renderBackupList(report: BackupListReport, colors = colorsEnabled()): string {
+  const lines: string[] = ["", paint("  BookForge — sauvegardes", "bold", colors)];
+  lines.push(paint(`  dossier : ${report.root}`, "dim", colors));
+  lines.push("");
+
+  if (report.entries.length === 0) {
+    lines.push("  Aucune sauvegarde pour l'instant.");
+    lines.push(paint("  Lancer `pnpm bookforge backup` pour en créer une.", "dim", colors));
+    lines.push("");
+    return lines.join("\n");
+  }
+
+  const rows = report.entries.map((entry) => [
+    entry.id,
+    formatBackupDate(entry.createdAt),
+    TIER_LABEL[entry.tier],
+    formatBytes(entry.sizeBytes),
+  ]);
+  const header = ["IDENTIFIANT", "DATE", "NIVEAU", "TAILLE"];
+  const widths = header.map((title, column) =>
+    Math.max(displayWidth(title), ...rows.map((row) => displayWidth(row[column] ?? ""))),
+  );
+  const line = (cells: readonly string[]): string =>
+    `  ${cells.map((cell, column) => pad(cell, widths[column] ?? 0)).join("  ")}`.trimEnd();
+
+  lines.push(paint(line(header), "bold", colors));
+  for (const row of rows) lines.push(line(row));
+  lines.push("");
+  lines.push(
+    paint(
+      `  ${report.entries.length} sauvegarde(s) — ${ROTATION_RULE} (docs/18 §2).`,
+      "dim",
+      colors,
+    ),
+  );
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Sortie de `bookforge restore <date>` — y compris le refus faute de confirmation. */
+export function renderRestoreReport(report: RestoreReport, colors = colorsEnabled()): string {
+  const lines: string[] = ["", paint("  BookForge — restauration", "bold", colors), ""];
+
+  if (report.ok && report.manifest) {
+    lines.push(
+      ...renderPairs(
+        [
+          ["sauvegarde", report.resolved ?? report.requested],
+          ["base restaurée", report.manifest.database],
+          ["schéma du dump", report.manifest.migrations.at(-1) ?? "aucune migration listée"],
+          ["assets", report.restoredAssets ? "restaurés" : "non inclus dans la sauvegarde"],
+          ["exports", report.restoredExports ? "restaurés" : "non inclus dans la sauvegarde"],
+        ],
+        colors,
+      ),
+    );
+    lines.push("");
+    lines.push(`  ${paint("Restauration terminée.", "green", colors)}`);
+    lines.push("");
+    return lines.join("\n");
+  }
+
+  if (report.wouldOverwrite.length > 0) {
+    lines.push(
+      `  ${paint("ATT", "yellow", colors)}  Serait DÉFINITIVEMENT écrasé par ${report.resolved ?? report.requested} :`,
+    );
+    for (const item of report.wouldOverwrite) {
+      lines.push(`  ${paint("•", "yellow", colors)} ${item}`);
+    }
+    lines.push("");
+  }
+  lines.push(`  ${paint("ÉCHEC", "red", colors)}  ${report.error ?? "restauration impossible"}`);
+  lines.push("");
   return lines.join("\n");
 }

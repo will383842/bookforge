@@ -449,3 +449,178 @@ crédibilise, la page convertit, l'avis garde le dernier mot.
 **Impact.** Gabarit fixe — le référentiel reste à 57. Lot 6 : composition de la page et
 validation des deux QR. Hors dépôt (axion-ia.com) : la route `/r/<code>` doit résoudre
 `?d=` — le contrat est posé ici, la route reste l'autre moitié du chantier (D-013/D-014).
+
+## D-018 — Absorption de D-014 dans le code, et cinq arbitrages de reprise du lot 1
+
+Reprise du lot 1 sur une machine neuve (voir `BLOCKED.md` B-001). Cinq points tranchés.
+
+**1. Les cinq champs D-014 sont des SCALAIRES : aucun schéma zod « miroir de champ Json ».**
+`JSON_FIELD_SCHEMAS` (packages/shared/src/schemas/index.ts) recense les champs `Json` du
+schéma Prisma, et le test de croisement échoue si l'un d'eux n'a pas d'entrée.
+`campaignCode`, `asin`, `amazonUrl`, `printIsbn` et `webPublishedAt` sont des colonnes
+`TEXT`/`TIMESTAMP` : les inscrire au registre l'aurait rendu faux. Le « schéma zod miroir »
+exigé par la demande prend donc la seule forme qui a un sens ici — les **validateurs de
+frontière** de l'écran « Publication » (docs/15 §2 bis) : `publicationFeedbackSchema`,
+`asinSchema`, `printIsbnSchema` (avec clé de contrôle ISO 2108 réellement vérifiée),
+`amazonUrlSchema`, `campaignCodeSchema`, plus `campaignUrl()` qui matérialise le contrat
+d'URL de docs/09 §6. Ils vivent dans `schemas/book.ts` et **non dans un huitième fichier** :
+docs/17 §4 bis compte « les 7 fichiers de schémas zod », un 8e aurait démenti le doc pour
+une raison purement cosmétique. L'`Edition` est du côté livre ; `book.ts` est sa place.
+
+**2. L'unicité de `campaignCode` porte sur les codes réellement attribués.** La colonne est
+nullable et l'index unique est posé dessus : Postgres autorisant plusieurs `NULL` dans un
+index unique, les éditions dont le code n'est pas encore posé coexistent, et deux éditions
+ne peuvent jamais partager un code imprimé. Toutes les colonnes de la migration
+`20260803180000_edition_retour_publication` sont ajoutées **nullables** — l'ASIN n'existe
+pas à la fabrication (D-014), un `NOT NULL` rendrait toute édition impossible à créer avant
+sa propre publication.
+
+**3. Alphabet du `campaignCode` : 30 caractères, 10 de long.** Les docs fixent le contrat
+d'URL et l'unicité, jamais la forme du code. Retenu : minuscules et chiffres **privés de
+`i`, `l`, `o`, `u`, `0` et `1`** — un code est recopié à la main par le lecteur qui n'arrive
+pas à scanner, et `1`/`l`, `0`/`o` s'y confondent ; le `u` part avec eux pour écarter les
+suites de lettres malheureuses. 30^10 ≈ 5,9·10^14 : la collision n'est pas un sujet, et
+l'`@unique` la refuserait de toute façon. Un seul casse pour que le QR reste compact.
+
+**4. `onlyBuiltDependencies` dans `pnpm-workspace.yaml`.** pnpm 10 bloque par défaut les
+scripts d'installation. Sur machine nue, `pnpm install` laissait donc Prisma **sans moteur
+de requête** et esbuild sans binaire — le gate échouait au typage (`testing.ts:73`,
+« Untyped function calls may not accept type arguments ») pour une cause invisible dans les
+logs d'installation. Quatre paquets autorisés, pas un de plus : `prisma`, `@prisma/client`,
+`@prisma/engines`, `esbuild`. C'est une correction de dette du lot 0, pas un écart.
+
+**5. Lecture du §4 bis pour le fan-out des 7 schémas zod.** docs/17 §4 bis dit à la fois
+« deux escouades ne touchent JAMAIS le même paquet » et « Lot 1 : les 7 fichiers de schémas
+zod et leurs tests de fixtures » comme cible de fan-out — or ces 7 fichiers vivent dans le
+même paquet `packages/shared`. La règle opérante est celle que sa propre justification
+énonce (« un conflit ici se propage partout ») : **un seul écrivain par FICHIER**, et
+l'interdiction de paquet vise les modifications de fichiers PARTAGÉS. Sept escouades
+écrivant sept fichiers de test NEUFS et disjoints ne peuvent pas entrer en conflit ; aucune
+n'a le droit de toucher un `.ts` de production, l'orchestrateur reste seul intégrateur, et
+le gate tourne sur le résultat intégré. Les zones single-writer de `packages/shared`
+(`constants`, `config`, machine à états) restent interdites au fan-out.
+
+## D-019 — Ce que la première exécution réelle du lot 1 a révélé (2026-08-04)
+
+Le chantier a changé de machine une seconde fois (`D:\Projets\Bookforge`). L'inventaire de
+celle-ci a été refait **avant** toute confiance accordée au journal : Docker Desktop et
+WSL 2 y sont installés, ce que `BLOCKED.md` B-001 déclarait absent. B-001 est donc levé
+(détail et manœuvre : `BLOCKED.md`), et le lot 1 a pu, pour la première fois, être vérifié
+contre une vraie base PostgreSQL au lieu d'être vérifié en tant que texte.
+
+Trois défauts sont tombés à la première exécution. Aucun n'était détectable auparavant :
+tous vivaient précisément dans le code que l'absence de base rendait inatteignable.
+
+**1. `safeParse` n'était pas sûr (CRITIQUE) — `packages/shared/src/schemas/common.ts`.**
+`sourceRefSchema` validait le protocole par `.refine((v) => /^https?:$/.test(new URL(v).protocol))`.
+Dans zod, l'échec de `.url()` marque le parcours « sale » mais **n'interrompt pas** les
+raffinements suivants : `new URL()` recevait donc la chaîne invalide et **levait une
+`TypeError` non capturée**. Une source rendue par un LLM sous la forme « voir le rapport
+annuel » (le cas nominal que N.1 anticipe) ne produisait pas `success:false` — elle faisait
+remonter une exception à l'appelant. Corrigé par un prédicat total `isHttpUrl` qui capture.
+La leçon vaut pour les 6 autres fichiers de schémas : **aucun raffinement zod ne doit
+supposer que la valeur a passé les contrôles précédents.**
+
+**2. Un gate vert qui n'avait rien vérifié (CRITIQUE) — `packages/db/src/testing.ts`.**
+`migrateTestDatabase` invoquait le CLI Prisma par un chemin construit à la main,
+`<repo>/node_modules/prisma/build/index.js`. Avec l'arborescence isolée de pnpm, `prisma`
+est une devDependency de `packages/db` et **n'est pas à la racine** : le chemin n'existait
+pas. `migrate deploy` échouait en `MODULE_NOT_FOUND`, l'échec était traduit en « base de
+test injoignable », et **les 32 tests d'intégration du paquet se déclaraient IGNORÉS sur
+une machine où PostgreSQL tournait parfaitement**. Le `stdio: "ignore"` interdisait de voir
+la cause. Corrigé en résolvant le CLI par `createRequire(import.meta.url).resolve(…)` —
+la vraie résolution Node, valable quelle que soit la disposition — et en capturant `stderr`
+pour que tout échec futur soit lisible dans le rapport.
+
+**3. Les fichiers d'intégration se détruisaient mutuellement (IMPORTANT) —
+`vitest.config.ts` + `testing.ts`.** Le commentaire de configuration affirmait qu'« un seul
+fork évite les collisions de schéma entre fichiers » ; `pool: "forks"` ne dit pas cela, il
+lance autant de processus que de cœurs. Les trois fichiers d'intégration partageaient la
+base `bookforge_test` et le `TRUNCATE` de l'un vidait le référentiel que l'autre venait
+d'écrire.
+
+**Arbitrage retenu : une base par travailleur, pas une suite sérialisée.** Le suffixe
+`_w<VITEST_POOL_ID>` est appliqué dans `testDatabaseUrl()` — point de passage unique de
+tous les appelants, donc aucun fichier de test à modifier. L'alternative (`singleFork` ou
+`fileParallelism: false`) aurait rendu l'interférence impossible elle aussi, mais en
+sérialisant **toute** la suite, unitaires compris, alors que docs/16 §3 impose un gate sous
+10 minutes et que les lots 3 à 8 vont multiplier les tests. Vitest garantit que deux
+fichiers d'un même travailleur ne tournent jamais simultanément : l'isolement est acquis
+sans rien payer en temps mur. Conséquence assumée : la fonction change de valeur de retour
+sous Vitest, ce qui a fait tomber une assertion écrite en dur (`"bookforge_test"`) dans
+`restore.integration.test.ts` — corrigée pour **dériver** le nom de l'URL de test, ce
+qu'elle aurait dû faire dès l'origine.
+
+**Impact sur la méthode, à reporter sur les lots 2 à 10.** Un test ignoré ne prouve rien,
+et un gate vert accompagné de 33 ignorés n'est pas un gate vert. Le nombre d'ignorés est
+désormais une grandeur à regarder à chaque gate, et tout `skip` doit porter sa cause
+complète — sortie d'erreur comprise.
+
+## D-020 — Sauvegarde/restauration : ce qui a été durci, et les écarts assumés (2026-08-04)
+
+La relecture adversariale du lot 1 (`reviews/lot-1.md`) a concentré la totalité de ses
+défauts bloquants dans `packages/db/src/backup.ts`. Les corrections sont décrites là-bas ;
+ce bloc consigne les **arbitrages** et les **écarts assumés**, seuls à relever de DECISIONS.
+
+**1. `tar` reçoit un nom d'archive RELATIF, et non l'option `--force-local`.** GNU tar (celui
+de Git, souvent premier dans le PATH sous Windows) lit `-f C:\…\assets.tar` comme une
+spécification « hôte:chemin » et tente une connexion réseau : sur cette machine, l'archivage
+échouait à tous les coups. `--force-local` corrigerait GNU tar mais est **inconnue de
+bsdtar**, celui que Windows fournit dans `System32` — la passer aurait cassé l'autre moitié
+des machines, et rien ne dit laquelle des deux `tar` sera trouvée. Un nom relatif avec `cwd`
+dans le répertoire de sauvegarde ne contient aucun deux-points : il fonctionne avec les deux
+implémentations, sans détection de variante ni branche par plateforme.
+
+**2. L'archive de `assets/` et `exports/` n'est PAS incrémentale — écart assumé.** docs/18 §2
+dit « archive incrémentale » et docs/04 §4 « copie incrémentale ». Le code produit un `tar`
+complet par sauvegarde. Raison : `--listed-incremental` est une extension GNU absente de
+bsdtar, et une implémentation maison (index de contenu, liens durs) est un chantier de
+durcissement, pas de lot 1. **Impact réel** : avec la rotation 7/4/6, jusqu'à 17 copies
+intégrales des assets cohabitent. Le commentaire du code annonçait « copie incrémentale »
+et décrivait donc l'inverse de ce qu'il faisait — c'est corrigé, le code dit désormais ce
+qu'il fait. **À traiter au lot 10** (durcissement, docs/17 §4) : déduplication par empreinte,
+en réutilisant les SHA-256 désormais présents au manifeste.
+
+**3. Le bloc d'empreintes du manifeste est OBLIGATOIRE, sans tolérance héritée.** La
+tentation était d'accepter un manifeste sans `digests` « pour ne pas bloquer une sauvegarde
+ancienne ». Écarté : l'absence de vérification aurait valu laissez-passer, et il suffisait de
+perdre ce bloc pour qu'un dump corrompu soit appliqué à la base avec `--clean` en tête.
+Aucune sauvegarde n'a jamais été produite hors de ce dépôt : il n'existe pas de manifeste
+hérité à ménager. Si le besoin apparaît, il prendra la forme d'un drapeau explicite
+(`--allow-unverified`), jamais d'un défaut silencieux.
+
+**4. Rétention par périodes, et le niveau (`tier`) ne décide plus rien.** « 7 quotidiennes »
+se lit **7 jours**, pas 7 fichiers. Retenu : toutes les sauvegardes des 7 derniers jours
+utilisés, puis une par semaine ISO (4), puis une par mois (6). Conséquence assumée : se
+sauvegarder dix fois dans la journée conserve les dix — c'est voulu, l'utilisateur qui
+multiplie les sauvegardes avant une opération risquée ne doit jamais y perdre son historique.
+`rotationTier` (1er du mois → mensuelle, lundi → hebdomadaire) est conservé pour l'AFFICHAGE
+seul : il ne pouvait pas servir de règle de rétention, puisqu'un utilisateur ne lançant
+jamais l'outil un lundi n'aurait jamais eu la moindre sauvegarde hebdomadaire.
+
+**5. `psql --single-transaction` est non négociable.** C'est la différence entre « la
+restauration a échoué » et « la base est détruite » : le dump commence par des `DROP TABLE`.
+Coût assumé : un dump très volumineux tient une transaction longue. Correct par défaut vaut
+mieux que rapide et destructeur.
+
+**6. `onDelete: Cascade` sur `StepState`, `Verdict`, `PromptSnapshot`, `ArtifactTest`.**
+Non prescrit par docs/04, en place depuis l'écriture du schéma, désormais consigné :
+supprimer un `PipelineRun` efface ses verdicts et son gel de prompts. C'est cohérent avec
+l'intention de docs/04, qui découple `LlmCall` précisément pour que la trace d'appel
+survive à cette suppression (ADR-7). Aucune autre table n'est en cascade.
+
+**7. Dette explicitement laissée au lot suivant** (aucune n'affecte le gate du lot 1) :
+
+- **Seed additif** : une clé de juge ou de moule RETIRÉE du dépôt survit en base. Sans effet
+  aujourd'hui — rien n'a encore été renommé — mais réel dès que les 57 gabarits (lot 3) et
+  les 44 grilles (lot 4) bougeront. À traiter en même temps qu'eux, par un contrôle « en
+  base » qui échoue sur une clé inconnue plutôt que par une suppression automatique : effacer
+  des lignes référencées serait pire que le mal.
+- **`status`/`kind` en `String` libre** : `"Running"` (majuscule) échappe à l'index unique
+  partiel du verrou et donne un run actif invisible. Un `CHECK` SQL aligné sur `RUN_STATUSES`
+  — comme l'index partiel l'est déjà sur `ACTIVE_RUN_STATUSES` — ferme le trou. Lot 3, avec
+  la machine à états.
+- **Bases de test partagées entre processus** : deux `vitest run` simultanés utilisent tous
+  deux `VITEST_POOL_ID=1`, donc la même base. Sans effet sur un gate lancé seul ; à revoir
+  quand docs/17 §4 bis fera tourner des escouades en worktrees avec chacune son gate.
+- **`jsonValueSchema`** déborde la pile vers 3 200 niveaux d'imbrication.

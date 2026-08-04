@@ -302,3 +302,100 @@ Décision **D-017** — rattrape aussi un défaut résiduel de D-015 dans le tes
 **Dette (hors dépôt)** : la route `/r/<code>` d'axion-ia.com doit résoudre `?d=` vers
 `/fr/appel`, `/fr/contact` et l'inscription à la lettre — à construire AVANT la première
 impression, avec le comptage par (code, destination) dans la console de pilotage.
+
+---
+
+## Lot 1 — Données (2026-08-04)
+
+**Le fait marquant : ce lot n'avait jamais tourné.** Écrit sur deux machines successives
+dépourvues de PostgreSQL, il n'avait été vérifié que comme _texte_. La troisième machine
+(`D:\Projets\Bookforge`) avait Docker Desktop et WSL 2 installés — contrairement à ce que
+décrivait `BLOCKED.md` B-001, dont l'inventaire a été refait avant toute confiance. B-001
+est **levé** (manœuvre détaillée dans `BLOCKED.md`).
+
+**Fait**
+
+- `packages/db/prisma/schema.prisma` : 26 modèles de docs/04, 24 champs `Json`, les 5 index
+  de docs/04 §5, index unique partiel « un seul run actif par livre », suppression douce sur
+  Book/AuthorPersona/Edition. **3 migrations appliquées sur une vraie base**, dont
+  `20260803180000_edition_retour_publication` (les 5 champs D-014 sur `Edition`), écrite le
+  2026-08-03 et jamais exécutée jusqu'ici.
+- Les 24 champs `Json` ont leur schéma zod miroir (7 fichiers), recensés dans
+  `JSON_FIELD_SCHEMAS` — croisement mécanisé dans les deux sens par
+  `schema-coherence.test.ts`. Comptages revérifiés : 26 modèles / 24 Json / 24 entrées.
+- **Seeds idempotents prouvés en exécution réelle** : deux passages consécutifs,
+  9 moules / 44 juges (22 clés × 2 langues) / 3 profils / 1 persona / 57 gabarits,
+  recomptés en SQL après le second passage — zéro doublon.
+- **Sauvegarde/restauration éprouvée de bout en bout** (docs/18 §2) : `bookforge backup`
+  (rotation 7/4/6, manifest listant les migrations), destruction réelle des 44 définitions
+  de juges, `bookforge restore <id> --yes`, référentiel intégralement rendu.
+- CLI `bookforge backup` / `backup --list` / `restore <date> --yes` branchées sur
+  `packages/db/src/backup.ts`.
+- Sondes du doctor : les connexions TCP sont remplacées par de vraies requêtes
+  (`SELECT 1` sur PostgreSQL, `PING` sur Redis) — dette du lot 0 apurée.
+- Base de test isolée **par travailleur Vitest** (`testing.ts`), tests d'intégration
+  (seeds rejouables, verrou de run actif, restauration) et tests unitaires des 7 fichiers
+  de schémas zod (391 tests à eux seuls).
+
+**Gate lot 1** — « migrate+seed rejouables ; test restore ; typage db exporté » : les trois
+vérifiés en exécution réelle, pas seulement en lecture.
+
+- `pnpm gate` **VERT** en 64 s : prettier, eslint, tsc, vitest **575 réussis / 1 ignoré**
+  (contrôle POSIX non applicable sous Windows), couverture 91,4 % des lignes de `packages/*`.
+- `bookforge doctor` : **PRÊT** (3 avertissements : gs, mmdc, Playwright — lots 5/6/8).
+
+**Décisions** : D-010 à D-020 (voir DECISIONS.md).
+
+**Relecture adversariale (docs/17 §5)** : rapport dans `reviews/lot-1.md`. Quatre agents
+(deux Conformité, deux Casseurs, en parallèle). **4 défauts CRITIQUES et 19 IMPORTANTS
+corrigés avant ce commit.** Le cœur du lot — schéma, migrations, miroirs zod, seeds, verrou
+de run — est sorti propre des quatre relectures ; la totalité des défauts bloquants était
+concentrée dans `backup.ts` et dans l'outillage de test.
+
+Les quatre critiques : les seeds n'étaient pas rejouables en concurrence (`update: {}` →
+upsert non atomique, suite rouge par intermittence) ; `bookforge backup` perdait `assets/`
+et `exports/` en annonçant « réussi », et sur cette machine `tar` échoue systématiquement
+(GNU tar lit `C:\…` comme « hôte:chemin ») ; une restauration qui échouait en cours
+DÉTRUISAIT la base (`--clean` sans `--single-transaction`) ; aucun contrôle d'intégrité, si
+bien qu'un dump vide ou tronqué se « restaurait » avec succès.
+
+Trois d'entre eux partageaient le même vice — **un échec traité comme une absence** — qui est
+aussi celui du gate vert à 32 tests ignorés (B-001). Règle retenue pour les lots suivants :
+_quand une vérification ne peut pas être faite, ce n'est pas un succès._
+
+Éprouvé en réel après correctifs : sauvegarde avec assets et exports, destruction des
+fichiers ET des lignes, restauration complète, contenu identique — et refus explicite d'une
+sauvegarde dont l'empreinte ne correspond plus.
+
+**Trois défauts que le blocage avait cachés** (détail et arbitrages : D-019). Aucun n'était
+atteignable tant que la base manquait — ils vivaient précisément dans le code que son absence
+rendait inexécutable :
+
+1. **`safeParse` n'était pas sûr** — `sourceRefSchema` levait une `TypeError` non capturée sur
+   une URL malformée, au lieu de renvoyer `success:false` : zod exécute les raffinements même
+   après l'échec de `.url()`. C'est exactement le cas que N.1 anticipe (un LLM qui rend
+   « voir le rapport annuel » en guise de lien).
+2. **Un gate vert qui n'avait rien vérifié** — le CLI Prisma était cherché à un chemin en dur
+   inexistant sous pnpm isolé ; `migrate deploy` échouait en `MODULE_NOT_FOUND`, l'échec était
+   traduit en « base injoignable », et **32 tests d'intégration se déclaraient IGNORÉS** sur
+   une machine où PostgreSQL tournait parfaitement.
+3. **Les fichiers d'intégration se truncataient mutuellement** — `pool: "forks"` n'a jamais
+   voulu dire « un seul fork », contrairement au commentaire de `vitest.config.ts`.
+
+**Dette laissée**
+
+- **Gabarits de moule non seedés** : `MOLD_SEEDS` déclare 12 gabarits de phase `moule` qui ne
+  produisent aucune ligne `PromptTemplate`, et le test fige le total à 57. docs/10 §4 exige
+  « 57 + somme des gabarits déclarés par les moules seedés » mais en fait un critère
+  d'acceptation du **lot 3** : l'assertion devra être inversée là-bas.
+- **Archive des assets non incrémentale** (D-020 §2) : jusqu'à 17 copies intégrales
+  cohabitent. Déduplication par empreinte au lot 10, les SHA-256 sont déjà au manifeste.
+- **Seed additif, `status`/`kind` sans contrainte SQL, bases de test partagées entre
+  processus, `jsonValueSchema` profond** : détail et échéances en D-020 §7.
+- **Playwright/Chromium non installé** — nécessaire au lot 6 (PDF print) et au lot 8 (e2e).
+  `gs` et `mmdc` non installés (optionnels, lot 5). Le doctor les annonce.
+- Seuils de couverture toujours mesurés sans être bloquants : armés au lot 10 (D-007).
+- Bases de test `bookforge_test_w<N>` créées à la demande, une par travailleur : bornées par
+  le nombre de cœurs, jamais purgées automatiquement. Sans conséquence, à balayer au lot 10.
+- Le périmètre non couvert par la relecture du lot 0 (`up.ts`, `render.ts`, `repo.ts`,
+  `install-tools.mjs`) reste à reprendre dans l'audit final du lot 10.

@@ -130,6 +130,26 @@ export async function runUp(deps: UpDeps): Promise<{ steps: UpStepResult[]; ok: 
       status: migrate.ok ? "ok" : "failed",
       detail: migrate.ok ? "schéma à jour" : (migrate.stderr || migrate.stdout).trim().slice(-300),
     });
+
+    // docs/04 §3 (point de conception NORMATIF) : « toute migration régénère les seeds
+    // idempotents ». Ce câblage manquait : `bookforge up` appliquait la migration puis
+    // passait au worker, si bien qu'une base fraîchement migrée pouvait rester SANS ses
+    // 9 moules / 44 juges / 3 profils / 1 persona / 57 gabarits. Les seeds étant
+    // idempotents (et désormais atomiques), les rejouer à chaque démarrage est sans risque.
+    if (migrate.ok) {
+      const seed = await deps.exec("pnpm", ["--filter", "@bookforge/db", "run", "seed"], {
+        cwd: deps.repoRoot,
+        timeoutMs: 180_000,
+      });
+      steps.push({
+        key: "seeds",
+        label: "seeds du référentiel",
+        status: seed.ok ? "ok" : "failed",
+        detail: seed.ok
+          ? "référentiel à jour (moules, juges, profils, persona, gabarits)"
+          : (seed.stderr || seed.stdout).trim().slice(-300),
+      });
+    }
   }
 
   // --- Worker (lot 3) -----------------------------------------------------------

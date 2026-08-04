@@ -107,7 +107,7 @@ model Book {
   narration            NarrationProfile? @relation(fields: [narrationId], references: [id])
   audience             String // dirigeants|grand-public|debutants|experts|tous
   sliders              Json // technicité, ton, densité, humour (0-100)
-  brand                String? // "axion-ia" | null
+  brand                String? // toggle marque à 3 niveaux (docs/10 §1) : null|"aucune" | "mention" | "marque"
   targetWords          Int               @default(25000)
   status               String // draft|generating|paused|awaiting_review|ready|published|archived
   identityCard         Json? // Carte d'Identité du Livre (S1)
@@ -152,6 +152,20 @@ model Edition {
   exports       Export[]
   qualityReport Json? // rapport complet du Tribunal pour CETTE édition
   kdpKit        Json? // description, mots-clés, catégories, prix, déclaration IA
+
+  // --- Retour de publication : rempli APRÈS la mise en ligne, jamais avant (docs/15 §2 bis) ---
+  // `campaignCode` : code du QR de la page 5 et de la page Axion-IA (docs/09 §6 et §6 bis).
+  // UN par Edition — qui porte déjà le livre, la langue et la version. Le format (`?f=p|e`)
+  // et la destination (`?d=news|appel|contact`) sont des paramètres d'URL posés à la
+  // fabrication, JAMAIS des composants du code : un seul @unique ne saurait les exprimer
+  // (D-015 §2). Immuable une fois l'édition imprimée — des exemplaires papier circulent
+  // avec ce code et un QR imprimé est irrévocable (docs/15 §2 bis).
+  campaignCode   String?   @unique
+  asin           String? // attribué par Amazon à la publication — inconnu à la fabrication
+  amazonUrl      String? // URL de la fiche produit du marketplace principal
+  printIsbn      String? // ISBN broché (KDP gratuit ou AFNIL) — distinct de l'ASIN ebook
+  webPublishedAt DateTime? // mise en ligne de la page sur axion-ia.com (docs/13 §3 bis)
+
   covers        CoverDesign[]
   runs          PipelineRun[]
   snapshots     PromptSnapshot[]
@@ -395,7 +409,7 @@ model CoverDesign {
   id              String   @id @default(cuid())
   editionId       String
   edition         Edition  @relation(fields: [editionId], references: [id])
-  layers          Json // couches SVG : fond, titre, sous-titre, auteur, bandeau
+  layers          Json // couches SVG nommées, chacune avec son panneau front|spine|back (docs/11 §3-§4), dont les couches back.* du panneau arrière
   chosenBgAssetId String?
   chosenBgAsset   Asset?   @relation("coverBackground", fields: [chosenBgAssetId], references: [id])
   finalAssetId    String?

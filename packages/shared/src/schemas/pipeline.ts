@@ -79,7 +79,7 @@ export const runScopeSchema = z
     figKeys: z.array(z.string()).default([]),
     /** Identifiants d'artefacts à re-tester (retest-artifacts). */
     artifactIds: z.array(z.string()).default([]),
-    /** Langues concernées (translate). */
+    /** Langues concernées (`translate-sync` — nom fixé par D-010). */
     locales: z.array(localeSchema).default([]),
     /** Motif humain de la mise à jour — figure dans le changelog de l'édition. */
     reason: z.string().optional(),
@@ -157,7 +157,7 @@ export type ArtifactRef = z.output<typeof artifactRefSchema>;
  */
 export const promptSnapshotContentSchema = z
   .object({
-    frozenAt: z.string().min(1),
+    frozenAt: z.string().datetime(),
     prompts: z
       .array(
         z
@@ -221,6 +221,14 @@ export const appEventDataSchema = z
     runId: z.string().optional(),
     bookId: z.string().optional(),
     stepKey: z.string().optional(),
+    /**
+     * Statut de l'étape au moment de la transition. docs/06 §6 : chaque transition publie
+     * `{runId, stepKey, status, progress, message}`. `message` a sa propre colonne
+     * (`AppEvent.message`) ; `status` n'en avait aucune et le schéma étant `.strict()`,
+     * journaliser une transition ÉCHOUAIT à la validation — le journal de docs/18 §3
+     * serait resté vide de l'essentiel.
+     */
+    status: stepStatusSchema.optional(),
     /** Progression globale pondérée par coût estimé (docs/06 §6). */
     progress: z.number().min(0).max(1).optional(),
     durationMs: z.number().int().min(0).optional(),

@@ -14,6 +14,10 @@ blob-report/
 tmp/
 
 # Secrets et configuration locale (doc 18) — jamais dans le dépôt
+# `settings.local.json` contient les autorisations d'outils de CETTE machine, chemins
+# absolus compris : il suit l'utilisateur, pas le projet.
+.claude/settings.local.json
+.claude/settings.local.json.tmp.*
 .env
 .env.local
 .env.*.local

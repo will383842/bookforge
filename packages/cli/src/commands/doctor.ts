@@ -16,9 +16,12 @@ import {
   EXTERNAL_BINARIES,
   REQUIREMENTS,
   SERVICE_PORTS,
+  errorMessage,
+  loadDotEnv,
   type BookForgeConfig,
   type BookForgePaths,
 } from "@bookforge/shared";
+import type { PrismaClient } from "@bookforge/db";
 import { execCommand, extractMajor, type ExecFn } from "../lib/exec";
 
 export type CheckStatus = "ok" | "warn" | "fail" | "skip";
@@ -49,6 +52,18 @@ export interface DoctorReport {
   llmMode: BookForgeConfig["llm"]["mode"];
 }
 
+/**
+ * Résultat d'une VRAIE requête applicative (`SELECT 1`, `PING`) — par opposition à une
+ * simple connexion TCP, qu'un tout autre service écoutant sur le port satisferait
+ * (le piège que D-006 cherchait précisément à éviter).
+ */
+export interface QueryProbeResult {
+  /** Vrai si le service a répondu ce qu'un service de ce type doit répondre. */
+  ok: boolean;
+  /** Ce qui a été observé : réponse reçue, ou raison de l'échec. Jamais un secret. */
+  detail: string;
+}
+
 export interface DoctorDeps {
   exec: ExecFn;
   env: NodeJS.ProcessEnv;
@@ -58,8 +73,12 @@ export interface DoctorDeps {
   platform: NodeJS.Platform;
   /** Espace libre en gigaoctets sur le volume du chemin, `undefined` si indisponible. */
   freeDiskGb: (path: string) => Promise<number | undefined>;
-  /** Vrai si un service TCP accepte la connexion. */
+  /** Vrai si un service TCP accepte la connexion — dit qu'un port est OUVERT, rien de plus. */
   tcpProbe: (host: string, port: number, timeoutMs?: number) => Promise<boolean>;
+  /** Exécute `SELECT 1` sur la base désignée par l'URL. */
+  postgresQuery: (url: string) => Promise<QueryProbeResult>;
+  /** Envoie `PING` en protocole RESP et attend `+PONG`. */
+  redisPing: (host: string, port: number, timeoutMs?: number) => Promise<QueryProbeResult>;
   pathExists: (path: string) => Promise<boolean>;
   /** Bits de permission POSIX (`0o700`…), `undefined` hors POSIX. */
   posixMode: (path: string) => Promise<number | undefined>;
@@ -106,6 +125,91 @@ export function realTcpProbe(host: string, port: number, timeoutMs = 1_500): Pro
   });
 }
 
+/**
+ * Une URL de connexion porte un mot de passe : aucun message de sonde ne doit pouvoir
+ * le recracher dans le tableau du doctor ni dans la sortie `--json` (docs/18 §1).
+ */
+export function redactSecrets(text: string): string {
+  return text.replace(/\/\/[^/@\s]*:[^/@\s]*@/g, "//***:***@");
+}
+
+/** Première ligne utile d'une erreur, expurgée et bornée. */
+function probeFailureDetail(error: unknown): string {
+  const lines = errorMessage(error)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  return redactSecrets(lines.slice(0, 2).join(" ")).slice(0, 220) || "erreur sans message";
+}
+
+/**
+ * VRAIE sonde PostgreSQL : `SELECT 1` via le client Prisma. Un port ouvert ne prouve
+ * rien — mauvaise base, mauvais mot de passe ou tout autre service à l'écoute passeraient
+ * pour vert. Le client est TOUJOURS refermé, y compris quand la requête échoue.
+ */
+export async function realPostgresQuery(url: string): Promise<QueryProbeResult> {
+  let client: PrismaClient | undefined;
+  try {
+    // Import paresseux : le doctor ne charge le client Prisma que s'il en a besoin.
+    const db = await import("@bookforge/db");
+    client = db.createPrismaClient({ url });
+    if (await db.pingDatabase(client)) return { ok: true, detail: "SELECT 1 exécuté" };
+    // `pingDatabase` avale la cause : on redemande la requête pour dire POURQUOI.
+    await client.$queryRaw`SELECT 1`;
+    return { ok: false, detail: "la base n'a pas répondu à SELECT 1" };
+  } catch (error) {
+    return { ok: false, detail: probeFailureDetail(error) };
+  } finally {
+    if (client) await client.$disconnect().catch(() => undefined);
+  }
+}
+
+/**
+ * VRAIE sonde Redis : `PING` en clair sur une socket. Le protocole RESP se parle en
+ * texte (`PING\r\n` → `+PONG\r\n`), donc aucune dépendance n'est nécessaire — et la
+ * réponse prouve que c'est bien un Redis qui écoute, pas un port homonyme.
+ * La socket est détruite dans TOUS les cas.
+ */
+export function realRedisPing(
+  host: string,
+  port: number,
+  timeoutMs = 2_500,
+): Promise<QueryProbeResult> {
+  return new Promise((resolvePromise) => {
+    const socket = connect({ host, port });
+    let received = "";
+    let settled = false;
+    const finish = (result: QueryProbeResult): void => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolvePromise(result);
+    };
+
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => socket.write("PING\r\n"));
+    socket.on("data", (chunk: Buffer) => {
+      received += chunk.toString("utf8");
+      if (received.startsWith("+PONG")) {
+        finish({ ok: true, detail: "PING → +PONG" });
+      } else if (received.startsWith("-")) {
+        // Redis répond, mais refuse : `-NOAUTH`, `-WRONGPASS`… C'est un vrai diagnostic.
+        finish({ ok: false, detail: redactSecrets(received.split("\r\n")[0] ?? "refus Redis") });
+      } else if (received.length >= 64) {
+        finish({
+          ok: false,
+          detail: `réponse non RESP : ${JSON.stringify(received.slice(0, 40))}`,
+        });
+      }
+    });
+    socket.once("timeout", () =>
+      finish({ ok: false, detail: `aucun +PONG après ${timeoutMs} ms` }),
+    );
+    socket.once("error", (error) => finish({ ok: false, detail: probeFailureDetail(error) }));
+    socket.once("close", () => finish({ ok: false, detail: "connexion fermée sans répondre" }));
+  });
+}
+
 export async function realPathExists(path: string): Promise<boolean> {
   try {
     await access(path, fsConstants.F_OK);
@@ -127,6 +231,10 @@ export async function realPosixMode(path: string): Promise<number | undefined> {
 
 /** Dépendances réelles pour l'exécution en machine. */
 export function realDoctorDeps(paths: BookForgePaths, config: BookForgeConfig): DoctorDeps {
+  // `DATABASE_URL`/`REDIS_URL` vivent dans le `.env` du dépôt : sans ce chargement, le
+  // doctor sonderait les ports par défaut sans jamais pouvoir exécuter de requête.
+  // `loadDotEnv` n'écrase jamais une variable déjà définie.
+  loadDotEnv();
   return {
     exec: execCommand,
     env: process.env,
@@ -136,6 +244,8 @@ export function realDoctorDeps(paths: BookForgePaths, config: BookForgeConfig): 
     platform: process.platform,
     freeDiskGb: realFreeDiskGb,
     tcpProbe: realTcpProbe,
+    postgresQuery: realPostgresQuery,
+    redisPing: realRedisPing,
     pathExists: realPathExists,
     posixMode: realPosixMode,
     now: () => Date.now(),
@@ -262,31 +372,105 @@ async function checkDockerDaemon(deps: DoctorDeps): Promise<CheckResult> {
   };
 }
 
+/**
+ * PostgreSQL — trois diagnostics DISTINCTS, parce qu'ils n'appellent pas la même
+ * réparation (dette du lot 0, cf. D-006) :
+ *
+ * 1. rien n'écoute sur le port → le conteneur est éteint → `docker compose up -d` ;
+ * 2. quelque chose écoute mais `SELECT 1` échoue → mauvaise base, mauvais mot de passe
+ *    ou tout autre service occupant le port → relancer le conteneur n'y changerait RIEN ;
+ * 3. `SELECT 1` répond → et c'est la SEULE situation qui donne du vert.
+ */
 async function checkPostgres(deps: DoctorDeps): Promise<CheckResult> {
-  const { host, port } = serviceEndpoint(deps.env.DATABASE_URL, SERVICE_PORTS.postgres);
-  const up = await deps.tcpProbe(host, port);
-  return {
+  const url = deps.env.DATABASE_URL?.trim();
+  const { host, port } = serviceEndpoint(url, SERVICE_PORTS.postgres);
+  const base = {
     key: "postgres",
-    label: "PostgreSQL joignable",
-    category: "services",
+    label: "PostgreSQL joignable (SELECT 1)",
+    category: "services" as const,
     required: true,
-    status: up ? "ok" : "fail",
-    detail: `${host}:${port} — ${up ? "connexion acceptée" : "aucune réponse"}`,
-    ...(up ? {} : { fix: "docker compose up -d postgres" }),
+  };
+
+  // (1) Rien n'écoute : inutile d'attendre l'expiration d'une requête pour le dire.
+  if (!(await deps.tcpProbe(host, port))) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `${host}:${port} — rien n'écoute sur ce port`,
+      fix: "docker compose up -d postgres",
+    };
+  }
+
+  // (2 bis) Le port est ouvert mais on n'a aucune URL : impossible de vérifier la base.
+  if (!url) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `${host}:${port} — port ouvert, mais DATABASE_URL est absente : requête impossible`,
+      fix: "Copier `.env.example` en `.env` et renseigner DATABASE_URL (docs/03 §4).",
+    };
+  }
+
+  const query = await deps.postgresQuery(url);
+  // (2) Quelqu'un écoute, mais ce n'est pas la base attendue — ou pas avec ces accès.
+  if (!query.ok) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `${host}:${port} — port ouvert, mais SELECT 1 a échoué : ${query.detail}`,
+      fix:
+        "Vérifier DATABASE_URL (base, utilisateur, mot de passe) et qu'aucun autre " +
+        "service n'occupe le port : `docker compose up -d` ne répare pas un accès faux.",
+    };
+  }
+
+  // (3) Réponse applicative : le vert est mérité.
+  return {
+    ...base,
+    status: "ok",
+    detail: `${host}:${port} — ${query.detail}`,
   };
 }
 
+/**
+ * Redis — mêmes trois diagnostics que PostgreSQL, avec un vrai `PING` : (1) rien
+ * n'écoute, (2) un port ouvert qui ne renvoie pas `+PONG` (autre service, mot de passe
+ * exigé, instance en cours de chargement), (3) `+PONG` reçu.
+ */
 async function checkRedis(deps: DoctorDeps): Promise<CheckResult> {
   const { host, port } = serviceEndpoint(deps.env.REDIS_URL, SERVICE_PORTS.redis);
-  const up = await deps.tcpProbe(host, port);
-  return {
+  const base = {
     key: "redis",
-    label: "Redis joignable (BullMQ)",
-    category: "services",
+    label: "Redis joignable (PING, BullMQ)",
+    category: "services" as const,
     required: true,
-    status: up ? "ok" : "fail",
-    detail: `${host}:${port} — ${up ? "connexion acceptée" : "aucune réponse"}`,
-    ...(up ? {} : { fix: "docker compose up -d redis" }),
+  };
+
+  if (!(await deps.tcpProbe(host, port))) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `${host}:${port} — rien n'écoute sur ce port`,
+      fix: "docker compose up -d redis",
+    };
+  }
+
+  const ping = await deps.redisPing(host, port);
+  if (!ping.ok) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `${host}:${port} — port ouvert, mais PING n'a pas renvoyé +PONG : ${ping.detail}`,
+      fix:
+        "Un port ouvert n'est pas un Redis : vérifier REDIS_URL, le service qui occupe " +
+        "le port et le mot de passe éventuel — redémarrer le conteneur n'y suffira pas.",
+    };
+  }
+
+  return {
+    ...base,
+    status: "ok",
+    detail: `${host}:${port} — ${ping.detail}`,
   };
 }
 
@@ -550,8 +734,10 @@ export async function runDoctor(
   await safely("docker-daemon", "démon Docker démarré", "services", true, () =>
     checkDockerDaemon(deps),
   );
-  await safely("postgres", "PostgreSQL joignable", "services", true, () => checkPostgres(deps));
-  await safely("redis", "Redis joignable (BullMQ)", "services", true, () => checkRedis(deps));
+  await safely("postgres", "PostgreSQL joignable (SELECT 1)", "services", true, () =>
+    checkPostgres(deps),
+  );
+  await safely("redis", "Redis joignable (PING, BullMQ)", "services", true, () => checkRedis(deps));
   await safely("java", `Java ≥ ${REQUIREMENTS.javaMajorMin} (epubcheck)`, "binaires", true, () =>
     checkBinary(deps, java),
   );

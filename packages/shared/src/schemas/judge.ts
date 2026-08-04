@@ -93,10 +93,45 @@ export const judgeScoreSchema = z
  * résolus/subsistants, overrides humains, comparaisons d'étalonnage » (docs/08 §4).
  * C'est le document de confiance du checkpoint final (ADR-9).
  */
+/**
+ * Garde-fou chiffré de lisibilité (docs/08 §1 bis) — calculé par `packages/tribunal/
+ * readability.ts` sur chaque `ChapterVersion`, AVANT tout appel LLM. Purement mécanique :
+ * aucune variance entre deux exécutions.
+ *
+ * docs/08 §1 bis : « Les valeurs sont archivées dans `Edition.qualityReport` ». Sans ce
+ * champ, `qualityReportSchema` étant `.strict()`, l'archivage exigé était IMPOSSIBLE —
+ * l'exigence, déjà orpheline dans l'annexe 99 avant D-013, serait morte une seconde fois.
+ */
+export const readabilityMetricsSchema = z
+  .object({
+    /** Version mesurée : la lisibilité se suit chapitre par chapitre, pas en moyenne. */
+    chapterPosition: z.number().int().min(0),
+    /** Bornes de l'annexe 99 : ≈ 12 mots, jamais plus de 25. */
+    // `.finite()` partout où il n'y a pas de `.max()` : `.min(0)` laisse passer `Infinity`,
+    // que la sérialisation JSON transforme ensuite en `null`. Un indice « infini » ne
+    // franchirait pas seulement toutes les bornes, il disparaîtrait du rapport.
+    averageSentenceWords: z.number().finite().min(0),
+    /** Part de phrases de plus de 25 mots, entre 0 et 1. */
+    longSentenceRatio: z.number().min(0).max(1),
+    averageWordLength: z.number().finite().min(0),
+    /** Part de mots hors liste de fréquence du français, entre 0 et 1. */
+    rareWordRatio: z.number().min(0).max(1),
+    /** Termes du glossaire pour mille mots — densité de concepts nouveaux. */
+    newConceptsPerThousandWords: z.number().finite().min(0),
+    /** Indice de lisibilité adapté au français (Flesch adapté / Kandel-Moles). */
+    readabilityIndex: z.number().finite(),
+    /** Vrai si une borne est franchie : déclenche W3 SANS consommer de boucle de juge. */
+    outOfBounds: z.boolean().default(false),
+  })
+  .strict();
+export type ReadabilityMetrics = z.output<typeof readabilityMetricsSchema>;
+
 export const qualityReportSchema = z
   .object({
-    generatedAt: z.string().min(1),
+    generatedAt: z.string().datetime(),
     locale: localeSchema,
+    /** Indices mécaniques de lisibilité, une entrée par pièce mesurée (docs/08 §1 bis). */
+    readability: z.array(readabilityMetricsSchema).default([]),
     scores: z.array(judgeScoreSchema).default([]),
     /** Synthèse lisible en 2 minutes (docs/08 §4). */
     summary: z.string().min(1),

@@ -9,7 +9,11 @@
     "./seed": "./src/seed.ts",
     "./backup": "./src/backup.ts"
   },
+  "prisma": {
+    "seed": "node --import tsx ../../scripts/with-env.ts tsx src/seed-cli.ts"
+  },
   "scripts": {
+    "postinstall": "node --import tsx ../../scripts/with-env.ts prisma generate",
     "generate": "node --import tsx ../../scripts/with-env.ts prisma generate",
     "migrate:dev": "node --import tsx ../../scripts/with-env.ts prisma migrate dev",
     "migrate:deploy": "node --import tsx ../../scripts/with-env.ts prisma migrate deploy",
@@ -21,7 +25,8 @@
   },
   "dependencies": {
     "@bookforge/shared": "workspace:*",
-    "@prisma/client": "^6.19.3"
+    "@prisma/client": "^6.19.3",
+    "zod": "^3.24.1"
   },
   "devDependencies": {
     "prisma": "^6.19.3"

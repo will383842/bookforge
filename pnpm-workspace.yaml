@@ -1,3 +1,13 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# pnpm 10 bloque par défaut les scripts d'installation des dépendances. Sans cette
+# liste, `pnpm install` sur une machine nue laisse Prisma sans moteur de requête et
+# esbuild sans binaire : `bookforge doctor` et le gate échouent pour une raison
+# invisible dans les logs d'installation. Liste tenue au minimum strict.
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - "esbuild"
+  - "prisma"

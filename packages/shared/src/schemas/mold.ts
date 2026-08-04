@@ -11,7 +11,7 @@
  */
 
 import { z } from "zod";
-import { chapterKindSchema, moldKeySchema, promptPhaseSchema, scoreSchema } from "./common";
+import { chapterKindSchema, moldKeySchema, scoreSchema } from "./common";
 
 /** Une pièce de la structure imposée (docs/09 §1). */
 export const structureItemSchema = z
@@ -62,11 +62,20 @@ export const judgeOverrideSchema = z
   })
   .strict();
 
-/** Gabarit de prompt appartenant à ce moule (docs/10 §4 : phase `moule`). */
+/**
+ * Gabarit de prompt appartenant à ce moule (docs/10 §4).
+ *
+ * La phase est `moule` et RIEN D'AUTRE : docs/10 §4 est catégorique (« les gabarits de
+ * moule sont des `PromptTemplate` supplémentaires **de phase `moule`** »), et D-011 pose
+ * que le décompte des 57 se fait précisément en excluant cette phase. Accepter ici une
+ * autre phase laissait un gabarit de moule se faire passer pour un gabarit cœur et
+ * faussait SILENCIEUSEMENT le test de comptage contractuel « 57 + somme des gabarits
+ * déclarés par les moules seedés ».
+ */
 export const moldTemplateSchema = z
   .object({
     key: z.string().min(1),
-    phase: promptPhaseSchema.default("moule"),
+    phase: z.literal("moule").default("moule"),
     description: z.string().min(1),
   })
   .strict();

@@ -21,6 +21,7 @@ export const styleGuideSchema = z
         averageWords: z.number().int().min(6).max(30).default(12),
         maxWords: z.number().int().min(10).max(60).default(25),
       })
+      .strict()
       .default({}),
     /** Personne grammaticale dominante. */
     person: z.enum(["je", "nous", "tu", "vous", "il-elle"]).default("vous"),

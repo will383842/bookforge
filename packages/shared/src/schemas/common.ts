@@ -9,8 +9,17 @@ import { LOCALES } from "../constants";
 /** Langue d'une ligne (la langue est une DIMENSION, docs/04 §2). */
 export const localeSchema = z.enum(LOCALES);
 
-/** Note sur 10 avec un chiffre après la virgule (grilles des juges, docs/08 §1). */
-export const scoreSchema = z.number().min(0).max(10);
+/**
+ * Note sur 10 avec UN chiffre après la virgule (grilles des juges, docs/08 §1).
+ *
+ * Le pas de 0,1 est imposé, pas seulement documenté : un juge LLM rend volontiers
+ * `7.123456`, et une note à six décimales donne une fausse impression de précision à un
+ * jugement qui n'en a pas. Les seuils de docs/08 §2 (8,5 ; 9 quand le titre promet la
+ * simplicité) sont eux-mêmes au dixième — comparer un `7.94999` à un seuil au dixième
+ * n'a aucun sens éditorial. `.finite()` écarte en outre `Infinity`, que `z.number()`
+ * accepte : une note infinie franchirait tous les seuils.
+ */
+export const scoreSchema = z.number().finite().min(0).max(10).multipleOf(0.1);
 
 /** Curseur du wizard : 0-100 (docs/10 §1). */
 export const sliderSchema = z.number().int().min(0).max(100);
@@ -65,11 +74,34 @@ export const CHAPTER_KINDS = [
 export const chapterKindSchema = z.enum(CHAPTER_KINDS);
 
 /**
- * Référence à une URL de source. Une source sans URL n'est pas une source (N.1) ;
- * on accepte cependant une référence bibliographique hors ligne explicite.
+ * Vrai si `value` est une URL http(s) analysable. Le `try` n'est pas décoratif : dans zod,
+ * l'échec de `.url()` marque le parcours « sale » mais N'INTERROMPT PAS les raffinements
+ * suivants. Un `new URL()` nu ici LÈVE donc une `TypeError` non capturée dès que la chaîne
+ * n'est pas une URL — `safeParse` cesse d'être sûr et le crash remonte à l'appelant, au
+ * lieu du `success: false` attendu. Cas réel : un LLM qui renvoie « voir le rapport annuel »
+ * en guise de lien (N.1).
+ */
+function isHttpUrl(value: string): boolean {
+  try {
+    return /^https?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Référence à une URL de source. Une source sans URL n'est pas une source (N.1) : l'URL
+ * est donc REQUISE, sans exception hors ligne — le commentaire d'origine en promettait
+ * une que le schéma n'a jamais portée.
+ *
+ * Le protocole est restreint à `http`/`https`. `z.string().url()` se contente d'un
+ * `new URL()` réussi et laisse donc passer `javascript:alert(1)` ou `ftp://…` — or ces
+ * URL finissent en liens CLIQUABLES dans la bibliographie et dans l'EPUB livré au lecteur.
  */
 export const sourceRefSchema = z.object({
-  url: z.string().url(),
+  url: z.string().url().refine(isHttpUrl, {
+    message: "La source doit être une URL http(s) — les autres protocoles sont refusés.",
+  }),
   title: z.string().min(1),
   quote: z.string().optional(),
   date: z.string().optional(),

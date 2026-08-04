@@ -18,8 +18,10 @@ export default defineConfig({
     environment: "node",
     globals: false,
     restoreMocks: true,
-    // Les tests d'intégration touchent Postgres/Redis : un seul fork évite les
-    // collisions de schéma entre fichiers (docs/16 §1).
+    // Les tests d'intégration touchent Postgres/Redis. `forks` isole les processus, mais
+    // n'en lance PAS qu'un seul : la non-collision entre fichiers est assurée par une base
+    // par travailleur (`VITEST_POOL_ID`, voir `packages/db/src/testing.ts`), pas par la
+    // sérialisation de toute la suite (docs/16 §1, §3 : le gate reste sous 10 min).
     pool: "forks",
     testTimeout: 20_000,
     hookTimeout: 30_000,

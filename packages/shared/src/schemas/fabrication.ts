@@ -21,15 +21,23 @@ export const kdpMarketplaceSchema = z.enum(KDP_MARKETPLACES);
  * Prix d'un marché avec sa redevance nette. La règle des 70 % n'est valable QUE dans la
  * fourchette 2,99–9,99 $, et le coût de livraison de 0,15 $/Mo s'en déduit (K.3) : un
  * ebook illustré de 20 Mo perd 3 $ par vente. Ces trois nombres doivent rester visibles.
+ *
+ * `.finite()` est OBLIGATOIRE ici, et c'est une zone argent (docs/17 §2). `z.number()`,
+ * `.positive()` et `.min(0)` acceptent tous `Infinity` — seuls `.int()`, `.max()` ou
+ * `.finite()` le refusent. Or `JSON.stringify(Infinity)` vaut `null` : un prix infini
+ * franchissait la frontière puis devenait `null` dans la colonne `Json`, dans le rapport et
+ * dans le kit KDP. Le prix disparaissait sans une seule erreur. C'est exactement la leçon
+ * déjà écrite pour `scoreSchema` (common.ts), qui n'avait pas été appliquée au seul schéma
+ * touchant à l'argent.
  */
 export const kdpPriceSchema = z
   .object({
     marketplace: kdpMarketplaceSchema,
-    listPrice: z.number().positive(),
+    listPrice: z.number().finite().positive(),
     currency: z.string().min(1),
     royaltyRate: z.union([z.literal(0.35), z.literal(0.7)]),
-    deliveryCost: z.number().min(0),
-    netRoyalty: z.number(),
+    deliveryCost: z.number().finite().min(0),
+    netRoyalty: z.number().finite(),
   })
   .strict();
 
@@ -158,11 +166,11 @@ export const coverLayerSchema = z.discriminatedUnion("type", [
       role: z.enum(["title", "subtitle", "author", "series", "banner"]),
       content: z.string(),
       fontFamily: z.string().min(1),
-      fontSizePt: z.number().positive(),
+      fontSizePt: z.number().finite().positive(),
       color: z.string().min(1),
-      x: z.number(),
-      y: z.number(),
-      maxWidth: z.number().positive().optional(),
+      x: z.number().finite(),
+      y: z.number().finite(),
+      maxWidth: z.number().finite().positive().optional(),
       align: z.enum(["left", "center", "right"]).default("center"),
       uppercase: z.boolean().default(false),
     })
@@ -172,10 +180,10 @@ export const coverLayerSchema = z.discriminatedUnion("type", [
       type: z.literal("shape"),
       shape: z.enum(["rect", "line", "circle"]),
       color: z.string().min(1),
-      x: z.number(),
-      y: z.number(),
-      width: z.number(),
-      height: z.number(),
+      x: z.number().finite(),
+      y: z.number().finite(),
+      width: z.number().finite(),
+      height: z.number().finite(),
       opacity: z.number().min(0).max(1).default(1),
     })
     .strict(),
@@ -192,8 +200,8 @@ export const coverLayersSchema = z
         width: z.number().int().positive().default(1600),
         height: z.number().int().positive().default(2560),
         /** Dos calculé depuis le nombre de pages, pour le full-wrap print (docs/11). */
-        spineMm: z.number().min(0).optional(),
-        bleedMm: z.number().min(0).default(3),
+        spineMm: z.number().finite().min(0).optional(),
+        bleedMm: z.number().finite().min(0).default(3),
       })
       .strict()
       .default({}),

@@ -10,9 +10,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./doctor": "./src/commands/doctor.ts",
-    "./up": "./src/commands/up.ts"
+    "./up": "./src/commands/up.ts",
+    "./backup": "./src/commands/backup.ts"
   },
   "dependencies": {
+    "@bookforge/db": "workspace:*",
     "@bookforge/shared": "workspace:*"
   }
 }
