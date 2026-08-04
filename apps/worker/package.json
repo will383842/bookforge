@@ -1,0 +1,28 @@
+{
+  "name": "@bookforge/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Orchestrateur du pipeline : machine à états, jobs BullMQ, WebSocket (docs/02 §2, docs/06)",
+  "exports": {
+    ".": "./src/main.ts",
+    "./scheduler": "./src/scheduler.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "dev": "node --import tsx ../../scripts/with-env.ts tsx src/main.ts"
+  },
+  "dependencies": {
+    "@bookforge/db": "workspace:*",
+    "@bookforge/llm": "workspace:*",
+    "@bookforge/prompts": "workspace:*",
+    "@bookforge/shared": "workspace:*",
+    "bullmq": "^6.0.6",
+    "ioredis": "^5.4.1",
+    "ws": "^8.18.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.13"
+  }
+}

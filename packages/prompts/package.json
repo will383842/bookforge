@@ -6,10 +6,12 @@
   "description": "Les 57 gabarits, le compilateur et VÉRIF-PROMPTS (docs/07)",
   "exports": {
     ".": "./src/index.ts",
-    "./linter": "./src/linter.ts"
+    "./linter": "./src/linter.ts",
+    "./judge": "./src/judge.ts"
   },
   "dependencies": {
     "@bookforge/shared": "workspace:*",
-    "zod": "^3.24.1"
+    "zod": "^3.24.1",
+    "@bookforge/llm": "workspace:*"
   }
 }

@@ -6,3 +6,4 @@
 export * from "./template";
 export * from "./compiler";
 export * from "./linter";
+export * from "./judge";
