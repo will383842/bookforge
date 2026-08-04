@@ -50,9 +50,15 @@ importers:
       '@bookforge/db':
         specifier: workspace:*
         version: link:../db
+      '@bookforge/llm':
+        specifier: workspace:*
+        version: link:../llm
       '@bookforge/shared':
         specifier: workspace:*
         version: link:../shared
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
 
   packages/db:
     dependencies:
@@ -69,6 +75,18 @@ importers:
       prisma:
         specifier: ^6.19.3
         version: 6.19.3(magicast@0.3.5)(typescript@5.9.3)
+
+  packages/llm:
+    dependencies:
+      '@bookforge/db':
+        specifier: workspace:*
+        version: link:../db
+      '@bookforge/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
 
   packages/shared:
     dependencies:

@@ -1,0 +1,109 @@
+/**
+ * Robustesse des appels (docs/05 §4) : retries exponentiels sur erreurs transitoires,
+ * délai par appel avec abandon propre. « Interdiction absolue de boucler stupidement. »
+ */
+
+/** Trois tentatives, pas plus (docs/05 §4). Au-delà, c'est du martèlement. */
+export const MAX_NETWORK_ATTEMPTS = 3;
+
+/**
+ * PORTEUR de la règle « un même `stepKey` qui échoue 3 fois passe en `failed` et le
+ * pipeline continue ce qui n'en dépend pas » (docs/05 §4).
+ *
+ * Elle n'est PAS ici, et c'est délibéré : compter les échecs par étape suppose de connaître
+ * le DAG et de savoir ce qui dépend de quoi — ce qui appartient à la machine à états
+ * (docs/06 §5), livrée au lot 3. La passerelle rend un échec TYPÉ par appel ; c'est la
+ * machine à états qui décide de passer l'étape en `failed`. Écrit ici pour qu'une exigence
+ * de docs/05 sans porteur ne se perde pas entre deux lots.
+ */
+export const STEP_FAILURE_THRESHOLD = 3;
+
+/** Délai par défaut d'un appel : 15 minutes (docs/05 §4). */
+export const DEFAULT_TIMEOUT_MS = 15 * 60_000;
+
+/** Base de l'attente exponentielle : 1 s, puis 2 s. */
+const BASE_DELAY_MS = 1_000;
+
+/** Signatures d'erreurs réseau réellement transitoires — un nouvel essai a un sens. */
+const TRANSIENT_SIGNATURES = [
+  "econnreset",
+  "econnrefused",
+  "etimedout",
+  "enotfound",
+  "eai_again",
+  "epipe",
+  "socket hang up",
+  "network",
+  "fetch failed",
+  "502",
+  "503",
+  "504",
+  "overloaded",
+  "internal server error",
+];
+
+export function isTransient(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  const lower = text.toLowerCase();
+  return TRANSIENT_SIGNATURES.some((signature) => lower.includes(signature));
+}
+
+export interface RetryOptions {
+  isRetryable?: (error: unknown) => boolean;
+  attempts?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+const realSleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/**
+ * Exécute `fn` avec relances exponentielles. Rend le nombre de tentatives consommées :
+ * la passerelle le journalise, c'est ce qui rend une instabilité diagnosticable (ADR-7).
+ */
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  options: RetryOptions = {},
+): Promise<{ value: T; attempts: number }> {
+  const isRetryable = options.isRetryable ?? isTransient;
+  const max = options.attempts ?? MAX_NETWORK_ATTEMPTS;
+  const sleep = options.sleep ?? realSleep;
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= max; attempt += 1) {
+    try {
+      return { value: await fn(), attempts: attempt };
+    } catch (error) {
+      lastError = error;
+      if (!isRetryable(error)) throw error;
+      // Pas de sommeil après la DERNIÈRE tentative : il retarderait l'échec sans rien
+      // tenter, et le run resterait « en cours » pour rien.
+      if (attempt < max) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * Borne un appel dans le temps. Le minuteur est TOUJOURS nettoyé : un `setTimeout` pendu
+ * retient la boucle d'événements, le worker ne rendrait jamais la main et `pnpm gate`
+ * resterait suspendu à la fin des tests.
+ */
+export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Appel « ${label} » abandonné après ${Math.round(ms / 1000)} s.`)),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

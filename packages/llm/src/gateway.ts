@@ -1,0 +1,377 @@
+/**
+ * Politique commune des passerelles (docs/05 §2 à §4).
+ *
+ * `ClaudeMaxGateway`, `ApiKeyGateway` et `MockGateway` ne diffèrent QUE par la façon
+ * d'obtenir du texte. Tout le reste — file sérialisée, délai, retries, détection de quota,
+ * sortie structurée avec relance unique, journalisation — est ici, écrit une seule fois.
+ * Une politique dupliquée trois fois divergerait, et c'est précisément la partie qui
+ * touche au quota : elle doit être identique partout.
+ */
+
+import { BookForgeError } from "@bookforge/shared";
+import type { LlmJournal } from "./journal";
+import { noopJournal, tolerantJournal } from "./journal";
+import { getSharedQueue, type LlmQueue } from "./queue";
+import { isQuotaExhausted, parseResetHint, quotaRetryAt } from "./quota";
+import { resolveModel } from "./models";
+import { DEFAULT_TIMEOUT_MS, isTransient, withRetry, withTimeout } from "./retry";
+import type { LlmFailure, LlmGateway, LlmRequest, LlmResult, LlmUsage } from "./types";
+
+/** Ce qu'une passerelle concrète doit savoir faire : rendre du texte, ou lever. */
+export interface LlmTransport {
+  readonly name: string;
+  send(input: {
+    request: LlmRequest;
+    /** Modèle réellement demandé, déjà résolu. */
+    model: string;
+    /** Consigne de correction, présente uniquement à la relance de schéma. */
+    correction?: string;
+  }): Promise<{ text: string; approxTokens?: number }>;
+}
+
+export interface GatewayOptions {
+  transport: LlmTransport;
+  queue?: LlmQueue;
+  journal?: LlmJournal;
+  /** Modèles réellement accessibles ; absent = on laisse le service trancher. */
+  availableModels?: readonly string[];
+  timeoutMs?: number;
+  now?: () => Date;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Extrait l'objet JSON d'une réponse. Un modèle encadre volontiers sa sortie de
+ * ```` ```json ```` ou d'une phrase d'introduction : refuser ces réponses ferait échouer
+ * des sorties parfaitement exploitables et consommerait une relance pour rien.
+ */
+/**
+ * Première sous-chaîne équilibrée `open…close`, en ignorant les délimiteurs situés à
+ * l'intérieur d'une chaîne JSON (et les guillemets échappés).
+ */
+function firstBalanced(text: string, open: string, close: string): string | undefined {
+  const start = text.indexOf(open);
+  if (start === -1) return undefined;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (char === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (char === open) depth += 1;
+    else if (char === close) {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, index + 1);
+    }
+  }
+  return undefined;
+}
+
+export function extractJson(text: string): unknown {
+  // `String(text ?? "")` : la garantie annoncée est « ne lève qu'une BookForgeError ».
+  // Un appelant qui passerait `undefined` obtenait un `TypeError` sur `.trim()`.
+  const trimmed = String(text ?? "").trim();
+  const candidates: string[] = [trimmed];
+
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+  if (fenced?.[1]) candidates.push(fenced[1].trim());
+
+  // Premier objet/tableau ÉQUILIBRÉ, en respectant les chaînes. La stratégie naïve
+  // « première `{` … dernière `}` » échouait dès qu'une accolade traînait après l'objet —
+  // cas fréquent quand le modèle commente sa sortie (« Remarque : { voir plus haut } ») —
+  // et faisait payer une relance pour un JSON pourtant parfaitement exploitable.
+  for (const [open, close] of [
+    ["{", "}"],
+    ["[", "]"],
+  ] as const) {
+    const balanced = firstBalanced(trimmed, open, close);
+    if (balanced) candidates.push(balanced);
+  }
+
+  // Repli : de la première ouverture à la dernière fermeture, pour les sorties dont le
+  // préambule contient lui-même une accolade non appariée.
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
+  }
+
+  for (const candidate of candidates) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      /* candidat suivant */
+    }
+  }
+  throw new BookForgeError("LLM_OUTPUT_INVALID", "La réponse ne contient aucun JSON exploitable.", {
+    preview: trimmed.slice(0, 200),
+  });
+}
+
+export class Gateway implements LlmGateway {
+  readonly #transport: LlmTransport;
+  readonly #queue: LlmQueue;
+  readonly #journal: LlmJournal;
+  readonly #available?: readonly string[];
+  readonly #timeoutMs: number;
+  readonly #now: () => Date;
+  readonly #sleep?: (ms: number) => Promise<void>;
+
+  /**
+   * Nombre de quotas consécutifs. Il fait progresser la reprise 15 → 30 → 60 (docs/05 §3)
+   * et retombe à zéro dès qu'un appel passe : une limite atteinte hier ne doit pas faire
+   * attendre une heure aujourd'hui.
+   */
+  #quotaStreak = 0;
+
+  constructor(options: GatewayOptions) {
+    this.#transport = options.transport;
+    // Par défaut LA file du processus, pas une file neuve : voir `getSharedQueue`.
+    this.#queue = options.queue ?? getSharedQueue();
+    // TOUJOURS enveloppé : une panne d'écriture du journal ne doit jamais transformer un
+    // appel DÉJÀ PAYÉ en exception. Le pire cas n'est pas la ligne perdue, c'est le
+    // `quota_exhausted` correctement détecté puis effacé par l'échec du journal — la
+    // machine à états ne passerait jamais en `paused_quota` et l'appelant relancerait,
+    // c'est-à-dire du martèlement (ADR-10) et un double paiement (docs/19 R1).
+    this.#journal = tolerantJournal(options.journal ?? noopJournal);
+    this.#available = options.availableModels;
+    this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.#now = options.now ?? (() => new Date());
+    this.#sleep = options.sleep;
+  }
+
+  run<T = unknown>(request: LlmRequest): Promise<LlmResult<T>> {
+    return this.#queue.run(request.priority ?? "background", () => this.#execute<T>(request));
+  }
+
+  async #execute<T>(request: LlmRequest): Promise<LlmResult<T>> {
+    const started = this.#now().getTime();
+    const resolved = resolveModel(request.model, this.#available);
+
+    let schemaRetries = 0;
+    let networkRetries = 0;
+    let lastText = "";
+    let approxTokens: number | undefined;
+    let correction: string | undefined;
+
+    // Deux passages au maximum : l'appel, puis UNE relance citant l'erreur de validation
+    // (docs/05 §2). Pas de boucle — docs/05 §4 interdit de « boucler stupidement ».
+    for (let pass = 0; pass < 2; pass += 1) {
+      let sent: { text: string; approxTokens?: number };
+      try {
+        const attempt = await withRetry(
+          () =>
+            withTimeout(
+              this.#transport.send({ request, model: resolved.id, correction }),
+              this.#timeoutMs,
+              request.promptKey,
+            ),
+          {
+            sleep: this.#sleep,
+            // Un quota n'est PAS transitoire : le réessayer immédiatement martèlerait le
+            // service alors que la fenêtre est fermée (ADR-10).
+            isRetryable: (error) => !isQuotaExhausted(error) && isTransient(error),
+          },
+        );
+        sent = attempt.value;
+        networkRetries += attempt.attempts - 1;
+      } catch (error) {
+        return this.#fail<T>(request, resolved, started, error, {
+          schemaRetries,
+          networkRetries,
+          responseText: lastText,
+          approxTokens,
+        });
+      }
+
+      lastText = sent.text;
+      // On ADDITIONNE : une relance de schéma est un SECOND appel réellement payé. Écraser
+      // le compte ne rapporterait que le dernier, et le modèle de coût-temps du wizard
+      // (docs/05 §3, docs/19 R1 « affichage honnête ») sous-évaluerait précisément les
+      // appels ratés, qui sont les plus chers.
+      if (sent.approxTokens !== undefined) approxTokens = (approxTokens ?? 0) + sent.approxTokens;
+
+      const parsed = this.#validate(request, sent.text);
+      if (parsed.ok) {
+        this.#quotaStreak = 0;
+        const usage = this.#usage(started, resolved, {
+          approxTokens,
+          schemaRetries,
+          networkRetries,
+        });
+        await this.#journal({
+          runId: request.meta.runId,
+          stepKey: request.meta.stepKey,
+          promptKey: request.promptKey,
+          model: resolved.id,
+          request: request.compiled,
+          response: sent.text,
+          durationMs: usage.durationMs,
+          approxTokens,
+          outcome: schemaRetries > 0 ? "schema_retry" : "ok",
+        });
+        return { ok: true, data: parsed.data as T, usage };
+      }
+
+      schemaRetries += 1;
+      correction = parsed.correction;
+    }
+
+    // Deux passages, toujours non conforme : échec TYPÉ remonté à la machine à états.
+    return this.#fail<T>(
+      request,
+      resolved,
+      started,
+      new BookForgeError("LLM_OUTPUT_INVALID", correction ?? "Sortie non conforme au schéma."),
+      { schemaRetries, networkRetries, responseText: lastText, approxTokens },
+    );
+  }
+
+  #validate(
+    request: LlmRequest,
+    text: string,
+  ): { ok: true; data: unknown } | { ok: false; correction: string } {
+    let payload: unknown;
+    try {
+      payload = extractJson(text);
+    } catch (error) {
+      return {
+        ok: false,
+        correction: `La réponse précédente n'était pas du JSON exploitable (${
+          error instanceof Error ? error.message : String(error)
+        }). Réponds UNIQUEMENT avec un objet JSON conforme au schéma demandé.`,
+      };
+    }
+
+    const result = request.outputSchema.safeParse(payload);
+    if (result.success) {
+      // docs/05 §2 : « La passerelle EXIGE alors dans le schéma de sortie les URL et
+      // citations exactes des sources. » C'est une responsabilité de la PASSERELLE, pas du
+      // prompt : une recherche web dont la sortie ne cite rien est invérifiable, et c'est
+      // exactement ce que le Juge Exactitude (N.1) doit pouvoir recouper.
+      const missing = this.#missingSources(request, result.data);
+      if (missing) return { ok: false, correction: missing };
+      return { ok: true, data: result.data };
+    }
+
+    // La relance CITE l'erreur de validation (docs/05 §2) : sans elle, le modèle reproduit
+    // la même sortie et la relance est du quota jeté par la fenêtre.
+    const issues = result.error.issues
+      .map((issue) => `${issue.path.join(".") || "(racine)"} : ${issue.message}`)
+      .join(" ; ");
+    return {
+      ok: false,
+      correction: `La réponse précédente ne respecte pas le schéma attendu — ${issues}. Corrige EXACTEMENT ces points et réponds uniquement avec le JSON conforme.`,
+    };
+  }
+
+  /**
+   * Rend une consigne de correction si un appel avec recherche web ne cite aucune source,
+   * `undefined` sinon. Le contrôle est volontairement structurel (présence d'une liste non
+   * vide) : la FORME des sources appartient au schéma du prompt, leur EXISTENCE à la
+   * passerelle.
+   */
+  #missingSources(request: LlmRequest, data: unknown): string | undefined {
+    if (!request.tools?.includes("web_search")) return undefined;
+    if (typeof data !== "object" || data === null) return undefined;
+
+    // On n'exige des sources QUE si le schéma du prompt en prévoit. Exiger un champ que le
+    // schéma ne peut pas porter — a fortiori s'il est `.strict()` — condamnait l'appel :
+    // passe 1 rejetée, relance, passe 2 rejetée, DEUX appels réellement payés pour zéro
+    // résultat, à chaque exécution. Avec 57 schémas au lot 3, un seul oubli aurait doublé
+    // le coût de chaque étape de recherche. Que les schémas de R1-R5/S3/N.1 déclarent bien
+    // `sources` est un contrôle de RÉDACTION des prompts (docs/07, VÉRIF-PROMPTS), pas une
+    // sanction payante à l'exécution.
+    if (!("sources" in data)) return undefined;
+
+    const sources = (data as { sources?: unknown }).sources;
+    if (Array.isArray(sources) && sources.length > 0) return undefined;
+    return (
+      "Cet appel utilise la recherche web : la réponse DOIT porter un tableau `sources` non " +
+      "vide, chaque entrée citant l'URL exacte et le passage cité. Recommence en citant tes sources."
+    );
+  }
+
+  #usage(
+    started: number,
+    resolved: { id: string; fellBack: boolean },
+    counts: { approxTokens?: number; schemaRetries: number; networkRetries: number },
+  ): LlmUsage {
+    return {
+      durationMs: this.#now().getTime() - started,
+      approxTokens: counts.approxTokens,
+      resolvedModel: resolved.id,
+      fellBack: resolved.fellBack,
+      schemaRetries: counts.schemaRetries,
+      networkRetries: counts.networkRetries,
+    };
+  }
+
+  async #fail<T>(
+    request: LlmRequest,
+    resolved: { id: string; fellBack: boolean },
+    started: number,
+    error: unknown,
+    counts: {
+      schemaRetries: number;
+      networkRetries: number;
+      responseText: string;
+      approxTokens?: number;
+    },
+  ): Promise<LlmResult<T>> {
+    const message = error instanceof Error ? error.message : String(error);
+    const usage = this.#usage(started, resolved, counts);
+    const failure = this.#classify(error, message);
+
+    await this.#journal({
+      runId: request.meta.runId,
+      stepKey: request.meta.stepKey,
+      promptKey: request.promptKey,
+      model: resolved.id,
+      request: request.compiled,
+      response: counts.responseText,
+      durationMs: usage.durationMs,
+      // Un échec qui a consommé du quota doit le DIRE : sans cela, le journal enregistre
+      // une consommation nulle sur les appels les plus coûteux.
+      approxTokens: counts.approxTokens,
+      outcome: failure.kind === "quota_exhausted" ? "quota_paused" : "error",
+    });
+
+    return { ok: false, failure, usage };
+  }
+
+  #classify(error: unknown, message: string): LlmFailure {
+    if (isQuotaExhausted(error)) {
+      const now = this.#now();
+      // L'heure annoncée par le service prime sur la progression aveugle (docs/05 §3).
+      const retryAt = parseResetHint(message, now) ?? quotaRetryAt(now, this.#quotaStreak);
+      this.#quotaStreak += 1;
+      return { kind: "quota_exhausted", message, retryAt };
+    }
+    if (error instanceof BookForgeError && error.code === "LLM_OUTPUT_INVALID") {
+      return { kind: "schema_error", message };
+    }
+    if (/abandonné après/.test(message)) return { kind: "timeout", message };
+    if (isTransient(error)) return { kind: "network_error", message };
+    return { kind: "refused", message };
+  }
+}
+
+/** Fabrique une passerelle à partir d'un transport (mock, Claude Max, clé API). */
+export function createGateway(options: GatewayOptions): LlmGateway {
+  return new Gateway(options);
+}

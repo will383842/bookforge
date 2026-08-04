@@ -11,10 +11,13 @@
     ".": "./src/index.ts",
     "./doctor": "./src/commands/doctor.ts",
     "./up": "./src/commands/up.ts",
-    "./backup": "./src/commands/backup.ts"
+    "./backup": "./src/commands/backup.ts",
+    "./smoke": "./src/commands/smoke.ts"
   },
   "dependencies": {
     "@bookforge/db": "workspace:*",
-    "@bookforge/shared": "workspace:*"
+    "@bookforge/shared": "workspace:*",
+    "@bookforge/llm": "workspace:*",
+    "zod": "^3.24.1"
   }
 }

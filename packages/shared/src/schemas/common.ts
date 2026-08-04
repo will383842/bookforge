@@ -60,6 +60,8 @@ export const promptPhaseSchema = z.enum(PROMPT_PHASES);
 /** Intentions de modèle résolues par la passerelle (docs/05 §3). */
 export const MODEL_INTENTS = ["opus", "sonnet"] as const;
 export const modelIntentSchema = z.enum(MODEL_INTENTS);
+/** L'INTENTION, jamais un identifiant de modèle : la résolution vit dans `packages/llm`. */
+export type ModelIntent = (typeof MODEL_INTENTS)[number];
 
 /** Types de pièces du manuscrit (docs/04 `Chapter.kind`, docs/09 §1). */
 export const CHAPTER_KINDS = [

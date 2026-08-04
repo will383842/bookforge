@@ -1,0 +1,18 @@
+{
+  "name": "@bookforge/llm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Passerelle unique vers Claude Max (docs/05) : sessions, quotas, retries, mock, journalisation",
+  "exports": {
+    ".": "./src/index.ts",
+    "./mock": "./src/mock.ts",
+    "./claude-max": "./src/claude-max.ts",
+    "./api-key": "./src/api-key.ts",
+    "./fixtures": "./src/fixtures.ts"
+  },
+  "dependencies": {
+    "@bookforge/shared": "workspace:*",
+    "zod": "^3.24.1"
+  }
+}

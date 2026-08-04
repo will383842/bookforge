@@ -10,6 +10,7 @@ import type {
   RestoreReport,
 } from "../commands/backup";
 import type { CheckResult, CheckStatus, DoctorReport } from "../commands/doctor";
+import type { SmokeReport } from "../commands/smoke";
 
 const ESC = `${String.fromCharCode(27)}[`;
 
@@ -264,6 +265,51 @@ export function renderRestoreReport(report: RestoreReport, colors = colorsEnable
     lines.push("");
   }
   lines.push(`  ${paint("ÉCHEC", "red", colors)}  ${report.error ?? "restauration impossible"}`);
+  lines.push("");
+  return lines.join("\n");
+}
+
+/**
+ * Rapport de `bookforge smoke`. En mode réel, le rappel de consommation de quota est
+ * affiché SANS ambiguïté : docs/16 §1 range ce test parmi les « tests réels (manuels
+ * assistés, hors CI) », et l'utilisateur doit savoir qu'il vient d'en dépenser.
+ */
+export function renderSmokeReport(report: SmokeReport, colors = colorsEnabled()): string {
+  const lines: string[] = [
+    "",
+    `  ${paint("BookForge — test d'intégration de la passerelle", "bold", colors)}`,
+    "",
+  ];
+
+  lines.push(
+    ...renderPairs(
+      [
+        ["mode", report.mode === "real" ? "RÉEL (Claude Max)" : "mock (aucun quota consommé)"],
+        ["prompt", report.promptKey],
+        ["modèle", report.resolvedModel ?? "non résolu"],
+        ["durée", `${report.durationMs} ms`],
+      ],
+      colors,
+    ),
+  );
+  lines.push("");
+
+  if (report.consumedQuota) {
+    lines.push(
+      `  ${paint("ATT", "yellow", colors)}  Cet appel a consommé du quota de votre abonnement Claude Max.`,
+    );
+    lines.push("");
+  }
+
+  if (!report.ok) {
+    lines.push(`  ${paint("ÉCHEC", "red", colors)}  ${report.error ?? "cause inconnue"}`);
+    lines.push("");
+    return lines.join("\n");
+  }
+
+  lines.push(`  réponse   ${JSON.stringify(report.data)}`);
+  lines.push("");
+  lines.push(`  ${paint("Passerelle opérationnelle.", "green", colors)}`);
   lines.push("");
   return lines.join("\n");
 }

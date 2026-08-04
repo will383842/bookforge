@@ -399,3 +399,66 @@ rendait inexécutable :
   le nombre de cœurs, jamais purgées automatiquement. Sans conséquence, à balayer au lot 10.
 - Le périmètre non couvert par la relecture du lot 0 (`up.ts`, `render.ts`, `repo.ts`,
   `install-tools.mjs`) reste à reprendre dans l'audit final du lot 10.
+
+---
+
+## Lot 2 — Passerelle LLM (2026-08-04)
+
+**Fait** — `packages/llm`, paquet neuf (4e des 8).
+
+- **Contrat unique** `LlmGateway` transcrit de docs/05 §1. Trois implémentations
+  interchangeables : `ClaudeMaxGateway` (production, ADR-2), `MockGateway` (ADR-8),
+  `ApiKeyGateway` (repli ADR-10). La politique — file, délai, retries, quota, schéma,
+  journal — est écrite **une seule fois** dans `Gateway` et partagée : dupliquée trois
+  fois, elle aurait divergé, et c'est justement la partie qui touche au quota.
+- **Claude Agent SDK**, pas le SDK API : la passerelle réutilise la session Claude Code
+  déjà connectée au compte Max. Se tromper de paquet aurait violé l'ADR-2 au cœur du
+  module le plus critique.
+- **Zone quota en TDD** (CLAUDE.md) : `quota.ts`, `queue.ts` et `retry.ts` ont été écrits
+  **après** leurs tests — 25 tests avant la première ligne d'implémentation.
+- File à priorités, concurrence 1 plafonnée à 2 et **partagée par tout le processus** ;
+  quotas avec reprise 15/30/60 et heure affichable ; 3 retries exponentiels ; délai de
+  15 min par appel ; sortie structurée avec **une** relance citant l'erreur de validation ;
+  journalisation `LlmCall` de chaque appel, succès **et** échecs ; mode RECORD anonymisant ;
+  pièces jointes images (mode flux du SDK — le mode message unique ne les supporte pas).
+- `bookforge smoke` (mock, sans quota) et `bookforge smoke --real` (UN appel réel,
+  documenté, jamais en CI).
+
+**Gate lot 2** — « tests d'intégration passerelle (schéma, retry, pause quota simulée,
+appel hors-run) ; `bookforge smoke --real` documenté » : les quatre tests existent et
+prouvent leur objet ; `smoke` tourne en mock.
+
+- `pnpm gate` **VERT** en 73 s : 611 tests réussis, 1 ignoré, couverture 89,6 %.
+
+**Décisions** : D-021.
+
+**Relecture adversariale (docs/17 §5)** : rapport dans `reviews/lot-2.md`. **4 défauts
+CRITIQUES et 12 IMPORTANTS corrigés avant ce commit.**
+
+Les quatre critiques : `attachments` déclaré mais **jamais transmis** (un juge multimodal
+aurait reçu son appel sans son image, sans erreur) ; la passerelle de production lisait
+`message.text` là où le SDK renseigne `message.result`, et **n'avait aucun test** ; une
+panne du journal transformait un appel déjà payé en exception, et pouvait **effacer un
+`quota_exhausted`** ; enfin mon propre correctif d'un point de conformité faisait payer
+**deux appels pour rien** sur tout prompt de recherche dont le schéma ne déclare pas
+`sources`.
+
+Deux enseignements dépassent le lot : **un type que personne ne lit ment** (`attachments`
+était déclaré, documenté et inerte), et **une déclaration de types écrite par nous ne
+prouve rien** — la nôtre validait une lecture erronée du SDK. C'est la documentation
+officielle qui a tranché, et elle a révélé au passage qu'`allowedTools` **ne restreint
+rien** : sous `bypassPermissions`, `Read`, `Write` et `Bash` étaient auto-approuvés.
+
+**Dette laissée** (détail et échéances en D-021)
+
+- **`smoke --real` jamais exécuté** : le chemin ADR-2 n'est prouvé par aucun appel réel.
+  À faire une fois — c'est la seule chose qui validera le SDK, sa version et le drapeau
+  `allowDangerouslySkipPermissions`.
+- **Aucune annulation propagée** : un appel abandonné sur délai continue de consommer du
+  quota côté Claude. `interrupt()` existe sur l'objet `Query` ; à brancher au lot 3.
+- **`disallowedTools` est une denylist** : toute primitive ajoutée par une version
+  ultérieure du SDK sera autorisée par défaut. À revérifier à chaque montée de version.
+- **Fixtures du Livre d'Or** : seule une fixture de démonstration existe ; le jeu complet
+  arrive au lot 3 avec les 57 schémas (prévu par docs/17 §4).
+- Le Claude Agent SDK n'est pas installé (import dynamique) : `pnpm add -w
+@anthropic-ai/claude-agent-sdk` avant le premier `smoke --real`.

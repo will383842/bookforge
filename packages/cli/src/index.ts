@@ -1,20 +1,22 @@
 /**
  * Point d'entrée du CLI `bookforge` (docs/02 §5).
- * Commandes disponibles : `doctor`, `up`, `backup`, `restore`, `help`, `version`.
- * Les commandes des lots suivants (`smoke`, `calibrate`) sont déclarées ici avec leur
- * lot d'arrivée, pour que `bookforge help` ne mente jamais.
+ * Commandes disponibles : `doctor`, `up`, `backup`, `restore`, `smoke`, `help`, `version`.
+ * Les commandes des lots suivants (`calibrate`) sont déclarées ici avec leur lot d'arrivée,
+ * pour que `bookforge help` ne mente jamais.
  */
 
 import { parseArgs } from "node:util";
 import { getRuntime } from "@bookforge/shared";
 import { runBackupCreate, runBackupList, runRestore, type BackupDeps } from "./commands/backup";
 import { realDoctorDeps, runDoctor } from "./commands/doctor";
+import { runSmoke } from "./commands/smoke";
 import { realUpDeps, runUp } from "./commands/up";
 import {
   renderBackupList,
   renderBackupReport,
   renderDoctorReport,
   renderRestoreReport,
+  renderSmokeReport,
 } from "./lib/render";
 import { repoRoot } from "./lib/repo";
 
@@ -32,7 +34,7 @@ const COMMANDS: readonly CommandSpec[] = [
   { name: "up", summary: "démarre tout : services, migrations, worker, studio, navigateur" },
   { name: "backup", summary: "sauvegarde base + assets + exports (--list pour la liste)" },
   { name: "restore", summary: "restaure une sauvegarde datée — destructeur, exige --yes" },
-  { name: "smoke", summary: "test d'intégration réel (--real consomme du quota)", arrivesInLot: 2 },
+  { name: "smoke", summary: "test d'intégration de la passerelle (--real consomme du quota)" },
   { name: "calibrate", summary: "étalonne les juges sur des livres exemples", arrivesInLot: 4 },
 ];
 
@@ -56,6 +58,7 @@ function renderHelp(): string {
     "    --list      liste les sauvegardes existantes (backup)",
     "    --yes       confirme une opération destructrice (restore) — alias --oui",
     "    --no-files  restaure la base seule, sans assets/ ni exports/ (restore)",
+    "    --real      smoke : UN appel réel via Claude Max — CONSOMME DU QUOTA, jamais en CI",
     "    --no-color  désactive les couleurs",
     "    --help      cette aide",
     "    --version   version de l'outil",
@@ -112,6 +115,13 @@ export async function main(argv: readonly string[]): Promise<number> {
     } else {
       process.stdout.write(renderDoctorReport(report));
     }
+    return report.ok ? 0 : 1;
+  }
+
+  if (command === "smoke") {
+    const real = values.real === true;
+    const report = await runSmoke({ real });
+    process.stdout.write(renderSmokeReport(report));
     return report.ok ? 0 : 1;
   }
 

@@ -624,3 +624,66 @@ survive à cette suppression (ADR-7). Aucune autre table n'est en cascade.
   deux `VITEST_POOL_ID=1`, donc la même base. Sans effet sur un gate lancé seul ; à revoir
   quand docs/17 §4 bis fera tourner des escouades en worktrees avec chacune son gate.
 - **`jsonValueSchema`** déborde la pile vers 3 200 niveaux d'imbrication.
+
+## D-021 — Passerelle LLM : arbitrages du lot 2 et dette assumée (2026-08-04)
+
+Corrections détaillées dans `reviews/lot-2.md`. Ce bloc consigne les **arbitrages** et les
+**écarts assumés**, seuls à relever de DECISIONS.
+
+**1. Le Claude Agent SDK n'est PAS une dépendance d'installation.** Il embarque un binaire
+natif Claude Code. L'imposer à `pnpm install` alourdirait chaque poste et chaque exécution du
+gate, alors que tout le projet tourne en mock (ADR-8) et que seul `bookforge smoke --real` en
+a besoin. Il est donc importé **dynamiquement**, avec un message qui dit comment l'installer,
+et une déclaration de types locale (`packages/cli/src/claude-agent-sdk.d.ts`) permet au gate
+de passer sans lui. **Conséquence assumée, et elle a mordu** : cette déclaration, écrite par
+nous, a validé une lecture erronée du SDK (`message.text` au lieu de `message.result`) que
+rien ne pouvait contredire. Une déclaration maison ne prouve rien sur la bibliothèque réelle ;
+seule la documentation officielle fait foi, et `smoke --real` reste à exécuter une fois.
+
+**2. `allowedTools` ne restreint rien — la sûreté repose sur une DENYLIST.** La documentation
+du SDK est formelle : « does NOT restrict Claude to only these tools ; unlisted tools fall
+through to `permissionMode` ». Sous `bypassPermissions` — nécessaire ici, puisqu'aucun humain
+n'est devant la session — les outils non listés sont donc auto-approuvés. La protection est
+`disallowedTools` (14 outils nommés) plus `settingSources: []`. **C'est une liste à tenir** :
+toute primitive ajoutée par une version ultérieure du SDK sera autorisée par défaut. docs/19 R2
+prévoit déjà une réévaluation à chaque montée de version du SDK ; elle vaut désormais aussi
+pour la surface d'outils.
+
+**3. L'exigence de sources porte sur le SCHÉMA, pas sur l'exécution.** docs/05 §2 confie à la
+passerelle d'« exiger dans le schéma de sortie les URL et citations exactes ». Première
+implémentation : rejet à l'exécution de toute sortie `web_search` sans `sources`. Écartée —
+elle faisait payer **deux appels** puis échouer tout prompt dont le schéma ne déclare pas
+`sources`, à chaque exécution. Retenu : la passerelle vérifie que `sources` n'est pas vide
+**quand le schéma en déclare**, et c'est VÉRIF-PROMPTS (docs/07, lot 3) qui contrôlera que les
+schémas de R1-R5/S3/N.1 en déclarent bien. Une contrainte de rédaction ne doit pas se payer en
+quota à chaque appel.
+
+**4. Le journal est TOUJOURS enveloppé.** Une panne d'écriture ne peut pas faire échouer un
+appel déjà payé — et surtout pas effacer un `quota_exhausted`, dont la perte ferait relancer
+l'appelant (martèlement ADR-10, double paiement docs/19 R1). `tolerantJournal` est appliqué
+d'office par `Gateway`, pas laissé au choix de l'appelant.
+
+**5. Une seule file pour tout le processus.** docs/05 §3 dit « TOUS les appels du système » :
+une file par instance de passerelle ne tient pas cette promesse dès que le worker et
+l'éditeur interactif coexistent (lot 3). `getSharedQueue()` est le défaut ; passer une file
+explicite reste possible pour les tests.
+
+**6. Plafond de sept jours sur l'heure de reprise annoncée.** `new Date("2027")` est valide :
+sans borne, un message tronqué mettait le run en pause cinq mois. Sept jours couvre la plus
+longue fenêtre plausible (limite hebdomadaire) ; au-delà, c'est un artefact d'analyse et on
+retombe sur la progression 15/30/60.
+
+**7. Dette laissée au lot 3.**
+
+- **Aucune annulation propagée au transport.** `withTimeout` abandonne l'attente mais
+  n'interrompt pas la session Claude, qui continue de consommer du quota pendant que le
+  pipeline considère l'appel perdu. Le SDK expose `interrupt()` sur l'objet `Query` : le
+  brancher demande de tenir la référence de session, ce qui appartient naturellement à la
+  machine à états.
+- **« Un `stepKey` qui échoue 3 fois → `failed` »** (docs/05 §4) est portée par la machine à
+  états (docs/06 §5), pas par la passerelle : compter les échecs par étape suppose de
+  connaître le DAG. `STEP_FAILURE_THRESHOLD` est exporté pour que l'exigence ne se perde pas.
+- **Fixtures du Livre d'Or** : seule une fixture de démonstration existe. Le jeu complet
+  arrive au lot 3 avec les 57 schémas, comme docs/17 §4 le prévoit explicitement.
+- **`smoke --real` jamais exécuté** : le chemin ADR-2 n'est prouvé par aucun appel réel. À
+  faire une fois avant de s'appuyer sur lui.
