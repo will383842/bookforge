@@ -1,0 +1,909 @@
+/**
+ * L'atelier images et le studio couverture branchés au pipeline (docs/11).
+ *
+ * Cinq exécuteurs : rendu d'un schéma (`RENDU:visuel:n`), rendu du graphique
+ * (`RENDU:graphique`), contrôle J11 avec ses trois essais et son gabarit de secours
+ * (`I5`), composition + invariants + exports de la couverture (`COUVERTURE`), et le
+ * regard J11 sur le full-wrap déplié (`J11-COUVERTURE`). La MÉCANIQUE (rendus, couleurs,
+ * invariants, exports) vit dans `@bookforge/visuals` et `@bookforge/fabrication` ; ce
+ * fichier lit la base, appelle, écrit — rien d'autre.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  BookForgeError,
+  artDirectionSchema,
+  chartSpecSchema,
+  coverDirectionsSchema,
+  diagramSpecSchema,
+  getPaths,
+  visualVerdictSchema,
+  type ArtDirection,
+  type ChartSpec,
+  type CoverDirections,
+  type DiagramSpec,
+  type PlannedVisual,
+  type VisualVerdict,
+} from "@bookforge/shared";
+import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
+import {
+  applyCharteToSvg,
+  buildFallbackSvg,
+  compareCoverGeometry,
+  composeCover,
+  exportEbookJpg,
+  exportFullWrapPdf,
+  exportFullWrapPng,
+  expectedCoverGeometry,
+  getRenderBrowser,
+  renderChartPng,
+  renderMermaidSvg,
+  runCoverInvariants,
+  svgToPng,
+  toEinkVariant,
+  verifyChartFacts,
+  wcagContrastRatio,
+} from "@bookforge/visuals";
+import { compilePrompt } from "@bookforge/prompts";
+import { planDesVisuels, resolveVariables, visuelPlanifie, type RunContext } from "./context";
+import { specialiser, type ExecutorDeps } from "./execute";
+
+/* ================================================================== outillage */
+
+/** Seuil J11 (docs/08 §1 : 8,5 par défaut — surcharge par moule possible). */
+const J11_THRESHOLD = 8.5;
+
+/** Trois essais de régénération, pas un de plus (docs/11 §1.4). */
+const MAX_VISUAL_ATTEMPTS = 3;
+
+function chargerCharte(ctx: RunContext): ArtDirection {
+  const parse = artDirectionSchema.safeParse(ctx.outputs.get("I1"));
+  if (!parse.success) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `La charte I1 est illisible : ${parse.error.issues[0]?.message ?? "forme inattendue"}.`,
+      { step: ctx.step.key },
+    );
+  }
+  return parse.data;
+}
+
+/** Dossier des visuels du livre — créé au premier rendu. */
+function dossierVisuels(bookId: string): string {
+  const dossier = join(getPaths().bookAssets(bookId), "visuels");
+  mkdirSync(dossier, { recursive: true });
+  return dossier;
+}
+
+function dossierCouverture(bookId: string): string {
+  const dossier = join(getPaths().bookAssets(bookId), "couverture");
+  mkdirSync(dossier, { recursive: true });
+  return dossier;
+}
+
+interface FichiersVisuel {
+  svgPath: string;
+  pngPath: string;
+  einkPath: string;
+  einkContrast: number;
+  einkReadable: boolean;
+}
+
+/** Écrit SVG + PNG 300 DPI + variante e-ink, et rend leurs chemins et la mesure. */
+async function ecrireFichiersDepuisSvg(
+  bookId: string,
+  figKey: string,
+  svg: string,
+): Promise<FichiersVisuel> {
+  const dossier = dossierVisuels(bookId);
+  const svgPath = join(dossier, `${figKey}.svg`);
+  const pngPath = join(dossier, `${figKey}.png`);
+  const einkPath = join(dossier, `${figKey}.eink.png`);
+  const png = await svgToPng(svg);
+  const eink = await toEinkVariant(png);
+  writeFileSync(svgPath, svg, "utf8");
+  writeFileSync(pngPath, png);
+  writeFileSync(einkPath, eink.png);
+  return {
+    svgPath,
+    pngPath,
+    einkPath,
+    einkContrast: eink.contrastRatio,
+    einkReadable: eink.readable,
+  };
+}
+
+async function ecrireFichiersDepuisPng(
+  bookId: string,
+  figKey: string,
+  png: Buffer,
+): Promise<Omit<FichiersVisuel, "svgPath">> {
+  const dossier = dossierVisuels(bookId);
+  const pngPath = join(dossier, `${figKey}.png`);
+  const einkPath = join(dossier, `${figKey}.eink.png`);
+  const eink = await toEinkVariant(png);
+  writeFileSync(pngPath, png);
+  writeFileSync(einkPath, eink.png);
+  return { pngPath, einkPath, einkContrast: eink.contrastRatio, einkReadable: eink.readable };
+}
+
+/** Upsert d'un `Asset` par (livre, figKey) — la table n'a pas de contrainte unique. */
+async function upsertAsset(
+  deps: ExecutorDeps,
+  data: {
+    bookId: string;
+    figKey: string;
+    chapterPosition: number | null;
+    type: string;
+    source: string;
+    sourceCode: string | null;
+    filePath: string;
+    altText: string | null;
+    caption: string | null;
+    einkChecked: boolean;
+  },
+): Promise<string> {
+  const existant = await deps.prisma.asset.findFirst({
+    where: { bookId: data.bookId, figKey: data.figKey },
+    select: { id: true },
+  });
+  if (existant !== null) {
+    await deps.prisma.asset.update({
+      where: { id: existant.id },
+      data: {
+        type: data.type,
+        source: data.source,
+        sourceCode: data.sourceCode,
+        filePath: data.filePath,
+        altText: data.altText,
+        caption: data.caption,
+        einkChecked: data.einkChecked,
+        // Un nouveau rendu invalide l'approbation précédente : J11 juge des pixels, pas
+        // une intention, et les pixels viennent de changer.
+        approved: false,
+      },
+    });
+    return existant.id;
+  }
+  const cree = await deps.prisma.asset.create({
+    data: { ...data, approved: false },
+    select: { id: true },
+  });
+  return cree.id;
+}
+
+/* ======================================================== rendu d'un schéma (I2) */
+
+export interface RenderResult {
+  sansObjet: boolean;
+  figKey?: string;
+  assetId?: string;
+  einkContrast?: number;
+  einkReadable?: boolean;
+}
+
+/**
+ * `RENDU:visuel:n` — le n-ième SCHÉMA du plan A5, rendu par la chaîne de docs/11 §1.2 :
+ * mermaid → SVG → charte (marges, police) → PNG 300 DPI + variante e-ink.
+ */
+export async function runVisualRender(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  n: number,
+): Promise<RenderResult> {
+  const visuel = visuelPlanifie(ctx, `RENDU:visuel:${n}`);
+  if (visuel === undefined) {
+    // Créneau du plan statique au-delà de ce qu'A5 a planifié (D-028) : sans objet.
+    return { sansObjet: true };
+  }
+  const spec = exigerSpecSchema(ctx, n);
+  const charte = chargerCharte(ctx);
+  const browser = await getRenderBrowser();
+  const svg = applyCharteToSvg(await renderMermaidSvg(browser, spec, charte), charte);
+  const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, spec.figKey, svg);
+  const assetId = await upsertAsset(deps, {
+    bookId: ctx.bookId,
+    figKey: spec.figKey,
+    chapterPosition: visuel.chapterPosition,
+    type: "schema",
+    source: "mermaid",
+    sourceCode: spec.mermaid,
+    filePath: fichiers.pngPath,
+    altText: spec.altText,
+    caption: spec.caption,
+    einkChecked: fichiers.einkReadable,
+  });
+  deps.log.info(
+    { runId, figKey: spec.figKey, contrast: fichiers.einkContrast },
+    "schéma rendu (SVG + PNG 300 DPI + e-ink)",
+  );
+  return {
+    sansObjet: false,
+    figKey: spec.figKey,
+    assetId,
+    einkContrast: fichiers.einkContrast,
+    einkReadable: fichiers.einkReadable,
+  };
+}
+
+function exigerSpecSchema(ctx: RunContext, n: number): DiagramSpec {
+  const parse = diagramSpecSchema.safeParse(ctx.outputs.get(`I2:visuel:${n}`));
+  if (!parse.success) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La spec du schéma I2:visuel:${n} est illisible : ${parse.error.issues[0]?.message ?? "?"}.`,
+      { step: ctx.step.key },
+    );
+  }
+  return parse.data;
+}
+
+/* ======================================================== rendu du graphique (I3) */
+
+/**
+ * `RENDU:graphique` — la spec Chart.js d'I3, GARDÉE PAR LES FAITS avant tout rendu
+ * (docs/11 §1.3 : « les données viennent EXCLUSIVEMENT de `Fact` — vérifié
+ * mécaniquement »), puis rendue en Chromium 2x + variante e-ink.
+ */
+export async function runChartRender(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<RenderResult> {
+  const visuel = visuelPlanifie(ctx, "RENDU:graphique");
+  if (visuel === undefined) return { sansObjet: true };
+
+  const parse = chartSpecSchema.safeParse(ctx.outputs.get("I3"));
+  if (!parse.success) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La spec du graphique I3 est illisible : ${parse.error.issues[0]?.message ?? "?"}.`,
+      { step: ctx.step.key },
+    );
+  }
+  const spec = parse.data;
+
+  // La garde des faits : les identifiants viennent de la sortie R2 — la même source que
+  // le persisteur des `Fact` et que le plan A5.
+  const violations = verifyChartFacts(spec, idsDesFaits(ctx));
+  if (violations.length > 0) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Graphique « ${spec.figKey} » : chiffres non sourcés — ${violations.join(" | ")}`,
+      { step: ctx.step.key, violations },
+    );
+  }
+
+  const charte = chargerCharte(ctx);
+  const browser = await getRenderBrowser();
+  const png = await renderChartPng(browser, spec, charte);
+  const fichiers = await ecrireFichiersDepuisPng(ctx.bookId, spec.figKey, png);
+  const assetId = await upsertAsset(deps, {
+    bookId: ctx.bookId,
+    figKey: spec.figKey,
+    chapterPosition: visuel.chapterPosition,
+    type: "chart",
+    source: "chartjs",
+    sourceCode: JSON.stringify(spec),
+    filePath: fichiers.pngPath,
+    altText: spec.altText,
+    caption: spec.caption,
+    einkChecked: fichiers.einkReadable,
+  });
+  deps.log.info({ runId, figKey: spec.figKey }, "graphique rendu (Chromium 2x + e-ink)");
+  return {
+    sansObjet: false,
+    figKey: spec.figKey,
+    assetId,
+    einkContrast: fichiers.einkContrast,
+    einkReadable: fichiers.einkReadable,
+  };
+}
+
+function idsDesFaits(ctx: RunContext): Set<string> {
+  const r2 = ctx.outputs.get("R2") as { facts?: unknown } | undefined;
+  const ids = new Set<string>();
+  if (Array.isArray(r2?.facts)) {
+    for (const brut of r2.facts) {
+      const fait = brut as { id?: unknown };
+      if (typeof fait.id === "string") ids.add(fait.id);
+    }
+  }
+  return ids;
+}
+
+/* ==================================================== contrôle J11 (I5, docs/11 §1.4) */
+
+export interface J11Result {
+  controlled: number;
+  approved: number;
+  regenerated: number;
+  fallbacks: number;
+}
+
+/**
+ * Le contrôle J11 : chaque image RENDUE est notée (lisibilité 3 s, charte, e-ink) ; un
+ * refus déclenche jusqu'à 3 régénérations AVEC les correctifs du juge ; au bout, le
+ * gabarit de secours — « jamais de trou dans le livre ».
+ *
+ * Idempotence : un `Asset` déjà `approved` n'est pas rejugé ; les verdicts déjà rendus
+ * comptent dans les essais — une pause quota au milieu reprend exactement où elle a coupé.
+ */
+export async function runJ11Control(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<J11Result> {
+  const { prisma } = deps;
+  const assets = await prisma.asset.findMany({
+    where: { bookId: ctx.bookId, type: { in: ["schema", "chart"] } },
+    orderBy: { figKey: "asc" },
+  });
+  const visuels = planDesVisuels(ctx);
+  const resultat: J11Result = { controlled: 0, approved: 0, regenerated: 0, fallbacks: 0 };
+
+  for (const asset of assets) {
+    if (asset.approved) {
+      resultat.approved += 1;
+      continue;
+    }
+    const figKey = asset.figKey;
+    if (figKey === null) continue;
+    const visuel = visuels.find((candidate) => candidate.figKey === figKey);
+    if (visuel === undefined) continue;
+    resultat.controlled += 1;
+
+    const dejaRendus = await prisma.verdict.findMany({
+      where: { runId, targetType: "asset", targetId: figKey },
+      orderBy: { loop: "asc" },
+    });
+    let essai = dejaRendus.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+    let brief: string | undefined = undefined;
+
+    let approuve = false;
+    while (!approuve && essai < MAX_VISUAL_ATTEMPTS) {
+      essai += 1;
+      const verdict = await jugerImage(deps, runId, ctx, {
+        target: "visuel-interne",
+        figKey,
+        visuel,
+        imagePath: asset.filePath,
+        attempt: essai,
+      });
+      await prisma.verdict.create({
+        data: {
+          runId,
+          judgeKey: "J11-visuel",
+          language: ctx.step.locale ?? "fr",
+          targetType: "asset",
+          targetId: figKey,
+          loop: essai,
+          score: verdict.overall,
+          charges: verdict.charges as never,
+          passed: verdict.passed,
+        },
+      });
+
+      if (verdict.passed && verdict.decision === "accepter") {
+        await prisma.asset.update({
+          where: { id: asset.id },
+          data: { approved: true, einkChecked: verdict.einkReadable },
+        });
+        resultat.approved += 1;
+        approuve = true;
+        break;
+      }
+      if (verdict.decision === "replier-sur-gabarit") break;
+
+      // Régénération AVEC les correctifs — un essai sans consignes reproduirait le défaut.
+      brief = verdict.regenerationBrief ?? verdict.charges[0]?.correction;
+      if (essai < MAX_VISUAL_ATTEMPTS) {
+        await regenererVisuel(deps, runId, ctx, asset.type, figKey, brief);
+        resultat.regenerated += 1;
+      }
+    }
+
+    if (!approuve) {
+      // docs/11 §1.4 : « sinon fallback : schéma SVG simplifié depuis un gabarit maîtrisé
+      // (jamais de trou dans le livre) ». Le gabarit est accepté PAR CONSTRUCTION — c'est
+      // sa raison d'être — et la trace du repli reste dans les verdicts.
+      await replierSurGabarit(deps, ctx, figKey, visuel);
+      resultat.fallbacks += 1;
+    }
+  }
+  return resultat;
+}
+
+/** Compile I5 et fait juger UNE image par J11 (multimodal, pièce jointe). */
+async function jugerImage(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  input: {
+    target: "visuel-interne" | "couverture-depliee";
+    figKey: string;
+    visuel: PlannedVisual | { title: string; singleMessage: string };
+    imagePath: string;
+    attempt: number;
+    coverRules?: string;
+  },
+): Promise<VisualVerdict> {
+  const template = deps.templates.get("I5-juge-visuel");
+  if (template === undefined) {
+    throw new BookForgeError("CONFIG_INVALID", "Gabarit I5-juge-visuel introuvable.", {});
+  }
+  const LOCALES = new Set([
+    "target",
+    "figKey",
+    "visualBrief",
+    "coverRules",
+    "threshold",
+    "attempt",
+  ]);
+  const standard = resolveVariables(
+    template.variables.filter((name) => !LOCALES.has(name)),
+    ctx,
+  );
+  const values: Record<string, string> = {
+    ...standard,
+    target: input.target,
+    figKey: input.figKey,
+    visualBrief: JSON.stringify(input.visuel, null, 2),
+    coverRules:
+      input.coverRules ??
+      "(sans objet — visuel interne : lisibilité en 3 secondes, message unique, charte, e-ink)",
+    threshold: String(J11_THRESHOLD),
+    attempt: String(input.attempt),
+  };
+  const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  const stepKey = `J11:${input.figKey}:essai:${input.attempt}`;
+  const result = await deps.gateway.run({
+    promptKey: "I5-juge-visuel",
+    compiled: compiled.content,
+    model: template.model,
+    outputSchema: visualVerdictSchema,
+    attachments: [{ type: "image", path: input.imagePath }],
+    meta: { runId, stepKey, context: `Contrôle J11 — ${stepKey}` },
+    priority: "background",
+  });
+  if (!result.ok) {
+    if (result.failure.kind === "quota_exhausted") {
+      throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint pendant ${stepKey}.`, {
+        stepKey,
+      });
+    }
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `J11 n'a pas rendu de verdict exploitable (${stepKey}) : ${result.failure.message}`,
+      { stepKey },
+    );
+  }
+  return result.data as VisualVerdict;
+}
+
+/** Re-appelle I2 ou I3 avec les correctifs du juge, puis re-rend les fichiers. */
+async function regenererVisuel(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  type: string,
+  figKey: string,
+  brief: string | undefined,
+): Promise<void> {
+  const visuels = planDesVisuels(ctx);
+  if (type === "schema") {
+    const rang = visuels.filter((v) => v.type === "schema").findIndex((v) => v.figKey === figKey);
+    const stepCle = `I2:visuel:${rang + 1}`;
+    const template = deps.templates.get("I2-concepteur-schema");
+    if (template === undefined || rang === -1) {
+      throw new BookForgeError("CONFIG_INVALID", `Régénération impossible pour ${figKey}.`, {});
+    }
+    const ctxDuVisuel: RunContext = { ...ctx, step: { ...ctx.step, key: stepCle } };
+    const standard = resolveVariables(
+      template.variables.filter((name) => name !== "visualBrief"),
+      ctxDuVisuel,
+    );
+    const visuel = visuels.find((v) => v.figKey === figKey);
+    const values: Record<string, string> = {
+      ...standard,
+      visualBrief: JSON.stringify(
+        { ...visuel, regenerationBrief: brief ?? "Corriger les reproches du juge visuel." },
+        null,
+        2,
+      ),
+    };
+    const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+    const result = await deps.gateway.run({
+      promptKey: "I2-concepteur-schema",
+      compiled: compiled.content,
+      model: template.model,
+      outputSchema: diagramSpecSchema,
+      meta: { runId, stepKey: `${stepCle}:regen`, context: `Régénération J11 — ${figKey}` },
+      priority: "background",
+    });
+    if (!result.ok) {
+      if (result.failure.kind === "quota_exhausted") {
+        throw new BookForgeError(
+          "LLM_QUOTA_REACHED",
+          `Quota atteint (régénération ${figKey}).`,
+          {},
+        );
+      }
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `Régénération de ${figKey} : ${result.failure.message}`,
+        {},
+      );
+    }
+    const spec = result.data as DiagramSpec;
+    const charte = chargerCharte(ctx);
+    const browser = await getRenderBrowser();
+    const svg = applyCharteToSvg(await renderMermaidSvg(browser, spec, charte), charte);
+    const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, figKey, svg);
+    await majAssetApresRendu(deps, ctx.bookId, figKey, spec.mermaid, fichiers.einkReadable);
+    return;
+  }
+
+  // Graphique : même circuit via I3.
+  const template = deps.templates.get("I3-concepteur-graphique");
+  if (template === undefined) {
+    throw new BookForgeError("CONFIG_INVALID", "Gabarit I3 introuvable.", {});
+  }
+  const ctxDuVisuel: RunContext = { ...ctx, step: { ...ctx.step, key: "I3" } };
+  const standard = resolveVariables(
+    template.variables.filter((name) => name !== "visualBrief"),
+    ctxDuVisuel,
+  );
+  const visuel = visuels.find((v) => v.figKey === figKey);
+  const values: Record<string, string> = {
+    ...standard,
+    visualBrief: JSON.stringify(
+      { ...visuel, regenerationBrief: brief ?? "Corriger les reproches du juge visuel." },
+      null,
+      2,
+    ),
+  };
+  const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  const result = await deps.gateway.run({
+    promptKey: "I3-concepteur-graphique",
+    compiled: compiled.content,
+    model: template.model,
+    outputSchema: chartSpecSchema,
+    meta: { runId, stepKey: "I3:regen", context: `Régénération J11 — ${figKey}` },
+    priority: "background",
+  });
+  if (!result.ok) {
+    if (result.failure.kind === "quota_exhausted") {
+      throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint (régénération ${figKey}).`, {});
+    }
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Régénération de ${figKey} : ${result.failure.message}`,
+      {},
+    );
+  }
+  const spec = result.data as ChartSpec;
+  const violations = verifyChartFacts(spec, idsDesFaits(ctx));
+  if (violations.length > 0) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Régénération de ${figKey} : chiffres non sourcés — ${violations.join(" | ")}`,
+      { violations },
+    );
+  }
+  const charte = chargerCharte(ctx);
+  const browser = await getRenderBrowser();
+  const png = await renderChartPng(browser, spec, charte);
+  const fichiers = await ecrireFichiersDepuisPng(ctx.bookId, figKey, png);
+  await majAssetApresRendu(deps, ctx.bookId, figKey, JSON.stringify(spec), fichiers.einkReadable);
+}
+
+async function majAssetApresRendu(
+  deps: ExecutorDeps,
+  bookId: string,
+  figKey: string,
+  sourceCode: string,
+  einkReadable: boolean,
+): Promise<void> {
+  const asset = await deps.prisma.asset.findFirst({ where: { bookId, figKey } });
+  if (asset === null) return;
+  await deps.prisma.asset.update({
+    where: { id: asset.id },
+    data: { sourceCode, einkChecked: einkReadable, approved: false },
+  });
+}
+
+/** Le gabarit de secours — docs/11 §1.4, « jamais de trou dans le livre ». */
+async function replierSurGabarit(
+  deps: ExecutorDeps,
+  ctx: RunContext,
+  figKey: string,
+  visuel: PlannedVisual,
+): Promise<void> {
+  const charte = chargerCharte(ctx);
+  const svg = buildFallbackSvg(
+    {
+      title: visuel.title,
+      message: visuel.singleMessage,
+      // Les libellés du gabarit : le message découpé en trois temps sobres.
+      labels: [visuel.title, visuel.singleMessage.slice(0, 60), "Voir le texte ci-contre"],
+    },
+    charte,
+  );
+  const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, figKey, svg);
+  const asset = await deps.prisma.asset.findFirst({ where: { bookId: ctx.bookId, figKey } });
+  if (asset === null) return;
+  await deps.prisma.asset.update({
+    where: { id: asset.id },
+    data: {
+      source: "svg_template",
+      sourceCode: svg,
+      filePath: fichiers.pngPath,
+      einkChecked: fichiers.einkReadable,
+      // Le gabarit est accepté par construction — c'est le filet, pas un candidat.
+      approved: true,
+    },
+  });
+  deps.log.warn({ figKey }, "visuel replié sur le gabarit de secours après 3 refus J11");
+}
+
+/* ================================================== couverture (docs/11 §3-§4) */
+
+export interface CoverResult {
+  pageCountReference: number;
+  spineTextAllowed: boolean;
+  files: { svg: string; ebookJpg: string; fullWrapPdf: string; fullWrapPng: string };
+  invariants: "verts";
+  direction: string;
+}
+
+function chargerI6(ctx: RunContext): CoverDirections {
+  const parse = coverDirectionsSchema.safeParse(ctx.outputs.get("I6"));
+  if (!parse.success) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La composition I6 est illisible : ${parse.error.issues[0]?.message ?? "forme inattendue"}.`,
+      { step: ctx.step.key },
+    );
+  }
+  return parse.data;
+}
+
+/** La couleur de texte de la direction : celle qui contraste le plus avec son fond. */
+export function couleurDeTexte(direction: CoverDirections["directions"][number]): string {
+  const [fondA, fondB] = direction.palette;
+  const reference = fondB ?? fondA ?? "#000000";
+  let meilleure = direction.palette[direction.palette.length - 1] ?? "#ffffff";
+  let meilleurRatio = 0;
+  for (const candidate of direction.palette) {
+    const ratio = Math.min(
+      wcagContrastRatio(candidate, fondA ?? reference),
+      wcagContrastRatio(candidate, reference),
+    );
+    if (ratio > meilleurRatio) {
+      meilleurRatio = ratio;
+      meilleure = candidate;
+    }
+  }
+  return meilleure;
+}
+
+/**
+ * `COUVERTURE` — composition du full-wrap depuis I6, invariants BLOQUANTS, exports aux
+ * deux formats (JPG ebook, PDF print), archivage `CoverDesign` avec le `pageCount` de
+ * référence (docs/13 §2 : la fabrication rejettera un compte périmé).
+ */
+export async function runCoverRender(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<CoverResult> {
+  const { prisma } = deps;
+  const i6 = chargerI6(ctx);
+
+  const mots = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
+  const pageCount = estimatePageCount(mots > 0 ? mots : ctx.options.targetWords);
+  const { geometry: attendue } = expectedCoverGeometry({ ...DEFAULT_TRIM, pageCount });
+
+  // « Une composition juste dans un mauvais gabarit est aussi inutilisable qu'une
+  // composition fausse » : l'écho d'I6 est comparé à la géométrie RÉELLE du livre.
+  const ecarts = compareCoverGeometry(i6.geometry, attendue);
+  if (ecarts.length > 0) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `I6 a composé sur un mauvais gabarit : ${ecarts.join(" | ")}`,
+      { step: ctx.step.key, ecarts },
+    );
+  }
+
+  const direction = i6.directions.find((candidate) => candidate.name === i6.recommended);
+  /* c8 ignore next 3 — le schéma I6 garantit que la recommandation existe. */
+  if (direction === undefined) {
+    throw new BookForgeError("LLM_OUTPUT_INVALID", "Direction recommandée introuvable.", {});
+  }
+  const texte = couleurDeTexte(direction);
+  const style = { fontFamily: direction.bodyFont, textColor: texte };
+
+  const composed = composeCover(direction, attendue, i6.blocks, style);
+  const sansTexte = composeCover(direction, attendue, i6.blocks, style, {
+    includeTextLayers: false,
+  });
+
+  // ------------------------------------------------ les sept invariants (§4.4)
+  const z3 = ctx.outputs.get("Z3") as { backCoverPitch?: unknown; insideSummary?: unknown };
+  const violations = await runCoverInvariants({
+    geometry: attendue,
+    blocks: i6.blocks,
+    backCover: i6.backCover,
+    spineText: i6.spineText,
+    textColor: texte,
+    composedWithoutText: sansTexte,
+    amazonDescription: typeof z3?.backCoverPitch === "string" ? z3.backCoverPitch : undefined,
+    interiorSummary: typeof z3?.insideSummary === "string" ? z3.insideSummary : undefined,
+  });
+  if (violations.length > 0) {
+    // « Violation = échec de fabrication, jamais un avertissement » (docs/11 §4.4).
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Invariants de couverture violés : ${violations
+        .map((v) => `n°${v.invariant} ${v.layer ?? ""} — ${v.message}`)
+        .join(" | ")}`,
+      { step: ctx.step.key, violations },
+    );
+  }
+
+  // ------------------------------------------------------------------ exports
+  const dossier = dossierCouverture(ctx.bookId);
+  const svgPath = join(dossier, "full-wrap.svg");
+  const jpgPath = join(dossier, "couverture-ebook.jpg");
+  const pdfPath = join(dossier, "full-wrap.pdf");
+  const pngPath = join(dossier, "full-wrap.png");
+  writeFileSync(svgPath, composed.svg, "utf8");
+  writeFileSync(jpgPath, await exportEbookJpg(composed));
+  const browser = await getRenderBrowser();
+  writeFileSync(pdfPath, await exportFullWrapPdf(browser, composed));
+  // Le PNG du full-wrap n'est pas un livrable : c'est la pièce que J11-COUVERTURE regarde.
+  writeFileSync(pngPath, await exportFullWrapPng(composed));
+
+  // ------------------------------------------------------- CoverDesign + Assets
+  const edition = await prisma.edition.findFirst({
+    where: { bookId: ctx.bookId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (edition === null) {
+    throw new BookForgeError("CONFIG_INVALID", "Aucune édition : la couverture n'a pas de foyer.", {
+      runId,
+    });
+  }
+  const finalAssetId = await upsertAsset(deps, {
+    bookId: ctx.bookId,
+    figKey: "couverture-finale",
+    chapterPosition: null,
+    type: "cover_final",
+    source: "svg_template",
+    sourceCode: null,
+    filePath: jpgPath,
+    altText: null,
+    caption: null,
+    einkChecked: true,
+  });
+  const layers = {
+    svg: composed.svg,
+    geometry: attendue,
+    blocks: i6.blocks,
+    direction: direction.name,
+    /** docs/13 §2 : la fabrication compare CE compte à celui du PDF intérieur. */
+    pageCountReference: pageCount,
+    exports: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath },
+  };
+  const existant = await prisma.coverDesign.findFirst({
+    where: { editionId: edition.id },
+    select: { id: true },
+  });
+  if (existant === null) {
+    await prisma.coverDesign.create({
+      data: { editionId: edition.id, layers: layers as never, finalAssetId },
+    });
+  } else {
+    await prisma.coverDesign.update({
+      where: { id: existant.id },
+      data: { layers: layers as never, finalAssetId },
+    });
+  }
+
+  return {
+    pageCountReference: pageCount,
+    spineTextAllowed: attendue.spineTextAllowed,
+    files: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath, fullWrapPng: pngPath },
+    invariants: "verts",
+    direction: direction.name,
+  };
+}
+
+/**
+ * `J11-COUVERTURE` — le full-wrap déplié passe le contrôle multimodal (docs/11 §4.5) :
+ * « la 4e se lit-elle en 15 secondes, hiérarchie à trois niveaux visible ». Un refus est
+ * un échec d'étape — une couverture refusée ne part pas en fabrication.
+ */
+export async function runCoverJudge(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<{ passed: true; score: number }> {
+  const i6 = chargerI6(ctx);
+  const pngPath = join(dossierCouverture(ctx.bookId), "full-wrap.png");
+  const verdict = await jugerImage(deps, runId, ctx, {
+    target: "couverture-depliee",
+    figKey: "couverture-depliee",
+    visuel: {
+      title: i6.recommended,
+      singleMessage: i6.backCover.hook,
+    },
+    imagePath: pngPath,
+    attempt: 1,
+    coverRules:
+      "Full-wrap déplié (docs/11 §4.5) : la 4e se lit en 15 secondes ; hiérarchie à trois " +
+      "niveaux visible (accroche, bénéfices, preuve) ; rien d'important sous le gabarit du " +
+      "code-barres ; vignette 80 px lisible côté face.",
+  });
+  await deps.prisma.verdict.create({
+    data: {
+      runId,
+      judgeKey: "J11-visuel",
+      language: ctx.step.locale ?? "fr",
+      targetType: "asset",
+      targetId: "couverture-depliee",
+      loop: 1,
+      score: verdict.overall,
+      charges: verdict.charges as never,
+      passed: verdict.passed,
+    },
+  });
+  if (!verdict.passed || verdict.backCoverCheck?.barcodeZoneClear === false) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `J11 refuse le full-wrap (note ${verdict.overall}) : ` +
+        verdict.charges.map((charge) => charge.observation).join(" | "),
+      { step: ctx.step.key },
+    );
+  }
+  return { passed: true, score: verdict.overall };
+}
+
+/* ==================================================== contrôle marque (docs/10 §1) */
+
+export interface BrandControlResult {
+  scanned: number;
+  occurrences: number;
+  level: string;
+}
+
+/** Ce que le scan cherche : la marque sous toutes ses graphies usuelles. */
+const BRAND_PATTERN = /axion[\s-]?ia(?:\.com)?/gi;
+
+/**
+ * `CONTROLE-MARQUE` — le scan mécanique qui rend l'engagement de docs/10 §1 vérifiable :
+ * « aucune » ⇒ zéro référence dans le manuscrit ; « mention discrète » ⇒ au plus 2
+ * références contextuelles dans le corps.
+ */
+export function runBrandControl(ctx: RunContext): BrandControlResult {
+  let occurrences = 0;
+  for (const piece of ctx.pieces) {
+    occurrences += piece.content.match(BRAND_PATTERN)?.length ?? 0;
+  }
+  const level = ctx.options.brand;
+  const plafond = level === "aucune" ? 0 : 2;
+  if (occurrences > plafond) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      level === "aucune"
+        ? `${occurrences} référence(s) à la marque dans un livre déclaré SANS marque (docs/10 §1).`
+        : `${occurrences} références à la marque dans le corps — le plafond « mention discrète » est de 2.`,
+      { occurrences, level },
+    );
+  }
+  return { scanned: ctx.pieces.length, occurrences, level };
+}

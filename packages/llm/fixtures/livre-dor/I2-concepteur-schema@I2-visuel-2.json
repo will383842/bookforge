@@ -1,0 +1,11 @@
+{
+  "figKey": "schema-cycle-de-restauration",
+  "diagramType": "flowchart",
+  "mermaid": "flowchart LR\n  A[\"Sauvegarder\"] --> B[\"Verifier\"]\n  B --> C[\"Restaurer un fichier test\"]\n  C --> D[\"Noter le resultat\"]\n  D --> A",
+  "elementCount": 4,
+  "labels": ["Sauvegarder", "Verifier", "Restaurer un fichier test", "Noter le resultat"],
+  "message": "Une sauvegarde n'existe que si sa restauration a été essayée.",
+  "altText": "Cycle en quatre temps : sauvegarder, vérifier, restaurer un fichier test, noter le résultat, puis recommencer.",
+  "caption": "Le cycle de restauration : la preuve avant la confiance.",
+  "glossaryTermsUsed": ["restauration"]
+}

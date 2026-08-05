@@ -1,0 +1,43 @@
+{
+  "target": "visuel-interne",
+  "figKey": "graphique-causes-de-perte",
+  "seen": "Un diagramme en barres verticales : trois barres — rançongiciel, panne mécanique, suppression malgré le RAID — sur une échelle de risque de 1 à 5 partant de zéro, axes titrés.",
+  "scores": [
+    {
+      "criterion": "lisibilite",
+      "score": 8.8,
+      "evidence": "Trois barres, un seul message : la hiérarchie des risques se lit sans légende."
+    },
+    {
+      "criterion": "message-compris",
+      "score": 8.7,
+      "evidence": "Les trois barres hautes disent ensemble « aucune cause n'est marginale » — exactement le propos."
+    },
+    {
+      "criterion": "contraste",
+      "score": 8.9,
+      "evidence": "Barres d'encre sombre sur fond clair, grille discrète : l'information domine le décor."
+    },
+    {
+      "criterion": "lisibilite-eink",
+      "score": 8.6,
+      "evidence": "Une seule série : aucune distinction de couleur à perdre en niveaux de gris."
+    }
+  ],
+  "overall": 8.8,
+  "threshold": 8.5,
+  "passed": true,
+  "charges": [
+    {
+      "criterion": "message-compris",
+      "severity": "mineur",
+      "observation": "L'échelle pédagogique 1-5 n'est pas rappelée sur le graphique lui-même, seulement dans la légende d'axe.",
+      "zone": "axe vertical",
+      "correction": "La note de source sous la figure doit rester imprimée avec elle — c'est elle qui dit d'où vient l'échelle."
+    }
+  ],
+  "textDetected": false,
+  "einkReadable": true,
+  "secondsToUnderstand": 3,
+  "decision": "accepter"
+}

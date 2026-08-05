@@ -21,12 +21,16 @@ import {
   countWords,
   parsePivot,
   pivotToPlainText,
+  visualPlanSchema,
   walkPivot,
   type LaunchOptions,
   type MoldConfig,
+  type PlannedVisual,
   type RunPlan,
   type RunPlanStep,
 } from "@bookforge/shared";
+import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
+import { expectedCoverGeometry } from "@bookforge/visuals";
 
 /* ================================================================= le contexte */
 
@@ -189,7 +193,11 @@ const EN_ATTENTE: Readonly<Record<string, string>> = Object.freeze({
  */
 const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   analogies: fromStep("R5"),
+  artDirection: fromStep("I1"),
   audience: (ctx) => ctx.options.audience,
+  backCopySources: (ctx) => sourcesDeQuatrieme(ctx),
+  chapterExcerpt: (ctx) => extraitPourVisuel(ctx),
+  coverGeometry: (ctx) => geometrieCouvertureEstimee(ctx),
   authorName: (ctx) => ctx.persona.penName,
   authorPersona: (ctx) => ({
     penName: ctx.persona.penName,
@@ -237,6 +245,13 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   // dilue plutôt qu'elle n'informe.
   comparableCount: () => 10,
   comparables: fromStep("S3"),
+  // I6 n'a besoin que des comparables ATTESTÉS, pas de l'étude entière : le prompt de
+  // couverture dépassait sa borne (VÉRIF-PROMPTS, TROP_LONG) en recevant plaintes,
+  // opportunités et sources — dont il n'a que faire pour composer une vignette.
+  comparablesDigest: (ctx) => {
+    const s3 = fromStep("S3")(ctx) as { attestedComparables?: unknown } | null;
+    return Array.isArray(s3?.attestedComparables) ? s3.attestedComparables : [];
+  },
   // Les ANGLES du plan de recherche, pas le plan entier : R4 et R5 illustrent des notions,
   // ils n'ont que faire des vingt-cinq requêtes qui les ont documentées.
   concepts: (ctx) => anglesDeRecherche(ctx),
@@ -247,6 +262,18 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   // borne de son propre gabarit — VÉRIF-PROMPTS bloquait l'étape, à raison.
   facts: fromStep("R2"),
   factsDigest: (ctx) => digestDesFaits(ctx),
+  // Les seuls faits DÉSIGNÉS PAR LE PLAN pour le visuel courant : I3 reçoit sa matière,
+  // pas la FactBase entière — qui faisait dépasser sa borne de gabarit (TROP_LONG).
+  factsForVisual: (ctx) => {
+    const voulus = new Set(visuelCourant(ctx).factIds);
+    const r2 = fromStep("R2")(ctx) as { facts?: unknown } | null;
+    if (!Array.isArray(r2?.facts)) return [];
+    return r2.facts.filter((fait) => {
+      const id = (fait as { id?: unknown } | null)?.id;
+      return typeof id === "string" && voulus.has(id);
+    });
+  },
+  figKey: (ctx) => visuelCourant(ctx).figKey,
   firstPage: fromStep("Z2"),
   forbidden: (ctx) => interdits(ctx),
   forcedChapterCount: (ctx) =>
@@ -262,8 +289,23 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   // Le marketplace principal découle de la langue : `.fr` pour un livre français (docs/07
   // §4 bis, qui raisonne marketplace par marketplace).
   marketplace: (ctx) => ((ctx.step.locale ?? "fr") === "fr" ? "amazon.fr" : "amazon.com"),
+  maxElements: (ctx) => {
+    // La borne vient de la charte I1 (diagramStyle.maxElements), qui l'a elle-même reçue
+    // de l'annexe 99 F.2 (≤ 7). Sans charte — impossible dans le DAG, I2 dépend d'I1 —
+    // le plafond absolu s'applique.
+    const charte = fromStep("I1")(ctx) as { diagramStyle?: { maxElements?: unknown } } | null;
+    return typeof charte?.diagramStyle?.maxElements === "number"
+      ? charte.diagramStyle.maxElements
+      : 7;
+  },
   maxVisuals: (ctx) => ctx.mold.maxVisuals,
   moldKey: (ctx) => ctx.mold.key,
+  pageCount: (ctx) => pagesEstimees(ctx),
+  printConstraints: () =>
+    "Broché 6×9 pouces, intérieur NOIR ET BLANC (docs/13 §2) ; lecture aussi sur liseuse " +
+    "e-ink en niveaux de gris ; images rendues à 300 DPI. Deux couleurs qui ne diffèrent " +
+    "que par la teinte deviennent le même gris : toute information portée par la couleur " +
+    "doit survivre en niveaux de gris (annexe 99 K.3).",
   moldRules: (ctx) => ({
     structure: ctx.mold.structure,
     wordsPerChapter: ctx.mold.wordsPerChapter,
@@ -302,6 +344,8 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   targetWords: (ctx) => ctx.options.targetWords,
   threshold: (ctx) => seuilDuJuge(ctx),
   titleAndCover: fromStep("Z1"),
+  titleAndSubtitle: (ctx) => titreRetenu(ctx),
+  visualBrief: (ctx) => visuelCourant(ctx),
   visualsPerWords: (ctx) => ctx.mold.visualsPerWords,
   wordCountBefore: (ctx) => ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0),
   wordsPerChapterMax: (ctx) => ctx.mold.wordsPerChapter.max,
@@ -329,6 +373,144 @@ function seuilDuJuge(ctx: RunContext): number {
 
 /** Seuil par défaut du Tribunal (docs/08 §1). */
 export const DEFAULT_JUDGE_THRESHOLD = 8.5;
+
+/* ------------------------------------------------------------ visuels (docs/11) */
+
+/** Le plan des visuels A5, PARSÉ — un plan illisible est un défaut, pas un cas limite. */
+export function planDesVisuels(ctx: RunContext): PlannedVisual[] {
+  const brut = ctx.outputs.get("A5");
+  const parse = visualPlanSchema.safeParse(brut);
+  if (!parse.success) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Le plan des visuels A5 est illisible : ${parse.error.issues[0]?.message ?? "forme inattendue"}.`,
+      { step: ctx.step.key },
+    );
+  }
+  return parse.data.visuals;
+}
+
+/**
+ * Le visuel PLANIFIÉ que l'étape courante concerne — ou `undefined` si le créneau du plan
+ * statique dépasse ce qu'A5 a réellement planifié (D-028 : le plan de run réserve
+ * `visualCount` créneaux I2 avant de connaître la sortie d'A5 ; un créneau au-delà est
+ * « sans objet », jamais un échec).
+ *
+ * Convention : `I2:visuel:n` désigne le n-ième SCHÉMA du plan A5 ; `I3` et
+ * `RENDU:graphique` le premier graphique ; `I4` la première illustration.
+ */
+export function visuelPlanifie(ctx: RunContext, stepKey: string): PlannedVisual | undefined {
+  const visuels = planDesVisuels(ctx);
+  const schema = /^(?:I2|RENDU):visuel:(\d+)/.exec(stepKey);
+  if (schema !== null) {
+    return visuels.filter((visual) => visual.type === "schema")[Number(schema[1]) - 1];
+  }
+  if (stepKey === "I3" || stepKey.startsWith("RENDU:graphique")) {
+    return visuels.find((visual) => visual.type === "chart");
+  }
+  if (stepKey === "I4") {
+    return visuels.find((visual) => visual.type === "illustration");
+  }
+  return undefined;
+}
+
+/** Le visuel courant, EXIGÉ — les résolveurs ne tournent que si le créneau a un objet. */
+function visuelCourant(ctx: RunContext): PlannedVisual {
+  const visuel = visuelPlanifie(ctx, ctx.step.key);
+  if (visuel === undefined) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `L'étape ${ctx.step.key} demande un visuel que le plan A5 n'a pas planifié.`,
+      { step: ctx.step.key },
+    );
+  }
+  return visuel;
+}
+
+/**
+ * Le passage du chapitre où la figure est appelée (docs/11 : « le schéma dit la même
+ * chose que lui »). La fenêtre est centrée sur l'appel `{{fig:…}}` ; si le texte ne
+ * l'appelle pas (encore), le début du chapitre fait foi.
+ */
+function extraitPourVisuel(ctx: RunContext): string {
+  const visuel = visuelCourant(ctx);
+  const piece = ctx.pieces.find(
+    (candidate) => candidate.position === POSITION_CHAPITRE_1 + visuel.chapterPosition - 1,
+  );
+  if (piece === undefined) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Le visuel « ${visuel.figKey} » vise le chapitre ${visuel.chapterPosition}, qui n'est pas écrit.`,
+      { step: ctx.step.key },
+    );
+  }
+  const appel = piece.content.indexOf(`{{fig:${visuel.figKey}}}`);
+  if (appel === -1) return piece.content.slice(0, 2_500);
+  const debut = Math.max(0, appel - 1_200);
+  return piece.content.slice(debut, appel + 1_300);
+}
+
+/** Mots réellement écrits — et à défaut (avant l'écriture), l'objectif du wizard. */
+function motsDuManuscrit(ctx: RunContext): number {
+  const reels = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
+  return reels > 0 ? reels : ctx.options.targetWords;
+}
+
+/** Nombre de pages ESTIMÉ (docs/13 §2 : le compte final sort du PDF intérieur, lot 6). */
+function pagesEstimees(ctx: RunContext): number {
+  return estimatePageCount(motsDuManuscrit(ctx));
+}
+
+/**
+ * Les sources de la 4e de couverture (docs/11 §4 : « le contenu de la 4e existe déjà —
+ * Z3, Z7, Z5 ») — RÉDUITES à ce qu'I6 dérive : le pitch et le résumé de Z3, les trois
+ * meilleures citations de Z5, la bio courte de Z7. Le jeu complet faisait dépasser à I6
+ * la borne de son gabarit, et VÉRIF-PROMPTS bloquait l'étape — à raison.
+ */
+function sourcesDeQuatrieme(ctx: RunContext): unknown {
+  const z3 = fromStep("Z3")(ctx) as { backCoverPitch?: unknown; insideSummary?: unknown };
+  const z5 = fromStep("Z5")(ctx) as { quotes?: unknown };
+  const z7 = fromStep("Z7")(ctx) as { authorName?: unknown; bioShort?: unknown };
+  return {
+    backCoverPitch: z3.backCoverPitch,
+    insideSummary: z3.insideSummary,
+    bestQuotes: Array.isArray(z5.quotes) ? z5.quotes.slice(0, 3) : [],
+    authorName: z7.authorName,
+    bioShort: z7.bioShort,
+  };
+}
+
+/** Le titre RETENU par Z1 — la variante recommandée, pas la délibération entière. */
+function titreRetenu(ctx: RunContext): unknown {
+  const base = { title: ctx.options.title, subtitle: ctx.options.subtitle ?? null };
+  if (!ctx.outputs.has("Z1")) return { ...base, optimized: "AUCUNE optimisation Z1." };
+  const z1 = ctx.outputs.get("Z1") as {
+    variants?: unknown[];
+    recommendedIndex?: unknown;
+    recommendationRationale?: unknown;
+  };
+  const index = typeof z1.recommendedIndex === "number" ? z1.recommendedIndex : 0;
+  return {
+    ...base,
+    optimized: Array.isArray(z1.variants) ? (z1.variants[index] ?? null) : null,
+    rationale: z1.recommendationRationale ?? null,
+  };
+}
+
+/**
+ * La géométrie de couverture fournie à I6 — CALCULÉE depuis la table KDP et l'estimation
+ * de pages, jamais par le modèle : « le modèle ne la calcule pas, il l'écho »
+ * (`coverGeometrySchema`).
+ */
+function geometrieCouvertureEstimee(ctx: RunContext): unknown {
+  const { geometry } = expectedCoverGeometry({
+    ...DEFAULT_TRIM,
+    pageCount: pagesEstimees(ctx),
+  });
+  // Exactement les champs de `coverGeometrySchema`, rien de plus : I6 ÉCHO cette
+  // géométrie, et une clé surnuméraire écho-ée ferait échouer son schéma strict.
+  return geometry;
+}
 
 /**
  * Position du premier chapitre dans le manuscrit (docs/04, `Chapter.position` :

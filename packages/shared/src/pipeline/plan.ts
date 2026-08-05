@@ -462,10 +462,21 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     visuelsKeys.push(rendu);
   }
   push(llm("I3", "I3-concepteur-graphique", ["I1", ...avantVisuels]));
+  // Le graphique se REND comme les schémas : sans cette étape, la spec Chart.js d'I3
+  // restait un JSON en base et le « graphique » du livre n'existait jamais en pixels.
+  push({ key: "RENDU:graphique", queue: "render", cost: 0.5, mechanical: true, dependsOn: ["I3"] });
   push(llm("I4", "I4-prompteur-illustration", ["I1", ...avantVisuels]));
-  push(llm("I5", "I5-juge-visuel", [...visuelsKeys, "I3", "I4"]));
+  // I5 n'est PAS un appel unique : c'est le contrôle J11 de docs/11 §1.4 — chaque image
+  // est notée, régénérée jusqu'à 3 fois avec correctifs, sinon repliée sur le gabarit.
+  // L'orchestrateur (worker) mène cette boucle comme le Tribunal mène les siennes ; l'étape
+  // est donc mécanique sur la file `llm` — ses appels passent par la passerelle.
+  push(mecanique("I5", [...visuelsKeys, "RENDU:graphique", "I4"], { cost: 3, queue: "llm" }));
   push(llm("I6", "I6-prompteur-couverture", ["I1", "Z1", ...avantVisuels]));
   push({ key: "COUVERTURE", queue: "render", cost: 1, mechanical: true, dependsOn: ["I6"] });
+  // docs/11 §4.5 : « le full-wrap déplié passe le contrôle multimodal J11 comme les
+  // visuels internes » — avec le critère des 15 secondes. Après le rendu, avant la
+  // fabrication : une couverture jamais regardée ne part pas en fabrication.
+  push(mecanique("J11-COUVERTURE", ["COUVERTURE"], { cost: 1, queue: "llm" }));
 
   // Banc d'essai des artefacts : seulement si le moule en produit (docs/10 §4/§5). Le moule
   // le DÉCLARE — aucun `if` sur sa clé.
@@ -479,7 +490,7 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
 
   push(mecanique("PLAGIAT", [manuscriptCompleteKey]));
 
-  const avantFabrication = ["PLAGIAT", "I5", "COUVERTURE", ...avantVisuels, ...bancEssai];
+  const avantFabrication = ["PLAGIAT", "I5", "J11-COUVERTURE", ...avantVisuels, ...bancEssai];
   const fabricationsFr: string[] = [];
   for (const format of options.formats) {
     const key = `FABRICATION:fr:${format}`;
@@ -544,7 +555,7 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
         cost: 1.5,
         mechanical: true,
         locale,
-        dependsOn: [`TRIBUNAL:${locale}`, "COUVERTURE"],
+        dependsOn: [`TRIBUNAL:${locale}`, "J11-COUVERTURE"],
       });
       fabricationsLocale.push(key);
     }

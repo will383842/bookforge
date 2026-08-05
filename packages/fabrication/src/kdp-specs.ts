@@ -66,7 +66,9 @@ const pageCountSchema = z
 
 /** Largeur du dos en pouces — `pageCount × épaisseur papier`, rien d'autre. */
 export function spineWidthIn(pageCount: number, paper: PaperType): number {
-  return pageCountSchema.parse(pageCount) * KDP_SPECS.paperThicknessIn[paperTypeSchema.parse(paper)];
+  return (
+    pageCountSchema.parse(pageCount) * KDP_SPECS.paperThicknessIn[paperTypeSchema.parse(paper)]
+  );
 }
 
 /** Le texte de dos est-il autorisé pour ce nombre de pages ? Seuil KDP, jamais abaissé. */

@@ -537,6 +537,7 @@ export const visualPlanSchema = z
   });
 
 export type VisualPlan = z.output<typeof visualPlanSchema>;
+export type PlannedVisual = z.output<typeof plannedVisualSchema>;
 
 // ================================== contrôles communs ==================================
 

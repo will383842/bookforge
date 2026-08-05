@@ -1,0 +1,60 @@
+{
+  "palette": [
+    {
+      "role": "fond",
+      "hex": "#f7f5f0",
+      "grayscaleLuminance": 95,
+      "usage": "Fond de tous les schémas et graphiques : un blanc cassé calme qui imprime propre."
+    },
+    {
+      "role": "encre",
+      "hex": "#1f2430",
+      "grayscaleLuminance": 14,
+      "usage": "Traits, texte, axes et flèches — tout ce qui porte l'information."
+    },
+    {
+      "role": "accent",
+      "hex": "#3d6b9e",
+      "grayscaleLuminance": 42,
+      "usage": "Série secondaire des graphiques et cadres de regroupement, jamais seul porteur d'un message."
+    }
+  ],
+  "contrastPairs": [
+    { "foreground": "#1f2430", "background": "#f7f5f0", "ratio": 12.6 },
+    { "foreground": "#3d6b9e", "background": "#f7f5f0", "ratio": 4.9 }
+  ],
+  "typography": {
+    "schemaFamily": "Source Sans 3",
+    "captionFamily": "Source Serif 4",
+    "licence": "SIL Open Font License 1.1",
+    "baseSizePt": 11,
+    "minSizePt": 8
+  },
+  "diagramStyle": {
+    "shapeVocabulary": ["rectangle à coins arrondis", "losange de décision", "flèche pleine"],
+    "strokeWidthPt": 1.5,
+    "cornerRadiusPt": 4,
+    "arrowStyle": "plein",
+    "maxElements": 7,
+    "labelMaxWords": 6
+  },
+  "illustrationStyle": {
+    "description": "Aplats géométriques sobres, sans dégradé criard ni métaphore d'ampoule.",
+    "medium": "vectoriel plat",
+    "lighting": "plate, sans ombre portée",
+    "composition": "centrée, un seul sujet",
+    "forbidden": ["texte ou lettrage dans l'image", "visages réalistes", "captures d'écran"]
+  },
+  "captionStyle": { "position": "sous", "prefix": "Figure — ", "sentenceCase": true },
+  "einkRules": [
+    "Deux gris porteurs d'information diffèrent d'au moins 30 points de clarté.",
+    "Aucun message porté par la seule couleur : forme ou position d'abord.",
+    "Trait minimal 1,5 pt — en dessous, la liseuse l'avale."
+  ],
+  "forbidden": [
+    "ampoules pour dire « idée »",
+    "cadenas pour dire « sécurité »",
+    "nuages pour dire « cloud » posés sans second degré"
+  ],
+  "rationale": "Un guide pratique grand public se lit sur liseuse et s'imprime en noir et blanc : la charte est construite depuis les niveaux de gris, la couleur n'est qu'un agrément."
+}

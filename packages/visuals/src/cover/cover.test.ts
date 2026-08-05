@@ -298,11 +298,17 @@ describe("invariant 5 — budget de 150 mots, RECALCULÉ", () => {
 
 describe("invariant 6 — contraste mesuré sur le fond RÉELLEMENT rendu", () => {
   it("texte clair sur le dégradé sombre : passe ; texte sombre à peine différent : refusé", async () => {
-    const sansTexte = composeCover(direction, geometry, blocsValides, {
-      fontFamily: "Source Sans 3",
-      textColor: "#f7f5f0",
-      // includeTextLayers false : seul le fond est rendu, c'est LUI qu'on échantillonne.
-    }, { includeTextLayers: false });
+    const sansTexte = composeCover(
+      direction,
+      geometry,
+      blocsValides,
+      {
+        fontFamily: "Source Sans 3",
+        textColor: "#f7f5f0",
+        // includeTextLayers false : seul le fond est rendu, c'est LUI qu'on échantillonne.
+      },
+      { includeTextLayers: false },
+    );
 
     const clair = await checkContrastOnRender(sansTexte, blocsValides, "#f7f5f0");
     expect(clair).toEqual([]);
@@ -323,7 +329,11 @@ describe("invariant 7 — non-duplication avec Z3 et le résumé intérieur", ()
   });
 
   it("l'accroche recopiée mot pour mot dans Z3 est refusée — même à la casse près", () => {
-    const violations = checkNonDuplication(accroche, `  ET SI LA PROCHAINE PANNE ne vous coûtait rien ?`, undefined);
+    const violations = checkNonDuplication(
+      accroche,
+      `  ET SI LA PROCHAINE PANNE ne vous coûtait rien ?`,
+      undefined,
+    );
     expect(violations[0]?.invariant).toBe(7);
   });
 

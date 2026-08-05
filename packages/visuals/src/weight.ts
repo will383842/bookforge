@@ -76,9 +76,7 @@ export async function compressPng(
   if (resized) {
     chaine = chaine.resize({ width: maxWidth, withoutEnlargement: true });
   }
-  const candidat = await chaine
-    .png({ palette: true, quality: 90, compressionLevel: 9 })
-    .toBuffer();
+  const candidat = await chaine.png({ palette: true, quality: 90, compressionLevel: 9 }).toBuffer();
 
   if (candidat.byteLength >= beforeBytes && !resized) {
     return { png, beforeBytes, afterBytes: beforeBytes, resized: false };

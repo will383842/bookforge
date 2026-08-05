@@ -11,7 +11,7 @@ variables:
   - backCopySources
   - coverGeometry
   - pageCount
-  - comparables
+  - comparablesDigest
   - moldKey
 selfChecks:
   - "Quatre directions RÉELLEMENT différentes, pas quatre variantes d'une même idée."
@@ -52,7 +52,7 @@ DEDANS et tu la recopies telle quelle dans ta réponse — tu ne la recalcules j
 Nombre de pages du livre imprimé : {{pageCount}}
 
 Comparables de la niche relevés par l'étude de marché :
-{{comparables}}
+{{comparablesDigest}}
 
 Moule éditorial : {{moldKey}}
 

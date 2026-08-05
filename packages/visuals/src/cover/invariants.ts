@@ -92,7 +92,8 @@ export function checkSafetyMargins(
         ? right <= foldBack - geometry.safetyMm
         : block.panel === "front"
           ? left >= foldFront + geometry.safetyMm
-          : left >= foldBack + geometry.spineSafetyMm && right <= foldFront - geometry.spineSafetyMm;
+          : left >= foldBack + geometry.spineSafetyMm &&
+            right <= foldFront - geometry.spineSafetyMm;
     if (!loinDesPliures) {
       violations.push({
         invariant: 2,
@@ -112,7 +113,9 @@ export function checkSpineText(
 ): CoverInvariantViolation[] {
   const aDuTexte =
     Boolean(spineText?.trim()) ||
-    blocks.some((block) => block.panel === "spine" && block.kind === "text" && block.content?.trim());
+    blocks.some(
+      (block) => block.panel === "spine" && block.kind === "text" && block.content?.trim(),
+    );
   if (aDuTexte === geometry.spineTextAllowed) return [];
   return [
     {
@@ -129,7 +132,11 @@ export function checkHook(blocks: readonly CoverBlock[]): CoverInvariantViolatio
   const hook = blocks.find((block) => block.layer === "back.hook");
   if (hook?.content?.trim()) return [];
   return [
-    { invariant: 4, layer: "back.hook", message: "Accroche absente ou vide sur le panneau arrière." },
+    {
+      invariant: 4,
+      layer: "back.hook",
+      message: "Accroche absente ou vide sur le panneau arrière.",
+    },
   ];
 }
 

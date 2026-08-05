@@ -10,6 +10,7 @@ export {
 export {
   exportEbookJpg,
   exportFullWrapPdf,
+  exportFullWrapPng,
   exportSquareJpg,
   frontOnlySvg,
 } from "./cover/exports.js";
@@ -45,12 +46,7 @@ export {
 export { verifyChartFacts } from "./facts.js";
 export { buildFallbackSvg, type FallbackInput } from "./fallback.js";
 export { mermaidThemeVariables, renderMermaidSvg } from "./mermaid.js";
-export {
-  applyCharteToSvg,
-  svgToPng,
-  toEinkVariant,
-  type EinkVariant,
-} from "./postprocess.js";
+export { applyCharteToSvg, svgToPng, toEinkVariant, type EinkVariant } from "./postprocess.js";
 export {
   EPUB_IMAGE_BUDGET_BYTES,
   EPUB_MAX_IMAGE_WIDTH,

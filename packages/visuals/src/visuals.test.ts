@@ -151,10 +151,7 @@ describe("buildFallbackSvg — jamais de trou dans le livre (docs/11 §1.4)", ()
   });
 
   it("échappe le XML — un libellé avec <, & ou guillemets ne casse pas le document", () => {
-    const svg = buildFallbackSvg(
-      { ...entree, labels: ['Copie "locale" <rapide> & sûre'] },
-      charte,
-    );
+    const svg = buildFallbackSvg({ ...entree, labels: ['Copie "locale" <rapide> & sûre'] }, charte);
     expect(svg).toContain("&quot;locale&quot; &lt;rapide&gt; &amp; sûre");
     expect(svg).not.toContain("<rapide>");
   });
@@ -203,7 +200,11 @@ describe("chartConfigFromSpec — la spec I3 traduite, jamais réinterprétée",
       data: { labels: string[]; datasets: { data: number[] }[] };
     };
     expect(config.type).toBe("bar");
-    expect(config.data.labels).toEqual(["Panne matérielle", "Erreur humaine", "Logiciel malveillant"]);
+    expect(config.data.labels).toEqual([
+      "Panne matérielle",
+      "Erreur humaine",
+      "Logiciel malveillant",
+    ]);
     expect(config.data.datasets[0]?.data).toEqual([42, 31, 13]);
   });
 

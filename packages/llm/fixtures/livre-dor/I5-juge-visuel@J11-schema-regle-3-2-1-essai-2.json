@@ -1,0 +1,43 @@
+{
+  "target": "visuel-interne",
+  "figKey": "schema-regle-3-2-1",
+  "seen": "Un organigramme vertical de trois blocs arrondis — 3 copies, 2 supports, 1 copie hors site — reliés par deux flèches pleines, sur fond clair uni.",
+  "scores": [
+    {
+      "criterion": "lisibilite",
+      "score": 9.2,
+      "evidence": "Trois blocs, une colonne, deux flèches : le sens de lecture est immédiat."
+    },
+    {
+      "criterion": "message-compris",
+      "score": 9.0,
+      "evidence": "La règle se lit en un balayage — les trois chiffres portent tout le message."
+    },
+    {
+      "criterion": "conformite-charte",
+      "score": 8.8,
+      "evidence": "Rectangles arrondis, flèches pleines, libellés de trois mots au plus : le vocabulaire exact de la charte."
+    },
+    {
+      "criterion": "lisibilite-eink",
+      "score": 8.7,
+      "evidence": "Encre sombre sur fond clair, aucun message porté par la couleur : la version niveaux de gris dit la même chose."
+    }
+  ],
+  "overall": 8.9,
+  "threshold": 8.5,
+  "passed": true,
+  "charges": [
+    {
+      "criterion": "encombrement",
+      "severity": "mineur",
+      "observation": "Les trois blocs ont exactement la même taille alors que « 1 copie hors site » est l'étape décisive.",
+      "zone": "troisième bloc",
+      "correction": "Une future itération pourrait épaissir le contour du dernier bloc — sans rien ajouter."
+    }
+  ],
+  "textDetected": false,
+  "einkReadable": true,
+  "secondsToUnderstand": 2,
+  "decision": "accepter"
+}

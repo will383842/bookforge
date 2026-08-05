@@ -1,0 +1,174 @@
+{
+  "directions": [
+    {
+      "name": "Épure utile",
+      "concept": "Un dégradé nocturne calme, le titre seul en pleine page — le livre qui rassure avant d'expliquer.",
+      "symbolique": "La nuit tranquille de celui dont les fichiers sont déjà à l'abri.",
+      "palette": ["#12263a", "#3d6b9e", "#f7f5f0"],
+      "titleFont": "Source Serif 4",
+      "bodyFont": "Source Sans 3",
+      "backgroundBrief": "Dégradé diagonal bleu nuit vers bleu acier, un halo clair discret, AUCUN texte dans le fond.",
+      "thumbnailArgument": "À 80 px, un rectangle sombre net et un titre clair en deux mots : lisible entre cinq vignettes criardes.",
+      "comparablesReference": [
+        "Les guides sobres à fond uni qui dominent le rayon informatique pratique"
+      ],
+      "risk": "Trop discret face aux couvertures à pictogrammes fluo de la niche."
+    },
+    {
+      "name": "Coffre-fort domestique",
+      "concept": "Un coffre stylisé en aplats géométriques, les fichiers à l'intérieur.",
+      "symbolique": "La valeur des souvenirs numériques, protégés comme des papiers de famille.",
+      "palette": ["#2b2118", "#a67c52", "#f2ede2"],
+      "titleFont": "Source Serif 4",
+      "bodyFont": "Source Sans 3",
+      "backgroundBrief": "Aplat brun profond, forme de coffre géométrique cuivrée, aucun texte.",
+      "thumbnailArgument": "La silhouette du coffre reste identifiable en vignette.",
+      "comparablesReference": ["Couvertures « patrimoine » des guides d'organisation personnelle"],
+      "risk": "La métaphore du coffre peut évoquer la banque plus que l'informatique."
+    },
+    {
+      "name": "Fil tendu",
+      "concept": "Trois points reliés par un fil — la règle 3-2-1 devenue motif graphique.",
+      "symbolique": "La continuité : une copie mène toujours à une autre.",
+      "palette": ["#0f3d3e", "#3f8e8f", "#f4f1ea"],
+      "titleFont": "Source Serif 4",
+      "bodyFont": "Source Sans 3",
+      "backgroundBrief": "Fond sarcelle sombre, trois disques clairs reliés d'un trait fin, aucun texte.",
+      "thumbnailArgument": "Trois points clairs se voient même en miniature.",
+      "comparablesReference": ["Couvertures minimalistes des essais « méthode » à succès"],
+      "risk": "Le motif abstrait ne dit pas « informatique » au premier regard."
+    },
+    {
+      "name": "Alerte maîtrisée",
+      "concept": "Un triangle d'alerte qui se résout en coche apaisée, du rouge au vert refusés — tout en bleus.",
+      "symbolique": "La panne annoncée devient un non-événement.",
+      "palette": ["#1c2733", "#4a6fa5", "#eef2f7"],
+      "titleFont": "Source Serif 4",
+      "bodyFont": "Source Sans 3",
+      "backgroundBrief": "Fond ardoise, grand chevron ascendant en bleu moyen, aucun texte.",
+      "thumbnailArgument": "Le chevron ascendant lit « progrès » même à 80 px.",
+      "comparablesReference": ["Best-sellers « prévention » du rayon vie pratique"],
+      "risk": "Proche visuellement des couvertures d'assurance."
+    }
+  ],
+  "recommended": "Épure utile",
+  "recommendationRationale": "La niche crie ; le lecteur visé — grand public inquiet — cherche du calme. L'épure gagne le test de vignette : deux mots lisibles là où les concurrents empilent cinq arguments.",
+  "geometry": {
+    "widthMm": 312.92,
+    "heightMm": 234.95,
+    "pageWidthMm": 152.4,
+    "spineMm": 1.77,
+    "bleedMm": 3.18,
+    "safetyMm": 6.35,
+    "spineSafetyMm": 1.59,
+    "safeArea": { "xMm": 9.53, "yMm": 9.53, "widthMm": 293.86, "heightMm": 215.89 },
+    "barcodeZone": { "xMm": 98.43, "yMm": 194.95, "widthMm": 50.8, "heightMm": 30.48 },
+    "spineTextAllowed": false
+  },
+  "backCover": {
+    "category": "Informatique pratique",
+    "hook": "Et si la prochaine panne ne vous coûtait plus une seule photo ?",
+    "bullets": [
+      "Montez la règle 3-2-1 en une soirée",
+      "Restaurez un fichier sans sueur froide",
+      "Vérifiez vos copies sans y penser"
+    ],
+    "pitch": "Pour celles et ceux qui remettent la sauvegarde à demain depuis des années : un plan d'une soirée, des gestes qui tiennent tout seuls, et la preuve que ça marche.",
+    "proof": {
+      "quote": "Une sauvegarde n'existe que si sa restauration a été essayée.",
+      "attribution": "Chapitre 3"
+    },
+    "bio": "Camille Verne accompagne depuis quinze ans des familles et des indépendants dans leur informatique quotidienne.",
+    "footer": "Bee Éditions",
+    "wordCount": 92
+  },
+  "blocks": [
+    {
+      "layer": "front.title",
+      "panel": "front",
+      "kind": "text",
+      "content": "Guide de test",
+      "fontSizePt": 34,
+      "rect": { "xMm": 165, "yMm": 60, "widthMm": 136, "heightMm": 40 }
+    },
+    {
+      "layer": "front.subtitle",
+      "panel": "front",
+      "kind": "text",
+      "content": "Sauvegarder ses fichiers, et le prouver",
+      "fontSizePt": 14,
+      "rect": { "xMm": 165, "yMm": 108, "widthMm": 136, "heightMm": 20 }
+    },
+    {
+      "layer": "front.author",
+      "panel": "front",
+      "kind": "text",
+      "content": "Camille Verne",
+      "fontSizePt": 12,
+      "rect": { "xMm": 165, "yMm": 200, "widthMm": 136, "heightMm": 12 }
+    },
+    {
+      "layer": "back.category",
+      "panel": "back",
+      "kind": "text",
+      "content": "Informatique pratique",
+      "fontSizePt": 9,
+      "rect": { "xMm": 12, "yMm": 14, "widthMm": 120, "heightMm": 8 }
+    },
+    {
+      "layer": "back.hook",
+      "panel": "back",
+      "kind": "text",
+      "content": "Et si la prochaine panne ne vous coûtait plus une seule photo ?",
+      "fontSizePt": 16,
+      "rect": { "xMm": 12, "yMm": 26, "widthMm": 130, "heightMm": 18 }
+    },
+    {
+      "layer": "back.bullets",
+      "panel": "back",
+      "kind": "text",
+      "content": "• Montez la règle 3-2-1 en une soirée\n• Restaurez un fichier sans sueur froide\n• Vérifiez vos copies sans y penser",
+      "fontSizePt": 11,
+      "rect": { "xMm": 12, "yMm": 50, "widthMm": 130, "heightMm": 32 }
+    },
+    {
+      "layer": "back.pitch",
+      "panel": "back",
+      "kind": "text",
+      "content": "Pour celles et ceux qui remettent la sauvegarde à demain depuis des années : un plan d'une soirée, des gestes qui tiennent tout seuls, et la preuve que ça marche.",
+      "fontSizePt": 10.5,
+      "rect": { "xMm": 12, "yMm": 88, "widthMm": 130, "heightMm": 26 }
+    },
+    {
+      "layer": "back.proof",
+      "panel": "back",
+      "kind": "text",
+      "content": "« Une sauvegarde n'existe que si sa restauration a été essayée. » — Chapitre 3",
+      "fontSizePt": 10.5,
+      "rect": { "xMm": 12, "yMm": 120, "widthMm": 130, "heightMm": 16 }
+    },
+    {
+      "layer": "back.bio",
+      "panel": "back",
+      "kind": "text",
+      "content": "Camille Verne accompagne depuis quinze ans des familles et des indépendants dans leur informatique quotidienne.",
+      "fontSizePt": 9.5,
+      "rect": { "xMm": 12, "yMm": 142, "widthMm": 130, "heightMm": 18 }
+    },
+    {
+      "layer": "back.footer",
+      "panel": "back",
+      "kind": "text",
+      "content": "Bee Éditions",
+      "fontSizePt": 8,
+      "rect": { "xMm": 12, "yMm": 180, "widthMm": 80, "heightMm": 8 }
+    },
+    {
+      "layer": "back.barcode-safe",
+      "panel": "back",
+      "kind": "reserved",
+      "rect": { "xMm": 98.43, "yMm": 194.95, "widthMm": 50.8, "heightMm": 30.48 }
+    }
+  ],
+  "notes": "Dos trop mince pour du texte (31 pages estimées) : aucune couche spine, conformément au seuil KDP."
+}

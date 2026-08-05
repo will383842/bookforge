@@ -1,0 +1,11 @@
+{
+  "figKey": "schema-regle-3-2-1",
+  "diagramType": "flowchart",
+  "mermaid": "flowchart TD\n  A[\"3 copies\"] --> B[\"2 supports\"]\n  B --> C[\"1 copie hors site\"]",
+  "elementCount": 3,
+  "labels": ["3 copies", "2 supports", "1 copie hors site"],
+  "message": "La règle 3-2-1 rend un sinistre local incapable de détruire toutes vos copies.",
+  "altText": "Schéma en trois blocs enchaînés : trois copies, deux supports, une copie hors site.",
+  "caption": "La règle 3-2-1 en un coup d'œil.",
+  "glossaryTermsUsed": []
+}

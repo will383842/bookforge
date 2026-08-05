@@ -23,10 +23,12 @@
   },
   "dependencies": {
     "@bookforge/db": "workspace:*",
+    "@bookforge/fabrication": "workspace:*",
     "@bookforge/llm": "workspace:*",
     "@bookforge/prompts": "workspace:*",
     "@bookforge/shared": "workspace:*",
     "@bookforge/tribunal": "workspace:*",
+    "@bookforge/visuals": "workspace:*",
     "bullmq": "^6.0.6",
     "ioredis": "^5.4.1",
     "ws": "^8.18.0",

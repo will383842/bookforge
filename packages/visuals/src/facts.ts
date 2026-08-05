@@ -14,10 +14,7 @@ import type { ChartSpec } from "@bookforge/shared";
  * violations — vide si tout est sourcé. C'est l'appelant (le worker) qui décide de lever :
  * la mécanique constate, elle ne décide pas du sort du run.
  */
-export function verifyChartFacts(
-  spec: ChartSpec,
-  knownFactIds: ReadonlySet<string>,
-): string[] {
+export function verifyChartFacts(spec: ChartSpec, knownFactIds: ReadonlySet<string>): string[] {
   const violations: string[] = [];
   for (const dataset of spec.datasets) {
     for (const point of dataset.points) {

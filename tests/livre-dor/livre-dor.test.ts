@@ -123,7 +123,10 @@ beforeAll(async () => {
     },
   });
 
-  const lance = await launchRun(client, { bookId: book.id, until: ["DOUBLE-JURY"] });
+  // Le périmètre du lot 5 (docs/17) : jusqu'aux visuels contrôlés par J11 (`I5`) et à la
+  // couverture composée, exportée et regardée (`J11-COUVERTURE`). La fabrication (lot 6)
+  // étendra encore.
+  const lance = await launchRun(client, { bookId: book.id, until: ["I5", "J11-COUVERTURE"] });
   runId = lance.runId;
   planKeys = lance.plan.steps.map((step) => step.key);
 
@@ -443,11 +446,24 @@ describe("le Tribunal a jugé le Livre d'Or (gate du lot 4, docs/17)", () => {
     const id = exige(ctx, runId, "run");
     const verdicts = await client.verdict.findMany({ where: { runId: id } });
     for (const verdict of verdicts) {
-      const charges = verdict.charges as { quote?: unknown }[];
+      const charges = verdict.charges as {
+        quote?: unknown;
+        observation?: unknown;
+        zone?: unknown;
+      }[];
       expect(Array.isArray(charges), `${verdict.judgeKey} sans charges`).toBe(true);
       // L'obligation de charge (docs/08 §2) : au moins un reproche cité, même en passant.
       expect(charges.length, `${verdict.judgeKey} ${verdict.targetId}`).toBeGreaterThan(0);
       for (const charge of charges) {
+        if (verdict.targetType === "asset") {
+          // On ne cite pas une image : le reproche visuel désigne CE QUI EST VU et OÙ
+          // (`visualChargeSchema`) — même anti-complaisance, autre matière.
+          expect(typeof charge.observation, `${verdict.judgeKey} : reproche sans observation`).toBe(
+            "string",
+          );
+          expect(typeof charge.zone, `${verdict.judgeKey} : reproche sans zone`).toBe("string");
+          continue;
+        }
         expect(typeof charge.quote, `${verdict.judgeKey} : reproche sans citation`).toBe("string");
       }
     }
@@ -485,6 +501,134 @@ describe("le Tribunal a jugé le Livre d'Or (gate du lot 4, docs/17)", () => {
       .map((score) => score.loops);
     expect(Math.max(...bouclesJ6), "l'historique des boucles de J6 est aplati").toBeGreaterThan(1);
     expect(rapport?.totals?.totalLoops ?? 0).toBeGreaterThan(bouclesJ6.length);
+  });
+});
+
+/* ==================================== visuels et couverture (gate du lot 5, docs/17) */
+
+describe("les visuels du Livre d'Or sont RENDUS et contrôlés par J11 (gate du lot 5)", () => {
+  it("a rendu les 3 visuels planifiés par A5 — 2 schémas + 1 graphique, fichiers réels", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const { existsSync, statSync } = await import("node:fs");
+    const assets = await client.asset.findMany({
+      where: { type: { in: ["schema", "chart"] } },
+      orderBy: { figKey: "asc" },
+    });
+    expect(assets.map((asset) => asset.figKey)).toEqual([
+      "graphique-causes-de-perte",
+      "schema-cycle-de-restauration",
+      "schema-regle-3-2-1",
+    ]);
+    expect(assets.map((asset) => asset.type).sort()).toEqual(["chart", "schema", "schema"]);
+    for (const asset of assets) {
+      // Le gate dit RENDUS : des pixels sur disque, pas des specs en base.
+      expect(existsSync(asset.filePath), `${asset.figKey} : PNG absent`).toBe(true);
+      expect(statSync(asset.filePath).size, `${asset.figKey} : PNG vide`).toBeGreaterThan(1_000);
+      const eink = asset.filePath.replace(/\.png$/, ".eink.png");
+      expect(existsSync(eink), `${asset.figKey} : variante e-ink absente`).toBe(true);
+      expect(asset.einkChecked, `${asset.figKey} : e-ink non vérifié`).toBe(true);
+    }
+  });
+
+  it("J11 a refusé un schéma en essai 1, obtenu une régénération, accepté en essai 2 (docs/11 §1.4)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const essai1 = await client.verdict.findFirst({
+      where: { runId: id, targetType: "asset", targetId: "schema-regle-3-2-1", loop: 1 },
+    });
+    const essai2 = await client.verdict.findFirst({
+      where: { runId: id, targetType: "asset", targetId: "schema-regle-3-2-1", loop: 2 },
+    });
+    expect(essai1?.passed, "J11 aurait dû refuser le schéma au premier essai").toBe(false);
+    expect(essai2?.passed, "J11 aurait dû accepter le schéma régénéré").toBe(true);
+    // La régénération a réellement remplacé le code source : trois blocs, plus cinq.
+    const asset = await client.asset.findFirstOrThrow({
+      where: { figKey: "schema-regle-3-2-1" },
+    });
+    expect(asset.sourceCode).toContain("3 copies");
+    expect(asset.sourceCode).not.toContain("Sinistre ?");
+    expect(asset.approved).toBe(true);
+  });
+
+  it("tous les visuels sont approuvés — aucun trou, aucun repli inutile", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const assets = await client.asset.findMany({ where: { type: { in: ["schema", "chart"] } } });
+    for (const asset of assets) {
+      expect(asset.approved, `${asset.figKey} non approuvé`).toBe(true);
+      // Personne n'a eu besoin du gabarit de secours dans ce scénario : les sources
+      // restent mermaid/chartjs — le circuit de secours a son propre test unitaire.
+      expect(asset.source, asset.figKey ?? "").not.toBe("svg_template");
+    }
+  });
+
+  it("la couverture est composée, invariants verts, exportée aux 2 formats (gate du lot 5)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const { existsSync, readFileSync, statSync } = await import("node:fs");
+    const design = await client.coverDesign.findFirstOrThrow();
+    const layers = design.layers as {
+      svg?: string;
+      pageCountReference?: number;
+      direction?: string;
+      exports?: { svg?: string; ebookJpg?: string; fullWrapPdf?: string };
+    };
+    // Le pageCount de référence est ARCHIVÉ : docs/13 §2 — la fabrication rejettera un
+    // full-wrap composé sur un compte périmé.
+    expect(layers.pageCountReference).toBeGreaterThanOrEqual(24);
+    expect(layers.direction).toBe("Épure utile");
+    expect(layers.svg).toContain(`id="layer:back.barcode-safe"`);
+
+    const jpg = layers.exports?.ebookJpg ?? "";
+    const pdf = layers.exports?.fullWrapPdf ?? "";
+    expect(existsSync(jpg), "JPG ebook absent").toBe(true);
+    expect(statSync(jpg).size).toBeGreaterThan(10_000);
+    expect(existsSync(pdf), "PDF full-wrap absent").toBe(true);
+    // Le PDF est un PDF, pas un fichier renommé.
+    expect(readFileSync(pdf).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    // Et la couverture finale est un Asset — le foyer que la fabrication reliera.
+    expect(design.finalAssetId).not.toBeNull();
+  });
+
+  it("J11 a regardé le full-wrap déplié et l'a accepté (docs/11 §4.5)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const verdict = await client.verdict.findFirst({
+      where: { runId: id, targetType: "asset", targetId: "couverture-depliee" },
+    });
+    expect(verdict, "aucun verdict J11 sur la couverture dépliée").not.toBeNull();
+    expect(verdict?.passed).toBe(true);
+    expect(verdict?.judgeKey).toBe("J11-visuel");
+  });
+
+  it("les créneaux visuels au-delà du plan A5 sont « sans objet », pas des échecs (D-028)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    // Le plan statique réserve 5 créneaux I2 (ratio du moule guide) ; A5 n'a planifié que
+    // 2 schémas : les créneaux 3-5 se terminent sans appel, sans gabarit, sans échec.
+    const creneau = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "I2:visuel:3" } },
+    });
+    expect(creneau.status).toBe("done");
+    expect((creneau.output as { sansObjet?: boolean } | null)?.sansObjet).toBe(true);
+    // Et I4 de même : aucune illustration au plan.
+    const i4 = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "I4" } },
+    });
+    expect((i4.output as { sansObjet?: boolean } | null)?.sansObjet).toBe(true);
+  });
+
+  it("le contrôle de marque a scanné le manuscrit : zéro référence (docs/10 §1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "CONTROLE-MARQUE" } },
+    });
+    expect(etat.status).toBe("done");
+    const sortie = etat.output as { occurrences?: number; scanned?: number } | null;
+    expect(sortie?.occurrences).toBe(0);
+    expect(sortie?.scanned ?? 0).toBeGreaterThan(0);
   });
 });
 

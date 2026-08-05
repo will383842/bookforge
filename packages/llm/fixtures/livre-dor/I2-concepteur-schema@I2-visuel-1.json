@@ -1,0 +1,17 @@
+{
+  "figKey": "schema-regle-3-2-1",
+  "diagramType": "flowchart",
+  "mermaid": "flowchart TD\n  A[\"3 copies de vos donnees\"] --> B[\"2 supports differents\"]\n  B --> C[\"1 copie hors site\"]\n  C --> D{\"Sinistre ?\"}\n  D --> E[\"Vos fichiers survivent\"]",
+  "elementCount": 5,
+  "labels": [
+    "3 copies de vos donnees",
+    "2 supports differents",
+    "1 copie hors site",
+    "Sinistre ?",
+    "Vos fichiers survivent"
+  ],
+  "message": "La règle 3-2-1 rend un sinistre local incapable de détruire toutes vos copies.",
+  "altText": "Schéma en cinq étapes : trois copies, deux supports, une copie hors site — un sinistre survient, les fichiers survivent.",
+  "caption": "La règle 3-2-1, du principe au sinistre survécu.",
+  "glossaryTermsUsed": []
+}

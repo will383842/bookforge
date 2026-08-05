@@ -31,7 +31,9 @@ export function linearChannel(value: number): number {
 
 /** Luminance relative WCAG d'une couleur, de 0 (noir) à 1 (blanc). */
 export function relativeLuminance(rgb: Rgb): number {
-  return 0.2126 * linearChannel(rgb.r) + 0.7152 * linearChannel(rgb.g) + 0.0722 * linearChannel(rgb.b);
+  return (
+    0.2126 * linearChannel(rgb.r) + 0.7152 * linearChannel(rgb.g) + 0.0722 * linearChannel(rgb.b)
+  );
 }
 
 /**

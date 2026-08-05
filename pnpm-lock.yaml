@@ -11,6 +11,9 @@ importers:
       '@bookforge/db':
         specifier: workspace:*
         version: link:packages/db
+      '@bookforge/fabrication':
+        specifier: workspace:*
+        version: link:packages/fabrication
       '@bookforge/llm':
         specifier: workspace:*
         version: link:packages/llm
@@ -23,6 +26,9 @@ importers:
       '@bookforge/tribunal':
         specifier: workspace:*
         version: link:packages/tribunal
+      '@bookforge/visuals':
+        specifier: workspace:*
+        version: link:packages/visuals
       '@bookforge/worker':
         specifier: workspace:*
         version: link:apps/worker
@@ -65,6 +71,9 @@ importers:
       '@bookforge/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@bookforge/fabrication':
+        specifier: workspace:*
+        version: link:../../packages/fabrication
       '@bookforge/llm':
         specifier: workspace:*
         version: link:../../packages/llm
@@ -77,6 +86,9 @@ importers:
       '@bookforge/tribunal':
         specifier: workspace:*
         version: link:../../packages/tribunal
+      '@bookforge/visuals':
+        specifier: workspace:*
+        version: link:../../packages/visuals
       bullmq:
         specifier: ^6.0.6
         version: 6.0.7(ioredis@5.11.1)

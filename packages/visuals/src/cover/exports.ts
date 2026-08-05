@@ -72,6 +72,17 @@ export async function exportFullWrapPdf(
   }
 }
 
+/** Le full-wrap déplié en PNG — la pièce que J11 regarde (docs/11 §4.5), pas un livrable. */
+export async function exportFullWrapPng(composed: ComposedCover, widthPx = 1600): Promise<Buffer> {
+  const largeurIn = composed.widthMm / 25.4;
+  const densite = Math.ceil((widthPx / largeurIn) * (72 / 96));
+  return sharp(Buffer.from(composed.svg, "utf8"), { density: densite })
+    .resize({ width: widthPx })
+    .flatten({ background: "#ffffff" })
+    .png()
+    .toBuffer();
+}
+
 /** Carré 3000×3000 (audio, V1.1) : la face avant recadrée au carré, centrée. */
 export async function exportSquareJpg(composed: ComposedCover): Promise<Buffer> {
   const front = frontOnlySvg(composed);

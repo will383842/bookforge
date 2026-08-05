@@ -1,0 +1,27 @@
+{
+  "figKey": "graphique-causes-de-perte",
+  "chartType": "bar",
+  "indexAxis": "x",
+  "beginAtZero": true,
+  "datasets": [
+    {
+      "label": "Risque pour vos fichiers sans sauvegarde",
+      "unit": "niveau de 1 à 5",
+      "points": [
+        { "label": "Rançongiciel", "value": 5, "factId": "f04" },
+        { "label": "Panne mécanique du disque", "value": 4, "factId": "f08" },
+        { "label": "Suppression malgré le RAID", "value": 3, "factId": "f05" }
+      ]
+    }
+  ],
+  "axes": {
+    "xLabel": "Cause de perte",
+    "yLabel": "Risque sans sauvegarde (1 à 5)"
+  },
+  "message": "Aucune de ces trois causes n'est arrêtée par le seul matériel : seule la sauvegarde les couvre toutes.",
+  "altText": "Diagramme en barres comparant trois causes de perte de fichiers — rançongiciel, panne mécanique, suppression malgré le RAID — toutes à risque élevé sans sauvegarde.",
+  "caption": "Trois causes de perte, une seule parade commune.",
+  "sourceNote": "Échelle pédagogique construite depuis la FactBase du livre (faits f04, f05, f08).",
+  "factIds": ["f04", "f05", "f08"],
+  "rationale": "Trois niveaux comparés sur une même échelle : des barres, l'axe à zéro — tout autre type exagérerait l'écart."
+}

@@ -1,0 +1,49 @@
+{
+  "target": "couverture-depliee",
+  "figKey": "couverture-depliee",
+  "seen": "Un full-wrap déplié : panneau arrière à gauche avec accroche, trois puces, pitch, citation, bio et zone code-barres vide en bas à droite ; dos mince muet ; face avant à droite, titre clair en deux mots sur dégradé bleu nuit.",
+  "scores": [
+    {
+      "criterion": "hierarchie-couverture",
+      "score": 8.8,
+      "evidence": "Trois niveaux nets sur la 4e : l'accroche en gros corps, les puces, puis la preuve et la bio en petit — l'œil descend sans se perdre."
+    },
+    {
+      "criterion": "lisibilite",
+      "score": 8.9,
+      "evidence": "Texte clair sur fond sombre, corps jamais sous 8 points, aucun bloc ne touche une coupe ni la pliure."
+    },
+    {
+      "criterion": "zone-code-barres",
+      "score": 9.0,
+      "evidence": "Le quart bas-droit du panneau arrière est vide sur toute la surface du gabarit KDP."
+    },
+    {
+      "criterion": "conformite-charte",
+      "score": 8.6,
+      "evidence": "La direction « Épure utile » est appliquée : dégradé continu sur les trois panneaux, texte posé en SVG, aucun texte dans le fond."
+    }
+  ],
+  "overall": 8.8,
+  "threshold": 8.5,
+  "passed": true,
+  "charges": [
+    {
+      "criterion": "hierarchie-couverture",
+      "severity": "mineur",
+      "observation": "Le sous-titre de la face avant est proche du halo clair du fond, qui mange un peu son contraste.",
+      "zone": "tiers supérieur de la face avant",
+      "correction": "Si la direction évolue, décaler le halo vers le dos préserverait le sous-titre."
+    }
+  ],
+  "textDetected": false,
+  "einkReadable": true,
+  "secondsToUnderstand": 11,
+  "decision": "accepter",
+  "backCoverCheck": {
+    "readableIn15s": true,
+    "hierarchyLevelsVisible": 3,
+    "barcodeZoneClear": true,
+    "notes": "Accroche, bénéfices, preuve : la 4e se lit en onze secondes, et rien d'important ne vit sous le gabarit du code-barres."
+  }
+}

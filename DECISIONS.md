@@ -1060,3 +1060,57 @@ milieu d'une salve comptée comme un échec d'étape.
   archivent ; leur insertion dans la fiche fabriquée appartient au lot 6.
 - **Mémoire inter-livres de J5** (annexe D.2, collections) : au plus tôt lot 9, avec les
   séries réellement peuplées.
+
+## D-028 — Lot 5 : arbitrages de l'atelier visuels et du studio couverture (2026-08-05)
+
+1. **Mermaid rendu par le Chromium de Playwright, pas par `mmdc`.** docs/11 §1.2 nomme
+   `mmdc` ; `mmdc` n'est qu'un emballage CLI de Puppeteer autour du même moteur `mermaid`.
+   Chart.js exige déjà « Chromium headless (Playwright) » (§1.3) : la chaîne utilise UN
+   navigateur pour les deux rendus — même moteur, même SVG, une dépendance lourde de
+   moins. La charte est injectée AU RENDU (`themeVariables`), là où mermaid sait repeindre
+   chaque forme ; le post-traitement garde marges et police.
+2. **Créneaux visuels « sans objet ».** Le plan de run est figé au lancement (D-023) et
+   réserve `visualCount` créneaux `I2:visuel:n` AVANT de connaître la sortie d'A5.
+   Convention d'exécution : `I2:visuel:n` désigne le n-ième SCHÉMA du plan A5, `I3` le
+   premier graphique, `I4` la première illustration ; un créneau au-delà du plan se
+   termine `done` avec `{sansObjet: true}` — ni un appel payé, ni un échec, et l'autorité
+   sur ce qui existe reste A5. Dette : un livre planifiant PLUSIEURS graphiques ou
+   illustrations n'exécute que le premier — à élargir quand un moule le demandera.
+3. **Contraste e-ink mesuré par séparation d'Otsu.** « Contraste vérifié ≥ 4.5:1 » (§1) :
+   min/max serait aveugle (l'anticrénelage garantit des extrêmes), un percentile fixe
+   serait faux à la fois pour le trait fin (encre 2-5 % des pixels, mesuré) et pour
+   l'aplat. La mesure sépare l'image en deux populations (seuil d'Otsu) et compare leurs
+   luminances moyennes ; une population sous 1 % des pixels est un artefact, pas de
+   l'encre — image plate, ratio 1, illisible.
+4. **Couverture ebook en PORTRAIT 1600×2560.** docs/11 §3 écrit « 2560×1600 » ; la
+   recommandation KDP est 2 560 pixels de HAUT. Une vignette couchée serait rejetée :
+   la table applique l'ordre portrait et le test l'ancre (`height > width`).
+5. **`pageCount` de couverture : une ESTIMATION archivée.** docs/13 §2 impose que le
+   compte FINAL vienne du PDF intérieur (lot 6) et que la fabrication rejette un
+   `CoverDesign` composé sur un autre compte. Le studio compose donc sur
+   `estimatePageCount(mots réels)` et ARCHIVE ce `pageCountReference` dans
+   `CoverDesign.layers` — c'est la donnée que le rejet de lot 6 comparera. La géométrie
+   fournie à I6 est CALCULÉE par la table KDP et seulement ÉCHOÉE par le modèle ;
+   l'écho est comparé au réel (tolérance 0,5 mm) avant toute composition.
+6. **J11 en trois temps.** Le contrôle des visuels internes est l'étape `I5` (mécanique,
+   file `llm`) : verdict multimodal par image, 3 régénérations avec les correctifs du
+   juge, puis gabarit SVG de secours accepté par construction (« jamais de trou dans le
+   livre ») — la trace du repli reste dans les verdicts. Le full-wrap a son étape
+   dédiée `J11-COUVERTURE` après le rendu (§4.5, les 15 secondes) ; son refus est un
+   échec d'étape — pas de boucle de régénération de couverture avant l'éditeur du lot 8.
+7. **Choisir ce qu'on injecte plutôt que tout empiler.** I3 et I6 dépassaient leurs
+   bornes de gabarit (VÉRIF-PROMPTS, TROP_LONG — le linter a fait exactement son
+   travail) : I3 reçoit les seuls faits DÉSIGNÉS par le plan (`factsForVisual`), I6 les
+   comparables attestés (`comparablesDigest`), le pitch/résumé de Z3, les 3 meilleures
+   citations de Z5, la bio courte de Z7 et la variante de titre RETENUE par Z1.
+8. **Marge de sécurité 0,25″.** KDP autorise 0,125″ ; ses gabarits officiels réservent
+   0,25″. La table applique la valeur des gabarits — plus stricte, jamais moins que le
+   minimum — et la date de vérification (2026-08-05) est inscrite dans la table.
+9. **Fixture I6 du Livre d'Or : générée depuis la géométrie réelle.** Le manuscrit mock
+   est déterministe (5 263 mots ⇒ 31 pages estimées) : la géométrie de la fixture est
+   celle que `expectedCoverGeometry` calcule pour ce livre. Si une fixture amont change
+   le compte de mots, `COUVERTURE` échoue avec la liste des écarts millimétrés — le
+   signal exact pour régénérer la fixture, jamais un vert menteur.
+10. **Contrôle de marque mécanique.** `CONTROLE-MARQUE` scanne les pièces
+    (`/axion[\s-]?ia(?:\.com)?/i`) : « aucune » ⇒ 0 occurrence, « mention discrète » ⇒
+    2 au plus (docs/10 §1). Le décompte est archivé dans la sortie d'étape.

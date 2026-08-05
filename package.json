@@ -25,9 +25,12 @@
   },
   "devDependencies": {
     "@bookforge/db": "workspace:*",
+    "@bookforge/fabrication": "workspace:*",
     "@bookforge/llm": "workspace:*",
     "@bookforge/prompts": "workspace:*",
     "@bookforge/shared": "workspace:*",
+    "@bookforge/tribunal": "workspace:*",
+    "@bookforge/visuals": "workspace:*",
     "@bookforge/worker": "workspace:*",
     "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^3.0.5",
@@ -39,7 +42,6 @@
     "turbo": "^2.3.3",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",
-    "vitest": "^3.0.5",
-    "@bookforge/tribunal": "workspace:*"
+    "vitest": "^3.0.5"
   }
 }

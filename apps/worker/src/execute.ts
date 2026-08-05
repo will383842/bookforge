@@ -44,7 +44,7 @@ import {
 } from "@bookforge/prompts";
 import type { LlmGateway, LlmTool } from "@bookforge/llm";
 import type { PrismaClient } from "@bookforge/db";
-import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
+import { resolveVariables, visuelPlanifie, type PieceEcrite, type RunContext } from "./context";
 import { claimStep, failStep, loadRun, markStep, stepOutputs } from "./run";
 import { persistStepOutput } from "./persist";
 
@@ -428,6 +428,21 @@ export async function executeStep(
     return { status: "failed", reused: false, message: `gabarit ${step.promptKey} introuvable` };
   }
 
+  // ------------------------------------------- créneaux visuels sans objet (D-028)
+  // Le plan statique réserve `visualCount` créneaux I2 (plus I3 et I4) AVANT de connaître
+  // la sortie d'A5 : un créneau que le plan des visuels ne remplit pas est « sans objet »
+  // — l'étape se termine sans appel ni gabarit compilé. Ce n'est ni un échec ni un trou :
+  // A5 est l'autorité sur ce qui existe, le plan de run n'est que la réservation.
+  if (/^(?:I2:visuel:\d+|I3|I4)$/.test(step.key) && visuelPlanifie(ctx, step.key) === undefined) {
+    if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
+    await markStep(prisma, runId, step.key, "done", {
+      output: { sansObjet: true, raison: "Aucun visuel de ce type dans le plan A5." },
+      error: null,
+    });
+    log.info({ step: step.key }, "créneau visuel sans objet : le plan A5 ne le remplit pas");
+    return { status: "done", reused: false };
+  }
+
   // ------------------------------------------------------------- idempotence
   const values = resolveVariables(template.variables, ctx);
   const inputHash = computeInputHash(step.key, values);
@@ -610,6 +625,13 @@ async function runMechanicalStep(
   ctx: RunContext,
   bookId: string,
 ): Promise<unknown> {
+  // Les rendus de visuels (docs/11 §1) — clés paramétrées, comme le Tribunal.
+  const rendu = /^RENDU:visuel:(\d+)$/.exec(step.key);
+  if (rendu !== null) {
+    const { runVisualRender } = await import("./visuals");
+    return runVisualRender(deps, runId, ctx, Number(rendu[1]));
+  }
+
   // La boucle qualité d'un chapitre (docs/06 §2) — une étape par chapitre, clé paramétrée.
   const tribunal = /^TRIBUNAL:chapitre:(\d+)$/.exec(step.key);
   if (tribunal !== null) {
@@ -696,6 +718,34 @@ async function runMechanicalStep(
     case "BANC-ESSAI": {
       const { runArtifactBench } = await import("./tribunal");
       return runArtifactBench(deps, runId, ctx);
+    }
+
+    case "RENDU:graphique": {
+      const { runChartRender } = await import("./visuals");
+      return runChartRender(deps, runId, ctx);
+    }
+
+    case "I5": {
+      // Le contrôle J11 (docs/11 §1.4) : notes, 3 régénérations avec correctifs, gabarit
+      // de secours — l'orchestrateur, pas un appel unique.
+      const { runJ11Control } = await import("./visuals");
+      return runJ11Control(deps, runId, ctx);
+    }
+
+    case "COUVERTURE": {
+      const { runCoverRender } = await import("./visuals");
+      return runCoverRender(deps, runId, ctx);
+    }
+
+    case "J11-COUVERTURE": {
+      const { runCoverJudge } = await import("./visuals");
+      return runCoverJudge(deps, runId, ctx);
+    }
+
+    case "CONTROLE-MARQUE": {
+      // docs/10 §1 : l'engagement de marque « vérifié mécaniquement (scan du manuscrit) ».
+      const { runBrandControl } = await import("./visuals");
+      return runBrandControl(ctx);
     }
 
     default:

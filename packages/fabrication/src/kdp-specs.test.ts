@@ -118,7 +118,8 @@ describe("fullWrapDimensions — panneau arrière, dos, face avant (docs/11 §4.
   });
 
   it("les panneaux couvrent exactement la largeur hors fonds perdus", () => {
-    const couverts = wrap.panels.back.widthIn + wrap.panels.spine.widthIn + wrap.panels.front.widthIn;
+    const couverts =
+      wrap.panels.back.widthIn + wrap.panels.spine.widthIn + wrap.panels.front.widthIn;
     expect(couverts).toBeCloseTo(wrap.widthIn - 2 * KDP_SPECS.bleedIn, 6);
   });
 

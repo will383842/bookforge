@@ -1,0 +1,43 @@
+{
+  "target": "visuel-interne",
+  "figKey": "schema-cycle-de-restauration",
+  "seen": "Un cycle horizontal de quatre blocs — sauvegarder, vérifier, restaurer un fichier test, noter le résultat — refermé par une flèche de retour vers le premier bloc.",
+  "scores": [
+    {
+      "criterion": "lisibilite",
+      "score": 8.8,
+      "evidence": "Quatre étapes en ligne, la flèche de retour ferme la boucle sans croiser les autres traits."
+    },
+    {
+      "criterion": "message-compris",
+      "score": 9.0,
+      "evidence": "La boucle dit exactement le propos du chapitre : la restauration testée fait partie du cycle, pas d'un jour de crise."
+    },
+    {
+      "criterion": "conformite-charte",
+      "score": 8.6,
+      "evidence": "Vocabulaire de formes respecté, libellés dans la limite de mots, aucune couleur en dur dans le code."
+    },
+    {
+      "criterion": "lisibilite-eink",
+      "score": 8.6,
+      "evidence": "Contraste net en niveaux de gris, traits à l'épaisseur de la charte."
+    }
+  ],
+  "overall": 8.8,
+  "threshold": 8.5,
+  "passed": true,
+  "charges": [
+    {
+      "criterion": "lisibilite",
+      "severity": "mineur",
+      "observation": "Le libellé « Restaurer un fichier test » est le plus long des quatre et serre son bloc.",
+      "zone": "troisième bloc",
+      "correction": "« Restaurer un test » suffirait si une itération future retouche le schéma."
+    }
+  ],
+  "textDetected": false,
+  "einkReadable": true,
+  "secondsToUnderstand": 3,
+  "decision": "accepter"
+}

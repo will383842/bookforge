@@ -6,7 +6,7 @@ outputSchema: chartSpecSchema
 variables:
   - figKey
   - visualBrief
-  - facts
+  - factsForVisual
   - chapterExcerpt
   - artDirection
 selfChecks:
@@ -30,8 +30,9 @@ Clé de la figure, telle que le texte la référence. Tu la RECOPIES :
 Brief du visuel issu du plan des visuels — message unique à faire passer :
 {{visualBrief}}
 
-Faits vérifiés, avec leur identifiant. C'est ta SEULE source de chiffres :
-{{facts}}
+Faits vérifiés DÉSIGNÉS PAR LE PLAN pour cette figure, avec leur identifiant. C'est ta
+SEULE source de chiffres — le reste de la FactBase ne te concerne pas :
+{{factsForVisual}}
 
 Passage du texte où la figure est appelée :
 {{chapterExcerpt}}
