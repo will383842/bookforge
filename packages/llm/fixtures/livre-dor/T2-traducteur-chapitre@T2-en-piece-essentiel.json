@@ -1,0 +1,10 @@
+{
+  "content": "# The book in a nutshell\n\nCe livre tient en une page, et la voici.\n\nTrois causes font disparaître des fichiers. La panne matérielle, visible et datée, est la moins redoutable. L'erreur humaine ne fait aucun bruit et se propage à la vitesse de la synchronisation. Le rançongiciel ne détruit rien : il rend tout illisible, ce qui revient au même. Les deux dernières ne se réparent qu'avec une copie antérieure.\n\nSynchroniser n'est pas sauvegarder. Un service de synchronisation recopie vos erreurs avec la même diligence que votre travail, et un boîtier à plusieurs disques protège d'un disque mort, jamais d'une suppression. Ce qui distingue une vraie sauvegarde est l'historique : la capacité de revenir à l'état d'hier.\n\nLa règle tient en trois chiffres. Trois copies, dont la copie de travail. Deux types de supports différents, pour ne pas partager le même mode de défaillance. Une copie hors du lieu, parce qu'un incendie, un vol ou un dégât des eaux détruisent une pièce et non un fichier. La règle ne dit rien de la fréquence, de la durée de conservation ni de la vérification : ces trois questions restent à votre charge.\n\nLa restauration est le seul test qui compte. Une sauvegarde jamais restaurée est une hypothèse. Les échecs viennent des identifiants perdus, du périmètre mal défini, des clés de chiffrement non notées et de la lenteur non anticipée — jamais du matériel. Le test complet demande quarante minutes, trois fichiers, une date ancienne et un chronomètre, et il produit trois chiffres : durée, taux de récupération, ancienneté réelle de la version obtenue.\n\nLe calendrier minimal tient en deux lignes : un fichier restauré au hasard chaque trimestre, un test complet chaque année, et une feuille de papier rangée avec les papiers importants, qui dit où sont les copies et quand le dernier test a eu lieu.",
+  "wordCount": 301,
+  "preservedTags": [],
+  "glossaryUsed": [],
+  "adaptations": [],
+  "notes": [
+    "Fixture mock : contenu source conservé tel quel — les balises sont préservées par construction."
+  ]
+}

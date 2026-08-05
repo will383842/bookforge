@@ -1,0 +1,8 @@
+{
+  "fixes": [],
+  "terminologyLocked": [
+    { "source": "sauvegarde", "target": "backup", "note": "Verified consistent across all pieces." }
+  ],
+  "tagIntegrity": { "checked": 13, "missing": [], "added": [] },
+  "summary": "Terminology is consistent across every piece (backup, encryption, restore used throughout), transitions read naturally after the per-chapter passes, and no pivot tag was lost or added — nothing to fix at the global level in this run."
+}

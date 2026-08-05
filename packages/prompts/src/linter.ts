@@ -118,8 +118,14 @@ export function lintPrompt(
     }
   }
 
-  // 5. Cohérence de langue.
-  if (options.language === "en") {
+  // 5. Cohérence de langue. Les gabarits de TRADUCTION (famille T) sont bilingues par
+  // NATURE : consignes françaises, matière anglaise injectée (bible, guide de voix,
+  // résumés EN) — la règle tirerait dans les deux sens quelle que soit la langue
+  // choisie. L'exemption est portée par la clé, pas par un drapeau oubliable (D-031).
+  const bilingueParNature = template.key.startsWith("T");
+  if (bilingueParNature) {
+    // rien — les autres contrôles s'appliquent intégralement.
+  } else if (options.language === "en") {
     const intrus = FRENCH_MARKERS.filter((word) => has(compiled.content, word));
     if (intrus.length > 0) {
       add(

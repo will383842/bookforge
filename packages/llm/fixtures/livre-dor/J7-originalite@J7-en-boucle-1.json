@@ -1,0 +1,44 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "generalities",
+      "score": 8.7,
+      "reason": "Holds up across the whole manuscript: the generalities bar is met with room to spare."
+    },
+    {
+      "criterion": "angle",
+      "score": 8.9,
+      "reason": "Holds up across the whole manuscript: the angle bar is met with room to spare."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "generalities",
+      "severity": "mineur",
+      "quote": "à se vider. Les décors partent, puis les personnages. Deux ans de",
+      "location": "first chapter, opening pages",
+      "explanation": "The passage holds, but a native reader would compress it — charged so the pass is earned, not granted.",
+      "suggestion": "Tighten by one clause on the next revision pass."
+    },
+    {
+      "criterion": "angle",
+      "severity": "mineur",
+      "quote": "fatigué, il travaille sur deux terminaux ouverts côte à côte. Il lance",
+      "location": "second chapter, middle section",
+      "explanation": "The passage holds, but a native reader would compress it — charged so the pass is earned, not granted.",
+      "suggestion": "Tighten by one clause on the next revision pass."
+    },
+    {
+      "criterion": "generalities",
+      "severity": "mineur",
+      "quote": "récupéré le document, vérifié qu'il s'ouvrait vraiment. Si la réponse est «",
+      "location": "third chapter, closing pages",
+      "explanation": "The passage holds, but a native reader would compress it — charged so the pass is earned, not granted.",
+      "suggestion": "Tighten by one clause on the next revision pass."
+    }
+  ],
+  "strengths": [
+    "The manuscript reads as a coherent whole in its English edition — structure and voice survive the language change."
+  ],
+  "summary": "English-edition verdict from Originality Judge: the manuscript clears this grid with one minor note, charged and cited as required."
+}

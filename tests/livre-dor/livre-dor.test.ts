@@ -117,7 +117,9 @@ beforeAll(async () => {
       brand: "aucune",
       targetWords: 5_000,
       forcedChapters: 3,
-      locales: ["fr"],
+      // « en » depuis le lot 7 : la chaîne T1→T4, le Tribunal EN et la fabrication EN
+      // s'exercent de bout en bout (docs/12, gate : « Livre d'Or EN complet en mock »).
+      locales: ["fr", "en"],
       // `print` depuis le lot 6 : la chaîne PDF intérieur → re-validation du full-wrap
       // (docs/13 §2, l'ordre imposé) doit être exercée de bout en bout, pas seulement
       // par ses tests d'intégration.
@@ -129,7 +131,10 @@ beforeAll(async () => {
   // Le périmètre du lot 6 (docs/17) : jusqu'au paquet web — fabrication FR (EPUB validé
   // epubcheck, PDF print), kit KDP et paquet web compris. La traduction EN (lot 7)
   // étendra encore.
-  const lance = await launchRun(client, { bookId: book.id, until: ["PAQUET-WEB:fr"] });
+  const lance = await launchRun(client, {
+    bookId: book.id,
+    until: ["PAQUET-WEB:fr", "KIT-KDP:en"],
+  });
   runId = lance.runId;
   planKeys = lance.plan.steps.map((step) => step.key);
 
@@ -773,6 +778,136 @@ describe("la fabrication du Livre d'Or (gate du lot 6)", () => {
     const sortie = etat.output as { executed?: boolean; note?: string } | null;
     expect(sortie?.executed).toBe(false);
     expect(sortie?.note).toContain("non exécuté");
+  });
+});
+
+/* ================================ traduction anglaise (gate du lot 7, docs/12) */
+
+describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (gate du lot 7)", () => {
+  it("toutes les pièces existent en anglais — chapitres ET liminaires (docs/12, D-031)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const piecesEn = await client.chapter.findMany({
+      where: { language: "en" },
+      orderBy: { position: "asc" },
+      select: { kind: true, title: true, currentVersion: { select: { content: true } } },
+    });
+    expect(piecesEn.map((piece) => piece.kind)).toEqual([
+      "preambule",
+      "introduction",
+      "chapitre",
+      "chapitre",
+      "chapitre",
+      "conclusion",
+      "essentiel",
+    ]);
+    // Le titre EN vient de la première ligne « # … » de T2 (D-031) — jamais le titre FR.
+    expect(piecesEn[0]?.title).toBe("Preface");
+    for (const piece of piecesEn) {
+      expect(piece.currentVersion?.content?.length ?? 0).toBeGreaterThan(50);
+    }
+  });
+
+  it("les BALISES sont préservées à l'identique — l'inventaire EN égale l'inventaire FR (docs/12 §1.2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const { inventaireBalises } = await import("@bookforge/worker/context");
+    const charger = async (language: string) =>
+      (
+        await client.chapter.findMany({
+          where: { language },
+          orderBy: { position: "asc" },
+          select: { title: true, currentVersion: { select: { content: true } } },
+        })
+      ).map((piece) => ({ title: piece.title, content: piece.currentVersion?.content ?? "" }));
+    const fr = inventaireBalises(await charger("fr")).map((tag) => `${tag.kind}:${tag.value}`);
+    const en = inventaireBalises(await charger("en")).map((tag) => `${tag.kind}:${tag.value}`);
+    expect(en).toEqual(fr);
+    expect(fr.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it("le glossaire EN est né de la bible T1 (GlossaryEntry langue en, docs/12 §1.1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const entrees = await client.glossaryEntry.findMany({ where: { language: "en" } });
+    expect(entrees.map((entree) => entree.term).sort()).toEqual([
+      "backup",
+      "encryption",
+      "incremental backup",
+      "ransomware",
+      "restore",
+    ]);
+    // L'approbation appartient au Tribunal EN et à l'humain — jamais à la traduction.
+    expect(entrees.every((entree) => !entree.approved)).toBe(true);
+  });
+
+  it("le Tribunal EN COMPLET a siégé sur le manuscrit traduit (docs/12 §1.4)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const verdicts = await client.verdict.findMany({
+      where: { runId: id, targetId: "manuscrit:en", targetType: "book" },
+    });
+    // 12 juges de chapitre + J5/J17/J13 : 15 juges version EN, chacun UNE fois.
+    expect(verdicts.length).toBeGreaterThanOrEqual(15);
+    expect(verdicts.every((verdict) => verdict.language === "en")).toBe(true);
+    expect(verdicts.every((verdict) => verdict.passed)).toBe(true);
+    // Et le juge natif T4 a rendu le sien.
+    const natif = await client.verdict.findFirst({
+      where: { runId: id, judgeKey: "T4-juge-natif" },
+    });
+    expect(natif?.passed).toBe(true);
+  });
+
+  it("l'ÉDITION EN est à part entière, avec son EPUB validé epubcheck (docs/12 §2, §1.5)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const { existsSync } = await import("node:fs");
+    const editionEn = await client.edition.findFirstOrThrow({ where: { language: "en" } });
+    const epubEn = await client.export.findFirstOrThrow({
+      where: { editionId: editionEn.id, type: "epub" },
+    });
+    expect(epubEn.epubcheckOk, "epubcheck n'a pas rendu zéro erreur sur l'EPUB EN").toBe(true);
+    expect(existsSync(epubEn.filePath)).toBe(true);
+    // Les exports EN vivent dans LEUR dossier — jamais un livre.epub partagé (D-031).
+    expect(epubEn.filePath).toContain("1.0-en");
+  });
+
+  it("l'EPUB EN parle anglais : métadonnées language en, paratexte localisé, AUCUN résumé français", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const { readFileSync } = await import("node:fs");
+    const { default: JSZip } = await import("jszip");
+    const editionEn = await client.edition.findFirstOrThrow({ where: { language: "en" } });
+    const epubEn = await client.export.findFirstOrThrow({
+      where: { editionId: editionEn.id, type: "epub" },
+    });
+    const zip = await JSZip.loadAsync(readFileSync(epubEn.filePath));
+    const opf = await zip.file("OEBPS/package.opf")?.async("string");
+    expect(opf).toContain("<dc:language>en</dc:language>");
+    const nav = await zip.file("OEBPS/nav.xhtml")?.async("string");
+    expect(nav).toContain("Table of contents");
+    expect(nav).not.toContain("Sommaire");
+    // Résumé et bio Z3/Z7 sont FRANÇAIS : absents de l'EPUB EN plutôt que recopiés
+    // (D-031 — ils attendent le Bureau du Buzz EN).
+    expect(Object.keys(zip.files).some((nom) => nom.includes("resume"))).toBe(false);
+  });
+
+  it("le kit KDP EN est HONNÊTE : livrable + déclaration + prix, métadonnées buzz absentes et DITES", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const { existsSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "KIT-KDP:en" } },
+    });
+    const fichiers = (etat.output as { files?: string[] } | null)?.files ?? [];
+    const dossier = fichiers[0]?.replace(/[/\\][^/\\]+$/, "") ?? "";
+    expect(existsSync(join(dossier, "livre.epub"))).toBe(true);
+    const metadonnees = readFileSync(join(dossier, "metadonnees.md"), "utf8");
+    expect(metadonnees).toContain("Bureau du Buzz EN non exécuté");
+    expect(metadonnees).toContain("co.uk");
+    const declaration = readFileSync(join(dossier, "declaration-ia.md"), "utf8");
+    expect(declaration).toContain("Translation: AI-generated with human review");
   });
 });
 

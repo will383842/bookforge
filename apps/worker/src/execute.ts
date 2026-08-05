@@ -362,6 +362,18 @@ async function loadRunPlanAndOptions(
   return { plan: snapshot.plan, options: optionsFromBook(book) };
 }
 
+/**
+ * La langue de LINT d'un prompt compilé. Les gabarits de traduction (famille T) sont des
+ * CONSIGNES FRANÇAISES qui produisent de l'anglais : les linter en anglais au motif que
+ * l'étape porte la locale en revenait à exiger un catalogue bilingue que docs/07 ne
+ * demande pas — la cohérence de langue vise le corps des prompts censés ÊTRE anglais,
+ * pas la langue de leur sortie (D-031).
+ */
+function langueDeLint(step: RunPlanStep, promptKey: string): "fr" | "en" {
+  if (promptKey.startsWith("T")) return "fr";
+  return (step.locale ?? "fr") === "fr" ? "fr" : "en";
+}
+
 /* ================================================================= exécution */
 
 export interface StepOutcome {
@@ -517,7 +529,7 @@ export async function executeStep(
   // ------------------------------------------------- compilation + VÉRIF-PROMPTS
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
   const issues = lintPrompt(template, compiled, {
-    language: (step.locale ?? "fr") === "fr" ? "fr" : "en",
+    language: langueDeLint(step, template.key),
     knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
     moldForbidden: moldForbidden(ctx, template),
   });
@@ -884,7 +896,7 @@ function lintTousLesPrompts(deps: ExecutorDeps, ctx: RunContext): unknown {
     const compiled = compilePrompt(template, { values });
     defauts.push(
       ...lintPrompt(template, compiled, {
-        language: (step.locale ?? "fr") === "fr" ? "fr" : "en",
+        language: langueDeLint(step, template.key),
         knownSchemas,
       }).map((issue) => ({
         promptKey: issue.promptKey,

@@ -1,0 +1,31 @@
+{
+  "score": 8.8,
+  "passed": true,
+  "findings": [
+    {
+      "kind": "rythme",
+      "quote": "Trois copies, deux supports, une copie hors site.",
+      "location": "chapter on the 3-2-1 rule, recap block",
+      "why": "The triplet keeps the French drumbeat; English recaps breathe better with a verb.",
+      "rewrite": "Keep three copies, on two kinds of storage, with one stored somewhere else.",
+      "severity": "mineur"
+    },
+    {
+      "kind": "ponctuation",
+      "quote": "la règle 3-2-1",
+      "location": "throughout",
+      "why": "French spaced punctuation must not leak around the signature phrase in running text.",
+      "rewrite": "the 3-2-1 rule",
+      "severity": "mineur"
+    },
+    {
+      "kind": "registre",
+      "quote": "Bonne lecture,",
+      "location": "front matter, note to readers",
+      "why": "A literal 'Good reading' would be a calque; the note must close like an English letter.",
+      "rewrite": "Happy reading,",
+      "severity": "mineur"
+    }
+  ],
+  "nativeReaderVerdict": "Reads like a book written in English by someone who genuinely talks to beginners: short sentences, concrete images, no translated fog. The three notes above are polish, not surgery — I would not guess this began life in French."
+}

@@ -1,0 +1,46 @@
+{
+  "glossary": [
+    {
+      "source": "sauvegarde",
+      "target": "backup",
+      "note": "The everyday word; 'safeguard' would sound legal."
+    },
+    {
+      "source": "chiffrement",
+      "target": "encryption",
+      "note": "Standard term; never 'ciphering'."
+    },
+    {
+      "source": "sauvegarde incrémentale",
+      "target": "incremental backup",
+      "note": "Industry-standard compound; kept as one concept."
+    },
+    {
+      "source": "rançongiciel",
+      "target": "ransomware",
+      "note": "The borrowed term IS the native term."
+    },
+    {
+      "source": "restauration",
+      "target": "restore",
+      "note": "Noun 'restore' is idiomatic in backup contexts."
+    }
+  ],
+  "styleGuideEn": "Warm, direct, second person. Short declarative sentences with an occasional longer one for breath. Concrete verbs over abstractions. One idea per paragraph. Humor dry and sparse, never wacky. Contractions welcome (you're, don't) — this voice talks WITH the reader, not at them.",
+  "culturalSwaps": [
+    {
+      "frenchReference": "la carte Vitale égarée comme exemple de document irremplaçable",
+      "englishReplacement": "a lost Social Security card",
+      "rationale": "Same instant recognition of an administrative nightmare for a US reader.",
+      "strength": "equivalente"
+    },
+    {
+      "frenchReference": "le classeur de photos de famille sur l'étagère du salon",
+      "englishReplacement": "the shoebox of family photos in the closet",
+      "rationale": "The shoebox is the canonical American image for irreplaceable photos.",
+      "strength": "equivalente"
+    }
+  ],
+  "doNotTranslate": ["la règle 3-2-1"],
+  "notes": "3-2-1 rule keeps its digits — it is the book's signature concept and the phrase already exists natively in English backup literature."
+}
