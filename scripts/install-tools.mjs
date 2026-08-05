@@ -30,8 +30,7 @@ const EPUBCHECK_JAR = join(EPUBCHECK_DIR, "epubcheck.jar");
 const JRE_DIR = join(TOOLS_DIR, "jre");
 const JRE_PLATFORM =
   process.platform === "win32" ? "windows" : process.platform === "darwin" ? "mac" : "linux";
-const JRE_URL =
-  `https://api.adoptium.net/v3/binary/latest/21/ga/${JRE_PLATFORM}/x64/jre/hotspot/normal/eclipse`;
+const JRE_URL = `https://api.adoptium.net/v3/binary/latest/21/ga/${JRE_PLATFORM}/x64/jre/hotspot/normal/eclipse`;
 
 /** Le binaire java utilisable : celui du JRE portable, sinon celui du système. */
 function javaBinary() {

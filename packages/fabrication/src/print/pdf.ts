@@ -103,7 +103,8 @@ export function buildPrintHtml(
   );
 
   for (const piece of [...livre.pieces].sort((a, b) => a.position - b.position)) {
-    const rendu = pivotToXhtml(piece.content, refs, { lexiqueFile: "" });
+    // Le print ne clique pas : les termes du lexique se rendent en emphase, toujours.
+    const rendu = pivotToXhtml(piece.content, refs, { lexiqueFile: null });
     sections.push(
       `<section class="piece" data-kind="${escapeXml(piece.kind)}">` +
         `<h1>${escapeXml(piece.title)}</h1><div class="corps">${rendu.body}</div></section>`,

@@ -80,6 +80,8 @@ export interface EpubBuildReport {
   tagsConsumed: Record<string, number>;
   figuresUsed: string[];
   lexiqueTermsUsed: string[];
+  /** Vrai si une page lexique est embarquée et que les termes pointent vers elle. */
+  lexiqueLinked: boolean;
   /** Ancres internes déclarées (fichier#ancre) — la validation les recoupe. */
   anchors: string[];
   bytes: number;
@@ -137,6 +139,7 @@ export async function buildEpub(
     tagsConsumed: {},
     figuresUsed: [],
     lexiqueTermsUsed: [],
+    lexiqueLinked: livre.glossary.length > 0,
     anchors: [],
     bytes: 0,
   };
@@ -153,7 +156,11 @@ export async function buildEpub(
   const pieces = [...livre.pieces].sort((a, b) => a.position - b.position);
   for (const piece of pieces) {
     const nom = `${String(piece.position).padStart(3, "0")}-${slug(piece.kind)}.xhtml`;
-    const rendu = pivotToXhtml(piece.content, figures);
+    // Sans page lexique embarquée (moins de 6 termes approuvés, docs/09), les termes se
+    // rendent en emphase — jamais un lien vers un fichier qui n'existe pas.
+    const rendu = pivotToXhtml(piece.content, figures, {
+      lexiqueFile: livre.glossary.length > 0 ? "lexique.xhtml" : null,
+    });
     for (const [tag, compte] of Object.entries(rendu.tagsConsumed)) {
       rapport.tagsConsumed[tag] = (rapport.tagsConsumed[tag] ?? 0) + compte;
     }

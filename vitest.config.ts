@@ -23,8 +23,12 @@ export default defineConfig({
     // par travailleur (`VITEST_POOL_ID`, voir `packages/db/src/testing.ts`), pas par la
     // sérialisation de toute la suite (docs/16 §1, §3 : le gate reste sous 10 min).
     pool: "forks",
-    testTimeout: 20_000,
-    hookTimeout: 30_000,
+    testTimeout: 60_000,
+    // 120 s : depuis le lot 6, la suite contient des intégrations LOURDES (pagination
+    // Paged.js dans Chromium, epubcheck en JVM) qui saturent le CPU pendant que les
+    // hooks des suites base migrent leur schéma. À 30 s, le gate était rouge une fois
+    // sur deux PAR CONTENTION — et un gate non reproductible ne prouve rien (docs/17).
+    hookTimeout: 120_000,
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "json-summary", "html"],

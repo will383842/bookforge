@@ -118,15 +118,18 @@ beforeAll(async () => {
       targetWords: 5_000,
       forcedChapters: 3,
       locales: ["fr"],
-      formats: ["ebook"],
+      // `print` depuis le lot 6 : la chaîne PDF intérieur → re-validation du full-wrap
+      // (docs/13 §2, l'ordre imposé) doit être exercée de bout en bout, pas seulement
+      // par ses tests d'intégration.
+      formats: ["ebook", "print"],
       status: "draft",
     },
   });
 
-  // Le périmètre du lot 5 (docs/17) : jusqu'aux visuels contrôlés par J11 (`I5`) et à la
-  // couverture composée, exportée et regardée (`J11-COUVERTURE`). La fabrication (lot 6)
+  // Le périmètre du lot 6 (docs/17) : jusqu'au paquet web — fabrication FR (EPUB validé
+  // epubcheck, PDF print), kit KDP et paquet web compris. La traduction EN (lot 7)
   // étendra encore.
-  const lance = await launchRun(client, { bookId: book.id, until: ["I5", "J11-COUVERTURE"] });
+  const lance = await launchRun(client, { bookId: book.id, until: ["PAQUET-WEB:fr"] });
   runId = lance.runId;
   planKeys = lance.plan.steps.map((step) => step.key);
 
@@ -629,6 +632,147 @@ describe("les visuels du Livre d'Or sont RENDUS et contrôlés par J11 (gate du 
     const sortie = etat.output as { occurrences?: number; scanned?: number } | null;
     expect(sortie?.occurrences).toBe(0);
     expect(sortie?.scanned ?? 0).toBeGreaterThan(0);
+  });
+});
+
+/* ================================== fabrication (gate du lot 6, docs/17 et docs/13) */
+
+describe("la fabrication du Livre d'Or (gate du lot 6)", () => {
+  it("l'EPUB est fabriqué, epubcheck ZÉRO ERREUR, sous le budget de poids (K.3)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const { existsSync, statSync } = await import("node:fs");
+    const epub = await client.export.findFirstOrThrow({ where: { type: "epub" } });
+    expect(epub.epubcheckOk, "epubcheck n'a pas rendu zéro erreur").toBe(true);
+    expect(existsSync(epub.filePath)).toBe(true);
+    expect(statSync(epub.filePath).size).toBe(epub.sizeBytes);
+    expect(epub.sizeBytes).toBeLessThan(5 * 1024 * 1024);
+    // Le checksLog est ARCHIVÉ (docs/13 §1.4) — chaque validation, son verdict.
+    const checks = epub.checksLog as { check: string; ok: boolean }[] | null;
+    expect(checks?.length ?? 0).toBeGreaterThanOrEqual(5);
+    expect(checks?.every((check) => check.ok)).toBe(true);
+    expect(checks?.some((check) => check.check.includes("epubcheck"))).toBe(true);
+  });
+
+  it("la structure de l'EPUB correspond au GOLDEN FILE (diff structurel, docs/16)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const { readFileSync } = await import("node:fs");
+    const { default: JSZip } = await import("jszip");
+    const epub = await client.export.findFirstOrThrow({ where: { type: "epub" } });
+    const zip = await JSZip.loadAsync(readFileSync(epub.filePath));
+    const entrees = Object.keys(zip.files).sort();
+    const golden = JSON.parse(
+      readFileSync(new URL("./golden/epub-structure.json", import.meta.url), "utf8"),
+    ) as { entries: string[] };
+    expect(entrees).toEqual([...golden.entries].sort());
+    // La première entrée physique reste `mimetype`, non compressée.
+    const brut = readFileSync(epub.filePath);
+    expect(brut.subarray(30, 38).toString("ascii")).toBe("mimetype");
+  });
+
+  it("le PDF print existe, et le full-wrap a été validé contre le pageCount RÉEL (docs/13 §2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const { readFileSync } = await import("node:fs");
+    const print = await client.export.findFirstOrThrow({ where: { type: "pdf_print" } });
+    expect(readFileSync(print.filePath).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const checks = print.checksLog as { check: string; ok: boolean; detail: string }[] | null;
+    const fullWrap = checks?.find((check) => check.check.includes("pageCount réel"));
+    expect(fullWrap, "la re-validation du full-wrap n'a pas eu lieu").toBeDefined();
+    expect(fullWrap?.ok, fullWrap?.detail).toBe(true);
+    const recto = checks?.find((check) => check.check.includes("recto"));
+    expect(recto?.ok, recto?.detail).toBe(true);
+    // Et le compte réel est dans la sortie d'étape — l'autorité du dos.
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "FABRICATION:fr:print" } },
+    });
+    expect((etat.output as { pageCount?: number } | null)?.pageCount ?? 0).toBeGreaterThanOrEqual(
+      24,
+    );
+  });
+
+  it("le kit KDP est complet — docs/13 §3, « publier en ~10 minutes »", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const { existsSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "KIT-KDP:fr" } },
+    });
+    const sortie = etat.output as { files?: string[] } | null;
+    const dossier = sortie?.files?.[0]?.replace(/[/\\][^/\\]+$/, "") ?? "";
+    for (const attendu of [
+      "livre.epub",
+      "interieur-print.pdf",
+      "couverture-ebook.jpg",
+      "couverture-full-wrap.pdf",
+      "metadonnees.md",
+      "declaration-ia.md",
+      "checklist-publication.md",
+      "plan-de-lancement.md",
+      "bio-author-central.md",
+      "citations.md",
+    ]) {
+      expect(existsSync(join(dossier, attendu)), `${attendu} absent du kit`).toBe(true);
+    }
+    const metadonnees = readFileSync(join(dossier, "metadonnees.md"), "utf8");
+    // La grille de redevances est calculée sur le POIDS RÉEL de l'EPUB fabriqué.
+    expect(metadonnees).toContain("Redevance 70 %");
+    expect(metadonnees).toContain("Mo)");
+    // Le statut des mots-clés fait foi (docs/07 §4 bis) : chaque mot-clé porte le sien,
+    // et « attested » n'apparaît qu'avec sa preuve datée d'autocomplétion.
+    const lignesMotsCles = metadonnees
+      .split("\n")
+      .filter((ligne) => /^- .+ — \*\*(attested|proposed)\*\*/.test(ligne));
+    expect(lignesMotsCles).toHaveLength(7);
+    for (const ligne of lignesMotsCles.filter((candidate) => candidate.includes("**attested**"))) {
+      expect(ligne, "un mot-clé attesté sans preuve datée").toContain("observé le");
+    }
+    const declaration = readFileSync(join(dossier, "declaration-ia.md"), "utf8");
+    expect(declaration).toContain("Texte : IA avec supervision éditoriale");
+  });
+
+  it("le paquet web est prêt — champs Amazon VIDES, jamais inventés (docs/13 §3 bis)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const { existsSync, readFileSync } = await import("node:fs");
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "PAQUET-WEB:fr" } },
+    });
+    const fichiers = (etat.output as { files?: string[] } | null)?.files ?? [];
+    expect(fichiers.length).toBeGreaterThanOrEqual(8);
+    const metadonneesPath = fichiers.find((chemin) => chemin.endsWith("metadonnees.json"));
+    expect(metadonneesPath).toBeDefined();
+    const metadonnees = JSON.parse(readFileSync(metadonneesPath ?? "", "utf8")) as {
+      asin: unknown;
+      amazonUrl: unknown;
+      jsonLd?: { "@type"?: string; author?: { name?: string } };
+    };
+    // Le piège d'ordonnancement : l'ASIN n'existe pas avant la publication.
+    expect(metadonnees.asin).toBeNull();
+    expect(metadonnees.amazonUrl).toBeNull();
+    expect(metadonnees.jsonLd?.["@type"]).toBe("Book");
+    // L'identité d'auteur : UNE source (AuthorPersona), rigoureusement identique partout.
+    expect(metadonnees.jsonLd?.author?.name?.length ?? 0).toBeGreaterThan(0);
+    for (const jaquette of ["jaquette-vignette.webp", "jaquette-produit.avif"]) {
+      expect(
+        fichiers.some((chemin) => chemin.endsWith(jaquette)) &&
+          existsSync(fichiers.find((chemin) => chemin.endsWith(jaquette)) ?? ""),
+        `${jaquette} absente`,
+      ).toBe(true);
+    }
+  });
+
+  it("le contrôle de plagiat est déclaré NON EXÉCUTÉ — jamais un vert menteur (N.15)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "PLAGIAT" } },
+    });
+    const sortie = etat.output as { executed?: boolean; note?: string } | null;
+    expect(sortie?.executed).toBe(false);
+    expect(sortie?.note).toContain("non exécuté");
   });
 });
 

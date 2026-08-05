@@ -183,20 +183,32 @@ export function validateEpubReport(
   });
 
   // Les liens de lexique pointent vers des ancres qui EXISTENT : un terme lié mais
-  // absent du glossaire embarqué serait un lien mort dans le livre.
-  const embarques = new Set(contexte.glossaryTerms.map((terme) => terme.toLowerCase()));
-  const morts = [...new Set(report.lexiqueTermsUsed)].filter(
-    (terme) => !embarques.has(terme.toLowerCase()),
-  );
-  checks.push({
-    check: "liens de lexique tous résolus",
-    ok: morts.length === 0,
-    detail:
-      morts.length === 0
-        ? `${report.lexiqueTermsUsed.length} lien(s)`
-        : `liens morts : ${morts.join(", ")}`,
-    blocking: true,
-  });
+  // absent du glossaire embarqué serait un lien mort dans le livre. Sans page lexique
+  // (moins de 6 termes approuvés, docs/09), il n'y a AUCUN lien — le contrôle le dit.
+  if (report.lexiqueLinked) {
+    const embarques = new Set(contexte.glossaryTerms.map((terme) => terme.toLowerCase()));
+    const morts = [...new Set(report.lexiqueTermsUsed)].filter(
+      (terme) => !embarques.has(terme.toLowerCase()),
+    );
+    checks.push({
+      check: "liens de lexique tous résolus",
+      ok: morts.length === 0,
+      detail:
+        morts.length === 0
+          ? `${report.lexiqueTermsUsed.length} lien(s)`
+          : `liens morts : ${morts.join(", ")}`,
+      blocking: true,
+    });
+  } else {
+    checks.push({
+      check: "liens de lexique tous résolus",
+      ok: true,
+      detail:
+        `aucune page lexique embarquée (docs/09 : seuil de 6 termes) : ` +
+        `${report.lexiqueTermsUsed.length} terme(s) rendus en emphase, sans lien`,
+      blocking: true,
+    });
+  }
 
   // « Balises pivot toutes consommées » : le rapport compte ce que le convertisseur a
   // consommé ; un résidu `{{…}}` dans le corps XHTML serait passé en TEXTE — détectable.

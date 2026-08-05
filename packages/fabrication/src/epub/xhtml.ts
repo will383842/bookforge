@@ -94,9 +94,12 @@ export interface XhtmlResult {
 export function pivotToXhtml(
   content: string,
   figures: ReadonlyMap<string, FigureRef>,
-  options: { lexiqueFile?: string } = {},
+  options: { lexiqueFile?: string | null } = {},
 ): XhtmlResult {
-  const lexiqueFile = options.lexiqueFile ?? "lexique.xhtml";
+  // `null` = AUCUNE page lexique dans ce livre (docs/09 : « le lexique n'apparaît qu'à
+  // partir de 6 termes ») : le terme se rend en emphase, jamais en lien mort — le
+  // premier Livre d'Or fabriqué a payé cette leçon en erreur epubcheck.
+  const lexiqueFile = options.lexiqueFile === undefined ? "lexique.xhtml" : options.lexiqueFile;
   const figuresUsed: string[] = [];
   const lexiqueTermsUsed: string[] = [];
   const tagsConsumed: Record<string, number> = {};
@@ -135,8 +138,10 @@ export function pivotToXhtml(
           const jeton = `⁣LEX${jetons.size}⁣`;
           jetons.set(
             jeton,
-            `<a class="lexique" href="${escapeXml(lexiqueFile)}#${lexiqueAnchor(node.term)}">` +
-              `${escapeXml(node.term)}</a>`,
+            lexiqueFile === null
+              ? `<em class="lexique">${escapeXml(node.term)}</em>`
+              : `<a class="lexique" href="${escapeXml(lexiqueFile)}#${lexiqueAnchor(node.term)}">` +
+                  `${escapeXml(node.term)}</a>`,
           );
           fusion.push(jeton);
           break;

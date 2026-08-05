@@ -765,6 +765,38 @@ async function runMechanicalStep(
       return runBrandControl(ctx);
     }
 
+    case "PLAGIAT": {
+      // N.15 — le connecteur de contrôle externe n'existe pas encore : le contrôle est
+      // documenté comme NON EXÉCUTÉ, jamais comme passé. Un check absent n'est pas un
+      // check vert (dette datée D-030, revue au lot 10 avec les connecteurs).
+      return {
+        executed: false,
+        note:
+          "Contrôle de plagiat non exécuté : aucun connecteur configuré (N.15). " +
+          "Le rapport le dit — il ne prétend pas un résultat.",
+      };
+    }
+
+    case "FABRICATION:fr:ebook": {
+      const { runEbookFabrication } = await import("./fabrication");
+      return runEbookFabrication(deps, runId, ctx);
+    }
+
+    case "FABRICATION:fr:print": {
+      const { runPrintFabrication } = await import("./fabrication");
+      return runPrintFabrication(deps, runId, ctx);
+    }
+
+    case "KIT-KDP:fr": {
+      const { runKdpKit } = await import("./fabrication");
+      return runKdpKit(deps, runId, ctx);
+    }
+
+    case "PAQUET-WEB:fr": {
+      const { runWebPackage } = await import("./fabrication");
+      return runWebPackage(deps, runId, ctx);
+    }
+
     default:
       throw new BookForgeError(
         "ILLEGAL_TRANSITION",

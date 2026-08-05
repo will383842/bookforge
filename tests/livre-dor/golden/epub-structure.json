@@ -1,0 +1,26 @@
+{
+  "comment": "Golden STRUCTUREL du Livre d'Or (docs/16 : diff structurel, pas binaire strict) — regénérer en relisant l'EPUB fabriqué si la structure évolue LÉGITIMEMENT.",
+  "entries": [
+    "META-INF/",
+    "META-INF/container.xml",
+    "OEBPS/",
+    "OEBPS/000-preambule.xhtml",
+    "OEBPS/001-introduction.xhtml",
+    "OEBPS/002-chapitre.xhtml",
+    "OEBPS/003-chapitre.xhtml",
+    "OEBPS/004-chapitre.xhtml",
+    "OEBPS/005-conclusion.xhtml",
+    "OEBPS/006-essentiel.xhtml",
+    "OEBPS/couverture.xhtml",
+    "OEBPS/images/",
+    "OEBPS/images/couverture.jpg",
+    "OEBPS/images/graphique-causes-de-perte.png",
+    "OEBPS/images/schema-cycle-de-restauration.png",
+    "OEBPS/images/schema-regle-3-2-1.png",
+    "OEBPS/nav.xhtml",
+    "OEBPS/package.opf",
+    "OEBPS/styles/",
+    "OEBPS/styles/theme.css",
+    "mimetype"
+  ]
+}
