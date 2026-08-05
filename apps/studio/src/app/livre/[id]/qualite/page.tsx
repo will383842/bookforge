@@ -1,0 +1,110 @@
+import type { ReactNode } from "react";
+import { Badge, Carte, EtatVide } from "@/components/ui";
+import { chargerQualite } from "@/lib/donnees";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * ONGLET QUALITÉ (docs/14 §2 et §3.5) : « le rapport du Tribunal, note par juge, avec les
+ * reproches cités ».
+ *
+ * L'exigence UX 5 est précise : « chaque note est cliquable vers le reproche cité ». Un
+ * score sans citation est une opinion ; avec la citation, c'est une preuve qu'on peut
+ * contester. Les charges sont donc dépliées SOUS la note, pas cachées derrière un lien.
+ */
+export default async function OngletQualite({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<ReactNode> {
+  const { id } = await params;
+  const cibles = await chargerQualite(id);
+
+  if (cibles.length === 0) {
+    return (
+      <EtatVide
+        titre="Le Tribunal n'a pas encore siégé"
+        explication="Chaque chapitre est jugé dès qu'il est écrit ; le manuscrit entier passe ensuite devant un jury complet."
+      />
+    );
+  }
+
+  const recales = cibles.filter((cible) => !cible.passed);
+
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-encre-douce">
+        {cibles.length} cible{cibles.length > 1 ? "s" : ""} jugée{cibles.length > 1 ? "s" : ""}
+        {recales.length > 0
+          ? ` · ${recales.length} sous le seuil, en attente de réécriture`
+          : " · toutes au-dessus du seuil"}
+      </p>
+
+      {cibles.map((cible) => (
+        <Carte key={`${cible.targetType}:${cible.targetId}`} className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-edition text-xl">{cible.libelle}</h2>
+              <p className="text-sm text-encre-douce">
+                boucle {cible.boucle} · {cible.language} · {cible.verdicts.length} juge
+                {cible.verdicts.length > 1 ? "s" : ""}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge ton={cible.passed ? "succes" : "alerte"}>
+                {cible.passed ? "Accepté" : "Recalé"}
+              </Badge>
+              <span className="font-edition text-2xl tabular-nums">{cible.score.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <ul className="divide-y divide-bord">
+            {cible.verdicts.map((verdict) => (
+              <li key={verdict.id} className="py-3">
+                <details>
+                  <summary className="flex cursor-pointer flex-wrap items-center gap-3 text-sm">
+                    <code className="font-medium">{verdict.judgeKey}</code>
+                    <span
+                      className={
+                        verdict.passed ? "tabular-nums text-succes" : "tabular-nums text-alerte"
+                      }
+                    >
+                      {verdict.score.toFixed(1)}
+                    </span>
+                    {verdict.humanOverride && <Badge ton="accent">Arbitrage humain</Badge>}
+                    <span className="text-encre-douce">
+                      {verdict.charges.length === 0
+                        ? "aucun reproche"
+                        : `${verdict.charges.length} reproche${verdict.charges.length > 1 ? "s" : ""} cité${verdict.charges.length > 1 ? "s" : ""}`}
+                    </span>
+                  </summary>
+
+                  {verdict.charges.length > 0 && (
+                    <ol className="mt-3 space-y-3 pl-1">
+                      {verdict.charges.map((charge, rang) => (
+                        <li key={rang} className="space-y-1 border-l-2 border-bord pl-3 text-sm">
+                          {charge.quote !== null && (
+                            <blockquote className="italic text-encre-douce">
+                              « {charge.quote} »
+                            </blockquote>
+                          )}
+                          {charge.problem !== null && <p>{charge.problem}</p>}
+                          {charge.fix !== null && (
+                            <p className="text-encre-douce">
+                              <span className="font-medium">Correction attendue :</span>{" "}
+                              {charge.fix}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Carte>
+      ))}
+    </div>
+  );
+}

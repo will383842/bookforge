@@ -333,3 +333,271 @@ export async function chargerEtatSysteme(): Promise<EtatSysteme> {
     return { base: false, livres: 0, dernierRun: null, derniereSauvegarde: null };
   }
 }
+
+/* ============================================================ atelier du livre */
+
+export interface EnteteLivre {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  auteur: string;
+  moule: string;
+  statut: string;
+  /** Le run en cours, s'il y en a un — le bouton « suivre la génération ». */
+  runEnCours: string | null;
+}
+
+/** L'en-tête de l'atelier : ce que la coque affiche pour les neuf onglets. */
+export async function enteteLivre(bookId: string): Promise<EnteteLivre | null> {
+  const db = prisma();
+  const livre = await db.book.findFirst({
+    where: { id: bookId, deletedAt: null },
+    select: {
+      id: true,
+      title: true,
+      subtitle: true,
+      status: true,
+      persona: { select: { penName: true } },
+      mold: { select: { name: true } },
+      runs: {
+        where: { status: { in: ["running", "paused_quota", "paused_user"] } },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { id: true },
+      },
+    },
+  });
+  if (livre === null) return null;
+  return {
+    id: livre.id,
+    title: livre.title,
+    subtitle: livre.subtitle,
+    auteur: livre.persona.penName,
+    moule: livre.mold.name,
+    statut: livre.status,
+    runEnCours: livre.runs[0]?.id ?? null,
+  };
+}
+
+/** Les pièces d'une langue, dans l'ordre du livre — l'onglet Manuscrit et son miroir EN. */
+export async function chargerPieces(bookId: string, language: string) {
+  const db = prisma();
+  return db.chapter.findMany({
+    where: { bookId, language },
+    orderBy: { position: "asc" },
+    include: {
+      currentVersion: true,
+      versions: { orderBy: { createdAt: "desc" }, take: 5 },
+    },
+  });
+}
+
+/** Les visuels du livre (onglet Visuels). */
+export async function chargerVisuels(bookId: string) {
+  const db = prisma();
+  return db.asset.findMany({ where: { bookId }, orderBy: [{ type: "asc" }, { figKey: "asc" }] });
+}
+
+/** Les faits, critiques d'abord (onglet Faits — N.1 : la validation humaine). */
+export async function chargerFaits(bookId: string) {
+  const db = prisma();
+  return db.fact.findMany({
+    where: { bookId },
+    orderBy: [{ critical: "desc" }, { createdAt: "asc" }],
+  });
+}
+
+/** Le jeu de prompts GELÉ du dernier run (onglet Prompts, docs/07 §4). */
+export async function chargerPromptSet(bookId: string) {
+  const db = prisma();
+  const run = await db.pipelineRun.findFirst({
+    where: { bookId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, snapshot: true },
+  });
+  return run?.snapshot ?? null;
+}
+
+/** Les éditions et leurs exports (onglets Exports et Éditions). */
+export async function chargerEditions(bookId: string) {
+  const db = prisma();
+  return db.edition.findMany({
+    where: { bookId },
+    orderBy: [{ language: "asc" }, { createdAt: "desc" }],
+    include: { exports: { orderBy: { type: "asc" } }, covers: true },
+  });
+}
+
+/** Une charge d'un juge — le reproche AVEC sa citation localisée (N.12). */
+export interface ChargeLue {
+  quote: string | null;
+  problem: string | null;
+  fix: string | null;
+}
+
+export interface CibleJugee {
+  targetId: string;
+  targetType: string;
+  /** Le nom lisible de la cible : « Chapitre 3 — … » plutôt qu'un cuid. */
+  libelle: string;
+  /** La pièce visée, quand la cible est une version de chapitre — sinon `null`. */
+  piece: { id: string; position: number; kind: string } | null;
+  language: string;
+  /** La dernière boucle jugée : c'est elle qui décide, pas la moyenne des boucles. */
+  boucle: number;
+  score: number;
+  passed: boolean;
+  verdicts: {
+    id: string;
+    judgeKey: string;
+    score: number;
+    passed: boolean;
+    loop: number;
+    humanOverride: boolean;
+    charges: ChargeLue[];
+  }[];
+}
+
+/**
+ * Le rapport qualité d'un livre (onglet Qualité, exigence UX 5 : « chaque note est
+ * cliquable vers le reproche cité »).
+ *
+ * Deux partis pris qui évitent un vert menteur :
+ *
+ * 1. On lit les verdicts du DERNIER run, et pour chaque cible on ne retient que la
+ *    DERNIÈRE boucle. Un chapitre recalé en boucle 1 puis accepté en boucle 3 est accepté ;
+ *    afficher la moyenne des trois donnerait une note que personne n'a jamais prononcée.
+ * 2. Les charges sont lues défensivement : un juge qui n'a rien cité produit une liste
+ *    vide, pas une charge fantôme.
+ */
+export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
+  const db = prisma();
+  const run = await db.pipelineRun.findFirst({
+    where: { bookId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (run === undefined || run === null) return [];
+
+  const [verdicts, chapitres] = await Promise.all([
+    db.verdict.findMany({
+      where: { runId: run.id },
+      orderBy: [{ targetId: "asc" }, { loop: "asc" }, { judgeKey: "asc" }],
+    }),
+    db.chapter.findMany({
+      where: { bookId },
+      select: {
+        id: true,
+        title: true,
+        position: true,
+        kind: true,
+        language: true,
+        versions: { select: { id: true } },
+      },
+    }),
+  ]);
+
+  // Un verdict vise une VERSION de chapitre, pas le chapitre : sans cette table, l'écran
+  // afficherait des identifiants opaques là où l'utilisateur cherche « Chapitre 3 ».
+  const pieceDeVersion = new Map<
+    string,
+    { libelle: string; id: string; position: number; kind: string }
+  >();
+  for (const chapitre of chapitres) {
+    for (const version of chapitre.versions) {
+      pieceDeVersion.set(version.id, {
+        libelle: `${chapitre.title} (${chapitre.kind}, ${chapitre.language})`,
+        id: chapitre.id,
+        position: chapitre.position,
+        kind: chapitre.kind,
+      });
+    }
+  }
+
+  const parCible = new Map<string, CibleJugee>();
+  for (const verdict of verdicts) {
+    const cle = `${verdict.targetType}:${verdict.targetId}`;
+    let cible = parCible.get(cle);
+    if (cible === undefined) {
+      const piece = pieceDeVersion.get(verdict.targetId);
+      cible = {
+        targetId: verdict.targetId,
+        targetType: verdict.targetType,
+        libelle: piece?.libelle ?? verdict.targetId,
+        piece:
+          piece === undefined ? null : { id: piece.id, position: piece.position, kind: piece.kind },
+        language: verdict.language,
+        boucle: verdict.loop,
+        score: 0,
+        passed: false,
+        verdicts: [],
+      };
+      parCible.set(cle, cible);
+    }
+    cible.boucle = Math.max(cible.boucle, verdict.loop);
+    cible.verdicts.push({
+      id: verdict.id,
+      judgeKey: verdict.judgeKey,
+      score: verdict.score,
+      passed: verdict.passed,
+      loop: verdict.loop,
+      humanOverride: verdict.humanOverride,
+      charges: lireCharges(verdict.charges),
+    });
+  }
+
+  for (const cible of parCible.values()) {
+    const derniers = cible.verdicts.filter((verdict) => verdict.loop === cible.boucle);
+    cible.verdicts = derniers;
+    cible.score =
+      derniers.length === 0
+        ? 0
+        : derniers.reduce((total, verdict) => total + verdict.score, 0) / derniers.length;
+    cible.passed = derniers.every((verdict) => verdict.passed);
+  }
+
+  return [...parCible.values()].sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
+}
+
+const chargeSchema = z
+  .object({
+    quote: z.string().nullish(),
+    problem: z.string().nullish(),
+    fix: z.string().nullish(),
+  })
+  .passthrough();
+
+function lireCharges(brut: unknown): ChargeLue[] {
+  if (!Array.isArray(brut)) return [];
+  return brut.flatMap((element) => {
+    const parse = chargeSchema.safeParse(element);
+    if (!parse.success) return [];
+    return [
+      {
+        quote: parse.data.quote ?? null,
+        problem: parse.data.problem ?? null,
+        fix: parse.data.fix ?? null,
+      },
+    ];
+  });
+}
+
+/**
+ * L'édition qui attend une décision humaine (écran Point de contrôle, docs/14 §3).
+ * `awaiting_review` d'abord : c'est l'édition sur laquelle porte la décision. À défaut,
+ * la plus récente — pour que l'écran puisse montrer ce qui a DÉJÀ été décidé.
+ */
+export async function chargerPointDeControle(bookId: string) {
+  const db = prisma();
+  const enAttente = await db.edition.findFirst({
+    where: { bookId, status: "awaiting_review" },
+    orderBy: { createdAt: "desc" },
+    include: { exports: { orderBy: { type: "asc" } }, covers: true },
+  });
+  if (enAttente !== null) return enAttente;
+  return db.edition.findFirst({
+    where: { bookId },
+    orderBy: { createdAt: "desc" },
+    include: { exports: { orderBy: { type: "asc" } }, covers: true },
+  });
+}

@@ -1,119 +1,79 @@
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
-import Link from "next/link";
-import { Badge, Bouton, Carte, Progression } from "@/components/ui";
-import { StatutLivreBadge } from "@/components/statut-livre";
-import { chargerLivre, progressionDuRun, statutDuLivre } from "@/lib/donnees";
+import { Badge, Carte, EtatVide } from "@/components/ui";
+import { chargerPieces } from "@/lib/donnees";
 
 export const dynamic = "force-dynamic";
 
 /**
- * L'ATELIER DU LIVRE (docs/14 §2) — la page qui rassemble tout ce qu'on peut faire d'un
- * livre. Les onglets arrivent un par un ; celui-ci est le socle : l'identité du livre,
- * son statut vivant, et l'accès à la génération en cours.
+ * ONGLET MANUSCRIT (docs/14 §2) : « sommaire à gauche, lecture au centre ; scores des
+ * juges par chapitre en marge, cliquables vers les reproches cités ».
+ *
+ * L'édition riche et le diff de versions arrivent avec l'éditeur (D-032, dette datée) ;
+ * ce que cet onglet tient dès maintenant, c'est la LECTURE — le texte réellement en
+ * base, pièce par pièce, avec son compte de mots et son historique de versions.
  */
-export default async function PageLivre({
+export default async function OngletManuscrit({
   params,
 }: {
   params: Promise<{ id: string }>;
 }): Promise<ReactNode> {
   const { id } = await params;
-  const livre = await chargerLivre(id);
-  if (livre === null) notFound();
+  const pieces = await chargerPieces(id, "fr");
 
-  const run = livre.runs[0] ?? null;
-  const chapitresFr = livre.chapters.filter((chapitre) => chapitre.language === "fr");
-  const motsEcrits = chapitresFr.reduce(
-    (total, chapitre) => total + (chapitre.currentVersion?.wordCount ?? 0),
-    0,
-  );
-  const edition = livre.editions[0] ?? null;
+  if (pieces.length === 0) {
+    return (
+      <EtatVide
+        titre="Le manuscrit n'est pas encore écrit"
+        explication="La génération produit les pièces une par une : préambule, introduction, chapitres, conclusion. Elles apparaîtront ici au fur et à mesure."
+      />
+    );
+  }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <h1 className="font-edition text-3xl font-semibold tracking-tight">{livre.title}</h1>
-          {livre.subtitle !== null && <p className="text-encre-douce">{livre.subtitle}</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <StatutLivreBadge
-              statut={statutDuLivre({
-                statutLivre: livre.status,
-                run: null,
-                statutEdition: edition?.status ?? null,
-              })}
-            />
-            <Badge>{livre.mold.name}</Badge>
-            <Badge>{livre.persona.penName}</Badge>
-          </div>
-        </div>
-        {run !== null && (
-          <Link href={`/run/${run.id}`} data-testid="lien-generation">
-            <Bouton variante="secondaire">Suivre la génération</Bouton>
-          </Link>
-        )}
+    <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+      <nav aria-label="Sommaire" className="space-y-1 lg:sticky lg:top-6 lg:self-start">
+        {pieces.map((piece) => (
+          <a
+            key={piece.id}
+            href={`#piece-${piece.position}`}
+            className="block rounded-lg px-3 py-2 text-sm text-encre-douce hover:bg-fond-doux hover:text-encre"
+          >
+            {piece.title}
+            <span className="block text-xs">
+              {(piece.currentVersion?.wordCount ?? 0).toLocaleString("fr-FR")} mots
+            </span>
+          </a>
+        ))}
+      </nav>
+
+      <div className="space-y-8">
+        {pieces.map((piece) => (
+          <article key={piece.id} id={`piece-${piece.position}`} className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-edition text-2xl">{piece.title}</h2>
+              <div className="flex items-center gap-2">
+                <Badge>{piece.kind}</Badge>
+                <Badge>{piece.versions.length} version(s)</Badge>
+              </div>
+            </div>
+            <Carte>
+              {/* Le pivot est affiché TEL QUEL : ses balises font partie du texte de
+                  travail, et les masquer donnerait à relire autre chose que ce qui part
+                  en fabrication. Le rendu riche viendra avec l'éditeur (D-032). */}
+              <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap font-edition text-[0.95rem] leading-relaxed">
+                {piece.currentVersion?.content ?? "— pièce sans version courante —"}
+              </pre>
+            </Carte>
+            {piece.currentVersion?.summary !== null &&
+              piece.currentVersion?.summary !== undefined && (
+                <p className="text-sm text-encre-douce">
+                  <span className="font-medium">Résumé de continuité :</span>{" "}
+                  {piece.currentVersion.summary}
+                </p>
+              )}
+          </article>
+        ))}
       </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Carte className="space-y-3">
-          <h2 className="font-edition text-lg">Manuscrit</h2>
-          <Progression
-            valeur={livre.targetWords === 0 ? 0 : Math.min(1, motsEcrits / livre.targetWords)}
-            libelle={`${motsEcrits.toLocaleString("fr-FR")} mots écrits`}
-          />
-          <p className="text-sm text-encre-douce">
-            {chapitresFr.length} pièce{chapitresFr.length > 1 ? "s" : ""} en français
-            {livre.chapters.length > chapitresFr.length
-              ? ` · ${livre.chapters.length - chapitresFr.length} en anglais`
-              : ""}
-          </p>
-        </Carte>
-
-        <Carte className="space-y-2">
-          <h2 className="font-edition text-lg">Visuels</h2>
-          <p className="text-sm text-encre-douce">
-            {livre.assets.filter((asset) => asset.approved).length} approuvé(s) sur{" "}
-            {livre.assets.length}
-          </p>
-        </Carte>
-
-        <Carte className="space-y-2">
-          <h2 className="font-edition text-lg">Faits</h2>
-          <p className="text-sm text-encre-douce">
-            {livre.facts.filter((fait) => fait.critical).length} fait(s) critique(s) à valider sur{" "}
-            {livre.facts.length}
-          </p>
-        </Carte>
-      </div>
-
-      {livre.editions.length > 0 && (
-        <Carte className="space-y-3">
-          <h2 className="font-edition text-lg">Éditions</h2>
-          <ul className="space-y-2 text-sm">
-            {livre.editions.map((editionLivre) => (
-              <li key={editionLivre.id} className="flex flex-wrap items-center gap-3">
-                <Badge ton={editionLivre.status === "ready" ? "succes" : "neutre"}>
-                  {editionLivre.language} · {editionLivre.versionLabel}
-                </Badge>
-                <span className="text-encre-douce">
-                  {editionLivre.exports.length} export(s)
-                  {editionLivre.exports.some((exp) => exp.epubcheckOk === true)
-                    ? " · epubcheck vert"
-                    : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Carte>
-      )}
-
-      {run !== null && (
-        <p className="text-sm text-encre-douce">
-          Dernier run : {run.kind} — {run.status}
-          {run.status === "running" &&
-            ` (${Math.round(progressionDuRun(null, []) * 100)} % — voir la timeline)`}
-        </p>
-      )}
     </div>
   );
 }
