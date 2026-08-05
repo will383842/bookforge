@@ -111,6 +111,17 @@ export async function runBench(
       `${cases.length} cas de test : le banc en exige au moins 2 (annexe 99 L.3, « 2-3 cas d'entrée différents »).`,
     );
   }
+  // « DIFFÉRENTS » est dans la phrase de L.3, et le compteur ne le lisait pas : deux cas à
+  // l'entrée identique — un copier-coller dans une config de moule, un P2 qui rend deux
+  // fois le même exemple — validaient l'artefact sur UN SEUL cas réel. Et par ricochet,
+  // `buildBenchJudgeText` associant l'attente par `find(input)`, la seconde attente
+  // n'était jamais montrée à J16.
+  if (new Set(cases.map((benchCase) => benchCase.input)).size < 2) {
+    throw new Error(
+      "Les cas de test du banc portent la MÊME entrée : L.3 exige des cas d'entrée DIFFÉRENTS — " +
+        "un artefact validé sur son seul cas d'exemple est le contraire d'un test.",
+    );
+  }
   const disponibles = runners.filter((runner) => runner.available);
   if (disponibles.length === 0) {
     // Aucun runner : l'artefact ne peut PAS être validé. Le dire est le comportement —
@@ -131,6 +142,16 @@ export async function runBench(
         testInput: benchCase.input,
         meta,
       });
+      if (output.trim().length === 0) {
+        // Le garde-fou est MÉCANIQUE, pas délégué au jugement de J16 : l'interface
+        // `TestRunner` est le contrat des futurs runners OpenAI/Gemini (lot 10), et une
+        // sortie vide archivée deviendrait une « vraie sortie » montrée dans le livre —
+        // une exécution qui n'a rien produit présentée comme une preuve (L.3).
+        throw new Error(
+          `Le runner ${runner.targetModel} a rendu une sortie VIDE pour l'entrée ` +
+            `« ${benchCase.input} » : rien à archiver, rien à montrer dans le livre.`,
+        );
+      }
       executions.push({
         targetModel: runner.targetModel,
         input: benchCase.input,

@@ -390,6 +390,17 @@ export async function executeStep(
       await markStep(prisma, runId, step.key, "done", { output: resultat });
       return { status: "done", reused: false };
     } catch (error) {
+      if (isBookForgeError(error) && error.code === "LLM_QUOTA_REACHED") {
+        // Quota atteint au milieu d'une salve de juges : le RUN se met en pause, l'étape
+        // redevient `pending` et la tentative est rendue — exactement le traitement d'une
+        // pause quota sur une étape LLM ordinaire (docs/06 §5). Les verdicts déjà rendus de
+        // la salve sont en base ; la reprise repart de la boucle incomplète.
+        await markStep(prisma, runId, step.key, "pending", {
+          error: null,
+          decrementAttempt: true,
+        });
+        return { status: "paused_quota", reused: false, message: error.message };
+      }
       if (isBookForgeError(error) && error.code === "ARBITRATION_REQUIRED") {
         // Non-convergence du Tribunal (docs/08 §2.3) : ce n'est NI un échec ni un travail.
         // L'étape redevient `pending` — elle sera rejouée après l'arbitrage et relira les

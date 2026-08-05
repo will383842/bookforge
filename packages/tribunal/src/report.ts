@@ -50,18 +50,27 @@ export interface BuildReportInput {
  * pas : elles sont l'« historique des boucles » du document, comptées dans `totals`.
  */
 export function buildQualityReport(input: BuildReportInput): QualityReport {
-  // Dernier verdict par (juge, cible) : la note qui fait foi.
+  // Dernier verdict par (juge, LANGUE, cible) : la note qui fait foi.
+  //
+  // La langue fait partie de la clé, et ce n'est pas un détail : un run bilingue rend pour
+  // le MÊME juge et le MÊME `targetId` un verdict par langue (docs/08 §1 : « la version
+  // anglaise passe devant le Tribunal COMPLET »). Sans elle, à boucle égale, le premier lu
+  // écrasait l'autre — un refus ANGLAIS disparaissait derrière un succès français, et le
+  // document sur lequel l'humain publie (ADR-9) mentait sur la moitié du livre.
+  const cleDe = (verdict: VerdictRow): string =>
+    `${verdict.judgeKey}|${verdict.language}|${verdict.targetType}|${verdict.targetId}`;
+
   const finals = new Map<string, VerdictRow>();
   for (const verdict of input.verdicts) {
-    const cle = `${verdict.judgeKey}|${verdict.targetType}|${verdict.targetId}`;
+    const cle = cleDe(verdict);
     const connu = finals.get(cle);
     if (connu === undefined || verdict.loop > connu.loop) finals.set(cle, verdict);
   }
 
-  // Boucles par (juge, cible) — l'historique.
+  // Boucles par (juge, langue, cible) — l'historique.
   const boucles = new Map<string, number>();
   for (const verdict of input.verdicts) {
-    const cle = `${verdict.judgeKey}|${verdict.targetType}|${verdict.targetId}`;
+    const cle = cleDe(verdict);
     boucles.set(cle, Math.max(boucles.get(cle) ?? 0, verdict.loop));
   }
 
@@ -81,7 +90,7 @@ export function buildQualityReport(input: BuildReportInput): QualityReport {
   let resolues = 0;
   let restantes = 0;
   for (const verdict of input.verdicts) {
-    const cle = `${verdict.judgeKey}|${verdict.targetType}|${verdict.targetId}`;
+    const cle = cleDe(verdict);
     const final = finals.get(cle);
     const nb = compterCharges(verdict.charges);
     if (verdict === final && !verdict.passed && !verdict.humanOverride) restantes += nb;

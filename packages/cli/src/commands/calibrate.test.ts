@@ -7,6 +7,9 @@
  * rien pu mesurer rend un code d'échec — un tableau vide n'est pas un étalonnage.
  */
 
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LlmGateway, LlmResult } from "@bookforge/llm";
 import { loadCorpus, runCalibrate } from "./calibrate";
@@ -87,10 +90,12 @@ describe("runCalibrate — l'écart mesuré, pas décrété", () => {
     } as unknown as LlmGateway;
 
     const lignes: string[] = [];
+    const persistTo = join(tmpdir(), `bookforge-calibrate-${process.pid}.json`);
     const code = await runCalibrate({
       real: false,
       gateway,
       write: (line) => lignes.push(line),
+      persistTo,
     });
 
     expect(code).toBe(0);
@@ -100,6 +105,15 @@ describe("runCalibrate — l'écart mesuré, pas décrété", () => {
     // les écarts existent et sont affichés, juge par juge.
     expect(sortie).toContain("J1-enfant");
     expect(sortie).toContain("jamais automatiquement");
+
+    // La mesure est PERSISTÉE (docs/08 §4) : c'est elle que le rapport qualité joindra.
+    const archive = JSON.parse(readFileSync(persistTo, "utf8")) as {
+      measuredAt: string;
+      entries: { judgeKey: string; humanScore: number; judgeScore: number }[];
+    };
+    expect(archive.entries.length).toBeGreaterThan(0);
+    expect(archive.measuredAt).toBeTruthy();
+    rmSync(persistTo, { force: true });
   });
 
   it("rend 1 quand rien n'a pu être mesuré — un étalonnage vide n'est pas un succès", async () => {

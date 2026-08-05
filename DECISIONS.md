@@ -1024,3 +1024,39 @@ inter-livres de J5 (annexe D.2, « entre livres d'une même collection ») qui s
 collections (docs/04 `Series`) réellement peuplées — au plus tôt lot 9 ; le Tribunal EN
 (branchement au lot 7 avec la traduction, les seeds existent) ; J11 visuel (lot 5) et J12
 écoute (V1.1).
+
+## D-027 — Relecture adversariale du lot 4 : corrections et dette datée (2026-08-05)
+
+Rapport complet dans `reviews/lot-4.md`. Corrigés avant clôture : la boucle qualité
+FICTION cassée par construction (aucun juge J-F* dans la table des passes — le premier
+refus levait une erreur de config au lieu de réécrire) ; les comparaisons d'étalonnage
+mortes (mesure affichée puis perdue — désormais persistée sous la racine de données et
+jointe au rapport qualité) ; la lisibilité archivée qui décrivait la version d'AVANT les
+boucles de réécriture ; J3 sans FactBase hors boucle de chapitre ; la pause quota au
+milieu d'une salve comptée comme un échec d'étape.
+
+**Dette datée :**
+
+- **Seuils de couverture (docs/16 §2)** : global 78,3 % contre 80 % visés, et
+  `apps/worker` couvert seulement par le Livre d'Or, hors mesure de la suite principale.
+  Les seuils BLOQUANTS sont armés au lot 10 (D-007) — cette ligne existe pour qu'ils ne
+  soient pas armés sur une illusion : il faudra soit inclure la config Livre d'Or dans la
+  mesure, soit écrire des tests d'intégration dédiés aux exécuteurs du Tribunal.
+- **Bornes de lisibilité dans le moule** (docs/08 §1 bis « les bornes vivent dans le
+  moule ») : aujourd'hui, constantes + durcissement par le proxy « J1 surchargé ». Champ
+  `MoldConfig` à ajouter quand un moule en exprimera le besoin — pas de champ mort avant.
+- **« J1 à 9 si promesse de simplicité »** : le chemin moule→seuil→verdict existe et est
+  testé ; le DÉCLENCHEUR (analyse du titre au lancement) n'existe pas. À brancher avec le
+  wizard (lot 8).
+- **Refus d'arbitrage sans trace** : `accept: false` ne force rien — c'est le comportement
+  voulu — mais ne laisse aucune ligne auditable. La sortie réelle d'un refus est l'édition
+  manuelle du texte puis un run de mise à jour (lot 9) ; le re-jugement d'un texte corrigé
+  à la main pendant un gel viendra avec `update-chapter`.
+- **Jugement comparatif réduit aux sampleTexts du persona** (N.7 tenu) ; les comparables
+  de S3 comme références de jugement (annexe D.2) demandent une décision de droits — les
+  extraits du marché ne sont pas « autorisés » par défaut. À trancher avec Will avant le
+  lot 10.
+- **Les VRAIES sorties du banc imprimées dans les fiches** (L.3) : les `ArtifactTest` les
+  archivent ; leur insertion dans la fiche fabriquée appartient au lot 6.
+- **Mémoire inter-livres de J5** (annexe D.2, collections) : au plus tôt lot 9, avec les
+  séries réellement peuplées.

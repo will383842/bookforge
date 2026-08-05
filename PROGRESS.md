@@ -548,3 +548,50 @@ Trois enseignements dépassent le lot :
 - **Après une vraie coupure, le run attend l'expiration d'un bail de 20 minutes** avant de
   reprendre l'étape en vol. Rien en base ne distingue une étape morte d'une étape vivante ; le
   seul signal est le temps. Un battement de cœur par worker serait plus juste.
+
+## Lot 4 — Tribunal & banc d'essai (2026-08-05)
+
+**Fait.** Le tribunal juge, exige des preuves, fait réécrire, et sait s'arrêter pour
+demander un humain. Le banc d'essai exécute les artefacts au lieu de les croire.
+
+- **La mécanique pure** (`packages/tribunal`, 99,4 % couvert) : garde de lisibilité
+  Kandel-Moles avec liste de fréquence française embarquée ; vérification des citations par
+  sous-chaîne normalisée — paraphrase refusée, citation de moins de 3 caractères signifiants
+  refusée ; note CALCULÉE (moyenne pondérée de la grille), jamais lue du modèle ; obligation
+  de charge ; boucles bornées à 3, aucun abaissement de seuil nulle part ; agrégation du
+  rapport par (juge, langue, cible).
+- **Les 44 grilles** (22 juges × FR/EN, annexe 99 PARTIE D) seedées avec leurs ancres
+  concrètes ; les juges fiction J-F1..J-F5 remplacent J1/J3/J14 sur le moule roman et leur
+  refus route vers W1/W2 comme les autres.
+- **Le worker** : TRIBUNAL:chapitre:i après E4:i (le chapitre suivant attend le verdict),
+  TRIBUNAL:pieces, re-jugement sur diff, double jury sur manuscrit inversé reproductible,
+  banc d'essai. Salve interrompue par le quota ⇒ `paused_quota`, tentative rendue, reprise
+  idempotente PAR JUGE — jamais une convergence sur une salve incomplète. Non-convergence
+  après 3 boucles ⇒ `ARBITRATION_REQUIRED`, run `paused_user`, `arbitrateVerdicts` pose un
+  `humanOverride` sur le dernier verdict seulement ; relance sans arbitrage = re-gel à zéro
+  appel.
+- **Le banc** (L.3) : l'artefact est exécuté TEL QUE PUBLIÉ via l'enveloppe `{output}`,
+  sur ≥ 2 cas d'entrée DIFFÉRENTS (levée sinon), sortie vide refusée mécaniquement ; J16
+  juge les SORTIES, et le périmètre réellement testé est affiché honnêtement.
+- **`bookforge calibrate`** : mesure l'écart juge/humain sur un corpus versionné, PERSISTE
+  la mesure (`calibration/dernier-etalonnage.json`) que le rapport qualité de chaque
+  édition rejoint ; une mesure vide sort en 1 et n'écrase jamais la précédente.
+- **Gate docs/17 §4 littéral et vert** : J6 échoue en boucle 1 sur le chapitre 2, W1
+  réécrit réellement, convergence en boucle 2 ; artefact testé via mock ; J7 refuse 3 fois
+  ⇒ arbitrage. Livre d'Or 27/27, suite 222 tests, gate 162 s.
+
+**Relecture adversariale** (reviews/lot-4.md) : la conformité a EXÉCUTÉ le gate avant de le
+déclarer atteint et a trouvé 4 écarts corrigés (dont la boucle fiction cassée par
+construction et l'étalonnage qui mourait dans le terminal) ; le casseur a écrit 50 attaques
+et cassé 9 fois — dont deux majeures : le rapport bilingue avalait le refus anglais, et une
+salve interrompue « convergeait » à la reprise. Tout est corrigé en production, les 50
+attaques restent dans la suite comme gardes.
+
+**Enseignement du lot** : les deux cassures majeures étaient des bugs d'AGRÉGATION, pas de
+jugement — le verdict individuel était juste, c'est sa collecte qui mentait. Les juges
+n'ont de valeur que si la plomberie qui compte leurs voix est elle-même jugée.
+
+**Dette laissée** (échéances en D-027) : seuils de couverture non imposés par le gate
+(armés lot 10), bornes de lisibilité hors moule, J1-à-9 non relié au titre, refus
+d'arbitrage sans trace auditable (lot 9), extraits comparatifs sans S3, sorties du banc →
+fiches du livre (lot 6).

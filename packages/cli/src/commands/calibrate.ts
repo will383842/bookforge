@@ -14,11 +14,11 @@
  * entre deux mesures.
  */
 
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { judgeRubricSchema, errorMessage } from "@bookforge/shared";
+import { errorMessage, getRuntime, judgeRubricSchema } from "@bookforge/shared";
 import { createMockGateway, type LlmGateway } from "@bookforge/llm";
 import { calibrateJudges, type CalibrationSample, type JudgeInfo } from "@bookforge/tribunal";
 import { JUDGE_SEEDS } from "@bookforge/db/seed";
@@ -57,6 +57,20 @@ export interface CalibrateOptions {
   gateway?: LlmGateway;
   corpus?: CalibrationSample[];
   write?: (line: string) => void;
+  /**
+   * Fichier où PERSISTER la mesure. docs/08 §4 range les « comparaisons d'étalonnage »
+   * dans le rapport qualité : sans persistance, l'écart affiché ici mourait dans le
+   * terminal et `Edition.qualityReport.calibration` restait vide pour toujours. Par
+   * défaut : `<racine de données>/calibration/dernier-etalonnage.json` — le worker le
+   * relit au moment d'écrire le rapport.
+   */
+  persistTo?: string;
+}
+
+/** Emplacement par défaut de la dernière mesure, sous la racine de données (docs/02 §4). */
+export function defaultCalibrationFile(): string {
+  const { paths } = getRuntime({ reload: false });
+  return paths.under("calibration", "dernier-etalonnage.json");
 }
 
 /**
@@ -110,10 +124,21 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
   try {
     const report = await calibrateJudges(gateway, juges, corpus);
 
-    if (report.entries.length === 0 && report.failures.length > 0) {
-      write(`  Aucune note obtenue — ${report.failures.length} échec(s) :`);
-      for (const failure of report.failures.slice(0, 5)) {
-        write(`    ${failure.judgeKey} sur ${failure.sampleId} : ${failure.reason}`);
+    if (report.entries.length === 0) {
+      // ZÉRO entrée est un échec, qu'il y ait des pannes ou non : un corpus dont aucun
+      // texte ne porte de note humaine (`humanScores: {}` — l'état d'un corpus fraîchement
+      // créé) produisait zéro entrée ET zéro échec, la commande sortait en 0, et pire :
+      // la mesure VIDE était archivée PAR-DESSUS la dernière mesure réelle que le worker
+      // joint au rapport qualité. Un étalonnage vide ne « réussit » pas, et il n'efface
+      // JAMAIS le précédent.
+      if (report.failures.length > 0) {
+        write(`  Aucune note obtenue — ${report.failures.length} échec(s) :`);
+        for (const failure of report.failures.slice(0, 5)) {
+          write(`    ${failure.judgeKey} sur ${failure.sampleId} : ${failure.reason}`);
+        }
+      } else {
+        write("  Aucun couple (juge, note humaine) dans le corpus : rien à mesurer.");
+        write("  Notez les textes (humanScores) avant d'étalonner — la référence, c'est vous.");
       }
       return 1;
     }
@@ -134,7 +159,18 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
         write(`    ${failure.judgeKey} sur ${failure.sampleId} : ${failure.reason}`);
       }
     }
+    // La mesure est PERSISTÉE : c'est elle que le rapport qualité de chaque édition
+    // joindra (docs/08 §4, « comparaisons d'étalonnage »). Un fichier daté plutôt qu'une
+    // table — l'étalonnage vaut pour TOUS les livres tant que les grilles ne changent pas.
+    const destination = options.persistTo ?? defaultCalibrationFile();
+    mkdirSync(dirname(destination), { recursive: true });
+    writeFileSync(
+      destination,
+      `${JSON.stringify({ measuredAt: new Date().toISOString(), entries: report.entries, byJudge: report.byJudge }, null, 2)}\n`,
+      "utf8",
+    );
     write("");
+    write(`  Mesure archivée : ${destination} — jointe au rapport qualité de chaque édition.`);
     write("  Les seuils se règlent sur ces données, jamais automatiquement (docs/08 §2.3).");
     return 0;
   } catch (error) {

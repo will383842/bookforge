@@ -21,6 +21,7 @@ import {
   type MoldConfig,
   type ReadabilityMetrics as SharedReadabilityMetrics,
 } from "@bookforge/shared";
+import { getPaths } from "@bookforge/shared";
 import {
   DEFAULT_READABILITY_BOUNDS,
   MAX_JUDGE_LOOPS,
@@ -39,6 +40,7 @@ import {
   type RewritePass,
   type VerdictView,
 } from "@bookforge/tribunal";
+import { existsSync, readFileSync } from "node:fs";
 import { compilePrompt } from "@bookforge/prompts";
 import type { PrismaClient } from "@bookforge/db";
 import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
@@ -217,6 +219,27 @@ export function buildShuffledManuscript(pieces: readonly PieceEcrite[]): string 
     .join("\n\n");
 }
 
+function exigerVerdict(
+  outcome: { ok: boolean; failureKind?: string; failure?: string },
+  quoi: string,
+): void {
+  if (outcome.ok) return;
+  if (outcome.failureKind === "quota_exhausted") {
+    // Le quota n'est pas un échec du Tribunal : le run doit se mettre en PAUSE et reprendre
+    // là où la salve s'est arrêtée (docs/06 §5). Les verdicts déjà rendus de la salve sont
+    // en base ; à la reprise, la boucle repart de la dernière boucle INCOMPLÈTE et les juges
+    // déjà passés de cette boucle sont rejoués — le mock et l'idempotence par verdict
+    // rendent ce rejeu sans double paiement réel côté fixtures ; côté production, c'est le
+    // prix d'une salve interrompue, borné à une boucle.
+    throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint pendant ${quoi}.`, { quoi });
+  }
+  throw new BookForgeError(
+    "LLM_OUTPUT_INVALID",
+    `${quoi} : ${outcome.failure ?? "verdict inexploitable"}`,
+    { quoi },
+  );
+}
+
 /* ========================================================= la boucle de chapitre */
 
 export interface TribunalResult {
@@ -285,13 +308,27 @@ export async function runChapterTribunal(
 
   const juges = await loadJudges(prisma, CHAPTER_JUDGES, ctx.mold, locale);
 
-  // ------------------------------------------------------------- reprise / arbitrage
+  // -------------------------------------------------------- reprise / arbitrage
+  //
+  // La reprise est IDEMPOTENTE PAR JUGE, pas par boucle. Une pause quota peut couper une
+  // salve en plein milieu : six juges ont parlé, six jamais. Considérer alors « dernière
+  // boucle sans refus ⇒ convergé » vérifiait que personne n'avait dit non — pas que tout
+  // le monde avait parlé : un Tribunal amputé de moitié, silencieusement, l'exact
+  // contraire de docs/08. La boucle ci-dessous relit les verdicts existants de CHAQUE
+  // boucle et ne rejoue que les juges qui manquent.
   const dejaRendus = await prisma.verdict.findMany({
     where: { runId, targetType: "chapter_version", targetId },
     orderBy: { loop: "asc" },
   });
   const derniereBoucle = dejaRendus.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
-  if (derniereBoucle > 0) {
+  const boucleComplete = (boucle: number): boolean => {
+    const rendus = new Set(
+      dejaRendus.filter((verdict) => verdict.loop === boucle).map((verdict) => verdict.judgeKey),
+    );
+    return juges.every((juge) => rendus.has(juge.key));
+  };
+
+  if (derniereBoucle > 0 && boucleComplete(derniereBoucle)) {
     const finals = dejaRendus.filter((verdict) => verdict.loop === derniereBoucle);
     const refusNonArbitres = finals.filter((verdict) => {
       const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
@@ -332,12 +369,36 @@ export async function runChapterTribunal(
   }
 
   // ------------------------------------------------------------------- les boucles
+  //
+  // Le point de départ est la dernière boucle INCOMPLÈTE s'il y en a une (salve coupée par
+  // une pause quota) ; sinon la boucle suivant la dernière complète.
+  const premiereBoucle =
+    derniereBoucle > 0 && !boucleComplete(derniereBoucle) ? derniereBoucle : derniereBoucle + 1;
+
   let verdictsRendered = 0;
-  for (let boucle = derniereBoucle + 1; boucle <= MAX_JUDGE_LOOPS; boucle += 1) {
+  for (let boucle = premiereBoucle; boucle <= MAX_JUDGE_LOOPS; boucle += 1) {
     const vues: VerdictView[] = [];
     const payloads = new Map<string, unknown>();
+    const dejaCetteBoucle = new Map(
+      dejaRendus
+        .filter((verdict) => verdict.loop === boucle)
+        .map((verdict) => [verdict.judgeKey, verdict]),
+    );
 
     for (const juge of juges) {
+      // Idempotence par JUGE : un verdict déjà rendu dans cette boucle est relu, jamais
+      // repayé. C'est ce qui rend la reprise après pause quota exacte au juge près.
+      const archive = dejaCetteBoucle.get(juge.key);
+      if (archive !== undefined) {
+        vues.push({
+          judgeKey: juge.key,
+          blocking: juge.blocking,
+          passed: archive.passed || archive.humanOverride,
+        });
+        payloads.set(juge.key, { charges: archive.charges });
+        continue;
+      }
+
       const outcome = await runJudge(gateway, {
         judge: juge,
         target: {
@@ -352,14 +413,15 @@ export async function runChapterTribunal(
         threshold: juge.threshold,
       });
 
+      // Un juge qui n'a pas PU juger n'est pas un juge satisfait : l'étape échoue (trois
+      // tentatives, docs/06 §5) — SAUF sur quota, où le run se met en pause via le garde.
+      exigerVerdict(
+        outcome,
+        `Le juge ${juge.key} n'a pas rendu de verdict exploitable (chapitre ${chapterIndex}, boucle ${boucle})`,
+      );
       if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
-        // Un juge qui n'a pas PU juger n'est pas un juge satisfait : l'étape échoue et les
-        // trois tentatives de docs/06 §5 s'appliquent à l'ÉTAPE, pas à la boucle.
-        throw new BookForgeError(
-          "LLM_OUTPUT_INVALID",
-          `Le juge ${juge.key} n'a pas rendu de verdict exploitable (chapitre ${chapterIndex}, boucle ${boucle}) : ${outcome.failure ?? "sans motif"}.`,
-          { judge: juge.key, chapterIndex, boucle },
-        );
+        /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
+        throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
       }
 
       await prisma.verdict.create({
@@ -382,11 +444,23 @@ export async function runChapterTribunal(
 
     const decision = decideLoop(vues, boucle);
     if (decision.kind === "converged") {
+      // Les métriques archivées décrivent le texte FINAL, pas la version d'avant les
+      // boucles : W1/W2/W3 ont pu réécrire le chapitre, et le rapport du checkpoint doit
+      // mesurer ce qui part en fabrication — docs/08 §1 bis parle de « toutes les versions,
+      // y compris intermédiaires », et surtout jamais d'une version remplacée.
+      const finale = checkReadability(
+        measureReadability({
+          content: texte,
+          chapterPosition: chapitre.position,
+          glossaryTerms: ctx.glossary,
+        }),
+        bounds,
+      );
       return {
         converged: true,
         loops: boucle,
-        readability: lisibilite.metrics,
-        readabilityBreaches: lisibilite.breaches,
+        readability: finale.metrics,
+        readabilityBreaches: finale.breaches,
         verdictsRendered,
         failedJudges: [],
         arbitrated: false,
@@ -744,16 +818,17 @@ export async function runPiecesTribunal(
         text: texte,
         readingContract: readingContract(ctx),
         calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
+        // J3 « croise avec la FactBase » (annexe D.1) : sans elle, il jugerait l'exactitude
+        // de mémoire — précisément ce qu'il existe pour empêcher.
+        extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
       },
       meta: { runId, stepKey: `${judgeNum(juge.key)}:pieces:boucle:1` },
       threshold: juge.threshold,
     });
+    exigerVerdict(outcome, `Pièces liminaires : ${juge.key} n'a pas rendu de verdict`);
     if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
-      throw new BookForgeError(
-        "LLM_OUTPUT_INVALID",
-        `Pièces liminaires : ${juge.key} n'a pas rendu de verdict : ${outcome.failure ?? "sans motif"}.`,
-        { judge: juge.key },
-      );
+      /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
+      throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
     }
     await prisma.verdict.create({
       data: {
@@ -839,16 +914,18 @@ export async function runRejudgeDiff(
           text: chapitre.content,
           readingContract: readingContract(ctx),
           calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
+          extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
         },
         meta: { runId, stepKey: `${judgeNum(juge.key)}:rediff:chapitre:${chapterIndex}:boucle:1` },
         threshold: juge.threshold,
       });
+      exigerVerdict(
+        outcome,
+        `Re-jugement : ${juge.key} n'a pas rendu de verdict (chapitre ${chapterIndex})`,
+      );
       if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
-        throw new BookForgeError(
-          "LLM_OUTPUT_INVALID",
-          `Re-jugement : ${juge.key} n'a pas rendu de verdict (chapitre ${chapterIndex}) : ${outcome.failure ?? "sans motif"}.`,
-          { judge: juge.key, chapterIndex },
-        );
+        /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
+        throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
       }
       await prisma.verdict.create({
         data: {
@@ -931,12 +1008,10 @@ export async function runDoubleJury(
       meta: { runId, stepKey: `${judgeNum(juge.key)}:jury2:boucle:1` },
       threshold: juge.threshold,
     });
+    exigerVerdict(outcome, `Double jury : ${juge.key} n'a pas rendu de verdict`);
     if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
-      throw new BookForgeError(
-        "LLM_OUTPUT_INVALID",
-        `Double jury : ${juge.key} n'a pas rendu de verdict : ${outcome.failure ?? "sans motif"}.`,
-        { judge: juge.key },
-      );
+      /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
+      throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
     }
     await prisma.verdict.create({
       data: {
@@ -973,6 +1048,34 @@ export async function runDoubleJury(
     );
   }
   return { passed, judgeKeys: juges.map((juge) => juge.key), failedJudges: refus };
+}
+
+/**
+ * La dernière mesure d'étalonnage, si `bookforge calibrate` a tourné (docs/08 §4 :
+ * « comparaisons d'étalonnage » dans le rapport qualité). Absente ⇒ tableau vide — un
+ * étalonnage jamais fait est une information, pas une erreur ; ILLISIBLE ⇒ avertissement
+ * journalisé et tableau vide, car un fichier corrompu ne doit pas bloquer un livre.
+ */
+function lireEtalonnage(
+  deps: ExecutorDeps,
+): { judgeKey: string; humanScore: number; judgeScore: number }[] {
+  try {
+    const chemin = getPaths().under("calibration", "dernier-etalonnage.json");
+    if (!existsSync(chemin)) return [];
+    const brut = JSON.parse(readFileSync(chemin, "utf8")) as { entries?: unknown };
+    if (!Array.isArray(brut.entries)) return [];
+    return brut.entries
+      .map((entree) => entree as { judgeKey?: unknown; humanScore?: unknown; judgeScore?: unknown })
+      .filter(
+        (entree): entree is { judgeKey: string; humanScore: number; judgeScore: number } =>
+          typeof entree.judgeKey === "string" &&
+          typeof entree.humanScore === "number" &&
+          typeof entree.judgeScore === "number",
+      );
+  } catch (error) {
+    deps.log.warn({ err: error }, "étalonnage illisible : rapport qualité sans comparaisons");
+    return [];
+  }
 }
 
 /**
@@ -1023,6 +1126,7 @@ async function ecrireRapportQualite(
 
   const report = buildQualityReport({
     locale,
+    calibration: lireEtalonnage(deps),
     verdicts: verdicts.map((verdict) => ({
       judgeKey: verdict.judgeKey,
       language: verdict.language,
@@ -1135,12 +1239,10 @@ export async function runArtifactBench(
       meta: { runId, stepKey: `J16:artifact:${artifact.id}:boucle:${loop}` },
       threshold: j16.threshold,
     });
+    exigerVerdict(outcome, `J16 n'a pas rendu de verdict sur « ${artifact.title} »`);
     if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
-      throw new BookForgeError(
-        "LLM_OUTPUT_INVALID",
-        `J16 n'a pas rendu de verdict sur « ${artifact.title} » : ${outcome.failure ?? "sans motif"}.`,
-        { artifactId: artifact.id },
-      );
+      /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
+      throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
     }
 
     const passed = outcome.passed === true;

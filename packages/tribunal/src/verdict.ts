@@ -151,12 +151,31 @@ export function normalizeForQuoteSearch(text: string): string {
     .trim();
 }
 
+/**
+ * Longueur minimale d'une citation, en caractères SIGNIFIANTS après normalisation
+ * (lettres et chiffres, ponctuation exclue).
+ *
+ * Sans ce plancher, l'anti-complaisance était contournable par le bas : `chargeSchema`
+ * accepte `quote: " "` (un caractère), la normalisation la rend VIDE, et
+ * `texte.includes("")` est vrai partout. Un juge complaisant rendait ses trois reproches
+ * obligatoires avec des espaces ou des tirets seuls, et le contrôle les VÉRIFIAIT — une
+ * obligation de charge décorative, très exactement ce que docs/08 §2 interdit.
+ */
+export const MIN_QUOTE_SIGNIFICANT_CHARS = 3;
+
 /** Les citations introuvables d'un verdict — vide si tout est vérifié. */
 export function findUnverifiableQuotes(charges: readonly Charge[], targetText: string): string[] {
   const cible = normalizeForQuoteSearch(targetText);
   return charges
     .map((charge) => charge.quote)
-    .filter((quote) => !cible.includes(normalizeForQuoteSearch(quote)));
+    .filter((quote) => {
+      const normalisee = normalizeForQuoteSearch(quote);
+      const signifiants = normalisee.replace(/[^\p{L}\p{N}]/gu, "");
+      // Une citation trop courte pour ancrer quoi que ce soit est INTROUVABLE par
+      // convention : mécaniquement présente partout, elle ne prouve rien.
+      if (signifiants.length < MIN_QUOTE_SIGNIFICANT_CHARS) return true;
+      return !cible.includes(normalisee);
+    });
 }
 
 /* ================================================================ note finale */
@@ -201,6 +220,9 @@ export function computeScore(rubric: JudgeRubric, payload: VerdictPayload): numb
 
 export interface JudgeOutcome {
   ok: boolean;
+  /** Nature de l'échec de PASSERELLE, quand il y en a un — `quota_exhausted` doit mettre le
+   *  run en pause, pas condamner l'étape (docs/06 §5). */
+  failureKind?: string;
   payload?: VerdictPayload;
   score?: number;
   passed?: boolean;
@@ -250,7 +272,11 @@ export async function runJudge(gateway: LlmGateway, input: RunJudgeInput): Promi
     });
 
     if (!result.ok) {
-      return { ok: false, failure: `${result.failure.kind} — ${result.failure.message}` };
+      return {
+        ok: false,
+        failureKind: result.failure.kind,
+        failure: `${result.failure.kind} — ${result.failure.message}`,
+      };
     }
 
     const payload = result.data;

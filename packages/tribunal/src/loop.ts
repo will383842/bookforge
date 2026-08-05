@@ -45,6 +45,15 @@ const PASS_BY_JUDGE: Readonly<Record<string, RewritePass>> = Object.freeze({
   "J14-transformation": "W1",
   "J15-tension": "W1",
   "J17-fluidite": "W1",
+  // Les juges fiction (annexe 99 M) : le moule roman les substitue à J1/J3/J14 dans la
+  // boucle de chapitre — sans ces lignes, le premier refus d'un J-F* levait CONFIG_INVALID
+  // au lieu de réécrire, et la boucle qualité fiction était cassée PAR CONSTRUCTION.
+  // Intrigue, personnages, continuité et émotion sont du FOND (W1) ; la prose est du style.
+  "J-F1-intrigue": "W1",
+  "J-F2-personnages": "W1",
+  "J-F3-continuite": "W1",
+  "J-F4-emotion": "W1",
+  "J-F5-prose": "W2",
 });
 
 /** Vue minimale d'un verdict — ce que la décision a besoin de savoir, rien de plus. */
