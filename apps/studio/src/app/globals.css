@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+/*
+ * Le design system du Studio (docs/14 §1) : « studio d'édition premium — fond neutre
+ * chaud, une couleur d'accent (indigo profond), typographie éditoriale, beaucoup d'air ».
+ *
+ * Les couleurs vivent ICI, en variables : un thème clair/sombre se change en un endroit,
+ * et les contrastes AA (docs/14 §3.6) se vérifient sur une palette, pas sur trois cents
+ * classes disséminées.
+ */
+
+@theme {
+  /* Fond neutre CHAUD — jamais un gris bleu d'application technique. */
+  --color-fond: oklch(98.5% 0.006 85);
+  --color-fond-carte: oklch(100% 0 0);
+  --color-fond-doux: oklch(96.2% 0.008 85);
+  --color-bord: oklch(89% 0.008 85);
+  --color-encre: oklch(22% 0.012 60);
+  --color-encre-douce: oklch(45% 0.012 60);
+
+  /* Indigo profond : l'accent unique. */
+  --color-accent: oklch(45% 0.17 275);
+  --color-accent-doux: oklch(94% 0.03 275);
+  --color-accent-encre: oklch(100% 0 0);
+
+  /* Statuts — chacun tient son contraste AA sur le fond de sa pastille. */
+  --color-succes: oklch(45% 0.13 155);
+  --color-succes-doux: oklch(94% 0.04 155);
+  --color-alerte: oklch(50% 0.14 70);
+  --color-alerte-doux: oklch(95% 0.05 70);
+  --color-danger: oklch(48% 0.19 25);
+  --color-danger-doux: oklch(95% 0.04 25);
+
+  --font-ui: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-edition: "Source Serif 4", ui-serif, Georgia, serif;
+
+  --radius-carte: 0.75rem;
+}
+
+/* Thème sombre : la même palette, retournée — automatique (docs/14 §1). */
+@media (prefers-color-scheme: dark) {
+  @theme {
+    --color-fond: oklch(18% 0.008 60);
+    --color-fond-carte: oklch(22% 0.01 60);
+    --color-fond-doux: oklch(25% 0.01 60);
+    --color-bord: oklch(32% 0.01 60);
+    --color-encre: oklch(95% 0.006 85);
+    --color-encre-douce: oklch(75% 0.01 85);
+    --color-accent: oklch(72% 0.15 275);
+    --color-accent-doux: oklch(30% 0.06 275);
+    --color-accent-encre: oklch(18% 0.008 60);
+    --color-succes: oklch(75% 0.14 155);
+    --color-succes-doux: oklch(28% 0.05 155);
+    --color-alerte: oklch(78% 0.13 70);
+    --color-alerte-doux: oklch(30% 0.05 70);
+    --color-danger: oklch(72% 0.17 25);
+    --color-danger-doux: oklch(30% 0.06 25);
+  }
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--color-fond);
+  color: var(--color-encre);
+  font-family: var(--font-ui);
+  font-feature-settings: "cv02", "cv03", "cv04";
+}
+
+/* Le focus clavier est VISIBLE partout : docs/14 §3.6 exige une navigation clavier
+ * complète, et un anneau de focus discret au point d'être invisible ne l'est pas. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* Micro-animations sobres, et RESPECTUEUSES du réglage système (docs/14 §1). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes pulsation-douce {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.en-cours {
+  animation: pulsation-douce 1.8s ease-in-out infinite;
+}

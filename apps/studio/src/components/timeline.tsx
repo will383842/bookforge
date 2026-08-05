@@ -1,0 +1,133 @@
+"use client";
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Carte, joindre } from "@/components/ui";
+import { phaseDeLEtape, raconterEtape } from "@/lib/narration";
+
+/**
+ * LA TIMELINE VERTICALE (docs/14 §2) — « étapes cochées, en cours animée, à venir ».
+ *
+ * Elle est rendue par le SERVEUR avec l'état lu en base, puis se met à jour en direct
+ * par le WebSocket que le worker héberge sur le port 4781 (docs/02 §3 — Next.js ne peut
+ * pas héberger de serveur ws, décision ferme du dossier).
+ *
+ * Le point important : si le WebSocket ne répond pas, la page reste JUSTE — elle affiche
+ * l'état de la base au chargement et le DIT. Une timeline qui prétendrait suivre en
+ * direct sans connexion serait pire qu'une timeline figée.
+ */
+
+export type StatutEtape = "pending" | "running" | "done" | "failed" | "skipped";
+
+export interface EtapeTimeline {
+  key: string;
+  statut: StatutEtape;
+}
+
+const PORT_WEBSOCKET = 4781;
+
+export function Timeline({ runId, etapes }: { runId: string; etapes: EtapeTimeline[] }): ReactNode {
+  const [statuts, setStatuts] = useState<Record<string, StatutEtape>>(() =>
+    Object.fromEntries(etapes.map((etape) => [etape.key, etape.statut])),
+  );
+  const [connecte, setConnecte] = useState(false);
+
+  useEffect(() => {
+    const socket = new WebSocket(`ws://localhost:${PORT_WEBSOCKET}`);
+    socket.addEventListener("open", () => setConnecte(true));
+    socket.addEventListener("close", () => setConnecte(false));
+    socket.addEventListener("error", () => setConnecte(false));
+    socket.addEventListener("message", (evenement) => {
+      try {
+        const brut: unknown = JSON.parse(String(evenement.data));
+        const message = brut as { runId?: string; stepKey?: string; stepStatus?: StatutEtape };
+        // Un seul canal pour tous les runs (docs/06 §6) : l'UI filtre.
+        if (message.runId !== runId) return;
+        if (message.stepKey === undefined || message.stepStatus === undefined) return;
+        setStatuts((precedent) => ({ ...precedent, [message.stepKey!]: message.stepStatus! }));
+      } catch {
+        // Un message illisible ne casse pas la page : il est ignoré, et la timeline
+        // continue d'afficher ce qu'elle sait.
+      }
+    });
+    return () => socket.close();
+  }, [runId]);
+
+  const parPhase = useMemo(() => {
+    const groupes = new Map<string, EtapeTimeline[]>();
+    for (const etape of etapes) {
+      const phase = phaseDeLEtape(etape.key);
+      const liste = groupes.get(phase) ?? [];
+      liste.push({ ...etape, statut: statuts[etape.key] ?? etape.statut });
+      groupes.set(phase, liste);
+    }
+    return [...groupes.entries()];
+  }, [etapes, statuts]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-edition text-xl">Déroulé</h2>
+        <span
+          className="text-xs text-encre-douce"
+          data-testid={connecte ? "flux-direct" : "flux-hors-ligne"}
+        >
+          {connecte
+            ? "Suivi en direct"
+            : "Suivi en direct indisponible — état chargé au dernier rafraîchissement"}
+        </span>
+      </div>
+
+      <ol className="space-y-6">
+        {parPhase.map(([phase, etapesDeLaPhase]) => (
+          <li key={phase}>
+            <Carte className="space-y-3">
+              <h3 className="font-medium">
+                {phase}{" "}
+                <span className="text-sm font-normal text-encre-douce">
+                  ({etapesDeLaPhase.filter((etape) => etape.statut === "done").length}/
+                  {etapesDeLaPhase.length})
+                </span>
+              </h3>
+              <ol className="space-y-1.5">
+                {etapesDeLaPhase.map((etape) => (
+                  <li
+                    key={etape.key}
+                    className="flex items-start gap-3 text-sm"
+                    data-testid={`etape-${etape.statut}`}
+                  >
+                    <Puce statut={etape.statut} />
+                    <span
+                      className={joindre(
+                        etape.statut === "done" && "text-encre-douce line-through decoration-1",
+                        etape.statut === "running" && "font-medium",
+                        etape.statut === "pending" && "text-encre-douce",
+                        etape.statut === "failed" && "text-danger",
+                      )}
+                    >
+                      {raconterEtape(etape.key)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </Carte>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Puce({ statut }: { statut: StatutEtape }): ReactNode {
+  const commun = "mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full";
+  if (statut === "done")
+    return <span className={joindre(commun, "bg-succes")} aria-label="terminée" />;
+  if (statut === "running") {
+    return <span className={joindre(commun, "en-cours bg-accent")} aria-label="en cours" />;
+  }
+  if (statut === "failed")
+    return <span className={joindre(commun, "bg-danger")} aria-label="en échec" />;
+  if (statut === "skipped") {
+    return <span className={joindre(commun, "bg-bord")} aria-label="sautée" />;
+  }
+  return <span className={joindre(commun, "border border-bord")} aria-label="à venir" />;
+}

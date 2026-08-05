@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { BarreSysteme } from "@/components/barre-systeme";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "BookForge Studio",
+  description: "L'usine à livres — je colle un titre, je clique, je reviens valider un livre fini.",
+};
+
+/**
+ * La coque du Studio (docs/14 §1-2). Trois choses seulement : le titre qui ramène à la
+ * bibliothèque, la barre système discrète, et la page.
+ *
+ * `lang="fr"` : « FR impeccable — l'UI d'un outil d'édition est sa première preuve de
+ * sérieux » (docs/14 §1), et un lecteur d'écran doit savoir dans quelle langue lire.
+ */
+export default function RootLayout({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <html lang="fr">
+      <body className="min-h-screen">
+        {/* Lien d'évitement : première tabulation de la page (docs/14 §3.6). */}
+        <a
+          href="#contenu"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-encre"
+        >
+          Aller au contenu
+        </a>
+
+        <header className="border-b border-bord bg-fond-carte/80 backdrop-blur">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+            <Link href="/" className="font-edition text-xl font-semibold tracking-tight">
+              BookForge <span className="text-encre-douce">Studio</span>
+            </Link>
+            <BarreSysteme />
+          </div>
+        </header>
+
+        <main id="contenu" className="mx-auto max-w-6xl px-6 py-10">
+          {children}
+        </main>
+      </body>
+    </html>
+  );
+}
