@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { getRuntime } from "@bookforge/shared";
 import { runBackupCreate, runBackupList, runRestore, type BackupDeps } from "./commands/backup";
 import { realDoctorDeps, runDoctor } from "./commands/doctor";
+import { runCalibrate } from "./commands/calibrate";
 import { runSmoke } from "./commands/smoke";
 import { realUpDeps, runUp } from "./commands/up";
 import {
@@ -35,7 +36,10 @@ const COMMANDS: readonly CommandSpec[] = [
   { name: "backup", summary: "sauvegarde base + assets + exports (--list pour la liste)" },
   { name: "restore", summary: "restaure une sauvegarde datée — destructeur, exige --yes" },
   { name: "smoke", summary: "test d'intégration de la passerelle (--real consomme du quota)" },
-  { name: "calibrate", summary: "étalonne les juges sur des livres exemples", arrivesInLot: 4 },
+  {
+    name: "calibrate",
+    summary: "étalonne les juges sur des livres exemples (--real consomme du quota)",
+  },
 ];
 
 function renderHelp(): string {
@@ -123,6 +127,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     const report = await runSmoke({ real });
     process.stdout.write(renderSmokeReport(report));
     return report.ok ? 0 : 1;
+  }
+
+  if (command === "calibrate") {
+    return runCalibrate({ real: values.real === true });
   }
 
   if (command === "up") {

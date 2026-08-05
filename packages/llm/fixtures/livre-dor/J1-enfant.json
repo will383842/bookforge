@@ -1,0 +1,50 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "comprehension",
+      "score": 9.1,
+      "reason": "Chaque passage technique est précédé d'une situation du quotidien : tout se comprend à la première lecture, y compris les ouvertures narratives."
+    },
+    {
+      "criterion": "phrases",
+      "score": 8.9,
+      "reason": "La moyenne reste autour de douze mots par phrase et aucune phrase ne dépasse vingt-cinq mots dans les sections de fond."
+    },
+    {
+      "criterion": "concepts",
+      "score": 8.8,
+      "reason": "Un seul concept neuf par page, presque toujours introduit par son analogie avant le mot exact."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "concepts",
+      "severity": "mineur",
+      "quote": "rançongiciel",
+      "location": "sections centrales du chapitre, au fil des reprises du terme",
+      "explanation": "Le terme revient plusieurs fois sans que l'image de la lettre de rançon soit rappelée : un enfant l'a oubliée entre deux occurrences.",
+      "suggestion": "Rappeler l'image en trois mots à la deuxième occurrence du terme."
+    },
+    {
+      "criterion": "comprehension",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "passage sur la protection des copies",
+      "explanation": "Le mot est marqué au lexique mais la phrase qui l'entoure suppose qu'on sait déjà ce qu'une clé vient faire dans l'affaire.",
+      "suggestion": "Une demi-phrase d'image (un cadenas dont on garde la clé) suffirait."
+    },
+    {
+      "criterion": "phrases",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "fin de chapitre, annonce du chemin inverse",
+      "explanation": "Les phrases qui portent ce terme sont plus longues que la moyenne du chapitre : l'idée du chemin inverse mériterait une phrase courte à elle seule.",
+      "suggestion": "Scinder la phrase la plus longue autour du terme."
+    }
+  ],
+  "strengths": [
+    "Les histoires d'ouverture rendent chaque idée abstraite immédiatement concrète.",
+    "Aucun mot rare sans explication dans la même page."
+  ],
+  "summary": "Un enfant de dix ans suit tout le raisonnement sans aide ; seuls quelques rappels d'analogies manquent aux reprises des termes du lexique."
+}

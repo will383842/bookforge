@@ -1,0 +1,47 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "contradictions",
+      "score": 9.0,
+      "reason": "Aucun passage n'affirme le contraire d'un autre ; la nuance entre copie et sauvegarde est explicitée là où elle compte."
+    },
+    {
+      "criterion": "promesses",
+      "score": 8.9,
+      "reason": "Les promesses du contrat de lecture (aucune marque, aucun jargon, un test final) sont tenues et identifiables."
+    },
+    {
+      "criterion": "terminologie",
+      "score": 9.1,
+      "reason": "La terminologie suit la bible : un concept, un mot, y compris pour les quatre termes du lexique."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "terminologie",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "transitions entre sections",
+      "explanation": "Le mot glisse parfois du dispositif vers la copie produite ; le contexte lève l'ambiguïté mais la bible réserve un mot à chacun.",
+      "suggestion": "Employer « copie » quand c'est l'objet qui est visé."
+    },
+    {
+      "criterion": "promesses",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "passages sur la copie distante",
+      "explanation": "La promesse de simplicité est frôlée : le lecteur doit accepter le principe d'une clé sans qu'on lui dise où la ranger, point traité seulement plus loin.",
+      "suggestion": "Annoncer en une phrase où la question de la clé sera réglée."
+    },
+    {
+      "criterion": "contradictions",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "annonces croisées entre chapitres",
+      "explanation": "Le renvoi au chapitre consacré au chemin inverse est fait deux fois avec des formulations légèrement différentes de la portée annoncée.",
+      "suggestion": "Aligner les deux annonces sur la même portée."
+    }
+  ],
+  "strengths": ["Les renvois entre chapitres tombent juste et créent une progression réelle."],
+  "summary": "Livre cohérent, promesses tenues ; trois micro-dérives de terminologie et d'annonce à lisser."
+}

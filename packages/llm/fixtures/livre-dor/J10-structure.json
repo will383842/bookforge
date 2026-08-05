@@ -1,0 +1,49 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "equilibre",
+      "score": 9.0,
+      "reason": "Les trois chapitres tiennent dans la fourchette de ±20 % de la cible ; aucun ne double un autre."
+    },
+    {
+      "criterion": "progression",
+      "score": 9.2,
+      "reason": "Chaque chapitre suppose le précédent et prépare le suivant : perte, règle, retour — l'ordre est irréversible."
+    },
+    {
+      "criterion": "ouvertures",
+      "score": 8.9,
+      "reason": "Chaque ouverture accroche par une histoire datée ; aucun « dans ce chapitre nous allons »."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "progression",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "annonces croisées entre chapitres",
+      "explanation": "Le chapitre final est annoncé deux fois avec la même fonction : la seconde annonce n'ajoute pas d'information de structure.",
+      "suggestion": "Différencier la portée des deux annonces."
+    },
+    {
+      "criterion": "equilibre",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "sections définitoires",
+      "explanation": "Les passages définitoires, celui de la protection des copies notamment, sont légèrement plus denses dans la première moitié du livre que dans la seconde.",
+      "suggestion": "Déplacer une définition secondaire vers le lexique."
+    },
+    {
+      "criterion": "ouvertures",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "titres de sections internes",
+      "explanation": "Deux intertitres proches reprennent le même mot-pivot, ce qui affaiblit marginalement leur pouvoir d'appel.",
+      "suggestion": "Varier l'un des deux intertitres."
+    }
+  ],
+  "strengths": [
+    "La progression perte → règle → retour est sensible à la lecture, pas seulement au sommaire."
+  ],
+  "summary": "Structure équilibrée et progressive ; trois retouches d'annonces et d'intertitres possibles."
+}

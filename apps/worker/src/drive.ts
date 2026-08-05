@@ -201,8 +201,18 @@ export async function driveRun(
 
     if (outcome.status === "awaiting_human") {
       // Le run se GÈLE en attendant une validation humaine (ADR-9). Ce n'est ni un échec ni
-      // une fin : la reprise viendra d'un clic, et l'étape est restée .
-      await markRun(deps.prisma, runId, "paused_user", outcome.message);
+      // une fin : la reprise viendra d'un clic, et l'étape est restée `pending`.
+      //
+      // Le statut est RELU avant d'être posé : la non-convergence du Tribunal met déjà le
+      // run en `paused_user` (docs/08 §2.3), et `paused_user → paused_user` serait une
+      // transition illégale — à raison, elle réécrirait une raison de pause déjà donnée.
+      const courant = await deps.prisma.pipelineRun.findUniqueOrThrow({
+        where: { id: runId },
+        select: { status: true },
+      });
+      if (courant.status === "running") {
+        await markRun(deps.prisma, runId, "paused_user", outcome.message);
+      }
       return {
         status: undefined,
         executed,

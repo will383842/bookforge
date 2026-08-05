@@ -1,0 +1,54 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "transition",
+      "score": 9.0,
+      "reason": "On passe d'un chapitre à l'autre sans sentir la couture : chaque ouverture narrative répond à la question laissée ouverte."
+    },
+    {
+      "criterion": "promesse-tremplin",
+      "score": 9.1,
+      "reason": "Chaque chapitre ouvre exactement sur la promesse faite en fin du précédent : la règle après la perte, le retour après la règle."
+    },
+    {
+      "criterion": "rappels",
+      "score": 8.8,
+      "reason": "Les rappels tiennent en une phrase et suffisent ; ni redite, ni amnésie."
+    },
+    {
+      "criterion": "energie",
+      "score": 8.9,
+      "reason": "L'énergie monte d'un chapitre à l'autre, portée par des ouvertures de plus en plus proches du lecteur."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "transition",
+      "severity": "mineur",
+      "quote": "Cette règle existe depuis longtemps. Elle tient en trois chiffres.",
+      "location": "couture chapitre 1 → chapitre 2, entrée dans la règle",
+      "explanation": "L'annonce de la règle est efficace mais légèrement mécanique : deux phrases déclaratives là où la couture précédente passait par une scène.",
+      "suggestion": "Fondre l'annonce dans la fin de l'histoire d'ouverture."
+    },
+    {
+      "criterion": "rappels",
+      "severity": "mineur",
+      "quote": "Le chapitre 2, lui, va vous donner la règle qui rend cette réponse possible.",
+      "location": "fin du chapitre 1, tremplin vers la règle",
+      "explanation": "Le tremplin nomme le chapitre par son numéro, ce qui fait sentir la couture qu'il devrait effacer.",
+      "suggestion": "Nommer la promesse plutôt que le numéro de chapitre."
+    },
+    {
+      "criterion": "energie",
+      "severity": "mineur",
+      "quote": "le troisième chapitre ne parle que de cela",
+      "location": "chapitre 1, annonce du chapitre final",
+      "explanation": "Cette annonce anticipée du chapitre 3 depuis le chapitre 1 court-circuite d'un cran la montée d'énergie que la couture 2 → 3 devait produire seule.",
+      "suggestion": "Garder l'annonce mais sans pointer le chapitre, pour préserver la surprise de la couture."
+    }
+  ],
+  "strengths": [
+    "La promesse de chaque tremplin est tenue dès la première page du chapitre suivant."
+  ],
+  "summary": "Lecture continue fluide, promesses de coutures tenues ; trois micro-coutures gagneraient à cacher leur mécanique."
+}

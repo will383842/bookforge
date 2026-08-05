@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "acquis",
+      "score": 9.0,
+      "reason": "L'acquis de chaque chapitre se nomme en une phrase : identifier ce qu'on perdrait, appliquer la règle des trois copies, éprouver le retour."
+    },
+    {
+      "criterion": "capacite",
+      "score": 9.2,
+      "reason": "Chaque chapitre se ferme sur un pas concret faisable le jour même, avec son mode d'emploi."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "capacite",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "conseil de protection de la copie distante",
+      "explanation": "Le geste est recommandé sans mini mode d'emploi sur place : le lecteur sait qu'il faut le faire, pas encore par où commencer.",
+      "suggestion": "Renvoyer explicitement vers l'outil ou l'étape qui le rend faisable."
+    },
+    {
+      "criterion": "acquis",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "passages sur l'historique des copies",
+      "explanation": "L'acquis conceptuel (l'historique prime sur la copie) est présent mais n'est pas reformulé en une phrase nommable par le lecteur.",
+      "suggestion": "Ajouter la phrase d'acquis dans le récapitulatif."
+    },
+    {
+      "criterion": "capacite",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "annonces du test final",
+      "explanation": "Entre l'annonce du test et son mode d'emploi, le lecteur reste une section sans savoir quoi faire de l'idée.",
+      "suggestion": "Donner dès l'annonce le premier micro-geste (bloquer le créneau)."
+    }
+  ],
+  "strengths": ["Les encadrés d'action transforment chaque acquis en geste daté."],
+  "summary": "Transformation nette chapitre par chapitre ; trois passerelles entre acquis et geste à renforcer."
+}

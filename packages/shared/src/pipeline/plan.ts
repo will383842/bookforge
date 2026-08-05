@@ -330,15 +330,20 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     const ouverture = `E2:chapitre:${i}`;
     const redaction = `E3:chapitre:${i}`;
     const resume = `E4:chapitre:${i}`;
+    const tribunal = `TRIBUNAL:chapitre:${i}`;
     push(llm(ouverture, "E2-ouverture-chapitre", precedent, { chapterIndex: i }));
     push(llm(redaction, "E3-redacteur-chapitre", [ouverture], { chapterIndex: i, cost: 4 }));
     push(llm(resume, "E4-resumeur-continuite", [redaction], { chapterIndex: i }));
-    // La boucle qualité (juges du chapitre ∥ → W1/W2/W3 ciblées → re-juges, max 3) arrive au
-    // lot 4 : elle s'insérera ICI, entre E4 et le chapitre suivant. Ne pas la déclarer
-    // aujourd'hui est un choix explicite — une étape planifiée que rien n'exécute laisserait
-    // le run en attente indéfinie, ce qui est pire qu'une étape absente et datée.
-    precedent = [resume];
-    finsDeChapitre.push(resume);
+    // La boucle qualité (docs/06 §2 : « [juges du chapitre en ∥] → si échec : W1/W2/W3
+    // ciblées → re-juges (max 3) »). UNE étape orchestratrice : les boucles sont dynamiques
+    // et le plan est figé au lancement — la granularité fine (un stepKey par juge et par
+    // boucle, docs/04) vit dans `Verdict` et dans le journal de la passerelle, pas dans des
+    // étapes créées à la volée. Coût 12 : une salve compte douze juges.
+    push(mecanique(tribunal, [resume], { chapterIndex: i, cost: 12, queue: "llm" }));
+    // Le chapitre suivant part du chapitre JUGÉ : écrire la suite d'un texte que le
+    // Tribunal va faire réécrire propagerait les défauts avant leur correction.
+    precedent = [tribunal];
+    finsDeChapitre.push(tribunal);
   }
 
   // Gabarits propres au moule (docs/10 §4) : une étape par gabarit déclaré, sans une seule
@@ -390,6 +395,13 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     push(mecanique("LEXIQUE", dernierePiece));
     dernierePiece = ["LEXIQUE"];
   }
+
+  // « LEXIQUE → juges sur les nouvelles pièces » (docs/06 §2) : le préambule, l'intro, la
+  // conclusion et l'essentiel viennent d'être écrits et N'ONT JAMAIS été jugés — les boucles
+  // de chapitre ne les couvrent pas. Sans cette étape, ces pièces n'étaient relues que par
+  // le double jury, noyées dans le manuscrit : le trou M3 de la relecture du lot 3.
+  push(mecanique("TRIBUNAL:pieces", dernierePiece, { cost: 12, queue: "llm" }));
+  dernierePiece = ["TRIBUNAL:pieces"];
 
   /* ------------------------------------------------------------------- buzz */
 

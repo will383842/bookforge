@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "boucles",
+      "score": 8.9,
+      "reason": "Il y a toujours au moins une question ouverte qui tire le lecteur : que perdrais-je, la règle suffira-t-elle, le retour marchera-t-il."
+    },
+    {
+      "criterion": "fins-de-chapitre",
+      "score": 9.1,
+      "reason": "Chaque fin donne envie de commencer le chapitre suivant immédiatement, en nommant ce qu'il va résoudre."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "boucles",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "annonces successives du chemin inverse",
+      "explanation": "La boucle du retour est ouverte tôt et rouverte plusieurs fois sans indice nouveau : la tension s'use légèrement à la troisième annonce.",
+      "suggestion": "Ajouter un indice concret (un échec possible) à la dernière annonce."
+    },
+    {
+      "criterion": "fins-de-chapitre",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "récapitulatifs de fin de chapitre",
+      "explanation": "Les récapitulatifs, nécessaires, retombent d'un demi-ton juste avant les tremplins de fin.",
+      "suggestion": "Placer le tremplin après la dernière puce, au plus près de la page tournée."
+    },
+    {
+      "criterion": "boucles",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "détour sur la protection des copies",
+      "explanation": "Le détour referme sa mini-boucle trop vite : la question de la clé perdue aurait pu rester ouverte jusqu'au test final.",
+      "suggestion": "Suspendre la réponse jusqu'au chapitre du test."
+    }
+  ],
+  "strengths": ["Les tremplins de fin de chapitre nomment exactement la promesse du suivant."],
+  "summary": "Le lecteur du soir ne pose le livre à aucune page ; trois boucles secondaires pourraient rester ouvertes plus longtemps."
+}

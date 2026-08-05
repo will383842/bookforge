@@ -1,0 +1,45 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "envie",
+      "score": 9.0,
+      "reason": "La règle a maintenant une attitude : le passage réécrit relance l'élan au moment exact où il retombait, et l'on tourne la page jusqu'à l'exemple final."
+    },
+    {
+      "criterion": "plages-arides",
+      "score": 8.9,
+      "reason": "La plage aride signalée en première boucle est brisée par la scène des épaules haussées ; plus de six cents mots d'affilée sans concret."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "envie",
+      "severity": "mineur",
+      "quote": "demandez-lui quelle marque choisir ou quel logiciel installer, elle hausse les épaules",
+      "location": "chapitre 2, section « Trois copies, deux supports, un ailleurs », passage réécrit",
+      "explanation": "La personnification de la règle fonctionne ; elle pourrait être rappelée d'un mot dans la section suivante pour prolonger son effet.",
+      "suggestion": "Faire hausser les épaules à la règle une seconde fois, plus loin."
+    },
+    {
+      "criterion": "plages-arides",
+      "severity": "mineur",
+      "quote": "sauvegarde incrémentale",
+      "location": "chapitre 2, section « Ce que la règle ne dit pas »",
+      "explanation": "La reprise du mécanisme d'historique reste définitoire, mais elle est désormais courte et le rythme global l'absorbe.",
+      "suggestion": "Un renvoi au lexique suffirait à la place de la redéfinition."
+    },
+    {
+      "criterion": "plages-arides",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "chapitre 2, section « Pourquoi une copie hors de chez vous »",
+      "explanation": "Le détour par la protection de la copie voyageuse reste le passage le plus sec du chapitre, sans être une plage aride au sens de la grille.",
+      "suggestion": "Une image d'une demi-ligne (la valise volée) existe déjà plus haut : la rapprocher."
+    }
+  ],
+  "strengths": [
+    "La correction de fond a traité le reproche majeur sans affaiblir la rigueur de la règle.",
+    "L'équilibre récit/démonstration est désormais constant sur tout le chapitre."
+  ],
+  "summary": "Le passage réécrit donne à la règle une présence : le chapitre se lit d'un trait. Les reproches restants sont mineurs et ne bloquent pas."
+}

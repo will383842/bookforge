@@ -1,0 +1,49 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "execution",
+      "score": 9.0,
+      "reason": "Deux cas d'entrée distincts ont été réellement exécutés sur le modèle cible et les sorties brutes sont reproduites dans le dossier de banc."
+    },
+    {
+      "criterion": "tenue-de-promesse",
+      "score": 8.9,
+      "reason": "La sortie fait ce que la fiche annonce : un plan de vérification en trois étapes qui se conclut par un verdict actionnable."
+    },
+    {
+      "criterion": "completude-fiche",
+      "score": 8.8,
+      "reason": "Objectif, prompt copiable, variables et exemple réel sont présents ; les erreurs classiques sont couvertes par le verdict de couverture."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "tenue-de-promesse",
+      "severity": "mineur",
+      "quote": "aucune copie hors de chez vous n'a été trouvée",
+      "location": "sortie réelle, étape 1 du plan",
+      "explanation": "La sortie constate l'absence de copie distante mais ne la relie pas explicitement au risque de lieu que la fiche promet de couvrir.",
+      "suggestion": "Faire nommer le risque (incendie, vol) dans la phrase de constat."
+    },
+    {
+      "criterion": "completude-fiche",
+      "severity": "mineur",
+      "quote": "restauration réussie, couverture incomplète",
+      "location": "sortie réelle, verdict final",
+      "explanation": "Le verdict final est net mais la fiche ne montre pas de variante pour le cas où la restauration elle-même échoue.",
+      "suggestion": "Ajouter la variante « échec de restauration » aux cas de la fiche."
+    },
+    {
+      "criterion": "execution",
+      "severity": "mineur",
+      "quote": "l'opération a pris quatre minutes",
+      "location": "sortie réelle, étape 2 du plan",
+      "explanation": "La durée mesurée n'est produite que par le modèle testé : un troisième cas d'entrée la confirmerait sur un fichier plus lourd.",
+      "suggestion": "Ajouter un cas d'entrée volumineux au banc."
+    }
+  ],
+  "strengths": [
+    "Les sorties montrées sont de vraies sorties du banc, verbatim, pas des exemples rédigés."
+  ],
+  "summary": "L'artefact est réellement exécuté et tient sa promesse ; une variante d'échec et un cas volumineux complèteraient la fiche."
+}

@@ -945,3 +945,82 @@ non reproductible ne prouve AUCUN des points qu'il valide (docs/17 §4).
 - **Le banc d'essai, le double jury, le contrôle de marque, le contrôle de plagiat et les
   visuels** sont déclarés dans le plan et n'ont pas d'exécuteur : le run s'arrête sur un
   message daté plutôt que de les déclarer faits. **Lots 4, 5 et 6**, comme docs/17 le prévoit.
+
+## D-026 — Tribunal et Banc d'essai : arbitrages du lot 4 (2026-08-05)
+
+**1. La note d'un juge est CALCULÉE, jamais lue.** Le modèle rend une note par critère et
+des reproches cités ; la moyenne pondérée est faite mécaniquement, au dixième — le pas de
+`scoreSchema`. Un juge complaisant qui rendrait « 8,6 » pour des critères à 7,9 est
+précisément ce que docs/08 §2 traque : lui demander de faire l'arithmétique, c'est lui
+demander de se surveiller. La grille doit être couverte EXACTEMENT (ni critère manquant, ni
+critère inconnu, ni doublon) — sinon la note serait celle d'une autre grille sous le même
+nom.
+
+**2. Les boucles du Tribunal ne sont PAS des étapes du plan.** docs/04 donne l'exemple
+`J6:chapitre:4:boucle:2` en `stepKey`, mais le plan est figé au lancement (D-023 §1) et les
+boucles sont dynamiques — la boucle 2 n'existe que si la boucle 1 a échoué. Une étape
+ORCHESTRATRICE par cible (`TRIBUNAL:chapitre:4`) porte le `StepState` ; la granularité fine
+vit dans `Verdict` (une ligne par juge et par boucle) et dans le journal de la passerelle,
+qui reçoit exactement le `stepKey` au format du dossier. La traçabilité d'ADR-7 est tenue ;
+c'est le plan qui ne se déforme pas.
+
+**3. Le « mélange » du double jury est un RENVERSEMENT.** docs/08 §2.4 demande les
+« chapitres en ordre mélangé » ; docs/16 exige un Livre d'Or comparable à des golden files.
+`Math.random()` rendrait chaque exécution différente — l'ordre inverse casse la lecture
+linéaire (ce que le re-test de cohérence demande) en restant reproductible. La « température
+différente » du même paragraphe n'est PAS implémentée : le Claude Agent SDK ne l'expose pas
+(dette, notée ici, réexaminée si le SDK l'expose).
+
+**4. Un refus APRÈS les passes globales part directement en arbitrage.** Le re-jugement sur
+diff (N.5) et le double jury ne bouclent pas sur W1-W3 : ces passes sont écrites pour UN
+chapitre, et relancer des réécritures ciblées sur ce que W4-W6 viennent d'unifier referait
+dériver le manuscrit final. Même règle pour les pièces liminaires — réécrire l'introduction à
+l'aveugle casserait la promesse qu'elle duplique (E5). Un refus à ce stade est rare et
+GRAVE : c'est à l'humain de le voir (ADR-9).
+
+**5. Les pièces liminaires sont jugées EN BLOC.** docs/06 §2 : « LEXIQUE → juges sur les
+nouvelles pièces » — le trou M3 de la relecture du lot 3, désormais branché
+(`TRIBUNAL:pieces`). Préambule, introduction, conclusion et essentiel se répondent (l'intro
+promet, la conclusion récapitule, l'essentiel condense) : les juger une à une multiplierait
+les salves pour perdre ce que J4 doit y vérifier — leur cohérence entre elles.
+
+**6. L'arbitrage est un GESTE, pas un état.** `arbitrateVerdicts` pose `humanOverride` sur
+le DERNIER verdict de chaque juge refusant ; la reprise du Tribunal relit les verdicts
+arbitrés et conclut SANS rien repayer. Relancer un run gelé sans avoir arbitré le regèle
+aussitôt, à zéro appel : le blocage ne s'use pas, et aucun seuil n'est jamais touché
+(docs/08 §2.3, « AUCUN abaissement automatique de seuil, jamais »).
+
+**7. Le garde-fou de lisibilité déclenche W3 HORS boucle.** docs/08 §1 bis : un indice hors
+bornes ne consomme pas de boucle de juge. Les bornes par défaut sont plus larges que la
+cible nominale (moyenne 12 → déclenchement à 18) : un garde-fou qui se déclenche sur
+l'objectif enverrait W3 sur des textes déjà bons, et chaque déclenchement coûte un appel.
+Elles se durcissent quand le moule surcharge J1 au-delà de 8,5 — le proxy de « promesse de
+simplicité ». La liste de fréquence du français est EMBARQUÉE (~1 100 formes) : le ratio de
+mots rares mesure une proportion comparée de version en version, une liste stable vaut mieux
+qu'une liste parfaite et changeante.
+
+**8. Le banc d'essai enveloppe la sortie en JSON, et c'est un artifice DU RUNNER.** La
+passerelle valide du JSON ; la sortie d'un artefact est du texte libre. Le runner demande
+`{"output": "…"}` et le livre ne montre QUE `output`, verbatim — les sorties d'exemple sont
+de vraies sorties (L.3). Le corps de l'artefact est exécuté TEL QUE PUBLIÉ, sans
+amélioration : le lecteur copiera le corps publié, pas une version optimisée pour le test.
+La boucle « prompt raté → réécriture → nouveau test » de L.3 n'est PAS automatisée : un
+artefact refusé par J16 reste `validated: false` et le rapport le nomme — la réécriture d'un
+artefact est un geste d'auteur, pas une passe silencieuse (réexaminé au lot 10 avec les
+runners multi-modèles).
+
+**9. L'Edition naît AVEC le run.** `Edition 1.0 (fr, building)` est créée au lancement d'un
+run `full` : elle est le foyer du rapport qualité (docs/08 §4) et du gel des prompts. Sans
+elle, le double jury n'aurait nulle part où archiver le document sur lequel l'humain décide
+de publier.
+
+**10. `bookforge calibrate` mesure, ne règle rien.** L'écart juge/humain est affiché par
+juge, sur un corpus versionné noté par l'humain (`packages/cli/calibration/`). Régler un
+seuil reste un geste humain — l'outil montre, l'humain décide. Le mode par défaut est MOCK
+(ADR-8) ; `--real` consomme du quota, jamais en CI, même règle que `smoke` (D-021).
+
+**Dette du lot, datée :** la température différente du double jury (SDK) ; la mémoire
+inter-livres de J5 (annexe D.2, « entre livres d'une même collection ») qui suppose les
+collections (docs/04 `Series`) réellement peuplées — au plus tôt lot 9 ; le Tribunal EN
+(branchement au lot 7 avec la traduction, les seeds existent) ; J11 visuel (lot 5) et J12
+écoute (V1.1).

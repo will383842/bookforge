@@ -1,0 +1,14 @@
+{
+  "name": "@bookforge/tribunal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@bookforge/llm": "workspace:*",
+    "@bookforge/shared": "workspace:*",
+    "zod": "^3.24.1"
+  }
+}

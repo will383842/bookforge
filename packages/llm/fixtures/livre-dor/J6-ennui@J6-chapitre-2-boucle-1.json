@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "envie",
+      "score": 6.2,
+      "reason": "Un lecteur motivé finit le chapitre mais ne le recommande pas : après l'ouverture, la section sur la règle retombe dans l'exposé."
+    },
+    {
+      "criterion": "plages-arides",
+      "score": 6.8,
+      "reason": "Une plage d'environ six cents mots sans histoire ni surprise s'installe entre l'énoncé de la règle et l'exemple de l'association."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "envie",
+      "severity": "majeur",
+      "quote": "La règle est volontairement grossière. Elle ne parle ni de marque, ni de logiciel, ni de technologie, et c'est ce qui lui a permis de survivre à trois générations de matériel.",
+      "location": "chapitre 2, section « Trois copies, deux supports, un ailleurs », troisième paragraphe",
+      "explanation": "Le passage énumère trois négations abstraites au moment exact où le lecteur vient d'accepter la règle : l'élan de l'ouverture s'y éteint, sans image ni situation pour le relancer.",
+      "suggestion": "Reformuler le passage en scène ou en dialogue implicite : donner à la règle une attitude, pas une liste de négations."
+    },
+    {
+      "criterion": "plages-arides",
+      "severity": "important",
+      "quote": "Changer de support, c'est changer de mode de défaillance.",
+      "location": "chapitre 2, section « Pourquoi deux supports différents »",
+      "explanation": "La démonstration qui suit cette phrase enchaîne trois paragraphes d'argumentation sans un seul exemple incarné avant l'encadré de citation.",
+      "suggestion": "Insérer une situation d'une ligne au milieu de la démonstration."
+    },
+    {
+      "criterion": "plages-arides",
+      "severity": "mineur",
+      "quote": "sauvegarde incrémentale",
+      "location": "chapitre 2, section « Ce que la règle ne dit pas »",
+      "explanation": "La reprise du mécanisme d'historique reste purement définitoire alors que le chapitre 1 l'avait déjà défini.",
+      "suggestion": "Remplacer la redéfinition par un renvoi et un exemple."
+    }
+  ],
+  "strengths": ["L'ouverture sur l'incident du 31 janvier 2017 est la meilleure des trois."],
+  "summary": "Le chapitre décroche après son ouverture : la section de la règle aligne des négations abstraites et une plage de six cents mots reste sans concret. Réécriture de fond nécessaire."
+}

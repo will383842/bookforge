@@ -185,18 +185,23 @@ describe("le plan est un DAG valide", () => {
   });
 
   it("écrit les chapitres en SÉRIE, jamais en parallèle (docs/06 §2)", () => {
-    // E4 produit le résumé de continuité qui alimente le chapitre suivant. Deux chapitres
-    // concurrents s'ignoreraient — un défaut de cohérence devenu systématique.
+    // E4 produit le résumé de continuité qui alimente le chapitre suivant, et le Tribunal
+    // juge chaque chapitre AVANT que le suivant ne parte : écrire la suite d'un texte que
+    // les juges vont faire réécrire propagerait les défauts avant leur correction.
     const plan = buildRunPlan({ options: options({ forcedChapters: 4 }), mold: mold() });
     for (let i = 2; i <= 4; i += 1) {
       expect(
-        dependDe(plan.steps, `E2:chapitre:${i}`, `E4:chapitre:${i - 1}`),
+        dependDe(plan.steps, `E2:chapitre:${i}`, `TRIBUNAL:chapitre:${i - 1}`),
         `chapitre ${i}`,
       ).toBe(true);
+      expect(
+        dependDe(plan.steps, `TRIBUNAL:chapitre:${i - 1}`, `E4:chapitre:${i - 1}`),
+        `tribunal ${i - 1}`,
+      ).toBe(true);
     }
-    // Tout est fait jusqu'au premier chapitre inclus : un seul deuxième chapitre doit
+    // Tout est fait jusqu'au premier chapitre JUGÉ inclus : un seul deuxième chapitre doit
     // pouvoir démarrer, et aucun troisième.
-    const finPremierChapitre = rang(plan.steps, "E4:chapitre:1");
+    const finPremierChapitre = rang(plan.steps, "TRIBUNAL:chapitre:1");
     const etats: StepView[] = plan.steps.map((step) => ({
       key: step.key,
       status: rang(plan.steps, step.key) <= finPremierChapitre ? "done" : "pending",

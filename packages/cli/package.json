@@ -16,8 +16,9 @@
   },
   "dependencies": {
     "@bookforge/db": "workspace:*",
-    "@bookforge/shared": "workspace:*",
     "@bookforge/llm": "workspace:*",
+    "@bookforge/shared": "workspace:*",
+    "@bookforge/tribunal": "workspace:*",
     "zod": "^3.24.1"
   }
 }

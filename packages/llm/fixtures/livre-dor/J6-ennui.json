@@ -1,0 +1,44 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "envie",
+      "score": 9.0,
+      "reason": "L'ouverture narrative accroche et chaque section se referme sur une question qui tire vers la suivante : on tourne la page sans y penser."
+    },
+    {
+      "criterion": "plages-arides",
+      "score": 8.8,
+      "reason": "Jamais plus de quatre cents mots sans histoire, exemple ou surprise ; les encadrés cassent les plages explicatives."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "plages-arides",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "passages définitoires autour du mot",
+      "explanation": "Les passages qui définissent ce que le mot recouvre sont les plages les plus sèches du texte : exacts, mais sans image ni situation pendant quelques phrases.",
+      "suggestion": "Glisser une situation d'une ligne au milieu de la définition."
+    },
+    {
+      "criterion": "envie",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "passage sur la protection des copies",
+      "explanation": "Le détour par la protection ralentit brièvement l'élan du raisonnement principal avant que l'exemple ne le relance.",
+      "suggestion": "Raccourcir la transition d'entrée dans le détour."
+    },
+    {
+      "criterion": "plages-arides",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "annonces du chapitre final",
+      "explanation": "Les annonces répétées du chemin inverse promettent plus qu'elles ne montrent : une micro-scène rendrait l'attente active.",
+      "suggestion": "Illustrer une annonce par une situation d'une phrase."
+    }
+  ],
+  "strengths": [
+    "Les ouvertures narratives comptent parmi les meilleures du genre : datées, incarnées, résolues."
+  ],
+  "summary": "Un lecteur du soir finit le chapitre sans décrocher ; trois passages définitoires mériteraient une image de plus."
+}

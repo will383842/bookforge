@@ -1,0 +1,47 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "termes-non-expliques",
+      "score": 9.0,
+      "reason": "Chaque terme technique est reformulé ou imagé dans la même page, et les quatre termes du lexique sont marqués à leur première apparition."
+    },
+    {
+      "criterion": "analogies",
+      "score": 8.9,
+      "reason": "Les reformulations s'appuient sur des situations domestiques (tiroir, valise, carnet), jamais sur d'autres termes techniques."
+    },
+    {
+      "criterion": "constance",
+      "score": 9.1,
+      "reason": "Un concept garde le même nom d'un bout à l'autre du texte, conformément à la bible."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "analogies",
+      "severity": "mineur",
+      "quote": "rançongiciel",
+      "location": "premières occurrences du terme",
+      "explanation": "La définition donnée sur place est exacte mais abstraite : l'image de la lettre de rançon n'est déployée qu'une occurrence plus loin.",
+      "suggestion": "Coller l'image à la première occurrence du terme."
+    },
+    {
+      "criterion": "termes-non-expliques",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "passages sur la copie distante",
+      "explanation": "Le terme est marqué au lexique mais sa reformulation sur place tient en un seul adjectif (« illisible ») : c'est un peu court pour un lecteur pressé.",
+      "suggestion": "Ajouter la reformulation en une proposition (« rendre illisible sans la clé »)."
+    },
+    {
+      "criterion": "constance",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "ensemble du chapitre",
+      "explanation": "Le mot désigne tantôt l'opération, tantôt l'objet produit : la distinction est presque toujours claire par le contexte, mais pas signalée.",
+      "suggestion": "Trancher une fois pour toutes dans une parenthèse à la première ambiguïté."
+    }
+  ],
+  "strengths": ["Aucun terme de la liste noire utilisé tel quel."],
+  "summary": "Le contrat anti-jargon est tenu : tout terme technique est expliqué sur place, avec trois retouches mineures d'analogies à resserrer."
+}

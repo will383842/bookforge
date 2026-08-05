@@ -129,9 +129,22 @@ export async function launchRun(prisma: PrismaClient, input: LaunchRunInput): Pr
         });
 
   const run = await prisma.$transaction(async (tx) => {
+    // L'Edition naît AVEC le run (docs/04 : `PipelineRun.editionId`, `Edition.status:
+    // building`). Elle est le foyer du rapport qualité (docs/08 §4) et du gel des prompts —
+    // sans elle, le double jury n'aurait nulle part où archiver le document même sur lequel
+    // l'humain décide de publier (ADR-9). `1.0` : la génération initiale ; les mises à jour
+    // (docs/15) créeront les suivantes.
+    const edition = await tx.edition.upsert({
+      where: {
+        bookId_language_versionLabel: { bookId: book.id, language: "fr", versionLabel: "1.0" },
+      },
+      update: {},
+      create: { bookId: book.id, language: "fr", versionLabel: "1.0", status: "building" },
+    });
     const created = await tx.pipelineRun.create({
       data: {
         bookId: book.id,
+        editionId: edition.id,
         kind: input.kind ?? "full",
         status: "running",
         plan,

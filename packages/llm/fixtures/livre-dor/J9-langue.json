@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "grammaire",
+      "score": 9.3,
+      "reason": "Aucune faute d'accord ni de concordance relevée sur l'ensemble du texte."
+    },
+    {
+      "criterion": "typographie",
+      "score": 8.8,
+      "reason": "Guillemets français, tirets et espaces globalement justes ; quelques espaces insécables restent à poser avant la composition."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "typographie",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "phrases interrogatives autour du terme",
+      "explanation": "Deux interrogatives proches du terme attendent leur espace insécable avant le point d'interrogation ; le polissage typographique devra les poser.",
+      "suggestion": "Laisser la passe typographique poser les insécables."
+    },
+    {
+      "criterion": "typographie",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "incises autour du terme",
+      "explanation": "Une incise voisine emploie un trait d'union là où un tiret serait attendu par la charte.",
+      "suggestion": "Normaliser le tiret à la composition."
+    },
+    {
+      "criterion": "grammaire",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "accords de proximité dans les énumérations",
+      "explanation": "Un accord de proximité dans une énumération autour du mot est défendable mais pourrait surprendre un correcteur classique.",
+      "suggestion": "Reformuler l'énumération pour lever le doute."
+    }
+  ],
+  "strengths": ["Le niveau de langue est constant, sans familiarité ni raideur."],
+  "summary": "Langue impeccable sur le fond ; trois points de composition typographique à confier à la passe dédiée."
+}

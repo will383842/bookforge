@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "generalites",
+      "score": 6.5,
+      "reason": "La révision a retouché l'inventaire des biens à perdre, mais l'ouverture et la typologie des pertes restent celles de tous les livres du rayon."
+    },
+    {
+      "criterion": "angle",
+      "score": 6.0,
+      "reason": "Le passage retouché reformule sans ré-angler : l'angle contre-intuitif promis n'est toujours pas démontré dans le chapitre."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "generalites",
+      "severity": "majeur",
+      "quote": "Cette histoire est célèbre chez les informaticiens et on la raconte en général pour faire sourire.",
+      "location": "chapitre 1, ouverture, troisième paragraphe",
+      "explanation": "Le reproche de la première boucle subsiste à l'identique : la révision n'a pas touché l'ouverture, qui reste l'exemple canonique du domaine sans angle propre.",
+      "suggestion": "Le reproche portait sur l'ouverture ; c'est elle qu'il faut ré-angler, pas l'inventaire."
+    },
+    {
+      "criterion": "generalites",
+      "severity": "important",
+      "quote": "Quand on demande à quelqu'un pourquoi il pourrait perdre ses fichiers, il répond « si mon ordinateur tombe en panne »",
+      "location": "chapitre 1, section « Trois façons de tout perdre »",
+      "explanation": "La typologie standard est inchangée ; la retouche opérée ailleurs n'a aucun effet sur ce développement générique.",
+      "suggestion": "Renverser la hiérarchie des causes dès la première phrase de la section."
+    },
+    {
+      "criterion": "angle",
+      "severity": "important",
+      "quote": "Une panne se répare avec une pièce détachée.",
+      "location": "chapitre 1, encadré d'attention",
+      "explanation": "L'encadré n'a pas bougé : l'angle promis reste absent du seul endroit du chapitre mis en exergue.",
+      "suggestion": "Réécrire l'encadré autour du chemin inverse."
+    }
+  ],
+  "strengths": ["La retouche de l'inventaire est plus vivante que la version précédente."],
+  "summary": "La révision a modifié un passage que personne ne reprochait : les trois reproches de la boucle 1 subsistent mot pour mot."
+}

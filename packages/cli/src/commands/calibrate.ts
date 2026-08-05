@@ -1,0 +1,144 @@
+/**
+ * `bookforge calibrate` — l'étalonnage des juges (docs/08 §2.2).
+ *
+ * « Fait noter par chaque juge un corpus de textes de qualité connue (vos livres exemples
+ * notés par VOUS + fixtures) et affiche l'écart juge/humain. Les seuils se règlent sur ces
+ * données, pas au doigt mouillé. À refaire quand les gabarits de juges changent. »
+ *
+ * Par défaut la commande tourne en MOCK (ADR-8) : elle prouve la chaîne sans toucher au
+ * quota. `--real` fait noter le corpus par de vrais appels — c'est le geste utile, à faire
+ * volontairement, jamais en CI (même règle que `smoke`, D-021).
+ *
+ * Le corpus vit dans `packages/cli/calibration/` : des textes de qualité CONNUE, notés par
+ * un humain. Il est versionné — l'écart mesuré n'a de sens que si la référence ne bouge pas
+ * entre deux mesures.
+ */
+
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { judgeRubricSchema, errorMessage } from "@bookforge/shared";
+import { createMockGateway, type LlmGateway } from "@bookforge/llm";
+import { calibrateJudges, type CalibrationSample, type JudgeInfo } from "@bookforge/tribunal";
+import { JUDGE_SEEDS } from "@bookforge/db/seed";
+
+/** Un fichier du corpus : texte + notes humaines par juge. */
+const sampleFileSchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string().min(1),
+    text: z.string().min(50),
+    humanScores: z.record(z.number().min(0).max(10)),
+  })
+  .strict();
+
+/** Racine du corpus, résolue depuis ce fichier — jamais un chemin en dur. */
+export function calibrationRoot(): string {
+  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "calibration");
+}
+
+export function loadCorpus(root: string = calibrationRoot()): CalibrationSample[] {
+  if (!existsSync(root)) return [];
+  const samples: CalibrationSample[] = [];
+  for (const name of readdirSync(root)) {
+    if (!name.endsWith(".json")) continue;
+    // Un fichier de corpus illisible LÈVE : un étalonnage sur un corpus partiel afficherait
+    // des écarts calculés sur autre chose que la référence versionnée.
+    samples.push(sampleFileSchema.parse(JSON.parse(readFileSync(join(root, name), "utf8"))));
+  }
+  return samples;
+}
+
+export interface CalibrateOptions {
+  real: boolean;
+  locale?: "fr" | "en";
+  /** Passerelle injectable — les tests ne consomment jamais de quota. */
+  gateway?: LlmGateway;
+  corpus?: CalibrationSample[];
+  write?: (line: string) => void;
+}
+
+/**
+ * La commande. Rend un code de sortie : 0 si l'étalonnage a tourné, 1 si rien n'a pu être
+ * mesuré — un étalonnage vide n'est pas un étalonnage réussi.
+ */
+export async function runCalibrate(options: CalibrateOptions): Promise<number> {
+  const write = options.write ?? ((line: string) => process.stdout.write(`${line}\n`));
+  const locale = options.locale ?? "fr";
+
+  const corpus = options.corpus ?? loadCorpus();
+  if (corpus.length === 0) {
+    write("  Aucun texte dans le corpus d'étalonnage (packages/cli/calibration/).");
+    write("  Ajoutez des textes notés par un humain : { id, title, text, humanScores }.");
+    return 1;
+  }
+
+  // Les juges viennent des SEEDS — la même source que la base : étalonner d'autres grilles
+  // que celles qui jugeront les livres mesurerait l'écart d'un autre tribunal.
+  const juges: JudgeInfo[] = JUDGE_SEEDS.filter((seed) => seed.language === locale).map((seed) => ({
+    key: seed.key,
+    language: seed.language,
+    name: seed.name,
+    rubric: judgeRubricSchema.parse(seed.rubric),
+    blocking: seed.blocking,
+  }));
+
+  let gateway = options.gateway;
+  if (gateway === undefined) {
+    if (options.real) {
+      // Le chemin réel réutilise la passerelle Claude Max (ADR-2), branchée EXACTEMENT comme
+      // `smoke --real` : SDK importé dynamiquement, jamais requis pour le reste de la CLI.
+      const { createClaudeMaxGateway } = await import("@bookforge/llm");
+      const sdk = (await import("@anthropic-ai/claude-agent-sdk")) as unknown as {
+        query: unknown;
+      };
+      if (typeof sdk.query !== "function") {
+        write("  Le Claude Agent SDK n'expose pas `query` : version incompatible.");
+        return 1;
+      }
+      gateway = createClaudeMaxGateway({
+        query: sdk.query as Parameters<typeof createClaudeMaxGateway>[0]["query"],
+      });
+      write("  Mode RÉEL : chaque note consomme du quota Claude Max.");
+    } else {
+      gateway = createMockGateway();
+      write("  Mode MOCK (ADR-8) : aucun quota consommé. Utilisez --real pour un étalonnage réel.");
+    }
+  }
+
+  try {
+    const report = await calibrateJudges(gateway, juges, corpus);
+
+    if (report.entries.length === 0 && report.failures.length > 0) {
+      write(`  Aucune note obtenue — ${report.failures.length} échec(s) :`);
+      for (const failure of report.failures.slice(0, 5)) {
+        write(`    ${failure.judgeKey} sur ${failure.sampleId} : ${failure.reason}`);
+      }
+      return 1;
+    }
+
+    write("");
+    write("  ÉCART JUGE / HUMAIN (positif = juge plus généreux — la complaisance mesurée)");
+    write("");
+    for (const ligne of report.byJudge.sort((a, b) => b.meanGap - a.meanGap)) {
+      const signe = ligne.meanGap > 0 ? "+" : "";
+      write(
+        `  ${ligne.judgeKey.padEnd(22)} ${signe}${ligne.meanGap.toFixed(2)}  (${ligne.samples} texte(s))`,
+      );
+    }
+    if (report.failures.length > 0) {
+      write("");
+      write(`  ${report.failures.length} appel(s) en échec — ces juges ne sont PAS étalonnés :`);
+      for (const failure of report.failures) {
+        write(`    ${failure.judgeKey} sur ${failure.sampleId} : ${failure.reason}`);
+      }
+    }
+    write("");
+    write("  Les seuils se règlent sur ces données, jamais automatiquement (docs/08 §2.3).");
+    return 0;
+  } catch (error) {
+    write(`  Étalonnage interrompu : ${errorMessage(error)}`);
+    return 1;
+  }
+}

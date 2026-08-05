@@ -14,7 +14,8 @@
     "./persist": "./src/persist.ts",
     "./events": "./src/events.ts",
     "./queues": "./src/queues.ts",
-    "./dispatch": "./src/dispatch.ts"
+    "./dispatch": "./src/dispatch.ts",
+    "./tribunal": "./src/tribunal.ts"
   },
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json",
@@ -25,6 +26,7 @@
     "@bookforge/llm": "workspace:*",
     "@bookforge/prompts": "workspace:*",
     "@bookforge/shared": "workspace:*",
+    "@bookforge/tribunal": "workspace:*",
     "bullmq": "^6.0.6",
     "ioredis": "^5.4.1",
     "ws": "^8.18.0",

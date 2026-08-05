@@ -1,0 +1,10 @@
+{
+  "id": "exemple-dense",
+  "title": "Extrait étalon — texte dense (qualité basse, notée par Will)",
+  "text": "L'externalisation redondante des données personnelles, envisagée sous l'angle de la minimisation du risque systémique inhérent aux défaillances matérielles statistiquement inévitables des supports de stockage magnétiques et électroniques contemporains, constitue une problématique dont l'appréhension nécessite préalablement l'assimilation de concepts relatifs à la théorie de la fiabilité, notamment la notion de temps moyen entre pannes, dont l'application pratique aux configurations domestiques usuelles demeure malaisée pour le non-spécialiste.",
+  "humanScores": {
+    "J1-enfant": 2.5,
+    "J6-ennui": 3,
+    "J9-langue": 6.5
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "generalites",
+      "score": 9.0,
+      "reason": "Chaque section porte un angle qu'on ne lit pas ailleurs : le silence des dispositifs, le chemin inverse chronométré, la feuille de reprise."
+    },
+    {
+      "criterion": "angle",
+      "score": 8.8,
+      "reason": "L'angle contre-intuitif (tout se joue à la restauration, pas à la sauvegarde) structure le raisonnement et surprend au moins une fois par chapitre."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "generalites",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "rappels introductifs des sections",
+      "explanation": "Quelques phrases de rappel sur l'importance du sujet pourraient figurer dans n'importe quel livre du domaine avant que l'angle propre ne reprenne la main.",
+      "suggestion": "Raccourcir les rappels au profit de l'angle du chemin inverse."
+    },
+    {
+      "criterion": "angle",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "premières annonces du chemin inverse",
+      "explanation": "L'angle est annoncé avant d'être démontré : la démonstration arrive, mais une occurrence d'annonce reste purement déclarative.",
+      "suggestion": "Charger la première annonce d'un exemple d'échec de retour."
+    },
+    {
+      "criterion": "generalites",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "passage sur la protection des copies",
+      "explanation": "Le conseil de protection reste dans les standards du genre ; l'arbitrage entre exposition et perte, lui, est original mais arrive une phrase trop tard.",
+      "suggestion": "Ouvrir le passage par l'arbitrage plutôt que par le conseil."
+    }
+  ],
+  "strengths": [
+    "Le renversement « personne ne veut de sauvegardes » est un angle réellement distinctif."
+  ],
+  "summary": "L'angle promis est tenu et démontré ; trois rappels génériques pourraient être resserrés."
+}

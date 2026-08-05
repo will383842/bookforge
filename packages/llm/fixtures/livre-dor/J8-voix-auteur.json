@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "fidelite-style",
+      "score": 9.0,
+      "reason": "La voix du persona est reconnaissable à chaque page : concrète, un peu sèche, sans complaisance pour les outils."
+    },
+    {
+      "criterion": "tics-ia",
+      "score": 8.9,
+      "reason": "Pas de symétrie mécanique ni de liste réflexe ; le rythme varie entre récit, démonstration et adresse directe."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "tics-ia",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "paragraphes de transition vers le chapitre final",
+      "explanation": "Les annonces du chemin inverse adoptent deux fois la même cadence ternaire, un début de tic dans un texte qui en est autrement exempt.",
+      "suggestion": "Casser la cadence d'une des deux annonces."
+    },
+    {
+      "criterion": "fidelite-style",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "passage sur la protection des copies",
+      "explanation": "Le ton s'y fait légèrement plus didactique que le style guide ne l'autorise : la voix du persona préfère l'anecdote à la précaution.",
+      "suggestion": "Réintroduire une pointe d'ironie sèche propre au persona."
+    },
+    {
+      "criterion": "tics-ia",
+      "severity": "mineur",
+      "quote": "rançongiciel",
+      "location": "définitions autour du terme",
+      "explanation": "La définition est correcte mais impersonnelle : on n'y entend plus l'auteur pendant deux phrases.",
+      "suggestion": "Faire porter la définition par une situation vécue."
+    }
+  ],
+  "strengths": ["L'adresse directe au lecteur est constante et jamais condescendante."],
+  "summary": "Le livre sonne comme un auteur humain unique ; trois passages définitoires font brièvement taire la voix."
+}

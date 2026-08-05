@@ -1,0 +1,1188 @@
+/**
+ * Le Tribunal branché au pipeline (docs/06 §2, docs/08).
+ *
+ * Quatre exécuteurs vivent ici : la boucle qualité par chapitre, le re-jugement sur diff
+ * (N.5), le double jury final, et le banc d'essai. La MÉCANIQUE (grilles, citations,
+ * bornes, décisions) vit dans `@bookforge/tribunal` et est pure ; ce fichier lit la base,
+ * appelle, et écrit — rien d'autre.
+ *
+ * Traçabilité (docs/04) : chaque appel de juge est journalisé par la passerelle avec le
+ * `stepKey` au format du dossier — `J6:chapitre:4:boucle:2` — et chaque verdict devient
+ * une ligne `Verdict`. Le `StepState` porte l'étape ORCHESTRATRICE (`TRIBUNAL:chapitre:4`) :
+ * les boucles sont dynamiques et le plan est figé au lancement (D-023 §1) — la granularité
+ * fine est dans `Verdict` et dans le journal, pas dans des étapes créées à la volée.
+ */
+
+import {
+  BookForgeError,
+  PROMPT_OUTPUT_SCHEMAS,
+  judgeRubricSchema,
+  type JudgeRubric,
+  type MoldConfig,
+  type ReadabilityMetrics as SharedReadabilityMetrics,
+} from "@bookforge/shared";
+import {
+  DEFAULT_READABILITY_BOUNDS,
+  MAX_JUDGE_LOOPS,
+  buildBenchJudgeText,
+  buildQualityReport,
+  checkReadability,
+  createClaudeRunner,
+  decideLoop,
+  measureReadability,
+  runBench,
+  runJudge,
+  tightenBounds,
+  type BenchCase,
+  type JudgeInfo,
+  type ReadabilityMetrics,
+  type RewritePass,
+  type VerdictView,
+} from "@bookforge/tribunal";
+import { compilePrompt } from "@bookforge/prompts";
+import type { PrismaClient } from "@bookforge/db";
+import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
+import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
+import { specialiser, upsertPiece, type ExecutorDeps } from "./execute";
+import { markRun } from "./run";
+
+/* ============================================================== les juges actifs */
+
+/** Juges de CHAPITRE (docs/08 §3 : « ChapterVersion : J1-J10, J14, J15 (selon moule) »). */
+const CHAPTER_JUDGES = [
+  "J1-enfant",
+  "J2-anti-jargon",
+  "J3-exactitude",
+  "J4-coherence",
+  "J5-anti-redondance",
+  "J6-ennui",
+  "J7-originalite",
+  "J8-voix-auteur",
+  "J9-langue",
+  "J10-structure",
+  "J14-transformation",
+  "J15-tension",
+] as const;
+
+/** Double jury final (docs/08 §2.4) + les juges du manuscrit complet (docs/08 §3). */
+const DOUBLE_JURY_JUDGES = [
+  "J1-enfant",
+  "J4-coherence",
+  "J6-ennui",
+  "J7-originalite",
+  "J14-transformation",
+  "J15-tension",
+] as const;
+const MANUSCRIPT_EXTRA_JUDGES = ["J5-anti-redondance", "J17-fluidite", "J13-buzz"] as const;
+
+/** Juges fiction — remplacent J1/J3/J14 quand le moule est fiction (docs/08 §1). */
+const FICTION_JUDGES = [
+  "J-F1-intrigue",
+  "J-F2-personnages",
+  "J-F3-continuite",
+  "J-F4-emotion",
+  "J-F5-prose",
+] as const;
+
+interface ActiveJudge extends JudgeInfo {
+  threshold: number;
+}
+
+/**
+ * Charge les juges actifs pour une salve, moule appliqué (docs/08 §1) : `active: false`
+ * retire, `threshold` surcharge, `blocking` surcharge. Le moule fiction REMPLACE J1/J3/J14
+ * par J-F1..J-F5 — il ne les cumule pas.
+ */
+async function loadJudges(
+  prisma: PrismaClient,
+  keys: readonly string[],
+  mold: MoldConfig,
+  locale: string,
+): Promise<ActiveJudge[]> {
+  let voulu = [...keys];
+  if (mold.fiction) {
+    voulu = voulu.filter(
+      (key) => !["J1-enfant", "J3-exactitude", "J14-transformation"].includes(key),
+    );
+    voulu.push(...FICTION_JUDGES);
+  }
+
+  const overrides = new Map(mold.judges.map((judge) => [judge.judgeKey, judge]));
+  const actifs = voulu.filter((key) => overrides.get(key)?.active !== false);
+
+  const lignes = await prisma.judgeDefinition.findMany({
+    where: { key: { in: actifs }, language: locale },
+  });
+  const parCle = new Map(lignes.map((ligne) => [ligne.key, ligne]));
+
+  const juges: ActiveJudge[] = [];
+  const manquants: string[] = [];
+  for (const key of actifs) {
+    const ligne = parCle.get(key);
+    if (ligne === undefined) {
+      manquants.push(key);
+      continue;
+    }
+    const rubric: JudgeRubric = judgeRubricSchema.parse(ligne.rubric);
+    const override = overrides.get(key);
+    juges.push({
+      key: ligne.key,
+      language: ligne.language,
+      name: ligne.name,
+      rubric,
+      blocking: override?.blocking ?? ligne.blocking,
+      threshold: override?.threshold ?? rubric.threshold,
+    });
+  }
+  if (manquants.length > 0) {
+    // Un juge attendu et absent des seeds n'est pas un juge optionnel : c'est un Tribunal
+    // amputé qui jugerait moins sévèrement SANS LE DIRE — le contraire de docs/08.
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Juge(s) introuvable(s) en base (${locale}) : ${manquants.join(", ")}. Les seeds ont-ils tourné ?`,
+      { manquants, locale },
+    );
+  }
+  return juges;
+}
+
+/* ================================================================ cibles jugées */
+
+/** Le numéro court d'un juge — `J6-ennui` → `J6` — pour les stepKeys de docs/04. */
+function judgeNum(key: string): string {
+  const match = /^(J-?F?\d+)/.exec(key);
+  return match?.[1] ?? key;
+}
+
+/** Extraits d'étalonnage autorisés (N.7) : les sample texts du persona, s'il en a. */
+function calibrationExcerpts(ctx: RunContext): string[] {
+  const samples = ctx.persona.sampleTexts;
+  if (!Array.isArray(samples)) return [];
+  return samples
+    .map((sample) =>
+      typeof sample === "string" ? sample : ((sample as { text?: unknown }).text ?? ""),
+    )
+    .filter((text): text is string => typeof text === "string" && text.length > 0)
+    .slice(0, 2);
+}
+
+/** Le contrat de lecture (S5), tel que produit — la promesse contre laquelle on juge. */
+function readingContract(ctx: RunContext): string | undefined {
+  const s5 = ctx.outputs.get("S5");
+  return s5 === undefined ? undefined : JSON.stringify(s5, null, 2);
+}
+
+/**
+ * Les coutures inter-chapitres pour J17 (docs/08 §1) : « chaque paire (fin du chapitre N +
+ * début du chapitre N+1) ». 300 mots de part et d'autre — assez pour juger la transition,
+ * pas assez pour rejuger les chapitres.
+ */
+export function buildSeams(chapitres: readonly PieceEcrite[]): string {
+  const morceaux: string[] = [];
+  for (let i = 0; i < chapitres.length - 1; i += 1) {
+    const courant = chapitres[i];
+    const suivant = chapitres[i + 1];
+    /* c8 ignore next — bornes de la boucle. */
+    if (courant === undefined || suivant === undefined) continue;
+    const fin = dernierMots(courant.content, 300);
+    const debut = premiersMots(suivant.content, 300);
+    morceaux.push(
+      `## Couture ${i + 1} : « ${courant.title} » → « ${suivant.title} »\n### Fin du chapitre ${i + 1}\n${fin}\n### Début du chapitre ${i + 2}\n${debut}`,
+    );
+  }
+  return morceaux.join("\n\n");
+}
+
+function dernierMots(texte: string, n: number): string {
+  const mots = texte.split(/\s+/);
+  return mots.slice(Math.max(0, mots.length - n)).join(" ");
+}
+
+function premiersMots(texte: string, n: number): string {
+  return texte.split(/\s+/).slice(0, n).join(" ");
+}
+
+/**
+ * Le manuscrit assemblé pour le double jury — chapitres en ordre MÉLANGÉ (docs/08 §2.4).
+ *
+ * Le « mélange » est un RENVERSEMENT, et ce choix est délibéré : docs/16 exige un Livre
+ * d'Or comparable à des golden files, et `Math.random()` rendrait chaque exécution
+ * différente. Un ordre renversé casse toute lecture linéaire — c'est ce que le re-test de
+ * cohérence demande — tout en restant reproductible.
+ */
+export function buildShuffledManuscript(pieces: readonly PieceEcrite[]): string {
+  return [...pieces]
+    .sort((a, b) => b.position - a.position)
+    .map((piece) => `## ${piece.title}\n\n${piece.content}`)
+    .join("\n\n");
+}
+
+/* ========================================================= la boucle de chapitre */
+
+export interface TribunalResult {
+  converged: boolean;
+  loops: number;
+  readability: ReadabilityMetrics;
+  readabilityBreaches: string[];
+  verdictsRendered: number;
+  /** Juges bloquants encore en refus — vide si convergé. */
+  failedJudges: string[];
+  /** Vrai si la convergence vient d'un arbitrage humain déjà rendu (ADR-9). */
+  arbitrated: boolean;
+}
+
+/**
+ * La boucle qualité d'UN chapitre (docs/06 §2) :
+ *
+ *   garde-fou de lisibilité → [W3 hors boucle si hors bornes] →
+ *   boucle 1..3 : juges en salve → convergé ? sinon W1/W2/W3 ciblées → re-juges →
+ *   non-convergence → arbitrage humain (docs/08 §2.3), run gelé.
+ *
+ * L'idempotence de la REPRISE : les verdicts déjà rendus pour ce chapitre sont relus au
+ * démarrage. Si la dernière boucle a convergé (ou été arbitrée), rien n'est repayé.
+ */
+export async function runChapterTribunal(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  chapterIndex: number,
+): Promise<TribunalResult> {
+  const { prisma, gateway, log } = deps;
+  const locale = ctx.step.locale ?? "fr";
+  const chapitre = pieceDuChapitre(ctx, chapterIndex);
+  const targetId = `chapitre:${chapterIndex}`;
+
+  // ------------------------------------------------- garde-fou de lisibilité (§1 bis)
+  let texte = chapitre.content;
+  const bounds = ctx.mold.judges.some((j) => j.judgeKey === "J1-enfant" && (j.threshold ?? 0) > 8.5)
+    ? tightenBounds(DEFAULT_READABILITY_BOUNDS)
+    : DEFAULT_READABILITY_BOUNDS;
+  let lisibilite = checkReadability(
+    measureReadability({
+      content: texte,
+      chapterPosition: chapitre.position,
+      glossaryTerms: ctx.glossary,
+    }),
+    bounds,
+  );
+  if (!lisibilite.ok) {
+    // Hors bornes ⇒ W3 SANS consommer de boucle (docs/08 §1 bis) : trois allers-retours de
+    // Tribunal sur un texte mécaniquement trop dense seraient trois allers-retours payés.
+    log.info(
+      { runId, chapterIndex, breaches: lisibilite.breaches },
+      "lisibilité hors bornes : W3 déclenché hors boucle (docs/08 §1 bis)",
+    );
+    texte = await appliquerPasse(deps, runId, ctx, chapterIndex, "W3", 0, texte, []);
+    lisibilite = checkReadability(
+      measureReadability({
+        content: texte,
+        chapterPosition: chapitre.position,
+        glossaryTerms: ctx.glossary,
+      }),
+      bounds,
+    );
+  }
+
+  const juges = await loadJudges(prisma, CHAPTER_JUDGES, ctx.mold, locale);
+
+  // ------------------------------------------------------------- reprise / arbitrage
+  const dejaRendus = await prisma.verdict.findMany({
+    where: { runId, targetType: "chapter_version", targetId },
+    orderBy: { loop: "asc" },
+  });
+  const derniereBoucle = dejaRendus.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+  if (derniereBoucle > 0) {
+    const finals = dejaRendus.filter((verdict) => verdict.loop === derniereBoucle);
+    const refusNonArbitres = finals.filter((verdict) => {
+      const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
+      return (juge?.blocking ?? false) && !verdict.passed && !verdict.humanOverride;
+    });
+    if (refusNonArbitres.length === 0) {
+      // Convergé lors d'une exécution précédente — ou arbitré depuis (ADR-9). Ne rien
+      // repayer est exactement le « zéro artefact dupliqué » de docs/06 §5.
+      return {
+        converged: true,
+        loops: derniereBoucle,
+        readability: lisibilite.metrics,
+        readabilityBreaches: lisibilite.breaches,
+        verdictsRendered: 0,
+        failedJudges: [],
+        arbitrated: finals.some((verdict) => verdict.humanOverride),
+      };
+    }
+    if (derniereBoucle >= MAX_JUDGE_LOOPS) {
+      // Trois boucles épuisées et des refus subsistent : on NE rejoue rien. L'arbitrage
+      // humain est la seule sortie (docs/08 §2.3) — et certainement pas un 4e essai.
+      await demanderArbitrage(
+        deps,
+        runId,
+        targetId,
+        refusNonArbitres.map((v) => v.judgeKey),
+      );
+      return {
+        converged: false,
+        loops: derniereBoucle,
+        readability: lisibilite.metrics,
+        readabilityBreaches: lisibilite.breaches,
+        verdictsRendered: 0,
+        failedJudges: refusNonArbitres.map((v) => v.judgeKey),
+        arbitrated: false,
+      };
+    }
+  }
+
+  // ------------------------------------------------------------------- les boucles
+  let verdictsRendered = 0;
+  for (let boucle = derniereBoucle + 1; boucle <= MAX_JUDGE_LOOPS; boucle += 1) {
+    const vues: VerdictView[] = [];
+    const payloads = new Map<string, unknown>();
+
+    for (const juge of juges) {
+      const outcome = await runJudge(gateway, {
+        judge: juge,
+        target: {
+          targetType: "chapter_version",
+          targetId,
+          text: texte,
+          readingContract: readingContract(ctx),
+          calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
+          extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
+        },
+        meta: { runId, stepKey: `${judgeNum(juge.key)}:chapitre:${chapterIndex}:boucle:${boucle}` },
+        threshold: juge.threshold,
+      });
+
+      if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
+        // Un juge qui n'a pas PU juger n'est pas un juge satisfait : l'étape échoue et les
+        // trois tentatives de docs/06 §5 s'appliquent à l'ÉTAPE, pas à la boucle.
+        throw new BookForgeError(
+          "LLM_OUTPUT_INVALID",
+          `Le juge ${juge.key} n'a pas rendu de verdict exploitable (chapitre ${chapterIndex}, boucle ${boucle}) : ${outcome.failure ?? "sans motif"}.`,
+          { judge: juge.key, chapterIndex, boucle },
+        );
+      }
+
+      await prisma.verdict.create({
+        data: {
+          runId,
+          judgeKey: juge.key,
+          language: juge.language,
+          targetType: "chapter_version",
+          targetId,
+          loop: boucle,
+          score: outcome.score,
+          charges: outcome.payload.charges as never,
+          passed: outcome.passed === true,
+        },
+      });
+      verdictsRendered += 1;
+      vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
+      payloads.set(juge.key, outcome.payload);
+    }
+
+    const decision = decideLoop(vues, boucle);
+    if (decision.kind === "converged") {
+      return {
+        converged: true,
+        loops: boucle,
+        readability: lisibilite.metrics,
+        readabilityBreaches: lisibilite.breaches,
+        verdictsRendered,
+        failedJudges: [],
+        arbitrated: false,
+      };
+    }
+    if (decision.kind === "arbitration") {
+      await demanderArbitrage(deps, runId, targetId, decision.failedJudges);
+      return {
+        converged: false,
+        loops: boucle,
+        readability: lisibilite.metrics,
+        readabilityBreaches: lisibilite.breaches,
+        verdictsRendered,
+        failedJudges: decision.failedJudges,
+        arbitrated: false,
+      };
+    }
+
+    // Réécritures ciblées : les verdicts en échec partent aux passes, le texte est réécrit,
+    // et la boucle suivante juge la NOUVELLE version.
+    const verdictsEchec = decision.failedJudges.map((judgeKey) => ({
+      judgeKey,
+      payload: payloads.get(judgeKey),
+    }));
+    for (const pass of decision.passes) {
+      texte = await appliquerPasse(
+        deps,
+        runId,
+        ctx,
+        chapterIndex,
+        pass,
+        boucle,
+        texte,
+        verdictsEchec,
+      );
+    }
+  }
+
+  /* c8 ignore next 6 — `decideLoop` rend `arbitration` à MAX_JUDGE_LOOPS : inatteignable. */
+  throw new BookForgeError(
+    "ILLEGAL_TRANSITION",
+    `Boucle de Tribunal épuisée sans décision (chapitre ${chapterIndex}).`,
+    { chapterIndex },
+  );
+}
+
+/** La pièce du chapitre i, par POSITION (docs/04 : position = i + 1). */
+function pieceDuChapitre(ctx: RunContext, chapterIndex: number): PieceEcrite {
+  const piece = ctx.pieces.find(
+    (candidate) => candidate.kind === "chapitre" && candidate.position === chapterIndex + 1,
+  );
+  if (piece === undefined) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Le chapitre ${chapterIndex} n'est pas écrit : le Tribunal n'a rien à juger.`,
+      { chapterIndex },
+    );
+  }
+  return piece;
+}
+
+function factsDigest(ctx: RunContext): string | undefined {
+  const r2 = ctx.outputs.get("R2");
+  return r2 === undefined ? undefined : JSON.stringify(r2, null, 2);
+}
+
+/**
+ * Applique UNE passe de réécriture ciblée (W1/W2/W3) au texte du chapitre.
+ *
+ * Le résultat devient une nouvelle `ChapterVersion` — l'historique diffable de docs/07 §5 —
+ * et le texte rendu est celui que la boucle suivante juge. Une passe dont AUCUNE édition ne
+ * s'applique fait échouer l'étape (`exigerApplication`) : un chapitre « corrigé » dont le
+ * texte n'a pas bougé est le mensonge exact que la relecture du lot 3 a nommé.
+ */
+async function appliquerPasse(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  chapterIndex: number,
+  pass: RewritePass,
+  boucle: number,
+  texte: string,
+  verdictsEchec: readonly { judgeKey: string; payload: unknown }[],
+): Promise<string> {
+  const { prisma, gateway } = deps;
+  const promptKey = PASS_TEMPLATES[pass];
+  const template = deps.templates.get(promptKey);
+  if (template === undefined) {
+    throw new BookForgeError("CONFIG_INVALID", `Gabarit ${promptKey} introuvable au catalogue.`, {
+      promptKey,
+    });
+  }
+  const chapitre = pieceDuChapitre(ctx, chapterIndex);
+
+  // Les variables standard viennent de la table du contexte ; celles propres à la boucle
+  // (texte courant, verdicts de la salve) sont injectées ICI — elles n'existent que
+  // pendant la boucle et n'ont pas de place dans la table.
+  const LOCALES_A_LA_BOUCLE = new Set([
+    "chapterText",
+    "verdicts",
+    "wordCountBefore",
+    "pieceTitle",
+    "readability",
+  ]);
+  const standard = resolveVariables(
+    template.variables.filter((name) => !LOCALES_A_LA_BOUCLE.has(name)),
+    { ...ctx, step: { ...ctx.step, chapterIndex } },
+  );
+  const values: Record<string, string> = {
+    ...standard,
+    chapterText: texte,
+    verdicts: JSON.stringify(verdictsEchec, null, 2),
+    wordCountBefore: String(texte.split(/\s+/).length),
+    pieceTitle: chapitre.title,
+    readability: JSON.stringify(
+      measureReadability({ content: texte, chapterPosition: chapitre.position }),
+      null,
+      2,
+    ),
+  };
+
+  const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  const stepKey = `${pass}:chapitre:${chapterIndex}:boucle:${Math.max(1, boucle)}`;
+  const result = await gateway.run({
+    promptKey,
+    compiled: compiled.content,
+    model: template.model,
+    outputSchema: passOutputSchema(deps, promptKey),
+    meta: { runId, stepKey, context: `Boucle qualité — ${stepKey}` },
+    priority: "background",
+  });
+  if (!result.ok) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La passe ${pass} a échoué (${stepKey}) : ${result.failure.kind} — ${result.failure.message}`,
+      { stepKey },
+    );
+  }
+
+  // Les éditions sont ancrées sur LA pièce en cours de correction : son titre est le seul
+  // identifiant que `resoudrePiece` résout sans ambiguïté sur un manuscrit d'une pièce.
+  const editions = extraireEditionsDePasse(result.data, chapitre.title);
+  if (editions.length === 0) {
+    // Une passe déclenchée par des verdicts en échec et qui ne change RIEN n'a pas corrigé :
+    // la boucle suivante rejouerait les mêmes juges sur le même texte, et paierait pour
+    // constater le même refus.
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La passe ${pass} n'a proposé aucune édition alors que des juges refusent : rien ne changerait à la boucle suivante.`,
+      { stepKey },
+    );
+  }
+
+  const pieceCourante: PieceEcrite = { ...chapitre, content: texte };
+  const resultat = appliquerEditions([pieceCourante], editions);
+  exigerApplication(`${pass} (boucle ${boucle})`, resultat);
+  const nouveau = resultat.updated[0]?.content ?? texte;
+
+  await upsertPiece(
+    { prisma },
+    {
+      bookId: ctx.bookId,
+      locale: ctx.step.locale ?? "fr",
+      position: chapitre.position,
+      kind: chapitre.kind,
+      title: chapitre.title,
+      content: nouveau,
+      producedBy: promptKey,
+      summary: chapitre.summary,
+    },
+  );
+  return nouveau;
+}
+
+const PASS_TEMPLATES: Readonly<Record<RewritePass, string>> = Object.freeze({
+  W1: "W1-chirurgien-du-fond",
+  W2: "W2-styliste",
+  W3: "W3-simplificateur-radical",
+});
+
+function passOutputSchema(deps: ExecutorDeps, promptKey: string) {
+  const template = deps.templates.get(promptKey);
+  const schema = template === undefined ? undefined : PROMPT_OUTPUT_SCHEMAS[template.outputSchema];
+  if (schema === undefined) {
+    throw new BookForgeError("CONFIG_INVALID", `Schéma de sortie introuvable pour ${promptKey}.`, {
+      promptKey,
+    });
+  }
+  return schema;
+}
+
+/**
+ * Convertit la sortie d'une passe W en éditions ancrées.
+ *
+ * Les trois familles nomment leurs champs différemment (`excerptBefore`/`excerptAfter` pour
+ * W1, `before`/`after` pour W2, `original`/`simplified` pour W3 — lis les schémas) : cette
+ * fonction est l'unique endroit qui connaît les trois, pour que l'application reste UNE
+ * seule mécanique — celle des ancres vérifiables (docs/08 §2.1).
+ */
+export function extraireEditionsDePasse(output: unknown, chapterId: string): AnchoredEdit[] {
+  const source = output as {
+    changes?: unknown;
+    rewrittenSentences?: unknown;
+  } | null;
+  const brutes: unknown[] = [
+    ...(Array.isArray(source?.changes) ? source.changes : []),
+    ...(Array.isArray(source?.rewrittenSentences) ? source.rewrittenSentences : []),
+  ];
+
+  const editions: AnchoredEdit[] = [];
+  for (const brut of brutes) {
+    const entree = brut as Record<string, unknown>;
+    const before =
+      (typeof entree.excerptBefore === "string" && entree.excerptBefore) ||
+      (typeof entree.before === "string" && entree.before) ||
+      (typeof entree.original === "string" && entree.original) ||
+      undefined;
+    const after =
+      (typeof entree.excerptAfter === "string" && entree.excerptAfter) ||
+      (typeof entree.after === "string" && entree.after) ||
+      (typeof entree.simplified === "string" && entree.simplified) ||
+      undefined;
+    if (before === undefined || before.length === 0 || after === undefined) continue;
+    editions.push({ chapterId, before, after });
+  }
+  return editions;
+}
+
+/* ================================================================== l'arbitrage */
+
+/**
+ * Gèle le run en attente d'arbitrage humain (docs/08 §2.3, ADR-9).
+ *
+ * « L'UI montre le désaccord (texte, verdicts, historique) et vous tranchez
+ * (`humanOverride`). AUCUN abaissement automatique de seuil, jamais. » Le run passe en
+ * `paused_user` avec un motif explicite ; l'étape reste `pending` et sera rejouée après
+ * l'arbitrage — la reprise relira les verdicts arbitrés et conclura sans repayer.
+ */
+async function demanderArbitrage(
+  deps: ExecutorDeps,
+  runId: string,
+  targetId: string,
+  failedJudges: readonly string[],
+): Promise<void> {
+  deps.log.warn({ runId, targetId, failedJudges }, "non-convergence : arbitrage humain requis");
+  await markRun(
+    deps.prisma,
+    runId,
+    "paused_user",
+    `Arbitrage humain requis sur ${targetId} : ${failedJudges.join(", ")} refusent après ${MAX_JUDGE_LOOPS} boucles (docs/08 §2.3).`,
+  );
+}
+
+/**
+ * L'API d'arbitrage (docs/08 §2.3) — le modèle de données existe (`Verdict.humanOverride`),
+ * voici le geste. `accept: true` = « je passe outre le juge » : le verdict porte l'override
+ * et le run peut repartir. `accept: false` = « le juge a raison » : rien n'est forcé, et la
+ * reprise du run redemandera l'arbitrage — le blocage est le comportement voulu tant qu'un
+ * humain n'a pas tranché POUR le texte.
+ */
+export async function arbitrateVerdicts(
+  prisma: PrismaClient,
+  input: { runId: string; targetId: string; judgeKeys: readonly string[]; accept: boolean },
+): Promise<{ overridden: number }> {
+  if (!input.accept) return { overridden: 0 };
+  const derniers = await prisma.verdict.findMany({
+    where: {
+      runId: input.runId,
+      targetId: input.targetId,
+      judgeKey: { in: [...input.judgeKeys] },
+    },
+    orderBy: { loop: "desc" },
+  });
+  // Le DERNIER verdict de chaque juge porte l'override — c'est lui que le rapport et la
+  // reprise lisent (docs/08 §4 : « overrides humains » dans le rapport qualité).
+  const vus = new Set<string>();
+  let overridden = 0;
+  for (const verdict of derniers) {
+    if (vus.has(verdict.judgeKey)) continue;
+    vus.add(verdict.judgeKey);
+    await prisma.verdict.update({
+      where: { id: verdict.id },
+      data: { humanOverride: true },
+    });
+    overridden += 1;
+  }
+  return { overridden };
+}
+
+/* ===================================================== les pièces liminaires */
+
+/**
+ * « LEXIQUE → juges sur les nouvelles pièces » (docs/06 §2) : préambule, introduction,
+ * conclusion, essentiel et lexique viennent d'être écrits et n'ont JAMAIS été jugés — les
+ * boucles de chapitre ne les couvrent pas.
+ *
+ * Elles sont jugées EN BLOC, comme une cible unique : ces pièces sont courtes, se répondent
+ * (l'intro promet, la conclusion récapitule, l'essentiel condense), et les juger une à une
+ * multiplierait les salves pour perdre précisément ce que J4 doit y vérifier — leur
+ * cohérence entre elles. Mêmes juges, mêmes boucles, même arbitrage que pour un chapitre.
+ */
+export async function runPiecesTribunal(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<{ converged: boolean; loops: number; failedJudges: string[] }> {
+  const { prisma, gateway } = deps;
+  const locale = ctx.step.locale ?? "fr";
+  const targetId = "pieces:liminaires";
+
+  const liminaires = ctx.pieces
+    .filter((piece) => piece.kind !== "chapitre")
+    .sort((a, b) => a.position - b.position);
+  if (liminaires.length === 0) {
+    // Un moule sans aucune pièce liminaire (fiction minimale) : rien à juger n'est pas un
+    // échec — mais la sortie le DIT, elle ne fait pas semblant d'avoir jugé.
+    return { converged: true, loops: 0, failedJudges: [] };
+  }
+  const texte = liminaires.map((piece) => `## ${piece.title}\n\n${piece.content}`).join("\n\n");
+
+  const juges = await loadJudges(prisma, CHAPTER_JUDGES, ctx.mold, locale);
+
+  // Reprise et arbitrage : même mécanique que la boucle de chapitre.
+  const dejaRendus = await prisma.verdict.findMany({
+    where: { runId, targetType: "book", targetId },
+  });
+  const derniereBoucle = dejaRendus.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+  if (derniereBoucle > 0) {
+    const finals = dejaRendus.filter((verdict) => verdict.loop === derniereBoucle);
+    const refus = finals.filter((verdict) => {
+      const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
+      return (juge?.blocking ?? false) && !verdict.passed && !verdict.humanOverride;
+    });
+    if (refus.length === 0) return { converged: true, loops: derniereBoucle, failedJudges: [] };
+    await demanderArbitrage(
+      deps,
+      runId,
+      targetId,
+      refus.map((verdict) => verdict.judgeKey),
+    );
+    return {
+      converged: false,
+      loops: derniereBoucle,
+      failedJudges: refus.map((verdict) => verdict.judgeKey),
+    };
+  }
+
+  const vues: VerdictView[] = [];
+  for (const juge of juges) {
+    const outcome = await runJudge(gateway, {
+      judge: juge,
+      target: {
+        targetType: "book",
+        targetId,
+        text: texte,
+        readingContract: readingContract(ctx),
+        calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
+      },
+      meta: { runId, stepKey: `${judgeNum(juge.key)}:pieces:boucle:1` },
+      threshold: juge.threshold,
+    });
+    if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `Pièces liminaires : ${juge.key} n'a pas rendu de verdict : ${outcome.failure ?? "sans motif"}.`,
+        { judge: juge.key },
+      );
+    }
+    await prisma.verdict.create({
+      data: {
+        runId,
+        judgeKey: juge.key,
+        language: juge.language,
+        targetType: "book",
+        targetId,
+        loop: 1,
+        score: outcome.score,
+        charges: outcome.payload.charges as never,
+        passed: outcome.passed === true,
+      },
+    });
+    vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
+  }
+
+  const refus = vues.filter((vue) => vue.blocking && !vue.passed).map((vue) => vue.judgeKey);
+  if (refus.length > 0) {
+    // Pas de boucle de réécriture ici : les passes W1-W3 sont écrites pour UN chapitre, et
+    // réécrire l'introduction à l'aveugle casserait la promesse qu'elle duplique (E5). Un
+    // refus sur les liminaires part directement en arbitrage — c'est rare, et c'est le genre
+    // de refus qu'un humain doit voir.
+    await demanderArbitrage(deps, runId, targetId, refus);
+    return { converged: false, loops: 1, failedJudges: refus };
+  }
+  return { converged: true, loops: 1, failedJudges: [] };
+}
+
+/* ========================================================== re-jugement sur diff */
+
+/**
+ * REJUGEMENT-DIFF (docs/06 §2, N.5) : après les passes globales W4-W6, seuls les chapitres
+ * dont le texte a CHANGÉ depuis leur dernier verdict repassent au Tribunal. Re-juger tout
+ * paierait des salves entières pour des textes déjà jugés à l'identique.
+ */
+export async function runRejudgeDiff(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<{ rejudged: number[]; converged: boolean; failedJudges: string[] }> {
+  const { prisma, gateway } = deps;
+  const locale = ctx.step.locale ?? "fr";
+  const juges = await loadJudges(prisma, CHAPTER_JUDGES, ctx.mold, locale);
+  const chapitres = ctx.pieces.filter((piece) => piece.kind === "chapitre");
+
+  const rejudged: number[] = [];
+  const failedJudges: string[] = [];
+
+  for (const chapitre of chapitres) {
+    const chapterIndex = chapitre.position - 1;
+    const targetId = `chapitre:${chapterIndex}`;
+
+    // A-t-il changé depuis le dernier jugement ? Le Tribunal de chapitre a jugé une version ;
+    // si la version COURANTE a été produite par une passe globale (W4/W5/W6), le texte jugé
+    // n'est plus le texte du livre.
+    const version = await prisma.chapter.findUnique({
+      where: {
+        bookId_language_position: {
+          bookId: ctx.bookId,
+          language: locale,
+          position: chapitre.position,
+        },
+      },
+      select: { currentVersion: { select: { producedBy: true } } },
+    });
+    const producedBy = version?.currentVersion?.producedBy ?? "";
+    const modifie = [
+      "W4-harmonisateur",
+      "W5-verificateur-final-faits",
+      "W6-polisseur-typographique",
+    ].includes(producedBy);
+    if (!modifie) continue;
+
+    rejudged.push(chapterIndex);
+    const vues: VerdictView[] = [];
+    for (const juge of juges) {
+      const outcome = await runJudge(gateway, {
+        judge: juge,
+        target: {
+          targetType: "chapter_version",
+          targetId,
+          text: chapitre.content,
+          readingContract: readingContract(ctx),
+          calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
+        },
+        meta: { runId, stepKey: `${judgeNum(juge.key)}:rediff:chapitre:${chapterIndex}:boucle:1` },
+        threshold: juge.threshold,
+      });
+      if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
+        throw new BookForgeError(
+          "LLM_OUTPUT_INVALID",
+          `Re-jugement : ${juge.key} n'a pas rendu de verdict (chapitre ${chapterIndex}) : ${outcome.failure ?? "sans motif"}.`,
+          { judge: juge.key, chapterIndex },
+        );
+      }
+      await prisma.verdict.create({
+        data: {
+          runId,
+          judgeKey: juge.key,
+          language: juge.language,
+          targetType: "chapter_version",
+          targetId,
+          // Boucle 4+ : le re-jugement s'empile APRÈS les boucles du Tribunal de chapitre,
+          // pour que « dernier verdict = note finale » reste vrai dans le rapport.
+          loop: MAX_JUDGE_LOOPS + 1,
+          score: outcome.score,
+          charges: outcome.payload.charges as never,
+          passed: outcome.passed === true,
+        },
+      });
+      vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
+    }
+    failedJudges.push(
+      ...vues.filter((vue) => vue.blocking && !vue.passed).map((vue) => vue.judgeKey),
+    );
+  }
+
+  if (failedJudges.length > 0) {
+    // Un refus APRÈS les passes globales est grave : le texte final du livre est en cause.
+    // Pas de boucle ici — les W ciblées referaient dériver ce que W4-W6 viennent d'unifier.
+    // Arbitrage humain directement.
+    await markRun(
+      deps.prisma,
+      runId,
+      "paused_user",
+      `Re-jugement sur diff : ${[...new Set(failedJudges)].join(", ")} refusent le manuscrit final (N.5). Arbitrage requis.`,
+    );
+  }
+
+  return {
+    rejudged,
+    converged: failedJudges.length === 0,
+    failedJudges: [...new Set(failedJudges)],
+  };
+}
+
+/* ================================================================ double jury */
+
+/**
+ * DOUBLE-JURY (docs/08 §2.4) : « re-passage de J1/J4/J6/J7/J14/J15 sur le manuscrit COMPLET
+ * assemblé (la version exacte qui part en fabrication — N.5), chapitres en ordre mélangé »
+ * + les juges du manuscrit (docs/08 §3) : J5 inter-chapitres, J17 fluidité, J13 buzz.
+ *
+ * Écrit le rapport qualité sur l'Edition à la fin (docs/08 §4) — c'est le document de
+ * confiance du checkpoint final.
+ */
+export async function runDoubleJury(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<{ passed: boolean; judgeKeys: string[]; failedJudges: string[] }> {
+  const { prisma, gateway } = deps;
+  const locale = ctx.step.locale ?? "fr";
+  const chapitres = ctx.pieces.filter((piece) => piece.kind === "chapitre");
+
+  const juryKeys = [...DOUBLE_JURY_JUDGES, ...MANUSCRIPT_EXTRA_JUDGES];
+  const juges = await loadJudges(prisma, juryKeys, ctx.mold, locale);
+  const manuscritMelange = buildShuffledManuscript(ctx.pieces);
+  const coutures = buildSeams(chapitres);
+
+  const vues: VerdictView[] = [];
+  for (const juge of juges) {
+    const outcome = await runJudge(gateway, {
+      judge: juge,
+      target: {
+        targetType: "book",
+        targetId: "manuscrit",
+        text: manuscritMelange,
+        readingContract: readingContract(ctx),
+        calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
+        // J17 reçoit EN PLUS chaque couture (docs/08 §1) — la matière de sa spécialité.
+        extraContext: juge.key === "J17-fluidite" ? coutures : undefined,
+      },
+      meta: { runId, stepKey: `${judgeNum(juge.key)}:jury2:boucle:1` },
+      threshold: juge.threshold,
+    });
+    if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `Double jury : ${juge.key} n'a pas rendu de verdict : ${outcome.failure ?? "sans motif"}.`,
+        { judge: juge.key },
+      );
+    }
+    await prisma.verdict.create({
+      data: {
+        runId,
+        judgeKey: juge.key,
+        language: juge.language,
+        targetType: "book",
+        targetId: "manuscrit",
+        loop: 1,
+        score: outcome.score,
+        charges: outcome.payload.charges as never,
+        passed: outcome.passed === true,
+      },
+    });
+    vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
+  }
+
+  const refus = vues.filter((vue) => vue.blocking && !vue.passed).map((vue) => vue.judgeKey);
+  const passed = refus.length === 0;
+
+  // ------------------------------------------------ le rapport qualité (docs/08 §4)
+  await ecrireRapportQualite(deps, runId, ctx, {
+    run: true,
+    judgeKeys: juges.map((juge) => juge.key),
+    passed,
+  });
+
+  if (!passed) {
+    await markRun(
+      deps.prisma,
+      runId,
+      "paused_user",
+      `Double jury : ${refus.join(", ")} refusent le manuscrit assemblé (docs/08 §2.4). Arbitrage requis.`,
+    );
+  }
+  return { passed, judgeKeys: juges.map((juge) => juge.key), failedJudges: refus };
+}
+
+/**
+ * Agrège les verdicts du run en rapport qualité et l'écrit sur l'Edition (docs/08 §4).
+ * Les métriques de lisibilité viennent des sorties des étapes TRIBUNAL — elles y ont été
+ * archivées précisément pour ce moment.
+ */
+async function ecrireRapportQualite(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  doubleJury: { run: boolean; judgeKeys: string[]; passed: boolean },
+): Promise<void> {
+  const { prisma } = deps;
+  const verdicts = await prisma.verdict.findMany({ where: { runId } });
+  const locale = (ctx.step.locale ?? "fr") as "fr" | "en";
+
+  const tous = await loadJudges(
+    prisma,
+    [...new Set([...CHAPTER_JUDGES, ...DOUBLE_JURY_JUDGES, ...MANUSCRIPT_EXTRA_JUDGES])],
+    ctx.mold,
+    locale,
+  );
+
+  // Les métriques mécaniques archivées par chaque étape TRIBUNAL, converties vers le
+  // miroir zod de la colonne (`readabilityMetricsSchema`) : le paquet tribunal mesure,
+  // le schéma de la base archive — deux vocabulaires voisins, UNE conversion, ici.
+  const readability: SharedReadabilityMetrics[] = [];
+  for (const [stepKey, output] of ctx.outputs.entries()) {
+    if (!stepKey.startsWith("TRIBUNAL:chapitre:")) continue;
+    const sortie = output as {
+      readability?: ReadabilityMetrics;
+      readabilityBreaches?: string[];
+    } | null;
+    const metrics = sortie?.readability;
+    if (metrics === undefined) continue;
+    readability.push({
+      chapterPosition: metrics.chapterPosition,
+      averageSentenceWords: metrics.averageSentenceWords,
+      longSentenceRatio: metrics.longSentenceRatio,
+      averageWordLength: metrics.averageWordLength,
+      rareWordRatio: metrics.rareWordRatio,
+      newConceptsPerThousandWords: metrics.newConceptsPerThousandWords,
+      readabilityIndex: metrics.fleschKandelMoles,
+      outOfBounds: (sortie?.readabilityBreaches?.length ?? 0) > 0,
+    });
+  }
+
+  const report = buildQualityReport({
+    locale,
+    verdicts: verdicts.map((verdict) => ({
+      judgeKey: verdict.judgeKey,
+      language: verdict.language,
+      loop: verdict.loop,
+      score: verdict.score,
+      passed: verdict.passed,
+      humanOverride: verdict.humanOverride,
+      charges: verdict.charges,
+      targetType: verdict.targetType,
+      targetId: verdict.targetId,
+    })),
+    thresholds: new Map(tous.map((juge) => [juge.key, juge.threshold])),
+    blocking: new Set(tous.filter((juge) => juge.blocking).map((juge) => juge.key)),
+    readability: readability.sort((a, b) => a.chapterPosition - b.chapterPosition),
+    doubleJury,
+    generatedAt: new Date(),
+  });
+
+  const run = await prisma.pipelineRun.findUniqueOrThrow({
+    where: { id: runId },
+    select: { editionId: true },
+  });
+  if (run.editionId === null) {
+    // Un run sans édition n'a pas d'endroit où archiver le rapport : le dire vaut mieux que
+    // de le perdre — le rapport est LE document du checkpoint final (ADR-9).
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Le run ${runId} n'est rattaché à aucune édition : le rapport qualité n'a nulle part où vivre (docs/08 §4).`,
+      { runId },
+    );
+  }
+  await prisma.edition.update({
+    where: { id: run.editionId },
+    data: { qualityReport: report as never },
+  });
+}
+
+/* ================================================================ banc d'essai */
+
+/**
+ * BANC-ESSAI (annexe 99 L.3, docs/10 §5) : chaque `BookArtifact` du livre est réellement
+ * exécuté sur les runners disponibles, ses sorties sont jugées par J16, et le livre affiche
+ * honnêtement le périmètre testé.
+ */
+export async function runArtifactBench(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<{ tested: number; validated: number; failed: string[] }> {
+  const { prisma, gateway } = deps;
+  const locale = ctx.step.locale ?? "fr";
+  const artifacts = await prisma.bookArtifact.findMany({ where: { bookId: ctx.bookId } });
+  if (artifacts.length === 0) {
+    // Un moule à banc d'essai sans artefact : rien à tester N'EST PAS un succès de test.
+    // Le run continue (le livre peut légitimement ne pas encore avoir d'artefacts), mais la
+    // sortie de l'étape le dit en clair.
+    return { tested: 0, validated: 0, failed: [] };
+  }
+
+  const [j16] = await loadJudges(prisma, ["J16-banc-essai"], ctx.mold, locale);
+  /* c8 ignore next — `loadJudges` lève si J16 manque. */
+  if (j16 === undefined) throw new BookForgeError("CONFIG_INVALID", "J16 introuvable.", {});
+  const runners = [createClaudeRunner(gateway)];
+
+  let validated = 0;
+  const failed: string[] = [];
+
+  for (const artifact of artifacts) {
+    // Les cas de test viennent des tests DÉJÀ déclarés (rejouables, docs/15 L.4) ou, à
+    // défaut, d'un cas générique dérivé du titre — deux minimum, exigés par le banc.
+    const existants = await prisma.artifactTest.findMany({
+      where: { artifactId: artifact.id },
+      select: { input: true },
+      distinct: ["input"],
+    });
+    const cases: BenchCase[] =
+      existants.length >= 2
+        ? existants.map((test) => ({
+            input: test.input,
+            expectation: `La sortie fait ce que « ${artifact.title} » promet.`,
+          }))
+        : [
+            {
+              input: `Cas nominal : applique « ${artifact.title} » à un exemple réaliste.`,
+              expectation: `La sortie fait ce que « ${artifact.title} » promet.`,
+            },
+            {
+              input: `Cas limite : applique « ${artifact.title} » à une entrée minimale ou ambiguë.`,
+              expectation: "La sortie reste utilisable et signale l'ambiguïté au lieu d'inventer.",
+            },
+          ];
+
+    const loop =
+      ((
+        await prisma.artifactTest.aggregate({
+          where: { artifactId: artifact.id },
+          _max: { loop: true },
+        })
+      )._max.loop ?? 0) + 1;
+
+    const bench = await runBench(artifact, cases, runners, {
+      runId,
+      stepKey: `J16:banc:${artifact.id}`,
+    });
+
+    const texteJuge = buildBenchJudgeText(artifact, cases, bench);
+    const outcome = await runJudge(gateway, {
+      judge: j16,
+      target: { targetType: "artifact", targetId: artifact.id, text: texteJuge },
+      meta: { runId, stepKey: `J16:artifact:${artifact.id}:boucle:${loop}` },
+      threshold: j16.threshold,
+    });
+    if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `J16 n'a pas rendu de verdict sur « ${artifact.title} » : ${outcome.failure ?? "sans motif"}.`,
+        { artifactId: artifact.id },
+      );
+    }
+
+    const passed = outcome.passed === true;
+    await prisma.$transaction(async (tx) => {
+      for (const execution of bench.executions) {
+        await tx.artifactTest.create({
+          data: {
+            artifactId: artifact.id,
+            targetModel: execution.targetModel,
+            input: execution.input,
+            output: execution.output,
+            verdict: passed ? "pass" : "fail",
+            loop,
+          },
+        });
+      }
+      await tx.verdict.create({
+        data: {
+          runId,
+          judgeKey: j16.key,
+          language: j16.language,
+          targetType: "artifact",
+          targetId: artifact.id,
+          loop,
+          score: outcome.score ?? 0,
+          charges: (outcome.payload?.charges ?? []) as never,
+          passed,
+        },
+      });
+      await tx.bookArtifact.update({
+        where: { id: artifact.id },
+        data: {
+          validated: passed,
+          // docs/10 §5 : « testés sur Claude <version>, <date> » — les VRAIES valeurs.
+          testedModels: bench.testedModels as never,
+        },
+      });
+    });
+
+    if (passed) validated += 1;
+    else failed.push(artifact.title);
+  }
+
+  return { tested: artifacts.length, validated, failed };
+}

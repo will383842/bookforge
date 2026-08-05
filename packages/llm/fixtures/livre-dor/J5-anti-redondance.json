@@ -1,0 +1,47 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "idees",
+      "score": 8.9,
+      "reason": "Chaque reprise d'idée (le silence des dispositifs, la copie distante) sert une progression explicite vers le test final."
+    },
+    {
+      "criterion": "formules",
+      "score": 8.8,
+      "reason": "Le mantra du retour éprouvé revient sous des formulations différentes à chaque occurrence."
+    },
+    {
+      "criterion": "exemples",
+      "score": 9.2,
+      "reason": "Chaque exemple sert un point unique ; aucun n'est resservi pour illustrer autre chose."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "formules",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "reprises du mot dans les sections centrales",
+      "explanation": "Le mot est réintroduit dans des constructions en négation très voisines (« n'est pas une … ») dont deux se répètent presque mot pour mot.",
+      "suggestion": "Varier la seconde construction ou renvoyer à la première."
+    },
+    {
+      "criterion": "idees",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "annonces répétées du chemin inverse",
+      "explanation": "L'idée que tout se joue au retour est annoncée plusieurs fois avant d'être traitée ; la dernière annonce n'apporte rien de neuf.",
+      "suggestion": "Supprimer une annonce ou la charger d'une information nouvelle."
+    },
+    {
+      "criterion": "exemples",
+      "severity": "mineur",
+      "quote": "rançongiciel",
+      "location": "évocations successives de la menace",
+      "explanation": "La menace est convoquée dans plusieurs chapitres avec le même rôle argumentatif ; une occurrence pourrait être requalifiée.",
+      "suggestion": "Faire porter à une occurrence un angle différent (durée d'incubation, par exemple)."
+    }
+  ],
+  "strengths": ["Les exemples narratifs sont tous distincts et non recyclés."],
+  "summary": "Pas de redondance dommageable ; trois resserrements mineurs sur les reprises de termes et d'annonces."
+}

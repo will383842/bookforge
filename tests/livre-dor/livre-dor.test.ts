@@ -123,7 +123,7 @@ beforeAll(async () => {
     },
   });
 
-  const lance = await launchRun(client, { bookId: book.id, until: ["MANUSCRIT-COMPLET"] });
+  const lance = await launchRun(client, { bookId: book.id, until: ["DOUBLE-JURY"] });
   runId = lance.runId;
   planKeys = lance.plan.steps.map((step) => step.key);
 
@@ -392,6 +392,102 @@ describe("ce que le pipeline a rangé en base (docs/04, ADR-7)", () => {
   });
 });
 
+/* ================================================= le Tribunal (lot 4, docs/08) */
+
+describe("le Tribunal a jugé le Livre d'Or (gate du lot 4, docs/17)", () => {
+  it("a rendu des verdicts pour chaque chapitre, par des juges indépendants", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const verdicts = await client.verdict.findMany({
+      where: { runId: id, targetType: "chapter_version" },
+    });
+    // 12 juges de chapitre × 3 chapitres au minimum (docs/08 §3) — plus les boucles.
+    expect(verdicts.length).toBeGreaterThanOrEqual(36);
+    const juges = new Set(verdicts.map((verdict) => verdict.judgeKey));
+    for (const attendu of ["J1-enfant", "J6-ennui", "J14-transformation", "J15-tension"]) {
+      expect([...juges], attendu).toContain(attendu);
+    }
+  });
+
+  it("a vécu l'échec en boucle 1 puis la convergence en boucle 2 (docs/16)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    // Le scénario contractuel du gate : J6 refuse le chapitre 2 en boucle 1, W1 corrige,
+    // et la boucle 2 converge. Pas un artifice de test — la preuve que la boucle qualité
+    // COMPLÈTE (juges → réécriture ciblée → re-juges) fonctionne.
+    const boucle1 = await client.verdict.findFirst({
+      where: { runId: id, judgeKey: "J6-ennui", targetId: "chapitre:2", loop: 1 },
+    });
+    const boucle2 = await client.verdict.findFirst({
+      where: { runId: id, judgeKey: "J6-ennui", targetId: "chapitre:2", loop: 2 },
+    });
+    expect(boucle1?.passed, "J6 aurait dû refuser le chapitre 2 en boucle 1").toBe(false);
+    expect(boucle2?.passed, "J6 aurait dû accepter le chapitre 2 en boucle 2").toBe(true);
+
+    // La réécriture ciblée a réellement eu lieu : une version W1 existe pour le chapitre 2.
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id },
+      select: { bookId: true },
+    });
+    const versionsW1 = await client.chapterVersion.count({
+      where: {
+        chapter: { bookId: run.bookId, position: 3 },
+        producedBy: "W1-chirurgien-du-fond",
+      },
+    });
+    expect(versionsW1, "aucune version W1 du chapitre 2").toBeGreaterThanOrEqual(1);
+  });
+
+  it("chaque reproche de chaque verdict cite MATÉRIELLEMENT le texte jugé (docs/08 §2.1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const verdicts = await client.verdict.findMany({ where: { runId: id } });
+    for (const verdict of verdicts) {
+      const charges = verdict.charges as { quote?: unknown }[];
+      expect(Array.isArray(charges), `${verdict.judgeKey} sans charges`).toBe(true);
+      // L'obligation de charge (docs/08 §2) : au moins un reproche cité, même en passant.
+      expect(charges.length, `${verdict.judgeKey} ${verdict.targetId}`).toBeGreaterThan(0);
+      for (const charge of charges) {
+        expect(typeof charge.quote, `${verdict.judgeKey} : reproche sans citation`).toBe("string");
+      }
+    }
+  });
+
+  it("a passé le double jury et archivé le rapport qualité sur l'Edition (docs/08 §4)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id },
+      select: { editionId: true },
+    });
+    expect(run.editionId, "le run n'a pas d'édition").not.toBeNull();
+    const edition = await client.edition.findUniqueOrThrow({ where: { id: run.editionId ?? "" } });
+    const rapport = edition.qualityReport as {
+      doubleJury?: { run?: boolean; passed?: boolean };
+      readability?: unknown[];
+      scores?: { judgeKey: string; loops: number }[];
+      totals?: { totalLoops?: number; blockingFailures?: number };
+      summary?: string;
+    } | null;
+    expect(rapport, "aucun rapport qualité archivé").not.toBeNull();
+    expect(rapport?.doubleJury?.run).toBe(true);
+    expect(rapport?.doubleJury?.passed).toBe(true);
+    // Le garde-fou de lisibilité est archivé, chapitre par chapitre (docs/08 §1 bis).
+    expect(rapport?.readability?.length).toBe(3);
+    expect(rapport?.totals?.blockingFailures).toBe(0);
+    // L'historique des boucles est là : le rapport porte une note par (juge, cible). Les
+    // chapitres comptent PLUS d'une boucle — celles du Tribunal de chapitre (J6 en a deux
+    // sur le chapitre 2), puis le re-jugement sur diff qui s'empile après W4-W6 (N.5). La
+    // preuve fine « échec boucle 1 → convergence boucle 2 » est tenue par le test dédié sur
+    // la table Verdict ; ici on tient l'AGRÉGAT : l'historique n'est pas aplati.
+    const bouclesJ6 = (rapport?.scores ?? [])
+      .filter((score) => score.judgeKey === "J6-ennui")
+      .map((score) => score.loops);
+    expect(Math.max(...bouclesJ6), "l'historique des boucles de J6 est aplati").toBeGreaterThan(1);
+    expect(rapport?.totals?.totalLoops ?? 0).toBeGreaterThan(bouclesJ6.length);
+  });
+});
+
 /* ============================================ reprise après coupure (docs/06 §5) */
 
 describe("reprise après coupure — le test de robustesse n°1 (docs/06 §5, docs/16)", () => {
@@ -418,7 +514,7 @@ describe("reprise après coupure — le test de robustesse n°1 (docs/06 §5, do
     });
 
     const executeur = deps(client);
-    const lance = await launchRun(client, { bookId: livre.id, until: ["MANUSCRIT-COMPLET"] });
+    const lance = await launchRun(client, { bookId: livre.id, until: ["DOUBLE-JURY"] });
 
     // 1. On coupe le courant au milieu de la rédaction du deuxième chapitre.
     const premier = await driveRun(executeur, lance.runId, {

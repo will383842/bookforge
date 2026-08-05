@@ -20,6 +20,9 @@ importers:
       '@bookforge/shared':
         specifier: workspace:*
         version: link:packages/shared
+      '@bookforge/tribunal':
+        specifier: workspace:*
+        version: link:packages/tribunal
       '@bookforge/worker':
         specifier: workspace:*
         version: link:apps/worker
@@ -71,6 +74,9 @@ importers:
       '@bookforge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@bookforge/tribunal':
+        specifier: workspace:*
+        version: link:../../packages/tribunal
       bullmq:
         specifier: ^6.0.6
         version: 6.0.7(ioredis@5.11.1)
@@ -99,6 +105,9 @@ importers:
       '@bookforge/shared':
         specifier: workspace:*
         version: link:../shared
+      '@bookforge/tribunal':
+        specifier: workspace:*
+        version: link:../tribunal
       zod:
         specifier: ^3.24.1
         version: 3.25.76
@@ -148,6 +157,18 @@ importers:
       pino:
         specifier: ^9.6.0
         version: 9.14.0
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/tribunal:
+    dependencies:
+      '@bookforge/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@bookforge/shared':
+        specifier: workspace:*
+        version: link:../shared
       zod:
         specifier: ^3.24.1
         version: 3.25.76

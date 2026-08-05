@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "generalites",
+      "score": 6.4,
+      "reason": "Un développement entier reste générique : l'ouverture repose sur l'anecdote la plus rebattue du domaine et la typologie des pertes suit le plan de tous les livres du rayon."
+    },
+    {
+      "criterion": "angle",
+      "score": 5.8,
+      "reason": "L'angle contre-intuitif promis par le positionnement est mentionné en fin de chapitre mais jamais démontré : rien ici ne surprend un lecteur qui a déjà ouvert un livre du domaine."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "generalites",
+      "severity": "majeur",
+      "quote": "Cette histoire est célèbre chez les informaticiens et on la raconte en général pour faire sourire.",
+      "location": "chapitre 1, ouverture, troisième paragraphe",
+      "explanation": "Le texte admet lui-même que son ouverture est célèbre : c'est l'exemple canonique du domaine, présent dans la moitié des livres concurrents, et le chapitre n'en tire aucun angle qui lui soit propre.",
+      "suggestion": "Remplacer ou ré-angler l'anecdote : la raconter depuis la sauvegarde silencieuse, pas depuis la commande fatale."
+    },
+    {
+      "criterion": "generalites",
+      "severity": "important",
+      "quote": "Quand on demande à quelqu'un pourquoi il pourrait perdre ses fichiers, il répond « si mon ordinateur tombe en panne »",
+      "location": "chapitre 1, section « Trois façons de tout perdre »",
+      "explanation": "La typologie panne / erreur / malveillance est la structure standard du genre ; elle est ici déroulée sans renversement ni hiérarchie inattendue.",
+      "suggestion": "Ouvrir par la cause la moins attendue et faire de la panne un contre-exemple."
+    },
+    {
+      "criterion": "angle",
+      "severity": "important",
+      "quote": "Une panne se répare avec une pièce détachée.",
+      "location": "chapitre 1, encadré d'attention",
+      "explanation": "L'encadré formule ce que tout lecteur sait déjà ; l'angle promis (la restauration comme seule preuve) n'y affleure pas.",
+      "suggestion": "Faire porter l'encadré par l'angle du chemin inverse."
+    }
+  ],
+  "strengths": ["La langue est nette et le rythme tient le lecteur malgré la matière convenue."],
+  "summary": "Chapitre bien écrit mais interchangeable : anecdote canonique, typologie standard, angle promis absent. Réécriture de fond exigée."
+}

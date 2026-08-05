@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "generalites",
+      "score": 6.6,
+      "reason": "Deux révisions successives ont poli des passages périphériques ; l'ouverture et la typologie, cœur du reproche, restent interchangeables avec la concurrence."
+    },
+    {
+      "criterion": "angle",
+      "score": 6.0,
+      "reason": "Après trois lectures, l'angle contre-intuitif promis par le positionnement n'est toujours ni structurant ni démontré dans ce chapitre."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "generalites",
+      "severity": "majeur",
+      "quote": "Cette histoire est célèbre chez les informaticiens et on la raconte en général pour faire sourire.",
+      "location": "chapitre 1, ouverture, troisième paragraphe",
+      "explanation": "Troisième boucle, même constat : l'ouverture canonique n'a jamais été ré-anglée. Les révisions ont porté deux fois sur d'autres passages.",
+      "suggestion": "Ce désaccord entre juge et réécriture dépasse la boucle : il faut une décision d'auteur sur l'ouverture."
+    },
+    {
+      "criterion": "generalites",
+      "severity": "important",
+      "quote": "Quand on demande à quelqu'un pourquoi il pourrait perdre ses fichiers, il répond « si mon ordinateur tombe en panne »",
+      "location": "chapitre 1, section « Trois façons de tout perdre »",
+      "explanation": "La typologie standard est restée intacte au fil des trois boucles.",
+      "suggestion": "Renverser la hiérarchie des causes ou assumer la structure classique dans le contrat de lecture."
+    },
+    {
+      "criterion": "angle",
+      "severity": "important",
+      "quote": "Une panne se répare avec une pièce détachée.",
+      "location": "chapitre 1, encadré d'attention",
+      "explanation": "L'encadré mis en exergue porte toujours une évidence, pas l'angle promis.",
+      "suggestion": "Réécrire l'encadré autour de la preuve par la restauration."
+    }
+  ],
+  "strengths": ["Les retouches successives ont amélioré la vivacité locale du texte."],
+  "summary": "Non-convergence : trois boucles, trois verdicts identiques sur le fond, deux révisions à côté du reproche. Arbitrage humain requis."
+}

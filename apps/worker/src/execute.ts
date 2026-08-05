@@ -24,6 +24,7 @@ import {
   PROMPT_OUTPUT_SCHEMAS,
   computeInputHash,
   errorMessage,
+  isBookForgeError,
   moldConfigSchema,
   needsRerun,
   parsePivot,
@@ -384,9 +385,24 @@ export async function executeStep(
   // ---------------------------------------------------------- étapes mécaniques
   if (step.promptKey === undefined) {
     if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
-    const resultat = await runMechanicalStep(deps, runId, step, ctx, bookId);
-    await markStep(prisma, runId, step.key, "done", { output: resultat });
-    return { status: "done", reused: false };
+    try {
+      const resultat = await runMechanicalStep(deps, runId, step, ctx, bookId);
+      await markStep(prisma, runId, step.key, "done", { output: resultat });
+      return { status: "done", reused: false };
+    } catch (error) {
+      if (isBookForgeError(error) && error.code === "ARBITRATION_REQUIRED") {
+        // Non-convergence du Tribunal (docs/08 §2.3) : ce n'est NI un échec ni un travail.
+        // L'étape redevient `pending` — elle sera rejouée après l'arbitrage et relira les
+        // verdicts arbitrés — et la tentative est rendue : trois arbitrages successifs ne
+        // doivent pas condamner la branche comme trois échecs.
+        await markStep(prisma, runId, step.key, "pending", {
+          error: error.message,
+          decrementAttempt: true,
+        });
+        return { status: "awaiting_human", reused: false, message: error.message };
+      }
+      throw error;
+    }
   }
 
   const template = deps.templates.get(step.promptKey);
@@ -583,6 +599,26 @@ async function runMechanicalStep(
   ctx: RunContext,
   bookId: string,
 ): Promise<unknown> {
+  // La boucle qualité d'un chapitre (docs/06 §2) — une étape par chapitre, clé paramétrée.
+  const tribunal = /^TRIBUNAL:chapitre:(\d+)$/.exec(step.key);
+  if (tribunal !== null) {
+    const { runChapterTribunal } = await import("./tribunal");
+    const resultat = await runChapterTribunal(deps, runId, ctx, Number(tribunal[1]));
+    if (!resultat.converged) {
+      // Non-convergence après trois boucles : le run vient d'être gelé (`paused_user`) et
+      // l'étape doit rester PENDING — elle sera rejouée après l'arbitrage et relira les
+      // verdicts arbitrés sans rien repayer. Lever avec un code dédié permet au moteur de
+      // distinguer ce gel d'un échec ordinaire.
+      throw new BookForgeError(
+        "ARBITRATION_REQUIRED",
+        `Chapitre ${tribunal[1]} : ${resultat.failedJudges.join(", ")} refusent après ` +
+          `${resultat.loops} boucle(s). Arbitrage humain requis (docs/08 §2.3).`,
+        { failedJudges: resultat.failedJudges, loops: resultat.loops },
+      );
+    }
+    return resultat;
+  }
+
   switch (step.key) {
     case "VERIF-PROMPTS:linter":
       return lintTousLesPrompts(deps, ctx);
@@ -602,6 +638,54 @@ async function runMechanicalStep(
         pieces: ctx.pieces.length,
         wordCount: ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0),
       };
+
+    case "TRIBUNAL:pieces": {
+      // « LEXIQUE → juges sur les nouvelles pièces » (docs/06 §2) — le trou M3 du lot 3.
+      const { runPiecesTribunal } = await import("./tribunal");
+      const resultat = await runPiecesTribunal(deps, runId, ctx);
+      if (!resultat.converged) {
+        throw new BookForgeError(
+          "ARBITRATION_REQUIRED",
+          `Pièces liminaires : ${resultat.failedJudges.join(", ")} refusent. Arbitrage requis.`,
+          { failedJudges: resultat.failedJudges },
+        );
+      }
+      return resultat;
+    }
+
+    case "REJUGEMENT-DIFF": {
+      // N.5 : seuls les chapitres modifiés par les passes globales repassent au Tribunal.
+      const { runRejudgeDiff } = await import("./tribunal");
+      const resultat = await runRejudgeDiff(deps, runId, ctx);
+      if (!resultat.converged) {
+        throw new BookForgeError(
+          "ARBITRATION_REQUIRED",
+          `Re-jugement sur diff : ${resultat.failedJudges.join(", ")} refusent le manuscrit final. ` +
+            `Le run est gelé en attente d'arbitrage (docs/08 §2.3).`,
+          { failedJudges: resultat.failedJudges },
+        );
+      }
+      return resultat;
+    }
+
+    case "DOUBLE-JURY": {
+      const { runDoubleJury } = await import("./tribunal");
+      const resultat = await runDoubleJury(deps, runId, ctx);
+      if (!resultat.passed) {
+        throw new BookForgeError(
+          "ARBITRATION_REQUIRED",
+          `Double jury : ${resultat.failedJudges.join(", ")} refusent le manuscrit assemblé. ` +
+            `Le run est gelé en attente d'arbitrage (docs/08 §2.4).`,
+          { failedJudges: resultat.failedJudges },
+        );
+      }
+      return resultat;
+    }
+
+    case "BANC-ESSAI": {
+      const { runArtifactBench } = await import("./tribunal");
+      return runArtifactBench(deps, runId, ctx);
+    }
 
     default:
       throw new BookForgeError(

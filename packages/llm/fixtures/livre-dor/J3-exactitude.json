@@ -1,0 +1,42 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "sources",
+      "score": 9.2,
+      "reason": "Chaque affirmation vérifiable (incidents datés, mécanismes) renvoie à un fait de la FactBase ; aucun chiffre orphelin."
+    },
+    {
+      "criterion": "fidelite",
+      "score": 9.0,
+      "reason": "Les incidents relatés respectent le sens et la portée de leurs sources, sans dramatisation ajoutée."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "fidelite",
+      "severity": "mineur",
+      "quote": "rançongiciel",
+      "location": "passages décrivant le mécanisme d'attaque",
+      "explanation": "La description du mécanisme est correcte mais gagnerait à préciser que le paiement ne garantit pas la clé, nuance présente dans la source.",
+      "suggestion": "Ajouter la nuance en une incise, sans chiffre nouveau."
+    },
+    {
+      "criterion": "sources",
+      "severity": "mineur",
+      "quote": "restauration",
+      "location": "affirmations sur la durée des restaurations",
+      "explanation": "Les ordres de grandeur de durée sont prudents et non chiffrés ; un renvoi explicite au fait correspondant les consoliderait.",
+      "suggestion": "Relier la durée évoquée au fait de la FactBase qui la porte."
+    },
+    {
+      "criterion": "sources",
+      "severity": "mineur",
+      "quote": "chiffrement",
+      "location": "recommandation de protéger la copie voyageuse",
+      "explanation": "La recommandation est raisonnable mais n'est adossée à aucun fait de la FactBase sur les vols de supports.",
+      "suggestion": "Relier la recommandation à un fait sourcé ou l'atténuer."
+    }
+  ],
+  "strengths": ["Les récits d'incidents sont exacts, datés et vérifiables."],
+  "summary": "Aucune affirmation contredite par la FactBase ; trois consolidations de renvois mineures sont possibles."
+}
