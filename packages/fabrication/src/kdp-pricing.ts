@@ -1,0 +1,208 @@
+/**
+ * Prix, redevances et coûts d'impression KDP (annexe 99 K.3, docs/13 §3) — la table
+ * versionnée et datée, même règle d'honnêteté que `kdp-specs.ts` : AUCUN chiffre
+ * d'argent en dur ailleurs que dans cette table, et la date de vérification inscrite.
+ *
+ * Zone ARGENT (CLAUDE.md) : les tests de `kdp-pricing.test.ts` ont été écrits AVANT ce
+ * fichier. Un calcul de redevance faux ment à l'utilisateur sur ce que son livre
+ * rapporte — c'est la donnée qui décide d'un prix.
+ */
+
+import { z } from "zod";
+
+/**
+ * Vérifiée le 2026-08-05 contre les pages KDP « Pricing » (frais de livraison par
+ * marché, formule 70 %) et « Print cost » (paliers d'impression N&B). Le repère
+ * « ~2,75 $ pour 200 pages » de K.3 datait d'un barème antérieur : la table réelle
+ * fait foi (1,00 $ + 0,012 $/page sur com).
+ */
+export const KDP_PRICING = {
+  verifiedAt: "2026-08-05",
+  source: "https://kdp.amazon.com/en_US/help/topic/G200634500 (+ G201834340)",
+  /** Redevance ebook : 70 % = 0,70 × (prix − livraison) ; 35 % = 0,35 × prix. */
+  rates: { plan70: 0.7, plan35: 0.35, print: 0.6 },
+  marketplaces: {
+    com: { currency: "USD", band70: [2.99, 9.99], deliveryPerMb: 0.15 },
+    fr: { currency: "EUR", band70: [2.99, 9.99], deliveryPerMb: 0.12 },
+    de: { currency: "EUR", band70: [2.99, 9.99], deliveryPerMb: 0.12 },
+    "co.uk": { currency: "GBP", band70: [1.99, 9.99], deliveryPerMb: 0.1 },
+  },
+  /**
+   * Impression N&B (broché 6×9, docs/13 §2) : forfait sous 110 pages, forfait réduit +
+   * part à la page au-delà. `com` en dollars, les marchés européens en euros.
+   */
+  printBlackInk: {
+    minPages: 24,
+    maxPages: 828,
+    tierBoundary: 110,
+    com: { small: 2.3, largeFixed: 1.0, largePerPage: 0.012 },
+    eu: { small: 2.05, largeFixed: 0.75, largePerPage: 0.012 },
+  },
+} as const;
+
+export type Marketplace = keyof typeof KDP_PRICING.marketplaces;
+
+const marketplaceSchema = z.enum(
+  Object.keys(KDP_PRICING.marketplaces) as [Marketplace, ...Marketplace[]],
+);
+
+const centimes = (valeur: number): number => Math.round(valeur * 100) / 100;
+
+const ebookInputSchema = z
+  .object({
+    listPrice: z.number().finite().positive(),
+    marketplace: marketplaceSchema,
+    fileSizeBytes: z.number().finite().nonnegative(),
+    plan: z.union([z.literal(70), z.literal(35)]),
+  })
+  .strict();
+
+export interface EbookRoyalty {
+  marketplace: Marketplace;
+  currency: string;
+  plan: 70 | 35;
+  listPrice: number;
+  /** Frais de livraison — 0 au plan 35 (K.3). */
+  deliveryCost: number;
+  royalty: number;
+}
+
+/**
+ * Redevance ebook par vente. Le 70 % HORS fourchette LÈVE : rendre un chiffre calculé
+ * sur un plan inéligible serait un mensonge chiffré — le pire genre.
+ */
+export function ebookRoyalty(input: z.input<typeof ebookInputSchema>): EbookRoyalty {
+  const { listPrice, marketplace, fileSizeBytes, plan } = ebookInputSchema.parse(input);
+  const marche = KDP_PRICING.marketplaces[marketplace];
+
+  if (plan === 35) {
+    return {
+      marketplace,
+      currency: marche.currency,
+      plan,
+      listPrice,
+      deliveryCost: 0,
+      royalty: centimes(KDP_PRICING.rates.plan35 * listPrice),
+    };
+  }
+
+  const [min, max] = marche.band70;
+  if (listPrice < min || listPrice > max) {
+    throw new Error(
+      `Prix ${listPrice} ${marche.currency} hors fourchette 70 % (${min}–${max}, ` +
+        `soit « 2,99–9,99 » sur les marchés principaux) : choisissez le plan 35 %.`,
+    );
+  }
+  const sizeMb = fileSizeBytes / 1_048_576;
+  const deliveryCost = centimes(sizeMb * marche.deliveryPerMb);
+  return {
+    marketplace,
+    currency: marche.currency,
+    plan,
+    listPrice,
+    deliveryCost,
+    royalty: centimes(KDP_PRICING.rates.plan70 * (listPrice - deliveryCost)),
+  };
+}
+
+/** Coût d'impression N&B d'un broché — les deux paliers KDP, bornes physiques comprises. */
+export function printingCost(pageCount: number, marketplace: Marketplace): number {
+  const pages = z
+    .number()
+    .int()
+    .min(KDP_PRICING.printBlackInk.minPages, "moins de 24 pages : KDP ne relie pas")
+    .max(KDP_PRICING.printBlackInk.maxPages, "plus de 828 pages : hors gabarit N&B KDP")
+    .parse(pageCount);
+  const bareme =
+    marketplaceSchema.parse(marketplace) === "com"
+      ? KDP_PRICING.printBlackInk.com
+      : KDP_PRICING.printBlackInk.eu;
+  if (pages < KDP_PRICING.printBlackInk.tierBoundary) {
+    return centimes(bareme.small);
+  }
+  return centimes(bareme.largeFixed + pages * bareme.largePerPage);
+}
+
+const printInputSchema = z
+  .object({
+    listPrice: z.number().finite().positive(),
+    marketplace: marketplaceSchema,
+    pageCount: z.number().int().finite(),
+  })
+  .strict();
+
+export interface PrintRoyalty {
+  marketplace: Marketplace;
+  currency: string;
+  listPrice: number;
+  printingCost: number;
+  royalty: number;
+}
+
+/** Redevance broché : 60 % × prix − impression. Une redevance négative est REFUSÉE. */
+export function printRoyalty(input: z.input<typeof printInputSchema>): PrintRoyalty {
+  const { listPrice, marketplace, pageCount } = printInputSchema.parse(input);
+  const impression = printingCost(pageCount, marketplace);
+  const royalty = centimes(KDP_PRICING.rates.print * listPrice - impression);
+  if (royalty < 0) {
+    throw new Error(
+      `Redevance négative (${royalty}) : le prix ${listPrice} ne couvre pas l'impression ` +
+        `(${impression}). KDP refuse un tel prix — le minimum viable est ` +
+        `${centimes(impression / KDP_PRICING.rates.print)}.`,
+    );
+  }
+  return {
+    marketplace,
+    currency: KDP_PRICING.marketplaces[marketplace].currency,
+    listPrice,
+    printingCost: impression,
+    royalty,
+  };
+}
+
+const gridInputSchema = z
+  .object({
+    fileSizeBytes: z.number().finite().nonnegative(),
+    listPrices: z.record(marketplaceSchema, z.number().finite().positive()),
+  })
+  .strict();
+
+export interface RoyaltyGridLine {
+  marketplace: Marketplace;
+  currency: string;
+  listPrice: number;
+  /** Absent quand le prix est hors fourchette 70 % — la grille le DIT, elle ne ment pas. */
+  plan70?: { deliveryCost: number; royalty: number };
+  plan35: { royalty: number };
+  /** Le plan qui rapporte le plus PAR VENTE — la stratégie (Select, lancement) reste à Z6. */
+  recommendedPlan: 70 | 35;
+}
+
+/**
+ * La grille de redevances du kit KDP (docs/13 §3 : « prix par marché avec calcul de
+ * redevance nette ») — un poids de fichier, un prix par marché, les deux plans côte à
+ * côte et la recommandation chiffrée.
+ */
+export function royaltyGrid(input: z.input<typeof gridInputSchema>): RoyaltyGridLine[] {
+  const { fileSizeBytes, listPrices } = gridInputSchema.parse(input);
+  const lignes: RoyaltyGridLine[] = [];
+  for (const [marketplace, listPrice] of Object.entries(listPrices) as [Marketplace, number][]) {
+    const marche = KDP_PRICING.marketplaces[marketplace];
+    const plan35 = { royalty: ebookRoyalty({ listPrice, marketplace, fileSizeBytes, plan: 35 }).royalty };
+    const [min, max] = marche.band70;
+    let plan70: RoyaltyGridLine["plan70"];
+    if (listPrice >= min && listPrice <= max) {
+      const r = ebookRoyalty({ listPrice, marketplace, fileSizeBytes, plan: 70 });
+      plan70 = { deliveryCost: r.deliveryCost, royalty: r.royalty };
+    }
+    lignes.push({
+      marketplace,
+      currency: marche.currency,
+      listPrice,
+      ...(plan70 === undefined ? {} : { plan70 }),
+      plan35,
+      recommendedPlan: plan70 !== undefined && plan70.royalty > plan35.royalty ? 70 : 35,
+    });
+  }
+  return lignes;
+}

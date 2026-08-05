@@ -4,8 +4,14 @@
  * Idempotent : ne retélécharge rien qui soit déjà présent et valide.
  *
  * - epubcheck : jar officiel, requis par le gate du lot 6 (« zéro erreur »).
- * - ghostscript / mmdc / Chromium : contrôlés seulement (installation à la main ou
- *   via pnpm), parce qu'ils ne se réduisent pas à un jar téléchargeable.
+ * - JRE portable (Temurin) : epubcheck est du Java, et docs/03 §2 exige Java ≥ 11.
+ *   Plutôt qu'une installation système (droits admin, PATH), un JRE PORTABLE vit dans
+ *   `.tools/jre` — même logique que le jar, une machine nue se reconstruit d'un
+ *   `node scripts/install-tools.mjs`. Un Java système ≥ 11 déjà présent est utilisé
+ *   en priorité et le téléchargement est alors sauté.
+ * - ghostscript / Chromium : contrôlés seulement (installation à la main ou via
+ *   pnpm), parce qu'ils ne se réduisent pas à un jar téléchargeable. `mmdc` a quitté
+ *   la liste (D-028 §1) : mermaid est rendu par le Chromium Playwright.
  */
 
 import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
@@ -19,6 +25,19 @@ const EPUBCHECK_VERSION = "5.1.0";
 const EPUBCHECK_URL = `https://github.com/w3c/epubcheck/releases/download/v${EPUBCHECK_VERSION}/epubcheck-${EPUBCHECK_VERSION}.zip`;
 const EPUBCHECK_DIR = join(TOOLS_DIR, "epubcheck");
 const EPUBCHECK_JAR = join(EPUBCHECK_DIR, "epubcheck.jar");
+
+/** JRE portable Temurin 21 (LTS) — l'API Adoptium résout « latest » par plateforme. */
+const JRE_DIR = join(TOOLS_DIR, "jre");
+const JRE_PLATFORM =
+  process.platform === "win32" ? "windows" : process.platform === "darwin" ? "mac" : "linux";
+const JRE_URL =
+  `https://api.adoptium.net/v3/binary/latest/21/ga/${JRE_PLATFORM}/x64/jre/hotspot/normal/eclipse`;
+
+/** Le binaire java utilisable : celui du JRE portable, sinon celui du système. */
+function javaBinary() {
+  const portable = join(JRE_DIR, "bin", process.platform === "win32" ? "java.exe" : "java");
+  return existsSync(portable) ? portable : "java";
+}
 
 let failures = 0;
 
@@ -116,9 +135,53 @@ function checkOptional(command, args, usage) {
   return true;
 }
 
+/** Vrai si `java -version` répond avec une majeure ≥ 11 (docs/03 §2). */
+function systemJavaOk() {
+  const result = spawnSync("java -version", [], { shell: true, encoding: "utf8" });
+  if (result.error || result.status !== 0) return false;
+  const sortie = `${result.stdout}${result.stderr}`;
+  const major = /version "(\d+)/.exec(sortie)?.[1];
+  return major !== undefined && Number(major) >= 11;
+}
+
+async function installJre() {
+  if (systemJavaOk()) {
+    log("OK    java système ≥ 11 présent — JRE portable inutile");
+    return;
+  }
+  if (existsSync(join(JRE_DIR, "bin"))) {
+    log(`OK    JRE portable déjà présent (${JRE_DIR})`);
+    return;
+  }
+  const zipPath = join(TOOLS_DIR, "jre-temurin-21.zip");
+  try {
+    log("...   téléchargement du JRE portable Temurin 21 (~50 Mo)");
+    const response = await fetch(JRE_URL, { redirect: "follow" });
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+    const { Readable } = await import("node:stream");
+    const { pipeline } = await import("node:stream/promises");
+    await pipeline(Readable.fromWeb(response.body), createWriteStream(zipPath));
+
+    if (!extractZip(zipPath, TOOLS_DIR)) {
+      throw new Error("décompression impossible");
+    }
+    // L'archive contient `jdk-21.x.y+z-jre/` : renommée en `jre/`, stable pour le code.
+    const extracted = readdirSync(TOOLS_DIR).find((name) => /^jdk-.*-jre$/.test(name));
+    if (extracted === undefined) throw new Error("dossier JRE introuvable après décompression");
+    renameSync(join(TOOLS_DIR, extracted), JRE_DIR);
+    rmSync(zipPath, { force: true });
+    log(`OK    JRE portable installé (${JRE_DIR})`);
+  } catch (error) {
+    failures += 1;
+    log(`ATT   JRE non installé : ${error.message}`);
+    log("      → installer un Java ≥ 11 système, ou télécharger un JRE Temurin dans .tools/jre");
+  }
+}
+
 mkdirSync(TOOLS_DIR, { recursive: true });
 await installEpubcheck();
+await installJre();
+checkOptional(javaBinary(), ["-version"], "epubcheck (docs/13) — JRE portable ou système");
 checkOptional("gs", ["--version"], "post-traitement PDF print (docs/13)");
-checkOptional("mmdc", ["--version"], "rendu des schémas Mermaid (docs/11)");
 
 process.exitCode = failures > 0 ? 1 : 0;
