@@ -9,8 +9,11 @@
   },
   "dependencies": {
     "@bookforge/shared": "workspace:*",
+    "@bookforge/visuals": "workspace:*",
     "jszip": "^3.10.1",
     "marked": "^15.0.4",
+    "pagedjs": "^0.4.3",
+    "playwright": "^1.49.1",
     "zod": "^3.24.1"
   },
   "devDependencies": {

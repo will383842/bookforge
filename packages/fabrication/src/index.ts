@@ -25,6 +25,14 @@ export {
   type EpubcheckResult,
 } from "./epub/validate.js";
 export {
+  buildPrintHtml,
+  coverPageCountMismatch,
+  gutterIn,
+  renderPrintPdf,
+  type PrintInput,
+  type PrintPdfResult,
+} from "./print/pdf.js";
+export {
   KDP_PRICING,
   ebookRoyalty,
   printRoyalty,
