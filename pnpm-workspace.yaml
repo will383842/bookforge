@@ -11,3 +11,8 @@ onlyBuiltDependencies:
   - "@prisma/engines"
   - "esbuild"
   - "prisma"
+  # Lot 5 — chaîne de rendu des visuels (docs/11) : sharp télécharge son binaire libvips,
+  # playwright enregistre son exécutable. Sans ces scripts, le rendu échoue à la première
+  # image avec une erreur qui ne dit pas son origine.
+  - "sharp"
+  - "playwright"

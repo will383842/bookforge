@@ -1,0 +1,13 @@
+{
+  "name": "@bookforge/fabrication",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@bookforge/shared": "workspace:*",
+    "zod": "^3.24.1"
+  }
+}

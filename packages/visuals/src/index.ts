@@ -1,0 +1,61 @@
+export { closeRenderBrowser, getRenderBrowser } from "./browser.js";
+export {
+  PT_TO_MM,
+  composeCover,
+  generativeBackground,
+  wrapText,
+  type ComposeOptions,
+  type ComposedCover,
+} from "./cover/compose.js";
+export {
+  exportEbookJpg,
+  exportFullWrapPdf,
+  exportSquareJpg,
+  frontOnlySvg,
+} from "./cover/exports.js";
+export {
+  GEOMETRY_TOLERANCE_MM,
+  IN_TO_MM,
+  compareCoverGeometry,
+  expectedCoverGeometry,
+  type CoverBookSpec,
+} from "./cover/geometry.js";
+export {
+  checkBarcodeZone,
+  checkContrastOnRender,
+  checkHook,
+  checkNonDuplication,
+  checkSafetyMargins,
+  checkSpineText,
+  checkWordBudget,
+  runCoverInvariants,
+  type CoverInvariantViolation,
+  type CoverInvariantsInput,
+} from "./cover/invariants.js";
+export { CHART_VIEWPORT, chartConfigFromSpec, renderChartPng } from "./chart.js";
+export {
+  CONTRAST_THRESHOLD,
+  grayscaleContrastRatio,
+  hexToRgb,
+  linearChannel,
+  relativeLuminance,
+  wcagContrastRatio,
+  type Rgb,
+} from "./color.js";
+export { verifyChartFacts } from "./facts.js";
+export { buildFallbackSvg, type FallbackInput } from "./fallback.js";
+export { mermaidThemeVariables, renderMermaidSvg } from "./mermaid.js";
+export {
+  applyCharteToSvg,
+  svgToPng,
+  toEinkVariant,
+  type EinkVariant,
+} from "./postprocess.js";
+export {
+  EPUB_IMAGE_BUDGET_BYTES,
+  EPUB_MAX_IMAGE_WIDTH,
+  compressPng,
+  weightReport,
+  type CompressionResult,
+  type WeightReport,
+} from "./weight.js";
