@@ -61,12 +61,12 @@ export function Decision({
               {validationEnCours ? "Enregistrement…" : "Valider ce livre"}
             </Bouton>
             {etatValidation?.message !== undefined && (
-              <p className="text-sm text-succes" role="status">
+              <p className="text-sm text-succes" role="status" data-testid="message-validation">
                 {etatValidation.message}
               </p>
             )}
             {etatValidation?.erreur !== undefined && (
-              <p className="text-sm text-danger" role="alert">
+              <p className="text-sm text-danger" role="alert" data-testid="erreur-validation">
                 {etatValidation.erreur}
               </p>
             )}
@@ -124,12 +124,12 @@ export function Decision({
               {renvoiEnCours ? "Enregistrement…" : "Renvoyer avec ces notes"}
             </Bouton>
             {etatRenvoi?.message !== undefined && (
-              <p className="text-sm text-succes" role="status">
+              <p className="text-sm text-succes" role="status" data-testid="message-renvoi">
                 {etatRenvoi.message}
               </p>
             )}
             {etatRenvoi?.erreur !== undefined && (
-              <p className="text-sm text-danger" role="alert">
+              <p className="text-sm text-danger" role="alert" data-testid="erreur-renvoi">
                 {etatRenvoi.erreur}
               </p>
             )}

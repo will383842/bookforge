@@ -1,0 +1,212 @@
+/**
+ * LES PARCOURS (docs/16 §1) : « créer un persona, lancer un livre, suivre la génération
+ * (événements simulés), éditer un chapitre, passer le checkpoint, télécharger le kit,
+ * lancer une mise à jour ».
+ *
+ * Quatre de ces parcours portent sur des écrans que le lot 8 livre — ils sont testés ici,
+ * de bout en bout. Les trois autres portent sur des écrans que docs/15 place au lot 9
+ * (kit KDP téléchargeable, écran Publication, mises à jour) ou sur l'éditeur de manuscrit
+ * (dette datée D-032). Ils sont déclarés `fixme` NOMMÉMENT : ils apparaissent dans le
+ * rapport comme non exécutés, avec leur raison. Un parcours absent du fichier serait un
+ * parcours vert par omission — exactement ce que le projet refuse depuis le lot 0.
+ */
+
+import { expect, test } from "@playwright/test";
+import { lireScene } from "./scene";
+import { clientDeScene, LIVRE } from "./fixture";
+
+const scene = lireScene();
+
+/* =================================================== lancer et suivre un livre */
+
+test("parcours — lancer un livre et arriver dans son atelier", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("lien-nouveau-livre").click();
+
+  await page.getByTestId("champ-titre").fill("Ranger sa vie numérique");
+  await page.getByTestId("champ-sous-titre").fill("Trente minutes par semaine, pas plus");
+  await page.getByTestId("bouton-suivant").click();
+
+  // Étape 2 : les défauts sont pré-sélectionnés, on change tout de même un choix pour
+  // prouver que le formulaire traverse les trois écrans sans rien perdre.
+  await page.getByTestId("etape-2").getByText("Professionnel").click();
+  await page.getByTestId("champ-anglais").check();
+  await page.getByTestId("bouton-suivant").click();
+
+  // Étape 3 : le récapitulatif dit la vérité sur ce qui a été choisi.
+  const recap = page.getByTestId("etape-3");
+  await expect(recap).toContainText("Ranger sa vie numérique");
+  await expect(recap).toContainText("français, anglais");
+  await page.getByTestId("bouton-generer").click();
+
+  await expect(page).toHaveURL(/\/livre\/[^/]+$/);
+
+  // Le Studio n'a RIEN lancé lui-même : il a posé une commande que le worker prendra.
+  const prisma = clientDeScene();
+  try {
+    const commande = await prisma.commandQueue.findFirst({
+      where: { command: "run.start" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(commande).not.toBeNull();
+    expect(commande?.status).toBe("pending");
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("parcours — suivre la génération sur le tableau de bord", async ({ page }) => {
+  await page.goto(`/run/${scene.runEnPauseId}`);
+
+  await expect(page.getByRole("heading", { name: "Génération", level: 1 })).toBeVisible();
+  // La narration en français, pas la clé technique brute (docs/14 §2).
+  await expect(page.locator("main")).toContainText(/chapitre|Recherche|plan|Tribunal/i);
+  // La cause de la pause est dite, avec son heure de reprise.
+  await expect(page.locator("main")).toContainText("quota");
+
+  // Le flux direct est facultatif : sans worker, la timeline le DIT au lieu de faire
+  // croire à une connexion. Le rendu serveur, lui, est déjà complet.
+  await expect(page.getByTestId(/flux-(direct|hors-ligne)/)).toBeVisible();
+  // Le plan archivé est LU : les sept étapes du DAG sont là, et le compteur les annonce.
+  await expect(page.locator("main")).toContainText("7");
+  await expect(page.locator("main")).toContainText("Rédiger le chapitre");
+});
+
+/* ======================================================= parcourir l'atelier */
+
+test("parcours — les neuf onglets de l'atelier répondent", async ({ page }) => {
+  const onglets: { cle: string; attendu: RegExp }[] = [
+    { cle: "manuscrit", attendu: /Pourquoi ce livre existe/ },
+    { cle: "visuels", attendu: /schema-321/ },
+    { cle: "couverture", attendu: /Composée pour/ },
+    { cle: "faits", attendu: /Backblaze/ },
+    { cle: "prompts", attendu: /prompts gelés/ },
+    { cle: "qualite", attendu: /cibles? jugée/ },
+    { cle: "traduction", attendu: /Why this book exists/ },
+    { cle: "exports", attendu: /epubcheck/ },
+    { cle: "editions", attendu: /SFP-FR-10/ },
+  ];
+
+  await page.goto(`/livre/${scene.bookId}`);
+  for (const onglet of onglets) {
+    await page.getByTestId(`onglet-${onglet.cle}`).click();
+    await expect(page.locator("main")).toContainText(onglet.attendu);
+  }
+});
+
+test("parcours — la traduction conserve les clés de figure", async ({ page }) => {
+  await page.goto(`/livre/${scene.bookId}/traduction`);
+  // Le miroir montre les deux langues côte à côte, et le contrôle des clés est AFFICHÉ :
+  // c'est l'invariant que docs/12 §2 impose, pas une décoration.
+  await expect(page.locator("main")).toContainText("Français");
+  await expect(page.locator("main")).toContainText("English");
+  await expect(page.locator("main")).toContainText(/clés? de figure/);
+});
+
+/* ==================================================== passer le point de contrôle */
+
+test("parcours — le point de contrôle montre ce sur quoi porte la décision", async ({ page }) => {
+  await page.goto(`/livre/${scene.bookId}/checkpoint`);
+
+  const ecran = page.getByTestId("ecran-checkpoint");
+  await expect(ecran).toBeVisible();
+  // La synthèse d'abord…
+  await expect(ecran).toContainText("Ce que le Tribunal en dit");
+  // …puis la lecture guidée, avec les DEUX extrêmes nommés.
+  await expect(ecran).toContainText("Le chapitre le mieux noté");
+  await expect(ecran).toContainText("Le chapitre le moins bien noté");
+  // …les faits qui engagent l'auteur, source cliquable…
+  await expect(ecran.getByRole("link", { name: "Backblaze Drive Stats 2024" })).toBeVisible();
+  // …la couverture en situation, face avant ET full-wrap…
+  await expect(ecran).toContainText("vignette Amazon");
+  await expect(ecran).toContainText("Full-wrap déplié");
+  // La géométrie affichée est celle de la composition, pas une valeur d'illustration.
+  await expect(ecran).toContainText("322.6 × 236.0 mm");
+  await expect(ecran).toContainText("148 pages");
+  // …et la checklist avant envoi.
+  await expect(ecran).toContainText("Previewer Kindle");
+});
+
+test("parcours — renvoyer sans notes est refusé, renvoyer avec notes pose la consigne", async ({
+  page,
+}) => {
+  await page.goto(`/livre/${scene.bookId}/checkpoint`);
+
+  // Sans notes : le navigateur refuse déjà l'envoi (champ requis). On retire la contrainte
+  // côté client pour vérifier que le SERVEUR refuse aussi — c'est lui qui garantit qu'une
+  // réécriture ne part jamais sans consigne.
+  await page.getByTestId("notes-renvoi").evaluate((champ) => {
+    (champ as HTMLTextAreaElement).removeAttribute("required");
+    (champ as HTMLTextAreaElement).removeAttribute("minlength");
+  });
+  await page.getByTestId("bouton-renvoyer").click();
+  await expect(page.getByTestId("erreur-renvoi")).toContainText("au moins une phrase");
+
+  await page
+    .getByTestId("notes-renvoi")
+    .fill(
+      "Le chapitre « Choisir son support » ne choisit rien : il faut des chiffres et une recommandation.",
+    );
+  await page.getByTestId("bouton-renvoyer").click();
+  await expect(page.getByTestId("message-renvoi")).toContainText("consignes de la réécriture");
+
+  const prisma = clientDeScene();
+  try {
+    const commande = await prisma.commandQueue.findFirst({
+      where: { command: "checkpoint.reject" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(commande).not.toBeNull();
+    const payload = commande?.payload as { notes?: string; editionId?: string } | null;
+    expect(payload?.editionId).toBe(scene.editionId);
+    expect(payload?.notes).toContain("Choisir son support");
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("parcours — valider le livre pose la commande et rien d'autre", async ({ page }) => {
+  await page.goto(`/livre/${scene.bookId}/checkpoint`);
+  await expect(page.getByRole("heading", { name: LIVRE.titre, level: 1 })).toBeVisible();
+
+  await page.getByTestId("bouton-valider").click();
+  await expect(page.getByTestId("message-validation")).toContainText("Livre validé");
+
+  const prisma = clientDeScene();
+  try {
+    const commande = await prisma.commandQueue.findFirst({
+      where: { command: "checkpoint.validate" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(commande).not.toBeNull();
+    expect(commande?.status).toBe("pending");
+
+    // Et surtout : le Studio n'a PAS publié le livre lui-même. L'édition attend toujours
+    // que le worker prenne la commande (docs/02 §2).
+    const edition = await prisma.edition.findUniqueOrThrow({ where: { id: scene.editionId } });
+    expect(edition.status).toBe("awaiting_review");
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+/* ============================================ parcours NON EXÉCUTÉS, et pourquoi */
+
+test.fixme("parcours — créer un persona depuis l'écran Personas & Narrateurs (écran non livré au lot 8)", () => {
+  // docs/14 §2 « Autres » : l'écran Personas & Narrateurs n'est pas dans le périmètre du
+  // lot 8. Les personas viennent des seeds ; le wizard en choisit un par défaut.
+});
+
+test.fixme("parcours — éditer un chapitre dans l'éditeur riche (dette datée D-032)", () => {
+  // L'onglet Manuscrit LIT le pivot ; l'éditeur Markdown, le diff de versions et le bouton
+  // « régénérer cette section avec consigne » sont la dette datée du lot 8.
+});
+
+test.fixme("parcours — télécharger le kit KDP (écran Publication, docs/15 — lot 9)", () => {
+  // Le kit et l'écran Publication (saisie ASIN/URL/ISBN, paquet web) appartiennent au
+  // périmètre des éditions et mises à jour : lot 9.
+});
+
+test.fixme("parcours — lancer une mise à jour (les 7 types de run partiel, docs/15 §1)", () => {
+  // Les runs partiels sont livrés au lot 9 ; l'onglet Éditions les affichera alors.
+});

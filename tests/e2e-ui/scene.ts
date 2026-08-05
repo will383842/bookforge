@@ -1,0 +1,49 @@
+/**
+ * Le pont entre `globalSetup` et les tests : le fichier où la scène dépose ses
+ * identifiants, et la fonction qui les relit.
+ *
+ * `lireScene` REFUSE de rendre un objet incomplet. Sans ce contrôle, un `globalSetup`
+ * partiellement en échec produirait des identifiants `undefined`, les URL visitées
+ * seraient `/livre/undefined`, et les tests échoueraient en accusant l'interface d'un
+ * défaut qui vient du harnais.
+ */
+
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** Sous `.turbo/` : un dossier déjà ignoré par git et par prettier. */
+export const CHEMIN_SCENE = join(RACINE, ".turbo", "e2e-ui-scene.json");
+
+export interface Scene {
+  bookId: string;
+  editionId: string;
+  runId: string;
+  runEnPauseId: string;
+  bookEnPauseId: string;
+}
+
+const CLES: (keyof Scene)[] = ["bookId", "editionId", "runId", "runEnPauseId", "bookEnPauseId"];
+
+export function lireScene(): Scene {
+  let brut: unknown;
+  try {
+    brut = JSON.parse(readFileSync(CHEMIN_SCENE, "utf8"));
+  } catch (erreur) {
+    throw new Error(
+      `La scène des tests d'interface est illisible (${CHEMIN_SCENE}) : le globalSetup a-t-il tourné ?`,
+      { cause: erreur },
+    );
+  }
+  if (typeof brut !== "object" || brut === null) {
+    throw new Error("La scène des tests d'interface n'est pas un objet.");
+  }
+  const scene = brut as Record<string, unknown>;
+  const manquantes = CLES.filter((cle) => typeof scene[cle] !== "string" || scene[cle] === "");
+  if (manquantes.length > 0) {
+    throw new Error(`Scène incomplète — identifiants manquants : ${manquantes.join(", ")}`);
+  }
+  return brut as Scene;
+}

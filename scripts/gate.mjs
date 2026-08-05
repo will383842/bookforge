@@ -19,7 +19,8 @@ const has = (...segments) => existsSync(join(REPO_ROOT, ...segments));
 
 /**
  * @typedef {{ key: string, label: string, command: string, args: string[],
- *   available: () => boolean, unavailableReason?: string }} GateStep
+ *   available: () => boolean, unavailableReason?: string,
+ *   env?: Record<string, string> }} GateStep
  */
 
 /** @type {GateStep[]} */
@@ -42,7 +43,10 @@ const STEPS = [
     key: "typecheck",
     label: "typage (tsc --noEmit)",
     command: "pnpm",
-    args: ["exec", "tsc", "--noEmit"],
+    // Le script, pas `tsc` en direct : il compile DEUX projets — le dépôt, et les tests
+    // d'interface qui ont besoin de la bibliothèque DOM. Appeler `tsc` seul laisserait la
+    // moitié des tests Playwright hors du contrôle de typage.
+    args: ["run", "typecheck"],
     available: () => true,
   },
   {
@@ -87,6 +91,19 @@ const STEPS = [
     available: () => has("apps", "studio", "package.json"),
     unavailableReason: "apps/studio arrive au lot 8",
   },
+  {
+    key: "e2e-ui",
+    label: "e2e UI (Playwright — les 6 exigences UX)",
+    command: "pnpm",
+    args: ["exec", "playwright", "test"],
+    available: () => has("playwright.config.ts"),
+    unavailableReason: "les tests d'interface arrivent au lot 8",
+    // L'étape précédente vient de produire la build de production : la refaire coûterait
+    // une minute pour un résultat identique. Le drapeau n'est posé QUE là, jamais dans un
+    // lancement manuel — un `pnpm test:e2e` isolé rebâtit, pour ne jamais valider une
+    // build périmée.
+    env: { BOOKFORGE_E2E_SKIP_BUILD: "1" },
+  },
 ];
 
 const ESC = String.fromCharCode(27);
@@ -104,6 +121,7 @@ function run(step) {
       cwd: REPO_ROOT,
       stdio: "inherit",
       shell: process.platform === "win32",
+      env: step.env === undefined ? process.env : { ...process.env, ...step.env },
     });
     child.on("error", (error) => {
       resolvePromise({ ok: false, durationMs: Date.now() - startedAt, detail: error.message });

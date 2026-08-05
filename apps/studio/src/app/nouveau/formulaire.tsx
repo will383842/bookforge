@@ -247,8 +247,15 @@ export function FormulaireNouveauLivre({
         >
           Retour
         </Bouton>
+        {/* `key` DISTINCTE sur les deux boutons, et ce n'est pas cosmétique : sans elle,
+            React réutilise le même nœud DOM et se contente d'en changer le type. Le
+            bouton « Suivant » de l'étape 2 devient donc un bouton `submit` À L'ENDROIT
+            MÊME où le doigt vient d'appuyer — un clic un peu rapide envoyait le
+            formulaire avant d'avoir vu le récapitulatif. Deux clés = deux nœuds : l'ancien
+            disparaît, et un clic tardif ne peut plus atterrir sur le suivant. */}
         {etape < 3 ? (
           <Bouton
+            key="suivant"
             onClick={() => setEtape((precedent) => precedent + 1)}
             disabled={etape === 1 && titre.trim().length === 0}
             data-testid="bouton-suivant"
@@ -256,7 +263,7 @@ export function FormulaireNouveauLivre({
             Suivant
           </Bouton>
         ) : (
-          <Bouton type="submit" disabled={enCours} data-testid="bouton-generer">
+          <Bouton key="generer" type="submit" disabled={enCours} data-testid="bouton-generer">
             {enCours ? "Création en cours…" : "Générer"}
           </Bouton>
         )}

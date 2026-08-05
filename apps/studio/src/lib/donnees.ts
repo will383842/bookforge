@@ -302,6 +302,52 @@ export async function poserCommande(input: z.input<typeof commandeSchema>): Prom
   return ligne.id;
 }
 
+/* ========================================================= reprise au retour */
+
+export interface RepriseEnCours {
+  runId: string;
+  bookId: string;
+  titre: string;
+  statut: string;
+  progression: number;
+  /** L'heure de reprise annoncée, quand la pause est une pause quota. */
+  reprise: Date | null;
+}
+
+/**
+ * Les générations qui tournent ou attendent leur fenêtre de quota (exigence UX 3 :
+ * « fermer l'app pendant une génération est SANS CONSÉQUENCE — bannière de reprise au
+ * retour »).
+ *
+ * C'est la contrepartie visible de docs/02 §2 : le worker travaille sans le Studio. Sans
+ * cette bannière, l'utilisateur qui rouvre l'application n'a aucune preuve que sa
+ * génération a survécu à la fermeture — et l'exigence resterait vraie techniquement mais
+ * invérifiable pour lui.
+ */
+export async function reprisesEnCours(): Promise<RepriseEnCours[]> {
+  const db = prisma();
+  const runs = await db.pipelineRun.findMany({
+    where: { status: { in: ["running", "paused_quota", "paused_user"] } },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      status: true,
+      pausedReason: true,
+      plan: true,
+      book: { select: { id: true, title: true } },
+      steps: { select: { stepKey: true, status: true } },
+    },
+  });
+  return runs.map((run) => ({
+    runId: run.id,
+    bookId: run.book.id,
+    titre: run.book.title,
+    statut: run.status,
+    progression: progressionDuRun(run.plan, run.steps),
+    reprise: heureDeReprise(run.pausedReason),
+  }));
+}
+
 /* ============================================================ barre système */
 
 export interface EtatSysteme {

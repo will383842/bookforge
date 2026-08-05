@@ -5,5 +5,8 @@
     "types": ["node"]
   },
   "include": ["packages/**/*.ts", "apps/worker/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "**/dist/**", "**/.next/**", "apps/studio/**"]
+  // `tests/e2e-ui` a sa propre configuration : ses rappels `page.evaluate` s'exécutent dans
+  // le navigateur et ont besoin de la bibliothèque DOM, que le reste du dépôt ne doit PAS
+  // avoir. Le script `typecheck` compile les deux projets, jamais un seul.
+  "exclude": ["node_modules", "**/dist/**", "**/.next/**", "apps/studio/**", "tests/e2e-ui/**"]
 }

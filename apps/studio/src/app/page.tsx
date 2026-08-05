@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Bouton, Carte, EtatVide, BandeauErreur, Progression } from "@/components/ui";
 import { StatutLivreBadge } from "@/components/statut-livre";
-import { listerLivres, type CarteLivre } from "@/lib/donnees";
+import { listerLivres, reprisesEnCours, type CarteLivre, type RepriseEnCours } from "@/lib/donnees";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function Bibliotheque(): Promise<ReactNode> {
   let livres: CarteLivre[];
+  let reprises: RepriseEnCours[];
   try {
-    livres = await listerLivres();
+    [livres, reprises] = await Promise.all([listerLivres(), reprisesEnCours()]);
   } catch {
     // Exigence UX 4 : cause en français simple + action de réparation en UN bouton.
     return (
@@ -35,6 +36,8 @@ export default async function Bibliotheque(): Promise<ReactNode> {
 
   return (
     <div className="space-y-8">
+      {reprises.length > 0 && <BanniereDeReprise reprises={reprises} />}
+
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-edition text-3xl font-semibold tracking-tight">Bibliothèque</h1>
@@ -50,6 +53,57 @@ export default async function Bibliotheque(): Promise<ReactNode> {
       </div>
 
       {livres.length === 0 ? <PremierLancement /> : <Grille livres={livres} />}
+    </div>
+  );
+}
+
+/**
+ * LA BANNIÈRE DE REPRISE (exigence UX 3) : « fermer l'app pendant une génération est SANS
+ * CONSÉQUENCE — bannière de reprise au retour ».
+ *
+ * Elle ne relance rien : le worker n'a jamais cessé de travailler (docs/02 §2). Elle
+ * DIT que le travail a continué et rouvre le suivi — c'est la seule chose qui manquait à
+ * l'utilisateur pour le savoir, et sans elle l'exigence serait vraie sans être vérifiable.
+ */
+function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactNode {
+  return (
+    <div
+      data-testid="banniere-reprise"
+      className="space-y-3 rounded-[var(--radius-carte)] border border-accent/40 bg-accent-doux px-5 py-4"
+    >
+      <p className="font-medium text-accent">
+        {reprises.length === 1
+          ? "Une génération est en cours."
+          : `${reprises.length} générations sont en cours.`}{" "}
+        Elles ont continué pendant que l'application était fermée.
+      </p>
+      <ul className="space-y-2">
+        {reprises.map((reprise) => (
+          <li key={reprise.runId} className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="font-medium">{reprise.titre}</span>
+            <span className="tabular-nums text-encre-douce">
+              {Math.round(reprise.progression * 100)} %
+            </span>
+            {reprise.statut === "paused_quota" && (
+              <span className="text-encre-douce">
+                {reprise.reprise === null
+                  ? "en pause quota, reprise automatique"
+                  : `en pause quota, reprise à ${reprise.reprise.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`}
+              </span>
+            )}
+            {reprise.statut === "paused_user" && (
+              <span className="text-encre-douce">en pause — vous l'avez demandée</span>
+            )}
+            <Link
+              href={`/run/${reprise.runId}`}
+              data-testid="lien-reprise"
+              className="text-accent underline"
+            >
+              Reprendre le suivi →
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

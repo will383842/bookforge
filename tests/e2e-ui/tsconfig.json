@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Les rappels passés à `page.evaluate` s'exécutent DANS le navigateur : ils manipulent
+    // des `HTMLInputElement` et appellent `getComputedStyle`. Sans `DOM` ici, ces tests ne
+    // compileraient pas — et l'ajouter à la configuration racine autoriserait du code
+    // serveur à appeler `document` sans que rien ne proteste.
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["**/*.ts"]
+}
