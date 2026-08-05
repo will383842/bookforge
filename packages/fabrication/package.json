@@ -4,10 +4,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
   },
   "dependencies": {
     "@bookforge/shared": "workspace:*",
+    "jszip": "^3.10.1",
+    "marked": "^15.0.4",
     "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5"
   }
 }

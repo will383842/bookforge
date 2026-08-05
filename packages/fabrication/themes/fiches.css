@@ -1,0 +1,22 @@
+/*
+ * Thème « fiches » pour les livres d'artefacts (docs/13 §1.2, docs/10 §4
+ * `fabrication.artifactCards`) : hérite du thème par défaut PAR CONCATÉNATION dans le
+ * générateur, et durcit les encadrés copiables — un artefact se repère d'un coup d'œil
+ * et se copie d'un geste.
+ */
+
+aside.encadre-action,
+aside.action {
+  border-width: 2px;
+  border-style: solid;
+}
+
+/* Le corps copiable d'un artefact : à chasse fixe, jamais justifié, jamais coupé. */
+aside.action pre,
+aside.encadre pre {
+  font-family: monospace;
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  text-align: left;
+  page-break-inside: avoid;
+}

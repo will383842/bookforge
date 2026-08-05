@@ -47,7 +47,12 @@ describe("ebookRoyalty — 70 % = 0,70 × (prix − livraison)", () => {
   });
 
   it("l'avertissement de K.3 : un fichier de 20 Mo sur com perd 3 $ par vente", () => {
-    const r = ebookRoyalty({ listPrice: 9.99, marketplace: "com", fileSizeBytes: 20 * MB, plan: 70 });
+    const r = ebookRoyalty({
+      listPrice: 9.99,
+      marketplace: "com",
+      fileSizeBytes: 20 * MB,
+      plan: 70,
+    });
     expect(r.deliveryCost).toBeCloseTo(3.0, 2);
     expect(r.royalty).toBeCloseTo(0.7 * (9.99 - 3.0), 2);
   });

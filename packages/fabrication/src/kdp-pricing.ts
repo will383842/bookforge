@@ -188,7 +188,9 @@ export function royaltyGrid(input: z.input<typeof gridInputSchema>): RoyaltyGrid
   const lignes: RoyaltyGridLine[] = [];
   for (const [marketplace, listPrice] of Object.entries(listPrices) as [Marketplace, number][]) {
     const marche = KDP_PRICING.marketplaces[marketplace];
-    const plan35 = { royalty: ebookRoyalty({ listPrice, marketplace, fileSizeBytes, plan: 35 }).royalty };
+    const plan35 = {
+      royalty: ebookRoyalty({ listPrice, marketplace, fileSizeBytes, plan: 35 }).royalty,
+    };
     const [min, max] = marche.band70;
     let plan70: RoyaltyGridLine["plan70"];
     if (listPrice >= min && listPrice <= max) {

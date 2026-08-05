@@ -1,4 +1,30 @@
 export {
+  buildEpub,
+  loadTheme,
+  themesRoot,
+  type EpubBuildReport,
+  type EpubImage,
+  type EpubInput,
+} from "./epub/builder.js";
+export {
+  escapeXml,
+  lexiqueAnchor,
+  markdownToXhtml,
+  pivotToXhtml,
+  type FigureRef,
+  type XhtmlResult,
+} from "./epub/xhtml.js";
+export {
+  EPUB_WEIGHT_BUDGET_BYTES,
+  epubcheckJar,
+  findUnconsumedTags,
+  javaBinary,
+  runEpubcheck,
+  validateEpubReport,
+  type EpubCheckEntry,
+  type EpubcheckResult,
+} from "./epub/validate.js";
+export {
   KDP_PRICING,
   ebookRoyalty,
   printRoyalty,
