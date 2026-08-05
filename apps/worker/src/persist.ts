@@ -20,7 +20,7 @@ import type { PromptTemplate } from "@bookforge/prompts";
 import type { PrismaClient } from "@bookforge/db";
 import type { RunPlanStep } from "@bookforge/shared";
 import { upsertPiece } from "./execute";
-import { appliquerEditions, exigerApplication, extraireEditions } from "./edits";
+import { appliquerEditions, exigerApplication, extraireEditions, type AnchoredEdit } from "./edits";
 import { inventaireBalises } from "./context";
 import type { PieceEcrite } from "./context";
 
@@ -81,8 +81,13 @@ function pieceSourceDeTraduction(
 ): PieceEcrite {
   const chapitre = /^T2:[a-z]+:chapitre:(\d+)$/.exec(step.key);
   if (chapitre !== null) {
+    // `kind === "chapitre"` EN PLUS de la position : sans lui, `chapitre:0` servait
+    // l'INTRODUCTION (position 1) et `chapitre:n+1` aurait servi la conclusion, alors
+    // que le message d'erreur jure « rien à traduire » (casseur lot 7, B8).
     const piece = piecesSource.find(
-      (candidate) => candidate.position === positionDuChapitre(Number(chapitre[1])),
+      (candidate) =>
+        candidate.kind === "chapitre" &&
+        candidate.position === positionDuChapitre(Number(chapitre[1])),
     );
     if (piece !== undefined) return piece;
   }
@@ -556,9 +561,39 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
     const bible = output as { glossary?: unknown };
     const paires = Array.isArray(bible.glossary) ? bible.glossary : [];
     const ids: string[] = [];
+    // « Un concept = UN terme, réutilisé partout » (docs/12 §1.1) : deux concepts
+    // français qui visent le MÊME terme cible les fusionneraient en une seule entrée,
+    // la note du second perdue en silence (casseur lot 7, B6). L'invariant se vérifie
+    // avant la première écriture.
+    const cibles = new Map<string, string>();
+    for (const brute of paires) {
+      const paire = brute as { source?: unknown; target?: unknown };
+      if (typeof paire.source !== "string" || typeof paire.target !== "string") continue;
+      const deja = cibles.get(paire.target);
+      if (deja !== undefined && deja !== paire.source) {
+        throw new BookForgeError(
+          "LLM_OUTPUT_INVALID",
+          `Bible T1 : « ${deja} » et « ${paire.source} » visent tous deux le terme ` +
+            `« ${paire.target} » — docs/12 §1.1 exige un concept = UN terme, et un terme = ` +
+            `UN concept.`,
+          { target: paire.target },
+        );
+      }
+      cibles.set(paire.target, paire.source);
+    }
+
     for (const brute of paires) {
       const paire = brute as { source?: unknown; target?: unknown; note?: unknown };
-      if (typeof paire.source !== "string" || typeof paire.target !== "string") continue;
+      // Une chaîne VIDE passait le contrôle de type et créait une entrée de glossaire au
+      // terme vide, définie « équivalent du terme français «  » » (casseur lot 7, B7).
+      if (
+        typeof paire.source !== "string" ||
+        typeof paire.target !== "string" ||
+        paire.source.trim().length === 0 ||
+        paire.target.trim().length === 0
+      ) {
+        continue;
+      }
       const entree = await prisma.glossaryEntry.upsert({
         where: { bookId_language_term: { bookId, language: locale, term: paire.target } },
         create: {
@@ -607,6 +642,17 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
         ecarts.push(`figKey n°${i + 1} : « ${a.value} » attendu, « ${b.value} » trouvé`);
       }
     }
+    // Le TERME d'un lexique se traduit (D-031 §2), mais la DISTINCTION des concepts doit
+    // survivre : deux termes sources différents rendus par le même terme cible
+    // fusionneraient deux concepts en un, sans que rien ne le dise (casseur lot 7, B4).
+    const distincts = (tags: { kind: string; value: string }[]): number =>
+      new Set(tags.filter((tag) => tag.kind === "lexique").map((tag) => tag.value)).size;
+    if (distincts(attendu) !== distincts(obtenu)) {
+      ecarts.push(
+        `${distincts(attendu)} terme(s) de lexique DISTINCTS dans la source, ` +
+          `${distincts(obtenu)} dans la traduction : deux concepts ont fusionné`,
+      );
+    }
     if (ecarts.length > 0) {
       throw new BookForgeError(
         "LLM_OUTPUT_INVALID",
@@ -617,8 +663,10 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
     }
 
     // Le titre EN arrive en PREMIÈRE LIGNE `# …` du contenu (contrat du gabarit T2,
-    // D-031) : extrait comme titre de pièce, retiré du corps.
-    const titreEn = /^#\s+(.+)\n+/.exec(contenuBrut);
+    // D-031) : extrait comme titre de pièce, retiré du corps. `[ \t]+` et non `\s+` —
+    // `\s` avale les sauts de ligne, et un `#` nu volait la première phrase du texte
+    // comme titre, la retirant du livre publié (casseur lot 7, B5).
+    const titreEn = /^#[ \t]+(.+)\n+/.exec(contenuBrut);
     const title = titreEn?.[1]?.trim() ?? source.title;
     const content = titreEn === null ? contenuBrut : contenuBrut.slice(titreEn[0].length);
 
@@ -644,9 +692,17 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
   // vérification post-T2, pièce par pièce.
   "T3-harmonisateur-en": async ({ prisma, bookId, output, locale, pieces }) => {
     const rapport = output as { fixes?: unknown };
-    const fixes = Array.isArray(rapport.fixes) ? rapport.fixes : [];
-    const ids: string[] = [];
-    for (const brute of fixes) {
+    const brutes = Array.isArray(rapport.fixes) ? rapport.fixes : [];
+    if (brutes.length === 0) return { type: "none" };
+
+    // Les corrections passent par la MÊME mécanique d'éditions ancrées que W4/W6
+    // (`appliquerEditions`) : une ancre présente DEUX FOIS est refusée, là où
+    // `String.replace` ne touchait que la première occurrence — pour un harmonisateur
+    // dont le métier est d'unifier la terminologie PARTOUT, c'était le pire repli
+    // possible : moitié « safe copy », moitié « backup copy », étape déclarée faite
+    // (casseur lot 7, B1).
+    const editions: AnchoredEdit[] = [];
+    for (const brute of brutes) {
       const fix = brute as { chapterKey?: unknown; before?: unknown; after?: unknown };
       if (
         typeof fix.chapterKey !== "string" ||
@@ -659,16 +715,46 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
         (candidate) =>
           candidate.title === fix.chapterKey || String(candidate.position) === fix.chapterKey,
       );
-      if (piece === undefined || !piece.content.includes(fix.before)) {
-        // Une correction dont la cible est introuvable est INAPPLICABLE : docs/12 §1.4
-        // impose la citation exacte précisément pour que cet échec soit détectable.
+      if (piece === undefined) {
         throw new BookForgeError(
           "LLM_OUTPUT_INVALID",
-          `Correction T3 inapplicable : « ${fix.before.slice(0, 60)}… » introuvable dans ` +
-            `« ${fix.chapterKey} ».`,
+          `Correction T3 sur « ${fix.chapterKey} » : aucune pièce de ce nom ni de cette position.`,
           { chapterKey: fix.chapterKey },
         );
       }
+      editions.push({ chapterId: piece.title, before: fix.before, after: fix.after });
+    }
+    if (editions.length === 0) return { type: "none" };
+
+    const resultat = appliquerEditions(pieces, editions);
+    // Une correction dont la cible est introuvable ou ambiguë est INAPPLICABLE :
+    // docs/12 §1.4 impose la citation exacte précisément pour que cet échec soit
+    // détectable, et `exigerApplication` lève avec le détail.
+    exigerApplication("T3-harmonisateur-en", resultat);
+
+    const ids: string[] = [];
+    for (const modifiee of resultat.updated) {
+      const piece = pieces.find((candidate) => candidate.position === modifiee.position);
+      /* c8 ignore next — `updated` ne contient que des positions issues de `pieces`. */
+      if (piece === undefined) continue;
+
+      // T3 tourne APRÈS T2 : la vérification post-T2 ne dit RIEN de ce que
+      // l'harmonisation vient de faire. Un fix dont le `before` couvre une balise
+      // (« {{fig:…}} » → « the diagram above ») la ferait disparaître du livre anglais
+      // — re-vérifié ici, pièce par pièce (casseur lot 7, B2).
+      const avant = inventaireBalises([{ title: piece.title, content: piece.content }]);
+      const apres = inventaireBalises([{ title: piece.title, content: modifiee.content }]);
+      const signature = (tags: { kind: string; value: string }[]): string =>
+        tags.map((tag) => `${tag.kind}:${tag.kind === "fig" ? tag.value : ""}`).join("|");
+      if (signature(avant) !== signature(apres)) {
+        throw new BookForgeError(
+          "LLM_OUTPUT_INVALID",
+          `Harmonisation T3 : une correction a détruit ou déplacé une balise dans ` +
+            `« ${piece.title} » (${avant.length} balise(s) avant, ${apres.length} après).`,
+          { piece: piece.title },
+        );
+      }
+
       const { versionId } = await upsertPiece(
         { prisma },
         {
@@ -677,7 +763,7 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
           position: piece.position,
           kind: piece.kind,
           title: piece.title,
-          content: piece.content.replace(fix.before, fix.after),
+          content: modifiee.content,
           producedBy: "T3-harmonisateur-en",
           summary: piece.summary,
         },

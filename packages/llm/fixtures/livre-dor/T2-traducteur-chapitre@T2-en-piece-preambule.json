@@ -1,10 +1,11 @@
 {
-  "content": "# Preface\n\nCe livre est né d'une conversation qui revient toujours à la même phrase : « je sais, il faudrait que je m'en occupe ». Elle est prononcée devant un ordinateur qui contient dix ans de photos et aucune copie, et elle est prononcée par des gens parfaitement raisonnables par ailleurs.\n\nIl ne vous demandera pas de devenir informaticien, et il ne vous vendra rien. Il ne cite aucune marque, parce que la marque n'a jamais été le problème. Il tient en trois idées, une par chapitre : ce que vous risquez vraiment de perdre, comment ranger vos copies, et comment vérifier une fois par an que le chemin du retour existe.\n\nLisez-le dans l'ordre. Le premier chapitre sert à décider si les deux suivants vous concernent, et il n'y a aucune honte à conclure que non. Le deuxième donne une règle qui tient en trois chiffres. Le troisième demande quarante minutes, une seule fois, et c'est le seul effort réel de tout l'ouvrage.\n\nChaque chapitre se termine par un encadré qui résume l'essentiel et par un pas d'action concret, faisable le soir même, sans achat préalable. Si vous ne faisiez que ces trois pas d'action, vous auriez retiré de ce livre la quasi-totalité de ce qu'il peut vous apporter.",
-  "wordCount": 209,
+  "content": "# Preface\n\nThis book started with a conversation that always lands on the same sentence. \"I know, I really should deal with that.\" It gets said in front of a computer holding ten years of photos and not one copy, by people who are perfectly sensible about everything else.\n\nThis book won't ask you to become a technician, and it won't sell you anything. It names no brands, because the brand was never the problem. It holds three ideas, one per chapter. What you stand to lose. How to arrange your copies. How to check once a year that the road back still exists.\n\nRead it in order. Chapter 1 is there so you can decide whether the next two apply to you, and there's no shame in deciding they don't. Chapter 2 hands you a rule made of three digits. Chapter 3 asks for forty minutes, one time, and it's the only real work in the whole book.\n\nEvery chapter ends with a box that sums up the point and one concrete step you can take that same evening, without buying anything first. Take only those three steps and you'll have carried off almost everything this book has to give.",
+  "wordCount": 199,
   "preservedTags": [],
   "glossaryUsed": [],
   "adaptations": [],
   "notes": [
-    "Fixture mock : contenu source conservé tel quel — les balises sont préservées par construction."
+    "Rewritten rather than translated: the French opening quote became a spoken line in English quotation marks, which is how this voice sounds native.",
+    "No pivot tags in this piece — nothing to preserve beyond the heading."
   ]
 }

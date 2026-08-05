@@ -38,7 +38,7 @@ const COMMANDS: readonly CommandSpec[] = [
   { name: "smoke", summary: "test d'intégration de la passerelle (--real consomme du quota)" },
   {
     name: "calibrate",
-    summary: "étalonne les juges sur des livres exemples (--real consomme du quota)",
+    summary: "étalonne les juges sur des livres exemples (--lang fr|en ; --real consomme du quota)",
   },
 ];
 
@@ -84,6 +84,10 @@ export async function main(argv: readonly string[]): Promise<number> {
       list: { type: "boolean", default: false },
       yes: { type: "boolean", default: false },
       oui: { type: "boolean", default: false },
+      // `calibrate --lang en` (docs/12 §2) : `runCalibrate` acceptait la locale depuis le
+      // lot 4, mais aucun drapeau ne la lui passait — l'étalonnage anglais était
+      // inatteignable en ligne de commande (relecture lot 7, I6).
+      lang: { type: "string" },
     },
   });
 
@@ -130,7 +134,12 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
 
   if (command === "calibrate") {
-    return runCalibrate({ real: values.real === true });
+    const lang = typeof values.lang === "string" ? values.lang : "fr";
+    if (lang !== "fr" && lang !== "en") {
+      process.stdout.write(`  Langue « ${lang} » inconnue : utilisez --lang fr ou --lang en.\n`);
+      return 1;
+    }
+    return runCalibrate({ real: values.real === true, locale: lang });
   }
 
   if (command === "up") {

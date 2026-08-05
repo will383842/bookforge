@@ -1,10 +1,11 @@
 {
-  "content": "# Conclusion\n\nNous avons commencé par un long-métrage effacé en quelques secondes et sauvé par une copie oubliée dans un salon. Nous finissons sur une feuille de papier et un rendez-vous dans l'agenda. Entre les deux, il n'y a ni technologie miraculeuse ni discipline héroïque : il y a trois idées que vous pouvez répéter à quelqu'un demain.\n\nLa première est qu'une perte de données ne ressemble jamais à une catastrophe. Elle ressemble à un dimanche soir ordinaire, à une commande banale, à un dossier glissé au mauvais endroit. La deuxième est que la protection tient en trois chiffres : trois copies, deux supports, un ailleurs. La troisième est que rien de tout cela ne vaut si le chemin du retour n'a jamais été parcouru.\n\nLe premier pas est minuscule et il tient ce soir. Copiez trois fichiers irremplaçables sur un support qui n'est pas votre ordinateur. Rien d'autre. Vous serez passé de zéro copie à une copie, et c'est le seul écart de ce livre qui change quelque chose.\n\nIl restera à faire le reste : le deuxième support, la copie chez un proche, le test annuel. Vous les ferez ou vous ne les ferez pas, et ce guide n'a aucun moyen de vous y contraindre. Il aura simplement fait en sorte que, le jour venu, vous ne puissiez plus dire que vous ne saviez pas quoi faire.",
-  "wordCount": 227,
+  "content": "# Conclusion\n\nWe opened with a feature film erased in seconds and saved by a forgotten copy in a living room. We close on a sheet of paper and an appointment in a calendar. In between there's no miracle technology and no heroic discipline. There are three ideas you could repeat to someone tomorrow.\n\nThe first is that data loss never looks like a catastrophe. It looks like an ordinary Sunday night, an ordinary command, a folder dragged into the wrong place. The second is that protection fits in three digits: three copies, two media, one somewhere else. The third is that none of it is worth anything if the road back has never been traveled.\n\nThe first step is tiny and it fits tonight. Copy three irreplaceable files onto something that isn't your computer. Nothing else. You'll have gone from zero copies to one copy, and that's the one gap in this book that changes anything.\n\nThe rest can wait its turn: the second medium, the copy at a relative's house, the annual test. You'll do them or you won't, and this guide has no way to make you. It will simply have made sure that, when the day comes, you can no longer say you didn't know what to do.",
+  "wordCount": 210,
   "preservedTags": [],
   "glossaryUsed": [],
   "adaptations": [],
   "notes": [
-    "Fixture mock : contenu source conservé tel quel — les balises sont préservées par construction."
+    "Callbacks to chapters 1 to 3 were rewritten to echo the English wording chosen there, not the French.",
+    "No pivot tags in this piece."
   ]
 }

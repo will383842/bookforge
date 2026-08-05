@@ -1198,3 +1198,66 @@ encore vérifié par doctor ; le Livre d'Or qui écrivait sous la vraie racine d
   la stabilisation du thème print (lot 8, après les retouches UI).
 - **Série et ISBN** portés par `buildEpub` mais jamais alimentés (les champs existent en
   base) ; **charte du livre non injectée dans le thème** (variables couleurs §1.2).
+
+## D-031 — Lot 7 : arbitrages de traduction, corrections de relecture et dette datée (2026-08-05)
+
+1. **Le titre anglais voyage en première ligne du contenu T2** (`# <titre>`), extrait par
+   le persisteur et retiré du corps. Le schéma de sortie de T2 n'a pas de champ `title`
+   et l'ajouter aurait changé un contrat des 57 gabarits ; la première ligne est déjà la
+   convention Markdown du titre de pièce. Sans titre `#`, le titre FRANÇAIS est conservé
+   — visible, jamais silencieux.
+2. **Le TERME d'un `{{lexique:…}}` se traduit ; la `figKey` JAMAIS.** Un mot français
+   dans un livre anglais est absurde ; un identifiant de figure est un identifiant.
+   Conséquence assumée : la vérification post-T2 compare les TYPES et l'ORDRE de toutes
+   les balises et la VALEUR des seules `fig` ; le test de gate mappe les valeurs de
+   lexique par le glossaire de la bible T1 avant de comparer.
+3. **La famille T est BILINGUE PAR NATURE** au linter (consignes françaises, matière
+   anglaise injectée) : seule la règle de cohérence de langue est levée, sur `/^T\d-/`
+   — pas sur `startsWith("T")`, qui aurait attrapé un futur « TEST-… » par accident.
+4. **Une édition par langue** (docs/12 §2), au même `versionLabel`, avec ses exports dans
+   `<version>-<locale>/` : un `livre.epub` partagé écraserait l'autre langue en silence.
+   L'édition traduite NAÎT au Tribunal de sa langue — le premier qui en a besoin, pour
+   que son rapport qualité ait où vivre.
+5. **Le rapport qualité d'une langue traduite ne porte PAS de lisibilité mécanique** :
+   l'indice Kandel-Moles et la liste de fréquence sont FRANÇAIS (docs/08 §1 bis). Mesurer
+   de l'anglais avec eux rendrait un chiffre faux ; une absence assumée vaut mieux.
+6. **Un refus du Tribunal EN ou de T4 GÈLE la branche** (arbitrage humain) au lieu de
+   déclencher des boucles de réécriture : les passes W1/W2/W3 sont des gabarits
+   FRANÇAIS. Une boucle EN demanderait des passes anglaises que docs/12 ne prévoit pas.
+7. **La traduction attend la validation du FR** — `T1:<locale>` dépend désormais du double
+   jury (ou du contrôle de marque) et non du seul manuscrit assemblé : docs/12 §1 écrit
+   « après validation du FR », et traduire un texte que le double jury va refuser
+   dépenserait du quota sur une version morte.
+8. **Le Tribunal EN compte 14 juges distincts + T4**, là où docs/12 §1.4 écrit « 17 » :
+   J11 (visuel — les visuels EN n'existent pas, voir dette), J16 (banc d'essai, jugé une
+   fois sur l'artefact publié) et J12 (V1.1) n'y siègent pas. L'écart est ici plutôt que
+   dans un compte gonflé. Le doublon J5 (présent dans deux listes) est corrigé : un
+   appel LLM payé en trop à chaque run.
+9. **Le kit KDP EN ne traduit RIEN du kit français** : il livre l'EPUB, le PDF print, les
+   couvertures, la déclaration IA anglaise et la grille de prix com/co.uk sur le poids
+   réel — et DIT que description, mots-clés et catégories manquent, parce que docs/12
+   §1.5 les veut « PENSÉS pour le marché anglophone, pas traduits ».
+10. **`calibrate --lang en`** est câblé et le corpus est filtré PAR LANGUE : étalonner des
+    juges anglais sur des textes français mesurerait l'écart d'autre chose. Sans texte
+    anglais dans le corpus, la commande sort en 1 avec le format attendu.
+
+**Dette datée :**
+
+- **Visuels EN (docs/12 §1.3)** : légendes retraduites et SVG re-rendus par locale — non
+  implémenté ; l'EPUB EN embarque les visuels français. Lot 9, avec les runs de mise à
+  jour (le re-rendu par locale est le même mécanisme qu'un `regenerate-visuals`).
+- **Bureau du Buzz EN** (description, 7 mots-clés, 3 catégories, titre, 4e de couverture
+  anglais) : lot 9. D'ici là le kit EN le DIT, et l'EPUB EN n'embarque ni résumé ni bio
+  français.
+- **Checkpoint EN allégé** (docs/12 §2 : « rapport qualité EN + 10 extraits ») : le
+  rapport existe désormais sur l'édition EN ; l'ÉCRAN est du lot 8.
+- **Corpus d'étalonnage anglais** (docs/12 §2) : la commande est prête, les textes
+  anglais notés par un humain restent à fournir — lot 10, avec la revue de couverture.
+- **Pièce « Lexique » par langue** : aucune étape `LEXIQUE:<locale>` au plan, et rien
+  n'approuve les `GlossaryEntry` anglaises. Sans effet tant que le seuil de 6 termes
+  n'est pas atteint en EN ; à brancher avec le Tribunal EN des pièces, lot 9.
+- **Citations de T4 non vérifiées mécaniquement** : les autres juges passent par
+  `runJudge` (contrôle de sous-chaîne, docs/08 §2.1), T4 passe par son persisteur. Ses
+  réécritures ne sont appliquées par personne — elles informent l'humain. Lot 9.
+- **Titre du livre EN = titre français** dans `dc:title` et le kit : cohérent avec le
+  report du Buzz EN, à corriger avec lui.

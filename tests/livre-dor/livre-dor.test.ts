@@ -810,7 +810,7 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
 
   it("les BALISES sont préservées à l'identique — l'inventaire EN égale l'inventaire FR (docs/12 §1.2)", async (ctx) => {
     const client = exige(ctx, prisma, "base");
-    exige(ctx, runId, "run");
+    const id = exige(ctx, runId, "run");
     const { inventaireBalises } = await import("@bookforge/worker/context");
     const charger = async (language: string) =>
       (
@@ -820,10 +820,51 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
           select: { title: true, currentVersion: { select: { content: true } } },
         })
       ).map((piece) => ({ title: piece.title, content: piece.currentVersion?.content ?? "" }));
-    const fr = inventaireBalises(await charger("fr")).map((tag) => `${tag.kind}:${tag.value}`);
+
+    // Le TERME d'un `{{lexique:…}}` se TRADUIT — c'est le contrat du gabarit T2, et un
+    // mot français dans un livre anglais serait absurde (D-031). Les valeurs françaises
+    // sont donc mappées par le glossaire de la bible T1 avant comparaison : le reste de
+    // l'inventaire (types, ordre, figKeys) doit être identique au caractère près.
+    const t1 = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId: id, stepKey: "T1:en" } },
+    });
+    const glossaire = new Map(
+      ((t1.output as { glossary?: { source?: string; target?: string }[] } | null)?.glossary ?? [])
+        .filter((paire) => typeof paire.source === "string" && typeof paire.target === "string")
+        .map((paire) => [paire.source as string, paire.target as string]),
+    );
+    const traduire = (tag: { kind: string; value: string }): string =>
+      tag.kind === "lexique"
+        ? `lexique:${glossaire.get(tag.value) ?? tag.value}`
+        : `${tag.kind}:${tag.value}`;
+
+    const fr = inventaireBalises(await charger("fr")).map(traduire);
     const en = inventaireBalises(await charger("en")).map((tag) => `${tag.kind}:${tag.value}`);
     expect(en).toEqual(fr);
     expect(fr.length).toBeGreaterThanOrEqual(10);
+    // Et le mapping a réellement porté : au moins un terme de lexique a changé de langue.
+    expect(fr.some((tag) => glossaire.has(tag.replace(/^lexique:/, "")) === false)).toBe(true);
+  });
+
+  it("le CORPS des pièces EN est en anglais — aucun marqueur français dans le texte (docs/12)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const piecesEn = await client.chapter.findMany({
+      where: { language: "en" },
+      select: { title: true, currentVersion: { select: { content: true } } },
+    });
+    // Des mots-outils français fréquents et sans homographe anglais : leur présence
+    // signale un corps resté français — le « vert menteur » que la relecture du lot 7 a
+    // attrapé sur les premières fixtures (D-031).
+    const marqueurs = /\b(?:vous|votre|nous|c'est|qui|dans|pour|avec|plus|être|sont|leurs?)\b/i;
+    for (const piece of piecesEn) {
+      const contenu = piece.currentVersion?.content ?? "";
+      expect(marqueurs.test(contenu), `${piece.title} : corps encore français`).toBe(false);
+      // Et la typographie anglaise : ni guillemets français, ni espace avant une
+      // ponctuation double (docs/12 §1.5).
+      expect(contenu).not.toMatch(/[«»]/);
+      expect(contenu).not.toMatch(/\s[;:!?]/);
+    }
   });
 
   it("le glossaire EN est né de la bible T1 (GlossaryEntry langue en, docs/12 §1.1)", async (ctx) => {
@@ -847,8 +888,11 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
     const verdicts = await client.verdict.findMany({
       where: { runId: id, targetId: "manuscrit:en", targetType: "book" },
     });
-    // 12 juges de chapitre + J5/J17/J13 : 15 juges version EN, chacun UNE fois.
-    expect(verdicts.length).toBeGreaterThanOrEqual(15);
+    // 12 juges de chapitre + J17/J13 (J5 est déjà dans les juges de chapitre) : 14 juges
+    // version EN, chacun UNE SEULE fois — le doublon J5 était un appel payé en trop
+    // (relecture lot 7, I2).
+    expect(verdicts).toHaveLength(14);
+    expect(new Set(verdicts.map((verdict) => verdict.judgeKey)).size).toBe(14);
     expect(verdicts.every((verdict) => verdict.language === "en")).toBe(true);
     expect(verdicts.every((verdict) => verdict.passed)).toBe(true);
     // Et le juge natif T4 a rendu le sien.
@@ -856,6 +900,25 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
       where: { runId: id, judgeKey: "T4-juge-natif" },
     });
     expect(natif?.passed).toBe(true);
+  });
+
+  it("l'édition EN porte SON rapport qualité — la matière du checkpoint EN (docs/12 §2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    exige(ctx, runId, "run");
+    const editionEn = await client.edition.findFirstOrThrow({ where: { language: "en" } });
+    const rapport = editionEn.qualityReport as {
+      locale?: string;
+      scores?: { judgeKey: string }[];
+      totals?: { blockingFailures?: number };
+      readability?: unknown[];
+    } | null;
+    expect(rapport, "aucun rapport qualité sur l'édition EN").not.toBeNull();
+    expect(rapport?.locale).toBe("en");
+    expect(rapport?.scores?.length ?? 0).toBeGreaterThanOrEqual(14);
+    expect(rapport?.totals?.blockingFailures).toBe(0);
+    // La lisibilité mécanique est calée sur le français : le rapport EN n'en porte PAS
+    // plutôt que d'afficher un chiffre faux (D-031).
+    expect(rapport?.readability).toEqual([]);
   });
 
   it("l'ÉDITION EN est à part entière, avec son EPUB validé epubcheck (docs/12 §2, §1.5)", async (ctx) => {
@@ -903,6 +966,9 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
     const fichiers = (etat.output as { files?: string[] } | null)?.files ?? [];
     const dossier = fichiers[0]?.replace(/[/\\][^/\\]+$/, "") ?? "";
     expect(existsSync(join(dossier, "livre.epub"))).toBe(true);
+    // Le kit d'une langue livre AUSSI son PDF print et les couvertures (relecture M2).
+    expect(existsSync(join(dossier, "interieur-print.pdf"))).toBe(true);
+    expect(existsSync(join(dossier, "couverture-ebook.jpg"))).toBe(true);
     const metadonnees = readFileSync(join(dossier, "metadonnees.md"), "utf8");
     expect(metadonnees).toContain("Bureau du Buzz EN non exécuté");
     expect(metadonnees).toContain("co.uk");

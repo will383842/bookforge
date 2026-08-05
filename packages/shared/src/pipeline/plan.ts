@@ -528,18 +528,28 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   const traductions: string[] = [];
   for (const locale of options.locales) {
     if (locale === "fr") continue;
-    push(llm(`T1:${locale}`, "T1-bible-traduction", [manuscriptCompleteKey], { locale }));
+    // « Pipeline (APRÈS validation du FR) » (docs/12 §1) : la traduction attend le double
+    // jury et le contrôle de marque, pas seulement le manuscrit assemblé. Traduire un
+    // texte que le double jury va refuser dépenserait du quota sur une version morte
+    // (relecture lot 7, I5) — et docs/06 §2 place la traduction après la fabrication FR.
+    push(llm(`T1:${locale}`, "T1-bible-traduction", [...avantVisuels], { locale }));
     const chapitresTraduits: string[] = [];
+    // Les chapitres se traduisent EN SÉQUENCE, comme ils s'écrivent (docs/06 §2) :
+    // docs/12 §1.2 exige « des résumés de continuité EN », et des T2 tous parallèles sur
+    // T1 seul laissaient chaque chapitre croire qu'il était le premier — la variable de
+    // continuité était structurellement vide (casseur lot 7, B3).
+    let precedent = `T1:${locale}`;
     for (let i = 1; i <= chapitres; i += 1) {
       const key = `T2:${locale}:chapitre:${i}`;
       push(
-        llm(key, "T2-traducteur-chapitre", [`T1:${locale}`], {
+        llm(key, "T2-traducteur-chapitre", [precedent], {
           locale,
           chapterIndex: i,
           cost: 2,
         }),
       );
       chapitresTraduits.push(key);
+      precedent = key;
     }
     // Le livre EN COMPLET (gate du lot 7) : les pièces hors chapitres se traduisent
     // aussi — un « Livre d'Or EN complet » sans préambule ni essentiel n'est pas

@@ -711,3 +711,48 @@ contrôles mécaniques : pas à passer, à ATTRAPER.
 marque d'ici là), contrat typographique mesuré sur le PDF (lot 10), captures du rendu
 et checklist Previewer (lot 8), contenu A+ imagé (lot 8/10), dépôt légal BnF (lot 9),
 golden PDF/kit dédiés (lot 8), série/ISBN et charte dans le thème.
+
+## Lot 7 — Traduction EN (2026-08-05)
+
+**Fait.** Le Livre d'Or existe en anglais : traduit pièce par pièce, jugé par un
+Tribunal anglais, fabriqué en édition à part entière avec son EPUB validé.
+
+- **La chaîne T1→T4** : T1 fige le glossaire FR→EN dans `GlossaryEntry` (jamais approuvé
+  par la traduction elle-même), réinvente la voix et déclare ses adaptations culturelles
+  avec leur FORCE (une équivalence affaiblie est une perte réelle, l'UI du lot 8 pourra
+  la refuser) ; T2 réécrit chapitre par chapitre ET pièce par pièce, en séquence comme
+  l'écriture ; T3 harmonise par éditions ANCRÉES ; T4 juge en lecteur natif et son refus
+  bloque la branche.
+- **La vérification mécanique post-T2** (docs/12 §1.2) : les balises de chaque traduction
+  sont comparées à l'inventaire du texte SOURCE — types, ordre, figKeys identiques,
+  nombre de termes de lexique DISTINCTS préservé — jamais à ce que le modèle déclare.
+  Le terme d'un lexique se traduit, la figKey jamais (D-031 §2).
+- **Le Tribunal EN complet** : 14 juges distincts avec leurs grilles anglaises, un appel
+  chacun, reprise idempotente, refus → gel pour arbitrage humain (pas de boucle : les
+  passes W sont des gabarits français). Plus le juge natif T4.
+- **L'édition anglaise est à part entière** (docs/12 §2) : ses chapitres, ses verdicts,
+  son rapport qualité, ses exports dans `1.0-en/`, son EPUB validé par epubcheck avec
+  `dc:language en` et un paratexte entièrement anglais. Le kit EN livre l'EPUB, le print,
+  les couvertures, la déclaration IA anglaise et les prix com/co.uk — et DIT que
+  description, mots-clés et catégories manquent, parce qu'ils doivent être PENSÉS pour
+  le marché anglophone, pas traduits.
+- **Gate docs/17 §4 littéral et vert** : Livre d'Or EN complet en mock (49/49), balises
+  préservées, EPUB EN valide. Gate 331 s.
+
+**Relecture adversariale** (reviews/lot-7.md) : la conformité a attrapé le défaut de
+fond — mes fixtures de traduction avaient gardé le corps FRANÇAIS, donc le Tribunal
+anglais validait du français et le juge natif notait 8,8 un texte qu'il aurait dû
+refuser. Les sept fixtures sont réécrites en anglais réel, les quatorze verdicts EN
+recités depuis ce texte, et un test anti-marqueurs garde le corps de chaque pièce. Le
+casseur a cassé 8 fois, dont deux majeures sur l'harmonisateur : il ne remplaçait que la
+première occurrence d'une ancre ambiguë (moitié du livre harmonisée, étape déclarée
+faite) et pouvait détruire une balise sans que rien ne recompte.
+
+**Enseignement du lot** : le vert menteur ne vient plus du code mais des DONNÉES DE
+TEST. Une fixture qui « préserve les balises par construction » prouve la mécanique et
+rien d'autre ; c'est le contenu qui doit être vrai pour que le jugement le soit. Les
+gardes ajoutées visent désormais le contenu, pas seulement la structure.
+
+**Dette laissée** (échéances en D-031) : visuels EN et Bureau du Buzz EN (lot 9),
+checkpoint EN allégé (écran, lot 8), corpus d'étalonnage anglais (lot 10), pièce lexique
+par langue et citations de T4 vérifiées mécaniquement (lot 9).

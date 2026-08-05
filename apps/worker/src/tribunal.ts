@@ -1314,9 +1314,12 @@ export async function runLocaleTribunal(
       { runId },
     );
   }
+  // `new Set` obligatoire : J5-anti-redondance figure dans les DEUX listes, et la
+  // concaténation nue le faisait siéger deux fois — un appel LLM payé en trop à chaque
+  // run réel (relecture lot 7, I2). Le double jury FR déduplique déjà, ligne 1098.
   const juges = await loadJudges(
     prisma,
-    [...CHAPTER_JUDGES, ...MANUSCRIPT_EXTRA_JUDGES],
+    [...new Set([...CHAPTER_JUDGES, ...MANUSCRIPT_EXTRA_JUDGES])],
     ctx.mold,
     locale,
   );
@@ -1375,5 +1378,61 @@ export async function runLocaleTribunal(
     if (juge.blocking && outcome.passed !== true) refus.push(juge.key);
   }
 
+  // Le rapport qualité de l'ÉDITION TRADUITE (docs/12 §2 : « son propre checkpoint humain
+  // — rapport qualité EN + 10 extraits ») : sans lui, les verdicts `manuscrit:en` ne sont
+  // agrégés nulle part et l'écran de checkpoint EN du lot 8 n'aurait aucune matière
+  // (relecture lot 7, I4).
+  if (refus.length === 0) {
+    await archiverRapportLocale(deps, runId, ctx, locale, juges);
+  }
+
   return { converged: refus.length === 0, failedJudges: refus, verdictsRendered };
+}
+
+/** Agrège les verdicts d'une langue traduite sur SON édition (docs/12 §2). */
+async function archiverRapportLocale(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  locale: string,
+  juges: readonly ActiveJudge[],
+): Promise<void> {
+  const { prisma } = deps;
+  // L'édition traduite naît ICI si elle n'existe pas encore — le Tribunal de la langue
+  // est le premier à en avoir besoin, comme l'édition française naît avec le run
+  // (D-026 §9). Sans cela, le rapport qualité EN n'aurait nulle part où vivre au moment
+  // où il est produit, et le checkpoint EN (docs/12 §2) serait vide.
+  const { editionPourLocale } = await import("./fabrication");
+  const edition = await editionPourLocale(deps, runId, ctx);
+  const verdicts = await prisma.verdict.findMany({
+    where: { runId, language: locale },
+    orderBy: { createdAt: "asc" },
+  });
+  const report = buildQualityReport({
+    locale: locale === "en" ? "en" : "fr",
+    calibration: lireEtalonnage(deps),
+    verdicts: verdicts.map((verdict) => ({
+      judgeKey: verdict.judgeKey,
+      language: verdict.language,
+      loop: verdict.loop,
+      score: verdict.score,
+      passed: verdict.passed,
+      humanOverride: verdict.humanOverride,
+      charges: verdict.charges,
+      targetType: verdict.targetType,
+      targetId: verdict.targetId,
+    })),
+    thresholds: new Map(juges.map((juge) => [juge.key, juge.threshold])),
+    blocking: new Set(juges.filter((juge) => juge.blocking).map((juge) => juge.key)),
+    // La lisibilité mécanique est calée sur le FRANÇAIS (liste de fréquence française,
+    // docs/08 §1 bis) : la mesurer sur de l'anglais rendrait un chiffre faux. Le rapport
+    // traduit n'en porte donc pas — une absence assumée vaut mieux qu'un faux (D-031).
+    readability: [],
+    doubleJury: { run: false, passed: false, judgeKeys: [] },
+    generatedAt: ctx.runDate,
+  });
+  await prisma.edition.update({
+    where: { id: edition.id },
+    data: { qualityReport: report as never },
+  });
 }

@@ -516,8 +516,11 @@ function pieceSourcePourTraduction(ctx: RunContext): PieceEcrite {
   const chapitre = /^T2:[a-z]+:chapitre:(\d+)$/.exec(ctx.step.key);
   if (chapitre !== null) {
     const index = Number(chapitre[1]);
+    // `kind === "chapitre"` en plus de la position (casseur lot 7, B8) : `chapitre:0`
+    // servait l'introduction, et l'erreur prétendait le contraire.
     const piece = ctx.piecesSource.find(
-      (candidate) => candidate.position === POSITION_CHAPITRE_1 + index - 1,
+      (candidate) =>
+        candidate.kind === "chapitre" && candidate.position === POSITION_CHAPITRE_1 + index - 1,
     );
     if (piece !== undefined) return piece;
     throw new BookForgeError(
@@ -575,12 +578,32 @@ function resumesPrecedentsEnTraduction(ctx: RunContext): unknown {
     return "SANS OBJET — pièce hors chapitres : pas de continuité narrative à tenir.";
   }
   const index = Number(chapitre[1]);
-  const precedents = [...ctx.pieces]
+  if (index <= 1) return "NONE — this is the first chapter.";
+
+  // Les chapitres EN déjà traduits (les T2 sont enchaînés), APPARIÉS à leur résumé de
+  // continuité — qui vient de E4 et est donc FRANÇAIS. Le dire plutôt que de le
+  // maquiller : le traducteur lit le français, c'est son métier, et un résumé anglais
+  // qui n'existe pas ne s'invente pas (casseur lot 7, B3 ; D-031).
+  const traduits = [...ctx.pieces]
     .filter((piece) => piece.kind === "chapitre")
     .sort((a, b) => a.position - b.position)
     .filter((piece) => piece.position < POSITION_CHAPITRE_1 + index - 1);
-  if (precedents.length === 0) return "NONE — this is the first chapter.";
-  return precedents.map((piece) => ({ title: piece.title, summary: piece.summary }));
+  const sources = [...ctx.piecesSource]
+    .filter((piece) => piece.kind === "chapitre")
+    .sort((a, b) => a.position - b.position);
+
+  if (traduits.length === 0) {
+    return (
+      "NOT AVAILABLE — the previous chapters have not been translated yet in this run. " +
+      "Rely on the translation bible for terminology continuity."
+    );
+  }
+  return traduits.map((piece) => ({
+    englishTitle: piece.title,
+    sourceSummaryFr:
+      sources.find((source) => source.position === piece.position)?.summary ??
+      "AUCUN — ce chapitre n'a pas de résumé de continuité en source.",
+  }));
 }
 
 /** Digest d'une liste de sortie : quelques champs par entrée, jamais le texte entier. */

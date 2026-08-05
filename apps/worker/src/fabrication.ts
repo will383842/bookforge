@@ -94,7 +94,7 @@ async function editionDuRun(deps: ExecutorDeps, runId: string): Promise<Edition>
  * autre que fr, l'édition est trouvée-ou-créée au même `versionLabel` que l'édition du
  * run — deux éditions sœurs, jamais confondues.
  */
-async function editionPourLocale(
+export async function editionPourLocale(
   deps: ExecutorDeps,
   runId: string,
   ctx: RunContext,
@@ -611,6 +611,35 @@ export async function runKdpKit(
     }
     copyFileSync(epubEn.filePath, join(dossier, "livre.epub"));
     fichiers.push(join(dossier, "livre.epub"));
+    // Le PDF print de CETTE langue et les couvertures partent avec (relecture lot 7, M2) :
+    // un kit qui ne livre que l'ebook oblige à retrouver le reste à la main.
+    const printEn = await prisma.export.findFirst({
+      where: { editionId: edition.id, type: "pdf_print" },
+      orderBy: { createdAt: "desc" },
+    });
+    if (printEn !== null) {
+      copyFileSync(printEn.filePath, join(dossier, "interieur-print.pdf"));
+      fichiers.push(join(dossier, "interieur-print.pdf"));
+    }
+    // La couverture est celle du livre (l'atelier ne la refait pas par langue — dette
+    // datée D-031 : titre et 4e anglais viendront avec le Bureau du Buzz EN).
+    const designLivre = await prisma.coverDesign.findFirst({
+      where: { edition: { bookId: ctx.bookId } },
+      orderBy: { createdAt: "desc" },
+    });
+    const exportsCouvertureEn = (
+      designLivre?.layers as { exports?: { ebookJpg?: string; fullWrapPdf?: string } } | null
+    )?.exports;
+    for (const [champCouverture, nomFichier] of [
+      ["ebookJpg", "couverture-ebook.jpg"],
+      ["fullWrapPdf", "couverture-full-wrap.pdf"],
+    ] as const) {
+      const source = exportsCouvertureEn?.[champCouverture];
+      if (typeof source === "string") {
+        copyFileSync(source, join(dossier, nomFichier));
+        fichiers.push(join(dossier, nomFichier));
+      }
+    }
     ecrireDans(
       "declaration-ia.md",
       `# AI content declaration (KDP, annexe 99 K.1 — REQUIRED)\n\n` +

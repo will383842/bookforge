@@ -122,7 +122,10 @@ export function lintPrompt(
   // NATURE : consignes françaises, matière anglaise injectée (bible, guide de voix,
   // résumés EN) — la règle tirerait dans les deux sens quelle que soit la langue
   // choisie. L'exemption est portée par la clé, pas par un drapeau oubliable (D-031).
-  const bilingueParNature = template.key.startsWith("T");
+  // `/^T\d-/` plutôt que `startsWith("T")` : la famille de traduction est T1..T4, et un
+  // futur gabarit nommé « TEST-… » ou « TITRE-… » ne doit pas hériter de l'exemption par
+  // accident (relecture lot 7, M4).
+  const bilingueParNature = /^T\d-/.test(template.key);
   if (bilingueParNature) {
     // rien — les autres contrôles s'appliquent intégralement.
   } else if (options.language === "en") {

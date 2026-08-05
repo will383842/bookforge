@@ -28,6 +28,12 @@ const sampleFileSchema = z
   .object({
     id: z.string().min(1),
     title: z.string().min(1),
+    /**
+     * Langue du texte. Défaut `fr` — les deux premiers exemples du corpus sont français
+     * et n'ont pas à être réécrits. Étalonner des juges ANGLAIS sur des textes français
+     * mesurerait l'écart d'autre chose que ce qu'on croit (docs/12 §2, relecture lot 7).
+     */
+    language: z.enum(["fr", "en"]).default("fr"),
     text: z.string().min(50),
     humanScores: z.record(z.number().min(0).max(10)),
   })
@@ -38,14 +44,21 @@ export function calibrationRoot(): string {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "calibration");
 }
 
-export function loadCorpus(root: string = calibrationRoot()): CalibrationSample[] {
+export function loadCorpus(
+  root: string = calibrationRoot(),
+  locale: "fr" | "en" = "fr",
+): CalibrationSample[] {
   if (!existsSync(root)) return [];
   const samples: CalibrationSample[] = [];
   for (const name of readdirSync(root)) {
     if (!name.endsWith(".json")) continue;
     // Un fichier de corpus illisible LÈVE : un étalonnage sur un corpus partiel afficherait
     // des écarts calculés sur autre chose que la référence versionnée.
-    samples.push(sampleFileSchema.parse(JSON.parse(readFileSync(join(root, name), "utf8"))));
+    const sample = sampleFileSchema.parse(JSON.parse(readFileSync(join(root, name), "utf8")));
+    // Le corpus est filtré PAR LANGUE : les juges anglais se mesurent sur des textes
+    // anglais, ou ne se mesurent pas.
+    if (sample.language !== locale) continue;
+    samples.push(sample);
   }
   return samples;
 }
@@ -81,10 +94,15 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
   const write = options.write ?? ((line: string) => process.stdout.write(`${line}\n`));
   const locale = options.locale ?? "fr";
 
-  const corpus = options.corpus ?? loadCorpus();
+  const corpus = options.corpus ?? loadCorpus(calibrationRoot(), locale);
   if (corpus.length === 0) {
-    write("  Aucun texte dans le corpus d'étalonnage (packages/cli/calibration/).");
-    write("  Ajoutez des textes notés par un humain : { id, title, text, humanScores }.");
+    write(
+      `  Aucun texte ${locale === "fr" ? "français" : "anglais"} dans le corpus d'étalonnage ` +
+        `(packages/cli/calibration/).`,
+    );
+    write(
+      `  Ajoutez des textes notés par un humain : { id, title, language: "${locale}", text, humanScores }.`,
+    );
     return 1;
   }
 

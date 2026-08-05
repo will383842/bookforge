@@ -370,7 +370,9 @@ async function loadRunPlanAndOptions(
  * pas la langue de leur sortie (D-031).
  */
 function langueDeLint(step: RunPlanStep, promptKey: string): "fr" | "en" {
-  if (promptKey.startsWith("T")) return "fr";
+  // `/^T\d-/` : la famille de traduction est T1..T4 — pas tout gabarit commençant par T
+  // (relecture lot 7, M4).
+  if (/^T\d-/.test(promptKey)) return "fr";
   return (step.locale ?? "fr") === "fr" ? "fr" : "en";
 }
 
