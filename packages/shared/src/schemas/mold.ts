@@ -11,7 +11,7 @@
  */
 
 import { z } from "zod";
-import { chapterKindSchema, moldKeySchema, scoreSchema } from "./common";
+import { chapterKindSchema, scoreSchema } from "./common";
 
 /** Une pièce de la structure imposée (docs/09 §1). */
 export const structureItemSchema = z
@@ -82,7 +82,14 @@ export const moldTemplateSchema = z
 
 export const moldConfigSchema = z
   .object({
-    key: moldKeySchema,
+    /**
+     * Clé du moule. Une CHAÎNE, et non l'énumération des neuf seedés : docs/10 §4 pose
+     * qu'« ajouter un moule = ajouter un fichier de config + ses gabarits + seeds, AUCUN
+     * code nouveau ». Figer la liste ici aurait fait refuser la config d'un dixième moule
+     * par le schéma censé la valider — le critère d'acceptation se serait retourné contre
+     * lui-même. `MOLD_KEYS` reste le référentiel de ce que le dépôt seede.
+     */
+    key: z.string().min(1),
     structure: moldStructureSchema,
     wordsPerChapter: wordsPerChapterSchema,
     /** Ratio de visuels : 1 visuel pour N mots (docs/06 §3 : ~1/1 200, borné par moule). */
@@ -113,7 +120,35 @@ export const moldConfigSchema = z
     /** Le moule fiction remplace la branche écriture/juges (docs/06 §2, annexe 99 M). */
     fiction: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    // Deux gabarits de même clé dans un moule produiraient deux étapes `MOULE:<clé>` dans le
+    // plan — donc une clé d'étape en double, que `validatePlan` refuserait en parlant de DAG
+    // à quelqu'un qui vient d'écrire un fichier de config. Le dire ICI nomme le vrai coupable.
+    const doublons = value.templates
+      .map((template) => template.key)
+      .filter((key, index, liste) => liste.indexOf(key) !== index);
+    if (doublons.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["templates"],
+        message: `Gabarit de moule déclaré deux fois : ${[...new Set(doublons)].join(", ")}.`,
+      });
+    }
+
+    // Une pièce déclarée deux fois laisse `piecePlanifiee` et le budget de mots lire la
+    // première et ignorer la seconde : la structure dirait une chose et le plan en ferait
+    // une autre.
+    const kinds = value.structure.items.map((item) => item.kind);
+    const kindsEnDouble = kinds.filter((kind, index) => kinds.indexOf(kind) !== index);
+    if (kindsEnDouble.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["structure", "items"],
+        message: `Pièce déclarée deux fois dans la structure : ${[...new Set(kindsEnDouble)].join(", ")}.`,
+      });
+    }
+  });
 
 export type MoldConfig = z.output<typeof moldConfigSchema>;
 export type MoldStructure = z.output<typeof moldStructureSchema>;

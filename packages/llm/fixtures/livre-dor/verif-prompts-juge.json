@@ -1,0 +1,17 @@
+{
+  "findings": [
+    {
+      "promptKeys": ["E2-ouverture-chapitre", "E3-redacteur-chapitre"],
+      "severity": "mineure",
+      "issue": "E2 impose une ouverture de 300 mots sans annonce de plan ; E3 réécrit le chapitre entier, ouverture comprise, et peut réintroduire une annonce de plan que E2 avait bannie.",
+      "fix": "Rappeler dans E3 que l'ouverture produite par E2 est reprise telle quelle et que l'interdiction d'annonce de plan porte sur le chapitre entier."
+    },
+    {
+      "promptKeys": ["Z4-mots-cles-categories"],
+      "severity": "importante",
+      "issue": "Le prompt reçoit attestationStatus = INDISPONIBLE : aucune moisson d'autocomplétion n'a eu lieu pour ce run.",
+      "fix": "Aucune recompilation : le prompt traite déjà ce cas et doit déclarer les sept mots-clés comme « proposés ». Le kit KDP portera la mention (docs/07 §4 bis)."
+    }
+  ],
+  "summary": "Les prompts compilés couvrent les exigences du livre — public grand-public, 5 000 mots en 3 chapitres, moule guide, aucune marque. Deux points relevés : un recouvrement E2/E3 sur l'interdiction d'annonce de plan (mineur, corrigible par recompilation ciblée) et l'indisponibilité de l'autocomplétion Amazon pour Z4, qui est un état déclaré et non un défaut des prompts. Aucune contradiction bloquante entre gabarits."
+}

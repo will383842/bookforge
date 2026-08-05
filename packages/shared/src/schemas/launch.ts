@@ -20,7 +20,7 @@
  */
 
 import { z } from "zod";
-import { audienceSchema, localeSchema, moldKeySchema } from "./common";
+import { audienceSchema, localeSchema } from "./common";
 import { slidersSchema } from "./book";
 /**
  * Formats, niveaux de marque et modes de couverture viennent de `config.ts`, où ils
@@ -82,8 +82,17 @@ export const launchOptionsSchema = z
     title: z.string().min(1),
     subtitle: z.string().min(1).optional(),
 
-    /** Moule éditorial : structure, prompts additionnels, juges (annexe 99 L.2). */
-    mold: moldKeySchema.default("essai"),
+    /**
+     * Moule éditorial : structure, prompts additionnels, juges (annexe 99 L.2).
+     *
+     * Volontairement une CHAÎNE, et non l'énumération fermée `moldKeySchema` : docs/10 §4 pose
+     * qu'« ajouter un moule = ajouter un fichier de config + ses gabarits + seeds, AUCUN code
+     * nouveau ». Une énumération figée aurait fait mentir ce critère au premier dixième moule
+     * seedé — le wizard aurait refusé un moule pourtant présent en base. L'existence RÉELLE
+     * du moule est vérifiée au lancement, contre la table `Mold` : c'est le bon endroit,
+     * puisque c'est là que la vérité est. `MOLD_KEYS` reste le référentiel des NEUF seedés.
+     */
+    mold: z.string().min(1).default("essai"),
 
     /**
      * Nombre de mots visé. Les bornes sont dans le schéma et non dans l'UI : c'est le
@@ -169,6 +178,20 @@ export const launchOptionsSchema = z
         code: z.ZodIssueCode.custom,
         path: ["locales"],
         message: "La traduction EN part du manuscrit FR (docs/12) : `fr` est requis.",
+      });
+    }
+
+    // docs/10 §1 écrit « ebook / +print / +grands caractères / +audio(V1.1) » : le `+` dit
+    // que les trois derniers s'AJOUTENT à l'ebook, ils ne le remplacent pas. Un livre livré
+    // en audio seul, ou en papier seul, ne serait pas le livre que le pipeline fabrique — et
+    // le manuscrit source n'aurait aucune sortie lisible.
+    if (!value.formats.includes("ebook")) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["formats"],
+        message:
+          "L'ebook est la sortie de base : les autres formats s'y ajoutent (docs/10 §1, « +print », " +
+          "« +grands caractères », « +audio »).",
       });
     }
 

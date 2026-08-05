@@ -1,0 +1,207 @@
+/**
+ * Le maillon entre l'ordonnanceur et les files (docs/06 §4).
+ *
+ * `scheduler.ts` décide ce qui est prêt ; `execute.ts` exécute une étape ; BullMQ transporte.
+ * Il manquait ce qui relie les trois : quelqu'un doit ENFILER les étapes devenues prêtes,
+ * après chaque étape terminée et au démarrage du worker.
+ *
+ * Deux garanties sont exigées ici, et aucune n'est décorative :
+ *
+ * - **Aucun doublon.** Un job enfilé deux fois exécuterait deux fois une étape déjà payée.
+ *   L'identifiant de job est donc DÉTERMINISTE (`<runId>:<stepKey>`) : BullMQ refuse alors
+ *   lui-même le doublon, sans qu'on ait à tenir une liste en mémoire — ce que docs/06 §4
+ *   interdit de toute façon (« aucun état en mémoire entre jobs »).
+ * - **Aucune étape oubliée.** Un run dont la dernière étape se termine sans que personne ne
+ *   regarde ce qu'elle a débloqué s'arrête en silence, à mi-parcours, sans erreur nulle
+ *   part. C'est la panne la plus difficile à voir : le run a l'air d'attendre.
+ */
+
+import { runProgress, type RunPlanStep } from "@bookforge/shared";
+import { QUOTA_BACKOFF_MINUTES } from "@bookforge/llm";
+import type { Queue } from "bullmq";
+import { concludeRun, decide, type ScheduledStep } from "./scheduler";
+import { loadRun, markRun, recoverRun } from "./run";
+import type { ExecutorDeps } from "./execute";
+import type { QueueName } from "./queues";
+import type { StepJobData } from "./main";
+
+/**
+ * Identifiant de job déterministe.
+ *
+ * Ce n'est pas une commodité de nommage : c'est le mécanisme d'anti-doublon. BullMQ refuse
+ * d'ajouter un job dont le `jobId` existe déjà, tant qu'il n'a pas été purgé — et
+ * `DEFAULT_JOB_OPTIONS` conserve les jobs terminés (docs/06 §6, timeline consultable), donc
+ * la protection tient pour toute la durée du run.
+ */
+export function jobId(runId: string, stepKey: string): string {
+  return `${runId}:${stepKey}`;
+}
+
+export interface DispatchResult {
+  /** Étapes réellement mises en file par cet appel. */
+  enqueued: string[];
+  /** Étapes qui ne partiront jamais : leur branche est cassée (docs/06 §5). */
+  blocked: string[];
+  progress: number;
+  /** Conclusion du run, s'il vient de se régler. */
+  concluded?: "completed" | "failed";
+}
+
+/**
+ * Regarde l'état du run en base et enfile ce qui est devenu prêt.
+ *
+ * Appelée au démarrage du worker ET après chaque étape terminée. L'idempotence est assurée
+ * par `jobId` : appeler deux fois de suite n'enfile rien de plus.
+ */
+export async function dispatchRun(
+  deps: ExecutorDeps,
+  queues: ReadonlyMap<QueueName, Queue<StepJobData>>,
+  runId: string,
+): Promise<DispatchResult> {
+  const snapshot = await loadRun(deps.prisma, runId);
+
+  // Un run en pause ou terminé n'enfile RIEN. Sans ce garde-fou, une pause utilisateur
+  // (docs/06 §5) serait immédiatement contredite par le premier dispatch venu, et une pause
+  // quota relancerait des appels que la passerelle vient justement de refuser.
+  if (snapshot.status !== "running") {
+    return {
+      enqueued: [],
+      blocked: [],
+      progress: runProgress(scheduled(snapshot.plan.steps), snapshot.states),
+    };
+  }
+
+  const plan = scheduled(snapshot.plan.steps);
+  const decision = decide({ plan, states: snapshot.states });
+
+  if (decision.settled) {
+    const conclusion = concludeRun(plan, snapshot.states);
+    if (conclusion !== undefined) await markRun(deps.prisma, runId, conclusion);
+    return {
+      enqueued: [],
+      blocked: decision.blocked.map((step) => step.key),
+      progress: decision.progress,
+      ...(conclusion === undefined ? {} : { concluded: conclusion }),
+    };
+  }
+
+  const enqueued: string[] = [];
+  for (const step of decision.toEnqueue) {
+    const queue = queues.get(step.queue);
+    if (queue === undefined) {
+      // Une file inconnue signifie que le plan désigne une file que le worker n'a pas
+      // ouverte : l'étape ne partirait jamais, et le run attendrait indéfiniment.
+      deps.log.error({ runId, step: step.key, queue: step.queue }, "file inconnue dans le plan");
+      continue;
+    }
+    await queue.add(step.key, { runId, stepKey: step.key }, { jobId: jobId(runId, step.key) });
+    enqueued.push(step.key);
+  }
+
+  return {
+    enqueued,
+    blocked: decision.blocked.map((step) => step.key),
+    progress: decision.progress,
+  };
+}
+
+/**
+ * Reprise complète au démarrage du worker (docs/06 §5).
+ *
+ * Deux gestes, dans cet ordre : remettre les `running` orphelins en `pending` — le processus
+ * qui les tenait n'existe plus — PUIS enfiler ce qui est prêt. L'inverse laisserait les
+ * orphelines hors du calcul et le run reprendrait amputé d'une branche.
+ */
+export async function resumeRun(
+  deps: ExecutorDeps,
+  queues: ReadonlyMap<QueueName, Queue<StepJobData>>,
+  runId: string,
+): Promise<DispatchResult & { reclaimed: string[] }> {
+  const reclaimed = await recoverRun(deps.prisma, runId);
+  if (reclaimed.length > 0) {
+    deps.log.info({ runId, reclaimed }, "étapes orphelines remises en attente (docs/06 §5)");
+  }
+  return { ...(await dispatchRun(deps, queues, runId)), reclaimed };
+}
+
+/**
+ * Tous les runs encore actifs, à reprendre au démarrage.
+ *
+ * `paused_user` est volontairement EXCLU : c'est une décision de l'utilisateur, et la
+ * reprendre au démarrage du worker l'annulerait. `paused_quota`, en revanche, est traité par
+ * `rearmerLesPausesQuota` : c'est une attente, pas une décision.
+ */
+export async function runningRunIds(deps: Pick<ExecutorDeps, "prisma">): Promise<string[]> {
+  const runs = await deps.prisma.pipelineRun.findMany({
+    where: { status: "running" },
+    select: { id: true },
+  });
+  return runs.map((run) => run.id);
+}
+
+/**
+ * Progression des pauses de quota, en minutes (docs/06 §5 : « reprise auto 15/30/60 min »).
+ *
+ * La valeur est celle de la passerelle (`QUOTA_BACKOFF_MINUTES`, lot 2) : deux progressions
+ * concurrentes pour la même attente auraient fini par diverger, et l'heure annoncée à l'UI
+ * n'aurait plus été celle de la reprise réelle.
+ */
+export { QUOTA_BACKOFF_MINUTES };
+
+/**
+ * Remet en marche les runs mis en pause pour quota dont l'attente est écoulée.
+ *
+ * **C'était le défaut le plus grave du lot** : rien ne faisait jamais `paused_quota → running`.
+ * Un run pausé restait figé POUR TOUJOURS, et comme `paused_quota` compte parmi les statuts
+ * actifs du verrou « un seul run actif par livre » (docs/04 §3), le livre devenait impossible
+ * à relancer. La pause de docs/06 §5 est une ATTENTE — « reprise auto (15/30/60 min), UI
+ * affiche l'heure estimée » — et une attente sans réveil est un blocage.
+ *
+ * Le délai croît avec le nombre de pauses déjà subies sur ce run (`costTokens.totals
+ * .quotaPauses`, alimenté par la passerelle) : c'est la progression 15/30/60 du document.
+ */
+export async function rearmerLesPausesQuota(
+  deps: ExecutorDeps,
+  queues: ReadonlyMap<QueueName, Queue<StepJobData>>,
+  maintenant: Date,
+): Promise<{ runId: string; repris: boolean; reprendreA: Date }[]> {
+  const pauses = await deps.prisma.pipelineRun.findMany({
+    where: { status: "paused_quota" },
+    select: { id: true, updatedAt: true, costTokens: true },
+  });
+
+  const rapport: { runId: string; repris: boolean; reprendreA: Date }[] = [];
+  for (const run of pauses) {
+    const subies = compterLesPauses(run.costTokens);
+    const minutes =
+      QUOTA_BACKOFF_MINUTES[Math.min(subies, QUOTA_BACKOFF_MINUTES.length - 1)] ??
+      QUOTA_BACKOFF_MINUTES[QUOTA_BACKOFF_MINUTES.length - 1] ??
+      60;
+    const reprendreA = new Date(run.updatedAt.getTime() + minutes * 60_000);
+
+    if (reprendreA > maintenant) {
+      rapport.push({ runId: run.id, repris: false, reprendreA });
+      continue;
+    }
+    await markRun(deps.prisma, run.id, "running");
+    await dispatchRun(deps, queues, run.id);
+    deps.log.info({ runId: run.id, minutes }, "pause quota écoulée : run repris (docs/06 §5)");
+    rapport.push({ runId: run.id, repris: true, reprendreA });
+  }
+  return rapport;
+}
+
+/** Nombre de pauses de quota déjà subies par ce run — `0` si le compteur est absent. */
+function compterLesPauses(costTokens: unknown): number {
+  const totals = (costTokens as { totals?: { quotaPauses?: unknown } } | null)?.totals;
+  return typeof totals?.quotaPauses === "number" ? totals.quotaPauses : 0;
+}
+
+function scheduled(steps: readonly RunPlanStep[]): ScheduledStep[] {
+  return steps.map((step) => ({
+    key: step.key,
+    dependsOn: step.dependsOn,
+    cost: step.cost,
+    queue: step.queue,
+  }));
+}

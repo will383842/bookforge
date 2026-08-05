@@ -1,0 +1,199 @@
+/**
+ * Application des ÉDITIONS ANCRÉES au manuscrit (docs/06 §2, docs/08 §2.1).
+ *
+ * W4 (harmonisation), W6 (typographie) et, plus tard, E8 et W1-W3 ne rendent pas un texte
+ * réécrit : ils rendent des couples `before`/`after`. Ce mécanisme est celui des juges
+ * (docs/08 §2.1) et il n'est pas une commodité — c'est ce qui rend une correction
+ * VÉRIFIABLE : l'ancre doit se retrouver telle quelle dans le manuscrit, donc l'application
+ * se contrôle par recherche de sous-chaîne. Rendre du texte réécrit en bloc laisserait le
+ * modèle modifier en silence des passages déjà jugés.
+ *
+ * Ce module existe parce que ces trois passes étaient PAYÉES et n'écrivaient rien : le
+ * manuscrit livré par `MANUSCRIT-COMPLET` était le texte brut de E3. Le gate du lot 3 parle
+ * d'un « manuscrit complet » ; il ne l'était pas.
+ *
+ * Trois refus gouvernent l'application :
+ *
+ * - **Ancre absente ⇒ l'édition est REFUSÉE, pas ignorée.** Le modèle a cité un passage qui
+ *   n'existe pas : appliquer le reste en silence donnerait un manuscrit partiellement
+ *   corrigé que personne ne saurait distinguer d'un manuscrit corrigé.
+ * - **Ancre AMBIGUË (plusieurs occurrences) ⇒ refusée aussi.** Remplacer la première serait
+ *   un choix arbitraire fait à la place de l'auteur.
+ * - **Aucune édition appliquée alors que la passe en proposait ⇒ l'étape échoue.** C'est le
+ *   cas « la passe a tourné pour rien », qui doit se voir.
+ */
+
+import { BookForgeError } from "@bookforge/shared";
+import type { PieceEcrite } from "./context";
+
+/** Une édition ancrée, dans la forme commune à W4, W6 et aux passes de réécriture. */
+export interface AnchoredEdit {
+  /** Pièce visée. Les modèles la désignent par titre, position ou `chapitre-N`. */
+  chapterId: string;
+  before: string;
+  after: string;
+}
+
+export interface EditOutcome {
+  /** Pièces réellement modifiées, avec leur nouveau contenu. */
+  updated: { position: number; content: string }[];
+  applied: number;
+  /** Éditions refusées, avec le motif — jamais silencieuses. */
+  rejected: { chapterId: string; before: string; reason: string }[];
+}
+
+/**
+ * Retrouve la pièce visée par une édition.
+ *
+ * Les modèles désignent un chapitre de trois façons selon les gabarits — `chapitre-1`, le
+ * titre, ou la position. Accepter les trois est plus honnête que d'en imposer une seule et de
+ * rejeter des éditions parfaitement valides : ce qui compte est qu'UNE pièce corresponde, et
+ * qu'une désignation ambiguë soit refusée plutôt que devinée.
+ */
+export function resoudrePiece(
+  pieces: readonly PieceEcrite[],
+  chapterId: string,
+): PieceEcrite | undefined {
+  const cible = chapterId.trim().toLowerCase();
+
+  const parNumero = /^chapitre[-\s]?(\d+)$/.exec(cible);
+  if (parNumero !== null) {
+    const rang = Number(parNumero[1]);
+    const chapitres = pieces.filter((piece) => piece.kind === "chapitre");
+    return chapitres[rang - 1];
+  }
+
+  const parTitre = pieces.filter((piece) => piece.title.trim().toLowerCase() === cible);
+  if (parTitre.length === 1) return parTitre[0];
+
+  const parPosition = pieces.filter((piece) => String(piece.position) === cible);
+  if (parPosition.length === 1) return parPosition[0];
+
+  const parKind = pieces.filter((piece) => piece.kind === cible);
+  if (parKind.length === 1) return parKind[0];
+
+  return undefined;
+}
+
+/**
+ * Applique un lot d'éditions ancrées. Ne touche à rien en base : rend le nouveau contenu,
+ * à charge de l'appelant de créer les `ChapterVersion`. Cette séparation permet de tester
+ * l'application ligne à ligne, sans PostgreSQL.
+ */
+export function appliquerEditions(
+  pieces: readonly PieceEcrite[],
+  edits: readonly AnchoredEdit[],
+): EditOutcome {
+  const contenus = new Map(pieces.map((piece) => [piece.position, piece.content]));
+  const rejected: EditOutcome["rejected"] = [];
+  let applied = 0;
+
+  for (const edit of edits) {
+    const piece = resoudrePiece(pieces, edit.chapterId);
+    if (piece === undefined) {
+      rejected.push({
+        chapterId: edit.chapterId,
+        before: edit.before,
+        reason: "aucune pièce du manuscrit ne porte cet identifiant",
+      });
+      continue;
+    }
+
+    const courant = contenus.get(piece.position) ?? "";
+    const occurrences = compter(courant, edit.before);
+    if (occurrences === 0) {
+      rejected.push({
+        chapterId: edit.chapterId,
+        before: edit.before,
+        reason: "ancre introuvable dans le texte : le passage cité n'existe pas",
+      });
+      continue;
+    }
+    if (occurrences > 1) {
+      rejected.push({
+        chapterId: edit.chapterId,
+        before: edit.before,
+        reason: `ancre ambiguë (${occurrences} occurrences) : le passage à corriger n'est pas désigné`,
+      });
+      continue;
+    }
+    // Une édition qui ne change rien n'est pas un défaut du texte, mais elle ne doit pas être
+    // comptée comme appliquée : sinon une passe entière de « corrections » identiques
+    // passerait pour du travail.
+    if (edit.after === edit.before) {
+      rejected.push({
+        chapterId: edit.chapterId,
+        before: edit.before,
+        reason: "l'édition ne change rien : `after` est identique à `before`",
+      });
+      continue;
+    }
+
+    contenus.set(piece.position, courant.replace(edit.before, edit.after));
+    applied += 1;
+  }
+
+  const updated = pieces
+    .filter((piece) => contenus.get(piece.position) !== piece.content)
+    .map((piece) => ({ position: piece.position, content: contenus.get(piece.position) ?? "" }));
+
+  return { updated, applied, rejected };
+}
+
+/** Compte les occurrences d'une sous-chaîne, sans expression régulière (l'ancre est du texte). */
+function compter(source: string, aiguille: string): number {
+  if (aiguille.length === 0) return 0;
+  let total = 0;
+  let index = source.indexOf(aiguille);
+  while (index !== -1) {
+    total += 1;
+    index = source.indexOf(aiguille, index + aiguille.length);
+  }
+  return total;
+}
+
+/**
+ * Extrait les éditions ancrées d'une sortie de passe globale.
+ *
+ * W4 et W6 les rangent sous `edits` ; W5 rend des `findings` dont seuls certains portent une
+ * correction. Un accesseur unique évite d'écrire trois fois la même vérification de forme —
+ * et surtout, de l'oublier une fois.
+ */
+export function extraireEditions(output: unknown): AnchoredEdit[] {
+  const source = output as { edits?: unknown; findings?: unknown } | null;
+  const brutes = Array.isArray(source?.edits)
+    ? source.edits
+    : Array.isArray(source?.findings)
+      ? source.findings
+      : [];
+
+  return brutes
+    .map((brut) => brut as { chapterId?: unknown; before?: unknown; after?: unknown })
+    .filter(
+      (edit): edit is AnchoredEdit =>
+        typeof edit.chapterId === "string" &&
+        typeof edit.before === "string" &&
+        typeof edit.after === "string",
+    )
+    .map((edit) => ({ chapterId: edit.chapterId, before: edit.before, after: edit.after }));
+}
+
+/**
+ * Refuse une passe qui a proposé des éditions sans qu'aucune ne s'applique.
+ *
+ * C'est le cas « la passe a tourné pour rien » : le modèle a cité des passages qui n'existent
+ * pas, souvent parce qu'il a travaillé sur un manuscrit qu'il a reconstruit de mémoire. Le
+ * taire donnerait un livre qu'on croit harmonisé.
+ */
+export function exigerApplication(passe: string, resultat: EditOutcome): void {
+  if (resultat.applied > 0 || resultat.rejected.length === 0) return;
+  throw new BookForgeError(
+    "LLM_OUTPUT_INVALID",
+    `${passe} a proposé ${resultat.rejected.length} édition(s) et aucune n'a pu être appliquée : ` +
+      resultat.rejected
+        .slice(0, 3)
+        .map((rejet) => `${rejet.chapterId} — ${rejet.reason}`)
+        .join(" | "),
+    { rejected: resultat.rejected },
+  );
+}

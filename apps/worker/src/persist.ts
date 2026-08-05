@@ -20,14 +20,24 @@ import type { PromptTemplate } from "@bookforge/prompts";
 import type { PrismaClient } from "@bookforge/db";
 import type { RunPlanStep } from "@bookforge/shared";
 import { upsertPiece } from "./execute";
+import { appliquerEditions, exigerApplication, extraireEditions } from "./edits";
+import type { PieceEcrite } from "./context";
 
 export interface PersistInput {
   prisma: PrismaClient;
+  runId: string;
   bookId: string;
   step: RunPlanStep;
   template: PromptTemplate;
   output: unknown;
   locale: string;
+  /**
+   * Pièces du manuscrit telles qu'elles étaient au début de l'étape. Les passes globales
+   * (W4, W6) rendent des éditions ANCRÉES : sans le texte de départ, il n'y a rien à ancrer.
+   */
+  pieces: readonly PieceEcrite[];
+  /** Nombre de chapitres que le PLAN a fixé (docs/06 §3) — il fait autorité sur A4. */
+  chapterCount: number;
 }
 
 /** Référence de l'artefact produit — c'est elle qui va dans `StepState.artifactRef`. */
@@ -112,6 +122,48 @@ function pieceFixe(kind: string, position: number, titre: string): Persister {
   };
 }
 
+/**
+ * Une passe globale : ses éditions ancrées sont appliquées au manuscrit, et chaque pièce
+ * touchée gagne une NOUVELLE version.
+ *
+ * Une nouvelle version plutôt qu'une réécriture en place : docs/06 §5 et docs/07 §5 veulent
+ * un historique diffable, et surtout, l'idempotence par `inputHash` doit pouvoir distinguer
+ * « W4 a tourné » de « W4 n'a rien changé ».
+ */
+function appliquerPasseGlobale(passe: string): Persister {
+  return async ({ prisma, bookId, template, output, locale, pieces }) => {
+    const editions = extraireEditions(output);
+    if (editions.length === 0) return { type: "none" };
+
+    const resultat = appliquerEditions(pieces, editions);
+    // Une passe qui ne place AUCUNE de ses éditions a travaillé sur un manuscrit qu'elle a
+    // reconstruit de mémoire : le taire donnerait un livre qu'on croit harmonisé.
+    exigerApplication(passe, resultat);
+
+    const ids: string[] = [];
+    for (const modifiee of resultat.updated) {
+      const piece = pieces.find((candidate) => candidate.position === modifiee.position);
+      /* c8 ignore next — `updated` ne contient que des positions issues de `pieces`. */
+      if (piece === undefined) continue;
+      const { versionId } = await upsertPiece(
+        { prisma },
+        {
+          bookId,
+          locale,
+          position: piece.position,
+          kind: piece.kind,
+          title: piece.title,
+          content: modifiee.content,
+          producedBy: template.key,
+          summary: piece.summary,
+        },
+      );
+      ids.push(versionId);
+    }
+    return { type: "chapter_version", ids };
+  };
+}
+
 const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
   /* -------------------------------------------------------------- stratégie */
 
@@ -137,35 +189,81 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
   // Les faits sont la matière vérifiable du livre (N.1) : ils ont leur table, leur source
   // et leur fiabilité. Les laisser dans une sortie d'étape rendrait impossible le contrôle
   // « chaque affirmation chiffrée porte sa source » de W5.
-  "R2-extracteur-de-faits": async ({ prisma, bookId, output }) => {
+  "R2-extracteur-de-faits": async ({ prisma, runId, bookId, output }) => {
     const facts = champ(output, "facts", estTableau);
-    const ids: string[] = [];
-    for (const brut of facts) {
-      const fait = brut as {
-        claim?: unknown;
-        source?: unknown;
-        reliability?: unknown;
-        critical?: unknown;
-      };
-      if (typeof fait.claim !== "string") continue;
-      // La source repasse par `sourceRefSchema` : c'est LA garantie de N.1 (« une source
-      // sans URL n'est pas une source »), et elle doit tenir jusqu'à l'écriture en base.
-      const source = sourceRefSchema.parse(fait.source);
-      const ligne = await prisma.fact.create({
-        data: {
+
+    // TOUT est validé AVANT d'écrire quoi que ce soit. Le persisteur validait au fil de la
+    // boucle : une source sans URL au huitième fait laissait les sept premiers en base ET
+    // levait — ce qui contredit le « écrit tout ou lève » que ce fichier annonce.
+    const lignes = facts
+      .map(
+        (brut) =>
+          brut as { claim?: unknown; source?: unknown; reliability?: unknown; critical?: unknown },
+      )
+      .filter((fait) => typeof fait.claim === "string")
+      .map((fait) => {
+        // La source repasse par `sourceRefSchema` : c'est LA garantie de N.1 (« une source
+        // sans URL n'est pas une source »), et elle doit tenir jusqu'à l'écriture en base.
+        const source = sourceRefSchema.parse(fait.source);
+        return {
           bookId,
-          claim: fait.claim,
+          claim: fait.claim as string,
           sourceUrl: source.url,
           sourceTitle: source.title,
           sourceQuote: source.quote ?? null,
           sourceDate: source.date ?? null,
           reliability: typeof fait.reliability === "number" ? fait.reliability : source.reliability,
           critical: fait.critical === true,
-        },
-        select: { id: true },
+        };
       });
-      ids.push(ligne.id);
-    }
+
+    // Idempotence. `Fact` n'a pas de clé unique en base, et rejouer l'étape n'a rien
+    // d'exotique — reprise après coupure, `refresh-facts` de docs/15, nouvelle tentative
+    // après échec : le livre se retrouvait avec chaque fait EN DOUBLE, donc chaque
+    // affirmation chiffrée citée deux fois au Juge Exactitude et un `factIds` ambigu.
+    //
+    // La clé naturelle est le couple (affirmation, URL de source) : deux faits qui disent la
+    // même chose à partir de la même page SONT le même fait. Tout se joue dans UNE
+    // transaction — le persisteur promet « écrit tout ou lève », et il écrivait la moitié.
+    const ids = await prisma.$transaction(async (tx) => {
+      const existants = await tx.fact.findMany({
+        where: {
+          bookId,
+          OR: lignes.map((ligne) => ({ claim: ligne.claim, sourceUrl: ligne.sourceUrl })),
+        },
+        select: { id: true, claim: true, sourceUrl: true },
+      });
+      const connus = new Map(existants.map((f) => [`${f.claim} ${f.sourceUrl}`, f.id]));
+
+      const resultat: string[] = [];
+      for (const ligne of lignes) {
+        const cle = `${ligne.claim} ${ligne.sourceUrl}`;
+        const deja = connus.get(cle);
+        if (deja !== undefined) {
+          // Le fait existe : on met à jour ce qui a pu changer (fiabilité, criticité,
+          // citation) sans le dupliquer, et sans toucher `humanApproved` — une validation
+          // humaine déjà donnée ne se réinitialise pas (ADR-9).
+          await tx.fact.update({
+            where: { id: deja },
+            data: {
+              sourceTitle: ligne.sourceTitle,
+              sourceQuote: ligne.sourceQuote,
+              sourceDate: ligne.sourceDate,
+              reliability: ligne.reliability,
+              critical: ligne.critical,
+            },
+          });
+          resultat.push(deja);
+          continue;
+        }
+        const cree = await tx.fact.create({ data: ligne, select: { id: true } });
+        connus.set(cle, cree.id);
+        resultat.push(cree.id);
+      }
+      return resultat;
+    });
+
+    void runId;
     return { type: "fact_batch", ids };
   },
 
@@ -213,12 +311,22 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
 
   // Les briefs se rangent SUR les chapitres : c'est `Chapter.brief` (docs/04), et c'est ce
   // qui fait que le rédacteur du chapitre 4 lit le brief du chapitre 4 et pas un tableau.
-  "A4-briefs-chapitres": async ({ prisma, bookId, output, locale }) => {
+  "A4-briefs-chapitres": async ({ prisma, bookId, chapterCount, output, locale }) => {
     const briefs = champ(output, "briefs", estTableau);
+    // Le plan fixe le nombre de chapitres (docs/06 §3) ; A4 peut en rendre davantage. Les
+    // ranger tous créait des `Chapter` que le plan ne fera JAMAIS écrire : des chapitres
+    // fantômes, sans version, qui gonflent le sommaire et le manuscrit assemblé sans qu'un
+    // seul mot n'existe. Le nombre planifié fait autorité.
+    const planifies = chapterCount;
     const ids: string[] = [];
+    const surnumeraires: number[] = [];
     for (const brut of briefs) {
       const entree = brut as { position?: unknown; workingTitle?: unknown; brief?: unknown };
       if (typeof entree.position !== "number" || typeof entree.workingTitle !== "string") continue;
+      if (entree.position > planifies) {
+        surnumeraires.push(entree.position);
+        continue;
+      }
       const chapitre = await prisma.chapter.upsert({
         where: {
           bookId_language_position: {
@@ -239,6 +347,17 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
         select: { id: true },
       });
       ids.push(chapitre.id);
+    }
+    if (surnumeraires.length > 0) {
+      // Le plan et l'architecte ne décrivent pas le même livre. Ranger les briefs en trop
+      // aurait créé des chapitres fantômes ; les ignorer en silence aurait laissé le sommaire
+      // promettre des chapitres que rien n'écrira. On refuse, en nommant les positions.
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `A4 rend des briefs pour les chapitres ${surnumeraires.join(", ")}, alors que le plan ` +
+          `en fixe ${planifies} : le sommaire et le plan de run décrivent deux livres.`,
+        { planifies, surnumeraires },
+      );
     }
     return { type: "brief_batch", ids };
   },
@@ -333,14 +452,57 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
     return { type: "chapter_version", ids: [chapterId, versionId] };
   },
 
+  /* ---------------------------------------------------------- passes globales */
+
+  // W4 (harmonisation) et W6 (typographie) rendent des ÉDITIONS ANCRÉES sur le manuscrit
+  // complet (docs/06 §2). Sans ce persisteur, les deux passes étaient payées et n'écrivaient
+  // pas un caractère : le « manuscrit complet » du gate du lot 3 était le texte brut de E3.
+  //
+  // W5 est traité de la même façon quand ses constats portent une correction ; ceux qui n'en
+  // portent pas restent dans `StepState.output` et alimenteront le Tribunal (lot 4).
+  "W4-harmonisateur": appliquerPasseGlobale("W4 (harmonisation)"),
+  "W6-polisseur-typographique": appliquerPasseGlobale("W6 (typographie)"),
+  "W5-verificateur-final-faits": appliquerPasseGlobale("W5 (vérification des faits)"),
+
   // E7 réécrit TOUS les titres d'un bloc : ils se posent sur les chapitres existants. Un
   // titre qui resterait dans une sortie d'étape ne serait jamais imprimé.
   "E7-titres-internes": async ({ prisma, bookId, output, locale }) => {
     const titres = champ(output, "chapterTitles", estTableau);
+    const retenus = titres
+      .map((brut) => brut as { index?: unknown; title?: unknown })
+      .filter(
+        (titre): titre is { index: number; title: string } =>
+          typeof titre.index === "number" && typeof titre.title === "string",
+      );
+
+    // Les chapitres visés sont vérifiés AVANT toute écriture. Un `update` sur une position
+    // inexistante levait une erreur Prisma brute — « An operation failed because it depends
+    // on one or more records that were required but not found » — après avoir déjà renommé
+    // les précédents : le livre se retrouvait à moitié retitré, sur un message qui ne
+    // nommait ni le chapitre ni la cause.
+    const existants = await prisma.chapter.findMany({
+      where: {
+        bookId,
+        language: locale,
+        position: { in: retenus.map((titre) => positionDuChapitre(titre.index)) },
+      },
+      select: { position: true },
+    });
+    const positions = new Set(existants.map((chapitre) => chapitre.position));
+    const absents = retenus
+      .filter((titre) => !positions.has(positionDuChapitre(titre.index)))
+      .map((titre) => titre.index);
+    if (absents.length > 0) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `E7 retitre les chapitres ${absents.join(", ")}, qui n'existent pas dans ce livre : ` +
+          `aucun titre n'a été appliqué.`,
+        { absents },
+      );
+    }
+
     const ids: string[] = [];
-    for (const brut of titres) {
-      const titre = brut as { index?: unknown; title?: unknown };
-      if (typeof titre.index !== "number" || typeof titre.title !== "string") continue;
+    for (const titre of retenus) {
       const chapitre = await prisma.chapter.update({
         where: {
           bookId_language_position: {

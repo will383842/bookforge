@@ -462,3 +462,89 @@ rien** : sous `bypassPermissions`, `Read`, `Write` et `Bash` étaient auto-appro
   arrive au lot 3 avec les 57 schémas (prévu par docs/17 §4).
 - Le Claude Agent SDK n'est pas installé (import dynamique) : `pnpm add -w
 @anthropic-ai/claude-agent-sdk` avant le premier `smoke --real`.
+
+## Lot 3 — Pipeline & prompts (2026-08-05)
+
+**Fait.** Le pipeline écrit un livre. Les 57 gabarits maîtres et leurs schémas de sortie, les
+12 gabarits de moule, le plan de run, le moteur d'exécution, et le Livre d'Or qui prouve que
+la chaîne tient de bout en bout.
+
+- **Les 57** (docs/07) : 54 de l'annexe 99 PARTIE C + E0, E9, E10, chacun portant les cinq
+  sections du contrat, ses auto-vérifications et son schéma zod. Neuf familles de schémas,
+  `.strict()` partout et `.finite()` sur tout nombre non borné. VÉRIF-PROMPTS niveau 1 est
+  bloquante et prouvée sur les 57 ; le niveau 2 (juge LLM, UN appel) applique ses corrections
+  par recompilation ciblée et refuse le run sur un constat bloquant.
+- **Le plan de run** (docs/06 §2) : le DAG type traduit en code, arête par arête, avec son
+  « ordre contractuel à retenir ». Aucun `if (mold.key === …)` — le critère d'acceptation de
+  docs/10 §4 est tenu, y compris pour le moule fiction qui retire quatre pièces. La cascade de
+  docs/06 §3 retrouve les deux repères chiffrés du dossier.
+- **Le moteur** (`apps/worker`) : lancement, contexte lu en base, compilation, linter, appel,
+  validation, persistance, ordonnancement, files BullMQ, reprise. Le plan est ARCHIVÉ avec le
+  run — `StepState` ne porte aucune arête, et sans lui un worker qui redémarre ne saurait plus
+  quoi attendre.
+- **Le Livre d'Or** (docs/16) : « Guide de test », 3 chapitres, 4 284 mots, 2 schémas + 1
+  graphique, 4 termes de lexique. 52 étapes, 21 tests, **22 s** contre les 5 min visées. Il
+  vérifie que le manuscrit est un vrai livre — sept pièces dans l'ordre du moule, pivot
+  valide, trois chapitres DISTINCTS avec leur résumé de continuité, mots recomptés par le
+  parseur et non crus sur parole — et que la reprise après coupure ne repaie rien.
+
+**Gate lot 3** — « Livre d'Or jusqu'au manuscrit complet en mock ; kill-resume test vert ;
+VÉRIF-PROMPTS opérationnelle sur les 57 » : les trois sont tenus, et le gate est
+**REPRODUCTIBLE** (deux exécutions vertes consécutives — il ne l'était pas).
+
+- `pnpm gate` **VERT** en 130 s : 1 024 tests, Livre d'Or 21 tests en 23 s, couverture 80,0 %
+  (`apps/worker` inclus pour la première fois — près de 2 000 lignes qui n'étaient pas
+  mesurées). Les modules à 100 % exigés par docs/16 §2 restent à 100 % lignes.
+
+**Décisions** : D-022 à D-025.
+
+**Ce que l'EXÉCUTION a révélé, et qu'aucune relecture n'aurait vu.** Le premier lancement réel
+a échoué à la deuxième étape, puis plus loin, puis encore. Six défauts, tous des contrats
+faux : un persisteur qui lisait un champ que le schéma n'a jamais eu ; une étape « juge des
+prompts » qui rejouait S2 en croyant juger ; `A5` dépendant de `A3` là où docs/06 §2 écrit une
+chaîne ; `pending → failed`, transition illégale, sur une étape tombée avant de démarrer ; et
+des variantes de fixtures par étape jamais résolues — **les trois chapitres du Livre d'Or
+étaient identiques**, et un test moins exigeant les aurait validés.
+
+**Relecture adversariale (docs/17 §5)** : rapport dans `reviews/lot-3.md`. **5 constats
+CRITIQUES et 25 IMPORTANTS corrigés avant ce commit** ; 68 tests du casseur restent en place.
+
+Les cinq critiques : le juge des prompts parlait et personne ne corrigeait ; le gel du
+PromptSet affirmait un linter vert **écrit en dur** dans un fichier qui pose qu'« une absence
+n'est jamais un succès silencieux » ; une édition manuelle était conservée et jamais utilisée ;
+BullMQ était un récepteur sans émetteur (**aucun `queue.add` dans tout le dépôt**) ; et une
+étape échouait dès la première tentative là où docs/06 §5 en accorde trois.
+
+Le plus grave venait du casseur : **un run en pause quota restait figé pour toujours**. Rien
+ne faisait jamais `paused_quota → running`, et comme ce statut occupe le verrou « un seul run
+actif par livre », le livre devenait impossible à relancer alors que son manuscrit était
+écrit.
+
+Trois enseignements dépassent le lot :
+
+1. **Une fonction sans appelant est une dette, pas une fonctionnalité.** Le validateur de
+   structure était écrit, couvert à 100 %, et appelé par personne. W4/W5/W6 étaient payées et
+   n'écrivaient pas un caractère : le « manuscrit complet » du gate était le texte brut de E3.
+2. **Le mensonge le plus dangereux est celui qu'on se fait dans un commentaire.** Le gel
+   expliquait longuement pourquoi il ne fallait jamais affirmer une vérification non faite —
+   et l'affirmait, deux cents lignes plus bas.
+3. **Un gate rouge une fois sur deux ne prouve rien.** La suite unitaire et le Livre d'Or
+   partageaient une base de test ; le second relevait les étapes du premier comme un écart.
+
+**Dette laissée** (détail et échéances en D-025)
+
+- **Les éditions manuelles ne sont pas relues à l'exécution** : préservées, respectées par le
+  juge, mais l'exécution compile toujours depuis le disque — donc les versions de gabarits non
+  plus. Lot 8, avec l'écran Prompts.
+- **`CommandQueue` est inerte** : pause, annulation, priorité, « réessayer cette étape ». Le
+  moteur honore déjà une pause posée en base, ce qui rend la commande implémentable sans le
+  toucher. Lot 8.
+- **Les événements ne sont pas publiés par CHAQUE transition** mais une fois par job terminé ;
+  aucun `AppEvent` n'est écrit. Lot 8, avec la timeline.
+- **Z3, Z5 et Z7 n'entrent pas dans le livre** alors que docs/06 §2 l'exige : elles
+  échapperont au double jury tant qu'elles ne sont pas des pièces. À trancher au lot 6.
+- **La borne de longueur d'un prompt est constante** alors que le contexte croît avec le
+  livre : le contrôle attrape une explosion, pas une dérive.
+- **Après une vraie coupure, le run attend l'expiration d'un bail de 20 minutes** avant de
+  reprendre l'étape en vol. Rien en base ne distingue une étape morte d'une étape vivante ; le
+  seul signal est le temps. Un battement de cœur par worker serait plus juste.

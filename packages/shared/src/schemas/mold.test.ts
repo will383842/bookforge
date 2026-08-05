@@ -412,17 +412,21 @@ describe("moldConfigSchema — le contrat complet d'un moule (docs/10 §4)", () 
     });
   });
 
-  it("accepte les neuf clés de moules et aucune autre (annexe 99 L.2)", () => {
+  it("accepte les neuf clés seedées ET une clé nouvelle (docs/10 §4)", () => {
     for (const key of MOLD_KEYS_ATTENDUES) {
       const result = moldConfigSchema.safeParse({ ...moduleEssaiMinimal(), key });
       expect(result.success).toBe(true);
     }
+    // ARBITRAGE (relecture adversariale du lot 3) : la clé était une énumération fermée des
+    // neuf moules seedés. docs/10 §4 pose qu'« ajouter un moule = ajouter un fichier de
+    // config + ses gabarits + seeds, AUCUN code nouveau » — or le schéma censé valider cette
+    // config refusait le dixième moule. Le critère d'acceptation se retournait contre
+    // lui-même. `MOLD_KEYS` reste le référentiel de ce que le dépôt seede, et un test de
+    // seeds vérifie ce compte ; le schéma, lui, valide une CONFIG, pas un catalogue.
     expect(moldConfigSchema.safeParse({ ...moduleEssaiMinimal(), key: "roman" }).success).toBe(
-      false,
+      true,
     );
-    expect(moldConfigSchema.safeParse({ ...moduleEssaiMinimal(), key: "essais" }).success).toBe(
-      false,
-    );
+    // Une clé vide reste refusée : elle ne désigne aucun moule.
     expect(moldConfigSchema.safeParse({ ...moduleEssaiMinimal(), key: "" }).success).toBe(false);
   });
 

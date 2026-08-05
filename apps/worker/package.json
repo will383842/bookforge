@@ -11,7 +11,10 @@
     "./execute": "./src/execute.ts",
     "./drive": "./src/drive.ts",
     "./context": "./src/context.ts",
-    "./persist": "./src/persist.ts"
+    "./persist": "./src/persist.ts",
+    "./events": "./src/events.ts",
+    "./queues": "./src/queues.ts",
+    "./dispatch": "./src/dispatch.ts"
   },
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json",

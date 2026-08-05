@@ -31,7 +31,14 @@ export function loadFixtures(directory: string = fixturesRoot()): Record<string,
     // qui les rend lisibles et remplaçables d'un bloc. Un seul dossier plat aurait mêlé le
     // Livre d'Or aux fixtures de démonstration, et personne n'aurait su lesquelles bouger.
     if (entry.isDirectory()) {
-      Object.assign(fixtures, loadFixtures(join(directory, entry.name)));
+      // Le contrôle de doublon doit franchir la frontière des dossiers : une même clé définie
+      // dans `fixtures/E3.json` et dans `fixtures/livre-dor/E3.json` est exactement le cas
+      // « deux fichiers, un gagnant arbitraire », et `Object.assign` l'aurait tranché en
+      // silence selon l'ordre de lecture du système de fichiers.
+      for (const [clef, valeur] of Object.entries(loadFixtures(join(directory, entry.name)))) {
+        refuserDoublon(fixtures, clef, join(directory, entry.name));
+        fixtures[clef] = valeur;
+      }
       continue;
     }
     if (!entry.name.endsWith(".json")) continue;
@@ -40,15 +47,7 @@ export function loadFixtures(directory: string = fixturesRoot()): Record<string,
     // cloner partout. La clé rendue est celle que `MockTransport` cherche.
     const clef = entry.name.slice(0, -".json".length);
     const path = join(directory, entry.name);
-    if (fixtures[clef] !== undefined) {
-      // Deux fichiers pour une même clé : le second écraserait le premier en silence, et le
-      // Livre d'Or partirait avec un contenu que personne n'a choisi.
-      throw new BookForgeError(
-        "CONFIG_INVALID",
-        `Fixture en double pour « ${clef} » : deux fichiers la définissent, dont ${path}.`,
-        { path, key: clef },
-      );
-    }
+    refuserDoublon(fixtures, clef, path);
     try {
       fixtures[clef] = JSON.parse(readFileSync(path, "utf8")) as MockFixture;
     } catch (error) {
@@ -60,4 +59,17 @@ export function loadFixtures(directory: string = fixturesRoot()): Record<string,
     }
   }
   return fixtures;
+}
+
+/**
+ * Deux fichiers pour une même clé : le second écraserait le premier en silence, et le Livre
+ * d'Or partirait avec un contenu que personne n'a choisi.
+ */
+function refuserDoublon(fixtures: Record<string, MockFixture>, clef: string, path: string): void {
+  if (fixtures[clef] === undefined) return;
+  throw new BookForgeError(
+    "CONFIG_INVALID",
+    `Fixture en double pour « ${clef} » : deux fichiers la définissent, dont ${path}.`,
+    { path, key: clef },
+  );
 }

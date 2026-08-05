@@ -779,3 +779,169 @@ pose l'inverse. À l'opposé, la boucle qualité par chapitre (juges → W1/W2/W
 n'est PAS déclarée : une étape planifiée que rien n'exécute laisse le run en attente
 indéfinie, ce qui est pire qu'une étape absente et datée. Elle s'insérera entre E4 et le
 chapitre suivant.
+
+## D-024 — Ce que la première exécution réelle du pipeline a tranché (2026-08-05)
+
+Le Livre d'Or a été lancé pour de bon, contre une vraie base et la passerelle en mode mock.
+Il a échoué à la deuxième étape, puis un peu plus loin, puis encore — chaque échec désignant
+un contrat faux. C'est le comportement voulu, et ce bloc consigne les arbitrages qui en
+découlent.
+
+**1. Les bornes de longueur des gabarits sont réglées sur du MESURÉ.** Les 57 gabarits ont
+été rédigés par des escouades qui ne pouvaient pas connaître la taille réelle du contexte
+injecté : leurs `maxChars` étaient des estimations. Résultat, quatre gabarits bloquaient sur
+leur propre borne (`E3-redacteur-chapitre` : 12 000 déclarés pour 33 000 réels) tandis que
+dix-sept étaient si larges qu'ils n'auraient jamais rien attrapé (`W4-harmonisateur` :
+600 000 pour 48 000 réels). Les 38 bornes concernées viennent d'une mesure sur le Livre d'Or,
+affectée de deux marges :
+
+- **×1,4** pour un gabarit dont le contexte ne dépend pas de la taille du livre (S1-S6, R1,
+  R2, R4, R5, E1, Z1-Z4, Z6, Z7) ;
+- **×3** pour un gabarit dont le contexte CROÎT avec le livre — soit avec le nombre de
+  chapitres (`manuscript`, `chapterSummaries`, `previousSummaries`, `outline`…), soit avec la
+  taille (`facts`, `stories`, `analogies`, `bible`, `glossary`). Le Livre d'Or fait
+  3 chapitres et 5 000 mots ; le wizard en autorise 18 et 50 000.
+
+**Limite assumée, à traiter au lot 8 ou 9** : une borne CONSTANTE est le mauvais instrument
+pour un prompt dont le contexte est proportionnel au livre. Un facteur 3 couvre le cas
+nominal, mais le contrôle n'a plus de sens fin — il attrape une explosion, pas une dérive.
+La forme juste serait une borne exprimée par chapitre, ou un budget de contexte calculé au
+lancement. Ce n'est pas fait, et ce n'est pas caché.
+
+**2. Trois variables injectaient tout au lieu de l'utile.** `sourceUrl` recevait le plan de
+recherche entier là où R2 a besoin des pages à relire ; `chosenArchitecture` recevait la
+délibération complète du jury (les trois candidates notées sur dix critères) là où A3 et A4
+n'ont besoin que de l'architecture retenue ; `factsDigest` recevait les faits avec toutes
+leurs citations alors que son nom dit l'inverse. Les trois sont désormais des projections
+nommées. La règle qui en sort : **injecter le contexte, ce n'est pas tout empiler** — la
+borne du gabarit dit ce dont le prompt a besoin, et la respecter oblige à choisir.
+
+**3. `VERIF-PROMPTS:juge` n'a PAS de `promptKey`.** L'étape portait la clé de S2 « pour
+qu'elle s'exécute » : elle rejouait donc S2 en croyant juger, et le niveau 2 de VÉRIF-PROMPTS
+n'avait jamais lieu. Le juge des prompts ne fait pas partie des 57 (son prompt est construit
+par `buildJudgePrompt` à partir des prompts compilés) et le référentiel ne doit pas bouger
+d'un gabarit parce qu'on ajoute une vérification. Distinction conservée jusqu'en sortie
+d'étape : un juge qui n'a PAS PU se prononcer n'est pas un juge qui n'a rien trouvé.
+
+**4. `pending → failed` reste une transition illégale, et c'est l'appelant qui s'adapte.**
+Une étape peut tomber avant d'avoir démarré — contexte irrésolu, gabarit introuvable, plan
+incohérent. Elle passe désormais par `running`, ce qui est la vérité : l'exécution a commencé,
+elle n'a simplement pas dépassé la préparation. Assouplir la machine à états aurait été le
+premier pas vers un `done` posé de la même façon.
+
+**5. A5 dépend de A4, pas de A3.** docs/06 §2 écrit une chaîne — « A2 juge → A3 bible →
+A4 briefs → A5 plan visuels » — que j'avais lue comme un parallèle. Le plan des visuels
+répartit les figures chapitre par chapitre : sans les briefs, il n'a pas de chapitres où les
+poser.
+
+**6. Le moteur du run est séparé de BullMQ.** `drive.ts` exécute en séquence, sans Redis,
+dans l'ordre que `readySteps` rend. Ce n'est pas un contournement de docs/06 §4 : la file
+`llm` est à concurrence 1-2 et « sérialise les juges d'un même chapitre — le parallélisme
+logique du DAG reste correct, le débit est celui du quota ». La séquence produit donc le même
+livre. Ce que cette séparation permet et que BullMQ ne permettait pas : arrêter le run
+N'IMPORTE OÙ et le relancer, c'est-à-dire SIMULER la coupure de courant de docs/06 §5 au lieu
+de la décrire. `main.ts` branche les mêmes fonctions sur les vraies files.
+
+**7. Le mock résout les fixtures par ÉTAPE avant de retomber sur le gabarit.** Un même
+gabarit est exécuté plusieurs fois dans un run (E3 une fois par chapitre, A1 trois fois) :
+une seule fixture par clé rendait les trois chapitres du Livre d'Or identiques. Le `stepKey`
+est le discriminant, ses `:` devenant des `-` dans le nom de fichier (interdit sous Windows).
+La convention avait été spécifiée aux fixtures sans être implémentée côté mock — le test l'a
+dit, mais un test moins exigeant aurait validé trois jumeaux.
+
+**8. `StepState.output` garde la sortie brute de chaque étape.** Une majorité de gabarits —
+étude de marché, positionnement, histoires, analogies, tension narrative — n'a aucune table
+du domaine, et leur sortie est pourtant l'ENTRÉE d'étapes suivantes. Les alternatives étaient
+d'inventer vingt tables, de garder l'état en mémoire (interdit par docs/06 §4) ou de repayer
+l'appel. Son miroir zod est volontairement large : la validation forte a lieu à la frontière,
+par le schéma du gabarit, et redéclarer ici une union des 57 aurait produit une seconde
+définition périmée dès le premier schéma modifié.
+
+## D-025 — Ce que la relecture adversariale du lot 3 a tranché, et ce qu'elle laisse ouvert (2026-08-05)
+
+Rapport complet dans `reviews/lot-3.md`. Ce bloc ne consigne que les ARBITRAGES et les écarts
+assumés — les corrections y sont détaillées.
+
+**1. Un contrat implémenté à moitié est pire qu'un contrat absent.** C'est le fil rouge des
+trente constats : `validateChapterStructure` écrit, couvert à 100 %, appelé par personne ;
+W4/W5/W6 payées et n'écrivant rien ; le juge des prompts rendant un verdict bloquant que
+personne ne lisait ; `moldForbidden` implémenté dans le linter et armé nulle part ;
+`CommandQueue` déclaré et inerte. Aucun de ces défauts ne se voit à la compilation ni dans un
+test unitaire : le code marche, et le livre est faux. **Règle du projet, à appliquer aux lots
+suivants : une fonction sans appelant est une dette, pas une fonctionnalité — soit on la
+branche, soit on la date.**
+
+**2. Le prix de la reprise après coupure est un BAIL, et il est explicite.** Rien en base ne
+distingue une étape dont le processus est mort d'une étape en plein travail. Sans borne de
+temps, un second worker déclarait orphelines les étapes EN VOL et repayait l'appel (docs/19
+R1) ; avec elle, une vraie coupure fait attendre l'expiration du bail avant de reprendre
+l'étape interrompue. Vingt minutes, parce qu'un appel ne peut pas légitimement durer plus —
+la passerelle abandonne à quinze (docs/05 §4). L'alternative juste serait un battement de
+cœur par worker ; elle n'existe pas, et son absence est ici plutôt que dans un commentaire.
+
+**3. La reprise après pause quota distingue la relance EXPLICITE de la boucle.** Appeler
+`driveRun` sur un run en `paused_quota` le reprend immédiatement : c'est un opérateur, un
+worker qui redémarre ou l'ordonnanceur qui le demande, et le garde-fou contre le martèlement
+vit dans la passerelle, qui repausera aussitôt si le quota est toujours épuisé. En revanche,
+une pause posée PAR LA BOUCLE en cours attend la progression 15/30/60 de docs/06 §5 — sinon
+le moteur relancerait l'appel que la passerelle vient de refuser.
+
+**4. L'ebook est la base, les autres formats s'y ajoutent.** docs/10 §1 écrit « ebook /
++print / +grands caractères / +audio(V1.1) » : le `+` marque des suppléments. J'avais lu ces
+formats comme indépendants et écrit un test l'affirmant ; le casseur avait raison contre moi.
+Un livre en audio seul ou en papier seul n'aurait aucune sortie lisible alors que tout le
+pipeline fabrique un manuscrit.
+
+**5. La clé d'un moule est une CHAÎNE, pas une énumération.** Le critère d'acceptation du lot
+(docs/10 §4, « ajouter un moule = config + gabarits + seeds, AUCUN code nouveau ») se
+retournait contre lui-même : le schéma censé valider la config d'un dixième moule la refusait,
+et le wizard aussi. `MOLD_KEYS` reste le référentiel des neuf seedés, vérifié par les tests de
+seeds ; le schéma valide une CONFIG, pas un catalogue.
+
+**6. Un chapitre a un plancher de 200 mots.** `forcedChapters` (1..60) et `targetWords`
+(5 000..50 000) sont deux curseurs indépendants : 60 chapitres pour 5 000 mots donnent 72 mots
+par chapitre. Le plan REFUSE au lancement plutôt que de payer soixante appels pour un livre
+inutilisable ; même refus quand les pièces fixes d'un moule mangent tout le budget. La valeur
+est celle que `wordsPerChapterSchema` impose déjà à la fourchette d'un moule.
+
+**7. Le glossaire et le glossaire APPROUVÉ sont deux choses.** Le contrôle de structure
+compare les `{{lexique:…}}` à tous les termes du livre — un lien est mort si le terme n'existe
+nulle part. L'approbation, elle, appartient au Tribunal et à l'humain (ADR-9) et décide
+seulement si la pièce « Lexique » est produite. Les avoir confondus faisait échouer CHAQUE
+chapitre au motif que le Tribunal n'avait pas encore tourné.
+
+**8. Les bases de test sont séparées PAR SUITE, pas seulement par travailleur.**
+`VITEST_POOL_ID` ne distingue que les travailleurs d'une même exécution : la suite unitaire et
+le Livre d'Or commençaient tous deux à 1. Le gate était rouge une fois sur deux — et un gate
+non reproductible ne prouve AUCUN des points qu'il valide (docs/17 §4).
+
+---
+
+**Dette laissée, avec son échéance :**
+
+- **Les éditions manuelles ne sont pas relues à l'exécution** (docs/07 §1 et §5). Elles sont
+  préservées et le juge les respecte, mais l'exécution compile toujours depuis le gabarit du
+  disque : le catalogue n'est pas chargé depuis `PromptTemplate`, donc les versions de
+  docs/07 §5 (« les runs en cours gardent la leur ») n'ont pas d'effet non plus. **Lot 8**,
+  avec l'écran Prompts qui rend ces éditions possibles.
+- **`CommandQueue` est inerte** (docs/06 §4). Pause, annulation, priorité, « réessayer cette
+  étape », `approve-checkpoint` : la table et l'énumération existent, personne ne les lit. Le
+  moteur honore déjà une pause posée en base, ce qui rend la commande implémentable sans le
+  toucher. **Lot 8**, avec l'UI qui l'alimente.
+- **Les événements ne sont pas publiés par CHAQUE transition** (docs/06 §6) mais une fois par
+  job terminé. L'entrée en `running` n'est jamais annoncée, et aucun `AppEvent` n'est écrit
+  (docs/18 §3). **Lot 8**, avec la timeline qui les consomme.
+- **Z3, Z5 et Z7 n'entrent pas dans le livre** alors que docs/06 §2 le dit explicitement
+  (« le résumé/4e de couv Z3, la bio Z7 et les citations Z5 ENTRENT dans le livre »). Elles
+  sont produites, validées et rangées dans `StepState.output`, mais `CHAPTER_KINDS` ne prévoit
+  ni `resume` ni `bio` : elles échapperont donc au double jury final tant qu'elles ne sont pas
+  des pièces. **À trancher au lot 6**, avec la fabrication qui décidera de leur forme.
+- **Le re-jugement ciblé après édition manuelle pendant une pause** (docs/06 §5, dernière
+  ligne) n'existe pas. **Lot 4**, avec le Tribunal.
+- **La borne de longueur d'un prompt est une CONSTANTE** alors que le contexte de plusieurs
+  gabarits croît avec le livre (cf. D-024 §1). Un facteur 3 couvre le cas nominal mais le
+  contrôle n'a plus de finesse : il attrape une explosion, pas une dérive. La forme juste
+  serait un budget de contexte calculé au lancement. **Lot 8 ou 9.**
+- **Le banc d'essai, le double jury, le contrôle de marque, le contrôle de plagiat et les
+  visuels** sont déclarés dans le plan et n'ont pas d'exécuteur : le run s'arrête sur un
+  message daté plutôt que de les déclarer faits. **Lots 4, 5 et 6**, comme docs/17 le prévoit.

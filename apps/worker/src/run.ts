@@ -32,6 +32,7 @@ import {
   type StepView,
 } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
+import { STEP_FAILURE_THRESHOLD } from "@bookforge/llm";
 
 /* ================================================================= lancement */
 
@@ -204,16 +205,41 @@ export async function loadRun(prisma: PrismaClient, runId: string): Promise<RunS
     );
   }
 
+  const plan = runPlanSchema.safeParse(run.plan);
+  if (!plan.success) {
+    // Une `ZodError` nue ne dit pas DE QUEL RUN il s'agit, et c'est la première question
+    // qu'on se pose devant un plan corrompu. `parseSnapshotContent` enveloppe déjà le cas
+    // jumeau ; le faire ici aussi rend les deux diagnostics comparables.
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Le plan archivé du run ${runId} ne respecte plus son schéma : ` +
+        plan.error.issues
+          .slice(0, 3)
+          .map((issue) => `${issue.path.join(".")} — ${issue.message}`)
+          .join(" | "),
+      { runId, issues: plan.error.issues },
+    );
+  }
+
   return {
     runId: run.id,
     bookId: run.bookId,
     status: run.status as RunStatus,
-    plan: runPlanSchema.parse(run.plan),
+    plan: plan.data,
     states: run.steps.map((step) => ({ key: step.stepKey, status: step.status as StepStatus })),
   };
 }
 
 /* ==================================================================== reprise */
+
+/**
+ * Durée au-delà de laquelle une étape `running` est considérée comme orpheline.
+ *
+ * Vingt minutes : la passerelle abandonne un appel à quinze (docs/05 §4), et il faut de la
+ * marge pour la persistance qui suit. Plus court, on volerait une étape à un worker vivant ;
+ * plus long, une machine éteinte laisserait le run figé d'autant.
+ */
+export const STEP_LEASE_MS = 20 * 60_000;
 
 /**
  * Reprise au démarrage (docs/06 §5) : « au redémarrage : `running` → `pending`, le DAG
@@ -228,9 +254,28 @@ export async function loadRun(prisma: PrismaClient, runId: string): Promise<RunS
  * personne n'a jamais vue échouer, et la branche serait déclarée morte après trois coupures
  * de courant.
  */
-export async function recoverRun(prisma: PrismaClient, runId: string): Promise<string[]> {
+export async function recoverRun(
+  prisma: PrismaClient,
+  runId: string,
+  options: { now?: Date; leaseMs?: number } = {},
+): Promise<string[]> {
+  const maintenant = options.now ?? new Date();
+  const bail = options.leaseMs ?? STEP_LEASE_MS;
+
+  // BAIL. Une étape `running` n'est orpheline que si PERSONNE ne la tient — et rien en base
+  // ne dit qui la tient. Sans borne de temps, un second worker démarré pendant que le premier
+  // travaille déclarait orphelines les étapes EN VOL, les remettait `pending`, et l'appel
+  // partait une seconde fois : le quota payait deux fois le même chapitre (docs/19 R1).
+  //
+  // `startedAt` est la seule trace disponible, et elle suffit : au-delà du bail, soit le
+  // processus est mort, soit son étape dépasse toute durée d'appel plausible (la passerelle
+  // abandonne à 15 min, docs/05 §4). En deçà, on laisse travailler.
   const orphelines = await prisma.stepState.findMany({
-    where: { runId, status: "running" },
+    where: {
+      runId,
+      status: "running",
+      OR: [{ startedAt: null }, { startedAt: { lt: new Date(maintenant.getTime() - bail) } }],
+    },
     select: { stepKey: true },
   });
   if (orphelines.length === 0) return [];
@@ -256,6 +301,8 @@ export interface StepPatch {
   output?: unknown;
   error?: string | null;
   incrementAttempt?: boolean;
+  /** Rend une tentative posée par `claimStep` — pause quota, course perdue. */
+  decrementAttempt?: boolean;
 }
 
 /**
@@ -291,6 +338,7 @@ export async function markStep(
     data: {
       status: to,
       ...(patch.incrementAttempt === true ? { attempt: current.attempt + 1 } : {}),
+      ...(patch.decrementAttempt === true ? { attempt: Math.max(0, current.attempt - 1) } : {}),
       ...(patch.inputHash === undefined ? {} : { inputHash: patch.inputHash }),
       ...(patch.artifactRef === undefined ? {} : { artifactRef: patch.artifactRef as never }),
       ...(patch.output === undefined ? {} : { output: patch.output as never }),
@@ -299,6 +347,92 @@ export async function markStep(
       ...(to === "done" || to === "failed" || to === "skipped" ? { endedAt: new Date() } : {}),
     },
   });
+}
+
+/**
+ * PREND une étape de façon atomique, ou déclare qu'un autre l'a déjà prise.
+ *
+ * Deux moteurs sur le même run — un worker relancé pendant que le premier tourne encore, deux
+ * conteneurs, un test qui lance `driveRun` deux fois — payaient la MÊME étape deux fois : le
+ * second la voyait `pending`, la marquait `running` à son tour, et l'appel partait en double.
+ * Puis le premier retrouvait l'étape `done` et tentait `done → done`, transition illégale dont
+ * l'exception se perdait dans son propre filet.
+ *
+ * `updateMany` avec le statut attendu dans le `WHERE` règle les deux : PostgreSQL n'exécute la
+ * mise à jour que si personne n'a bougé entre-temps, et le compte de lignes dit qui a gagné.
+ * Un `findUnique` suivi d'un `update` ne le peut pas — c'est exactement la fenêtre de course.
+ *
+ * `done` est accepté comme point de départ, mais SEULEMENT quand l'appelant rejoue
+ * délibérément l'étape (`inputHash` changé, docs/04 §1) : l'étape repasse alors par `pending`,
+ * car `done → running` est une transition illégale et doit le rester.
+ */
+export async function claimStep(
+  prisma: PrismaClient,
+  runId: string,
+  stepKey: string,
+  options: { rejouer?: boolean; inputHash?: string } = {},
+): Promise<"claimed" | "taken"> {
+  const depuis: StepStatus[] = options.rejouer === true ? ["pending", "done"] : ["pending"];
+
+  const pris = await prisma.stepState.updateMany({
+    where: { runId, stepKey, status: { in: depuis } },
+    data: {
+      status: "running",
+      startedAt: new Date(),
+      attempt: { increment: 1 },
+      ...(options.inputHash === undefined ? {} : { inputHash: options.inputHash }),
+    },
+  });
+  return pris.count === 1 ? "claimed" : "taken";
+}
+
+/**
+ * Marque l'échec d'une étape — en REESSAYANT tant que le seuil n'est pas atteint.
+ *
+ * docs/06 §5 : « Étape en échec **×3** → branche marquée `failed`, le reste continue si
+ * indépendant, alerte UI avec bouton réessayer cette étape. » Marquer `failed` du premier
+ * coup tuait donc une branche entière sur un incident transitoire — une écriture en base
+ * refusée, un contexte momentanément incomplet — alors que le dossier accorde trois
+ * tentatives. La passerelle a ses propres relances RÉSEAU (docs/05 §4) ; celles-ci sont
+ * d'une autre nature : elles couvrent tout ce qui entoure l'appel.
+ *
+ * Rend le statut réellement écrit, pour que l'appelant sache s'il a affaire à un sursis ou
+ * à une branche morte.
+ */
+export async function failStep(
+  prisma: PrismaClient,
+  runId: string,
+  stepKey: string,
+  message: string,
+): Promise<"pending" | "failed"> {
+  const current = await prisma.stepState.findUnique({
+    where: { runId_stepKey: { runId, stepKey } },
+    select: { status: true, attempt: true },
+  });
+  if (current === null) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Étape ${stepKey} absente du run ${runId} : elle n'a jamais été planifiée.`,
+      { runId, stepKey },
+    );
+  }
+
+  // Une étape peut tomber AVANT d'être passée `running` — contexte irrésolu, gabarit
+  // introuvable. `pending → failed` est illégal (docs/06 §1), et c'est voulu : une étape qui
+  // échoue a bien été tentée. On la fait donc passer par `running`, ce qui est la vérité.
+  if (current.status === "pending") {
+    await markStep(prisma, runId, stepKey, "running", { incrementAttempt: true });
+  }
+
+  const tentatives = current.status === "pending" ? current.attempt + 1 : current.attempt;
+  const encore = tentatives < STEP_FAILURE_THRESHOLD;
+
+  await markStep(prisma, runId, stepKey, encore ? "pending" : "failed", {
+    // Le message est conservé même sur un sursis : c'est ce qui permet de comprendre
+    // POURQUOI une étape a été reprise, plutôt que de découvrir un compteur à 2.
+    error: `Tentative ${tentatives}/${STEP_FAILURE_THRESHOLD} — ${message}`,
+  });
+  return encore ? "pending" : "failed";
 }
 
 /** Change le statut du run, en passant par la machine à états pour les mêmes raisons. */

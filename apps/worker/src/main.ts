@@ -14,9 +14,27 @@ import { createServer } from "node:http";
 import { Queue, Worker, type Job } from "bullmq";
 import IORedis from "ioredis";
 import { WebSocketServer, type WebSocket } from "ws";
-import { PORTS, createLogger } from "@bookforge/shared";
-import { DEFAULT_JOB_OPTIONS, QUEUE_CONCURRENCY, QUEUE_NAMES, redisUrl } from "./queues";
-import { PROGRESS_CHANNEL, progressEventSchema, type ProgressEvent } from "./events";
+import { PORTS, createLogger, runProgress } from "@bookforge/shared";
+import { createPrismaClient } from "@bookforge/db";
+import { createMockGateway } from "@bookforge/llm";
+import { loadTemplates } from "@bookforge/prompts";
+import type { LlmGateway } from "@bookforge/llm";
+import { executeStep, type ExecutorDeps } from "./execute";
+import { loadRun, markRun } from "./run";
+import { dispatchRun, resumeRun, runningRunIds } from "./dispatch";
+import {
+  DEFAULT_JOB_OPTIONS,
+  QUEUE_CONCURRENCY,
+  QUEUE_NAMES,
+  redisUrl,
+  type QueueName,
+} from "./queues";
+import {
+  PROGRESS_CHANNEL,
+  buildProgressEvent,
+  progressEventSchema,
+  type ProgressEvent,
+} from "./events";
 
 const log = createLogger({ name: "worker" });
 
@@ -24,6 +42,17 @@ const log = createLogger({ name: "worker" });
 export interface StepJobData {
   runId: string;
   stepKey: string;
+}
+
+/**
+ * Options de démarrage. La passerelle est INJECTABLE : en production c'est la passerelle
+ * Claude Max (ADR-2), mais un `bookforge up` de démonstration ou un test d'intégration doit
+ * pouvoir faire tourner le worker en mock sans toucher au quota (ADR-8). Le défaut est donc
+ * le MOCK, jamais la vraie passerelle : un worker qui consommerait du quota parce que
+ * quelqu'un a oublié un argument serait un défaut coûteux et silencieux.
+ */
+export interface StartWorkerOptions {
+  gateway?: LlmGateway;
 }
 
 export interface WorkerHandle {
@@ -71,12 +100,15 @@ function startWebSocketServer(): { close(): Promise<void>; broadcast(event: Prog
  * Démarre le worker. Rend une poignée de fermeture : sans elle, un test ou un `bookforge up`
  * qui s'arrête laisserait des connexions Redis ouvertes et le port 4781 occupé.
  */
-export async function startWorker(): Promise<WorkerHandle> {
+export async function startWorker(options?: StartWorkerOptions): Promise<WorkerHandle> {
   const url = redisUrl();
   // `maxRetriesPerRequest: null` est EXIGÉ par BullMQ pour les connexions de workers :
   // sans lui, une coupure Redis fait échouer les jobs en cours au lieu de les reprendre.
   const connection = new IORedis(url, { maxRetriesPerRequest: null });
   const subscriber = new IORedis(url, { maxRetriesPerRequest: null });
+  // Connexion DISTINCTE pour publier : une connexion ioredis abonnée à un canal refuse
+  // toute autre commande. Réutiliser `subscriber` ferait échouer chaque publication.
+  const publisher = new IORedis(url, { maxRetriesPerRequest: null });
 
   const websocket = startWebSocketServer();
 
@@ -89,35 +121,104 @@ export async function startWorker(): Promise<WorkerHandle> {
     else log.warn({ issues: parsed.error.issues }, "événement de progression invalide, ignoré");
   });
 
-  const queues = QUEUE_NAMES.map(
-    (name) => new Queue(name, { connection, defaultJobOptions: DEFAULT_JOB_OPTIONS }),
+  const queues = new Map<QueueName, Queue<StepJobData>>(
+    QUEUE_NAMES.map((name) => [
+      name,
+      new Queue<StepJobData>(name, { connection, defaultJobOptions: DEFAULT_JOB_OPTIONS }),
+    ]),
   );
+
+  // Les dépendances d'exécution sont construites UNE fois par processus : charger les 69
+  // gabarits depuis le disque à chaque job coûterait plus cher que le job lui-même. Ce n'est
+  // pas un état partagé entre jobs au sens de docs/06 §4 — c'est du référentiel en lecture
+  // seule, versionné avec le code ; l'état du run, lui, vient toujours de la base.
+  const prisma = createPrismaClient();
+  const executeur: ExecutorDeps = {
+    prisma,
+    gateway: options?.gateway ?? createMockGateway(),
+    templates: new Map(loadTemplates().map((template) => [template.key, template])),
+    log,
+  };
 
   const workers = QUEUE_NAMES.map(
     (name) =>
       new Worker(
         name,
         async (job: Job<StepJobData>) => {
-          // L'exécution réelle d'une étape arrive avec les 57 prompts : elle a besoin du
-          // compilateur, du jeu de gabarits et des schémas de sortie. Le squelette est ici
-          // pour que la mécanique de file soit éprouvable dès maintenant.
-          log.info({ queue: name, ...job.data }, "étape reçue");
-          throw new Error(
-            `Exécution de l'étape « ${job.data.stepKey} » non encore branchée : elle arrive avec les 57 prompts (docs/17 §4, lot 3).`,
+          const { runId, stepKey } = job.data;
+          const snapshot = await loadRun(prisma, runId);
+          const step = snapshot.plan.steps.find((candidate) => candidate.key === stepKey);
+          if (step === undefined) {
+            // Une étape absente du plan archivé ne peut PAS être exécutée : on ne saurait ni
+            // quel gabarit appeler, ni ce dont elle dépend. Le job échoue franchement plutôt
+            // que d'inventer un défaut raisonnable.
+            throw new Error(
+              `L'étape « ${stepKey} » n'existe pas dans le plan du run ${runId} (docs/06 §1).`,
+            );
+          }
+
+          const outcome = await executeStep(executeur, runId, step);
+          const etats = (await loadRun(prisma, runId)).states;
+          await publisher.publish(
+            PROGRESS_CHANNEL,
+            JSON.stringify(
+              buildProgressEvent({
+                runId,
+                stepKey,
+                // `paused_quota`, `retry` et `awaiting_human` laissent tous l'étape `pending`
+                // en base : l'événement doit dire ce que la timeline affichera, pas un statut
+                // interne au moteur.
+                stepStatus: ["paused_quota", "retry", "awaiting_human"].includes(outcome.status)
+                  ? "pending"
+                  : (outcome.status as "done" | "failed" | "skipped"),
+                progress: runProgress(snapshot.plan.steps, etats),
+                message: outcome.message ?? "",
+              }),
+            ),
           );
+
+          if (outcome.status === "awaiting_human") {
+            await markRun(prisma, runId, "paused_user", outcome.message);
+          } else if (outcome.status === "paused_quota") {
+            // Quota atteint : le RUN passe en pause, pas l'étape en échec (docs/06 §5). Rien
+            // n'est enfilé — `dispatchRun` refuserait de toute façon, mais le dire ici évite
+            // de compter sur ce refus.
+            await markRun(prisma, runId, "paused_quota", outcome.message);
+          } else {
+            // Ce que cette étape vient de débloquer part MAINTENANT. Sans ce dispatch, un run
+            // s'arrêterait dès la première étape en ayant l'air d'attendre : la panne la plus
+            // difficile à voir, parce qu'elle ne produit aucune erreur.
+            await dispatchRun(executeur, queues, runId);
+          }
+
+          // Un échec est REMONTÉ à BullMQ : c'est lui qui compte les tentatives et applique
+          // le back-off. Le taire ferait passer pour réussi un job qui n'a rien produit.
+          if (outcome.status === "failed") {
+            throw new Error(`Étape ${stepKey} en échec : ${outcome.message ?? "sans message"}`);
+          }
+          return outcome;
         },
         { connection, concurrency: QUEUE_CONCURRENCY[name] },
       ),
   );
 
+  // Reprise au démarrage (docs/06 §5) : les runs `running` que personne ne porte plus. Les
+  // runs en PAUSE sont laissés tels quels — les reprendre annulerait une décision.
+  for (const runId of await runningRunIds(executeur)) {
+    const reprise = await resumeRun(executeur, queues, runId);
+    log.info({ runId, ...reprise }, "run repris au démarrage");
+  }
+
   log.info({ queues: QUEUE_NAMES }, "worker démarré");
 
   return {
     close: async () => {
-      await Promise.all(workers.map((worker) => worker.close()));
-      await Promise.all(queues.map((queue) => queue.close()));
+      await Promise.all([...workers].map((worker) => worker.close()));
+      await Promise.all([...queues.values()].map((queue) => queue.close()));
       await websocket.close();
+      await prisma.$disconnect();
       subscriber.disconnect();
+      publisher.disconnect();
       connection.disconnect();
     },
   };

@@ -38,7 +38,7 @@ export function testDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string | 
     const url = new URL(base);
     const name = url.pathname.replace(/^\//, "");
     if (!name) return undefined;
-    const finalName = `${explicit ? name : `${name}_test`}${workerSuffix(env)}`;
+    const finalName = `${explicit ? name : `${name}_test`}${suiteSuffix(env)}${workerSuffix(env)}`;
 
     // GARDE-FOU DE DERNIER RECOURS : `resetTestDatabase` exécute un `TRUNCATE … CASCADE` sur
     // les 26 tables. Le suffixe par travailleur ne protège que SOUS Vitest ; hors Vitest (un
@@ -77,6 +77,25 @@ export function testDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string | 
 function workerSuffix(env: NodeJS.ProcessEnv): string {
   const worker = env.VITEST_POOL_ID?.trim();
   return worker ? `_w${worker.replace(/\W/g, "")}` : "";
+}
+
+/**
+ * Étiquette de SUITE, en plus du numéro de travailleur.
+ *
+ * `VITEST_POOL_ID` ne distingue que les travailleurs d'une MÊME exécution de Vitest. Le gate
+ * en lance deux — la suite unitaire/intégration, puis le Livre d'Or, avec sa propre
+ * configuration — et toutes deux commencent leur numérotation à 1 : elles partagent donc la
+ * même base. Tant qu'elles s'enchaînent, cela passe ; qu'un développeur en lance une pendant
+ * que l'autre tourne (une relecture, une mesure de couverture) et le test de restauration
+ * relève les 52 `StepState` du Livre d'Or comme un écart de restauration.
+ *
+ * C'est ce qui rendait le gate ROUGE une fois sur deux — et un gate non reproductible ne
+ * prouve aucun des points qu'il valide (docs/17 §4). L'étiquette est posée par la
+ * configuration Vitest de la suite ; sans elle, le comportement d'origine est inchangé.
+ */
+function suiteSuffix(env: NodeJS.ProcessEnv): string {
+  const suite = env.BOOKFORGE_TEST_SUITE?.trim();
+  return suite ? `_${suite.replace(/\W/g, "").toLowerCase()}` : "";
 }
 
 /** Vrai si une base de test est joignable — sinon les tests d'intégration s'ignorent. */

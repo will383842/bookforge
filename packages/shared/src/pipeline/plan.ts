@@ -70,6 +70,19 @@ export interface BuildRunPlanInput {
  * du moule. C'est précisément le cas que docs/06 §3 documente comme devant donner « 2-3
  * chapitres compacts », et non zéro.
  */
+/**
+ * Une pièce est-elle prévue par ce moule ?
+ *
+ * `removed` et « pas déclarée du tout » se traitent pareil, et c'est délibéré : le moule
+ * fiction ne mentionne simplement pas l'essentiel ni le lexique là où d'autres pourraient
+ * les retirer explicitement. Exiger `removed` aurait fait de l'omission un oubli silencieux
+ * au lieu d'une absence.
+ */
+function piecePlanifiee(mold: MoldConfig, kind: string): boolean {
+  const item = mold.structure.items.find((piece) => piece.kind === kind);
+  return item !== undefined && item.presence !== "removed";
+}
+
 function fixedWords(mold: MoldConfig, targetWords: number): number {
   const facteur = targetWords / TARGET_WORDS_DEFAULT;
   let total = 0;
@@ -89,10 +102,36 @@ function fixedWords(mold: MoldConfig, targetWords: number): number {
  * le Juge Structure refuserait, alors que passer sous `min` produit des « chapitres
  * compacts », ce que docs/06 §3 nomme et accepte explicitement.
  */
+/**
+ * Plancher absolu d'un chapitre, en mots.
+ *
+ * C'est la borne que `wordsPerChapterSchema` impose déjà à la fourchette d'un moule
+ * (`min: z.number().int().min(200)`) : en dessous, ce n'est plus un chapitre. La reprendre
+ * ici évite deux absurdités que rien n'attrapait — un moule dont les pièces fixes mangent
+ * tout le budget, et un `forcedChapters` de 60 sur un livre de 5 000 mots, qui donnait des
+ * « chapitres » de 72 mots. Le run partait, payait soixante appels, et rendait un livre
+ * inutilisable.
+ */
+export const MIN_CHAPTER_WORDS = 200;
+
 export function chapterCount(mold: MoldConfig, targetWords: number, forced?: number): number {
-  if (forced !== undefined) return forced;
+  if (forced !== undefined) {
+    exigerChapitresViables(mold, targetWords, forced);
+    return forced;
+  }
 
   const budget = Math.max(0, targetWords - fixedWords(mold, targetWords));
+  if (budget < MIN_CHAPTER_WORDS) {
+    // Les pièces fixes déclarées par le moule consomment tout : il ne reste pas de quoi écrire
+    // un seul chapitre. Rendre `1` produisait un chapitre de zéro mot et un livre qui n'en
+    // était pas un.
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Le moule « ${mold.key} » réserve ${targetWords - budget} mots à ses pièces fixes sur ` +
+        `${targetWords} demandés : il ne reste pas de quoi écrire un chapitre.`,
+      { mold: mold.key, targetWords, budget },
+    );
+  }
   const { min, max } = mold.wordsPerChapter;
   const milieu = (min + max) / 2;
 
@@ -102,6 +141,37 @@ export function chapterCount(mold: MoldConfig, targetWords: number, forced?: num
 
   if (planchers > plafonds) return planchers;
   return Math.min(Math.max(vise, planchers), plafonds);
+}
+
+/**
+ * Refuse un nombre de chapitres forcé qui viderait les chapitres de leur substance.
+ *
+ * docs/10 §1 laisse forcer le nombre de chapitres en mode avancé, et docs/06 §3 précise que
+ * « l'architecte s'y plie ET ADAPTE LA DENSITÉ ». Adapter la densité a une limite : soixante
+ * chapitres dans un livre de 5 000 mots donnent 72 mots par chapitre. Le refus est ici, au
+ * lancement, plutôt qu'au Juge Structure — soixante appels plus tard.
+ */
+function exigerChapitresViables(mold: MoldConfig, targetWords: number, forced: number): void {
+  if (!Number.isInteger(forced) || forced < 1) {
+    // `chapterCount` est EXPORTÉE et appelée avec la valeur d'une colonne (`Book.forcedChapters`),
+    // qui a pu être écrite avant que le schéma ne borne le champ. Rendre `0` tel quel faisait
+    // exploser `wordsPerChapter` plus loin, sur une cause qu'il ne connaissait plus.
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Nombre de chapitres forcé invalide : ${forced}. Un livre a au moins un chapitre entier.`,
+      { forced },
+    );
+  }
+
+  const budget = Math.max(0, targetWords - fixedWords(mold, targetWords));
+  const parChapitre = Math.floor(budget / forced);
+  if (parChapitre >= MIN_CHAPTER_WORDS) return;
+  throw new BookForgeError(
+    "ILLEGAL_TRANSITION",
+    `${forced} chapitres pour ${targetWords} mots donneraient ${parChapitre} mots par chapitre ` +
+      `(plancher : ${MIN_CHAPTER_WORDS}). Réduisez le nombre de chapitres ou augmentez la longueur.`,
+    { mold: mold.key, targetWords, forced, parChapitre },
+  );
 }
 
 /** Mots visés par chapitre, une fois les pièces fixes retirées et le compte arrêté. */
@@ -181,11 +251,13 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // étapes distinctes parce qu'elles échouent différemment : le linter bloque net, le juge
   // rend des corrections appliquées par recompilation ciblée (une boucle).
   push(mecanique("VERIF-PROMPTS:linter", ["S2"], { cost: 0.5 }));
-  push(
-    llm("VERIF-PROMPTS:juge", "S2-compilateur-de-prompts", ["VERIF-PROMPTS:linter"], {
-      cost: 1.5,
-    }),
-  );
+  // Le juge des prompts n'a PAS de `promptKey` : il ne fait pas partie des 57. Son prompt est
+  // construit par `buildJudgePrompt` à partir des prompts compilés eux-mêmes (docs/07 §4,
+  // niveau 2 — « UN appel pour l'ensemble »), et le référentiel de 57 ne doit pas bouger d'un
+  // gabarit parce qu'on a ajouté une vérification. Lui coller la clé de S2 « pour qu'il
+  // s'exécute » aurait fait REJOUER S2 en croyant juger — un appel payé pour rien, et un
+  // niveau 2 qui n'aurait jamais eu lieu.
+  push(mecanique("VERIF-PROMPTS:juge", ["VERIF-PROMPTS:linter"], { cost: 1.5, queue: "llm" }));
   // Le gel du PromptSet (docs/07 §4, « Traçabilité ») se fait APRÈS le juge : figer avant
   // archiverait des prompts que la recompilation ciblée allait encore corriger, et le livre
   // ne serait pas re-générable avec « ses prompts d'époque ».
@@ -284,25 +356,46 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   push(llm("E8", "E8-tension-narrative", apresChapitres, { cost: 2 }));
   push(llm("E10", "E10-phrases-choc", apresChapitres, { cost: 2 }));
 
-  const apresPassesTexte = ["E7", "E8", "E10"];
-  // Ordre imposé par docs/09 §1 (« l'introduction est écrite en dernier ») et docs/06 §2 :
-  // E5 → E6 → E0 → E9, en série. Chacune résume ce que la précédente a figé.
-  push(llm("E5", "E5-intro-magistrale", apresPassesTexte, { cost: 1.5 }));
-  push(llm("E6", "E6-conclusion-envol", ["E5"], { cost: 1.5 }));
-  push(llm("E0", "E0-preambule", ["E6"]));
-  push(llm("E9", "E9-essentiel-du-livre", ["E0"], { cost: 1.5 }));
+  /*
+   * Les pièces du livre — SEULEMENT celles que le moule déclare.
+   *
+   * docs/09 §4 : le moule fiction n'a ni « À retenir », ni lexique, ni essentiel ; docs/10 §4
+   * pose que la structure d'un moule « surcharge le gabarit de docs/09 ». Planifier E9 et
+   * LEXIQUE pour un roman produisait deux étapes payées dont la sortie n'avait aucune place
+   * dans le livre — et un « Lexique » vide, puisque `glossaryMinTerms: 0` rendait le seuil
+   * toujours franchi. C'était le contre-exemple du critère d'acceptation de docs/10 §4 :
+   * ajouter un moule ne doit demander AUCUN code, or le seul moule qui retire des pièces
+   * était ignoré.
+   *
+   * La chaîne reste séquentielle — docs/09 §1 veut l'introduction écrite en dernier — mais
+   * elle se referme sur ce qui existe réellement.
+   */
+  let dernierePiece = ["E7", "E8", "E10"];
+  const chainer = (key: string, promptKey: string, extra: Partial<RunPlanStep> = {}): void => {
+    push(llm(key, promptKey, dernierePiece, extra));
+    dernierePiece = [key];
+  };
+
+  if (piecePlanifiee(mold, "introduction")) chainer("E5", "E5-intro-magistrale", { cost: 1.5 });
+  if (piecePlanifiee(mold, "conclusion")) chainer("E6", "E6-conclusion-envol", { cost: 1.5 });
+  if (piecePlanifiee(mold, "preambule")) chainer("E0", "E0-preambule");
+  if (piecePlanifiee(mold, "essentiel")) chainer("E9", "E9-essentiel-du-livre", { cost: 1.5 });
 
   // Le lexique est GÉNÉRÉ depuis les `GlossaryEntry` approuvées (docs/06 §2) — donc
-  // mécanique, aucun appel LLM. Il reste planifié même quand le moule le déclare optionnel :
-  // c'est le nombre de termes approuvés (`glossaryMinTerms`) qui décide à l'exécution s'il
-  // produit une pièce ou rien, et cette décision-là dépend du contenu, pas des options.
-  push(mecanique("LEXIQUE", ["E9"]));
+  // mécanique, aucun appel LLM. Il reste planifié quand le moule le déclare OPTIONNEL : c'est
+  // alors le nombre de termes approuvés (`glossaryMinTerms`) qui décide à l'exécution s'il
+  // produit une pièce ou rien, et cette décision-là dépend du contenu. Un moule qui ne le
+  // déclare pas du tout, en revanche, n'en veut pas.
+  if (piecePlanifiee(mold, "lexique")) {
+    push(mecanique("LEXIQUE", dernierePiece));
+    dernierePiece = ["LEXIQUE"];
+  }
 
   /* ------------------------------------------------------------------- buzz */
 
   // « le résumé/4e de couv Z3, la bio Z7 et les citations Z5 ENTRENT dans le livre »
   // (docs/06 §2) : le buzz précède donc les passes globales W4-W6 et le jugement final.
-  const buzzBase = ["LEXIQUE"];
+  const buzzBase = dernierePiece;
   push(llm("Z1", "Z1-optimiseur-titre", buzzBase));
   push(llm("Z2", "Z2-hook-premiere-page", buzzBase));
   push(llm("Z4", "Z4-mots-cles-categories", ["Z1"]));
@@ -317,7 +410,7 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // docs/06 §2 : « W4 harmonisation → W5 vérif faits → W6 typographie (sur le manuscrit
   // COMPLET assemblé) ». L'assemblage est explicite : sans lui, W4 recevrait des morceaux
   // et « harmoniserait » ce qu'il aurait sous la main.
-  push(mecanique("ASSEMBLAGE", ["Z8", "E9"], { cost: 0.5 }));
+  push(mecanique("ASSEMBLAGE", ["Z8", ...dernierePiece], { cost: 0.5 }));
   push(llm("W4", "W4-harmonisateur", ["ASSEMBLAGE"], { cost: 2 }));
   push(llm("W5", "W5-verificateur-final-faits", ["W4"], { cost: 2 }));
   push(llm("W6", "W6-polisseur-typographique", ["W5"]));

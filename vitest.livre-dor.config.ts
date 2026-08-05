@@ -15,6 +15,16 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["tests/livre-dor/**/*.test.ts"],
+    /**
+     * Base de données PROPRE au Livre d'Or.
+     *
+     * `VITEST_POOL_ID` ne distingue que les travailleurs d'une même exécution : la suite
+     * unitaire et celle-ci commencent toutes deux à 1 et se retrouvaient donc dans la même
+     * base. Le Livre d'Or y écrit un livre entier, et le test de restauration de
+     * `packages/db` relevait ses 52 `StepState` comme un écart. C'est ce qui rendait le gate
+     * rouge une fois sur deux — et un gate non reproductible ne prouve rien (docs/17 §4).
+     */
+    env: { BOOKFORGE_TEST_SUITE: "livredor" },
     environment: "node",
     globals: false,
     restoreMocks: true,

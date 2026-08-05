@@ -20,13 +20,19 @@ import {
   type RunPlanStep,
   type StepView,
 } from "@bookforge/shared";
+import { QUOTA_BACKOFF_MINUTES } from "@bookforge/llm";
 import { concludeRun, decide, type ScheduledStep } from "./scheduler";
 import { executeStep, type ExecutorDeps } from "./execute";
-import { loadRun, markRun, markStep, recoverRun } from "./run";
+import { STEP_LEASE_MS, loadRun, markRun, markStep, recoverRun } from "./run";
 
 export interface DriveOptions {
   /** Plafond d'étapes exécutées — garde-fou anti-boucle, jamais un plafond métier. */
   maxSteps?: number;
+  /**
+   * Horloge injectable. Sert au seul cas où le temps EST le sujet : prouver qu'une pause de
+   * quota de quinze minutes se termine, sans attendre quinze minutes.
+   */
+  now?: () => Date;
   /**
    * Interrompt la boucle AVANT d'exécuter cette étape, en laissant le run exactement dans
    * l'état où une coupure de courant l'aurait laissé. C'est le seul moyen honnête de tester
@@ -48,6 +54,8 @@ export interface DriveResult {
   executed: string[];
   reused: string[];
   failed: { stepKey: string; message: string }[];
+  /** Étapes qui ont échoué mais gardaient des tentatives (docs/06 §5). */
+  retried: string[];
   progress: number;
   /** Vrai si la boucle s'est arrêtée sur `stopBefore` — le run n'est ni fini ni cassé. */
   interrupted: boolean;
@@ -66,7 +74,7 @@ export async function driveRun(
   runId: string,
   options: DriveOptions = {},
 ): Promise<DriveResult> {
-  const reprises = await recoverRun(deps.prisma, runId);
+  const reprises = await recoverRun(deps.prisma, runId, { now: options.now?.() });
   if (reprises.length > 0) {
     deps.log.info({ runId, reprises }, "étapes orphelines remises en attente (docs/06 §5)");
   }
@@ -74,10 +82,55 @@ export async function driveRun(
   const executed: string[] = [];
   const reused: string[] = [];
   const failed: { stepKey: string; message: string }[] = [];
+  const retried: string[] = [];
   const plafond = options.maxSteps ?? 5_000;
 
   for (let tour = 0; tour < plafond; tour += 1) {
     const snapshot = await loadRun(deps.prisma, runId);
+
+    // Le statut du run est RELU à chaque tour, et pas seulement au départ. Sans cela, une
+    // pause utilisateur posée en base pendant l'exécution (docs/06 §5, « fin propre de
+    // l'étape en cours puis gel ») n'arrêterait rien : le moteur finirait le run entier en
+    // ignorant une commande déjà acquittée. La pause s'applique donc APRÈS l'étape en cours,
+    // ce qui est exactement ce que le document demande.
+    //
+    // Une pause de QUOTA est une attente, pas une décision : docs/06 §5 promet une « reprise
+    // auto (15/30/60 min) ». Sans ce réveil, un run pausé restait figé POUR TOUJOURS — et
+    // comme `paused_quota` compte parmi les statuts actifs du verrou « un seul run actif par
+    // livre » (docs/04 §3), le livre devenait impossible à relancer. C'était le défaut le
+    // plus grave du lot.
+    //
+    // Deux cas, et la différence compte. AU PREMIER TOUR, appeler `driveRun` EST la décision
+    // de reprendre : c'est l'opérateur, le worker qui redémarre ou l'ordonnanceur de reprise
+    // qui le demande, et le garde-fou contre le martèlement du quota vit dans la passerelle
+    // (elle repausera aussitôt si le quota est toujours épuisé, docs/05 §3). AUX TOURS
+    // SUIVANTS, la pause vient d'être posée par CE moteur : il faut alors attendre la
+    // progression 15/30/60 de docs/06 §5, sinon la boucle relancerait l'appel que la
+    // passerelle vient de refuser.
+    if (
+      snapshot.status === "paused_quota" &&
+      (tour === 0 || (await quotaEcoule(deps, runId, options)))
+    ) {
+      await markRun(deps.prisma, runId, "running");
+      deps.log.info({ runId, tour }, "reprise après pause quota (docs/06 §5)");
+      continue;
+    }
+
+    if (snapshot.status !== "running") {
+      deps.log.info({ runId, statut: snapshot.status }, "run en pause : le moteur rend la main");
+      return {
+        status: snapshot.status === "paused_quota" ? "paused_quota" : undefined,
+        executed,
+        reused,
+        failed,
+        retried,
+        progress: runProgress(
+          snapshot.plan.steps.map((step) => ({ key: step.key, dependsOn: step.dependsOn })),
+          snapshot.states,
+        ),
+        interrupted: true,
+      };
+    }
     const scheduled: ScheduledStep[] = snapshot.plan.steps.map((step) => ({
       key: step.key,
       dependsOn: step.dependsOn,
@@ -96,6 +149,7 @@ export async function driveRun(
         executed,
         reused,
         failed,
+        retried,
         progress: decision.progress,
         interrupted: false,
       };
@@ -111,6 +165,7 @@ export async function driveRun(
         executed,
         reused,
         failed,
+        retried,
         progress: decision.progress,
         interrupted: true,
       };
@@ -130,6 +185,7 @@ export async function driveRun(
         executed,
         reused,
         failed,
+        retried,
         progress: decision.progress,
         interrupted: true,
       };
@@ -143,6 +199,21 @@ export async function driveRun(
       message: outcome.message,
     });
 
+    if (outcome.status === "awaiting_human") {
+      // Le run se GÈLE en attendant une validation humaine (ADR-9). Ce n'est ni un échec ni
+      // une fin : la reprise viendra d'un clic, et l'étape est restée .
+      await markRun(deps.prisma, runId, "paused_user", outcome.message);
+      return {
+        status: undefined,
+        executed,
+        reused,
+        failed,
+        retried,
+        progress: decision.progress,
+        interrupted: true,
+      };
+    }
+
     if (outcome.status === "paused_quota") {
       // docs/06 §5 : quota atteint ⇒ le RUN passe en pause, pas l'étape en échec. La reprise
       // est automatique (15/30/60 min) et pilotée par la passerelle ; ici on rend la main.
@@ -152,6 +223,7 @@ export async function driveRun(
         executed,
         reused,
         failed,
+        retried,
         progress: decision.progress,
         interrupted: false,
       };
@@ -159,6 +231,15 @@ export async function driveRun(
 
     if (outcome.status === "failed") {
       failed.push({ stepKey: step.key, message: outcome.message ?? "échec sans message" });
+    } else if (outcome.status === "retry") {
+      // Sursis : l'étape est repassée `pending` et repartira au tour suivant. Ne PAS la
+      // compter parmi les échecs — le run n'est pas cassé — mais la tracer, sinon une étape
+      // qui rate deux fois sur trois se réparerait en silence et personne ne le saurait.
+      deps.log.warn(
+        { runId, step: step.key, message: outcome.message },
+        "étape en échec, nouvelle tentative",
+      );
+      retried.push(step.key);
     } else if (outcome.reused) {
       reused.push(step.key);
     } else {
@@ -169,6 +250,32 @@ export async function driveRun(
   throw new Error(
     `Le run ${runId} a dépassé ${plafond} étapes : boucle probable dans le plan ou dans la reprise.`,
   );
+}
+
+/**
+ * L'attente de quota est-elle écoulée ?
+ *
+ * Le délai suit la progression 15/30/60 de docs/06 §5, indexée par le nombre de pauses déjà
+ * subies sur ce run. `now` est INJECTABLE : un test de reprise ne doit pas attendre un quart
+ * d'heure pour prouver qu'une attente d'un quart d'heure se termine.
+ */
+async function quotaEcoule(
+  deps: ExecutorDeps,
+  runId: string,
+  options: DriveOptions,
+): Promise<boolean> {
+  const run = await deps.prisma.pipelineRun.findUnique({
+    where: { id: runId },
+    select: { updatedAt: true, costTokens: true },
+  });
+  /* c8 ignore next — le run vient d'être relu par `loadRun` juste au-dessus. */
+  if (run === null) return false;
+
+  const totals = (run.costTokens as { totals?: { quotaPauses?: unknown } } | null)?.totals;
+  const subies = typeof totals?.quotaPauses === "number" ? totals.quotaPauses : 0;
+  const minutes = QUOTA_BACKOFF_MINUTES[Math.min(subies, QUOTA_BACKOFF_MINUTES.length - 1)] ?? 60;
+  const maintenant = options.now?.() ?? new Date();
+  return maintenant.getTime() - run.updatedAt.getTime() >= minutes * 60_000;
 }
 
 /**
@@ -222,10 +329,20 @@ export async function simulateCrash(
   deps: Pick<ExecutorDeps, "prisma">,
   runId: string,
   stepKey: string,
+  options: { depuisMs?: number } = {},
 ): Promise<void> {
+  // `startedAt` est reculé AU-DELÀ DU BAIL, et ce détail est le cœur du sujet : rien en base
+  // ne distingue une étape dont le processus est mort d'une étape en plein travail. Le seul
+  // signal disponible est le temps écoulé, d'où le bail de `recoverRun`.
+  //
+  // Le prix est explicite : après une vraie coupure, le run attend l'expiration du bail avant
+  // de reprendre l'étape en vol. Vingt minutes, parce qu'un appel ne peut pas légitimement
+  // durer plus longtemps — la passerelle abandonne à quinze (docs/05 §4). L'alternative
+  // serait un battement de cœur par worker ; elle est plus juste et n'existe pas encore.
+  const recul = options.depuisMs ?? STEP_LEASE_MS + 60_000;
   await deps.prisma.stepState.update({
     where: { runId_stepKey: { runId, stepKey } },
-    data: { status: "running", startedAt: new Date() },
+    data: { status: "running", startedAt: new Date(Date.now() - recul) },
   });
 }
 

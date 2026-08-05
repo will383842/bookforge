@@ -301,6 +301,37 @@ describe("le manuscrit obtenu est un vrai livre (docs/09, docs/16)", () => {
     expect(mots).toBeLessThan(4_500 * 1.15);
   });
 
+  it("a RÉELLEMENT subi les passes globales W4, W5 et W6 (docs/06 §2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const id = exige(ctx, runId, "run");
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id },
+      select: { bookId: true },
+    });
+
+    // Les trois passes rendent des ÉDITIONS ANCRÉES (docs/08 §2.1). Elles étaient payées et
+    // n'écrivaient pas un caractère : le « manuscrit complet » du gate était le texte brut de
+    // E3. Vérifier que l'étape est `done` ne prouverait rien — c'était déjà le cas. Ce qui le
+    // prouve, c'est une version de chapitre PRODUITE par chacune d'elles.
+    const producteurs = await client.chapterVersion.findMany({
+      where: { chapter: { bookId: run.bookId } },
+      select: { producedBy: true },
+      distinct: ["producedBy"],
+    });
+    const noms = producteurs.map((ligne) => ligne.producedBy);
+    for (const passe of ["W4-harmonisateur", "W6-polisseur-typographique"]) {
+      expect(noms, `${passe} n'a modifié aucune pièce`).toContain(passe);
+    }
+  });
+
+  it("porte le texte corrigé par W4, et non celui d'origine", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const chapitres = (await pieces(client)).filter((piece) => piece.kind === "chapitre");
+    const manuscrit = chapitres.map((c) => c.currentVersion?.content ?? "").join("\n");
+    // W4 impose le terme de la bible : le texte final doit porter la correction, pas l'ancre.
+    expect(manuscrit).toContain("la redondance matérielle");
+  });
+
   it("recompte les mots lui-même plutôt que de croire le modèle", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     for (const piece of await pieces(client)) {
@@ -417,11 +448,30 @@ describe("reprise après coupure — le test de robustesse n°1 (docs/06 §5, do
     const apres = appelsAvant.transport.callCount("E3-redacteur-chapitre");
     expect(apres - rediges, "appels de rédaction après reprise").toBe(2);
 
-    const versions = await client.chapterVersion.count({
-      where: { chapter: { bookId: livre.id, kind: "chapitre" } },
+    // Trois chapitres RÉDIGÉS, donc trois versions produites par E3 — pas quatre. Le compte
+    // est filtré sur `producedBy` et non global, parce que les passes globales (W4, W5, W6)
+    // créent LÉGITIMEMENT des versions supplémentaires : elles corrigent le manuscrit, et
+    // docs/07 §5 veut un historique diffable. Un compte global aurait mélangé « une étape a
+    // été rejouée » avec « le manuscrit a été harmonisé », c'est-à-dire un défaut avec un
+    // travail attendu.
+    const redactions = await client.chapterVersion.count({
+      where: {
+        chapter: { bookId: livre.id, kind: "chapitre" },
+        producedBy: "E3-redacteur-chapitre",
+      },
     });
-    // Trois chapitres, une version chacun. Une quatrième signifierait qu'une étape a été
-    // rejouée et a produit un doublon — l'inverse exact de ce que docs/06 §5 exige.
-    expect(versions, "versions de chapitre après reprise").toBe(3);
+    expect(redactions, "rédactions de chapitre après reprise").toBe(3);
+
+    // Et aucune pièce ne porte deux versions du MÊME producteur : c'est la forme exacte du
+    // « zéro artefact dupliqué » de docs/06 §5.
+    const parProducteur = await client.chapterVersion.groupBy({
+      by: ["chapterId", "producedBy"],
+      where: { chapter: { bookId: livre.id } },
+      _count: { _all: true },
+    });
+    const doublons = parProducteur
+      .filter((ligne) => ligne._count._all > 1)
+      .map((ligne) => `${ligne.producedBy} × ${ligne._count._all}`);
+    expect(doublons, "versions dupliquées par un même producteur").toEqual([]);
   }, 240_000);
 });

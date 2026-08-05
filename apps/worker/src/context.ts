@@ -43,6 +43,8 @@ export interface PieceEcrite {
 
 export interface RunContext {
   step: RunPlanStep;
+  /** Livre auquel appartient le run — plusieurs résolutions et persisteurs en ont besoin. */
+  bookId: string;
   plan: RunPlan;
   options: LaunchOptions;
   mold: MoldConfig;
@@ -62,8 +64,19 @@ export interface RunContext {
   outputs: ReadonlyMap<string, unknown>;
   /** Pièces du manuscrit déjà écrites, dans l'ordre du livre. */
   pieces: readonly PieceEcrite[];
-  /** Termes de lexique approuvés à ce stade (docs/09 §1). */
+  /**
+   * TOUS les termes du glossaire du livre, approuvés ou non.
+   *
+   * C'est cette liste que le contrôle de structure utilise : un {{lexique:terme}} pointe
+   * vers une entrée du glossaire, et le lien est mort si le terme n'existe nulle part.
+   * L'APPROBATION est une autre question — elle appartient au Tribunal et à l'humain
+   * (ADR-9) et décide si la pièce « Lexique » est produite, pas si le terme existe. Les
+   * confondre faisait échouer chaque chapitre au motif que le Tribunal n'avait pas encore
+   * tourné.
+   */
   glossary: readonly string[];
+  /** Termes réellement APPROUVÉS — ce depuis quoi la pièce « Lexique » est générée. */
+  approvedGlossary: readonly string[];
 }
 
 /**
@@ -186,6 +199,10 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   bestsellerMechanics: fromStep("S6"),
   bible: fromStep("A3"),
   bookEssentials: fromStep("E9"),
+  // Sans cette ligne, TOUT livre lancé avec une marque plantait à R6 — la seule étape qui
+  // demande la variable, et la seule qui n'existe que dans ce cas. La valeur était pourtant
+  // là, lue trois lignes plus bas par `interdits()`.
+  brandLevel: (ctx) => ctx.options.brand,
   bookTitle: (ctx) =>
     ctx.options.subtitle === undefined
       ? ctx.options.title
@@ -283,8 +300,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   styleGuide: fromStep("E1"),
   targetChapters: (ctx) => ctx.plan.chapterCount,
   targetWords: (ctx) => ctx.options.targetWords,
-  // Seuil par défaut du Tribunal (docs/08 §1). Le moule peut le surcharger juge par juge.
-  threshold: (ctx) => ctx.mold.judges.find((j) => j.threshold !== undefined)?.threshold ?? 8.5,
+  threshold: (ctx) => seuilDuJuge(ctx),
   titleAndCover: fromStep("Z1"),
   visualsPerWords: (ctx) => ctx.mold.visualsPerWords,
   wordCountBefore: (ctx) => ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0),
@@ -294,7 +310,45 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
 
 /* ============================================================ résolutions fines */
 
-/** Le brief A4 du chapitre courant — l'étape doit porter un `chapterIndex`. */
+/**
+ * Seuil de note du juge de l'étape courante (docs/08 §1 : 8,5 par défaut).
+ *
+ * Le seuil est cherché par la CLÉ DU JUGE, pas au premier trouvé. La version précédente
+ * prenait `judges.find(j => j.threshold !== undefined)` : un moule qui abaissait le seuil
+ * d'UN juge l'abaissait pour tous, et docs/08 §2 interdit précisément l'abaissement d'un
+ * seuil hors arbitrage humain.
+ */
+function seuilDuJuge(ctx: RunContext): number {
+  const cle = ctx.step.promptKey;
+  const surcharge =
+    cle === undefined
+      ? undefined
+      : ctx.mold.judges.find((juge) => juge.judgeKey === cle || cle.startsWith(juge.judgeKey));
+  return surcharge?.threshold ?? DEFAULT_JUDGE_THRESHOLD;
+}
+
+/** Seuil par défaut du Tribunal (docs/08 §1). */
+export const DEFAULT_JUDGE_THRESHOLD = 8.5;
+
+/**
+ * Position du premier chapitre dans le manuscrit (docs/04, `Chapter.position` :
+ * « 0=préambule, 1=introduction, 2..n=chapitres »).
+ *
+ * Recopiée depuis `persist.ts` plutôt qu'importée : `context.ts` est lu par `persist.ts`, et
+ * l'inverse créerait un cycle. La constante est vérifiée des deux côtés par le Livre d'Or,
+ * qui échouerait aussitôt si les deux divergeaient.
+ */
+const POSITION_CHAPITRE_1 = 2;
+
+/**
+ * Le brief A4 du chapitre courant, retrouvé par sa POSITION et non par son rang de tableau.
+ *
+ * `chapterBriefsSchema` TRIE les positions avant de vérifier qu'elles se suivent : des briefs
+ * rendus dans l'ordre 3, 1, 2 passent donc la validation. Lire `liste[index - 1]` donnait
+ * alors au rédacteur du chapitre 1 le brief du chapitre 3, pendant que la persistance rangeait
+ * correctement par position — le texte et le sommaire décrivaient deux livres différents, et
+ * rien n'échouait.
+ */
 function briefDuChapitre(ctx: RunContext): unknown {
   const index = exigeChapitre(ctx);
   const briefs = fromStep("A4")(ctx);
@@ -302,7 +356,14 @@ function briefDuChapitre(ctx: RunContext): unknown {
     ? briefs
     : ((briefs as { briefs?: unknown[]; chapters?: unknown[] } | null)?.briefs ??
       (briefs as { chapters?: unknown[] } | null)?.chapters);
-  const brief = Array.isArray(liste) ? liste[index - 1] : undefined;
+  const brief = Array.isArray(liste)
+    ? (liste.find((entree) => (entree as { position?: unknown } | null)?.position === index) ??
+      // Repli sur le rang UNIQUEMENT si aucun brief ne porte de position : certains moules
+      // pourraient rendre une liste nue, et refuser serait plus sévère que le schéma.
+      (liste.every((entree) => (entree as { position?: unknown } | null)?.position === undefined)
+        ? liste[index - 1]
+        : undefined))
+    : undefined;
   if (brief === undefined) {
     throw new BookForgeError(
       "ILLEGAL_TRANSITION",
@@ -317,7 +378,12 @@ function briefDuChapitre(ctx: RunContext): unknown {
 /** La pièce déjà écrite pour le chapitre courant. */
 function pieceDuChapitre(ctx: RunContext): PieceEcrite {
   const index = exigeChapitre(ctx);
-  const piece = chapitres(ctx)[index - 1];
+  // Par POSITION, pas par rang dans la liste : si une pièce manque — chapitre non encore
+  // écrit, run partiel de docs/15 qui ne régénère que le chapitre 3 — le rang glisse et l'on
+  // sert le texte d'un autre chapitre. E4 résumerait alors le mauvais chapitre, en silence.
+  const piece = chapitres(ctx).find(
+    (candidate) => candidate.position === POSITION_CHAPITRE_1 + index - 1,
+  );
   if (piece === undefined) {
     throw new BookForgeError(
       "ILLEGAL_TRANSITION",
@@ -389,8 +455,21 @@ function anglesDeRecherche(ctx: RunContext): string[] {
  * l'auteur du texte est une critique qui ne sert à rien.
  */
 function architectureRetenue(ctx: RunContext): unknown {
-  const a2 = fromStep("A2")(ctx) as Record<string, unknown>;
-  const { evaluations: _evaluations, ...retenue } = a2;
+  const a2 = fromStep("A2")(ctx);
+  // Une sortie qui n'est pas un objet — le modèle a rendu une chaîne, un tableau, `null` —
+  // était déstructurée en `{}` ou, pour une chaîne, en un objet lettre par lettre : A3
+  // recevait alors une architecture qui n'en était pas une, sans que rien n'échoue. Le
+  // schéma de sortie l'aurait refusée, mais ce chemin sert aussi les rejeux et les données
+  // héritées, et un contexte doit dire ce qu'il ne peut pas construire.
+  if (a2 === null || typeof a2 !== "object" || Array.isArray(a2)) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La sortie de A2 n'est pas une architecture exploitable (${typeof a2}) : ` +
+        `${ctx.step.key} ne peut pas s'appuyer dessus.`,
+      { step: ctx.step.key },
+    );
+  }
+  const { evaluations: _evaluations, ...retenue } = a2 as Record<string, unknown>;
   return retenue;
 }
 

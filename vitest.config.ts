@@ -28,7 +28,11 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "json-summary", "html"],
-      include: ["packages/*/src/**/*.ts"],
+      // `apps/worker` est inclus depuis le lot 3 : c'est LÀ que vit le moteur du pipeline
+      // (run, contexte, exécution, persistance, éditions, ordonnancement) — près de deux
+      // mille lignes qui n'étaient pas mesurées du tout, alors que docs/16 §2 fixe un seuil
+      // de 80 % sur le code hors UI.
+      include: ["packages/*/src/**/*.ts", "apps/worker/src/**/*.ts"],
       exclude: ["**/*.test.ts", "**/__fixtures__/**", "packages/*/src/**/index.ts"],
       reportsDirectory: "coverage",
     },

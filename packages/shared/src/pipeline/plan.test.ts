@@ -350,6 +350,53 @@ describe("un moule agit par sa seule config (critère d'acceptation docs/10 §4)
     expect(dependDe(avecBanc.steps, "FABRICATION:fr:ebook", "BANC-ESSAI")).toBe(true);
   });
 
+  it("ne planifie que les pièces que le moule déclare (docs/09 §4, moule fiction)", () => {
+    // Le moule fiction ne mentionne ni introduction, ni conclusion, ni essentiel, ni lexique.
+    // Les planifier quand même produisait deux appels payés dont la sortie n'avait aucune
+    // place dans le livre — et une pièce « Lexique » VIDE, puisque `glossaryMinTerms: 0`
+    // rendait le seuil toujours franchi. C'était le contre-exemple du critère de docs/10 §4.
+    const roman = mold({
+      key: "fiction",
+      fiction: true,
+      wordsPerChapter: { min: 1_800, max: 3_500 },
+      structure: moldStructureSchema.parse({
+        items: [
+          { kind: "preambule", presence: "optional" },
+          { kind: "chapitre", presence: "required" },
+          { kind: "annexe", presence: "optional" },
+        ],
+        requiresARetenir: false,
+        glossaryMinTerms: 0,
+      }),
+    });
+    const keys = cles(buildRunPlan({ options: options(), mold: roman }).steps);
+    for (const absente of ["E5", "E6", "E9", "LEXIQUE"]) {
+      expect(keys, `${absente} ne devrait pas être planifiée pour un roman`).not.toContain(absente);
+    }
+    // Le prologue reste OPTIONNEL, donc planifié : c'est à l'exécution de décider.
+    expect(keys).toContain("E0");
+  });
+
+  it("retire aussi une pièce déclarée `removed`", () => {
+    const sansEssentiel = mold({
+      structure: moldStructureSchema.parse({
+        items: [
+          { kind: "introduction", presence: "required", targetWords: 900 },
+          { kind: "chapitre", presence: "required" },
+          { kind: "conclusion", presence: "required", targetWords: 800 },
+          { kind: "essentiel", presence: "removed" },
+        ],
+      }),
+    });
+    const keys = cles(buildRunPlan({ options: options(), mold: sansEssentiel }).steps);
+    expect(keys).not.toContain("E9");
+    expect(keys).toContain("E6");
+    // Et le plan reste un DAG : la chaîne s'est refermée sur la pièce précédente.
+    expect(() =>
+      validatePlan(buildRunPlan({ options: options(), mold: sansEssentiel }).steps),
+    ).not.toThrow();
+  });
+
   it("suit le ratio de visuels du moule sans code dédié", () => {
     const dense = buildRunPlan({ options: options(), mold: mold({ visualsPerWords: 2_500 }) });
     const rendus = cles(dense.steps).filter((key) => key.startsWith("RENDU:visuel:"));

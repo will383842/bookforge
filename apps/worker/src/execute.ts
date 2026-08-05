@@ -26,6 +26,8 @@ import {
   errorMessage,
   moldConfigSchema,
   needsRerun,
+  parsePivot,
+  validateChapterStructure,
   type MoldConfig,
   type createLogger,
   type RunPlanStep,
@@ -34,12 +36,15 @@ import {
   compilePrompt,
   lintPrompt,
   type CompiledPrompt,
+  type JudgeResult,
+  type LintReport,
+  type PromptFinding,
   type PromptTemplate,
 } from "@bookforge/prompts";
 import type { LlmGateway, LlmTool } from "@bookforge/llm";
 import type { PrismaClient } from "@bookforge/db";
 import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
-import { loadRun, markStep, stepOutputs } from "./run";
+import { claimStep, failStep, loadRun, markStep, stepOutputs } from "./run";
 import { persistStepOutput } from "./persist";
 
 /* ================================================================== outillage */
@@ -66,6 +71,68 @@ export const WEB_SEARCH_PROMPTS: readonly string[] = Object.freeze([
 
 function toolsFor(promptKey: string): LlmTool[] | undefined {
   return WEB_SEARCH_PROMPTS.includes(promptKey) ? ["web_search"] : undefined;
+}
+
+/**
+ * Les interdits que le prompt compilé DOIT contenir (docs/07 §4, niveau 1 : « interdits du
+ * moule bien injectés »).
+ *
+ * Ce contrôle était écrit dans le linter et n'était armé par personne : le seul point qui
+ * relie le moule au prompt était donc éteint, et un livre pouvait partir en ignorant les
+ * règles du moule qu'on avait choisi pour lui. La source est l'angle déclaré par le moule
+ * (`buzz.descriptionAngle`) et l'engagement de marque, qui sont ce que `interdits()` de
+ * `context.ts` injecte dans `{{forbidden}}` — le linter vérifie donc que ce qui a été promis
+ * est réellement arrivé dans le texte envoyé au modèle.
+ */
+function moldForbidden(ctx: RunContext, template: PromptTemplate): string[] {
+  // Le contrôle ne vaut QUE pour les gabarits qui reçoivent `{{forbidden}}`. S1 construit la
+  // Carte d'Identité et n'a, par contrat, aucun interdit à recevoir — les dangers du sujet,
+  // c'est LUI qui les produit. Exiger la présence d'un interdit dans un prompt qui n'a pas de
+  // place pour l'accueillir bloquerait la toute première étape de chaque run, ce qui est
+  // précisément arrivé au premier essai.
+  if (!template.variables.includes("forbidden")) return [];
+
+  const liste: string[] = [];
+  if (ctx.options.brand === "aucune") liste.push("axion-ia.com");
+  if (ctx.mold.buzz.descriptionAngle !== undefined) liste.push(ctx.mold.buzz.descriptionAngle);
+  return liste;
+}
+
+/* ====================================================== structure du chapitre */
+
+/**
+ * Contrôle mécanique de la structure d'un chapitre (docs/09 §3).
+ *
+ * `validateChapterStructure` était écrit, couvert à 100 %, et appelé par personne : un
+ * chapitre sans encadré « À retenir », avec un `{{lexique:terme}}` qui ne correspond à aucune
+ * entrée approuvée, ou une `{{fig:…}}` que A5 n'a pas planifiée, traversait tout le lot 3
+ * sans un mot. Les invariants de docs/09 sont vérifiables GRATUITEMENT ; les faire porter par
+ * le Tribunal reviendrait à payer un appel pour ce qu'un parcours d'arbre attrape.
+ *
+ * Les avertissements ne bloquent pas : le document les distingue des erreurs, et un chapitre
+ * un peu court reste un chapitre.
+ */
+function controlerStructure(ctx: RunContext, promptKey: string, output: unknown): string[] {
+  if (promptKey !== "E3-redacteur-chapitre") return [];
+  const contenu = (output as { content?: unknown }).content;
+  if (typeof contenu !== "string") return [];
+
+  const rapport = validateChapterStructure(parsePivot(contenu), {
+    // Le glossaire du livre tel qu'il est À CET INSTANT : un terme marqué mais jamais défini
+    // laisserait une puce morte dans le lexique final.
+    glossaryTerms: ctx.glossary,
+    approvedFigKeys: figuresPlanifiees(ctx),
+  });
+  return rapport.errors.map((issue) => issue.message);
+}
+
+/** Les `figKey` que A5 a planifiées — la liste contre laquelle E3 est contrôlé. */
+function figuresPlanifiees(ctx: RunContext): string[] {
+  const a5 = ctx.outputs.get("A5") as { visuals?: unknown; plan?: unknown } | undefined;
+  const liste = Array.isArray(a5?.visuals) ? a5.visuals : Array.isArray(a5?.plan) ? a5.plan : [];
+  return liste
+    .map((brut) => (brut as { figKey?: unknown }).figKey)
+    .filter((cle): cle is string => typeof cle === "string");
 }
 
 /* ============================================================ spécialisation S2 */
@@ -224,6 +291,7 @@ export async function buildContext(
     mold,
     ctx: {
       step,
+      bookId: run.book.id,
       plan,
       options,
       mold,
@@ -241,10 +309,13 @@ export async function buildContext(
       sharedBible: run.book.series?.sharedBible ?? null,
       outputs,
       pieces,
-      // Seuls les termes APPROUVÉS entrent dans le lexique (docs/09 §1, ADR-9) : un terme en
-      // attente d'approbation cité comme acquis mettrait dans le livre un mot que personne
-      // n'a validé.
-      glossary: run.book.glossary.filter((entry) => entry.approved).map((entry) => entry.term),
+      glossary: run.book.glossary.map((entry) => entry.term),
+      // Seuls les termes APPROUVÉS entrent dans la pièce « Lexique » (docs/09 §1, ADR-9) : un
+      // terme en attente cité comme acquis mettrait dans le livre un mot que personne n'a
+      // validé.
+      approvedGlossary: run.book.glossary
+        .filter((entry) => entry.approved)
+        .map((entry) => entry.term),
     },
   };
 }
@@ -266,7 +337,12 @@ async function loadRunPlanAndOptions(
 /* ================================================================= exécution */
 
 export interface StepOutcome {
-  status: "done" | "skipped" | "failed" | "paused_quota";
+  /**
+   * `retry` : l'étape a échoué mais garde des tentatives (docs/06 §5, « ×3 »). Elle est
+   * repassée `pending` en base. La distinguer de `failed` est ce qui empêche le moteur de
+   * conclure un run sur une branche qui allait repartir.
+   */
+  status: "done" | "skipped" | "failed" | "retry" | "paused_quota" | "awaiting_human";
   /** Vrai si l'étape a été REJOUÉE depuis son artefact au lieu d'être repayée. */
   reused: boolean;
   message?: string;
@@ -286,9 +362,28 @@ export async function executeStep(
 
   const { ctx, bookId } = await buildContext(deps, runId, step);
 
+  // ------------------------------------------------- attentes humaines (ADR-9)
+  if (step.humanGate) {
+    // CHECKPOINT-1 (sommaire + bible) et le CHECKPOINT FINAL ne s'exécutent pas : ils
+    // ATTENDENT. L'étape reste `pending` et le run passe en `paused_user` — c'est
+    // littéralement ce que docs/06 §5 décrit (« pause utilisateur : fin propre de l'étape en
+    // cours puis gel ; reprise au clic ») et ce qu'ADR-9 impose.
+    //
+    // Auparavant ces deux étapes tombaient dans le `default` de `runMechanicalStep`, qui
+    // LÈVE : activer `checkpointToc`, une option contractuelle du wizard, faisait donc
+    // ÉCHOUER le run au lieu de l'arrêter. Bruyant plutôt que silencieux, mais l'option était
+    // inutilisable.
+    log.info({ runId, step: step.key }, "attente de validation humaine (ADR-9)");
+    return {
+      status: "awaiting_human",
+      reused: false,
+      message: `L'étape ${step.key} attend une validation humaine (ADR-9, docs/06 §2).`,
+    };
+  }
+
   // ---------------------------------------------------------- étapes mécaniques
   if (step.promptKey === undefined) {
-    await markStep(prisma, runId, step.key, "running");
+    if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
     const resultat = await runMechanicalStep(deps, runId, step, ctx, bookId);
     await markStep(prisma, runId, step.key, "done", { output: resultat });
     return { status: "done", reused: false };
@@ -297,10 +392,12 @@ export async function executeStep(
   const template = deps.templates.get(step.promptKey);
   if (template === undefined) {
     // Un gabarit absent n'est pas un contretemps : c'est le catalogue qui ment sur lui-même.
-    await markStep(prisma, runId, step.key, "failed", {
-      error: `Gabarit « ${step.promptKey} » introuvable dans le catalogue.`,
-      incrementAttempt: true,
-    });
+    await failStep(
+      prisma,
+      runId,
+      step.key,
+      `Gabarit « ${step.promptKey} » introuvable dans le catalogue.`,
+    );
     return { status: "failed", reused: false, message: `gabarit ${step.promptKey} introuvable` };
   }
 
@@ -321,13 +418,22 @@ export async function executeStep(
     return { status: "done", reused: true };
   }
 
-  await markStep(prisma, runId, step.key, "running", { inputHash, incrementAttempt: true });
+  // Prise ATOMIQUE : deux moteurs sur le même run payaient sinon le même appel deux fois.
+  // `rejouer` couvre le cas de docs/04 §1 — l'étape est `done` mais ses entrées ont changé,
+  // donc elle doit repartir ; sans lui, `done → running` levait une transition illégale dont
+  // l'exception ne pouvait même pas être rattrapée (`done` ne mène pas non plus à `failed`).
+  const prise = await claimStep(prisma, runId, step.key, {
+    rejouer: existant?.status === "done",
+    inputHash,
+  });
+  if (prise === "taken") return dejaPrise(deps, step);
 
   // ------------------------------------------------- compilation + VÉRIF-PROMPTS
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
   const issues = lintPrompt(template, compiled, {
     language: (step.locale ?? "fr") === "fr" ? "fr" : "en",
     knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
+    moldForbidden: moldForbidden(ctx, template),
   });
   // La longueur réelle du prompt compilé est journalisée à chaque étape : c'est la seule
   // donnée qui permette de régler les bornes des gabarits sur du mesuré plutôt que sur une
@@ -341,12 +447,16 @@ export async function executeStep(
     // docs/07 §4 : « échec = blocage immédiat avec message précis ». Envoyer quand même
     // paierait un appel pour une réponse dont on sait déjà qu'elle ne vaut rien.
     const message = issues.map((issue) => `${issue.code} : ${issue.message}`).join(" | ");
+    // Échec IMMÉDIAT, sans les trois tentatives de docs/06 §5 : un prompt mal compilé le
+    // sera exactement pareil au deuxième essai. docs/07 §4 est catégorique — « échec =
+    // blocage immédiat avec message précis ».
     await markStep(prisma, runId, step.key, "failed", { error: `VÉRIF-PROMPTS — ${message}` });
     return { status: "failed", reused: false, message };
   }
 
   const outputSchema = PROMPT_OUTPUT_SCHEMAS[template.outputSchema];
   if (outputSchema === undefined) {
+    // Idem : un nom de schéma mort ne se répare pas en réessayant.
     await markStep(prisma, runId, step.key, "failed", {
       error: `Schéma de sortie « ${template.outputSchema} » introuvable au registre.`,
     });
@@ -368,27 +478,51 @@ export async function executeStep(
     if (result.failure.kind === "quota_exhausted") {
       // Le quota n'est PAS un échec de l'étape : elle repart telle quelle à la reprise.
       // La compter comme ratée la rapprocherait des trois tentatives de docs/06 §5 pour une
-      // raison qui ne lui appartient pas.
-      await markStep(prisma, runId, step.key, "pending", { error: null });
+      // raison qui ne lui appartient pas. La tentative posée par `claimStep` est donc RENDUE :
+      // c'est la même logique que `recoverRun`, qui refuse d'incrémenter `attempt` après une
+      // coupure de courant — une étape que personne n'a vue échouer n'a pas échoué.
+      await markStep(prisma, runId, step.key, "pending", { error: null, decrementAttempt: true });
       return {
         status: "paused_quota",
         reused: false,
         message: result.failure.message,
       };
     }
-    await markStep(prisma, runId, step.key, "failed", { error: result.failure.message });
-    return { status: "failed", reused: false, message: result.failure.message };
+    // Échec de l'appel : trois tentatives avant de condamner la branche (docs/06 §5). La
+    // passerelle a déjà fait ses propres relances RÉSEAU (docs/05 §4) ; celles-ci couvrent
+    // ce qui les entoure.
+    const statut = await failStep(prisma, runId, step.key, result.failure.message);
+    return {
+      status: statut === "pending" ? "retry" : "failed",
+      reused: false,
+      message: result.failure.message,
+    };
+  }
+
+  // --------------------------------------- structure du chapitre (docs/09 §3)
+  const defautsStructure = controlerStructure(ctx, template.key, result.data);
+  if (defautsStructure.length > 0) {
+    // docs/09 §3 : « invariants vérifiés mécaniquement AVANT Tribunal ». Laisser passer un
+    // chapitre sans « À retenir », avec un `{{lexique:…}}` mort ou une figure non planifiée,
+    // c'est faire payer au Tribunal — donc à un appel LLM — ce qu'un contrôle gratuit
+    // attrapait. Trois tentatives, comme tout échec d'étape : le modèle peut se reprendre.
+    const message = `Structure du chapitre — ${defautsStructure.join(" | ")}`;
+    const statut = await failStep(prisma, runId, step.key, message);
+    return { status: statut === "pending" ? "retry" : "failed", reused: false, message };
   }
 
   // ------------------------------------------------------------- persistance
   try {
     const artifactRef = await persistStepOutput({
       prisma,
+      runId,
       bookId,
       step,
       template,
       output: result.data,
       locale: step.locale ?? "fr",
+      pieces: ctx.pieces,
+      chapterCount: ctx.plan.chapterCount,
     });
     await markStep(prisma, runId, step.key, "done", {
       inputHash,
@@ -399,13 +533,37 @@ export async function executeStep(
   } catch (error) {
     // Une sortie valide mais impossible à ranger est un défaut du code, pas du modèle.
     // Le dire franchement évite de croire l'étape faite alors que rien n'a été écrit.
-    await markStep(prisma, runId, step.key, "failed", {
-      error: `Persistance de ${step.key} : ${errorMessage(error)}`,
-    });
-    return { status: "failed", reused: false, message: errorMessage(error) };
+    const statut = await failStep(
+      prisma,
+      runId,
+      step.key,
+      `Persistance de ${step.key} : ${errorMessage(error)}`,
+    );
+    return {
+      status: statut === "pending" ? "retry" : "failed",
+      reused: false,
+      message: errorMessage(error),
+    };
   }
 
   return { status: "done", reused: false };
+}
+
+/**
+ * Un autre moteur tenait déjà cette étape.
+ *
+ * Ce n'est ni un échec ni un travail : c'est une course perdue, et le seul comportement juste
+ * est de ne rien faire. La compter comme `failed` condamnerait une branche que quelqu'un est
+ * en train de mener à bien ; la compter comme `done` ferait croire à un travail qu'on n'a pas
+ * fait.
+ */
+function dejaPrise(deps: ExecutorDeps, step: RunPlanStep): StepOutcome {
+  deps.log.info({ step: step.key }, "étape déjà prise par un autre exécuteur : rien à faire");
+  return {
+    status: "skipped",
+    reused: true,
+    message: `L'étape ${step.key} est déjà tenue par un autre exécuteur.`,
+  };
 }
 
 /* ====================================================== étapes sans appel LLM */
@@ -428,6 +586,9 @@ async function runMechanicalStep(
   switch (step.key) {
     case "VERIF-PROMPTS:linter":
       return lintTousLesPrompts(deps, ctx);
+
+    case "VERIF-PROMPTS:juge":
+      return jugerLesPrompts(deps, runId, ctx);
 
     case "PROMPT-SNAPSHOT":
       return gelerLePromptSet(deps, runId, ctx, bookId);
@@ -504,7 +665,172 @@ function lintTousLesPrompts(deps: ExecutorDeps, ctx: RunContext): unknown {
       { defauts },
     );
   }
-  return { controles, defauts: 0 };
+  // La sortie EST un `LintReport` : c'est elle que le gel relit pour écrire `linterPassed`.
+  // Rendre un résumé (`{ controles, defauts: 0 }`) obligeait le gel à réinventer le verdict,
+  // ce qu'il faisait en le codant en dur.
+  const rapport: LintReport = { ok: true, errors: [], warnings: [] };
+  return { ...rapport, controles };
+}
+
+/**
+ * VÉRIF-PROMPTS niveau 2 — le juge des prompts (docs/07 §4).
+ *
+ * « Reçoit les 57 prompts compilés + la Carte d'Identité et vérifie : contradictions entre
+ * prompts, oubli d'une exigence du livre (public, nombre de mots, narration choisie),
+ * dérives par rapport au contrat. »
+ *
+ * UN seul appel pour l'ensemble, c'est le contrat. Et une distinction qui compte : un juge
+ * qui n'a PAS PU se prononcer (quota, réseau, sortie non conforme) n'est pas un juge qui
+ * n'a rien trouvé. Le second cas laisse passer un jeu de prompts approuvé ; le premier doit
+ * le dire. `judgePrompts` rend déjà cette différence — on la propage jusqu'à la sortie de
+ * l'étape plutôt que de l'aplatir en « rien à signaler ».
+ */
+async function jugerLesPrompts(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<unknown> {
+  const { judgePrompts } = await import("@bookforge/prompts");
+  const specialisations = ctx.outputs.get("S2");
+
+  const prompts: { key: string; content: string }[] = [];
+  for (const step of ctx.plan.steps) {
+    if (step.promptKey === undefined) continue;
+    const template = deps.templates.get(step.promptKey);
+    if (template === undefined) continue;
+    if (prompts.some((entree) => entree.key === template.key)) continue;
+    const values = Object.fromEntries(template.variables.map((name) => [name, `{{${name}}}`]));
+    prompts.push({
+      key: template.key,
+      content: specialiser(compilePrompt(template, { values }), specialisations).content,
+    });
+  }
+
+  const carte = ctx.outputs.get("S1");
+  const resultat = await judgePrompts(
+    deps.gateway,
+    {
+      prompts,
+      identityCard: JSON.stringify(carte ?? {}, null, 2),
+      // Les exigences que le juge doit RETROUVER dans les prompts. Elles viennent des options
+      // de lancement, pas d'une reformulation : c'est ce que l'utilisateur a demandé.
+      requirements: [
+        `Public visé : ${ctx.options.audience}.`,
+        `Longueur visée : ${ctx.options.targetWords} mots, ${ctx.plan.chapterCount} chapitres.`,
+        `Moule éditorial : ${ctx.mold.key}.`,
+        `Profil de narration : ${ctx.narration?.name ?? "aucun profil imposé"}.`,
+        `Marque Axion-IA : ${ctx.options.brand}.`,
+      ],
+    },
+    { runId, stepKey: ctx.step.key },
+  );
+
+  // Un constat BLOQUANT arrête le run. `judgePrompts` met `ok: false` dans deux cas très
+  // différents — « je n'ai pas pu me prononcer » et « j'ai trouvé quelque chose de
+  // bloquant » — et les confondre laissait un jeu de prompts condamné partir écrire le livre.
+  const bloquants =
+    resultat.report?.findings.filter((finding) => finding.severity === "bloquante") ?? [];
+  if (bloquants.length > 0) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Le juge des prompts refuse ${bloquants.length} point(s) bloquant(s) : ` +
+        bloquants.map((f) => `${f.promptKeys.join("/")} — ${f.issue}`).join(" | "),
+      { findings: bloquants },
+    );
+  }
+
+  if (!resultat.ok) {
+    // Le juge n'a pas pu se prononcer. On ne bloque PAS le run — docs/07 §4 fait du niveau 1
+    // l'étape bloquante, pas du niveau 2 — mais on l'inscrit noir sur blanc dans la sortie
+    // de l'étape et dans le gel, pour que personne ne croie les prompts approuvés.
+    deps.log.warn({ runId, err: resultat.error }, "juge des prompts non concluant");
+  }
+
+  // Recompilation ciblée, UNE boucle (docs/07 §4 : « corrections appliquées automatiquement
+  // par recompilation ciblée (1 boucle) »). Les `fix` du juge sont ajoutés au prompt du
+  // gabarit visé, dans `CompiledPrompt` — c'est cette ligne que l'exécution relit ensuite,
+  // donc la correction est réellement APPLIQUÉE, et non seulement rapportée.
+  const corrections = await recompilerCible(deps, ctx, resultat);
+
+  // La sortie de l'étape EST le `JudgeResult` : le gel le relit tel quel (`gelerLePromptSet`),
+  // et un résumé aplati aurait perdu la distinction entre « rien trouvé » et « pas pu juger ».
+  return {
+    ok: resultat.ok,
+    report: resultat.report ?? null,
+    toRecompile: resultat.toRecompile,
+    error: resultat.error ?? null,
+    recompiled: corrections,
+    prompts: prompts.length,
+  };
+}
+
+/**
+ * Applique les corrections du juge aux prompts compilés du livre — une seule boucle.
+ *
+ * Les `fix` sont ajoutés au `CompiledPrompt` du gabarit visé plutôt que fondus dans le corps :
+ * le gabarit maître n'appartient pas à ce livre (docs/07 §5, toute édition crée une version),
+ * et l'on doit pouvoir lire ce que le juge a changé et pourquoi.
+ */
+async function recompilerCible(
+  deps: ExecutorDeps,
+  ctx: RunContext,
+  resultat: { report?: { findings: readonly PromptFinding[] } | undefined; toRecompile: string[] },
+): Promise<string[]> {
+  if (resultat.toRecompile.length === 0) return [];
+
+  const bookId = ctx.bookId;
+  const appliquees: string[] = [];
+  for (const cle of resultat.toRecompile) {
+    const fixes = (resultat.report?.findings ?? [])
+      .filter((finding) => finding.promptKeys.includes(cle))
+      .map((finding) => `- ${finding.fix}`);
+    if (fixes.length === 0) continue;
+
+    const existant = await deps.prisma.compiledPrompt.findUnique({
+      where: { bookId_templateKey: { bookId, templateKey: cle } },
+      select: { content: true, editedByUser: true },
+    });
+    // Une édition manuelle prime sur le juge (docs/07 §1) : c'est vous qui avez tranché.
+    if (existant === null || existant.editedByUser) continue;
+
+    await deps.prisma.compiledPrompt.update({
+      where: { bookId_templateKey: { bookId, templateKey: cle } },
+      data: {
+        content: `${existant.content}\n\n## CORRECTIONS DU JUGE DES PROMPTS (VÉRIF-PROMPTS niveau 2)\n\n${fixes.join("\n")}\n`,
+      },
+    });
+    appliquees.push(cle);
+  }
+  return appliquees;
+}
+
+/** Rapport du linter, relu depuis la sortie de l'étape `VERIF-PROMPTS:linter`. */
+function lintDepuisEtape(ctx: RunContext): LintReport {
+  const sortie = ctx.outputs.get("VERIF-PROMPTS:linter") as LintReport | undefined;
+  if (sortie === undefined) {
+    // L'étape de gel dépend du linter dans le plan : son absence signale une arête perdue.
+    // Inventer un rapport vert ici serait le mensonge exact que ce gel doit éviter.
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      "Le gel du PromptSet n'a pas trouvé le rapport de VÉRIF-PROMPTS niveau 1 : il ne peut " +
+        "pas affirmer que les prompts ont été vérifiés.",
+      { step: ctx.step.key },
+    );
+  }
+  return sortie;
+}
+
+/** Rapport du juge, relu depuis la sortie de l'étape — absent si le juge n'a pas tourné. */
+function jugeDepuisEtape(ctx: RunContext): JudgeResult | undefined {
+  const sortie = ctx.outputs.get("VERIF-PROMPTS:juge") as
+    (JudgeResult & { report: JudgeResult["report"] | null; error: string | null }) | undefined;
+  if (sortie === undefined) return undefined;
+  return {
+    ok: sortie.ok,
+    report: sortie.report ?? undefined,
+    toRecompile: sortie.toRecompile,
+    error: sortie.error ?? undefined,
+  };
 }
 
 /**
@@ -527,6 +853,20 @@ async function gelerLePromptSet(
     compiled: ReturnType<typeof compilePrompt>;
   }[] = [];
 
+  // Les VRAIES versions des gabarits, lues en base (docs/04 : « les 57 prompts compilés
+  // exacts + VERSIONS des gabarits »). Le gel écrivait `1` en dur — précisément ce que
+  // `snapshot.ts` interdit d'inventer, et la traçabilité « re-générable avec ses prompts
+  // d'époque » devenait fausse dès la première édition d'un gabarit (docs/07 §5 : « toute
+  // édition crée une version ; les runs en cours gardent la leur »).
+  const versions = new Map<string, number>();
+  for (const ligne of await deps.prisma.promptTemplate.findMany({
+    where: { active: true },
+    select: { key: true, version: true },
+    orderBy: { version: "desc" },
+  })) {
+    if (!versions.has(ligne.key)) versions.set(ligne.key, ligne.version);
+  }
+
   for (const step of ctx.plan.steps) {
     if (step.promptKey === undefined) continue;
     const template = deps.templates.get(step.promptKey);
@@ -539,13 +879,25 @@ async function gelerLePromptSet(
     const values = Object.fromEntries(template.variables.map((name) => [name, `{{${name}}}`]));
     entries.push({
       template,
-      version: 1,
+      // La version en base fait foi ; `1` n'est un repli QUE pour un gabarit absent de la
+      // table — cas d'un catalogue chargé du disque sans seed, en test.
+      version: versions.get(template.key) ?? 1,
       compiled: specialiser(compilePrompt(template, { values }), specialisations),
     });
   }
 
+  // Le rapport RÉEL du linter et celui du juge, relus depuis les sorties d'étapes.
+  //
+  // Le gel portait `{ ok: true, errors: [], warnings: [] }` en dur : il affirmait donc une
+  // vérification qui n'avait pas eu lieu, dans le fichier même dont le commentaire d'en-tête
+  // pose qu'« une absence n'est jamais un succès silencieux ». Les deux rapports existent en
+  // base (`StepState.output` des deux étapes VÉRIF-PROMPTS) : les relire coûte une requête et
+  // rend le gel honnête. `expectedKeys` arme en outre le contrôle d'exhaustivité que
+  // `buildSnapshot` porte déjà et que personne n'appelait.
   const content = buildSnapshot(entries, {
-    lint: { ok: true, errors: [], warnings: [] },
+    lint: lintDepuisEtape(ctx),
+    judge: jugeDepuisEtape(ctx),
+    expectedKeys: entries.map((entry) => entry.template.key),
     frozenAt: ctx.runDate,
   });
 
@@ -586,8 +938,12 @@ async function assemblerLeLexique(
   ctx: RunContext,
 ): Promise<unknown> {
   const seuil = ctx.mold.structure.glossaryMinTerms;
-  if (ctx.glossary.length < seuil) {
-    return { genere: false, termes: ctx.glossary.length, seuil };
+  // `length === 0` est testé séparément du seuil : un moule qui déclare `glossaryMinTerms: 0`
+  // — le moule fiction — rendait `0 < 0` faux et produisait une pièce « Lexique » VIDE dans
+  // le livre. Un seuil de zéro veut dire « pas de plancher », jamais « génère même sans
+  // terme ».
+  if (ctx.approvedGlossary.length === 0 || ctx.approvedGlossary.length < seuil) {
+    return { genere: false, termes: ctx.approvedGlossary.length, seuil };
   }
 
   const entries = await deps.prisma.glossaryEntry.findMany({
