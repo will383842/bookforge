@@ -727,7 +727,10 @@ export async function runCoverRender(
   const i6 = chargerI6(ctx);
 
   const mots = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
-  const pageCount = estimatePageCount(mots > 0 ? mots : ctx.options.targetWords);
+  const pageCount = estimatePageCount(
+    mots > 0 ? mots : ctx.options.targetWords,
+    ctx.pieces.length + 6,
+  );
   const { geometry: attendue } = expectedCoverGeometry({ ...DEFAULT_TRIM, pageCount });
 
   // « Une composition juste dans un mauvais gabarit est aussi inutilisable qu'une

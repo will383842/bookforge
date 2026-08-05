@@ -244,7 +244,8 @@ describe("chapterExcerpt — la fenêtre autour de l'appel {{fig:…}}", () => {
 describe("pageCount et coverGeometry — l'estimation injectée aux prompts", () => {
   it("avant l'écriture : l'objectif du wizard fait foi, pas zéro", () => {
     const { pageCount } = resolveVariables(["pageCount"], contexte({ pieces: [] }));
-    expect(Number(pageCount)).toBe(estimatePageCount(OPTIONS.targetWords));
+    // Le résolveur compte les liminaires assemblées à la fabrication (+6, lot 6).
+    expect(Number(pageCount)).toBe(estimatePageCount(OPTIONS.targetWords, 6));
   });
 
   it("après l'écriture : les mots RÉELS priment sur l'objectif", () => {
@@ -252,8 +253,10 @@ describe("pageCount et coverGeometry — l'estimation injectée aux prompts", ()
       pieces: [piece({ position: 2, wordCount: 10_000 }), piece({ position: 3, wordCount: 9_040 })],
     });
     const { pageCount } = resolveVariables(["pageCount"], ctx);
-    expect(Number(pageCount)).toBe(estimatePageCount(19_040));
-    expect(Number(pageCount)).toBe(80); // la frontière du texte de dos, atteinte pile.
+    // L'égalité avec l'estimation sur les mots RÉELS (≠ objectif wizard) prouve la
+    // primauté du manuscrit écrit.
+    expect(Number(pageCount)).toBe(estimatePageCount(19_040, 2 + 6));
+    expect(Number(pageCount)).not.toBe(estimatePageCount(OPTIONS.targetWords, 2 + 6));
   });
 
   it("l'écho de géométrie fourni à I6 repasse TEL QUEL par le schéma STRICT d'I6", () => {

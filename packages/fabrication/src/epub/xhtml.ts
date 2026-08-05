@@ -91,15 +91,29 @@ export interface XhtmlResult {
  * lien est un jeton opaque (des séparateurs invisibles U+2063 qu'aucun texte de livre ne
  * contient), remplacé après conversion — le lien revient DANS son paragraphe.
  */
+/** Libellés localisés du rendu (casseur lot 6, B8 : un livre EN partait truffé de FR). */
+export const XHTML_LABELS: Record<
+  string,
+  { aretenir: string; aretenirAria: string; actionAria: string }
+> = {
+  fr: { aretenir: "À retenir", aretenirAria: "À retenir", actionAria: "Passez à l'action" },
+  en: { aretenir: "Key takeaways", aretenirAria: "Key takeaways", actionAria: "Take action" },
+};
+
+export function xhtmlLabels(language: string): (typeof XHTML_LABELS)[string] {
+  return XHTML_LABELS[language.slice(0, 2)] ?? XHTML_LABELS.fr!;
+}
+
 export function pivotToXhtml(
   content: string,
   figures: ReadonlyMap<string, FigureRef>,
-  options: { lexiqueFile?: string | null } = {},
+  options: { lexiqueFile?: string | null; language?: string } = {},
 ): XhtmlResult {
   // `null` = AUCUNE page lexique dans ce livre (docs/09 : « le lexique n'apparaît qu'à
   // partir de 6 termes ») : le terme se rend en emphase, jamais en lien mort — le
   // premier Livre d'Or fabriqué a payé cette leçon en erreur epubcheck.
   const lexiqueFile = options.lexiqueFile === undefined ? "lexique.xhtml" : options.lexiqueFile;
+  const libelles = xhtmlLabels(options.language ?? "fr");
   const figuresUsed: string[] = [];
   const lexiqueTermsUsed: string[] = [];
   const tagsConsumed: Record<string, number> = {};
@@ -110,7 +124,7 @@ export function pivotToXhtml(
   const rendre = (nodes: readonly PivotNode[]): string => {
     const morceaux: string[] = [];
     let fusion: string[] = [];
-    let jetons = new Map<string, string>();
+    let jetons = new Map<string, { html: string; href: string }>();
 
     const purger = (): void => {
       if (fusion.length === 0) return;
@@ -120,8 +134,14 @@ export function pivotToXhtml(
       jetons = new Map();
       if (brut.trim().length === 0) return;
       let html = markdownToXhtml(brut);
-      for (const [jeton, remplacement] of enCours) {
-        html = html.replaceAll(jeton, remplacement);
+      for (const [jeton, valeur] of enCours) {
+        html = html.replaceAll(jeton, valeur.html);
+        // `marked` percent-encode les URL : une balise lexique posée en DESTINATION de
+        // lien Markdown ressortait en `href="%E2%81%A3LEX0%E2%81%A3"` que le
+        // remplacement brut ne voyait plus — lien poubelle imprimé (casseur lot 6, B5).
+        // La forme encodée est remplacée par la SEULE chose qui ait un sens là : l'URL
+        // du lexique.
+        html = html.replaceAll(encodeURIComponent(jeton), valeur.href);
       }
       morceaux.push(html);
     };
@@ -129,20 +149,25 @@ export function pivotToXhtml(
     for (const node of nodes) {
       switch (node.type) {
         case "text":
-          fusion.push(node.value);
+          // U+2063 est le séparateur des jetons internes : un texte d'auteur qui le
+          // contiendrait (collage exotique) entrerait en collision avec eux — il est
+          // INVISIBLE et sans valeur typographique, le retirer est sans perte
+          // (casseur lot 6, B4).
+          fusion.push(node.value.replace(/⁣/g, ""));
           break;
 
         case "lexique": {
           compter("lexique");
           lexiqueTermsUsed.push(node.term);
           const jeton = `⁣LEX${jetons.size}⁣`;
-          jetons.set(
-            jeton,
-            lexiqueFile === null
-              ? `<em class="lexique">${escapeXml(node.term)}</em>`
-              : `<a class="lexique" href="${escapeXml(lexiqueFile)}#${lexiqueAnchor(node.term)}">` +
-                  `${escapeXml(node.term)}</a>`,
-          );
+          const href = lexiqueFile === null ? "#" : `${lexiqueFile}#${lexiqueAnchor(node.term)}`;
+          jetons.set(jeton, {
+            html:
+              lexiqueFile === null
+                ? `<em class="lexique">${escapeXml(node.term)}</em>`
+                : `<a class="lexique" href="${escapeXml(href)}">${escapeXml(node.term)}</a>`,
+            href: escapeXml(href),
+          });
           fusion.push(jeton);
           break;
         }
@@ -170,8 +195,8 @@ export function pivotToXhtml(
           compter("aretenir");
           purger();
           morceaux.push(
-            `<aside class="aretenir" role="note" aria-label="À retenir">` +
-              `<p class="aretenir-titre">À retenir</p>\n${rendre(node.children)}</aside>`,
+            `<aside class="aretenir" role="note" aria-label="${escapeXml(libelles.aretenirAria)}">` +
+              `<p class="aretenir-titre">${escapeXml(libelles.aretenir)}</p>\n${rendre(node.children)}</aside>`,
           );
           break;
 
@@ -179,7 +204,7 @@ export function pivotToXhtml(
           compter("action");
           purger();
           morceaux.push(
-            `<aside class="action" role="note" aria-label="Passez à l&#39;action">` +
+            `<aside class="action" role="note" aria-label="${escapeXml(libelles.actionAria)}">` +
               `${rendre(node.children)}</aside>`,
           );
           break;

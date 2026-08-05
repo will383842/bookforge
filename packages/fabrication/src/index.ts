@@ -45,7 +45,9 @@ export {
 } from "./kdp-pricing.js";
 export {
   DEFAULT_TRIM,
-  FRONT_BACK_MATTER_PAGES,
+  DEFAULT_ASSEMBLED_PIECES,
+  FIXED_FRONT_PAGES,
+  PAGES_PER_PIECE_OPENING,
   WORDS_PER_PRINT_PAGE,
   estimatePageCount,
 } from "./pages.js";

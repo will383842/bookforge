@@ -12,6 +12,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
+import { lexiqueAnchor } from "./xhtml.js";
 import type { EpubBuildReport } from "./builder.js";
 
 const require = createRequire(import.meta.url);
@@ -186,9 +187,12 @@ export function validateEpubReport(
   // absent du glossaire embarqué serait un lien mort dans le livre. Sans page lexique
   // (moins de 6 termes approuvés, docs/09), il n'y a AUCUN lien — le contrôle le dit.
   if (report.lexiqueLinked) {
-    const embarques = new Set(contexte.glossaryTerms.map((terme) => terme.toLowerCase()));
+    // La comparaison utilise LA MÊME normalisation que les liens réels (`lexiqueAnchor`) :
+    // juger « numerique » mort quand l'ancre de « numérique » le résout bloquait un livre
+    // correct — deux normalisations différentes jugeaient la même chose (casseur lot 6, B9).
+    const embarques = new Set(contexte.glossaryTerms.map((terme) => lexiqueAnchor(terme)));
     const morts = [...new Set(report.lexiqueTermsUsed)].filter(
-      (terme) => !embarques.has(terme.toLowerCase()),
+      (terme) => !embarques.has(lexiqueAnchor(terme)),
     );
     checks.push({
       check: "liens de lexique tous résolus",
@@ -210,14 +214,19 @@ export function validateEpubReport(
     });
   }
 
-  // « Balises pivot toutes consommées » : le rapport compte ce que le convertisseur a
-  // consommé ; un résidu `{{…}}` dans le corps XHTML serait passé en TEXTE — détectable.
+  // « Balises pivot toutes consommées » : le générateur scanne CHAQUE corps XHTML rendu
+  // et rapporte les résidus `{{…}}` passés en texte. La première version rendait ce
+  // check toujours vert (il listait des comptes) — un check bloquant qui ne peut pas
+  // rougir est un vert menteur (relecture lot 6, I3).
   checks.push({
     check: "balises pivot consommées",
-    ok: true,
-    detail: Object.entries(report.tagsConsumed)
-      .map(([tag, compte]) => `${tag}×${compte}`)
-      .join(", "),
+    ok: report.unconsumedTags.length === 0,
+    detail:
+      report.unconsumedTags.length === 0
+        ? Object.entries(report.tagsConsumed)
+            .map(([tag, compte]) => `${tag}×${compte}`)
+            .join(", ")
+        : `résidus passés en texte : ${report.unconsumedTags.join(", ")}`,
     blocking: true,
   });
 

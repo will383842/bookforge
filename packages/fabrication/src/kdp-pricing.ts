@@ -46,7 +46,14 @@ const marketplaceSchema = z.enum(
   Object.keys(KDP_PRICING.marketplaces) as [Marketplace, ...Marketplace[]],
 );
 
-const centimes = (valeur: number): number => Math.round(valeur * 100) / 100;
+/**
+ * Arrondi COMMERCIAL au centime : le demi-centime monte, toujours. `Math.round(v*100)`
+ * seul héritait du bruit flottant (0,35 × 6,30 = 2,204999… descendait à 2,20 quand
+ * 0,35 × 4,30 = 1,505 montait à 1,51 — ±1 centime au hasard du flottant, casseur lot 6
+ * B2). Le passage par `toFixed(3)` recolle la valeur sur sa décimale exacte AVANT
+ * l'arrondi au centime.
+ */
+const centimes = (valeur: number): number => Math.round(Number(valeur.toFixed(3)) * 100) / 100;
 
 const ebookInputSchema = z
   .object({
@@ -95,13 +102,23 @@ export function ebookRoyalty(input: z.input<typeof ebookInputSchema>): EbookRoya
   }
   const sizeMb = fileSizeBytes / 1_048_576;
   const deliveryCost = centimes(sizeMb * marche.deliveryPerMb);
+  const royalty = centimes(KDP_PRICING.rates.plan70 * (listPrice - deliveryCost));
+  if (royalty <= 0) {
+    // Un fichier dont la livraison mange le prix rend le 70 % ABSURDE — imprimer une
+    // redevance négative dans le kit serait un mensonge chiffré (casseur lot 6, B1).
+    throw new Error(
+      `Au plan 70 %, la livraison (${deliveryCost} ${marche.currency} pour ` +
+        `${sizeMb.toFixed(1)} Mo) absorbe le prix ${listPrice} : redevance ${royalty}. ` +
+        `Choisissez le plan 35 % ou allégez le fichier (K.3).`,
+    );
+  }
   return {
     marketplace,
     currency: marche.currency,
     plan,
     listPrice,
     deliveryCost,
-    royalty: centimes(KDP_PRICING.rates.plan70 * (listPrice - deliveryCost)),
+    royalty,
   };
 }
 
@@ -143,14 +160,20 @@ export interface PrintRoyalty {
 export function printRoyalty(input: z.input<typeof printInputSchema>): PrintRoyalty {
   const { listPrice, marketplace, pageCount } = printInputSchema.parse(input);
   const impression = printingCost(pageCount, marketplace);
-  const royalty = centimes(KDP_PRICING.rates.print * listPrice - impression);
-  if (royalty < 0) {
+  // La garde s'applique à la valeur BRUTE, avant tout arrondi : 3,83 $ donnait une
+  // redevance vraie de −0,002 que l'arrondi ramenait à −0, et « −0 < 0 » est faux —
+  // l'outil validait un prix que KDP refuse (casseur lot 6, B3).
+  const brute = KDP_PRICING.rates.print * listPrice - impression;
+  if (brute < -1e-9) {
+    // Le minimum viable est le PROCHAIN centime au-dessus du point mort, jamais un
+    // arrondi au plus proche qui peut retomber dessous.
+    const minimum = Math.ceil((impression / KDP_PRICING.rates.print - 1e-9) * 100) / 100;
     throw new Error(
-      `Redevance négative (${royalty}) : le prix ${listPrice} ne couvre pas l'impression ` +
-        `(${impression}). KDP refuse un tel prix — le minimum viable est ` +
-        `${centimes(impression / KDP_PRICING.rates.print)}.`,
+      `Redevance négative (${brute.toFixed(4)}) : le prix ${listPrice} ne couvre pas ` +
+        `l'impression (${impression}). KDP refuse un tel prix — le minimum viable est ${minimum}.`,
     );
   }
+  const royalty = centimes(Math.max(0, brute));
   return {
     marketplace,
     currency: KDP_PRICING.marketplaces[marketplace].currency,
@@ -194,8 +217,14 @@ export function royaltyGrid(input: z.input<typeof gridInputSchema>): RoyaltyGrid
     const [min, max] = marche.band70;
     let plan70: RoyaltyGridLine["plan70"];
     if (listPrice >= min && listPrice <= max) {
-      const r = ebookRoyalty({ listPrice, marketplace, fileSizeBytes, plan: 70 });
-      plan70 = { deliveryCost: r.deliveryCost, royalty: r.royalty };
+      // Une livraison qui absorbe le prix rend `ebookRoyalty` levante (B1) : la grille
+      // le DIT — plan70 absent — au lieu d'imprimer un chiffre négatif.
+      try {
+        const r = ebookRoyalty({ listPrice, marketplace, fileSizeBytes, plan: 70 });
+        plan70 = { deliveryCost: r.deliveryCost, royalty: r.royalty };
+      } catch {
+        plan70 = undefined;
+      }
     }
     lignes.push({
       marketplace,

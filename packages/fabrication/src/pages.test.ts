@@ -1,32 +1,49 @@
 /**
- * Estimation du nombre de pages — zone KDP (TDD : tests écrits avant le code).
- *
- * docs/13 §2 impose l'ordre : le pageCount FINAL vient du PDF intérieur (lot 6) et la
- * fabrication rejette un `CoverDesign` composé sur un autre compte. Le studio couverture
- * (lot 5) compose donc sur une ESTIMATION — déclarée comme telle, archivée avec la
- * couverture pour que la fabrication puisse comparer.
+ * Estimation du nombre de pages — zone KDP (TDD). Recalibrée au lot 6 sur la pagination
+ * RÉELLE de Paged.js : le Livre d'Or assemblé (5 263 mots, ~13 pièces) pagine 46 pages,
+ * et l'estimation doit tomber dans la tolérance du dos (±8 pages, D-029) — c'est elle
+ * qui compose le full-wrap AVANT le PDF intérieur (docs/13 §2).
  */
 
 import { describe, expect, it } from "vitest";
 import { KDP_SPECS } from "./kdp-specs.js";
-import { DEFAULT_TRIM, WORDS_PER_PRINT_PAGE, estimatePageCount } from "./pages.js";
+import {
+  DEFAULT_TRIM,
+  FIXED_FRONT_PAGES,
+  PAGES_PER_PIECE_OPENING,
+  WORDS_PER_PRINT_PAGE,
+  estimatePageCount,
+} from "./pages.js";
 
 describe("estimatePageCount", () => {
-  it("compte corps + liminaires : 25 000 mots ≈ 90 pages de corps + 12 liminaires", () => {
-    expect(estimatePageCount(25_000)).toBe(Math.ceil(25_000 / WORDS_PER_PRINT_PAGE) + 12);
+  it("le cas MESURÉ du Livre d'Or : 5 263 mots, 13 pièces → dans la tolérance de 46 pages réelles", () => {
+    const estime = estimatePageCount(5_263, 13);
+    expect(Math.abs(estime - 46)).toBeLessThanOrEqual(8);
+  });
+
+  it("compte corps + ouvertures + pages fixes", () => {
+    expect(estimatePageCount(30_000, 15)).toBe(
+      Math.ceil(30_000 / WORDS_PER_PRINT_PAGE) + 15 * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES,
+    );
+  });
+
+  it("est MONOTONE en mots et en pièces — un livre qui grossit n'a jamais moins de pages", () => {
+    expect(estimatePageCount(10_000, 13)).toBeGreaterThan(estimatePageCount(5_000, 13));
+    expect(estimatePageCount(5_000, 20)).toBeGreaterThan(estimatePageCount(5_000, 10));
   });
 
   it("ne descend JAMAIS sous le minimum KDP de 24 pages", () => {
-    expect(estimatePageCount(500)).toBe(KDP_SPECS.minPageCount);
+    expect(estimatePageCount(0, 0)).toBe(KDP_SPECS.minPageCount);
   });
 
-  it("un livre court reste sous le seuil du texte de dos — c'est une information, pas un bug", () => {
-    expect(estimatePageCount(5_000)).toBeLessThan(KDP_SPECS.spineTextMinPageCount);
+  it("un guide court reste sous le seuil du texte de dos — c'est une information, pas un bug", () => {
+    expect(estimatePageCount(5_263, 13)).toBeLessThan(KDP_SPECS.spineTextMinPageCount);
   });
 
-  it("refuse un compte de mots négatif ou non fini", () => {
+  it("refuse un compte de mots ou de pièces négatif ou non fini", () => {
     expect(() => estimatePageCount(-1)).toThrow();
     expect(() => estimatePageCount(Number.NaN)).toThrow();
+    expect(() => estimatePageCount(1_000, -2)).toThrow();
   });
 });
 

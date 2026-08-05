@@ -458,7 +458,9 @@ function motsDuManuscrit(ctx: RunContext): number {
 
 /** Nombre de pages ESTIMÉ (docs/13 §2 : le compte final sort du PDF intérieur, lot 6). */
 function pagesEstimees(ctx: RunContext): number {
-  return estimatePageCount(motsDuManuscrit(ctx));
+  // Les liminaires assemblées à la fabrication (~6 pièces, docs/09 §1) comptent :
+  // chacune ouvre sur un recto et pèse deux pages en moyenne (mesuré, lot 6).
+  return estimatePageCount(motsDuManuscrit(ctx), ctx.pieces.length + 6);
 }
 
 /**

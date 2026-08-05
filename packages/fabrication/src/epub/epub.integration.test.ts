@@ -49,13 +49,22 @@ async function imageDeTest(figKey: string): Promise<EpubImage> {
   };
 }
 
+// Les IMAGES sont construites UNE fois et réutilisées : le déterminisme promis (et
+// exigé par les golden) est celui de `buildEpub` à entrées égales — l'encodage sharp
+// sous concurrence de la suite complète peut varier d'un octet, et ce n'est pas lui
+// que le golden compare (relecture lot 6, I1 : test flaky à 98/99 sous charge).
+let imagesFigees: { image: EpubImage; couverture: Buffer } | undefined;
+
 async function construire() {
-  const image = await imageDeTest("schema-test");
-  const couverture = await sharp({
-    create: { width: 400, height: 640, channels: 3, background: "#12263a" },
-  })
-    .jpeg()
-    .toBuffer();
+  imagesFigees ??= {
+    image: await imageDeTest("schema-test"),
+    couverture: await sharp({
+      create: { width: 400, height: 640, channels: 3, background: "#12263a" },
+    })
+      .jpeg()
+      .toBuffer(),
+  };
+  const { image, couverture } = imagesFigees;
   return buildEpub(
     {
       identifier: "livre-test-epub",

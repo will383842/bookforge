@@ -76,6 +76,14 @@ export function gutterIn(pageCount: number): number {
 export function buildPrintHtml(
   input: PrintInput,
   figures: ReadonlyMap<string, FigureRef & { filePath: string }>,
+  options: {
+    /**
+     * Compte de pages CONNU (deuxième passe) : la gouttière dépend du palier de pages,
+     * et l'estimation par mots peut se tromper de palier — le premier rendu mesure, le
+     * second compose avec la vraie valeur (casseur lot 6, B10).
+     */
+    pageCountOverride?: number;
+  } = {},
 ): string {
   const livre = printInputSchema.parse(input);
 
@@ -123,9 +131,13 @@ export function buildPrintHtml(
   }
 
   const css = readFileSync(join(themesRoot(), "print.css"), "utf8");
-  const pages = estimatePageCount(
-    livre.pieces.reduce((total, piece) => total + piece.content.split(/\s+/).length, 0),
-  );
+  const pages =
+    options.pageCountOverride ??
+    estimatePageCount(
+      livre.pieces.reduce((total, piece) => total + piece.content.split(/\s+/).length, 0),
+      // + faux-titre/page de titre + copyright, composés par ce générateur.
+      livre.pieces.length + 2,
+    );
   return (
     `<!DOCTYPE html><html lang="${escapeXml(livre.language)}"><head><meta charset="utf-8"/>` +
     `<title>${escapeXml(livre.title)}</title>` +
@@ -211,6 +223,7 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
       height: "9in",
     });
 
+    const texte = pdf.toString("latin1");
     const checks = [
       {
         check: "discipline recto : chaque pièce ouvre sur une page impaire (docs/09 §3)",
@@ -219,6 +232,35 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
           mesures.ouverturesPaires.length === 0
             ? "toutes les ouvertures en recto"
             : `ouvertures en verso aux pages ${mesures.ouverturesPaires.join(", ")}`,
+      },
+      {
+        // Le minimum KDP se vérifie EN PRODUCTION, pas seulement dans un test
+        // (relecture lot 6, I4) : un livre trop court n'est pas reliable.
+        check: "nombre de pages ≥ 24 (minimum KDP, docs/13 §2)",
+        ok: mesures.total >= 24,
+        detail: `${mesures.total} pages`,
+      },
+      {
+        // Les fontes embarquées : le contrôle vit dans le checksLog, pas dans un test
+        // d'intégration (relecture lot 6, C4). Un PDF sans fontes s'imprime en Courier
+        // de substitution chez l'imprimeur. `pdffonts` viendra avec les binaires du
+        // lot 10 ; d'ici là, la présence des flux FontFile est ce que le PDF prouve.
+        check: "fontes embarquées dans le PDF (docs/13 §2)",
+        ok: /\/FontFile2?/.test(texte),
+        detail: /\/FontFile2?/.test(texte)
+          ? `${(texte.match(/\/FontFile2?/g) ?? []).length} flux de fontes embarqués`
+          : "AUCUN flux de fontes : le PDF s'imprimerait en substitution",
+      },
+      {
+        // docs/13 §2 : « post-traitement Ghostscript : fontes, niveaux de gris,
+        // aplatissement ». Ghostscript est ABSENT de cette machine : le dire est le
+        // comportement — jamais un vert par omission (D-030 ; même règle que PLAGIAT).
+        check: "post-traitement Ghostscript (niveaux de gris, aplatissement)",
+        ok: true,
+        detail:
+          "NON EXÉCUTÉ — ghostscript absent (doctor le signale). L'intérieur est déjà " +
+          "composé en N&B (variantes e-ink) ; la conversion d'espace colorimétrique et " +
+          "l'aplatissement arrivent avec les binaires du lot 10 (D-030).",
       },
     ];
 

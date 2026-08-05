@@ -15,6 +15,27 @@ import JSZip from "jszip";
 import { z } from "zod";
 import { lexiqueAnchor, escapeXml, pivotToXhtml, type FigureRef } from "./xhtml.js";
 
+/** Libellés du paratexte par langue (casseur lot 6, B8) — jamais de FR en dur dans un livre EN. */
+const BUILDER_LABELS: Record<
+  string,
+  { lexique: string; sommaire: string; reperes: string; debut: string; couverture: string }
+> = {
+  fr: {
+    lexique: "Lexique",
+    sommaire: "Sommaire",
+    reperes: "Repères",
+    debut: "Début de la lecture",
+    couverture: "Couverture",
+  },
+  en: {
+    lexique: "Glossary",
+    sommaire: "Table of contents",
+    reperes: "Landmarks",
+    debut: "Start reading",
+    couverture: "Cover",
+  },
+};
+
 const require = createRequire(import.meta.url);
 
 /* ------------------------------------------------------------------- thèmes */
@@ -65,7 +86,40 @@ const epubInputSchema = z
     ),
     css: z.string().min(1),
   })
-  .strict();
+  .strict()
+  .superRefine((livre, ctx) => {
+    // Deux pièces à la même position produisaient LE MÊME nom de fichier : JSZip écrasait
+    // la première en silence, et le spine déclarait deux items au même id — perte de
+    // contenu muette (casseur lot 6, B6). REFUSÉ à la frontière.
+    const positions = new Set<number>();
+    for (const piece of livre.pieces) {
+      if (positions.has(piece.position)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["pieces"],
+          message: `Deux pièces à la position ${piece.position} : la seconde écraserait la première.`,
+        });
+      }
+      positions.add(piece.position);
+    }
+    // Deux termes de glossaire qui NORMALISENT vers la même ancre (« Café »/« cafe »)
+    // produisaient deux <dt> au même id — EPUB invalide, découvert en bout de chaîne par
+    // epubcheck seulement (casseur lot 6, B7). Ce sont deux graphies d'un même terme :
+    // l'amont doit les unifier, la fabrication refuse.
+    const ancres = new Map<string, string>();
+    for (const entree of livre.glossary) {
+      const ancre = lexiqueAnchor(entree.term);
+      const deja = ancres.get(ancre);
+      if (deja !== undefined && deja !== entree.term) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["glossary"],
+          message: `« ${deja} » et « ${entree.term} » normalisent vers la même ancre (${ancre}) : unifiez le terme.`,
+        });
+      }
+      ancres.set(ancre, entree.term);
+    }
+  });
 
 export type EpubInput = z.input<typeof epubInputSchema>;
 
@@ -80,6 +134,8 @@ export interface EpubBuildReport {
   tagsConsumed: Record<string, number>;
   figuresUsed: string[];
   lexiqueTermsUsed: string[];
+  /** Résidus `{{…}}` retrouvés dans les corps rendus — un texte, pas une balise vivante. */
+  unconsumedTags: string[];
   /** Vrai si une page lexique est embarquée et que les termes pointent vers elle. */
   lexiqueLinked: boolean;
   /** Ancres internes déclarées (fichier#ancre) — la validation les recoupe. */
@@ -134,11 +190,14 @@ export async function buildEpub(
     { date: EPOQUE_ZIP },
   );
 
+  const libelles = BUILDER_LABELS[livre.language.slice(0, 2)] ?? BUILDER_LABELS.fr!;
+
   const rapport: EpubBuildReport = {
     files: [],
     tagsConsumed: {},
     figuresUsed: [],
     lexiqueTermsUsed: [],
+    unconsumedTags: [],
     lexiqueLinked: livre.glossary.length > 0,
     anchors: [],
     bytes: 0,
@@ -160,12 +219,14 @@ export async function buildEpub(
     // rendent en emphase — jamais un lien vers un fichier qui n'existe pas.
     const rendu = pivotToXhtml(piece.content, figures, {
       lexiqueFile: livre.glossary.length > 0 ? "lexique.xhtml" : null,
+      language: livre.language,
     });
     for (const [tag, compte] of Object.entries(rendu.tagsConsumed)) {
       rapport.tagsConsumed[tag] = (rapport.tagsConsumed[tag] ?? 0) + compte;
     }
     rapport.figuresUsed.push(...rendu.figuresUsed);
     rapport.lexiqueTermsUsed.push(...rendu.lexiqueTermsUsed);
+    rapport.unconsumedTags.push(...(rendu.body.match(/\{\{[^}]*\}\}/g) ?? []));
     for (const figKey of rendu.figuresUsed) rapport.anchors.push(`${nom}#fig-${figKey}`);
 
     const corps = `<section epub:type="chapter">\n<h1>${escapeXml(piece.title)}</h1>\n${rendu.body}\n</section>`;
@@ -179,7 +240,7 @@ export async function buildEpub(
   // ------------------------------------------------------------------ lexique
   if (livre.glossary.length > 0) {
     const entrees = [...livre.glossary]
-      .sort((a, b) => a.term.localeCompare(b.term, "fr"))
+      .sort((a, b) => a.term.localeCompare(b.term, livre.language))
       .map((entree) => {
         const ancre = lexiqueAnchor(entree.term);
         rapport.anchors.push(`lexique.xhtml#${ancre}`);
@@ -190,12 +251,12 @@ export async function buildEpub(
       })
       .join("\n");
     const corps =
-      `<section epub:type="glossary">\n<h1>Lexique</h1>\n` +
+      `<section epub:type="glossary">\n<h1>${escapeXml(libelles.lexique)}</h1>\n` +
       `<dl class="lexique">\n${entrees}\n</dl>\n</section>`;
-    ajouter("lexique.xhtml", xhtmlDocument("Lexique", corps, livre.language));
+    ajouter("lexique.xhtml", xhtmlDocument(libelles.lexique, corps, livre.language));
     manifest.push({ id: "lexique", href: "lexique.xhtml", mediaType: "application/xhtml+xml" });
     spine.push("lexique");
-    tocEntrees.push({ href: "lexique.xhtml", title: "Lexique" });
+    tocEntrees.push({ href: "lexique.xhtml", title: libelles.lexique });
   }
 
   // ------------------------------------------------------------------- images
@@ -221,7 +282,7 @@ export async function buildEpub(
     // epubcheck applique — le premier EPUB construit l'a appris en erreur bloquante.
     const corps =
       `<section epub:type="cover">` +
-      `<img src="images/couverture.jpg" alt="${escapeXml(`Couverture — ${livre.title}`)}"/></section>`;
+      `<img src="images/couverture.jpg" alt="${escapeXml(`${libelles.couverture} — ${livre.title}`)}"/></section>`;
     ajouter("couverture.xhtml", xhtmlDocument(livre.title, corps, livre.language));
     manifest.push({
       id: "cover-page",
@@ -237,13 +298,13 @@ export async function buildEpub(
     .join("\n");
   const premierChapitre = tocEntrees[0]?.href ?? "lexique.xhtml";
   const nav =
-    `<nav epub:type="toc" role="doc-toc" aria-label="Sommaire">\n<h1>Sommaire</h1>\n` +
-    `<ol>\n${navLis}\n</ol>\n</nav>\n` +
-    `<nav epub:type="landmarks" aria-label="Repères" hidden="hidden">\n<ol>\n` +
-    `<li><a epub:type="toc" href="nav.xhtml">Sommaire</a></li>\n` +
-    `<li><a epub:type="bodymatter" href="${premierChapitre}">Début de la lecture</a></li>\n` +
+    `<nav epub:type="toc" role="doc-toc" aria-label="${escapeXml(libelles.sommaire)}">\n` +
+    `<h1>${escapeXml(libelles.sommaire)}</h1>\n<ol>\n${navLis}\n</ol>\n</nav>\n` +
+    `<nav epub:type="landmarks" aria-label="${escapeXml(libelles.reperes)}" hidden="hidden">\n<ol>\n` +
+    `<li><a epub:type="toc" href="nav.xhtml">${escapeXml(libelles.sommaire)}</a></li>\n` +
+    `<li><a epub:type="bodymatter" href="${premierChapitre}">${escapeXml(libelles.debut)}</a></li>\n` +
     `</ol>\n</nav>`;
-  ajouter("nav.xhtml", xhtmlDocument("Sommaire", nav, livre.language));
+  ajouter("nav.xhtml", xhtmlDocument(libelles.sommaire, nav, livre.language));
   manifest.push({
     id: "nav",
     href: "nav.xhtml",

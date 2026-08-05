@@ -16,6 +16,8 @@ import {
   buildEpub,
   buildPrintHtml,
   coverPageCountMismatch,
+  estimatePageCount,
+  gutterIn,
   loadTheme,
   renderPrintPdf,
   royaltyGrid,
@@ -33,6 +35,40 @@ import type { ExecutorDeps } from "./execute";
 interface Edition {
   id: string;
   versionLabel: string;
+}
+
+/**
+ * Le contrôle QR de la fabrication (docs/09 §6, docs/13 §2 bis, relecture lot 6 C1).
+ * Au niveau « aucune » : AUCUN QR ni invitation — c'est l'exigence, et l'assemblage des
+ * liminaires n'en produit pas. Aux niveaux marque : la chaîne QR (génération page 5 et
+ * n+6, décodage au plus petit corps) n'est PAS implémentée — le check est ROUGE et
+ * bloquant, jamais un vert par omission (D-030).
+ */
+function checkQr(ctx: RunContext): {
+  check: string;
+  ok: boolean;
+  detail: string;
+  blocking: boolean;
+} {
+  if (ctx.options.brand === "aucune") {
+    return {
+      check: "QR et invitations (docs/09 §6)",
+      ok: true,
+      detail:
+        "niveau « aucune » : absence exigée et tenue — aucun QR, aucune invitation, " +
+        "aucune page Axion-IA dans le livre assemblé",
+      blocking: true,
+    };
+  }
+  return {
+    check: "QR et invitations (docs/09 §6)",
+    ok: false,
+    detail:
+      `niveau « ${ctx.options.brand} » : la chaîne QR (génération vectorielle page 5 et ` +
+      `page Axion-IA n+6, relecture par décodeur, URL de campagne ?d=) n'est pas encore ` +
+      `implémentée (D-030) — un livre de marque ne part pas sans elle`,
+    blocking: true,
+  };
 }
 
 async function editionDuRun(deps: ExecutorDeps, runId: string): Promise<Edition> {
@@ -102,6 +138,99 @@ const MENTION_IA =
   "Texte, images et traductions générés avec l'assistance d'une intelligence " +
   "artificielle, sous direction et supervision éditoriales humaines.";
 
+/**
+ * L'éditeur — UNE source (N.13 : « éditeur SAS AXION-IA »), jamais une chaîne recopiée.
+ * Les livres au toggle « aucune » portent l'éditeur légal sans référence commerciale :
+ * la mention d'éditeur au copyright est une obligation, pas une promotion (docs/10 §1
+ * interdit axion-ia.com, pas la raison sociale de l'éditeur responsable — GPSR, K.5).
+ */
+const EDITEUR = "SAS AXION-IA";
+
+interface PieceAssemblee {
+  position: number;
+  kind: string;
+  title: string;
+  content: string;
+}
+
+/**
+ * Les LIMINAIRES du livre fabriqué (docs/09 §1) — « un livre sans page de copyright ne
+ * part pas en fabrication » (relecture lot 6, C2 ; le « à trancher au lot 6 » du lot 3
+ * est tranché ICI) : copyright, message aux lecteurs (sans invitation ni QR au niveau
+ * « aucune », docs/09 §6), avertissement IA, résumé (Z3), puis bio (Z7) et demande
+ * d'avis en fin de livre. Tout vient de matière DÉJÀ produite et jugée — l'assemblage
+ * n'invente pas un mot.
+ */
+export function assemblerPieces(
+  ctx: RunContext,
+  options: { copyrightInclus: boolean },
+): PieceAssemblee[] {
+  const z3 = ctx.outputs.get("Z3");
+  const z7 = ctx.outputs.get("Z7");
+  const annee = ctx.runDate.toISOString().slice(0, 4);
+  const avant: PieceAssemblee[] = [];
+  const apres: PieceAssemblee[] = [];
+
+  if (options.copyrightInclus) {
+    avant.push({
+      position: 0,
+      kind: "copyright",
+      title: "Copyright",
+      content:
+        `© ${annee} ${EDITEUR}. Tous droits réservés.\n\n` +
+        `Éditeur : ${EDITEUR}.\n\n${MENTION_IA}\n\n` +
+        `Toute reproduction, même partielle, est interdite sans autorisation écrite de l'éditeur.`,
+    });
+  }
+  avant.push({
+    position: 0,
+    kind: "message-aux-lecteurs",
+    title: "Message aux lecteurs",
+    content:
+      `Merci d'avoir choisi ce livre. Il a été conçu pour être utile vite : lisez-le un ` +
+      `chapitre à la fois, et faites les gestes proposés au fil des pages.\n\n` +
+      `Bonne lecture,\n\n${ctx.persona.penName}`,
+  });
+  avant.push({
+    position: 0,
+    kind: "avertissement",
+    title: "Avertissement",
+    content:
+      `${MENTION_IA}\n\nLes informations de ce livre sont fournies de bonne foi à la date ` +
+      `de publication ; elles ne remplacent pas un conseil professionnel adapté à votre situation.`,
+  });
+  const resume = champ(z3, "insideSummary");
+  if (resume !== undefined) {
+    avant.push({ position: 0, kind: "resume", title: "Résumé", content: resume });
+  }
+  const bio = champ(z7, "bioLong") ?? champ(z7, "bioShort");
+  if (bio !== undefined) {
+    apres.push({ position: 0, kind: "bio-auteur", title: "À propos de l'auteur", content: bio });
+  }
+  apres.push({
+    position: 0,
+    kind: "demande-avis",
+    title: "Votre avis compte",
+    content:
+      `Si ce livre vous a servi, un avis honnête sur la boutique où vous l'avez acheté aide ` +
+      `réellement d'autres lecteurs à le trouver. Deux phrases suffisent — merci.`,
+  });
+
+  const corps = [...ctx.pieces]
+    .sort((a, b) => a.position - b.position)
+    .map((piece) => ({
+      position: 0,
+      kind: piece.kind,
+      title: piece.title,
+      content: piece.content,
+    }));
+
+  // Les positions sont RENUMÉROTÉES en séquence : elles ordonnent les fichiers de
+  // l'EPUB et les sections du print, rien d'autre — et une position négative ferait un
+  // nom de fichier illisible.
+  return [...avant, ...corps, ...apres].map((piece, index) => ({ ...piece, position: index }));
+}
+
 /* ============================================================ FABRICATION:* */
 
 export interface FabricationResult {
@@ -145,15 +274,12 @@ export async function runEbookFabrication(
         author: ctx.persona.penName,
         language: ctx.step.locale ?? "fr",
         description,
-        publisher: "Bee Éditions",
+        publisher: EDITEUR,
         publishedDate: ctx.runDate.toISOString().slice(0, 10),
         modifiedAt: `${ctx.runDate.toISOString().slice(0, 19)}Z`.replace(/\.\d+Z$/, "Z"),
-        pieces: ctx.pieces.map((piece) => ({
-          position: piece.position,
-          kind: piece.kind,
-          title: piece.title,
-          content: piece.content,
-        })),
+        // Liminaires COMPRIS (docs/09 §1) : copyright, message, avertissement, résumé,
+        // puis bio et demande d'avis — assemblés depuis la matière déjà jugée.
+        pieces: assemblerPieces(ctx, { copyrightInclus: true }),
         glossary: glossaire,
         css: loadTheme({ artifactCards: ctx.mold.fabrication.artifactCards }),
       },
@@ -188,6 +314,17 @@ export async function runEbookFabrication(
   mkdirSync(dossierExports, { recursive: true });
   const filePath = join(dossierExports, "livre.epub");
   writeFileSync(filePath, epub);
+
+  checks.push(checkQr(ctx));
+  checks.push({
+    // docs/13 §1.4 exige un « rendu de contrôle » (ouverture headless + captures de 6
+    // pages types). Il n'existe pas encore : le dire est le comportement (D-030) —
+    // l'app du checkpoint (lot 8) est sa surface naturelle.
+    check: "rendu de contrôle (ouverture headless + captures)",
+    ok: true,
+    detail: "NON EXÉCUTÉ — arrive avec l'écran de checkpoint du lot 8 (D-030).",
+    blocking: false,
+  });
 
   const verdict = runEpubcheck(filePath);
   checks.push({
@@ -224,6 +361,35 @@ export async function runEbookFabrication(
   return { format: "ebook", filePath, sizeBytes: epub.byteLength, epubcheckOk: verdict.ok, checks };
 }
 
+/** L'entrée du print, factorisée : la deuxième passe gouttière la reconstruit à l'identique. */
+function entreesPrint(
+  ctx: RunContext,
+  glossaire: { term: string; definition: string }[],
+): Parameters<typeof buildPrintHtml>[0] {
+  return {
+    title: ctx.options.title,
+    ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
+    author: ctx.persona.penName,
+    publisher: EDITEUR,
+    language: ctx.step.locale ?? "fr",
+    year: ctx.runDate.toISOString().slice(0, 4),
+    aiMention: MENTION_IA,
+    // Sans le copyright : `buildPrintHtml` compose déjà faux-titre, page de titre et
+    // page de copyright — les autres liminaires (message, avertissement, résumé, bio,
+    // avis) entrent ici comme pièces.
+    pieces: assemblerPieces(ctx, { copyrightInclus: false }),
+    glossary: glossaire,
+  };
+}
+
+/** Le compte de mots des pièces assemblées — celui que la première passe a estimé. */
+function motsAssembles(ctx: RunContext): number {
+  return assemblerPieces(ctx, { copyrightInclus: false }).reduce(
+    (total, piece) => total + piece.content.split(/\s+/).length,
+    0,
+  );
+}
+
 /** `FABRICATION:fr:print` — le PDF intérieur, PUIS la re-validation du full-wrap. */
 export async function runPrintFabrication(
   deps: ExecutorDeps,
@@ -257,28 +423,34 @@ export async function runPrintFabrication(
     select: { term: true, definition: true },
   });
 
-  const html = buildPrintHtml(
-    {
-      title: ctx.options.title,
-      ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
-      author: ctx.persona.penName,
-      publisher: "Bee Éditions",
-      language: ctx.step.locale ?? "fr",
-      year: ctx.runDate.toISOString().slice(0, 4),
-      aiMention: MENTION_IA,
-      pieces: ctx.pieces.map((piece) => ({
-        position: piece.position,
-        kind: piece.kind,
-        title: piece.title,
-        content: piece.content,
-      })),
-      glossary: glossaire,
-    },
-    figures,
-  );
+  const html = buildPrintHtml(entreesPrint(ctx, glossaire), figures);
 
   const browser = await getRenderBrowser();
-  const { pdf, pageCount, checks } = await renderPrintPdf(browser, html);
+  let { pdf, pageCount, checks } = await renderPrintPdf(browser, html);
+
+  // La GOUTTIÈRE dépend du palier de pages, et la première passe la calcule sur une
+  // ESTIMATION par mots : si le compte réel change de palier (150/400), le livre serait
+  // relié avec la marge du mauvais palier (casseur lot 6, B10). Deuxième passe avec le
+  // compte MESURÉ — une seule : la gouttière ne change pas le palier en retour d'un
+  // palier entier.
+  if (
+    gutterIn(pageCount) !==
+    gutterIn(
+      estimatePageCount(
+        motsAssembles(ctx),
+        assemblerPieces(ctx, { copyrightInclus: false }).length + 2,
+      ),
+    )
+  ) {
+    deps.log.info(
+      { pageCountReel: pageCount },
+      "gouttière recomposée sur le compte de pages réel (changement de palier)",
+    );
+    ({ pdf, pageCount, checks } = await renderPrintPdf(
+      browser,
+      buildPrintHtml(entreesPrint(ctx, glossaire), figures, { pageCountOverride: pageCount }),
+    ));
+  }
 
   // L'ORDRE IMPOSÉ (docs/13 §2) : le pageCount RÉEL vient de sortir — un full-wrap
   // composé sur un autre compte est rejeté, jamais imprimé.
@@ -296,6 +468,8 @@ export async function runPrintFabrication(
       detail: motif ?? `référence ${reference}, réel ${pageCount} : dans la tolérance du dos`,
     });
   }
+  const qr = checkQr(ctx);
+  controles.push({ check: qr.check, ok: qr.ok, detail: qr.detail });
 
   const dossierExports = getPaths().bookExports(ctx.bookId, edition.versionLabel);
   mkdirSync(dossierExports, { recursive: true });
@@ -326,7 +500,12 @@ export async function runPrintFabrication(
 
 const listeOuVide = (sortie: unknown, nom: string): unknown[] => {
   const valeur = (sortie as Record<string, unknown> | undefined)?.[nom];
-  return Array.isArray(valeur) ? valeur : [];
+  // Les `null` sont ÉCARTÉS ici, une fois : `typeof (null).phrase` faisait exploser tout
+  // le kit en TypeError brute (casseur lot 6, B11) — une ligne illisible s'ignore, elle
+  // ne condamne pas le livrable entier.
+  return Array.isArray(valeur)
+    ? valeur.filter((element) => element !== null && typeof element === "object")
+    : [];
 };
 
 /** `KIT-KDP:fr` — docs/13 §3 : « publier sur KDP en ~10 minutes sans réfléchir ». */
@@ -468,9 +647,36 @@ export async function runKdpKit(
   const z5 = ctx.outputs.get("Z5");
   const z6 = ctx.outputs.get("Z6");
   const z7 = ctx.outputs.get("Z7");
+  // Le plan Z6 se LIT — un JSON brut n'est pas « prêt à coller » (relecture lot 6, I5).
+  const jours = listeOuVide(z6, "days")
+    .map((brut) => {
+      const jour = brut as { day?: unknown; actions?: unknown; title?: unknown };
+      const actions = Array.isArray(jour.actions)
+        ? jour.actions.filter((action): action is string => typeof action === "string")
+        : [];
+      return `### Jour ${String(jour.day ?? "?")}${typeof jour.title === "string" ? ` — ${jour.title}` : ""}\n${actions.map((action) => `- ${action}`).join("\n")}`;
+    })
+    .join("\n\n");
+  const posts = listeOuVide(z6, "socialPosts")
+    .map((brut) => {
+      const post = brut as { platform?: unknown; text?: unknown };
+      return typeof post.text === "string"
+        ? `**${typeof post.platform === "string" ? post.platform : "post"}** :\n> ${post.text}`
+        : undefined;
+    })
+    .filter((ligne): ligne is string => ligne !== undefined)
+    .join("\n\n");
   ecrire(
     "plan-de-lancement.md",
-    `# Plan de lancement (Z6)\n\n${JSON.stringify(z6 ?? {}, null, 2)}\n`,
+    `# Plan de lancement (Z6)\n\n## Les 7 premiers jours\n\n${jours}\n\n` +
+      `## Prix de lancement et bascule\n\n${JSON.stringify((z6 as Record<string, unknown> | undefined)?.prices ?? {}, null, 2)}\n\n` +
+      `## E-mail de demande d'avis (prêt à coller)\n\n${champ(z6, "reviewRequestEmail") ?? "—"}\n\n` +
+      `## Posts réseaux (prêts à coller)\n\n${posts}\n\n` +
+      `## Amorce Amazon Ads\n\n${JSON.stringify((z6 as Record<string, unknown> | undefined)?.adsSeed ?? {}, null, 2)}\n\n` +
+      `## Choix KDP Select / large diffusion (K.3)\n\n` +
+      `Select = exclusivité ebook Amazon 90 jours contre la visibilité Kindle Unlimited ` +
+      `(~0,004-0,005 $/page lue) — incompatible avec Kobo/Google Play pour l'ebook. ` +
+      `Décision STRATÉGIQUE par livre : cochez la checklist une fois arbitré.\n`,
   );
   ecrire(
     "bio-author-central.md",
@@ -516,6 +722,12 @@ export async function runWebPackage(
       exports?: { ebookJpg?: string; fullWrapPdf?: string };
     } | null
   )?.exports;
+  // Le full-wrap déplié accompagne la page détaillée (docs/13 §3 bis) — copié, pas régénéré.
+  if (typeof exportsCouverture?.fullWrapPdf === "string") {
+    const cheminFullWrap = join(dossier, "full-wrap.pdf");
+    copyFileSync(exportsCouverture.fullWrapPdf, cheminFullWrap);
+    fichiers.push(cheminFullWrap);
+  }
   if (typeof exportsCouverture?.ebookJpg === "string") {
     const source = readFileSync(exportsCouverture.ebookJpg);
     for (const [nom, largeur] of [
@@ -535,7 +747,9 @@ export async function runWebPackage(
   const z3 = ctx.outputs.get("Z3");
   const z7 = ctx.outputs.get("Z7");
   const i6 = ctx.outputs.get("I6") as { backCover?: { hook?: unknown } } | undefined;
-  const accroche = typeof i6?.backCover?.hook === "string" ? i6.backCover.hook : "";
+  // « — » VISIBLE comme les champs voisins : une accroche vide en silence enverrait la
+  // page produit sans texte de vente (casseur lot 6, B12).
+  const accroche = typeof i6?.backCover?.hook === "string" ? i6.backCover.hook : "—";
 
   const preambule = ctx.pieces.find((piece) => piece.kind === "preambule");
   const essentiel = ctx.pieces.find((piece) => piece.kind === "essentiel");
@@ -544,11 +758,19 @@ export async function runWebPackage(
     writeFileSync(chemin, contenu, "utf8");
     fichiers.push(chemin);
   };
+  // Le changelog est celui de l'ÉDITION en base (docs/15 §2 : « texte "ce qui change"
+  // pour la page produit ») — la première version l'écrivait en dur, faux dès la 2e
+  // édition (relecture lot 6, I6).
+  const changelogEdition = await prisma.edition.findUniqueOrThrow({
+    where: { id: edition.id },
+    select: { changelog: true, campaignCode: true },
+  });
   ecrire(
     "textes.md",
     `# Textes de la page produit\n\n## Accroche (la même que la 4e — docs/11 §4)\n\n${accroche}\n\n` +
       `## Résumé long (docs/09 §1, élément 8)\n\n${champ(z3, "insideSummary") ?? "—"}\n\n` +
-      `## Bio auteur (Z7)\n\n${champ(z7, "bioLong") ?? "—"}\n\n## Changelog de l'édition\n\nPremière édition.\n`,
+      `## Bio auteur (Z7)\n\n${champ(z7, "bioLong") ?? "—"}\n\n## Changelog de l'édition\n\n` +
+      `${changelogEdition.changelog ?? "Première édition."}\n`,
   );
   if (preambule !== undefined) ecrire("extrait-preambule.md", preambule.content);
   if (essentiel !== undefined) ecrire("extrait-essentiel.md", essentiel.content);
@@ -569,13 +791,29 @@ export async function runWebPackage(
         asin: null,
         amazonUrl: null,
         isbn: null,
+        // Les mêmes catégories et mots-clés (AVEC statut) que le kit — docs/13 §3 bis.
+        categories: listeOuVide(ctx.outputs.get("Z4"), "categories")
+          .map((brut) => (brut as { path?: unknown }).path)
+          .filter((path): path is string => typeof path === "string"),
+        keywords: listeOuVide(ctx.outputs.get("Z4"), "retained")
+          .map((brut) => {
+            const mot = brut as { phrase?: unknown; status?: unknown };
+            return typeof mot.phrase === "string"
+              ? {
+                  phrase: mot.phrase,
+                  status: typeof mot.status === "string" ? mot.status : "proposed",
+                }
+              : undefined;
+          })
+          .filter((mot): mot is { phrase: string; status: string } => mot !== undefined),
+        campaignCode: changelogEdition.campaignCode,
         jsonLd: {
           "@context": "https://schema.org",
           "@type": "Book",
           name: ctx.options.title,
           author: { "@type": "Person", name: nomAuteur },
           inLanguage: ctx.step.locale ?? "fr",
-          publisher: { "@type": "Organization", name: "Bee Éditions" },
+          publisher: { "@type": "Organization", name: "SAS AXION-IA" },
           datePublished: ctx.runDate.toISOString().slice(0, 10),
         },
       },

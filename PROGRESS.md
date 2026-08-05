@@ -652,3 +652,62 @@ sur `assets/e2e`, effaçable d'un bloc.
 d'ici là), graphiques/illustrations multiples, budget K.3 à brancher en fabrication
 (lot 6), Assets créés au rendu plutôt qu'à la planification, galerie de fonds (lot 8),
 I1 payé avant le Tribunal, tolérance d'écho 0,5 mm couverte par la re-validation lot 6.
+
+## Lot 6 — Fabrication (2026-08-05)
+
+**Fait.** Le Livre d'Or sort en produits réels : un EPUB que le vrai epubcheck déclare
+sans erreur, un PDF print paginé aux règles de l'édition, un kit KDP qui se publie en
+dix minutes, un paquet web prêt pour axion-ia.com.
+
+- **Le générateur EPUB maison** (docs/13 §1, pas de pandoc) : pivot → XHTML sémantique
+  (chaque balise a son rendu, chaque balise COMPTÉE, l'inline reste dans sa phrase),
+  OPF avec accessibilité N.17, thèmes CSS (défaut + fiches), zip conforme à l'octet,
+  DÉTERMINISTE à l'octet près. Validations bloquantes : epubcheck zéro erreur (JRE
+  portable `.tools/jre`, machine nue comprise), poids K.3 strict + recompression,
+  figures approuvées J11, plan A5 couvert, liens de lexique résolus par LA MÊME
+  normalisation que les liens, résidus `{{…}}` détectés.
+- **La chaîne print** (docs/13 §2) : Paged.js dans Chromium — en-têtes courants
+  verso=livre/recto=chapitre, marges miroir, gouttière par palier RECALÉE sur le compte
+  réel (deuxième passe), discipline recto MESURÉE sur les pages produites, fontes
+  embarquées et ≥ 24 pages vérifiés en production. Le `pageCount` RÉEL sort de la
+  pagination et le full-wrap composé sur un autre compte est REJETÉ (l'ordre imposé) —
+  le rejet s'est déclenché en vrai quand les liminaires sont entrées, et l'estimation a
+  été recalibrée sur la pagination mesurée (D-030 §5).
+- **Les liminaires SONT dans le livre** (docs/09 §1, le « à trancher » du lot 3
+  tranché) : copyright SAS AXION-IA avec mention IA, message aux lecteurs, avertissement,
+  résumé, bio, demande d'avis — assemblés depuis la matière jugée. 27 entrées dans
+  l'EPUB, golden structurel refigé.
+- **L'argent** (K.3, TDD) : table de prix datée et vérifiée contre la doc KDP (le repère
+  « ~2,75 $ » du dossier était périmé — la table réelle fait foi), 70 % = 0,70 × (prix −
+  livraison par marché), redevance négative REFUSÉE avec le conseil, minimum print au
+  PLAFOND du centime, demi-centime qui monte toujours, grille du kit sur le POIDS RÉEL
+  de l'EPUB fabriqué.
+- **Le kit KDP** (docs/13 §3) : livrables copiés, métadonnées avec les 7 mots-clés ET
+  LEUR STATUT (attesté daté / proposé — jamais promu), déclaration IA K.1, checklist
+  K.6 cochée par les validations, plan de lancement Z6 LISIBLE (7 jours, e-mail et
+  posts prêts à coller, analyse Select), bio, citations, contenu A+.
+- **Le paquet web** (§3 bis) : jaquettes WebP/AVIF redimensionnées depuis les MÊMES
+  fichiers, full-wrap pour la page détaillée, extraits E0/E9, changelog de l'ÉDITION,
+  metadonnees.json avec JSON-LD Book, catégories, mots-clés avec statut, campaignCode —
+  et ASIN/URL Amazon VIDES : ils n'existent pas avant la publication.
+- **Gate docs/17 §4 littéral et vert** : epubcheck zéro erreur sur le Livre d'Or (dans
+  l'e2e), golden structurel, poids et calculs KDP testés. 40/40, gate 297 s.
+
+**Relecture adversariale** (reviews/lot-6.md) : la conformité a trouvé quatre critiques
+— pas un n'était un bug de code, tous étaient des MANQUES DE CONFORMITÉ non avoués
+(liminaires absentes, QR inexistant, rendu de contrôle absent, post-traitement muet).
+Corrigés ou avoués en checks « NON EXÉCUTÉ » datés. Le casseur a cassé 12 fois — trois
+sur l'ARGENT (redevance négative rendue, demi-centime au hasard du flottant, minimum
+viable sous le point mort), deux pertes de contenu silencieuses (collision de noms,
+ancres jumelles), un livre EN truffé de français. Tout corrigé en production, 81
+attaques gardées.
+
+**Enseignement du lot** : la re-validation du full-wrap s'est déclenchée toute seule
+quand les liminaires ont grossi le livre — le premier garde-fou du projet qui attrape
+une dérive RÉELLE introduite par une correction. C'est exactement à ça que servent les
+contrôles mécaniques : pas à passer, à ATTRAPER.
+
+**Dette laissée** (échéances en D-030) : chaîne QR (lot 9, BLOQUANTE pour les livres de
+marque d'ici là), contrat typographique mesuré sur le PDF (lot 10), captures du rendu
+et checklist Previewer (lot 8), contenu A+ imagé (lot 8/10), dépôt légal BnF (lot 9),
+golden PDF/kit dédiés (lot 8), série/ISBN et charte dans le thème.

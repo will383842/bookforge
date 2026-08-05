@@ -16,7 +16,13 @@ import {
   spineTextAllowed,
   spineWidthIn,
 } from "./kdp-specs.js";
-import { estimatePageCount, FRONT_BACK_MATTER_PAGES, WORDS_PER_PRINT_PAGE } from "./pages.js";
+import {
+  DEFAULT_ASSEMBLED_PIECES,
+  FIXED_FRONT_PAGES,
+  PAGES_PER_PIECE_OPENING,
+  WORDS_PER_PRINT_PAGE,
+  estimatePageCount,
+} from "./pages.js";
 
 /* ================================================================= le dos */
 
@@ -182,22 +188,26 @@ describe("inchesToPixels — l'unique conversion de la chaîne", () => {
 /* ==================================================== estimation de pages */
 
 describe("estimatePageCount — jamais sous le plancher KDP, frontière du texte de dos", () => {
-  it("0 mot : 24 pages (le plancher), pas 12 pages de liminaires", () => {
-    expect(estimatePageCount(0)).toBe(24);
+  it("0 mot, 0 pièce : 24 pages (le plancher), jamais moins", () => {
+    expect(estimatePageCount(0, 0)).toBe(24);
   });
 
-  it("la formule à la main : 30 000 mots → ceil(30000/280) + 12 = 120 pages", () => {
-    expect(estimatePageCount(30_000)).toBe(
-      Math.ceil(30_000 / WORDS_PER_PRINT_PAGE) + FRONT_BACK_MATTER_PAGES,
+  it("la formule à la main (recalibrée lot 6) : corps + 2 pages par pièce + pages fixes", () => {
+    expect(estimatePageCount(30_000, 15)).toBe(
+      Math.ceil(30_000 / WORDS_PER_PRINT_PAGE) + 15 * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES,
     );
   });
 
-  it("FRONTIÈRE ARGENT : 19 040 mots → 80 pages (texte de dos permis), 19 041 → 81, 18 760 → 79", () => {
-    // 68 × 280 = 19 040 : dernière valeur qui donne exactement 80 pages.
-    expect(estimatePageCount(19_040)).toBe(80);
-    expect(spineTextAllowed(estimatePageCount(19_040))).toBe(true);
-    expect(estimatePageCount(18_760)).toBe(79);
-    expect(spineTextAllowed(estimatePageCount(18_760))).toBe(false);
+  it("FRONTIÈRE ARGENT (formule recalibrée) : le passage 79/80 pages bascule le texte de dos", () => {
+    // Aux pièces par défaut (DEFAULT_ASSEMBLED_PIECES), l'overhead vaut
+    // DEFAULT_ASSEMBLED_PIECES × 2 + 4 pages : la frontière du corps est
+    // (80 − overhead) × 300 mots.
+    const overhead = DEFAULT_ASSEMBLED_PIECES * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES;
+    const frontiere = (80 - overhead) * WORDS_PER_PRINT_PAGE;
+    expect(estimatePageCount(frontiere)).toBe(80);
+    expect(spineTextAllowed(estimatePageCount(frontiere))).toBe(true);
+    expect(estimatePageCount(frontiere - WORDS_PER_PRINT_PAGE)).toBe(79);
+    expect(spineTextAllowed(estimatePageCount(frontiere - WORDS_PER_PRINT_PAGE))).toBe(false);
   });
 
   it("un mot de plus ne fait JAMAIS baisser l'estimation (monotonie)", () => {

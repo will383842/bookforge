@@ -1148,3 +1148,53 @@ encore vérifié par doctor ; le Livre d'Or qui écrivait sous la vraie racine d
 - **Tolérance d'écho 0,5 mm ≈ 9 pages de dos** : suffisant tant que la couverture est
   re-validée en fabrication contre le pageCount du PDF intérieur (docs/13 §2) — le
   garde-fou final du lot 6.
+
+## D-030 — Lot 6 : arbitrages de fabrication, corrections de relecture et dette datée (2026-08-05)
+
+1. **JRE portable dans `.tools/jre`** : epubcheck exige Java ≥ 11 (docs/03 §2) ; plutôt
+   qu'une installation système, `scripts/install-tools.mjs` télécharge un Temurin 21
+   portable (java système prioritaire s'il existe). Une machine nue se reconstruit d'une
+   commande, et le gate « zéro erreur » a toujours son moteur.
+2. **Paged.js dans le Chromium de la chaîne** : Chromium seul ignore en-têtes courants,
+   marges miroir et `break-before: right` — sans Paged.js, le contrat typographique de
+   docs/13 §2 bis serait déclaratif. Le compte de pages RÉEL sort de cette pagination.
+3. **Liminaires assemblées À LA FABRICATION** (relecture C2 ; tranche le « à trancher au
+   lot 6 » du lot 3) : copyright, message aux lecteurs, avertissement IA, résumé (Z3),
+   bio (Z7), demande d'avis — matière déjà produite et jugée, jamais un mot inventé.
+   Les positions sont renumérotées en séquence à l'assemblage.
+4. **Éditeur = `SAS AXION-IA`, une source** (N.13, GPSR) — y compris au niveau de marque
+   « aucune » : la mention légale d'éditeur n'est pas une promotion, docs/10 §1 interdit
+   axion-ia.com, pas la raison sociale de l'éditeur responsable.
+5. **Estimation de pages RECALIBRÉE sur la pagination mesurée** : 300 mots/page + 2
+   pages par ouverture de pièce (recto + blanche moyenne) + 4 pages fixes. L'ancien
+   modèle (mots ÷ 280 + 12) estimait 31 pages pour 46 réelles — et le rejet du
+   full-wrap s'est déclenché, à raison. La tolérance du dos reste ±8 pages (D-029).
+6. **Checks « NON EXÉCUTÉ » plutôt que verts par omission** : rendu de contrôle
+   (captures — lot 8 avec l'écran de checkpoint), post-traitement Ghostscript
+   (niveaux de gris/aplatissement — binaires lot 10), chaîne QR (BLOQUANT rouge au
+   niveau marque tant qu'elle n'existe pas ; absence exigée et tenue au niveau
+   « aucune »). La même règle que PLAGIAT (N.15).
+7. **Arrondi d'argent : le demi-centime monte, toujours** (casseur B2) — recollage
+   décimal (`toFixed(3)`) avant l'arrondi au centime ; garde de redevance sur la valeur
+   BRUTE avant tout arrondi (B3) ; minimum viable au PLAFOND du centime.
+8. **150 DPI ebook approximé par la largeur utile** (1 600 px + palette) : un PNG n'a
+   pas de « DPI » intrinsèque à l'affichage liseuse — la largeur en pixels est la
+   grandeur qui compte, K.3 vise le POIDS. Documenté ici pour que personne n'ajoute une
+   fausse conversion.
+
+**Dette datée :**
+
+- **Chaîne QR complète** (génération vectorielle page 5 + page Axion-IA n+6, relecture
+  par décodeur au plus petit corps, absence de niveau de marque) : lot 9 avec les runs
+  de mise à jour — le check de fabrication BLOQUE tout livre de marque d'ici là.
+- **Contrat typographique §2 bis mesuré** (grille de ligne de base sur le PDF,
+  veuves/orphelines comptées, empagement 60-70 signes, césures max 2, en-têtes relus) :
+  lot 10, avec les outils d'inspection PDF (`pdffonts` et consorts).
+- **Captures du rendu + checklist Previewer 5 points** : lot 8 (écran de checkpoint).
+- **Contenu A+ avec images aux gabarits Amazon, notées J13** : lot 8/10.
+- **Dépôt légal BnF et mentions de narration numérique** dans la checklist : lot 9/V1.1.
+- **Golden files PDF et kit** (docs/16 les cite) : le PDF et le kit sont vérifiés par
+  listes d'attendus structurels dans le Livre d'Or ; des golden dédiés viendront avec
+  la stabilisation du thème print (lot 8, après les retouches UI).
+- **Série et ISBN** portés par `buildEpub` mais jamais alimentés (les champs existent en
+  base) ; **charte du livre non injectée dans le thème** (variables couleurs §1.2).

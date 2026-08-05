@@ -54,14 +54,14 @@
   "recommended": "Épure utile",
   "recommendationRationale": "La niche crie ; le lecteur visé — grand public inquiet — cherche du calme. L'épure gagne le test de vignette : deux mots lisibles là où les concurrents empilent cinq arguments.",
   "geometry": {
-    "widthMm": 312.92,
+    "widthMm": 313.9,
     "heightMm": 234.95,
     "pageWidthMm": 152.4,
-    "spineMm": 1.77,
+    "spineMm": 2.75,
     "bleedMm": 3.18,
     "safetyMm": 6.35,
     "spineSafetyMm": 1.59,
-    "safeArea": { "xMm": 9.53, "yMm": 9.53, "widthMm": 293.86, "heightMm": 215.89 },
+    "safeArea": { "xMm": 9.53, "yMm": 9.53, "widthMm": 294.84, "heightMm": 215.89 },
     "barcodeZone": { "xMm": 98.43, "yMm": 194.95, "widthMm": 50.8, "heightMm": 30.48 },
     "spineTextAllowed": false
   },
@@ -170,5 +170,5 @@
       "rect": { "xMm": 98.43, "yMm": 194.95, "widthMm": 50.8, "heightMm": 30.48 }
     }
   ],
-  "notes": "Dos trop mince pour du texte (31 pages estimées) : aucune couche spine, conformément au seuil KDP."
+  "notes": "Dos trop mince pour du texte (48 pages estimées, liminaires comprises) : aucune couche spine, conformément au seuil KDP."
 }
