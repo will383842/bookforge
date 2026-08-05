@@ -88,6 +88,8 @@ function contexte(overrides: Partial<RunContext> = {}): RunContext {
     pieces: [],
     glossary: [],
     approvedGlossary: [],
+    glossaryEntries: [],
+    piecesSource: [],
     ...overrides,
   };
 }

@@ -21,6 +21,7 @@ import type { PrismaClient } from "@bookforge/db";
 import type { RunPlanStep } from "@bookforge/shared";
 import { upsertPiece } from "./execute";
 import { appliquerEditions, exigerApplication, extraireEditions } from "./edits";
+import { inventaireBalises } from "./context";
 import type { PieceEcrite } from "./context";
 
 export interface PersistInput {
@@ -38,6 +39,8 @@ export interface PersistInput {
   pieces: readonly PieceEcrite[];
   /** Nombre de chapitres que le PLAN a fixé (docs/06 §3) — il fait autorité sur A4. */
   chapterCount: number;
+  /** Pièces SOURCES (fr) pour les étapes de traduction — vide pour une étape fr. */
+  piecesSource?: readonly PieceEcrite[];
 }
 
 /** Référence de l'artefact produit — c'est elle qui va dans `StepState.artifactRef`. */
@@ -70,6 +73,30 @@ export function positionDuChapitre(chapterIndex: number): number {
 }
 
 /* ==================================================================== helpers */
+
+/** La pièce SOURCE (fr) qu'une étape T2 traduit — par index de chapitre ou par kind. */
+function pieceSourceDeTraduction(
+  step: RunPlanStep,
+  piecesSource: readonly PieceEcrite[],
+): PieceEcrite {
+  const chapitre = /^T2:[a-z]+:chapitre:(\d+)$/.exec(step.key);
+  if (chapitre !== null) {
+    const piece = piecesSource.find(
+      (candidate) => candidate.position === positionDuChapitre(Number(chapitre[1])),
+    );
+    if (piece !== undefined) return piece;
+  }
+  const parKind = /^T2:[a-z]+:piece:([a-z-]+)$/.exec(step.key);
+  if (parKind !== null) {
+    const piece = piecesSource.find((candidate) => candidate.kind === parKind[1]);
+    if (piece !== undefined) return piece;
+  }
+  throw new BookForgeError(
+    "ILLEGAL_TRANSITION",
+    `L'étape ${step.key} traduit une pièce source introuvable en français.`,
+    { step: step.key },
+  );
+}
 
 function exigeChapitre(step: RunPlanStep): number {
   if (step.chapterIndex === undefined) {
@@ -517,6 +544,178 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
       ids.push(chapitre.id);
     }
     return { type: "chapter_version", ids };
+  },
+
+  /* ------------------------------------------------------ traduction (docs/12) */
+
+  // T1 fige le glossaire EN : chaque paire source→target devient une `GlossaryEntry`
+  // langue cible (docs/12 §1.1 « écrit dans GlossaryEntry langue en »), idempotente par
+  // (livre, langue, terme). La définition EN est la note d'arbitrage à défaut d'une
+  // définition dédiée — mieux qu'un champ vide, et l'harmonisation peut l'affiner.
+  "T1-bible-traduction": async ({ prisma, bookId, output, locale }) => {
+    const bible = output as { glossary?: unknown };
+    const paires = Array.isArray(bible.glossary) ? bible.glossary : [];
+    const ids: string[] = [];
+    for (const brute of paires) {
+      const paire = brute as { source?: unknown; target?: unknown; note?: unknown };
+      if (typeof paire.source !== "string" || typeof paire.target !== "string") continue;
+      const entree = await prisma.glossaryEntry.upsert({
+        where: { bookId_language_term: { bookId, language: locale, term: paire.target } },
+        create: {
+          bookId,
+          language: locale,
+          term: paire.target,
+          definition:
+            typeof paire.note === "string" && paire.note.length > 0
+              ? paire.note
+              : `Equivalent of the French term « ${paire.source} ».`,
+          // L'approbation vient du Tribunal EN, jamais de la traduction elle-même.
+          approved: false,
+          firstChapter: 1,
+        },
+        update: {},
+        select: { id: true },
+      });
+      ids.push(entree.id);
+    }
+    return { type: "glossary", ids };
+  },
+
+  // T2 : la pièce traduite entre en base APRÈS la vérification mécanique post-T2
+  // (docs/12 §1.2) — balises et figKeys préservés à l'identique, comparés à l'inventaire
+  // du texte SOURCE, jamais à la déclaration du modèle.
+  "T2-traducteur-chapitre": async ({ prisma, bookId, step, output, locale, piecesSource }) => {
+    const source = pieceSourceDeTraduction(step, piecesSource ?? []);
+    const contenuBrut = champ(output, "content", estTexte);
+
+    const attendu = inventaireBalises([source]);
+    const obtenu = inventaireBalises([{ title: source.title, content: contenuBrut }]);
+    const ecarts: string[] = [];
+    if (attendu.length !== obtenu.length) {
+      ecarts.push(
+        `${attendu.length} balise(s) dans la source, ${obtenu.length} dans la traduction`,
+      );
+    }
+    for (let i = 0; i < Math.min(attendu.length, obtenu.length); i += 1) {
+      const a = attendu[i];
+      const b = obtenu[i];
+      if (a === undefined || b === undefined) break;
+      if (a.kind !== b.kind) {
+        ecarts.push(`balise n°${i + 1} : « ${a.kind} » attendu, « ${b.kind} » trouvé`);
+      } else if (a.kind === "fig" && a.value !== b.value) {
+        // La figKey est un IDENTIFIANT, pas un texte : elle ne se traduit jamais.
+        ecarts.push(`figKey n°${i + 1} : « ${a.value} » attendu, « ${b.value} » trouvé`);
+      }
+    }
+    if (ecarts.length > 0) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `Vérification post-T2 (docs/12 §1.2) — balises non préservées dans « ${source.title} » : ` +
+          ecarts.join(" | "),
+        { step: step.key, ecarts },
+      );
+    }
+
+    // Le titre EN arrive en PREMIÈRE LIGNE `# …` du contenu (contrat du gabarit T2,
+    // D-031) : extrait comme titre de pièce, retiré du corps.
+    const titreEn = /^#\s+(.+)\n+/.exec(contenuBrut);
+    const title = titreEn?.[1]?.trim() ?? source.title;
+    const content = titreEn === null ? contenuBrut : contenuBrut.slice(titreEn[0].length);
+
+    const { chapterId, versionId } = await upsertPiece(
+      { prisma },
+      {
+        bookId,
+        locale,
+        position: source.position,
+        kind: source.kind,
+        title,
+        content,
+        producedBy: "T2-traducteur-chapitre",
+        summary: null,
+      },
+    );
+    return { type: "chapter_version", ids: [chapterId, versionId] };
+  },
+
+  // T3 : les corrections d'harmonisation sont ANCRÉES (citation exacte) et appliquées
+  // aux pièces EN — la même mécanique d'éditions que W4/W6. L'intégrité de balises
+  // rendue par le modèle est un rapport ; la vérité mécanique a déjà été établie par la
+  // vérification post-T2, pièce par pièce.
+  "T3-harmonisateur-en": async ({ prisma, bookId, output, locale, pieces }) => {
+    const rapport = output as { fixes?: unknown };
+    const fixes = Array.isArray(rapport.fixes) ? rapport.fixes : [];
+    const ids: string[] = [];
+    for (const brute of fixes) {
+      const fix = brute as { chapterKey?: unknown; before?: unknown; after?: unknown };
+      if (
+        typeof fix.chapterKey !== "string" ||
+        typeof fix.before !== "string" ||
+        typeof fix.after !== "string"
+      ) {
+        continue;
+      }
+      const piece = pieces.find(
+        (candidate) =>
+          candidate.title === fix.chapterKey || String(candidate.position) === fix.chapterKey,
+      );
+      if (piece === undefined || !piece.content.includes(fix.before)) {
+        // Une correction dont la cible est introuvable est INAPPLICABLE : docs/12 §1.4
+        // impose la citation exacte précisément pour que cet échec soit détectable.
+        throw new BookForgeError(
+          "LLM_OUTPUT_INVALID",
+          `Correction T3 inapplicable : « ${fix.before.slice(0, 60)}… » introuvable dans ` +
+            `« ${fix.chapterKey} ».`,
+          { chapterKey: fix.chapterKey },
+        );
+      }
+      const { versionId } = await upsertPiece(
+        { prisma },
+        {
+          bookId,
+          locale,
+          position: piece.position,
+          kind: piece.kind,
+          title: piece.title,
+          content: piece.content.replace(fix.before, fix.after),
+          producedBy: "T3-harmonisateur-en",
+          summary: piece.summary,
+        },
+      );
+      ids.push(versionId);
+    }
+    return { type: "chapter_version", ids };
+  },
+
+  // T4 : le verdict du juge natif entre dans la table Verdict comme tout verdict — la
+  // trace docs/04, et le Tribunal EN qui suit peut le relire.
+  "T4-juge-natif": async ({ prisma, runId, output, locale }) => {
+    const verdict = output as { score?: unknown; passed?: unknown; findings?: unknown };
+    const cree = await prisma.verdict.create({
+      data: {
+        runId,
+        judgeKey: "T4-juge-natif",
+        language: locale,
+        targetType: "manuscript",
+        targetId: `manuscrit:${locale}`,
+        loop: 1,
+        score: typeof verdict.score === "number" ? verdict.score : 0,
+        charges: (Array.isArray(verdict.findings) ? verdict.findings : []) as never,
+        passed: verdict.passed === true,
+      },
+      select: { id: true },
+    });
+    if (verdict.passed !== true) {
+      // Un juge natif qui refuse bloque la branche EN : trois tentatives (docs/06 §5),
+      // puis l'arbitrage humain habituel — jamais un livre EN qui « sent la traduction »
+      // publié parce que personne n'a regardé le verdict.
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `T4-juge-natif refuse le manuscrit ${locale} (note ${String(verdict.score)}).`,
+        { runId },
+      );
+    }
+    return { type: "verdict", ids: [cree.id] };
   },
 });
 

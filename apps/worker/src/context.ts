@@ -81,6 +81,17 @@ export interface RunContext {
   glossary: readonly string[];
   /** Termes réellement APPROUVÉS — ce depuis quoi la pièce « Lexique » est générée. */
   approvedGlossary: readonly string[];
+  /**
+   * Entrées de glossaire COMPLÈTES (terme + définition + langue) : T1 fige le glossaire
+   * FR→EN depuis les définitions, pas depuis une liste de mots (docs/12 §1.1).
+   */
+  glossaryEntries: readonly { term: string; definition: string; language: string }[];
+  /**
+   * Pièces SOURCES (langue d'origine, `fr`) quand l'étape travaille dans une autre
+   * langue : T2 réécrit DEPUIS le français, et `ctx.pieces` est alors la version EN en
+   * cours de construction — deux manuscrits, deux champs, jamais confondus.
+   */
+  piecesSource: readonly PieceEcrite[];
 }
 
 /**
@@ -185,6 +196,10 @@ const EN_ATTENTE: Readonly<Record<string, string>> = Object.freeze({
   pageContent:
     "RÉCUPÉRÉ PAR LA RECHERCHE WEB de la passerelle : utilisez l'outil de recherche pour lire " +
     "les pages listées dans sourceUrl. N'extrayez aucun fait d'une page que vous n'avez pas lue.",
+  calibrationSamples:
+    "INDISPONIBLE — aucun corpus d'étalonnage anglophone n'a encore été mesuré " +
+    "(`bookforge calibrate --lang en`, docs/12 §2). Jugez sur la grille seule, sans " +
+    "prétendre à une comparaison chiffrée avec des références.",
 });
 
 /**
@@ -260,6 +275,13 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   // sans les citations. La distinction n'est pas cosmétique : l'architecte a besoin de savoir
   // CE QU'ON SAIT, pas de relire chaque source, et le jeu complet faisait dépasser à A1 la
   // borne de son propre gabarit — VÉRIF-PROMPTS bloquait l'étape, à raison.
+  culturalReferences: (ctx) => ({
+    // Les références à ADAPTER (docs/12 §1.1) : les histoires R4 et analogies R5 sont
+    // ce que le texte français porte de plus franco-centré. Titres et idées, pas les
+    // textes entiers — T1 a une borne de gabarit.
+    stories: listeDigest(ctx.outputs.get("R4"), "stories", ["id", "title", "angle"]),
+    analogies: listeDigest(ctx.outputs.get("R5"), "analogies", ["id", "concept", "analogy"]),
+  }),
   facts: fromStep("R2"),
   factsDigest: (ctx) => digestDesFaits(ctx),
   // Les seuls faits DÉSIGNÉS PAR LE PLAN pour le visuel courant : I3 reçoit sa matière,
@@ -279,7 +301,9 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   forcedChapterCount: (ctx) =>
     ctx.options.forcedChapters ?? "AUCUN — l'architecte calcule le nombre de chapitres.",
   glossary: (ctx) => ctx.glossary,
+  glossaryFr: (ctx) => ctx.glossaryEntries.filter((entree) => entree.language === "fr"),
   glossaryMinTerms: (ctx) => ctx.mold.structure.glossaryMinTerms,
+  manuscriptEn: manuscript,
   glossaryState: (ctx) => ctx.glossary,
   identityCard: fromStep("S1"),
   language: (ctx) => ctx.step.locale ?? "fr",
@@ -323,6 +347,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   personaExcerpts: (ctx) => ctx.persona.sampleTexts,
   personaStyleGuide: (ctx) => ctx.persona.styleGuide,
   philosophie: (ctx) => philosophieDuCandidat(ctx),
+  previousSummariesEn: (ctx) => resumesPrecedentsEnTraduction(ctx),
   pointsARetenir,
   positioning: fromStep("S4"),
   previousSummaries: (ctx) => resumesPrecedents(ctx),
@@ -342,8 +367,20 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   styleGuide: fromStep("E1"),
   targetChapters: (ctx) => ctx.plan.chapterCount,
   targetWords: (ctx) => ctx.options.targetWords,
+  sourceChapter: (ctx) => pieceSourcePourTraduction(ctx).content,
+  sourceTags: (ctx) => inventaireBalises([pieceSourcePourTraduction(ctx)]),
+  styleGuideEn: (ctx) => {
+    const bible = bibleDeTraduction(ctx) as { styleGuideEn?: unknown };
+    return bible.styleGuideEn ?? bible;
+  },
+  tagInventory: (ctx) => inventaireBalises(ctx.pieces),
+  targetMarket: () =>
+    "Marché anglophone : amazon.com d'abord (lecteur américain grand public), puis .co.uk. " +
+    "Unités impériales avec équivalents métriques entre parenthèses, monnaie en dollars US.",
+  textEn: manuscript,
   threshold: (ctx) => seuilDuJuge(ctx),
   titleAndCover: fromStep("Z1"),
+  translationBible: (ctx) => bibleDeTraduction(ctx),
   titleAndSubtitle: (ctx) => titreRetenu(ctx),
   visualBrief: (ctx) => visuelCourant(ctx),
   visualsPerWords: (ctx) => ctx.mold.visualsPerWords,
@@ -461,6 +498,104 @@ function pagesEstimees(ctx: RunContext): number {
   // Les liminaires assemblées à la fabrication (~6 pièces, docs/09 §1) comptent :
   // chacune ouvre sur un recto et pèse deux pages en moyenne (mesuré, lot 6).
   return estimatePageCount(motsDuManuscrit(ctx), ctx.pieces.length + 6);
+}
+
+/* ------------------------------------------------------- traduction (docs/12) */
+
+/** La bible T1 de la langue de l'étape — `T1:en` pour une étape `en`, jamais en dur. */
+function bibleDeTraduction(ctx: RunContext): unknown {
+  const locale = ctx.step.locale ?? "fr";
+  return fromStep(`T1:${locale}`)(ctx);
+}
+
+/**
+ * La pièce SOURCE (française) que l'étape de traduction réécrit : le chapitre désigné
+ * par `T2:<locale>:chapitre:<i>`, ou la pièce désignée par `T2:<locale>:piece:<kind>`.
+ */
+function pieceSourcePourTraduction(ctx: RunContext): PieceEcrite {
+  const chapitre = /^T2:[a-z]+:chapitre:(\d+)$/.exec(ctx.step.key);
+  if (chapitre !== null) {
+    const index = Number(chapitre[1]);
+    const piece = ctx.piecesSource.find(
+      (candidate) => candidate.position === POSITION_CHAPITRE_1 + index - 1,
+    );
+    if (piece !== undefined) return piece;
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Le chapitre source ${index} n'existe pas en français : rien à traduire.`,
+      { step: ctx.step.key },
+    );
+  }
+  const parKind = /^T2:[a-z]+:piece:([a-z-]+)$/.exec(ctx.step.key);
+  if (parKind !== null) {
+    const piece = ctx.piecesSource.find((candidate) => candidate.kind === parKind[1]);
+    if (piece !== undefined) return piece;
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Aucune pièce source « ${parKind[1]} » en français : rien à traduire.`,
+      { step: ctx.step.key },
+    );
+  }
+  throw new BookForgeError(
+    "ILLEGAL_TRANSITION",
+    `L'étape ${ctx.step.key} demande une pièce source de traduction, mais sa clé n'en désigne aucune.`,
+    { step: ctx.step.key },
+  );
+}
+
+/**
+ * Inventaire MÉCANIQUE des balises d'un jeu de pièces, dans l'ordre d'apparition — la
+ * matière de la « vérification mécanique post-T2 » (docs/12 §1.2) et du `tagInventory`
+ * de T3.
+ */
+export function inventaireBalises(
+  pieces: readonly Pick<PieceEcrite, "content" | "title">[],
+): { piece: string; kind: string; value: string }[] {
+  const inventaire: { piece: string; kind: string; value: string }[] = [];
+  for (const piece of pieces) {
+    walkPivot(parsePivot(piece.content), (noeud) => {
+      if (noeud.type === "fig") {
+        inventaire.push({ piece: piece.title, kind: "fig", value: noeud.figKey });
+      } else if (noeud.type === "lexique") {
+        inventaire.push({ piece: piece.title, kind: "lexique", value: noeud.term });
+      } else if (noeud.type === "encadre") {
+        inventaire.push({ piece: piece.title, kind: `encadre:${noeud.variant}`, value: "" });
+      } else if (noeud.type === "aretenir" || noeud.type === "action") {
+        inventaire.push({ piece: piece.title, kind: noeud.type, value: "" });
+      }
+    });
+  }
+  return inventaire;
+}
+
+/** Résumés EN des pièces déjà traduites AVANT le chapitre courant — vide en tête. */
+function resumesPrecedentsEnTraduction(ctx: RunContext): unknown {
+  const chapitre = /^T2:[a-z]+:chapitre:(\d+)$/.exec(ctx.step.key);
+  if (chapitre === null) {
+    return "SANS OBJET — pièce hors chapitres : pas de continuité narrative à tenir.";
+  }
+  const index = Number(chapitre[1]);
+  const precedents = [...ctx.pieces]
+    .filter((piece) => piece.kind === "chapitre")
+    .sort((a, b) => a.position - b.position)
+    .filter((piece) => piece.position < POSITION_CHAPITRE_1 + index - 1);
+  if (precedents.length === 0) return "NONE — this is the first chapter.";
+  return precedents.map((piece) => ({ title: piece.title, summary: piece.summary }));
+}
+
+/** Digest d'une liste de sortie : quelques champs par entrée, jamais le texte entier. */
+function listeDigest(
+  sortie: unknown,
+  nom: string,
+  champs: readonly string[],
+): Record<string, unknown>[] {
+  const valeur = (sortie as Record<string, unknown> | undefined)?.[nom];
+  if (!Array.isArray(valeur)) return [];
+  return valeur
+    .filter(
+      (entree): entree is Record<string, unknown> => entree !== null && typeof entree === "object",
+    )
+    .map((entree) => Object.fromEntries(champs.map((champ) => [champ, entree[champ]])));
 }
 
 /**

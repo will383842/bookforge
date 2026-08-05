@@ -1288,3 +1288,92 @@ export async function runArtifactBench(
 
   return { tested: artifacts.length, validated, failed };
 }
+
+/* ===================================================== Tribunal d'une LOCALE (docs/12) */
+
+/**
+ * Le Tribunal COMPLET d'une langue traduite (docs/12 §1.4 : « Tribunal EN COMPLET —
+ * 17 juges version EN ») : la salve des juges de texte, version de la locale, sur le
+ * manuscrit traduit ENTIER. Idempotent par verdict, comme les autres salves.
+ *
+ * Pas de boucle de réécriture ici : les passes W sont des gabarits FRANÇAIS, et un
+ * refus EN se corrige par T3/arbitrage humain (D-031) — un refus GÈLE la branche, il ne
+ * tourne pas à vide.
+ */
+export async function runLocaleTribunal(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  locale: string,
+): Promise<{ converged: boolean; failedJudges: string[]; verdictsRendered: number }> {
+  const { prisma, gateway } = deps;
+  if (ctx.pieces.length === 0) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `TRIBUNAL:${locale} : aucun manuscrit ${locale} — la traduction n'a rien produit.`,
+      { runId },
+    );
+  }
+  const juges = await loadJudges(
+    prisma,
+    [...CHAPTER_JUDGES, ...MANUSCRIPT_EXTRA_JUDGES],
+    ctx.mold,
+    locale,
+  );
+  const manuscrit = [...ctx.pieces]
+    .sort((a, b) => a.position - b.position)
+    .map((piece) => `## ${piece.title}\n\n${piece.content}`)
+    .join("\n\n");
+  const targetId = `manuscrit:${locale}`;
+
+  const dejaRendus = await prisma.verdict.findMany({
+    where: { runId, targetType: "book", targetId },
+    select: { judgeKey: true, passed: true, humanOverride: true },
+  });
+  const parJuge = new Map(dejaRendus.map((verdict) => [verdict.judgeKey, verdict]));
+
+  let verdictsRendered = 0;
+  const refus: string[] = [];
+  for (const juge of juges) {
+    const archive = parJuge.get(juge.key);
+    if (archive !== undefined) {
+      if (juge.blocking && !archive.passed && !archive.humanOverride) refus.push(juge.key);
+      continue;
+    }
+    const outcome = await runJudge(gateway, {
+      judge: juge,
+      target: {
+        targetType: "book",
+        targetId,
+        text: manuscrit,
+        readingContract: readingContract(ctx),
+        calibrationExcerpts: undefined,
+        extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
+      },
+      meta: { runId, stepKey: `${judgeNum(juge.key)}:${locale}:boucle:1` },
+      threshold: juge.threshold,
+    });
+    exigerVerdict(outcome, `Tribunal ${locale} : ${juge.key} n'a pas rendu de verdict`);
+    if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
+      /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
+      throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
+    }
+    await prisma.verdict.create({
+      data: {
+        runId,
+        judgeKey: juge.key,
+        language: juge.language,
+        targetType: "book",
+        targetId,
+        loop: 1,
+        score: outcome.score,
+        charges: outcome.payload.charges as never,
+        passed: outcome.passed === true,
+      },
+    });
+    verdictsRendered += 1;
+    if (juge.blocking && outcome.passed !== true) refus.push(juge.key);
+  }
+
+  return { converged: refus.length === 0, failedJudges: refus, verdictsRendered };
+}

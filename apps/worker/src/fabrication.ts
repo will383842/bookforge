@@ -88,6 +88,41 @@ async function editionDuRun(deps: ExecutorDeps, runId: string): Promise<Edition>
   return edition;
 }
 
+/**
+ * L'édition de la LANGUE de l'étape. « La version EN = édition à part entière (`Edition`
+ * language en) avec ses chapitres, verdicts, exports » (docs/12 §2) : pour une locale
+ * autre que fr, l'édition est trouvée-ou-créée au même `versionLabel` que l'édition du
+ * run — deux éditions sœurs, jamais confondues.
+ */
+async function editionPourLocale(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<Edition & { dossierLabel: string }> {
+  const locale = ctx.step.locale ?? "fr";
+  const editionFr = await editionDuRun(deps, runId);
+  if (locale === "fr") return { ...editionFr, dossierLabel: editionFr.versionLabel };
+
+  const existante = await deps.prisma.edition.findFirst({
+    where: { bookId: ctx.bookId, language: locale, versionLabel: editionFr.versionLabel },
+    select: { id: true, versionLabel: true },
+  });
+  const edition =
+    existante ??
+    (await deps.prisma.edition.create({
+      data: {
+        bookId: ctx.bookId,
+        language: locale,
+        versionLabel: editionFr.versionLabel,
+        status: "building",
+      },
+      select: { id: true, versionLabel: true },
+    }));
+  // Les exports de chaque langue vivent dans LEUR dossier : `1.0-en/` à côté de `1.0/`
+  // — un `livre.epub` partagé écraserait l'autre langue en silence (D-031).
+  return { ...edition, dossierLabel: `${edition.versionLabel}-${locale}` };
+}
+
 /** Les images de l'EPUB : les Assets APPROUVÉS, recompressés pour l'ebook (K.3). */
 async function imagesPourEpub(
   deps: ExecutorDeps,
@@ -165,56 +200,86 @@ export function assemblerPieces(
   ctx: RunContext,
   options: { copyrightInclus: boolean },
 ): PieceAssemblee[] {
+  const locale = ctx.step.locale ?? "fr";
+  const en = locale !== "fr";
   const z3 = ctx.outputs.get("Z3");
   const z7 = ctx.outputs.get("Z7");
   const annee = ctx.runDate.toISOString().slice(0, 4);
   const avant: PieceAssemblee[] = [];
   const apres: PieceAssemblee[] = [];
 
+  const mentionIa = en
+    ? "Text, images and translations generated with the assistance of artificial " +
+      "intelligence, under human editorial direction and supervision."
+    : MENTION_IA;
+
   if (options.copyrightInclus) {
     avant.push({
       position: 0,
       kind: "copyright",
       title: "Copyright",
-      content:
-        `© ${annee} ${EDITEUR}. Tous droits réservés.\n\n` +
-        `Éditeur : ${EDITEUR}.\n\n${MENTION_IA}\n\n` +
-        `Toute reproduction, même partielle, est interdite sans autorisation écrite de l'éditeur.`,
+      content: en
+        ? `© ${annee} ${EDITEUR}. All rights reserved.\n\nPublisher: ${EDITEUR}.\n\n` +
+          `${mentionIa}\n\nNo part of this book may be reproduced without written permission.`
+        : `© ${annee} ${EDITEUR}. Tous droits réservés.\n\n` +
+          `Éditeur : ${EDITEUR}.\n\n${mentionIa}\n\n` +
+          `Toute reproduction, même partielle, est interdite sans autorisation écrite de l'éditeur.`,
     });
   }
   avant.push({
     position: 0,
     kind: "message-aux-lecteurs",
-    title: "Message aux lecteurs",
-    content:
-      `Merci d'avoir choisi ce livre. Il a été conçu pour être utile vite : lisez-le un ` +
-      `chapitre à la fois, et faites les gestes proposés au fil des pages.\n\n` +
-      `Bonne lecture,\n\n${ctx.persona.penName}`,
+    title: en ? "A note to readers" : "Message aux lecteurs",
+    content: en
+      ? `Thank you for choosing this book. It was designed to be useful fast: read it one ` +
+        `chapter at a time, and take the suggested actions as you go.\n\n` +
+        `Happy reading,\n\n${ctx.persona.penName}`
+      : `Merci d'avoir choisi ce livre. Il a été conçu pour être utile vite : lisez-le un ` +
+        `chapitre à la fois, et faites les gestes proposés au fil des pages.\n\n` +
+        `Bonne lecture,\n\n${ctx.persona.penName}`,
   });
   avant.push({
     position: 0,
     kind: "avertissement",
-    title: "Avertissement",
-    content:
-      `${MENTION_IA}\n\nLes informations de ce livre sont fournies de bonne foi à la date ` +
-      `de publication ; elles ne remplacent pas un conseil professionnel adapté à votre situation.`,
+    title: en ? "Disclaimer" : "Avertissement",
+    content: en
+      ? `${mentionIa}\n\nThe information in this book is provided in good faith as of the ` +
+        `publication date; it does not replace professional advice tailored to your situation.`
+      : `${mentionIa}\n\nLes informations de ce livre sont fournies de bonne foi à la date ` +
+        `de publication ; elles ne remplacent pas un conseil professionnel adapté à votre situation.`,
   });
-  const resume = champ(z3, "insideSummary");
-  if (resume !== undefined) {
-    avant.push({ position: 0, kind: "resume", title: "Résumé", content: resume });
+  // Résumé et bio viennent de Z3/Z7 — des sorties FRANÇAISES. En EN, les recopier
+  // mettrait du français dans un livre anglais : ils attendent le Bureau du Buzz EN
+  // (D-031, dette datée) et sont simplement absents d'ici là.
+  if (!en) {
+    const resume = champ(z3, "insideSummary");
+    if (resume !== undefined) {
+      avant.push({ position: 0, kind: "resume", title: "Résumé", content: resume });
+    }
+    const bio = champ(z7, "bioLong") ?? champ(z7, "bioShort");
+    if (bio !== undefined) {
+      apres.push({ position: 0, kind: "bio-auteur", title: "À propos de l'auteur", content: bio });
+    }
   }
-  const bio = champ(z7, "bioLong") ?? champ(z7, "bioShort");
-  if (bio !== undefined) {
-    apres.push({ position: 0, kind: "bio-auteur", title: "À propos de l'auteur", content: bio });
-  }
-  apres.push({
-    position: 0,
-    kind: "demande-avis",
-    title: "Votre avis compte",
-    content:
-      `Si ce livre vous a servi, un avis honnête sur la boutique où vous l'avez acheté aide ` +
-      `réellement d'autres lecteurs à le trouver. Deux phrases suffisent — merci.`,
-  });
+  apres.push(
+    en
+      ? {
+          position: 0,
+          kind: "demande-avis",
+          title: "Your review matters",
+          content:
+            `If this book helped you, an honest review on the store where you bought it ` +
+            `genuinely helps other readers find it. Two sentences are enough — thank you.`,
+        }
+      : {
+          position: 0,
+          kind: "demande-avis",
+          title: "Votre avis compte",
+          content:
+            `Si ce livre vous a servi, un avis honnête sur la boutique où vous l'avez acheté aide ` +
+            `réellement d'autres lecteurs à le trouver. Deux phrases suffisent — merci.`,
+        },
+  );
 
   const corps = [...ctx.pieces]
     .sort((a, b) => a.position - b.position)
@@ -249,7 +314,7 @@ export async function runEbookFabrication(
   ctx: RunContext,
 ): Promise<FabricationResult> {
   const { prisma } = deps;
-  const edition = await editionDuRun(deps, runId);
+  const edition = await editionPourLocale(deps, runId, ctx);
   const { images, approvedFigKeys } = await imagesPourEpub(deps, ctx);
 
   const glossaire = await prisma.glossaryEntry.findMany({
@@ -263,7 +328,12 @@ export async function runEbookFabrication(
   const couverture = design === null ? undefined : litCouverture(deps, design.layers);
 
   const z3 = ctx.outputs.get("Z3");
-  const description = champ(z3, "insideSummary") ?? `${ctx.options.title}.`;
+  // La description EN attend le Bureau du Buzz EN (D-031) : d'ici là, le titre — jamais
+  // un résumé FRANÇAIS dans les métadonnées d'un livre anglais.
+  const description =
+    (ctx.step.locale ?? "fr") === "fr"
+      ? (champ(z3, "insideSummary") ?? `${ctx.options.title}.`)
+      : `${ctx.options.title} — English edition.`;
 
   const construire = async (imagesChoisies: EpubImage[]) =>
     buildEpub(
@@ -310,7 +380,7 @@ export async function runEbookFabrication(
     glossaryTerms: glossaire.map((entree) => entree.term),
   });
 
-  const dossierExports = getPaths().bookExports(ctx.bookId, edition.versionLabel);
+  const dossierExports = getPaths().bookExports(ctx.bookId, edition.dossierLabel);
   mkdirSync(dossierExports, { recursive: true });
   const filePath = join(dossierExports, "livre.epub");
   writeFileSync(filePath, epub);
@@ -397,7 +467,7 @@ export async function runPrintFabrication(
   ctx: RunContext,
 ): Promise<FabricationResult> {
   const { prisma } = deps;
-  const edition = await editionDuRun(deps, runId);
+  const edition = await editionPourLocale(deps, runId, ctx);
 
   const assets = await prisma.asset.findMany({
     where: { bookId: ctx.bookId, type: { in: ["schema", "chart"] }, approved: true },
@@ -471,7 +541,7 @@ export async function runPrintFabrication(
   const qr = checkQr(ctx);
   controles.push({ check: qr.check, ok: qr.ok, detail: qr.detail });
 
-  const dossierExports = getPaths().bookExports(ctx.bookId, edition.versionLabel);
+  const dossierExports = getPaths().bookExports(ctx.bookId, edition.dossierLabel);
   mkdirSync(dossierExports, { recursive: true });
   const filePath = join(dossierExports, "interieur-print.pdf");
   writeFileSync(filePath, pdf);
@@ -515,11 +585,69 @@ export async function runKdpKit(
   ctx: RunContext,
 ): Promise<{ files: string[] }> {
   const { prisma } = deps;
-  const edition = await editionDuRun(deps, runId);
-  const dossier = getPaths().kdpKit(ctx.bookId, edition.versionLabel);
+  const edition = await editionPourLocale(deps, runId, ctx);
+  const dossier = getPaths().kdpKit(ctx.bookId, edition.dossierLabel);
   mkdirSync(dossier, { recursive: true });
-  mkdirSync(join(dossier, "contenu-a-plus"), { recursive: true });
   const fichiers: string[] = [];
+  const ecrireDans = (nom: string, contenu: string): void => {
+    const chemin = join(dossier, nom);
+    writeFileSync(chemin, contenu, "utf8");
+    fichiers.push(chemin);
+  };
+
+  // Kit d'une langue TRADUITE : docs/12 §1.5 exige des métadonnées « PENSÉES pour le
+  // marché anglophone, pas traduites » — et le Bureau du Buzz EN n'existe pas encore
+  // (D-031). Le kit livre l'EPUB, la déclaration IA et la grille de prix des marchés
+  // anglophones, et DIT ce qui manque — jamais des métadonnées françaises recopiées.
+  if ((ctx.step.locale ?? "fr") !== "fr") {
+    const epubEn = await prisma.export.findFirst({
+      where: { editionId: edition.id, type: "epub" },
+      orderBy: { createdAt: "desc" },
+    });
+    if (epubEn === null) {
+      throw new BookForgeError("CONFIG_INVALID", "Aucun EPUB de cette langue : rien à livrer.", {
+        runId,
+      });
+    }
+    copyFileSync(epubEn.filePath, join(dossier, "livre.epub"));
+    fichiers.push(join(dossier, "livre.epub"));
+    ecrireDans(
+      "declaration-ia.md",
+      `# AI content declaration (KDP, annexe 99 K.1 — REQUIRED)\n\n` +
+        `- **Text: AI-generated with human editorial supervision.**\n` +
+        `- **Images: AI-assisted generation and composition.**\n` +
+        `- **Translation: AI-generated with human review.**\n\n` +
+        `The declaration is not shown publicly and has no known commercial impact — ` +
+        `there is no reason not to declare, and real account risks if you don't.\n`,
+    );
+    const grilleEn = royaltyGrid({
+      fileSizeBytes: epubEn.sizeBytes,
+      listPrices: { com: 7.99, "co.uk": 5.99 },
+    });
+    ecrireDans(
+      "metadonnees.md",
+      `# KDP metadata — ${ctx.options.title} (English edition)\n\n` +
+        `## Title\n\n${ctx.options.title}\n\n## Author\n\n${ctx.persona.penName}\n\n` +
+        `## À COMPLÉTER — Bureau du Buzz EN non exécuté (D-031)\n\n` +
+        `Description, 7 mots-clés et 3 catégories doivent être PENSÉS pour le marché ` +
+        `anglophone (docs/12 §1.5), pas traduits du kit français. Ils sont volontairement ` +
+        `absents tant que la chaîne buzz EN n'existe pas.\n\n` +
+        `## Prices and net royalties (real file weight: ${(epubEn.sizeBytes / 1024 / 1024).toFixed(2)} MB)\n\n` +
+        grilleEn
+          .map((ligne) => {
+            const plan70 =
+              ligne.plan70 === undefined
+                ? "hors fourchette"
+                : `${ligne.plan70.royalty.toFixed(2)} ${ligne.currency}`;
+            return `- ${ligne.marketplace} : ${ligne.listPrice.toFixed(2)} ${ligne.currency} → 70 % ${plan70}, 35 % ${ligne.plan35.royalty.toFixed(2)} ${ligne.currency} (recommandé ${ligne.recommendedPlan} %)`;
+          })
+          .join("\n") +
+        "\n",
+    );
+    return { files: fichiers };
+  }
+
+  mkdirSync(join(dossier, "contenu-a-plus"), { recursive: true });
   const ecrire = (nom: string, contenu: string): void => {
     const chemin = join(dossier, nom);
     writeFileSync(chemin, contenu, "utf8");
@@ -710,8 +838,8 @@ export async function runWebPackage(
   ctx: RunContext,
 ): Promise<{ files: string[] }> {
   const { prisma } = deps;
-  const edition = await editionDuRun(deps, runId);
-  const dossier = join(getPaths().bookExports(ctx.bookId, edition.versionLabel), "paquet-web");
+  const edition = await editionPourLocale(deps, runId, ctx);
+  const dossier = join(getPaths().bookExports(ctx.bookId, edition.dossierLabel), "paquet-web");
   mkdirSync(dossier, { recursive: true });
   const fichiers: string[] = [];
 

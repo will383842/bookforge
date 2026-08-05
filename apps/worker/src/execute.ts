@@ -250,7 +250,7 @@ export async function buildContext(
           persona: true,
           narration: true,
           series: { select: { sharedBible: true } },
-          glossary: { select: { term: true, approved: true } },
+          glossary: { select: { term: true, approved: true, definition: true, language: true } },
         },
       },
     },
@@ -274,18 +274,39 @@ export async function buildContext(
     },
   });
 
+  const versPiece = (chapter: (typeof chapters)[number]): PieceEcrite => ({
+    position: chapter.position,
+    kind: chapter.kind,
+    title: chapter.title,
+    content: chapter.currentVersion?.content ?? "",
+    wordCount: chapter.currentVersion?.wordCount ?? 0,
+    summary: chapter.currentVersion?.summary ?? null,
+  });
+
   const pieces: PieceEcrite[] = chapters
     // Un chapitre sans version courante n'a pas de texte : le compter ferait croire à une
     // pièce écrite, et le manuscrit assemblé porterait un trou muet.
     .filter((chapter) => chapter.currentVersion !== null)
-    .map((chapter) => ({
-      position: chapter.position,
-      kind: chapter.kind,
-      title: chapter.title,
-      content: chapter.currentVersion?.content ?? "",
-      wordCount: chapter.currentVersion?.wordCount ?? 0,
-      summary: chapter.currentVersion?.summary ?? null,
-    }));
+    .map(versPiece);
+
+  // Les étapes de TRADUCTION lisent DEUX manuscrits : `pieces` est la version de la
+  // langue de l'étape (en construction), `piecesSource` la version française d'origine
+  // (docs/12 §1.2 — T2 réécrit DEPUIS le français). Charger la source pour une étape FR
+  // serait un doublon inutile : elle reste vide.
+  let piecesSource: PieceEcrite[] = [];
+  if ((step.locale ?? "fr") !== "fr") {
+    const sources = await prisma.chapter.findMany({
+      where: { bookId: run.book.id, language: "fr" },
+      orderBy: { position: "asc" },
+      select: {
+        position: true,
+        kind: true,
+        title: true,
+        currentVersion: { select: { content: true, wordCount: true, summary: true } },
+      },
+    });
+    piecesSource = sources.filter((chapter) => chapter.currentVersion !== null).map(versPiece);
+  }
 
   return {
     bookId: run.book.id,
@@ -317,6 +338,12 @@ export async function buildContext(
       approvedGlossary: run.book.glossary
         .filter((entry) => entry.approved)
         .map((entry) => entry.term),
+      glossaryEntries: run.book.glossary.map((entry) => ({
+        term: entry.term,
+        definition: entry.definition,
+        language: entry.language,
+      })),
+      piecesSource,
     },
   };
 }
@@ -582,6 +609,7 @@ export async function executeStep(
       locale: step.locale ?? "fr",
       pieces: ctx.pieces,
       chapterCount: ctx.plan.chapterCount,
+      piecesSource: ctx.piecesSource,
     });
     await markStep(prisma, runId, step.key, "done", {
       inputHash,
@@ -647,6 +675,36 @@ async function runMechanicalStep(
   if (rendu !== null) {
     const { runVisualRender } = await import("./visuals");
     return runVisualRender(deps, runId, ctx, Number(rendu[1]));
+  }
+
+  // Le Tribunal COMPLET d'une langue traduite (docs/12 §1.4) — clé `TRIBUNAL:en`.
+  const tribunalLocale = /^TRIBUNAL:([a-z]{2})$/.exec(step.key);
+  if (tribunalLocale !== null && tribunalLocale[1] !== "fr") {
+    const { runLocaleTribunal } = await import("./tribunal");
+    const resultat = await runLocaleTribunal(deps, runId, ctx, tribunalLocale[1] as string);
+    if (!resultat.converged) {
+      throw new BookForgeError(
+        "ARBITRATION_REQUIRED",
+        `Tribunal ${tribunalLocale[1]} : ${resultat.failedJudges.join(", ")} refusent le ` +
+          `manuscrit traduit. Le run est gelé en attente d'arbitrage (docs/08 §2.3, D-031).`,
+        { failedJudges: resultat.failedJudges },
+      );
+    }
+    return resultat;
+  }
+
+  // Fabrication et kit par LOCALE (docs/12 §1.5, docs/13) — les mêmes exécuteurs, la
+  // langue vient de l'étape.
+  const fabrication = /^FABRICATION:[a-z]{2}:(ebook|print)$/.exec(step.key);
+  if (fabrication !== null) {
+    const { runEbookFabrication, runPrintFabrication } = await import("./fabrication");
+    return fabrication[1] === "ebook"
+      ? runEbookFabrication(deps, runId, ctx)
+      : runPrintFabrication(deps, runId, ctx);
+  }
+  if (/^KIT-KDP:[a-z]{2}$/.test(step.key)) {
+    const { runKdpKit } = await import("./fabrication");
+    return runKdpKit(deps, runId, ctx);
   }
 
   // La boucle qualité d'un chapitre (docs/06 §2) — une étape par chapitre, clé paramétrée.
@@ -777,20 +835,8 @@ async function runMechanicalStep(
       };
     }
 
-    case "FABRICATION:fr:ebook": {
-      const { runEbookFabrication } = await import("./fabrication");
-      return runEbookFabrication(deps, runId, ctx);
-    }
-
-    case "FABRICATION:fr:print": {
-      const { runPrintFabrication } = await import("./fabrication");
-      return runPrintFabrication(deps, runId, ctx);
-    }
-
-    case "KIT-KDP:fr": {
-      const { runKdpKit } = await import("./fabrication");
-      return runKdpKit(deps, runId, ctx);
-    }
+    // FABRICATION:<locale>:<format> et KIT-KDP:<locale> sont routés par regex AVANT le
+    // switch — les mêmes exécuteurs servent toutes les langues (docs/12 §1.5).
 
     case "PAQUET-WEB:fr": {
       const { runWebPackage } = await import("./fabrication");

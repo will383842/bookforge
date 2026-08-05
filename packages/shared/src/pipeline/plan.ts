@@ -541,6 +541,21 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
       );
       chapitresTraduits.push(key);
     }
+    // Le livre EN COMPLET (gate du lot 7) : les pièces hors chapitres se traduisent
+    // aussi — un « Livre d'Or EN complet » sans préambule ni essentiel n'est pas
+    // complet. Le MÊME gabarit T2 s'applique (une pièce est une unité de texte au même
+    // contrat : réécrire en auteur natif, balises intactes) ; la clé porte le KIND, et
+    // l'exécuteur retrouve la pièce source française par lui.
+    const piecesATraduire: string[] = [];
+    if (piecePlanifiee(mold, "preambule")) piecesATraduire.push("preambule");
+    if (piecePlanifiee(mold, "introduction")) piecesATraduire.push("introduction");
+    if (piecePlanifiee(mold, "conclusion")) piecesATraduire.push("conclusion");
+    if (piecePlanifiee(mold, "essentiel")) piecesATraduire.push("essentiel");
+    for (const kind of piecesATraduire) {
+      const key = `T2:${locale}:piece:${kind}`;
+      push(llm(key, "T2-traducteur-chapitre", [`T1:${locale}`], { locale, cost: 1.5 }));
+      chapitresTraduits.push(key);
+    }
     push(llm(`T3:${locale}`, "T3-harmonisateur-en", chapitresTraduits, { locale, cost: 1.5 }));
     push(llm(`T4:${locale}`, "T4-juge-natif", [`T3:${locale}`], { locale }));
     // Tribunal EN (docs/12, lot 7) : déclaré pour la même raison que le double jury FR.
