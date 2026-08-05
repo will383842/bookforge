@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -24,7 +26,17 @@ export default defineConfig({
      * `packages/db` relevait ses 52 `StepState` comme un écart. C'est ce qui rendait le gate
      * rouge une fois sur deux — et un gate non reproductible ne prouve rien (docs/17 §4).
      */
-    env: { BOOKFORGE_TEST_SUITE: "livredor" },
+    env: {
+      BOOKFORGE_TEST_SUITE: "livredor",
+      /**
+       * Racine de données PROPRE à l'e2e. Sans elle, chaque exécution du Livre d'Or
+       * écrivait ses rendus (visuels, couverture) sous la VRAIE racine
+       * `~/BookForge/assets/<bookId>` — dix dossiers orphelins en une matinée de lot 5,
+       * la même famille d'incident que l'étalonnage du lot 4. Tout vit désormais sous
+       * `assets/e2e`, effaçable d'un bloc sans toucher aux données réelles.
+       */
+      BOOKFORGE_HOME: join(homedir(), "BookForge", "assets", "e2e"),
+    },
     environment: "node",
     globals: false,
     restoreMocks: true,

@@ -595,3 +595,60 @@ n'ont de valeur que si la plomberie qui compte leurs voix est elle-même jugée.
 (armés lot 10), bornes de lisibilité hors moule, J1-à-9 non relié au titre, refus
 d'arbitrage sans trace auditable (lot 9), extraits comparatifs sans S3, sorties du banc →
 fiches du livre (lot 6).
+
+## Lot 5 — Visuels & couverture (2026-08-05)
+
+**Fait.** Le livre a des images qu'un juge a regardées, et une couverture aux cotes KDP
+exactes, exportée dans les deux formats qui partiront chez l'imprimeur.
+
+- **La table KDP** (`packages/fabrication`, TDD — les tests avant le code, zone argent) :
+  fond perdu, marges, épaisseur des quatre grammages, gabarit code-barres, seuil du texte
+  de dos — vérifiée contre la doc KDP le 2026-08-05, la date inscrite DANS la table. Dos
+  = pages × épaisseur ; géométrie full-wrap ; estimation de pages bornée à 24.
+- **L'atelier** (`packages/visuals`) : mermaid et Chart.js rendus dans LE MÊME Chromium
+  Playwright (D-028 §1 — `mmdc` n'est qu'un emballage du même moteur), charte injectée au
+  rendu, PNG 300 DPI + variante e-ink au contraste MESURÉ sur les pixels (séparation
+  d'Otsu, bornes calées sur des rendus réels) ; garde des faits : un graphique dont un
+  point cite un fait absent de la FactBase ne se REND pas ; gabarit SVG de secours
+  déterministe ; budget K.3 (rapport + compression qui ne renvoie JAMAIS plus lourd).
+- **Le studio couverture** : composition SVG à couches nommées par panneau, fond continu
+  sur les trois panneaux, texte de dos pivoté, les SEPT invariants de docs/11 §4.4 — un
+  test chacun, dont l'intersection avec une couche volontairement débordante, le seuil
+  79/80 des deux côtés et le contraste mesuré sur le fond réellement rendu — REJOUÉS à
+  l'exécution ; exports JPG ebook portrait 1600×2560, PDF full-wrap aux cotes physiques
+  (MediaBox vérifié), carré 3000×3000 (V1.1).
+- **Le worker** : `RENDU:visuel:n`, `RENDU:graphique`, `I5` = contrôle J11 par image
+  (3 régénérations avec les correctifs du juge, puis gabarit de secours — jamais de trou,
+  et la trace du repli reste dans les verdicts), `COUVERTURE` (écho géométrique d'I6
+  comparé au réel, invariants bloquants, `pageCountReference` archivé pour le rejet du
+  lot 6), `J11-COUVERTURE` (les 15 secondes de la 4e), `CONTROLE-MARQUE` (scan mécanique,
+  plafonds 0/2). Créneaux I2/I3/I4 au-delà du plan A5 : « sans objet », jamais un échec ;
+  illustration planifiée sans chaîne : échec IMMÉDIAT et daté.
+- **Gate docs/17 §4 littéral et vert** : Livre d'Or 34/34 — 3 visuels rendus en vrais
+  pixels (vérifiés fichier par fichier, e-ink comprise), J11 refuse un schéma en essai 1,
+  la régénération remplace réellement le code, accepté en essai 2 ; couverture composée
+  sur 31 pages estimées, exportée aux 2 formats, regardée et acceptée. Gate 212 s.
+
+**Relecture adversariale** (reviews/lot-5.md) : la conformité a exécuté le gate et trouvé
+un critique — l'invariant 7 comparait l'accroche au pitch du MÊME panneau au lieu de la
+description Amazon : un invariant bloquant incapable d'attraper le défaut qu'il nomme —
+plus trois importants (2 régénérations au lieu de 3, repli sans test, illustration en trou
+silencieux). Le casseur a écrit 177 attaques et cassé 4 fois : la compression qui
+ALOURDISSAIT en redimensionnant, le recadrage ebook qui dépendait de l'ordre des attributs
+SVG (le full-wrap entier partait en vignette, silencieusement), et deux cotes jamais
+comparées dans l'écho géométrique (`safeArea`, `spineSafetyMm`). Tout est corrigé en
+production, les 177 attaques restent comme gardes.
+
+**Enseignement du lot** : trois des quatre cassures du casseur sont des « verts
+menteurs » — un contrôle qui tourne, passe, et ne vérifie pas ce qu'il annonce (le
+mauvais champ comparé, la regex qui ne matche plus, la cote absente de la liste). Un
+invariant ne vaut que si un test essaie de le contourner.
+
+**Hygiène** : le Livre d'Or écrivait ses rendus sous la vraie racine `~/BookForge/assets`
+— dix dossiers orphelins en une matinée. La config e2e fixe désormais `BOOKFORGE_HOME`
+sur `assets/e2e`, effaçable d'un bloc.
+
+**Dette laissée** (échéances en D-029) : chaîne d'illustration IA (lot 10, échec daté
+d'ici là), graphiques/illustrations multiples, budget K.3 à brancher en fabrication
+(lot 6), Assets créés au rendu plutôt qu'à la planification, galerie de fonds (lot 8),
+I1 payé avant le Tribunal, tolérance d'écho 0,5 mm couverte par la re-validation lot 6.

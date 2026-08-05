@@ -1,0 +1,275 @@
+/**
+ * RELECTURE ADVERSARIALE — LE CONTEXTE DES VISUELS (docs/17 §5, rôle « casseur », lot 5).
+ *
+ * Cibles : `visuelPlanifie` (créneaux 0 et 99, clés non ancrées, schémas comptés parmi
+ * les graphiques), `chapterExcerpt` (fig absente du texte, chapitre non écrit, fenêtre
+ * autour de l'appel), l'estimation de pages injectée aux prompts, et l'écho de géométrie
+ * fourni à I6 — qui doit repasser TEL QUEL par le schéma strict d'I6.
+ *
+ * Tout est PUR : contexte construit à la main, aucune base, aucun navigateur.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+  buildRunPlan,
+  coverGeometrySchema,
+  launchOptionsSchema,
+  moldConfigSchema,
+  moldStructureSchema,
+  visualPlanSchema,
+  type MoldConfig,
+  type RunPlan,
+  type RunPlanStep,
+} from "@bookforge/shared";
+import { estimatePageCount } from "@bookforge/fabrication";
+import { resolveVariables, visuelPlanifie, type PieceEcrite, type RunContext } from "./context";
+
+/* ------------------------------------------------------------------ fixtures */
+
+const moule: MoldConfig = moldConfigSchema.parse({
+  key: "essai",
+  structure: moldStructureSchema.parse({
+    items: [
+      { kind: "preambule", presence: "required", targetWords: 500 },
+      { kind: "introduction", presence: "required", targetWords: 900 },
+      { kind: "chapitre", presence: "required" },
+      { kind: "conclusion", presence: "required", targetWords: 800 },
+      { kind: "essentiel", presence: "required", targetWords: 1_200 },
+    ],
+  }),
+  wordsPerChapter: { min: 2_200, max: 3_000 },
+});
+
+const OPTIONS = launchOptionsSchema.parse({
+  title: "Livre du casseur des visuels",
+  forcedChapters: 3,
+  locales: ["fr"],
+});
+const PLAN: RunPlan = buildRunPlan({ options: OPTIONS, mold: moule });
+
+/** Le plan A5 : schéma, graphique, schéma — l'ordre qui piège les comptages naïfs. */
+const A5 = visualPlanSchema.parse({
+  visuals: [
+    {
+      figKey: "schema-flux",
+      chapterPosition: 1,
+      type: "schema",
+      title: "Le flux 3-2-1",
+      singleMessage: "Trois copies valent mieux qu'une.",
+      factIds: [],
+      placement: "après le premier exemple",
+      justification: "Un processus se montre.",
+    },
+    {
+      figKey: "graphique-pertes",
+      chapterPosition: 2,
+      type: "chart",
+      title: "Les causes de perte",
+      singleMessage: "La panne domine.",
+      factIds: ["f04"],
+      placement: "milieu du chapitre 2",
+      justification: "Des parts comparées.",
+    },
+    {
+      figKey: "schema-cycle",
+      chapterPosition: 2,
+      type: "schema",
+      title: "Le cycle hebdomadaire",
+      singleMessage: "La régularité fait la sûreté.",
+      factIds: [],
+      placement: "fin du chapitre 2",
+      justification: "Un cycle se dessine.",
+    },
+  ],
+  totalVisuals: 3,
+  ratioNote: "3 visuels pour ~9 000 mots : sous le plafond du moule.",
+});
+
+function etape(key: string, extra: Partial<RunPlanStep> = {}): RunPlanStep {
+  const trouvee = PLAN.steps.find((step) => step.key === key);
+  const base: RunPlanStep = trouvee ?? {
+    key,
+    dependsOn: [],
+    cost: 1,
+    queue: "llm",
+    mechanical: false,
+    humanGate: false,
+  };
+  return { ...base, ...extra };
+}
+
+function piece(overrides: Partial<PieceEcrite> = {}): PieceEcrite {
+  return {
+    position: 2,
+    kind: "chapitre",
+    title: "Chapitre 1",
+    content: "Du texte.",
+    wordCount: 2,
+    summary: null,
+    ...overrides,
+  };
+}
+
+function contexte(overrides: Partial<RunContext> = {}): RunContext {
+  return {
+    step: etape("I2:visuel:1"),
+    bookId: "livre-casseur-visuels",
+    plan: PLAN,
+    options: OPTIONS,
+    mold: moule,
+    runDate: new Date("2026-08-04T09:00:00.000Z"),
+    persona: { penName: "Plume", bio: null, styleGuide: {}, sampleTexts: [] },
+    narration: null,
+    sharedBible: null,
+    outputs: new Map<string, unknown>([["A5", A5]]),
+    pieces: [],
+    glossary: [],
+    approvedGlossary: [],
+    ...overrides,
+  };
+}
+
+/* ================================================================ visuelPlanifie */
+
+describe("visuelPlanifie — créneaux hors plan, comptage par type", () => {
+  it("I2:visuel:2 désigne le DEUXIÈME SCHÉMA, pas le deuxième visuel (le graphique est sauté)", () => {
+    expect(visuelPlanifie(contexte(), "I2:visuel:2")?.figKey).toBe("schema-cycle");
+  });
+
+  it("RENDU:visuel:1 et I2:visuel:1 désignent le même schéma", () => {
+    expect(visuelPlanifie(contexte(), "RENDU:visuel:1")?.figKey).toBe("schema-flux");
+    expect(visuelPlanifie(contexte(), "I2:visuel:1")?.figKey).toBe("schema-flux");
+  });
+
+  it("RENDU:graphique et I3 désignent le PREMIER graphique du plan", () => {
+    expect(visuelPlanifie(contexte(), "RENDU:graphique")?.figKey).toBe("graphique-pertes");
+    expect(visuelPlanifie(contexte(), "I3")?.figKey).toBe("graphique-pertes");
+  });
+
+  it("créneau AU-DELÀ du plan (visuel 99) : « sans objet », jamais un plantage (D-028)", () => {
+    expect(visuelPlanifie(contexte(), "I2:visuel:99")).toBeUndefined();
+    expect(visuelPlanifie(contexte(), "RENDU:visuel:99")).toBeUndefined();
+  });
+
+  it("créneau ZÉRO (I2:visuel:0) : « sans objet » aussi — l'indice -1 ne repêche rien", () => {
+    expect(visuelPlanifie(contexte(), "I2:visuel:0")).toBeUndefined();
+    expect(visuelPlanifie(contexte(), "RENDU:visuel:0")).toBeUndefined();
+  });
+
+  it("clé étrangère (E3:chapitre:1) : aucun visuel, pas une exception", () => {
+    expect(visuelPlanifie(contexte(), "E3:chapitre:1")).toBeUndefined();
+  });
+
+  it("LIMITE ASSUMÉE : la clé n'est pas ancrée à droite — « I2:visuel:1:regen » résout le visuel 1", () => {
+    expect(visuelPlanifie(contexte(), "I2:visuel:1:regen")?.figKey).toBe("schema-flux");
+  });
+
+  it("un plan A5 VIDE (livre sans visuels) : tous les créneaux sont sans objet", () => {
+    const sansVisuels = contexte({
+      outputs: new Map([
+        [
+          "A5",
+          visualPlanSchema.parse({
+            visuals: [],
+            totalVisuals: 0,
+            ratioNote: "Aucun visuel : essai.",
+          }),
+        ],
+      ]),
+    });
+    expect(visuelPlanifie(sansVisuels, "I2:visuel:1")).toBeUndefined();
+    expect(visuelPlanifie(sansVisuels, "I3")).toBeUndefined();
+  });
+
+  it("un A5 illisible LÈVE — un plan corrompu n'est pas un plan vide", () => {
+    const corrompu = contexte({ outputs: new Map([["A5", { visuals: "aucun" }]]) });
+    expect(() => visuelPlanifie(corrompu, "I2:visuel:1")).toThrowError(/A5/);
+  });
+});
+
+/* ================================================================ chapterExcerpt */
+
+describe("chapterExcerpt — la fenêtre autour de l'appel {{fig:…}}", () => {
+  const marqueur = "{{fig:schema-flux}}";
+
+  it("fig APPELÉE loin dans le chapitre : la fenêtre est centrée sur l'appel (1 200 avant, 1 300 après)", () => {
+    const avant = "a".repeat(2_000);
+    const apres = "z".repeat(2_000);
+    const chapitre = piece({ position: 2, content: `${avant}${marqueur}${apres}` });
+    const { chapterExcerpt } = resolveVariables(
+      ["chapterExcerpt"],
+      contexte({ pieces: [chapitre] }),
+    );
+    expect(chapterExcerpt).toContain(marqueur);
+    // La fenêtre démarre à appel − 1 200 = 800, finit à appel + 1 300.
+    expect(chapterExcerpt).toHaveLength(2_500);
+    expect(chapterExcerpt?.startsWith("a".repeat(100))).toBe(true);
+    expect(chapterExcerpt?.endsWith("z".repeat(100))).toBe(true);
+  });
+
+  it("fig PAS ENCORE appelée dans le texte : le début du chapitre fait foi (2 500 premiers caractères)", () => {
+    const contenu = `debut-du-chapitre ${"x".repeat(5_000)}`;
+    const chapitre = piece({ position: 2, content: contenu });
+    const { chapterExcerpt } = resolveVariables(
+      ["chapterExcerpt"],
+      contexte({ pieces: [chapitre] }),
+    );
+    expect(chapterExcerpt).toBe(contenu.slice(0, 2_500));
+  });
+
+  it("appel PROCHE du début : la fenêtre ne déborde pas en négatif", () => {
+    const chapitre = piece({ position: 2, content: `${marqueur}${"z".repeat(3_000)}` });
+    const { chapterExcerpt } = resolveVariables(
+      ["chapterExcerpt"],
+      contexte({ pieces: [chapitre] }),
+    );
+    expect(chapterExcerpt?.startsWith(marqueur)).toBe(true);
+  });
+
+  it("chapitre NON ÉCRIT : une erreur qui nomme le visuel et le chapitre — pas un extrait vide", () => {
+    // Le visuel 2 (schema-cycle) vise le chapitre 2 → position 3, absente des pièces.
+    const ctx = contexte({ step: etape("I2:visuel:2"), pieces: [piece({ position: 2 })] });
+    expect(() => resolveVariables(["chapterExcerpt"], ctx)).toThrowError(/schema-cycle|chapitre 2/);
+  });
+
+  it("créneau sans objet (I2:visuel:99) : chapterExcerpt LÈVE — le résolveur exige un visuel", () => {
+    expect(() =>
+      resolveVariables(["chapterExcerpt"], contexte({ step: etape("I2:visuel:99") })),
+    ).toThrowError(/pas planifié/);
+  });
+});
+
+/* ============================================== pages estimées et géométrie I6 */
+
+describe("pageCount et coverGeometry — l'estimation injectée aux prompts", () => {
+  it("avant l'écriture : l'objectif du wizard fait foi, pas zéro", () => {
+    const { pageCount } = resolveVariables(["pageCount"], contexte({ pieces: [] }));
+    expect(Number(pageCount)).toBe(estimatePageCount(OPTIONS.targetWords));
+  });
+
+  it("après l'écriture : les mots RÉELS priment sur l'objectif", () => {
+    const ctx = contexte({
+      pieces: [piece({ position: 2, wordCount: 10_000 }), piece({ position: 3, wordCount: 9_040 })],
+    });
+    const { pageCount } = resolveVariables(["pageCount"], ctx);
+    expect(Number(pageCount)).toBe(estimatePageCount(19_040));
+    expect(Number(pageCount)).toBe(80); // la frontière du texte de dos, atteinte pile.
+  });
+
+  it("l'écho de géométrie fourni à I6 repasse TEL QUEL par le schéma STRICT d'I6", () => {
+    const { coverGeometry } = resolveVariables(["coverGeometry"], contexte());
+    const parse = coverGeometrySchema.safeParse(JSON.parse(coverGeometry ?? "null"));
+    expect(parse.success, JSON.stringify(parse.success ? "" : parse.error.issues)).toBe(true);
+  });
+
+  it("la géométrie estimée suit l'estimation de pages : dos plus large quand le manuscrit grossit", () => {
+    const mince = JSON.parse(
+      resolveVariables(["coverGeometry"], contexte({ pieces: [] })).coverGeometry ?? "null",
+    ) as { spineMm: number };
+    const epais = JSON.parse(
+      resolveVariables(["coverGeometry"], contexte({ pieces: [piece({ wordCount: 90_000 })] }))
+        .coverGeometry ?? "null",
+    ) as { spineMm: number };
+    expect(epais.spineMm).toBeGreaterThan(mince.spineMm);
+  });
+});

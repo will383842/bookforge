@@ -1,0 +1,403 @@
+/**
+ * RELECTURE ADVERSARIALE — LES SEPT INVARIANTS (docs/17 §5, rôle « casseur »).
+ *
+ * Attaque GÉOMÉTRIQUE : rectangles tangents bord à bord, chevauchement d'un centième de
+ * millimètre, blocs exactement SUR la marge, texte de dos à la frontière 79/80 pages,
+ * budget à exactement 150/151 mots, accroche d'espaces, duplication à la casse près,
+ * et la question « quel bloc image a le droit de toucher la zone code-barres ? ».
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+  backCoverCopySchema,
+  coverDirectionSchema,
+  type BackCoverCopy,
+  type CoverBlock,
+} from "@bookforge/shared";
+import { composeCover } from "./compose.js";
+import { expectedCoverGeometry } from "./geometry.js";
+import {
+  checkBarcodeZone,
+  checkHook,
+  checkNonDuplication,
+  checkSafetyMargins,
+  checkSpineText,
+  checkContrastOnRender,
+  checkWordBudget,
+} from "./invariants.js";
+
+/* ------------------------------------------------------------------ fixtures */
+
+const { geometry } = expectedCoverGeometry({
+  trimWidthIn: 6,
+  trimHeightIn: 9,
+  pageCount: 300,
+  paper: "white",
+});
+
+const zone = geometry.barcodeZone;
+const foldBack = geometry.bleedMm + geometry.pageWidthMm; // 155.58
+const foldFront = foldBack + geometry.spineMm; // 172.74
+
+function bloc(surcharges: Partial<CoverBlock> & Pick<CoverBlock, "layer" | "panel">): CoverBlock {
+  return {
+    kind: "text",
+    content: "Contenu.",
+    rect: { xMm: 20, yMm: 30, widthMm: 100, heightMm: 40 },
+    ...surcharges,
+  } as CoverBlock;
+}
+
+const RESERVE: CoverBlock = bloc({
+  layer: "back.barcode-safe",
+  panel: "back",
+  kind: "reserved",
+  content: undefined,
+  rect: { ...zone },
+});
+
+/* ======================================== invariant 1 — zone code-barres VIDE */
+
+describe("invariant 1 — la zone du code-barres, au millième près", () => {
+  it("sans couche back.barcode-safe : violation — la zone n'est pas réservée", () => {
+    const violations = checkBarcodeZone([bloc({ layer: "back.hook", panel: "back" })], geometry);
+    expect(violations.some((v) => v.message.includes("back.barcode-safe"))).toBe(true);
+  });
+
+  it("TANGENT bord à bord (le bord droit du bloc SUR le bord gauche de la zone) : pas un chevauchement", () => {
+    const tangent = bloc({
+      layer: "back.pitch",
+      panel: "back",
+      rect: { xMm: zone.xMm - 50, yMm: zone.yMm, widthMm: 50, heightMm: 10 },
+    });
+    expect(checkBarcodeZone([RESERVE, tangent], geometry)).toEqual([]);
+  });
+
+  it("un CENTIÈME de millimètre de chevauchement : violation — rien ne s'imprime sous le code-barres", () => {
+    const empiete = bloc({
+      layer: "back.pitch",
+      panel: "back",
+      rect: { xMm: zone.xMm - 50, yMm: zone.yMm, widthMm: 50.01, heightMm: 10 },
+    });
+    const violations = checkBarcodeZone([RESERVE, empiete], geometry);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.layer).toBe("back.pitch");
+  });
+
+  it("le fond continu (image front.background) TRAVERSE la zone sans violation — il passe dessous", () => {
+    const fond = bloc({
+      layer: "front.background",
+      panel: "front",
+      kind: "image",
+      content: undefined,
+      rect: { xMm: 0, yMm: 0, widthMm: geometry.widthMm, heightMm: geometry.heightMm },
+    });
+    expect(checkBarcodeZone([RESERVE, fond], geometry)).toEqual([]);
+  });
+
+  it("un APLAT image qui n'est pas le fond (front.veil) posé sur la zone : violation — il PORTE quelque chose", () => {
+    const voile = bloc({
+      layer: "front.veil",
+      panel: "front",
+      kind: "image",
+      content: undefined,
+      rect: { xMm: zone.xMm, yMm: zone.yMm, widthMm: zone.widthMm, heightMm: zone.heightMm },
+    });
+    const violations = checkBarcodeZone([RESERVE, voile], geometry);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.layer).toBe("front.veil");
+  });
+
+  it("la couche réservée elle-même occupe la zone SANS violation — elle EST la zone", () => {
+    expect(checkBarcodeZone([RESERVE], geometry)).toEqual([]);
+  });
+});
+
+/* ==================================== invariant 2 — marges de sécurité EXACTES */
+
+describe("invariant 2 — blocs exactement SUR la marge (la frontière est inclusive)", () => {
+  it("un bloc posé PILE sur le coin de la surface sûre : conforme", () => {
+    const surLaMarge = bloc({
+      layer: "back.hook",
+      panel: "back",
+      rect: { xMm: geometry.safeArea.xMm, yMm: geometry.safeArea.yMm, widthMm: 40, heightMm: 20 },
+    });
+    expect(checkSafetyMargins([surLaMarge], geometry)).toEqual([]);
+  });
+
+  it("un CENTIÈME de millimètre dans le fond perdu : violation « coupe »", () => {
+    const dehors = bloc({
+      layer: "back.hook",
+      panel: "back",
+      rect: { xMm: geometry.safeArea.xMm - 0.01, yMm: 30, widthMm: 40, heightMm: 20 },
+    });
+    const violations = checkSafetyMargins([dehors], geometry);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("coupe");
+  });
+
+  it("panneau ARRIÈRE : bord droit PILE à safetyMm de la pliure — conforme ; 0,01 mm plus loin — violation « pliure »", () => {
+    const limite = foldBack - geometry.safetyMm;
+    const pile = bloc({
+      layer: "back.pitch",
+      panel: "back",
+      rect: { xMm: limite - 40, yMm: 30, widthMm: 40, heightMm: 20 },
+    });
+    expect(checkSafetyMargins([pile], geometry)).toEqual([]);
+    const tropLoin = bloc({
+      layer: "back.pitch",
+      panel: "back",
+      rect: { xMm: limite - 40, yMm: 30, widthMm: 40.01, heightMm: 20 },
+    });
+    const violations = checkSafetyMargins([tropLoin], geometry);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("pliure");
+  });
+
+  it("panneau AVANT : bord gauche PILE à safetyMm de la pliure — conforme ; 0,01 mm plus près — violation", () => {
+    const limite = foldFront + geometry.safetyMm;
+    const pile = bloc({
+      layer: "front.title",
+      panel: "front",
+      rect: { xMm: limite, yMm: 40, widthMm: 60, heightMm: 30 },
+    });
+    expect(checkSafetyMargins([pile], geometry)).toEqual([]);
+    const tropPres = bloc({
+      layer: "front.title",
+      panel: "front",
+      rect: { xMm: limite - 0.01, yMm: 40, widthMm: 60, heightMm: 30 },
+    });
+    expect(checkSafetyMargins([tropPres], geometry)).toHaveLength(1);
+  });
+
+  it("DOS : le dégagement propre au dos (spineSafetyMm), pas la marge du texte courant", () => {
+    // Avec la marge courante (6,35 mm), un dos de 17,16 mm n'aurait aucune place : la
+    // contrainte serait insatisfiable. Le bloc suivant ne vit QUE grâce à spineSafetyMm.
+    const dosPile = bloc({
+      layer: "spine.title",
+      panel: "spine",
+      rect: {
+        xMm: foldBack + geometry.spineSafetyMm,
+        yMm: 40,
+        widthMm: geometry.spineMm - 2 * geometry.spineSafetyMm,
+        heightMm: 150,
+      },
+    });
+    expect(checkSafetyMargins([dosPile], geometry)).toEqual([]);
+    const deborde = bloc({
+      layer: "spine.title",
+      panel: "spine",
+      rect: {
+        xMm: foldBack + geometry.spineSafetyMm - 0.01,
+        yMm: 40,
+        widthMm: geometry.spineMm - 2 * geometry.spineSafetyMm,
+        heightMm: 150,
+      },
+    });
+    expect(checkSafetyMargins([deborde], geometry)).toHaveLength(1);
+  });
+
+  it("les blocs image et réservés ne sont PAS soumis aux marges du texte", () => {
+    const fond = bloc({
+      layer: "front.background",
+      panel: "front",
+      kind: "image",
+      content: undefined,
+      rect: { xMm: 0, yMm: 0, widthMm: geometry.widthMm, heightMm: geometry.heightMm },
+    });
+    expect(checkSafetyMargins([fond, RESERVE], geometry)).toEqual([]);
+  });
+});
+
+/* ======================================= invariant 3 — texte de dos, 79/80 pages */
+
+describe("invariant 3 — texte de dos à la frontière KDP (79/80 pages)", () => {
+  const geo79 = expectedCoverGeometry({
+    trimWidthIn: 6,
+    trimHeightIn: 9,
+    pageCount: 79,
+    paper: "white",
+  }).geometry;
+  const geo80 = expectedCoverGeometry({
+    trimWidthIn: 6,
+    trimHeightIn: 9,
+    pageCount: 80,
+    paper: "white",
+  }).geometry;
+  const blocDos = bloc({ layer: "spine.title", panel: "spine", content: "Titre du dos" });
+
+  it("79 pages + texte de dos : violation — KDP refusera l'impression", () => {
+    expect(geo79.spineTextAllowed).toBe(false);
+    const violations = checkSpineText([blocDos], undefined, geo79);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("mince");
+  });
+
+  it("80 pages + texte de dos : conforme — le seuil est « dès 80 », pas 81", () => {
+    expect(geo80.spineTextAllowed).toBe(true);
+    expect(checkSpineText([blocDos], undefined, geo80)).toEqual([]);
+  });
+
+  it("80 pages et dos MUET : violation aussi — le si-et-seulement-si joue dans les deux sens", () => {
+    const violations = checkSpineText([], undefined, geo80);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("muet");
+  });
+
+  it("un spineText fait d'ESPACES ne compte pas comme texte de dos (79 pages : conforme)", () => {
+    expect(checkSpineText([], "   ", geo79)).toEqual([]);
+  });
+
+  it("un bloc de dos au contenu d'espaces ne compte pas non plus (79 pages : conforme)", () => {
+    const vide = bloc({ layer: "spine.title", panel: "spine", content: "  " });
+    expect(checkSpineText([vide], undefined, geo79)).toEqual([]);
+  });
+
+  it("le spineText hors blocs suffit à satisfaire un dos épais", () => {
+    expect(checkSpineText([], "Titre — Auteur", geo80)).toEqual([]);
+  });
+});
+
+/* ============================================ invariant 4 — accroche présente */
+
+describe("invariant 4 — l'accroche, jusque dans la couche posée", () => {
+  it("une accroche d'ESPACES est une accroche absente", () => {
+    const violations = checkHook([bloc({ layer: "back.hook", panel: "back", content: " \n\t " })]);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.invariant).toBe(4);
+  });
+
+  it("aucun bloc back.hook : violation", () => {
+    expect(checkHook([bloc({ layer: "back.pitch", panel: "back" })])).toHaveLength(1);
+  });
+
+  it("une accroche réelle : conforme", () => {
+    expect(checkHook([bloc({ layer: "back.hook", panel: "back", content: "Et si… ?" })])).toEqual(
+      [],
+    );
+  });
+});
+
+/* ===================================== invariant 5 — budget à 150/151 mots pile */
+
+function quatrieme(motsDePitch: number): BackCoverCopy {
+  // category + hook + proof.quote + proof.attribution + bio + footer = 6 mots exactement.
+  return backCoverCopySchema.parse({
+    category: "Pratique",
+    hook: "Agissez.",
+    bullets: [],
+    pitch: Array.from({ length: motsDePitch }, (_, i) => `mot${i}`).join(" "),
+    proof: { quote: "Indispensable.", attribution: "Presse" },
+    bio: "Auteur.",
+    footer: "editions.example",
+    wordCount: 6 + motsDePitch,
+  });
+}
+
+describe("invariant 5 — budget RECALCULÉ, frontière exacte", () => {
+  it("exactement 150 mots : conforme — le budget est « au plus 150 », pas « moins de 150 »", () => {
+    expect(checkWordBudget(quatrieme(144))).toEqual([]);
+  });
+
+  it("151 mots : violation, avec le compte RÉEL dans le message", () => {
+    const violations = checkWordBudget(quatrieme(145));
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("151");
+  });
+
+  it("le wordCount ANNONCÉ par le modèle n'est pas cru : 151 mots déclarés « 10 » restent 151", () => {
+    const menteur = { ...quatrieme(145), wordCount: 10 };
+    expect(checkWordBudget(menteur)).toHaveLength(1);
+  });
+});
+
+/* ================================== invariant 7 — non-duplication, casse/espaces */
+
+describe("invariant 7 — l'accroche contre Z3, à la casse et aux espaces près", () => {
+  const accroche = "Vos données méritent mieux qu'un tiroir.";
+
+  it("recopie avec CASSE différente et espaces doublés : attrapée quand même", () => {
+    const violations = checkNonDuplication(
+      accroche,
+      "VOS DONNÉES   MÉRITENT MIEUX QU'UN TIROIR.",
+      undefined,
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("Amazon");
+  });
+
+  it("recopie du résumé intérieur avec sauts de ligne : attrapée", () => {
+    const violations = checkNonDuplication(
+      accroche,
+      undefined,
+      "vos données\nméritent mieux\nqu'un tiroir.",
+    );
+    expect(violations).toHaveLength(1);
+  });
+
+  it("les DEUX recopies à la fois : deux violations distinctes", () => {
+    expect(checkNonDuplication(accroche, accroche, accroche)).toHaveLength(2);
+  });
+
+  it("une accroche vide ne déclenche rien ici — c'est l'invariant 4 qui la juge", () => {
+    expect(checkNonDuplication("", "", "")).toEqual([]);
+  });
+
+  it("LIMITE ASSUMÉE : un point final en plus suffit à passer (« mot pour mot » strict)", () => {
+    expect(checkNonDuplication(accroche, accroche.slice(0, -1), undefined)).toEqual([]);
+  });
+
+  it("une description Amazon ABSENTE (étape Z3 partielle) ne vaut pas duplication", () => {
+    expect(checkNonDuplication(accroche, undefined, undefined)).toEqual([]);
+  });
+});
+
+/* ============================ invariant 6 — contraste sur le fond RÉELLEMENT rendu */
+
+describe("invariant 6 — le contraste se mesure sur les pixels, pas sur la charte", () => {
+  const clair = coverDirectionSchema.parse({
+    name: "Clair",
+    concept: "Fond crème uni.",
+    symbolique: "Calme.",
+    palette: ["#f5f2ea", "#efe9dc"],
+    titleFont: "Serif",
+    bodyFont: "Sans",
+    backgroundBrief: "Aplat clair, aucune lettre.",
+    thumbnailArgument: "Contraste du titre.",
+    comparablesReference: ["Essentialism"],
+    risk: "Fadeur.",
+  });
+  const blocTitre = bloc({
+    layer: "front.title",
+    panel: "front",
+    content: "Titre",
+    rect: { xMm: 180, yMm: 40, widthMm: 120, heightMm: 60 },
+  });
+
+  it("texte BLANC sur fond crème : violation n° 6, avec le fond échantillonné dans le message", async () => {
+    const style = { fontFamily: "Sans", textColor: "#ffffff" };
+    const sansTexte = composeCover(clair, geometry, [blocTitre], style, {
+      includeTextLayers: false,
+    });
+    const violations = await checkContrastOnRender(sansTexte, [blocTitre], "#ffffff");
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.invariant).toBe(6);
+    expect(violations[0]?.layer).toBe("front.title");
+  });
+
+  it("texte NOIR sur le même fond : conforme", async () => {
+    const style = { fontFamily: "Sans", textColor: "#111111" };
+    const sansTexte = composeCover(clair, geometry, [blocTitre], style, {
+      includeTextLayers: false,
+    });
+    expect(await checkContrastOnRender(sansTexte, [blocTitre], "#111111")).toEqual([]);
+  });
+
+  it("les blocs sans texte (image, réservé, vide) ne sont pas mesurés", async () => {
+    const style = { fontFamily: "Sans", textColor: "#ffffff" };
+    const sansTexte = composeCover(clair, geometry, [RESERVE], style, {
+      includeTextLayers: false,
+    });
+    expect(await checkContrastOnRender(sansTexte, [RESERVE], "#ffffff")).toEqual([]);
+  });
+});

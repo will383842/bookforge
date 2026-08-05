@@ -45,7 +45,6 @@ function healthyDeps(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
       if (command === "docker") return okExec("Docker version 29.4.3");
       if (command === "java") return okExec('openjdk version "21.0.9" 2025-10-21 LTS');
       if (command === "gs") return okExec("10.04.0");
-      if (command === "mmdc") return okExec("11.4.2");
       if (command === "claude") return okExec("2.0.0");
       return missingExec();
     },
@@ -77,8 +76,9 @@ describe("bookforge doctor — couverture des prérequis (docs/02 §5, docs/03 �
   it("vérifie TOUT ce que la spécification demande, en une passe", async () => {
     const report = await runDoctor(healthyDeps());
     const keys = report.checks.map((c) => c.key);
-    // docs/02 §5 : docker, binaires epubcheck/ghostscript/mmdc/chromium, session
-    // Claude, espace disque, base joignable. + docs/03 §2 : node, pnpm, java.
+    // docs/02 §5 : docker, binaires epubcheck/ghostscript/chromium, session Claude,
+    // espace disque, base joignable. + docs/03 §2 : node, pnpm, java. `mmdc` a quitté la
+    // liste (D-028 §1) : mermaid est rendu par le Chromium Playwright déjà vérifié.
     for (const expected of [
       "node",
       "pnpm",
@@ -89,7 +89,6 @@ describe("bookforge doctor — couverture des prérequis (docs/02 §5, docs/03 �
       "java",
       "epubcheck",
       "ghostscript",
-      "mmdc",
       "chromium",
       "claude",
       "disque",
@@ -168,7 +167,7 @@ describe("bookforge doctor — affiche l'état RÉEL, jamais un état supposé",
     const report = await runDoctor(
       healthyDeps({
         exec: async (command, args) => {
-          if (command === "gs" || command === "mmdc") return missingExec();
+          if (command === "gs") return missingExec();
           if (command === "pnpm" && args[0] === "--version") return okExec("10.33.4");
           if (command === "pnpm") return okExec("Version 1.49.1");
           if (command === "docker" && args[0] === "info") return okExec("29.4.3");
@@ -178,9 +177,8 @@ describe("bookforge doctor — affiche l'état RÉEL, jamais un état supposé",
       }),
     );
     expect(find(report.checks, "ghostscript").status).toBe("warn");
-    expect(find(report.checks, "mmdc").status).toBe("warn");
     expect(report.ok).toBe(true);
-    expect(report.warnings).toBeGreaterThanOrEqual(2);
+    expect(report.warnings).toBeGreaterThanOrEqual(1);
   });
 
   it("rougit quand le jar epubcheck est absent (le gate du lot 6 en dépend)", async () => {

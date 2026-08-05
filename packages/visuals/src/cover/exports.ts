@@ -12,10 +12,18 @@ import type { ComposedCover } from "./compose.js";
 /** Le SVG recadré sur la seule face avant, hors fond perdu — la couverture ebook. */
 export function frontOnlySvg(composed: ComposedCover): string {
   const { xMm, yMm, widthMm, heightMm } = composed.frontViewBox;
-  return composed.svg.replace(
-    /viewBox="[^"]+" width="[^"]+" height="[^"]+"/,
-    `viewBox="${xMm} ${yMm} ${widthMm} ${heightMm}" width="${widthMm}mm" height="${heightMm}mm"`,
-  );
+  // Chaque attribut est remplacé SÉPARÉMENT : exiger l'ordre `viewBox width height`
+  // faisait du remplacement un no-op silencieux sur un SVG équivalent autrement ordonné —
+  // et l'ebook partait avec le full-wrap ENTIER en couverture (casseur lot 5, B2).
+  const racine = /<svg[^>]*>/.exec(composed.svg)?.[0];
+  if (racine === undefined || !racine.includes("viewBox=")) {
+    throw new Error("SVG de couverture sans viewBox racine : recadrage impossible.");
+  }
+  const recadree = racine
+    .replace(/viewBox="[^"]*"/, `viewBox="${xMm} ${yMm} ${widthMm} ${heightMm}"`)
+    .replace(/ width="[^"]*"/, ` width="${widthMm}mm"`)
+    .replace(/ height="[^"]*"/, ` height="${heightMm}mm"`);
+  return composed.svg.replace(racine, recadree);
 }
 
 /**

@@ -52,7 +52,7 @@ export interface EinkVariant {
 
 /**
  * La variante e-ink : niveaux de gris, contraste MESURÉ sur les pixels réels du rendu
- * (percentiles 5/95 — voir `grayscaleContrastRatio`), verdict contre le seuil 4.5:1.
+ * (séparation d'Otsu — voir `grayscaleContrastRatio`), verdict contre le seuil 4.5:1.
  * Le verdict est rendu, pas décidé : c'est l'appelant qui déclenche la régénération.
  */
 export async function toEinkVariant(png: Buffer): Promise<EinkVariant> {

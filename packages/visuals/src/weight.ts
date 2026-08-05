@@ -78,7 +78,11 @@ export async function compressPng(
   }
   const candidat = await chaine.png({ palette: true, quality: 90, compressionLevel: 9 }).toBuffer();
 
-  if (candidat.byteLength >= beforeBytes && !resized) {
+  if (candidat.byteLength >= beforeBytes) {
+    // La promesse vaut AUSSI pour le chemin redimensionné (casseur lot 5, B1) : un rendu
+    // pathologique (rayures de 1 px) peut peser MOINS large que rétréci-ré-encodé. La
+    // compression est au service du budget K.3 — des octets, pas des pixels : si
+    // l'original est plus léger, l'original gagne, largeur comprise.
     return { png, beforeBytes, afterBytes: beforeBytes, resized: false };
   }
   return { png: candidat, beforeBytes, afterBytes: candidat.byteLength, resized };

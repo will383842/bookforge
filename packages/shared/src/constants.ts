@@ -58,13 +58,9 @@ export const EXTERNAL_BINARIES = [
     required: false,
     usage: "post-traitement PDF print (docs/13)",
   },
-  {
-    key: "mmdc",
-    command: "mmdc",
-    args: ["--version"],
-    required: false,
-    usage: "rendu des schémas Mermaid (docs/11)",
-  },
+  // `mmdc` a quitté la liste (D-028 §1) : les schémas Mermaid sont rendus par le MÊME
+  // moteur `mermaid` dans le Chromium Playwright que le doctor vérifie déjà — orienter
+  // l'utilisateur vers un binaire que rien n'appelle serait un faux diagnostic.
 ] as const;
 
 /** Langues du produit (docs/12) : FR source, EN cible native. */

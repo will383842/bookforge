@@ -1114,3 +1114,37 @@ milieu d'une salve comptée comme un échec d'étape.
 10. **Contrôle de marque mécanique.** `CONTROLE-MARQUE` scanne les pièces
     (`/axion[\s-]?ia(?:\.com)?/i`) : « aucune » ⇒ 0 occurrence, « mention discrète » ⇒
     2 au plus (docs/10 §1). Le décompte est archivé dans la sortie d'étape.
+
+## D-029 — Lot 5 : corrections de relecture et dette datée (2026-08-05)
+
+**Corrigé en clôture de lot** (relecture adversariale, protocole docs/17 §5 — détail
+dans reviews/lot-5.md) : l'invariant 7 branché sur le pitch de 4e au lieu de la
+description Amazon (C1) ; 2 régénérations au lieu de 3 (I2) ; l'illustration planifiée
+en trou silencieux (I4 — échec immédiat et daté désormais) ; la compression qui
+alourdissait (B1) ; le recadrage ebook dépendant de l'ordre des attributs SVG (B2) ;
+`safeArea` et `spineSafetyMm` absents de la comparaison d'écho géométrique (B3, B4) ;
+seuil J11 non surchargeable par moule ; variante e-ink jamais montrée au juge ; `mmdc`
+encore vérifié par doctor ; le Livre d'Or qui écrivait sous la vraie racine de données
+(désormais `BOOKFORGE_HOME=assets/e2e` dans la config e2e).
+
+**Dette datée :**
+
+- **Chaîne d'illustration IA (docs/11 §2, ADR-3)** : génération API + contrôle OCR de
+  texte — lot 10, avec les connecteurs. D'ici là, toute illustration planifiée par A5
+  fait échouer I4 avec un message daté : jamais une figure muette.
+- **Graphiques et illustrations MULTIPLES** (D-028 §2) : seul le premier de chaque type
+  est exécuté. À élargir quand un moule le demandera — le plan A5 les accepte déjà.
+- **Budget de poids K.3 branché en fabrication** : la mécanique (`weightReport`,
+  `compressPng`) est écrite et gardée par tests ; son branchement dans les checks de
+  fabrication est l'affaire du lot 6, l'endroit exact que docs/11 §1.5 lui assigne.
+- **« A5 crée les Asset prévus »** (docs/11 §1.1) : les Assets naissent au rendu, pas à
+  la planification. Fonctionnellement équivalent tant que le rendu suit ; à revoir si un
+  écran du lot 8 veut afficher les visuels PRÉVUS avant leur rendu.
+- **Galerie de fonds génératifs** (docs/11 §3) : UN fond génératif (dégradé + accent) ;
+  la galerie et l'import drag & drop arrivent avec l'éditeur du lot 8.
+- **I1 s'exécute dès A5** : un run qui meurt au Tribunal a payé la charte pour rien.
+  Déplacer I1 après CONTROLE-MARQUE coûte un plan à re-vérifier — à faire au lot 6 avec
+  la revue du DAG de fabrication.
+- **Tolérance d'écho 0,5 mm ≈ 9 pages de dos** : suffisant tant que la couverture est
+  re-validée en fabrication contre le pageCount du PDF intérieur (docs/13 §2) — le
+  garde-fou final du lot 6.

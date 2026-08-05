@@ -443,6 +443,23 @@ export async function executeStep(
     return { status: "done", reused: false };
   }
 
+  // Une illustration PLANIFIÉE sans chaîne pour la produire est un trou silencieux garanti :
+  // I4 écrirait son prompt (payé), personne ne le rendrait, et le `{{fig:…}}` du texte
+  // partirait muet en fabrication. La chaîne d'illustration (génération API + contrôle OCR,
+  // docs/11 §2, ADR-3) arrive avec les connecteurs du lot 10 — d'ici là, l'échec est
+  // IMMÉDIAT et daté, comme toute étape dont l'implémentation n'existe pas (relecture
+  // lot 5, I4 ; dette datée en D-029).
+  if (step.key === "I4" && visuelPlanifie(ctx, step.key) !== undefined) {
+    if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
+    const message =
+      "Le plan A5 prévoit une illustration, mais la chaîne d'illustration IA (clé OpenAI + " +
+      "rendu + contrôle OCR, docs/11 §2, ADR-3) n'est pas branchée avant le lot 10. " +
+      "Retirez l'illustration du plan ou attendez le connecteur — un livre ne part pas " +
+      "avec une figure muette.";
+    await markStep(prisma, runId, step.key, "failed", { error: message });
+    return { status: "failed", reused: false, message };
+  }
+
   // ------------------------------------------------------------- idempotence
   const values = resolveVariables(template.variables, ctx);
   const inputHash = computeInputHash(step.key, values);

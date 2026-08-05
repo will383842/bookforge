@@ -91,11 +91,21 @@ export function compareCoverGeometry(
     ["spineMm", echoed.spineMm, expected.spineMm],
     ["bleedMm", echoed.bleedMm, expected.bleedMm],
     ["safetyMm", echoed.safetyMm, expected.safetyMm],
+    // `spineSafetyMm` compté comme le reste (casseur lot 5, B4) : un dégagement de dos
+    // écho-é à zéro laisserait I6 poser du texte jusqu'à la pliure sans que personne
+    // ne le dise.
+    ["spineSafetyMm", echoed.spineSafetyMm, expected.spineSafetyMm],
   ];
   for (const [nom, recu, attendu] of champs) {
     if (Math.abs(recu - attendu) > tolerance) {
       ecarts.push(`${nom} : ${recu} mm composés contre ${attendu} mm réels.`);
     }
+  }
+  // La safeArea AUSSI (casseur lot 5, B3) : c'est contre ELLE que le schéma I6 valide le
+  // placement des blocs — un écho couvrant tout le document ferait accepter des blocs
+  // dans le fond perdu, et cette fonction répondait « conforme ».
+  if (!rectsProches(echoed.safeArea, expected.safeArea, tolerance)) {
+    ecarts.push("La surface de sécurité composée ne correspond pas à la surface réelle.");
   }
   if (!rectsProches(echoed.barcodeZone, expected.barcodeZone, tolerance)) {
     ecarts.push("La zone code-barres composée ne correspond pas au gabarit KDP réel.");

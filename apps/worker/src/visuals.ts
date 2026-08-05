@@ -9,7 +9,7 @@
  * fichier lit la base, appelle, écrit — rien d'autre.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   BookForgeError,
@@ -51,11 +51,23 @@ import { specialiser, type ExecutorDeps } from "./execute";
 
 /* ================================================================== outillage */
 
-/** Seuil J11 (docs/08 §1 : 8,5 par défaut — surcharge par moule possible). */
-const J11_THRESHOLD = 8.5;
+/** Seuil J11 : 8,5 par défaut, SURCHARGEABLE par le moule comme tout juge (docs/08 §1). */
+const J11_DEFAULT_THRESHOLD = 8.5;
 
-/** Trois essais de régénération, pas un de plus (docs/11 §1.4). */
-const MAX_VISUAL_ATTEMPTS = 3;
+function seuilJ11(ctx: RunContext): number {
+  return (
+    ctx.mold.judges.find((juge) => juge.judgeKey === "J11-visuel")?.threshold ??
+    J11_DEFAULT_THRESHOLD
+  );
+}
+
+/**
+ * Trois RÉGÉNÉRATIONS avec correctifs, pas une de plus (docs/11 §1.4, annexe F.3) —
+ * soit quatre jugements au maximum : le premier, puis un par prompt corrigé. La
+ * relecture du lot (I2) a attrapé la confusion « 3 jugements = 2 régénérations ».
+ */
+const MAX_VISUAL_REGENERATIONS = 3;
+const MAX_VISUAL_JUDGMENTS = 1 + MAX_VISUAL_REGENERATIONS;
 
 function chargerCharte(ctx: RunContext): ArtDirection {
   const parse = artDirectionSchema.safeParse(ctx.outputs.get("I1"));
@@ -363,13 +375,17 @@ export async function runJ11Control(
     let brief: string | undefined = undefined;
 
     let approuve = false;
-    while (!approuve && essai < MAX_VISUAL_ATTEMPTS) {
+    while (!approuve && essai < MAX_VISUAL_JUDGMENTS) {
       essai += 1;
       const verdict = await jugerImage(deps, runId, ctx, {
         target: "visuel-interne",
         figKey,
         visuel,
         imagePath: asset.filePath,
+        // La variante e-ink est JOINTE : J11 déclare `einkReadable`, et un juge qui
+        // déclare la lisibilité en niveaux de gris sans avoir vu les niveaux de gris
+        // jugerait de mémoire (annexe F.2 ; relecture lot 5, M3).
+        einkPath: asset.filePath.replace(/\.png$/, ".eink.png"),
         attempt: essai,
       });
       await prisma.verdict.create({
@@ -399,7 +415,7 @@ export async function runJ11Control(
 
       // Régénération AVEC les correctifs — un essai sans consignes reproduirait le défaut.
       brief = verdict.regenerationBrief ?? verdict.charges[0]?.correction;
-      if (essai < MAX_VISUAL_ATTEMPTS) {
+      if (essai < MAX_VISUAL_JUDGMENTS) {
         await regenererVisuel(deps, runId, ctx, asset.type, figKey, brief);
         resultat.regenerated += 1;
       }
@@ -426,6 +442,8 @@ async function jugerImage(
     figKey: string;
     visuel: PlannedVisual | { title: string; singleMessage: string };
     imagePath: string;
+    /** Variante niveaux de gris, jointe quand elle existe (annexe F.2). */
+    einkPath?: string;
     attempt: number;
     coverRules?: string;
   },
@@ -454,7 +472,7 @@ async function jugerImage(
     coverRules:
       input.coverRules ??
       "(sans objet — visuel interne : lisibilité en 3 secondes, message unique, charte, e-ink)",
-    threshold: String(J11_THRESHOLD),
+    threshold: String(seuilJ11(ctx)),
     attempt: String(input.attempt),
   };
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
@@ -464,7 +482,12 @@ async function jugerImage(
     compiled: compiled.content,
     model: template.model,
     outputSchema: visualVerdictSchema,
-    attachments: [{ type: "image", path: input.imagePath }],
+    attachments: [
+      { type: "image", path: input.imagePath },
+      ...(input.einkPath !== undefined && existsSync(input.einkPath)
+        ? [{ type: "image", path: input.einkPath } as const]
+        : []),
+    ],
     meta: { runId, stepKey, context: `Contrôle J11 — ${stepKey}` },
     priority: "background",
   });
@@ -732,7 +755,10 @@ export async function runCoverRender(
   });
 
   // ------------------------------------------------ les sept invariants (§4.4)
-  const z3 = ctx.outputs.get("Z3") as { backCoverPitch?: unknown; insideSummary?: unknown };
+  // L'invariant 7 compare l'accroche « à la DESCRIPTION AMAZON Z3 » (docs/11 §4.4) —
+  // c'est `descriptionHtml`, débarrassé de ses balises KDP, PAS `backCoverPitch` (qui est
+  // le texte du même panneau : la comparaison serait sans objet). Relecture lot 5, C1.
+  const z3 = ctx.outputs.get("Z3") as { descriptionHtml?: unknown; insideSummary?: unknown };
   const violations = await runCoverInvariants({
     geometry: attendue,
     blocks: i6.blocks,
@@ -740,7 +766,10 @@ export async function runCoverRender(
     spineText: i6.spineText,
     textColor: texte,
     composedWithoutText: sansTexte,
-    amazonDescription: typeof z3?.backCoverPitch === "string" ? z3.backCoverPitch : undefined,
+    amazonDescription:
+      typeof z3?.descriptionHtml === "string"
+        ? z3.descriptionHtml.replace(/<[^>]+>/g, " ")
+        : undefined,
     interiorSummary: typeof z3?.insideSummary === "string" ? z3.insideSummary : undefined,
   });
   if (violations.length > 0) {
