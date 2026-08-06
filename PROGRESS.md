@@ -756,3 +756,52 @@ gardes ajoutées visent désormais le contenu, pas seulement la structure.
 **Dette laissée** (échéances en D-031) : visuels EN et Bureau du Buzz EN (lot 9),
 checkpoint EN allégé (écran, lot 8), corpus d'étalonnage anglais (lot 10), pièce lexique
 par langue et citations de T4 vérifiées mécaniquement (lot 9).
+
+## Lot 8 — le Studio (docs/14)
+
+**Livré.**
+
+- **Les quatorze écrans de docs/14 §2** : bibliothèque avec sa grille de couvertures et sa
+  bannière de reprise, wizard en trois étapes avec son mode avancé replié (les sept
+  réglages contractuels de docs/10 §1), tableau de bord vivant (timeline, narration
+  française, compteurs du LIVRE, flux d'événements, pause/reprise/arrêt), les neuf onglets
+  de l'atelier, le point de contrôle final, Journal, Réglages, et l'écran Publication de
+  docs/15 §2 bis.
+- **Le point de contrôle** dans l'ordre que le dossier impose : synthèse d'abord, puis
+  ouverture, fin et les DEUX chapitres extrêmes selon le Tribunal, faits engageants,
+  couverture en situation (vignette 80 px et full-wrap aux millimètres réels, avec zones de
+  sécurité et code-barres), rapport qualité anglais et dix extraits EN (docs/12 §2), enfin
+  la décision — jamais avant d'avoir montré ce sur quoi elle porte.
+- **Les six exigences UX contractuelles**, testées pour de bon : quatre clics prouvés par
+  l'absence de tout champ requis hors le titre, progression pondérée assertée à sa valeur
+  exacte, bannière de reprise avec l'heure ANNONCÉE par le service, erreur en français avec
+  un geste réel, synthèse qualité à taille constante menant au reproche cité, navigation
+  clavier et **contraste AA mesuré dans la page**, dans les deux thèmes.
+- **Le websocket temps réel** exercé par une doublure qui pousse une vraie transition
+  d'étape : la puce bascule sans rechargement, et un message visant un autre run ne touche
+  à rien.
+- **Le gate passe de huit à neuf étapes** (docs/17 §4) : 583 s, budget tenu.
+
+**Relecture adversariale** (reviews/lot-8.md) : 11 écarts critiques entre les deux
+relecteurs. Deux rendaient le Studio inopérant — il inventait son vocabulaire de commandes
+(aucune intersection avec `COMMAND_NAMES` : toute ligne posée aurait été refusée par le
+worker) et créait des livres avec un public hors référentiel, que le pipeline refuse à sa
+première étape. Les deux étaient CERTIFIÉS verts par mes propres tests e2e. Quatre calculs
+mentaient sur l'écran qui décide de publier, dont « aucune cible sous le seuil » prononcé
+par un tribunal qui n'avait pas siégé. Une base injoignable faisait tomber toutes les
+routes. Trois écrans manquaient sans mention, et le Studio n'affichait pas une seule image.
+
+**Enseignement du lot.** Le vert menteur du lot 7 venait des données de test ; celui du lot
+8 vient de leur FORME. Un cast TypeScript vers une structure inventée ne proteste jamais :
+il rend `undefined`, et l'écran affiche du vide avec aplomb. Trois défauts de ce lot sont
+exactement cela — le reproche d'un juge, la géométrie d'une couverture, le jeu de prompts
+gelé — et les trois étaient verts parce que la fixture avait inventé la même forme que
+l'écran. La parade est mécanique : tout JSON lu ou écrit passe par son schéma miroir, dans
+le produit comme dans les fixtures. `apps/studio` est entré dans vitest pour la même
+raison : la logique de décision du Studio est de la fonction pure, elle n'avait aucun test,
+et quatre défauts y vivaient.
+
+**Dette laissée** (échéances en D-032) : les trois éditeurs (manuscrit, couverture,
+prompts) et l'unification de `CoverDesign.layers` au lot 9 ; kit KDP et paquet web au lot 9
+avec docs/15 ; écran Personas au lot 9 ; consommateur de `CommandQueue` et `runKind` dans
+le contrat de commande au lot 9 ; notifications système au lot 10.

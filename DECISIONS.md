@@ -1261,3 +1261,101 @@ encore vérifié par doctor ; le Livre d'Or qui écrivait sous la vraie racine d
   réécritures ne sont appliquées par personne — elles informent l'humain. Lot 9.
 - **Titre du livre EN = titre français** dans `dc:title` et le kit : cohérent avec le
   report du Buzz EN, à corriger avec lui.
+
+## D-032 — Le Studio : ce qui a été tranché au lot 8, et ce qui est reporté
+
+Le lot 8 livre les écrans de docs/14. Onze arbitrages ont été nécessaires, et la relecture
+adversariale (reviews/lot-8.md) en a imposé plusieurs.
+
+**1. Le Studio parle le vocabulaire de `COMMAND_NAMES`, pas le sien.** Il avait inventé
+huit noms de commande (`run.start`, `checkpoint.validate`…) sans aucune intersection avec
+les neuf du contrat partagé, et écrivait une charge utile que `commandPayloadSchema`
+refuse. Corrigé, avec deux champs AJOUTÉS au contrat en TDD : `editionId` (un livre porte
+plusieurs éditions — une par langue, docs/12 §2, et une par version — et une décision qui
+ne dit pas laquelle est inapplicable) et `targets` non vide (docs/14 §2 : « consignes de
+réécriture CIBLÉE » ; une liste vide relancerait le livre entier). Conséquence assumée :
+`start-run` ne porte AUCUN type de run, parce que le contrat n'en a pas — les sept types
+partiels de docs/15 §1 demanderont un champ dédié au lot 9.
+
+**2. Le wizard passe entier par `launchOptionsSchema`, et ses défauts en sont LUS.** La
+validation avait été recopiée à la main : `audience` y était un `z.string()`, le wizard
+proposait « initié » et « professionnel » — deux publics qui n'existent nulle part — et le
+pipeline cassait à sa première étape. Les défauts étaient recopiés eux aussi, et deux
+avaient déjà divergé (français seul contre FR+EN, moule « guide » contre « essai »). Ils
+sont désormais obtenus en demandant au schéma ce qu'il fait d'un formulaire vide.
+
+**3. Les décisions PURES du Studio vivent hors de la couche de base** (`etat.ts`,
+`verdicts.ts`, `couverture.ts`, `libelles.ts`), sans `server-only`, et `apps/studio` entre
+dans vitest. Sans cela, la logique qui décide d'afficher « Accepté » n'avait aucun test :
+quatre défauts de calcul y vivaient, dont deux produisaient un vert sur l'écran qui décide
+de publier.
+
+**4. La dernière boucle est retenue PAR JUGE, pas globalement.** Une réécriture ne relance
+que le juge qui a recalé ; garder `loop === max(loop)` faisait disparaître les autres, et
+une cible dont un juge n'avait jamais retiré sa charge s'affichait « Accepté ».
+
+**5. L'heure de reprise vient de `parseResetHint` (@bookforge/llm), pas d'une regex
+maison.** Le motif de pause porte l'heure de l'INCIDENT avant celle de la reprise : le
+Studio annonçait 09:12 pour une reprise à 14:30. Un seul analyseur pour l'écran et pour le
+worker, sinon l'écran contredit le moteur.
+
+**6. `CoverDesign.layers` porte DEUX formes, et ce n'est pas résolu.** `coverLayersSchema`
+décrit le modèle de l'éditeur (docs/11 §3, D-012, D-015 §7) ; la fabrication y écrit depuis
+le lot 5 une composition figée (`{svg, geometry, blocks, direction, pageCountReference,
+exports}`) en contournant le schéma par un `as never`. Unifier réécrivait des décisions et
+des tests délibérés du lot 5. Le Studio lit donc la forme RÉELLE par son propre lecteur
+testé (`apps/studio/src/lib/couverture.ts`), qui refuse ce qu'il ne reconnaît pas plutôt
+que d'afficher une couverture inventée. **Unification : lot 9**, avec l'éditeur.
+
+**7. Le texte de 4e de couverture est lu dans la sortie de l'étape I6**, pas dans
+`CoverDesign.layers` : la composition ne le porte pas. Les écrans inventaient un champ
+`quatrieme` que rien n'écrit — et la fixture inventait le même, ce qui rendait la section
+verte en test et vide en production.
+
+**8. Les états techniques sont TRADUITS à l'affichage** (`libelles.ts`), et le message brut
+du service est conservé, replié, sous la phrase française. La trace garde sa valeur de
+preuve ; l'utilisateur garde sa phrase. Un test verrouillait l'anglais (`toContainText
+("paused_quota")`) : traduire l'interface l'aurait cassé, ce qui transforme une dette en
+contrainte.
+
+**9. Les fichiers produits sont servis par une route dédiée**, avec trois refus : hors de la
+racine de données, hors de `assets/` et `exports/`, hors des types attendus. Sans elle, le
+Studio ne pouvait montrer AUCUNE image — la « grille de couvertures » de docs/14 §2 était
+une grille de titres.
+
+**10. L'écran Réglages est en LECTURE.** `config.json` vit dans la racine de données et
+c'est `bookforge doctor` qui le valide ; un formulaire ici aurait dupliqué ces contrôles ou
+s'en serait passé. Ce que l'écran doit à l'utilisateur, c'est la vérité sur ce qui est
+actif et le chemin du fichier à modifier. Aucun secret n'est affiché : la page dit qu'une
+clé est posée, jamais sa valeur.
+
+**11. Le retour de publication et la validation des faits s'écrivent DIRECTEMENT en base**,
+contrairement à tout le reste du Studio. Ce sont des actes d'édition humaine, pas des
+commandes au worker : l'ASIN vient d'Amazon, la validation d'un fait vient de l'auteur. Le
+`campaignCode`, lui, n'est pas modifiable — des exemplaires papier circulent avec ce QR
+imprimé (docs/15 §2 bis).
+
+**Dette datée :**
+
+- **Éditeur de manuscrit** (Markdown en rendu riche, diff entre versions) — lot 9. La
+  LECTURE est complète, les scores des juges sont en marge et le bouton « régénérer avec
+  consigne » existe ; c'est l'édition du texte qui manque.
+- **Éditeur de couverture** (drag/resize, choix de fond) et **unification de
+  `CoverDesign.layers`** — lot 9, ensemble. Les deux vues, la vignette 80 px, les zones de
+  sécurité, le code-barres et la 4e relue sont livrés.
+- **Édition des prompts** (docs/14 §2 : « les 57 compilés, ÉDITABLES ») — lot 9. Ils sont
+  affichés, gelés, avec leur rapport de vérification.
+- **Kit KDP téléchargeable, paquet web, checklist d'export** — lot 9 avec docs/15 : l'onglet
+  Exports liste les fichiers et leurs contrôles, sans les empaqueter.
+- **Écran Personas & Narrateurs** — lot 9. Les personas viennent des seeds ; le wizard en
+  choisit un en mode avancé.
+- **Consommateur de `CommandQueue` côté worker** — lot 9. Les commandes sont écrites dans le
+  vocabulaire qu'il attendra, et les messages disent « le worker la prendra », jamais
+  « c'est fait ».
+- **Un `runKind` dans le contrat de commande**, pour les sept runs partiels de docs/15 §1 —
+  lot 9.
+- **Notification système et son discret** aux checkpoints (docs/14 §2) — lot 10, avec le
+  durcissement : cela demande une permission navigateur et un réglage.
+- **Framer-motion** : remplacé par un keyframe CSS et `prefers-reduced-motion`. docs/14 §1
+  nomme la bibliothèque ; la substitution tient la promesse (« micro-animations sobres »)
+  sans la dépendance. À revoir seulement si une animation d'état devient nécessaire.
