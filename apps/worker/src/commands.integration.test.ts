@@ -9,8 +9,10 @@
  *   concurrents écrivant les mêmes chapitres. Un `SELECT` puis un `UPDATE` passe tous les
  *   tests séquentiels du monde et échoue exactement là.
  * - **la mécanique d'édition** (docs/15 §2) : la nouvelle édition existe, l'ancienne passe
- *   `superseded` et reste EN BASE, et chaque édition naît avec son propre `campaignCode` —
- *   un code imprimé sur du papier ne se recycle pas (docs/15 §2 bis).
+ *   `superseded` À SA VALIDATION — et pas au lancement, sans quoi un run échoué laisserait
+ *   l'édition publiée remplacée pour toujours — et reste EN BASE. Chaque édition naît avec
+ *   son propre `campaignCode` (un code imprimé ne se recycle pas), et REPREND l'ASIN de la
+ *   précédente, qui ne change pas d'une mise à jour à l'autre (docs/15 §2 bis).
  * - **le refus nommé.** Une charge utile invalide laisse une ligne `failed` ET une trace
  *   dans `AppEvent` avec la cause. Sans cette moitié-là, le bouton du Studio est muet.
  *
@@ -288,7 +290,7 @@ describe("start-run (docs/06 §2, docs/15 §1)", () => {
     expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
   });
 
-  it("une mise à jour crée l'édition SUIVANTE, l'ancienne passe `superseded` et RESTE", async (ctx) => {
+  it("une mise à jour crée l'édition SUIVANTE ; l'ancienne RESTE, et reste courante", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const bookId = await livre(client, "mise à jour de chapitre");
     const ancienneId = await edition10(client, bookId);
@@ -303,9 +305,13 @@ describe("start-run (docs/06 §2, docs/15 §1)", () => {
     expect(traitee?.outcome.status).toBe("done");
 
     const ancienne = await client.edition.findUniqueOrThrow({ where: { id: ancienneId } });
-    // « L'ancienne passe `superseded`, JAMAIS supprimée » (docs/15 §2). Des exemplaires
-    // papier circulent avec elle : l'effacer les rendrait orphelins pour toujours.
-    expect(ancienne.status).toBe("superseded");
+    // « L'ancienne passe `superseded`, JAMAIS supprimée » (docs/15 §2) — mais pas au
+    // LANCEMENT. Tant que la 1.1 n'est pas validée, elle n'existe pas pour un lecteur, et
+    // l'édition à montrer reste la 1.0. Le statut était posé dans la transaction de
+    // lancement : un run échoué laissait alors l'édition publiée remplacée pour toujours.
+    expect(ancienne.status, "l'édition d'avant reste courante tant que rien n'est validé").toBe(
+      "ready",
+    );
     expect(ancienne.deletedAt).toBeNull();
 
     const nouvelle = await client.edition.findFirstOrThrow({
@@ -321,6 +327,98 @@ describe("start-run (docs/06 §2, docs/15 §1)", () => {
     const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
     expect(run.kind).toBe("update-chapter");
     expect(run.editionId).toBe(nouvelle.id);
+  });
+
+  it("un run de mise à jour ÉCHOUÉ ne remplace PAS l'édition publiée (docs/15 §2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "mise à jour échouée");
+    const publiee = await client.edition.create({
+      data: {
+        bookId,
+        language: "fr",
+        versionLabel: "1.0",
+        status: "published",
+        publishedAt: new Date("2026-07-01T09:00:00Z"),
+        asin: "B0LOT9FAIL",
+      },
+      select: { id: true },
+    });
+
+    await poser(client, {
+      command: "start-run",
+      bookId,
+      runKind: "update-chapter",
+      scope: { chapterPositions: [2] },
+    });
+    expect((await traiterProchaineCommande(deps()))?.outcome.status).toBe("done");
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    // Le chemin réel : l'étape tombe trois fois, la branche est cassée, le run se conclut
+    // `failed`. Personne ne revient jamais sur ce qui a été écrit au lancement.
+    await markRun(client, run.id, "failed");
+
+    const apres = await client.edition.findUniqueOrThrow({ where: { id: publiee.id } });
+    expect(apres.status, "l'édition publiée ne doit pas être remplacée par une édition morte").toBe(
+      "published",
+    );
+
+    // Et la mise à jour suivante repart de la 1.0, pas du cadavre : le numéro se déduit de
+    // l'édition VIVANTE. Reprendre la 1.1 morte enchaînerait les éditions sur une version
+    // qui n'a jamais eu un fichier.
+    await poser(client, {
+      command: "start-run",
+      bookId,
+      runKind: "update-chapter",
+      scope: { chapterPositions: [2] },
+    });
+    expect((await traiterProchaineCommande(deps()))?.outcome.status).toBe("done");
+    const editions = await client.edition.findMany({
+      where: { bookId },
+      orderBy: { createdAt: "asc" },
+      select: { versionLabel: true, status: true, asin: true },
+    });
+    expect(editions.map((edition) => edition.versionLabel)).toEqual(["1.0", "1.1", "1.2"]);
+    expect(editions[2]?.asin, "l'ASIN suit la lignée VIVANTE").toBe("B0LOT9FAIL");
+  });
+
+  it("l'édition suivante REPREND l'ASIN, l'URL et l'ISBN — jamais le code de campagne", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "report du retour de publication");
+    const ancienne = await client.edition.create({
+      data: {
+        bookId,
+        language: "fr",
+        versionLabel: "1.0",
+        status: "published",
+        publishedAt: new Date("2026-06-15T09:00:00Z"),
+        webPublishedAt: new Date("2026-06-16T09:00:00Z"),
+        asin: "B0LOT9ASIN",
+        amazonUrl: "https://www.amazon.fr/dp/B0LOT9ASIN",
+        printIsbn: "9782123456803",
+        campaignCode: "abcde23456",
+      },
+    });
+
+    await poser(client, { command: "start-run", bookId, runKind: "refabricate" });
+    expect((await traiterProchaineCommande(deps()))?.outcome.status).toBe("done");
+
+    const nouvelle = await client.edition.findFirstOrThrow({
+      where: { bookId, versionLabel: "1.1" },
+    });
+    // docs/15 §2 : « l'ASIN NE CHANGE PAS lors d'une mise à jour » — chez KDP, une mise à
+    // jour remplace le fichier d'un titre déjà en ligne. Sans le report, chaque édition
+    // repartait « paquet web incomplet » (docs/13 §3 bis) : le bouton d'achat de la page
+    // produit perdait sa destination et l'écran redemandait une donnée déjà saisie.
+    expect(nouvelle.asin).toBe(ancienne.asin);
+    expect(nouvelle.amazonUrl).toBe(ancienne.amazonUrl);
+    expect(nouvelle.printIsbn).toBe(ancienne.printIsbn);
+    // Le code de campagne, LUI, ne se reporte JAMAIS (docs/15 §2 bis) : il désigne une
+    // édition et une seule, et des exemplaires papier circulent avec celui de la 1.0.
+    expect(nouvelle.campaignCode).not.toBe(ancienne.campaignCode);
+    expect(campaignCodeSchema.safeParse(nouvelle.campaignCode).success).toBe(true);
+    // Ni la publication ni la mise en ligne ne se reportent : cette édition-ci n'est ni
+    // publiée ni en ligne, et le prétendre ferait disparaître le rappel de mise à jour KDP.
+    expect(nouvelle.publishedAt).toBeNull();
+    expect(nouvelle.webPublishedAt).toBeNull();
   });
 
   it("le plan d'une mise à jour est PARTIEL — c'est la promesse chiffrée de docs/15 §2", async (ctx) => {
@@ -411,7 +509,10 @@ describe("start-run (docs/06 §2, docs/15 §1)", () => {
     expect(new Set(codes).size).toBe(codes.length);
     // Toutes conservées : « ni réutilisés ni retirés ».
     expect(editions).toHaveLength(4);
-    expect(editions.filter((edition) => edition.status === "superseded")).toHaveLength(3);
+    // Et AUCUNE n'est encore remplacée : quatre runs lancés, zéro édition validée. Le
+    // `superseded` suit la validation, pas le lancement — sinon trois éditions vides
+    // auraient déjà chassé la 1.0 du catalogue sans qu'un seul fichier soit sorti.
+    expect(editions.filter((edition) => edition.status === "superseded")).toHaveLength(0);
   });
 });
 
@@ -664,6 +765,64 @@ describe("approve-checkpoint — l'écran le plus important (docs/14 §2, ADR-9)
     // docs/15 §2 : le changelog est GÉNÉRÉ à partir du diff par chapitre.
     expect(edition.changelog).toContain("ce qui change");
     expect((await client.book.findUniqueOrThrow({ where: { id: bookId } })).status).toBe("ready");
+  });
+
+  it("VALIDER une mise à jour fait passer l'édition précédente en `superseded` (docs/15 §2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "bascule à la validation");
+    const publiee = await client.edition.create({
+      data: {
+        bookId,
+        language: "fr",
+        versionLabel: "1.0",
+        status: "published",
+        publishedAt: new Date("2026-05-01T09:00:00Z"),
+      },
+      select: { id: true },
+    });
+
+    await poser(client, {
+      command: "start-run",
+      bookId,
+      runKind: "update-chapter",
+      scope: { chapterPositions: [2] },
+    });
+    expect((await traiterProchaineCommande(deps()))?.outcome.status).toBe("done");
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    const suivanteId = run.editionId ?? "";
+    await client.stepState.updateMany({
+      where: { runId: run.id, stepKey: { not: "CHECKPOINT-FINAL" } },
+      data: { status: "done" },
+    });
+    // AVANT la validation : la 1.0 est toujours l'édition publiée du livre. Tout le run a
+    // beau être passé, tant qu'un humain n'a pas décidé, il n'existe pas d'édition plus
+    // récente — c'est ce que `superseded` affirme, et il serait faux ici.
+    expect(
+      (await client.edition.findUniqueOrThrow({ where: { id: publiee.id } })).status,
+      "rien n'est validé : la 1.0 reste publiée",
+    ).toBe("published");
+
+    await poser(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId: suivanteId,
+      decision: "accept",
+    });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+
+    // La bascule a bien lieu — elle a seulement changé de MOMENT. « L'ancienne passe
+    // `superseded` » (docs/15 §2) devient vrai quand il existe réellement une plus récente,
+    // c'est-à-dire quand un humain l'a validée. Sans ce chaînage, la correction du défaut
+    // aurait supprimé la mécanique d'édition au lieu de la réparer.
+    expect(
+      (await client.edition.findUniqueOrThrow({ where: { id: suivanteId } })).status,
+      "l'édition validée passe `ready`",
+    ).toBe("ready");
+    expect(
+      (await client.edition.findUniqueOrThrow({ where: { id: publiee.id } })).status,
+      "la 1.0 est remplacée — mais seulement maintenant",
+    ).toBe("superseded");
   });
 
   it("NE FRANCHIT PAS le checkpoint final d'un livre dont les chapitres ne sont pas écrits", async (ctx) => {

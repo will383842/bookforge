@@ -54,6 +54,7 @@ export {
 export {
   EXPORT_CHECK_STATUSES,
   buildExportChecklist,
+  deriveChecklistSummary,
   exportCheckSchema,
   exportCheckStatusSchema,
   exportChecklistInputSchema,
@@ -64,6 +65,7 @@ export {
   type ExportCheckStatus,
   type ExportChecklist,
   type ExportChecklistInput,
+  type ExportChecklistSummary,
 } from "./kit/checklist.js";
 export {
   KIT_ARTIFACT_ROLES,
@@ -105,6 +107,7 @@ export {
   type WebPackageAssets,
   type WebPackageInput,
   type WebPackageManifest,
+  type WebPackageMissing,
 } from "./kit/web-package.js";
 export {
   KDP_SPECS,

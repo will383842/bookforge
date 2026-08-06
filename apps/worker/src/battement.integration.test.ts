@@ -31,7 +31,7 @@ import {
 import { createMockGateway } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import type { Queue } from "bullmq";
-import { battementDuWorker } from "./dispatch";
+import { battementDuWorker, compterLesPauses } from "./dispatch";
 import { launchRun, markRun } from "./run";
 import type { ExecutorDeps } from "./execute";
 import type { QueueName } from "./queues";
@@ -49,13 +49,20 @@ let compteur = 0;
  */
 let publies: string[] = [];
 
-function files(): ReadonlyMap<QueueName, Queue<StepJobData>> {
+/**
+ * Les files du test. `enPanne` simule ce que fait BullMQ quand Redis ne répond pas : `add`
+ * REJETTE. C'est l'instant le plus probable de la panne — on relance après une attente, et
+ * l'infrastructure a eu tout le temps de tomber pendant qu'on dormait.
+ */
+function files(options: { enPanne?: boolean } = {}): ReadonlyMap<QueueName, Queue<StepJobData>> {
   const faux = {
     addBulk: async (jobs: { data: StepJobData }[]) => {
+      if (options.enPanne === true) throw new Error("MaxRetriesPerRequestError: Redis injoignable");
       publies.push(...jobs.map((job) => job.data.stepKey));
       return [];
     },
     add: async (_nom: string, data: StepJobData) => {
+      if (options.enPanne === true) throw new Error("MaxRetriesPerRequestError: Redis injoignable");
       publies.push(data.stepKey);
       return {};
     },
@@ -114,6 +121,18 @@ async function livreAvecRun(client: PrismaClient, titre: string): Promise<string
  */
 async function pauseDatee(client: PrismaClient, runId: string, ilYAMinutes: number): Promise<void> {
   await markRun(client, runId, "paused_quota", "usage limit reached");
+  await vieillirLaPause(client, runId, ilYAMinutes);
+}
+
+/**
+ * Fait VIEILLIR une pause déjà posée, sans repasser par la machine à états — `paused_quota →
+ * paused_quota` est une transition illégale, et c'est juste : une pause ne se re-pause pas.
+ */
+async function vieillirLaPause(
+  client: PrismaClient,
+  runId: string,
+  ilYAMinutes: number,
+): Promise<void> {
   const quand = new Date(Date.now() - ilYAMinutes * 60_000);
   await client.$executeRawUnsafe(
     `UPDATE "PipelineRun" SET "updatedAt" = $1 WHERE "id" = $2`,
@@ -218,16 +237,99 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     expect(publies).toEqual([]);
   });
 
-  it("est idempotent : deux battements de suite ne relancent pas deux fois", async (ctx) => {
+  it("est idempotent : deux battements de suite ne remettent RIEN de plus en file", async (ctx) => {
     const client = exige(ctx, prisma, "base de test");
     const runId = await livreAvecRun(client, "Deux battements");
     await pauseDatee(client, runId, 90);
 
+    publies = [];
     const premier = await battementDuWorker(deps(), files(), new Date());
     expect(premier.reprises).toContain(runId);
+    expect(publies.length, "le premier battement doit bien enfiler quelque chose").toBeGreaterThan(
+      0,
+    );
+
+    // L'ASSERTION QUI MANQUAIT. Le test s'appelait « ne relance pas deux fois » et ne
+    // regardait que la liste des reprises — c'est-à-dire la sortie de la fonction, jamais
+    // ce qui part en file. Republier le plan entier à chaque tour de deux secondes aurait
+    // laissé `reprises` vide et passé le test : l'anti-doublon n'était pas mesuré.
+    publies = [];
     const second = await battementDuWorker(deps(), files(), new Date());
-    // Le run n'est plus `paused_quota` : le second battement ne le voit plus. Sans cette
-    // propriété, chaque tour de deux secondes republierait le plan entier en file.
     expect(second.reprises).not.toContain(runId);
+    expect(publies, "le second battement ne doit rien republier").toEqual([]);
+  });
+
+  it("REMET EN PAUSE le run si la file est injoignable au moment du réveil", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Redis à terre au réveil");
+    await pauseDatee(client, runId, 20);
+    publies = [];
+
+    /**
+     * Le run est marqué `running` AVANT que l'enfilage ne réussisse — l'ordre est imposé :
+     * `dispatchRun` refuse d'enfiler tant que le run est en pause. Mais si l'enfilage tombe,
+     * le run restait `running` avec RIEN en file, et le battement ne regarde que les
+     * `paused_quota` : il ne le revoyait JAMAIS. Le livre gardait le verrou « un seul run
+     * actif » jusqu'au prochain redémarrage du worker.
+     */
+    const rapport = await battementDuWorker(deps(), files({ enPanne: true }), new Date());
+
+    expect(rapport.reprises, "rien n'a pu être enfilé : ce n'est pas une reprise").not.toContain(
+      runId,
+    );
+    expect(publies).toEqual([]);
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { status: true, pausedReason: true },
+    });
+    expect(run.status, "un run `running` sans job en file ne repart jamais tout seul").toBe(
+      "paused_quota",
+    );
+    expect(run.pausedReason).toMatch(/reprise impossible/i);
+
+    // Et la panne d'un run n'emporte pas le battement : le suivant retrouve celui-ci et le
+    // réveille pour de bon dès que la file répond. L'attente est repartie de zéro à la
+    // remise en pause — c'est voulu : retenter à chaque tour martèlerait un Redis à terre.
+    await vieillirLaPause(client, runId, 20);
+    publies = [];
+    const secondRapport = await battementDuWorker(deps(), files(), new Date());
+    expect(secondRapport.reprises).toContain(runId);
+    expect(publies.length).toBeGreaterThan(0);
+  });
+
+  it("un compteur de pauses CORROMPU ne quadruple pas l'attente (docs/06 §5)", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Compteur corrompu");
+    // Un rang négatif — un compteur décrémenté deux fois, une migration bancale, un JSON
+    // écrit à la main. `QUOTA_BACKOFF_MINUTES[-3]` vaut `undefined`, et le repli tombait
+    // sur la DERNIÈRE valeur de la progression : 60 minutes au lieu de 15. Le run dormait
+    // trois quarts d'heure de plus que promis, sans un mot nulle part.
+    //
+    // L'écriture vient AVANT la datation de la pause : toute écriture sur `PipelineRun`
+    // remet `updatedAt` à maintenant (`@updatedAt`), donc rajeunirait l'attente.
+    await client.pipelineRun.update({
+      where: { id: runId },
+      data: { costTokens: { totals: { quotaPauses: -3 } } },
+    });
+    await pauseDatee(client, runId, 20);
+    publies = [];
+
+    const rapport = await battementDuWorker(deps(), files(), new Date());
+
+    expect(rapport.reprises, "première attente = 15 minutes, et 20 sont passées").toContain(runId);
+    expect(publies.length).toBeGreaterThan(0);
+  });
+
+  it("un rang de pause FRACTIONNAIRE retombe sur la première attente, pas sur la dernière", () => {
+    // Même mécanique, sans base : `Math.min(1.5, 2)` vaut `1.5`, et un tableau indexé par
+    // `1.5` rend `undefined`. Trois valeurs absurdes, un seul comportement attendu — « rang
+    // inconnu » veut dire « aucune pause connue », donc l'attente la plus COURTE.
+    expect(compterLesPauses({ totals: { quotaPauses: 1.5 } })).toBe(0);
+    expect(compterLesPauses({ totals: { quotaPauses: -3 } })).toBe(0);
+    expect(compterLesPauses({ totals: { quotaPauses: "2" } })).toBe(0);
+    expect(compterLesPauses(null)).toBe(0);
+    // Un rang VALIDE, lui, est rendu tel quel : la progression 15/30/60 doit continuer de
+    // croître, sinon un run qui a déjà subi deux pauses repartirait toutes les 15 minutes.
+    expect(compterLesPauses({ totals: { quotaPauses: 2 } })).toBe(2);
   });
 });

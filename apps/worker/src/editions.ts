@@ -7,7 +7,12 @@
  *   significatif) ; l'ancienne passe `superseded`, JAMAIS supprimée. » Rien ici n'efface
  *   quoi que ce soit : `superseded` est un statut, pas une corbeille. Des exemplaires
  *   papier de l'édition précédente circulent, et un livre dont on ne peut plus relire la
- *   version imprimée est un livre qu'on ne peut plus corriger.
+ *   version imprimée est un livre qu'on ne peut plus corriger. Le document ne dit pas
+ *   QUAND l'ancienne bascule : ce fichier tranche pour la VALIDATION de la suivante, et
+ *   non pour son lancement — voir `supersederLesPrecedentes`.
+ * - docs/15 §2 bis : l'ASIN, l'URL Amazon et l'ISBN broché sont des identifiants du TITRE
+ *   chez Amazon, pas de l'édition : une mise à jour remplace le fichier sous le même ASIN.
+ *   Ils sont donc REPORTÉS sur l'édition suivante. Le `campaignCode`, lui, ne l'est jamais.
  * - « `changelog` généré (diff par chapitre) et ÉDITABLE. » Il est donc écrit deux fois :
  *   à la naissance de l'édition (ce qu'on a DEMANDÉ), puis à sa validation (ce qui a
  *   RÉELLEMENT changé). Et jamais par-dessus une main humaine — voir `rafraichirChangelog`.
@@ -358,19 +363,59 @@ export interface EditionSuivante {
   id: string;
   versionLabel: string;
   campaignCode: string;
-  /** L'édition qui vient de passer `superseded`. Elle n'est jamais supprimée. */
+  /**
+   * L'édition dont celle-ci prend la suite. Elle reste l'édition COURANTE du catalogue tant
+   * que la nouvelle n'a pas été validée, et n'est jamais supprimée.
+   */
   precedenteId: string;
   precedenteVersionLabel: string;
 }
 
 /**
- * Crée l'édition suivante et fait passer l'ancienne en `superseded` (docs/15 §2).
+ * Les statuts d'une édition qui compte encore pour un lecteur — celle dont une mise à jour
+ * doit partir.
  *
- * L'ancienne n'est ni effacée, ni vidée, ni détachée de ses exports : `superseded` veut dire
- * « il en existe une plus récente », pas « elle n'a jamais existé ». Ses fichiers, son
- * rapport qualité, son ASIN et son code de campagne restent lisibles pour toujours — c'est
- * ce qui permet à un lecteur qui scanne un exemplaire imprimé de savoir QUELLE édition il
- * tient (docs/15 §2 bis).
+ * `building` en est volontairement absent : une édition `building` est soit en cours de
+ * fabrication (et le verrou « un seul run actif » interdit d'en lancer une autre), soit le
+ * cadavre d'un run échoué. Partir d'un cadavre reprendrait son numéro et son ASIN comme si
+ * le run avait abouti.
+ */
+const STATUTS_VIVANTS = ["published", "ready", "awaiting_review"] as const;
+
+/** Les champs REPORTÉS d'une édition à la suivante — plus l'identité de la précédente. */
+const CHAMPS_PRECEDENTE = {
+  id: true,
+  versionLabel: true,
+  asin: true,
+  amazonUrl: true,
+  printIsbn: true,
+} as const;
+
+/**
+ * Crée l'édition suivante (docs/15 §2). Elle NE fait PAS passer l'ancienne en `superseded`.
+ *
+ * **C'est une correction de fond, et elle mérite son argumentaire.** Le statut était posé au
+ * LANCEMENT, dans la même transaction que la création du run. Un run de mise à jour qui
+ * échouait, ou qu'on annulait, laissait donc l'édition 1.0 publiée — celle qui porte l'ASIN,
+ * les exports, la couverture et les exemplaires papier — définitivement `superseded` au
+ * profit d'une 1.1 `building` et morte, qui devenait l'édition courante du catalogue. Rien
+ * ne revenait en arrière, et rien ne le pouvait : le statut d'avant n'était noté nulle part.
+ *
+ * Des deux corrections possibles — restaurer sur échec, ou basculer à la validation — la
+ * seconde est retenue, pour trois raisons :
+ *
+ * 1. **Elle n'a rien à reconstituer.** Restaurer suppose de se souvenir du statut d'avant
+ *    (`published` ? `ready` ?), et aucune colonne ne le porte : il faudrait le DEVINER, donc
+ *    se tromper un jour sur le statut d'une édition publiée.
+ * 2. **Elle couvre tous les échecs, y compris ceux qu'on ne voit pas.** Un `SIGKILL` du
+ *    worker ne déclenche aucun code de restauration ; « n'avoir rien cassé » tient sans code.
+ * 3. **Elle dit la vérité au catalogue.** Tant que la 1.1 n'est pas validée, l'édition à
+ *    montrer, à vendre et à résoudre par QR est la 1.0. `superseded` veut dire « il en
+ *    existe une plus récente », et une édition en fabrication n'existe pas encore.
+ *
+ * Le passage effectif a lieu dans `supersederLesPrecedentes`, appelé à la validation du
+ * point de contrôle final (commands.ts) — et sur refus explicite d'un humain, qui est la
+ * seule autre décision irréversible sur une édition.
  */
 export async function creerEditionSuivante(
   db: DbClient,
@@ -384,14 +429,31 @@ export async function creerEditionSuivante(
 ): Promise<EditionSuivante> {
   const language = input.language ?? "fr";
 
-  // L'édition COURANTE est la plus récente qui ne soit pas déjà dépassée. Prendre la plus
-  // récente tout court reprendrait une édition abandonnée ; prendre la dernière `published`
-  // ignorerait une mise à jour en cours et rendrait deux fois le même numéro.
-  const courante = await db.edition.findFirst({
-    where: { bookId: input.bookId, language, status: { not: "superseded" }, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, versionLabel: true },
-  });
+  // L'édition COURANTE est la plus récente qui compte encore pour un lecteur. Depuis que le
+  // `superseded` n'est plus posé au lancement, deux éditions peuvent coexister hors
+  // `superseded` : la vivante et le cadavre d'un run échoué. « La plus récente non
+  // superseded » choisirait le cadavre, reprendrait son numéro et son ASIN, et enchaînerait
+  // les mises à jour sur une édition qui n'a jamais existé.
+  //
+  // Le repli sur « la plus récente non superseded » reste nécessaire : la toute première
+  // édition, créée par `launchRun`, est `building` jusqu'à sa validation, et une mise à jour
+  // lancée avant elle (une `refabricate`, par exemple) doit bien partir de quelque part.
+  const courante =
+    (await db.edition.findFirst({
+      where: {
+        bookId: input.bookId,
+        language,
+        status: { in: [...STATUTS_VIVANTS] },
+        deletedAt: null,
+      },
+      orderBy: { createdAt: "desc" },
+      select: CHAMPS_PRECEDENTE,
+    })) ??
+    (await db.edition.findFirst({
+      where: { bookId: input.bookId, language, status: { not: "superseded" }, deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: CHAMPS_PRECEDENTE,
+    }));
   if (courante === null) {
     throw new BookForgeError(
       "ILLEGAL_TRANSITION",
@@ -420,6 +482,26 @@ export async function creerEditionSuivante(
       versionLabel,
       status: "building",
       campaignCode,
+      /**
+       * LE RETOUR DE PUBLICATION SE REPORTE, LE CODE DE CAMPAGNE JAMAIS (docs/15 §2 bis).
+       *
+       * « L'ASIN ne change pas lors d'une mise à jour » : chez KDP, une mise à jour REMPLACE
+       * le fichier d'un titre déjà en ligne — même fiche, même ASIN, même ISBN broché, même
+       * URL. Les recréer vides faisait retomber chaque édition sur « paquet web incomplet »
+       * (docs/13 §3 bis) : le bouton d'achat de la page produit perdait sa destination, et
+       * l'écran redemandait une donnée déjà saisie. C'est la « vente perdue » que docs/15
+       * §2 bis nomme, réintroduite à chaque mise à jour.
+       *
+       * Le `campaignCode`, lui, est l'identifiant de CETTE édition et de nulle autre : le
+       * reporter ferait pointer le QR d'un exemplaire papier vers une édition qu'il ne
+       * contient pas, et la colonne `@unique` refuserait de toute façon le doublon.
+       * `publishedAt` et `webPublishedAt` ne se reportent pas non plus : cette édition-ci
+       * n'est ni publiée ni en ligne, et prétendre le contraire ferait disparaître le rappel
+       * de mise à jour KDP.
+       */
+      asin: courante.asin,
+      amazonUrl: courante.amazonUrl,
+      printIsbn: courante.printIsbn,
       // Le changelog naît avec l'édition : la fabrication peut passer AVANT le checkpoint
       // (le paquet web le lit, docs/13 §3 bis), et un champ nul y imprimerait
       // « Première édition. » sur une 1.1 — un contresens sur la page produit.
@@ -433,8 +515,6 @@ export async function creerEditionSuivante(
     select: { id: true, versionLabel: true, campaignCode: true },
   });
 
-  await db.edition.update({ where: { id: courante.id }, data: { status: "superseded" } });
-
   return {
     id: edition.id,
     versionLabel: edition.versionLabel,
@@ -442,6 +522,46 @@ export async function creerEditionSuivante(
     precedenteId: courante.id,
     precedenteVersionLabel: courante.versionLabel,
   };
+}
+
+/**
+ * Fait passer `superseded` tout ce que cette édition remplace — À SA VALIDATION (docs/15 §2).
+ *
+ * C'est le pendant de `creerEditionSuivante`, et le moment est le seul qui soit sûr : une
+ * édition qui vient d'être validée EXISTE, elle a ses fichiers et son rapport qualité. Tant
+ * que ce moment n'est pas venu, l'édition d'avant reste la courante — un run qui échoue,
+ * qu'on annule, ou que le worker emporte avec lui dans un `SIGKILL` ne laisse alors aucune
+ * trace au catalogue.
+ *
+ * Toutes les éditions ANTÉRIEURES de la même langue basculent, pas seulement la précédente
+ * immédiate : les cadavres des runs échoués entre-temps sont ainsi ramassés au passage, au
+ * lieu de traîner en `building` pour toujours. Rien n'est supprimé, jamais — « l'ancienne
+ * passe `superseded`, JAMAIS supprimée ».
+ */
+export async function supersederLesPrecedentes(db: DbClient, editionId: string): Promise<string[]> {
+  const edition = await db.edition.findUniqueOrThrow({
+    where: { id: editionId },
+    select: { bookId: true, language: true, createdAt: true },
+  });
+  const precedentes = await db.edition.findMany({
+    where: {
+      bookId: edition.bookId,
+      language: edition.language,
+      id: { not: editionId },
+      // Strictement ANTÉRIEURES : une édition créée après celle-ci (une traduction sœur en
+      // cours, une reprise déjà lancée) n'est pas remplacée par elle.
+      createdAt: { lt: edition.createdAt },
+      status: { not: "superseded" },
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+  if (precedentes.length === 0) return [];
+  await db.edition.updateMany({
+    where: { id: { in: precedentes.map((precedente) => precedente.id) } },
+    data: { status: "superseded" },
+  });
+  return precedentes.map((precedente) => precedente.id);
 }
 
 /* ================================================== lancement d'un run partiel */
@@ -465,7 +585,11 @@ export interface LaunchedUpdateRun {
   editionId: string;
   versionLabel: string;
   campaignCode: string;
-  supersededId: string;
+  /**
+   * L'édition dont la nouvelle prend la suite. Elle n'est PAS `superseded` à ce stade : elle
+   * reste l'édition courante du livre jusqu'à la validation de celle-ci (docs/15 §2).
+   */
+  precedenteId: string;
 }
 
 /**
@@ -569,7 +693,7 @@ export async function launchUpdateRun(
       editionId: edition.id,
       versionLabel: edition.versionLabel,
       campaignCode: edition.campaignCode,
-      supersededId: edition.precedenteId,
+      precedenteId: edition.precedenteId,
     };
   });
 }

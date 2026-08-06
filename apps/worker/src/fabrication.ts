@@ -30,6 +30,7 @@ import {
 } from "@bookforge/fabrication";
 import { compressPng, getRenderBrowser } from "@bookforge/visuals";
 import { planDesVisuels, type RunContext } from "./context";
+import { reserverCodeCampagne } from "./editions";
 import type { ExecutorDeps } from "./execute";
 
 /* ================================================================== matière */
@@ -117,6 +118,18 @@ export async function editionPourLocale(
         language: locale,
         versionLabel: editionFr.versionLabel,
         status: "building",
+        /**
+         * « Chaque `Edition` naît avec le sien » (docs/15 §2 bis) — l'édition traduite EN
+         * COMPRISE. Elle naissait sans, et les conséquences se voyaient jusque sur le
+         * papier : le kit KDP anglais imprimait « aucun code posé », le paquet web EN
+         * sortait avec `campaignCode: null` (docs/13 §3 bis), et le QR de la page 5 d'un
+         * exemplaire imprimé anglais ne se résolvait nulle part.
+         *
+         * Le code de l'édition française n'est SURTOUT pas recopié : un code désigne une
+         * édition et une seule (la colonne est `@unique`), et le partager ferait résoudre
+         * le QR d'un exemplaire anglais vers la page française.
+         */
+        campaignCode: await reserverCodeCampagne(deps.prisma),
       },
       select: { id: true, versionLabel: true },
     }));

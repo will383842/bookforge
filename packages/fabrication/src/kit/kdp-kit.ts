@@ -19,7 +19,7 @@
  */
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 import { z } from "zod";
 import {
   authorPageSchema,
@@ -32,6 +32,7 @@ import {
 } from "@bookforge/shared";
 import { ebookRoyalty, type Marketplace } from "../kdp-pricing.js";
 import { exportChecklistSchema, renderChecklistMarkdown } from "./checklist.js";
+import { cheminDansDossier, estNomDeSortieSur, purgerFichiersGeres } from "./dossier.js";
 
 /* ------------------------------------------------------------------ artefacts */
 
@@ -142,6 +143,20 @@ export const kdpKitInputSchema = z
           code: z.ZodIssueCode.custom,
           path: ["artifacts"],
           message: "Une capture doit porter son propre `fileName` : sinon elles s'écrasent.",
+        });
+      }
+      // Le `fileName` est refusé À LA FRONTIÈRE, avant la première écriture. `join` résout
+      // les `..` : un nom comme « ../../evade.epub » écrivait HORS du kit, et le manifeste
+      // annonçait ce chemin échappé comme faisant partie du kit — un fichier posé ailleurs
+      // sur le disque, présenté comme livrable. Refuser ici plutôt qu'au moment de la copie
+      // garantit qu'aucun octet n'a été écrit quand l'entrée est mauvaise.
+      if (artefact.fileName !== undefined && !estNomDeSortieSur(artefact.fileName)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["artifacts"],
+          message:
+            `\`fileName\` invalide : « ${artefact.fileName} » écrirait HORS du kit. Un nom de ` +
+            `fichier du kit est un nom simple — ni séparateur, ni « .. », ni chemin absolu.`,
         });
       }
     }
@@ -555,6 +570,30 @@ export interface KdpKitManifest {
   missing: KitMissing[];
 }
 
+/**
+ * Les entrées que le kit GÈRE, et qu'une régénération retire avant de réécrire les siennes.
+ *
+ * Sans cette liste, une nouvelle édition sans EPUB laissait le `livre.epub` de l'édition
+ * PRÉCÉDENTE dans un dossier dont le README annonce « aucun EPUB fabriqué » : deux affirmations
+ * contradictoires, et c'est le fichier qu'on téléverse chez Amazon qui gagne.
+ *
+ * ⚠ Limite assumée : une pièce copiée sous un `fileName` choisi par l'appelant (hors captures,
+ * dont le sous-dossier est purgé en entier) ne peut pas être devinée d'une génération à
+ * l'autre. Le kit ne retire que ce qu'il sait nommer.
+ */
+const ENTREES_GEREES: readonly string[] = [
+  ...Object.values(NOM_PAR_ROLE),
+  "captures",
+  "contenu-a-plus",
+  "metadonnees.md",
+  "declaration-ia.md",
+  "checklist-publication.md",
+  "plan-de-lancement.md",
+  "bio-author-central.md",
+  "citations.md",
+  "README.md",
+];
+
 /** Libellé lisible d'un rôle, pour la liste des absents. */
 const LIBELLE_ROLE: Record<KitArtifactRole, string> = {
   epub: "l'EPUB final (`livre.epub`)",
@@ -579,11 +618,15 @@ export function writeKdpKit(targetDir: string, input: KdpKitInput): KdpKitManife
   // n'en est pas. On refuse avant de toucher au disque (zone ARGENT).
   verifyPrices(entree.kit, entree.epubSizeBytes);
   mkdirSync(targetDir, { recursive: true });
+  // La purge vient APRÈS le recoupement des prix (qui peut refuser) et AVANT la première
+  // écriture : un kit régénéré ne doit rien conserver de l'édition précédente, et un kit
+  // refusé pour cause de prix périmé ne doit pas avoir détruit le kit valide qui était là.
+  purgerFichiersGeres(targetDir, ENTREES_GEREES);
 
   const files: string[] = [];
   const missing: KitMissing[] = [];
-  const ecrire = (nom: string, contenu: string): void => {
-    const chemin = join(targetDir, nom);
+  const ecrire = (nom: string | readonly string[], contenu: string): void => {
+    const chemin = cheminDansDossier(targetDir, ...(typeof nom === "string" ? [nom] : nom));
     mkdirSync(dirname(chemin), { recursive: true });
     writeFileSync(chemin, contenu, "utf8");
     files.push(chemin);
@@ -594,8 +637,12 @@ export function writeKdpKit(targetDir: string, input: KdpKitInput): KdpKitManife
     const nom =
       artefact.fileName ??
       (artefact.role === "capture" ? basename(artefact.sourcePath) : NOM_PAR_ROLE[artefact.role]);
+    // Second garde-fou, après celui du schéma : la composition elle-même refuse de sortir du
+    // kit. `basename` d'un chemin source biscornu rend « .. » sans se plaindre.
     const destination =
-      artefact.role === "capture" ? join(targetDir, "captures", nom) : join(targetDir, nom);
+      artefact.role === "capture"
+        ? cheminDansDossier(targetDir, "captures", nom)
+        : cheminDansDossier(targetDir, nom);
     if (!existsSync(artefact.sourcePath)) {
       // Une pièce introuvable ne fait pas exploser le kit entier : les autres restent
       // utiles, et l'absence est écrite noir sur blanc dans le README.
@@ -652,7 +699,7 @@ export function writeKdpKit(targetDir: string, input: KdpKitInput): KdpKitManife
   ecrire("plan-de-lancement.md", renderPlanDeLancementMarkdown(entree));
   ecrire("bio-author-central.md", renderBioAuthorCentralMarkdown(entree));
   ecrire("citations.md", renderCitationsMarkdown(entree));
-  ecrire(join("contenu-a-plus", "blocs.md"), renderContenuAPlusMarkdown(entree));
+  ecrire(["contenu-a-plus", "blocs.md"], renderContenuAPlusMarkdown(entree));
   // Le README est écrit EN DERNIER : il porte la liste des absents, qui n'est complète
   // qu'une fois toutes les pièces traitées.
   ecrire("README.md", renderKitReadme(entree, missing));

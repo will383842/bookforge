@@ -10,7 +10,7 @@
  *   racine de données réelle. `writeKdpKit` reçoit son répertoire ; il ne le compose pas.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -477,5 +477,126 @@ describe("writeKdpKit — dans un dossier TEMPORAIRE, jamais sous la racine de d
     const checklist = lire("checklist-publication.md");
     expect(checklist).toContain("[x] EPUB : zéro erreur epubcheck");
     expect(checklist).toContain("à faire à la main");
+  });
+
+  /* ------------------------------------------------- la traversée de chemin */
+
+  describe("un `fileName` ne sort JAMAIS du kit", () => {
+    /**
+     * `join(targetDir, nom)` résout les `..` sans se plaindre : un nom de fichier remontant
+     * d'un cran écrivait À CÔTÉ du kit, et le manifeste annonçait le chemin échappé comme
+     * faisant partie du kit. L'évasion testée reste dans le dossier temporaire — on ne
+     * démontre pas une écriture hors racine en l'exécutant réellement.
+     */
+    it("REFUSE un `fileName` qui remonte d'un dossier, et n'écrit rien à côté du kit", () => {
+      expect(() =>
+        writeKdpKit(
+          kit(),
+          entree({
+            artifacts: [
+              {
+                role: "epub",
+                sourcePath: join(sources, "livre.epub"),
+                fileName: "../evade.epub",
+              },
+            ],
+          }),
+        ),
+      ).toThrow(/hors du kit/i);
+      expect(existsSync(join(racine, "evade.epub"))).toBe(false);
+    });
+
+    it("REFUSE une capture dont le nom remonte hors du sous-dossier `captures`", () => {
+      expect(() =>
+        writeKdpKit(
+          kit(),
+          entree({
+            artifacts: [
+              {
+                role: "capture",
+                sourcePath: join(sources, "page-01.png"),
+                fileName: "../evade.png",
+              },
+            ],
+          }),
+        ),
+      ).toThrow(/hors du kit/i);
+      expect(existsSync(join(kit(), "evade.png"))).toBe(false);
+    });
+
+    it("REFUSE un `fileName` absolu, qui ignorerait le dossier du kit tout entier", () => {
+      const absolu = join(racine, "absolu.epub");
+      expect(() =>
+        writeKdpKit(
+          kit(),
+          entree({
+            artifacts: [
+              { role: "epub", sourcePath: join(sources, "livre.epub"), fileName: absolu },
+            ],
+          }),
+        ),
+      ).toThrow(/hors du kit/i);
+      expect(existsSync(absolu)).toBe(false);
+    });
+  });
+
+  /* --------------------------------------------------- la RÉGÉNÉRATION */
+
+  describe("une régénération ne laisse aucun fichier de l'édition précédente", () => {
+    /**
+     * Le cycle normal réécrit dans LE MÊME dossier (docs/15 §2 : une mise à jour ne crée pas
+     * un nouveau titre). Un `beforeEach` qui recrée le dossier à chaque test masque
+     * exactement ce cas : les deux écritures doivent avoir lieu dans le même test.
+     */
+    it("retire le `livre.epub` périmé quand la nouvelle édition n'en fabrique pas", () => {
+      writeKdpKit(kit(), {
+        ...entree(),
+        artifacts: [{ role: "epub", sourcePath: join(sources, "livre.epub") }],
+      });
+      expect(lire("livre.epub")).toBe("PK-faux-epub");
+
+      const manifeste = writeKdpKit(kit(), entree());
+      // Le README dit « aucun EPUB fabriqué » : le fichier ne doit pas le contredire, c'est
+      // celui qu'on téléverse chez Amazon.
+      expect(lire("README.md")).toContain("aucun EPUB fabriqué");
+      expect(existsSync(join(kit(), "livre.epub"))).toBe(false);
+      expect(manifeste.files).not.toContain(join(kit(), "livre.epub"));
+    });
+
+    it("retire aussi les captures et la couverture de l'édition précédente", () => {
+      writeKdpKit(kit(), {
+        ...entree(),
+        artifacts: [
+          { role: "cover-ebook", sourcePath: join(sources, "couverture.jpg") },
+          { role: "capture", sourcePath: join(sources, "page-01.png"), fileName: "page-01.png" },
+        ],
+      });
+      expect(existsSync(join(kit(), "captures", "page-01.png"))).toBe(true);
+
+      writeKdpKit(kit(), entree());
+      expect(existsSync(join(kit(), "captures", "page-01.png"))).toBe(false);
+      expect(existsSync(join(kit(), "couverture-ebook.jpg"))).toBe(false);
+    });
+  });
+
+  /* ------------------------------------- un bilan de checklist qui ment */
+
+  it("le README ne relaie PAS un `publishable` forgé qui contredit les lignes", () => {
+    const saine = entree().checklist;
+    const menteuse = {
+      ...saine,
+      items: saine.items.map((item) =>
+        item.key === "epubcheck"
+          ? { ...item, status: "failed" as const, detail: "9 erreur(s)." }
+          : item,
+      ),
+      // Le bilan reste celui de la checklist SAINE : c'est la contradiction.
+      publishable: true,
+      blockingFailures: [],
+    };
+    writeKdpKit(kit(), entree({ checklist: menteuse }));
+    const readme = lire("README.md");
+    expect(readme).not.toContain("Tous les contrôles bloquants ont tourné et sont verts");
+    expect(readme).toContain("L'outil n'a PAS validé la publication");
   });
 });

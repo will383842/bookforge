@@ -20,8 +20,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BookForgeError, DATA_ROOT_ENV, resetRuntimeCache } from "@bookforge/shared";
-import { assemblerPieces, runKdpKit } from "./fabrication";
+import {
+  BookForgeError,
+  DATA_ROOT_ENV,
+  campaignCodeSchema,
+  resetRuntimeCache,
+} from "@bookforge/shared";
+import { assemblerPieces, editionPourLocale, runKdpKit } from "./fabrication";
 import type { ExecutorDeps } from "./execute";
 import type { RunContext } from "./context";
 
@@ -256,6 +261,43 @@ describe("runKdpKit EN — l'EPUB absent refuse, le kit présent ne recopie rien
     // édition — deux éditions sœurs pour une même versionLabel seraient refusées par la
     // contrainte d'unicité de toute façon (voir persist-traduction.casseur).
     expect(creations).toBe(0);
+  });
+
+  it("l'édition EN NAÎT AVEC SON code de campagne (docs/15 §2 bis)", async () => {
+    let creee: Record<string, unknown> | undefined;
+    const prismaEspion = {
+      pipelineRun: { findUniqueOrThrow: async () => ({ editionId: "ed-fr" }) },
+      edition: {
+        findUniqueOrThrow: async () => ({
+          id: "ed-fr",
+          versionLabel: "1.0",
+          campaignCode: "aaaaabbbbb",
+        }),
+        // L'édition sœur EN n'existe pas encore : c'est le chemin qui la crée.
+        findFirst: async () => null,
+        // Le tirage d'un code libre interroge la base sur chaque candidat.
+        findUnique: async () => null,
+        create: async (args: { data: Record<string, unknown> }) => {
+          creee = args.data;
+          return { id: "ed-en", versionLabel: "1.0" };
+        },
+      },
+    } as unknown as ExecutorDeps["prisma"];
+
+    const edition = await editionPourLocale(deps(prismaEspion), "run-lot9", ctxLocale("en"));
+    expect(edition.dossierLabel).toBe("1.0-en");
+
+    /**
+     * « Chaque `Edition` naît avec le sien » (docs/15 §2 bis) — l'anglaise comprise. Elle
+     * naissait sans, et le dégât était imprimé : kit KDP EN annonçant « aucun code posé »,
+     * paquet web EN avec `campaignCode: null`, et surtout le QR de la page 5 d'un
+     * exemplaire papier anglais qui ne se résolvait nulle part. Un QR imprimé est
+     * irrévocable : le poser après coup ne rattrape pas les exemplaires déjà vendus.
+     */
+    expect(campaignCodeSchema.safeParse(creee?.["campaignCode"]).success).toBe(true);
+    // Et surtout PAS celui de l'édition française : un code désigne UNE édition (colonne
+    // `@unique`), et le partager ferait résoudre un scan anglais vers la page française.
+    expect(creee?.["campaignCode"]).not.toBe("aaaaabbbbb");
   });
 
   it("les exports EN vivent dans « 1.0-en », jamais dans le dossier FR (D-031)", async () => {

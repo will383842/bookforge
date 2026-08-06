@@ -16,6 +16,7 @@
  *   part. C'est la panne la plus difficile à voir : le run a l'air d'attendre.
  */
 
+import { z } from "zod";
 import { runProgress, type RunPlanStep } from "@bookforge/shared";
 import { QUOTA_BACKOFF_MINUTES } from "@bookforge/llm";
 import type { Queue } from "bullmq";
@@ -183,8 +184,41 @@ export async function rearmerLesPausesQuota(
       rapport.push({ runId: run.id, repris: false, reprendreA });
       continue;
     }
+
+    /**
+     * LE RÉVEIL EST UNE OPÉRATION EN DEUX TEMPS, ET LE SECOND PEUT TOMBER.
+     *
+     * `dispatchRun` refuse d'enfiler quoi que ce soit tant que le run n'est pas `running`
+     * (c'est ce qui fait tenir la pause), donc l'ordre « marquer puis enfiler » est imposé.
+     * Mais l'enfilage parle à Redis, et l'instant du réveil est précisément celui où Redis
+     * peut manquer. L'exception remontait alors telle quelle : le run restait `running` avec
+     * RIEN en file, le battement ne regarde que les `paused_quota`, et il ne le revoyait
+     * jamais. Le livre gardait le verrou « un seul run actif » jusqu'au prochain
+     * redémarrage — le défaut même que ce réveil corrigeait, décalé d'un cran.
+     *
+     * Le run est donc REMIS en pause si l'enfilage échoue. `updatedAt` repart de maintenant
+     * (`@updatedAt`), ce qui redonne une attente complète avant le prochain essai : sans
+     * cela, chaque battement retenterait aussitôt et martèlerait un Redis déjà à terre. Et
+     * l'échec d'un run n'emporte pas les autres : chacun est traité pour son compte.
+     */
     await markRun(deps.prisma, run.id, "running");
-    await dispatchRun(deps, queues, run.id);
+    try {
+      await dispatchRun(deps, queues, run.id);
+    } catch (erreur) {
+      const cause = erreur instanceof Error ? erreur.message : String(erreur);
+      await markRun(
+        deps.prisma,
+        run.id,
+        "paused_quota",
+        `Reprise impossible (file indisponible) : ${cause}. Nouvelle tentative après l'attente.`,
+      );
+      deps.log.error(
+        { runId: run.id, err: erreur },
+        "réveil de quota : rien n'a pu être enfilé, le run est REMIS en pause (docs/06 §5)",
+      );
+      rapport.push({ runId: run.id, repris: false, reprendreA });
+      continue;
+    }
     deps.log.info({ runId: run.id, minutes }, "pause quota écoulée : run repris (docs/06 §5)");
     rapport.push({ runId: run.id, repris: true, reprendreA });
   }
@@ -215,10 +249,24 @@ export async function battementDuWorker(
   return { reprises };
 }
 
-/** Nombre de pauses de quota déjà subies par ce run — `0` si le compteur est absent. */
-function compterLesPauses(costTokens: unknown): number {
+/**
+ * Le compteur de pauses, tel qu'il peut être lu dans une colonne JSON — donc tel qu'il peut
+ * être ABSENT, NUL, ou franchement absurde.
+ *
+ * `typeof x === "number"` laissait passer `NaN`, les négatifs et les fractionnaires, et le
+ * calcul d'index les transformait tous en la MÊME chose : `QUOTA_BACKOFF_MINUTES[NaN]`,
+ * `[-3]` et `[1.5]` valent `undefined`, donc le repli tombait sur la dernière valeur de la
+ * progression. Un compteur corrompu quadruplait silencieusement l'attente — 60 minutes au
+ * lieu de 15 — sans un mot dans les journaux. Un rang inconnu doit valoir « aucune pause
+ * connue », c'est-à-dire l'attente la plus COURTE : c'est le sens de docs/06 §5, où le délai
+ * croît avec les pauses subies.
+ */
+const rangDePauseSchema = z.number().int().nonnegative().catch(0);
+
+/** Nombre de pauses de quota déjà subies par ce run — `0` si le compteur est absent ou faux. */
+export function compterLesPauses(costTokens: unknown): number {
   const totals = (costTokens as { totals?: { quotaPauses?: unknown } } | null)?.totals;
-  return typeof totals?.quotaPauses === "number" ? totals.quotaPauses : 0;
+  return rangDePauseSchema.parse(totals?.quotaPauses);
 }
 
 function scheduled(steps: readonly RunPlanStep[]): ScheduledStep[] {

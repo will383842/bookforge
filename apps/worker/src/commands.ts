@@ -49,6 +49,7 @@ import {
   indexDuChapitre,
   launchUpdateRun,
   rafraichirChangelog,
+  supersederLesPrecedentes,
 } from "./editions";
 import { arbitrateVerdicts } from "./tribunal";
 
@@ -449,7 +450,8 @@ const startRun: CommandHandler = async (deps, payload) => {
     status: payload.scope?.reason === undefined ? "done" : "partial",
     message:
       `Mise à jour « ${kind} » lancée sur l'édition ${lance.versionLabel} : ` +
-      `${lance.plan.steps.length} étapes (docs/15 §1). L'édition précédente est conservée en « superseded ».`,
+      `${lance.plan.steps.length} étapes (docs/15 §1). L'édition précédente reste l'édition ` +
+      `courante du livre jusqu'à la validation de celle-ci — si ce run échoue, rien n'est perdu.`,
     ...(payload.scope?.reason === undefined ? {} : { reserves: [RESERVE_CONSIGNE] }),
     details: {
       runId: lance.runId,
@@ -824,6 +826,17 @@ async function accepterCheckpoint(
   if (final) {
     await deps.prisma.edition.update({ where: { id: edition.id }, data: { status: "ready" } });
     await deps.prisma.book.update({ where: { id: edition.bookId }, data: { status: "ready" } });
+    // ICI, et pas au lancement du run : l'édition d'avant ne passe `superseded` qu'une fois
+    // qu'il en existe RÉELLEMENT une plus récente (docs/15 §2). Posé au lancement, le statut
+    // survivait à l'échec du run et faisait de l'édition publiée une remplacée pour toujours,
+    // au profit d'une édition vide (voir `creerEditionSuivante`).
+    const remplacees = await supersederLesPrecedentes(deps.prisma, edition.id);
+    if (remplacees.length > 0) {
+      deps.log.info(
+        { editionId: edition.id, remplacees },
+        "édition validée : les précédentes passent « superseded » (docs/15 §2)",
+      );
+    }
     const changelog = await rafraichirChangelog(deps.prisma, edition.id);
     if (!changelog.ecrit && changelog.raison !== undefined) reserves.push(changelog.raison);
   }
@@ -897,6 +910,15 @@ async function refuserCheckpoint(
       chapterPositions: positions,
       ...(payload.note === undefined ? {} : { reason: payload.note }),
     },
+  });
+  // L'édition REFUSÉE bascule ici, tout de suite, et c'est la seule autre bascule immédiate
+  // du produit : un refus est une décision HUMAINE sur cette édition-là, pas un pari sur un
+  // run qui reste à faire. Rien n'est effacé — elle garde ses fichiers et son rapport
+  // qualité (docs/15 §2). L'ordre compte : la reprise est lancée d'abord, pour que son
+  // numéro se déduise de l'édition refusée plutôt que de l'avant-dernière.
+  await deps.prisma.edition.update({
+    where: { id: edition.id },
+    data: { status: "superseded" },
   });
   await deps.relancer?.(lance.runId);
 

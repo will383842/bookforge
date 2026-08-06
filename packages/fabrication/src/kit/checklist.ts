@@ -60,30 +60,63 @@ export const exportCheckSchema = z
   .strict();
 export type ExportCheck = z.output<typeof exportCheckSchema>;
 
+/** Le bilan d'une checklist : quatre grandeurs, toutes DÉDUITES des lignes. */
+export interface ExportChecklistSummary {
+  /** Contrôles bloquants réellement en échec — la cause d'un refus de publication. */
+  blockingFailures: string[];
+  /** Contrôles que l'outil n'a pas pu exécuter. Jamais comptés comme verts. */
+  notExecuted: string[];
+  /** Contrôles qui attendent une action humaine (Previewer, compte KDP, GPSR). */
+  awaitingHuman: string[];
+  /**
+   * Vrai seulement si TOUT contrôle bloquant a réellement tourné ET est vert. Un bloquant
+   * non exécuté suffit à le rendre faux : « on ne sait pas » n'est pas « c'est bon ». Les
+   * lignes `manual` n'entrent pas dans ce calcul — l'outil ne peut ni les exécuter ni les
+   * certifier, et le kit existe justement pour les remettre à un humain.
+   */
+  publishable: boolean;
+}
+
 /**
- * La checklist complète d'une édition. Les trois listes de clés sont DÉRIVÉES de `items` —
- * elles existent pour que l'appelant n'ait pas à refaire le filtrage (et à se tromper),
- * et `buildExportChecklist` est le seul endroit qui les calcule.
+ * Déduit le bilan des seules lignes. C'est le SEUL calcul de ces quatre grandeurs dans tout
+ * le paquet, et il est appelé à chaque lecture (voir `exportChecklistSchema`).
+ */
+export function deriveChecklistSummary(items: readonly ExportCheck[]): ExportChecklistSummary {
+  return {
+    blockingFailures: items
+      .filter((item) => item.blocking && item.status === "failed")
+      .map((item) => item.key),
+    notExecuted: items.filter((item) => item.status === "not-executed").map((item) => item.key),
+    awaitingHuman: items.filter((item) => item.status === "manual").map((item) => item.key),
+    publishable: items.filter((item) => item.blocking).every((item) => item.status === "passed"),
+  };
+}
+
+/**
+ * La checklist complète d'une édition.
+ *
+ * Le bilan (`publishable` et les trois listes de clés) n'est PAS une donnée transportée : il
+ * est RECALCULÉ des lignes à chaque lecture, par le `.transform` ci-dessous. Les champs
+ * restent acceptés en entrée — une checklist relue depuis la colonne JSON `Edition.kdpKit`
+ * les porte, et `.strict()` refuserait une clé inconnue — mais leur valeur est ignorée.
+ *
+ * Pourquoi recalculer plutôt que refuser l'incohérence : ces quatre champs voyagent dans une
+ * colonne JSON, écrits par une version du code, relus par une autre. Un `publishable: true`
+ * posé à côté de deux bloquants en échec faisait écrire au README du kit « tous les contrôles
+ * bloquants sont verts », et c'est ce README que l'humain lit avant de téléverser chez Amazon.
+ * Refuser produirait une erreur là où l'utilisateur veut son kit ; recalculer rend le
+ * mensonge structurellement impossible, ce qui est mieux que le détecter.
  */
 export const exportChecklistSchema = z
   .object({
     items: z.array(exportCheckSchema).min(1),
-    /** Contrôles bloquants réellement en échec — la cause d'un refus de publication. */
-    blockingFailures: z.array(z.string()).default([]),
-    /** Contrôles que l'outil n'a pas pu exécuter. Jamais comptés comme verts. */
-    notExecuted: z.array(z.string()).default([]),
-    /** Contrôles qui attendent une action humaine (Previewer, compte KDP, GPSR). */
-    awaitingHuman: z.array(z.string()).default([]),
-    /**
-     * Vrai seulement si TOUT contrôle bloquant a réellement tourné ET est vert. Un
-     * bloquant non exécuté suffit à le rendre faux : « on ne sait pas » n'est pas
-     * « c'est bon ». Les lignes `manual` n'entrent pas dans ce calcul — l'outil ne peut ni
-     * les exécuter ni les certifier, et le kit existe justement pour les remettre à un
-     * humain.
-     */
-    publishable: z.boolean(),
+    blockingFailures: z.array(z.string()).optional(),
+    notExecuted: z.array(z.string()).optional(),
+    awaitingHuman: z.array(z.string()).optional(),
+    publishable: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .transform((brut) => ({ items: brut.items, ...deriveChecklistSummary(brut.items) }));
 export type ExportChecklist = z.output<typeof exportChecklistSchema>;
 
 /* -------------------------------------------------------------------- entrées */
@@ -220,21 +253,54 @@ export function buildExportChecklist(input: ExportChecklistInput): ExportCheckli
   );
 
   const poids = entree.epub?.sizeBytes;
+  // La PRÉSENCE avant la mesure. Sans cette ligne, un fichier de 0 octet passait « poids sous
+  // le budget » au vert — un budget est un plafond, et zéro est sous tous les plafonds — et
+  // l'édition se déclarait publiable sans un octet de manuscrit. Le cas n'est pas théorique :
+  // un EPUB tronqué par un disque plein, un flux fermé trop tôt ou une étape avortée rend un
+  // fichier vide, pas un fichier absent.
+  const labelPresence = "EPUB : fichier produit et non vide";
+  items.push(
+    poids === undefined
+      ? nonExecute(
+          "epub-non-vide",
+          labelPresence,
+          true,
+          "aucun EPUB fabriqué pour cette édition : il n'y a pas de fichier à peser.",
+        )
+      : verdict(
+          "epub-non-vide",
+          labelPresence,
+          true,
+          poids > 0,
+          poids > 0
+            ? `${poids} octets sur le disque.`
+            : `0 octet : le fichier existe mais ne contient RIEN. Téléversé chez Amazon, il ` +
+                `serait refusé — et rien d'autre dans cette checklist ne le dirait.`,
+          "fabrication",
+        ),
+  );
+
+  const labelPoids = `EPUB : poids sous le budget de ${EPUB_WEIGHT_BUDGET_BYTES / 1024 / 1024} Mo`;
   items.push(
     poids === undefined
       ? nonExecute(
           "poids-epub",
-          `EPUB : poids sous le budget de ${EPUB_WEIGHT_BUDGET_BYTES / 1024 / 1024} Mo`,
+          labelPoids,
           true,
           "aucun EPUB fabriqué : le poids ne peut pas être mesuré.",
         )
       : verdict(
           "poids-epub",
-          `EPUB : poids sous le budget de ${EPUB_WEIGHT_BUDGET_BYTES / 1024 / 1024} Mo`,
+          labelPoids,
           true,
-          poids < EPUB_WEIGHT_BUDGET_BYTES,
-          `${(poids / 1024 / 1024).toFixed(2)} Mo. Au-delà, la livraison à 0,15 $/Mo mange la ` +
-            `redevance à 70 % (annexe 99 K.3) — ce n'est pas une préférence, c'est de l'argent.`,
+          // `poids > 0` fait partie du verdict : un fichier vide n'est pas « léger », il est
+          // vide. Verdir cette ligne sur 0 octet serait vrai au sens strict et faux au sens
+          // qui compte.
+          poids > 0 && poids < EPUB_WEIGHT_BUDGET_BYTES,
+          poids === 0
+            ? `0,00 Mo — fichier VIDE, la mesure de poids n'a aucun sens sur un EPUB inexistant.`
+            : `${(poids / 1024 / 1024).toFixed(2)} Mo. Au-delà, la livraison à 0,15 $/Mo mange la ` +
+                `redevance à 70 % (annexe 99 K.3) — ce n'est pas une préférence, c'est de l'argent.`,
           "fabrication",
         ),
   );
@@ -523,24 +589,9 @@ export function buildExportChecklist(input: ExportChecklistInput): ExportCheckli
     ),
   );
 
-  const blockingFailures = items
-    .filter((item) => item.blocking && item.status === "failed")
-    .map((item) => item.key);
-  const notExecuted = items
-    .filter((item) => item.status === "not-executed")
-    .map((item) => item.key);
-  const awaitingHuman = items.filter((item) => item.status === "manual").map((item) => item.key);
-  const publishable = items
-    .filter((item) => item.blocking)
-    .every((item) => item.status === "passed");
-
-  return exportChecklistSchema.parse({
-    items,
-    blockingFailures,
-    notExecuted,
-    awaitingHuman,
-    publishable,
-  });
+  // Le bilan n'est plus calculé ici : le schéma le DÉDUIT des lignes à chaque lecture, et il
+  // est donc impossible de le lui faire dire autre chose (voir `exportChecklistSchema`).
+  return exportChecklistSchema.parse({ items });
 }
 
 /* ------------------------------------------------------------- projections */
@@ -585,7 +636,12 @@ function caseMarkdown(status: ExportCheckStatus): string {
  * automatiques »). Le rendu est SÉPARÉ du calcul : la même checklist alimente ce fichier,
  * `Edition.kdpKit.checklist` et l'écran Exports, sans qu'aucun des trois ne recalcule.
  */
-export function renderChecklistMarkdown(checklist: ExportChecklist): string {
+export function renderChecklistMarkdown(entrant: ExportChecklist): string {
+  // Re-parsé, donc re-DÉDUIT. `ExportChecklist` est un type, pas une garantie : un objet
+  // littéral relu d'un JSON stocké, ou construit à la main par un appelant, peut porter un
+  // `publishable: true` que ses lignes contredisent. C'est ce fichier-ci qui écrit « tous les
+  // contrôles bloquants sont verts » dans le kit ; il ne fait donc confiance qu'aux lignes.
+  const checklist = exportChecklistSchema.parse(entrant);
   const lignes = checklist.items.map((item) => {
     const marque =
       item.status === "not-executed"

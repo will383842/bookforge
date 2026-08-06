@@ -21,8 +21,7 @@
  * Un `Person` anonyme réinventé à chaque livre ne rapproche rien.
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import {
   campaignCodeSchema,
@@ -33,6 +32,7 @@ import {
   shareableQuotesSchema,
   type PivotNode,
 } from "@bookforge/shared";
+import { cheminDansDossier, purgerFichiersGeres } from "./dossier.js";
 
 /* --------------------------------------------------------------------- slugs */
 
@@ -45,7 +45,10 @@ export function webSlug(valeur: string): string {
   const slug = valeur
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    // Les diacritiques combinants U+0300–U+036F, ÉCRITS EN ÉCHAPPEMENT : posés en clair, ils
+    // sont invisibles dans le source, se collent au crochet précédent dans un diff, et une
+    // normalisation d'éditeur suffit à les effacer sans que personne ne le voie.
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   if (slug === "") {
@@ -267,8 +270,32 @@ export type JacketResizer = (
 
 /* ------------------------------------------------------------------- calculs */
 
-/** Ce qui manque pour que la page produit soit publiable telle quelle. */
-export function webIncompleteReasons(input: WebPackageInputParsed): string[] {
+/**
+ * Une pièce du paquet qui n'a pas pu être produite.
+ *
+ * `blocking` sépare deux absences que rien ne distinguait, et les confondre coûtait cher dans
+ * les deux sens : une jaquette absente laissait le paquet se déclarer COMPLET (une page
+ * produit sans image de couverture, publiée telle quelle), tandis que compter le full-wrap
+ * d'un livre sans broché comme un manque interdirait à jamais le bouton d'achat d'un ebook
+ * seul. Bloquant = la page ne peut pas être mise en ligne telle quelle.
+ */
+export interface WebPackageMissing {
+  what: string;
+  why: string;
+  blocking: boolean;
+}
+
+/**
+ * Ce qui manque pour que la page produit soit publiable telle quelle.
+ *
+ * `missing` porte ce que l'ÉCRITURE a constaté (jaquettes, full-wrap, extraits) : ces
+ * absences-là ne se déduisent pas de l'entrée, et les ignorer était précisément le défaut —
+ * un paquet sans une seule jaquette se déclarait complet.
+ */
+export function webIncompleteReasons(
+  input: WebPackageInputParsed,
+  missing: readonly WebPackageMissing[] = [],
+): string[] {
   const raisons: string[] = [];
   if (input.publication.asin === undefined) {
     raisons.push(
@@ -290,6 +317,9 @@ export function webIncompleteReasons(input: WebPackageInputParsed): string[] {
       "Aucun extrait citable : sans le préambule ni « L'essentiel du livre », la page est une " +
         "vignette, pas du contenu (docs/13 §3 ter).",
     );
+  }
+  for (const manque of missing) {
+    if (manque.blocking) raisons.push(`${manque.what} — ${manque.why}`);
   }
   return raisons;
 }
@@ -345,11 +375,14 @@ export function buildJsonLdBook(input: WebPackageInputParsed): JsonLdBook {
 }
 
 /** `metadonnees.json` en entier — validé par son schéma avant d'être écrit. */
-export function buildWebMetadata(input: WebPackageInput): WebMetadata {
+export function buildWebMetadata(
+  input: WebPackageInput,
+  missing: readonly WebPackageMissing[] = [],
+): WebMetadata {
   const entree = webPackageInputSchema.parse(input);
   const base = entree.siteBaseUrl.replace(/\/+$/, "");
   const authorSlug = entree.author.slug ?? webSlug(entree.author.name);
-  const raisons = webIncompleteReasons(entree);
+  const raisons = webIncompleteReasons(entree, missing);
 
   return webMetadataSchema.parse({
     title: entree.book.title,
@@ -473,10 +506,31 @@ export function renderIncompletMarkdown(raisons: readonly string[]): string {
 
 /* ------------------------------------------------------------------- écriture */
 
-export interface WebPackageMissing {
-  what: string;
-  why: string;
+/** Nom d'une jaquette web, dérivé de la largeur et du format — une seule source. */
+function nomJaquette(taille: string, format: WebJacketFormat): string {
+  return `jaquette-${taille}.${format}`;
 }
+
+/**
+ * Les entrées que le paquet GÈRE, retirées avant chaque régénération.
+ *
+ * `INCOMPLET.md` est le cas qui a motivé cette liste : le cycle normal régénère dans le même
+ * dossier APRÈS la saisie de l'ASIN, et le fichier en majuscules restait à côté d'un
+ * `metadonnees.json` disant `complete: true`. De deux fichiers contradictoires, c'est celui
+ * qui crie que l'humain croit — il attendait un ASIN déjà saisi.
+ */
+const ENTREES_GEREES_WEB: readonly string[] = [
+  ...Object.keys(WEB_JACKET_WIDTHS).flatMap((taille) =>
+    WEB_JACKET_FORMATS.map((format) => nomJaquette(taille, format)),
+  ),
+  "full-wrap.pdf",
+  "textes.md",
+  "citations.md",
+  "extrait-preambule.md",
+  "extrait-essentiel.md",
+  "metadonnees.json",
+  "INCOMPLET.md",
+];
 
 export interface WebPackageManifest {
   dir: string;
@@ -511,49 +565,95 @@ export async function writeWebPackage(
 ): Promise<WebPackageManifest> {
   const entree = webPackageInputSchema.parse(input);
   mkdirSync(targetDir, { recursive: true });
+  // Purge avant toute écriture : voir `ENTREES_GEREES_WEB`. Une pièce que cette génération ne
+  // produit plus ne doit pas survivre en contredisant `metadonnees.json`.
+  purgerFichiersGeres(targetDir, ENTREES_GEREES_WEB);
 
   const files: string[] = [];
   const missing: WebPackageMissing[] = [];
   const ecrire = (nom: string, contenu: string): void => {
-    const chemin = join(targetDir, nom);
+    // Composition vérifiée comme dans le kit : aucun nom n'est ici fourni par l'appelant,
+    // mais la règle « rien ne s'écrit hors du dossier reçu » ne doit pas dépendre de ce
+    // qu'un futur appelant se permettra.
+    const chemin = cheminDansDossier(targetDir, nom);
     writeFileSync(chemin, contenu, "utf8");
     files.push(chemin);
   };
+
+  const MANQUE_JAQUETTES = "les jaquettes web (vignette, carte, page produit)";
 
   // ------------------------------------------------------------- les jaquettes
   const sourceJaquette = assets.coverEbookJpgPath;
   if (sourceJaquette === undefined || !existsSync(sourceJaquette)) {
     missing.push({
-      what: "les jaquettes web (vignette, carte, page produit)",
+      what: MANQUE_JAQUETTES,
       why:
         sourceJaquette === undefined
           ? "aucune couverture ebook fournie : les jaquettes se DÉRIVENT du fichier du kit, jamais d'une nouvelle génération."
           : `couverture ebook introuvable : ${sourceJaquette}`,
+      blocking: true,
     });
   } else if (assets.resizeJacket === undefined) {
     missing.push({
-      what: "les jaquettes web (vignette, carte, page produit)",
+      what: MANQUE_JAQUETTES,
       why: "NON EXÉCUTÉ — aucun redimensionneur d'image fourni à la fabrication.",
+      blocking: true,
     });
   } else {
-    const source = readFileSync(sourceJaquette);
-    for (const [nom, largeur] of Object.entries(WEB_JACKET_WIDTHS)) {
-      for (const format of WEB_JACKET_FORMATS) {
-        const chemin = join(targetDir, `jaquette-${nom}.${format}`);
-        writeFileSync(chemin, await assets.resizeJacket(source, largeur, format));
-        files.push(chemin);
+    // Les six jaquettes sont TOUT OU RIEN, et la boucle ne peut pas faire échouer le paquet.
+    //
+    // Deux chemins réels menaient au même dégât. Un redimensionneur qui rend un tampon vide
+    // (format non supporté, image source illisible) écrivait six fichiers de 0 octet, listés
+    // au manifeste comme des livrables : la page produit affichait six images cassées. Un
+    // redimensionneur qui JETTE — `sharp` sur un binaire natif absent, une mémoire épuisée —
+    // interrompait la fonction après avoir écrit deux ou trois jaquettes, laissant un dossier
+    // sans `metadonnees.json` ni `INCOMPLET.md` : un paquet à moitié écrit qui ne dit RIEN.
+    // Dans les deux cas on retire ce qui a été produit, on l'écrit dans `missing`, et le
+    // paquet continue jusqu'à ses métadonnées — c'est la doctrine « ce qui manque est écrit ».
+    const produites: string[] = [];
+    try {
+      const source = readFileSync(sourceJaquette);
+      for (const [taille, largeur] of Object.entries(WEB_JACKET_WIDTHS)) {
+        for (const format of WEB_JACKET_FORMATS) {
+          const tampon = await assets.resizeJacket(source, largeur, format);
+          if (tampon.length === 0) {
+            throw new Error(
+              `le redimensionneur a rendu un fichier VIDE pour ${nomJaquette(taille, format)} ` +
+                `(${largeur} px). Une jaquette de 0 octet est une image cassée sur la page produit.`,
+            );
+          }
+          const chemin = cheminDansDossier(targetDir, nomJaquette(taille, format));
+          writeFileSync(chemin, tampon);
+          produites.push(chemin);
+        }
       }
+      files.push(...produites);
+    } catch (cause) {
+      for (const chemin of produites) rmSync(chemin, { force: true });
+      missing.push({
+        what: MANQUE_JAQUETTES,
+        why: `échec du redimensionnement : ${cause instanceof Error ? cause.message : String(cause)}`,
+        blocking: true,
+      });
     }
   }
 
   if (assets.fullWrapPdfPath !== undefined && existsSync(assets.fullWrapPdfPath)) {
-    const chemin = join(targetDir, "full-wrap.pdf");
+    const chemin = cheminDansDossier(targetDir, "full-wrap.pdf");
     copyFileSync(assets.fullWrapPdfPath, chemin);
     files.push(chemin);
   } else {
+    // Bloquant SEULEMENT si un full-wrap a été annoncé et n'a pas été trouvé. Aucun chemin
+    // fourni = édition ebook seul, qui n'a pas de full-wrap et dont la page produit est
+    // parfaitement publiable : en faire un manque bloquant priverait tous les ebooks de leur
+    // bouton d'achat.
     missing.push({
       what: "le full-wrap déplié de la page détaillée",
-      why: "aucun PDF full-wrap fourni (édition sans broché, ou couverture non exportée).",
+      why:
+        assets.fullWrapPdfPath === undefined
+          ? "aucun PDF full-wrap fourni (édition sans broché)."
+          : `PDF full-wrap introuvable : ${assets.fullWrapPdfPath}`,
+      blocking: assets.fullWrapPdfPath !== undefined,
     });
   }
 
@@ -562,9 +662,12 @@ export async function writeWebPackage(
   ecrire("citations.md", renderWebCitationsMarkdown(entree));
 
   if (entree.excerpts.preamble === undefined) {
+    // Non bloquant pris isolément : docs/13 §3 ter demande AU MOINS un extrait citable, et
+    // c'est `webIncompleteReasons` qui refuse le paquet quand les deux manquent.
     missing.push({
       what: "l'extrait « préambule » (E0)",
       why: "la pièce n'existe pas dans le manuscrit assemblé.",
+      blocking: false,
     });
   } else {
     ecrire(
@@ -576,6 +679,7 @@ export async function writeWebPackage(
     missing.push({
       what: "l'extrait « L'essentiel du livre » (E9)",
       why: "la pièce n'existe pas dans le manuscrit assemblé.",
+      blocking: false,
     });
   } else {
     ecrire(
@@ -585,7 +689,10 @@ export async function writeWebPackage(
   }
 
   // ----------------------------------------------------------- les métadonnées
-  const metadata = buildWebMetadata(input);
+  // `missing` est passé aux métadonnées : ce que l'écriture a constaté (une jaquette qui n'a
+  // pas pu être produite) est aussi une raison pour laquelle la page n'est pas publiable. Le
+  // calcul se fait donc APRÈS les pièces, jamais avant.
+  const metadata = buildWebMetadata(input, missing);
   ecrire("metadonnees.json", `${JSON.stringify(metadata, null, 2)}\n`);
   if (!metadata.complete) {
     ecrire("INCOMPLET.md", renderIncompletMarkdown(metadata.incompleteReasons));

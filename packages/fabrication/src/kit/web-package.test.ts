@@ -230,6 +230,26 @@ describe("writeWebPackage — dossier TEMPORAIRE, jamais la racine de données",
   const paquet = () => join(racine, "paquet-web");
   const lire = (nom: string): string => readFileSync(join(paquet(), nom), "utf8");
 
+  /** Les six jaquettes attendues, nommées une seule fois (docs/13 §3 bis). */
+  const JAQUETTES = [
+    "jaquette-vignette.webp",
+    "jaquette-vignette.avif",
+    "jaquette-carte.webp",
+    "jaquette-carte.avif",
+    "jaquette-produit.webp",
+    "jaquette-produit.avif",
+  ];
+
+  const resizeFactice: JacketResizer = async (_source, width, format) =>
+    Buffer.from(`${format}-${width}`);
+
+  /** Tout ce qu'une édition complète fournit : couverture, full-wrap, redimensionneur. */
+  const actifs = () => ({
+    coverEbookJpgPath: join(sources, "couverture-ebook.jpg"),
+    fullWrapPdfPath: join(sources, "full-wrap.pdf"),
+    resizeJacket: resizeFactice,
+  });
+
   it("écrit textes, extraits, citations et métadonnées", async () => {
     const manifeste = await writeWebPackage(paquet(), entree());
     for (const nom of [
@@ -266,9 +286,70 @@ describe("writeWebPackage — dossier TEMPORAIRE, jamais la racine de données",
   });
 
   it("n'écrit PAS `INCOMPLET.md` une fois le retour de publication saisi", async () => {
-    const manifeste = await writeWebPackage(paquet(), publie());
+    const manifeste = await writeWebPackage(paquet(), publie(), actifs());
     expect(manifeste.complete).toBe(true);
     expect(existsSync(join(paquet(), "INCOMPLET.md"))).toBe(false);
+  });
+
+  /**
+   * Le cycle réel : le paquet sort incomplet, l'humain publie, saisit l'ASIN, et la
+   * régénération réécrit DANS LE MÊME DOSSIER. Des deux fichiers contradictoires qui
+   * cohabitaient, c'est celui en majuscules que l'humain croyait.
+   */
+  it("la RÉGÉNÉRATION après saisie de l'ASIN fait disparaître `INCOMPLET.md`", async () => {
+    await writeWebPackage(paquet(), entree(), actifs());
+    expect(existsSync(join(paquet(), "INCOMPLET.md"))).toBe(true);
+
+    const manifeste = await writeWebPackage(paquet(), publie(), actifs());
+    expect(manifeste.complete).toBe(true);
+    expect(existsSync(join(paquet(), "INCOMPLET.md"))).toBe(false);
+    // Et `metadonnees.json` sur le disque dit la même chose que le manifeste.
+    expect(JSON.parse(lire("metadonnees.json")).complete).toBe(true);
+  });
+
+  it("une jaquette périmée disparaît quand la régénération n'en produit plus", async () => {
+    await writeWebPackage(paquet(), publie(), actifs());
+    expect(existsSync(join(paquet(), "jaquette-carte.avif"))).toBe(true);
+
+    await writeWebPackage(paquet(), publie(), {});
+    for (const nom of JAQUETTES) expect(existsSync(join(paquet(), nom))).toBe(false);
+    expect(existsSync(join(paquet(), "full-wrap.pdf"))).toBe(false);
+  });
+
+  /* --------------------------------- un paquet sans jaquette n'est pas complet */
+
+  it("un paquet SANS une seule jaquette ne se déclare PAS complet, ASIN ou non", async () => {
+    const manifeste = await writeWebPackage(paquet(), publie());
+    expect(manifeste.complete).toBe(false);
+    expect(manifeste.metadata.incompleteReasons.join(" ")).toContain("jaquette");
+    expect(existsSync(join(paquet(), "INCOMPLET.md"))).toBe(true);
+    expect(JSON.parse(lire("metadonnees.json")).complete).toBe(false);
+  });
+
+  it("un redimensionneur qui rend un tampon VIDE ne laisse pas six fichiers de 0 octet", async () => {
+    const manifeste = await writeWebPackage(paquet(), publie(), {
+      ...actifs(),
+      resizeJacket: async () => Buffer.alloc(0),
+    });
+    for (const nom of JAQUETTES) expect(existsSync(join(paquet(), nom))).toBe(false);
+    expect(manifeste.files.filter((chemin) => chemin.includes("jaquette-"))).toHaveLength(0);
+    expect(manifeste.missing.some((manque) => /vide/i.test(manque.why))).toBe(true);
+    expect(manifeste.complete).toBe(false);
+  });
+
+  it("un redimensionneur qui JETTE laisse quand même `metadonnees.json` et le marqueur", async () => {
+    const manifeste = await writeWebPackage(paquet(), publie(), {
+      ...actifs(),
+      resizeJacket: async () => {
+        throw new Error("sharp : format AVIF non supporté par ce binaire");
+      },
+    });
+    // Le paquet reste EXPLOITABLE et DIT ce qui a échoué, au lieu d'être à moitié écrit.
+    expect(existsSync(join(paquet(), "metadonnees.json"))).toBe(true);
+    expect(existsSync(join(paquet(), "INCOMPLET.md"))).toBe(true);
+    expect(manifeste.missing.some((manque) => manque.why.includes("AVIF"))).toBe(true);
+    expect(manifeste.complete).toBe(false);
+    for (const nom of JAQUETTES) expect(existsSync(join(paquet(), nom))).toBe(false);
   });
 
   it("déclare les jaquettes NON EXÉCUTÉES sans redimensionneur, au lieu de les inventer", async () => {
@@ -298,6 +379,11 @@ describe("writeWebPackage — dossier TEMPORAIRE, jamais la racine de données",
     expect(lire("jaquette-vignette.webp")).toBe("webp-160");
     expect(lire("full-wrap.pdf")).toBe("pdf");
     expect(manifeste.files.filter((chemin) => chemin.includes("jaquette-"))).toHaveLength(6);
+    // Le manifeste n'est pas le disque : les six fichiers sont RELUS, et aucun n'est vide.
+    for (const nom of JAQUETTES) {
+      expect(existsSync(join(paquet(), nom)), `${nom} absente du disque`).toBe(true);
+      expect(lire(nom).length, `${nom} vide`).toBeGreaterThan(0);
+    }
   });
 
   it("signale une couverture introuvable plutôt que d'échouer en silence", async () => {

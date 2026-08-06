@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildExportChecklist,
+  exportChecklistSchema,
   renderChecklistMarkdown,
   toKdpChecklistItems,
   type ExportChecklist,
@@ -131,6 +132,101 @@ describe("buildExportChecklist — les verdicts réels", () => {
     });
     expect(cle(partiel, "metadonnees").status).toBe("failed");
     expect(cle(partiel, "metadonnees").detail).toContain("6/7");
+  });
+});
+
+describe("buildExportChecklist — un EPUB de 0 octet n'est pas un EPUB", () => {
+  /**
+   * Toutes les mesures d'un livre publiable, sauf le poids qui est paramétré. C'est le seul
+   * montage qui rende le défaut visible : sur une checklist déjà rouge ailleurs, un EPUB
+   * vide passerait inaperçu derrière un autre bloquant.
+   */
+  const mesures = (sizeBytes: number) => ({
+    epub: { epubcheck: { errors: 0, warnings: 0 }, sizeBytes, accessibility: true },
+    cover: { ebookJpg: true, fullWrapPdf: true },
+    metadata: {
+      keywordCount: 7,
+      categoryCount: 3,
+      descriptionHtml: true,
+      pricesComputed: true,
+      keywordsAttested: true,
+    },
+    aiDisclosurePrepared: true,
+    visualsBlackAndWhite: true,
+  });
+
+  it("un fichier de 0 octet est un ÉCHEC BLOQUANT : rien n'est publiable sans manuscrit", () => {
+    const vide = buildExportChecklist(mesures(0));
+    expect(cle(vide, "epub-non-vide").status).toBe("failed");
+    expect(vide.blockingFailures).toContain("epub-non-vide");
+    // Le vrai dégât : sans cette ligne, un dossier sans manuscrit se déclarait publiable.
+    expect(vide.publishable).toBe(false);
+  });
+
+  it("0 octet ne passe pas non plus « poids sous le budget » — un vide n'est pas un léger", () => {
+    expect(cle(buildExportChecklist(mesures(0)), "poids-epub").status).toBe("failed");
+  });
+
+  it("un EPUB réel coche la présence et laisse le livre publiable", () => {
+    const plein = buildExportChecklist(mesures(2 * 1024 * 1024));
+    expect(cle(plein, "epub-non-vide").status).toBe("passed");
+    expect(plein.publishable).toBe(true);
+  });
+
+  it("sans mesure de poids, la présence est NON EXÉCUTÉE — jamais rouge, jamais verte", () => {
+    expect(cle(buildExportChecklist({}), "epub-non-vide").status).toBe("not-executed");
+  });
+});
+
+describe("exportChecklistSchema — un bilan ne peut pas contredire ses lignes", () => {
+  /**
+   * Le cas réel : la checklist est relue depuis `Edition.kdpKit` (une colonne JSON), et rien
+   * ne garantit que le bilan stocké vienne du même calcul que les lignes stockées — base
+   * modifiée à la main, écriture d'une version antérieure du code, sortie recopiée.
+   */
+  const forgee = {
+    items: [
+      {
+        key: "epubcheck",
+        label: "EPUB : zéro erreur epubcheck",
+        status: "failed" as const,
+        blocking: true,
+        detail: "12 erreur(s).",
+      },
+      {
+        key: "declaration-ia",
+        label: "Déclaration de contenu IA pré-remplie (annexe 99 K.1)",
+        status: "not-executed" as const,
+        blocking: true,
+        detail: "NON EXÉCUTÉ — aucune fiche produite.",
+      },
+      {
+        key: "kindle-previewer",
+        label: "Rendu validé dans Kindle Previewer",
+        status: "manual" as const,
+        blocking: false,
+        detail: "à parcourir à la main.",
+      },
+    ],
+    blockingFailures: [],
+    notExecuted: [],
+    awaitingHuman: [],
+    publishable: true,
+  };
+
+  it("recalcule le bilan À LA LECTURE : le `publishable: true` forgé ne survit pas", () => {
+    const relue = exportChecklistSchema.parse(forgee);
+    expect(relue.publishable).toBe(false);
+    expect(relue.blockingFailures).toEqual(["epubcheck"]);
+    expect(relue.notExecuted).toEqual(["declaration-ia"]);
+    expect(relue.awaitingHuman).toEqual(["kindle-previewer"]);
+  });
+
+  it("le fichier du kit ne peut donc PAS annoncer « tous verts » sur deux bloquants rouges", () => {
+    const rendu = renderChecklistMarkdown(forgee as unknown as ExportChecklist);
+    expect(rendu).not.toContain("tous les contrôles bloquants ont tourné et sont verts");
+    expect(rendu).toContain("Contrôles bloquants EN ÉCHEC : epubcheck");
+    expect(rendu).toContain("Publication non validée par l'outil");
   });
 });
 
