@@ -1474,3 +1474,64 @@ que n'en écrire aucune : le manque se voit, l'image vide se publie.
   restent sans code.
 - **Trois ciblages toujours non tenus** (`figKeys`, chapitres FR modifiés, faits datés),
   dits à l'écran depuis `fd4a32b` mais non implémentés.
+
+## D-035 — Lot 9, troisième passe : les ciblages tenus et le kit câblé
+
+**1. Le kit et le paquet web passent par le module testé.** Le worker les réécrivait à la
+main ; il désigne désormais les pièces et laisse `writeKdpKit` / `writeWebPackage` composer
+les chemins, purger les fichiers périmés et énumérer les absents. Le câblage a produit trois
+durcissements que personne n'avait demandés, dont le plus net : un mot-clé « attesté » dont
+l'observation est incomplète est RÉTROGRADÉ en « proposé » avec son motif, au lieu d'être
+recopié nu — docs/07 §4 bis exige une preuve d'autocomplétion datée, le kit l'imprimait sans.
+
+**2. La correspondance figure → étape ENTRE dans le constructeur de plan ; la pureté reste.**
+`buildUpdateRunPlan` ne touche pas la base : le plan A5 lui est passé en entrée, et sans lui
+il REFUSE au lieu d'élargir en silence. La convention (`I2:visuel:n` = n-ième SCHÉMA, `I3` =
+premier graphique) vit dans `packages/shared` — la recopier côté worker aurait fait deux
+conventions pour une numérotation, et régénéré la figure du voisin.
+
+**3. `refresh-facts` ne peut PAS tenir sa promesse, et le produit le dit.** docs/15 §1
+annonce « re-vérification WEB des faits datés » : aucune étape du pipeline ne relit le web.
+R2 et R3 sont les gabarits de recherche INITIALE. Les racines sont donc W5 — la seule étape
+qui vérifie l'existant, et dont le rapport EST la liste des faits périmés — plus les
+chapitres nommés. L'écran garde son avertissement, reformulé sur le vrai manque. La forme
+minimale manquante est écrite dans le code : un gabarit `R7-revalidateur-de-faits` et une
+colonne `Fact.lastCheckedAt`.
+
+**4. Le chaînage de `translate-sync` est une RÉSERVE, pas un déclenchement.** Retraduire
+d'office dépenserait du quota sur un texte pas encore validé au point de contrôle, et le
+refus d'un checkpoint traduirait des chapitres refusés. Poser une colonne que le Studio ne
+lit pas serait le défaut que D-034 nomme. La commande rend `partial`, journalise en `warn`
+dans le canal que le Studio lit déjà, et pose les langues concernées dans le détail — pour
+qu'un écran en fasse un bouton sans nouvelle migration.
+
+**5. La reprise des commandes abandonnées est calquée sur celle des étapes.** Bail de cinq
+minutes — aucune commande n'appelle le modèle, contre vingt minutes pour une étape qui
+attend la passerelle. Un seul énoncé SQL, donc aucune fenêtre où l'on ressusciterait une
+ligne qu'un worker vivant vient de refermer. Prix nommé : sans compteur de tentatives (la
+table n'en a pas), une commande qui tue le processus serait reprise indéfiniment — visible
+au journal.
+
+**Coûts mesurés** (moule `essai`, 8 chapitres, 21 visuels, FR+EN) : une figure sur vingt et
+une passe de 7,5 % à 1,4 % ; un chapitre à retraduire, de 10,4 % à 2,5 % ; la vérification
+des faits, de 21,9 % à 3,0 %.
+
+**Reste ouvert au lot 9 :**
+
+- **`update-chapter` ne rejoue NI W4, NI W5, NI W6** — les « passes globales allégées » que
+  docs/15 §1 promet noir sur blanc. J'ai écrit dans `plan-partiel.ts` et dans la phrase de
+  coût de l'écran que « c'est l'harmonisation globale qui rattrape la continuité » : ce
+  n'est pas tenu par le plan. Cause : seul le Tribunal du DERNIER chapitre alimente
+  E7/E8/E10, donc la fermeture d'un chapitre du milieu s'arrête à son propre jugement.
+- **La toute première édition (fr, 1.0) naît sans `campaignCode`** (`run.ts`). Le rattrapage
+  du battement la couvre au tour suivant, mais docs/15 §2 bis dit « naît avec le sien ».
+- **`Edition.kdpKit` n'est jamais écrit** : `toKdpChecklistItems` existe et personne ne
+  l'appelle — l'onglet Exports n'a aucune checklist stockée.
+- **`visualPlan` n'est pas passé par le worker** : `update-visuals` avec des figures nommées
+  est REFUSÉ au lancement (avant toute écriture) tant que `editions.ts` ne tire pas la
+  sortie A5 du dernier run. La fonctionnalité est bâtie, pas branchée.
+- **`siteBaseUrl` hors de `configSchema`**, **`paths.ts` sans `webPackage()`**, **documents
+  du kit EN en prose française**.
+- **Le gate dépasse son budget** : 610 s pour un plafond de 600 (docs/16 §3). C'est la
+  première fois. Le lot 10 en fait un critère de sortie — à traiter là, pas en rognant sur
+  les tests.

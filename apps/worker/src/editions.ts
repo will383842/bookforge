@@ -663,10 +663,19 @@ export interface LaunchedUpdateRun {
  * volontaire — choisir au hasard rattacherait les fichiers d'une langue à l'édition d'une
  * autre, ce qui est pire que de retomber sur le défaut.
  */
-function langueTraduiteDuPlan(plan: { steps: readonly { key: string }[] }): string | undefined {
+function langueTraduiteDuPlan(plan: {
+  steps: readonly { key: string; locale?: string | undefined }[];
+}): string | undefined {
   const locales = new Set<string>();
   for (const etape of plan.steps) {
-    const trouve = /^T1:([a-z]{2})$/.exec(etape.key);
+    // `locale` D'ABORD, la clé ensuite. Un `translate-sync` CIBLÉ (docs/12 §2 : « ne
+    // retraduit QUE les chapitres modifiés ») n'a plus d'étape `T1` — sa racine est un
+    // `T2:<locale>:chapitre:N`. Ne lire que la clé rendait alors `undefined`, et
+    // l'édition retombait en français : c'est le défaut qui détruisait l'édition
+    // française publiée, réarmé sur le chemin ciblé. Toutes les étapes traduites portent
+    // `locale` depuis la construction du plan ; c'est la source la plus sûre.
+    if (etape.locale !== undefined && etape.locale !== "fr") locales.add(etape.locale);
+    const trouve = /^T[1-4]:([a-z]{2})/.exec(etape.key);
     if (trouve?.[1] !== undefined) locales.add(trouve[1]);
   }
   return locales.size === 1 ? [...locales][0] : undefined;
