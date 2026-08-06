@@ -481,6 +481,23 @@ export interface LaunchedUpdateRun {
  * chapitre »), et il vaut mieux échouer sans avoir rien écrit que de dérouler une
  * transaction pour l'annuler.
  */
+/**
+ * La langue TRADUITE que ce plan produit, s'il n'en produit qu'une.
+ *
+ * Lue dans les clés du plan (`T1:<locale>`) : c'est la seule source qui dise ce que le run
+ * va réellement écrire. Rendre `undefined` quand il y en a zéro ou plusieurs est
+ * volontaire — choisir au hasard rattacherait les fichiers d'une langue à l'édition d'une
+ * autre, ce qui est pire que de retomber sur le défaut.
+ */
+function langueTraduiteDuPlan(plan: { steps: readonly { key: string }[] }): string | undefined {
+  const locales = new Set<string>();
+  for (const etape of plan.steps) {
+    const trouve = /^T1:([a-z]{2})$/.exec(etape.key);
+    if (trouve?.[1] !== undefined) locales.add(trouve[1]);
+  }
+  return locales.size === 1 ? [...locales][0] : undefined;
+}
+
 export async function launchUpdateRun(
   prisma: PrismaClient,
   input: LaunchUpdateRunInput,
@@ -500,10 +517,26 @@ export async function launchUpdateRun(
   const scope = runScopeSchema.partial().parse(input.scope ?? {});
   const plan = buildUpdateRunPlan({ options, mold, kind: input.kind, scope });
 
+  /**
+   * LA LANGUE DE L'ÉDITION SUIVANTE, et c'est une correction de fond.
+   *
+   * `translate-sync` ne produit QUE des étapes anglaises — aucune `FABRICATION:fr`, aucun
+   * `KIT-KDP:fr`. L'édition créée était pourtant française, faute de langue transmise : la
+   * FR 1.0 — celle qui porte l'ASIN, les exports, la couverture et le kit — passait
+   * `superseded` au profit d'une FR 1.1 qui ne contenait pas un seul fichier, et devenait
+   * l'édition courante du catalogue. Une resynchronisation de la traduction faisait donc
+   * disparaître l'édition française publiée.
+   *
+   * La langue est déduite du PLAN plutôt que devinée : c'est lui qui dit ce que le run va
+   * réellement produire.
+   */
+  const langueDuPlan = langueTraduiteDuPlan(plan);
+  const language = input.language ?? (input.kind === "translate-sync" ? langueDuPlan : undefined);
+
   return prisma.$transaction(async (tx) => {
     const edition = await creerEditionSuivante(tx, {
       bookId: book.id,
-      ...(input.language === undefined ? {} : { language: input.language }),
+      ...(language === undefined ? {} : { language }),
       kind: input.kind,
       ...(scope.reason === undefined ? {} : { motif: scope.reason }),
       ...(scope.chapterPositions === undefined ? {} : { chapitres: scope.chapterPositions }),
