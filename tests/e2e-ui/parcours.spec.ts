@@ -84,12 +84,50 @@ test("parcours — suivre la génération sur le tableau de bord", async ({ page
   // La cause de la pause est dite, avec son heure de reprise.
   await expect(page.locator("main")).toContainText("quota");
 
-  // Le flux direct est facultatif : sans worker, la timeline le DIT au lieu de faire
-  // croire à une connexion. Le rendu serveur, lui, est déjà complet.
-  await expect(page.getByTestId(/flux-(direct|hors-ligne)/)).toBeVisible();
   // Le plan archivé est LU : les sept étapes du DAG sont là, et le compteur les annonce.
-  await expect(page.locator("main")).toContainText("7");
+  await expect(page.locator("main")).toContainText("Étapes");
+  await expect(page.locator("main")).toContainText("3 / 7");
   await expect(page.locator("main")).toContainText("Rédiger le chapitre");
+
+  // Les compteurs de docs/14 §2 décrivent le LIVRE, pas le moteur.
+  await expect(page.locator("main")).toContainText("Mots écrits");
+  await expect(page.locator("main")).toContainText("Chapitres validés");
+});
+
+test("parcours — le suivi en direct met la timeline à jour sans rechargement", async ({ page }) => {
+  // docs/17 §4 fait du « websocket temps réel » une partie du gate du lot 8, et c'était le
+  // seul comportement du lot qu'aucun test n'exerçait. L'assertion précédente acceptait
+  // « en direct » COMME « hors ligne » : supprimer tout le code de connexion l'aurait
+  // laissée verte.
+  await page.goto(`/run/${scene.runEnPauseId}`);
+
+  // La connexion s'établit après l'hydratation : on l'attend, on ne la suppose pas.
+  await expect(page.getByTestId("flux-direct")).toBeVisible();
+
+  // Une étape encore « à venir » dans le rendu serveur.
+  const etape = page.getByTestId("etape-J6:chapitre:2:boucle:1");
+  await expect(etape).toHaveAttribute("data-statut", "pending");
+
+  // Le worker publie `{runId, stepKey, status}` à chaque transition (docs/06 §6) : la
+  // doublure diffuse exactement cela.
+  const reponse = await page.request.post("http://127.0.0.1:4781/pousser", {
+    data: {
+      runId: scene.runEnPauseId,
+      stepKey: "J6:chapitre:2:boucle:1",
+      stepStatus: "done",
+    },
+  });
+  expect(reponse.ok()).toBe(true);
+
+  // La puce bascule SANS rechargement — c'est toute la promesse du temps réel.
+  await expect(etape).toHaveAttribute("data-statut", "done");
+
+  // Et un message qui vise un AUTRE run ne touche à rien : un seul canal pour tous les
+  // runs, l'UI filtre (docs/06 §6).
+  await page.request.post("http://127.0.0.1:4781/pousser", {
+    data: { runId: "un-autre-run", stepKey: "F1", stepStatus: "done" },
+  });
+  await expect(page.getByTestId("etape-F1")).toHaveAttribute("data-statut", "pending");
 });
 
 /* ======================================================= parcourir l'atelier */

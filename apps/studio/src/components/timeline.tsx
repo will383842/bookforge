@@ -93,7 +93,12 @@ export function Timeline({ runId, etapes }: { runId: string; etapes: EtapeTimeli
                   <li
                     key={etape.key}
                     className="flex items-start gap-3 text-sm"
-                    data-testid={`etape-${etape.statut}`}
+                    // L'étape est identifiée par SA CLÉ, et son statut est un attribut à
+                    // part. L'identifiant portait le statut (`etape-done`) : un test ne
+                    // pouvait donc pas suivre UNE étape à travers ses transitions — il
+                    // aurait cherché un élément qui change de nom en changeant d'état.
+                    data-testid={`etape-${etape.key}`}
+                    data-statut={etape.statut}
                   >
                     <Puce statut={etape.statut} />
                     <span

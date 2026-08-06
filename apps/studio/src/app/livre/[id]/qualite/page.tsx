@@ -30,18 +30,51 @@ export default async function OngletQualite({
   }
 
   const recales = cibles.filter((cible) => !cible.passed);
+  const moyenne = cibles.reduce((total, cible) => total + cible.score, 0) / cibles.length;
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-encre-douce">
-        {cibles.length} cible{cibles.length > 1 ? "s" : ""} jugée{cibles.length > 1 ? "s" : ""}
-        {recales.length > 0
-          ? ` · ${recales.length} sous le seuil, en attente de réécriture`
-          : " · toutes au-dessus du seuil"}
-      </p>
+      {/* LA SYNTHÈSE — taille CONSTANTE, quel que soit le nombre de chapitres.
+          L'exigence UX 5 veut un rapport « lisible en moins de deux minutes » : une page
+          qui déplie tous les verdicts de douze chapitres jugés par dix-sept juges ne l'est
+          pas, et le test qui la bornait ne passait que parce que la scène est minuscule.
+          Le détail vit maintenant sous des replis. */}
+      <Carte className="space-y-3" data-testid="synthese-qualite">
+        <div className="flex flex-wrap items-baseline gap-6">
+          <p className="text-sm text-encre-douce">
+            Note moyenne{" "}
+            <span className="font-edition text-3xl tabular-nums text-encre">
+              {moyenne.toFixed(2)}
+            </span>
+          </p>
+          <p className="text-sm text-encre-douce">
+            {cibles.length} cible{cibles.length > 1 ? "s" : ""} jugée{cibles.length > 1 ? "s" : ""}
+          </p>
+          <p className={recales.length > 0 ? "text-sm text-alerte" : "text-sm text-succes"}>
+            {recales.length === 0
+              ? "toutes au-dessus du seuil"
+              : `${recales.length} sous le seuil, en attente de réécriture`}
+          </p>
+        </div>
+        {recales.length > 0 && (
+          <ul className="space-y-1 text-sm">
+            {recales.map((cible) => (
+              <li key={`recale-${cible.targetId}`}>
+                <a href={`#cible-${cible.targetId}`} className="text-alerte underline">
+                  {cible.libelle} — {cible.score.toFixed(2)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Carte>
 
       {cibles.map((cible) => (
-        <Carte key={`${cible.targetType}:${cible.targetId}`} className="space-y-4">
+        <Carte
+          key={`${cible.targetType}:${cible.targetId}`}
+          id={`cible-${cible.targetId}`}
+          className="space-y-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-edition text-xl">{cible.libelle}</h2>

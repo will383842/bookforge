@@ -23,9 +23,18 @@ export interface Scene {
   runId: string;
   runEnPauseId: string;
   bookEnPauseId: string;
+  /** Heure de reprise ISO posée dans le motif de pause quota (exigence UX 3). */
+  repriseQuotaIso: string;
 }
 
-const CLES: (keyof Scene)[] = ["bookId", "editionId", "runId", "runEnPauseId", "bookEnPauseId"];
+const CLES: (keyof Scene)[] = [
+  "bookId",
+  "editionId",
+  "runId",
+  "runEnPauseId",
+  "bookEnPauseId",
+  "repriseQuotaIso",
+];
 
 export function lireScene(): Scene {
   let brut: unknown;

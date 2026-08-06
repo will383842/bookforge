@@ -21,6 +21,9 @@ export const dynamic = "force-dynamic";
 /** Le nombre de faits critiques soumis à l'œil humain (docs/14 §2 : « 15 faits critiques »). */
 const FAITS_A_RELIRE = 15;
 
+/** Les extraits anglais du checkpoint allégé EN (docs/12 §2 : « 10 extraits à lire »). */
+const EXTRAITS_EN = 10;
+
 /**
  * LE POINT DE CONTRÔLE FINAL — « l'écran le plus important » (docs/14 §2).
  *
@@ -47,7 +50,7 @@ export default async function PointDeControle({
   const livre = await enteteLivre(id);
   if (livre === null) notFound();
 
-  const [edition, piecesFr, piecesEn, faits, qualite, quatrieme] = await Promise.all([
+  const [edition, piecesFr, piecesEn, faits, qualiteToutes, quatrieme] = await Promise.all([
     chargerPointDeControle(id),
     chargerPieces(id, "fr"),
     chargerPieces(id, "en"),
@@ -55,6 +58,10 @@ export default async function PointDeControle({
     chargerQualite(id),
     chargerQuatrieme(id),
   ]);
+  // Les deux tribunaux sont SÉPARÉS : mêler leurs notes ferait remonter une moyenne
+  // française au-dessus d'un chapitre anglais recalé, et réciproquement.
+  const qualite = qualiteToutes.filter((cible) => cible.language !== "en");
+  const qualiteEn = qualiteToutes.filter((cible) => cible.language === "en");
 
   if (edition === null || piecesFr.length === 0) {
     return (
@@ -289,7 +296,56 @@ export default async function PointDeControle({
           <p className="text-sm text-encre-douce">Ce livre n'a pas de version anglaise.</p>
         ) : (
           <>
-            <Extrait titre="Opening" piece={piecesEn[0]} />
+            {/* docs/12 §2 : l'édition EN a « son propre checkpoint humain (allégé : rapport
+                qualité EN + 10 extraits à lire) ». Il vit ICI plutôt que sur un écran à
+                part : une décision se prend sur un livre, pas sur une langue. */}
+            <Carte className="space-y-2">
+              <h3 className="font-medium">Ce que le Tribunal anglais en dit</h3>
+              {qualiteEn.length === 0 ? (
+                <p className="text-sm text-alerte">
+                  Aucun verdict anglais : la version EN n'a pas encore été jugée. Ne la publiez pas
+                  sur la foi du seul jugement français.
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm text-encre-douce">
+                    Note moyenne{" "}
+                    <span className="font-edition text-2xl tabular-nums text-encre">
+                      {(
+                        qualiteEn.reduce((total, cible) => total + cible.score, 0) /
+                        qualiteEn.length
+                      ).toFixed(2)}
+                    </span>{" "}
+                    sur {qualiteEn.length} cible{qualiteEn.length > 1 ? "s" : ""} ·{" "}
+                    {qualiteEn.filter((cible) => !cible.passed).length} sous le seuil
+                  </p>
+                  <ul className="space-y-1 text-sm">
+                    {qualiteEn
+                      .filter((cible) => !cible.passed)
+                      .map((cible) => (
+                        <li key={cible.targetId} className="text-alerte">
+                          {cible.libelle} — {cible.score.toFixed(2)}
+                        </li>
+                      ))}
+                  </ul>
+                </>
+              )}
+            </Carte>
+
+            {/* DIX extraits, pas un : c'est le chiffre du dossier, et il n'est pas
+                arbitraire — un seul extrait ne dit rien du ton d'une traduction. */}
+            {piecesEn.slice(0, EXTRAITS_EN).map((piece) => (
+              <Extrait key={piece.id} titre={piece.title} piece={piece} court />
+            ))}
+            {piecesEn.length > EXTRAITS_EN && (
+              <p className="text-sm text-encre-douce">
+                {piecesEn.length - EXTRAITS_EN} autre
+                {piecesEn.length - EXTRAITS_EN > 1 ? "s" : ""} pièce
+                {piecesEn.length - EXTRAITS_EN > 1 ? "s" : ""} non montrée
+                {piecesEn.length - EXTRAITS_EN > 1 ? "s" : ""} ici — le miroir complet est dans
+                l'onglet Traduction.
+              </p>
+            )}
             <Link href={`/livre/${id}/traduction`} className="text-sm text-accent underline">
               Voir le miroir FR | EN complet →
             </Link>
@@ -349,14 +405,18 @@ function Extrait({
   titre,
   piece,
   avertissement,
+  court = false,
 }: {
   titre: string;
   piece: { title: string; currentVersion: { content: string } | null } | undefined;
   avertissement?: string;
+  /** Extrait court : dix d'affilée, on juge un ton, pas un chapitre entier. */
+  court?: boolean;
 }): ReactNode {
   if (piece === undefined) return null;
   const texte = piece.currentVersion?.content ?? "";
-  const extrait = texte.length > 2500 ? `${texte.slice(0, 2500)}…` : texte;
+  const plafond = court ? 900 : 2500;
+  const extrait = texte.length > plafond ? `${texte.slice(0, plafond)}…` : texte;
   return (
     <Carte className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-3">

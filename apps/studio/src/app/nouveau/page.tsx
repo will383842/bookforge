@@ -11,7 +11,8 @@ import {
   TARGET_WORDS_MIN,
   launchOptionsSchema,
 } from "@bookforge/shared";
-import { BandeauErreur, Bouton } from "@/components/ui";
+import { BandeauErreur } from "@/components/ui";
+import { Reparer } from "@/components/reparer";
 import { FormulaireNouveauLivre, type MouleChoisissable, type Reglages } from "./formulaire";
 import { prisma } from "@/lib/donnees";
 
@@ -126,11 +127,7 @@ export default async function NouveauLivre(): Promise<ReactNode> {
       <BandeauErreur
         cause="Impossible de lire le référentiel des moules et des personas."
         reparation="La base de données ne répond pas : `bookforge up` relance les services."
-        action={
-          <Bouton variante="secondaire" disabled>
-            Lancer « bookforge up » dans un terminal
-          </Bouton>
-        }
+        action={<Reparer commande="bookforge up" libelle="Copier la commande de réparation" />}
       />
     );
   }
@@ -141,9 +138,10 @@ export default async function NouveauLivre(): Promise<ReactNode> {
         cause="Le référentiel est vide : aucun moule ou aucun persona."
         reparation="Les seeds n'ont pas encore tourné. `pnpm --filter @bookforge/db seed` les installe."
         action={
-          <Bouton variante="secondaire" disabled>
-            Lancer les seeds dans un terminal
-          </Bouton>
+          <Reparer
+            commande="pnpm --filter @bookforge/db seed"
+            libelle="Copier la commande d'installation"
+          />
         }
       />
     );

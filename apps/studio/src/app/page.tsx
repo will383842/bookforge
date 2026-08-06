@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Bouton, Carte, EtatVide, BandeauErreur, Progression } from "@/components/ui";
+import { Reparer } from "@/components/reparer";
 import { Apercu } from "@/components/apercu";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import { listerLivres, reprisesEnCours, type CarteLivre, type RepriseEnCours } from "@/lib/donnees";
@@ -26,11 +27,7 @@ export default async function Bibliotheque(): Promise<ReactNode> {
       <BandeauErreur
         cause="La base de données ne répond pas."
         reparation="Les services Docker sont probablement arrêtés. `bookforge up` les relance et recrée ce qui manque."
-        action={
-          <Bouton variante="secondaire" disabled>
-            Lancer « bookforge up » dans un terminal
-          </Bouton>
-        }
+        action={<Reparer commande="bookforge up" libelle="Copier la commande de réparation" />}
       />
     );
   }
@@ -120,12 +117,12 @@ function PremierLancement(): ReactNode {
     {
       titre: "2 — L'usine écrit et juge",
       texte:
-        "Recherche, plan, chapitres, Tribunal de vingt-deux juges, visuels, couverture, fabrication. Vous suivez la timeline, ou vous fermez l'app.",
+        "Recherche, plan, chapitres, Tribunal de dix-sept juges, visuels, couverture, fabrication. Vous suivez la timeline, ou vous fermez l'app.",
     },
     {
       titre: "3 — Vous validez",
       texte:
-        "Une lecture guidée de trente minutes : l'essentiel du livre, les faits critiques, la couverture en situation. Puis le kit KDP s'ouvre.",
+        "Une lecture guidée de trente minutes : l'essentiel du livre, les faits critiques, la couverture en situation. Puis vous décidez.",
     },
   ];
   return (

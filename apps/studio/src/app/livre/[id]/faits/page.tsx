@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerFaits } from "@/lib/donnees";
+import { DecisionFait } from "./decision-fait";
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +35,9 @@ export default async function OngletFaits({
     <div className="space-y-6">
       <p className="text-sm text-encre-douce">
         {faits.length} fait{faits.length > 1 ? "s" : ""} sourcé{faits.length > 1 ? "s" : ""} ·{" "}
-        {critiques.length} critique{critiques.length > 1 ? "s" : ""} à valider ·{" "}
-        {faits.filter((fait) => fait.crossChecked).length} recoupé
+        {critiques.filter((fait) => fait.humanApproved === null).length} critique
+        {critiques.filter((fait) => fait.humanApproved === null).length > 1 ? "s" : ""} encore à
+        valider · {faits.filter((fait) => fait.crossChecked).length} recoupé
         {faits.filter((fait) => fait.crossChecked).length > 1 ? "s" : ""} par une seconde source
       </p>
 
@@ -49,7 +51,6 @@ export default async function OngletFaits({
                   {fait.critical && <Badge ton="alerte">Critique</Badge>}
                   {fait.crossChecked && <Badge ton="succes">Recoupé</Badge>}
                   <Badge>Fiabilité {fait.reliability}/5</Badge>
-                  {fait.humanApproved === true && <Badge ton="succes">Validé par vous</Badge>}
                 </div>
               </div>
               {fait.sourceQuote !== null && (
@@ -70,6 +71,12 @@ export default async function OngletFaits({
                   <span className="text-encre-douce"> · {fait.sourceDate}</span>
                 )}
               </p>
+
+              {/* N.1 : le fait critique attend une décision HUMAINE. L'onglet affichait
+                  l'état sans offrir le geste — le fait restait éternellement non validé. */}
+              {fait.critical && (
+                <DecisionFait bookId={id} factId={fait.id} etat={fait.humanApproved} />
+              )}
             </Carte>
           </li>
         ))}

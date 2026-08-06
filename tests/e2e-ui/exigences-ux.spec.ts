@@ -106,7 +106,7 @@ test("UX 3 — fermer l'app pendant une génération est sans conséquence", asy
   // L'heure ANNONCÉE par le service, pas celle de l'incident. La scène pose une reprise à
   // cinq heures et un incident huit minutes plus tôt : l'écran doit montrer la première.
   const heureAffichee = await banniere.getByTestId("heure-reprise").first().textContent();
-  const attendue = new Date(Date.now() + 5 * 60 * 60_000);
+  const attendue = new Date(scene.repriseQuotaIso);
   expect(heureAffichee).toContain(
     attendue.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
   );
@@ -158,12 +158,14 @@ test("UX 5 — le rapport qualité se lit en moins de deux minutes et chaque not
 }) => {
   await page.goto(`/livre/${scene.bookId}/qualite`);
 
-  // « Se lit en moins de deux minutes » : la synthèse tient sans dépliage. On la borne par
-  // la quantité de texte visible d'emblée — au-delà de ~2 500 caractères, personne ne lit
-  // en deux minutes, et l'écran aurait cessé d'être une synthèse.
-  const texteVisible = (await page.locator("main").innerText()).trim();
-  expect(texteVisible.length).toBeLessThan(2_500);
-  await expect(page.getByText(/cibles? jugée/)).toBeVisible();
+  // « Se lit en moins de deux minutes » : c'est la SYNTHÈSE qui doit tenir, et sa taille
+  // ne dépend pas du nombre de chapitres. Borner la page entière ne prouvait rien — la
+  // scène a deux cibles ; un livre réel en a vingt, et le test serait resté vert pendant
+  // que l'exigence était violée en production.
+  const synthese = (await page.getByTestId("synthese-qualite").innerText()).trim();
+  expect(synthese.length).toBeLessThan(600);
+  await expect(page.getByTestId("synthese-qualite")).toContainText(/cibles? jugée/);
+  await expect(page.getByTestId("synthese-qualite")).toContainText("Note moyenne");
 
   // « Chaque affirmation est cliquable vers sa preuve » : une note recalée ouvre le
   // reproche AVEC la citation exacte du texte incriminé.

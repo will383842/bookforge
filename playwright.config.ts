@@ -25,6 +25,8 @@ process.env.BOOKFORGE_TEST_SUITE = "ui";
 
 const PORT = process.env.BOOKFORGE_E2E_PORT ?? "4782";
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+/** Le port du canal temps réel du worker (docs/02 §3) — la doublure le tient pendant les tests. */
+const PORT_WS = "4781";
 
 export default defineConfig({
   testDir: "tests/e2e-ui",
@@ -46,23 +48,37 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: "node scripts/studio-e2e-server.mjs",
-    url: BASE_URL,
-    reuseExistingServer: false,
-    // La build de production du Studio prend une minute sur une machine chargée ; le
-    // défaut de Playwright (60 s) la couperait au milieu.
-    timeout: 300_000,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      BOOKFORGE_E2E_PORT: PORT,
-      // Le Studio doit lire la base de la SCÈNE, pas celle de travail. L'URL est calculée
-      // ici, dans le processus qui connaît l'étiquette de suite.
-      DATABASE_URL: urlDeLaBaseUi(),
-      NODE_ENV: "production",
+  webServer: [
+    {
+      command: "node scripts/studio-e2e-server.mjs",
+      url: BASE_URL,
+      reuseExistingServer: false,
+      // La build de production du Studio prend une minute sur une machine chargée ; le
+      // défaut de Playwright (60 s) la couperait au milieu.
+      timeout: 300_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        BOOKFORGE_E2E_PORT: PORT,
+        // Le Studio doit lire la base de la SCÈNE, pas celle de travail. L'URL est calculée
+        // ici, dans le processus qui connaît l'étiquette de suite.
+        DATABASE_URL: urlDeLaBaseUi(),
+        NODE_ENV: "production",
+      },
     },
-  },
+    {
+      // La doublure du canal temps réel du worker. Sans elle, la timeline ne pouvait
+      // jamais passer « en direct » pendant un test, et l'assertion qui la vérifie
+      // acceptait donc les deux issues — c'est-à-dire ne vérifiait rien.
+      command: "node scripts/ws-doublure.mjs",
+      url: `http://127.0.0.1:${PORT_WS}/sante`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { BOOKFORGE_WS_PORT: PORT_WS },
+    },
+  ],
 });
 
 /** L'URL de la base `_ui` — celle que le Studio servira pendant toute la suite. */

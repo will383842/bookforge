@@ -2,11 +2,18 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { runPlanSchema } from "@bookforge/shared";
-import { Badge, Bouton, Carte, Progression } from "@/components/ui";
+import { Badge, Carte, Progression } from "@/components/ui";
 import { Timeline, type StatutEtape } from "@/components/timeline";
-import { chargerRun, heureDeReprise, progressionDuRun } from "@/lib/donnees";
+import {
+  chargerJournal,
+  chargerRun,
+  compteursDuLivre,
+  heureDeReprise,
+  progressionDuRun,
+} from "@/lib/donnees";
 import { causeDePause, libelleRun, libelleTypeDeRun } from "@/lib/libelles";
 import { raconterEtape } from "@/lib/narration";
+import { CommandesDuRun } from "./commandes";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +34,11 @@ export default async function PageRun({
   const { id } = await params;
   const run = await chargerRun(id);
   if (run === null) notFound();
+
+  const [compteurs, evenements] = await Promise.all([
+    compteursDuLivre(run.book.id),
+    chargerJournal({ limite: 25 }),
+  ]);
 
   const plan = runPlanSchema.safeParse(run.plan);
   const etapes = plan.success ? plan.data.steps : [];
@@ -57,13 +69,15 @@ export default async function PageRun({
             <Badge>{libelleTypeDeRun(run.kind)}</Badge>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Bouton variante="secondaire" disabled>
-            Mettre en pause
-          </Bouton>
-          <Bouton variante="danger" disabled>
-            Arrêter proprement
-          </Bouton>
+        <div className="flex flex-col items-end gap-2">
+          <CommandesDuRun runId={run.id} statut={run.status} />
+          <Link
+            href={`/livre/${run.book.id}/prompts`}
+            className="text-sm text-accent underline"
+            data-testid="lien-prompts"
+          >
+            Voir les prompts compilés et le rapport VÉRIF-PROMPTS →
+          </Link>
         </div>
       </div>
 
@@ -76,11 +90,26 @@ export default async function PageRun({
               : raconterEtape(enCours.stepKey)
           }
         />
+        {/* LES COMPTEURS DE docs/14 §2 : « mots écrits/objectif, chapitres validés,
+            boucles ». Les compteurs d'étapes, eux, décrivaient le moteur ; ceux-ci
+            décrivent le LIVRE, qui est ce que l'utilisateur attend. */}
         <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-          <Compteur terme="Étapes du plan" valeur={String(etapes.length)} />
-          <Compteur terme="Terminées" valeur={String(faites)} />
-          <Compteur terme="En échec" valeur={String(echouees.length)} />
-          <Compteur terme="Reprise" valeur={run.status === "paused_quota" ? "automatique" : "—"} />
+          <Compteur
+            terme="Mots écrits"
+            valeur={`${compteurs.motsEcrits.toLocaleString("fr-FR")} / ${compteurs.motsObjectif.toLocaleString("fr-FR")}`}
+          />
+          <Compteur
+            terme="Chapitres validés"
+            valeur={`${compteurs.chapitresValides} / ${compteurs.chapitres}`}
+          />
+          <Compteur
+            terme="Boucles de réécriture"
+            valeur={compteurs.boucles === 0 ? "aucune" : String(compteurs.boucles)}
+          />
+          <Compteur
+            terme="Étapes"
+            valeur={`${faites} / ${etapes.length}${echouees.length > 0 ? ` · ${echouees.length} en échec` : ""}`}
+          />
         </dl>
         {/* La cause en FRANÇAIS, et la trace brute repliée en dessous. Le message du
             service — « 429 rate_limit_error at … resets at … » — a sa valeur : c'est la
@@ -108,6 +137,44 @@ export default async function PageRun({
           statut: normaliserStatut(etats.get(etape.key)),
         }))}
       />
+
+      {/* LE FLUX DES ÉVÉNEMENTS (docs/14 §2). Il complète la timeline : celle-ci dit où on
+          en est, celui-ci dit ce qui s'est passé — y compris les avertissements qu'aucune
+          puce ne porte. */}
+      <section aria-labelledby="titre-flux" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="titre-flux" className="font-edition text-xl">
+            Flux des événements
+          </h2>
+          <Link href="/journal" className="text-sm text-accent underline">
+            Voir le journal complet →
+          </Link>
+        </div>
+        {evenements.length === 0 ? (
+          <p className="text-sm text-encre-douce">Aucun événement enregistré pour l'instant.</p>
+        ) : (
+          <Carte className="p-0">
+            <ul className="divide-y divide-bord text-sm" data-testid="flux-evenements">
+              {evenements.map((evenement) => (
+                <li key={evenement.id} className="flex flex-wrap items-baseline gap-3 px-5 py-2">
+                  <time
+                    dateTime={evenement.createdAt.toISOString()}
+                    className="shrink-0 tabular-nums text-xs text-encre-douce"
+                  >
+                    {evenement.createdAt.toLocaleTimeString("fr-FR")}
+                  </time>
+                  {evenement.level !== "info" && (
+                    <Badge ton={evenement.level === "error" ? "danger" : "alerte"}>
+                      {evenement.level === "error" ? "erreur" : "avertissement"}
+                    </Badge>
+                  )}
+                  <span className="min-w-48 flex-1">{evenement.message}</span>
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        )}
+      </section>
     </div>
   );
 }

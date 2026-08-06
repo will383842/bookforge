@@ -51,11 +51,18 @@ export default async function OngletTraduction({
           <section key={piece.id} className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-edition text-xl">{piece.title}</h2>
-              <Badge ton={identiques ? "succes" : "danger"}>
-                {identiques
-                  ? `${figuresEn.length} clé(s) de figure conservée(s)`
-                  : "clés de figure divergentes"}
-              </Badge>
+              {/* Sans pièce française en regard, la comparaison n'a pas de côté gauche :
+                  annoncer « 0 clé conservée » en VERT ferait passer une pièce orpheline
+                  pour une pièce conforme. */}
+              {source === undefined ? (
+                <Badge ton="alerte">pièce absente en français — rien à comparer</Badge>
+              ) : (
+                <Badge ton={identiques ? "succes" : "danger"}>
+                  {identiques
+                    ? `${figuresEn.length} clé(s) de figure conservée(s)`
+                    : "clés de figure divergentes"}
+                </Badge>
+              )}
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">

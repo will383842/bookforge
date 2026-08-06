@@ -42,6 +42,13 @@ export interface Scene {
   runId: string;
   runEnPauseId: string;
   bookEnPauseId: string;
+  /**
+   * L'heure de reprise EXACTE posée dans le motif de pause. Le test l'asserte telle
+   * quelle : la recalculer de son côté faisait échouer la comparaison une fois sur
+   * soixante, quand la minute changeait entre l'écriture de la scène et la lecture de
+   * l'écran. Un test qui échoue au passage d'une minute n'apprend rien à personne.
+   */
+  repriseQuotaIso: string;
 }
 
 /**
@@ -217,9 +224,8 @@ const SNAPSHOT_PROMPTS = promptSnapshotContentSchema.parse({
  * L'heure de reprise est calculée à l'exécution, quelques heures dans le futur : la version
  * précédente figeait une date qui est devenue passée, et plus rien ne le voyait.
  */
-function motifDePauseQuota(): string {
-  const incident = new Date(Date.now() - 8 * 60_000);
-  const reprise = new Date(Date.now() + 5 * 60 * 60_000);
+function motifDePauseQuota(reprise: Date): string {
+  const incident = new Date(reprise.getTime() - 5 * 60 * 60_000 - 8 * 60_000);
   return `429 rate_limit_error at ${incident.toISOString()} — usage limit reached, resets at ${reprise.toISOString()}`;
 }
 
@@ -599,6 +605,10 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
     ],
   });
 
+  // L'heure de reprise est FIXÉE ici, et rendue à l'appelant : c'est la seule valeur que
+  // le test et l'écran doivent partager à la seconde près.
+  const repriseQuota = new Date(Date.now() + 5 * 60 * 60_000);
+
   // Le SECOND livre, en pause quota : il porte la bannière de reprise (exigence UX 3).
   const livreEnPause = await prisma.book.create({
     data: {
@@ -624,7 +634,7 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
       // Le message BRUT du service, tel que le worker l'enregistre : il porte d'abord
       // l'heure de l'incident, puis celle de la reprise. C'est la forme qui a fait mentir
       // l'écran — la fixture doit donc l'écrire, pas une phrase française rédigée à la main.
-      pausedReason: motifDePauseQuota(),
+      pausedReason: motifDePauseQuota(repriseQuota),
       steps: {
         create: plan.steps.map((etape, rang) => ({
           stepKey: etape.key,
@@ -641,5 +651,6 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
     runId: run.id,
     bookEnPauseId: livreEnPause.id,
     runEnPauseId: runEnPause.id,
+    repriseQuotaIso: repriseQuota.toISOString(),
   };
 }

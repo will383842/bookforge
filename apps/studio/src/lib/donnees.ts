@@ -197,6 +197,81 @@ export async function chargerJournal(filtre: { level?: string; limite?: number }
   });
 }
 
+export interface CompteursDuLivre {
+  motsEcrits: number;
+  motsObjectif: number;
+  chapitres: number;
+  chapitresValides: number;
+  /** Boucles de réécriture engagées, toutes cibles confondues (docs/06 §2 : max 3). */
+  boucles: number;
+}
+
+/**
+ * Les compteurs du tableau de bord, dans les mots de docs/14 §2 : « mots écrits/objectif,
+ * chapitres validés, boucles ».
+ *
+ * L'écran affichait des compteurs d'ÉTAPES : ils décrivent le moteur, pas le livre. Devant
+ * une génération qui dure, ce qu'on veut savoir n'est pas « 31 étapes sur 47 » mais
+ * « 12 400 mots sur 25 000, six chapitres validés, deux boucles ».
+ */
+export async function compteursDuLivre(bookId: string): Promise<CompteursDuLivre> {
+  const db = prisma();
+  const [livre, chapitres, boucles] = await Promise.all([
+    db.book.findUnique({ where: { id: bookId }, select: { targetWords: true } }),
+    db.chapter.findMany({
+      where: { bookId, language: "fr" },
+      select: {
+        id: true,
+        kind: true,
+        currentVersionId: true,
+        currentVersion: { select: { wordCount: true } },
+      },
+    }),
+    db.verdict.aggregate({ where: { run: { bookId } }, _max: { loop: true } }),
+  ]);
+
+  const chapitresSeuls = chapitres.filter((piece) => piece.kind === "chapitre");
+  const versionsCourantes = chapitresSeuls
+    .map((piece) => piece.currentVersionId)
+    .filter((identifiant): identifiant is string => identifiant !== null);
+
+  // « Validé » = toutes les notes de sa dernière boucle passent. C'est la même règle que
+  // l'onglet Qualité : deux définitions du mot « validé » sur deux écrans, et l'un des
+  // deux ment forcément.
+  const verdicts =
+    versionsCourantes.length === 0
+      ? []
+      : await db.verdict.findMany({
+          where: { targetId: { in: versionsCourantes }, targetType: "chapter_version" },
+          select: { targetId: true, judgeKey: true, loop: true, passed: true },
+        });
+
+  const parCible = new Map<string, Map<string, { loop: number; passed: boolean }>>();
+  for (const verdict of verdicts) {
+    const juges = parCible.get(verdict.targetId) ?? new Map();
+    const connu = juges.get(verdict.judgeKey);
+    if (connu === undefined || verdict.loop > connu.loop) {
+      juges.set(verdict.judgeKey, { loop: verdict.loop, passed: verdict.passed });
+    }
+    parCible.set(verdict.targetId, juges);
+  }
+  const chapitresValides = [...parCible.values()].filter(
+    (juges) => juges.size > 0 && [...juges.values()].every((verdict) => verdict.passed),
+  ).length;
+
+  return {
+    motsEcrits: chapitres.reduce(
+      (total, piece) => total + (piece.currentVersion?.wordCount ?? 0),
+      0,
+    ),
+    motsObjectif: livre?.targetWords ?? 0,
+    chapitres: chapitresSeuls.length,
+    chapitresValides,
+    // Une seule boucle veut dire « premier jugement » : ce n'est pas une réécriture.
+    boucles: Math.max(0, (boucles._max.loop ?? 1) - 1),
+  };
+}
+
 /* ================================================================ commandes */
 
 /**

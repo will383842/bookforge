@@ -31,8 +31,11 @@
   --color-danger: oklch(48% 0.19 25);
   --color-danger-doux: oklch(95% 0.04 25);
 
-  --font-ui: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-edition: "Source Serif 4", ui-serif, Georgia, serif;
+  /* Les deux familles sont CHARGÉES par `next/font` dans la coque, qui pose ces deux
+     variables. Elles étaient nommées ici sans jamais être chargées : la « typographie
+     éditoriale » de docs/14 §1 retombait sur les polices système. */
+  --font-ui: var(--police-ui), ui-sans-serif, system-ui, sans-serif;
+  --font-edition: var(--police-edition), ui-serif, Georgia, serif;
 
   --radius-carte: 0.75rem;
 }

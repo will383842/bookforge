@@ -1,8 +1,25 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { Inter, Source_Serif_4 } from "next/font/google";
 import { BarreSysteme } from "@/components/barre-systeme";
+import { Raccourcis } from "@/components/raccourcis";
 import "./globals.css";
+
+/**
+ * Les deux polices de docs/14 §1 : « Inter UI + une serif d'affichage pour les titres de
+ * livres ». Elles étaient NOMMÉES dans la palette et jamais chargées — la « typographie
+ * éditoriale » retombait donc sur `system-ui` et `Georgia`.
+ *
+ * `next/font` les auto-héberge au build : aucun appel réseau à l'exécution, ce qui compte
+ * pour une application locale qui doit fonctionner sans connexion.
+ */
+const inter = Inter({ subsets: ["latin"], variable: "--police-ui", display: "swap" });
+const serif = Source_Serif_4({
+  subsets: ["latin"],
+  variable: "--police-edition",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "BookForge Studio",
@@ -28,8 +45,9 @@ export const dynamic = "force-dynamic";
  */
 export default function RootLayout({ children }: { children: ReactNode }): ReactNode {
   return (
-    <html lang="fr">
+    <html lang="fr" className={`${inter.variable} ${serif.variable}`}>
       <body className="min-h-screen">
+        <Raccourcis />
         {/* Lien d'évitement : première tabulation de la page (docs/14 §3.6). */}
         <a
           href="#contenu"
