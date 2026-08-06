@@ -21,7 +21,8 @@ import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
 import { loadRun, markRun } from "./run";
-import { dispatchRun, resumeRun, runningRunIds } from "./dispatch";
+import { dispatchRun, rearmerLesPausesQuota, resumeRun, runningRunIds } from "./dispatch";
+import { startCommandConsumer } from "./commands";
 import {
   DEFAULT_JOB_OPTIONS,
   QUEUE_CONCURRENCY,
@@ -209,10 +210,42 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
     log.info({ runId, ...reprise }, "run repris au démarrage");
   }
 
+  // Le consommateur de `CommandQueue` (docs/02 §3, dette D-032). Sans lui, les neuf boutons
+  // du Studio écrivent une ligne que personne ne lit : l'UI dit « le worker la prendra » et
+  // rien ne se passe, sans la moindre erreur nulle part.
+  const commandes = startCommandConsumer(
+    {
+      prisma,
+      log,
+      relancer: async (runId) => {
+        await dispatchRun(executeur, queues, runId);
+      },
+    },
+    {
+      /**
+       * Le réveil des pauses de quota (docs/06 §5 : « reprise auto 15/30/60 min »).
+       *
+       * `rearmerLesPausesQuota` existait depuis le lot 3, documenté comme « le défaut le
+       * plus grave du lot »… et n'était appelé par personne. Un correctif écrit et jamais
+       * branché ne corrige rien : le run restait `paused_quota` pour toujours, et comme ce
+       * statut tient le verrou « un seul run actif par livre », le livre devenait
+       * impossible à relancer. C'est la même famille de défaut que les commandes du lot 8
+       * — quelque chose d'écrit, testé, et que rien n'exécute.
+       */
+      aChaqueTour: async () => {
+        const rapport = await rearmerLesPausesQuota(executeur, queues, new Date());
+        for (const ligne of rapport.filter((reprise) => reprise.repris)) {
+          log.info({ runId: ligne.runId }, "pause quota écoulée : run repris");
+        }
+      },
+    },
+  );
+
   log.info({ queues: QUEUE_NAMES }, "worker démarré");
 
   return {
     close: async () => {
+      commandes.close();
       await Promise.all([...workers].map((worker) => worker.close()));
       await Promise.all([...queues.values()].map((queue) => queue.close()));
       await websocket.close();

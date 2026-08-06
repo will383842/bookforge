@@ -63,6 +63,16 @@ export default function RootLayout({ children }: { children: ReactNode }): React
             </Link>
             <div className="flex flex-wrap items-center gap-4">
               <nav aria-label="Écrans transverses" className="flex items-center gap-3 text-sm">
+                {/* Personas & Narrateurs (docs/14 §2, « Autres ») : un référentiel transverse,
+                    au même rang que le Journal et les Réglages — il n'appartient à aucun
+                    livre en particulier, et le wizard n'offre que de CHOISIR dedans. */}
+                <Link
+                  href="/personas"
+                  data-testid="lien-personas"
+                  className="text-encre-douce hover:text-encre"
+                >
+                  Personas
+                </Link>
                 <Link
                   href="/journal"
                   data-testid="lien-journal"

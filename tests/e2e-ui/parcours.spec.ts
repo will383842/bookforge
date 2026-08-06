@@ -274,21 +274,17 @@ test("parcours — valider le livre pose la commande et rien d'autre", async ({ 
 
 /* ============================================ parcours NON EXÉCUTÉS, et pourquoi */
 
-test.fixme("parcours — créer un persona depuis l'écran Personas & Narrateurs (écran non livré au lot 8)", () => {
-  // docs/14 §2 « Autres » : l'écran Personas & Narrateurs n'est pas dans le périmètre du
-  // lot 8. Les personas viennent des seeds ; le wizard en choisit un par défaut.
-});
+// « Créer un persona » et « lancer une mise à jour » ne sont plus ici : le lot 9 les a
+// livrés, et ils sont exécutés pour de bon dans `mises-a-jour.spec.ts`. Les laisser en
+// `fixme` aurait déclaré non exécuté un parcours qui l'est — l'inverse exact du service
+// que rend un `fixme` nommé.
 
 test.fixme("parcours — éditer un chapitre dans l'éditeur riche (dette datée D-032)", () => {
-  // L'onglet Manuscrit LIT le pivot ; l'éditeur Markdown, le diff de versions et le bouton
-  // « régénérer cette section avec consigne » sont la dette datée du lot 8.
+  // L'onglet Manuscrit LIT le pivot et porte les scores des juges ; l'éditeur Markdown en
+  // rendu riche et le diff de versions restent la dette datée du lot 8.
 });
 
-test.fixme("parcours — télécharger le kit KDP (écran Publication, docs/15 — lot 9)", () => {
-  // Le kit et l'écran Publication (saisie ASIN/URL/ISBN, paquet web) appartiennent au
-  // périmètre des éditions et mises à jour : lot 9.
-});
-
-test.fixme("parcours — lancer une mise à jour (les 7 types de run partiel, docs/15 §1)", () => {
-  // Les runs partiels sont livrés au lot 9 ; l'onglet Éditions les affichera alors.
+test.fixme("parcours — télécharger le kit KDP depuis l'onglet Exports (lot 9, en cours)", () => {
+  // Le kit est FABRIQUÉ depuis le lot 9 (`packages/fabrication/src/kit/`) ; c'est son
+  // téléchargement depuis l'onglet Exports qui n'est pas encore câblé.
 });

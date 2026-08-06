@@ -1,0 +1,595 @@
+/**
+ * Le paquet web (docs/13 §3 bis) : `exports/<bookId>/<edition>/paquet-web/`.
+ *
+ * BookForge **ne publie pas** la page du site — ADR-1 le veut local et mono-utilisateur, et
+ * le périmètre V1 exclut le cloud. Ce qu'il produit est un paquet CONSOMMABLE, pour que la
+ * mise en ligne soit une reprise de fichiers et non une re-saisie manuelle à chaque titre.
+ *
+ * Deux points portent tout le fichier.
+ *
+ * **Le piège d'ordonnancement (docs/13 §3 bis).** L'ASIN et l'URL Amazon n'existent pas au
+ * moment de la fabrication : Amazon les attribue à la publication. Le paquet sort donc avec
+ * ces champs VIDES — `null`, jamais une chaîne vide ni une URL devinée — et il DIT qu'il est
+ * incomplet, dans le JSON et dans un fichier `INCOMPLET.md` qu'on ne peut pas ne pas voir.
+ * « Visible plutôt que silencieux : une page produit sans lien d'achat est une vente perdue
+ * qu'aucun test automatique ne détectera » (docs/15 §2 bis).
+ *
+ * **L'identité d'auteur (docs/13 §3 ter).** Le nom doit être rigoureusement identique,
+ * caractère pour caractère, entre les livres, Author Central et le site. Le JSON-LD lie donc
+ * le `Book` à un `Person` portant un `@id` STABLE, dérivé du persona et non du livre : c'est
+ * ce `@id` qui permet aux moteurs et aux modèles de rapprocher les titres d'un même auteur.
+ * Un `Person` anonyme réinventé à chaque livre ne rapproche rien.
+ */
+
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import {
+  campaignCodeSchema,
+  isWebPackageComplete,
+  parsePivot,
+  publicationFeedbackSchema,
+  retainedKeywordSchema,
+  shareableQuotesSchema,
+  type PivotNode,
+} from "@bookforge/shared";
+
+/* --------------------------------------------------------------------- slugs */
+
+/**
+ * Slug d'URL. Le `@id` d'un auteur en dépend : il doit donc être STABLE et sans surprise —
+ * pas d'accent, pas de casse, pas de ponctuation. La normalisation NFD sépare les
+ * diacritiques de leur lettre pour que « é » devienne « e » et non un caractère perdu.
+ */
+export function webSlug(valeur: string): string {
+  const slug = valeur
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (slug === "") {
+    throw new Error(
+      `Impossible de dériver un slug d'URL de « ${valeur} » : aucun caractère latin.`,
+    );
+  }
+  return slug;
+}
+
+/* ------------------------------------------------------------------- JSON-LD */
+
+/** Le `Person` auteur, partagé par TOUS les livres du même persona (docs/13 §3 ter). */
+const jsonLdPersonSchema = z
+  .object({
+    "@type": z.literal("Person"),
+    /** L'ancre stable du rapprochement. Elle ne contient JAMAIS l'identifiant du livre. */
+    "@id": z.string().url(),
+    name: z.string().min(1),
+    url: z.string().url(),
+  })
+  .strict();
+
+const jsonLdOrganizationSchema = z
+  .object({ "@type": z.literal("Organization"), name: z.string().min(1) })
+  .strict();
+
+/**
+ * Le bloc `Book` prêt à poser sur la page. `offers` et `identifier` n'apparaissent QUE si
+ * l'ASIN et l'URL sont revenus : un `offers` sans `url` serait un balisage qui promet un
+ * achat impossible, et les moteurs le lisent comme tel.
+ */
+export const jsonLdBookSchema = z
+  .object({
+    "@context": z.literal("https://schema.org"),
+    "@type": z.literal("Book"),
+    "@id": z.string().url(),
+    url: z.string().url(),
+    name: z.string().min(1),
+    alternativeHeadline: z.string().min(1).optional(),
+    description: z.string().min(1).optional(),
+    inLanguage: z.string().min(2),
+    bookEdition: z.string().min(1),
+    bookFormat: z.enum(["https://schema.org/EBook", "https://schema.org/Paperback"]),
+    datePublished: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    author: jsonLdPersonSchema,
+    publisher: jsonLdOrganizationSchema,
+    isbn: z.string().min(1).optional(),
+    identifier: z
+      .array(
+        z
+          .object({
+            "@type": z.literal("PropertyValue"),
+            propertyID: z.string().min(1),
+            value: z.string().min(1),
+          })
+          .strict(),
+      )
+      .optional(),
+    offers: z
+      .object({
+        "@type": z.literal("Offer"),
+        url: z.string().url(),
+        availability: z.literal("https://schema.org/InStock"),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type JsonLdBook = z.output<typeof jsonLdBookSchema>;
+
+/* --------------------------------------------------------- `metadonnees.json` */
+
+/**
+ * Le contrat du fichier `metadonnees.json`.
+ *
+ * ⚠ Ce schéma vit dans `packages/fabrication` et non dans `packages/shared` : le fichier
+ * n'est pas le miroir d'une colonne `Json` de Prisma (le registre `JSON_FIELD_SCHEMAS` n'a
+ * donc pas à le connaître), et `packages/shared` est une zone à écrivain unique (docs/17
+ * §4 bis). Le jour où axion-ia.com ou le Studio devront LIRE ce fichier, sa place sera dans
+ * le paquet partagé — c'est signalé, pas oublié.
+ */
+export const webMetadataSchema = z
+  .object({
+    title: z.string().min(1),
+    subtitle: z.string().min(1).nullable(),
+    /** Le nom d'auteur, tel quel. La même chaîne que la page de titre et Author Central. */
+    author: z.string().min(1),
+    authorId: z.string().url(),
+    language: z.string().min(2),
+    edition: z.string().min(1),
+    publishedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    publisher: z.string().min(1),
+    /** `null` tant qu'Amazon ne l'a pas attribué — JAMAIS une chaîne vide (docs/13 §3 bis). */
+    asin: z.string().min(1).nullable(),
+    amazonUrl: z.string().url().nullable(),
+    printIsbn: z.string().min(1).nullable(),
+    categories: z.array(z.string().min(1)).default([]),
+    keywords: z
+      .array(
+        z.object({ phrase: z.string().min(1), status: z.enum(["attested", "proposed"]) }).strict(),
+      )
+      .default([]),
+    campaignCode: z.string().min(1).nullable(),
+    /**
+     * Faux tant que l'ASIN manque. C'est le champ que la page produit doit lire AVANT
+     * d'afficher son bouton d'achat.
+     */
+    complete: z.boolean(),
+    /** Ce qui manque, en français, pour que l'écran n'ait pas à le deviner. */
+    incompleteReasons: z.array(z.string().min(1)).default([]),
+    jsonLd: jsonLdBookSchema,
+  })
+  .strict()
+  .superRefine((valeur, ctx) => {
+    // Un paquet déclaré complet sans ASIN est exactement le mensonge que docs/15 §2 bis
+    // interdit : la page afficherait un bouton d'achat sans destination.
+    if (valeur.complete && valeur.asin === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["complete"],
+        message:
+          "Paquet déclaré complet sans ASIN : le bouton d'achat n'aurait pas de destination.",
+      });
+    }
+    if (!valeur.complete && valeur.incompleteReasons.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["incompleteReasons"],
+        message: "Paquet incomplet sans motif : l'écran ne saurait pas quoi demander.",
+      });
+    }
+  });
+export type WebMetadata = z.output<typeof webMetadataSchema>;
+
+/* -------------------------------------------------------------------- entrées */
+
+export const webPackageInputSchema = z
+  .object({
+    /** Base du site qui hébergera la page (axion-ia.com). Jamais en dur : c'est un réglage. */
+    siteBaseUrl: z.string().url(),
+    book: z
+      .object({
+        title: z.string().min(1),
+        subtitle: z.string().min(1).optional(),
+        /** Slug de la page produit. Dérivé du titre si absent. */
+        slug: z.string().min(1).optional(),
+        language: z.string().min(2),
+        editionLabel: z.string().min(1),
+        publishedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        publisher: z.string().min(1),
+      })
+      .strict(),
+    author: z
+      .object({
+        /** La SEULE source du nom (docs/13 §3 ter) : `AuthorPersona`, jamais un gabarit. */
+        name: z.string().min(1),
+        /**
+         * Slug stable du persona. Il gouverne le `@id` du `Person` : le changer casserait
+         * le rapprochement entre tous les livres déjà publiés du même auteur. À défaut, il
+         * est dérivé du nom — ce qui tient, puisque le nom lui-même ne doit jamais changer.
+         */
+        slug: z.string().min(1).optional(),
+      })
+      .strict(),
+    /** Retour de publication (docs/15 §2 bis). Vide à la fabrication, et c'est normal. */
+    publication: publicationFeedbackSchema.default({}),
+    campaignCode: campaignCodeSchema.optional(),
+    /** Accroche ≤ 150 mots — LA MÊME que la 4e de couverture (docs/11 §4). */
+    hook: z.string().min(1).optional(),
+    /** Résumé long : l'élément 8 de docs/09 §1, 150-250 mots. */
+    longSummary: z.string().min(1).optional(),
+    /** Bio auteur (Z7). */
+    authorBio: z.string().min(1).optional(),
+    /** « Ce qui change » de l'édition (docs/15 §2). */
+    changelog: z.string().min(1).optional(),
+    /**
+     * Les deux extraits citables, en Markdown pivot : le préambule (E0) et « L'essentiel du
+     * livre » (E9). Ce sont eux qui rendent la page citable (docs/13 §3 ter) — une page qui
+     * ne montre qu'une couverture et un lien d'achat n'apporte rien à l'indexation.
+     */
+    excerpts: z
+      .object({
+        preamble: z.string().min(1).optional(),
+        essential: z.string().min(1).optional(),
+      })
+      .strict()
+      .default({}),
+    quotes: shareableQuotesSchema.optional(),
+    categories: z.array(z.string().min(1)).default([]),
+    keywords: z.array(retainedKeywordSchema).default([]),
+  })
+  .strict();
+export type WebPackageInput = z.input<typeof webPackageInputSchema>;
+type WebPackageInputParsed = z.output<typeof webPackageInputSchema>;
+
+/* ------------------------------------------------------------------ jaquettes */
+
+/** Largeurs de jaquette du site (docs/13 §3 bis : vignette, carte, page produit). */
+export const WEB_JACKET_WIDTHS = { vignette: 160, carte: 480, produit: 960 } as const;
+export const WEB_JACKET_FORMATS = ["webp", "avif"] as const;
+export type WebJacketFormat = (typeof WEB_JACKET_FORMATS)[number];
+
+/**
+ * Le redimensionneur d'image, INJECTÉ.
+ *
+ * Il n'est pas importé ici, et c'est délibéré : `sharp` est un binaire natif que
+ * `packages/fabrication` ne déclare pas en dépendance de production. L'injecter garde ce
+ * module testable sans binaire, et laisse l'appelant (qui a déjà `sharp`) fournir la même
+ * chaîne que le reste de la fabrication. Sans redimensionneur, les jaquettes sont déclarées
+ * NON PRODUITES — jamais fabriquées autrement, sinon le site et KDP montreraient deux
+ * couvertures différentes.
+ */
+export type JacketResizer = (
+  source: Buffer,
+  width: number,
+  format: WebJacketFormat,
+) => Promise<Buffer>;
+
+/* ------------------------------------------------------------------- calculs */
+
+/** Ce qui manque pour que la page produit soit publiable telle quelle. */
+export function webIncompleteReasons(input: WebPackageInputParsed): string[] {
+  const raisons: string[] = [];
+  if (input.publication.asin === undefined) {
+    raisons.push(
+      "ASIN inconnu : Amazon ne l'attribue qu'à la publication. Le bouton d'achat de la page " +
+        "produit n'a pas de destination tant qu'il n'est pas saisi (docs/15 §2 bis).",
+    );
+  }
+  if (input.publication.amazonUrl === undefined) {
+    raisons.push("URL de la fiche Amazon inconnue : à saisir après la mise en ligne.");
+  }
+  if (input.hook === undefined) {
+    raisons.push("Accroche absente : la page produit n'a pas de texte de vente.");
+  }
+  if (input.longSummary === undefined) {
+    raisons.push("Résumé long absent : la page n'a rien à faire lire aux moteurs.");
+  }
+  if (input.excerpts.preamble === undefined && input.excerpts.essential === undefined) {
+    raisons.push(
+      "Aucun extrait citable : sans le préambule ni « L'essentiel du livre », la page est une " +
+        "vignette, pas du contenu (docs/13 §3 ter).",
+    );
+  }
+  return raisons;
+}
+
+/** Le bloc JSON-LD `Book`, lié au `Person` auteur stable (docs/13 §3 bis et §3 ter). */
+export function buildJsonLdBook(input: WebPackageInputParsed): JsonLdBook {
+  const base = input.siteBaseUrl.replace(/\/+$/, "");
+  const bookSlug = input.book.slug ?? webSlug(input.book.title);
+  const authorSlug = input.author.slug ?? webSlug(input.author.name);
+  const authorUrl = `${base}/auteurs/${authorSlug}`;
+  const bookUrl = `${base}/livres/${bookSlug}`;
+  const description = input.longSummary ?? input.hook;
+
+  return jsonLdBookSchema.parse({
+    "@context": "https://schema.org",
+    "@type": "Book",
+    "@id": `${bookUrl}#book`,
+    url: bookUrl,
+    name: input.book.title,
+    ...(input.book.subtitle === undefined ? {} : { alternativeHeadline: input.book.subtitle }),
+    ...(description === undefined ? {} : { description }),
+    inLanguage: input.book.language,
+    bookEdition: input.book.editionLabel,
+    // L'ebook est la sortie de base de tout livre (docs/10 §1) ; le broché est une seconde
+    // fiche Amazon, décrite par son propre balisage le jour où le site la publie.
+    bookFormat: "https://schema.org/EBook",
+    datePublished: input.book.publishedDate,
+    author: {
+      "@type": "Person",
+      "@id": `${authorUrl}#person`,
+      name: input.author.name,
+      url: authorUrl,
+    },
+    publisher: { "@type": "Organization", name: input.book.publisher },
+    ...(input.publication.printIsbn === undefined ? {} : { isbn: input.publication.printIsbn }),
+    ...(input.publication.asin === undefined
+      ? {}
+      : {
+          identifier: [
+            { "@type": "PropertyValue", propertyID: "ASIN", value: input.publication.asin },
+          ],
+        }),
+    ...(input.publication.amazonUrl === undefined
+      ? {}
+      : {
+          offers: {
+            "@type": "Offer",
+            url: input.publication.amazonUrl,
+            availability: "https://schema.org/InStock",
+          },
+        }),
+  });
+}
+
+/** `metadonnees.json` en entier — validé par son schéma avant d'être écrit. */
+export function buildWebMetadata(input: WebPackageInput): WebMetadata {
+  const entree = webPackageInputSchema.parse(input);
+  const base = entree.siteBaseUrl.replace(/\/+$/, "");
+  const authorSlug = entree.author.slug ?? webSlug(entree.author.name);
+  const raisons = webIncompleteReasons(entree);
+
+  return webMetadataSchema.parse({
+    title: entree.book.title,
+    subtitle: entree.book.subtitle ?? null,
+    author: entree.author.name,
+    authorId: `${base}/auteurs/${authorSlug}#person`,
+    language: entree.book.language,
+    edition: entree.book.editionLabel,
+    publishedDate: entree.book.publishedDate,
+    publisher: entree.book.publisher,
+    asin: entree.publication.asin ?? null,
+    amazonUrl: entree.publication.amazonUrl ?? null,
+    printIsbn: entree.publication.printIsbn ?? null,
+    categories: entree.categories,
+    // Le statut du mot-clé voyage jusque dans le paquet web : la page du site est LA surface
+    // indexable (docs/13 §3 ter), et y poser un mot-clé « proposé » en le croyant observé
+    // reproduirait le mensonge que docs/07 §4 bis démonte.
+    keywords: entree.keywords.map((mot) => ({ phrase: mot.phrase, status: mot.status })),
+    campaignCode: entree.campaignCode ?? null,
+    complete: isWebPackageComplete({ asin: entree.publication.asin }) && raisons.length === 0,
+    incompleteReasons: raisons,
+    jsonLd: buildJsonLdBook(entree),
+  });
+}
+
+/* -------------------------------------------------------------------- rendus */
+
+/**
+ * Texte propre d'un extrait — « le préambule (E0) et "L'essentiel du livre" (E9), en texte
+ * propre » (docs/13 §3 bis).
+ *
+ * ⚠ `pivotToPlainText` (packages/shared) ne convient PAS ici, et le piège est silencieux :
+ * il ne conserve que les nœuds `text`, si bien qu'un `{{lexique:quota}}` — dont le terme vit
+ * dans le nœud lui-même — disparaît du texte. « Le quota est limité » deviendrait « Le  est
+ * limité » sur la page publique, sans erreur ni avertissement. La fonction de `shared` sert
+ * au comptage de mots, où ce trou est négligeable ; ici il est publié. On marche donc
+ * l'arbre soi-même : le terme du lexique RESTE (c'est un mot du livre), la figure part (elle
+ * n'est pas publiée), et les blocs deviennent des paragraphes.
+ */
+export function excerptToPlainText(pivot: string): string {
+  const morceaux: string[] = [];
+  const visiter = (nodes: readonly PivotNode[]): void => {
+    for (const node of nodes) {
+      switch (node.type) {
+        case "text":
+          morceaux.push(node.value);
+          break;
+        case "lexique":
+          morceaux.push(node.term);
+          break;
+        case "fig":
+          // Un visuel du livre n'est pas republié sur la page produit : il porte la charte
+          // et son droit d'usage est celui du livre. Le paragraphe se referme, c'est tout.
+          morceaux.push("\n");
+          break;
+        default:
+          morceaux.push("\n");
+          visiter(node.children);
+          morceaux.push("\n");
+      }
+    }
+  };
+  visiter(parsePivot(pivot));
+  return morceaux
+    .join("")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** `textes.md` — accroche, résumé long, bio, changelog (docs/13 §3 bis). */
+export function renderWebTextsMarkdown(input: WebPackageInputParsed): string {
+  const absent = (quoi: string): string => `_NON PRODUIT — ${quoi}._`;
+  return (
+    `# Textes de la page produit — ${input.book.title}\n\n` +
+    `Édition ${input.book.editionLabel}, ${input.book.publishedDate}.\n\n` +
+    `## Accroche (≤ 150 mots — LA MÊME que la 4e de couverture)\n\n` +
+    `${input.hook ?? absent("l'étape I6 n'a pas rendu de texte de 4e")}\n\n` +
+    `## Résumé long (docs/09 §1, élément 8)\n\n` +
+    `${input.longSummary ?? absent("l'étape Z3 n'a pas rendu de résumé intérieur")}\n\n` +
+    `## Bio auteur\n\n${input.authorBio ?? absent("l'étape Z7 n'a rien rendu")}\n\n` +
+    `## Ce qui change dans cette édition\n\n` +
+    `${input.changelog ?? "Première édition."}\n`
+  );
+}
+
+/** `citations.md` du paquet web — les seules citations RETENUES sont publiables. */
+export function renderWebCitationsMarkdown(input: WebPackageInputParsed): string {
+  const retenues = input.quotes?.quotes.filter((citation) => citation.selected) ?? [];
+  if (retenues.length === 0) {
+    return `# Citations\n\n_NON PRODUITES — l'étape Z5 n'a rien rendu pour cette édition._\n`;
+  }
+  return (
+    `# Citations à poser sur la page\n\n` +
+    `Extraites du livre, dans leur version autonome. Elles sont publiables telles quelles : ` +
+    `elles donnent envie sans déflorer.\n\n` +
+    retenues.map((citation) => `> « ${citation.standalone} »`).join("\n\n") +
+    "\n"
+  );
+}
+
+/**
+ * `INCOMPLET.md` — le fichier qu'on ne peut pas ne pas voir. docs/15 §2 bis : « Visible
+ * plutôt que silencieux ». Il n'est écrit que si le paquet est réellement incomplet, sinon
+ * il deviendrait un décor qu'on cesse de lire.
+ */
+export function renderIncompletMarkdown(raisons: readonly string[]): string {
+  return (
+    `# ⚠ Paquet web INCOMPLET — ne pas mettre la page en ligne telle quelle\n\n` +
+    raisons.map((raison) => `- ${raison}`).join("\n") +
+    `\n\n## Ce qu'il faut faire\n\n` +
+    `1. Publier le livre sur KDP (voir \`../kit-kdp/README.md\`).\n` +
+    `2. Saisir l'**ASIN** et l'**URL de la fiche** dans l'écran « Publication » de l'édition.\n` +
+    `3. Régénérer ce paquet : \`metadonnees.json\` portera alors le bloc \`offers\` du JSON-LD, ` +
+    `et le bouton d'achat de la page produit aura une destination.\n\n` +
+    `Le QR de la page 5 du livre, lui, n'est PAS concerné : il pointe vers une URL de campagne ` +
+    `maîtrisée, jamais vers Amazon — précisément parce que l'URL Amazon est inconnue à ` +
+    `l'impression, et qu'un QR imprimé ne se corrige pas (docs/09 §6).\n`
+  );
+}
+
+/* ------------------------------------------------------------------- écriture */
+
+export interface WebPackageMissing {
+  what: string;
+  why: string;
+}
+
+export interface WebPackageManifest {
+  dir: string;
+  files: string[];
+  missing: WebPackageMissing[];
+  /** Faux tant que l'ASIN manque — l'UI lit ce booléen (docs/15 §2 bis). */
+  complete: boolean;
+  metadata: WebMetadata;
+}
+
+export interface WebPackageAssets {
+  /**
+   * Le JPG de couverture ebook — LE MÊME fichier que celui du kit KDP. Les jaquettes web en
+   * sont dérivées par redimensionnement : une re-génération ferait diverger la couverture du
+   * site de celle vendue sur Amazon (docs/13 §3 bis).
+   */
+  coverEbookJpgPath?: string;
+  /** Le full-wrap déplié, pour la page détaillée. Copié tel quel, jamais recomposé. */
+  fullWrapPdfPath?: string;
+  resizeJacket?: JacketResizer;
+}
+
+/**
+ * Écrit le paquet web dans `targetDir`. Le répertoire est reçu, jamais composé ici :
+ * `packages/shared/paths.ts` reste le seul module qui compose un chemin de données
+ * utilisateur (docs/02 §4).
+ */
+export async function writeWebPackage(
+  targetDir: string,
+  input: WebPackageInput,
+  assets: WebPackageAssets = {},
+): Promise<WebPackageManifest> {
+  const entree = webPackageInputSchema.parse(input);
+  mkdirSync(targetDir, { recursive: true });
+
+  const files: string[] = [];
+  const missing: WebPackageMissing[] = [];
+  const ecrire = (nom: string, contenu: string): void => {
+    const chemin = join(targetDir, nom);
+    writeFileSync(chemin, contenu, "utf8");
+    files.push(chemin);
+  };
+
+  // ------------------------------------------------------------- les jaquettes
+  const sourceJaquette = assets.coverEbookJpgPath;
+  if (sourceJaquette === undefined || !existsSync(sourceJaquette)) {
+    missing.push({
+      what: "les jaquettes web (vignette, carte, page produit)",
+      why:
+        sourceJaquette === undefined
+          ? "aucune couverture ebook fournie : les jaquettes se DÉRIVENT du fichier du kit, jamais d'une nouvelle génération."
+          : `couverture ebook introuvable : ${sourceJaquette}`,
+    });
+  } else if (assets.resizeJacket === undefined) {
+    missing.push({
+      what: "les jaquettes web (vignette, carte, page produit)",
+      why: "NON EXÉCUTÉ — aucun redimensionneur d'image fourni à la fabrication.",
+    });
+  } else {
+    const source = readFileSync(sourceJaquette);
+    for (const [nom, largeur] of Object.entries(WEB_JACKET_WIDTHS)) {
+      for (const format of WEB_JACKET_FORMATS) {
+        const chemin = join(targetDir, `jaquette-${nom}.${format}`);
+        writeFileSync(chemin, await assets.resizeJacket(source, largeur, format));
+        files.push(chemin);
+      }
+    }
+  }
+
+  if (assets.fullWrapPdfPath !== undefined && existsSync(assets.fullWrapPdfPath)) {
+    const chemin = join(targetDir, "full-wrap.pdf");
+    copyFileSync(assets.fullWrapPdfPath, chemin);
+    files.push(chemin);
+  } else {
+    missing.push({
+      what: "le full-wrap déplié de la page détaillée",
+      why: "aucun PDF full-wrap fourni (édition sans broché, ou couverture non exportée).",
+    });
+  }
+
+  // ---------------------------------------------------------------- les textes
+  ecrire("textes.md", renderWebTextsMarkdown(entree));
+  ecrire("citations.md", renderWebCitationsMarkdown(entree));
+
+  if (entree.excerpts.preamble === undefined) {
+    missing.push({
+      what: "l'extrait « préambule » (E0)",
+      why: "la pièce n'existe pas dans le manuscrit assemblé.",
+    });
+  } else {
+    ecrire(
+      "extrait-preambule.md",
+      `# Préambule\n\n${excerptToPlainText(entree.excerpts.preamble)}\n`,
+    );
+  }
+  if (entree.excerpts.essential === undefined) {
+    missing.push({
+      what: "l'extrait « L'essentiel du livre » (E9)",
+      why: "la pièce n'existe pas dans le manuscrit assemblé.",
+    });
+  } else {
+    ecrire(
+      "extrait-essentiel.md",
+      `# L'essentiel du livre\n\n${excerptToPlainText(entree.excerpts.essential)}\n`,
+    );
+  }
+
+  // ----------------------------------------------------------- les métadonnées
+  const metadata = buildWebMetadata(input);
+  ecrire("metadonnees.json", `${JSON.stringify(metadata, null, 2)}\n`);
+  if (!metadata.complete) {
+    ecrire("INCOMPLET.md", renderIncompletMarkdown(metadata.incompleteReasons));
+  }
+
+  return { dir: targetDir, files, missing, complete: metadata.complete, metadata };
+}

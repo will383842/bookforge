@@ -128,9 +128,29 @@ describe("utilitaires du pivot", () => {
     expect(pivotToPlainText(nodes)).toBe("Avant  milieu dedans fin");
   });
 
+  /**
+   * Un TERME de lexique est un mot du texte ; une FIGURE ne l'est pas.
+   *
+   * `{{lexique:quota}}` s'imprime « quota » dans le livre — c'est un balisage, pas une
+   * substitution. Le rendre invisible au texte brut avait trois conséquences, toutes
+   * silencieuses : « Le {{lexique:quota}} est limité » devenait « Le  est limité » dans le
+   * paquet web et dans les points « à retenir » injectés aux prompts ; les indices de
+   * lisibilité (docs/08 §1 bis) mesuraient une phrase amputée ; et `countWords`
+   * sous-comptait le livre, donc le nombre de pages, donc la LARGEUR DU DOS de la
+   * couverture — une erreur qui ne se voit qu'à l'impression, sur un tirage payé.
+   */
+  it("garde les termes de lexique dans le texte brut, mais pas les figures", () => {
+    expect(pivotToPlainText(parsePivot("Le {{lexique:quota}} est limité."))).toBe(
+      "Le quota est limité.",
+    );
+    expect(pivotToPlainText(parsePivot("Avant {{fig:f1}} après"))).toBe("Avant  après");
+  });
+
   it("compte les mots réels, sans compter la ponctuation isolée", () => {
     expect(countWords(parsePivot("un deux trois"))).toBe(3);
     expect(countWords(parsePivot("un {{fig:f}} deux — trois"))).toBe(3);
+    // Le terme compte : il occupe une ligne dans le livre imprimé comme n'importe quel mot.
+    expect(countWords(parsePivot("un {{lexique:deux}} trois"))).toBe(3);
     expect(countWords(parsePivot(""))).toBe(0);
   });
 

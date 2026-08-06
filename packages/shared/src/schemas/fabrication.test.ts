@@ -385,6 +385,52 @@ describe("checklistItemSchema — une ligne de la checklist de publication (K.6)
 
 /* ============================================================== kdpKitSchema */
 
+describe("checklistItemSchema — « un contrôle absent n'est pas un contrôle vert »", () => {
+  const ligne = (patch: Record<string, unknown> = {}) =>
+    checklistItemSchema.parse({
+      key: "epubcheck",
+      label: "EPUB validé",
+      automatic: true,
+      ...patch,
+    });
+
+  it("distingue les quatre états, là où un booléen n'en distinguait que deux", () => {
+    // « A échoué » et « n'a jamais été lancé » rendaient tous deux `false`. Ce sont deux
+    // situations opposées : la première demande une correction, la seconde une
+    // vérification — et les confondre fait publier un livre dont personne n'a regardé la
+    // moitié des contrôles.
+    expect(ligne({ status: "passed" }).checked).toBe(true);
+    for (const status of ["failed", "not-executed", "manual"] as const) {
+      expect(ligne({ status }).status).toBe(status);
+      expect(ligne({ status }).checked, `${status} ne doit jamais cocher`).toBe(false);
+    }
+  });
+
+  it("une ligne sans état n'a rien prouvé : elle est NON EXÉCUTÉE", () => {
+    expect(ligne().status).toBe("not-executed");
+  });
+
+  it("relit la forme historique sans jamais en tirer un vert imaginaire", () => {
+    // Les kits écrits avant le lot 9 ne portent qu'un booléen. `false` devient
+    // `not-executed` et non `failed` : rien ne prouve que le contrôle ait échoué.
+    expect(ligne({ checked: true }).status).toBe("passed");
+    expect(ligne({ checked: false }).status).toBe("not-executed");
+    // Et un état explicite l'emporte sur le booléen historique.
+    expect(ligne({ checked: true, status: "failed" }).status).toBe("failed");
+  });
+
+  it("refuse un état inventé plutôt que de le traiter comme neutre", () => {
+    expect(
+      checklistItemSchema.safeParse({
+        key: "k",
+        label: "l",
+        automatic: true,
+        status: "peut-etre",
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("kdpKitSchema — ARGENT : le kit KDP d'une édition (docs/13 §3, K.6)", () => {
   it("valide le kit complet d'une édition réelle, prix et déclaration IA compris", () => {
     const resultat = kdpKitSchema.parse(kitComplet());

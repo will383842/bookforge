@@ -73,8 +73,18 @@ export const ACTIVE_RUN_STATUSES = ["running", "paused_quota", "paused_user"] as
  */
 export const runScopeSchema = z
   .object({
-    /** Positions de chapitres concernées (update-chapter). */
-    chapterPositions: z.array(z.number().int().min(0)).default([]),
+    /**
+     * Chapitres concernés (`update-chapter`), désignés par leur NUMÉRO DE CHAPITRE —
+     * 1 pour le premier chapitre — et non par `Chapter.position`, qui compte les pièces
+     * liminaires (0 = préambule, 1 = introduction, 2 = premier chapitre…).
+     *
+     * Le nom du champ dit « position » pour des raisons historiques et c'est un piège :
+     * confondre les deux décale d'un rang, fait réécrire le chapitre voisin, dépense le
+     * quota sur un texte que personne n'a signalé et laisse le vrai défaut en place. La
+     * convention est celle des clés du plan (`E3:chapitre:N`) et de `chapterIndex` dans
+     * `runPlanStepSchema` — une seule, partout.
+     */
+    chapterPositions: z.array(z.number().int().min(1)).default([]),
     /** Clés `{{fig:...}}` concernées (update-visuals). */
     figKeys: z.array(z.string()).default([]),
     /** Identifiants d'artefacts à re-tester (retest-artifacts). */

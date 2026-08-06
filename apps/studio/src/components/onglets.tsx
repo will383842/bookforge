@@ -62,6 +62,16 @@ export const ONGLETS = [
     libelle: "Éditions",
     href: (b: string): `/livre/${string}/editions` => `/livre/${b}/editions`,
   },
+  /**
+   * Le menu « Mettre à jour » de docs/15 §1. Il est à côté d'Éditions, et non dedans, parce
+   * qu'une mise à jour n'est pas une lecture d'historique : c'est une DÉPENSE de quota, et
+   * le geste qui la déclenche mérite son propre écran plutôt qu'un repli dans une carte.
+   */
+  {
+    cle: "mises-a-jour",
+    libelle: "Mettre à jour",
+    href: (b: string): `/livre/${string}/mises-a-jour` => `/livre/${b}/mises-a-jour`,
+  },
 ] as const;
 
 export function Onglets({ bookId }: { bookId: string }): ReactNode {

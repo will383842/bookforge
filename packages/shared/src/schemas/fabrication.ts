@@ -56,6 +56,20 @@ export const aiDisclosureSchema = z
   })
   .strict();
 
+/**
+ * L'état d'un contrôle de publication. QUATRE valeurs, et c'est la doctrine du projet
+ * inscrite dans le type : « un contrôle absent n'est pas un contrôle vert ».
+ *
+ * Un booléen `checked` ne distinguait pas « le contrôle a échoué » de « le contrôle n'a
+ * jamais été lancé » — les deux rendaient `false`, et il fallait lire le détail en prose
+ * pour savoir lequel des deux. Or ce sont deux situations opposées : la première demande
+ * une correction, la seconde demande une VÉRIFICATION, et confondre les deux fait publier
+ * un livre dont personne n'a regardé la moitié des contrôles.
+ */
+export const CHECKLIST_STATUSES = ["passed", "failed", "not-executed", "manual"] as const;
+export const checklistStatusSchema = z.enum(CHECKLIST_STATUSES);
+export type ChecklistStatus = z.output<typeof checklistStatusSchema>;
+
 /** Une ligne de la checklist de publication (annexe 99 K.6). */
 export const checklistItemSchema = z
   .object({
@@ -63,10 +77,33 @@ export const checklistItemSchema = z
     label: z.string().min(1),
     /** Coché automatiquement par une validation de l'outil, ou à cocher à la main. */
     automatic: z.boolean(),
-    checked: z.boolean(),
+    /**
+     * L'état réel du contrôle. `checked` en dérive et reste rendu pour l'affichage : seul
+     * `passed` coche. Le défaut `not-executed` est volontaire — une ligne de checklist
+     * écrite sans état n'a rien prouvé, et c'est ce qu'elle doit dire.
+     */
+    status: checklistStatusSchema.optional(),
+    /**
+     * Forme HISTORIQUE, acceptée en ENTRÉE seulement : les kits écrits avant le lot 9 ne
+     * portent qu'un booléen. `true` devient `passed` ; `false` devient `not-executed` et
+     * non `failed`, parce que c'est la lecture honnête d'un booléen qui ne distinguait
+     * rien — rien ne prouve que le contrôle ait échoué, seulement qu'il n'a pas coché.
+     */
+    checked: z.boolean().optional(),
     detail: z.string().optional(),
   })
-  .strict();
+  .strict()
+  .transform((item) => {
+    const status = item.status ?? (item.checked === true ? "passed" : "not-executed");
+    return {
+      key: item.key,
+      label: item.label,
+      automatic: item.automatic,
+      status,
+      checked: status === "passed",
+      ...(item.detail === undefined ? {} : { detail: item.detail }),
+    };
+  });
 
 /**
  * `Edition.kdpKit` — « description, mots-clés, catégories, prix, déclaration IA »

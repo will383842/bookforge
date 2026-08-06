@@ -1,0 +1,1040 @@
+/**
+ * LE CONSOMMATEUR DE `CommandQueue` (docs/02 §3, docs/04, docs/06 §4).
+ *
+ * « Toute commande UI (lancer, mettre en pause, régénérer un chapitre, valider un
+ * checkpoint) = une ligne dans `CommandQueue` en base + un job BullMQ ; l'UI n'attend jamais
+ * une réponse longue en HTTP. » Le Studio pose les lignes depuis le lot 8 ; personne ne les
+ * lisait. C'est la dette D-032 (« consommateur de `CommandQueue` côté worker — lot 9 »), et
+ * elle rendait muets les neuf boutons du Studio : le message disait « le worker la prendra »
+ * et le worker ne prenait rien.
+ *
+ * Trois règles gouvernent ce fichier, et aucune n'est négociable :
+ *
+ * - **La prise est ATOMIQUE.** `UPDATE … WHERE status = 'pending' … RETURNING`, avec
+ *   `FOR UPDATE SKIP LOCKED` : deux workers (un redémarrage pendant que l'autre tourne, deux
+ *   conteneurs) doivent pouvoir regarder la même file sans exécuter deux fois la même
+ *   commande. Un `SELECT` suivi d'un `UPDATE` laisse précisément la fenêtre où deux
+ *   `start-run` partent sur le même livre.
+ * - **Une charge utile refusée est un ÉCHEC NOMMÉ, jamais un silence.** La ligne passe
+ *   `failed` et la cause est journalisée dans `AppEvent` (docs/18 §3). Ignorer une commande
+ *   malformée laisserait un bouton du Studio sans effet et sans trace — la panne la plus
+ *   difficile à diagnostiquer qui soit.
+ * - **Une commande qui ne fait qu'une PARTIE du travail le DIT.** Le résultat porte des
+ *   `reserves` et le journal les remonte en `warn`. Un `done` sur un travail à moitié fait
+ *   est un mensonge dont on ne se remet pas : l'utilisateur croit sa consigne appliquée.
+ *
+ * Ce que ce fichier ne fait PAS : exécuter des étapes. Il pose des décisions en base
+ * (statuts, éditions, périmètres) et rend la main au moteur (`dispatchRun` / `driveRun`),
+ * injecté sous le nom `relancer` — pour que la couche des commandes reste testable sans
+ * Redis ni passerelle.
+ */
+
+import {
+  ACTIVE_RUN_STATUSES,
+  appEventDataSchema,
+  commandPayloadSchema,
+  errorMessage,
+  isBookForgeError,
+  type CommandName,
+  type CommandPayload,
+  type RunPlan,
+  type RunStatus,
+  type StepStatus,
+} from "@bookforge/shared";
+import type { createLogger } from "@bookforge/shared";
+import type { PrismaClient } from "@bookforge/db";
+import { claimStep, launchRun, loadRun, markRun, markStep } from "./run";
+import {
+  assignerCodeCampagne,
+  indexDuChapitre,
+  launchUpdateRun,
+  rafraichirChangelog,
+} from "./editions";
+import { arbitrateVerdicts } from "./tribunal";
+
+/* ================================================================== le contrat */
+
+export interface CommandDeps {
+  prisma: PrismaClient;
+  log: ReturnType<typeof createLogger>;
+  /**
+   * Rend la main au moteur pour le run visé. En production c'est `dispatchRun` (BullMQ) ;
+   * dans les tests, une fonction qui note l'appel. Sans injection, la moindre commande
+   * traînerait Redis et la passerelle derrière elle.
+   */
+  relancer?: (runId: string) => Promise<void>;
+}
+
+/**
+ * Résultat d'une commande.
+ *
+ * `partial` n'est pas un demi-`done` de confort : c'est le seul statut honnête pour une
+ * commande dont une part du travail exige quelque chose qui n'existe pas encore. Il s'écrit
+ * `done` dans `CommandQueue` — la commande est consommée, elle ne sera pas rejouée — mais il
+ * porte ses `reserves` et se journalise en `warn`.
+ */
+export interface CommandOutcome {
+  status: "done" | "partial" | "failed";
+  message: string;
+  /** Ce que la commande n'a PAS pu faire, dit en clair. */
+  reserves?: string[];
+  details?: Record<string, string | number | boolean | null>;
+}
+
+/** Une ligne prise dans la file. `payload` est encore brut : il n'a pas franchi son schéma. */
+export interface CommandRow {
+  id: string;
+  command: string;
+  payload: unknown;
+}
+
+/* ================================================================ prise de ligne */
+
+/**
+ * Prend UNE commande en attente, de façon atomique.
+ *
+ * `FOR UPDATE SKIP LOCKED` sur la sous-requête : deux instances qui interrogent la file en
+ * même temps repartent chacune avec une ligne DIFFÉRENTE au lieu de se disputer la première.
+ * Le `WHERE status = 'pending'` de l'`UPDATE` referme la course pour de bon — PostgreSQL ne
+ * met à jour que si personne n'a bougé, et la clause `RETURNING` dit qui a gagné.
+ *
+ * L'ordre est `createdAt` puis `id` : deux commandes posées dans la même milliseconde
+ * doivent quand même sortir dans un ordre stable, sinon un `pause-run` peut doubler le
+ * `start-run` qu'il est censé suivre.
+ */
+export async function prendreCommandeSuivante(
+  prisma: PrismaClient,
+): Promise<CommandRow | undefined> {
+  const lignes = await prisma.$queryRaw<CommandRow[]>`
+    UPDATE "CommandQueue"
+       SET status = 'processing', "updatedAt" = NOW()
+     WHERE id = (
+       SELECT id
+         FROM "CommandQueue"
+        WHERE status = 'pending'
+        ORDER BY "createdAt" ASC, id ASC
+          FOR UPDATE SKIP LOCKED
+        LIMIT 1
+     )
+    RETURNING id, command, payload`;
+  return lignes[0];
+}
+
+/* ================================================================ journalisation */
+
+/**
+ * Journalise le sort d'une commande dans `AppEvent` (docs/18 §3).
+ *
+ * `CommandQueue` ne porte NI colonne d'erreur NI colonne de résultat : la cause d'un échec
+ * n'a littéralement aucune place dans la table. Elle va donc au journal, qui est fait pour
+ * ça et que le Studio lit déjà. Sans cela, une commande `failed` serait un carré rouge sans
+ * explication — exactement le « jamais ignorée en silence » qu'on cherche à éviter.
+ */
+async function journaliser(
+  deps: CommandDeps,
+  row: CommandRow,
+  outcome: CommandOutcome,
+): Promise<void> {
+  const level =
+    outcome.status === "failed" ? "error" : outcome.status === "partial" ? "warn" : "info";
+  const reserves = outcome.reserves ?? [];
+  const data = appEventDataSchema.parse({
+    ...(outcome.status === "done" ? {} : { error: [outcome.message, ...reserves].join(" | ") }),
+    details: {
+      commandId: row.id,
+      command: row.command,
+      resultat: outcome.status,
+      ...(outcome.details ?? {}),
+    },
+  });
+  await deps.prisma.appEvent.create({
+    data: { level, scope: "commands", message: outcome.message, data: data as never },
+  });
+  const ligne = { commandId: row.id, command: row.command, reserves };
+  if (level === "error") deps.log.error(ligne, outcome.message);
+  else if (level === "warn") deps.log.warn(ligne, outcome.message);
+  else deps.log.info(ligne, outcome.message);
+}
+
+/* =================================================================== exécution */
+
+/**
+ * Valide la charge utile, puis exécute.
+ *
+ * La validation d'abord, TOUJOURS : `commandPayloadSchema` est le contrat que le Studio et
+ * le worker partagent (D-032 §1), et une charge utile qui ne le franchit pas ne décrit rien
+ * d'exécutable. On rend l'échec avec ses causes plutôt qu'une `ZodError` nue — c'est une
+ * ligne écrite par une UI, et le message doit permettre de corriger l'UI.
+ */
+export async function executerCommande(
+  deps: CommandDeps,
+  row: CommandRow,
+): Promise<CommandOutcome> {
+  const parse = commandPayloadSchema.safeParse(row.payload);
+  if (!parse.success) {
+    return {
+      status: "failed",
+      message:
+        `Charge utile refusée par le contrat partagé (commande « ${row.command} ») : ` +
+        parse.error.issues
+          .slice(0, 3)
+          .map((issue) => `${issue.path.join(".") || "(racine)"} — ${issue.message}`)
+          .join(" | "),
+    };
+  }
+  const payload = parse.data;
+
+  // La colonne `command` et le champ `command` de la charge utile doivent coïncider. Le
+  // Studio écrit les deux (`apps/studio/src/lib/donnees.ts`) ; s'ils divergent, la file est
+  // indexée sur un nom et exécute l'autre — un `cancel-run` rangé sous `resume-run` serait
+  // invisible à toute enquête.
+  if (row.command !== payload.command) {
+    return {
+      status: "failed",
+      message: `Incohérence de commande : la ligne dit « ${row.command} », la charge utile dit « ${payload.command} ».`,
+    };
+  }
+
+  return HANDLERS[payload.command](deps, payload);
+}
+
+/**
+ * Prend la commande suivante, l'exécute, et referme la ligne.
+ *
+ * Rien ne reste `processing` : une commande qui lève est marquée `failed` avec la cause. Une
+ * ligne bloquée en `processing` ne serait reprise par personne — aucun bail ne la couvre —
+ * et disparaîtrait de la file sans avoir jamais rien fait.
+ */
+export async function traiterProchaineCommande(
+  deps: CommandDeps,
+): Promise<{ row: CommandRow; outcome: CommandOutcome } | undefined> {
+  const row = await prendreCommandeSuivante(deps.prisma);
+  if (row === undefined) return undefined;
+
+  let outcome: CommandOutcome;
+  try {
+    outcome = await executerCommande(deps, row);
+  } catch (error) {
+    outcome = {
+      status: "failed",
+      message: isBookForgeError(error)
+        ? `${error.code} — ${error.message}`
+        : `La commande « ${row.command} » a échoué : ${errorMessage(error)}`,
+    };
+  }
+
+  await deps.prisma.commandQueue.update({
+    where: { id: row.id },
+    data: { status: outcome.status === "failed" ? "failed" : "done" },
+  });
+  await journaliser(deps, row, outcome);
+  return { row, outcome };
+}
+
+/**
+ * Vide la file, dans la limite d'un plafond.
+ *
+ * Le plafond n'est pas décoratif : une commande qui en pose une autre (ce qu'aucune ne fait
+ * aujourd'hui, mais rien ne l'interdit) ferait tourner la boucle indéfiniment et le worker
+ * n'exécuterait plus jamais une seule étape.
+ */
+export async function viderLaFileDeCommandes(
+  deps: CommandDeps,
+  options: { max?: number } = {},
+): Promise<{ row: CommandRow; outcome: CommandOutcome }[]> {
+  const plafond = options.max ?? 50;
+  const traitees: { row: CommandRow; outcome: CommandOutcome }[] = [];
+  for (let tour = 0; tour < plafond; tour += 1) {
+    const traitee = await traiterProchaineCommande(deps);
+    if (traitee === undefined) break;
+    traitees.push(traitee);
+  }
+  return traitees;
+}
+
+/**
+ * Le consommateur en marche : un tour de file toutes les `intervalMs`.
+ *
+ * Pourquoi un sondage plutôt qu'un job BullMQ par commande : la file `commands` transporte
+ * déjà des `StepJobData` (les points de contrôle humains y sont planifiés, docs/06 §2), et y
+ * mêler une seconde forme de charge utile obligerait chaque consommateur à deviner laquelle
+ * il tient. La garantie que docs/02 §3 cherche — une commande exécutée UNE fois — vient de
+ * la prise atomique de la ligne, pas du transport.
+ *
+ * Les tours ne se chevauchent jamais : le suivant est armé APRÈS la fin du précédent. Un
+ * `setInterval` nu lancerait un second passage sur une file que le premier vide encore.
+ */
+export function startCommandConsumer(
+  deps: CommandDeps,
+  options: { intervalMs?: number; max?: number; aChaqueTour?: () => Promise<void> } = {},
+): { close(): void } {
+  const intervalle = options.intervalMs ?? 2_000;
+  let arrete = false;
+  let minuterie: NodeJS.Timeout | undefined;
+
+  const tour = async (): Promise<void> => {
+    if (arrete) return;
+    try {
+      await viderLaFileDeCommandes(deps, options.max === undefined ? {} : { max: options.max });
+    } catch (error) {
+      // Une base momentanément injoignable ne doit pas TUER le consommateur : il repartira
+      // au tour suivant. La taire, en revanche, laisserait la file s'accumuler en silence.
+      deps.log.error({ err: error }, "tour de file de commandes en échec");
+    }
+    try {
+      // Le battement PÉRIODIQUE du worker, greffé ici parce qu'il en existe un seul.
+      // C'est lui qui réveille les pauses de quota : sans lui, `rearmerLesPausesQuota`
+      // était écrit, testé, et appelé par PERSONNE — un run pausé restait figé pour
+      // toujours, et comme `paused_quota` compte parmi les statuts actifs du verrou
+      // « un seul run actif par livre », le livre devenait impossible à relancer.
+      await options.aChaqueTour?.();
+    } catch (error) {
+      deps.log.error({ err: error }, "battement périodique du worker en échec");
+    }
+    if (!arrete) minuterie = setTimeout(() => void tour(), intervalle);
+  };
+
+  minuterie = setTimeout(() => void tour(), intervalle);
+  return {
+    close: () => {
+      arrete = true;
+      if (minuterie !== undefined) clearTimeout(minuterie);
+    },
+  };
+}
+
+/* ================================================================== utilitaires */
+
+/** Exige un champ de la charge utile, ou rend l'échec qui explique ce qui manque. */
+function exiger(
+  payload: CommandPayload,
+  champ: "bookId" | "runId" | "stepKey" | "verdictId" | "editionId",
+): string | CommandOutcome {
+  const valeur = payload[champ];
+  if (typeof valeur === "string" && valeur.length > 0) return valeur;
+  return {
+    status: "failed",
+    message: `La commande « ${payload.command} » exige un ${champ} et n'en porte pas.`,
+  };
+}
+
+/**
+ * Distingue un refus d'un résultat utile, quel que soit ce que le résolveur rend.
+ *
+ * Le discriminant est `message` et non `status` : un run résolu porte lui aussi un `status`,
+ * et s'y fier ferait passer tout run pour un échec — chaque commande aurait alors refusé de
+ * s'exécuter en annonçant le statut du run comme cause.
+ */
+function estEchec<T>(valeur: T | CommandOutcome): valeur is CommandOutcome {
+  return typeof valeur === "object" && valeur !== null && "message" in valeur;
+}
+
+/** Le run ACTIF d'un livre, s'il y en a un (docs/04 §3 : il ne peut y en avoir qu'un). */
+async function runActif(
+  prisma: PrismaClient,
+  bookId: string,
+): Promise<{ id: string; status: RunStatus; kind: string } | null> {
+  const run = await prisma.pipelineRun.findFirst({
+    where: { bookId, status: { in: [...ACTIVE_RUN_STATUSES] } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, status: true, kind: true },
+  });
+  return run === null ? null : { id: run.id, status: run.status as RunStatus, kind: run.kind };
+}
+
+/**
+ * Le run visé par une commande : celui qu'elle nomme, sinon le run actif du livre.
+ *
+ * L'UI ne connaît pas toujours l'identifiant du run — le bouton « annuler » de la
+ * bibliothèque n'a que le livre sous la main. Résoudre ici évite de faire porter cette
+ * arithmétique à chaque écran, et surtout d'en avoir deux versions qui divergent.
+ */
+async function resoudreRun(
+  prisma: PrismaClient,
+  payload: CommandPayload,
+): Promise<{ id: string; status: RunStatus } | CommandOutcome> {
+  if (typeof payload.runId === "string" && payload.runId.length > 0) {
+    const run = await prisma.pipelineRun.findUnique({
+      where: { id: payload.runId },
+      select: { id: true, status: true },
+    });
+    if (run === null) {
+      return { status: "failed", message: `Run introuvable : ${payload.runId}.` };
+    }
+    return { id: run.id, status: run.status as RunStatus };
+  }
+  if (typeof payload.bookId === "string" && payload.bookId.length > 0) {
+    const actif = await runActif(prisma, payload.bookId);
+    if (actif === null) {
+      return {
+        status: "failed",
+        message: `Aucun run actif sur le livre ${payload.bookId} : la commande « ${payload.command} » n'a rien à viser.`,
+      };
+    }
+    return { id: actif.id, status: actif.status };
+  }
+  return {
+    status: "failed",
+    message: `La commande « ${payload.command} » exige un runId ou un bookId et n'en porte aucun.`,
+  };
+}
+
+/** Refuse une commande qui lancerait un second run sur un livre déjà occupé (docs/04 §3). */
+async function refuserSiRunActif(
+  prisma: PrismaClient,
+  bookId: string,
+): Promise<CommandOutcome | undefined> {
+  const actif = await runActif(prisma, bookId);
+  if (actif === null) return undefined;
+  return {
+    status: "failed",
+    message:
+      `Un run est déjà actif sur ce livre (${actif.kind}, ${actif.status}) : un seul run actif ` +
+      `par livre (docs/04 §3). Terminez-le ou annulez-le avant d'en lancer un autre.`,
+    details: { runId: actif.id, statut: actif.status },
+  };
+}
+
+/** `scope.reason` est archivé et lisible, mais aucun gabarit ne le lit encore. */
+const RESERVE_CONSIGNE =
+  "la consigne est archivée dans le périmètre du run (`PipelineRun.scope.reason`) et " +
+  "journalisée, mais elle n'est pas encore injectée dans les gabarits de réécriture : W1-W3 " +
+  "ne sont pilotés que par les verdicts des juges (docs/08 §2.1). La réécriture aura lieu, " +
+  "la consigne ne la dirige pas encore.";
+
+/* =================================================================== les neuf */
+
+type CommandHandler = (deps: CommandDeps, payload: CommandPayload) => Promise<CommandOutcome>;
+
+/**
+ * `start-run` — lancer une génération ou une mise à jour (docs/06 §2, docs/15 §1).
+ *
+ * `runKind` absent vaut `full` : c'est le comportement que le Studio a posé avant que le
+ * champ n'existe (D-032 §1), et le changer silencieusement rendrait partiel un run que
+ * quelqu'un a lancé complet.
+ */
+const startRun: CommandHandler = async (deps, payload) => {
+  const bookId = exiger(payload, "bookId");
+  if (estEchec(bookId)) return bookId;
+
+  const refus = await refuserSiRunActif(deps.prisma, bookId);
+  if (refus !== undefined) return refus;
+
+  const kind = payload.runKind ?? "full";
+
+  if (kind === "full") {
+    const lance = await launchRun(deps.prisma, { bookId, kind });
+    // L'édition `1.0` naît dans `launchRun` sans code de campagne : on le pose ici, parce
+    // que docs/15 §2 bis veut que CHAQUE édition en porte un — la première comprise.
+    const run = await deps.prisma.pipelineRun.findUniqueOrThrow({
+      where: { id: lance.runId },
+      select: { editionId: true },
+    });
+    if (run.editionId !== null) await assignerCodeCampagne(deps.prisma, run.editionId);
+    await deps.relancer?.(lance.runId);
+    return {
+      status: "done",
+      message: `Run complet lancé : ${lance.plan.steps.length} étapes planifiées (docs/06 §2).`,
+      details: { runId: lance.runId, kind, etapes: lance.plan.steps.length },
+    };
+  }
+
+  const lance = await launchUpdateRun(deps.prisma, {
+    bookId,
+    kind,
+    ...(payload.scope === undefined ? {} : { scope: payload.scope }),
+  });
+  await deps.relancer?.(lance.runId);
+  return {
+    status: payload.scope?.reason === undefined ? "done" : "partial",
+    message:
+      `Mise à jour « ${kind} » lancée sur l'édition ${lance.versionLabel} : ` +
+      `${lance.plan.steps.length} étapes (docs/15 §1). L'édition précédente est conservée en « superseded ».`,
+    ...(payload.scope?.reason === undefined ? {} : { reserves: [RESERVE_CONSIGNE] }),
+    details: {
+      runId: lance.runId,
+      kind,
+      etapes: lance.plan.steps.length,
+      edition: lance.versionLabel,
+      campaignCode: lance.campaignCode,
+    },
+  };
+};
+
+/**
+ * `pause-run` — « fin propre de l'étape en cours puis gel ; reprise au clic » (docs/06 §5).
+ *
+ * Rien n'est interrompu : le moteur relit le statut du run à chaque tour, donc l'étape en
+ * vol se termine et la suivante ne part pas. Tuer l'étape en cours perdrait un appel déjà
+ * payé au quota.
+ */
+const pauseRun: CommandHandler = async (deps, payload) => {
+  const run = await resoudreRun(deps.prisma, payload);
+  if (estEchec(run)) return run;
+
+  if (run.status === "paused_user") {
+    return {
+      status: "done",
+      message: "Le run était déjà en pause : rien à faire.",
+      details: { runId: run.id },
+    };
+  }
+  if (run.status === "paused_quota") {
+    // `paused_quota → paused_user` n'existe pas dans la machine à états, et c'est juste :
+    // les deux pauses ont des reprises différentes (l'une automatique, l'autre au clic).
+    return {
+      status: "partial",
+      message: "Le run est déjà en pause pour quota : la pause utilisateur ne s'y superpose pas.",
+      reserves: [
+        "il reprendra tout seul à la fin de l'attente de quota (docs/06 §5) ; pour l'arrêter vraiment, annulez-le",
+      ],
+      details: { runId: run.id },
+    };
+  }
+  if (run.status !== "running") {
+    return {
+      status: "failed",
+      message: `Le run ${run.id} est ${run.status} : un run terminé ne se met pas en pause.`,
+    };
+  }
+
+  await markRun(
+    deps.prisma,
+    run.id,
+    "paused_user",
+    payload.note ?? "Pause demandée depuis le Studio (docs/06 §5).",
+  );
+  return {
+    status: "done",
+    message: "Run mis en pause : l'étape en cours se termine, la suivante ne part pas.",
+    details: { runId: run.id },
+  };
+};
+
+/** `resume-run` — la reprise au clic de docs/06 §5. */
+const resumeRun: CommandHandler = async (deps, payload) => {
+  const run = await resoudreRun(deps.prisma, payload);
+  if (estEchec(run)) return run;
+
+  if (run.status === "running") {
+    // Idempotent, et volontairement : deux clics sur « reprendre » ne doivent pas produire
+    // un échec qui laisse croire que le run ne repart pas.
+    await deps.relancer?.(run.id);
+    return {
+      status: "done",
+      message: "Le run tournait déjà : la file a été relancée.",
+      details: { runId: run.id },
+    };
+  }
+  if (run.status !== "paused_user" && run.status !== "paused_quota") {
+    return {
+      status: "failed",
+      message: `Le run ${run.id} est ${run.status} : un run terminé ne repart pas (docs/06 §1). Lancez-en un nouveau.`,
+    };
+  }
+
+  await markRun(deps.prisma, run.id, "running");
+  await deps.relancer?.(run.id);
+  return { status: "done", message: "Run repris.", details: { runId: run.id } };
+};
+
+/** `cancel-run` — l'arrêt définitif. Rien n'est effacé : les artefacts produits restent. */
+const cancelRun: CommandHandler = async (deps, payload) => {
+  const run = await resoudreRun(deps.prisma, payload);
+  if (estEchec(run)) return run;
+
+  if (run.status === "cancelled") {
+    return { status: "done", message: "Le run était déjà annulé.", details: { runId: run.id } };
+  }
+  if (run.status === "completed" || run.status === "failed") {
+    return {
+      status: "failed",
+      message: `Le run ${run.id} est ${run.status} : il est terminé, il n'y a plus rien à annuler.`,
+    };
+  }
+
+  await markRun(
+    deps.prisma,
+    run.id,
+    "cancelled",
+    payload.note ?? "Annulation demandée depuis le Studio.",
+  );
+  return {
+    status: "done",
+    message:
+      "Run annulé. Les artefacts déjà produits sont conservés — l'annulation libère le verrou " +
+      "du livre, elle n'efface rien.",
+    details: { runId: run.id },
+  };
+};
+
+/**
+ * `retry-step` — « alerte UI avec bouton "réessayer cette étape" » (docs/06 §5).
+ *
+ * Le compteur de tentatives est REMIS À ZÉRO. Sans cela, une étape tombée trois fois
+ * repartirait avec `attempt = 3` et se déclarerait `failed` au premier accroc : le bouton
+ * aurait l'air cassé alors que c'est le seuil qui était déjà franchi.
+ */
+const retryStep: CommandHandler = async (deps, payload) => {
+  const stepKey = exiger(payload, "stepKey");
+  if (estEchec(stepKey)) return stepKey;
+  const run = await resoudreRun(deps.prisma, payload);
+  if (estEchec(run)) return run;
+
+  if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") {
+    return {
+      status: "failed",
+      message:
+        `Le run ${run.id} est ${run.status} : un run terminé ne repart pas (docs/06 §1). ` +
+        `Relancez une mise à jour ciblée plutôt qu'une étape isolée (docs/15 §1).`,
+    };
+  }
+
+  const etat = await deps.prisma.stepState.findUnique({
+    where: { runId_stepKey: { runId: run.id, stepKey } },
+    select: { status: true },
+  });
+  if (etat === null) {
+    return {
+      status: "failed",
+      message: `L'étape « ${stepKey} » n'appartient pas au run ${run.id} : elle n'a jamais été planifiée.`,
+    };
+  }
+  if (etat.status === "running") {
+    return {
+      status: "failed",
+      message: `L'étape « ${stepKey} » est en cours : la relancer paierait deux fois le même appel (docs/19 R1).`,
+    };
+  }
+  if (etat.status !== "pending") {
+    await markStep(deps.prisma, run.id, stepKey, "pending", { error: null });
+  }
+  await deps.prisma.stepState.update({
+    where: { runId_stepKey: { runId: run.id, stepKey } },
+    data: { attempt: 0 },
+  });
+
+  if (run.status !== "running") {
+    return {
+      status: "partial",
+      message: `Étape « ${stepKey} » remise en attente.`,
+      reserves: [`le run est ${run.status} : l'étape ne repartira qu'à la reprise du run`],
+      details: { runId: run.id, stepKey },
+    };
+  }
+  await deps.relancer?.(run.id);
+  return {
+    status: "done",
+    message: `Étape « ${stepKey} » remise en attente et relancée (compteur de tentatives remis à zéro).`,
+    details: { runId: run.id, stepKey },
+  };
+};
+
+/**
+ * `regenerate-chapter` — « réécriture ciblée (chapitres choisis + consigne libre) »
+ * (docs/15 §1, ligne `update-chapter`).
+ *
+ * C'est un run PARTIEL du même pipeline, pas un appel isolé : le chapitre réécrit doit
+ * repasser par ses juges, l'assemblage et la fabrication, sinon le livre exporté contiendrait
+ * l'ancien texte. `buildUpdateRunPlan` s'en charge — on ne lui donne que la racine.
+ */
+const regenerateChapter: CommandHandler = async (deps, payload) => {
+  const bookId = exiger(payload, "bookId");
+  if (estEchec(bookId)) return bookId;
+  if (payload.chapterPosition === undefined) {
+    return {
+      status: "failed",
+      message:
+        "La commande « regenerate-chapter » ne nomme aucun chapitre : sans position, elle " +
+        "relancerait le livre entier (docs/15 §2).",
+    };
+  }
+
+  const chapitre = await deps.prisma.chapter.findFirst({
+    where: { bookId, language: "fr", position: payload.chapterPosition },
+    select: { kind: true, title: true },
+  });
+  if (chapitre === null) {
+    return {
+      status: "failed",
+      message: `Aucune pièce en position ${payload.chapterPosition} dans le livre ${bookId}.`,
+    };
+  }
+  if (chapitre.kind !== "chapitre") {
+    // Le plan ne connaît que `E3:chapitre:N`. Une intro ou un lexique n'a pas d'étape de
+    // rédaction à relancer : le dire vaut mieux que de construire un plan vide.
+    return {
+      status: "failed",
+      message:
+        `« ${chapitre.title} » est une pièce de type « ${chapitre.kind} » : seul un chapitre ` +
+        `se régénère par ce chemin (docs/15 §1).`,
+    };
+  }
+
+  const refus = await refuserSiRunActif(deps.prisma, bookId);
+  if (refus !== undefined) return refus;
+
+  const index = indexDuChapitre(payload.chapterPosition);
+  const lance = await launchUpdateRun(deps.prisma, {
+    bookId,
+    kind: "update-chapter",
+    scope: {
+      chapterPositions: [index],
+      ...(payload.note === undefined ? {} : { reason: payload.note }),
+    },
+  });
+  await deps.relancer?.(lance.runId);
+  return {
+    status: payload.note === undefined ? "done" : "partial",
+    message:
+      `Réécriture du chapitre ${index} (« ${chapitre.title} ») lancée sur l'édition ` +
+      `${lance.versionLabel} : ${lance.plan.steps.length} étapes, le reste du livre est réutilisé (docs/15 §2).`,
+    ...(payload.note === undefined ? {} : { reserves: [RESERVE_CONSIGNE] }),
+    details: { runId: lance.runId, chapitre: index, edition: lance.versionLabel },
+  };
+};
+
+/**
+ * Les points de contrôle humains encore FRANCHISSABLES d'un run : `pending`, marqués
+ * `humanGate`, et dont toutes les dépendances sont réglées.
+ *
+ * Le filtre sur les dépendances n'est pas un raffinement : CHECKPOINT-1 et CHECKPOINT-FINAL
+ * cohabitent dans un même plan, et valider « le point de contrôle » sans regarder lequel est
+ * réellement atteint franchirait le checkpoint final d'un livre dont les chapitres ne sont
+ * pas écrits.
+ */
+function portesFranchissables(
+  plan: RunPlan,
+  etats: readonly { key: string; status: StepStatus }[],
+): string[] {
+  const statuts = new Map(etats.map((etat) => [etat.key, etat.status]));
+  const regle = (key: string): boolean => {
+    const statut = statuts.get(key);
+    return statut === "done" || statut === "skipped";
+  };
+  return plan.steps
+    .filter(
+      (step) =>
+        step.humanGate &&
+        statuts.get(step.key) === "pending" &&
+        step.dependsOn.every((dependance) => regle(dependance)),
+    )
+    .map((step) => step.key);
+}
+
+/**
+ * `approve-checkpoint` — la décision de l'écran le plus important (docs/14 §2, ADR-9).
+ *
+ * ACCEPTER franchit la porte : l'étape passe `done` (par `running`, la machine à états ne
+ * saute pas d'état), le run repart, et si c'est le checkpoint FINAL, l'édition passe `ready`
+ * — c'est littéralement la dernière flèche de docs/06 §2. Le changelog est alors rafraîchi
+ * avec le diff réellement mesuré (docs/15 §2).
+ *
+ * REFUSER ne franchit rien. La consigne devient une mise à jour ciblée : le run refusé est
+ * annulé — il a rendu un livre que l'humain n'accepte pas — et un run `update-chapter` part
+ * sur les pièces visées, avec sa propre édition (docs/15 §2). Rien n'est perdu : l'édition
+ * refusée reste en base, `superseded`.
+ */
+const approveCheckpoint: CommandHandler = async (deps, payload) => {
+  const editionId = exiger(payload, "editionId");
+  if (estEchec(editionId)) return editionId;
+
+  const edition = await deps.prisma.edition.findUnique({
+    where: { id: editionId },
+    select: { id: true, bookId: true, versionLabel: true, status: true },
+  });
+  if (edition === null) {
+    return { status: "failed", message: `Édition introuvable : ${editionId}.` };
+  }
+  if (payload.decision === undefined) {
+    return {
+      status: "failed",
+      message:
+        "La commande « approve-checkpoint » ne porte aucune décision (accept/reject/rewrite).",
+    };
+  }
+
+  return payload.decision === "accept"
+    ? accepterCheckpoint(deps, payload, edition)
+    : refuserCheckpoint(deps, payload, edition);
+};
+
+async function accepterCheckpoint(
+  deps: CommandDeps,
+  payload: CommandPayload,
+  edition: { id: string; bookId: string; versionLabel: string },
+): Promise<CommandOutcome> {
+  const actif = await runActif(deps.prisma, edition.bookId);
+  const reserves: string[] = [];
+  let porte: string | undefined;
+
+  if (actif !== null) {
+    const snapshot = await loadRun(deps.prisma, actif.id);
+    const portes = portesFranchissables(snapshot.plan, snapshot.states);
+    porte = portes[0];
+    if (porte === undefined) {
+      reserves.push(
+        "aucune étape de point de contrôle n'était en attente dans le run actif : la validation " +
+          "porte sur l'édition seule",
+      );
+    } else {
+      // `pending → done` est illégal (docs/06 §1) et doit le rester : une étape aboutie a été
+      // exécutée. Le point de contrôle passe donc par `running`, ce qui est la vérité — c'est
+      // l'humain qui l'exécute.
+      if ((await claimStep(deps.prisma, actif.id, porte)) === "taken") {
+        return {
+          status: "failed",
+          message: `Le point de contrôle « ${porte} » vient d'être pris par un autre exécuteur : rien n'a été validé deux fois.`,
+        };
+      }
+      await markStep(deps.prisma, actif.id, porte, "done", {
+        output: { decision: "accept", note: payload.note ?? null } as never,
+      });
+      if (actif.status === "paused_user" || actif.status === "paused_quota") {
+        await markRun(deps.prisma, actif.id, "running");
+      }
+      await deps.relancer?.(actif.id);
+    }
+  } else {
+    reserves.push("aucun run actif sur ce livre : la validation porte sur l'édition seule");
+  }
+
+  // CHECKPOINT-1 valide le sommaire, pas le livre : l'édition n'est pas prête pour autant.
+  // Confondre les deux poserait `ready` sur une édition sans un seul chapitre écrit.
+  const final = porte === undefined || porte.startsWith("CHECKPOINT-FINAL");
+  if (final) {
+    await deps.prisma.edition.update({ where: { id: edition.id }, data: { status: "ready" } });
+    await deps.prisma.book.update({ where: { id: edition.bookId }, data: { status: "ready" } });
+    const changelog = await rafraichirChangelog(deps.prisma, edition.id);
+    if (!changelog.ecrit && changelog.raison !== undefined) reserves.push(changelog.raison);
+  }
+
+  return {
+    status: reserves.length === 0 ? "done" : "partial",
+    message: final
+      ? `Édition ${edition.versionLabel} validée : elle passe « ready » (docs/06 §2, ADR-9).`
+      : `Point de contrôle « ${porte ?? "?"} » franchi : le run repart.`,
+    ...(reserves.length === 0 ? {} : { reserves }),
+    details: { editionId: edition.id, porte: porte ?? null, edition: edition.versionLabel },
+  };
+}
+
+async function refuserCheckpoint(
+  deps: CommandDeps,
+  payload: CommandPayload,
+  edition: { id: string; bookId: string; versionLabel: string },
+): Promise<CommandOutcome> {
+  // Les cibles sont des identifiants de `Chapter` (le Studio les coche depuis la liste des
+  // pièces). Sans cible, docs/14 §2 dit que la consigne porte sur l'ensemble — ce qui, pour
+  // un run partiel, veut dire tous les CHAPITRES : les pièces liminaires sont réécrites par
+  // la chaîne, pas par une racine à elles.
+  const chapitres = await deps.prisma.chapter.findMany({
+    where: {
+      bookId: edition.bookId,
+      language: "fr",
+      kind: "chapitre",
+      ...(payload.targets === undefined ? {} : { id: { in: payload.targets } }),
+    },
+    select: { id: true, position: true },
+    orderBy: { position: "asc" },
+  });
+  if (chapitres.length === 0) {
+    return {
+      status: "failed",
+      message:
+        payload.targets === undefined
+          ? `Le livre ${edition.bookId} n'a aucun chapitre à reprendre : il n'y a rien à réécrire.`
+          : "Aucune des pièces visées n'est un chapitre de ce livre : la réécriture n'aurait pas de cible.",
+    };
+  }
+  if (payload.targets !== undefined && chapitres.length !== payload.targets.length) {
+    // Une cible qui n'appartient pas au livre est un identifiant forgé ou périmé : réécrire
+    // « ce qu'on a reconnu » ferait payer du quota sur un périmètre que personne n'a demandé.
+    return {
+      status: "failed",
+      message:
+        `${payload.targets.length} pièce(s) visée(s), ${chapitres.length} reconnue(s) comme chapitre de ce livre : ` +
+        `le périmètre de la réécriture n'est pas celui qui a été demandé.`,
+    };
+  }
+
+  const actif = await runActif(deps.prisma, edition.bookId);
+  if (actif !== null) {
+    // Le run refusé s'arrête : son produit n'est pas accepté, et il tient le verrou « un seul
+    // run actif par livre ». Rien de ce qu'il a produit n'est effacé.
+    await markRun(
+      deps.prisma,
+      actif.id,
+      "cancelled",
+      `Point de contrôle refusé : ${payload.note ?? "sans note"}`,
+    );
+  }
+
+  const positions = chapitres.map((chapitre) => indexDuChapitre(chapitre.position));
+  const lance = await launchUpdateRun(deps.prisma, {
+    bookId: edition.bookId,
+    kind: "update-chapter",
+    scope: {
+      chapterPositions: positions,
+      ...(payload.note === undefined ? {} : { reason: payload.note }),
+    },
+  });
+  await deps.relancer?.(lance.runId);
+
+  return {
+    status: "partial",
+    message:
+      `Point de contrôle refusé : ${positions.length} chapitre(s) repris dans l'édition ` +
+      `${lance.versionLabel}. L'édition ${edition.versionLabel} est conservée en « superseded » (docs/15 §2).`,
+    reserves: [RESERVE_CONSIGNE],
+    details: {
+      runId: lance.runId,
+      chapitres: positions.length,
+      edition: lance.versionLabel,
+      ...(actif === null ? {} : { runAnnule: actif.id }),
+    },
+  };
+}
+
+/**
+ * `arbitrate-verdict` — « l'UI montre le désaccord et vous tranchez (`humanOverride`).
+ * AUCUN abaissement automatique de seuil, jamais » (docs/08 §2.3).
+ *
+ * REFUSER ne fait rien, et c'est le comportement voulu : le juge garde raison, le run reste
+ * gelé tant qu'un humain n'a pas tranché POUR le texte. Forcer un déblocage « par défaut »
+ * viderait le Tribunal de son sens.
+ */
+const arbitrateVerdict: CommandHandler = async (deps, payload) => {
+  const verdictId = exiger(payload, "verdictId");
+  if (estEchec(verdictId)) return verdictId;
+
+  const verdict = await deps.prisma.verdict.findUnique({
+    where: { id: verdictId },
+    select: { id: true, runId: true, targetId: true, judgeKey: true, passed: true },
+  });
+  if (verdict === null) {
+    return { status: "failed", message: `Verdict introuvable : ${verdictId}.` };
+  }
+  if (payload.decision === undefined) {
+    return {
+      status: "failed",
+      message:
+        "La commande « arbitrate-verdict » ne porte aucune décision (accept/reject/rewrite).",
+    };
+  }
+
+  if (payload.decision !== "accept") {
+    return {
+      status: "done",
+      message:
+        `Arbitrage enregistré : le juge ${verdict.judgeKey} garde raison. Le run reste bloqué ` +
+        `tant que le texte n'a pas été repris (docs/08 §2.3 — aucun abaissement de seuil).`,
+      details: { verdictId: verdict.id, runId: verdict.runId, judge: verdict.judgeKey },
+    };
+  }
+
+  const { overridden } = await arbitrateVerdicts(deps.prisma, {
+    runId: verdict.runId,
+    targetId: verdict.targetId,
+    judgeKeys: [verdict.judgeKey],
+    accept: true,
+  });
+
+  const run = await deps.prisma.pipelineRun.findUniqueOrThrow({
+    where: { id: verdict.runId },
+    select: { status: true },
+  });
+  if (run.status === "paused_user") {
+    await markRun(deps.prisma, verdict.runId, "running");
+    await deps.relancer?.(verdict.runId);
+  }
+
+  return {
+    status: "done",
+    message:
+      `Arbitrage humain posé sur ${overridden} verdict(s) du juge ${verdict.judgeKey} : le run repart ` +
+      `et relira les verdicts arbitrés sans repayer les boucles (docs/08 §2.3).`,
+    details: { verdictId: verdict.id, runId: verdict.runId, overrides: overridden },
+  };
+};
+
+/**
+ * `rebuild-exports` — la re-fabrication de docs/15 §1 : « fabrication seule (couverture
+ * changée, thème, correction typo manuelle) — 2 minutes, zéro LLM ».
+ *
+ * C'est un `kind` de run à part entière, pas un raccourci : `buildUpdateRunPlan` retire
+ * toutes les étapes qui appellent le modèle, ce qui rend la promesse « zéro LLM »
+ * vérifiable plutôt que promise.
+ */
+const rebuildExports: CommandHandler = async (deps, payload) => {
+  let bookId = payload.bookId;
+  if (bookId === undefined && typeof payload.editionId === "string") {
+    const edition = await deps.prisma.edition.findUnique({
+      where: { id: payload.editionId },
+      select: { bookId: true },
+    });
+    if (edition === null) {
+      return { status: "failed", message: `Édition introuvable : ${payload.editionId}.` };
+    }
+    bookId = edition.bookId;
+  }
+  if (bookId === undefined) {
+    return {
+      status: "failed",
+      message:
+        "La commande « rebuild-exports » exige un bookId ou un editionId et n'en porte aucun.",
+    };
+  }
+
+  const refus = await refuserSiRunActif(deps.prisma, bookId);
+  if (refus !== undefined) return refus;
+
+  const lance = await launchUpdateRun(deps.prisma, {
+    bookId,
+    kind: "refabricate",
+    ...(payload.note === undefined ? {} : { scope: { reason: payload.note } }),
+  });
+  await deps.relancer?.(lance.runId);
+
+  const llm = lance.plan.steps.filter((step) => step.queue === "llm");
+  if (llm.length > 0) {
+    // Garde-fou : une re-fabrication qui appellerait le modèle contredirait la promesse
+    // chiffrée de docs/15 §1, et le quota serait dépensé là où l'utilisateur attend deux
+    // minutes de rendu. Le dire plutôt que le taire.
+    return {
+      status: "partial",
+      message: `Re-fabrication lancée sur l'édition ${lance.versionLabel} (${lance.plan.steps.length} étapes).`,
+      reserves: [
+        `le plan contient ${llm.length} étape(s) sur la file « llm » alors que docs/15 §1 promet « zéro LLM »`,
+      ],
+      details: { runId: lance.runId, edition: lance.versionLabel },
+    };
+  }
+  return {
+    status: "done",
+    message:
+      `Re-fabrication lancée sur l'édition ${lance.versionLabel} : ${lance.plan.steps.length} étapes, ` +
+      `aucun appel au modèle (docs/15 §1).`,
+    details: { runId: lance.runId, edition: lance.versionLabel, etapes: lance.plan.steps.length },
+  };
+};
+
+/**
+ * Les NEUF commandes de `COMMAND_NAMES`, et exactement elles.
+ *
+ * Le type `Record<CommandName, …>` est ce qui rend la couverture obligatoire : ajouter un
+ * nom au contrat partagé sans écrire son gestionnaire ne compile pas. Un `switch` avec
+ * `default` aurait laissé passer la commande silencieusement — la panne exacte que ce
+ * fichier existe pour supprimer.
+ */
+export const HANDLERS: Readonly<Record<CommandName, CommandHandler>> = Object.freeze({
+  "start-run": startRun,
+  "pause-run": pauseRun,
+  "resume-run": resumeRun,
+  "cancel-run": cancelRun,
+  "retry-step": retryStep,
+  "regenerate-chapter": regenerateChapter,
+  "approve-checkpoint": approveCheckpoint,
+  "arbitrate-verdict": arbitrateVerdict,
+  "rebuild-exports": rebuildExports,
+});

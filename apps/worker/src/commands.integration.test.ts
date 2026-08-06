@@ -1,0 +1,1042 @@
+/**
+ * LE CONSOMMATEUR DE `CommandQueue` CONTRE UNE VRAIE BASE (docs/02 §3, docs/06 §4, docs/15).
+ *
+ * Trois choses ne peuvent PAS être prouvées sans PostgreSQL, et ce sont exactement les trois
+ * qui coûtent cher quand elles sont fausses :
+ *
+ * - **la prise atomique.** « Une seule instance doit pouvoir prendre la ligne. » Deux
+ *   workers qui prennent le même `start-run` lancent deux runs sur le même livre — deux DAG
+ *   concurrents écrivant les mêmes chapitres. Un `SELECT` puis un `UPDATE` passe tous les
+ *   tests séquentiels du monde et échoue exactement là.
+ * - **la mécanique d'édition** (docs/15 §2) : la nouvelle édition existe, l'ancienne passe
+ *   `superseded` et reste EN BASE, et chaque édition naît avec son propre `campaignCode` —
+ *   un code imprimé sur du papier ne se recycle pas (docs/15 §2 bis).
+ * - **le refus nommé.** Une charge utile invalide laisse une ligne `failed` ET une trace
+ *   dans `AppEvent` avec la cause. Sans cette moitié-là, le bouton du Studio est muet.
+ *
+ * HONNÊTETÉ DU RAPPORT (docs/16 §1, BLOCKED B-001) : sans base joignable, chaque test
+ * s'arrête par `ctx.skip(raison)` et apparaît IGNORÉ — jamais vert par absence.
+ */
+
+import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from "vitest";
+import {
+  buildRunPlan,
+  campaignCodeSchema,
+  createLogger,
+  errorMessage,
+  moldConfigSchema,
+  type CommandPayload,
+} from "@bookforge/shared";
+import { runSeeds, type PrismaClient } from "@bookforge/db";
+import {
+  createTestClient,
+  ensureTestDatabase,
+  isTestDatabaseReachable,
+  migrateTestDatabase,
+  resetTestDatabase,
+} from "@bookforge/db/testing";
+import {
+  prendreCommandeSuivante,
+  startCommandConsumer,
+  traiterProchaineCommande,
+  viderLaFileDeCommandes,
+  type CommandDeps,
+} from "./commands";
+import { launchRun, markRun, optionsFromBook } from "./run";
+import { diffParChapitre, indexDuChapitre, rafraichirChangelog } from "./editions";
+import { positionDuChapitre } from "./persist";
+
+/* ============================================================== mise en place */
+
+let prisma: PrismaClient | undefined;
+let socleErreur: string | undefined;
+let personaId: string | undefined;
+let moldId: string | undefined;
+let compteur = 0;
+
+/** Les runs relancés par les commandes — l'injection remplace BullMQ (docs/06 §4). */
+let relances: string[] = [];
+
+function deps(): CommandDeps {
+  if (prisma === undefined) throw new Error("base annoncée disponible mais client absent");
+  return {
+    prisma,
+    log: createLogger({ name: "commands-integration", level: "fatal" }),
+    relancer: async (runId) => {
+      relances.push(runId);
+    },
+  };
+}
+
+function exige<T>(ctx: TestContext, valeur: T | undefined, quoi: string): T {
+  if (socleErreur !== undefined) ctx.skip(socleErreur);
+  if (valeur === undefined) ctx.skip(`${quoi} indisponible`);
+  return valeur as T;
+}
+
+/** Un livre neuf par test : le verrou « un seul run actif » rend les tests dépendants sinon. */
+async function livre(client: PrismaClient, titre: string): Promise<string> {
+  compteur += 1;
+  const book = await client.book.create({
+    data: {
+      title: `${titre} n°${compteur}`,
+      personaId: personaId ?? "",
+      moldId: moldId ?? "",
+      audience: "grand-public",
+      sliders: { technicite: 40, ton: 55, densite: 50, humour: 25 },
+      brand: "aucune",
+      targetWords: 5_000,
+      forcedChapters: 3,
+      locales: ["fr"],
+      formats: ["ebook"],
+      status: "draft",
+    },
+  });
+  return book.id;
+}
+
+/** L'édition `1.0` d'un livre déjà généré — le point de départ de toute mise à jour. */
+async function edition10(client: PrismaClient, bookId: string): Promise<string> {
+  const edition = await client.edition.create({
+    data: { bookId, language: "fr", versionLabel: "1.0", status: "ready" },
+    select: { id: true },
+  });
+  return edition.id;
+}
+
+/** Les trois chapitres d'un livre de test, aux positions que la base attend (docs/04). */
+async function chapitres(client: PrismaClient, bookId: string): Promise<string[]> {
+  const ids: string[] = [];
+  for (let index = 1; index <= 3; index += 1) {
+    const chapitre = await client.chapter.create({
+      data: {
+        bookId,
+        language: "fr",
+        position: positionDuChapitre(index),
+        kind: "chapitre",
+        title: `Chapitre ${index}`,
+      },
+      select: { id: true },
+    });
+    ids.push(chapitre.id);
+  }
+  return ids;
+}
+
+async function poser(client: PrismaClient, payload: CommandPayload): Promise<string> {
+  const ligne = await client.commandQueue.create({
+    data: { command: payload.command, payload: payload as never, status: "pending" },
+    select: { id: true },
+  });
+  return ligne.id;
+}
+
+beforeAll(async () => {
+  if (!(await ensureTestDatabase())) {
+    socleErreur = "base de test injoignable (docker compose up -d)";
+    return;
+  }
+  try {
+    migrateTestDatabase();
+    prisma = createTestClient();
+    await resetTestDatabase(prisma);
+    await runSeeds(prisma);
+  } catch (error) {
+    socleErreur = `socle de test indisponible : ${errorMessage(error)}`;
+    return;
+  }
+  if (!(await isTestDatabaseReachable())) {
+    socleErreur = "base de test injoignable après migration";
+    return;
+  }
+  personaId = (await prisma.authorPersona.findFirstOrThrow()).id;
+  moldId = (await prisma.mold.findUniqueOrThrow({ where: { key: "guide" } })).id;
+}, 240_000);
+
+afterAll(async () => {
+  await prisma?.$disconnect();
+});
+
+/* ====================================================== 1. la prise de ligne */
+
+describe("prise ATOMIQUE d'une commande (docs/06 §4)", () => {
+  it("cinq prises SIMULTANÉES rendent cinq lignes DIFFÉRENTES", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "prise atomique");
+    const ids = new Set<string>();
+    for (let i = 0; i < 5; i += 1) {
+      ids.add(await poser(client, { command: "pause-run", bookId }));
+    }
+
+    // Le scénario réel : deux workers (un redémarrage pendant que l'autre tourne) regardent
+    // la file en même temps. Sans `FOR UPDATE SKIP LOCKED`, ils repartent avec la MÊME ligne.
+    const prises = await Promise.all(
+      Array.from({ length: 5 }, () => prendreCommandeSuivante(client)),
+    );
+    const prisesIds = prises
+      .map((prise) => prise?.id)
+      .filter((id): id is string => id !== undefined);
+
+    expect(prisesIds).toHaveLength(5);
+    expect(new Set(prisesIds).size).toBe(5);
+    for (const id of prisesIds) expect(ids.has(id)).toBe(true);
+    expect(
+      await client.commandQueue.count({ where: { id: { in: [...ids] }, status: "processing" } }),
+    ).toBe(5);
+  });
+
+  it("rend `undefined` quand la file est vide, sans lever", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    expect(await prendreCommandeSuivante(client)).toBeUndefined();
+  });
+
+  it("ne prend JAMAIS deux fois la même ligne, même en rafale", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "une seule prise");
+    const id = await poser(client, { command: "pause-run", bookId });
+
+    const prises = await Promise.all(
+      Array.from({ length: 4 }, () => prendreCommandeSuivante(client)),
+    );
+    const gagnantes = prises.filter((prise) => prise !== undefined);
+    expect(gagnantes).toHaveLength(1);
+    expect(gagnantes[0]?.id).toBe(id);
+  });
+});
+
+/* ================================================= 2. le refus, jamais silencieux */
+
+describe("charge utile refusée — `failed` AVEC sa cause (docs/18 §3)", () => {
+  it("marque la ligne `failed` et écrit la cause dans le journal", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const ligne = await client.commandQueue.create({
+      // Le vocabulaire du Studio d'avant D-032 : un nom qui n'existe pas au contrat partagé.
+      data: { command: "run.start", payload: { command: "run.start" }, status: "pending" },
+      select: { id: true },
+    });
+
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.row.id).toBe(ligne.id);
+    expect(traitee?.outcome.status).toBe("failed");
+
+    const apres = await client.commandQueue.findUniqueOrThrow({ where: { id: ligne.id } });
+    expect(apres.status).toBe("failed");
+
+    const journal = await client.appEvent.findFirst({
+      where: { scope: "commands", level: "error" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(journal).not.toBeNull();
+    expect(journal?.message).toMatch(/charge utile refusée/i);
+    // La cause est LISIBLE : sans elle, le carré rouge de l'UI n'explique rien.
+    expect(JSON.stringify(journal?.data)).toContain(ligne.id);
+  });
+
+  it("ne laisse JAMAIS une ligne en `processing` après un échec d'exécution", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    // Livre inexistant : `launchRun` lève, et le filet doit refermer la ligne.
+    const id = await poser(client, { command: "start-run", bookId: "livre_qui_n_existe_pas" });
+
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/introuvable/i);
+    expect((await client.commandQueue.findUniqueOrThrow({ where: { id } })).status).toBe("failed");
+  });
+});
+
+/* ================================================== 3. start-run et les éditions */
+
+describe("start-run (docs/06 §2, docs/15 §1)", () => {
+  it("lance un run complet, pose le code de campagne de l'édition 1.0 et relance le moteur", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "run complet");
+    relances = [];
+    await poser(client, { command: "start-run", bookId });
+
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    expect(run.kind).toBe("full");
+    expect(run.status).toBe("running");
+    expect(relances).toEqual([run.id]);
+
+    // docs/15 §2 bis : CHAQUE édition naît avec son code, la première comprise.
+    const edition = await client.edition.findFirstOrThrow({ where: { bookId } });
+    expect(edition.versionLabel).toBe("1.0");
+    expect(campaignCodeSchema.safeParse(edition.campaignCode).success).toBe(true);
+  });
+
+  it("REFUSE un second run sur un livre déjà occupé (docs/04 §3)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "verrou du livre");
+    await launchRun(client, { bookId });
+
+    await poser(client, { command: "start-run", bookId });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/un seul run actif/i);
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+  });
+
+  it("une mise à jour crée l'édition SUIVANTE, l'ancienne passe `superseded` et RESTE", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "mise à jour de chapitre");
+    const ancienneId = await edition10(client, bookId);
+
+    await poser(client, {
+      command: "start-run",
+      bookId,
+      runKind: "update-chapter",
+      scope: { chapterPositions: [2] },
+    });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+
+    const ancienne = await client.edition.findUniqueOrThrow({ where: { id: ancienneId } });
+    // « L'ancienne passe `superseded`, JAMAIS supprimée » (docs/15 §2). Des exemplaires
+    // papier circulent avec elle : l'effacer les rendrait orphelins pour toujours.
+    expect(ancienne.status).toBe("superseded");
+    expect(ancienne.deletedAt).toBeNull();
+
+    const nouvelle = await client.edition.findFirstOrThrow({
+      where: { bookId, versionLabel: "1.1" },
+    });
+    expect(nouvelle.status).toBe("building");
+    expect(campaignCodeSchema.safeParse(nouvelle.campaignCode).success).toBe(true);
+    expect(nouvelle.campaignCode).not.toBe(ancienne.campaignCode);
+    // Le changelog naît avec l'édition : la fabrication passe avant le checkpoint, et un
+    // champ nul y imprimerait « Première édition. » sur une 1.1 (docs/13 §3 bis).
+    expect(nouvelle.changelog).toContain("update-chapter");
+
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    expect(run.kind).toBe("update-chapter");
+    expect(run.editionId).toBe(nouvelle.id);
+  });
+
+  it("le plan d'une mise à jour est PARTIEL — c'est la promesse chiffrée de docs/15 §2", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "plan partiel");
+    await edition10(client, bookId);
+
+    await poser(client, {
+      command: "start-run",
+      bookId,
+      runKind: "update-chapter",
+      scope: { chapterPositions: [2] },
+    });
+    await traiterProchaineCommande(deps());
+
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    const book = await client.book.findUniqueOrThrow({
+      where: { id: bookId },
+      include: { mold: true },
+    });
+    const complet = buildRunPlan({
+      options: optionsFromBook(book),
+      mold: moldConfigSchema.parse(book.mold.config),
+    });
+    const etapes = await client.stepState.count({ where: { runId: run.id } });
+
+    // « Une mise à jour d'un chapitre sur douze ne coûte qu'un douzième du quota. »
+    expect(etapes).toBeGreaterThan(0);
+    expect(etapes).toBeLessThan(complet.steps.length);
+    // La recherche et l'architecture ne sont PAS refaites : elles ont déjà produit leurs
+    // artefacts. Ce sont les DESCENDANTS du chapitre qui repartent.
+    const cles = (
+      await client.stepState.findMany({ where: { runId: run.id }, select: { stepKey: true } })
+    ).map((etat) => etat.stepKey);
+    expect(cles).toContain("E3:chapitre:2");
+    expect(cles).not.toContain("R2");
+    expect(cles).not.toContain("A1:1");
+  });
+
+  it("refuse une mise à jour de chapitre qui ne nomme aucun chapitre", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "mise à jour sans cible");
+    await edition10(client, bookId);
+
+    await poser(client, { command: "start-run", bookId, runKind: "update-chapter" });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/au moins un chapitre/i);
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(0);
+    // Aucune édition n'a été créée : un refus ne doit rien laisser derrière lui.
+    expect(await client.edition.count({ where: { bookId } })).toBe(1);
+  });
+
+  it("refuse une mise à jour sur un livre qui n'a jamais été généré", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "jamais généré");
+
+    await poser(client, { command: "start-run", bookId, runKind: "refabricate" });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/aucune édition/i);
+  });
+
+  it("les codes de campagne ne sont JAMAIS réutilisés (docs/15 §2 bis)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "codes jamais recyclés");
+    await edition10(client, bookId);
+
+    for (let tour = 0; tour < 3; tour += 1) {
+      await poser(client, { command: "start-run", bookId, runKind: "refabricate" });
+      const traitee = await traiterProchaineCommande(deps());
+      expect(traitee?.outcome.status).toBe("done");
+      // Le run doit être terminé pour libérer le verrou du livre avant le tour suivant.
+      const run = await client.pipelineRun.findFirstOrThrow({
+        where: { bookId, status: "running" },
+      });
+      await markRun(client, run.id, "completed");
+    }
+
+    const editions = await client.edition.findMany({
+      where: { bookId },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(editions.map((edition) => edition.versionLabel)).toEqual(["1.0", "1.1", "1.2", "1.3"]);
+    const codes = editions.map((edition) => edition.campaignCode).filter((code) => code !== null);
+    expect(new Set(codes).size).toBe(codes.length);
+    // Toutes conservées : « ni réutilisés ni retirés ».
+    expect(editions).toHaveLength(4);
+    expect(editions.filter((edition) => edition.status === "superseded")).toHaveLength(3);
+  });
+});
+
+/* ========================================================= 4. pause / reprise / annulation */
+
+describe("pause, reprise et annulation d'un run (docs/06 §5)", () => {
+  it("met en pause, reprend, puis annule — dans cet ordre et sans jamais perdre le run", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "cycle de vie");
+    const { runId } = await launchRun(client, { bookId });
+    relances = [];
+
+    await poser(client, { command: "pause-run", bookId, runId, note: "je relis le sommaire" });
+    expect((await traiterProchaineCommande(deps()))?.outcome.status).toBe("done");
+    let run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("paused_user");
+    expect(run.pausedReason).toContain("je relis le sommaire");
+
+    await poser(client, { command: "resume-run", runId });
+    expect((await traiterProchaineCommande(deps()))?.outcome.status).toBe("done");
+    run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("running");
+    // La reprise ne sert à rien si personne ne relance le moteur.
+    expect(relances).toContain(runId);
+
+    await poser(client, { command: "cancel-run", runId });
+    expect((await traiterProchaineCommande(deps()))?.outcome.status).toBe("done");
+    run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("cancelled");
+    // Les artefacts restent : annuler libère le verrou, ça n'efface rien.
+    expect(await client.stepState.count({ where: { runId } })).toBeGreaterThan(0);
+  });
+
+  it("refuse de mettre en pause un run terminé plutôt que de le prétendre gelé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "pause impossible");
+    const { runId } = await launchRun(client, { bookId });
+    await markRun(client, runId, "completed");
+
+    await poser(client, { command: "pause-run", runId });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/completed/);
+  });
+
+  it("DIT qu'une pause utilisateur ne se superpose pas à une pause quota", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "pause sur pause");
+    const { runId } = await launchRun(client, { bookId });
+    await markRun(client, runId, "paused_quota", "quota épuisé");
+
+    await poser(client, { command: "pause-run", runId });
+    const traitee = await traiterProchaineCommande(deps());
+    // Ni un mensonge (`done`) ni un échec : les deux pauses ont des reprises différentes,
+    // et l'utilisateur doit savoir que celle-ci se lèvera toute seule.
+    expect(traitee?.outcome.status).toBe("partial");
+    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/annulez/i);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_quota",
+    );
+  });
+
+  it("refuse de reprendre un run annulé — un run fini ne repart pas (docs/06 §1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "reprise impossible");
+    const { runId } = await launchRun(client, { bookId });
+    await markRun(client, runId, "cancelled");
+
+    await poser(client, { command: "resume-run", runId });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/ne repart pas/i);
+  });
+});
+
+/* ================================================================ 5. retry-step */
+
+describe("retry-step — le bouton « réessayer cette étape » (docs/06 §5)", () => {
+  it("remet l'étape en attente ET le compteur de tentatives à zéro", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "réessayer une étape");
+    const { runId } = await launchRun(client, { bookId });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "S1" } },
+      data: { status: "failed", attempt: 3, error: "trois fois de suite" },
+    });
+    relances = [];
+
+    await poser(client, { command: "retry-step", runId, stepKey: "S1" });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "S1" } },
+    });
+    expect(etat.status).toBe("pending");
+    // Sans la remise à zéro, l'étape repartirait au seuil et se déclarerait `failed` au
+    // premier accroc : le bouton aurait l'air cassé.
+    expect(etat.attempt).toBe(0);
+    expect(relances).toContain(runId);
+  });
+
+  it("REFUSE de relancer une étape en cours — l'appel serait payé deux fois", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "étape en vol");
+    const { runId } = await launchRun(client, { bookId });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "S1" } },
+      data: { status: "running", startedAt: new Date() },
+    });
+
+    await poser(client, { command: "retry-step", runId, stepKey: "S1" });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/deux fois/i);
+  });
+
+  it("DIT que l'étape ne repartira qu'à la reprise si le run est en pause", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "réessai en pause");
+    const { runId } = await launchRun(client, { bookId });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "S1" } },
+      data: { status: "failed", attempt: 3 },
+    });
+    await markRun(client, runId, "paused_user", "pause");
+
+    await poser(client, { command: "retry-step", runId, stepKey: "S1" });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("partial");
+    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/reprise du run/i);
+  });
+
+  it("refuse une étape qui n'appartient pas au run", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "étape inconnue");
+    const { runId } = await launchRun(client, { bookId });
+
+    await poser(client, { command: "retry-step", runId, stepKey: "ETAPE-INVENTEE" });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/jamais été planifiée/i);
+  });
+});
+
+/* ======================================================= 6. regenerate-chapter */
+
+describe("regenerate-chapter — la réécriture ciblée (docs/15 §1)", () => {
+  it("lance un run `update-chapter` sur le BON chapitre", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "régénérer un chapitre");
+    await edition10(client, bookId);
+    await chapitres(client, bookId);
+
+    await poser(client, {
+      command: "regenerate-chapter",
+      bookId,
+      chapterPosition: positionDuChapitre(2),
+      note: "Le passage sur les prix est faux depuis janvier.",
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    // La consigne libre n'atteint pas encore les gabarits : la commande le DIT.
+    expect(traitee?.outcome.status).toBe("partial");
+    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/consigne/i);
+
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    expect(run.kind).toBe("update-chapter");
+    expect(run.scope).toMatchObject({ chapterPositions: [2] });
+    const cles = (
+      await client.stepState.findMany({ where: { runId: run.id }, select: { stepKey: true } })
+    ).map((etat) => etat.stepKey);
+    // Position 3 en base = chapitre 2 du plan. Confondre les deux réécrirait le mauvais texte.
+    expect(indexDuChapitre(positionDuChapitre(2))).toBe(2);
+    expect(cles).toContain("E3:chapitre:2");
+    expect(cles).not.toContain("E3:chapitre:1");
+  });
+
+  it("refuse de « régénérer » une pièce qui n'est pas un chapitre", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "régénérer l'introduction");
+    await edition10(client, bookId);
+    await client.chapter.create({
+      data: { bookId, language: "fr", position: 1, kind: "introduction", title: "Introduction" },
+    });
+
+    await poser(client, { command: "regenerate-chapter", bookId, chapterPosition: 1 });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/introduction/);
+  });
+
+  it("refuse une position qui n'existe pas dans ce livre", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "position forgée");
+    await edition10(client, bookId);
+
+    await poser(client, { command: "regenerate-chapter", bookId, chapterPosition: 99 });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/aucune pièce/i);
+  });
+});
+
+/* ====================================================== 7. approve-checkpoint */
+
+/** Un run complet arrêté à son point de contrôle final, comme au vrai bout d'un livre. */
+async function runAuCheckpoint(
+  client: PrismaClient,
+  bookId: string,
+): Promise<{ runId: string; editionId: string }> {
+  const { runId } = await launchRun(client, { bookId });
+  await client.stepState.updateMany({
+    where: { runId, stepKey: { not: "CHECKPOINT-FINAL" } },
+    data: { status: "done" },
+  });
+  await markRun(client, runId, "paused_user", "attente de validation humaine (ADR-9)");
+  const run = await client.pipelineRun.findUniqueOrThrow({
+    where: { id: runId },
+    select: { editionId: true },
+  });
+  if (run.editionId === null) throw new Error("run sans édition");
+  return { runId, editionId: run.editionId };
+}
+
+describe("approve-checkpoint — l'écran le plus important (docs/14 §2, ADR-9)", () => {
+  it("ACCEPTER franchit la porte, repart et fait passer l'édition en `ready`", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "validation finale");
+    const { runId, editionId } = await runAuCheckpoint(client, bookId);
+    relances = [];
+
+    await poser(client, { command: "approve-checkpoint", bookId, editionId, decision: "accept" });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+
+    const porte = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "CHECKPOINT-FINAL" } },
+    });
+    // `pending → done` est illégal : la porte passe par `running`, ce qui est la vérité —
+    // c'est l'humain qui l'exécute.
+    expect(porte.status).toBe("done");
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "running",
+    );
+    expect(relances).toContain(runId);
+
+    const edition = await client.edition.findUniqueOrThrow({ where: { id: editionId } });
+    expect(edition.status).toBe("ready");
+    // docs/15 §2 : le changelog est GÉNÉRÉ à partir du diff par chapitre.
+    expect(edition.changelog).toContain("ce qui change");
+    expect((await client.book.findUniqueOrThrow({ where: { id: bookId } })).status).toBe("ready");
+  });
+
+  it("NE FRANCHIT PAS le checkpoint final d'un livre dont les chapitres ne sont pas écrits", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "checkpoint prématuré");
+    const { runId } = await launchRun(client, { bookId });
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { editionId: true },
+    });
+
+    await poser(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId: run.editionId ?? "",
+      decision: "accept",
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    // Aucune dépendance n'est réglée : la porte n'est pas atteinte, et la commande le DIT
+    // au lieu de marquer `done` une étape dont rien n'a été produit.
+    expect(traitee?.outcome.status).toBe("partial");
+    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/aucune étape de point de contrôle/i);
+    expect(
+      (
+        await client.stepState.findUniqueOrThrow({
+          where: { runId_stepKey: { runId, stepKey: "CHECKPOINT-FINAL" } },
+        })
+      ).status,
+    ).toBe("pending");
+  });
+
+  it("REFUSER annule le run refusé et ouvre une édition de reprise sur les pièces visées", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "checkpoint refusé");
+    const ids = await chapitres(client, bookId);
+    const { runId, editionId } = await runAuCheckpoint(client, bookId);
+
+    await poser(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Le chapitre 2 promet une méthode et n'en donne pas.",
+      targets: [ids[1] ?? ""],
+    });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("partial");
+
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "cancelled",
+    );
+    // L'édition refusée n'est pas effacée : elle passe `superseded` (docs/15 §2).
+    const refusee = await client.edition.findUniqueOrThrow({ where: { id: editionId } });
+    expect(refusee.status).toBe("superseded");
+
+    const reprise = await client.pipelineRun.findFirstOrThrow({
+      where: { bookId, kind: "update-chapter" },
+    });
+    expect(reprise.scope).toMatchObject({ chapterPositions: [2] });
+    expect(reprise.scope).toMatchObject({
+      reason: "Le chapitre 2 promet une méthode et n'en donne pas.",
+    });
+  });
+
+  it("REFUSE une cible qui n'appartient pas au livre plutôt que de réécrire « ce qu'on a reconnu »", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "cible forgée");
+    const ids = await chapitres(client, bookId);
+    const { editionId } = await runAuCheckpoint(client, bookId);
+
+    await poser(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "à reprendre",
+      targets: [ids[0] ?? "", "chapitre_d_un_autre_livre"],
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/pas celui qui a été demandé/i);
+    // Rien n'a bougé : ni run annulé, ni édition créée.
+    expect(await client.edition.count({ where: { bookId } })).toBe(1);
+  });
+});
+
+/* ======================================================= 8. arbitrate-verdict */
+
+describe("arbitrate-verdict — l'arbitrage humain (docs/08 §2.3)", () => {
+  async function verdictBloquant(client: PrismaClient, runId: string): Promise<string> {
+    const verdict = await client.verdict.create({
+      data: {
+        runId,
+        judgeKey: "J7-originalite",
+        language: "fr",
+        targetType: "chapter_version",
+        targetId: "cible-1",
+        loop: 3,
+        score: 6.2,
+        charges: { items: [] },
+        passed: false,
+      },
+      select: { id: true },
+    });
+    return verdict.id;
+  }
+
+  it("ACCEPTER pose l'override et fait repartir le run gelé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "arbitrage accepté");
+    const { runId } = await launchRun(client, { bookId });
+    const verdictId = await verdictBloquant(client, runId);
+    await markRun(client, runId, "paused_user", "arbitrage humain requis");
+    relances = [];
+
+    await poser(client, { command: "arbitrate-verdict", verdictId, decision: "accept" });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+
+    expect(
+      (await client.verdict.findUniqueOrThrow({ where: { id: verdictId } })).humanOverride,
+    ).toBe(true);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "running",
+    );
+    expect(relances).toContain(runId);
+  });
+
+  it("REFUSER ne force rien : le juge garde raison et le run reste gelé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "arbitrage refusé");
+    const { runId } = await launchRun(client, { bookId });
+    const verdictId = await verdictBloquant(client, runId);
+    await markRun(client, runId, "paused_user", "arbitrage humain requis");
+
+    await poser(client, { command: "arbitrate-verdict", verdictId, decision: "reject" });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+    expect(traitee?.outcome.message).toMatch(/garde raison/i);
+
+    // AUCUN abaissement automatique de seuil, jamais (docs/08 §2.3).
+    expect(
+      (await client.verdict.findUniqueOrThrow({ where: { id: verdictId } })).humanOverride,
+    ).toBe(false);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+  });
+
+  it("refuse un verdict introuvable", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await poser(client, {
+      command: "arbitrate-verdict",
+      verdictId: "verdict_inconnu",
+      decision: "accept",
+    });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/introuvable/i);
+  });
+});
+
+/* ======================================================== 9. rebuild-exports */
+
+describe("rebuild-exports — la re-fabrication de docs/15 §1", () => {
+  it("lance un run `refabricate` qui n'appelle JAMAIS le modèle", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "re-fabrication");
+    await edition10(client, bookId);
+
+    await poser(client, { command: "rebuild-exports", bookId });
+    const traitee = await traiterProchaineCommande(deps());
+    // « 2 minutes, zéro LLM » : si le plan contenait une étape `llm`, le résultat serait
+    // `partial` et le dirait — le quota serait dépensé là où l'utilisateur attend un rendu.
+    expect(traitee?.outcome.status).toBe("done");
+
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    expect(run.kind).toBe("refabricate");
+    const plan = run.plan as { steps: { queue: string }[] };
+    expect(plan.steps.every((step) => step.queue !== "llm")).toBe(true);
+  });
+
+  it("retrouve le livre depuis l'édition quand la commande ne nomme que celle-ci", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "re-fabrication par édition");
+    const editionId = await edition10(client, bookId);
+
+    await poser(client, { command: "rebuild-exports", editionId });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+  });
+});
+
+/* ==================================================== 10. la file dans son ensemble */
+
+describe("vidage de la file", () => {
+  it("traite les commandes dans l'ordre où elles ont été posées", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "ordre de la file");
+    const { runId } = await launchRun(client, { bookId });
+
+    // Pause puis reprise : dans le bon ordre le run tourne, dans l'autre il reste gelé.
+    await poser(client, { command: "pause-run", runId });
+    await poser(client, { command: "resume-run", runId });
+    const traitees = await viderLaFileDeCommandes(deps());
+
+    expect(traitees.map((traitee) => traitee.row.command)).toEqual(["pause-run", "resume-run"]);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "running",
+    );
+    expect(await client.commandQueue.count({ where: { status: "pending" } })).toBe(0);
+  });
+
+  it("s'arrête au plafond au lieu de tourner indéfiniment", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "plafond de la file");
+    for (let i = 0; i < 5; i += 1) await poser(client, { command: "pause-run", bookId });
+
+    const traitees = await viderLaFileDeCommandes(deps(), { max: 2 });
+    expect(traitees).toHaveLength(2);
+    expect(await client.commandQueue.count({ where: { status: "pending" } })).toBe(3);
+  });
+});
+
+/* ================================================ 11. le changelog par diff (docs/15 §2) */
+
+describe("changelog généré à partir du diff par chapitre (docs/15 §2)", () => {
+  it("NOMME le chapitre réécrit et son écart de mots", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "changelog mesuré");
+    await edition10(client, bookId);
+
+    // Le chapitre existe AVANT l'édition 1.1 : c'est la borne que `diffParChapitre` utilise
+    // pour séparer « avant » et « après » — `ChapterVersion` n'est rattachée à aucune édition.
+    const chapitre = await client.chapter.create({
+      data: {
+        bookId,
+        language: "fr",
+        position: positionDuChapitre(1),
+        kind: "chapitre",
+        title: "Le premier réflexe",
+      },
+      select: { id: true },
+    });
+    const avant = await client.chapterVersion.create({
+      data: {
+        chapterId: chapitre.id,
+        number: 1,
+        content: "texte d'origine",
+        wordCount: 1234,
+        producedBy: "E3-redacteur-chapitre",
+        createdAt: new Date(Date.now() - 3_600_000),
+      },
+      select: { id: true },
+    });
+    await client.chapter.update({
+      where: { id: chapitre.id },
+      data: { currentVersionId: avant.id },
+    });
+
+    await poser(client, { command: "rebuild-exports", bookId });
+    await traiterProchaineCommande(deps());
+    const edition = await client.edition.findFirstOrThrow({
+      where: { bookId, versionLabel: "1.1" },
+    });
+
+    // La réécriture arrive APRÈS la naissance de l'édition : c'est ce que le run a produit.
+    const apres = await client.chapterVersion.create({
+      data: {
+        chapterId: chapitre.id,
+        number: 2,
+        content: "texte réécrit",
+        wordCount: 1310,
+        producedBy: "W1-chirurgien-du-fond",
+      },
+      select: { id: true },
+    });
+    await client.chapter.update({
+      where: { id: chapitre.id },
+      data: { currentVersionId: apres.id },
+    });
+
+    const diff = await diffParChapitre(client, edition.id);
+    expect(diff).toHaveLength(1);
+    expect(diff[0]?.etat).toBe("reecrit");
+
+    const ecriture = await rafraichirChangelog(client, edition.id);
+    expect(ecriture.ecrit).toBe(true);
+    const relue = await client.edition.findUniqueOrThrow({ where: { id: edition.id } });
+    expect(relue.changelog).toContain("Le premier réflexe");
+    expect(relue.changelog).toContain("réécrit");
+  });
+
+  it("N'ÉCRASE PAS un changelog repris à la main — il est « éditable » (docs/15 §2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "changelog édité à la main");
+    await edition10(client, bookId);
+    await poser(client, { command: "rebuild-exports", bookId });
+    await traiterProchaineCommande(deps());
+    const edition = await client.edition.findFirstOrThrow({
+      where: { bookId, versionLabel: "1.1" },
+    });
+
+    const ecritParUnHumain = "Cette édition corrige la coquille de la page 42.";
+    await client.edition.update({
+      where: { id: edition.id },
+      data: { changelog: ecritParUnHumain },
+    });
+
+    const ecriture = await rafraichirChangelog(client, edition.id);
+    expect(ecriture.ecrit).toBe(false);
+    expect(ecriture.raison).toMatch(/à la main/i);
+    expect((await client.edition.findUniqueOrThrow({ where: { id: edition.id } })).changelog).toBe(
+      ecritParUnHumain,
+    );
+  });
+});
+
+/* ================================================= 12. le consommateur en marche */
+
+describe("consommateur en marche (docs/02 §3)", () => {
+  it("prend les commandes tout seul, et s'arrête quand on le ferme", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "consommateur en marche");
+    const { runId } = await launchRun(client, { bookId });
+    const id = await poser(client, { command: "pause-run", runId });
+
+    const consommateur = startCommandConsumer(deps(), { intervalMs: 25 });
+    try {
+      // Personne n'appelle le consommateur : c'est LUI qui va chercher la ligne. Sans ce
+      // tour de boucle, le Studio écrirait dans une file que rien ne relève (dette D-032).
+      await vi.waitFor(
+        async () => {
+          const ligne = await client.commandQueue.findUniqueOrThrow({ where: { id } });
+          expect(ligne.status).toBe("done");
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+    } finally {
+      consommateur.close();
+    }
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+
+    // Fermé, il ne prend plus rien : un worker arrêté ne doit pas continuer à agir.
+    const apres = await poser(client, { command: "resume-run", runId });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect((await client.commandQueue.findUniqueOrThrow({ where: { id: apres } })).status).toBe(
+      "pending",
+    );
+  });
+});

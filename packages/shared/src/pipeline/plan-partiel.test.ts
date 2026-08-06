@@ -54,6 +54,18 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(plan.steps.find((etape) => etape.key === "CHECKPOINT-FINAL")?.humanGate).toBe(true);
   });
 
+  it("update-chapter compte les CHAPITRES, pas les pièces du livre", () => {
+    // Le piège : `Chapter.position` compte les liminaires (0 = préambule, 1 = introduction,
+    // 2 = premier chapitre), tandis que les clés du plan comptent les chapitres
+    // (`E3:chapitre:1` = premier chapitre). Confondre les deux décale d'un rang : on
+    // réécrit le chapitre voisin, on dépense le quota sur un texte que personne n'a
+    // signalé, et le vrai défaut reste en place.
+    const plan = planDe("update-chapter", { chapterPositions: [1] });
+    expect(plan.steps.map((etape) => etape.key)).toContain("E3:chapitre:1");
+    // Et le rang 0 n'existe pas : ce serait une pièce liminaire, pas un chapitre.
+    expect(() => planDe("update-chapter", { chapterPositions: [0] })).toThrow();
+  });
+
   it("update-chapter refuse une position qui n'existe pas dans le plan", () => {
     // Une position forgée produirait un run qui n'avance pas, sans erreur nulle part.
     expect(() => planDe("update-chapter", { chapterPositions: [999] })).toThrow();

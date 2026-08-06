@@ -263,12 +263,17 @@ describe("runScopeSchema — `PipelineRun.scope` (docs/04, docs/15)", () => {
     expect(rejette(runScopeSchema, { reason: "ok", scope: {} })).toBe(true);
   });
 
-  it("rejette des positions de chapitre négatives ou non entières", () => {
+  it("rejette des numéros de chapitre négatifs, nuls ou non entiers", () => {
     expect(rejette(runScopeSchema, { chapterPositions: [-1] })).toBe(true);
     expect(rejette(runScopeSchema, { chapterPositions: [1.5] })).toBe(true);
     expect(rejette(runScopeSchema, { chapterPositions: ["3"] })).toBe(true);
     expect(rejette(runScopeSchema, { chapterPositions: [Number.NaN] })).toBe(true);
-    expect(accepte(runScopeSchema, { chapterPositions: [0] })).toBe(true);
+    // Le champ compte les CHAPITRES, pas les pièces : le premier chapitre est le 1, et
+    // le rang 0 désignerait le préambule — une pièce qu'`update-chapter` ne réécrit pas.
+    // Accepter 0 laissait passer un décalage d'un rang, c'est-à-dire du quota dépensé sur
+    // le chapitre voisin pendant que le vrai défaut reste en place.
+    expect(rejette(runScopeSchema, { chapterPositions: [0] })).toBe(true);
+    expect(accepte(runScopeSchema, { chapterPositions: [1] })).toBe(true);
   });
 
   it("rejette une langue hors du couple FR/EN et une locale mal typée", () => {

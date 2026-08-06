@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Bouton, Carte, EtatVide, BandeauErreur, Progression } from "@/components/ui";
+import { Badge, Bouton, Carte, EtatVide, BandeauErreur, Progression } from "@/components/ui";
 import { Reparer } from "@/components/reparer";
 import { Apercu } from "@/components/apercu";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import { listerLivres, reprisesEnCours, type CarteLivre, type RepriseEnCours } from "@/lib/donnees";
+import { rappelsDeLaBibliotheque } from "@/lib/donnees-mises-a-jour";
+import { libelleTypeDeRun } from "@/lib/libelles";
+import type { EtatRappel } from "@/lib/rappels";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +22,14 @@ export const dynamic = "force-dynamic";
 export default async function Bibliotheque(): Promise<ReactNode> {
   let livres: CarteLivre[];
   let reprises: RepriseEnCours[];
+  /** Les rappels programmés échus (docs/15 §3) — le badge « mise à jour disponible ». */
+  let rappels: Map<string, EtatRappel>;
   try {
-    [livres, reprises] = await Promise.all([listerLivres(), reprisesEnCours()]);
+    [livres, reprises, rappels] = await Promise.all([
+      listerLivres(),
+      reprisesEnCours(),
+      rappelsDeLaBibliotheque(),
+    ]);
   } catch {
     // Exigence UX 4 : cause en français simple + action de réparation en UN bouton.
     return (
@@ -50,7 +59,7 @@ export default async function Bibliotheque(): Promise<ReactNode> {
         </Link>
       </div>
 
-      {livres.length === 0 ? <PremierLancement /> : <Grille livres={livres} />}
+      {livres.length === 0 ? <PremierLancement /> : <Grille livres={livres} rappels={rappels} />}
     </div>
   );
 }
@@ -148,48 +157,91 @@ function PremierLancement(): ReactNode {
   );
 }
 
-function Grille({ livres }: { livres: CarteLivre[] }): ReactNode {
+function Grille({
+  livres,
+  rappels,
+}: {
+  livres: CarteLivre[];
+  rappels: Map<string, EtatRappel>;
+}): ReactNode {
   return (
     <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="grille-livres">
-      {livres.map((livre) => (
-        <li key={livre.id}>
-          <Link href={`/livre/${livre.id}`} className="block h-full">
-            <Carte className="flex h-full flex-col gap-3 transition-shadow hover:shadow-md">
-              {/* « Grille de COUVERTURES » (docs/14 §2) : la couverture était calculée par
+      {livres.map((livre) => {
+        const rappel = rappels.get(livre.id);
+        const echu = rappel !== undefined && rappel.echu && rappel.kindPropose !== null;
+        return (
+          <li key={livre.id} className="flex flex-col gap-2">
+            <Link href={`/livre/${livre.id}`} className="block flex-1">
+              <Carte className="flex h-full flex-col gap-3 transition-shadow hover:shadow-md">
+                {/* « Grille de COUVERTURES » (docs/14 §2) : la couverture était calculée par
                   la couche de données et jamais affichée — la grille était une grille de
                   titres. Un livre se reconnaît à sa couverture avant son titre. */}
-              <div className="flex gap-3">
-                <Apercu
-                  chemin={livre.couverture}
-                  alt={`Couverture de « ${livre.title} »`}
-                  className="h-28 w-[4.375rem] shrink-0 rounded border border-bord"
-                  absent="pas encore de couverture"
-                />
-                <div className="space-y-1">
-                  <h2 className="font-edition text-lg leading-tight">{livre.title}</h2>
-                  {livre.subtitle !== null && (
-                    <p className="text-sm text-encre-douce">{livre.subtitle}</p>
+                <div className="flex gap-3">
+                  <Apercu
+                    chemin={livre.couverture}
+                    alt={`Couverture de « ${livre.title} »`}
+                    className="h-28 w-[4.375rem] shrink-0 rounded border border-bord"
+                    absent="pas encore de couverture"
+                  />
+                  <div className="space-y-1">
+                    <h2 className="font-edition text-lg leading-tight">{livre.title}</h2>
+                    {livre.subtitle !== null && (
+                      <p className="text-sm text-encre-douce">{livre.subtitle}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <StatutLivreBadge statut={livre.statut} />
+                  {/* « À l'échéance, le livre affiche le badge "mise à jour disponible" en
+                    bibliothèque » (docs/15 §2 le liste parmi les statuts vivants, docs/15
+                    §3 le déclenche). Le badge est un statut de PLUS, pas un remplaçant : un
+                    livre publié dont les chiffres ont vieilli est toujours publié. */}
+                  {echu && (
+                    <Badge ton="alerte" data-testid={`badge-maj-${livre.id}`}>
+                      Mise à jour disponible
+                    </Badge>
                   )}
                 </div>
-              </div>
-              <StatutLivreBadge statut={livre.statut} />
-              <div className="mt-auto space-y-3">
-                <Progression
-                  valeur={
-                    livre.motsObjectif === 0
-                      ? 0
-                      : Math.min(1, livre.motsEcrits / livre.motsObjectif)
-                  }
-                  libelle={`${livre.motsEcrits.toLocaleString("fr-FR")} mots sur ${livre.motsObjectif.toLocaleString("fr-FR")}`}
-                />
-                <p className="text-xs text-encre-douce">
-                  {livre.auteur} · {livre.moule}
-                </p>
-              </div>
-            </Carte>
-          </Link>
-        </li>
-      ))}
+                <div className="mt-auto space-y-3">
+                  <Progression
+                    valeur={
+                      livre.motsObjectif === 0
+                        ? 0
+                        : Math.min(1, livre.motsEcrits / livre.motsObjectif)
+                    }
+                    libelle={`${livre.motsEcrits.toLocaleString("fr-FR")} mots sur ${livre.motsObjectif.toLocaleString("fr-FR")}`}
+                  />
+                  <p className="text-xs text-encre-douce">
+                    {livre.auteur} · {livre.moule}
+                  </p>
+                </div>
+              </Carte>
+            </Link>
+
+            {/* LE BOUTON DU RUN ADAPTÉ (docs/15 §3). Il est HORS de la carte cliquable : un
+              lien dans un lien n'est ni valide en HTML ni atteignable au clavier, et
+              docs/14 §3.6 fait de la navigation clavier une exigence contractuelle.
+
+              Il ne lance rien : il MÈNE au menu « Mettre à jour », carte ouverte sur le run
+              proposé. « Jamais de lancement automatique — c'est vous qui déclenchez, quota
+              oblige » : un bouton qui déclencherait depuis la grille d'accueil dépenserait
+              une fenêtre Claude Max sur un clic mal placé. */}
+            {echu && rappel !== undefined && rappel.kindPropose !== null && (
+              <Link
+                href={{
+                  pathname: `/livre/${livre.id}/mises-a-jour`,
+                  query: { kind: rappel.kindPropose },
+                }}
+                data-testid={`bouton-maj-${livre.id}`}
+              >
+                <Bouton variante="secondaire" className="w-full">
+                  Lancer : {libelleTypeDeRun(rappel.kindPropose)}
+                </Bouton>
+              </Link>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -163,6 +163,13 @@ export function pivotToPlainText(nodes: readonly PivotNode[]): string {
   let out = "";
   walkPivot(nodes, (node) => {
     if (node.type === "text") out += node.value;
+    // Le TERME d'un lexique est un mot du texte : `{{lexique:quota}}` s'imprime « quota »
+    // dans le livre, la balise ne fait que le marquer. L'omettre laissait un trou —
+    // « Le  est limité » — qui traversait tout : le paquet web, les points « à retenir »
+    // injectés aux prompts, les indices de lisibilité, et surtout `countWords`, donc le
+    // nombre de pages, donc la largeur du dos de la couverture. Une figure, elle, n'est pas
+    // du texte : elle reste invisible ici, et c'est voulu.
+    else if (node.type === "lexique") out += node.term;
   });
   return out;
 }
