@@ -703,6 +703,32 @@ describe("COMMAND_NAMES / commandPayloadSchema — `CommandQueue.payload` (docs/
     ).toBe(true);
   });
 
+  /**
+   * docs/15 §1 pose sept types de mise à jour, et l'UI doit pouvoir les demander. Le
+   * champ s'appelle `runKind`, jamais `kind` : ce dernier reste refusé, parce qu'il a
+   * déjà un sens ailleurs dans le dépôt et qu'un même mot pour deux choses finit toujours
+   * par désigner la mauvaise.
+   */
+  it("porte le type de run et son périmètre, pour les mises à jour de docs/15 §1", () => {
+    expect(
+      accepte(commandPayloadSchema, {
+        command: "start-run",
+        bookId: "ckq1book0001",
+        runKind: "update-chapter",
+        scope: { chapterPositions: [3, 7], reason: "Chiffres de 2024 périmés." },
+      }),
+    ).toBe(true);
+    // Un run sans type reste un run complet : c'est le comportement d'origine.
+    expect(accepte(commandPayloadSchema, { command: "start-run", bookId: "b" })).toBe(true);
+    // Mais un type inventé est refusé — il produirait un plan que personne ne sait bâtir.
+    expect(rejette(commandPayloadSchema, { command: "start-run", runKind: "update-cover" })).toBe(
+      true,
+    );
+    expect(rejette(commandPayloadSchema, { command: "start-run", scope: { chapitres: [3] } })).toBe(
+      true,
+    );
+  });
+
   it("rejette une clé inconnue — le schéma est `.strict()`", () => {
     expect(rejette(commandPayloadSchema, { ...VALIDE, priority: 1 })).toBe(true);
     expect(rejette(commandPayloadSchema, { command: "start-run", kind: "full" })).toBe(true);

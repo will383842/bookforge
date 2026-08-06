@@ -298,6 +298,16 @@ export const commandPayloadSchema = z
     /** Décision d'arbitrage humain (docs/08 §2 : aucun abaissement de seuil). */
     decision: z.enum(["accept", "reject", "rewrite"]).optional(),
     note: z.string().optional(),
+    /**
+     * Type de run demandé, pour `start-run` (docs/15 §1 : le menu « Mettre à jour »).
+     *
+     * Sans ce champ, l'UI ne pouvait demander qu'un run complet : les sept mises à jour
+     * partielles n'avaient aucun moyen d'être déclenchées, alors que c'est tout l'objet du
+     * lot 9. Absent = `full`, le comportement d'origine.
+     */
+    runKind: runKindSchema.optional(),
+    /** Périmètre de la mise à jour (chapitres, figures, artefacts, langues, motif). */
+    scope: runScopeSchema.partial().optional(),
   })
   .strict();
 export type CommandPayload = z.output<typeof commandPayloadSchema>;
