@@ -265,11 +265,11 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
         },
         select: { id: true, claim: true, sourceUrl: true },
       });
-      const connus = new Map(existants.map((f) => [`${f.claim} ${f.sourceUrl}`, f.id]));
+      const connus = new Map(existants.map((f) => [`${f.claim}\u0000${f.sourceUrl}`, f.id]));
 
       const resultat: string[] = [];
       for (const ligne of lignes) {
-        const cle = `${ligne.claim} ${ligne.sourceUrl}`;
+        const cle = `${ligne.claim}\u0000${ligne.sourceUrl}`;
         const deja = connus.get(cle);
         if (deja !== undefined) {
           // Le fait existe : on met à jour ce qui a pu changer (fiabilité, criticité,
