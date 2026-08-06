@@ -19,7 +19,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { createLogger, errorMessage, moldConfigSchema } from "@bookforge/shared";
+import {
+  campaignCodeSchema,
+  createLogger,
+  errorMessage,
+  moldConfigSchema,
+} from "@bookforge/shared";
 import { runSeeds, type PrismaClient } from "@bookforge/db";
 import {
   createTestClient,
@@ -331,5 +336,79 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     // Un rang VALIDE, lui, est rendu tel quel : la progression 15/30/60 doit continuer de
     // croître, sinon un run qui a déjà subi deux pauses repartirait toutes les 15 minutes.
     expect(compterLesPauses({ totals: { quotaPauses: 2 } })).toBe(2);
+  });
+});
+
+/* ================================ le rattrapage des codes de campagne (D-034) */
+
+/**
+ * « Chaque `Edition` naît avec le sien » (docs/15 §2 bis) — sauf celles qui étaient déjà là.
+ *
+ * La correction du lot posait le code à la NAISSANCE de l'édition, ce qui est la bonne règle
+ * pour l'avenir. Les éditions SŒURS des langues traduites, elles, naissent dans la
+ * fabrication et n'en portaient pas : leur kit imprime « aucun code posé », leur paquet web
+ * sort avec `campaignCode: null` (docs/13 §3 bis), et le QR d'un exemplaire déjà imprimé ne
+ * se résout nulle part. Un livre papier ne se rattrape pas après coup.
+ */
+describe("battementDuWorker — le rattrapage des codes de campagne (docs/15 §2 bis)", () => {
+  it("pose un code sur une édition traduite qui n'en portait pas", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Édition sœur sans code");
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
+    // L'édition sœur, telle que la fabrication la crée aujourd'hui : sans code.
+    const soeur = await client.edition.create({
+      data: { bookId: run.bookId, language: "en", versionLabel: "1.0", status: "building" },
+      select: { id: true },
+    });
+
+    const rapport = await battementDuWorker(deps(), files(), new Date());
+
+    expect(rapport.codesPoses).toContain(soeur.id);
+    const apres = await client.edition.findUniqueOrThrow({
+      where: { id: soeur.id },
+      select: { campaignCode: true },
+    });
+    expect(apres.campaignCode).not.toBeNull();
+    // Le format est celui du contrat partagé : un code que `campaignCodeSchema` refuserait
+    // serait un QR que la résolution côté site ne saurait pas relire.
+    expect(campaignCodeSchema.parse(apres.campaignCode)).toBe(apres.campaignCode);
+  });
+
+  it("ne RÉÉCRIT jamais un code déjà posé — un QR imprimé est irrévocable", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Code déjà posé");
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
+    const soeur = await client.edition.create({
+      data: { bookId: run.bookId, language: "en", versionLabel: "1.0", status: "building" },
+      select: { id: true },
+    });
+
+    await battementDuWorker(deps(), files(), new Date());
+    const premier = (
+      await client.edition.findUniqueOrThrow({
+        where: { id: soeur.id },
+        select: { campaignCode: true },
+      })
+    ).campaignCode;
+
+    // Le battement repasse toutes les deux secondes : un rattrapage qui réécrirait ferait
+    // tourner le code d'une édition en boucle, et chaque exemplaire imprimé pointerait vers
+    // un code mort le tour suivant.
+    const second = await battementDuWorker(deps(), files(), new Date());
+    expect(second.codesPoses).not.toContain(soeur.id);
+    expect(
+      (
+        await client.edition.findUniqueOrThrow({
+          where: { id: soeur.id },
+          select: { campaignCode: true },
+        })
+      ).campaignCode,
+    ).toBe(premier);
   });
 });

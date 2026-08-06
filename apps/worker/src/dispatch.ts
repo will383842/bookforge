@@ -22,6 +22,7 @@ import { QUOTA_BACKOFF_MINUTES } from "@bookforge/llm";
 import type { Queue } from "bullmq";
 import { concludeRun, decide, type ScheduledStep } from "./scheduler";
 import { loadRun, markRun, recoverRun } from "./run";
+import { rattraperLesCodesDeCampagne } from "./editions";
 import type { ExecutorDeps } from "./execute";
 import type { QueueName } from "./queues";
 import type { StepJobData } from "./main";
@@ -240,13 +241,32 @@ export async function battementDuWorker(
   deps: ExecutorDeps,
   queues: ReadonlyMap<QueueName, Queue<StepJobData>>,
   maintenant: Date = new Date(),
-): Promise<{ reprises: string[] }> {
+): Promise<{ reprises: string[]; codesPoses: string[] }> {
   const rapport = await rearmerLesPausesQuota(deps, queues, maintenant);
   const reprises = rapport.filter((ligne) => ligne.repris).map((ligne) => ligne.runId);
   for (const runId of reprises) {
     deps.log.info({ runId }, "pause quota écoulée : run repris (docs/06 §5)");
   }
-  return { reprises };
+
+  /**
+   * Le rattrapage des codes de campagne (docs/15 §2 bis : « chaque `Edition` naît avec le
+   * sien »).
+   *
+   * Sa place est au battement et non au lancement d'un run : les éditions qui manquent de
+   * code sont surtout les éditions SŒURS des langues traduites, créées par la fabrication et
+   * non par une commande. Une édition sans code imprime « aucun code posé » sur son kit et
+   * sort son paquet web avec `campaignCode: null` — et le QR d'un exemplaire déjà imprimé ne
+   * se résout nulle part, ce qui ne se rattrape plus une fois le livre chez le lecteur.
+   */
+  const codesPoses = await rattraperLesCodesDeCampagne(deps.prisma);
+  if (codesPoses.length > 0) {
+    deps.log.warn(
+      { editions: codesPoses },
+      "codes de campagne rattrapés sur des éditions qui n'en portaient pas (docs/15 §2 bis)",
+    );
+  }
+
+  return { reprises, codesPoses };
 }
 
 /**

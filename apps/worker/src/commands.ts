@@ -37,6 +37,7 @@ import {
   isBookForgeError,
   type CommandName,
   type CommandPayload,
+  type RunKind,
   type RunPlan,
   type RunStatus,
   type StepStatus,
@@ -108,7 +109,7 @@ export async function prendreCommandeSuivante(
 ): Promise<CommandRow | undefined> {
   const lignes = await prisma.$queryRaw<CommandRow[]>`
     UPDATE "CommandQueue"
-       SET status = 'processing', "updatedAt" = NOW()
+       SET status = 'processing', "startedAt" = NOW(), "updatedAt" = NOW()
      WHERE id = (
        SELECT id
          FROM "CommandQueue"
@@ -119,6 +120,91 @@ export async function prendreCommandeSuivante(
      )
     RETURNING id, command, payload`;
   return lignes[0];
+}
+
+/* ============================================================ reprise des orphelines */
+
+/**
+ * Durée au-delà de laquelle une commande `processing` est tenue pour ABANDONNÉE.
+ *
+ * Cinq minutes, et le chiffre se déduit du travail réel : aucune commande n'appelle le
+ * modèle (`relancer` ne fait qu'enfiler), la plus longue est une transaction qui construit un
+ * plan et matérialise ses `StepState` — quelques secondes. Une ligne encore `processing` cinq
+ * minutes plus tard n'a plus d'exécuteur vivant, ou tient un verrou de base si long que le
+ * Studio a déjà renoncé.
+ *
+ * Le bail de `StepState` est quatre fois plus long (`STEP_LEASE_MS`, 20 min) parce qu'une
+ * ÉTAPE, elle, attend la passerelle. Reprendre les deux au même rythme aurait été une
+ * symétrie de façade : ce qui fixe le seuil est la durée du travail couvert, pas la table.
+ */
+export const COMMAND_LEASE_MS = 5 * 60_000;
+
+/**
+ * Remet `pending` les commandes prises puis abandonnées (docs/06 §5, D-034).
+ *
+ * **Le défaut réparé.** `prendreCommandeSuivante` passe la ligne `processing` dans une
+ * transaction qui lui est propre ; le traitement vient APRÈS. Un `SIGKILL`, une machine qui
+ * s'éteint, un conteneur remplacé entre les deux laissait la ligne `processing` pour
+ * toujours : `prendreCommandeSuivante` ne regarde que les `pending`, rien d'autre ne lit la
+ * table, et le bouton du Studio qui l'avait posée restait sans effet ET sans trace.
+ *
+ * **La forme est celle de `recoverRun`, délibérément.** Même problème, même remède : une
+ * colonne `startedAt`, un bail, et un `UPDATE` conditionnel qui ne reprend que ce qui a
+ * dépassé le bail. Inventer une seconde mécanique (un compteur de baux, un identifiant de
+ * porteur) aurait donné deux façons de traiter la même panne dans le même worker — et deux
+ * façons de la traiter mal.
+ *
+ * Ce que ce code ne fait PAS, pour la même raison que `recoverRun` : il n'incrémente aucun
+ * compteur de tentatives et ne renonce jamais. Une coupure de courant n'est pas une
+ * tentative ratée. Le prix de ce choix est nommé : une commande dont l'exécution TUE le
+ * processus serait reprise indéfiniment. Elle n'est pas silencieuse pour autant — chaque
+ * reprise laisse une ligne `warn` dans `AppEvent`, donc une répétition visible au journal.
+ */
+export async function reprendreLesCommandesAbandonnees(
+  deps: CommandDeps,
+  options: { now?: Date; leaseMs?: number } = {},
+): Promise<string[]> {
+  const maintenant = options.now ?? new Date();
+  const seuil = new Date(maintenant.getTime() - (options.leaseMs ?? COMMAND_LEASE_MS));
+
+  /**
+   * UN SEUL ÉNONCÉ, comme la prise. Lire les orphelines puis les mettre à jour laisserait la
+   * fenêtre exacte où un worker vivant referme sa ligne en `done` entre les deux : on la
+   * ressusciterait `pending` et la commande partirait une seconde fois. Le `WHERE status =
+   * 'processing'` de l'`UPDATE` referme la course, et `RETURNING` dit ce qui a RÉELLEMENT été
+   * repris — pas ce qu'on espérait reprendre.
+   *
+   * `"startedAt" IS NULL` couvre les lignes prises AVANT l'existence de la colonne : leur
+   * exécuteur est un processus qui n'existe plus, elles sont orphelines par construction.
+   */
+  const orphelines = await deps.prisma.$queryRaw<{ id: string; command: string }[]>`
+    UPDATE "CommandQueue"
+       SET status = 'pending', "startedAt" = NULL, "updatedAt" = NOW()
+     WHERE status = 'processing'
+       AND ("startedAt" IS NULL OR "startedAt" < ${seuil})
+    RETURNING id, command`;
+  if (orphelines.length === 0) return [];
+
+  const reprises = orphelines.map((ligne) => ligne.id);
+  const message =
+    `${reprises.length} commande(s) prise(s) puis abandonnée(s) remise(s) en attente : le worker ` +
+    `qui les tenait n'existe plus (docs/06 §5).`;
+  await deps.prisma.appEvent.create({
+    data: {
+      level: "warn",
+      scope: "commands",
+      message,
+      data: appEventDataSchema.parse({
+        error: message,
+        details: {
+          reprises: reprises.length,
+          commandes: orphelines.map((ligne) => ligne.command).join(", "),
+        },
+      }) as never,
+    },
+  });
+  deps.log.warn({ reprises }, message);
+  return reprises;
 }
 
 /* ================================================================ journalisation */
@@ -202,9 +288,9 @@ export async function executerCommande(
 /**
  * Prend la commande suivante, l'exécute, et referme la ligne.
  *
- * Rien ne reste `processing` : une commande qui lève est marquée `failed` avec la cause. Une
- * ligne bloquée en `processing` ne serait reprise par personne — aucun bail ne la couvre —
- * et disparaîtrait de la file sans avoir jamais rien fait.
+ * Rien ne reste `processing` du fait du CODE : une commande qui lève est marquée `failed`
+ * avec la cause. Ce que ce filet ne peut pas couvrir, c'est la mort du processus lui-même —
+ * `reprendreLesCommandesAbandonnees` s'en charge, au bail.
  */
 export async function traiterProchaineCommande(
   deps: CommandDeps,
@@ -238,12 +324,23 @@ export async function traiterProchaineCommande(
  * Le plafond n'est pas décoratif : une commande qui en pose une autre (ce qu'aucune ne fait
  * aujourd'hui, mais rien ne l'interdit) ferait tourner la boucle indéfiniment et le worker
  * n'exécuterait plus jamais une seule étape.
+ *
+ * La reprise des orphelines est faite ICI, en tête, et c'est délibéré. C'est la SEULE porte
+ * d'entrée du consommateur : la reprise y est donc branchée par construction, et le test qui
+ * vide la file l'exerce sans avoir à savoir qu'elle existe. Le dépôt a payé assez cher la
+ * leçon inverse — `rearmerLesPausesQuota` a passé six lots écrit, testé, et appelé par
+ * personne. En tête plutôt qu'en queue pour que la commande reprise reparte dans le MÊME
+ * tour, et non deux secondes plus tard.
  */
 export async function viderLaFileDeCommandes(
   deps: CommandDeps,
-  options: { max?: number } = {},
+  options: { max?: number; leaseMs?: number } = {},
 ): Promise<{ row: CommandRow; outcome: CommandOutcome }[]> {
   const plafond = options.max ?? 50;
+  await reprendreLesCommandesAbandonnees(
+    deps,
+    options.leaseMs === undefined ? {} : { leaseMs: options.leaseMs },
+  );
   const traitees: { row: CommandRow; outcome: CommandOutcome }[] = [];
   for (let tour = 0; tour < plafond; tour += 1) {
     const traitee = await traiterProchaineCommande(deps);
@@ -396,6 +493,76 @@ async function refuserSiRunActif(
   };
 }
 
+/* ============================================ la traduction laissée en arrière */
+
+/**
+ * Les `kind` de run qui RÉÉCRIVENT le texte français — donc qui périment sa traduction.
+ *
+ * `update-visuals` et `refabricate` n'y sont pas : ils ne touchent pas une ligne de texte.
+ * `full` non plus — la génération initiale porte ses propres étapes `T1:<locale>` quand le
+ * livre est bilingue, la traduction est DANS le plan. `translate-sync`, évidemment, non plus :
+ * c'est lui, le geste.
+ */
+const KINDS_QUI_REECRIVENT_LE_TEXTE_FR: ReadonlySet<string> = new Set<RunKind>([
+  "update-chapter",
+  "refresh-facts",
+  "retest-artifacts",
+  "new-edition-full",
+]);
+
+/**
+ * La réserve à porter quand une mise à jour FRANÇAISE laisse la traduction derrière elle.
+ *
+ * **Le défaut.** `regenerate-chapter` et `update-chapter` rendaient `done` sans un mot. Sur
+ * un livre bilingue, l'édition 1.1 sortait avec le NOUVEAU chapitre en français et l'ANCIEN
+ * en anglais, sous le même numéro de version : le « livre incohérent » que docs/15 existe
+ * pour éviter, et personne ne le disait.
+ *
+ * **Pourquoi ne PAS retraduire tout seul.** docs/15 §1 fait de `translate-sync` un `kind` à
+ * part entière, et docs/12 §2 en fait un travail à part : la traduction a ses juges, son
+ * coût de quota et son édition sœur. L'enchaîner d'office ferait partir un second run — donc
+ * une seconde dépense — que personne n'a demandé, sur un texte que l'humain n'a pas encore
+ * validé au point de contrôle. Pire : `refuserCheckpoint` relance déjà un run partiel, et
+ * traduire à chaque passe traduirait des chapitres refusés.
+ *
+ * **Ce qu'on fait à la place, et pourquoi c'est le bon geste.** La commande le DIT — statut
+ * `partial`, réserve en clair, journal en `warn` (le canal que le Studio lit déjà) — et elle
+ * NOMME le geste. Le détail machine part dans `details.chainerTranslateSync`, qui porte les
+ * langues concernées : un écran peut en faire un bouton sans qu'on ait à poser une colonne
+ * sur `Edition` que rien ne lirait aujourd'hui. Un marqueur en base et personne pour
+ * l'afficher serait exactement le défaut que D-034 nomme — du code juste, testé, que rien
+ * n'exécute. Une réserve honnête est visible dès aujourd'hui.
+ */
+async function reserveDeTraductionDesynchronisee(
+  prisma: PrismaClient,
+  bookId: string,
+  kind: string,
+): Promise<{ reserve: string; langues: string } | undefined> {
+  if (!KINDS_QUI_REECRIVENT_LE_TEXTE_FR.has(kind)) return undefined;
+
+  // La question n'est pas « le livre est-il déclaré bilingue » mais « existe-t-il DÉJÀ du
+  // texte traduit ». Un livre dont les `locales` annoncent l'anglais mais qui n'a pas encore
+  // un seul chapitre EN n'a rien à désynchroniser : sa traduction viendra après, à jour.
+  const traduits = await prisma.chapter.findMany({
+    where: { bookId, language: { not: "fr" } },
+    distinct: ["language"],
+    select: { language: true },
+    orderBy: { language: "asc" },
+  });
+  if (traduits.length === 0) return undefined;
+
+  const langues = traduits.map((chapitre) => chapitre.language).join(", ");
+  return {
+    langues,
+    reserve:
+      `ce livre existe aussi en « ${langues} » : le texte français est repris, sa traduction ` +
+      `NON. L'édition sortirait avec le nouveau chapitre en français et l'ancien en ${langues} ` +
+      `sous le même numéro de version. Lancez une mise à jour « translate-sync » (docs/15 §1) ` +
+      `dès que celle-ci est validée — c'est un run à part, rien ne l'enchaîne automatiquement, ` +
+      `et il a son propre coût de quota.`,
+  };
+}
+
 /** `scope.reason` est archivé et lisible, mais aucun gabarit ne le lit encore. */
 const RESERVE_CONSIGNE =
   "la consigne est archivée dans le périmètre du run (`PipelineRun.scope.reason`) et " +
@@ -440,25 +607,34 @@ const startRun: CommandHandler = async (deps, payload) => {
     };
   }
 
+  // Regardée AVANT le lancement : après, la question « ce livre a-t-il déjà du texte
+  // traduit » aurait une réponse polluée par le run qui vient de partir.
+  const traduction = await reserveDeTraductionDesynchronisee(deps.prisma, bookId, kind);
+
   const lance = await launchUpdateRun(deps.prisma, {
     bookId,
     kind,
     ...(payload.scope === undefined ? {} : { scope: payload.scope }),
   });
   await deps.relancer?.(lance.runId);
+  const reserves = [
+    ...(payload.scope?.reason === undefined ? [] : [RESERVE_CONSIGNE]),
+    ...(traduction === undefined ? [] : [traduction.reserve]),
+  ];
   return {
-    status: payload.scope?.reason === undefined ? "done" : "partial",
+    status: reserves.length === 0 ? "done" : "partial",
     message:
       `Mise à jour « ${kind} » lancée sur l'édition ${lance.versionLabel} : ` +
       `${lance.plan.steps.length} étapes (docs/15 §1). L'édition précédente reste l'édition ` +
       `courante du livre jusqu'à la validation de celle-ci — si ce run échoue, rien n'est perdu.`,
-    ...(payload.scope?.reason === undefined ? {} : { reserves: [RESERVE_CONSIGNE] }),
+    ...(reserves.length === 0 ? {} : { reserves }),
     details: {
       runId: lance.runId,
       kind,
       etapes: lance.plan.steps.length,
       edition: lance.versionLabel,
       campaignCode: lance.campaignCode,
+      ...(traduction === undefined ? {} : { chainerTranslateSync: traduction.langues }),
     },
   };
 };
@@ -676,6 +852,8 @@ const regenerateChapter: CommandHandler = async (deps, payload) => {
   const refus = await refuserSiRunActif(deps.prisma, bookId);
   if (refus !== undefined) return refus;
 
+  const traduction = await reserveDeTraductionDesynchronisee(deps.prisma, bookId, "update-chapter");
+
   const index = indexDuChapitre(payload.chapterPosition);
   const lance = await launchUpdateRun(deps.prisma, {
     bookId,
@@ -686,13 +864,22 @@ const regenerateChapter: CommandHandler = async (deps, payload) => {
     },
   });
   await deps.relancer?.(lance.runId);
+  const reserves = [
+    ...(payload.note === undefined ? [] : [RESERVE_CONSIGNE]),
+    ...(traduction === undefined ? [] : [traduction.reserve]),
+  ];
   return {
-    status: payload.note === undefined ? "done" : "partial",
+    status: reserves.length === 0 ? "done" : "partial",
     message:
       `Réécriture du chapitre ${index} (« ${chapitre.title} ») lancée sur l'édition ` +
       `${lance.versionLabel} : ${lance.plan.steps.length} étapes, le reste du livre est réutilisé (docs/15 §2).`,
-    ...(payload.note === undefined ? {} : { reserves: [RESERVE_CONSIGNE] }),
-    details: { runId: lance.runId, chapitre: index, edition: lance.versionLabel },
+    ...(reserves.length === 0 ? {} : { reserves }),
+    details: {
+      runId: lance.runId,
+      chapitre: index,
+      edition: lance.versionLabel,
+      ...(traduction === undefined ? {} : { chainerTranslateSync: traduction.langues }),
+    },
   };
 };
 
@@ -902,6 +1089,12 @@ async function refuserCheckpoint(
     );
   }
 
+  const traduction = await reserveDeTraductionDesynchronisee(
+    deps.prisma,
+    edition.bookId,
+    "update-chapter",
+  );
+
   const positions = chapitres.map((chapitre) => indexDuChapitre(chapitre.position));
   const lance = await launchUpdateRun(deps.prisma, {
     bookId: edition.bookId,
@@ -927,12 +1120,13 @@ async function refuserCheckpoint(
     message:
       `Point de contrôle refusé : ${positions.length} chapitre(s) repris dans l'édition ` +
       `${lance.versionLabel}. L'édition ${edition.versionLabel} est conservée en « superseded » (docs/15 §2).`,
-    reserves: [RESERVE_CONSIGNE],
+    reserves: [RESERVE_CONSIGNE, ...(traduction === undefined ? [] : [traduction.reserve])],
     details: {
       runId: lance.runId,
       chapitres: positions.length,
       edition: lance.versionLabel,
       ...(actif === null ? {} : { runAnnule: actif.id }),
+      ...(traduction === undefined ? {} : { chainerTranslateSync: traduction.langues }),
     },
   };
 }

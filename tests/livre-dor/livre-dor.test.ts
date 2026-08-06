@@ -718,24 +718,85 @@ describe("la fabrication du Livre d'Or (gate du lot 6)", () => {
       "plan-de-lancement.md",
       "bio-author-central.md",
       "citations.md",
+      // Le mode d'emploi : sans lui, un dossier de dix fichiers ne fait pas gagner dix
+      // minutes, il en fait perdre (docs/13 §3).
+      "README.md",
     ]) {
       expect(existsSync(join(dossier, attendu)), `${attendu} absent du kit`).toBe(true);
     }
+
     const metadonnees = readFileSync(join(dossier, "metadonnees.md"), "utf8");
-    // La grille de redevances est calculée sur le POIDS RÉEL de l'EPUB fabriqué.
-    expect(metadonnees).toContain("Redevance 70 %");
-    expect(metadonnees).toContain("Mo)");
-    // Le statut des mots-clés fait foi (docs/07 §4 bis) : chaque mot-clé porte le sien,
-    // et « attested » n'apparaît qu'avec sa preuve datée d'autocomplétion.
+    /*
+     * LA GRILLE DE REDEVANCES EST CALCULÉE SUR LE POIDS RÉEL DE L'EPUB FABRIQUÉ.
+     *
+     * C'est la même propriété qu'avant, vérifiée sur la pièce qui la porte plutôt que sur
+     * l'intitulé d'une colonne : le poids annoncé est celui de l'export en base, chaque
+     * marché porte son plan et sa redevance nette, et le coût de livraison de `com` est
+     * exactement 0,15 $/Mo × ce poids (annexe 99 K.3). Un chiffre d'argent périmé ou
+     * constant échouerait ici, ce que « contient "Redevance 70 %" » ne pouvait pas voir.
+     */
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id },
+      select: { editionId: true },
+    });
+    const epubFr = await client.export.findFirstOrThrow({
+      where: { editionId: run.editionId ?? "", type: "epub" },
+    });
+    const mo = epubFr.sizeBytes / 1024 / 1024;
+    expect(metadonnees).toContain(`(poids réel : ${mo.toFixed(2)} Mo)`);
+    const lignesPrix = metadonnees
+      .split("\n")
+      .filter((ligne) => /^\| (fr|com|de|co\.uk) \| /.test(ligne));
+    expect(lignesPrix, "aucune ligne de prix dans le kit").not.toHaveLength(0);
+    for (const ligne of lignesPrix) {
+      expect(ligne, "ligne de prix sans plan ni redevance nette").toMatch(
+        /\| (70|35) % \| \d+\.\d{2} \| \*\*\d+\.\d{2} [A-Z]{3}\*\* \|$/,
+      );
+    }
+    const livraisonCom = Number(
+      /\| (\d+\.\d{2}) \| \*\*/.exec(
+        lignesPrix.find((ligne) => ligne.startsWith("| com |")) ?? "",
+      )?.[1] ?? "NaN",
+    );
+    expect(livraisonCom, "la livraison de com n'est pas 0,15 $/Mo sur le poids réel").toBeCloseTo(
+      Math.round(mo * 0.15 * 100) / 100,
+      2,
+    );
+
+    /*
+     * LE STATUT DES MOTS-CLÉS FAIT FOI (docs/07 §4 bis) : chaque mot-clé porte le sien, et
+     * un « attesté » ne l'est qu'avec son observation REJOUABLE — préfixe, place de marché,
+     * date. Le libellé est passé de `**attested**` à `**attesté**` (le kit est en français) ;
+     * l'exigence, elle, s'est durcie : on ne se contente plus de la date, on vérifie aussi
+     * le préfixe et la place de marché, sans quoi l'observation ne se rejoue pas.
+     */
     const lignesMotsCles = metadonnees
       .split("\n")
-      .filter((ligne) => /^- .+ — \*\*(attested|proposed)\*\*/.test(ligne));
+      .filter((ligne) => /^\d+\. .+ — \*\*(attesté|proposé)\*\*/.test(ligne));
     expect(lignesMotsCles).toHaveLength(7);
-    for (const ligne of lignesMotsCles.filter((candidate) => candidate.includes("**attested**"))) {
+    for (const ligne of lignesMotsCles.filter((candidate) => candidate.includes("**attesté**"))) {
       expect(ligne, "un mot-clé attesté sans preuve datée").toContain("observé le");
+      expect(ligne, "un mot-clé attesté sans observation rejouable").toMatch(
+        /préfixe « .+ » sur amazon\.[a-z.]+/,
+      );
     }
+
+    /*
+     * LA DÉCLARATION IA NOMME LES TROIS CASES (annexe 99 K.1). L'assertion d'origine sur la
+     * réponse « Texte : IA avec supervision éditoriale » est conservée telle quelle — elle
+     * vit désormais dans la « formulation retenue », le texte que l'utilisateur recopie — et
+     * les trois questions de KDP sont vérifiées une à une, ce qu'une seule ligne ne faisait
+     * pas : une déclaration qui oublie la case « images » est un livre à risque.
+     */
     const declaration = readFileSync(join(dossier, "declaration-ia.md"), "utf8");
     expect(declaration).toContain("Texte : IA avec supervision éditoriale");
+    for (const question of [
+      "| Texte généré par IA ? |",
+      "| Images générées par IA ? |",
+      "| Traduction générée par IA ? |",
+    ]) {
+      expect(declaration, `${question} absente de la déclaration`).toContain(question);
+    }
   });
 
   it("le paquet web est prêt — champs Amazon VIDES, jamais inventés (docs/13 §3 bis)", async (ctx) => {
@@ -972,8 +1033,21 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
     const metadonnees = readFileSync(join(dossier, "metadonnees.md"), "utf8");
     expect(metadonnees).toContain("Bureau du Buzz EN non exécuté");
     expect(metadonnees).toContain("co.uk");
+    // Les marchés anglophones SEULEMENT : un prix en euros n'a aucun sens sur une fiche
+    // anglaise, et le kit EN n'en affiche pas (docs/12 §1.5).
+    expect(metadonnees).not.toMatch(/\n\| fr \|/);
+    expect(metadonnees).not.toMatch(/\n\| de \|/);
+    /*
+     * La déclaration IA de l'édition traduite. L'assertion d'origine sur la traduction est
+     * conservée mot pour mot — elle vit dans la formulation anglaise à recopier — et les
+     * trois questions de KDP sont désormais vérifiées, la case « traduction » avec sa
+     * réponse : c'est ELLE qui distingue une édition traduite d'une édition d'origine.
+     */
     const declaration = readFileSync(join(dossier, "declaration-ia.md"), "utf8");
     expect(declaration).toContain("Translation: AI-generated with human review");
+    expect(declaration).toContain("| Texte généré par IA ? |");
+    expect(declaration).toContain("| Images générées par IA ? |");
+    expect(declaration).toContain("| Traduction générée par IA ? | **IA — à déclarer** |");
   });
 });
 

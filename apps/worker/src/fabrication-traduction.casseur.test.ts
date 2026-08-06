@@ -115,10 +115,10 @@ function prismaFactice(options: {
       },
     },
     export: {
-      // La branche EN cherche l'EPUB PUIS le PDF print de la langue : la réponse doit
-      // respecter le `type` demandé, sinon le faux EPUB serait copié en interieur-print.
-      findFirst: async (args: { where?: { type?: string } }) =>
-        args.where?.type === "epub" && options.epubEn === true ? exportEpubEn() : null,
+      // Le kit lit d'un coup les exports de SA langue (epub + pdf_print). Ne rendre que
+      // l'EPUB, c'est le cas réel d'une édition EN dont le print n'est pas encore fabriqué :
+      // le kit doit livrer l'ebook et DIRE que l'intérieur du broché manque.
+      findMany: async () => (options.epubEn === true ? [exportEpubEn()] : []),
     },
     coverDesign: { findFirst: async () => null },
   } as unknown as ExecutorDeps["prisma"];
@@ -225,20 +225,38 @@ describe("runKdpKit EN — l'EPUB absent refuse, le kit présent ne recopie rien
     expect(files.some((chemin) => chemin.endsWith("livre.epub"))).toBe(true);
 
     const metadonnees = lireKitEn("metadonnees.md");
-    // Le manque est NOMMÉ — jamais comblé par la description française.
+    // Le manque est NOMMÉ, dans le champ même où l'utilisateur irait chercher le texte à
+    // coller — jamais comblé par la description française.
     expect(metadonnees).toContain("À COMPLÉTER — Bureau du Buzz EN non exécuté (D-031)");
     expect(metadonnees).not.toContain("Un résumé français long et vendeur.");
     expect(metadonnees).not.toContain("Description française");
     // Les marchés anglophones seulement (com, co.uk — jamais fr/de), avec le poids RÉEL
-    // du fichier EN (2 Mo).
-    expect(metadonnees).toMatch(/- com : 7\.99 USD/);
-    expect(metadonnees).toMatch(/- co\.uk : 5\.99 GBP/);
-    expect(metadonnees).not.toMatch(/- fr : /);
-    expect(metadonnees).toContain("2.00 MB");
+    // du fichier EN (2 Mo). Le tableau du module remplace la liste à puces : mêmes marchés,
+    // mêmes chiffres, et le PLAN de redevance en plus.
+    expect(metadonnees).toMatch(/\| com \| 7\.99 USD \| 70 % \|/);
+    expect(metadonnees).toMatch(/\| co\.uk \| 5\.99 GBP \| 70 % \|/);
+    expect(metadonnees).not.toMatch(/\n\| fr \|/);
+    expect(metadonnees).not.toMatch(/\n\| de \|/);
+    expect(metadonnees).toContain("poids réel : 2.00 Mo");
 
+    // La déclaration IA nomme les TROIS cases de la soumission KDP — c'est le point le plus
+    // critique du dossier (annexe 99 K.1) — et la formulation à recopier est en ANGLAIS,
+    // langue de l'édition.
     const declaration = lireKitEn("declaration-ia.md");
-    expect(declaration).toContain("AI content declaration");
+    expect(declaration).toContain("| Texte généré par IA ? |");
+    expect(declaration).toContain("| Images générées par IA ? |");
+    expect(declaration).toContain("| Traduction générée par IA ? | **IA — à déclarer** |");
     expect(declaration).toContain("Translation: AI-generated with human review.");
+
+    // Ni PDF print ni couverture dans ce scénario : le kit le DIT au lieu de laisser un
+    // dossier silencieusement amputé (D-014).
+    const readme = lireKitEn("README.md");
+    expect(readme).toContain("Aucun PDF d'intérieur dans ce kit");
+    expect(readme).toContain("la couverture ebook (`couverture-ebook.jpg`)");
+    // Et rien de français ne fuit dans les pièces du Bureau du Buzz : Z5/Z6/Z7 sont des
+    // sorties FRANÇAISES, donc ABSENTES du kit anglais (D-031).
+    expect(lireKitEn("bio-author-central.md")).not.toContain("Une bio française détaillée.");
+    expect(lireKitEn("plan-de-lancement.md")).toContain("NON PRODUIT");
   });
 
   it("réutilise l'édition sœur EN existante au lieu d'en créer une seconde", async () => {

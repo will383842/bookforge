@@ -68,6 +68,33 @@ describe("le menu « Mettre à jour » et le contrat partagé", () => {
     }
   });
 
+  it("n'avoue plus les ciblages devenus vrais, et avoue toujours celui qui reste faux", () => {
+    /**
+     * Depuis `fd4a32b`, l'écran portait un « ⚠ » sur trois promesses de docs/15 §1 que le
+     * plan partiel ne tenait pas. Deux sont tenues (les figures cochées sont les seules
+     * reconçues ; la traduction ne retraduit que les chapitres nommés) : les avouer encore
+     * ferait renoncer l'utilisateur à un ciblage qui existe, ou lui ferait croire qu'il paie
+     * le livre entier quand il paie une image.
+     *
+     * La TROISIÈME n'est pas tenue et le restera tant qu'aucune étape n'ira relire le web :
+     * l'aveu doit rester, sinon l'écran promet une re-vérification des sources qui n'a pas
+     * lieu. Le vrai contrôle de ces phrases est ailleurs — dans les tests de COÛT de
+     * `packages/shared/src/pipeline/plan-partiel.test.ts`, qui mesurent ce que l'écran
+     * annonce. Ici on vérifie seulement que l'écran ne contredit pas le plan.
+     */
+    const visuels = typeDeMiseAJour("update-visuals");
+    expect(visuels?.cout).toMatch(/figures cochées/);
+    expect(visuels?.cout).not.toMatch(/dette|⚠/);
+
+    const traduction = typeDeMiseAJour("translate-sync");
+    expect(traduction?.cout).toMatch(/les seuls chapitres/);
+    expect(traduction?.cout).not.toMatch(/dette|⚠/);
+
+    const faits = typeDeMiseAJour("refresh-facts");
+    expect(faits?.cout).toMatch(/⚠/);
+    expect(faits?.cout).toMatch(/WEB/);
+  });
+
   it("n'annonce « zéro quota » que pour la re-fabrication", () => {
     // docs/15 §1 : « refabricate — 2 minutes, zéro LLM ». C'est le SEUL type gratuit, et
     // c'est ce qui lui vaut de se passer de motif obligatoire.

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildRunPlan } from "./plan";
-import { buildUpdateRunPlan, etapesCibles } from "./plan-partiel";
+import {
+  buildUpdateRunPlan,
+  etapeDuVisuel,
+  etapesCibles,
+  type CorrespondanceVisuel,
+} from "./plan-partiel";
 import { launchOptionsSchema } from "../schemas/launch";
 import { moldConfigSchema, moldStructureSchema } from "../schemas/mold";
 
@@ -36,9 +41,36 @@ const MOULE = moldConfigSchema.parse({
 const OPTIONS = launchOptionsSchema.parse({ title: "Un livre de test" });
 const COMPLET = buildRunPlan({ options: OPTIONS, mold: MOULE });
 
-function planDe(kind: Parameters<typeof buildUpdateRunPlan>[0]["kind"], scope = {}) {
-  return buildUpdateRunPlan({ options: OPTIONS, mold: MOULE, kind, scope });
+/**
+ * Le plan des visuels A5 de ce livre — la correspondance `figKey → étape`.
+ *
+ * Elle est fabriquée ici plutôt que lue : `packages/shared` ne touche pas la base, et c'est
+ * précisément l'arbitrage de `buildUpdateRunPlan` (la correspondance ENTRE, la pureté
+ * reste). L'ordre imite celui d'A5 — les schémas ne sont pas groupés, le graphique est au
+ * milieu — parce que c'est l'ordre qui piège un comptage naïf : `I2:visuel:n` désigne le
+ * n-ième SCHÉMA, pas le n-ième visuel.
+ */
+const A5: CorrespondanceVisuel[] = [
+  { figKey: "schema-1", type: "schema" },
+  { figKey: "graphe-couts", type: "chart" },
+  ...Array.from({ length: COMPLET.visualCount - 1 }, (_, index) => ({
+    figKey: `schema-${index + 2}`,
+    type: "schema" as const,
+  })),
+  { figKey: "illu-1", type: "illustration" },
+];
+
+function planDe(
+  kind: Parameters<typeof buildUpdateRunPlan>[0]["kind"],
+  scope = {},
+  visualPlan?: readonly CorrespondanceVisuel[],
+) {
+  return buildUpdateRunPlan({ options: OPTIONS, mold: MOULE, kind, scope, visualPlan });
 }
+
+/** Le COÛT LLM d'un plan — la seule grandeur que docs/15 §2 engage (voir plus bas). */
+const coutLlm = (plan: ReturnType<typeof buildRunPlan>): number =>
+  plan.steps.filter((etape) => etape.queue === "llm").reduce((total, e) => total + e.cost, 0);
 
 describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
   it("update-chapter ne réécrit QUE les chapitres demandés", () => {
@@ -77,8 +109,6 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
    *
    * On mesure donc le COÛT, la seule grandeur que le dossier engage.
    */
-  const coutLlm = (plan: ReturnType<typeof buildRunPlan>): number =>
-    plan.steps.filter((etape) => etape.queue === "llm").reduce((total, e) => total + e.cost, 0);
 
   it("update-chapter ne touche NI aux chapitres voisins, NI aux visuels", () => {
     const plan = planDe("update-chapter", { chapterPositions: [2] });
@@ -109,7 +139,7 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
   });
 
   it("update-visuals ne réécrit aucun texte et coûte moins qu'un quart du livre", () => {
-    const plan = planDe("update-visuals", { figKeys: ["schema-1"] });
+    const plan = planDe("update-visuals", { figKeys: ["schema-1"] }, A5);
     expect(plan.steps.map((etape) => etape.key).some((cle) => cle.startsWith("E3:"))).toBe(false);
     expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.25);
   });
@@ -126,11 +156,80 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
   });
 
   it("update-visuals régénère les figures demandées sans toucher au texte", () => {
-    const plan = planDe("update-visuals", { figKeys: ["schema-1"] });
+    const plan = planDe("update-visuals", { figKeys: ["schema-1"] }, A5);
     const cles = plan.steps.map((etape) => etape.key);
     expect(cles.some((cle) => cle.startsWith("I2:visuel:"))).toBe(true);
     // Aucune écriture de chapitre : ce serait payer un chapitre pour changer une image.
     expect(cles.some((cle) => cle.startsWith("E3:"))).toBe(false);
+  });
+
+  /* ------------------------------------------------------------------------------------
+   * LES TROIS CIBLAGES de docs/15 §1. Ils étaient PROMIS par le dossier, AVOUÉS à l'écran,
+   * et le plan ne les tenait pas : désigner une figure coûtait le prix des vingt et une,
+   * resynchroniser la traduction retraduisait le livre entier, rafraîchir les faits refaisait
+   * la recherche initiale. Chacun se mesure ici en COÛT, pas en présence — un plan qui
+   * contient bien l'étape demandée ET vingt de plus est vert et ruineux.
+   * ---------------------------------------------------------------------------------- */
+
+  it("update-visuals sur UNE figure ne reconçoit pas les vingt autres", () => {
+    const toutes = planDe("update-visuals", {}, A5);
+    const une = planDe("update-visuals", { figKeys: ["schema-3"] }, A5);
+
+    // La mesure : ce que coûte une figure sur vingt et une doit être une FRACTION de ce que
+    // coûtent les vingt et une. Avant ce commit, les deux plans étaient identiques —
+    // 19,8 points de quota dans les deux cas, soit 7,5 % du livre pour une seule image.
+    expect(coutLlm(une)).toBeLessThan(coutLlm(toutes) / 4);
+
+    const cles = une.steps.map((etape) => etape.key);
+    // `schema-3` est le troisième SCHÉMA du plan A5, et le quatrième visuel : la convention
+    // compte les schémas (`visuelPlanifie`, worker), pas les entrées du plan.
+    expect(cles).toContain("I2:visuel:3");
+    expect(cles).toContain("RENDU:visuel:3");
+    // Les VOISINS, seule assertion qui prouve quelque chose : le chapitre 4 du lot 9, mais
+    // pour les images.
+    expect(cles).not.toContain("I2:visuel:2");
+    expect(cles).not.toContain("I2:visuel:4");
+    expect(cles.filter((cle) => cle.startsWith("I2:visuel:"))).toEqual(["I2:visuel:3"]);
+    // Le contrôle J11 reste, lui : une figure remplacée sans être regardée part en
+    // fabrication telle quelle (docs/11 §1.4).
+    expect(cles).toContain("I5");
+  });
+
+  it("update-visuals résout un GRAPHIQUE vers I3, jamais vers un schéma", () => {
+    // Le piège de la numérotation : `graphe-couts` est le DEUXIÈME visuel du plan A5 mais
+    // n'est pas un schéma. Le compter comme tel régénérerait `I2:visuel:2` — une autre
+    // figure, dans un autre chapitre, sans que rien ne le signale.
+    expect(etapeDuVisuel(A5, "graphe-couts")).toBe("I3");
+    expect(etapeDuVisuel(A5, "schema-2")).toBe("I2:visuel:2");
+    expect(etapeDuVisuel(A5, "illu-1")).toBe("I4");
+
+    const cles = planDe("update-visuals", { figKeys: ["graphe-couts"] }, A5).steps.map(
+      (etape) => etape.key,
+    );
+    expect(cles).toContain("I3");
+    expect(cles).toContain("RENDU:graphique");
+    expect(cles.filter((cle) => cle.startsWith("I2:visuel:"))).toEqual([]);
+  });
+
+  it("update-visuals REFUSE de deviner quand la correspondance manque ou ne dit rien", () => {
+    // Sans le plan A5, la correspondance `figKey → I2:visuel:N` est inconnaissable. Le code
+    // d'avant relançait alors TOUT en invoquant l'idempotence — un refus coûte zéro, un
+    // élargissement silencieux coûte le livre.
+    expect(() => planDe("update-visuals", { figKeys: ["schema-1"] })).toThrow(/plan des visuels/);
+    // Une figure absente du plan A5 : la clé vient d'une case à cochée postée, pas d'une
+    // vérité.
+    expect(() => planDe("update-visuals", { figKeys: ["schema-inconnu"] }, A5)).toThrow(
+      /schema-inconnu/,
+    );
+    // Un SECOND graphique n'a aucune étape à lui — le plan de run n'en réserve qu'une (I3).
+    // Le dire vaut mieux que régénérer le premier à sa place.
+    const deuxGraphiques: CorrespondanceVisuel[] = [
+      ...A5,
+      { figKey: "graphe-second", type: "chart" },
+    ];
+    expect(() => planDe("update-visuals", { figKeys: ["graphe-second"] }, deuxGraphiques)).toThrow(
+      /graphe-second/,
+    );
   });
 
   it("refabricate ne contient AUCUN appel LLM — docs/15 §1 : « 2 minutes, zéro LLM »", () => {
@@ -138,6 +237,50 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     const llm = plan.steps.filter((etape) => etape.queue === "llm");
     expect(llm.map((etape) => etape.key)).toEqual([]);
     expect(plan.steps.length).toBeGreaterThan(0);
+  });
+
+  it("translate-sync ciblé ne retraduit QUE les chapitres FR modifiés (docs/12 §2)", () => {
+    const tout = planDe("translate-sync", { locales: ["en"] });
+    const cible = planDe("translate-sync", { locales: ["en"], chapterPositions: [2] });
+
+    // docs/12 §2, cité par docs/15 §1 : « l'outil calcule les chapitres FR modifiés et ne
+    // retraduit QUE ceux-là ». Avant ce commit, `scope.chapterPositions` n'était jamais lu
+    // pour ce `kind` : les deux plans coûtaient 27,5 points — le livre anglais entier.
+    expect(coutLlm(cible)).toBeLessThan(coutLlm(tout) / 3);
+
+    const cles = cible.steps.map((etape) => etape.key);
+    expect(cles).toContain("T2:en:chapitre:2");
+    // Les voisins : c'est là que vit l'économie, et c'est là qu'un test qui regarde
+    // seulement « le chapitre 2 est-il là ? » ne prouve rien.
+    expect(cles).not.toContain("T2:en:chapitre:1");
+    expect(cles).not.toContain("T2:en:chapitre:3");
+    // La bible de traduction n'est PAS refaite : le glossaire figé est ce qui donne au livre
+    // EN son unité d'un bout à l'autre (docs/12 §1.1).
+    expect(cles).not.toContain("T1:en");
+    // Mais l'harmonisation et le Tribunal EN suivent — « T3 allégée → juges EN sur diff ».
+    expect(cles).toContain("T3:en");
+    expect(cles).toContain("TRIBUNAL:en");
+    // Et pas une ligne de français n'est réécrite.
+    expect(cles.some((cle) => cle.startsWith("E3:"))).toBe(false);
+  });
+
+  it("translate-sync SANS chapitre nommé retraduit bien tout le livre", () => {
+    // Le revers du ciblage, et le vrai risque de la correction : la chaîne `T2 → T2` est
+    // désormais une arête d'ORDRE, donc partir de la seule bible T1 ne ramènerait que le
+    // premier chapitre. Une resynchronisation complète qui ne traduit qu'un chapitre sur
+    // huit livrerait un livre anglais amputé, sans une erreur nulle part.
+    const cles = planDe("translate-sync", { locales: ["en"] }).steps.map((etape) => etape.key);
+    for (let chapitre = 1; chapitre <= COMPLET.chapterCount; chapitre += 1) {
+      expect(cles, `chapitre ${chapitre} manquant`).toContain(`T2:en:chapitre:${chapitre}`);
+    }
+    expect(cles).toContain("T1:en");
+    expect(cles).toContain("T2:en:piece:introduction");
+  });
+
+  it("translate-sync refuse un chapitre que le livre n'a pas", () => {
+    // Une position forgée produirait un run qui n'avance pas : la clé `T2:en:chapitre:999`
+    // n'existe dans aucun plan.
+    expect(() => planDe("translate-sync", { locales: ["en"], chapterPositions: [999] })).toThrow();
   });
 
   it("translate-sync ne retraduit que les langues demandées", () => {
@@ -155,12 +298,58 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(plan.steps.map((etape) => etape.key)).toEqual(COMPLET.steps.map((etape) => etape.key));
   });
 
-  it("refresh-facts et retest-artifacts ciblent leur famille d'étapes", () => {
-    // R2 extrait les faits, R3 les recoupe : ce sont ces deux-là qu'on rejoue.
-    const faits = planDe("refresh-facts").steps.map((etape) => etape.key);
-    expect(faits).toContain("R2");
-    expect(faits).toContain("R3");
+  it("refresh-facts vérifie les faits DU LIVRE au lieu de refaire la recherche initiale", () => {
+    const plan = planDe("refresh-facts");
+    const cles = plan.steps.map((etape) => etape.key);
 
+    // W5 (`W5-verificateur-final-faits`) repasse le manuscrit COMPLET contre la base de
+    // `Fact` et rend la « liste des faits périmés » de docs/15 §1. C'est la seule étape du
+    // pipeline qui re-vérifie l'EXISTANT.
+    expect(cles).toContain("W5");
+    // R2 dépouille UNE page web pour en extraire des faits neufs, R3 les recoupe : ce sont
+    // les gabarits de la recherche INITIALE. Les rejouer ne re-vérifiait rien — cela
+    // refaisait la recherche, puis l'architecture, la voix, le premier chapitre et les
+    // vingt et un visuels : 57,8 points, 22 % du quota d'un livre entier.
+    expect(cles).not.toContain("R2");
+    expect(cles).not.toContain("R3");
+    expect(cles).not.toContain("A3");
+    expect(cles).not.toContain("A4");
+    expect(cles.filter((cle) => cle.startsWith("I2:visuel:"))).toEqual([]);
+    // Le défaut le plus absurde du plan d'avant, et qu'aucune assertion ne voyait : le
+    // chapitre 1 était réécrit — lui seul, parce qu'il est le seul à descendre de la voix
+    // d'auteur sans passer par un jugement — et les sept autres non.
+    expect(cles.some((cle) => cle.startsWith("E3:"))).toBe(false);
+
+    expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.05);
+  });
+
+  it("refresh-facts réécrit les chapitres NOMMÉS, et eux seuls", () => {
+    // « → réécritures CIBLÉES » (docs/15 §1). Les chapitres sont ceux que l'appelant tire de
+    // `Fact.usedIn` : le plan ne lit pas la base, il reçoit la liste.
+    const plan = planDe("refresh-facts", { chapterPositions: [2] });
+    const cles = plan.steps.map((etape) => etape.key);
+
+    expect(cles).toContain("E3:chapitre:2");
+    expect(cles).toContain("TRIBUNAL:chapitre:2");
+    expect(cles).not.toContain("E3:chapitre:1");
+    expect(cles).not.toContain("E3:chapitre:3");
+    expect(cles).toContain("W5");
+    // Toujours très en dessous des 22 % d'avant, chapitre réécrit compris.
+    expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.12);
+  });
+
+  it("refresh-facts ne retraduit pas le livre : c'est un autre kind (docs/15 §1)", () => {
+    // La fermeture de W5 atteint le contrôle de marque, donc `T1:en`, donc toute la chaîne
+    // anglaise. Sans la coupe, corriger un chiffre français retraduirait le livre entier —
+    // et refabriquer l'EPUB anglais sans en changer un mot livrerait une édition identique
+    // à la précédente, portant toujours le chiffre périmé.
+    const cles = planDe("refresh-facts", { chapterPositions: [2] }).steps.map((e) => e.key);
+    expect(cles.filter((cle) => /^T[1-4]:/.test(cle))).toEqual([]);
+    expect(cles.filter((cle) => cle.startsWith("FABRICATION:en"))).toEqual([]);
+    expect(cles).toContain("FABRICATION:fr:ebook");
+  });
+
+  it("retest-artifacts cible son banc d'essai, ou refuse", () => {
     // Le banc d'essai n'est au plan que pour les moules qui portent des artefacts : le
     // moule « essai » n'en a pas, et le refuser explicitement vaut mieux qu'un run vide.
     expect(() => planDe("retest-artifacts")).toThrow();
@@ -180,9 +369,9 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
           : kind === "update-visuals"
             ? { figKeys: ["schema-1"] }
             : kind === "translate-sync"
-              ? { locales: ["en" as const] }
-              : {};
-      const plan = planDe(kind, scope);
+              ? { locales: ["en" as const], chapterPositions: [2] }
+              : { chapterPositions: [2] };
+      const plan = planDe(kind, scope, A5);
       // Les dépendances sont intactes : le plan partiel passe le même validateur.
       const cles = new Set(plan.steps.map((etape) => etape.key));
       for (const etape of plan.steps) {
@@ -206,5 +395,12 @@ describe("etapesCibles — ce qu'un kind demande de RELANCER", () => {
         expect(connues.has(cible), `cible inconnue pour ${kind} : ${cible}`).toBe(true);
       }
     }
+
+    // Le ciblage passe par la même porte : une figure résolue doit nommer une étape du plan,
+    // pas une clé plausible. `I2:visuel:22` sur un livre qui en compte 21 partirait sans
+    // rien exécuter.
+    const ciblees = etapesCibles(COMPLET, "update-visuals", { figKeys: ["schema-2"] }, A5);
+    expect(ciblees).toContain("I2:visuel:2");
+    for (const cible of ciblees) expect(connues.has(cible)).toBe(true);
   });
 });

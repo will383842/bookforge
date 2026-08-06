@@ -506,10 +506,24 @@ model Export {
 }
 
 model CommandQueue {
-  id        String   @id @default(cuid())
-  command   String
-  payload   Json
-  status    String // pending|processing|done|failed
+  id      String @id @default(cuid())
+  command String
+  payload Json
+  status  String // pending|processing|done|failed
+
+  // Instant de la PRISE de la ligne — le pendant exact de `StepState.startedAt`.
+  //
+  // Sans lui, une ligne passée `processing` par un worker que l'on tue juste après y reste
+  // POUR TOUJOURS : aucun bail ne la couvre, personne ne la reprend, et le bouton du Studio
+  // qui l'a posée reste sans effet et sans trace. La reprise
+  // (`reprendreLesCommandesAbandonnees`) a besoin d'une borne de temps pour distinguer une
+  // commande orpheline d'une commande qu'un worker VIVANT est en train d'exécuter — la
+  // remettre `pending` sous le nez de son exécuteur la ferait jouer deux fois.
+  //
+  // Nullable : les lignes déjà en base n'ont pas de date de prise, et une ligne `processing`
+  // sans date est orpheline par construction (elle vient d'un worker d'avant cette colonne).
+  startedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

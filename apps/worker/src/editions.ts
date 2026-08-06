@@ -165,6 +165,56 @@ export async function assignerCodeCampagne(
   return code;
 }
 
+/**
+ * Plafond d'un passage de rattrapage. Le battement repasse toutes les deux secondes : un
+ * retard, même de plusieurs centaines d'éditions, se résorbe en quelques tours sans jamais
+ * tenir la base occupée le temps d'un long balayage.
+ */
+const RATTRAPAGE_MAX = 50;
+
+/**
+ * RATTRAPE les éditions déjà en base qui n'ont pas de code de campagne (docs/15 §2 bis).
+ *
+ * **Ce que la correction précédente ne couvrait pas.** Le code n'était posé qu'à la NAISSANCE
+ * de l'édition — ce que dit le document, et c'est la bonne règle pour l'avenir. Mais elle ne
+ * dit rien des éditions DÉJÀ créées : les éditions sœurs des langues traduites, nées dans la
+ * fabrication, n'en portent pas. Leur kit imprime « aucun code posé », leur paquet web sort
+ * avec `campaignCode: null` (docs/13 §3 bis), et le QR d'un exemplaire imprimé ne se résout
+ * nulle part. Un QR mort sur un livre papier ne se corrige pas après coup : le livre est
+ * imprimé.
+ *
+ * **Pourquoi un balayage PÉRIODIQUE plutôt qu'un script de migration.** Une migration SQL ne
+ * saurait pas tirer les codes — ils viennent de `randomInt` et doivent franchir
+ * `campaignCodeSchema`. Et surtout, elle ne couvrirait que le passé : tant qu'une édition
+ * peut naître ailleurs que dans `creerEditionSuivante`, le manque revient. Le battement,
+ * lui, referme le trou quel que soit l'endroit d'où l'édition sort. C'est le même argument
+ * que pour le `superseded` posé à la validation (D-034 §1) : ce qui n'a rien à reconstituer
+ * et couvre les chemins qu'on ne voit pas vaut mieux qu'un correctif ponctuel.
+ *
+ * `assignerCodeCampagne` ne réécrit JAMAIS un code existant : repasser sur la même édition
+ * est sans effet, et un code déjà imprimé ne peut pas être changé par ce chemin.
+ */
+export async function rattraperLesCodesDeCampagne(
+  prisma: PrismaClient,
+  options: { max?: number } = {},
+): Promise<string[]> {
+  const sansCode = await prisma.edition.findMany({
+    // `deletedAt: null` : une édition supprimée n'imprime plus rien, lui poser un code
+    // consommerait un identifiant public pour personne.
+    where: { campaignCode: null, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    take: options.max ?? RATTRAPAGE_MAX,
+    select: { id: true },
+  });
+
+  const posees: string[] = [];
+  for (const edition of sansCode) {
+    await assignerCodeCampagne(prisma, edition.id);
+    posees.push(edition.id);
+  }
+  return posees;
+}
+
 /* =============================================================== le changelog */
 
 /** Ce qu'un chapitre est devenu entre l'édition précédente et celle-ci. */

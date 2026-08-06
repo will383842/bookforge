@@ -16,21 +16,103 @@
  *
  * C'est ce qui rend vraie la promesse chiffrée de docs/15 §2 : « une mise à jour d'un
  * chapitre sur douze ne coûte qu'un douzième du quota ».
+ *
+ * **Les trois CIBLAGES, et ce qu'ils ont coûté tant qu'ils n'existaient pas.** Le tableau de
+ * docs/15 §1 promet trois périmètres que ce fichier ignorait, mesurés sur le moule « essai »
+ * (8 chapitres, 21 visuels, FR+EN, 263,8 points de quota LLM au total) :
+ *
+ * - « régénération de visuels CHOISIS » : `scope.figKeys` n'était pas lu, les vingt et un
+ *   visuels étaient reconçus — 19,8 points (7,5 %) pour une image, contre 3,8 (1,4 %) depuis ;
+ * - « retraduction des SEULS chapitres FR modifiés » (docs/12 §2) : `scope.chapterPositions`
+ *   n'était pas lu pour ce `kind`, le livre anglais entier repassait — 27,5 points (10,4 %),
+ *   contre 6,5 (2,5 %) pour un chapitre depuis ;
+ * - « re-vérification des faits → réécritures CIBLÉES » : les racines étaient R2 et R3, les
+ *   gabarits de la recherche INITIALE, qui refaisaient la recherche puis, par descendance,
+ *   l'architecture, la voix, le premier chapitre et les vingt et un visuels — 57,8 points
+ *   (21,9 %), contre 8,0 (3,0 %) pour la vérification et 25,0 (9,5 %) avec un chapitre
+ *   réécrit. Voir le commentaire de `refresh-facts` pour ce que le pipeline ne sait TOUJOURS
+ *   pas faire, et qu'aucune ligne d'ici ne peut inventer.
  */
 
 import { BookForgeError } from "../errors";
 import type { MoldConfig } from "../schemas/mold";
 import type { LaunchOptions } from "../schemas/launch";
+import type { PlannedVisual } from "../schemas/prompts/architecture";
 import type { RunKind, RunPlan, RunPlanStep, RunScope } from "../schemas/pipeline";
 import { runPlanSchema } from "../schemas/pipeline";
 import { buildRunPlan } from "./plan";
 import { validatePlan } from "./dag";
+
+/**
+ * La CORRESPONDANCE entre une figure et son étape — ce qu'il faut fournir pour cibler.
+ *
+ * Le plan NUMÉROTE les visuels (`I2:visuel:1..N`) parce qu'il est construit au lancement,
+ * avant qu'A5 n'existe ; le périmètre, lui, NOMME des `figKey`. Le lien entre les deux est
+ * le plan des visuels A5 (`visualPlanSchema`), qui vit en base (sortie d'étape, puis table
+ * `Asset`) et non dans le DAG.
+ *
+ * **L'arbitrage.** `buildUpdateRunPlan` est PURE : elle ne lit ni base, ni disque, ni
+ * horloge, et c'est ce qui la rend vérifiable étape par étape. Deux issues se présentaient :
+ * lui donner un accès base (elle cesse d'être pure, et le plan devient intestable sans
+ * PostgreSQL), ou lui passer la correspondance en ENTRÉE. La seconde est retenue : la
+ * lecture reste chez l'appelant, qui a déjà la connexion ouverte, et la CONVENTION de
+ * numérotation — la seule chose qu'on puisse se tromper en la recopiant — reste ici, en une
+ * fonction pure (`etapeDuVisuel`) que le worker peut appeler telle quelle.
+ */
+export type CorrespondanceVisuel = Pick<PlannedVisual, "figKey" | "type">;
 
 export interface BuildUpdateRunPlanInput {
   options: LaunchOptions;
   mold: MoldConfig;
   kind: RunKind;
   scope?: Partial<RunScope>;
+  /**
+   * Le plan des visuels A5 du livre, dans SON ordre — sans lui, `scope.figKeys` ne peut pas
+   * être résolu et la mise à jour de visuels est REFUSÉE plutôt que d'être élargie en
+   * silence à tout le livre (c'est exactement ce que faisait le code d'avant).
+   */
+  visualPlan?: readonly CorrespondanceVisuel[];
+}
+
+/**
+ * L'étape du plan qui produit cette figure — ou `undefined` si le plan n'en porte aucune.
+ *
+ * Cette fonction recopie la convention de `visuelPlanifie` (apps/worker/src/context.ts) :
+ * « `I2:visuel:n` désigne le n-ième SCHÉMA du plan A5 ; `I3` le premier graphique ; `I4` la
+ * première illustration ». Elle est ici, dans le paquet partagé, pour que le worker puisse
+ * un jour s'y brancher au lieu d'en tenir une seconde copie — deux conventions pour une même
+ * donnée, et l'une des deux finit par régénérer la figure du voisin.
+ *
+ * `undefined` a un sens précis et il faut le traiter, pas l'ignorer : le plan de run ne
+ * réserve qu'UNE étape de graphique et UNE d'illustration (docs/06 §2). Un SECOND graphique
+ * planifié par A5 n'a donc aucune étape à lui, et le prétendre ferait partir un run qui
+ * régénère le premier à sa place.
+ */
+export function etapeDuVisuel(
+  visualPlan: readonly CorrespondanceVisuel[],
+  figKey: string,
+): string | undefined {
+  let schemas = 0;
+  let graphiqueVu = false;
+  let illustrationVue = false;
+  for (const visuel of visualPlan) {
+    const cible = visuel.figKey === figKey;
+    switch (visuel.type) {
+      case "schema":
+        schemas += 1;
+        if (cible) return `I2:visuel:${schemas}`;
+        break;
+      case "chart":
+        if (cible) return graphiqueVu ? undefined : "I3";
+        graphiqueVu = true;
+        break;
+      case "illustration":
+        if (cible) return illustrationVue ? undefined : "I4";
+        illustrationVue = true;
+        break;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -85,9 +167,20 @@ function porteUneDonnee(depuis: string, vers: string): boolean {
   if (jugementDe !== null && ouvertureDe !== null && jugementDe[1] !== ouvertureDe[1]) {
     return false;
   }
-  // Les visuels sont conçus depuis la charte et la bible (I1, A5), pas depuis le texte
-  // jugé : les portes ne font que retenir leur départ.
-  if (PORTES.has(depuis) && /^(I2:visuel:\d+|I3|I4)$/.test(vers)) return false;
+  /**
+   * La chaîne des chapitres TRADUITS, exactement du même bois que la française.
+   * `T2:en:chapitre:2 → T2:en:chapitre:3` n'existe que pour la continuité (docs/12 §1.2 :
+   * « des résumés de continuité EN ») : le chapitre 3 anglais se traduit du chapitre 3
+   * FRANÇAIS, pas du chapitre 2 anglais. Propager par cette arête retraduisait tout le
+   * livre à partir du chapitre corrigé, là où docs/12 §2 promet « ne retraduire QUE » les
+   * chapitres modifiés.
+   */
+  const traductionDe = /^T2:[a-z]{2}:chapitre:\d+$/.test(depuis);
+  const traductionVers = /^T2:[a-z]{2}:chapitre:\d+$/.test(vers);
+  if (traductionDe && traductionVers) return false;
+  // Les visuels et la couverture sont conçus depuis la charte, la bible et le titre
+  // (I1, A5, Z1), pas depuis le texte jugé : les portes ne font que retenir leur départ.
+  if (PORTES.has(depuis) && /^(I2:visuel:\d+|I3|I4|I6)$/.test(vers)) return false;
   return true;
 }
 
@@ -111,7 +204,12 @@ function estLlm(etape: RunPlanStep): boolean {
  * Rendues séparément pour être testables et lisibles : c'est la seule table de
  * correspondance entre le menu « Mettre à jour » de docs/15 §1 et la topologie du DAG.
  */
-export function etapesCibles(plan: RunPlan, kind: RunKind, scope: Partial<RunScope>): string[] {
+export function etapesCibles(
+  plan: RunPlan,
+  kind: RunKind,
+  scope: Partial<RunScope>,
+  visualPlan?: readonly CorrespondanceVisuel[],
+): string[] {
   const cles = new Set(plan.steps.map((etape) => etape.key));
   const exiger = (candidates: string[], quoi: string): string[] => {
     const manquantes = candidates.filter((cle) => !cles.has(cle));
@@ -157,19 +255,63 @@ export function etapesCibles(plan: RunPlan, kind: RunKind, scope: Partial<RunSco
     }
 
     case "update-visuals": {
-      // Les visuels sont numérotés dans le plan (`I2:visuel:N`) alors que le périmètre
-      // nomme des `figKey` : la correspondance vit en base, pas dans le DAG. On relance
-      // donc tous les rendus, et l'idempotence par `inputHash` fait que seuls ceux dont
-      // l'entrée a changé repaieront réellement (docs/04).
-      const rendus = parPrefixe("I2:visuel:");
-      if (rendus.length === 0) {
+      const figKeys = scope.figKeys ?? [];
+
+      // Aucune figure désignée : « rafraîchir les visuels » du livre entier. C'est un usage
+      // légitime (une charte qui change les repeint tous) et le seul cas où reconcevoir les
+      // vingt et un rendus est ce qui a été demandé.
+      if (figKeys.length === 0) {
+        const rendus = parPrefixe("I2:visuel:");
+        if (rendus.length === 0) {
+          throw new BookForgeError(
+            "ILLEGAL_TRANSITION",
+            "Ce livre ne planifie aucun visuel : il n'y a rien à régénérer.",
+            { kind, figKeys },
+          );
+        }
+        return [...rendus, ...livraison(plan)];
+      }
+
+      /**
+       * Le ciblage promis par docs/15 §1 : « régénération de visuels CHOISIS ».
+       *
+       * Sans la correspondance, on ne PEUT pas savoir quelle étape porte `schema-321`. Le
+       * code d'avant s'en tirait en relançant les vingt et un rendus et en invoquant
+       * l'idempotence par `inputHash` — mais l'entrée d'un I2 contient la charte et le
+       * brief, pas le motif de la mise à jour : l'idempotence ne rattrapait rien, et
+       * désigner une figure coûtait le prix de toutes. On refuse donc, bruyamment, plutôt
+       * que d'élargir la dépense en silence.
+       */
+      if (visualPlan === undefined) {
         throw new BookForgeError(
           "ILLEGAL_TRANSITION",
-          "Ce livre ne planifie aucun visuel : il n'y a rien à régénérer.",
-          { kind, figKeys: scope.figKeys ?? [] },
+          "Rafraîchissement de visuels : le plan des visuels A5 du livre n'a pas été fourni, " +
+            "la correspondance entre les figures désignées et les étapes du plan est donc " +
+            "inconnue. Relancer TOUS les visuels coûterait le prix de toutes les figures pour " +
+            "celles qui ont été cochées.",
+          { kind, figKeys },
         );
       }
-      return [...rendus, ...livraison(plan)];
+
+      const cibles: string[] = [];
+      for (const figKey of figKeys) {
+        const etape = etapeDuVisuel(visualPlan, figKey);
+        if (etape === undefined) {
+          // Deux causes, un seul verdict : la figure n'est pas au plan A5 du livre, ou elle
+          // est un SECOND graphique/une SECONDE illustration, pour lesquels le plan de run
+          // ne réserve aucune étape. Dans les deux cas, régénérer « quelque chose » à sa
+          // place serait pire que ne rien faire.
+          throw new BookForgeError(
+            "ILLEGAL_TRANSITION",
+            `La figure « ${figKey} » n'a pas d'étape à elle dans le plan de ce livre : ` +
+              "elle n'appartient pas au plan des visuels, ou le plan de run ne réserve " +
+              "qu'une seule étape pour son type (un graphique, une illustration).",
+            { kind, figKey },
+          );
+        }
+        if (!cibles.includes(etape)) cibles.push(etape);
+      }
+      return [...exiger(cibles, "Rafraîchissement de visuels"), ...livraison(plan)];
     }
 
     case "retest-artifacts": {
@@ -185,23 +327,89 @@ export function etapesCibles(plan: RunPlan, kind: RunKind, scope: Partial<RunSco
       return [...banc.map((etape) => etape.key), ...livraison(plan)];
     }
 
-    case "refresh-facts":
-      // R2 extrait les faits, R3 les recoupe : re-vérifier, c'est rejouer ces deux-là et
-      // laisser les réécritures ciblées suivre par les descendants.
-      return [...exiger(["R2", "R3"], "Rafraîchissement des faits"), ...livraison(plan)];
+    case "refresh-facts": {
+      /**
+       * CE QUE LE PIPELINE SAIT FAIRE, ET CE QU'IL NE SAIT PAS.
+       *
+       * docs/15 §1 promet « re-vérification WEB des faits DATÉS → liste des faits périmés →
+       * réécritures CIBLÉES ». Aucune étape du pipeline ne porte le premier tiers de cette
+       * phrase : R2 dépouille UNE page web pour en extraire des faits neufs et R3 les
+       * recoupe entre eux — ce sont les gabarits de la recherche INITIALE. Les rejouer ne
+       * re-vérifie rien : cela refait la recherche, puis, par les descendants, l'architecture
+       * (A1×3, A2, A3, A4, A5), la voix, le premier chapitre et les vingt et un visuels —
+       * 22 % du quota d'un livre pour ne pas répondre à la question posée.
+       *
+       * Ce que le plan SAIT faire, c'est W5 (`W5-verificateur-final-faits`) : il repasse le
+       * manuscrit COMPLET contre la base de `Fact` et rend le rapport que docs/15 §1 appelle
+       * « liste des faits périmés » (affirmations orphelines, contredites, imprécises, avec
+       * leur localisation). Les « réécritures ciblées » sont ensuite les chapitres nommés par
+       * `scope.chapterPositions` — que l'appelant tire de `Fact.usedIn`, en base.
+       *
+       * CE QUI MANQUE, et qu'aucune ligne d'ici ne peut inventer : l'étape qui va RELIRE LE
+       * WEB pour les faits datés. Sa forme minimale serait un gabarit de recherche de plus
+       * (le pendant de R2, disons `R7-revalidateur-de-faits`) prenant en entrée les `Fact`
+       * dont `sourceDate` a vieilli, re-visitant leur `sourceUrl`, et rendant pour chacun
+       * « inchangé / remplacé par X / source morte » ; plus une colonne `Fact.lastCheckedAt`
+       * pour ne pas repayer la vérification d'hier. Cela demande un gabarit (packages/prompts,
+       * référentiel des 57) et une migration : hors du périmètre de cette escouade, et dit
+       * plutôt que simulé.
+       */
+      const positions = scope.chapterPositions ?? [];
+      return [
+        ...exiger(["W5"], "Rafraîchissement des faits"),
+        ...exiger(
+          positions.map((position) => `E3:chapitre:${position}`),
+          "Réécriture ciblée après vérification des faits",
+        ),
+        ...livraison(plan),
+      ];
+    }
 
     case "translate-sync": {
       const demandees = (scope.locales ?? []).filter((locale) => locale !== "fr");
       const locales = demandees.length > 0 ? demandees : languesTraduites(plan);
-      const cibles = locales.map((locale) => `T1:${locale}`);
-      if (cibles.length === 0) {
+      if (locales.length === 0) {
         throw new BookForgeError(
           "ILLEGAL_TRANSITION",
           "Ce livre n'a aucune langue à resynchroniser : la traduction n'est pas à son plan.",
           { kind },
         );
       }
-      return exiger(cibles, "Resynchronisation de la traduction");
+      // Exigé dans les DEUX cas, y compris ciblé où la bible n'est pas relancée : c'est le
+      // contrôle qui dit « ce livre n'a pas d'édition allemande » avant de parler de
+      // `T2:de:chapitre:2`, une clé dont personne ne peut deviner qu'elle veut dire ça.
+      const bibles = exiger(
+        locales.map((locale) => `T1:${locale}`),
+        "Resynchronisation de la traduction",
+      );
+
+      const positions = scope.chapterPositions ?? [];
+      if (positions.length === 0) {
+        /**
+         * Resynchronisation COMPLÈTE : personne n'a dit quels chapitres français ont bougé,
+         * donc tout est retraduit. La bible T1 ne suffit plus comme unique racine depuis que
+         * la chaîne `T2 → T2` est reconnue pour ce qu'elle est (une arête d'ORDRE) : elle ne
+         * ramènerait que le premier chapitre. Les T2 sont donc TOUS racines — c'est ce que
+         * « tout retraduire » veut dire, écrit là où on peut le lire.
+         */
+        return [...bibles, ...locales.flatMap((locale) => parPrefixe(`T2:${locale}:`))];
+      }
+
+      /**
+       * Le ciblage de docs/12 §2, cité par docs/15 §1 : « l'outil calcule les chapitres FR
+       * modifiés et ne retraduit QUE ceux-là (diff → T2 ciblés → T3 allégée → juges EN sur
+       * diff) ». La bible T1 n'est PAS refaite : le glossaire figé et les transpositions
+       * culturelles sont ce qui donne au livre EN son unité d'un bout à l'autre, et les
+       * refaire pour un chapitre ferait diverger la terminologie des onze autres. T3
+       * (harmonisation) et le Tribunal EN suivent par les descendants — c'est la « T3
+       * allégée » et les « juges EN sur diff » du document.
+       */
+      return exiger(
+        locales.flatMap((locale) =>
+          positions.map((position) => `T2:${locale}:chapitre:${position}`),
+        ),
+        "Resynchronisation ciblée de la traduction",
+      );
     }
 
     case "refabricate":
@@ -231,7 +439,7 @@ export function buildUpdateRunPlan(input: BuildUpdateRunPlanInput): RunPlan {
   const complet = buildRunPlan({ options: input.options, mold: input.mold });
   if (input.kind === "full" || input.kind === "new-edition-full") return complet;
 
-  const racines = etapesCibles(complet, input.kind, input.scope ?? {});
+  const racines = etapesCibles(complet, input.kind, input.scope ?? {}, input.visualPlan);
 
   // Descendants : ce qui a été construit À PARTIR de ce qui change, et doit donc être refait.
   // Seules les arêtes de DONNÉE propagent (voir `porteUneDonnee`).
@@ -254,14 +462,23 @@ export function buildUpdateRunPlan(input: BuildUpdateRunPlanInput): RunPlan {
    * Les exclusions par `kind`. Elles disent ce qu'une mise à jour NE fait pas :
    *
    * - une mise à jour FR ne retraduit pas — docs/15 §1 en fait un `kind` à part
-   *   (`translate-sync`), déclenché « après toute mise à jour FR » ;
+   *   (`translate-sync`), déclenché « après toute mise à jour FR ». `refresh-facts` est de
+   *   cette famille depuis qu'il part de W5 : sa fermeture atteint le contrôle de marque,
+   *   donc `T1:en`, donc toute la chaîne anglaise. Sans cette coupe, corriger un chiffre
+   *   français retraduirait le livre entier ; avec elle, la fabrication EN ne repart pas non
+   *   plus — refabriquer un EPUB anglais dont pas un mot n'a changé produirait une édition
+   *   identique à la précédente, et qui porterait toujours le chiffre périmé ;
    * - une re-fabrication n'appelle jamais le modèle : c'est la promesse chiffrée
    *   « 2 minutes, zéro LLM », et sans cette coupe, la chaîne des descendants ramènerait
    *   les juges et le kit KDP.
    */
   const exclue = (etape: RunPlanStep): boolean => {
     if (input.kind === "refabricate") return estLlm(etape);
-    if (input.kind === "update-chapter" || input.kind === "update-visuals") {
+    if (
+      input.kind === "update-chapter" ||
+      input.kind === "update-visuals" ||
+      input.kind === "refresh-facts"
+    ) {
       return estTraduction(etape.key);
     }
     return false;

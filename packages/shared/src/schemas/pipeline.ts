@@ -74,9 +74,15 @@ export const ACTIVE_RUN_STATUSES = ["running", "paused_quota", "paused_user"] as
 export const runScopeSchema = z
   .object({
     /**
-     * Chapitres concernés (`update-chapter`), désignés par leur NUMÉRO DE CHAPITRE —
-     * 1 pour le premier chapitre — et non par `Chapter.position`, qui compte les pièces
-     * liminaires (0 = préambule, 1 = introduction, 2 = premier chapitre…).
+     * Chapitres concernés, désignés par leur NUMÉRO DE CHAPITRE — 1 pour le premier
+     * chapitre — et non par `Chapter.position`, qui compte les pièces liminaires
+     * (0 = préambule, 1 = introduction, 2 = premier chapitre…).
+     *
+     * TROIS `kind` le lisent, et pas seulement `update-chapter` : `translate-sync` en tire
+     * les chapitres à retraduire (docs/12 §2 : « ne retraduit QUE ceux-là »), et
+     * `refresh-facts` les chapitres à réécrire après vérification des faits (docs/15 §1 :
+     * « réécritures ciblées »). Pour ces deux-là, une liste vide n'est pas une erreur mais
+     * un périmètre entier : toute la langue, ou aucune réécriture.
      *
      * Le nom du champ dit « position » pour des raisons historiques et c'est un piège :
      * confondre les deux décale d'un rang, fait réécrire le chapitre voisin, dépense le
@@ -85,7 +91,13 @@ export const runScopeSchema = z
      * `runPlanStepSchema` — une seule, partout.
      */
     chapterPositions: z.array(z.number().int().min(1)).default([]),
-    /** Clés `{{fig:...}}` concernées (update-visuals). */
+    /**
+     * Clés `{{fig:...}}` concernées (`update-visuals`). Vide = toutes les figures du livre.
+     *
+     * Une clé ne suffit PAS à désigner une étape : le plan numérote les visuels
+     * (`I2:visuel:N`) et la correspondance vit dans le plan A5, en base. Elle est donc
+     * passée en entrée de `buildUpdateRunPlan`, qui refuse de deviner (plan-partiel.ts).
+     */
     figKeys: z.array(z.string()).default([]),
     /** Identifiants d'artefacts à re-tester (retest-artifacts). */
     artifactIds: z.array(z.string()).default([]),

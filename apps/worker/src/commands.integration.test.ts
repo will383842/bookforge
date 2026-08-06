@@ -39,6 +39,7 @@ import {
 } from "@bookforge/db/testing";
 import {
   prendreCommandeSuivante,
+  reprendreLesCommandesAbandonnees,
   startCommandConsumer,
   traiterProchaineCommande,
   viderLaFileDeCommandes,
@@ -1214,5 +1215,235 @@ describe("consommateur en marche (docs/02 §3)", () => {
     expect((await client.commandQueue.findUniqueOrThrow({ where: { id: apres } })).status).toBe(
       "pending",
     );
+  });
+});
+
+/* ========================= 13. la reprise des commandes abandonnées (D-034) */
+
+/**
+ * LE WORKER TUÉ ENTRE LA PRISE ET LE TRAITEMENT.
+ *
+ * `prendreCommandeSuivante` passe la ligne `processing` dans sa propre transaction ; le
+ * traitement vient après. Un `SIGKILL`, une machine éteinte, un conteneur remplacé entre les
+ * deux laissait la ligne `processing` POUR TOUJOURS : plus personne ne la lit, et le bouton
+ * du Studio qui l'avait posée reste sans effet et sans trace.
+ *
+ * Le seul critère qui compte ici n'est pas le statut de la ligne : c'est que la commande
+ * FINISSE par produire son effet. Une ligne repassée `pending` que personne n'exécuterait
+ * serait le même défaut d'un cran plus loin.
+ */
+describe("commandes prises puis abandonnées — la reprise au bail (docs/06 §5)", () => {
+  it("un worker tué entre la prise et le traitement ne PERD pas la commande", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "commande abandonnée");
+    const { runId } = await launchRun(client, { bookId });
+    const id = await poser(client, { command: "pause-run", runId });
+
+    // La fenêtre exacte : la ligne est PRISE, et le processus meurt là.
+    expect((await prendreCommandeSuivante(client))?.id).toBe(id);
+    expect((await client.commandQueue.findUniqueOrThrow({ where: { id } })).status).toBe(
+      "processing",
+    );
+
+    // Bail à zéro : la ligne est orpheline tout de suite, plutôt que de faire attendre au
+    // test les cinq minutes que le worker attend en production.
+    const traitees = await viderLaFileDeCommandes(deps(), { leaseMs: 0 });
+
+    expect(traitees.map((traitee) => traitee.row.id)).toContain(id);
+    expect((await client.commandQueue.findUniqueOrThrow({ where: { id } })).status).toBe("done");
+    // LE critère : le bouton a fini par avoir son effet.
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+  });
+
+  it("laisse une trace au journal — une reprise silencieuse cacherait un worker qui meurt", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "reprise journalisée");
+    const { runId } = await launchRun(client, { bookId });
+    await poser(client, { command: "pause-run", runId });
+    await prendreCommandeSuivante(client);
+
+    const reprises = await reprendreLesCommandesAbandonnees(deps(), { leaseMs: 0 });
+    expect(reprises).toHaveLength(1);
+
+    const journal = await client.appEvent.findFirst({
+      where: { scope: "commands", level: "warn", message: { contains: "abandonnée" } },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(journal).not.toBeNull();
+    // Un worker qui meurt à chaque fois sur la même commande doit se VOIR au journal : c'est
+    // ce qui remplace le compteur de tentatives que cette table n'a pas.
+    expect(JSON.stringify(journal?.data)).toContain("pause-run");
+  });
+
+  it("ne VOLE pas une commande qu'un worker VIVANT vient de prendre", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "commande en cours");
+    const { runId } = await launchRun(client, { bookId });
+    const id = await poser(client, { command: "pause-run", runId });
+    await prendreCommandeSuivante(client);
+
+    // Bail par défaut : la prise date de quelques millisecondes. Sans borne de temps, la
+    // reprise remettrait `pending` une commande EN COURS et elle s'exécuterait deux fois —
+    // exactement ce que la prise atomique existe pour empêcher.
+    expect(await reprendreLesCommandesAbandonnees(deps())).toHaveLength(0);
+    expect((await client.commandQueue.findUniqueOrThrow({ where: { id } })).status).toBe(
+      "processing",
+    );
+  });
+
+  it("reprend une ligne `processing` SANS date de prise — celles d'avant la colonne", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "ligne héritée");
+    const { runId } = await launchRun(client, { bookId });
+    // Ce qu'un worker d'avant la migration a laissé : `processing`, aucune date. Son
+    // exécuteur est un processus qui n'existe plus — orpheline par construction.
+    const ligne = await client.commandQueue.create({
+      data: {
+        command: "pause-run",
+        payload: { command: "pause-run", runId } as never,
+        status: "processing",
+      },
+      select: { id: true },
+    });
+
+    // Bail par DÉFAUT : c'est l'absence de date, et non l'âge, qui doit suffire.
+    expect(await reprendreLesCommandesAbandonnees(deps())).toEqual([ligne.id]);
+    expect((await client.commandQueue.findUniqueOrThrow({ where: { id: ligne.id } })).status).toBe(
+      "pending",
+    );
+  });
+});
+
+/* ============ 14. la traduction laissée en arrière par une mise à jour FR (D-034) */
+
+/**
+ * LE « LIVRE INCOHÉRENT » QUE docs/15 CHERCHE À ÉVITER.
+ *
+ * `regenerate-chapter` et `update-chapter` rendaient `done` sans un mot. Sur un livre
+ * bilingue, l'édition 1.1 sortait avec le NOUVEAU chapitre en français et l'ANCIEN en
+ * anglais, sous le même numéro de version. `translate-sync` est un `kind` à part (docs/15
+ * §1, docs/12 §2) : la correction n'est pas de retraduire d'office — ce serait une dépense
+ * de quota que personne n'a demandée, sur un texte pas encore validé — mais que le produit
+ * le DISE et nomme le geste.
+ */
+describe("mise à jour FRANÇAISE d'un livre déjà traduit (docs/15 §1, docs/12 §2)", () => {
+  /** Un livre dont le chapitre 1 existe DÉJÀ en anglais — la traduction qui va vieillir. */
+  async function livreBilingue(client: PrismaClient, titre: string): Promise<string> {
+    // `traiterProchaineCommande` prend la PLUS ANCIENNE ligne en attente : une ligne laissée
+    // par un test précédent ferait porter l'assertion sur une autre commande que la sienne.
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, titre);
+    await edition10(client, bookId);
+    const [premier] = await chapitres(client, bookId);
+    await client.chapter.create({
+      data: {
+        bookId,
+        language: "en",
+        sourceChapterId: premier ?? null,
+        position: positionDuChapitre(1),
+        kind: "chapitre",
+        title: "Chapter 1",
+      },
+    });
+    return bookId;
+  }
+
+  it("regenerate-chapter DIT que la traduction reste en arrière, et NOMME le geste", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livreBilingue(client, "bilingue régénéré");
+
+    await poser(client, {
+      command: "regenerate-chapter",
+      bookId,
+      chapterPosition: positionDuChapitre(1),
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    // `done` sur un travail à moitié fait est un mensonge dont on ne se remet pas.
+    expect(traitee?.outcome.status).toBe("partial");
+    const reserves = traitee?.outcome.reserves?.join(" ") ?? "";
+    expect(reserves).toMatch(/translate-sync/);
+    expect(reserves).toMatch(/traduction/i);
+    // Le détail MACHINE, pour qu'un écran puisse en faire un bouton sans qu'on ait posé une
+    // colonne que rien ne lirait.
+    expect(traitee?.outcome.details?.chainerTranslateSync).toBe("en");
+
+    // Et la réserve est au journal, en `warn` : le canal que le Studio lit déjà.
+    const journal = await client.appEvent.findFirst({
+      where: { scope: "commands", level: "warn" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(journal?.data === null ? "" : JSON.stringify(journal?.data)).toContain("translate-sync");
+  });
+
+  it("start-run `update-chapter` porte la même réserve", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livreBilingue(client, "bilingue mis à jour");
+
+    await poser(client, {
+      command: "start-run",
+      bookId,
+      runKind: "update-chapter",
+      scope: { chapterPositions: [1] },
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("partial");
+    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/translate-sync/);
+    expect(traitee?.outcome.details?.chainerTranslateSync).toBe("en");
+  });
+
+  it("ne dit RIEN sur un livre qui n'a aucune traduction — la réserve serait du bruit", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await client.commandQueue.updateMany({
+      where: { status: "pending" },
+      data: { status: "done" },
+    });
+    const bookId = await livre(client, "monolingue régénéré");
+    await edition10(client, bookId);
+    await chapitres(client, bookId);
+
+    await poser(client, {
+      command: "regenerate-chapter",
+      bookId,
+      chapterPosition: positionDuChapitre(1),
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("done");
+    expect(traitee?.outcome.reserves).toBeUndefined();
+    expect(traitee?.outcome.details?.chainerTranslateSync).toBeUndefined();
+  });
+
+  it("ne dit rien non plus pour une RE-FABRICATION : elle ne touche pas une ligne de texte", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livreBilingue(client, "bilingue refabriqué");
+
+    await poser(client, { command: "start-run", bookId, runKind: "refabricate" });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("done");
+    expect(traitee?.outcome.details?.chainerTranslateSync).toBeUndefined();
   });
 });

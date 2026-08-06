@@ -5,12 +5,26 @@
  * base (`Export.checksLog`) — rien d'autre.
  */
 
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import sharp from "sharp";
-import { BookForgeError, getPaths, type LaunchOptions } from "@bookforge/shared";
+import { z } from "zod";
+import {
+  BookForgeError,
+  amazonUrlSchema,
+  asinSchema,
+  authorPageSchema,
+  campaignCodeSchema,
+  getPaths,
+  launchPlanSchema,
+  printIsbnSchema,
+  retainedKeywordSchema,
+  shareableQuotesSchema,
+  type LaunchOptions,
+  type RetainedKeyword,
+} from "@bookforge/shared";
 import {
   EPUB_WEIGHT_BUDGET_BYTES,
   buildEpub,
@@ -20,13 +34,17 @@ import {
   estimatePageCount,
   gutterIn,
   loadTheme,
-  renderChecklistMarkdown,
   renderPrintPdf,
   royaltyGrid,
   runEpubcheck,
   validateEpubReport,
+  writeKdpKit,
+  writeWebPackage,
   type EpubCheckEntry,
   type EpubImage,
+  type JacketResizer,
+  type KdpKitInput,
+  type Marketplace,
 } from "@bookforge/fabrication";
 import { compressPng, getRenderBrowser } from "@bookforge/visuals";
 import { planDesVisuels, type RunContext } from "./context";
@@ -581,7 +599,19 @@ export async function runPrintFabrication(
   return { format: "print", filePath, sizeBytes: pdf.byteLength, pageCount, checks: controles };
 }
 
-/* ================================================================ KIT-KDP:fr */
+/* ============================================================ KIT-KDP:<langue> */
+
+/**
+ * Le kit KDP et le paquet web ne sont plus écrits ICI.
+ *
+ * `packages/fabrication/src/kit/` compose ces deux dossiers : chemins vérifiés segment par
+ * segment (aucun nom ne peut sortir du dossier), purge des fichiers de la génération
+ * précédente, `metadonnees.json` validé par son schéma avant d'être écrit, redevances
+ * RECOUPÉES sur le poids réel du fichier, et surtout — ce qui manque est ÉCRIT plutôt
+ * qu'omis. Ce module était testé et personne ne l'appelait : le worker recomposait tout à la
+ * main, sans un seul de ces garde-fous (D-034). Le rôle de ce fichier se réduit désormais à
+ * ce qu'il sait faire : lire la base et le `RunContext`, et construire l'ENTRÉE du module.
+ */
 
 const listeOuVide = (sortie: unknown, nom: string): unknown[] => {
   const valeur = (sortie as Record<string, unknown> | undefined)?.[nom];
@@ -593,209 +623,274 @@ const listeOuVide = (sortie: unknown, nom: string): unknown[] => {
     : [];
 };
 
-/** `KIT-KDP:fr` — docs/13 §3 : « publier sur KDP en ~10 minutes sans réfléchir ». */
+/**
+ * Une sortie d'étape relue par SON schéma. Invalide ⇒ `undefined`, et le module écrit alors
+ * « NON PRODUIT » noir sur blanc dans le fichier concerné.
+ *
+ * Les sorties de Z5, Z6 et Z7 sont déjà validées à la production (`PROMPT_OUTPUT_SCHEMAS`) :
+ * cette relecture est une défense en profondeur contre ce que la colonne `Json` peut contenir
+ * après une évolution de schéma ou une reprise de base. Elle remplace la lecture champ par
+ * champ d'avant, qui composait un « plan de lancement » à partir de miettes — un `JSON.stringify`
+ * des prix collé dans un fichier annoncé « prêt à coller ».
+ */
+function sortieValide<T extends z.ZodTypeAny>(schema: T, sortie: unknown): z.output<T> | undefined {
+  const lu = schema.safeParse(sortie);
+  return lu.success ? lu.data : undefined;
+}
+
+/**
+ * Les 7 mots-clés retenus, chacun relu par `retainedKeywordSchema` (docs/07 §4 bis).
+ *
+ * La règle du fichier : **un mot-clé n'est présenté comme ATTESTÉ que s'il porte son
+ * observation complète** — préfixe, place de marché, et la date quand elle existe. Une entrée
+ * qui se déclare `attested` sans cette observation est RÉTROGRADÉE en « proposé », avec le
+ * motif : c'est la seule lecture honnête d'une attestation dont la preuve manque. L'ancienne
+ * version recopiait le statut nu (`— **attested**`, sans rien derrière), ce qui affichait
+ * comme observé ce que personne n'avait observé.
+ *
+ * Une entrée sans phrase lisible est ignorée : on ne peut pas nommer ce qu'on ne sait pas lire.
+ */
+function motsClesRetenus(z4: unknown): RetainedKeyword[] {
+  const mots: RetainedKeyword[] = [];
+  for (const brut of listeOuVide(z4, "retained")) {
+    const lu = retainedKeywordSchema.safeParse(brut);
+    if (lu.success) {
+      mots.push(lu.data);
+      continue;
+    }
+    const phrase = (brut as { phrase?: unknown }).phrase;
+    if (typeof phrase !== "string" || phrase.trim() === "") continue;
+    mots.push({
+      status: "proposed",
+      phrase,
+      rationale:
+        "statut d'attestation incomplet dans la sortie Z4 (préfixe, place de marché ou " +
+        "forme du mot-clé manquants) : rétrogradé en proposé — une attestation sans son " +
+        "observation rejouable n'est pas une observation (docs/07 §4 bis).",
+    });
+  }
+  // Cardinalité d'Amazon (docs/13 §3) : 7. Une sortie qui en porterait davantage est
+  // tronquée plutôt que refusée — le kit reste livrable, et la checklist compte les vrais.
+  return mots.slice(0, 7);
+}
+
+/** Les 3 catégories visées, en chemins Amazon lisibles (docs/07 §4 bis). */
+function categoriesVisees(z4: unknown): string[] {
+  return listeOuVide(z4, "categories")
+    .map((brut) => {
+      const categorie = brut as { path?: unknown; name?: unknown };
+      const texte = typeof categorie.path === "string" ? categorie.path : categorie.name;
+      return typeof texte === "string" && texte.trim() !== "" ? texte : undefined;
+    })
+    .filter((texte): texte is string => texte !== undefined)
+    .slice(0, 3);
+}
+
+/**
+ * Prix catalogue de départ par marché. Ce sont des POINTS DE DÉPART : la redevance nette,
+ * elle, est calculée par `royaltyGrid` sur le poids réel du fichier (zone ARGENT, annexe
+ * 99 K.3). Le kit d'une langue traduite ne porte que les marchés anglophones — afficher un
+ * prix en euros pour un livre anglais serait un chiffre sans objet.
+ */
+const PRIX_EBOOK_FR: Partial<Record<Marketplace, number>> = {
+  fr: 6.99,
+  com: 7.99,
+  de: 6.99,
+  "co.uk": 5.99,
+};
+const PRIX_EBOOK_EN: Partial<Record<Marketplace, number>> = { com: 7.99, "co.uk": 5.99 };
+
+/**
+ * La grille de prix du kit, au format que `kdpKitSchema` attend.
+ *
+ * Le plan retenu par marché est celui qui rapporte le plus PAR VENTE, et les trois nombres
+ * qui l'accompagnent (prix, livraison, redevance nette) sortent du même calcul : c'est ce qui
+ * permet à `writeKdpKit` de les RECOUPER avant d'écrire quoi que ce soit. Un chiffre d'argent
+ * qui ne retombe pas sur son recalcul fait échouer la production du kit — c'est voulu.
+ */
+function grilleDuKit(
+  fileSizeBytes: number,
+  listPrices: Partial<Record<Marketplace, number>>,
+): {
+  marketplace: Marketplace;
+  currency: string;
+  listPrice: number;
+  royaltyRate: 0.7 | 0.35;
+  deliveryCost: number;
+  netRoyalty: number;
+}[] {
+  return royaltyGrid({ fileSizeBytes, listPrices }).map((ligne) => {
+    const plan70 = ligne.plan70;
+    if (plan70 !== undefined && ligne.recommendedPlan === 70) {
+      return {
+        marketplace: ligne.marketplace,
+        currency: ligne.currency,
+        listPrice: ligne.listPrice,
+        royaltyRate: 0.7 as const,
+        deliveryCost: plan70.deliveryCost,
+        netRoyalty: plan70.royalty,
+      };
+    }
+    // Plan 35 % : aucun frais de livraison n'est déduit (K.3). Le zéro est une valeur, pas
+    // une absence — et `verifyPrices` le recoupe comme les autres.
+    return {
+      marketplace: ligne.marketplace,
+      currency: ligne.currency,
+      listPrice: ligne.listPrice,
+      royaltyRate: 0.35 as const,
+      deliveryCost: 0,
+      netRoyalty: ligne.plan35.royalty,
+    };
+  });
+}
+
+/**
+ * La déclaration de contenu IA de l'édition (annexe 99 K.1) — « le point le plus critique
+ * du projet ».
+ *
+ * Les trois cases répondent AU PLUS DÉCLARATIF : le texte comme les schémas sont composés à
+ * partir de sorties de modèle, donc « générés par IA ». La déclaration n'est pas affichée sur
+ * la fiche produit et n'a aucun impact commercial connu ; en face, un livre sous-déclaré peut
+ * être supprimé. Il n'y a donc aucun arbitrage à faire : dans le doute, on déclare.
+ *
+ * `statement` est la formulation EXACTE proposée à la soumission — elle nomme les trois cases
+ * dans la langue de l'édition, parce que c'est ce texte-là que l'utilisateur recopie.
+ */
+const DECLARATION_IA_FR = {
+  text: "ai-generated",
+  images: "ai-generated",
+  translation: "none",
+  statement:
+    "Texte : IA avec supervision éditoriale — généré par IA, dirigé, jugé et validé par un " +
+    "humain. Images : générées par IA — schémas et graphiques composés localement depuis la " +
+    "charte du livre, couverture composée. Traduction : sans objet — cette édition est dans " +
+    "sa langue d'origine.",
+} as const;
+
+const DECLARATION_IA_EN = {
+  text: "ai-generated",
+  images: "ai-generated",
+  translation: "ai-generated",
+  statement:
+    "Text: AI-generated with human editorial supervision. Images: AI-generated — diagrams " +
+    "and charts composed locally from the book's design system. Translation: AI-generated " +
+    "with human review.",
+} as const;
+
+/** Description absente : le kit le DIT dans le champ où elle devrait être. */
+const DESCRIPTION_ABSENTE_FR =
+  "NON PRODUITE — l'étape Z3 n'a pas rendu de description Amazon pour cette édition. " +
+  "Le champ « Description » de la fiche KDP reste à écrire.";
+
+/**
+ * Le kit d'une langue traduite n'a PAS de description : docs/12 §1.5 exige des métadonnées
+ * « PENSÉES pour le marché anglophone, pas traduites », et le Bureau du Buzz EN n'existe pas
+ * (D-031). Le champ porte donc le manque, à l'endroit exact où l'utilisateur irait chercher
+ * le texte à coller — plutôt que de recopier la description française, qui serait pire qu'un
+ * vide : elle serait collée.
+ */
+const DESCRIPTION_EN_A_COMPLETER =
+  "À COMPLÉTER — Bureau du Buzz EN non exécuté (D-031). Description, 7 mots-clés et 3 " +
+  "catégories doivent être PENSÉS pour le marché anglophone (docs/12 §1.5), jamais traduits " +
+  "du kit français. Ils sont volontairement absents tant que la chaîne buzz EN n'existe pas.";
+
+/** Les exports de couverture du livre, tels que le studio les a rangés dans `layers`. */
+async function couverturesDuLivre(
+  prisma: ExecutorDeps["prisma"],
+  bookId: string,
+  editionId: string,
+  locale: string,
+): Promise<{ ebookJpg?: string; fullWrapPdf?: string }> {
+  // En langue traduite, la couverture est celle du LIVRE : l'atelier ne la refait pas par
+  // langue (dette datée D-031 — titre et 4e anglais viendront avec le Bureau du Buzz EN).
+  const design =
+    locale === "fr"
+      ? await prisma.coverDesign.findFirst({ where: { editionId } })
+      : await prisma.coverDesign.findFirst({
+          where: { edition: { bookId } },
+          orderBy: { createdAt: "desc" },
+        });
+  const exports = (
+    design?.layers as { exports?: { ebookJpg?: string; fullWrapPdf?: string } } | null
+  )?.exports;
+  return {
+    ...(typeof exports?.ebookJpg === "string" ? { ebookJpg: exports.ebookJpg } : {}),
+    ...(typeof exports?.fullWrapPdf === "string" ? { fullWrapPdf: exports.fullWrapPdf } : {}),
+  };
+}
+
+/**
+ * `KIT-KDP:<langue>` — docs/13 §3 : « publier sur KDP en ~10 minutes sans réfléchir ».
+ *
+ * Cette fonction ne compose plus un seul chemin ni un seul document : elle rassemble la
+ * matière (exports fabriqués, couvertures, sorties du Bureau du Buzz, checklist) et la remet
+ * à `writeKdpKit`, qui copie les pièces, écrit les huit documents, purge ce que la génération
+ * précédente avait laissé et énumère dans le README ce que le kit NE contient pas.
+ */
 export async function runKdpKit(
   deps: ExecutorDeps,
   runId: string,
   ctx: RunContext,
 ): Promise<{ files: string[] }> {
   const { prisma } = deps;
+  const locale = ctx.step.locale ?? "fr";
+  const enFrancais = locale === "fr";
   const edition = await editionPourLocale(deps, runId, ctx);
-  const dossier = getPaths().kdpKit(ctx.bookId, edition.dossierLabel);
-  mkdirSync(dossier, { recursive: true });
-  const fichiers: string[] = [];
-  const ecrireDans = (nom: string, contenu: string): void => {
-    const chemin = join(dossier, nom);
-    writeFileSync(chemin, contenu, "utf8");
-    fichiers.push(chemin);
-  };
-
-  // Kit d'une langue TRADUITE : docs/12 §1.5 exige des métadonnées « PENSÉES pour le
-  // marché anglophone, pas traduites » — et le Bureau du Buzz EN n'existe pas encore
-  // (D-031). Le kit livre l'EPUB, la déclaration IA et la grille de prix des marchés
-  // anglophones, et DIT ce qui manque — jamais des métadonnées françaises recopiées.
-  if ((ctx.step.locale ?? "fr") !== "fr") {
-    const epubEn = await prisma.export.findFirst({
-      where: { editionId: edition.id, type: "epub" },
-      orderBy: { createdAt: "desc" },
-    });
-    if (epubEn === null) {
-      throw new BookForgeError("CONFIG_INVALID", "Aucun EPUB de cette langue : rien à livrer.", {
-        runId,
-      });
-    }
-    copyFileSync(epubEn.filePath, join(dossier, "livre.epub"));
-    fichiers.push(join(dossier, "livre.epub"));
-    // Le PDF print de CETTE langue et les couvertures partent avec (relecture lot 7, M2) :
-    // un kit qui ne livre que l'ebook oblige à retrouver le reste à la main.
-    const printEn = await prisma.export.findFirst({
-      where: { editionId: edition.id, type: "pdf_print" },
-      orderBy: { createdAt: "desc" },
-    });
-    if (printEn !== null) {
-      copyFileSync(printEn.filePath, join(dossier, "interieur-print.pdf"));
-      fichiers.push(join(dossier, "interieur-print.pdf"));
-    }
-    // La couverture est celle du livre (l'atelier ne la refait pas par langue — dette
-    // datée D-031 : titre et 4e anglais viendront avec le Bureau du Buzz EN).
-    const designLivre = await prisma.coverDesign.findFirst({
-      where: { edition: { bookId: ctx.bookId } },
-      orderBy: { createdAt: "desc" },
-    });
-    const exportsCouvertureEn = (
-      designLivre?.layers as { exports?: { ebookJpg?: string; fullWrapPdf?: string } } | null
-    )?.exports;
-    for (const [champCouverture, nomFichier] of [
-      ["ebookJpg", "couverture-ebook.jpg"],
-      ["fullWrapPdf", "couverture-full-wrap.pdf"],
-    ] as const) {
-      const source = exportsCouvertureEn?.[champCouverture];
-      if (typeof source === "string") {
-        copyFileSync(source, join(dossier, nomFichier));
-        fichiers.push(join(dossier, nomFichier));
-      }
-    }
-    ecrireDans(
-      "declaration-ia.md",
-      `# AI content declaration (KDP, annexe 99 K.1 — REQUIRED)\n\n` +
-        `- **Text: AI-generated with human editorial supervision.**\n` +
-        `- **Images: AI-assisted generation and composition.**\n` +
-        `- **Translation: AI-generated with human review.**\n\n` +
-        `The declaration is not shown publicly and has no known commercial impact — ` +
-        `there is no reason not to declare, and real account risks if you don't.\n`,
-    );
-    const grilleEn = royaltyGrid({
-      fileSizeBytes: epubEn.sizeBytes,
-      listPrices: { com: 7.99, "co.uk": 5.99 },
-    });
-    ecrireDans(
-      "metadonnees.md",
-      `# KDP metadata — ${ctx.options.title} (English edition)\n\n` +
-        `## Title\n\n${ctx.options.title}\n\n## Author\n\n${ctx.persona.penName}\n\n` +
-        `## À COMPLÉTER — Bureau du Buzz EN non exécuté (D-031)\n\n` +
-        `Description, 7 mots-clés et 3 catégories doivent être PENSÉS pour le marché ` +
-        `anglophone (docs/12 §1.5), pas traduits du kit français. Ils sont volontairement ` +
-        `absents tant que la chaîne buzz EN n'existe pas.\n\n` +
-        `## Prices and net royalties (real file weight: ${(epubEn.sizeBytes / 1024 / 1024).toFixed(2)} MB)\n\n` +
-        grilleEn
-          .map((ligne) => {
-            const plan70 =
-              ligne.plan70 === undefined
-                ? "hors fourchette"
-                : `${ligne.plan70.royalty.toFixed(2)} ${ligne.currency}`;
-            return `- ${ligne.marketplace} : ${ligne.listPrice.toFixed(2)} ${ligne.currency} → 70 % ${plan70}, 35 % ${ligne.plan35.royalty.toFixed(2)} ${ligne.currency} (recommandé ${ligne.recommendedPlan} %)`;
-          })
-          .join("\n") +
-        "\n",
-    );
-    return { files: fichiers };
-  }
-
-  mkdirSync(join(dossier, "contenu-a-plus"), { recursive: true });
-  const ecrire = (nom: string, contenu: string): void => {
-    const chemin = join(dossier, nom);
-    writeFileSync(chemin, contenu, "utf8");
-    fichiers.push(chemin);
-  };
 
   // ------------------------------------------------- les livrables fabriqués
+  // De CETTE édition, jamais d'une autre langue : livrer l'EPUB français sous une couverture
+  // anglaise serait vendre un livre pour un autre.
   const exportsFaits = await prisma.export.findMany({
     where: { editionId: edition.id, type: { in: ["epub", "pdf_print"] } },
     orderBy: { createdAt: "desc" },
   });
   const epubExport = exportsFaits.find((exportFait) => exportFait.type === "epub");
   if (epubExport === undefined) {
-    throw new BookForgeError("CONFIG_INVALID", "Aucun EPUB fabriqué : le kit n'a rien à livrer.", {
-      runId,
-    });
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      enFrancais
+        ? "Aucun EPUB fabriqué : le kit n'a rien à livrer."
+        : "Aucun EPUB de cette langue : rien à livrer.",
+      { runId },
+    );
   }
-  copyFileSync(epubExport.filePath, join(dossier, "livre.epub"));
-  fichiers.push(join(dossier, "livre.epub"));
   const printExport = exportsFaits.find((exportFait) => exportFait.type === "pdf_print");
+  const couverture = await couverturesDuLivre(prisma, ctx.bookId, edition.id, locale);
+
+  // Les pièces sont DÉSIGNÉES, jamais copiées ici : `writeKdpKit` les copie sous le nom
+  // stable auquel le README renvoie, et écrit l'absence de celles qu'il ne trouve pas.
+  const artifacts: KdpKitInput["artifacts"] = [{ role: "epub", sourcePath: epubExport.filePath }];
   if (printExport !== undefined) {
-    copyFileSync(printExport.filePath, join(dossier, "interieur-print.pdf"));
-    fichiers.push(join(dossier, "interieur-print.pdf"));
+    artifacts.push({ role: "print-pdf", sourcePath: printExport.filePath });
   }
-  const design = await prisma.coverDesign.findFirst({ where: { editionId: edition.id } });
-  const exportsCouverture = (
-    design?.layers as {
-      exports?: { ebookJpg?: string; fullWrapPdf?: string };
-    } | null
-  )?.exports;
-  if (typeof exportsCouverture?.ebookJpg === "string") {
-    copyFileSync(exportsCouverture.ebookJpg, join(dossier, "couverture-ebook.jpg"));
-    fichiers.push(join(dossier, "couverture-ebook.jpg"));
+  if (couverture.ebookJpg !== undefined) {
+    artifacts.push({ role: "cover-ebook", sourcePath: couverture.ebookJpg });
   }
-  if (typeof exportsCouverture?.fullWrapPdf === "string") {
-    copyFileSync(exportsCouverture.fullWrapPdf, join(dossier, "couverture-full-wrap.pdf"));
-    fichiers.push(join(dossier, "couverture-full-wrap.pdf"));
+  if (couverture.fullWrapPdf !== undefined) {
+    artifacts.push({ role: "cover-full-wrap", sourcePath: couverture.fullWrapPdf });
   }
 
   // -------------------------------------------------------------- métadonnées
   const z3 = ctx.outputs.get("Z3");
   const z4 = ctx.outputs.get("Z4");
-  // Z4 rend les 7 RETENUS avec leur statut (docs/07 §4 bis : « attesté » exige une
-  // preuve d'autocomplétion datée, « proposé » est l'aveu honnête) — le kit RECOPIE le
-  // statut, il ne le promeut jamais.
-  const motsCles = listeOuVide(z4, "retained")
-    .map((brut) => {
-      const mot = brut as { phrase?: unknown; status?: unknown; source?: { observedAt?: unknown } };
-      if (typeof mot.phrase !== "string") return undefined;
-      const statut = typeof mot.status === "string" ? mot.status : "proposed";
-      const preuve =
-        typeof mot.source?.observedAt === "string" ? ` (observé le ${mot.source.observedAt})` : "";
-      return `- ${mot.phrase} — **${statut}**${preuve}`;
-    })
-    .filter((ligne): ligne is string => ligne !== undefined);
-  const categories = listeOuVide(z4, "categories")
-    .map((brut) => {
-      const categorie = brut as { path?: unknown; name?: unknown };
-      const texte = typeof categorie.path === "string" ? categorie.path : categorie.name;
-      return typeof texte === "string" ? `- ${texte}` : undefined;
-    })
-    .filter((ligne): ligne is string => ligne !== undefined);
+  // Z5, Z6 et Z7 sont des sorties FRANÇAISES : elles n'entrent pas dans le kit d'une langue
+  // traduite (D-031). Absentes, le module écrit « NON PRODUIT » — un manque assumé, jamais un
+  // remplissage en français dans un dossier anglais.
+  const motsCles = enFrancais ? motsClesRetenus(z4) : [];
+  const categories = enFrancais ? categoriesVisees(z4) : [];
+  const descriptionZ3 = enFrancais ? champ(z3, "descriptionHtml") : undefined;
+  const attestation = (z4 as { attestationAvailable?: unknown } | undefined)?.attestationAvailable;
+  const plan = enFrancais ? sortieValide(launchPlanSchema, ctx.outputs.get("Z6")) : undefined;
+  const pageAuteur = enFrancais ? sortieValide(authorPageSchema, ctx.outputs.get("Z7")) : undefined;
+  const citations = enFrancais
+    ? sortieValide(shareableQuotesSchema, ctx.outputs.get("Z5"))
+    : undefined;
 
-  const grille = royaltyGrid({
-    fileSizeBytes: epubExport.sizeBytes,
-    listPrices: { fr: 6.99, com: 7.99, de: 6.99, "co.uk": 5.99 },
+  const editionEnBase = await prisma.edition.findUniqueOrThrow({
+    where: { id: edition.id },
+    select: { campaignCode: true },
   });
-  const lignesGrille = grille.map((ligne) => {
-    const plan70 =
-      ligne.plan70 === undefined
-        ? "hors fourchette"
-        : `${ligne.plan70.royalty.toFixed(2)} ${ligne.currency} (livraison ${ligne.plan70.deliveryCost.toFixed(2)})`;
-    return (
-      `| ${ligne.marketplace} | ${ligne.listPrice.toFixed(2)} ${ligne.currency} | ${plan70} | ` +
-      `${ligne.plan35.royalty.toFixed(2)} ${ligne.currency} | ${ligne.recommendedPlan} % |`
-    );
-  });
-
-  ecrire(
-    "metadonnees.md",
-    `# Métadonnées KDP — ${ctx.options.title}\n\n` +
-      `## Titre\n\n${ctx.options.title}\n\n## Sous-titre\n\n${ctx.options.subtitle ?? "—"}\n\n` +
-      `## Auteur\n\n${ctx.persona.penName}\n\n` +
-      `## Description (HTML autorisé KDP)\n\n${champ(z3, "descriptionHtml") ?? "—"}\n\n` +
-      `## 7 mots-clés (docs/07 §4 bis — le statut fait foi)\n\n${motsCles.join("\n") || "—"}\n\n` +
-      `## 3 catégories\n\n${categories.join("\n") || "—"}\n\n` +
-      `## Prix par marché et redevance nette (poids réel : ${(epubExport.sizeBytes / 1024 / 1024).toFixed(2)} Mo)\n\n` +
-      `| Marché | Prix | Redevance 70 % | Redevance 35 % | Recommandé |\n|---|---|---|---|---|\n` +
-      `${lignesGrille.join("\n")}\n\n` +
-      `Les frais de livraison (0,15 $/Mo, 0,12 €/Mo, 0,10 £/Mo) sont encodés dans la table ` +
-      `versionnée \`kdp-pricing.ts\` (vérifiée le 2026-08-05).\n`,
-  );
-
-  ecrire(
-    "declaration-ia.md",
-    `# Déclaration de contenu IA (annexe 99 K.1 — OBLIGATOIRE)\n\n` +
-      `À la soumission KDP, trois cases distinctes :\n\n` +
-      `- **Texte : IA avec supervision éditoriale** — généré par IA, dirigé, jugé et validé par un humain.\n` +
-      `- **Images : IA + composition** — schémas et graphiques générés localement depuis la charte, couverture composée.\n` +
-      `- **Traduction : IA avec révision** (le cas échéant pour l'édition EN).\n\n` +
-      `La déclaration n'est pas affichée publiquement et n'a aucun impact commercial connu : ` +
-      `il n'y a aucune raison de tricher, et toutes les raisons de déclarer (risque réel : ` +
-      `suppression du livre, restrictions de compte, suspension en cas de récidive).\n`,
-  );
+  const codeCampagne = campaignCodeSchema.safeParse(editionEnBase.campaignCode);
 
   const epubChecks = (epubExport.checksLog as { check: string; ok: boolean }[] | null) ?? [];
   /**
@@ -826,79 +921,90 @@ export async function runKdpKit(
       ...(printExport === undefined ? {} : { fontsEmbedded: true }),
     },
     cover: {
-      ebookJpg: typeof exportsCouverture?.ebookJpg === "string",
-      fullWrapPdf: typeof exportsCouverture?.fullWrapPdf === "string",
+      ebookJpg: couverture.ebookJpg !== undefined,
+      fullWrapPdf: couverture.fullWrapPdf !== undefined,
     },
     metadata: {
       keywordCount: motsCles.length,
       categoryCount: categories.length,
-      descriptionHtml: typeof champ(z3, "descriptionHtml") === "string",
+      descriptionHtml: descriptionZ3 !== undefined,
       pricesComputed: true,
+      // La moisson d'autocomplétion : disponible, tombée, ou non dite par Z4. Trois états,
+      // et la checklist les distingue — un « non dit » n'est pas un « indisponible ».
+      ...(typeof attestation === "boolean" ? { keywordsAttested: attestation } : {}),
     },
     aiDisclosurePrepared: true,
     ...(rapportEink === undefined ? {} : { visualsBlackAndWhite: rapportEink.ok }),
   });
-  ecrire("checklist-publication.md", renderChecklistMarkdown(checklist));
 
-  // ------------------------------------------ le Bureau du Buzz atteint l'utilisateur
-  const z5 = ctx.outputs.get("Z5");
-  const z6 = ctx.outputs.get("Z6");
-  const z7 = ctx.outputs.get("Z7");
-  // Le plan Z6 se LIT — un JSON brut n'est pas « prêt à coller » (relecture lot 6, I5).
-  const jours = listeOuVide(z6, "days")
-    .map((brut) => {
-      const jour = brut as { day?: unknown; actions?: unknown; title?: unknown };
-      const actions = Array.isArray(jour.actions)
-        ? jour.actions.filter((action): action is string => typeof action === "string")
-        : [];
-      return `### Jour ${String(jour.day ?? "?")}${typeof jour.title === "string" ? ` — ${jour.title}` : ""}\n${actions.map((action) => `- ${action}`).join("\n")}`;
-    })
-    .join("\n\n");
-  const posts = listeOuVide(z6, "socialPosts")
-    .map((brut) => {
-      const post = brut as { platform?: unknown; text?: unknown };
-      return typeof post.text === "string"
-        ? `**${typeof post.platform === "string" ? post.platform : "post"}** :\n> ${post.text}`
-        : undefined;
-    })
-    .filter((ligne): ligne is string => ligne !== undefined)
-    .join("\n\n");
-  ecrire(
-    "plan-de-lancement.md",
-    `# Plan de lancement (Z6)\n\n## Les 7 premiers jours\n\n${jours}\n\n` +
-      `## Prix de lancement et bascule\n\n${JSON.stringify((z6 as Record<string, unknown> | undefined)?.prices ?? {}, null, 2)}\n\n` +
-      `## E-mail de demande d'avis (prêt à coller)\n\n${champ(z6, "reviewRequestEmail") ?? "—"}\n\n` +
-      `## Posts réseaux (prêts à coller)\n\n${posts}\n\n` +
-      `## Amorce Amazon Ads\n\n${JSON.stringify((z6 as Record<string, unknown> | undefined)?.adsSeed ?? {}, null, 2)}\n\n` +
-      `## Choix KDP Select / large diffusion (K.3)\n\n` +
-      `Select = exclusivité ebook Amazon 90 jours contre la visibilité Kindle Unlimited ` +
-      `(~0,004-0,005 $/page lue) — incompatible avec Kobo/Google Play pour l'ebook. ` +
-      `Décision STRATÉGIQUE par livre : cochez la checklist une fois arbitré.\n`,
-  );
-  ecrire(
-    "bio-author-central.md",
-    `# Bio Amazon Author Central (Z7)\n\n${champ(z7, "bioLong") ?? champ(z7, "bioShort") ?? "—"}\n`,
-  );
-  const citations = listeOuVide(z5, "quotes")
-    .map((brut, index) => {
-      const citation = brut as { text?: unknown; quote?: unknown; retained?: unknown };
-      const texte = typeof citation.text === "string" ? citation.text : citation.quote;
-      if (typeof texte !== "string") return undefined;
-      return `${index + 1}. ${citation.retained === true ? "**[retenue]** " : ""}« ${texte} »`;
-    })
-    .filter((ligne): ligne is string => ligne !== undefined);
-  ecrire("citations.md", `# Citations partageables (Z5)\n\n${citations.join("\n")}\n`);
-  ecrire(
-    join("contenu-a-plus", "blocs.md"),
-    `# Contenu A+ (annexe 99 E.4)\n\nBlocs de texte dérivés des citations Z5 et de la ` +
-      `couverture — gabarits Amazon A+ :\n\n${citations.slice(0, 3).join("\n")}\n\n` +
-      `Images : réutiliser \`couverture-ebook.jpg\` (bandeau) et les visuels approuvés du livre.\n`,
-  );
+  const manifeste = writeKdpKit(getPaths().kdpKit(ctx.bookId, edition.dossierLabel), {
+    book: {
+      title: ctx.options.title,
+      // Le sous-titre est FRANÇAIS : il n'entre pas dans le kit d'une langue traduite tant
+      // que le Bureau du Buzz EN n'a pas produit le sien (D-031).
+      ...(enFrancais && ctx.options.subtitle !== undefined
+        ? { subtitle: ctx.options.subtitle }
+        : {}),
+      author: ctx.persona.penName,
+      publisher: EDITEUR,
+      language: locale,
+      editionLabel: edition.versionLabel,
+      publishedDate: ctx.runDate.toISOString().slice(0, 10),
+      ...(codeCampagne.success ? { campaignCode: codeCampagne.data } : {}),
+    },
+    kit: {
+      descriptionHtml: enFrancais
+        ? (descriptionZ3 ?? DESCRIPTION_ABSENTE_FR)
+        : DESCRIPTION_EN_A_COMPLETER,
+      // Les deux formes du même mot-clé viennent de LA MÊME liste : le module refuse une
+      // divergence entre les phrases du contrat et celles qui portent leur statut.
+      keywords: motsCles.map((mot) => mot.phrase),
+      categories,
+      prices: grilleDuKit(epubExport.sizeBytes, enFrancais ? PRIX_EBOOK_FR : PRIX_EBOOK_EN),
+      aiDisclosure: enFrancais ? DECLARATION_IA_FR : DECLARATION_IA_EN,
+    },
+    keywords: motsCles,
+    epubSizeBytes: epubExport.sizeBytes,
+    ...(plan === undefined ? {} : { launchPlan: plan }),
+    ...(pageAuteur === undefined ? {} : { authorPage: pageAuteur }),
+    ...(citations === undefined ? {} : { quotes: citations }),
+    checklist,
+    artifacts,
+  });
 
-  return { files: fichiers };
+  return { files: manifeste.files };
 }
 
 /* ============================================================= PAQUET-WEB:fr */
+
+/**
+ * Base du site qui hébergera la page produit (docs/13 §3 bis).
+ *
+ * `config.json` ne porte pas encore ce réglage et `packages/shared` est une zone à écrivain
+ * unique (docs/17 §4 bis) : la valeur se lit donc dans l'environnement, avec le domaine du
+ * projet par défaut. Une URL illisible RETOMBE sur le défaut plutôt que de faire échouer la
+ * fabrication — le paquet web reste produit, à l'adresse connue. À remonter dans
+ * `configSchema` : signalé, pas oublié.
+ */
+const SITE_PAR_DEFAUT = "https://axion-ia.com";
+
+function baseDuSite(): string {
+  const lu = z.string().url().safeParse(process.env["BOOKFORGE_SITE_BASE_URL"]);
+  return lu.success ? lu.data : SITE_PAR_DEFAUT;
+}
+
+/**
+ * Le redimensionneur des jaquettes web, INJECTÉ dans le module.
+ *
+ * `packages/fabrication` ne déclare pas `sharp` en dépendance de production : c'est le worker
+ * qui fournit la chaîne, la MÊME que le reste de la fabrication. Les six jaquettes dérivent
+ * ainsi du JPG livré à Amazon — une nouvelle composition ferait diverger la couverture du
+ * site de celle vendue sur la fiche produit (docs/13 §3 bis).
+ */
+const redimensionnerJaquette: JacketResizer = async (source, largeur, format) => {
+  const chaine = sharp(source).resize({ width: largeur });
+  return (format === "webp" ? chaine.webp() : chaine.avif()).toBuffer();
+};
 
 /** `PAQUET-WEB:fr` — docs/13 §3 bis : la page du livre sur axion-ia.com, prête à reprendre. */
 export async function runWebPackage(
@@ -907,118 +1013,85 @@ export async function runWebPackage(
   ctx: RunContext,
 ): Promise<{ files: string[] }> {
   const { prisma } = deps;
+  const locale = ctx.step.locale ?? "fr";
   const edition = await editionPourLocale(deps, runId, ctx);
-  const dossier = join(getPaths().bookExports(ctx.bookId, edition.dossierLabel), "paquet-web");
-  mkdirSync(dossier, { recursive: true });
-  const fichiers: string[] = [];
+  const couverture = await couverturesDuLivre(prisma, ctx.bookId, edition.id, locale);
 
-  // Jaquettes : LES MÊMES fichiers que le kit, redimensionnés — jamais re-générés.
-  const design = await prisma.coverDesign.findFirst({ where: { editionId: edition.id } });
-  const exportsCouverture = (
-    design?.layers as {
-      exports?: { ebookJpg?: string; fullWrapPdf?: string };
-    } | null
-  )?.exports;
-  // Le full-wrap déplié accompagne la page détaillée (docs/13 §3 bis) — copié, pas régénéré.
-  if (typeof exportsCouverture?.fullWrapPdf === "string") {
-    const cheminFullWrap = join(dossier, "full-wrap.pdf");
-    copyFileSync(exportsCouverture.fullWrapPdf, cheminFullWrap);
-    fichiers.push(cheminFullWrap);
-  }
-  if (typeof exportsCouverture?.ebookJpg === "string") {
-    const source = readFileSync(exportsCouverture.ebookJpg);
-    for (const [nom, largeur] of [
-      ["jaquette-vignette", 160],
-      ["jaquette-carte", 480],
-      ["jaquette-produit", 960],
-    ] as const) {
-      for (const format of ["webp", "avif"] as const) {
-        const chemin = join(dossier, `${nom}.${format}`);
-        const chaine = sharp(source).resize({ width: largeur });
-        writeFileSync(chemin, await (format === "webp" ? chaine.webp() : chaine.avif()).toBuffer());
-        fichiers.push(chemin);
-      }
-    }
-  }
+  // Le changelog et le retour de publication sont ceux de l'ÉDITION en base (docs/15 §2 et
+  // §2 bis) — la première version écrivait le changelog en dur, faux dès la 2e édition, et
+  // posait `asin: null` en dur, faux dès que l'humain avait saisi le sien.
+  const editionEnBase = await prisma.edition.findUniqueOrThrow({
+    where: { id: edition.id },
+    select: {
+      changelog: true,
+      campaignCode: true,
+      asin: true,
+      amazonUrl: true,
+      printIsbn: true,
+    },
+  });
+  // Chaque champ est relu par SON schéma : un ASIN mal recopié ou une URL contrefaite
+  // deviendrait le bouton d'achat de la page produit. Un champ refusé est traité comme
+  // ABSENT — le paquet se déclare alors incomplet et dit ce qu'il attend, ce qui est
+  // exactement l'état réel.
+  const asin = asinSchema.safeParse(editionEnBase.asin);
+  const amazonUrl = amazonUrlSchema.safeParse(editionEnBase.amazonUrl);
+  const printIsbn = printIsbnSchema.safeParse(editionEnBase.printIsbn);
+  const codeCampagne = campaignCodeSchema.safeParse(editionEnBase.campaignCode);
 
   const z3 = ctx.outputs.get("Z3");
   const z7 = ctx.outputs.get("Z7");
   const i6 = ctx.outputs.get("I6") as { backCover?: { hook?: unknown } } | undefined;
-  // « — » VISIBLE comme les champs voisins : une accroche vide en silence enverrait la
-  // page produit sans texte de vente (casseur lot 6, B12).
-  const accroche = typeof i6?.backCover?.hook === "string" ? i6.backCover.hook : "—";
-
+  const accroche = typeof i6?.backCover?.hook === "string" ? i6.backCover.hook : undefined;
+  const resume = champ(z3, "insideSummary");
+  const bio = champ(z7, "bioShort") ?? champ(z7, "bioLong");
   const preambule = ctx.pieces.find((piece) => piece.kind === "preambule");
   const essentiel = ctx.pieces.find((piece) => piece.kind === "essentiel");
-  const ecrire = (nom: string, contenu: string): void => {
-    const chemin = join(dossier, nom);
-    writeFileSync(chemin, contenu, "utf8");
-    fichiers.push(chemin);
-  };
-  // Le changelog est celui de l'ÉDITION en base (docs/15 §2 : « texte "ce qui change"
-  // pour la page produit ») — la première version l'écrivait en dur, faux dès la 2e
-  // édition (relecture lot 6, I6).
-  const changelogEdition = await prisma.edition.findUniqueOrThrow({
-    where: { id: edition.id },
-    select: { changelog: true, campaignCode: true },
-  });
-  ecrire(
-    "textes.md",
-    `# Textes de la page produit\n\n## Accroche (la même que la 4e — docs/11 §4)\n\n${accroche}\n\n` +
-      `## Résumé long (docs/09 §1, élément 8)\n\n${champ(z3, "insideSummary") ?? "—"}\n\n` +
-      `## Bio auteur (Z7)\n\n${champ(z7, "bioLong") ?? "—"}\n\n## Changelog de l'édition\n\n` +
-      `${changelogEdition.changelog ?? "Première édition."}\n`,
-  );
-  if (preambule !== undefined) ecrire("extrait-preambule.md", preambule.content);
-  if (essentiel !== undefined) ecrire("extrait-essentiel.md", essentiel.content);
+  const citations = sortieValide(shareableQuotesSchema, ctx.outputs.get("Z5"));
 
-  // metadonnees.json + JSON-LD `Book` — ASIN/URL Amazon VIDES : ils n'existent pas
-  // avant la publication (docs/13 §3 bis, le piège d'ordonnancement).
-  const nomAuteur = ctx.persona.penName;
-  ecrire(
-    "metadonnees.json",
-    `${JSON.stringify(
-      {
+  const manifeste = await writeWebPackage(
+    join(getPaths().bookExports(ctx.bookId, edition.dossierLabel), "paquet-web"),
+    {
+      siteBaseUrl: baseDuSite(),
+      book: {
         title: ctx.options.title,
-        subtitle: ctx.options.subtitle ?? null,
-        author: nomAuteur,
-        language: ctx.step.locale ?? "fr",
-        edition: edition.versionLabel,
+        ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
+        language: locale,
+        editionLabel: edition.versionLabel,
         publishedDate: ctx.runDate.toISOString().slice(0, 10),
-        asin: null,
-        amazonUrl: null,
-        isbn: null,
-        // Les mêmes catégories et mots-clés (AVEC statut) que le kit — docs/13 §3 bis.
-        categories: listeOuVide(ctx.outputs.get("Z4"), "categories")
-          .map((brut) => (brut as { path?: unknown }).path)
-          .filter((path): path is string => typeof path === "string"),
-        keywords: listeOuVide(ctx.outputs.get("Z4"), "retained")
-          .map((brut) => {
-            const mot = brut as { phrase?: unknown; status?: unknown };
-            return typeof mot.phrase === "string"
-              ? {
-                  phrase: mot.phrase,
-                  status: typeof mot.status === "string" ? mot.status : "proposed",
-                }
-              : undefined;
-          })
-          .filter((mot): mot is { phrase: string; status: string } => mot !== undefined),
-        campaignCode: changelogEdition.campaignCode,
-        jsonLd: {
-          "@context": "https://schema.org",
-          "@type": "Book",
-          name: ctx.options.title,
-          author: { "@type": "Person", name: nomAuteur },
-          inLanguage: ctx.step.locale ?? "fr",
-          publisher: { "@type": "Organization", name: "SAS AXION-IA" },
-          datePublished: ctx.runDate.toISOString().slice(0, 10),
-        },
+        publisher: EDITEUR,
       },
-      null,
-      2,
-    )}\n`,
+      // UNE source pour le nom d'auteur — `AuthorPersona`, la même chaîne que la page de
+      // titre et Author Central (docs/13 §3 ter). Le slug du `Person` en dérive.
+      author: { name: ctx.persona.penName },
+      publication: {
+        ...(asin.success ? { asin: asin.data } : {}),
+        ...(amazonUrl.success ? { amazonUrl: amazonUrl.data } : {}),
+        ...(printIsbn.success ? { printIsbn: printIsbn.data } : {}),
+      },
+      ...(codeCampagne.success ? { campaignCode: codeCampagne.data } : {}),
+      ...(accroche === undefined ? {} : { hook: accroche }),
+      ...(resume === undefined ? {} : { longSummary: resume }),
+      ...(bio === undefined ? {} : { authorBio: bio }),
+      ...(editionEnBase.changelog === null || editionEnBase.changelog === undefined
+        ? {}
+        : { changelog: editionEnBase.changelog }),
+      excerpts: {
+        ...(preambule === undefined ? {} : { preamble: preambule.content }),
+        ...(essentiel === undefined ? {} : { essential: essentiel.content }),
+      },
+      ...(citations === undefined ? {} : { quotes: citations }),
+      categories: categoriesVisees(ctx.outputs.get("Z4")),
+      keywords: motsClesRetenus(ctx.outputs.get("Z4")),
+    },
+    {
+      ...(couverture.ebookJpg === undefined ? {} : { coverEbookJpgPath: couverture.ebookJpg }),
+      ...(couverture.fullWrapPdf === undefined ? {} : { fullWrapPdfPath: couverture.fullWrapPdf }),
+      resizeJacket: redimensionnerJaquette,
+    },
   );
-  return { files: fichiers };
+
+  return { files: manifeste.files };
 }
 
 /* ------------------------------------------------------------------ nettoyage */

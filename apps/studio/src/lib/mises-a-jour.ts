@@ -67,8 +67,9 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     libelle: "Rafraîchir des visuels",
     ceQuiTourne: "Régénération des visuels, contrôle du Juge Visuels (J11), puis re-fabrication.",
     casDusage: "Rafraîchir des schémas ou des graphiques.",
-    cout: "Environ 8 % du quota d'un livre : aucune écriture de texte, seulement la conception et le rendu des visuels. ⚠ Désigner des figures ne réduit PAS encore le plan — tous les visuels du livre sont reconçus. La sélection par figure est une dette datée (D-033).",
-    neFaitPas: "Ne touche pas au texte. Ne retraduit pas.",
+    cout: "Proportionnel au nombre de figures cochées : mesuré à environ 1,5 % du quota d'un livre pour UNE figure sur vingt et une, contre 7,5 % si vous les rafraîchissez toutes. Seules les figures désignées sont reconçues et rendues ; le contrôle du Juge Visuels passe ensuite sur l'ensemble, car une image remplacée sans être regardée part en fabrication telle quelle.",
+    neFaitPas:
+      "Ne touche pas au texte. Ne retraduit pas. Ne reconçoit aucune figure que vous n'avez pas cochée.",
     saisie: "figures",
     couteDuQuota: true,
   },
@@ -90,8 +91,9 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     ceQuiTourne:
       "Re-vérification web des faits datés, liste des faits périmés, puis réécritures ciblées.",
     casDusage: "Chiffres et actualité.",
-    cout: "Le plus lourd des runs partiels — mesuré à environ 22 % du quota d'un livre. La vérification des faits est en AMONT de l'écriture : la bible et les chapitres qui en descendent repassent au plan. ⚠ La re-vérification cible aujourd'hui TOUS les faits, pas les seuls faits datés (dette D-033).",
-    neFaitPas: "Ne remplace pas votre validation des faits critiques : elle reste humaine (N.1).",
+    cout: "Environ 3 % du quota d'un livre pour la vérification seule, environ 10 % avec un chapitre réécrit : le manuscrit complet est repassé contre la base de faits, puis seuls les chapitres portant un fait périmé sont réécrits. ⚠ La relecture WEB des sources datées n'existe pas dans le pipeline : ce run compare le livre à la base de faits telle qu'elle a été constituée, il ne va pas voir si la source a changé depuis. Il faudrait pour cela une étape de re-vérification des `Fact` datés, qui reste à écrire (dette D-033/D-034).",
+    neFaitPas:
+      "Ne remplace pas votre validation des faits critiques : elle reste humaine (N.1). Ne refait ni la recherche initiale, ni la bible, ni les visuels. Ne retraduit pas : lancez « Resynchroniser la traduction » ensuite.",
     saisie: "aucune",
     couteDuQuota: true,
   },
@@ -100,9 +102,9 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     libelle: "Resynchroniser la traduction",
     ceQuiTourne: "Retraduction des seuls chapitres français modifiés (docs/12 §2).",
     casDusage: "Après toute mise à jour française.",
-    cout: "La traduction de la langue visée et son Tribunal. ⚠ Aujourd'hui TOUS les chapitres sont retraduits, pas les seuls chapitres français modifiés que docs/12 §2 décrit — dette datée D-033.",
+    cout: "Le plan retraduit les seuls chapitres que le run nomme — environ 2,5 % du quota d'un livre pour un chapitre sur huit, contre 10 % pour la langue entière. Depuis ce menu, aucun chapitre n'est désigné : c'est donc une resynchronisation COMPLÈTE de la langue visée que vous lancez. Le ciblage sert au run enchaîné après une mise à jour française, qui sait, lui, quels chapitres ont bougé.",
     neFaitPas:
-      "Ne touche pas au texte français. Ne crée pas une langue que le livre n'a pas déjà au plan.",
+      "Ne touche pas au texte français. Ne refait pas la bible de traduction : le glossaire figé est ce qui donne au livre anglais son unité d'un bout à l'autre. Ne crée pas une langue que le livre n'a pas déjà au plan.",
     saisie: "langues",
     couteDuQuota: true,
   },
