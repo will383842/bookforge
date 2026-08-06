@@ -1459,10 +1459,16 @@ que n'en écrire aucune : le manque se voit, l'image vide se publie.
   un worker tué laisse la ligne `processing` pour toujours. Demande une migration.
 - **Rien ne chaîne `translate-sync` après une mise à jour FR** : l'édition sort avec le
   nouveau chapitre en français et l'ancien en anglais, sous le même numéro de version.
-- **Un test du worker a échoué UNE fois puis passé quatre fois** (`fabrication-traduction
-.casseur.test.ts`, quand les deux fichiers `fabrication*` tournent ensemble) : cela sent
-  l'état partagé entre fichiers de test. Un test qui échoue une fois sur cinq est un test
-  auquel on cesse de croire, et c'est ainsi qu'un vrai défaut passe pour un caprice.
+- ~~**Un test du worker a échoué UNE fois puis passé quatre fois**~~ — **NON REPRODUIT,
+  cause identifiée.** Onze exécutions (neuf sur les deux fichiers `fabrication*` ensemble,
+  deux sur la suite worker complète, 242 tests) sans un seul échec. L'hypothèse d'un état
+  partagé ne tient pas : les deux fichiers posent bien `BOOKFORGE_HOME` sur le même
+  processus, mais Vitest exécute les fichiers d'un même travailleur en SÉQUENCE, donc le
+  `afterAll` de l'un précède toujours le `beforeAll` de l'autre. L'échec unique a été
+  observé pendant qu'une AUTRE escouade réécrivait `packages/fabrication/src/kit/`, dont un
+  fichier ne compilait pas à cet instant : ce n'était pas un test instable mais la lecture
+  d'un arbre à moitié écrit — la conséquence normale de deux escouades simultanées, et la
+  raison pour laquelle l'orchestrateur intègre seul et mesure après.
 - **Rattrapage des éditions traduites déjà en base sans `campaignCode`** : la correction ne
   pose le code qu'à la naissance, ce que dit docs/15 §2 bis. Les éditions antérieures
   restent sans code.
