@@ -1,0 +1,141 @@
+import type { ReactNode } from "react";
+import { Badge, Carte } from "@/components/ui";
+import { chargerReglages } from "@/lib/donnees";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * LES RÉGLAGES (docs/14 §2, « Autres ») : « connexion Claude Max avec état du plan, clés
+ * optionnelles, dossiers, sauvegardes, plafonds ».
+ *
+ * L'écran est en LECTURE. Ce n'est pas un raccourci : `config.json` vit dans la racine de
+ * données de l'utilisateur (docs/02 §4) et c'est `bookforge doctor` / `bookforge config`
+ * qui l'écrivent, avec leurs contrôles. Un formulaire ici aurait dupliqué ces contrôles ou
+ * s'en serait passé — et un réglage écrit sans contrôle est un réglage qui casse un run
+ * plus tard, loin de l'écran qui l'a produit. Ce que cet écran doit à l'utilisateur, c'est
+ * la VÉRITÉ sur ce qui est actif, et le chemin exact du fichier à modifier.
+ *
+ * Aucun secret n'est affiché : la page dit qu'une clé est POSÉE, jamais sa valeur.
+ */
+export default async function Reglages(): Promise<ReactNode> {
+  const reglages = await chargerReglages();
+
+  return (
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <h1 className="font-edition text-3xl font-semibold tracking-tight">Réglages</h1>
+        <p className="max-w-prose text-encre-douce">
+          Ce qui est réellement actif sur cette machine. Pour changer un réglage, modifiez{" "}
+          <code className="text-encre">{reglages.fichierConfig}</code> puis relancez{" "}
+          <code className="text-encre">bookforge doctor</code> — c'est lui qui valide, pas cet
+          écran.
+        </p>
+      </div>
+
+      <Section titre="Passerelle Claude">
+        <Champ terme="Mode" valeur={libelleMode(reglages.llm.mode)} />
+        <Champ terme="Appels simultanés" valeur={String(reglages.llm.concurrency)} />
+        <Champ
+          terme="Clé API optionnelle"
+          valeur={
+            reglages.clesPosees.length === 0
+              ? "aucune — le mode Claude Max n'en demande pas"
+              : `${reglages.clesPosees.join(", ")} — valeur jamais affichée`
+          }
+        />
+        {reglages.llm.mode === "mock" && (
+          <p className="sm:col-span-2 text-sm text-alerte">
+            En mode simulé, aucun appel n'est envoyé à Claude et aucun quota n'est consommé : les
+            livres produits sont des livres de test.
+          </p>
+        )}
+      </Section>
+
+      <Section titre="Dossiers">
+        <Champ terme="Racine des données" valeur={reglages.dossiers.racine} mono />
+        <Champ terme="Visuels" valeur={reglages.dossiers.assets} mono />
+        <Champ terme="Exports" valeur={reglages.dossiers.exports} mono />
+        <Champ terme="Sauvegardes" valeur={reglages.dossiers.backups} mono />
+        <Champ terme="Journaux" valeur={reglages.dossiers.logs} mono />
+        <Champ terme="Secrets" valeur={reglages.dossiers.secrets} mono />
+      </Section>
+
+      <Section titre="Sauvegardes">
+        <Champ
+          terme="Automatique quotidienne"
+          valeur={reglages.backups.autoDaily ? "activée" : "désactivée"}
+        />
+        <Champ
+          terme="Rétention"
+          valeur={`${reglages.backups.keepDaily} quotidiennes, ${reglages.backups.keepWeekly} hebdomadaires, ${reglages.backups.keepMonthly} mensuelles`}
+        />
+        <Champ
+          terme="Dernière sauvegarde"
+          valeur={
+            reglages.derniereSauvegarde === null
+              ? "aucune — lancez « bookforge backup »"
+              : reglages.derniereSauvegarde.toLocaleString("fr-FR")
+          }
+        />
+        <Champ terme="Sauvegardes présentes" valeur={String(reglages.nombreSauvegardes)} />
+      </Section>
+
+      <Section titre="Plafonds">
+        <Champ
+          terme="Durée maximale par livre"
+          valeur={`${reglages.limits.maxMinutesPerBook} minutes`}
+        />
+        <Champ
+          terme="Boucles qualité par chapitre"
+          valeur={`${reglages.limits.maxLoopsPerChapter} avant arbitrage humain`}
+        />
+      </Section>
+
+      <Section titre="Défauts du wizard">
+        <Champ terme="Moule" valeur={reglages.defaults.moldSlug} />
+        <Champ terme="Public" valeur={reglages.defaults.audienceSlug} />
+        <Champ
+          terme="Longueur"
+          valeur={`${reglages.defaults.wordCount.toLocaleString("fr-FR")} mots`}
+        />
+        <Champ terme="Langues" valeur={reglages.defaults.locales.join(", ")} />
+        <Champ terme="Formats" valeur={reglages.defaults.formats.join(", ")} />
+        <Champ terme="Couverture" valeur={reglages.defaults.coverMode} />
+      </Section>
+    </div>
+  );
+}
+
+function Section({ titre, children }: { titre: string; children: ReactNode }): ReactNode {
+  return (
+    <section className="space-y-3">
+      <h2 className="font-edition text-xl">{titre}</h2>
+      <Carte>
+        <dl className="grid gap-4 text-sm sm:grid-cols-2">{children}</dl>
+      </Carte>
+    </section>
+  );
+}
+
+function Champ({
+  terme,
+  valeur,
+  mono,
+}: {
+  terme: string;
+  valeur: ReactNode;
+  mono?: boolean;
+}): ReactNode {
+  return (
+    <div>
+      <dt className="text-encre-douce">{terme}</dt>
+      <dd className={mono === true ? "break-all font-mono text-xs" : "font-medium"}>{valeur}</dd>
+    </div>
+  );
+}
+
+function libelleMode(mode: string): ReactNode {
+  if (mode === "mock") return <Badge ton="alerte">simulé (aucun quota consommé)</Badge>;
+  if (mode === "claude-max") return <Badge ton="succes">Claude Max (abonnement)</Badge>;
+  return <Badge>{mode}</Badge>;
+}

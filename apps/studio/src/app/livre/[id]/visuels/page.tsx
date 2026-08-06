@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Badge, Bouton, Carte, EtatVide } from "@/components/ui";
+import { Apercu } from "@/components/apercu";
 import { chargerVisuels } from "@/lib/donnees";
+import { libelleVisuel } from "@/lib/libelles";
 
 export const dynamic = "force-dynamic";
 
@@ -38,14 +40,31 @@ export default async function OngletVisuels({
                 {visuel.approved ? "Approuvé" : "En attente"}
               </Badge>
             </div>
+
+            {/* Une « galerie » sans image n'est pas une galerie : c'est un inventaire.
+                docs/14 §2 demande de regarder les visuels, et le Juge Visuel juge ce qui
+                est ICI — pas ce que la ligne de base en dit. */}
+            <a
+              href={`/fichier?chemin=${encodeURIComponent(visuel.filePath)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="block"
+            >
+              <Apercu
+                chemin={visuel.filePath}
+                alt={visuel.altText ?? `Visuel ${visuel.figKey ?? visuel.type}`}
+                className="h-40 w-full rounded border border-bord"
+                absent="fichier non rendu"
+              />
+            </a>
             <dl className="space-y-1 text-sm text-encre-douce">
               <div className="flex gap-2">
                 <dt>Type</dt>
-                <dd className="font-medium text-encre">{visuel.type}</dd>
+                <dd className="font-medium text-encre">{libelleVisuel(visuel.type)}</dd>
               </div>
               <div className="flex gap-2">
                 <dt>Source</dt>
-                <dd className="font-medium text-encre">{visuel.source}</dd>
+                <dd className="font-medium text-encre">{libelleVisuel(visuel.source)}</dd>
               </div>
               <div className="flex gap-2">
                 <dt>e-ink</dt>

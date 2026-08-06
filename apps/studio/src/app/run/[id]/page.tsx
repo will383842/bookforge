@@ -4,7 +4,8 @@ import Link from "next/link";
 import { runPlanSchema } from "@bookforge/shared";
 import { Badge, Bouton, Carte, Progression } from "@/components/ui";
 import { Timeline, type StatutEtape } from "@/components/timeline";
-import { chargerRun, progressionDuRun } from "@/lib/donnees";
+import { chargerRun, heureDeReprise, progressionDuRun } from "@/lib/donnees";
+import { causeDePause, libelleRun, libelleTypeDeRun } from "@/lib/libelles";
 import { raconterEtape } from "@/lib/narration";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ export default async function PageRun({
   const faites = run.steps.filter((etape) => etape.status === "done").length;
   const enCours = run.steps.find((etape) => etape.status === "running");
   const echouees = run.steps.filter((etape) => etape.status === "failed");
+  const cause = causeDePause(run.status, run.pausedReason, heureDeReprise(run.pausedReason));
 
   return (
     <div className="space-y-8">
@@ -50,9 +52,9 @@ export default async function PageRun({
                 run.status === "running" ? "accent" : run.status === "failed" ? "danger" : "neutre"
               }
             >
-              {run.status}
+              {libelleRun(run.status)}
             </Badge>
-            <Badge>{run.kind}</Badge>
+            <Badge>{libelleTypeDeRun(run.kind)}</Badge>
           </div>
         </div>
         <div className="flex gap-2">
@@ -80,10 +82,19 @@ export default async function PageRun({
           <Compteur terme="En échec" valeur={String(echouees.length)} />
           <Compteur terme="Reprise" valeur={run.status === "paused_quota" ? "automatique" : "—"} />
         </dl>
-        {run.pausedReason !== null && (
-          <p className="rounded-lg bg-alerte-doux px-4 py-3 text-sm text-alerte">
-            {run.pausedReason}
-          </p>
+        {/* La cause en FRANÇAIS, et la trace brute repliée en dessous. Le message du
+            service — « 429 rate_limit_error at … resets at … » — a sa valeur : c'est la
+            preuve. Mais l'utilisateur qui rouvre son écran a besoin d'une phrase. */}
+        {cause.phrase !== "" && (
+          <div className="space-y-2 rounded-lg bg-alerte-doux px-4 py-3 text-sm text-alerte">
+            <p data-testid="cause-pause">{cause.phrase}</p>
+            {cause.trace !== null && (
+              <details>
+                <summary className="cursor-pointer text-xs">Message exact du service</summary>
+                <code className="mt-1 block break-all text-xs">{cause.trace}</code>
+              </details>
+            )}
+          </div>
         )}
       </Carte>
 

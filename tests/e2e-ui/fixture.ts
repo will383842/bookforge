@@ -16,7 +16,7 @@
  */
 
 import { runSeeds, type PrismaClient } from "@bookforge/db";
-import { runPlanSchema } from "@bookforge/shared";
+import { chargesSchema, promptSnapshotContentSchema, runPlanSchema } from "@bookforge/shared";
 import {
   createTestClient,
   ensureTestDatabase,
@@ -114,6 +114,114 @@ const PIVOT_CONCLUSION = `# Ce que vous savez faire maintenant
 Vous avez un dispositif, et surtout vous avez une preuve : la dernière restauration que
 vous avez faite vous-même. Notez-en la date. Refaites-la dans six mois.
 `;
+
+/**
+ * La composition de couverture, dans la forme que la FABRICATION écrit réellement
+ * (apps/worker/src/visuals.ts) — pas dans une forme inventée pour le test.
+ *
+ * La version précédente inventait un champ `quatrieme` que rien n'écrit : la section « 4e
+ * de couverture » du point de contrôle était donc pleine en test et vide sur tout livre
+ * réel. Deux erreurs qui se confirmaient l'une l'autre, et un test qui certifiait l'absence
+ * de la fonctionnalité qu'il prétendait vérifier.
+ */
+const COMPOSITION_COUVERTURE = {
+  svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 322.62 235.98'></svg>",
+  geometry: {
+    widthMm: 322.62,
+    heightMm: 235.98,
+    pageWidthMm: 156.61,
+    spineMm: 9.4,
+    bleedMm: 3.175,
+    safetyMm: 6.35,
+    spineSafetyMm: 1.6,
+    safeArea: { xMm: 9.525, yMm: 9.525, widthMm: 303.57, heightMm: 216.93 },
+    barcodeZone: { xMm: 15.875, yMm: 190.5, widthMm: 50.8, heightMm: 30.48 },
+    spineTextAllowed: true,
+  },
+  blocks: [{ name: "front.title", panel: "front" }],
+  direction: "typographique",
+  pageCountReference: 148,
+  exports: {
+    svg: "exports/1.0-fr/sauvegarder-couverture.svg",
+    ebookJpg: "exports/1.0-fr/sauvegarder-couverture.jpg",
+    fullWrapPdf: "exports/1.0-fr/sauvegarder-fullwrap.pdf",
+  },
+};
+
+/**
+ * Le TEXTE de 4e de couverture, tel que l'étape I6 le rend (`backCoverCopySchema`). C'est
+ * là qu'il vit — la composition ne le porte pas.
+ */
+const SORTIE_I6 = {
+  backCover: {
+    category: "Informatique pratique",
+    hook: "Vous avez déjà perdu un fichier. Vous n'en perdrez plus.",
+    bullets: [
+      "Monter un dispositif 3-2-1 en trois soirées",
+      "Vérifier une restauration sans y passer le week-end",
+      "Savoir quel support acheter, et lequel éviter",
+    ],
+    pitch:
+      "Ce livre construit une sauvegarde que vous saurez vérifier, et vous apprend à en faire la preuve — la seule chose qui distingue une sauvegarde d'une intention.",
+    proof: {
+      quote: "La méthode la plus honnête que j'aie lue sur le sujet.",
+      attribution: "Un lecteur de la première édition",
+    },
+    bio: "Auteur de guides pratiques sur l'hygiène numérique.",
+    footer: "Axion-IA · axion-ia.com",
+    wordCount: 92,
+  },
+};
+
+/**
+ * Le jeu de prompts GELÉ, dans la forme de `promptSnapshotContentSchema` (docs/07 §4).
+ * Validé à la construction : un test qui écrit une forme que le pipeline ne produit pas
+ * teste son propre malentendu.
+ */
+const SNAPSHOT_PROMPTS = promptSnapshotContentSchema.parse({
+  frozenAt: "2026-08-01T09:00:00.000Z",
+  prompts: [
+    {
+      templateKey: "R1-etude-de-marche",
+      templateVersion: 1,
+      model: "sonnet",
+      content: "Tu es analyste de marché. Étudie le paysage éditorial de {{sujet}}…",
+    },
+    {
+      templateKey: "A3-bible-du-livre",
+      templateVersion: 1,
+      model: "opus",
+      content: "Construis la bible du livre à partir de la stratégie retenue…",
+    },
+    {
+      templateKey: "E3-redaction-chapitre",
+      templateVersion: 2,
+      model: "opus",
+      content: "Rédige le chapitre {{numero}} en suivant son brief…",
+      editedByUser: true,
+    },
+    {
+      templateKey: "J6-juge-ennui",
+      templateVersion: 1,
+      model: "sonnet",
+      content: "Tu es le Juge Ennui. Cite exactement les passages où l'attention décroche…",
+    },
+  ],
+  verification: { linterPassed: true, judgePassed: true, corrections: [] },
+});
+
+/**
+ * Le motif de pause quota, dans la forme BRUTE du service — deux horodatages, celui de
+ * l'incident puis celui de la reprise, en anglais. C'est ce que le worker enregistre.
+ *
+ * L'heure de reprise est calculée à l'exécution, quelques heures dans le futur : la version
+ * précédente figeait une date qui est devenue passée, et plus rien ne le voyait.
+ */
+function motifDePauseQuota(): string {
+  const incident = new Date(Date.now() - 8 * 60_000);
+  const reprise = new Date(Date.now() + 5 * 60 * 60_000);
+  return `429 rate_limit_error at ${incident.toISOString()} — usage limit reached, resets at ${reprise.toISOString()}`;
+}
 
 const PIVOT_INTRO_EN = `# Why this book exists
 
@@ -342,22 +450,7 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
       covers: {
         create: [
           {
-            layers: {
-              direction: "typographique",
-              pageCountReference: 148,
-              geometry: {
-                widthMm: 322.62,
-                heightMm: 235.98,
-                spineMm: 9.4,
-                spineTextAllowed: true,
-              },
-              quatrieme:
-                "Vous avez déjà perdu un fichier. Ce livre construit, en trois soirées, une sauvegarde que vous saurez vérifier — et vous apprend à en faire la preuve.",
-              exports: {
-                "full-wrap": "exports/1.0-fr/sauvegarder-fullwrap.pdf",
-                ebook: "exports/1.0-fr/sauvegarder-couverture.jpg",
-              },
-            },
+            layers: COMPOSITION_COUVERTURE as never,
             chosenBgAssetId: schema.id,
           },
         ],
@@ -413,20 +506,19 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
       plan,
       status: "completed",
       steps: {
-        create: plan.steps.map((etape) => ({ stepKey: etape.key, status: "done" })),
+        create: plan.steps.map((etape) => ({
+          stepKey: etape.key,
+          status: "done",
+          // L'étape I6 porte sa SORTIE : c'est là que vit le texte de 4e de couverture
+          // (docs/11 §4.3), et c'est là que le Studio va le chercher.
+          ...(etape.key === "I6" ? { output: SORTIE_I6 as never } : {}),
+        })),
       },
+      // Le jeu de prompts gelé passe par son schéma miroir : la forme inventée
+      // précédemment (`{key, chars}`, `lint.ok`) n'existe nulle part, et l'onglet Prompts
+      // affichait donc « voir le rapport » quoi qu'il arrive.
       snapshot: {
-        create: {
-          content: {
-            prompts: [
-              { key: "R1", chars: 2_480 },
-              { key: "A3", chars: 3_120 },
-              { key: "E3", chars: 5_760 },
-              { key: "J6", chars: 1_940 },
-            ],
-            lint: { ok: true, findings: [] },
-          },
-        },
+        create: { content: SNAPSHOT_PROMPTS as never },
       },
     },
     select: { id: true },
@@ -471,14 +563,18 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
         loop: 1,
         score: 6.2,
         passed: false,
-        charges: [
+        charges: chargesSchema.parse([
           {
+            criterion: "Promesse tenue",
+            severity: "majeur",
             quote: "Il existe plusieurs supports. Chacun a ses avantages et ses inconvénients.",
-            problem:
+            location: "Chapitre « Choisir son support », paragraphe 1",
+            explanation:
               "Deux phrases creuses qui n'apprennent rien : le lecteur sait déjà qu'un choix a des avantages.",
-            fix: "Nommer les quatre supports et donner leur coût sur cinq ans, chiffres à l'appui.",
+            suggestion:
+              "Nommer les quatre supports et donner leur coût sur cinq ans, chiffres à l'appui.",
           },
-        ],
+        ]),
       },
       {
         runId: run.id,
@@ -489,13 +585,16 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
         loop: 1,
         score: 6.8,
         passed: false,
-        charges: [
+        charges: chargesSchema.parse([
           {
+            criterion: "Chapitre autoportant",
+            severity: "important",
             quote: "Nous verrons dans le prochain chapitre comment mettre tout cela en pratique.",
-            problem: "Le chapitre repousse sa promesse au suivant sans rien livrer.",
-            fix: "Terminer sur une décision applicable : quel support acheter, et pourquoi.",
+            location: "Chapitre « Choisir son support », dernier paragraphe",
+            explanation: "Le chapitre repousse sa promesse au suivant sans rien livrer.",
+            suggestion: "Terminer sur une décision applicable : quel support acheter, et pourquoi.",
           },
-        ],
+        ]),
       },
     ],
   });
@@ -522,8 +621,10 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
       kind: "full",
       plan,
       status: "paused_quota",
-      pausedReason:
-        "Fenêtre de quota Claude Max épuisée — reprise automatique à 2026-08-05T14:30:00Z",
+      // Le message BRUT du service, tel que le worker l'enregistre : il porte d'abord
+      // l'heure de l'incident, puis celle de la reprise. C'est la forme qui a fait mentir
+      // l'écran — la fixture doit donc l'écrire, pas une phrase française rédigée à la main.
+      pausedReason: motifDePauseQuota(),
       steps: {
         create: plan.steps.map((etape, rang) => ({
           stepKey: etape.key,

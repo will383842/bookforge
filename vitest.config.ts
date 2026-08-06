@@ -7,7 +7,20 @@ import { defineConfig } from "vitest/config";
  */
 export default defineConfig({
   test: {
-    include: ["packages/**/*.test.ts", "apps/worker/**/*.test.ts", "tests/**/*.test.ts"],
+    /**
+     * `apps/studio` est inclus depuis le lot 8. Il ne l'était pas, et le relecteur casseur
+     * a montré ce que cela coûtait : toute la logique de DÉCISION du Studio — synthèse des
+     * verdicts, heure de reprise du quota, statut affiché — est de la fonction pure, et
+     * elle n'avait aucun test. Quatre défauts de calcul y vivaient, dont deux produisaient
+     * un vert menteur sur l'écran qui décide de publier. La couverture, elle, ne les
+     * mesurait même pas : elle était aveugle plutôt que rouge.
+     */
+    include: [
+      "packages/**/*.test.ts",
+      "apps/worker/**/*.test.ts",
+      "apps/studio/**/*.test.ts",
+      "tests/**/*.test.ts",
+    ],
     exclude: [
       "**/node_modules/**",
       "**/dist/**",
@@ -36,7 +49,10 @@ export default defineConfig({
       // (run, contexte, exécution, persistance, éditions, ordonnancement) — près de deux
       // mille lignes qui n'étaient pas mesurées du tout, alors que docs/16 §2 fixe un seuil
       // de 80 % sur le code hors UI.
-      include: ["packages/*/src/**/*.ts", "apps/worker/src/**/*.ts"],
+      // `apps/studio/src/lib` seulement : les composants React sont couverts par
+      // Playwright (docs/16 §1), la LOGIQUE l'est ici. Mesurer les `.tsx` gonflerait le
+      // dénominateur d'un code que la suite unitaire n'a pas vocation à exécuter.
+      include: ["packages/*/src/**/*.ts", "apps/worker/src/**/*.ts", "apps/studio/src/lib/**/*.ts"],
       exclude: ["**/*.test.ts", "**/__fixtures__/**", "packages/*/src/**/index.ts"],
       reportsDirectory: "coverage",
     },

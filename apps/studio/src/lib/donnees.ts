@@ -16,32 +16,35 @@ import "server-only";
  * depuis un composant client doit échouer À LA COMPILATION, pas exposer une connexion.
  */
 
+import { existsSync, readdirSync } from "node:fs";
 import { getPrisma, type PrismaClient } from "@bookforge/db";
+import { parseBackupId } from "@bookforge/db/backup";
+import { z } from "zod";
 import {
+  backCoverCopySchema,
   commandPayloadSchema,
-  runPlanSchema,
-  runProgress,
+  getRuntime,
+  getPaths,
   type CommandName,
   type CommandPayload,
 } from "@bookforge/shared";
-import { z } from "zod";
+import type { QuatriemeLue } from "@/app/livre/[id]/couverture/vues";
+import { progressionDuRun, statutDuLivre, heureDeReprise, type StatutLivre } from "./etat";
+import { synthetiserQualite, type CibleJugee } from "./verdicts";
+
+/**
+ * Les décisions PURES vivent dans `etat.ts` et `verdicts.ts`, sans `server-only`, pour
+ * être testables sans PostgreSQL. Elles sont réexportées ici parce que les écrans les
+ * connaissent par cette porte depuis le début du lot.
+ */
+export { progressionDuRun, statutDuLivre, heureDeReprise };
+export type { StatutLivre, CibleJugee };
 
 export function prisma(): PrismaClient {
   return getPrisma();
 }
 
 /* ============================================================== bibliothèque */
-
-/** Statut affiché sur une carte de la bibliothèque (docs/14 §2, « statut vivant »). */
-export type StatutLivre =
-  | { kind: "brouillon" }
-  | { kind: "generation"; progression: number; etape: string }
-  | { kind: "pause-quota"; reprise: Date | null }
-  | { kind: "pause-utilisateur" }
-  | { kind: "a-valider" }
-  | { kind: "pret" }
-  | { kind: "publie" }
-  | { kind: "echec"; message: string };
 
 export interface CarteLivre {
   id: string;
@@ -129,68 +132,6 @@ export async function listerLivres(): Promise<CarteLivre[]> {
       majLe: livre.updatedAt,
     };
   });
-}
-
-/** La règle d'affichage du statut — une seule fois, pour que la grille ne mente jamais. */
-export function statutDuLivre(input: {
-  statutLivre: string;
-  run: {
-    status: string;
-    pausedReason: string | null;
-    progression: number;
-    steps: { stepKey: string; status: string }[];
-  } | null;
-  statutEdition: string | null;
-}): StatutLivre {
-  const { run } = input;
-  if (run !== null) {
-    if (run.status === "running") {
-      return {
-        kind: "generation",
-        progression: run.progression,
-        etape: run.steps.find((etape) => etape.status === "running")?.stepKey ?? "démarrage",
-      };
-    }
-    // L'heure de reprise vit dans `pausedReason` (docs/05 §3) : la base ne porte pas de
-    // colonne dédiée, et inventer une heure serait pire que n'en afficher aucune.
-    if (run.status === "paused_quota") {
-      return { kind: "pause-quota", reprise: heureDeReprise(run.pausedReason) };
-    }
-    if (run.status === "paused_user") return { kind: "pause-utilisateur" };
-    if (run.status === "failed") {
-      return { kind: "echec", message: run.pausedReason ?? "cause inconnue" };
-    }
-  }
-  if (input.statutLivre === "published") return { kind: "publie" };
-  if (input.statutEdition === "ready" || input.statutLivre === "ready") return { kind: "pret" };
-  if (input.statutEdition === "awaiting_review") return { kind: "a-valider" };
-  return { kind: "brouillon" };
-}
-
-/**
- * Progression PONDÉRÉE d'un run — `runProgress` du DAG partagé (docs/06 §6), jamais un
- * ratio d'étapes maison : « pas de 99 % qui dure une heure ». Un plan illisible rend 0
- * plutôt qu'un chiffre inventé.
- */
-export function progressionDuRun(
-  plan: unknown,
-  steps: readonly { stepKey: string; status: string }[],
-): number {
-  const parse = runPlanSchema.safeParse(plan);
-  if (!parse.success) return 0;
-  return runProgress(
-    parse.data.steps,
-    steps.map((etape) => ({ key: etape.stepKey, status: etape.status as never })),
-  );
-}
-
-/** L'heure de reprise annoncée par la pause quota, quand le motif en porte une. */
-export function heureDeReprise(pausedReason: string | null): Date | null {
-  if (pausedReason === null) return null;
-  const trouve = /\d{4}-\d{2}-\d{2}T[\d:.]+Z?/.exec(pausedReason);
-  if (trouve === null) return null;
-  const date = new Date(trouve[0]);
-  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /* ================================================================== un livre */
@@ -356,8 +297,13 @@ export interface EtatSysteme {
  * `bookforge doctor` : l'UI affiche ce qu'elle peut lire sans bloquer le rendu.
  */
 export async function chargerEtatSysteme(): Promise<EtatSysteme> {
-  const db = prisma();
   try {
+    // `prisma()` est DANS le `try`, et cette ligne compte : sans `DATABASE_URL`, il ne
+    // rend pas un client en panne, il LÈVE. Comme la barre système est rendue par la coque
+    // racine, la levée traversait tous les écrans du Studio et affichait l'erreur générique
+    // de Next — sans cause en français, sans geste de réparation, sur exactement le cas que
+    // l'exigence UX 4 vise et qui est le plus probable au premier lancement.
+    const db = prisma();
     const [livres, dernierRun] = await Promise.all([
       db.book.count({ where: { deletedAt: null } }),
       db.pipelineRun.findFirst({
@@ -365,12 +311,109 @@ export async function chargerEtatSysteme(): Promise<EtatSysteme> {
         select: { id: true, status: true },
       }),
     ]);
-    return { base: true, livres, dernierRun, derniereSauvegarde: null };
+    return { base: true, livres, dernierRun, derniereSauvegarde: derniereSauvegarde() };
   } catch {
-    // Base injoignable : c'est LE cas que l'exigence UX 4 vise — l'écran doit le dire en
-    // français et proposer le geste, pas afficher une trace de pile.
     return { base: false, livres: 0, dernierRun: null, derniereSauvegarde: null };
   }
+}
+
+/**
+ * La date de la sauvegarde la plus récente, lue sur le DISQUE (docs/18 §2). Le nom d'une
+ * sauvegarde porte sa date (`backupId`) : la lire évite d'ouvrir chaque manifeste pour un
+ * chiffre affiché dans une barre discrète. Aucune sauvegarde, ou dossier absent : `null`,
+ * jamais une date inventée.
+ */
+function derniereSauvegarde(): Date | null {
+  try {
+    const dossier = getPaths().backups;
+    if (!existsSync(dossier)) return null;
+    const dates = readdirSync(dossier)
+      .map((nom) => parseBackupId(nom.replace(/\.[^.]+$/, "")))
+      .filter((date): date is Date => date !== undefined)
+      .sort((a, b) => b.getTime() - a.getTime());
+    return dates[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/* ================================================================= réglages */
+
+export interface ReglagesLus {
+  fichierConfig: string;
+  llm: { mode: string; concurrency: number };
+  clesPosees: string[];
+  dossiers: {
+    racine: string;
+    assets: string;
+    exports: string;
+    backups: string;
+    logs: string;
+    secrets: string;
+  };
+  backups: { autoDaily: boolean; keepDaily: number; keepWeekly: number; keepMonthly: number };
+  limits: { maxMinutesPerBook: number; maxLoopsPerChapter: number };
+  defaults: {
+    moldSlug: string;
+    audienceSlug: string;
+    wordCount: number;
+    locales: string[];
+    formats: string[];
+    coverMode: string;
+  };
+  derniereSauvegarde: Date | null;
+  nombreSauvegardes: number;
+}
+
+/**
+ * Ce qui est RÉELLEMENT actif sur cette machine (écran Réglages, docs/14 §2).
+ *
+ * Les secrets ne sont jamais lus : on liste les NOMS des fichiers présents dans
+ * `~/BookForge/secrets/`, pas leur contenu. Un écran qui affiche une clé la met dans une
+ * capture d'écran, dans un partage d'écran, et un jour dans un ticket.
+ */
+export async function chargerReglages(): Promise<ReglagesLus> {
+  const { paths, config } = getRuntime({ reload: true });
+  let clesPosees: string[] = [];
+  let nombreSauvegardes = 0;
+  try {
+    clesPosees = existsSync(paths.secrets)
+      ? readdirSync(paths.secrets).filter((nom) => !nom.startsWith("."))
+      : [];
+  } catch {
+    clesPosees = [];
+  }
+  try {
+    nombreSauvegardes = existsSync(paths.backups) ? readdirSync(paths.backups).length : 0;
+  } catch {
+    nombreSauvegardes = 0;
+  }
+
+  return {
+    fichierConfig: paths.configFile,
+    llm: { mode: config.llm.mode, concurrency: config.llm.concurrency },
+    clesPosees,
+    dossiers: {
+      racine: paths.root,
+      assets: paths.assets,
+      exports: paths.exports,
+      backups: paths.backups,
+      logs: paths.logs,
+      secrets: paths.secrets,
+    },
+    backups: config.backups,
+    limits: config.limits,
+    defaults: {
+      moldSlug: config.defaults.moldSlug,
+      audienceSlug: config.defaults.audienceSlug,
+      wordCount: config.defaults.wordCount,
+      locales: [...config.defaults.locales],
+      formats: [...config.defaults.formats],
+      coverMode: config.defaults.coverMode,
+    },
+    derniereSauvegarde: derniereSauvegarde(),
+    nombreSauvegardes,
+  };
 }
 
 /* ============================================================ atelier du livre */
@@ -418,7 +461,14 @@ export async function enteteLivre(bookId: string): Promise<EnteteLivre | null> {
   };
 }
 
-/** Les pièces d'une langue, dans l'ordre du livre — l'onglet Manuscrit et son miroir EN. */
+/**
+ * Les pièces d'une langue, dans l'ordre du livre — l'onglet Manuscrit et son miroir EN.
+ *
+ * Le COMPTE de versions vient d'un `_count`, pas de la longueur du tableau ramené : un
+ * chapitre passé par les six passes d'écriture et trois boucles de Tribunal en a plus que
+ * les cinq dernières, et l'écran annonçait « 5 version(s) » sans jamais dire qu'il
+ * tronquait.
+ */
 export async function chargerPieces(bookId: string, language: string) {
   const db = prisma();
   return db.chapter.findMany({
@@ -427,6 +477,7 @@ export async function chargerPieces(bookId: string, language: string) {
     include: {
       currentVersion: true,
       versions: { orderBy: { createdAt: "desc" }, take: 5 },
+      _count: { select: { versions: true } },
     },
   });
 }
@@ -446,13 +497,19 @@ export async function chargerFaits(bookId: string) {
   });
 }
 
-/** Le jeu de prompts GELÉ du dernier run (onglet Prompts, docs/07 §4). */
+/**
+ * Le jeu de prompts GELÉ (onglet Prompts, docs/07 §4).
+ *
+ * Le dernier run qui EN PORTE UN, pas le dernier run tout court : un run partiel de
+ * docs/15, ou un run en échec avant le gel, n'a pas de `PromptSnapshot`, et l'écran
+ * affichait alors « aucun jeu gelé » alors que celui du run complet est en base.
+ */
 export async function chargerPromptSet(bookId: string) {
   const db = prisma();
   const run = await db.pipelineRun.findFirst({
-    where: { bookId },
+    where: { bookId, snapshot: { isNot: null } },
     orderBy: { createdAt: "desc" },
-    select: { id: true, snapshot: true },
+    select: { snapshot: true },
   });
   return run?.snapshot ?? null;
 }
@@ -463,60 +520,39 @@ export async function chargerEditions(bookId: string) {
   return db.edition.findMany({
     where: { bookId },
     orderBy: [{ language: "asc" }, { createdAt: "desc" }],
-    include: { exports: { orderBy: { type: "asc" } }, covers: true },
+    include: {
+      exports: { orderBy: { type: "asc" } },
+      // La couverture la PLUS RÉCENTE d'abord. Sans ordre explicite, une édition
+      // re-composée après changement de pagination pouvait afficher la géométrie périmée
+      // — « composée pour 148 pages » alors que le dos réel avait changé, c'est-à-dire
+      // très exactement l'erreur que cet écran sert à prévenir.
+      covers: {
+        orderBy: { createdAt: "desc" },
+        // Le fichier final est joint : c'est lui que la vignette 80 px et l'aperçu Amazon
+        // affichent. Sans lui, l'onglet Couverture parlait de la couverture sans la montrer.
+        include: { finalAsset: { select: { filePath: true } } },
+      },
+    },
   });
 }
 
-/** Une charge d'un juge — le reproche AVEC sa citation localisée (N.12). */
-export interface ChargeLue {
-  quote: string | null;
-  problem: string | null;
-  fix: string | null;
-}
-
-export interface CibleJugee {
-  targetId: string;
-  targetType: string;
-  /** Le nom lisible de la cible : « Chapitre 3 — … » plutôt qu'un cuid. */
-  libelle: string;
-  /** La pièce visée, quand la cible est une version de chapitre — sinon `null`. */
-  piece: { id: string; position: number; kind: string } | null;
-  language: string;
-  /** La dernière boucle jugée : c'est elle qui décide, pas la moyenne des boucles. */
-  boucle: number;
-  score: number;
-  passed: boolean;
-  verdicts: {
-    id: string;
-    judgeKey: string;
-    score: number;
-    passed: boolean;
-    loop: number;
-    humanOverride: boolean;
-    charges: ChargeLue[];
-  }[];
-}
-
 /**
- * Le rapport qualité d'un livre (onglet Qualité, exigence UX 5 : « chaque note est
- * cliquable vers le reproche cité »).
+ * Le rapport qualité d'un livre (onglet Qualité, exigence UX 5).
  *
- * Deux partis pris qui évitent un vert menteur :
- *
- * 1. On lit les verdicts du DERNIER run, et pour chaque cible on ne retient que la
- *    DERNIÈRE boucle. Un chapitre recalé en boucle 1 puis accepté en boucle 3 est accepté ;
- *    afficher la moyenne des trois donnerait une note que personne n'a jamais prononcée.
- * 2. Les charges sont lues défensivement : un juge qui n'a rien cité produit une liste
- *    vide, pas une charge fantôme.
+ * On lit les verdicts du dernier run QUI EN A RENDU. Prendre le dernier run tout court
+ * rendait une liste vide dès qu'un run postérieur n'avait pas jugé — run en échec, run
+ * partiel de docs/15, relance après coupure — et l'écran annonçait alors « aucune cible
+ * sous le seuil » pour un livre dont deux chapitres étaient recalés. Une phrase verte, sur
+ * l'écran qui décide de publier.
  */
 export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
   const db = prisma();
   const run = await db.pipelineRun.findFirst({
-    where: { bookId },
+    where: { bookId, verdicts: { some: {} } },
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });
-  if (run === undefined || run === null) return [];
+  if (run === null) return [];
 
   const [verdicts, chapitres] = await Promise.all([
     db.verdict.findMany({
@@ -536,89 +572,61 @@ export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
     }),
   ]);
 
-  // Un verdict vise une VERSION de chapitre, pas le chapitre : sans cette table, l'écran
-  // afficherait des identifiants opaques là où l'utilisateur cherche « Chapitre 3 ».
-  const pieceDeVersion = new Map<
-    string,
-    { libelle: string; id: string; position: number; kind: string }
-  >();
-  for (const chapitre of chapitres) {
-    for (const version of chapitre.versions) {
-      pieceDeVersion.set(version.id, {
-        libelle: `${chapitre.title} (${chapitre.kind}, ${chapitre.language})`,
-        id: chapitre.id,
-        position: chapitre.position,
-        kind: chapitre.kind,
-      });
-    }
-  }
-
-  const parCible = new Map<string, CibleJugee>();
-  for (const verdict of verdicts) {
-    const cle = `${verdict.targetType}:${verdict.targetId}`;
-    let cible = parCible.get(cle);
-    if (cible === undefined) {
-      const piece = pieceDeVersion.get(verdict.targetId);
-      cible = {
-        targetId: verdict.targetId,
-        targetType: verdict.targetType,
-        libelle: piece?.libelle ?? verdict.targetId,
-        piece:
-          piece === undefined ? null : { id: piece.id, position: piece.position, kind: piece.kind },
-        language: verdict.language,
-        boucle: verdict.loop,
-        score: 0,
-        passed: false,
-        verdicts: [],
-      };
-      parCible.set(cle, cible);
-    }
-    cible.boucle = Math.max(cible.boucle, verdict.loop);
-    cible.verdicts.push({
-      id: verdict.id,
-      judgeKey: verdict.judgeKey,
-      score: verdict.score,
-      passed: verdict.passed,
-      loop: verdict.loop,
-      humanOverride: verdict.humanOverride,
-      charges: lireCharges(verdict.charges),
-    });
-  }
-
-  for (const cible of parCible.values()) {
-    const derniers = cible.verdicts.filter((verdict) => verdict.loop === cible.boucle);
-    cible.verdicts = derniers;
-    cible.score =
-      derniers.length === 0
-        ? 0
-        : derniers.reduce((total, verdict) => total + verdict.score, 0) / derniers.length;
-    cible.passed = derniers.every((verdict) => verdict.passed);
-  }
-
-  return [...parCible.values()].sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
+  return synthetiserQualite(
+    verdicts,
+    chapitres.map((chapitre) => ({
+      id: chapitre.id,
+      position: chapitre.position,
+      kind: chapitre.kind,
+      title: chapitre.title,
+      language: chapitre.language,
+    })),
+    chapitres.flatMap((chapitre) =>
+      chapitre.versions.map((version) => ({ id: version.id, chapterId: chapitre.id })),
+    ),
+  );
 }
 
-const chargeSchema = z
-  .object({
-    quote: z.string().nullish(),
-    problem: z.string().nullish(),
-    fix: z.string().nullish(),
-  })
-  .passthrough();
-
-function lireCharges(brut: unknown): ChargeLue[] {
-  if (!Array.isArray(brut)) return [];
-  return brut.flatMap((element) => {
-    const parse = chargeSchema.safeParse(element);
-    if (!parse.success) return [];
-    return [
-      {
-        quote: parse.data.quote ?? null,
-        problem: parse.data.problem ?? null,
-        fix: parse.data.fix ?? null,
-      },
-    ];
+/**
+ * Le TEXTE de 4e de couverture (docs/11 §4.3, docs/14 §2 : « la 4e se relit là »).
+ *
+ * Il est lu dans la sortie de l'étape I6, et non dans `CoverDesign.layers` : la composition
+ * enregistrée ne le porte pas. Les écrans inventaient un champ `quatrieme` que rien
+ * n'écrit — la section « 4e de couverture » du point de contrôle était donc vide sur tout
+ * livre réel, et pleine en test parce que la fixture inventait le même champ. Le vert
+ * menteur parfait : deux erreurs qui se confirment l'une l'autre.
+ */
+export async function chargerQuatrieme(bookId: string): Promise<QuatriemeLue | null> {
+  const db = prisma();
+  const etape = await db.stepState.findFirst({
+    where: { run: { bookId }, stepKey: "I6", status: "done" },
+    orderBy: { createdAt: "desc" },
+    select: { output: true },
   });
+  const parse = z.object({ backCover: backCoverCopySchema }).passthrough().safeParse(etape?.output);
+  if (!parse.success) return null;
+  const quatrieme = parse.data.backCover;
+  return {
+    hook: quatrieme.hook,
+    bullets: [...quatrieme.bullets],
+    pitch: quatrieme.pitch,
+    proof: { quote: quatrieme.proof.quote, attribution: quatrieme.proof.attribution },
+    bio: quatrieme.bio,
+    footer: quatrieme.footer,
+    // Le compte ANNONCÉ par le modèle n'est pas une source : docs/11 §4.4 fait recompter le
+    // texte, et c'est le compte réel qui décide de l'invariant de surface.
+    motsReels: [
+      quatrieme.hook,
+      ...quatrieme.bullets,
+      quatrieme.pitch,
+      quatrieme.proof.quote,
+      quatrieme.bio,
+      quatrieme.footer,
+    ]
+      .join(" ")
+      .split(/\s+/u)
+      .filter(Boolean).length,
+  };
 }
 
 /**
@@ -627,16 +635,23 @@ function lireCharges(brut: unknown): ChargeLue[] {
  * la plus récente — pour que l'écran puisse montrer ce qui a DÉJÀ été décidé.
  */
 export async function chargerPointDeControle(bookId: string) {
+  const inclusions = {
+    exports: { orderBy: { type: "asc" } },
+    covers: {
+      orderBy: { createdAt: "desc" },
+      include: { finalAsset: { select: { filePath: true } } },
+    },
+  } as const;
   const db = prisma();
   const enAttente = await db.edition.findFirst({
     where: { bookId, status: "awaiting_review" },
     orderBy: { createdAt: "desc" },
-    include: { exports: { orderBy: { type: "asc" } }, covers: true },
+    include: inclusions,
   });
   if (enAttente !== null) return enAttente;
   return db.edition.findFirst({
     where: { bookId },
     orderBy: { createdAt: "desc" },
-    include: { exports: { orderBy: { type: "asc" } }, covers: true },
+    include: inclusions,
   });
 }

@@ -7,9 +7,13 @@ import {
   chargerPieces,
   chargerPointDeControle,
   chargerQualite,
+  chargerQuatrieme,
   enteteLivre,
   type CibleJugee,
 } from "@/lib/donnees";
+import { lireCouverture } from "@/lib/couverture";
+import { Apercu } from "@/components/apercu";
+import { libelleEdition } from "@/lib/libelles";
 import { Decision } from "./decision";
 
 export const dynamic = "force-dynamic";
@@ -43,12 +47,13 @@ export default async function PointDeControle({
   const livre = await enteteLivre(id);
   if (livre === null) notFound();
 
-  const [edition, piecesFr, piecesEn, faits, qualite] = await Promise.all([
+  const [edition, piecesFr, piecesEn, faits, qualite, quatrieme] = await Promise.all([
     chargerPointDeControle(id),
     chargerPieces(id, "fr"),
     chargerPieces(id, "en"),
     chargerFaits(id),
     chargerQualite(id),
+    chargerQuatrieme(id),
   ]);
 
   if (edition === null || piecesFr.length === 0) {
@@ -83,11 +88,7 @@ export default async function PointDeControle({
   const critiques = faits.filter((fait) => fait.critical).slice(0, FAITS_A_RELIRE);
 
   const couverture = edition.covers[0];
-  const geometrie = (couverture?.layers ?? null) as {
-    geometry?: { widthMm?: number; heightMm?: number; spineMm?: number };
-    pageCountReference?: number;
-    quatrieme?: string;
-  } | null;
+  const composition = lireCouverture(couverture?.layers);
 
   const cibles = piecesFr.map((piece) => ({
     valeur: piece.id,
@@ -107,7 +108,7 @@ export default async function PointDeControle({
           <Badge ton="accent">
             Édition {edition.language} · {edition.versionLabel}
           </Badge>
-          <Badge>{edition.status}</Badge>
+          <Badge>{libelleEdition(edition.status)}</Badge>
         </div>
       </header>
 
@@ -129,9 +130,14 @@ export default async function PointDeControle({
               {qualite.length > 1 ? "s" : ""}
             </p>
             <p className="text-sm text-encre-douce">
-              {recales.length === 0
-                ? "aucune sous le seuil"
-                : `${recales.length} encore sous le seuil`}
+              {/* « Aucune sous le seuil » quand AUCUN verdict n'a été rendu serait la
+                  phrase la plus dangereuse du produit : un vert sur l'écran qui décide de
+                  publier, prononcé par un tribunal qui n'a pas siégé. */}
+              {qualite.length === 0
+                ? "aucun verdict rendu pour ce run"
+                : recales.length === 0
+                  ? "aucune sous le seuil"
+                  : `${recales.length} encore sous le seuil`}
             </p>
           </div>
           {recales.length > 0 && (
@@ -226,26 +232,48 @@ export default async function PointDeControle({
                 de large.
               </p>
               <div className="flex items-end gap-4">
-                <div className="flex h-32 w-20 items-center justify-center rounded border border-bord bg-fond-doux text-center text-[0.55rem] leading-tight">
-                  {livre.title}
-                </div>
+                <Apercu
+                  chemin={couverture.finalAsset?.filePath ?? composition?.fichiers.ebookJpg ?? null}
+                  alt={`Couverture de « ${livre.title} », vignette de 80 pixels`}
+                  className="h-32 w-20 rounded border border-bord"
+                  absent={livre.title}
+                />
                 <span className="text-xs text-encre-douce">80 px</span>
               </div>
             </Carte>
             <Carte className="space-y-2">
               <h3 className="font-medium">Full-wrap déplié — la 4e de couverture</h3>
-              <p className="text-sm text-encre-douce">
-                {geometrie?.geometry?.widthMm !== undefined
-                  ? `${geometrie.geometry.widthMm.toFixed(1)} × ${geometrie.geometry.heightMm?.toFixed(1) ?? "?"} mm, dos ${geometrie.geometry.spineMm?.toFixed(2) ?? "?"} mm pour ${geometrie.pageCountReference ?? "?"} pages.`
-                  : "Géométrie non renseignée."}
-              </p>
-              {geometrie?.quatrieme !== undefined && (
-                <p className="whitespace-pre-wrap rounded-lg bg-fond-doux p-3 text-sm">
-                  {geometrie.quatrieme}
+              {composition === null ? (
+                <p className="text-sm text-alerte">
+                  La composition enregistrée n'est pas exploitable : ni géométrie, ni compte de
+                  pages. Ne validez pas ce livre avant de l'avoir recomposée.
+                </p>
+              ) : (
+                <p className="text-sm text-encre-douce">
+                  {composition.geometrie.widthMm.toFixed(1)} ×{" "}
+                  {composition.geometrie.heightMm.toFixed(1)} mm, dos{" "}
+                  {composition.geometrie.spineMm.toFixed(2)} mm pour {composition.pagesDeReference}{" "}
+                  pages.
                 </p>
               )}
+              {quatrieme === null ? (
+                <p className="text-sm text-encre-douce">
+                  Le texte de 4e n'est pas composé : le panneau arrière partirait muet.
+                </p>
+              ) : (
+                <div
+                  className="space-y-2 rounded-lg bg-fond-doux p-3 text-sm"
+                  data-testid="quatrieme-checkpoint"
+                >
+                  <p className="font-medium">{quatrieme.hook}</p>
+                  <p>{quatrieme.pitch}</p>
+                  <p className="text-xs text-encre-douce">
+                    {quatrieme.motsReels} mots sur le panneau arrière.
+                  </p>
+                </div>
+              )}
               <Link href={`/livre/${id}/couverture`} className="text-sm text-accent underline">
-                Ouvrir le studio de couverture →
+                Voir les deux vues et les zones de sécurité →
               </Link>
             </Carte>
           </div>

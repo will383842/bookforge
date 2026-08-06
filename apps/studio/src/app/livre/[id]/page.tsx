@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerPieces } from "@/lib/donnees";
+import { libellePiece } from "@/lib/libelles";
 
 export const dynamic = "force-dynamic";
 
@@ -52,8 +53,10 @@ export default async function OngletManuscrit({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-edition text-2xl">{piece.title}</h2>
               <div className="flex items-center gap-2">
-                <Badge>{piece.kind}</Badge>
-                <Badge>{piece.versions.length} version(s)</Badge>
+                <Badge>{libellePiece(piece.kind)}</Badge>
+                <Badge>
+                  {piece._count.versions} version{piece._count.versions > 1 ? "s" : ""}
+                </Badge>
               </div>
             </div>
             <Carte>

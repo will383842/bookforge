@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { chargesSchema } from "@bookforge/shared";
+import { lireCharges, synthetiserQualite, type VerdictLu } from "./verdicts";
+
+/**
+ * LA SYNTHÈSE DES VERDICTS — c'est elle qui écrit « Accepté » ou « Recalé » sur l'écran
+ * qui décide de publier. Elle est testée AVANT d'être crue : le relecteur casseur a montré
+ * qu'elle mentait de trois façons différentes, et aucune ne se voyait à l'œil.
+ */
+
+/** Une charge CANONIQUE, telle que `chargeSchema` (docs/08 §2) l'impose au Tribunal. */
+const CHARGE = {
+  criterion: "Promesse tenue",
+  severity: "majeur" as const,
+  quote: "Il existe plusieurs supports.",
+  location: "Chapitre 3, paragraphe 2",
+  explanation: "Deux phrases creuses qui n'apprennent rien au lecteur.",
+  suggestion: "Nommer les quatre supports et donner leur coût sur cinq ans.",
+};
+
+function verdict(patch: Partial<VerdictLu> = {}): VerdictLu {
+  return {
+    id: "v1",
+    judgeKey: "J6",
+    language: "fr",
+    targetType: "chapter_version",
+    targetId: "version-3",
+    loop: 1,
+    score: 6.2,
+    passed: false,
+    humanOverride: false,
+    charges: [CHARGE],
+    ...patch,
+  };
+}
+
+const PIECES = [
+  { id: "chap-3", position: 3, kind: "chapitre", title: "Choisir son support", language: "fr" },
+];
+const VERSIONS = [{ id: "version-3", chapterId: "chap-3" }];
+
+describe("lireCharges — la forme CANONIQUE d'un reproche (docs/08 §2)", () => {
+  it("lit `explanation` et `suggestion`, les vrais noms du schéma partagé", () => {
+    // Le Studio lisait `problem` et `fix`, deux champs qui n'existent nulle part. Comme sa
+    // lecture était permissive, la charge passait AMPUTÉE : la citation s'affichait, le
+    // reproche jamais. L'exigence UX 5 — « chaque note est cliquable vers le reproche
+    // cité » — était donc rompue sur toute donnée réelle, et verte en test.
+    expect(chargesSchema.safeParse([CHARGE]).success).toBe(true);
+
+    const lues = lireCharges([CHARGE]);
+    expect(lues).toHaveLength(1);
+    expect(lues[0]?.probleme).toBe("Deux phrases creuses qui n'apprennent rien au lecteur.");
+    expect(lues[0]?.correction).toBe(
+      "Nommer les quatre supports et donner leur coût sur cinq ans.",
+    );
+    expect(lues[0]?.citation).toBe("Il existe plusieurs supports.");
+    expect(lues[0]?.gravite).toBe("majeur");
+    expect(lues[0]?.ou).toBe("Chapitre 3, paragraphe 2");
+  });
+
+  it("ignore ce qui n'est pas une liste de reproches lisibles", () => {
+    expect(lireCharges(null)).toEqual([]);
+    expect(lireCharges("des reproches")).toEqual([]);
+    expect(lireCharges({ 0: CHARGE })).toEqual([]);
+    // Un élément sans citation n'est pas un reproche : docs/08 §2 fait de la citation la
+    // condition de recevabilité. L'afficher sans elle reviendrait à publier une accusation
+    // que rien n'étaye.
+    expect(lireCharges([{ explanation: "trop mou" }])).toEqual([]);
+  });
+});
+
+describe("synthetiserQualite — la note et le verdict affichés", () => {
+  it("nomme la pièce visée plutôt que l'identifiant de sa version", () => {
+    const [cible] = synthetiserQualite([verdict()], PIECES, VERSIONS);
+    expect(cible?.libelle).toContain("Choisir son support");
+    expect(cible?.piece?.position).toBe(3);
+  });
+
+  it("retient la dernière boucle DE CHAQUE JUGE, pas la dernière boucle globale", () => {
+    // Le cas normal d'une réécriture : on relance le juge qui a recalé, pas les autres.
+    // En ne gardant que `loop === max(loop)`, J3 disparaissait du calcul — et une cible
+    // dont un juge n'avait jamais retiré sa charge s'affichait « Accepté ».
+    const [cible] = synthetiserQualite(
+      [
+        verdict({ id: "a", judgeKey: "J6", loop: 1, score: 6.2, passed: false }),
+        verdict({ id: "b", judgeKey: "J3", loop: 1, score: 6.8, passed: false }),
+        verdict({ id: "c", judgeKey: "J6", loop: 2, score: 9.0, passed: true, charges: [] }),
+      ],
+      PIECES,
+      VERSIONS,
+    );
+    expect(cible?.verdicts.map((v) => v.judgeKey).sort()).toEqual(["J3", "J6"]);
+    expect(cible?.passed).toBe(false);
+    expect(cible?.score).toBeCloseTo((9.0 + 6.8) / 2, 5);
+  });
+
+  it("n'accepte jamais une cible sans verdict", () => {
+    // `every` rend `true` sur une liste vide : un « accepté » par défaut, dans le code qui
+    // décide de publier.
+    expect(synthetiserQualite([], PIECES, VERSIONS)).toEqual([]);
+  });
+
+  it("garde l'arbitrage humain visible", () => {
+    const [cible] = synthetiserQualite(
+      [verdict({ humanOverride: true, passed: true, score: 7.9 })],
+      PIECES,
+      VERSIONS,
+    );
+    expect(cible?.verdicts[0]?.humanOverride).toBe(true);
+  });
+
+  it("classe les cibles par libellé, pour un rapport stable d'une lecture à l'autre", () => {
+    const cibles = synthetiserQualite(
+      [
+        verdict({ id: "a", targetId: "version-3" }),
+        verdict({ id: "b", targetId: "version-1", judgeKey: "J6" }),
+      ],
+      [
+        ...PIECES,
+        { id: "chap-1", position: 1, kind: "introduction", title: "Avant tout", language: "fr" },
+      ],
+      [...VERSIONS, { id: "version-1", chapterId: "chap-1" }],
+    );
+    expect(cibles.map((c) => c.libelle)).toEqual([...cibles.map((c) => c.libelle)].sort());
+  });
+});

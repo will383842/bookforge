@@ -83,16 +83,21 @@ export default async function OngletQualite({
                     <ol className="mt-3 space-y-3 pl-1">
                       {verdict.charges.map((charge, rang) => (
                         <li key={rang} className="space-y-1 border-l-2 border-bord pl-3 text-sm">
-                          {charge.quote !== null && (
-                            <blockquote className="italic text-encre-douce">
-                              « {charge.quote} »
-                            </blockquote>
-                          )}
-                          {charge.problem !== null && <p>{charge.problem}</p>}
-                          {charge.fix !== null && (
+                          <p className="flex flex-wrap items-center gap-2">
+                            <Badge ton={charge.gravite === "majeur" ? "danger" : "alerte"}>
+                              {charge.gravite}
+                            </Badge>
+                            <span className="font-medium">{charge.critere}</span>
+                            <span className="text-encre-douce">{charge.ou}</span>
+                          </p>
+                          <blockquote className="italic text-encre-douce">
+                            « {charge.citation} »
+                          </blockquote>
+                          <p>{charge.probleme}</p>
+                          {charge.correction !== null && (
                             <p className="text-encre-douce">
                               <span className="font-medium">Correction attendue :</span>{" "}
-                              {charge.fix}
+                              {charge.correction}
                             </p>
                           )}
                         </li>

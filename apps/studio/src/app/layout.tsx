@@ -10,6 +10,16 @@ export const metadata: Metadata = {
 };
 
 /**
+ * La coque est DYNAMIQUE, et ce n'est pas un réglage de confort.
+ *
+ * Sans elle, Next prérendait la barre système au moment du build, contre la base de ce
+ * moment-là : la page 404 gardait pour toujours « 0 livre », et un build fait pendant que
+ * PostgreSQL était arrêté figeait « Base de données injoignable » dans du HTML statique.
+ * Un état gelé qui prétend décrire l'instant est pire qu'une absence d'état.
+ */
+export const dynamic = "force-dynamic";
+
+/**
  * La coque du Studio (docs/14 §1-2). Trois choses seulement : le titre qui ramène à la
  * bibliothèque, la barre système discrète, et la page.
  *
@@ -33,7 +43,25 @@ export default function RootLayout({ children }: { children: ReactNode }): React
             <Link href="/" className="font-edition text-xl font-semibold tracking-tight">
               BookForge <span className="text-encre-douce">Studio</span>
             </Link>
-            <BarreSysteme />
+            <div className="flex flex-wrap items-center gap-4">
+              <nav aria-label="Écrans transverses" className="flex items-center gap-3 text-sm">
+                <Link
+                  href="/journal"
+                  data-testid="lien-journal"
+                  className="text-encre-douce hover:text-encre"
+                >
+                  Journal
+                </Link>
+                <Link
+                  href="/reglages"
+                  data-testid="lien-reglages"
+                  className="text-encre-douce hover:text-encre"
+                >
+                  Réglages
+                </Link>
+              </nav>
+              <BarreSysteme />
+            </div>
           </div>
         </header>
 

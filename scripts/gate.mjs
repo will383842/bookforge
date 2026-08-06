@@ -20,7 +20,7 @@ const has = (...segments) => existsSync(join(REPO_ROOT, ...segments));
 /**
  * @typedef {{ key: string, label: string, command: string, args: string[],
  *   available: () => boolean, unavailableReason?: string,
- *   env?: Record<string, string> }} GateStep
+ *   env?: Record<string, string> | ((results: {step: GateStep, status: string}[]) => Record<string, string>) }} GateStep
  */
 
 /** @type {GateStep[]} */
@@ -98,11 +98,20 @@ const STEPS = [
     args: ["exec", "playwright", "test"],
     available: () => has("playwright.config.ts"),
     unavailableReason: "les tests d'interface arrivent au lot 8",
-    // L'étape précédente vient de produire la build de production : la refaire coûterait
-    // une minute pour un résultat identique. Le drapeau n'est posé QUE là, jamais dans un
-    // lancement manuel — un `pnpm test:e2e` isolé rebâtit, pour ne jamais valider une
-    // build périmée.
-    env: { BOOKFORGE_E2E_SKIP_BUILD: "1" },
+    /**
+     * La build de production n'est réutilisée QUE si l'étape qui la produit vient de
+     * réussir DANS CETTE MÊME invocation.
+     *
+     * La version précédente attachait le drapeau à la définition de l'étape. Or les
+     * étapes se filtrent : `pnpm gate e2e-ui` sautait `build-studio`, gardait le drapeau,
+     * servait le `.next` présent sur le disque — vieux de trois jours au besoin — et
+     * affichait GATE VERT. Le commentaire jurait le contraire ; c'est le drapeau qui avait
+     * raison.
+     */
+    env: (results) => ({
+      BOOKFORGE_E2E_SKIP_BUILD:
+        results.find((r) => r.step.key === "build-studio")?.status === "ok" ? "1" : "0",
+    }),
   },
 ];
 
@@ -114,14 +123,17 @@ const red = (t) => color(31, t);
 const gray = (t) => color(90, t);
 const bold = (t) => color(1, t);
 
-function run(step) {
+function run(step, results) {
   return new Promise((resolvePromise) => {
     const startedAt = Date.now();
+    // `env` peut être une fonction : certaines étapes ne peuvent décider de leur
+    // environnement qu'en sachant ce que les étapes précédentes ont RÉELLEMENT fait.
+    const supplement = typeof step.env === "function" ? step.env(results) : step.env;
     const child = spawn(step.command, step.args, {
       cwd: REPO_ROOT,
       stdio: "inherit",
       shell: process.platform === "win32",
-      env: step.env === undefined ? process.env : { ...process.env, ...step.env },
+      env: supplement === undefined ? process.env : { ...process.env, ...supplement },
     });
     child.on("error", (error) => {
       resolvePromise({ ok: false, durationMs: Date.now() - startedAt, detail: error.message });
@@ -162,7 +174,7 @@ for (const step of STEPS) {
   }
 
   process.stdout.write(`\n${bold(`── ${step.label}`)}\n`);
-  const outcome = await run(step);
+  const outcome = await run(step, results);
   results.push({
     step,
     status: outcome.ok ? "ok" : "fail",

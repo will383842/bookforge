@@ -98,7 +98,7 @@ test("parcours — les neuf onglets de l'atelier répondent", async ({ page }) =
   const onglets: { cle: string; attendu: RegExp }[] = [
     { cle: "manuscrit", attendu: /Pourquoi ce livre existe/ },
     { cle: "visuels", attendu: /schema-321/ },
-    { cle: "couverture", attendu: /Composée pour/ },
+    { cle: "couverture", attendu: /Vignette 80 px/ },
     { cle: "faits", attendu: /Backblaze/ },
     { cle: "prompts", attendu: /prompts gelés/ },
     { cle: "qualite", attendu: /cibles? jugée/ },

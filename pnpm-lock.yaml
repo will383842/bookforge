@@ -77,6 +77,9 @@ importers:
       '@bookforge/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@bookforge/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@bookforge/shared':
         specifier: workspace:*
         version: link:../../packages/shared

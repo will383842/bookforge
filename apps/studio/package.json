@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@bookforge/db": "workspace:*",
+    "@bookforge/llm": "workspace:*",
     "@bookforge/shared": "workspace:*",
     "next": "^16.3.0",
     "react": "^19.2.0",

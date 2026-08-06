@@ -192,6 +192,16 @@ export const coverLayerSchema = z.discriminatedUnion("type", [
 /**
  * `CoverDesign.layers`. Les dimensions par défaut sont celles exigées par KDP pour la
  * couverture ebook : 2560 × 1600 (annexe 99 K.6).
+ *
+ * ⚠ ÉCART CONNU, daté en D-032. Ce schéma décrit le modèle de l'ÉDITEUR de couverture
+ * (docs/11 §3, D-012, D-015 §7) — celui que le studio couverture manipulera. La
+ * fabrication, elle, écrit depuis le lot 5 une composition figée
+ * (`{svg, geometry, blocks, direction, pageCountReference, exports}`) qu'elle range dans la
+ * même colonne en contournant ce schéma. Les deux formes sont légitimes et n'ont pas la
+ * même vocation ; ce qui ne l'est pas, c'est qu'une seule colonne les porte toutes deux
+ * sans discriminant. Le Studio lit donc la forme RÉELLE par son propre lecteur testé
+ * (`apps/studio/src/lib/couverture.ts`), et l'unification est du lot 9 — avec l'éditeur qui
+ * en a besoin.
  */
 export const coverLayersSchema = z
   .object({

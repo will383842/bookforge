@@ -1,17 +1,9 @@
 import type { ReactNode } from "react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerEditions } from "@/lib/donnees";
+import { libelleEdition, libelleExport } from "@/lib/libelles";
 
 export const dynamic = "force-dynamic";
-
-const LIBELLES: Record<string, string> = {
-  epub: "EPUB 3 (Kindle)",
-  pdf_print: "PDF intérieur (broché)",
-  cover_ebook: "Couverture ebook",
-  cover_print: "Couverture broché (full-wrap)",
-  aplus: "Contenu A+",
-  audio: "Audio",
-};
 
 /**
  * ONGLET EXPORTS (docs/14 §2) : « les fichiers produits, leur poids, leurs contrôles ».
@@ -47,15 +39,15 @@ export default async function OngletExports({
             <h2 className="font-edition text-xl">
               Édition {edition.language} · {edition.versionLabel}
             </h2>
-            <Badge ton={edition.status === "ready" ? "succes" : "neutre"}>{edition.status}</Badge>
+            <Badge ton={edition.status === "ready" ? "succes" : "neutre"}>
+              {libelleEdition(edition.status)}
+            </Badge>
           </div>
 
           <ul className="divide-y divide-bord">
             {edition.exports.map((fichier) => (
               <li key={fichier.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-                <span className="min-w-56 font-medium">
-                  {LIBELLES[fichier.type] ?? fichier.type}
-                </span>
+                <span className="min-w-56 font-medium">{libelleExport(fichier.type)}</span>
                 <span className="tabular-nums text-encre-douce">{poids(fichier.sizeBytes)}</span>
                 {fichier.epubcheckOk === true && <Badge ton="succes">epubcheck : 0 erreur</Badge>}
                 {fichier.epubcheckOk === false && <Badge ton="danger">epubcheck : refusé</Badge>}

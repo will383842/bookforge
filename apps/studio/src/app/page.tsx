@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Bouton, Carte, EtatVide, BandeauErreur, Progression } from "@/components/ui";
+import { Apercu } from "@/components/apercu";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import { listerLivres, reprisesEnCours, type CarteLivre, type RepriseEnCours } from "@/lib/donnees";
 
@@ -85,7 +86,7 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
               {Math.round(reprise.progression * 100)} %
             </span>
             {reprise.statut === "paused_quota" && (
-              <span className="text-encre-douce">
+              <span className="text-encre-douce" data-testid="heure-reprise">
                 {reprise.reprise === null
                   ? "en pause quota, reprise automatique"
                   : `en pause quota, reprise à ${reprise.reprise.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`}
@@ -157,11 +158,22 @@ function Grille({ livres }: { livres: CarteLivre[] }): ReactNode {
         <li key={livre.id}>
           <Link href={`/livre/${livre.id}`} className="block h-full">
             <Carte className="flex h-full flex-col gap-3 transition-shadow hover:shadow-md">
-              <div className="space-y-1">
-                <h2 className="font-edition text-lg leading-tight">{livre.title}</h2>
-                {livre.subtitle !== null && (
-                  <p className="text-sm text-encre-douce">{livre.subtitle}</p>
-                )}
+              {/* « Grille de COUVERTURES » (docs/14 §2) : la couverture était calculée par
+                  la couche de données et jamais affichée — la grille était une grille de
+                  titres. Un livre se reconnaît à sa couverture avant son titre. */}
+              <div className="flex gap-3">
+                <Apercu
+                  chemin={livre.couverture}
+                  alt={`Couverture de « ${livre.title} »`}
+                  className="h-28 w-[4.375rem] shrink-0 rounded border border-bord"
+                  absent="pas encore de couverture"
+                />
+                <div className="space-y-1">
+                  <h2 className="font-edition text-lg leading-tight">{livre.title}</h2>
+                  {livre.subtitle !== null && (
+                    <p className="text-sm text-encre-douce">{livre.subtitle}</p>
+                  )}
+                </div>
               </div>
               <StatutLivreBadge statut={livre.statut} />
               <div className="mt-auto space-y-3">

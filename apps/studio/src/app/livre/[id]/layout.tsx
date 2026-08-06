@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Badge, Bouton } from "@/components/ui";
 import { Onglets } from "@/components/onglets";
 import { enteteLivre } from "@/lib/donnees";
+import { libelleLivre } from "@/lib/libelles";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,9 @@ export default async function LayoutLivre({
           <div className="flex flex-wrap items-center gap-2">
             <Badge>{livre.moule}</Badge>
             <Badge>{livre.auteur}</Badge>
-            <Badge ton={livre.statut === "published" ? "succes" : "neutre"}>{livre.statut}</Badge>
+            <Badge ton={livre.statut === "published" ? "succes" : "neutre"}>
+              {libelleLivre(livre.statut)}
+            </Badge>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
