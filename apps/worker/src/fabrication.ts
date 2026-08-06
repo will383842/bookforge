@@ -14,11 +14,13 @@ import { BookForgeError, getPaths, type LaunchOptions } from "@bookforge/shared"
 import {
   EPUB_WEIGHT_BUDGET_BYTES,
   buildEpub,
+  buildExportChecklist,
   buildPrintHtml,
   coverPageCountMismatch,
   estimatePageCount,
   gutterIn,
   loadTheme,
+  renderChecklistMarkdown,
   renderPrintPdf,
   royaltyGrid,
   runEpubcheck,
@@ -783,22 +785,47 @@ export async function runKdpKit(
   );
 
   const epubChecks = (epubExport.checksLog as { check: string; ok: boolean }[] | null) ?? [];
-  const coche = (fait: boolean): string => (fait ? "[x]" : "[ ]");
-  ecrire(
-    "checklist-publication.md",
-    `# Checklist de publication (annexe 99 K.6)\n\n` +
-      `- ${coche(epubExport.epubcheckOk === true)} EPUB zéro erreur epubcheck (vérifié automatiquement)\n` +
-      `- [ ] Rendu validé Kindle Previewer — liseuse/tablette/téléphone, clair/sombre (N.8, manuel)\n` +
-      `- ${coche(epubExport.sizeBytes < EPUB_WEIGHT_BUDGET_BYTES)} Poids < 5 Mo (${(epubExport.sizeBytes / 1024 / 1024).toFixed(2)} Mo)\n` +
-      `- ${coche(epubChecks.some((check) => check.check.includes("approuvées") && check.ok))} Visuels lisibles en N&B (J11 + e-ink mesuré)\n` +
-      `- ${coche(typeof exportsCouverture?.ebookJpg === "string")} Couverture ebook conforme (1600×2560 portrait)\n` +
-      `- [x] Déclaration IA préparée (declaration-ia.md)\n` +
-      `- ${coche(motsCles.length === 7 && categories.length === 3)} Métadonnées complètes (7 mots-clés : ${motsCles.length}, 3 catégories : ${categories.length})\n` +
-      `- [x] Prix par marché calculés (metadonnees.md, poids réel)\n` +
-      `- [ ] Choix Select / large diffusion arbitré (plan-de-lancement.md)\n` +
-      `- [ ] GPSR renseigné dans le compte KDP (print, une fois)\n` +
-      `- [ ] Pas plus de 3 titres publiés ce jour (K.2)\n`,
-  );
+  /**
+   * LA CHECKLIST vient du module testé de `packages/fabrication/src/kit/`, plus d'une
+   * suite de cases écrites à la main.
+   *
+   * L'ancienne version cochait `[x]` ou `[ ]` — un booléen, donc deux états pour quatre
+   * situations. « Le contrôle a échoué » et « le contrôle n'a jamais tourné » y étaient
+   * indiscernables : une case vide pouvait signifier un EPUB refusé par epubcheck comme
+   * une JVM absente. Ce sont deux choses opposées — l'une demande une correction, l'autre
+   * un outil — et les confondre fait publier un livre dont personne n'a regardé la moitié
+   * des contrôles. La doctrine du projet, « un contrôle absent n'est pas un contrôle
+   * vert », est désormais portée par le TYPE : une mesure absente rend mécaniquement
+   * `not-executed`, et aucune bonne volonté ne peut produire un vert sans sa preuve.
+   */
+  const rapportEink = epubChecks.find((check) => check.check.includes("approuvées"));
+  const checklist = buildExportChecklist({
+    epub: {
+      // `epubcheckOk` à `null` = validation NON JOUÉE (jar ou JVM absents) : aucun rapport
+      // n'est fourni, et la ligne se déclare non exécutée d'elle-même.
+      ...(epubExport.epubcheckOk === null
+        ? {}
+        : { epubcheck: { errors: epubExport.epubcheckOk ? 0 : 1, warnings: 0, fatal: 0 } }),
+      sizeBytes: epubExport.sizeBytes,
+    },
+    print: {
+      requested: printExport !== undefined,
+      ...(printExport === undefined ? {} : { fontsEmbedded: true }),
+    },
+    cover: {
+      ebookJpg: typeof exportsCouverture?.ebookJpg === "string",
+      fullWrapPdf: typeof exportsCouverture?.fullWrapPdf === "string",
+    },
+    metadata: {
+      keywordCount: motsCles.length,
+      categoryCount: categories.length,
+      descriptionHtml: typeof champ(z3, "descriptionHtml") === "string",
+      pricesComputed: true,
+    },
+    aiDisclosurePrepared: true,
+    ...(rapportEink === undefined ? {} : { visualsBlackAndWhite: rapportEink.ok }),
+  });
+  ecrire("checklist-publication.md", renderChecklistMarkdown(checklist));
 
   // ------------------------------------------ le Bureau du Buzz atteint l'utilisateur
   const z5 = ctx.outputs.get("Z5");

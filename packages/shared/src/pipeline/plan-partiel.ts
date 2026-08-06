@@ -33,6 +33,64 @@ export interface BuildUpdateRunPlanInput {
   scope?: Partial<RunScope>;
 }
 
+/**
+ * La chaîne de LIVRAISON : ce qu'il faut refaire pour qu'un fichier sorte, quelle que soit
+ * la mise à jour. Elle est ajoutée aux RACINES et non laissée aux descendants : depuis que
+ * les arêtes d'ordonnancement ne propagent plus, la fabrication n'est plus atteignable
+ * depuis un chapitre — elle dépend des visuels rendus, que la mise à jour ne refait pas.
+ */
+function livraison(plan: RunPlan): string[] {
+  return plan.steps
+    .filter(
+      (etape) =>
+        etape.key.startsWith("FABRICATION:") ||
+        etape.key.startsWith("KIT-KDP:") ||
+        etape.key.startsWith("PAQUET-WEB:") ||
+        etape.key === "CHECKPOINT-FINAL",
+    )
+    .map((etape) => etape.key);
+}
+
+/** Les étapes-PORTES : elles ordonnancent le plan, elles ne produisent rien qu'on consomme. */
+const PORTES = new Set(["DOUBLE-JURY", "CONTROLE-MARQUE", "TRIBUNAL:pieces", "REJUGEMENT-DIFF"]);
+
+/**
+ * Cette arête porte-t-elle une DONNÉE, ou seulement un ORDRE ?
+ *
+ * C'est la question qui décide du coût d'une mise à jour, et je m'étais trompé dessus. Le
+ * DAG mêle deux natures d'arêtes que rien ne distinguait :
+ *
+ * - **les arêtes de donnée** : `E3:chapitre:3 → E4:chapitre:3` — le résumé se calcule SUR
+ *   le texte. Réécrire le texte oblige à refaire le résumé.
+ * - **les arêtes d'ORDRE** : `TRIBUNAL:chapitre:3 → E2:chapitre:4` n'existe que pour que
+ *   les chapitres s'écrivent dans l'ordre (« le chapitre suivant part du chapitre JUGÉ »),
+ *   et `DOUBLE-JURY → I2:visuel:N` pour que les visuels attendent la validation du texte.
+ *   Aucune donnée ne les traverse.
+ *
+ * Propager les descendants à travers les arêtes d'ordre faisait réécrire TOUS LES CHAPITRES
+ * SUIVANTS et régénérer LES VINGT ET UN VISUELS pour une correction sur un chapitre :
+ * 65 % du quota d'un livre entier, mesuré, là où docs/15 §2 promet « un douzième ». La
+ * promesse était fausse, et mon test ne le voyait pas parce qu'il vérifiait l'absence du
+ * chapitre 2 — un ASCENDANT, absent par construction — au lieu du chapitre 4.
+ *
+ * docs/15 §1 décrit d'ailleurs le bon comportement mot pour mot : « réécriture ciblée →
+ * juges sur diff → **passes globales allégées** → re-fabrication ». Les chapitres voisins
+ * ne sont pas réécrits ; c'est l'harmonisation globale qui rattrape la continuité.
+ */
+function porteUneDonnee(depuis: string, vers: string): boolean {
+  // La chaîne séquentielle des chapitres : le jugement du chapitre i n'est une entrée du
+  // chapitre j que lorsqu'il s'agit du même chapitre.
+  const jugementDe = /^TRIBUNAL:chapitre:(\d+)$/.exec(depuis);
+  const ouvertureDe = /^E2:chapitre:(\d+)$/.exec(vers);
+  if (jugementDe !== null && ouvertureDe !== null && jugementDe[1] !== ouvertureDe[1]) {
+    return false;
+  }
+  // Les visuels sont conçus depuis la charte et la bible (I1, A5), pas depuis le texte
+  // jugé : les portes ne font que retenir leur départ.
+  if (PORTES.has(depuis) && /^(I2:visuel:\d+|I3|I4)$/.test(vers)) return false;
+  return true;
+}
+
 /** Une étape appartient-elle à la chaîne de traduction d'une langue autre que le français ? */
 function estTraduction(key: string): boolean {
   return (
@@ -89,10 +147,13 @@ export function etapesCibles(plan: RunPlan, kind: RunKind, scope: Partial<RunSco
           { kind },
         );
       }
-      return exiger(
-        positions.map((position) => `E3:chapitre:${position}`),
-        "Mise à jour de chapitre",
-      );
+      return [
+        ...exiger(
+          positions.map((position) => `E3:chapitre:${position}`),
+          "Mise à jour de chapitre",
+        ),
+        ...livraison(plan),
+      ];
     }
 
     case "update-visuals": {
@@ -108,7 +169,7 @@ export function etapesCibles(plan: RunPlan, kind: RunKind, scope: Partial<RunSco
           { kind, figKeys: scope.figKeys ?? [] },
         );
       }
-      return rendus;
+      return [...rendus, ...livraison(plan)];
     }
 
     case "retest-artifacts": {
@@ -121,13 +182,13 @@ export function etapesCibles(plan: RunPlan, kind: RunKind, scope: Partial<RunSco
           { kind },
         );
       }
-      return banc.map((etape) => etape.key);
+      return [...banc.map((etape) => etape.key), ...livraison(plan)];
     }
 
     case "refresh-facts":
       // R2 extrait les faits, R3 les recoupe : re-vérifier, c'est rejouer ces deux-là et
       // laisser les réécritures ciblées suivre par les descendants.
-      return exiger(["R2", "R3"], "Rafraîchissement des faits");
+      return [...exiger(["R2", "R3"], "Rafraîchissement des faits"), ...livraison(plan)];
 
     case "translate-sync": {
       const demandees = (scope.locales ?? []).filter((locale) => locale !== "fr");
@@ -145,7 +206,7 @@ export function etapesCibles(plan: RunPlan, kind: RunKind, scope: Partial<RunSco
 
     case "refabricate":
       // « 2 minutes, zéro LLM » : la fabrication et ce qui la suit, rien d'autre.
-      return parPrefixe("FABRICATION:", "KIT-KDP:", "PAQUET-WEB:");
+      return livraison(plan);
   }
 }
 
@@ -173,9 +234,11 @@ export function buildUpdateRunPlan(input: BuildUpdateRunPlanInput): RunPlan {
   const racines = etapesCibles(complet, input.kind, input.scope ?? {});
 
   // Descendants : ce qui a été construit À PARTIR de ce qui change, et doit donc être refait.
+  // Seules les arêtes de DONNÉE propagent (voir `porteUneDonnee`).
   const enfants = new Map<string, string[]>();
   for (const etape of complet.steps) {
     for (const dependance of etape.dependsOn) {
+      if (!porteUneDonnee(dependance, etape.key)) continue;
       enfants.set(dependance, [...(enfants.get(dependance) ?? []), etape.key]);
     }
   }

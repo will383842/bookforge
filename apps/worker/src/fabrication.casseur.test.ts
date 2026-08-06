@@ -97,7 +97,17 @@ describe("runKdpKit — sorties LLM difformes", () => {
     const metadonnees = lireKit("metadonnees.md");
     expect(metadonnees).toContain("## 7 mots-clés (docs/07 §4 bis — le statut fait foi)\n\n—");
     const checklist = lireKit("checklist-publication.md");
-    expect(checklist).toContain("- [ ] Métadonnées complètes (7 mots-clés : 0, 3 catégories : 0)");
+    // La PROPRIÉTÉ vérifiée n'a pas changé — la ligne des métadonnées n'est pas cochée
+    // quand Z4 n'a rien rendu — mais la checklist vient depuis le lot 9 du module testé de
+    // `packages/fabrication/src/kit/`, qui distingue quatre états au lieu de cocher ou
+    // non. On assertionne donc la ligne ET son motif : « 0 mot-clé sur 7 » est une cause,
+    // là où une case vide n'était qu'un silence.
+    const ligneMetadonnees = checklist
+      .split("\n")
+      .find((ligne) => ligne.includes("Métadonnées complètes"));
+    expect(ligneMetadonnees, "ligne des métadonnées absente de la checklist").toBeDefined();
+    expect(ligneMetadonnees).not.toContain("[x]");
+    expect(checklist).toContain("0/7 mots-clés");
   });
 
   it("DÉFAUT TROUVÉ : un `null` dans Z4.retained (ou Z5.quotes) fait CRASHER le kit en TypeError brute au lieu d'être ignoré ou signalé proprement", async () => {

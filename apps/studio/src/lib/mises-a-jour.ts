@@ -56,9 +56,9 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     ceQuiTourne:
       "Réécriture ciblée des chapitres choisis, jugements du Tribunal sur le diff, passes globales allégées, puis re-fabrication.",
     casDusage: "Corriger, moderniser ou enrichir un chapitre.",
-    cout: "Proportionnel au nombre de chapitres désignés : une mise à jour d'un chapitre sur douze coûte environ un douzième du quota d'un livre (docs/15 §2). Ce qui n'a pas changé est réutilisé tel quel.",
+    cout: "Proportionnel au nombre de chapitres désignés — mesuré à environ 6 % du quota d'un livre pour un chapitre sur huit (docs/15 §2). Les chapitres voisins ne sont pas réécrits : c'est l'harmonisation globale qui rattrape la continuité.",
     neFaitPas:
-      "Ne retraduit pas : lancez « Resynchroniser la traduction » ensuite. Ne refait ni la recherche, ni la bible, ni les chapitres que vous n'avez pas cochés.",
+      "Ne retraduit pas : lancez « Resynchroniser la traduction » ensuite — sinon l'édition sort avec le nouveau chapitre en français et l'ancien en anglais. Ne refait ni la recherche, ni la bible, ni les chapitres que vous n'avez pas cochés, ni les visuels.",
     saisie: "chapitres",
     couteDuQuota: true,
   },
@@ -67,7 +67,7 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     libelle: "Rafraîchir des visuels",
     ceQuiTourne: "Régénération des visuels, contrôle du Juge Visuels (J11), puis re-fabrication.",
     casDusage: "Rafraîchir des schémas ou des graphiques.",
-    cout: "Un rendu d'image par figure, sans appel d'écriture. Le plan relance les rendus du livre et l'idempotence par empreinte d'entrée (docs/04) épargne ceux dont rien n'a changé — désigner les figures sert donc à écrire l'intention dans le changelog, pas à réduire le plan.",
+    cout: "Environ 8 % du quota d'un livre : aucune écriture de texte, seulement la conception et le rendu des visuels. ⚠ Désigner des figures ne réduit PAS encore le plan — tous les visuels du livre sont reconçus. La sélection par figure est une dette datée (D-033).",
     neFaitPas: "Ne touche pas au texte. Ne retraduit pas.",
     saisie: "figures",
     couteDuQuota: true,
@@ -78,7 +78,7 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     ceQuiTourne:
       "Banc d'essai complet, rapport « ce qui a vieilli », puis réécriture des artefacts qui ont échoué.",
     casDusage: "Livres de prompts, de skills ou d'automatisations : les artefacts se périment.",
-    cout: "Un passage de banc d'essai par artefact, puis une réécriture pour chacun de ceux qui échouent. Les artefacts qui passent ne coûtent que leur test.",
+    cout: "Un passage de banc d'essai sur les artefacts du livre, puis la re-fabrication. La réécriture des artefacts recalés n'est PAS automatisée (D-026 §8) : le banc les nomme, la réécriture reste votre geste.",
     neFaitPas:
       "Ne réécrit rien tant qu'un test ne l'exige. Ne touche pas aux chapitres qui ne portent pas d'artefact.",
     saisie: "artefacts",
@@ -90,7 +90,7 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     ceQuiTourne:
       "Re-vérification web des faits datés, liste des faits périmés, puis réécritures ciblées.",
     casDusage: "Chiffres et actualité.",
-    cout: "Le plus lourd des runs partiels : la vérification des faits (R2, R3) est en AMONT de l'écriture, donc tout ce qui en descend — bible, chapitres, jugements, fabrication — repasse au plan. L'idempotence par empreinte d'entrée épargne ce que le rafraîchissement n'a pas déplacé, mais préparez une fenêtre de quota entière.",
+    cout: "Le plus lourd des runs partiels — mesuré à environ 22 % du quota d'un livre. La vérification des faits est en AMONT de l'écriture : la bible et les chapitres qui en descendent repassent au plan. ⚠ La re-vérification cible aujourd'hui TOUS les faits, pas les seuls faits datés (dette D-033).",
     neFaitPas: "Ne remplace pas votre validation des faits critiques : elle reste humaine (N.1).",
     saisie: "aucune",
     couteDuQuota: true,
@@ -100,7 +100,7 @@ export const TYPES_DE_MISE_A_JOUR: readonly TypeDeMiseAJour[] = [
     libelle: "Resynchroniser la traduction",
     ceQuiTourne: "Retraduction des seuls chapitres français modifiés (docs/12 §2).",
     casDusage: "Après toute mise à jour française.",
-    cout: "Une traduction par chapitre français réellement modifié, plus le Tribunal de la langue visée. Les chapitres inchangés ne repaient rien.",
+    cout: "La traduction de la langue visée et son Tribunal. ⚠ Aujourd'hui TOUS les chapitres sont retraduits, pas les seuls chapitres français modifiés que docs/12 §2 décrit — dette datée D-033.",
     neFaitPas:
       "Ne touche pas au texte français. Ne crée pas une langue que le livre n'a pas déjà au plan.",
     saisie: "langues",

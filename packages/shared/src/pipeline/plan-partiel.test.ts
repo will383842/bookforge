@@ -66,6 +66,54 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(() => planDe("update-chapter", { chapterPositions: [0] })).toThrow();
   });
 
+  /**
+   * LE TEST QUI MANQUAIT, et son absence a coûté cher.
+   *
+   * L'ancien test vérifiait que le chapitre 2 n'était pas au plan quand on demandait le
+   * 3 — un ASCENDANT, absent par construction dès que la fermeture va vers l'aval. Il ne
+   * regardait jamais le chapitre 4, qui, lui, y était. Le test portait le nom « ne réécrit
+   * QUE les chapitres demandés », il était vert, et le produit réécrivait tout le livre à
+   * partir du chapitre demandé : 65 % du quota, là où docs/15 §2 promet un douzième.
+   *
+   * On mesure donc le COÛT, la seule grandeur que le dossier engage.
+   */
+  const coutLlm = (plan: ReturnType<typeof buildRunPlan>): number =>
+    plan.steps.filter((etape) => etape.queue === "llm").reduce((total, e) => total + e.cost, 0);
+
+  it("update-chapter ne touche NI aux chapitres voisins, NI aux visuels", () => {
+    const plan = planDe("update-chapter", { chapterPositions: [2] });
+    const cles = plan.steps.map((etape) => etape.key);
+
+    expect(cles).toContain("E3:chapitre:2");
+    // L'assertion qui manquait : le chapitre SUIVANT est en aval, et il ne doit pas être
+    // réécrit. docs/15 §1 le dit — « passes globales allégées », pas réécriture en chaîne.
+    expect(cles).not.toContain("E3:chapitre:3");
+    expect(cles).not.toContain("E2:chapitre:3");
+    // Les visuels sont conçus depuis la charte, pas depuis le texte jugé : les régénérer
+    // pour une correction de texte, c'est repayer vingt et une conceptions pour rien.
+    expect(cles.filter((cle) => cle.startsWith("I2:visuel:"))).toEqual([]);
+    // Mais le livre se refabrique : un EPUB ne se compose pas d'un seul chapitre.
+    expect(cles.some((cle) => cle.startsWith("FABRICATION:"))).toBe(true);
+  });
+
+  it("update-chapter d'UN chapitre coûte une fraction du run complet (docs/15 §2)", () => {
+    const complet = coutLlm(COMPLET);
+    const unChapitre = coutLlm(planDe("update-chapter", { chapterPositions: [2] }));
+    // « Une mise à jour d'un chapitre sur douze ne coûte qu'un douzième du quota. » Le
+    // douzième exact n'est pas atteignable — la re-fabrication et les passes globales
+    // allégées coûtent quelque chose — mais l'ordre de grandeur, lui, est contractuel :
+    // sous le quart d'un livre entier. Cette assertion échouait à 65 % avant la correction
+    // des arêtes d'ordonnancement.
+    expect(unChapitre).toBeLessThan(complet * 0.25);
+    expect(unChapitre).toBeGreaterThan(0);
+  });
+
+  it("update-visuals ne réécrit aucun texte et coûte moins qu'un quart du livre", () => {
+    const plan = planDe("update-visuals", { figKeys: ["schema-1"] });
+    expect(plan.steps.map((etape) => etape.key).some((cle) => cle.startsWith("E3:"))).toBe(false);
+    expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.25);
+  });
+
   it("update-chapter refuse une position qui n'existe pas dans le plan", () => {
     // Une position forgée produirait un run qui n'avance pas, sans erreur nulle part.
     expect(() => planDe("update-chapter", { chapterPositions: [999] })).toThrow();
