@@ -799,9 +799,28 @@ async function accepterCheckpoint(
     reserves.push("aucun run actif sur ce livre : la validation porte sur l'édition seule");
   }
 
-  // CHECKPOINT-1 valide le sommaire, pas le livre : l'édition n'est pas prête pour autant.
-  // Confondre les deux poserait `ready` sur une édition sans un seul chapitre écrit.
-  const final = porte === undefined || porte.startsWith("CHECKPOINT-FINAL");
+  /**
+   * CHECKPOINT-1 valide le sommaire, pas le livre : l'édition n'est pas prête pour autant.
+   *
+   * `porte === undefined` couvrait DEUX situations opposées — « c'est le point de contrôle
+   * final » et « aucune porte n'était franchissable ». La seconde arrive dès qu'un run
+   * tourne encore au chapitre 2, ou vient d'échouer : le commentaire d'origine nommait
+   * exactement le danger — « confondre les deux poserait `ready` sur une édition sans un
+   * seul chapitre écrit » — et le code le faisait. Chemin réel : l'écran du point de
+   * contrôle est ouvert, le run échoue en arrière-plan, l'utilisateur clique « valider »,
+   * et le livre passe « prêt à publier » sans un chapitre.
+   *
+   * Une validation ne pose donc `ready` que sur une porte FINALE réellement franchie.
+   * Sans porte, la décision est archivée et le run est laissé tel quel : la commande le
+   * DIT en réserve plutôt que de trancher à la place du pipeline.
+   */
+  const final = porte !== undefined && porte.startsWith("CHECKPOINT-FINAL");
+  if (porte === undefined) {
+    reserves.push(
+      "aucun point de contrôle n'était franchissable : la décision est enregistrée, mais " +
+        "l'édition n'a PAS été déclarée prête — le livre n'est peut-être pas terminé.",
+    );
+  }
   if (final) {
     await deps.prisma.edition.update({ where: { id: edition.id }, data: { status: "ready" } });
     await deps.prisma.book.update({ where: { id: edition.bookId }, data: { status: "ready" } });

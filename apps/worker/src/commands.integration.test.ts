@@ -694,6 +694,23 @@ describe("approve-checkpoint — l'écran le plus important (docs/14 §2, ADR-9)
         })
       ).status,
     ).toBe("pending");
+
+    // CE QUI MANQUAIT, et c'était le vrai dégât. Le test s'arrêtait à l'étape ; il ne
+    // regardait ni l'édition ni le livre. Or `porte === undefined` couvrait DEUX
+    // situations opposées — « c'est le point de contrôle final » et « aucune porte n'était
+    // franchissable » — et le code posait `ready` dans les deux cas. Un run qui échoue en
+    // arrière-plan pendant que l'écran est ouvert, un clic sur « valider », et le livre
+    // partait « prêt à publier » sans un seul chapitre écrit.
+    expect(
+      (await client.edition.findUniqueOrThrow({ where: { id: run.editionId ?? "" } })).status,
+      "l'édition ne doit PAS être prête : aucun chapitre n'est écrit",
+    ).not.toBe("ready");
+    expect(
+      (await client.book.findUniqueOrThrow({ where: { id: bookId } })).status,
+      "le livre ne doit PAS être prêt : aucun chapitre n'est écrit",
+    ).not.toBe("ready");
+    // Et la réserve doit le DIRE : « décision enregistrée » n'est pas « livre validé ».
+    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/n'a PAS été déclarée prête/i);
   });
 
   it("REFUSER annule le run refusé et ouvre une édition de reprise sur les pièces visées", async (ctx) => {

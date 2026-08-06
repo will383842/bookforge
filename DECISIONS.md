@@ -1359,3 +1359,65 @@ imprimé (docs/15 §2 bis).
 - **Framer-motion** : remplacé par un keyframe CSS et `prefers-reduced-motion`. docs/14 §1
   nomme la bibliothèque ; la substitution tient la promesse (« micro-animations sobres »)
   sans la dépendance. À revoir seulement si une animation d'état devient nécessaire.
+
+## D-033 — Lot 9 : ce qui est tranché, et ce qui reste ouvert
+
+Le lot 9 livre docs/15 §1-§3. La relecture adversariale (reviews/lot-9.md) a trouvé douze
+écarts critiques entre les deux relecteurs, dont le mien.
+
+**1. Les arêtes du DAG ont deux natures, et le plan partiel doit les distinguer.** Les
+arêtes de DONNÉE (`E3:chapitre:3 → E4:chapitre:3`) propagent : réécrire le texte oblige à
+refaire le résumé. Les arêtes d'ORDRE ne propagent pas : `TRIBUNAL:chapitre:3 →
+E2:chapitre:4` n'existe que pour que les chapitres s'écrivent dans l'ordre, et
+`DOUBLE-JURY → I2:visuel:N` pour retenir le départ des visuels. Sans cette distinction, une
+correction sur un chapitre réécrivait tout le livre à partir de lui : **65 % du quota
+mesuré, là où docs/15 §2 promet un douzième**. La distinction vit dans `porteUneDonnee`
+(plan-partiel.ts) et non dans le schéma du plan : l'y mettre demanderait un champ par arête
+sur les ~156 étapes, pour une information que deux motifs de clés expriment exactement.
+Mesuré après correction : update-chapter 6 %, update-visuals 8 %, refresh-facts 22 %.
+
+**2. La chaîne de livraison est une RACINE, pas un descendant.** Depuis que les arêtes
+d'ordre ne propagent plus, la fabrication n'est plus atteignable depuis un chapitre — elle
+dépend des visuels rendus, que la mise à jour ne refait pas. Elle est donc ajoutée
+explicitement aux racines de chaque `kind` qui doit livrer un fichier.
+
+**3. Une validation de point de contrôle ne pose `ready` que sur une porte FINALE réellement
+franchie.** `porte === undefined` couvrait « c'est le point de contrôle final » ET « aucune
+porte n'était franchissable » : le second cas posait « prêt à publier » sur un livre sans un
+chapitre écrit. Sans porte, la décision est archivée et la commande le DIT en réserve.
+
+**4. Les phrases de coût de l'écran disent le chiffre MESURÉ et avouent ce qui n'est pas
+ciblé.** Trois ciblages promis par docs/15 §1 ne sont pas tenus (voir dette) : plutôt que de
+les taire ou de mentir, l'écran les signale avant la dépense.
+
+**Dette datée — LOT 9 NON CLOS. Ces défauts sont des chemins réels, pas des détails :**
+
+- **`translate-sync` supersède l'édition FRANÇAISE publiée** et crée une édition FR vide :
+  le plan est EN, l'édition créée est FR. Correction : passer la locale visée à
+  `launchUpdateRun`, et faire naître l'édition sœur là plutôt que dans `editionPourLocale`.
+- **Traversée de chemin par `fileName`** dans le kit KDP (`join` résout les `..`) : à
+  valider par `assertSafeSegment` de `packages/shared/src/paths.ts`, qui existe pour cela.
+- **`INCOMPLET.md` et les fichiers périmés ne sont jamais retirés** d'un kit régénéré : le
+  cycle normal réécrit dans le même dossier, et deux fichiers contradictoires cohabitent.
+- **Un run de mise à jour échoué laisse l'édition précédente `superseded`** : le statut est
+  posé au lancement et rien ne revient en arrière.
+- **L'ASIN, l'URL Amazon et l'ISBN ne sont pas repris par l'édition suivante** : chaque mise
+  à jour recasse le paquet web. Le `campaignCode`, lui, ne se reporte JAMAIS.
+- **Le réveil de quota marque `running` avant d'avoir enfilé** : si Redis tombe au moment de
+  la reprise, le run reste `running` sans job, et le battement ne le reverra plus.
+- **Les éditions de langue traduite naissent sans `campaignCode`** (docs/15 §2 bis : « chaque
+  `Edition` naît avec le sien »).
+- **Trois ciblages non tenus** : `update-visuals` ignore `figKeys`, `translate-sync`
+  retraduit tout le livre au lieu des seuls chapitres FR modifiés (docs/12 §2),
+  `refresh-facts` revérifie tous les faits au lieu des faits datés.
+- **Aucune reprise des commandes abandonnées** : `CommandQueue` n'a ni `startedAt` ni bail ;
+  un worker tué laisse la ligne `processing` pour toujours. Demande une migration.
+- **Rien ne chaîne `translate-sync` après une mise à jour FR** : l'édition sort avec le
+  nouveau chapitre en français et l'ancien en anglais, sous le même numéro de version.
+- **Deux fichiers du dépôt sont encodés en UTF-16** (`apps/worker/src/persist.ts`,
+  `packages/fabrication/src/kit/kdp-kit.ts`) : git les traite comme des binaires et
+  `ripgrep` ne les indexe pas. Un fichier livré sans diff relisible échappe à la relecture
+  adversariale par construction. À convertir en UTF-8.
+- **Reportées du lot 8 et toujours non tenues** : les trois éditeurs (manuscrit, couverture,
+  prompts), l'unification de `CoverDesign.layers`, l'écran Personas livré mais sans
+  interview guidée, et la chaîne QR complète de D-030.
