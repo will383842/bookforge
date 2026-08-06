@@ -1,0 +1,233 @@
+/**
+ * LE BATTEMENT DU WORKER, CONTRE UNE VRAIE BASE (docs/06 §5 : « reprise auto 15/30/60 min »).
+ *
+ * Ce fichier existe à cause d'un défaut précis, et il vaut de le raconter : le réveil des
+ * pauses de quota était écrit depuis le lot 3, son propre commentaire le qualifiait de
+ * « défaut le plus grave du lot », il avait ses tests unitaires… et **aucune ligne du produit
+ * ne l'appelait**. Un run mis en pause pour quota restait figé pour toujours, et comme
+ * `paused_quota` compte parmi les statuts actifs du verrou « un seul run actif par livre »
+ * (docs/04 §3), le livre devenait impossible à relancer. Six lots durant.
+ *
+ * Le branchement a été ajouté au lot 9. Ce qui manquait ENSUITE, et que ce fichier apporte,
+ * c'est la preuve du CHAÎNAGE : que le battement réveille réellement un run pausé dont
+ * l'attente est écoulée, et qu'il ne touche pas à celui dont l'attente court encore.
+ * « Branché mais jamais prouvé » est la même famille de défaut que « écrit mais jamais
+ * branché » — l'un et l'autre passent tous les tests qui existent.
+ *
+ * HONNÊTETÉ DU RAPPORT (docs/16 §1, BLOCKED B-001) : sans base joignable, chaque test
+ * s'arrête par `ctx.skip(raison)` et apparaît IGNORÉ — jamais vert par absence.
+ */
+
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
+import { createLogger, errorMessage, moldConfigSchema } from "@bookforge/shared";
+import { runSeeds, type PrismaClient } from "@bookforge/db";
+import {
+  createTestClient,
+  ensureTestDatabase,
+  isTestDatabaseReachable,
+  migrateTestDatabase,
+  resetTestDatabase,
+} from "@bookforge/db/testing";
+import { createMockGateway } from "@bookforge/llm";
+import { loadTemplates } from "@bookforge/prompts";
+import type { Queue } from "bullmq";
+import { battementDuWorker } from "./dispatch";
+import { launchRun, markRun } from "./run";
+import type { ExecutorDeps } from "./execute";
+import type { QueueName } from "./queues";
+import type { StepJobData } from "./main";
+
+let prisma: PrismaClient | undefined;
+let socleErreur: string | undefined;
+let personaId: string | undefined;
+let moldId: string | undefined;
+let compteur = 0;
+
+/**
+ * Les jobs publiés, au lieu d'une vraie file BullMQ. Ce que le test doit prouver n'est pas
+ * que Redis fonctionne : c'est que le run repart — statut en base ET étapes remises en file.
+ */
+let publies: string[] = [];
+
+function files(): ReadonlyMap<QueueName, Queue<StepJobData>> {
+  const faux = {
+    addBulk: async (jobs: { data: StepJobData }[]) => {
+      publies.push(...jobs.map((job) => job.data.stepKey));
+      return [];
+    },
+    add: async (_nom: string, data: StepJobData) => {
+      publies.push(data.stepKey);
+      return {};
+    },
+  } as unknown as Queue<StepJobData>;
+  return new Map<QueueName, Queue<StepJobData>>([
+    ["llm", faux],
+    ["render", faux],
+    ["fabrication", faux],
+    ["commands", faux],
+  ]);
+}
+
+function deps(): ExecutorDeps {
+  if (prisma === undefined) throw new Error("base annoncée disponible mais client absent");
+  return {
+    prisma,
+    gateway: createMockGateway(),
+    templates: new Map(loadTemplates().map((template) => [template.key, template])),
+    log: createLogger({ name: "battement-integration", level: "fatal" }),
+  };
+}
+
+function exige<T>(ctx: TestContext, valeur: T | undefined, quoi: string): T {
+  if (socleErreur !== undefined) ctx.skip(socleErreur);
+  if (valeur === undefined) ctx.skip(`${quoi} indisponible`);
+  return valeur as T;
+}
+
+/** Un livre neuf par test : le verrou « un seul run actif » rend les tests dépendants sinon. */
+async function livreAvecRun(client: PrismaClient, titre: string): Promise<string> {
+  compteur += 1;
+  const book = await client.book.create({
+    data: {
+      title: `${titre} n°${compteur}`,
+      personaId: personaId ?? "",
+      moldId: moldId ?? "",
+      audience: "grand-public",
+      sliders: { technicite: 40, ton: 55, densite: 50, humour: 25 },
+      brand: "aucune",
+      targetWords: 5_000,
+      forcedChapters: 3,
+      locales: ["fr"],
+      formats: ["ebook"],
+      status: "draft",
+    },
+    select: { id: true },
+  });
+  const lance = await launchRun(client, { bookId: book.id });
+  return lance.runId;
+}
+
+/**
+ * Met un run en pause quota et DATE cette pause. `updatedAt` est géré par Prisma
+ * (`@updatedAt`) : le forcer demande du SQL brut, et c'est le seul moyen de faire vieillir
+ * une attente sans faire attendre le test.
+ */
+async function pauseDatee(client: PrismaClient, runId: string, ilYAMinutes: number): Promise<void> {
+  await markRun(client, runId, "paused_quota", "usage limit reached");
+  const quand = new Date(Date.now() - ilYAMinutes * 60_000);
+  await client.$executeRawUnsafe(
+    `UPDATE "PipelineRun" SET "updatedAt" = $1 WHERE "id" = $2`,
+    quand,
+    runId,
+  );
+}
+
+beforeAll(async () => {
+  if (!(await ensureTestDatabase())) {
+    socleErreur = "base de test introuvable (TEST_DATABASE_URL)";
+    return;
+  }
+  if (!(await isTestDatabaseReachable())) {
+    socleErreur = "base de test injoignable — PostgreSQL est-il démarré ?";
+    return;
+  }
+  try {
+    migrateTestDatabase();
+    prisma = createTestClient();
+    await resetTestDatabase(prisma);
+    await runSeeds(prisma, { onWarning: () => {} });
+    const persona = await prisma.authorPersona.findFirstOrThrow({ select: { id: true } });
+    const mold = await prisma.mold.findFirstOrThrow({
+      where: { key: "essai" },
+      select: { id: true, config: true },
+    });
+    moldConfigSchema.parse(mold.config);
+    personaId = persona.id;
+    moldId = mold.id;
+  } catch (error) {
+    socleErreur = `mise en place impossible : ${errorMessage(error)}`;
+  }
+}, 180_000);
+
+afterAll(async () => {
+  await prisma?.$disconnect();
+});
+
+describe("battementDuWorker — le réveil des pauses de quota, de bout en bout", () => {
+  it("réveille un run dont l'attente est écoulée, et le remet en file", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Réveil dû");
+    // Première pause : la progression de docs/06 §5 commence à 15 minutes. Vingt minutes
+    // plus tard, l'attente est écoulée.
+    await pauseDatee(client, runId, 20);
+    publies = [];
+
+    const rapport = await battementDuWorker(deps(), files(), new Date());
+
+    expect(rapport.reprises, "le run devait être repris").toContain(runId);
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { status: true },
+    });
+    expect(run.status).toBe("running");
+    // Repris ne suffit pas : sans job en file, le run serait « running » et immobile.
+    expect(publies.length, "aucune étape remise en file").toBeGreaterThan(0);
+  });
+
+  it("laisse dormir un run dont l'attente court encore", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Attente en cours");
+    await pauseDatee(client, runId, 2);
+    publies = [];
+
+    const rapport = await battementDuWorker(deps(), files(), new Date());
+
+    expect(rapport.reprises).not.toContain(runId);
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { status: true },
+    });
+    // Réveiller trop tôt ferait échouer l'appel et repartir la progression pour rien : la
+    // tentative serait refusée par le service, et le run repausé une pause plus loin.
+    expect(run.status).toBe("paused_quota");
+    expect(publies).toEqual([]);
+  });
+
+  it("ne touche JAMAIS à une pause demandée par l'utilisateur", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Pause humaine");
+    await markRun(client, runId, "paused_user", "arrêt demandé");
+    await client.$executeRawUnsafe(
+      `UPDATE "PipelineRun" SET "updatedAt" = $1 WHERE "id" = $2`,
+      new Date(Date.now() - 48 * 60 * 60_000),
+      runId,
+    );
+    publies = [];
+
+    const rapport = await battementDuWorker(deps(), files(), new Date());
+
+    // `paused_user` est une DÉCISION, pas une attente : la reprendre après deux jours
+    // annulerait ce que l'utilisateur a demandé, et il ne comprendrait pas pourquoi son
+    // livre a recommencé à consommer du quota tout seul.
+    expect(rapport.reprises).not.toContain(runId);
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { status: true },
+    });
+    expect(run.status).toBe("paused_user");
+    expect(publies).toEqual([]);
+  });
+
+  it("est idempotent : deux battements de suite ne relancent pas deux fois", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Deux battements");
+    await pauseDatee(client, runId, 90);
+
+    const premier = await battementDuWorker(deps(), files(), new Date());
+    expect(premier.reprises).toContain(runId);
+    const second = await battementDuWorker(deps(), files(), new Date());
+    // Le run n'est plus `paused_quota` : le second battement ne le voit plus. Sans cette
+    // propriété, chaque tour de deux secondes republierait le plan entier en file.
+    expect(second.reprises).not.toContain(runId);
+  });
+});

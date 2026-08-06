@@ -21,7 +21,7 @@ import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
 import { loadRun, markRun } from "./run";
-import { dispatchRun, rearmerLesPausesQuota, resumeRun, runningRunIds } from "./dispatch";
+import { battementDuWorker, dispatchRun, resumeRun, runningRunIds } from "./dispatch";
 import { startCommandConsumer } from "./commands";
 import {
   DEFAULT_JOB_OPTIONS,
@@ -223,20 +223,19 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
     },
     {
       /**
-       * Le réveil des pauses de quota (docs/06 §5 : « reprise auto 15/30/60 min »).
+       * Le battement périodique du worker — aujourd'hui, le réveil des pauses de quota
+       * (docs/06 §5 : « reprise auto 15/30/60 min »).
        *
-       * `rearmerLesPausesQuota` existait depuis le lot 3, documenté comme « le défaut le
-       * plus grave du lot »… et n'était appelé par personne. Un correctif écrit et jamais
-       * branché ne corrige rien : le run restait `paused_quota` pour toujours, et comme ce
-       * statut tient le verrou « un seul run actif par livre », le livre devenait
-       * impossible à relancer. C'est la même famille de défaut que les commandes du lot 8
-       * — quelque chose d'écrit, testé, et que rien n'exécute.
+       * `rearmerLesPausesQuota` a passé six lots écrit, testé, et appelé par personne : un
+       * run pausé restait figé pour toujours, et comme `paused_quota` tient le verrou
+       * « un seul run actif par livre », le livre devenait impossible à relancer. Le
+       * battement est donc une fonction NOMMÉE de `dispatch.ts` et non une closure écrite
+       * ici : une closure anonyme aurait reproduit le même défaut d'un cran plus haut —
+       * correcte, et invérifiable. `dispatch.integration.test.ts` exerce ce code, et
+       * `main-cablage.test.ts` vérifie que cette ligne le branche encore.
        */
       aChaqueTour: async () => {
-        const rapport = await rearmerLesPausesQuota(executeur, queues, new Date());
-        for (const ligne of rapport.filter((reprise) => reprise.repris)) {
-          log.info({ runId: ligne.runId }, "pause quota écoulée : run repris");
-        }
+        await battementDuWorker(executeur, queues);
       },
     },
   );

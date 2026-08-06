@@ -191,6 +191,30 @@ export async function rearmerLesPausesQuota(
   return rapport;
 }
 
+/**
+ * LE BATTEMENT PÉRIODIQUE du worker : ce qui doit arriver « de temps en temps », sans que
+ * personne l'ait demandé.
+ *
+ * Il existe comme fonction NOMMÉE et exportée pour une raison précise. Le réveil des pauses
+ * de quota a passé six lots écrit, testé, et appelé par personne : la fonction était juste,
+ * son test aussi, et le produit restait cassé. Une closure anonyme au fond de `main.ts`
+ * aurait reproduit le défaut d'un cran plus haut — correcte, et invérifiable. Ici, le test
+ * exerce EXACTEMENT le code que `main.ts` branche, et un test de câblage vérifie qu'il le
+ * branche encore.
+ */
+export async function battementDuWorker(
+  deps: ExecutorDeps,
+  queues: ReadonlyMap<QueueName, Queue<StepJobData>>,
+  maintenant: Date = new Date(),
+): Promise<{ reprises: string[] }> {
+  const rapport = await rearmerLesPausesQuota(deps, queues, maintenant);
+  const reprises = rapport.filter((ligne) => ligne.repris).map((ligne) => ligne.runId);
+  for (const runId of reprises) {
+    deps.log.info({ runId }, "pause quota écoulée : run repris (docs/06 §5)");
+  }
+  return { reprises };
+}
+
 /** Nombre de pauses de quota déjà subies par ce run — `0` si le compteur est absent. */
 function compterLesPauses(costTokens: unknown): number {
   const totals = (costTokens as { totals?: { quotaPauses?: unknown } } | null)?.totals;
