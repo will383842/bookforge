@@ -1421,3 +1421,50 @@ les taire ou de mentir, l'écran les signale avant la dépense.
 - **Reportées du lot 8 et toujours non tenues** : les trois éditeurs (manuscrit, couverture,
   prompts), l'unification de `CoverDesign.layers`, l'écran Personas livré mais sans
   interview guidée, et la chaîne QR complète de D-030.
+
+## D-034 — Lot 9, seconde passe : ce qui est corrigé, ce qui reste
+
+Huit des dix défauts critiques de D-033 sont corrigés (commit `91464d3`), chacun avec un
+test dont l'échec sur le code d'avant a été VÉRIFIÉ en remisant la correction. Trois
+arbitrages neufs :
+
+**1. Le `superseded` bascule à la VALIDATION, pas au lancement.** Restaurer sur échec
+supposerait de se souvenir du statut d'avant, qu'aucune colonne ne porte : il faudrait le
+deviner. La bascule à la validation ne reconstitue rien, couvre les échecs qu'aucun code ne
+voit (processus tué), et dit la vérité au catalogue. Corollaires : la sélection de l'édition
+courante écarte le cadavre d'un run échoué, et une édition REFUSÉE par un humain bascule
+immédiatement — c'est une décision, pas un pari sur un run à venir.
+
+**2. Le bilan d'une checklist est RECALCULÉ à chaque lecture.** `publishable`,
+`blockingFailures`, `notExecuted` et `awaitingHuman` étaient des données stockées : un
+bilan forgé faisait écrire « tous les contrôles bloquants sont verts » au-dessus de deux
+échecs. Ils sont désormais dérivés des lignes par le schéma lui-même. Un résumé qu'on peut
+contredire n'est pas un résumé.
+
+**3. Les jaquettes du paquet web sont TOUT OU RIEN.** Un redimensionneur qui rend un tampon
+vide levait six fichiers de zéro octet listés au manifeste. Écrire six images vides est pire
+que n'en écrire aucune : le manque se voit, l'image vide se publie.
+
+**Reste ouvert — le lot 9 n'est toujours pas clos :**
+
+- **Le worker n'appelle NI `writeKdpKit` NI `writeWebPackage`.** Il réécrit le kit et le
+  paquet web à la main : chemins composés sans garde-fou, `metadonnees.json` sérialisé sans
+  son schéma, `asin: null` en dur, aucun marqueur d'incomplétude, aucune purge. Les
+  corrections de traversée de chemin et de régénération ne couvrent donc PAS le chemin de
+  production. C'est le motif que ce lot a appris à traquer — du code juste, testé, que rien
+  n'exécute — et c'est aujourd'hui le défaut le plus coûteux du registre. Le remplacement
+  demande d'aligner les assertions du Livre d'Or, qui portent sur le texte exact des
+  fichiers produits.
+- **Aucune reprise des commandes abandonnées** : `CommandQueue` n'a ni `startedAt` ni bail ;
+  un worker tué laisse la ligne `processing` pour toujours. Demande une migration.
+- **Rien ne chaîne `translate-sync` après une mise à jour FR** : l'édition sort avec le
+  nouveau chapitre en français et l'ancien en anglais, sous le même numéro de version.
+- **Un test du worker a échoué UNE fois puis passé quatre fois** (`fabrication-traduction
+.casseur.test.ts`, quand les deux fichiers `fabrication*` tournent ensemble) : cela sent
+  l'état partagé entre fichiers de test. Un test qui échoue une fois sur cinq est un test
+  auquel on cesse de croire, et c'est ainsi qu'un vrai défaut passe pour un caprice.
+- **Rattrapage des éditions traduites déjà en base sans `campaignCode`** : la correction ne
+  pose le code qu'à la naissance, ce que dit docs/15 §2 bis. Les éditions antérieures
+  restent sans code.
+- **Trois ciblages toujours non tenus** (`figKeys`, chapitres FR modifiés, faits datés),
+  dits à l'écran depuis `fd4a32b` mais non implémentés.
