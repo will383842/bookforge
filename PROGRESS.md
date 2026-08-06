@@ -805,3 +805,55 @@ et quatre défauts y vivaient.
 prompts) et l'unification de `CoverDesign.layers` au lot 9 ; kit KDP et paquet web au lot 9
 avec docs/15 ; écran Personas au lot 9 ; consommateur de `CommandQueue` et `runKind` dans
 le contrat de commande au lot 9 ; notifications système au lot 10.
+
+## Lot 9 — éditions et mises à jour (docs/15)
+
+**Livré.** Les sept types de run partiel de docs/15 §1, le consommateur de `CommandQueue`
+(dette D-032 comblée), la mécanique d'édition de §2 — version suivante, ancienne
+`superseded` jamais supprimée, changelog d'intention puis mesuré —, le retour de
+publication de §2 bis, les rappels programmés de §3, le kit KDP empaqueté et le paquet web,
+le menu « Mettre à jour », l'écran Personas.
+
+**Ce que la relecture adversariale a coûté, et rapporté.** Douze écarts critiques entre les
+deux relecteurs. Le principal était le mien : `update-chapter` coûtait **65 % du quota d'un
+livre entier** là où docs/15 §2 promet un douzième, et mon commit affirmait le contraire.
+Les deux relecteurs l'ont mesuré séparément. La cause tenait à une distinction que le DAG ne
+faisait pas — les arêtes de DONNÉE propagent, les arêtes d'ORDRE non. Après correction et
+ciblage : update-chapter 6 %, une figure sur vingt et une 1,4 %, un chapitre à retraduire
+2,5 %, la vérification des faits 3,0 %, la re-fabrication 0 %.
+
+Trois autres méritaient de bloquer une publication : `approve-checkpoint` posait « prêt à
+publier » sur un livre sans un chapitre écrit ; `translate-sync` faisait passer l'édition
+FRANÇAISE publiée en `superseded` et créait une édition vide ; un run de mise à jour échoué
+laissait la bonne édition `superseded` pour toujours.
+
+**Enseignement du lot.** Le vert menteur a encore changé d'étage. Lot 7 : les données de
+test. Lot 8 : leur forme. Lot 9 : **le sens de l'assertion**. Un test peut porter le bon
+nom, viser la bonne fonction, et regarder du mauvais côté du graphe — « le chapitre 2 n'est
+pas là » est vrai et sans intérêt quand la question est « le chapitre 4 y est-il ? ». La
+parade n'est pas une règle de plus : c'est de **mesurer la grandeur que le document
+engage**. Le dossier promet un coût ; le test doit compter un coût, pas une présence.
+
+Corollaire de méthode, éprouvé six fois ce lot : **un test qui n'a jamais échoué ne prouve
+rien**. Toutes les escouades ont reçu la consigne de vérifier l'échec préalable en remisant
+leur correction. Trente-deux assertions neuves, trente-deux échecs constatés — et deux
+défauts découverts au passage parce qu'un test refusait obstinément d'échouer.
+
+**Sur la parallélisation** (docs/17 §4 bis, première mise en œuvre réelle). Six escouades en
+trois vagues, sur des paquets sans couplage, avec propriété de fichiers exclusive. Elles ont
+trouvé trois défauts dans du code des lots précédents que personne ne cherchait, dont
+`rearmerLesPausesQuota` — écrit, testé, documenté comme « le défaut le plus grave du lot »…
+et appelé par personne pendant six lots. Deux escouades ont signalé le même piège
+indépendamment, ce qui est le meilleur signe qu'un défaut est réel. Et l'orchestrateur
+intègre seul : le seul « test instable » du lot s'est révélé être la lecture d'un arbre à
+moitié écrit pendant que deux escouades travaillaient.
+
+**Dette laissée** (échéances en D-033, D-034, D-035) : les « passes globales allégées » de
+docs/15 §1 que `update-chapter` ne rejoue pas ; la première édition née sans code de
+campagne ; `Edition.kdpKit` jamais écrit ; le plan des visuels bâti mais pas branché côté
+worker ; deux points de configuration. Plus, reporté du lot 8 : les trois éditeurs,
+l'unification de `CoverDesign.layers`, la chaîne QR de D-030.
+
+**Signal pour le lot 10** : le gate a dépassé son budget pour la première fois — 610 s pour
+un plafond de 600 (docs/16 §3). C'est un critère de sortie du lot 10, à traiter là et non en
+rognant sur les tests.
