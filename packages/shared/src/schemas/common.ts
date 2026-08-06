@@ -27,6 +27,7 @@ export const sliderSchema = z.number().int().min(0).max(100);
 /** Public cible — annexe 99 L.2bis, repris par `Book.audience` (docs/04). */
 export const AUDIENCES = ["dirigeants", "grand-public", "debutants", "experts", "tous"] as const;
 export const audienceSchema = z.enum(AUDIENCES);
+export type Audience = z.output<typeof audienceSchema>;
 
 /** Clés des 9 moules éditoriaux (docs/04 `Mold.key`, annexe 99 L.2). */
 export const MOLD_KEYS = [

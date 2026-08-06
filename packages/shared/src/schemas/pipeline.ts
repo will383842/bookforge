@@ -271,6 +271,7 @@ export const COMMAND_NAMES = [
   "rebuild-exports",
 ] as const;
 export const commandNameSchema = z.enum(COMMAND_NAMES);
+export type CommandName = z.output<typeof commandNameSchema>;
 
 /** `CommandQueue.payload` — le contenu d'une commande UI. */
 export const commandPayloadSchema = z
@@ -281,6 +282,19 @@ export const commandPayloadSchema = z
     stepKey: z.string().optional(),
     chapterPosition: z.number().int().min(0).optional(),
     verdictId: z.string().optional(),
+    /**
+     * Édition visée. Un livre en porte plusieurs — une par langue (docs/12 §2) et une par
+     * version — et une décision de point de contrôle qui ne dit pas laquelle est
+     * inapplicable : le worker ne saurait quelle édition passer en « prêt ».
+     */
+    editionId: z.string().optional(),
+    /**
+     * Pièces à reprendre, quand la décision est négative. docs/14 §2 : « vos notes
+     * deviennent des consignes de réécriture CIBLÉE ». `.min(1)` sur le tableau : une
+     * liste vide prétend cibler sans rien cibler, et relancerait le livre entier — du
+     * quota dépensé là où personne ne l'a demandé.
+     */
+    targets: z.array(z.string().min(1)).min(1).optional(),
     /** Décision d'arbitrage humain (docs/08 §2 : aucun abaissement de seuil). */
     decision: z.enum(["accept", "reject", "rewrite"]).optional(),
     note: z.string().optional(),

@@ -79,7 +79,11 @@ export type RunCaps = z.output<typeof runCapsSchema>;
  */
 export const launchOptionsSchema = z
   .object({
-    title: z.string().min(1),
+    // Le message est FRANÇAIS et il est ici, pas dans l'UI : c'est le seul champ sans
+    // défaut, donc le seul dont le refus sera lu par un humain — et docs/14 §3.4 exige
+    // « une cause en français simple ». Un message zod par défaut serait anglais, et
+    // chaque appelant (Studio, CLI) aurait dû le retraduire à sa façon.
+    title: z.string().min(1, "Un titre est obligatoire."),
     subtitle: z.string().min(1).optional(),
 
     /**

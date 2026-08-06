@@ -14,7 +14,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { poserCommande } from "@/lib/donnees";
+import { poserCommande, prisma } from "@/lib/donnees";
 
 const validerSchema = z
   .object({ bookId: z.string().min(1), editionId: z.string().min(1) })
@@ -44,9 +44,10 @@ export async function validerLivre(
   }
   try {
     await poserCommande({
-      type: "checkpoint.validate",
+      command: "approve-checkpoint",
       bookId: parse.data.bookId,
-      payload: { editionId: parse.data.editionId },
+      editionId: parse.data.editionId,
+      decision: "accept",
     });
   } catch (erreur) {
     return {
@@ -75,15 +76,43 @@ export async function renvoyerAvecNotes(
       erreur: parse.error.issues[0]?.message ?? "La décision n'a pas pu être enregistrée.",
     };
   }
+  // Les cibles arrivent du navigateur : ce sont des identifiants postés dans un
+  // formulaire, pas une vérité. Sans ce filtre, une valeur forgée ferait réécrire une
+  // pièce d'un AUTRE livre — un appel LLM payé sur le quota de quelqu'un qui n'a rien
+  // demandé. On les confronte donc aux pièces réelles du livre visé.
+  let cibles: string[];
+  try {
+    const connues = await prisma().chapter.findMany({
+      where: { bookId: parse.data.bookId, id: { in: parse.data.cibles } },
+      select: { id: true },
+    });
+    cibles = connues.map((chapitre) => chapitre.id);
+  } catch (erreur) {
+    return {
+      erreur:
+        erreur instanceof Error
+          ? `Les pièces visées n'ont pas pu être vérifiées : ${erreur.message}`
+          : "Les pièces visées n'ont pas pu être vérifiées.",
+    };
+  }
+  if (cibles.length !== parse.data.cibles.length) {
+    return {
+      erreur:
+        "Une des pièces cochées n'appartient pas à ce livre. Rechargez la page et refaites votre sélection.",
+    };
+  }
+
   try {
     await poserCommande({
-      type: "checkpoint.reject",
+      command: "approve-checkpoint",
       bookId: parse.data.bookId,
-      payload: {
-        editionId: parse.data.editionId,
-        notes: parse.data.notes,
-        cibles: parse.data.cibles,
-      },
+      editionId: parse.data.editionId,
+      decision: "reject",
+      note: parse.data.notes,
+      // Un tableau VIDE est refusé par le contrat partagé — « cibler sans rien cibler »
+      // relancerait le livre entier. Aucune case cochée = pas de champ, et la consigne
+      // porte alors sur l'ensemble, ce que l'auteur a explicitement choisi.
+      ...(cibles.length === 0 ? {} : { targets: cibles }),
     });
   } catch (erreur) {
     return {

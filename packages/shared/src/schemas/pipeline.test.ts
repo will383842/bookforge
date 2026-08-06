@@ -709,6 +709,52 @@ describe("COMMAND_NAMES / commandPayloadSchema — `CommandQueue.payload` (docs/
     expect(rejette(commandPayloadSchema, { command: "start-run", book_id: "x" })).toBe(true);
   });
 
+  /**
+   * Le point de contrôle final (docs/14 §2) rend une décision sur UNE ÉDITION et, quand
+   * elle est négative, sur des PIÈCES nommées : « vos notes deviennent des consignes de
+   * réécriture CIBLÉE ». Un livre porte plusieurs éditions (une par langue, docs/12 §2, et
+   * une par version) : une décision qui ne dit pas laquelle est inapplicable. Et une
+   * consigne sans cible relance le livre entier — c'est-à-dire du quota dépensé là où
+   * personne ne l'a demandé.
+   */
+  it("porte l'édition et les pièces visées par une décision de point de contrôle", () => {
+    expect(
+      accepte(commandPayloadSchema, {
+        command: "approve-checkpoint",
+        bookId: "ckq1book0001",
+        editionId: "ckq1edition0001",
+        decision: "accept",
+      }),
+    ).toBe(true);
+    expect(
+      accepte(commandPayloadSchema, {
+        command: "approve-checkpoint",
+        bookId: "ckq1book0001",
+        editionId: "ckq1edition0001",
+        decision: "reject",
+        note: "Le chapitre 3 promet une méthode et n'en donne aucune.",
+        targets: ["ckq1chapter0003"],
+      }),
+    ).toBe(true);
+    // Une liste de cibles VIDE est refusée : elle prétend cibler et ne cible rien.
+    expect(
+      rejette(commandPayloadSchema, {
+        command: "approve-checkpoint",
+        editionId: "ckq1edition0001",
+        targets: [],
+      }),
+    ).toBe(true);
+    for (const invalide of ["ckq1chapter0003", [""], [42], [null]]) {
+      expect(
+        rejette(commandPayloadSchema, { command: "approve-checkpoint", targets: invalide }),
+        `cibles acceptées à tort : ${JSON.stringify(invalide)}`,
+      ).toBe(true);
+    }
+    expect(rejette(commandPayloadSchema, { command: "approve-checkpoint", editionId: 7 })).toBe(
+      true,
+    );
+  });
+
   it("rejette des identifiants mal typés et une racine non-objet", () => {
     expect(rejette(commandPayloadSchema, { command: "start-run", bookId: 42 })).toBe(true);
     expect(rejette(commandPayloadSchema, { command: "pause-run", runId: null })).toBe(true);

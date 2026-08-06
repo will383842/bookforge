@@ -17,7 +17,13 @@ import "server-only";
  */
 
 import { getPrisma, type PrismaClient } from "@bookforge/db";
-import { runPlanSchema, runProgress } from "@bookforge/shared";
+import {
+  commandPayloadSchema,
+  runPlanSchema,
+  runProgress,
+  type CommandName,
+  type CommandPayload,
+} from "@bookforge/shared";
 import { z } from "zod";
 
 export function prisma(): PrismaClient {
@@ -253,48 +259,35 @@ export async function chargerJournal(filtre: { level?: string; limite?: number }
 /* ================================================================ commandes */
 
 /**
- * Les commandes que l'UI peut poser (docs/02 §3, docs/06 §4). La liste est FERMÉE :
- * une commande inconnue serait une ligne que personne ne viendra jamais prendre.
+ * Les commandes que l'UI peut poser (docs/02 §3, docs/06 §4).
+ *
+ * La liste et la forme de la charge utile viennent de `@bookforge/shared`, PAS d'ici. Le
+ * Studio a longtemps porté son propre vocabulaire (`run.start`, `checkpoint.validate`…) :
+ * aucun de ces noms n'existait dans `COMMAND_NAMES`, et `commandPayloadSchema` étant
+ * `.strict()`, chaque ligne posée était une ligne que le worker aurait refusée. Une
+ * commande inconnue n'est pas une commande : c'est une ligne que personne ne vient
+ * prendre, et un bouton qui ne fait rien sans le dire.
  */
-export const COMMANDES = [
-  "run.start",
-  "run.pause",
-  "run.resume",
-  "run.cancel",
-  "step.retry",
-  "checkpoint.validate",
-  "checkpoint.reject",
-  "chapter.regenerate",
-] as const;
-export type Commande = (typeof COMMANDES)[number];
-
-const commandeSchema = z
-  .object({
-    type: z.enum(COMMANDES),
-    bookId: z.string().min(1),
-    runId: z.string().min(1).optional(),
-    payload: z.record(z.unknown()).default({}),
-  })
-  .strict();
+export { COMMAND_NAMES as COMMANDES } from "@bookforge/shared";
+export type Commande = CommandName;
 
 /**
  * Pose une commande en base. Le Studio s'arrête LÀ : il ne lance rien, n'attend rien.
  * C'est ce qui rend l'exigence UX 3 vraie — fermer l'app pendant une génération est sans
  * conséquence, parce que l'app n'exécutait rien.
+ *
+ * La charge utile est validée contre le schéma PARTAGÉ avant l'écriture : ce qui entre en
+ * base est exactement ce que le worker relira, ou rien.
  */
-export async function poserCommande(input: z.input<typeof commandeSchema>): Promise<string> {
-  const commande = commandeSchema.parse(input);
+export async function poserCommande(input: CommandPayload): Promise<string> {
+  const commande = commandPayloadSchema.parse(input);
   const db = prisma();
-  // `CommandQueue` ne porte que (command, payload, status) — le livre et le run visés
-  // vivent dans la charge utile, comme le worker les y lira.
+  // `CommandQueue` ne porte que (command, payload, status) — le nom de la commande vit
+  // DANS la charge utile aussi, parce que c'est le schéma partagé qui l'y met.
   const ligne = await db.commandQueue.create({
     data: {
-      command: commande.type,
-      payload: {
-        bookId: commande.bookId,
-        ...(commande.runId === undefined ? {} : { runId: commande.runId }),
-        ...commande.payload,
-      } as never,
+      command: commande.command,
+      payload: commande as never,
       status: "pending",
     },
     select: { id: true },

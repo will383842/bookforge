@@ -12,6 +12,7 @@
  */
 
 import { expect, test } from "@playwright/test";
+import { AUDIENCES, commandPayloadSchema } from "@bookforge/shared";
 import { lireScene } from "./scene";
 import { clientDeScene, LIVRE } from "./fixture";
 
@@ -28,28 +29,47 @@ test("parcours — lancer un livre et arriver dans son atelier", async ({ page }
   await page.getByTestId("bouton-suivant").click();
 
   // Étape 2 : les défauts sont pré-sélectionnés, on change tout de même un choix pour
-  // prouver que le formulaire traverse les trois écrans sans rien perdre.
-  await page.getByTestId("etape-2").getByText("Professionnel").click();
-  await page.getByTestId("champ-anglais").check();
+  // prouver que le formulaire traverse les trois écrans sans rien perdre. La valeur
+  // choisie appartient au référentiel partagé — c'est vérifié en base plus bas.
+  await page.getByTestId("etape-2").getByText("Experts", { exact: true }).click();
   await page.getByTestId("bouton-suivant").click();
 
-  // Étape 3 : le récapitulatif dit la vérité sur ce qui a été choisi.
+  // Étape 3 : le récapitulatif dit la vérité sur ce qui a été choisi, et annonce la
+  // STRUCTURE que l'architecte planifiera réellement.
   const recap = page.getByTestId("etape-3");
   await expect(recap).toContainText("Ranger sa vie numérique");
   await expect(recap).toContainText("français, anglais");
+  await expect(recap.getByTestId("structure")).toContainText(/\d+ chapitres d'environ/);
+  await expect(recap.getByTestId("structure")).toContainText(/fenêtres? de quota/);
   await page.getByTestId("bouton-generer").click();
 
   await expect(page).toHaveURL(/\/livre\/[^/]+$/);
 
-  // Le Studio n'a RIEN lancé lui-même : il a posé une commande que le worker prendra.
   const prisma = clientDeScene();
   try {
+    // Le livre entre en base avec un public du RÉFÉRENTIEL : « experts », pas un mot
+    // inventé par l'interface que le pipeline refuserait à sa première étape.
+    const livre = await prisma.book.findFirstOrThrow({
+      where: { title: "Ranger sa vie numérique" },
+      select: { audience: true, locales: true, mold: { select: { key: true } } },
+    });
+    expect(AUDIENCES).toContain(livre.audience);
+    expect(livre.audience).toBe("experts");
+    // Défauts contractuels de docs/10 §1 : FR+EN, moule « essai ».
+    expect(livre.locales).toEqual(["fr", "en"]);
+    expect(livre.mold.key).toBe("essai");
+
+    // Le Studio n'a RIEN lancé lui-même : il a posé une commande que le worker prendra,
+    // et cette commande porte un nom du contrat partagé.
     const commande = await prisma.commandQueue.findFirst({
-      where: { command: "run.start" },
+      where: { command: "start-run" },
       orderBy: { createdAt: "desc" },
     });
     expect(commande).not.toBeNull();
     expect(commande?.status).toBe("pending");
+    // La charge utile doit passer le schéma que le worker appliquera : une ligne qu'il
+    // refuserait est une ligne que personne ne viendra jamais prendre.
+    expect(commandPayloadSchema.safeParse(commande?.payload).success).toBe(true);
   } finally {
     await prisma.$disconnect();
   }
@@ -153,16 +173,37 @@ test("parcours — renvoyer sans notes est refusé, renvoyer avec notes pose la 
   const prisma = clientDeScene();
   try {
     const commande = await prisma.commandQueue.findFirst({
-      where: { command: "checkpoint.reject" },
+      where: { command: "approve-checkpoint" },
       orderBy: { createdAt: "desc" },
     });
     expect(commande).not.toBeNull();
-    const payload = commande?.payload as { notes?: string; editionId?: string } | null;
-    expect(payload?.editionId).toBe(scene.editionId);
-    expect(payload?.notes).toContain("Choisir son support");
+    const payload = commandPayloadSchema.parse(commande?.payload);
+    expect(payload.decision).toBe("reject");
+    expect(payload.editionId).toBe(scene.editionId);
+    expect(payload.note).toContain("Choisir son support");
   } finally {
     await prisma.$disconnect();
   }
+});
+
+test("parcours — une pièce cochée qui n'est pas du livre est refusée", async ({ page }) => {
+  await page.goto(`/livre/${scene.bookId}/checkpoint`);
+
+  // Les cases à cocher portent des identifiants de pièces. Ce sont des valeurs POSTÉES :
+  // en forger une ferait réécrire le chapitre d'un autre livre, c'est-à-dire dépenser du
+  // quota sur un texte que personne n'a soumis. Le serveur doit donc les confronter aux
+  // pièces réelles du livre visé, et pas seulement à leur forme.
+  await page.getByTestId("notes-renvoi").fill("Reprendre l'ouverture, elle promet trop.");
+  await page.evaluate(() => {
+    const champ = document.createElement("input");
+    champ.type = "hidden";
+    champ.name = "cibles";
+    champ.value = "ckq1chapitre-d-un-autre-livre";
+    document.querySelector('form:has([data-testid="bouton-renvoyer"])')?.appendChild(champ);
+  });
+  await page.getByTestId("bouton-renvoyer").click();
+
+  await expect(page.getByTestId("erreur-renvoi")).toContainText("n'appartient pas à ce livre");
 });
 
 test("parcours — valider le livre pose la commande et rien d'autre", async ({ page }) => {
@@ -175,11 +216,14 @@ test("parcours — valider le livre pose la commande et rien d'autre", async ({ 
   const prisma = clientDeScene();
   try {
     const commande = await prisma.commandQueue.findFirst({
-      where: { command: "checkpoint.validate" },
+      where: { command: "approve-checkpoint" },
       orderBy: { createdAt: "desc" },
     });
     expect(commande).not.toBeNull();
     expect(commande?.status).toBe("pending");
+    const payload = commandPayloadSchema.parse(commande?.payload);
+    expect(payload.decision).toBe("accept");
+    expect(payload.editionId).toBe(scene.editionId);
 
     // Et surtout : le Studio n'a PAS publié le livre lui-même. L'édition attend toujours
     // que le worker prenne la commande (docs/02 §2).
