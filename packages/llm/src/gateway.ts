@@ -13,7 +13,7 @@ import type { LlmJournal } from "./journal";
 import { noopJournal, tolerantJournal } from "./journal";
 import { getSharedQueue, type LlmQueue } from "./queue";
 import { isQuotaExhausted, parseResetHint, quotaRetryAt } from "./quota";
-import { resolveModel } from "./models";
+import { resolveModel, type ResolvedModel } from "./models";
 import { DEFAULT_TIMEOUT_MS, isTransient, withRetry, withTimeout } from "./retry";
 import type { LlmFailure, LlmGateway, LlmRequest, LlmResult, LlmUsage } from "./types";
 
@@ -35,6 +35,17 @@ export interface GatewayOptions {
   journal?: LlmJournal;
   /** Modèles réellement accessibles ; absent = on laisse le service trancher. */
   availableModels?: readonly string[];
+  /**
+   * Résolution INTENTION → modèle réel. Défaut : le mapping Claude de `models.ts`
+   * (docs/05 §3), qui reste la règle pour toutes les passerelles Claude.
+   *
+   * Le point d'extension existe pour les connecteurs TIERS du banc d'essai (docs/10 §5) :
+   * sans lui, la politique commune demandait `claude-sonnet-5` à OpenAI — un appel facturé
+   * perdu à coup sûr, et un `resolvedModel` MENTEUR imprimé dans le livre à la ligne
+   * « testé sur … ». Le mapping reste central par fournisseur ; c'est la POLITIQUE (file,
+   * délais, retries, sortie structurée, journal) qui est mutualisée, jamais les noms.
+   */
+  modelResolver?: (intent: LlmRequest["model"], available?: readonly string[]) => ResolvedModel;
   timeoutMs?: number;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
@@ -127,6 +138,7 @@ export class Gateway implements LlmGateway {
   readonly #queue: LlmQueue;
   readonly #journal: LlmJournal;
   readonly #available?: readonly string[];
+  readonly #resolveModel: NonNullable<GatewayOptions["modelResolver"]>;
   readonly #timeoutMs: number;
   readonly #now: () => Date;
   readonly #sleep?: (ms: number) => Promise<void>;
@@ -149,6 +161,7 @@ export class Gateway implements LlmGateway {
     // c'est-à-dire du martèlement (ADR-10) et un double paiement (docs/19 R1).
     this.#journal = tolerantJournal(options.journal ?? noopJournal);
     this.#available = options.availableModels;
+    this.#resolveModel = options.modelResolver ?? resolveModel;
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#now = options.now ?? (() => new Date());
     this.#sleep = options.sleep;
@@ -160,7 +173,7 @@ export class Gateway implements LlmGateway {
 
   async #execute<T>(request: LlmRequest): Promise<LlmResult<T>> {
     const started = this.#now().getTime();
-    const resolved = resolveModel(request.model, this.#available);
+    const resolved = this.#resolveModel(request.model, this.#available);
 
     let schemaRetries = 0;
     let networkRetries = 0;

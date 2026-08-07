@@ -15,7 +15,7 @@
 
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { createLogger, errorMessage } from "@bookforge/shared";
+import { createLogger, errorMessage, testedModelsSchema } from "@bookforge/shared";
 import { runSeeds, type PrismaClient } from "@bookforge/db";
 import {
   createTestClient,
@@ -226,8 +226,24 @@ describe("l'artefact-prompt du Livre d'Or est testé via mock (docs/10 §5, L.3)
     // docs/10 §5 : « testés sur Claude <version>, <date> » — l'affichage honnête.
     const valide = await client.bookArtifact.findUniqueOrThrow({ where: { id: artifact.id } });
     expect(valide.validated).toBe(true);
-    const testedModels = valide.testedModels as { model: string; testedAt: string }[] | null;
-    expect(testedModels?.[0]?.model).toBe("claude");
-    expect(testedModels?.[0]?.testedAt).toBeTruthy();
+    /**
+     * Cette assertion lisait `testedModels[0].model` — un TABLEAU NU — et elle passait
+     * depuis le lot 4. Le champ ne pouvait pourtant pas avoir cette forme : la colonne est
+     * gouvernée par `testedModelsSchema`, qui exige un objet portant `models`, `locale` et
+     * `disclosure`, et qui REJETTE le tableau que le worker y écrivait (D-036 §3). Le Livre
+     * d'Or certifiait donc la forme du défaut, et non celle du contrat — la même famille de
+     * vert menteur que le lot 8 avait trouvée sur la forme des données de test.
+     *
+     * On valide désormais par le schéma lui-même : un test qui recopie la forme attendue
+     * peut se tromper avec le code, un test qui la fait valider par le contrat ne le peut
+     * pas.
+     */
+    const testedModels = testedModelsSchema.parse(valide.testedModels);
+    expect(testedModels.models[0]?.runner).toBe("claude");
+    expect(testedModels.models[0]?.testedAt).toBeTruthy();
+    // La phrase imprimée dans le livre (docs/10 §5) n'avait aucun producteur avant le
+    // lot 10 : elle doit NOMMER Claude, et nommer aussi ce qui n'a pas été testé.
+    expect(testedModels.disclosure).toContain("Claude");
+    expect(testedModels.disclosure).toMatch(/Non testés sur[\s\S]*ChatGPT/);
   }, 240_000);
 });

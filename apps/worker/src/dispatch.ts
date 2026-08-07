@@ -16,9 +16,17 @@
  *   part. C'est la panne la plus difficile à voir : le run a l'air d'attendre.
  */
 
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { runProgress, type RunPlanStep } from "@bookforge/shared";
+import { findRepoRoot, getRuntime, runProgress, type RunPlanStep } from "@bookforge/shared";
 import { QUOTA_BACKOFF_MINUTES } from "@bookforge/llm";
+import { databaseUrl } from "@bookforge/db";
+import {
+  runDailyBackup,
+  type DailyBackupOptions,
+  type DailyBackupReport,
+} from "@bookforge/db/backup";
 import type { Queue } from "bullmq";
 import { concludeRun, decide, type ScheduledStep } from "./scheduler";
 import { loadRun, markRun, recoverRun } from "./run";
@@ -240,8 +248,9 @@ export async function rearmerLesPausesQuota(
 export async function battementDuWorker(
   deps: ExecutorDeps,
   queues: ReadonlyMap<QueueName, Queue<StepJobData>>,
-  maintenant: Date = new Date(),
-): Promise<{ reprises: string[]; codesPoses: string[] }> {
+  maintenant: Date,
+  sauvegarde: SauvegardeQuotidienne,
+): Promise<{ reprises: string[]; codesPoses: string[]; sauvegarde: DailyBackupReport }> {
   const rapport = await rearmerLesPausesQuota(deps, queues, maintenant);
   const reprises = rapport.filter((ligne) => ligne.repris).map((ligne) => ligne.runId);
   for (const runId of reprises) {
@@ -266,7 +275,62 @@ export async function battementDuWorker(
     );
   }
 
-  return { reprises, codesPoses };
+  /**
+   * La sauvegarde quotidienne (docs/18 §2). Sa place est ICI et pas seulement dans
+   * `bookforge up` : une machine laissée allumée une semaine ne repasse jamais par le
+   * démarrage, et l'utilisateur qui a « tout laissé tourner » est justement celui qui croit
+   * être couvert. La fonction est idempotente par journée — le battement tourne toutes les
+   * quelques secondes, il ne déclenche qu'un dump par jour.
+   *
+   * Elle est PASSÉE et non appelée en dur, sans valeur par défaut : un défaut « ne rien
+   * sauvegarder » serait un vert menteur, et un défaut « sauvegarder pour de vrai » ferait
+   * écrire les tests d'intégration dans le `~/BookForge` de la machine. L'oubli devient une
+   * erreur de compilation.
+   */
+  const rapportSauvegarde = await sauvegarde(maintenant);
+  if (rapportSauvegarde.status === "echec") {
+    // docs/18 §3 range « sauvegarde en échec » parmi les alertes. Un `info` la noierait
+    // dans le bruit du battement, et une sauvegarde qu'on croit avoir est pire que pas de
+    // sauvegarde du tout — c'est le jour de la restauration qu'on l'apprendrait.
+    deps.log.warn(
+      { jour: rapportSauvegarde.day, err: rapportSauvegarde.error },
+      "sauvegarde quotidienne en ÉCHEC (docs/18 §2-3)",
+    );
+  } else if (rapportSauvegarde.status === "creee") {
+    deps.log.info(
+      { jour: rapportSauvegarde.day, id: rapportSauvegarde.id, purgees: rapportSauvegarde.pruned },
+      "sauvegarde quotidienne créée (docs/18 §2)",
+    );
+  }
+
+  return { reprises, codesPoses, sauvegarde: rapportSauvegarde };
+}
+
+/** Ce que le battement attend : une sauvegarde du jour, qui ne lève jamais. */
+export type SauvegardeQuotidienne = (maintenant: Date) => Promise<DailyBackupReport>;
+
+/**
+ * La VRAIE sauvegarde quotidienne du worker : l'assemblage des quatre choses que
+ * `runDailyBackup` ne peut pas deviner — la racine de données, la configuration qui dit si
+ * elle est active et combien d'archives garder, l'URL de la base, et la racine du dépôt (où
+ * vit `docker-compose.yml`, puisque `pg_dump` tourne dans le conteneur).
+ *
+ * `getRuntime()` est relu à chaque appel et non capturé au démarrage : couper `autoDaily`
+ * dans `config.json` doit se voir sans redémarrer le worker.
+ */
+export async function sauvegardeQuotidienneDuWorker(
+  maintenant: Date,
+  options?: { exec?: DailyBackupOptions["exec"] },
+): Promise<DailyBackupReport> {
+  const { paths, config } = getRuntime({ reload: true });
+  return runDailyBackup({
+    paths,
+    config,
+    databaseUrl: databaseUrl(),
+    repoRoot: findRepoRoot(dirname(fileURLToPath(import.meta.url))),
+    now: maintenant,
+    ...(options?.exec ? { exec: options.exec } : {}),
+  });
 }
 
 /**

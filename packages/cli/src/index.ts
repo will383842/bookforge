@@ -1,24 +1,35 @@
 /**
  * Point d'entrée du CLI `bookforge` (docs/02 §5).
- * Commandes disponibles : `doctor`, `up`, `backup`, `restore`, `smoke`, `help`, `version`.
- * Les commandes des lots suivants (`calibrate`) sont déclarées ici avec leur lot d'arrivée,
- * pour que `bookforge help` ne mente jamais.
+ * Commandes disponibles : `doctor`, `up`, `backup`, `restore`, `secrets`, `smoke`,
+ * `calibrate`, `help`, `version`. Une commande dont le code n'est pas encore écrit se
+ * déclare ici avec son lot d'arrivée, pour que `bookforge help` ne mente jamais.
  */
 
 import { parseArgs } from "node:util";
 import { getRuntime } from "@bookforge/shared";
-import { runBackupCreate, runBackupList, runRestore, type BackupDeps } from "./commands/backup";
+import {
+  runBackupAuto,
+  runBackupCreate,
+  runBackupList,
+  runRestore,
+  type BackupDeps,
+} from "./commands/backup";
 import { realDoctorDeps, runDoctor } from "./commands/doctor";
 import { runCalibrate } from "./commands/calibrate";
+import { runSecretsList, runSecretsSet } from "./commands/secrets";
 import { runSmoke } from "./commands/smoke";
 import { realUpDeps, runUp } from "./commands/up";
 import {
   renderBackupList,
   renderBackupReport,
+  renderDailyBackup,
   renderDoctorReport,
   renderRestoreReport,
+  renderSecretsList,
+  renderSecretsSet,
   renderSmokeReport,
 } from "./lib/render";
+import { readStdin } from "./lib/stdin";
 import { repoRoot } from "./lib/repo";
 
 const VERSION = "1.0.0";
@@ -33,8 +44,16 @@ interface CommandSpec {
 const COMMANDS: readonly CommandSpec[] = [
   { name: "doctor", summary: "vérifie l'état complet du système (prérequis, services, session)" },
   { name: "up", summary: "démarre tout : services, migrations, worker, studio, navigateur" },
-  { name: "backup", summary: "sauvegarde base + assets + exports (--list pour la liste)" },
+  {
+    name: "backup",
+    summary:
+      "sauvegarde base + assets + exports (--list pour la liste, --auto pour la quotidienne)",
+  },
   { name: "restore", summary: "restaure une sauvegarde datée — destructeur, exige --yes" },
+  {
+    name: "secrets",
+    summary: "liste les clés déposées ; `secrets set <nom>` en dépose une (valeur sur stdin)",
+  },
   { name: "smoke", summary: "test d'intégration de la passerelle (--real consomme du quota)" },
   {
     name: "calibrate",
@@ -60,6 +79,7 @@ function renderHelp(): string {
     "  Options :",
     "    --json      sortie machine (doctor)",
     "    --list      liste les sauvegardes existantes (backup)",
+    "    --auto      backup : sauvegarde quotidienne, sans effet si le jour est déjà couvert",
     "    --yes       confirme une opération destructrice (restore) — alias --oui",
     "    --no-files  restaure la base seule, sans assets/ ni exports/ (restore)",
     "    --real      smoke : UN appel réel via Claude Max — CONSOMME DU QUOTA, jamais en CI",
@@ -82,6 +102,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       version: { type: "boolean", default: false },
       real: { type: "boolean", default: false },
       list: { type: "boolean", default: false },
+      auto: { type: "boolean", default: false },
       yes: { type: "boolean", default: false },
       oui: { type: "boolean", default: false },
       // `calibrate --lang en` (docs/12 §2) : `runCalibrate` acceptait la locale depuis le
@@ -142,9 +163,42 @@ export async function main(argv: readonly string[]): Promise<number> {
     return runCalibrate({ real: values.real === true, locale: lang });
   }
 
+  if (command === "secrets") {
+    // `secrets set <nom>` : la valeur arrive sur l'entrée standard, JAMAIS en argument —
+    // un argument resterait dans l'historique du shell et dans la liste des processus.
+    if (positionals[1] === "set") {
+      const name = positionals[2] ?? "";
+      if (name === "") {
+        process.stderr.write("\n  Usage : pnpm bookforge secrets set <nom> < cle.txt\n\n");
+        return 1;
+      }
+      const value = await readStdin();
+      if (value === undefined) {
+        process.stderr.write(
+          "\n  Aucune valeur reçue sur l'entrée standard.\n" +
+            `  Usage : pnpm bookforge secrets set ${name} < cle.txt\n` +
+            "  (la valeur n'est jamais passée en argument : elle resterait dans l'historique du shell)\n\n",
+        );
+        return 1;
+      }
+      const report = runSecretsSet({ paths }, { name, value });
+      process.stdout.write(renderSecretsSet(report));
+      return report.ok ? 0 : 1;
+    }
+    if (positionals[1] !== undefined) {
+      process.stderr.write(
+        `\n  Sous-commande inconnue : « ${positionals[1]} ». Attendu : bookforge secrets [set <nom>].\n\n`,
+      );
+      return 1;
+    }
+    const report = runSecretsList({ paths });
+    process.stdout.write(renderSecretsList(report));
+    return report.ok ? 0 : 1;
+  }
+
   if (command === "up") {
     const root = repoRoot();
-    const result = await runUp(realUpDeps(root, paths));
+    const result = await runUp(realUpDeps(root, paths, config));
     for (const step of result.steps) {
       const marker = step.status === "ok" ? "OK" : step.status === "skipped" ? "IGNORÉE" : "ÉCHEC";
       process.stdout.write(`  [${marker}] ${step.label} — ${step.detail}\n`);
@@ -168,9 +222,18 @@ export async function main(argv: readonly string[]): Promise<number> {
 
     // Import paresseux : `@bookforge/db` charge le client Prisma, inutile pour `doctor`.
     const { databaseUrl } = await import("@bookforge/db");
-    const deps: BackupDeps = { paths, databaseUrl: databaseUrl(), repoRoot: root };
+    // `config` porte `autoDaily` et la conservation `keepDaily`/`keepWeekly`/`keepMonthly`
+    // (docs/18 §2) : sans lui, ces réglages restaient décoratifs.
+    const deps: BackupDeps = { paths, databaseUrl: databaseUrl(), repoRoot: root, config };
 
     if (command === "backup") {
+      // `--auto` : la quotidienne. Sans effet si le jour est déjà couvert — c'est la même
+      // fonction que celle branchée au démarrage, pas une seconde implémentation.
+      if (values.auto === true) {
+        const report = await runBackupAuto(deps);
+        process.stdout.write(renderDailyBackup(report));
+        return report.status === "echec" ? 1 : 0;
+      }
       const report = await runBackupCreate(deps);
       process.stdout.write(renderBackupReport(report));
       return report.ok ? 0 : 1;

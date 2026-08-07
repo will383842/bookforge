@@ -14,15 +14,21 @@ import { createServer } from "node:http";
 import { Queue, Worker, type Job } from "bullmq";
 import IORedis from "ioredis";
 import { WebSocketServer, type WebSocket } from "ws";
-import { PORTS, createLogger, runProgress } from "@bookforge/shared";
+import { PORTS, createLogger, getRuntime, runProgress } from "@bookforge/shared";
 import { createPrismaClient } from "@bookforge/db";
-import { createMockGateway } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
 import { loadRun, markRun } from "./run";
-import { battementDuWorker, dispatchRun, resumeRun, runningRunIds } from "./dispatch";
+import {
+  battementDuWorker,
+  dispatchRun,
+  resumeRun,
+  runningRunIds,
+  sauvegardeQuotidienneDuWorker,
+} from "./dispatch";
 import { startCommandConsumer } from "./commands";
+import { passerelleDuMode } from "./passerelle";
 import {
   DEFAULT_JOB_OPTIONS,
   QUEUE_CONCURRENCY,
@@ -46,11 +52,13 @@ export interface StepJobData {
 }
 
 /**
- * Options de démarrage. La passerelle est INJECTABLE : en production c'est la passerelle
- * Claude Max (ADR-2), mais un `bookforge up` de démonstration ou un test d'intégration doit
- * pouvoir faire tourner le worker en mock sans toucher au quota (ADR-8). Le défaut est donc
- * le MOCK, jamais la vraie passerelle : un worker qui consommerait du quota parce que
- * quelqu'un a oublié un argument serait un défaut coûteux et silencieux.
+ * Options de démarrage. La passerelle reste INJECTABLE — un test d'intégration doit pouvoir
+ * faire tourner le worker sans toucher au quota (ADR-8) — mais elle n'a plus de valeur par
+ * défaut écrite ici : sans injection, c'est `config.llm.mode` qui décide (voir
+ * `passerelle.ts`). Le garde-fou tient toujours, d'un cran plus haut : le défaut de
+ * `configSchema` est `mock`, donc une installation neuve ne consomme aucun quota par
+ * surprise. Ce qui change, c'est que la configuration peut enfin dire le contraire — elle
+ * ne le pouvait pas, et le worker restait en simulation quoi qu'on y écrive.
  */
 export interface StartWorkerOptions {
   gateway?: LlmGateway;
@@ -134,9 +142,29 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
   // pas un état partagé entre jobs au sens de docs/06 §4 — c'est du référentiel en lecture
   // seule, versionné avec le code ; l'état du run, lui, vient toujours de la base.
   const prisma = createPrismaClient();
+
+  /**
+   * LA PASSERELLE VIENT DE `config.llm.mode` (docs/05 §1, ADR-8).
+   *
+   * Cette ligne écrivait `options?.gateway ?? createMockGateway()`, et le démarrage réel
+   * appelle `startWorker()` sans options : le worker tournait TOUJOURS sur la simulation,
+   * quelle que soit la configuration. Un utilisateur qui posait `claude-max` obtenait un
+   * manuscrit de fixtures après deux heures d'attente, sans un message nulle part.
+   *
+   * Le garde-fou d'ADR-8 est déplacé, pas retiré : le défaut de `configSchema` est `mock`,
+   * donc une installation neuve ne consomme toujours aucun quota par surprise — mais la
+   * configuration peut désormais dire le contraire, ce qui était tout l'objet du réglage.
+   */
+  const runtime = getRuntime();
+  const choisie =
+    options?.gateway === undefined
+      ? await passerelleDuMode(runtime.config, { secretsDir: runtime.paths.secrets })
+      : { mode: "injectée" as const, gateway: options.gateway };
+  log.info({ mode: choisie.mode }, "passerelle LLM choisie (docs/05 §1)");
+
   const executeur: ExecutorDeps = {
     prisma,
-    gateway: options?.gateway ?? createMockGateway(),
+    gateway: choisie.gateway,
     templates: new Map(loadTemplates().map((template) => [template.key, template])),
     log,
   };
@@ -235,7 +263,7 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
        * `main-cablage.test.ts` vérifie que cette ligne le branche encore.
        */
       aChaqueTour: async () => {
-        await battementDuWorker(executeur, queues);
+        await battementDuWorker(executeur, queues, new Date(), sauvegardeQuotidienneDuWorker);
       },
     },
   );

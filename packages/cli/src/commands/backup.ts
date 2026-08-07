@@ -20,11 +20,14 @@ import {
   listBackups,
   parseDatabaseUrl,
   restoreBackup,
+  retentionFromConfig,
+  runDailyBackup,
   type BackupEntry,
   type BackupManifest,
+  type DailyBackupReport,
   type RunCommand,
 } from "@bookforge/db/backup";
-import { errorMessage, type BookForgePaths } from "@bookforge/shared";
+import { errorMessage, type BookForgeConfig, type BookForgePaths } from "@bookforge/shared";
 
 export interface BackupDeps {
   paths: BookForgePaths;
@@ -32,6 +35,12 @@ export interface BackupDeps {
   databaseUrl: string;
   /** Racine du dépôt : `docker compose` y est lancé. */
   repoRoot: string;
+  /**
+   * Configuration de l'utilisateur — c'est elle qui porte `backups.autoDaily` et la
+   * conservation `keepDaily`/`keepWeekly`/`keepMonthly` (docs/18 §2). Absente, on retombe
+   * sur le 7/4/6 du document.
+   */
+  config?: BookForgeConfig;
   /** Exécuteur injectable — les tests simulent docker/pg_dump/tar sans conteneur. */
   exec?: RunCommand;
   /** Horloge injectable : l'identifiant de la sauvegarde en dépend. */
@@ -151,6 +160,8 @@ export async function runBackupCreate(deps: BackupDeps): Promise<BackupCreateRep
       repoRoot: deps.repoRoot,
       now: deps.now?.(),
       exec: deps.exec,
+      // La conservation vient de `config.json` : elle était réglable et jamais lue.
+      keep: retentionFromConfig(deps.config),
     });
 
     // La taille est relue sur le disque : on affiche ce qui EXISTE, pas ce qu'on croit
@@ -172,6 +183,25 @@ export async function runBackupCreate(deps: BackupDeps): Promise<BackupCreateRep
   } catch (error) {
     return { ok: false, pruned: [], error: errorMessage(error) };
   }
+}
+
+/**
+ * `bookforge backup --auto` : la sauvegarde QUOTIDIENNE (docs/18 §2), celle qui n'a
+ * besoin de personne.
+ *
+ * C'est le même point d'entrée que celui appelé au démarrage (`bookforge up`) : l'exposer
+ * en commande n'est pas un confort, c'est ce qui rend le déclencheur observable et
+ * réparable à la main quand une machine est restée allumée trois jours.
+ */
+export async function runBackupAuto(deps: BackupDeps): Promise<DailyBackupReport> {
+  return runDailyBackup({
+    paths: deps.paths,
+    databaseUrl: deps.databaseUrl,
+    repoRoot: deps.repoRoot,
+    now: deps.now?.(),
+    exec: deps.exec,
+    config: deps.config,
+  });
 }
 
 /* ----------------------------------------------------------------------- restore */

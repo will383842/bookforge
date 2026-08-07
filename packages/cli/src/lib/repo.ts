@@ -1,32 +1,15 @@
 /** Localisation de la racine du dépôt (le CLI est lancé depuis n'importe où). */
 
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findRepoRoot } from "@bookforge/shared";
 
 /**
- * Remonte les répertoires jusqu'à trouver le `package.json` racine du monorepo
- * (celui qui déclare `"name": "bookforge"`).
+ * La recherche elle-même vit dans `@bookforge/shared` : le worker en a besoin pour la même
+ * raison (trouver `docker-compose.yml` au moment de sauvegarder), et deux heuristiques de
+ * localisation qui divergent donnent une sauvegarde qui cherche son compose ailleurs.
  */
-export function findRepoRoot(startDir: string): string {
-  let current = resolve(startDir);
-  for (let depth = 0; depth < 12; depth += 1) {
-    const candidate = join(current, "package.json");
-    if (existsSync(candidate)) {
-      try {
-        const parsed = JSON.parse(readFileSync(candidate, "utf8")) as { name?: string };
-        if (parsed.name === "bookforge") return current;
-      } catch {
-        // package.json illisible : on continue de remonter.
-      }
-    }
-    const parent = dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  // Repli : le CLI vit dans <repo>/packages/cli/src/... — 3 niveaux au-dessus de src.
-  return resolve(startDir);
-}
+export { findRepoRoot };
 
 /** Racine du dépôt déduite de l'emplacement de ce module. */
 export function repoRoot(): string {

@@ -6,9 +6,9 @@
  * donc le SEUL endroit autorisé à composer des chemins de données utilisateur.
  */
 
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { DATA_ROOT_NAME } from "./constants";
 import { loadConfigFile, type BookForgeConfig } from "./config";
 import { BookForgeError } from "./errors";
@@ -33,6 +33,40 @@ export function resolveDataRoot(options?: {
   const fromConfig = options?.configDataRoot?.trim();
   if (fromConfig) return resolve(fromConfig);
   return resolve(join(options?.home ?? homedir(), DATA_ROOT_NAME));
+}
+
+/**
+ * Racine du DÉPÔT — à ne pas confondre avec la racine des données ci-dessus.
+ *
+ * Deux consommateurs en ont besoin pour des raisons différentes : la sauvegarde y trouve
+ * `docker-compose.yml` (elle lance `pg_dump` dans le conteneur) et y lit la liste des
+ * migrations appliquées, et le CLI s'exécute depuis n'importe quel répertoire. La recherche
+ * remonte jusqu'au `package.json` qui déclare `"name": "bookforge"` — le nom, et non la
+ * simple présence d'un `package.json`, sinon le premier paquet rencontré gagnerait.
+ *
+ * Cette fonction vivait en double dans `packages/cli` ; deux heuristiques de localisation
+ * qui divergent produisent des sauvegardes cherchant leur compose au mauvais endroit, sans
+ * message clair. Une seule définition, ici, avec les chemins.
+ */
+export function findRepoRoot(startDir: string): string {
+  let current = resolve(startDir);
+  for (let depth = 0; depth < 12; depth += 1) {
+    const candidate = join(current, "package.json");
+    if (existsSync(candidate)) {
+      try {
+        const parsed = JSON.parse(readFileSync(candidate, "utf8")) as { name?: string };
+        if (parsed.name === "bookforge") return current;
+      } catch {
+        // package.json illisible : on continue de remonter.
+      }
+    }
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  // Repli : mieux vaut un chemin plausible qu'une exception — l'appelant qui en a besoin
+  // (la sauvegarde) échouera avec un message qui NOMME le compose introuvable.
+  return resolve(startDir);
 }
 
 /**

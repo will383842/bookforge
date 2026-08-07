@@ -55,6 +55,109 @@ export default defineConfig({
       include: ["packages/*/src/**/*.ts", "apps/worker/src/**/*.ts", "apps/studio/src/lib/**/*.ts"],
       exclude: ["**/*.test.ts", "**/__fixtures__/**", "packages/*/src/**/index.ts"],
       reportsDirectory: "coverage",
+
+      /**
+       * LES SEUILS BLOQUANTS — armés au lot 10, comme D-007 le datait.
+       *
+       * docs/16 §2 fixe « 80 % sur `packages/*` (hors UI), 100 % sur machine à états,
+       * parseur pivot, linter de prompts, calculs KDP ». Les valeurs ci-dessous ont été
+       * MESURÉES avant d'être écrites (2 024 tests verts, 7 août 2026) ; aucune n'est un
+       * vœu, et aucun fichier mal couvert n'a été retiré du calcul pour faire passer un
+       * seuil — ce serait exactement le vert menteur que ce dépôt traque depuis dix lots.
+       *
+       * Ce que les seuils font, et qui compte plus que leur valeur : ils transforment la
+       * couverture en CLIQUET. Elle était mesurée à chaque gate depuis le lot 0 et
+       * n'empêchait rien ; un test supprimé ou un module contourné passait sans un mot.
+       *
+       * Un seuil par groupe et non `perFile` : un fichier de 12 lignes tirerait la moyenne
+       * d'un paquet entier vers le bas ou vers le haut sans que cela dise rien de l'état
+       * des tests.
+       */
+      thresholds: {
+        /**
+         * `packages/*` — l'exigence du document, tenue avec dix points de marge
+         * (mesuré : 89,7 % lignes, 88,3 % branches, 90,8 % fonctions). Le seuil reste à la
+         * valeur du document plutôt qu'à la valeur atteinte : c'est un plancher contractuel,
+         * pas un score à défendre au dixième près.
+         */
+        "packages/**/*.ts": { lines: 80, branches: 80, functions: 80, statements: 80 },
+
+        /**
+         * Les quatre cibles à 100 % de docs/16 §2 — la machine à états, le parseur pivot, le
+         * linter de prompts, les calculs KDP. **Les six fichiers y sont réellement**, lignes,
+         * branches ET fonctions. C'est ce qui rend ce seuil tenable : on arme un état
+         * constaté, pas une intention.
+         *
+         * Ce sont les quatre endroits où une ligne non exercée coûte cher pour de vrai : une
+         * transition d'état oubliée fige un run, une balise pivot mal lue fausse le compte de
+         * mots donc l'épaisseur du dos imprimé, un prompt non linté part chez le modèle, et un
+         * calcul KDP faux se règle en euros.
+         */
+        "packages/shared/src/pipeline/transitions.ts": {
+          lines: 100,
+          branches: 100,
+          functions: 100,
+          statements: 100,
+        },
+        "packages/shared/src/pivot/parser.ts": {
+          lines: 100,
+          branches: 100,
+          functions: 100,
+          statements: 100,
+        },
+        "packages/prompts/src/linter.ts": {
+          lines: 100,
+          branches: 100,
+          functions: 100,
+          statements: 100,
+        },
+        "packages/fabrication/src/kdp-pricing.ts": {
+          lines: 100,
+          branches: 100,
+          functions: 100,
+          statements: 100,
+        },
+        "packages/fabrication/src/kdp-specs.ts": {
+          lines: 100,
+          branches: 100,
+          functions: 100,
+          statements: 100,
+        },
+        "packages/fabrication/src/pages.ts": {
+          lines: 100,
+          branches: 100,
+          functions: 100,
+          statements: 100,
+        },
+
+        /**
+         * `apps/worker` — 62,4 % de lignes, et le seuil est armé LÀ, pas à 80.
+         *
+         * C'est un aveu, écrit exprès. docs/16 §2 ne couvre que `packages/*`, mais le moteur
+         * du pipeline vit ici, et personne n'a jamais prétendu que 62 % suffisent. L'écart
+         * n'est pas un oubli de tests : ce sont les exécuteurs qui exigent Postgres, Redis et
+         * un livre en base, couverts par les tests d'intégration — lesquels s'IGNORENT sur une
+         * machine sans base, donc ne comptent pas toujours. Monter honnêtement demande de
+         * découper ces exécuteurs en fonctions pures, ce qui est un chantier, pas une
+         * retouche.
+         *
+         * Le seuil au niveau atteint reste utile : il empêche la DESCENTE. La montée à 80 %
+         * est datée dans `docs/DETTE.md` et fait partie du retour à l'humain (docs/17 §6).
+         */
+        "apps/worker/**/*.ts": { lines: 62, branches: 76, functions: 67, statements: 62 },
+
+        /**
+         * `apps/studio/src/lib` — 44,2 % de lignes, mais 88 % de branches et 85 % de
+         * fonctions, et cet écart dit exactement où en est le Studio : la LOGIQUE de décision
+         * (verdicts, statuts, reprise de quota, libellés) est couverte, les longues requêtes
+         * Prisma de `donnees.ts` ne le sont pas — elles portent `server-only` et ne
+         * s'exécutent pas dans la suite unitaire.
+         *
+         * Le seuil de lignes est donc bas ET ceux de branches et de fonctions sont hauts : un
+         * seul chiffre aurait menti dans un sens ou dans l'autre.
+         */
+        "apps/studio/**/*.ts": { lines: 44, branches: 87, functions: 85, statements: 44 },
+      },
     },
   },
 });

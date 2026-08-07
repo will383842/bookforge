@@ -13,16 +13,22 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createPaths, type BookForgePaths } from "@bookforge/shared";
+import { createPaths, defaultConfig, type BookForgePaths } from "@bookforge/shared";
 import { backupId, rotationTier, type RunCommand } from "@bookforge/db/backup";
 import {
   resolveBackupId,
+  runBackupAuto,
   runBackupCreate,
   runBackupList,
   runRestore,
   type BackupDeps,
 } from "./backup";
-import { renderBackupList, renderBackupReport, renderRestoreReport } from "../lib/render";
+import {
+  renderBackupList,
+  renderBackupReport,
+  renderDailyBackup,
+  renderRestoreReport,
+} from "../lib/render";
 
 /** URL de test — aucun secret réel (docs/18 §1). */
 const DATABASE_URL = "postgresql://bookforge:motdepasse@localhost:5433/bookforge";
@@ -283,6 +289,70 @@ describe("bookforge backup — rotation 7 / 4 / 6 (docs/18 §2)", () => {
     const report = await runBackupCreate(deps());
     expect(report.pruned).toEqual([]);
     expect(renderBackupReport(report, false)).toMatch(/aucune sauvegarde à purger/);
+  });
+});
+
+describe("bookforge backup — la conservation vient de config.json (docs/18 §2)", () => {
+  it("suit `keepDaily` réglé par l'utilisateur au lieu du 7/4/6 en dur", async () => {
+    // Le bloc `backups` de la configuration existait depuis le lot 0 et n'était lu par
+    // personne : régler `keepDaily` à 2 ne changeait strictement rien à la rotation.
+    const anciennes = dailyDatesBefore(NOW, 4).map(seedBackup);
+
+    const config = defaultConfig();
+    config.backups.keepDaily = 2;
+    config.backups.keepWeekly = 1;
+    config.backups.keepMonthly = 1;
+    const report = await runBackupCreate(deps({ config }));
+
+    expect(report.ok).toBe(true);
+    // Avec 7/4/6, aucune de ces quatre-là n'aurait bougé.
+    expect(report.pruned.length).toBeGreaterThan(0);
+    const restantes = (await runBackupList(deps())).entries.map((entry) => entry.id);
+    expect(restantes).toContain("2026-07-28T101500");
+    expect(restantes).toContain(anciennes[0]);
+    expect(restantes.length).toBeLessThan(anciennes.length + 1);
+  });
+
+  it("sans configuration, garde le 7/4/6 du document", async () => {
+    dailyDatesBefore(NOW, 4).map(seedBackup);
+    const report = await runBackupCreate(deps());
+    expect(report.pruned).toEqual([]);
+  });
+});
+
+describe("bookforge backup --auto — la quotidienne (docs/18 §2)", () => {
+  it("sauvegarde une fois, puis ne fait plus rien de la journée", async () => {
+    const premier = await runBackupAuto(deps({ config: defaultConfig() }));
+    expect(premier.status).toBe("creee");
+    expect(renderDailyBackup(premier, false)).toMatch(/créée/);
+
+    const { exec, calls } = recordingExec();
+    const second = await runBackupAuto(
+      deps({ exec, config: defaultConfig(), now: () => new Date("2026-07-28T22:00:00.000Z") }),
+    );
+    expect(second.status).toBe("deja-faite");
+    expect(calls).toEqual([]);
+    expect(renderDailyBackup(second, false)).toMatch(/déjà faite/);
+  });
+
+  it("obéit à `autoDaily: false` et le dit à l'écran", async () => {
+    const config = defaultConfig();
+    config.backups.autoDaily = false;
+    const { exec, calls } = recordingExec();
+
+    const report = await runBackupAuto(deps({ exec, config }));
+    expect(report.status).toBe("desactivee");
+    expect(calls).toEqual([]);
+    expect(renderDailyBackup(report, false)).toMatch(/désactivée/);
+  });
+
+  it("un échec s'affiche comme un échec, sans mot de passe dans le message", async () => {
+    const { exec } = recordingExec({ dumpOk: false });
+    const report = await runBackupAuto(deps({ exec, config: defaultConfig() }));
+    expect(report.status).toBe("echec");
+    const rendu = renderDailyBackup(report, false);
+    expect(rendu).toMatch(/ÉCHEC/);
+    expect(rendu).not.toMatch(/motdepasse/);
   });
 });
 

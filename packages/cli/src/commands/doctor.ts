@@ -15,11 +15,14 @@ import { dirname, join, resolve } from "node:path";
 import {
   EXTERNAL_BINARIES,
   REQUIREMENTS,
+  SECRET_SUFFIX,
   SERVICE_PORTS,
   errorMessage,
+  listSecrets,
   loadDotEnv,
   type BookForgeConfig,
   type BookForgePaths,
+  type SecretFileInfo,
 } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
 import { execCommand, extractMajor, type ExecFn } from "../lib/exec";
@@ -82,6 +85,17 @@ export interface DoctorDeps {
   pathExists: (path: string) => Promise<boolean>;
   /** Bits de permission POSIX (`0o700`…), `undefined` hors POSIX. */
   posixMode: (path: string) => Promise<number | undefined>;
+  /**
+   * Inventaire des clés déposées : noms, tailles, permissions. **Aucun contenu n'est lu** —
+   * le doctor ne doit pas pouvoir divulguer un secret, même par accident (docs/18 §1).
+   */
+  secretFiles: () => Promise<SecretFileInfo[]>;
+  /**
+   * Vrai si un paquet est installé et résolvable depuis le dépôt. Sert aux SDK que les
+   * modes LLM réels exigent — un `import.meta.resolve` ne charge pas le module et ne peut
+   * donc rien exécuter d'un paquet tiers pendant un diagnostic.
+   */
+  moduleResolvable: (specifier: string) => Promise<boolean>;
   /** Horloge injectable pour la durée mesurée. */
   now: () => number;
 }
@@ -248,6 +262,19 @@ export function realDoctorDeps(paths: BookForgePaths, config: BookForgeConfig): 
     redisPing: realRedisPing,
     pathExists: realPathExists,
     posixMode: realPosixMode,
+    secretFiles: async () => listSecrets(paths.secrets),
+    /**
+     * `import.meta.resolve` répond sans exécuter une ligne du paquet : le doctor constate
+     * une installation, il n'ouvre pas de session et ne lit aucun identifiant.
+     */
+    moduleResolvable: async (specifier) => {
+      try {
+        import.meta.resolve(specifier);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     now: () => Date.now(),
   };
 }
@@ -521,6 +548,46 @@ async function checkPlaywrightChromium(deps: DoctorDeps): Promise<CheckResult> {
   };
 }
 
+/**
+ * Le SDK que le mode configuré exige (docs/05 §1, ADR-2 et ADR-10).
+ *
+ * Le lot 10 a rendu `config.llm.mode` effectif : le worker construit la passerelle demandée
+ * et REFUSE de démarrer si le paquet manque, plutôt que de retomber en silence sur la
+ * simulation (D-036 §1). Ce refus crée aussitôt un devoir ici — sans cette sonde, le doctor
+ * rendait « tout vert » sur une installation où le worker meurt à la première seconde, et
+ * l'utilisateur aurait cherché la panne partout sauf là.
+ *
+ * La sonde RÉSOUT le paquet, elle ne l'importe pas : exécuter le code d'un tiers pendant un
+ * diagnostic ouvrirait des connexions et lirait des identifiants que le doctor n'a aucune
+ * raison de toucher.
+ */
+export async function checkLlmSdk(deps: DoctorDeps): Promise<CheckResult> {
+  const base = { key: "llm-sdk", label: "SDK de la passerelle LLM", category: "claude" as const };
+  const mode = deps.config.llm.mode;
+  if (mode === "mock") {
+    return {
+      ...base,
+      required: false,
+      status: "skip",
+      detail: "passerelle en mode `mock` (ADR-8) — aucun SDK nécessaire",
+    };
+  }
+
+  const paquet = mode === "api-key" ? "@anthropic-ai/sdk" : "@anthropic-ai/claude-agent-sdk";
+  if (await deps.moduleResolvable(paquet)) {
+    return { ...base, required: true, status: "ok", detail: `${paquet} installé (mode ${mode})` };
+  }
+  return {
+    ...base,
+    required: true,
+    status: "fail",
+    detail:
+      `mode « ${mode} » configuré, mais ${paquet} n'est pas installé : le worker refusera ` +
+      `de démarrer plutôt que de fabriquer un livre de fixtures sans le dire`,
+    fix: `pnpm add -w ${paquet}`,
+  };
+}
+
 async function checkClaudeSession(deps: DoctorDeps): Promise<CheckResult> {
   const mode = deps.config.llm.mode;
   if (mode === "mock") {
@@ -534,18 +601,36 @@ async function checkClaudeSession(deps: DoctorDeps): Promise<CheckResult> {
     };
   }
   if (mode === "api-key") {
-    const keyFile = join(deps.paths.secrets, "anthropic.key");
-    const present = await deps.pathExists(keyFile);
-    return {
+    const key = (await deps.secretFiles()).find((info) => info.name === "anthropic");
+    const base = {
       key: "claude",
       label: "clé API Anthropic (repli ADR-10)",
-      category: "claude",
+      category: "claude" as const,
       required: true,
-      status: present ? "ok" : "fail",
-      detail: present ? "clé présente dans le dossier secrets" : "clé absente du dossier secrets",
-      ...(present
-        ? {}
-        : { fix: "Déposer la clé dans <racine>/secrets/anthropic.key (chmod 600)." }),
+    };
+    if (!key) {
+      return {
+        ...base,
+        status: "fail",
+        detail: "clé absente du dossier secrets",
+        fix: `Déposer la clé : pnpm bookforge secrets set anthropic < cle.txt (docs/18 §1).`,
+      };
+    }
+    // Un fichier VIDE passait pour une clé présente : la passerelle partait alors en mode
+    // `api-key` avec un en-tête d'autorisation vide, et l'échec ne survenait qu'au premier
+    // appel réel — loin d'ici, sans rapport apparent avec le doctor qui l'avait dit vert.
+    if (key.empty) {
+      return {
+        ...base,
+        status: "fail",
+        detail: `${key.file} existe mais est VIDE : aucune clé n'est déposée`,
+        fix: "pnpm bookforge secrets set anthropic < cle.txt",
+      };
+    }
+    return {
+      ...base,
+      status: "ok",
+      detail: "clé présente dans le dossier secrets",
     };
   }
 
@@ -677,6 +762,70 @@ async function checkSecretsDir(deps: DoctorDeps): Promise<CheckResult> {
   };
 }
 
+/**
+ * Permissions des CLÉS elles-mêmes (docs/18 §1 : « `~/BookForge/secrets/` chmod 600 »).
+ *
+ * Le doctor ne regardait que le DOSSIER. Un dossier en 0700 contenant un `openai.key` en
+ * 0644 donnait un tableau tout vert : la clé était pourtant lisible par tout compte de la
+ * machine et par n'importe quel processus lancé sous un autre utilisateur — exactement ce
+ * que le « chmod 600 » du document vient empêcher. Et c'est le cas le plus probable, parce
+ * que `echo … > openai.key` crée le fichier avec l'umask, jamais en 0600.
+ */
+async function checkSecretFiles(deps: DoctorDeps): Promise<CheckResult> {
+  const base = {
+    key: "secrets-fichiers",
+    label: "permissions des clés déposées",
+    category: "données" as const,
+  };
+  const files = await deps.secretFiles();
+
+  if (files.length === 0) {
+    return {
+      ...base,
+      required: false,
+      status: "skip",
+      detail: "aucune clé déposée (le jeton Claude Max est géré par le CLI Claude, docs/18 §1)",
+    };
+  }
+
+  // Les noms des fichiers, JAMAIS leur contenu : le détail du doctor part dans `--json`.
+  const noms = files.map((info) => info.name).join(", ");
+
+  const ouverts = files.filter((info) => info.tooOpen);
+  if (ouverts.length > 0) {
+    return {
+      ...base,
+      required: true,
+      status: "fail",
+      detail: ouverts
+        .map((info) => `${info.name}${SECRET_SUFFIX} en 0${(info.mode ?? 0).toString(8)}`)
+        .join(", "),
+      fix: `chmod 600 ${ouverts.map((info) => info.file).join(" ")}`,
+    };
+  }
+
+  const vides = files.filter((info) => info.empty);
+  if (vides.length > 0) {
+    return {
+      ...base,
+      required: false,
+      status: "warn",
+      detail: `${vides.map((info) => info.name).join(", ")} : fichier vide, donc clé absente`,
+      fix: `pnpm bookforge secrets set ${vides[0]?.name ?? "<nom>"} < cle.txt`,
+    };
+  }
+
+  return {
+    ...base,
+    required: true,
+    status: "ok",
+    detail:
+      deps.platform === "win32"
+        ? `${files.length} clé(s) : ${noms} (permissions POSIX non applicables sur Windows)`
+        : `${files.length} clé(s) en 0600 : ${noms}`,
+  };
+}
+
 /* --------------------------------------------------------------------- exécution */
 
 export async function runDoctor(
@@ -753,6 +902,7 @@ export async function runDoctor(
     checkPlaywrightChromium(deps),
   );
   await safely("claude", "session Claude Max", "claude", true, () => checkClaudeSession(deps));
+  await safely("llm-sdk", "SDK de la passerelle LLM", "claude", true, () => checkLlmSdk(deps));
   await safely("disque", `espace libre ≥ ${REQUIREMENTS.freeDiskGbMin} Go`, "disque", true, () =>
     checkDisk(deps),
   );
@@ -761,6 +911,9 @@ export async function runDoctor(
   );
   await safely("secrets", "permissions du dossier secrets", "données", false, () =>
     checkSecretsDir(deps),
+  );
+  await safely("secrets-fichiers", "permissions des clés déposées", "données", true, () =>
+    checkSecretFiles(deps),
   );
 
   return {

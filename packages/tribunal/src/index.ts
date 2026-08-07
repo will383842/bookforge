@@ -11,5 +11,7 @@ export * from "./readability";
 export * from "./verdict";
 export * from "./loop";
 export * from "./bench";
+export * from "./runners";
+export * from "./disclosure";
 export * from "./report";
 export * from "./calibrate";

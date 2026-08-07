@@ -33,6 +33,7 @@ function deps(overrides: Partial<UpDeps> = {}): UpDeps {
     openBrowser: async () => undefined,
     startDetached: async (label) => {
       started.push(label);
+      return { ok: true };
     },
     fileExists: () => false,
     ...overrides,
@@ -102,6 +103,94 @@ describe("bookforge up — enchaînement (docs/02 §5)", () => {
     expect(steps.some((s) => s.key === "navigateur")).toBe(false);
   });
 
+  it("déclenche la sauvegarde quotidienne AVANT les migrations (docs/18 §2)", async () => {
+    // « Quotidien automatique, au PREMIER DÉMARRAGE DU JOUR » : `bookforge up` est ce
+    // premier démarrage, et rien ne l'appelait — `config.backups.autoDaily` valait `true`
+    // et n'était lu par personne. L'ordre compte : une migration est la seule opération de
+    // ce démarrage qui puisse détruire des données, la sauvegarde doit la précéder.
+    const ordre: string[] = [];
+    const { steps, ok } = await runUp(
+      deps({
+        fileExists: () => true,
+        exec: async (command, args) => {
+          ordre.push(`${command} ${args.join(" ")}`);
+          return okExec();
+        },
+        dailyBackup: async () => {
+          ordre.push("sauvegarde");
+          return { status: "creee", day: "2026-08-06", id: "2026-08-06T090000", pruned: [] };
+        },
+      }),
+    );
+
+    expect(ok).toBe(true);
+    const sauvegarde = steps.find((s) => s.key === "sauvegarde");
+    expect(sauvegarde?.status).toBe("ok");
+    expect(sauvegarde?.detail).toMatch(/2026-08-06T090000/);
+    const rangSauvegarde = ordre.indexOf("sauvegarde");
+    const rangMigration = ordre.findIndex((ligne) => ligne.includes("migrate:deploy"));
+    expect(rangSauvegarde).toBeGreaterThan(0);
+    expect(rangMigration).toBeGreaterThan(rangSauvegarde);
+  });
+
+  it("ne tente aucune sauvegarde si les services ne sont pas démarrés", async () => {
+    // `pg_dump` sur une base injoignable ne produirait qu'un échec bruyant : on dit
+    // « reportée » plutôt que d'inventer une cause plus tard.
+    let appelee = false;
+    const { steps } = await runUp(
+      deps({
+        exec: async () => ({
+          ok: false,
+          code: 1,
+          stdout: "",
+          stderr: "port is already allocated",
+          notFound: false,
+          timedOut: false,
+        }),
+        dailyBackup: async () => {
+          appelee = true;
+          return { status: "creee", day: "2026-08-06", pruned: [] };
+        },
+      }),
+    );
+    expect(appelee).toBe(false);
+    expect(steps.find((s) => s.key === "sauvegarde")?.status).toBe("skipped");
+  });
+
+  it("une sauvegarde en échec n'empêche pas le démarrage, mais ne se tait pas", async () => {
+    // docs/18 §3 range « sauvegarde en échec » parmi les alertes : elle doit se voir. Et
+    // les services, eux, démarrent quand même — l'outil reste utilisable.
+    const { steps, ok } = await runUp(
+      deps({
+        fileExists: () => true,
+        dailyBackup: async () => ({
+          status: "echec",
+          day: "2026-08-06",
+          pruned: [],
+          error: "pg_dump: connexion refusée",
+        }),
+      }),
+    );
+    expect(ok).toBe(false);
+    const sauvegarde = steps.find((s) => s.key === "sauvegarde");
+    expect(sauvegarde?.status).toBe("failed");
+    expect(sauvegarde?.detail).toMatch(/connexion refusée/);
+    // Le reste du démarrage a bien eu lieu.
+    expect(steps.find((s) => s.key === "worker")?.status).toBe("ok");
+  });
+
+  it("respecte `autoDaily: false` sans prétendre avoir sauvegardé", async () => {
+    const { steps, ok } = await runUp(
+      deps({
+        dailyBackup: async () => ({ status: "desactivee", day: "2026-08-06", pruned: [] }),
+      }),
+    );
+    expect(ok).toBe(true);
+    const sauvegarde = steps.find((s) => s.key === "sauvegarde");
+    expect(sauvegarde?.status).toBe("skipped");
+    expect(sauvegarde?.detail).toMatch(/autoDaily/);
+  });
+
   it("lance worker et studio dès qu'ils sont présents, et ouvre le navigateur", async () => {
     const started: string[] = [];
     const opened: string[] = [];
@@ -110,6 +199,7 @@ describe("bookforge up — enchaînement (docs/02 §5)", () => {
         fileExists: () => true,
         startDetached: async (label) => {
           started.push(label);
+          return { ok: true };
         },
         openBrowser: async (url) => {
           opened.push(url);

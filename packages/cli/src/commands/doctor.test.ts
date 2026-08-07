@@ -1,5 +1,11 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createPaths, defaultConfig, type BookForgeConfig } from "@bookforge/shared";
+import {
+  createPaths,
+  defaultConfig,
+  type BookForgeConfig,
+  type SecretFileInfo,
+} from "@bookforge/shared";
 import {
   epubcheckJarPath,
   redactSecrets,
@@ -34,6 +40,23 @@ const missingExec = (): ExecResult => ({
   timedOut: false,
 });
 
+/**
+ * Une clé déposée telle que le doctor la voit : nom, taille, permissions — jamais de
+ * valeur, la structure n'en porte pas (docs/18 §1).
+ */
+function secretFile(name: string, overrides: Partial<SecretFileInfo> = {}): SecretFileInfo {
+  const mode = overrides.mode ?? 0o600;
+  return {
+    name,
+    file: join("/tmp/bookforge-test/secrets", `${name}.key`),
+    sizeBytes: 51,
+    mode,
+    tooOpen: (mode & 0o077) !== 0,
+    empty: false,
+    ...overrides,
+  };
+}
+
 /** Machine « parfaite » : tout est vert. Chaque test dégrade une seule chose. */
 function healthyDeps(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
   const config: BookForgeConfig = defaultConfig();
@@ -59,6 +82,13 @@ function healthyDeps(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
     redisPing: async () => ({ ok: true, detail: "PING → +PONG" }),
     pathExists: async () => true,
     posixMode: async () => 0o700,
+    // Machine sans clé tierce : c'est le cas nominal (le jeton Claude Max est géré par le
+    // CLI Claude, docs/18 §1) — d'où un dossier de secrets vide sur la machine « parfaite ».
+    secretFiles: async () => [],
+    // Machine « parfaite » : les deux SDK des modes réels y sont installés. La sonde
+    // `llm-sdk` a son propre fichier (`doctor-passerelle.test.ts`) ; ici, elle ne doit
+    // simplement pas faire échouer les autres.
+    moduleResolvable: async () => true,
     now: () => 0,
     ...overrides,
   };
@@ -94,6 +124,8 @@ describe("bookforge doctor — couverture des prérequis (docs/02 §5, docs/03 �
       "disque",
       "racine-donnees",
       "secrets",
+      // docs/18 §1 : les permissions des CLÉS elles-mêmes, pas seulement celles du dossier.
+      "secrets-fichiers",
     ]) {
       expect(keys, `vérification manquante : ${expected}`).toContain(expected);
     }
@@ -425,16 +457,38 @@ describe("bookforge doctor — session Claude (docs/05, docs/18 §1)", () => {
   it("exige la clé dans le dossier secrets en mode api-key (ADR-10)", async () => {
     const config = defaultConfig();
     config.llm.mode = "api-key";
-    const absent = await runDoctor(healthyDeps({ config, pathExists: async () => false }));
+    const absent = await runDoctor(healthyDeps({ config }));
     expect(find(absent.checks, "claude").status).toBe("fail");
-    const present = await runDoctor(healthyDeps({ config }));
+    const present = await runDoctor(
+      healthyDeps({ config, secretFiles: async () => [secretFile("anthropic")] }),
+    );
     expect(find(present.checks, "claude").status).toBe("ok");
+  });
+
+  it("un anthropic.key VIDE n'est pas une clé : le doctor le dit avant le premier appel", async () => {
+    // Un fichier vide passait pour une clé présente. La passerelle partait alors en mode
+    // `api-key` avec un en-tête d'autorisation vide, et l'échec ne survenait qu'au premier
+    // appel réel — loin d'ici, sans rapport apparent avec le doctor qui l'avait dit vert.
+    const config = defaultConfig();
+    config.llm.mode = "api-key";
+    const report = await runDoctor(
+      healthyDeps({
+        config,
+        secretFiles: async () => [secretFile("anthropic", { sizeBytes: 0, empty: true })],
+      }),
+    );
+    const claude = find(report.checks, "claude");
+    expect(claude.status).toBe("fail");
+    expect(claude.detail).toMatch(/VIDE/);
+    expect(claude.fix).toMatch(/bookforge secrets set anthropic/);
   });
 
   it("ne divulgue jamais le contenu d'un secret dans le rapport", async () => {
     const config = defaultConfig();
     config.llm.mode = "api-key";
-    const report = await runDoctor(healthyDeps({ config }));
+    const report = await runDoctor(
+      healthyDeps({ config, secretFiles: async () => [secretFile("anthropic")] }),
+    );
     const serialized = JSON.stringify(report);
     expect(serialized).not.toMatch(/sk-/);
   });
@@ -458,6 +512,51 @@ describe("bookforge doctor — dossier secrets (docs/18 §1)", () => {
     const secrets = find(report.checks, "secrets");
     expect(secrets.status).toBe("skip");
     expect(secrets.detail).toMatch(/Windows/);
+  });
+
+  it("ROUGIT sur une CLÉ lisible par d'autres, même dans un dossier bien fermé", async () => {
+    // Le doctor ne regardait que le dossier : un `secrets/` en 0700 contenant un
+    // `openai.key` en 0644 donnait un tableau tout vert. La clé était pourtant lisible par
+    // tout compte de la machine — et c'est le cas le plus probable, `echo … > openai.key`
+    // créant le fichier avec l'umask, jamais en 0600 (docs/18 §1).
+    const report = await runDoctor(
+      healthyDeps({
+        posixMode: async () => 0o700,
+        secretFiles: async () => [secretFile("openai", { mode: 0o644 })],
+      }),
+    );
+    const fichiers = find(report.checks, "secrets-fichiers");
+    expect(fichiers.status).toBe("fail");
+    expect(fichiers.required).toBe(true);
+    expect(fichiers.fix).toMatch(/chmod 600 .*openai\.key/);
+    expect(report.ok).toBe(false);
+  });
+
+  it("est vert quand les clés sont en 0600, et le dit sans les lire", async () => {
+    const report = await runDoctor(
+      healthyDeps({ secretFiles: async () => [secretFile("openai"), secretFile("gemini")] }),
+    );
+    const fichiers = find(report.checks, "secrets-fichiers");
+    expect(fichiers.status).toBe("ok");
+    expect(fichiers.detail).toMatch(/openai/);
+    expect(JSON.stringify(report)).not.toMatch(/sk-/);
+  });
+
+  it("avertit sur une clé vide au lieu de la compter comme déposée", async () => {
+    const report = await runDoctor(
+      healthyDeps({
+        secretFiles: async () => [secretFile("openai", { sizeBytes: 0, empty: true })],
+      }),
+    );
+    const fichiers = find(report.checks, "secrets-fichiers");
+    expect(fichiers.status).toBe("warn");
+    expect(fichiers.fix).toMatch(/bookforge secrets set openai/);
+  });
+
+  it("sans aucune clé déposée, ne prétend ni vert ni rouge", async () => {
+    const fichiers = find((await runDoctor(healthyDeps())).checks, "secrets-fichiers");
+    expect(fichiers.status).toBe("skip");
+    expect(fichiers.detail).toMatch(/aucune clé/);
   });
 
   it("avertit si la racine de données n'existe pas encore", async () => {

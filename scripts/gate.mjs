@@ -18,8 +18,26 @@ const BUDGET_MS = 10 * 60 * 1000;
 const has = (...segments) => existsSync(join(REPO_ROOT, ...segments));
 
 /**
+ * LES GROUPES — la seule façon honnête de tenir le budget.
+ *
+ * Le gate a franchi les 600 s au lot 9 (610,4 s), et docs/16 §3 les fixe en plafond. La
+ * tentation évidente serait de retirer des tests ou de rogner une couverture : CLAUDE.md
+ * l'interdit, et ce serait de toute façon acheter du temps avec de la preuve.
+ *
+ * Le temps était ailleurs. Les neuf étapes s'exécutaient l'une APRÈS l'autre alors que les
+ * cinq premières — format, lint, deux typages, build worker — ne partagent rien : elles ne
+ * lisent que des fichiers et n'écrivent rien. Elles forment donc un groupe qui part
+ * ensemble. Le reste demeure séquentiel, et ce n'est pas de la timidité : la suite vitest
+ * ouvre Postgres, Redis, Chromium et une JVM, et le dépôt a déjà payé pour savoir qu'un
+ * gate rouge une fois sur deux PAR CONTENTION ne prouve rien (voir `hookTimeout` dans
+ * `vitest.config.ts`). On parallélise ce qui ne se dispute rien, pas ce qui se dispute la
+ * machine.
+ *
+ * Une étape sans `group` forme son propre groupe : l'ordre du tableau reste l'ordre
+ * d'exécution, et une étape ajoutée sans y penser reste séquentielle.
+ *
  * @typedef {{ key: string, label: string, command: string, args: string[],
- *   available: () => boolean, unavailableReason?: string,
+ *   available: () => boolean, unavailableReason?: string, group?: string,
  *   env?: Record<string, string> | ((results: {step: GateStep, status: string}[]) => Record<string, string>) }} GateStep
  */
 
@@ -27,6 +45,7 @@ const has = (...segments) => existsSync(join(REPO_ROOT, ...segments));
 const STEPS = [
   {
     key: "prettier",
+    group: "statique",
     label: "format (prettier --check)",
     command: "pnpm",
     args: ["exec", "prettier", "--check", "."],
@@ -34,6 +53,7 @@ const STEPS = [
   },
   {
     key: "eslint",
+    group: "statique",
     label: "lint (eslint)",
     command: "pnpm",
     args: ["exec", "eslint", "."],
@@ -41,6 +61,7 @@ const STEPS = [
   },
   {
     key: "typecheck",
+    group: "statique",
     label: "typage (tsc --noEmit)",
     command: "pnpm",
     // Le script, pas `tsc` en direct : il compile DEUX projets — le dépôt, et les tests
@@ -51,11 +72,23 @@ const STEPS = [
   },
   {
     key: "typecheck-studio",
+    group: "statique",
     label: "typage studio (tsc --noEmit)",
     command: "pnpm",
     args: ["--filter", "@bookforge/studio", "run", "typecheck"],
     available: () => has("apps", "studio", "tsconfig.json"),
     unavailableReason: "apps/studio arrive au lot 8",
+  },
+  {
+    key: "build-worker",
+    group: "statique",
+    label: "build worker",
+    command: "pnpm",
+    // Remonté ici avec les autres contrôles statiques : `grouper` réunit les étapes
+    // CONSÉCUTIVES d'un même groupe, et cette étape n'est qu'un `tsc --noEmit` de plus.
+    args: ["--filter", "@bookforge/worker", "run", "build"],
+    available: () => has("apps", "worker", "package.json"),
+    unavailableReason: "apps/worker arrive au lot 3",
   },
   {
     key: "vitest",
@@ -69,6 +102,17 @@ const STEPS = [
   },
   {
     key: "livre-dor",
+    /**
+     * Le Livre d'Or part AVEC la build du studio, et c'est sans risque : il écrit dans sa
+     * PROPRE base (`BOOKFORGE_TEST_SUITE: livredor`, voir `vitest.livre-dor.config.ts`) et
+     * sous sa propre racine de données, tandis que `next build` ne touche ni l'une ni
+     * l'autre. Les deux ne se disputent que le processeur.
+     *
+     * Il ne part PAS avec la suite unitaire, en revanche : celle-ci tient une base par
+     * travailleur, et le dépôt a déjà eu un gate rouge une fois sur deux quand les deux
+     * suites se sont retrouvées dans la même.
+     */
+    group: "artefacts",
     label: "Livre d'Or (e2e maître, mock)",
     command: "pnpm",
     args: ["exec", "vitest", "run", "--config", "vitest.livre-dor.config.ts"],
@@ -76,15 +120,8 @@ const STEPS = [
     unavailableReason: "le Livre d'Or arrive au lot 3",
   },
   {
-    key: "build-worker",
-    label: "build worker",
-    command: "pnpm",
-    args: ["--filter", "@bookforge/worker", "run", "build"],
-    available: () => has("apps", "worker", "package.json"),
-    unavailableReason: "apps/worker arrive au lot 3",
-  },
-  {
     key: "build-studio",
+    group: "artefacts",
     label: "build studio (production)",
     command: "pnpm",
     args: ["--filter", "@bookforge/studio", "run", "build"],
@@ -123,7 +160,12 @@ const red = (t) => color(31, t);
 const gray = (t) => color(90, t);
 const bold = (t) => color(1, t);
 
-function run(step, results) {
+/**
+ * @param {GateStep} step
+ * @param {{step: GateStep, status: string}[]} results
+ * @param {boolean} capture Vrai quand l'étape partage la console avec d'autres.
+ */
+function run(step, results, capture) {
   return new Promise((resolvePromise) => {
     const startedAt = Date.now();
     // `env` peut être une fonction : certaines étapes ne peuvent décider de leur
@@ -131,21 +173,56 @@ function run(step, results) {
     const supplement = typeof step.env === "function" ? step.env(results) : step.env;
     const child = spawn(step.command, step.args, {
       cwd: REPO_ROOT,
-      stdio: "inherit",
+      // Les étapes d'un groupe écrivent TOUTES en même temps : laisser passer leur sortie
+      // en direct donnerait des lignes entrelacées, et un message d'erreur illisible vaut
+      // un message d'erreur absent. On la retient, et on la restitue en bloc à la fin.
+      stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
       shell: process.platform === "win32",
       env: supplement === undefined ? process.env : { ...process.env, ...supplement },
     });
+
+    let sortie = "";
+    if (capture) {
+      child.stdout?.on("data", (chunk) => {
+        sortie += chunk.toString();
+      });
+      child.stderr?.on("data", (chunk) => {
+        sortie += chunk.toString();
+      });
+    }
+
     child.on("error", (error) => {
-      resolvePromise({ ok: false, durationMs: Date.now() - startedAt, detail: error.message });
+      resolvePromise({
+        ok: false,
+        durationMs: Date.now() - startedAt,
+        detail: error.message,
+        sortie,
+      });
     });
     child.on("close", (code) => {
       resolvePromise({
         ok: code === 0,
         durationMs: Date.now() - startedAt,
         detail: `code ${code}`,
+        sortie,
       });
     });
   });
+}
+
+/** Les étapes retenues, découpées en groupes consécutifs de même nom. */
+function grouper(steps) {
+  const groupes = [];
+  for (const step of steps) {
+    const dernier = groupes[groupes.length - 1];
+    // Une étape sans `group` est seule dans le sien : rien ne se parallélise par accident.
+    if (dernier !== undefined && step.group !== undefined && dernier.nom === step.group) {
+      dernier.steps.push(step);
+    } else {
+      groupes.push({ nom: step.group, steps: [step] });
+    }
+  }
+  return groupes;
 }
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -165,23 +242,53 @@ if (unknown.length > 0) {
 const results = [];
 const startedAt = Date.now();
 
-for (const step of STEPS) {
-  if (only.length > 0 && !only.includes(step.key)) continue;
+const retenues = STEPS.filter((step) => only.length === 0 || only.includes(step.key));
 
-  if (!step.available()) {
-    results.push({ step, status: "skip", durationMs: 0, detail: step.unavailableReason ?? "" });
-    continue;
+for (const groupe of grouper(retenues)) {
+  const disponibles = [];
+  for (const step of groupe.steps) {
+    if (step.available()) disponibles.push(step);
+    else
+      results.push({ step, status: "skip", durationMs: 0, detail: step.unavailableReason ?? "" });
+  }
+  if (disponibles.length === 0) continue;
+
+  // Un groupe d'une seule étape garde sa sortie EN DIRECT : la suite vitest et la build du
+  // studio durent des minutes, et regarder une console muette pendant ce temps-là est une
+  // régression d'usage que le gain de quelques secondes ne paierait pas.
+  const enParallele = disponibles.length > 1;
+  if (enParallele) {
+    process.stdout.write(
+      `\n${bold(`── ${groupe.nom} : ${disponibles.length} étapes en parallèle`)}\n` +
+        `${gray(`   ${disponibles.map((s) => s.key).join(", ")} — sortie restituée à la fin du groupe`)}\n`,
+    );
+  } else {
+    process.stdout.write(`\n${bold(`── ${disponibles[0].label}`)}\n`);
   }
 
-  process.stdout.write(`\n${bold(`── ${step.label}`)}\n`);
-  const outcome = await run(step, results);
-  results.push({
-    step,
-    status: outcome.ok ? "ok" : "fail",
-    durationMs: outcome.durationMs,
-    detail: outcome.detail,
-  });
-  if (!outcome.ok) break; // Inutile de continuer : le gate est déjà rouge.
+  const issues = await Promise.all(disponibles.map((step) => run(step, results, enParallele)));
+
+  for (let i = 0; i < disponibles.length; i += 1) {
+    const step = disponibles[i];
+    const outcome = issues[i];
+    // La sortie d'une étape parallèle n'est restituée que si elle a ÉCHOUÉ : un gate vert
+    // n'a rien à raconter, un gate rouge doit tout dire. Restituer les cinq dans tous les
+    // cas noierait le seul message qui compte.
+    if (enParallele && !outcome.ok && outcome.sortie.trim().length > 0) {
+      process.stdout.write(`\n${bold(`── ${step.label}`)}\n${outcome.sortie}\n`);
+    }
+    results.push({
+      step,
+      status: outcome.ok ? "ok" : "fail",
+      durationMs: outcome.durationMs,
+      detail: outcome.detail,
+    });
+  }
+
+  // Inutile de continuer : le gate est déjà rouge. La coupure est au GROUPE et non à
+  // l'étape — les étapes d'un groupe sont déjà parties ensemble, les arrêter en vol ne
+  // rendrait rien et priverait du diagnostic complet.
+  if (issues.some((outcome) => !outcome.ok)) break;
 }
 
 const totalMs = Date.now() - startedAt;

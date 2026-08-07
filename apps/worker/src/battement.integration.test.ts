@@ -42,6 +42,25 @@ import type { ExecutorDeps } from "./execute";
 import type { QueueName } from "./queues";
 import type { StepJobData } from "./main";
 
+/**
+ * La sauvegarde quotidienne, neutralisée pour CE fichier — et pas par commodité.
+ *
+ * Le battement porte deux gestes indépendants : le réveil des pauses de quota, que ces
+ * tests exercent, et la sauvegarde du jour, qui lancerait un `pg_dump` complet plus une
+ * archive intégrale des `assets/` DANS LE `~/BookForge` DE LA MACHINE — à chacun des onze
+ * appels ci-dessous. Le comportement de la sauvegarde est prouvé ailleurs
+ * (`sauvegarde-battement.test.ts` et `packages/db/src/daily-backup.test.ts`), sur une
+ * racine temporaire ; ici, elle est explicitement mise de côté, ce que la signature exige
+ * d'écrire noir sur blanc.
+ */
+const sansSauvegarde = async (
+  maintenant: Date,
+): Promise<{ status: "desactivee"; day: string; pruned: string[] }> => ({
+  status: "desactivee",
+  day: maintenant.toISOString().slice(0, 10),
+  pruned: [],
+});
+
 let prisma: PrismaClient | undefined;
 let socleErreur: string | undefined;
 let personaId: string | undefined;
@@ -186,7 +205,7 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     await pauseDatee(client, runId, 20);
     publies = [];
 
-    const rapport = await battementDuWorker(deps(), files(), new Date());
+    const rapport = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
 
     expect(rapport.reprises, "le run devait être repris").toContain(runId);
     const run = await client.pipelineRun.findUniqueOrThrow({
@@ -204,7 +223,7 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     await pauseDatee(client, runId, 2);
     publies = [];
 
-    const rapport = await battementDuWorker(deps(), files(), new Date());
+    const rapport = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
 
     expect(rapport.reprises).not.toContain(runId);
     const run = await client.pipelineRun.findUniqueOrThrow({
@@ -228,7 +247,7 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     );
     publies = [];
 
-    const rapport = await battementDuWorker(deps(), files(), new Date());
+    const rapport = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
 
     // `paused_user` est une DÉCISION, pas une attente : la reprendre après deux jours
     // annulerait ce que l'utilisateur a demandé, et il ne comprendrait pas pourquoi son
@@ -248,7 +267,7 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     await pauseDatee(client, runId, 90);
 
     publies = [];
-    const premier = await battementDuWorker(deps(), files(), new Date());
+    const premier = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
     expect(premier.reprises).toContain(runId);
     expect(publies.length, "le premier battement doit bien enfiler quelque chose").toBeGreaterThan(
       0,
@@ -259,7 +278,7 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     // ce qui part en file. Republier le plan entier à chaque tour de deux secondes aurait
     // laissé `reprises` vide et passé le test : l'anti-doublon n'était pas mesuré.
     publies = [];
-    const second = await battementDuWorker(deps(), files(), new Date());
+    const second = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
     expect(second.reprises).not.toContain(runId);
     expect(publies, "le second battement ne doit rien republier").toEqual([]);
   });
@@ -277,7 +296,12 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
      * `paused_quota` : il ne le revoyait JAMAIS. Le livre gardait le verrou « un seul run
      * actif » jusqu'au prochain redémarrage du worker.
      */
-    const rapport = await battementDuWorker(deps(), files({ enPanne: true }), new Date());
+    const rapport = await battementDuWorker(
+      deps(),
+      files({ enPanne: true }),
+      new Date(),
+      sansSauvegarde,
+    );
 
     expect(rapport.reprises, "rien n'a pu être enfilé : ce n'est pas une reprise").not.toContain(
       runId,
@@ -297,7 +321,7 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     // remise en pause — c'est voulu : retenter à chaque tour martèlerait un Redis à terre.
     await vieillirLaPause(client, runId, 20);
     publies = [];
-    const secondRapport = await battementDuWorker(deps(), files(), new Date());
+    const secondRapport = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
     expect(secondRapport.reprises).toContain(runId);
     expect(publies.length).toBeGreaterThan(0);
   });
@@ -319,7 +343,7 @@ describe("battementDuWorker — le réveil des pauses de quota, de bout en bout"
     await pauseDatee(client, runId, 20);
     publies = [];
 
-    const rapport = await battementDuWorker(deps(), files(), new Date());
+    const rapport = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
 
     expect(rapport.reprises, "première attente = 15 minutes, et 20 sont passées").toContain(runId);
     expect(publies.length).toBeGreaterThan(0);
@@ -364,7 +388,7 @@ describe("battementDuWorker — le rattrapage des codes de campagne (docs/15 §2
       select: { id: true },
     });
 
-    const rapport = await battementDuWorker(deps(), files(), new Date());
+    const rapport = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
 
     expect(rapport.codesPoses).toContain(soeur.id);
     const apres = await client.edition.findUniqueOrThrow({
@@ -389,7 +413,7 @@ describe("battementDuWorker — le rattrapage des codes de campagne (docs/15 §2
       select: { id: true },
     });
 
-    await battementDuWorker(deps(), files(), new Date());
+    await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
     const premier = (
       await client.edition.findUniqueOrThrow({
         where: { id: soeur.id },
@@ -400,7 +424,7 @@ describe("battementDuWorker — le rattrapage des codes de campagne (docs/15 §2
     // Le battement repasse toutes les deux secondes : un rattrapage qui réécrirait ferait
     // tourner le code d'une édition en boucle, et chaque exemplaire imprimé pointerait vers
     // un code mort le tour suivant.
-    const second = await battementDuWorker(deps(), files(), new Date());
+    const second = await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
     expect(second.codesPoses).not.toContain(soeur.id);
     expect(
       (

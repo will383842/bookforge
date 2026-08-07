@@ -1535,3 +1535,156 @@ des faits, de 21,9 % à 3,0 %.
 - **Le gate dépasse son budget** : 610 s pour un plafond de 600 (docs/16 §3). C'est la
   première fois. Le lot 10 en fait un critère de sortie — à traiter là, pas en rognant sur
   les tests.
+
+## D-036 — Lot 10 : ce que l'intégration a trouvé, et ce qu'elle a corrigé
+
+**Contexte.** Quatre escouades sur quatre paquets disjoints (sauvegardes et secrets, runners
+tiers du banc d'essai, seuils de couverture et budget du gate, RUNBOOK et apurement de la
+dette). L'orchestrateur intègre seul. Ce qui suit ne recense pas leur travail — il est dans
+leurs fichiers et dans `docs/DETTE.md` — mais les décisions prises À l'intégration, et les
+défauts que la lecture croisée a révélés.
+
+**1. Le worker tournait TOUJOURS en simulation, quelle que soit la configuration.**
+`config.llm.mode` existe depuis le lot 1 : trois valeurs, un schéma, une ligne dans
+`.env.example`, une page de documentation. Personne ne le lisait. `main.ts` écrivait
+`options?.gateway ?? createMockGateway()`, et le démarrage réel appelle `startWorker()` sans
+options. Un utilisateur qui posait `claude-max`, lançait un livre et attendait deux heures
+obtenait un manuscrit de FIXTURES, croyait avoir consommé son quota, et ne recevait aucun
+message.
+
+Le plus instructif est que ce défaut était _certifié par un test_ : `main-cablage.test.ts`
+exigeait explicitement `?? createMockGateway()`, au nom d'ADR-8 (« un worker qui consommerait
+du quota parce que quelqu'un a oublié un argument »). La protection est juste ; en la
+verrouillant dans le code, elle verrouillait aussi le produit. Un test peut certifier un
+garde-fou ET la panne qu'il cause — c'est la quatrième forme de vert menteur rencontrée dans
+ce projet, après la donnée de test (lot 7), sa forme (lot 8) et le sens de l'assertion
+(lot 9).
+
+Correction : `apps/worker/src/passerelle.ts`, `passerelleDuMode(config)`. Le garde-fou est
+déplacé, pas retiré — le défaut de `configSchema` reste `mock`, donc une installation neuve
+ne consomme toujours rien. **Aucun repli silencieux** : un mode réel dont le SDK ou la clé
+manquent LÈVE en nommant le geste, parce que retomber discrètement sur la simulation
+reconduirait le défaut d'origine en le rendant plus difficile à voir.
+
+**Honnêteté requise ici** : les deux SDK (`@anthropic-ai/claude-agent-sdk`, `@anthropic-ai/sdk`)
+ne sont pas installés dans ce dépôt, et le mode réel n'a jamais été exécuté (BLOCKED B-002).
+Ce module rend le chemin ATTEIGNABLE et l'échec EXPLICITE ; il ne prouve pas qu'un appel
+facturé aboutit. C'est le premier point du retour à l'humain (docs/17 §6).
+
+**2. `bookforge up` n'a jamais démarré ni le worker ni le studio.** Trois défauts qui se
+couvraient l'un l'autre : le worker était lancé par `pnpm --filter @bookforge/worker run start`,
+script absent de son `package.json` ; le studio par `next start`, qui exige un `next build`
+que `up` ne faisait jamais ; et `startDetached` n'écoutait ni `error` ni `exit`, donc les deux
+premiers s'affichaient `[OK] démarré`. C'est le troisième qui rendait les deux autres
+invisibles, y compris en développement, où le gate a déjà construit `.next` et où l'on
+démarre le worker à la main.
+
+Correction : un script `start` dans `apps/worker`, une étape `studio-build` conditionnée au
+témoin `.next/BUILD_ID` (et non au dossier `.next`, que `next dev` crée sans rien de
+servable), et un `startDetached` qui attend 1,5 s une sortie précoce. Ce délai ne prouve pas
+que le service tient — rien de détaché ne le peut sans le sonder — mais les deux pannes
+réelles s'y voient toutes les deux. Le navigateur ne s'ouvre plus si le studio n'a pas
+démarré : afficher une erreur de connexion fait douter l'utilisateur de son navigateur.
+
+**3. Le banc d'essai écrivait dans la base une valeur que le schéma refuse.**
+`BookArtifact.testedModels` recevait `bench.testedModels`, la matière brute du banc : un
+tableau nu, sans `locale` ni `disclosure`. La phrase que docs/10 §5 fait imprimer dans le
+livre — « testés sur Claude <version>, <date> » — n'avait aucun producteur nulle part, et le
+périmètre NON testé (connecteur absent, connecteur en panne) disparaissait entièrement.
+Corrigé par `buildTestedModels`, et les runners tiers viennent désormais de `runnersDuBanc`,
+fonction nommée et testée, au lieu d'une liste écrite à la main qui ignorait les clés.
+
+**4. Deux lecteurs de secrets disaient deux choses de la même clé.** Les escouades
+« durcissement » et « banc d'essai » ont livré chacune un lecteur de `~/BookForge/secrets/`.
+Celui de `@bookforge/shared` refusait une clé lisible par le groupe ; celui de
+`@bookforge/llm` la chargeait. Le banc envoyait donc à un service tiers une clé que le
+démarrage aurait refusée. Le VERDICT de permissions vient maintenant de `shared`, seul.
+La lecture reste dans `llm` parce qu'elle est asynchrone et injectable — et le périmètre du
+refus est le fournisseur DEMANDÉ, pas tout le dossier : `loadSecrets` refuse en bloc, ce qui
+est juste au démarrage, mais ferait échouer une fabrication entière parce qu'un
+`anthropic.key` mal rangé traîne à côté.
+
+**5. Le jeton de journée de la sauvegarde pouvait condamner la journée.** Il se pose avant le
+dump et ne tombe qu'aux deux issues connues — réussite, échec. Restait la troisième, qui
+n'appartient à personne : la machine s'éteint. Le jeton survit alors sans sauvegarde derrière
+lui, et toutes les tentatives suivantes voient `EEXIST` et se retirent en annonçant « déjà
+faite ». Un jeton de plus de six heures sans sauvegarde du jour est désormais repris ; un
+jeton illisible aussi, parce que sans date exploitable le seul choix sûr est de reprendre —
+le risque symétrique (un dump en double) coûte du disque, celui-ci coûte la journée.
+
+**6. La sauvegarde quotidienne tourne AUSSI au battement du worker**, et pas seulement à
+`bookforge up`. Une machine laissée allumée une semaine ne repasse jamais par le démarrage,
+et l'utilisateur qui a « tout laissé tourner » est justement celui qui se croit couvert. Le
+paramètre est REQUIS dans la signature de `battementDuWorker`, sans valeur par défaut : un
+défaut « ne rien sauvegarder » serait un vert menteur, et un défaut « sauvegarder pour de
+vrai » ferait écrire les tests d'intégration dans le `~/BookForge` de la machine. L'oubli
+devient une erreur de compilation.
+
+**7. `findRepoRoot` était en double.** Le CLI et le worker en ont besoin pour la même raison
+(trouver `docker-compose.yml` au moment de sauvegarder). Deux heuristiques de localisation
+qui divergent donnent une sauvegarde qui cherche son compose ailleurs, sans message clair.
+Une seule définition, dans `@bookforge/shared`, avec les chemins.
+
+**8. Trois variables de `.env.example` n'étaient lues par personne** — `BOOKFORGE_LLM_MODE`,
+`STUDIO_PORT`, `WS_PORT`. Elles sont RETIRÉES plutôt que câblées : le mode vit dans
+`config.json`, les ports dans `PORTS` (`packages/shared/src/constants.ts`) d'où le client, le
+worker et le doctor les lisent ensemble. Deux endroits pour un même réglage, c'est un endroit
+de trop — et c'est toujours le mauvais qu'on modifie.
+
+**9. Les seuils de couverture sont armés, et deux d'entre eux sont des aveux.** D-007 datait
+l'armement au lot 10 ; il est fait, sur des valeurs MESURÉES avant d'être écrites (2 024
+tests verts). `packages/*` tient les 80 % de docs/16 §2 avec dix points de marge (89,7 %), et
+**les six fichiers à 100 % y sont réellement** — machine à états, parseur pivot, linter de
+prompts, prix KDP, gabarits KDP, pagination : lignes, branches et fonctions.
+
+`apps/worker` (62,4 %) et `apps/studio/src/lib` (44,2 % de lignes) sont armés à la valeur
+ATTEINTE, pas à 80. C'est écrit tel quel dans `vitest.config.ts`, avec la raison : le moteur
+du pipeline n'est atteignable qu'à travers des exécuteurs qui exigent Postgres, Redis et un
+livre en base — et les tests d'intégration qui les couvrent s'IGNORENT sur une machine sans
+base, donc ne comptent pas toujours. Monter honnêtement demande de découper ces exécuteurs
+en fonctions pures : un chantier, pas une retouche. Le seuil au niveau atteint n'est pas
+décoratif — il empêche la DESCENTE, ce que dix lots de mesure sans seuil n'ont jamais fait.
+
+Un chiffre mérite d'être lu de travers : le Studio est à 44 % de lignes mais 88 % de branches
+et 85 % de fonctions. L'écart n'est pas du bruit, il dit exactement où en est le paquet — la
+logique de décision est couverte, les longues requêtes Prisma de `donnees.ts` ne le sont pas.
+Un seuil unique aurait menti dans un sens ou dans l'autre ; il y en a donc trois.
+
+**Aucun fichier mal couvert n'a été retiré du calcul.** C'était la seule sortie interdite, et
+c'est celle qui aurait été la plus rapide.
+
+**10. Le gate repasse sous son budget : 447 s contre 610,4 s, sans retirer un seul test.**
+Le temps ne venait pas des tests mais de l'ordonnancement : les neuf étapes s'exécutaient
+l'une après l'autre alors que cinq d'entre elles ne partagent rien (format, lint, deux
+typages, build worker) et que deux autres ne se disputent que le processeur (Livre d'Or et
+build du studio — le premier a sa propre base et sa propre racine de données).
+
+Ce qui n'a PAS été parallélisé compte autant : la suite unitaire reste seule. Elle tient une
+base par travailleur, et le dépôt a déjà connu un gate rouge une fois sur deux le jour où
+deux suites se sont retrouvées dans la même — un gate non reproductible ne prouve rien.
+Mesure : le groupe statique passe de 154,7 s cumulés à 128 s d'horloge, ce qui montre au
+passage que la machine est liée au processeur et non à l'attente ; le gain réel vient de la
+somme des deux groupes.
+
+**11. Un vert menteur DE PLUS, trouvé par le gate lui-même.** Le Livre d'Or — le test e2e
+maître, celui dont docs/16 dit que « toute évolution qui le casse bloque le lot » — lisait
+`testedModels[0].model`, un tableau nu. La colonne est gouvernée par `testedModelsSchema`,
+qui exige un objet et REJETTE ce tableau. Le test maître certifiait donc la forme du DÉFAUT
+depuis le lot 4. Il valide désormais par le schéma lui-même : un test qui recopie la forme
+attendue peut se tromper avec le code, un test qui la fait valider par le contrat ne le peut
+pas.
+
+**12. Une instabilité observée, non reproduite, et écrite ici plutôt que tue.** Pendant les
+mesures de couverture, deux exécutions complètes ont échoué chacune sur un fichier
+DIFFÉRENT — `commands.integration.test.ts` (le consommateur s'arrête à la fermeture) puis
+`epub/builder.casseur.test.ts` (deux `buildEpub` identiques rendent le même octet). Les deux
+repassent isolément, et le second tient 5 exécutions d'affilée. Les trois exécutions
+complètes suivantes sont vertes, gate compris.
+
+Le diagnostic le plus probable est la contention : ces deux mesures tournaient pendant qu'un
+autre gate occupait la machine. Ce n'est pas une preuve. Le second cas est le plus gênant —
+`buildEpub` est déterministe par construction (aucun `Date.now()`, date de zip figée), donc
+un écart d'octets sous charge désignerait la chaîne de compression, et le déterminisme de
+l'EPUB est ce sur quoi reposent les golden files de docs/16. C'est inscrit dans
+`docs/DETTE.md` et fait partie du retour à l'humain : à observer sur machine au repos avant
+d'être déclaré résolu.

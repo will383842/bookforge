@@ -27,14 +27,16 @@ import {
   MAX_JUDGE_LOOPS,
   buildBenchJudgeText,
   buildQualityReport,
+  buildTestedModels,
   checkReadability,
-  createClaudeRunner,
+  createBenchRunners,
   decideLoop,
   measureReadability,
   runBench,
   runJudge,
   tightenBounds,
   type BenchCase,
+  type TestRunner,
   type JudgeInfo,
   type ReadabilityMetrics,
   type RewritePass,
@@ -42,6 +44,7 @@ import {
 } from "@bookforge/tribunal";
 import { existsSync, readFileSync } from "node:fs";
 import { compilePrompt } from "@bookforge/prompts";
+import { loadProviderKeys } from "@bookforge/llm";
 import type { PrismaClient } from "@bookforge/db";
 import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
 import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
@@ -1171,6 +1174,25 @@ async function ecrireRapportQualite(
  * exécuté sur les runners disponibles, ses sorties sont jugées par J16, et le livre affiche
  * honnêtement le périmètre testé.
  */
+/**
+ * Les runners du banc, périmètre réel compris (docs/10 §5).
+ *
+ * Fonction NOMMÉE et exportée, et non deux lignes écrites dans `runArtifactBench` : le seul
+ * défaut possible ici est un branchement absent, et un branchement caché dans un exécuteur
+ * qui exige Postgres, Redis et un livre en base n'est vérifiable par aucun test. Le dépôt a
+ * payé six lots pour l'apprendre (`rearmerLesPausesQuota`, D-032).
+ *
+ * Les clés tierces sont chargées à CHAQUE banc, et non une fois au démarrage : déposer une
+ * clé ne doit pas demander de redémarrer le worker, et le banc est une étape rare — deux
+ * lectures de fichier n'y pèsent rien. Une clé absente reste le cas nominal ; une clé
+ * déposée mais illisible LÈVE (docs/18 §1), parce qu'annoncer « non testé sur ChatGPT »
+ * alors que le connecteur est configuré serait un périmètre affiché faux.
+ */
+export async function runnersDuBanc(gateway: ExecutorDeps["gateway"]): Promise<TestRunner[]> {
+  const keys = await loadProviderKeys({ secretsDir: getPaths().secrets });
+  return createBenchRunners({ gateway, keys });
+}
+
 export async function runArtifactBench(
   deps: ExecutorDeps,
   runId: string,
@@ -1189,7 +1211,7 @@ export async function runArtifactBench(
   const [j16] = await loadJudges(prisma, ["J16-banc-essai"], ctx.mold, locale);
   /* c8 ignore next — `loadJudges` lève si J16 manque. */
   if (j16 === undefined) throw new BookForgeError("CONFIG_INVALID", "J16 introuvable.", {});
-  const runners = [createClaudeRunner(gateway)];
+  const runners = await runnersDuBanc(gateway);
 
   let validated = 0;
   const failed: string[] = [];
@@ -1277,7 +1299,14 @@ export async function runArtifactBench(
         data: {
           validated: passed,
           // docs/10 §5 : « testés sur Claude <version>, <date> » — les VRAIES valeurs.
-          testedModels: bench.testedModels as never,
+          //
+          // Ce champ portait jusqu'ici `bench.testedModels`, la matière BRUTE du banc : un
+          // tableau nu que `testedModelsSchema` rejette, sans `locale` ni `disclosure`. La
+          // phrase que le document fait imprimer dans le livre n'avait donc, littéralement,
+          // aucun producteur — et la colonne se remplissait d'un JSON que plus personne
+          // n'aurait su relire. `buildTestedModels` porte aussi le périmètre NON testé
+          // (connecteur absent, connecteur en panne), qui disparaissait entièrement ici.
+          testedModels: buildTestedModels(bench, { passed, locale }) as never,
         },
       });
     });

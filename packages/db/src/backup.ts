@@ -13,15 +13,30 @@
  */
 
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { basename, join, resolve, sep } from "node:path";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  statfs,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { createGzip, createGunzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { z } from "zod";
-import { BookForgeError, type BookForgePaths } from "@bookforge/shared";
+import {
+  BookForgeError,
+  REQUIREMENTS,
+  type BookForgeConfig,
+  type BookForgePaths,
+} from "@bookforge/shared";
 import { parsePostgresUrl } from "./client";
 
 /** Nom du service Postgres dans `docker-compose.yml`. */
@@ -139,6 +154,33 @@ const defaultExec: RunCommand = (command, args, options) =>
 
 /* ------------------------------------------------------------------ rotation */
 
+/** Conservation, en PÉRIODES (docs/18 §2 : « 7 quotidiennes, 4 hebdomadaires, 6 mensuelles »). */
+export interface RetentionPolicy {
+  daily: number;
+  weekly: number;
+  monthly: number;
+}
+
+/** Les valeurs du document, quand la configuration n'en dit rien. */
+export const DEFAULT_RETENTION: RetentionPolicy = { daily: 7, weekly: 4, monthly: 6 };
+
+/**
+ * Conservation telle que l'utilisateur l'a réglée (`config.json`, bloc `backups`).
+ *
+ * `keepDaily`/`keepWeekly`/`keepMonthly` existaient dans le schéma de configuration depuis
+ * le lot 0 et n'étaient LUS PAR PERSONNE : `createBackup` retombait toujours sur 7/4/6.
+ * Un utilisateur qui portait `keepDaily` à 30 gardait sept jours, sans un mot — et celui
+ * qui l'abaissait pour économiser du disque continuait de le remplir.
+ */
+export function retentionFromConfig(config?: BookForgeConfig): RetentionPolicy {
+  if (!config) return { ...DEFAULT_RETENTION };
+  return {
+    daily: config.backups.keepDaily,
+    weekly: config.backups.keepWeekly,
+    monthly: config.backups.keepMonthly,
+  };
+}
+
 /** Étiquette de rotation d'une date : 1er du mois → mensuelle, lundi → hebdo. */
 export function rotationTier(date: Date): BackupEntry["tier"] {
   if (date.getUTCDate() === 1) return "monthly";
@@ -190,7 +232,7 @@ function weekKey(date: Date): string {
  */
 export function backupsToPrune(
   entries: readonly BackupEntry[],
-  keep: { daily: number; weekly: number; monthly: number },
+  keep: RetentionPolicy,
 ): BackupEntry[] {
   const sorted = [...entries].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const kept = new Set<string>();
@@ -438,7 +480,7 @@ export interface BackupResult {
  * endroit, on refuse donc explicitement plutôt que d'écraser une sauvegarde existante.
  */
 export async function createBackup(
-  options: BackupOptions & { keep?: { daily: number; weekly: number; monthly: number } },
+  options: BackupOptions & { keep?: RetentionPolicy },
 ): Promise<BackupResult> {
   const exec = options.exec ?? defaultExec;
   const now = options.now ?? new Date();
@@ -557,7 +599,7 @@ export async function createBackup(
   );
 
   // Rotation (docs/18 §2).
-  const keep = options.keep ?? { daily: 7, weekly: 4, monthly: 6 };
+  const keep = options.keep ?? DEFAULT_RETENTION;
   const pruned: string[] = [];
   for (const entry of backupsToPrune(await listBackups(options.paths), keep)) {
     await rm(entry.directory, { recursive: true, force: true });
@@ -724,4 +766,215 @@ export async function restoreBackup(
   }
 
   return { id: options.id, manifest, restoredAssets, restoredExports };
+}
+
+/* -------------------------------------------------- sauvegarde quotidienne auto */
+
+/**
+ * LE DÉCLENCHEUR de docs/18 §2 : « quotidien automatique, au premier démarrage du jour ».
+ *
+ * Tout le reste existait depuis le lot 1 — dump, archives, empreintes, rotation — et
+ * personne ne l'appelait jamais tout seul. `config.backups.autoDaily` valait `true` par
+ * défaut et n'était lu nulle part : l'outil annonçait une sauvegarde quotidienne
+ * automatique et n'en faisait aucune. Un utilisateur qui ne tape jamais `bookforge backup`
+ * n'avait donc, littéralement, aucune sauvegarde — pour un produit dont docs/18 §2
+ * commence par « vos livres sont un actif ».
+ *
+ * La fonction est PURE au sens utile : tout ce qui touche le monde extérieur (horloge,
+ * exécution de commandes, chemins) est injecté, et elle NE LÈVE JAMAIS. C'est délibéré :
+ * son appelant est un démarrage (`bookforge up`) ou un battement de worker, et une
+ * sauvegarde en échec ne doit pas empêcher l'outil de démarrer. Elle rend un rapport, et
+ * c'est à l'appelant d'en faire une alerte (docs/18 §3 range « sauvegarde en échec » parmi
+ * les alertes).
+ */
+export type DailyBackupStatus =
+  /** `config.backups.autoDaily` est à `false` : rien n'a été tenté. */
+  | "desactivee"
+  /** Une sauvegarde existe déjà pour ce jour (automatique ou manuelle). */
+  | "deja-faite"
+  /** Sauvegarde créée à l'instant. */
+  | "creee"
+  /** Tentée, et échouée — le rapport porte la raison. */
+  | "echec";
+
+export interface DailyBackupOptions extends BackupOptions {
+  config?: BookForgeConfig;
+  /**
+   * Espace libre du volume des sauvegardes, en gigaoctets. Injectable (tests) ;
+   * `undefined` = non mesurable, et on ne bloque JAMAIS sur une mesure absente.
+   */
+  freeDiskGb?: (path: string) => Promise<number | undefined>;
+}
+
+export interface DailyBackupReport {
+  status: DailyBackupStatus;
+  /** Jour UTC concerné : `2026-08-06`. Les identifiants de sauvegarde sont en UTC. */
+  day: string;
+  /** Identifiant créé, ou celui de la sauvegarde du jour déjà présente. */
+  id?: string;
+  pruned: string[];
+  error?: string;
+}
+
+/**
+ * Jeton de journée. Deux processus démarrent souvent ENSEMBLE (`bookforge up` lance le
+ * worker et le studio) et regarderaient tous deux un dossier `backups/` encore vide : sans
+ * ce jeton, la machine partait pour deux dumps complets et deux archives intégrales des
+ * assets simultanés — sur un disque dont docs/18 §3 surveille les 5 derniers gigaoctets.
+ *
+ * `writeFile` en `wx` est atomique (`O_EXCL`) : le perdant reçoit `EEXIST` et se retire.
+ * C'est le même choix que le `mkdir` sans `recursive` de `createBackup`, pour la même
+ * raison — un test d'existence suivi d'une écriture est un TOCTOU, pas un verrou.
+ */
+const DAILY_MARKER_PREFIX = ".quotidienne-";
+
+function dailyMarkerPath(paths: BookForgePaths, day: string): string {
+  return join(paths.backups, `${DAILY_MARKER_PREFIX}${day}`);
+}
+
+/**
+ * Au-delà de ce délai, un jeton sans sauvegarde derrière lui n'appartient plus à personne.
+ *
+ * Le seuil doit tenir les deux bouts : assez LONG pour qu'un dump complet suivi d'une
+ * archive intégrale des `assets/` d'une bibliothèque réelle ne se fasse jamais doubler par
+ * un battement voisin, assez COURT pour que la journée soit rattrapée le jour même. Six
+ * heures laissent une marge considérable à la plus lente des sauvegardes, et permettent
+ * encore trois rattrapages avant minuit.
+ */
+const DAILY_MARKER_STALE_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Vrai si le jeton a été posé par une tentative qui n'est jamais revenue.
+ *
+ * Un jeton illisible, vide ou horodaté n'importe comment vaut ABANDONNÉ : sans date
+ * exploitable, le seul choix sûr est de reprendre la journée. L'inverse — « dans le doute,
+ * s'abstenir » — laisserait deux octets corrompus interdire toute sauvegarde jusqu'à
+ * minuit, et c'est précisément l'absence silencieuse qu'on cherche à empêcher. Le risque
+ * symétrique (un dump en double) coûte du disque et du temps ; celui-ci coûte la journée.
+ */
+async function jetonAbandonne(marker: string, now: Date): Promise<boolean> {
+  let pose: number;
+  try {
+    pose = Date.parse((await readFile(marker, "utf8")).trim());
+  } catch {
+    return true;
+  }
+  if (Number.isNaN(pose)) return true;
+  return now.getTime() - pose > DAILY_MARKER_STALE_MS;
+}
+
+/** Efface les jetons des jours passés : le dossier de sauvegardes n'est pas une décharge. */
+async function pruneDailyMarkers(paths: BookForgePaths, keepDay: string): Promise<void> {
+  let names: string[];
+  try {
+    names = await readdir(paths.backups);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!name.startsWith(DAILY_MARKER_PREFIX)) continue;
+    if (name === `${DAILY_MARKER_PREFIX}${keepDay}`) continue;
+    await rm(join(paths.backups, name), { force: true });
+  }
+}
+
+/**
+ * Espace libre du volume qui héberge `path`, en gigaoctets. Le répertoire peut ne pas
+ * encore exister : on remonte au premier ancêtre présent plutôt que de renvoyer
+ * « non mesurable », ce qui masquerait un disque réellement plein.
+ */
+async function realFreeDiskGb(path: string): Promise<number | undefined> {
+  let current = resolve(path);
+  for (let depth = 0; depth < 32; depth += 1) {
+    try {
+      const info = await statfs(current);
+      return (Number(info.bavail) * Number(info.bsize)) / 1024 ** 3;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return undefined;
+      current = parent;
+    }
+  }
+  return undefined;
+}
+
+export async function runDailyBackup(options: DailyBackupOptions): Promise<DailyBackupReport> {
+  const now = options.now ?? new Date();
+  const day = dayKey(now);
+  const report: DailyBackupReport = { status: "deja-faite", day, pruned: [] };
+
+  if (options.config && !options.config.backups.autoDaily) {
+    return { ...report, status: "desactivee" };
+  }
+
+  try {
+    // Une sauvegarde MANUELLE du jour compte : docs/18 §2 veut une sauvegarde par jour,
+    // pas une sauvegarde automatique par jour en plus de celles de l'utilisateur.
+    const existing = (await listBackups(options.paths)).find(
+      (entry) => dayKey(entry.createdAt) === day,
+    );
+    if (existing) return { ...report, id: existing.id };
+
+    await mkdir(options.paths.backups, { recursive: true });
+
+    /**
+     * GARDE-FOU DE DISQUE — il n'existait pas, et il ne pouvait pas manquer tant que la
+     * sauvegarde était manuelle : c'est l'automatisation qui le rend indispensable.
+     *
+     * Une sauvegarde, ce sont un dump complet PLUS une archive intégrale des `assets/` et
+     * des `exports/` (l'archive n'est pas incrémentale, écart assumé en D-020 §2), et il
+     * s'en crée désormais une par jour, sans que personne l'ait demandée. Sur un disque
+     * déjà à bout, cela remplit les derniers gigaoctets pendant la nuit et rend la machine
+     * inutilisable — pour PROTÉGER des données. docs/18 §3 place justement l'alerte
+     * « disque < 5 Go » au même rang que « sauvegarde en échec » : on refuse, on le dit,
+     * et on ne touche à rien.
+     */
+    const libre = await (options.freeDiskGb ?? realFreeDiskGb)(options.paths.backups);
+    if (libre !== undefined && libre < REQUIREMENTS.freeDiskGbWarn) {
+      return {
+        ...report,
+        status: "echec",
+        error:
+          `Sauvegarde quotidienne annulée : il ne reste que ${libre.toFixed(1)} Go sur le ` +
+          `volume de ${options.paths.backups} (seuil ${REQUIREMENTS.freeDiskGbWarn} Go, ` +
+          `docs/18 §3). Libérer de l'espace, ou abaisser backups.keepDaily dans config.json.`,
+      };
+    }
+
+    const marker = dailyMarkerPath(options.paths, day);
+    try {
+      await writeFile(marker, `${now.toISOString()}\n`, { flag: "wx", encoding: "utf8" });
+    } catch (error) {
+      // EEXIST : un autre processus a pris la journée il y a un instant. Ce n'est pas une
+      // anomalie, c'est exactement ce que le jeton sert à dire — SAUF s'il est orphelin.
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        if (!(await jetonAbandonne(marker, now))) return report;
+        // Le jeton a survécu à une coupure : la journée n'a AUCUNE sauvegarde et toutes les
+        // tentatives suivantes se retiraient poliment en annonçant « déjà faite ». Le jeton
+        // protège d'un dump en double ; il ne doit pas condamner la journée.
+        await writeFile(marker, `${now.toISOString()}\n`, { encoding: "utf8" });
+      } else throw error;
+    }
+    await pruneDailyMarkers(options.paths, day);
+
+    try {
+      const result = await createBackup({
+        paths: options.paths,
+        databaseUrl: options.databaseUrl,
+        repoRoot: options.repoRoot,
+        now,
+        exec: options.exec,
+        keep: retentionFromConfig(options.config),
+      });
+      return { status: "creee", day, id: result.id, pruned: result.pruned };
+    } catch (error) {
+      // Le jeton tombe avec la sauvegarde : une tentative ratée ne doit pas consommer la
+      // journée. Sinon un `pg_dump` en échec à 8 h interdisait toute sauvegarde jusqu'au
+      // lendemain — l'échec se transformait en absence silencieuse de sauvegarde.
+      await unlink(marker).catch(() => undefined);
+      throw error;
+    }
+  } catch (error) {
+    return { ...report, status: "echec", error: errorText(error) };
+  }
 }

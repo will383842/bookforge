@@ -9,12 +9,14 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { DailyBackupReport } from "@bookforge/db/backup";
 import {
   PORTS,
   createPaths,
   defaultConfig,
   loadConfigFile,
   saveConfigFile,
+  type BookForgeConfig,
   type BookForgePaths,
 } from "@bookforge/shared";
 import { execCommand, type ExecFn } from "../lib/exec";
@@ -32,17 +34,52 @@ export interface UpDeps {
   paths: BookForgePaths;
   /** Ouvre l'URL dans le navigateur (injectable : les tests ne lancent rien). */
   openBrowser: (url: string) => Promise<void>;
-  /** Démarre un processus long (worker, studio) — injectable pour les tests. */
-  startDetached: (label: string, command: string, args: readonly string[]) => Promise<void>;
+  /**
+   * Démarre un processus long (worker, studio) et rend compte de ce qui s'est passé.
+   *
+   * Le type de retour est la correction d'un défaut, pas une commodité : tant que cette
+   * fonction rendait `void`, `up` affichait « démarré » quoi qu'il advienne du processus —
+   * y compris quand la commande n'existait pas. Un démarrage détaché ne peut pas prouver
+   * que le service TIENT, mais il peut prouver qu'il n'est pas mort dans la seconde, et
+   * c'est exactement ce qui manquait.
+   */
+  startDetached: (
+    label: string,
+    command: string,
+    args: readonly string[],
+  ) => Promise<{ ok: boolean; detail?: string }>;
   fileExists: (path: string) => boolean;
+  /**
+   * La sauvegarde quotidienne automatique (docs/18 §2). Injectable : aucun test ne doit
+   * lancer un `pg_dump` ni écrire hors de son répertoire temporaire.
+   */
+  dailyBackup?: () => Promise<DailyBackupReport>;
 }
 
-export function realUpDeps(repoRoot: string, paths: BookForgePaths): UpDeps {
+export function realUpDeps(
+  repoRoot: string,
+  paths: BookForgePaths,
+  config?: BookForgeConfig,
+): UpDeps {
   return {
     exec: execCommand,
     repoRoot,
     paths,
     fileExists: existsSync,
+    /**
+     * `@bookforge/db` n'est chargé QUE si la sauvegarde a lieu : il tire le client Prisma,
+     * et `bookforge up` doit pouvoir dire « docker est éteint » sans l'avoir instancié.
+     */
+    async dailyBackup() {
+      const { databaseUrl } = await import("@bookforge/db");
+      const { runDailyBackup } = await import("@bookforge/db/backup");
+      return runDailyBackup({
+        paths,
+        databaseUrl: databaseUrl(),
+        repoRoot,
+        ...(config ? { config } : {}),
+      });
+    },
     async openBrowser(url) {
       const command =
         process.platform === "win32"
@@ -61,7 +98,42 @@ export function realUpDeps(repoRoot: string, paths: BookForgePaths): UpDeps {
         stdio: "ignore",
         shell: process.platform === "win32",
       });
+
+      /**
+       * On attend UNE seconde et demie avant de déclarer le démarrage réussi.
+       *
+       * Ce n'est pas une preuve que le service tient — rien de détaché ne peut le prouver
+       * sans le sonder — mais les deux pannes réelles se voient toutes deux dans cet
+       * intervalle : un script inexistant (`pnpm` sort en quelques dizaines de
+       * millisecondes) et un `next start` sans construction préalable. Un serveur qui
+       * démarre normalement, lui, ne rend pas la main du tout.
+       */
+      const verdict = await new Promise<{ ok: boolean; detail?: string }>((resolve) => {
+        const minuteur = setTimeout(() => resolve({ ok: true }), 1_500);
+        child.once("error", (cause: Error) => {
+          clearTimeout(minuteur);
+          resolve({ ok: false, detail: cause.message });
+        });
+        child.once("exit", (code: number | null) => {
+          clearTimeout(minuteur);
+          resolve(
+            code === 0
+              ? // Sortie immédiate SANS erreur : ce n'est pas un service, c'est une commande
+                // qui a fini. Le dire, plutôt que d'annoncer un serveur qui n'écoute pas.
+                {
+                  ok: false,
+                  detail: "le processus s'est terminé aussitôt (aucun service en écoute)",
+                }
+              : {
+                  ok: false,
+                  detail: `le processus s'est arrêté avec le code ${code ?? "inconnu"}`,
+                },
+          );
+        });
+      });
+
       child.unref();
+      return verdict;
     },
   };
 }
@@ -88,6 +160,45 @@ export function ensureDataRoot(paths: BookForgePaths): UpStepResult {
   };
 }
 
+/**
+ * L'étape « sauvegarde quotidienne » du démarrage. Elle ne lève jamais et n'interrompt
+ * jamais la suite : l'outil doit démarrer même si la sauvegarde échoue. Mais elle rend
+ * `failed` en cas d'échec, et c'est voulu — docs/18 §3 range « sauvegarde en échec » parmi
+ * les alertes, et une sauvegarde qui échoue en silence est exactement le défaut que le
+ * lot 10 vient fermer.
+ */
+async function runDailyBackupStep(deps: UpDeps, servicesUp: boolean): Promise<UpStepResult> {
+  const base = { key: "sauvegarde", label: "sauvegarde quotidienne (docs/18 §2)" };
+  if (!deps.dailyBackup) {
+    return { ...base, status: "skipped", detail: "aucun déclencheur branché" };
+  }
+  if (!servicesUp) {
+    // Sans base joignable, `pg_dump` produirait une sauvegarde vide ou un échec bruyant :
+    // on le DIT plutôt que d'inventer une raison plus tard.
+    return {
+      ...base,
+      status: "skipped",
+      detail: "services non démarrés : la base n'est pas joignable, sauvegarde reportée",
+    };
+  }
+
+  const report = await deps.dailyBackup();
+  if (report.status === "echec") {
+    return { ...base, status: "failed", detail: report.error ?? "cause inconnue" };
+  }
+  if (report.status === "desactivee") {
+    return { ...base, status: "skipped", detail: "désactivée (config.json, backups.autoDaily)" };
+  }
+  return {
+    ...base,
+    status: "ok",
+    detail:
+      report.status === "creee"
+        ? `créée : ${report.id ?? report.day}${report.pruned.length > 0 ? ` — ${report.pruned.length} purgée(s) par la rotation` : ""}`
+        : `déjà faite aujourd'hui : ${report.id ?? report.day}`,
+  };
+}
+
 export async function runUp(deps: UpDeps): Promise<{ steps: UpStepResult[]; ok: boolean }> {
   const steps: UpStepResult[] = [];
 
@@ -105,6 +216,19 @@ export async function runUp(deps: UpDeps): Promise<{ steps: UpStepResult[]; ok: 
       ? "services démarrés et sains"
       : `échec : ${(compose.stderr || compose.stdout).trim().split("\n").slice(-3).join(" / ")}`,
   });
+
+  // --- Sauvegarde quotidienne automatique (docs/18 §2) ---------------------------
+  //
+  // « Quotidien automatique, AU PREMIER DÉMARRAGE DU JOUR » : `bookforge up` EST ce
+  // premier démarrage. Le déclencheur n'existait nulle part — `config.backups.autoDaily`
+  // valait `true` par défaut et n'était lu par personne, si bien qu'un utilisateur qui ne
+  // tape jamais `bookforge backup` n'avait, littéralement, aucune sauvegarde.
+  //
+  // Sa place est ICI et pas ailleurs : après `docker compose` (la base doit répondre) et
+  // AVANT `migrate:deploy`. Une migration est la seule opération de ce démarrage qui puisse
+  // détruire des données ; la sauvegarde du jour prise juste avant est celle dont on aura
+  // besoin, et une sauvegarde prise après serait déjà celle du schéma migré.
+  steps.push(await runDailyBackupStep(deps, compose.ok));
 
   // --- Migrations Prisma (lot 1) -------------------------------------------------
   const prismaSchema = join(deps.repoRoot, "packages", "db", "prisma", "schema.prisma");
@@ -162,12 +286,21 @@ export async function runUp(deps: UpDeps): Promise<{ steps: UpStepResult[]; ok: 
       detail: "apps/worker pas encore présent (arrive au lot 3)",
     });
   } else {
-    await deps.startDetached("worker", "pnpm", ["--filter", "@bookforge/worker", "run", "start"]);
+    const lance = await deps.startDetached("worker", "pnpm", [
+      "--filter",
+      "@bookforge/worker",
+      "run",
+      "start",
+    ]);
     steps.push({
       key: "worker",
       label: "worker (pipeline + WebSocket)",
-      status: "ok",
-      detail: `démarré — WebSocket sur le port ${PORTS.websocket}`,
+      status: lance.ok ? "ok" : "failed",
+      detail: lance.ok
+        ? `démarré — WebSocket sur le port ${PORTS.websocket}`
+        : // Sans worker, aucune étape ne s'exécute : le Studio afficherait des runs
+          // éternellement « en attente », sans une erreur nulle part.
+          `le worker n'a pas démarré : ${lance.detail ?? "cause inconnue"}`,
     });
   }
 
@@ -181,20 +314,68 @@ export async function runUp(deps: UpDeps): Promise<{ steps: UpStepResult[]; ok: 
       detail: "apps/studio pas encore présent (arrive au lot 8)",
     });
   } else {
-    await deps.startDetached("studio", "pnpm", ["--filter", "@bookforge/studio", "run", "start"]);
+    /**
+     * LA CONSTRUCTION DU STUDIO — l'étape qui manquait entièrement.
+     *
+     * `next start` sert le contenu de `.next/` ; il ne le fabrique pas. Sur une machine
+     * neuve, `up` lançait donc un serveur qui refuse de démarrer faute de construction —
+     * et l'annonçait « démarré ». Le défaut était invisible en développement, où le gate
+     * construit `.next` de son côté.
+     *
+     * `BUILD_ID` est le témoin, et non le dossier `.next` : celui-ci existe dès le premier
+     * `next dev` alors qu'il ne contient rien de servable en production.
+     */
+    const buildId = join(deps.repoRoot, "apps", "studio", ".next", "BUILD_ID");
+    if (deps.fileExists(buildId)) {
+      steps.push({
+        key: "studio-build",
+        label: "construction du studio",
+        status: "skipped",
+        detail: "déjà construit — `pnpm --filter @bookforge/studio run build` pour le refaire",
+      });
+    } else {
+      // Elle dure une centaine de secondes, et c'est la première impression du produit :
+      // elle a donc sa propre ligne plutôt que d'allonger « studio » sans explication.
+      const build = await deps.exec("pnpm", ["--filter", "@bookforge/studio", "run", "build"], {
+        cwd: deps.repoRoot,
+        timeoutMs: 600_000,
+      });
+      steps.push({
+        key: "studio-build",
+        label: "construction du studio (première fois — comptez une à deux minutes)",
+        status: build.ok ? "ok" : "failed",
+        detail: build.ok
+          ? "interface construite"
+          : (build.stderr || build.stdout).trim().slice(-300),
+      });
+    }
+
+    const lance = await deps.startDetached("studio", "pnpm", [
+      "--filter",
+      "@bookforge/studio",
+      "run",
+      "start",
+    ]);
     steps.push({
       key: "studio",
       label: "studio (UI Next.js)",
-      status: "ok",
-      detail: `démarré sur http://localhost:${PORTS.studio}`,
+      status: lance.ok ? "ok" : "failed",
+      detail: lance.ok
+        ? `démarré sur http://localhost:${PORTS.studio}`
+        : `le studio n'a pas démarré : ${lance.detail ?? "cause inconnue"}`,
     });
-    await deps.openBrowser(`http://localhost:${PORTS.studio}`);
-    steps.push({
-      key: "navigateur",
-      label: "ouverture du navigateur",
-      status: "ok",
-      detail: `http://localhost:${PORTS.studio}`,
-    });
+
+    // Ouvrir un navigateur sur un serveur qui n'a pas démarré n'affiche qu'une erreur de
+    // connexion, et fait douter l'utilisateur de son navigateur plutôt que de l'outil.
+    if (lance.ok) {
+      await deps.openBrowser(`http://localhost:${PORTS.studio}`);
+      steps.push({
+        key: "navigateur",
+        label: "ouverture du navigateur",
+        status: "ok",
+        detail: `http://localhost:${PORTS.studio}`,
+      });
+    }
   }
 
   return { steps, ok: steps.every((s) => s.status !== "failed") };

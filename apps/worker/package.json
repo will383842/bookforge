@@ -19,7 +19,8 @@
   },
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json",
-    "dev": "node --import tsx ../../scripts/with-env.ts tsx src/main.ts"
+    "dev": "node --import tsx ../../scripts/with-env.ts tsx src/main.ts",
+    "start": "node --import tsx ../../scripts/with-env.ts tsx src/main.ts"
   },
   "dependencies": {
     "@bookforge/db": "workspace:*",

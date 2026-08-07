@@ -53,9 +53,21 @@ describe("câblage de main.ts — les branchements que rien d'autre ne vérifie"
     }
   });
 
-  it("la passerelle par défaut est le MOCK, jamais la vraie", () => {
-    // Un worker qui consommerait du quota parce que quelqu'un a oublié un argument serait
-    // un défaut coûteux et silencieux (ADR-8).
-    expect(CODE).toMatch(/options\?\.gateway\s*\?\?\s*createMockGateway\(\)/);
+  it("la passerelle vient de `config.llm.mode`, et pas d'une constante", () => {
+    /**
+     * Ce test disait l'inverse jusqu'ici — il exigeait `options?.gateway ??
+     * createMockGateway()` — et il avait tort, d'une manière instructive. Il protégeait
+     * contre « un worker qui consomme du quota parce que quelqu'un a oublié un argument »
+     * (ADR-8), ce qui est juste ; mais en verrouillant le MOCK dans le code, il verrouillait
+     * aussi le produit : `config.llm.mode` n'était lu par personne, et le worker rendait des
+     * fixtures quoi qu'on écrive dans la configuration. Un test peut certifier un garde-fou
+     * ET la panne qu'il cause.
+     *
+     * Le garde-fou n'a pas disparu, il a changé d'étage : `configSchema` fait défaut à
+     * `mock`, ce que `passerelle.test.ts` vérifie. Une installation neuve ne consomme
+     * toujours rien ; une installation configurée fabrique enfin.
+     */
+    expect(CODE).toContain("passerelleDuMode(");
+    expect(CODE).not.toMatch(/options\?\.gateway\s*\?\?\s*createMockGateway\(\)/);
   });
 });

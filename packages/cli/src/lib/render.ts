@@ -3,6 +3,7 @@
  * Sans dépendance externe.
  */
 
+import type { DailyBackupReport } from "@bookforge/db/backup";
 import type {
   BackupCreateReport,
   BackupListReport,
@@ -10,6 +11,7 @@ import type {
   RestoreReport,
 } from "../commands/backup";
 import type { CheckResult, CheckStatus, DoctorReport } from "../commands/doctor";
+import type { SecretsListReport, SecretsSetReport } from "../commands/secrets";
 import type { SmokeReport } from "../commands/smoke";
 
 const ESC = `${String.fromCharCode(27)}[`;
@@ -232,6 +234,27 @@ export function renderBackupList(report: BackupListReport, colors = colorsEnable
   return lines.join("\n");
 }
 
+/**
+ * Sortie de la sauvegarde quotidienne automatique (docs/18 §2). Elle s'affiche au
+ * démarrage : deux lignes, jamais un pavé — mais un échec se voit, docs/18 §3 range
+ * « sauvegarde en échec » parmi les alertes.
+ */
+export function renderDailyBackup(report: DailyBackupReport, colors = colorsEnabled()): string {
+  if (report.status === "echec") {
+    return [
+      `  ${paint("ÉCHEC", "red", colors)}  Sauvegarde quotidienne du ${report.day} : ${report.error ?? "cause inconnue"}`,
+      "",
+    ].join("\n");
+  }
+  const detail =
+    report.status === "creee"
+      ? `créée : ${report.id}${report.pruned.length > 0 ? ` (${report.pruned.length} purgée(s) par la rotation)` : ""}`
+      : report.status === "deja-faite"
+        ? `déjà faite aujourd'hui : ${report.id ?? "en cours"}`
+        : "désactivée dans config.json (backups.autoDaily)";
+  return `  ${paint("OK", "green", colors)}  Sauvegarde quotidienne (${report.day}) — ${detail}\n`;
+}
+
 /** Sortie de `bookforge restore <date>` — y compris le refus faute de confirmation. */
 export function renderRestoreReport(report: RestoreReport, colors = colorsEnabled()): string {
   const lines: string[] = ["", paint("  BookForge — restauration", "bold", colors), ""];
@@ -267,6 +290,95 @@ export function renderRestoreReport(report: RestoreReport, colors = colorsEnable
   lines.push(`  ${paint("ÉCHEC", "red", colors)}  ${report.error ?? "restauration impossible"}`);
   lines.push("");
   return lines.join("\n");
+}
+
+/* ----------------------------------------------------- secrets (docs/18 §1) */
+
+/** Permissions en octal, ou la mention honnête que le système n'en a pas. */
+function formatMode(mode: number | undefined): string {
+  return mode === undefined ? "n/a (Windows)" : `0${mode.toString(8)}`;
+}
+
+/**
+ * Sortie de `bookforge secrets`. Elle n'affiche JAMAIS de valeur : ni entière, ni
+ * tronquée, ni « les quatre derniers caractères ». Un aperçu suffit à identifier une clé
+ * dans une capture d'écran, et docs/18 §1 dit « jamais dans les rapports ».
+ */
+export function renderSecretsList(report: SecretsListReport, colors = colorsEnabled()): string {
+  const lines: string[] = ["", paint("  BookForge — secrets", "bold", colors)];
+  lines.push(paint(`  dossier : ${report.directory}`, "dim", colors));
+  lines.push("");
+
+  const rows = report.lines.map((line) => [
+    line.name,
+    line.present ? (line.empty ? "VIDE" : "présent") : "absent",
+    line.present ? formatMode(line.mode) : "—",
+    line.usage ?? "",
+  ]);
+  const header = ["SECRET", "ÉTAT", "PERMISSIONS", "USAGE"];
+  const widths = header.map((title, column) =>
+    Math.max(displayWidth(title), ...rows.map((row) => displayWidth(row[column] ?? ""))),
+  );
+  const row = (cells: readonly string[]): string =>
+    `  ${cells.map((cell, column) => pad(cell, widths[column] ?? 0)).join("  ")}`.trimEnd();
+
+  lines.push(paint(row(header), "bold", colors));
+  for (const cells of rows) lines.push(row(cells));
+  lines.push("");
+
+  for (const line of report.lines) {
+    if (line.tooOpen) {
+      lines.push(
+        `  ${paint("ÉCHEC", "red", colors)}  ${line.name} est lisible au-delà de vous (${formatMode(line.mode)}) → chmod 600 ${line.file}`,
+      );
+    } else if (line.present && line.empty) {
+      lines.push(
+        `  ${paint("ATT", "yellow", colors)}  ${line.name} est un fichier VIDE : la clé est absente, pas déposée.`,
+      );
+    }
+  }
+  if (!report.ok) lines.push("");
+
+  lines.push(
+    paint(
+      "  Déposer une clé : pnpm bookforge secrets set <nom> < fichier-de-la-cle.txt",
+      "dim",
+      colors,
+    ),
+  );
+  lines.push(
+    paint(
+      "  La valeur n'est jamais passée en argument (elle resterait dans l'historique du shell).",
+      "dim",
+      colors,
+    ),
+  );
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Sortie de `bookforge secrets set <nom>` — le nom, le chemin, les permissions. Rien d'autre. */
+export function renderSecretsSet(report: SecretsSetReport, colors = colorsEnabled()): string {
+  if (!report.ok) {
+    return renderFailure("secrets", report.error ?? "secret non enregistré", colors);
+  }
+  return [
+    "",
+    paint("  BookForge — secrets", "bold", colors),
+    "",
+    ...renderPairs(
+      [
+        ["secret", report.name ?? ""],
+        ["fichier", report.file ?? ""],
+        ["permissions", formatMode(report.mode)],
+        ["précédent", report.replaced ? "remplacé" : "aucun"],
+      ],
+      colors,
+    ),
+    "",
+    `  ${paint("Secret enregistré.", "green", colors)} ${paint("Sa valeur n'est affichée nulle part (docs/18 §1).", "dim", colors)}`,
+    "",
+  ].join("\n");
 }
 
 /**
