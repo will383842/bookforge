@@ -19,7 +19,7 @@ import { createPrismaClient } from "@bookforge/db";
 import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
-import { loadRun, markRun } from "./run";
+import { loadRun, mettreEnPauseSiEnCours } from "./run";
 import {
   battementDuWorker,
   dispatchRun,
@@ -206,13 +206,23 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
             ),
           );
 
-          if (outcome.status === "awaiting_human") {
-            await markRun(prisma, runId, "paused_user", outcome.message);
-          } else if (outcome.status === "paused_quota") {
-            // Quota atteint : le RUN passe en pause, pas l'étape en échec (docs/06 §5). Rien
-            // n'est enfilé — `dispatchRun` refuserait de toute façon, mais le dire ici évite
-            // de compter sur ce refus.
-            await markRun(prisma, runId, "paused_quota", outcome.message);
+          if (outcome.status === "awaiting_human" || outcome.status === "paused_quota") {
+            /**
+             * Le RUN passe en pause, pas l'étape en échec (docs/06 §5). Rien n'est enfilé —
+             * `dispatchRun` refuserait de toute façon, mais le dire ici évite de compter
+             * sur ce refus.
+             *
+             * `mettreEnPauseSiEnCours` et non `markRun` : deux étapes qui tombent sur la
+             * même fenêtre de quota au même instant demandaient toutes deux la pause, et la
+             * seconde transition — illégale — faisait échouer le job d'une étape qui avait
+             * pourtant fait exactement ce qu'il fallait.
+             */
+            await mettreEnPauseSiEnCours(
+              prisma,
+              runId,
+              outcome.status === "paused_quota" ? "paused_quota" : "paused_user",
+              outcome.message,
+            );
           } else {
             // Ce que cette étape vient de débloquer part MAINTENANT. Sans ce dispatch, un run
             // s'arrêterait dès la première étape en ayant l'air d'attendre : la panne la plus
@@ -272,7 +282,10 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
 
   return {
     close: async () => {
-      commandes.close();
+      // ATTENDU, et non simplement demandé : un tour de file déjà parti continuerait
+      // sinon ses requêtes pendant que `prisma.$disconnect()` ferme le client trois lignes
+      // plus bas — et relèverait des commandes posées après l'arrêt.
+      await commandes.close();
       await Promise.all([...workers].map((worker) => worker.close()));
       await Promise.all([...queues.values()].map((queue) => queue.close()));
       await websocket.close();

@@ -1203,7 +1203,12 @@ describe("consommateur en marche (docs/02 §3)", () => {
         { timeout: 10_000, interval: 50 },
       );
     } finally {
-      consommateur.close();
+      // ATTENDU : `close` rend maintenant une promesse, et c'est le correctif lui-même.
+      // Elle attend le tour EN COURS — sans quoi un tour déjà parti continuait de relever
+      // des commandes posées après la fermeture, sur un worker réputé arrêté. Ce test
+      // tombait alors une fois sur trois au gate complet, et jamais en isolation : ce
+      // n'était pas de l'instabilité, c'était la course elle-même (D-037).
+      await consommateur.close();
     }
     expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
       "paused_user",

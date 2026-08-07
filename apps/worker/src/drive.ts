@@ -23,7 +23,14 @@ import {
 import { QUOTA_BACKOFF_MINUTES } from "@bookforge/llm";
 import { concludeRun, decide, type ScheduledStep } from "./scheduler";
 import { executeStep, type ExecutorDeps } from "./execute";
-import { STEP_LEASE_MS, loadRun, markRun, markStep, recoverRun } from "./run";
+import {
+  STEP_LEASE_MS,
+  loadRun,
+  markRun,
+  markStep,
+  mettreEnPauseSiEnCours,
+  recoverRun,
+} from "./run";
 
 export interface DriveOptions {
   /** Plafond d'étapes exécutées — garde-fou anti-boucle, jamais un plafond métier. */
@@ -206,13 +213,7 @@ export async function driveRun(
       // Le statut est RELU avant d'être posé : la non-convergence du Tribunal met déjà le
       // run en `paused_user` (docs/08 §2.3), et `paused_user → paused_user` serait une
       // transition illégale — à raison, elle réécrirait une raison de pause déjà donnée.
-      const courant = await deps.prisma.pipelineRun.findUniqueOrThrow({
-        where: { id: runId },
-        select: { status: true },
-      });
-      if (courant.status === "running") {
-        await markRun(deps.prisma, runId, "paused_user", outcome.message);
-      }
+      await mettreEnPauseSiEnCours(deps.prisma, runId, "paused_user", outcome.message);
       return {
         status: undefined,
         executed,
@@ -227,7 +228,7 @@ export async function driveRun(
     if (outcome.status === "paused_quota") {
       // docs/06 §5 : quota atteint ⇒ le RUN passe en pause, pas l'étape en échec. La reprise
       // est automatique (15/30/60 min) et pilotée par la passerelle ; ici on rend la main.
-      await markRun(deps.prisma, runId, "paused_quota", outcome.message);
+      await mettreEnPauseSiEnCours(deps.prisma, runId, "paused_quota", outcome.message);
       return {
         status: "paused_quota",
         executed,

@@ -29,7 +29,7 @@ import {
 } from "@bookforge/db/backup";
 import type { Queue } from "bullmq";
 import { concludeRun, decide, type ScheduledStep } from "./scheduler";
-import { loadRun, markRun, recoverRun } from "./run";
+import { incrementerLesPausesQuota, loadRun, markRun, recoverRun } from "./run";
 import { rattraperLesCodesDeCampagne } from "./editions";
 import type { ExecutorDeps } from "./execute";
 import type { QueueName } from "./queues";
@@ -228,6 +228,31 @@ export async function rearmerLesPausesQuota(
       rapport.push({ runId: run.id, repris: false, reprendreA });
       continue;
     }
+    /**
+     * LE COMPTEUR DE PAUSES SUBIES — la moitié ÉCRIVANTE de la progression 15/30/60, qui
+     * n'existait pas.
+     *
+     * `compterLesPauses(run.costTokens)`, six lignes plus haut, lisait une valeur que
+     * PERSONNE n'écrivait : elle valait `0` à vie, et l'attente était donc toujours de
+     * quinze minutes. Contre une fenêtre Max fermée cinq heures, le run se réveillait vingt
+     * fois pour produire vingt appels refusés et vingt lignes de journal, au lieu de trois.
+     * Le commentaire de la fonction promettait « alimenté par la passerelle » ; la
+     * passerelle tient bien un compteur (`#quotaStreak`), mais en MÉMOIRE et par instance,
+     * jamais persisté — deux progressions, dont celle qui décide du réveil était morte.
+     *
+     * Il s'incrémente ici pour deux raisons précises. **Au réveil**, parce qu'il compte les
+     * attentes DÉJÀ SUBIES : c'est exactement l'index de la progression, et l'incrémenter à
+     * la mise en pause aurait fait durer la toute première attente trente minutes au lieu
+     * de quinze. **Après un enfilage RÉUSSI**, parce qu'un réveil avorté faute de Redis
+     * n'est pas une pause de quota qui s'achève : le run est remis en pause juste au-dessus
+     * avec une attente entière repartie de `updatedAt`, ce qui suffit déjà à ne pas
+     * marteler un Redis à terre, et il serait absurde de faire payer à une panne
+     * d'infrastructure un cran de la progression du quota.
+     */
+    await deps.prisma.pipelineRun.update({
+      where: { id: run.id },
+      data: { costTokens: incrementerLesPausesQuota(run.costTokens) as never },
+    });
     deps.log.info({ runId: run.id, minutes }, "pause quota écoulée : run repris (docs/06 §5)");
     rapport.push({ runId: run.id, repris: true, reprendreA });
   }

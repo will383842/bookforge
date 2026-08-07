@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import { BookForgeError, KDP_MARKETPLACE_CURRENCY, KDP_MIN_LIST_PRICE } from "@bookforge/shared";
 
 /**
  * Vérifiée le 2026-08-05 contre les pages KDP « Pricing » (frais de livraison par
@@ -21,11 +22,20 @@ export const KDP_PRICING = {
   source: "https://kdp.amazon.com/en_US/help/topic/G200634500 (+ G201834340)",
   /** Redevance ebook : 70 % = 0,70 × (prix − livraison) ; 35 % = 0,35 × prix. */
   rates: { plan70: 0.7, plan35: 0.35, print: 0.6 },
+  /**
+   * Les devises viennent de `@bookforge/shared` et ne sont plus recopiées ici : c'est le
+   * schéma qui valide `KdpPrice.currency`, et deux tables de devises ont déjà laissé passer
+   * un prix « 9,99 USD sur amazon.fr » à travers tout le kit sans un mot.
+   */
   marketplaces: {
-    com: { currency: "USD", band70: [2.99, 9.99], deliveryPerMb: 0.15 },
-    fr: { currency: "EUR", band70: [2.99, 9.99], deliveryPerMb: 0.12 },
-    de: { currency: "EUR", band70: [2.99, 9.99], deliveryPerMb: 0.12 },
-    "co.uk": { currency: "GBP", band70: [1.99, 9.99], deliveryPerMb: 0.1 },
+    com: { currency: KDP_MARKETPLACE_CURRENCY.com, band70: [2.99, 9.99], deliveryPerMb: 0.15 },
+    fr: { currency: KDP_MARKETPLACE_CURRENCY.fr, band70: [2.99, 9.99], deliveryPerMb: 0.12 },
+    de: { currency: KDP_MARKETPLACE_CURRENCY.de, band70: [2.99, 9.99], deliveryPerMb: 0.12 },
+    "co.uk": {
+      currency: KDP_MARKETPLACE_CURRENCY["co.uk"],
+      band70: [1.99, 9.99],
+      deliveryPerMb: 0.1,
+    },
   },
   /**
    * Impression N&B (broché 6×9, docs/13 §2) : forfait sous 110 pages, forfait réduit +
@@ -57,7 +67,17 @@ const centimes = (valeur: number): number => Math.round(Number(valeur.toFixed(3)
 
 const ebookInputSchema = z
   .object({
-    listPrice: z.number().finite().positive(),
+    /**
+     * LE PLANCHER D'AMAZON, qui manquait à la table.
+     *
+     * `positive()` acceptait 0,01, et `ebookRoyalty` rendait alors sereinement une redevance
+     * de 0,00 — un chiffre juste au centime près et inutilisable, puisque KDP refuse
+     * purement et simplement de publier sous 0,99. Le lot 6 l'avait CONSTATÉ puis figé tel
+     * quel dans un test « documenté » : la lacune a traversé quatre lots jusqu'au produit.
+     * Un prix qu'Amazon refusera n'est pas un prix, et une redevance calculée dessus est
+     * une réponse à une question qui ne se pose pas.
+     */
+    listPrice: z.number().finite().min(KDP_MIN_LIST_PRICE, "sous 0,99, KDP refuse la publication"),
     marketplace: marketplaceSchema,
     fileSizeBytes: z.number().finite().nonnegative(),
     plan: z.union([z.literal(70), z.literal(35)]),
@@ -130,10 +150,32 @@ export function printingCost(pageCount: number, marketplace: Marketplace): numbe
     .min(KDP_PRICING.printBlackInk.minPages, "moins de 24 pages : KDP ne relie pas")
     .max(KDP_PRICING.printBlackInk.maxPages, "plus de 828 pages : hors gabarit N&B KDP")
     .parse(pageCount);
-  const bareme =
-    marketplaceSchema.parse(marketplace) === "com"
-      ? KDP_PRICING.printBlackInk.com
-      : KDP_PRICING.printBlackInk.eu;
+  /**
+   * LA TABLE N'A QUE DEUX BARÈMES, ET IL Y A TROIS DEVISES.
+   *
+   * `co.uk` est libellé en GBP et tombait dans la branche `eu` : `printRoyalty` rendait
+   * `{ currency: "GBP", printingCost: 3.15 }` où 3,15 est un montant en EUROS, et une
+   * redevance qui vaut `0,6 × prix£ − coût€`. Additionner deux devises ne produit pas un
+   * nombre légèrement faux, il produit un nombre qui ne veut rien dire — et c'est celui sur
+   * lequel l'utilisateur fixerait son prix de vente.
+   *
+   * Aucun barème GBP ne figure dans la table vérifiée (annexe 99 K.3), donc il n'existe
+   * AUCUNE valeur juste à rendre ici. La seule sortie honnête est le refus : mieux vaut dire
+   * « je ne sais pas » que donner un chiffre inventé sur une zone argent. Le jour où le
+   * barème britannique sera relevé, il s'ajoutera à la table et cette borne tombera.
+   */
+  const marche = marketplaceSchema.parse(marketplace);
+  if (marche === "co.uk") {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Aucun barème d'impression n'est vérifié pour amazon.co.uk : la table ne porte que ` +
+        `le dollar (com) et l'euro (fr, de). Calculer le broché britannique sur le barème ` +
+        `euro donnerait une redevance mêlant livres et euros — un chiffre sans signification ` +
+        `pour fixer un prix (annexe 99 K.3).`,
+      { marketplace: marche },
+    );
+  }
+  const bareme = marche === "com" ? KDP_PRICING.printBlackInk.com : KDP_PRICING.printBlackInk.eu;
   if (pages < KDP_PRICING.printBlackInk.tierBoundary) {
     return centimes(bareme.small);
   }
@@ -142,7 +184,8 @@ export function printingCost(pageCount: number, marketplace: Marketplace): numbe
 
 const printInputSchema = z
   .object({
-    listPrice: z.number().finite().positive(),
+    // Même plancher que l'ebook : KDP ne publie pas sous 0,99, broché compris.
+    listPrice: z.number().finite().min(KDP_MIN_LIST_PRICE, "sous 0,99, KDP refuse la publication"),
     marketplace: marketplaceSchema,
     pageCount: z.number().int().finite(),
   })

@@ -75,17 +75,34 @@ describe("bornes 2,99 / 9,99 au centime près", () => {
     expect(() => ebookRoyalty({ ...args, listPrice: 1.98 })).toThrowError(/hors fourchette/);
   });
 
-  it("le plan 35 accepte N'IMPORTE quel prix positif — 0,01 € passe (KDP exige 0,99 minimum) : documenté", () => {
-    // La table ne porte AUCUNE fourchette 35 % (0,99–200 chez KDP) : un prix de 0,01
-    // rend royalty 0,00 sans un mot. Pas bloquant pour le kit (prix écrits en dur à
-    // 5,99–7,99), mais la table ment par omission sur la borne basse du 35 %.
-    const resultat = ebookRoyalty({
-      listPrice: 0.01,
-      marketplace: "fr",
-      fileSizeBytes: 0,
-      plan: 35,
-    });
-    expect(resultat.royalty).toBe(0);
+  it("le plan 35 REFUSE un prix sous le plancher KDP de 0,99 (corrigé au lot 10)", () => {
+    /**
+     * CE TEST DISAIT L'INVERSE, ET C'EST LA RAISON POUR LAQUELLE LE DÉFAUT A SURVÉCU.
+     *
+     * Sa version d'origine affirmait `royalty === 0` sur un prix de 0,01 €, sous le titre
+     * « documenté » : la table ne portait aucune borne basse pour le plan 35 %, et
+     * `ebookRoyalty` rendait donc sereinement une redevance de 0,00 pour un prix qu'Amazon
+     * refuse purement et simplement de publier.
+     *
+     * Constater un défaut est utile ; le figer dans une assertion ne l'est pas. Ce test
+     * était devenu un CLIQUET À L'ENVERS — la correction qu'il réclamait dans son propre
+     * commentaire l'aurait fait passer au rouge, donc aurait bloqué le gate, donc ne
+     * pouvait pas être faite sans le réécrire. Quatre lots plus tard, la lacune était encore
+     * dans le produit. Quatre autres tests de la même famille vivaient dans
+     * `schemas/fabrication.test.ts`, tous sur l'argent, tous « à combler au lot 6 ».
+     *
+     * La leçon vaut au-delà de ce fichier : un défaut se note dans `DECISIONS.md` ou dans
+     * `docs/DETTE.md`, jamais dans un `expect` qui affirme que le produit va mal.
+     */
+    for (const plan of [35, 70] as const) {
+      expect(() =>
+        ebookRoyalty({ listPrice: 0.01, marketplace: "fr", fileSizeBytes: 0, plan }),
+      ).toThrowError();
+    }
+    // Le plancher lui-même reste calculable : 0,35 × 0,99 = 0,3465 → 0,35.
+    expect(
+      ebookRoyalty({ listPrice: 0.99, marketplace: "fr", fileSizeBytes: 0, plan: 35 }).royalty,
+    ).toBe(0.35);
   });
 });
 

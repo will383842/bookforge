@@ -857,3 +857,64 @@ l'unification de `CoverDesign.layers`, la chaîne QR de D-030.
 **Signal pour le lot 10** : le gate a dépassé son budget pour la première fois — 610 s pour
 un plafond de 600 (docs/16 §3). C'est un critère de sortie du lot 10, à traiter là et non en
 rognant sur les tests.
+
+## Lot 10 — sauvegardes, secrets, runners tiers, seuils, budget du gate, audit final
+
+**Fait.** Le déclencheur de la sauvegarde quotidienne (au démarrage ET au battement du
+worker — une machine laissée allumée une semaine ne repasse jamais par `bookforge up`, et
+c'est l'utilisateur qui a « tout laissé tourner » qui se croit couvert). Le durcissement des
+secrets de docs/18 §1 : refus des clés lisibles au-delà de leur propriétaire, conteneur
+inimprimable, valeur déposée par stdin et jamais en argument. Les runners OpenAI et Gemini,
+optionnels, avec le périmètre NON testé affiché dans le livre. Les seuils de couverture
+armés. `docs/RUNBOOK.md` et `docs/DETTE.md` (76 points vérifiés dans le code, 15 déjà payés
+et jamais barrés).
+
+**Les deux défauts que dix lots de tests verts n'avaient pas vus.**
+
+`config.llm.mode` existait depuis le lot 1 et n'était lu par personne : le worker rendait des
+fixtures quoi qu'on configure. Un livre lancé en `claude-max` coûtait deux heures d'attente
+pour un manuscrit de simulation, sans un message. Et le défaut était **certifié par un
+test** : `main-cablage` exigeait explicitement le mock en dur, au nom d'ADR-8. La protection
+était juste ; en la verrouillant dans le code, elle verrouillait le produit. Quatrième forme
+de vert menteur du projet — après la donnée de test, sa forme, et le sens de l'assertion :
+**un test qui certifie un garde-fou ET la panne qu'il cause.**
+
+`bookforge up` ne démarrait ni le worker (script `start` absent de son `package.json`) ni le
+studio (`next start` sans `next build`), et `startDetached` n'écoutait ni `error` ni `exit` :
+les deux s'affichaient `[OK] démarré`. C'est le troisième qui rendait les deux autres
+invisibles.
+
+**L'audit final adversarial** (docs/17 §5) a sorti trois défauts critiques et sept
+importants, tous corrigés sauf un, daté. Sa trouvaille de fond ne porte sur aucune ligne de
+production : cinq tests d'ARGENT certifiaient la forme du DÉFAUT — « bitcoin » devise valide,
+49,99 € à 70 %, 1 000 € nets sur un livre à 9,99 €. Datés « à combler au lot 6 », encore verts
+au lot 10, et **bloquant leur propre correction** : la réparer les aurait fait passer au
+rouge. Un défaut se note dans `DECISIONS.md`, jamais dans un `expect`.
+
+**Deux de mes conclusions étaient fausses, et la correction vaut d'être notée.** J'ai
+attribué à la contention un test qui tombait au gate complet et passait en isolation : la
+course existait bel et bien — `close()` du consommateur de commandes rendait la main sans
+attendre le tour en vol. _Un test qui échoue sous charge et passe seul n'est pas forcément un
+test à réparer._ Et j'ai annoncé le gate à 447 s sur une seule mesure, en parallélisant le
+Livre d'Or avec la build du studio : la mesure suivante a donné 648 s, et le Livre d'Or passe
+de 114 s seul à 270 s à côté d'un `next build`. _On ne parallélise que ce qui a été mesuré
+comme gagnant._
+
+**Couverture.** `packages/*` à 89,7 % pour un seuil de 80. Les six fichiers à 100 % de
+docs/16 §2 y sont réellement, branches comprises. `apps/worker` (62 %) et `apps/studio`
+(44 % de lignes) sont armés à la valeur ATTEINTE, dit comme tel dans la configuration : le
+seuil au niveau atteint empêche au moins la descente, ce que dix lots de mesure sans seuil
+n'ont jamais fait. Aucun fichier mal couvert n'a été retiré du calcul.
+
+**Dette laissée** (registre complet : `docs/DETTE.md`) : le prix plancher du broché n'est
+branché nulle part — le module qui sait le calculer est couvert à 100 % et appelé par
+personne ; la restauration ne rétablit pas les fichiers si l'extraction échoue après le
+commit de la base ; une commande dépassant cinq minutes peut être jouée deux fois. Plus tout
+ce que les lots 8 et 9 avaient reporté.
+
+**Ce qui n'a pas été fait, et qu'il faut savoir.** La relecture Conformité des documents 01 à
+19 contre le code a été interrompue par une limite d'usage : personne n'a vérifié
+exhaustivement que chaque exigence des documents est tenue. Et le mode réel n'a **jamais été
+exécuté** — les SDK Anthropic ne sont pas installés dans le dépôt. Le chemin est atteignable
+et son échec est explicite ; qu'un appel facturé aboutisse reste à prouver. C'est le premier
+point du retour à l'humain (docs/17 §6, BLOCKED B-002).

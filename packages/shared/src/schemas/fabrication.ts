@@ -18,6 +18,35 @@ export const KDP_MARKETPLACES = ["fr", "com", "co.uk", "de"] as const;
 export const kdpMarketplaceSchema = z.enum(KDP_MARKETPLACES);
 
 /**
+ * LA DEVISE DE CHAQUE MARCHÉ — une seule définition, et c'est ici qu'elle vit.
+ *
+ * Elle était écrite dans `KDP_PRICING.marketplaces` (`@bookforge/fabrication`), que ce
+ * paquet ne peut pas importer — la dépendance va dans l'autre sens. Résultat : le schéma
+ * acceptait `currency: z.string().min(1)`, c'est-à-dire n'importe quoi, y compris
+ * « bitcoin » ; et le kit KDP recopiait la devise STOCKÉE à côté d'une redevance
+ * RECALCULÉE sur la devise du marché. Un `{ marketplace: "fr", currency: "USD" }` faisait
+ * imprimer dans le document prêt à coller : « 9,99 USD sur amazon.fr, vous toucherez 6,83
+ * USD » — un prix à saisir dans un champ en euros, et une marge annoncée dans une devise
+ * qui n'est pas celle du versement.
+ *
+ * La table est donc REMONTÉE ici, et `KDP_PRICING` la lit. Deux définitions d'une même
+ * vérité finissent toujours par diverger ; celle-ci portait de l'argent.
+ */
+export const KDP_MARKETPLACE_CURRENCY = {
+  fr: "EUR",
+  com: "USD",
+  "co.uk": "GBP",
+  de: "EUR",
+} as const satisfies Record<(typeof KDP_MARKETPLACES)[number], string>;
+
+/**
+ * Prix plancher d'Amazon, tous marchés : au-dessous, KDP refuse la publication. La table
+ * n'en portait aucun, et `ebookRoyalty(0.01)` rendait sereinement une redevance de 0,00 —
+ * constatée au lot 6, « documentée », et livrée telle quelle jusqu'au lot 10.
+ */
+export const KDP_MIN_LIST_PRICE = 0.99;
+
+/**
  * Prix d'un marché avec sa redevance nette. La règle des 70 % n'est valable QUE dans la
  * fourchette 2,99–9,99 $, et le coût de livraison de 0,15 $/Mo s'en déduit (K.3) : un
  * ebook illustré de 20 Mo perd 3 $ par vente. Ces trois nombres doivent rester visibles.
@@ -33,13 +62,67 @@ export const kdpMarketplaceSchema = z.enum(KDP_MARKETPLACES);
 export const kdpPriceSchema = z
   .object({
     marketplace: kdpMarketplaceSchema,
-    listPrice: z.number().finite().positive(),
+    /**
+     * Un prix est une somme d'argent : il a deux décimales, et il vaut au moins le plancher
+     * d'Amazon. `positive()` seul laissait passer `9.999` (arrondi à l'affichage, faux au
+     * calcul), `2.98765`, et `0.01` — qui rendait une redevance de 0,00 sans un mot.
+     */
+    listPrice: z.number().finite().multipleOf(0.01).min(KDP_MIN_LIST_PRICE),
     currency: z.string().min(1),
     royaltyRate: z.union([z.literal(0.35), z.literal(0.7)]),
     deliveryCost: z.number().finite().min(0),
     netRoyalty: z.number().finite(),
   })
-  .strict();
+  .strict()
+  .superRefine((prix, ctx) => {
+    /**
+     * LA DEVISE DOIT ÊTRE CELLE DU MARCHÉ. Sans cette règle, le kit imprimait un prix en
+     * dollars à saisir dans le champ euros d'amazon.fr, et une marge libellée dans une
+     * devise que l'utilisateur ne touchera jamais.
+     */
+    const attendue = KDP_MARKETPLACE_CURRENCY[prix.marketplace];
+    if (prix.currency !== attendue) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["currency"],
+        message:
+          `Le marché « ${prix.marketplace} » est libellé en ${attendue}, pas en ` +
+          `« ${prix.currency} » : un prix affiché dans la mauvaise devise se saisit tel ` +
+          `quel chez Amazon, et la marge annoncée n'est pas celle qui sera versée.`,
+      });
+    }
+
+    /**
+     * LES 70 % N'EXISTENT QUE DANS LA FOURCHETTE. Hors bande, Amazon applique 35 % : un kit
+     * qui annonçait 70 % sur un livre à 49,99 € promettait 34,99 € et en versait 17,50.
+     * La borne haute est commune à tous les marchés (9,99) ; la borne basse varie, et on
+     * retient la plus PERMISSIVE (1,99) pour que ce schéma refuse ce qui est faux partout
+     * sans usurper le rôle de `ebookRoyalty`, qui connaît la fourchette exacte du marché.
+     */
+    if (prix.royaltyRate === 0.7 && (prix.listPrice < 1.99 || prix.listPrice > 9.99)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["royaltyRate"],
+        message:
+          `Le plan 70 % n'existe pas à ${prix.listPrice} ${prix.currency} : hors fourchette, ` +
+          `Amazon verse 35 %. Annoncer 70 % ferait promettre le double de la somme réelle.`,
+      });
+    }
+
+    /**
+     * LA REDEVANCE NE PEUT PAS DÉPASSER LE PRIX. Le schéma acceptait `netRoyalty: 1000` sur
+     * un livre à 9,99 € — un chiffre qui, imprimé dans le kit, ne se discute même pas.
+     */
+    if (prix.netRoyalty > prix.listPrice) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["netRoyalty"],
+        message:
+          `Une redevance de ${prix.netRoyalty} sur un prix de ${prix.listPrice} est ` +
+          `impossible : Amazon ne verse jamais plus que le prix de vente.`,
+      });
+    }
+  });
 
 /**
  * Déclaration de contenu IA — « le point le plus critique du projet » (annexe 99 K.1).
@@ -116,7 +199,29 @@ export const kdpKitSchema = z
     descriptionHtml: z.string().min(1),
     keywords: z.array(z.string().min(1)).max(7),
     categories: z.array(z.string().min(1)).max(3),
-    prices: z.array(kdpPriceSchema).default([]),
+    /**
+     * UN PRIX PAR MARCHÉ, et un seul. Le tableau imprimé dans `metadonnees.md` est
+     * « prêt à coller » : deux lignes pour amazon.fr y affichaient deux prix contradictoires
+     * sans dire lequel vaut, et le document qui sert justement à ne pas réfléchir devenait
+     * celui où il faut deviner.
+     */
+    prices: z
+      .array(kdpPriceSchema)
+      .default([])
+      .superRefine((prices, ctx) => {
+        const vus = new Set<string>();
+        for (const prix of prices) {
+          if (vus.has(prix.marketplace)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message:
+                `Deux prix pour le marché « ${prix.marketplace} » : le kit ne peut pas dire ` +
+                `lequel coller dans KDP.`,
+            });
+          }
+          vus.add(prix.marketplace);
+        }
+      }),
     aiDisclosure: aiDisclosureSchema,
     checklist: z.array(checklistItemSchema).default([]),
     /** Série Amazon : les collections sont déclarées en série (K.4). */

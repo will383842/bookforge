@@ -474,6 +474,77 @@ export async function markRun(
   });
 }
 
+/**
+ * Met le run en pause SI personne ne l'a déjà fait — et ne lève pas s'il l'a déjà été.
+ *
+ * `paused_quota → paused_quota` et `paused_user → paused_user` sont des transitions
+ * ILLÉGALES, et c'est juste : elles réécriraient une raison de pause déjà donnée. Mais deux
+ * étapes peuvent tomber sur la même fenêtre de quota au même instant — la file `render`
+ * tourne à quatre en parallèle — et la seconde demandait alors une transition interdite.
+ * `transitionRun` levait, l'exception sortait du gestionnaire BullMQ, et le job partait en
+ * ÉCHEC alors que le run venait d'être CORRECTEMENT mis en pause : une tentative consommée
+ * pour avoir réussi.
+ *
+ * La garde existait déjà, écrite à la main dans `drive.ts`, et manquait dans `main.ts`. Elle
+ * est ici, nommée, pour qu'il n'y ait qu'une définition de « mettre en pause un run encore
+ * en cours » — et un troisième appelant ne pourra plus l'oublier.
+ *
+ * Rend `true` si CET appel a posé la pause : l'appelant sait ainsi s'il est celui qui a
+ * tranché, sans avoir à relire la ligne.
+ */
+export async function mettreEnPauseSiEnCours(
+  prisma: PrismaClient,
+  runId: string,
+  statut: "paused_quota" | "paused_user",
+  message?: string,
+): Promise<boolean> {
+  const courant = await prisma.pipelineRun.findUnique({
+    where: { id: runId },
+    select: { status: true },
+  });
+  if (courant === null) {
+    throw new BookForgeError("CONFIG_INVALID", `Run introuvable : ${runId}.`, { runId });
+  }
+  if (courant.status !== "running") return false;
+  await markRun(prisma, runId, statut, message);
+  return true;
+}
+
+/**
+ * LE COMPTEUR DE PAUSES DE QUOTA — la moitié écrivante d'une progression qui n'en avait pas.
+ *
+ * `rearmerLesPausesQuota` choisit l'attente du réveil avec
+ * `QUOTA_BACKOFF_MINUTES[compterLesPauses(costTokens)]` — c'est la progression 15/30/60 de
+ * docs/06 §5. Sa lecture était juste ; **personne n'écrivait jamais ce compteur**. Il valait
+ * donc `0` à vie, et l'attente était toujours de quinze minutes : contre une fenêtre Max
+ * fermée cinq heures, le run se réveillait vingt fois pour produire vingt appels refusés,
+ * au lieu de trois.
+ *
+ * Il compte les pauses SUBIES, donc il s'incrémente au RÉVEIL et non à la mise en pause.
+ * L'inverse paraît plus naturel et est faux d'un cran : la première pause vaut alors 1, et
+ * le premier réveil attendrait trente minutes au lieu des quinze que le document promet.
+ * Écrit au réveil, le compteur dit « voilà combien de fois ce run a déjà attendu », ce qui
+ * est exactement l'index de la progression.
+ *
+ * La colonne est un JSON libre : tout ce qui s'y trouve déjà est CONSERVÉ, et un contenu
+ * absurde (compteur négatif, texte, `null`) repart de zéro plutôt que de faire échouer une
+ * mise en pause — refuser une pause parce qu'un compteur est corrompu coûterait le run.
+ */
+export function incrementerLesPausesQuota(costTokens: unknown): Record<string, unknown> {
+  const base =
+    typeof costTokens === "object" && costTokens !== null && !Array.isArray(costTokens)
+      ? (costTokens as Record<string, unknown>)
+      : {};
+  const totalsBrut = base["totals"];
+  const totals =
+    typeof totalsBrut === "object" && totalsBrut !== null && !Array.isArray(totalsBrut)
+      ? (totalsBrut as Record<string, unknown>)
+      : {};
+  const deja = totals["quotaPauses"];
+  const rang = typeof deja === "number" && Number.isInteger(deja) && deja >= 0 ? deja : 0;
+  return { ...base, totals: { ...totals, quotaPauses: rang + 1 } };
+}
+
 /** Sorties déjà produites par le run, indexées par clé d'étape — l'entrée du contexte. */
 export async function stepOutputs(
   prisma: PrismaClient,

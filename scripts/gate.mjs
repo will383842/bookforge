@@ -103,16 +103,18 @@ const STEPS = [
   {
     key: "livre-dor",
     /**
-     * Le Livre d'Or part AVEC la build du studio, et c'est sans risque : il écrit dans sa
-     * PROPRE base (`BOOKFORGE_TEST_SUITE: livredor`, voir `vitest.livre-dor.config.ts`) et
-     * sous sa propre racine de données, tandis que `next build` ne touche ni l'une ni
-     * l'autre. Les deux ne se disputent que le processeur.
+     * SÉQUENTIEL, et c'est une correction MESURÉE, pas une précaution.
      *
-     * Il ne part PAS avec la suite unitaire, en revanche : celle-ci tient une base par
-     * travailleur, et le dépôt a déjà eu un gate rouge une fois sur deux quand les deux
-     * suites se sont retrouvées dans la même.
+     * Le Livre d'Or a d'abord été mis en parallèle avec la build du studio : les deux ne
+     * partagent ni base ni racine de données, et le raisonnement paraissait solide. La
+     * mesure dit l'inverse — 114 s seul, 270 s à côté de `next build`. Le Livre d'Or
+     * attend beaucoup de Postgres, et `next build` sature tous les cœurs : le premier
+     * passe son temps à ne pas être ordonnancé. Les deux ensemble coûtent plus cher que
+     * l'un après l'autre.
+     *
+     * On ne parallélise donc que ce qui a été MESURÉ comme gagnant. Le groupe statique
+     * l'est (154,7 s cumulés → ~96 s d'horloge) ; celui-ci ne l'était pas.
      */
-    group: "artefacts",
     label: "Livre d'Or (e2e maître, mock)",
     command: "pnpm",
     args: ["exec", "vitest", "run", "--config", "vitest.livre-dor.config.ts"],
@@ -121,7 +123,6 @@ const STEPS = [
   },
   {
     key: "build-studio",
-    group: "artefacts",
     label: "build studio (production)",
     command: "pnpm",
     args: ["--filter", "@bookforge/studio", "run", "build"],

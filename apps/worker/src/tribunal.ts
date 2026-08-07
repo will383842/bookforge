@@ -596,6 +596,27 @@ async function appliquerPasse(
     priority: "background",
   });
   if (!result.ok) {
+    /**
+     * LE QUOTA N'EST PAS UN ÉCHEC DE LA PASSE (docs/05 §3, docs/06 §5).
+     *
+     * C'était le DERNIER appel LLM du dépôt à ne pas faire cette distinction. Le banc
+     * d'essai la fait, les visuels la font, les verdicts la font (`exigerVerdict`) — les
+     * passes de réécriture, non, alors qu'elles partent jusqu'à trois fois par chapitre et
+     * par boucle. Une fenêtre Max fermée pendant W1/W2/W3 remontait donc en
+     * `LLM_OUTPUT_INVALID`, que `executeStep` ne reconnaît pas : l'étape gardait son bail
+     * vingt minutes, la tentative était CONSOMMÉE, le run n'était pas mis en pause — et
+     * trois fenêtres fermées d'affilée atteignaient le seuil d'échec et condamnaient le
+     * chapitre. Pour une ressource qui revenait toute seule.
+     */
+    if (result.failure.kind === "quota_exhausted") {
+      throw new BookForgeError(
+        "LLM_QUOTA_REACHED",
+        // Le `kind` de la passerelle reste NOMMÉ : il part dans `StepState.error` et dans
+        // l'écran Journal, et c'est lui qui relie une pause à l'appel qui l'a causée (ADR-7).
+        `Quota atteint pendant la passe ${pass} (${stepKey}) : ${result.failure.message}`,
+        { stepKey, promptKey },
+      );
+    }
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
       `La passe ${pass} a échoué (${stepKey}) : ${result.failure.kind} — ${result.failure.message}`,

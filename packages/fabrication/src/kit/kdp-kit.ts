@@ -19,9 +19,10 @@
  */
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { z } from "zod";
 import {
+  assertInsideRoot,
   authorPageSchema,
   campaignCodeSchema,
   kdpKitSchema,
@@ -70,10 +71,37 @@ const kitArtifactSchema = z
 
 /* -------------------------------------------------------------------- entrées */
 
+/**
+ * UN CHAMP DE FORMULAIRE KDP, pas un document.
+ *
+ * `metadonnees.md` porte en tête « copiez-collez, ne reformulez pas », et interpole ces
+ * valeurs dans des sections Markdown. Un titre contenant `
+
+## Auteur
+
+Usurpateur` y
+ * ajoutait donc une SECONDE section « Auteur », dans le seul document que l'utilisateur a
+ * pour consigne de recopier sans lire. Un `U+0000` traversait aussi, et KDP refuse ces
+ * octets — l'erreur ne se serait vue qu'à la soumission, sans rapport apparent avec le kit.
+ *
+ * La borne à 200 signes est celle d'Amazon : au-delà, la saisie est tronquée côté KDP, et un
+ * titre coupé au milieu d'un mot sur la fiche produit ne se rattrape qu'en republiant.
+ */
+const champKdp = (max: number, quoi: string) =>
+  z
+    .string()
+    .min(1)
+    .max(max, `${quoi} : KDP tronque au-delà de ${max} signes`)
+    .refine((valeur) => !/[\u0000-\u0008\u000A-\u001F\u007F]/.test(valeur), {
+      message:
+        `${quoi} : saut de ligne ou caractère de contrôle interdit — ce champ se colle ` +
+        `tel quel dans un formulaire KDP, et un retour à la ligne y forge une section entière.`,
+    });
+
 const kitBookSchema = z
   .object({
-    title: z.string().min(1),
-    subtitle: z.string().min(1).optional(),
+    title: champKdp(200, "Titre"),
+    subtitle: champKdp(200, "Sous-titre").optional(),
     /**
      * Le nom d'auteur, RIGOUREUSEMENT identique au livre, à Author Central et au site
      * (docs/13 §3 ter). Une seule source l'alimente — `AuthorPersona` — et il traverse ce
@@ -113,6 +141,21 @@ export const kdpKitInputSchema = z
     quotes: shareableQuotesSchema.optional(),
     checklist: exportChecklistSchema,
     artifacts: z.array(kitArtifactSchema).default([]),
+    /**
+     * LA RACINE DANS LAQUELLE LES PIÈCES SOURCES DOIVENT VIVRE — `~/BookForge/`.
+     *
+     * La DESTINATION de chaque copie était doublement gardée ; l'ORIGINE ne l'était pas du
+     * tout. Or les `sourcePath` viennent de la colonne libre `Export.filePath` : un chemin
+     * pointant ailleurs — une clé sous `secrets/`, un fichier personnel, un dump SQL —
+     * était copié dans `kit-kdp/` sous le nom `livre.epub`. C'est-à-dire dans le SEUL
+     * dossier que le README invite explicitement à téléverser chez Amazon, et rien ne le
+     * signalait : pour le README, c'était l'EPUB.
+     *
+     * Le champ est REQUIS et non optionnel : un défaut « pas de racine, donc pas de
+     * contrôle » aurait reconduit le trou en le rendant invisible. L'appelant sait où sont
+     * ses données (`getPaths().root`) ; une bibliothèque, non.
+     */
+    sourceRoot: z.string().min(1),
   })
   .strict()
   .superRefine((entree, ctx) => {
@@ -213,7 +256,17 @@ export function verifyPrices(kit: KdpKit, epubSizeBytes: number): VerifiedPrice[
     }
     return {
       marketplace: prix.marketplace,
-      currency: prix.currency,
+      /**
+       * La devise RECALCULÉE, pas la devise stockée.
+       *
+       * Cette ligne recopiait `prix.currency` à côté d'un montant refait avec la table du
+       * MARCHÉ : un `{ marketplace: "fr", currency: "USD" }` faisait imprimer, dans le
+       * document prêt à coller, « 9,99 USD » à saisir dans le champ euros d'amazon.fr, et
+       * une marge annoncée dans une monnaie qui ne serait jamais versée. Le schéma refuse
+       * désormais cette incohérence à la frontière ; ici, on ne peut simplement plus la
+       * produire — le montant et son unité viennent du même calcul.
+       */
+      currency: recalcule.currency,
       listPrice: prix.listPrice,
       plan,
       deliveryCost: recalcule.deliveryCost,
@@ -226,6 +279,21 @@ export function verifyPrices(kit: KdpKit, epubSizeBytes: number): VerifiedPrice[
 
 const ou = (valeur: string | undefined, defaut = "—"): string =>
   valeur === undefined || valeur.trim() === "" ? defaut : valeur;
+
+/**
+ * La clôture d'un bloc de code, assez longue pour que le CONTENU ne puisse pas la fermer.
+ *
+ * La description Amazon est enfermée dans un bloc que le README dit de sélectionner en
+ * entier. Une description contenant elle-même trois accents graves — ce qu'un texte
+ * marketing rédigé par un modèle produit sans prévenir — refermait le bloc au milieu :
+ * l'utilisateur copiait « le bloc » et n'obtenait qu'une PARTIE de sa description, sans
+ * qu'aucun des deux documents ne le signale. Le Markdown prévoit exactement ce cas : une
+ * clôture plus longue que toute suite d'accents graves du contenu.
+ */
+function cloture(contenu: string): string {
+  const plusLongue = Math.max(0, ...[...contenu.matchAll(/`+/g)].map((suite) => suite[0].length));
+  return "`".repeat(Math.max(3, plusLongue + 1));
+}
 
 /** `metadonnees.md` — tout ce qui se colle dans les champs de la fiche KDP (docs/13 §3). */
 export function renderMetadonneesMarkdown(entree: KdpKitInputParsed): string {
@@ -270,7 +338,7 @@ export function renderMetadonneesMarkdown(entree: KdpKitInputParsed): string {
     `## Série Amazon\n\n${ou(kit.seriesName, "Aucune série déclarée.")}\n\n` +
     `## Langue\n\n${book.language}\n\n` +
     `## ISBN\n\n${ou(kit.isbn, "Aucun — l'ebook n'en exige pas (ASIN) ; le broché reçoit un ISBN KDP gratuit (annexe 99 K.4).")}\n\n` +
-    `## Description (HTML autorisé par KDP)\n\n\`\`\`html\n${kit.descriptionHtml}\n\`\`\`\n\n` +
+    `## Description (HTML autorisé par KDP)\n\n${cloture(kit.descriptionHtml)}html\n${kit.descriptionHtml}\n${cloture(kit.descriptionHtml)}\n\n` +
     `## 7 mots-clés (docs/07 §4 bis — le statut fait foi)\n\n${motsCles}\n\n` +
     `Un mot-clé **attesté** a été observé dans l'autocomplétion Amazon, avec son préfixe et sa ` +
     `place de marché : l'observation est rejouable. Un mot-clé **proposé** est un jugement de ` +
@@ -643,6 +711,13 @@ export function writeKdpKit(targetDir: string, input: KdpKitInput): KdpKitManife
       artefact.role === "capture"
         ? cheminDansDossier(targetDir, "captures", nom)
         : cheminDansDossier(targetDir, nom);
+    /**
+     * L'origine est confinée à la racine des données, comme la destination l'est au kit.
+     * Le refus est FRANC et non un simple « manquant » : un chemin qui sort de la racine
+     * n'est pas une pièce absente, c'est une pièce qu'on n'aurait pas dû nous donner, et la
+     * ranger parmi les manques la ferait passer pour un incident de fabrication.
+     */
+    assertInsideRoot(entree.sourceRoot, resolve(artefact.sourcePath));
     if (!existsSync(artefact.sourcePath)) {
       // Une pièce introuvable ne fait pas exploser le kit entier : les autres restent
       // utiles, et l'absence est écrite noir sur blanc dans le README.

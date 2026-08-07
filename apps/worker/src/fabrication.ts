@@ -938,6 +938,10 @@ export async function runKdpKit(
   });
 
   const manifeste = writeKdpKit(getPaths().kdpKit(ctx.bookId, edition.dossierLabel), {
+    // Les pièces copiées dans le kit doivent VENIR de la racine des données : leurs chemins
+    // sortent de la colonne libre `Export.filePath`, et le kit est le dossier que le README
+    // fait téléverser chez Amazon (D-037).
+    sourceRoot: getPaths().root,
     book: {
       title: ctx.options.title,
       // Le sous-titre est FRANÇAIS : il n'entre pas dans le kit d'une langue traduite tant

@@ -1688,3 +1688,110 @@ un écart d'octets sous charge désignerait la chaîne de compression, et le dé
 l'EPUB est ce sur quoi reposent les golden files de docs/16. C'est inscrit dans
 `docs/DETTE.md` et fait partie du retour à l'humain : à observer sur machine au repos avant
 d'être déclaré résolu.
+
+## D-037 — Audit final : ce que l'adversarial a trouvé après le commit du lot 10
+
+**Ce qui a été audité, et ce qui ne l'a pas été.** Deux relecteurs, docs/17 §5. Le **Casseur**
+a mené son audit en entier : 16 tests écrits, 16 rouges vérifiés. Le relecteur **Conformité**
+— celui qui relit les dix-neuf documents contre le code — a été interrompu par une limite
+d'usage avant d'avoir rien produit. **La relecture document par document des docs 01 à 19 n'a
+donc pas eu lieu.** C'est écrit ici et dans `reviews/lot-10.md` plutôt que passé sous
+silence : personne n'a vérifié exhaustivement que chaque exigence des documents est tenue, et
+c'est le premier travail à reprendre.
+
+**1. Le quota pendant une passe de réécriture.** `appliquerPasse` enveloppait tout échec de
+passerelle dans `LLM_OUTPUT_INVALID`, quota compris — le dernier appel LLM du dépôt à ne pas
+faire la distinction. Une fenêtre Max fermée pendant W1/W2/W3 gardait donc le bail de l'étape
+vingt minutes, consommait la tentative, et trois d'affilée condamnaient le chapitre. Ce qui
+rend le défaut instructif : le chemin n'était exercé par AUCUN test, parce que le test qui
+aurait pu le voir choisit délibérément un texte assez lisible pour qu'aucune passe ne se
+déclenche — et l'affirme (`callCount("W3") === 0`). Une fonction branchée au pipeline et
+jamais testée branchée.
+
+**2. La progression 15/30/60 n'existait qu'à moitié.** Le réveil lisait
+`costTokens.totals.quotaPauses` ; personne ne l'écrivait. Toujours `0`, donc toujours quinze
+minutes. La passerelle tenait bien un compteur — en mémoire, par instance, jamais persisté :
+deux progressions, dont celle qui décide du réveil était morte, sous un commentaire qui
+affirmait « alimenté par la passerelle ». Il s'incrémente maintenant au RÉVEIL, et seulement
+après un enfilage réussi : il compte les attentes SUBIES (l'incrémenter à la pause aurait fait
+durer la première attente trente minutes), et un réveil avorté faute de Redis n'est pas une
+pause de quota qui s'achève.
+
+**3. Un fichier arbitraire pouvait entrer dans le kit KDP.** La destination des copies était
+doublement gardée ; l'origine ne l'était pas, et ces chemins viennent de `Export.filePath`,
+colonne libre. Un chemin pointant sur une clé d'API était copié sous le nom `livre.epub` dans
+le seul dossier que le README fait téléverser chez Amazon. `sourceRoot` est désormais un champ
+REQUIS de l'entrée du kit — requis et non optionnel, parce qu'un défaut « pas de racine, donc
+pas de contrôle » aurait reconduit le trou en le rendant invisible.
+
+**4. LA TROUVAILLE DE FOND — cinq tests d'ARGENT qui bloquaient leur propre correction.**
+`schemas/fabrication.test.ts` et `kdp-pricing.casseur.test.ts` affirmaient que « bitcoin » est
+une devise valide, que 49,99 € annoncé à 70 % est valide (34,99 € promis, 17,50 € versés), que
+1 000 € nets sur un livre à 9,99 € sont valides, que deux prix pour amazon.fr sont valides, et
+que `ebookRoyalty(0,01)` rend 0,00. Tous datés « à combler au lot 6 ». Tous encore verts au
+lot 10.
+
+Ce ne sont pas des constats inertes, ce sont des **cliquets à l'envers** : la correction que
+leur propre commentaire réclamait les aurait fait passer au rouge, donc bloqué le gate, donc
+elle ne pouvait pas être faite sans les réécrire. Quatre lots plus tard, les lacunes étaient
+dans le produit — sur la seule zone que CLAUDE.md place sous test obligatoire.
+
+**La règle qui en sort : un défaut se note dans `DECISIONS.md` ou dans `docs/DETTE.md`, jamais
+dans un `expect` qui affirme que le produit va mal.** Un test qui verrouille un COMPORTEMENT
+défectueux est un piège. Un test qui verrouille une ABSENCE n'en est pas un — celui du prix
+plancher du broché (I4, daté) porte « DETTE OUVERTE » dans son titre et dit dans son
+commentaire qu'il doit tomber le jour de la correction. Il ne peut empêcher aucune
+correction, seulement rappeler qu'elle n'a pas été faite.
+
+**5. Deux corrections de mes propres conclusions.**
+
+D-036 §12 attribuait à la contention un test qui tombait au gate complet et passait en
+isolation. C'était faux. `startCommandConsumer.close()` posait un drapeau et rendait la main :
+un tour de file DÉJÀ PARTI continuait, relevait des commandes posées après la fermeture, et
+les exécutait sur un worker réputé arrêté — pendant que `main.ts` enchaînait sur
+`prisma.$disconnect()`. La course existait ; elle n'apparaissait que lorsque le tour en vol
+durait plus longtemps que d'habitude. **Un test qui échoue sous charge et passe seul n'est pas
+forcément un test à réparer.**
+
+D-036 §10 annonçait le gate à 447 s en parallélisant le Livre d'Or avec la build du studio. La
+mesure suivante a donné 648 s. Vérification : le Livre d'Or prend **114 s seul et 270 s à côté
+de `next build`** — il attend Postgres pendant que la build sature tous les cœurs. La paire
+coûte plus cher que la séquence. Le groupe est retiré ; seul le groupe statique, mesuré
+gagnant (154,7 s cumulés → ~96 s d'horloge), est conservé. **On ne parallélise que ce qui a
+été mesuré comme gagnant**, et une amélioration annoncée sur une seule exécution n'est pas
+une amélioration.
+
+**6. Reste ouvert.** Le prix plancher du broché n'est branché nulle part : `printingCost` et
+`printRoyalty` sont exportés, couverts à 100 %, et appelés par aucun module de production. Le
+brancher demande le nombre de pages du PDF, que le kit n'a pas — c'est daté dans
+`docs/DETTE.md` plutôt que bâclé sur une zone argent. Corollaire à ne pas manquer : le seuil
+de couverture 100 % armé sur `kdp-pricing.ts` protège du code que le produit n'exécute jamais.
+La couverture est vraie ; la garantie qu'elle suggère ne l'est pas.
+
+**7. Le point sur les échecs intermittents, révisé.** D-036 §12 les attribuait tous à la
+contention. Après enquête, sur les quatre exécutions complètes qui ont échoué pendant ce
+lot :
+
+- **`commands.integration.test.ts` — VRAI DÉFAUT**, corrigé (D-037 §5). Ce n'était pas de
+  l'instabilité : `close()` ne rendait pas la main après le tour en vol.
+- **`kdp-pricing.casseur.test.ts` — VRAI DÉFAUT de test**, corrigé : le cliquet à l'envers du
+  lot 6, qui bloquait le plancher de prix.
+- **`epub/builder.casseur.test.ts` (déterminisme) — TOUJOURS INEXPLIQUÉ.** Deux `buildEpub`
+  sur les mêmes entrées ont rendu des octets différents, une seule fois, pendant une
+  exécution complète. Le module est déterministe par construction (aucun `Date.now()`, date
+  de zip figée), il tient 5 exécutions d'affilée en isolation, et n'a pas récidivé depuis. La
+  piste restante est la chaîne de compression sous pression mémoire. **Je ne sais pas**, et
+  c'est le déterminisme de l'EPUB qui porte les golden files de docs/16 : le point est daté
+  dans `docs/DETTE.md`, à observer sur machine au repos avant d'être déclaré résolu.
+- **Une quatrième exécution** a échoué sur l'étape vitest sans que le journal, tronqué,
+  permette d'identifier le test. La même suite passe seule (2 040 verts) et le gate suivant
+  est vert. Non identifié, donc non clos.
+
+La leçon de méthode vaut plus que le décompte : sur trois échecs « sous charge » diagnostiqués
+d'un mot, deux étaient de vrais défauts. **La contention est une explication qu'il faut gagner,
+pas celle qu'on donne par défaut.**
+
+**8. Mesure finale du gate : 423,5 s** (plafond 600 s, docs/16 §3), tous seuils de couverture
+armés, 2 040 tests. Le chiffre annoncé en D-036 §10 (447 s) était juste pour sa configuration
+mais reposait sur une seule exécution ; celui-ci est le troisième relevé cohérent après
+retrait du groupe « artefacts ».

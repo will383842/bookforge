@@ -152,6 +152,7 @@ const entree = (surcharge: Partial<KdpKitInput> = {}): KdpKitInput => ({
   kit: kitContrat(),
   keywords: motsClesAvecStatut(),
   epubSizeBytes: DEUX_MO,
+  sourceRoot: tmpdir(),
   launchPlan: planZ6(),
   authorPage: pageZ7(),
   quotes: citationsZ5(),
@@ -251,15 +252,20 @@ describe("verifyPrices — le recoupement des redevances (zone ARGENT)", () => {
     expect(() => verifyPrices(boiteux.kit, 4 * 1024 * 1024)).toThrow(/livraison périmé/);
   });
 
-  it("LÈVE sur un prix hors fourchette 70 % — jamais un chiffre calculé sur un plan inéligible", () => {
-    const horsBande = kdpKitInputSchema.parse(
-      entree({
-        kit: kitContrat({
-          prices: [{ ...kitContrat().prices[0]!, listPrice: 14.99, netRoyalty: 10.32 }],
-        }),
+  it("REFUSE un prix hors fourchette 70 % — et le refus est désormais À LA FRONTIÈRE", () => {
+    /**
+     * Ce test assertait que `verifyPrices` lève. Le lot 10 a fait descendre la règle d'un
+     * étage : `kdpPriceSchema` refuse maintenant un plan 70 % hors fourchette, donc rien
+     * d'invalide n'atteint plus le calcul. Le contrat est le même — « jamais un chiffre
+     * calculé sur un plan inéligible » — mais il est tenu plus tôt, et il l'est aussi pour
+     * tout ce qui ÉCRIT `Edition.kdpKit` sans passer par le kit.
+     */
+    const horsBande = entree({
+      kit: kitContrat({
+        prices: [{ ...kitContrat().prices[0]!, listPrice: 14.99, netRoyalty: 10.32 }],
       }),
-    );
-    expect(() => verifyPrices(horsBande.kit, DEUX_MO)).toThrow(/fourchette/);
+    });
+    expect(() => kdpKitInputSchema.parse(horsBande)).toThrow(/70 %/);
   });
 
   it("un kit sans prix décidé ne calcule rien et ne lève pas", () => {

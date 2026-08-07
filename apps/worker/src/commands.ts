@@ -334,7 +334,7 @@ export async function traiterProchaineCommande(
  */
 export async function viderLaFileDeCommandes(
   deps: CommandDeps,
-  options: { max?: number; leaseMs?: number } = {},
+  options: { max?: number; leaseMs?: number; arrete?: () => boolean } = {},
 ): Promise<{ row: CommandRow; outcome: CommandOutcome }[]> {
   const plafond = options.max ?? 50;
   await reprendreLesCommandesAbandonnees(
@@ -343,6 +343,10 @@ export async function viderLaFileDeCommandes(
   );
   const traitees: { row: CommandRow; outcome: CommandOutcome }[] = [];
   for (let tour = 0; tour < plafond; tour += 1) {
+    // On regarde le signal d'arrêt AVANT chaque prise, jamais au milieu d'un traitement :
+    // une commande prise doit être menée à son terme (elle est déjà `processing` en base),
+    // mais aucune NOUVELLE ne doit être prise après une demande d'arrêt.
+    if (options.arrete?.() === true) break;
     const traitee = await traiterProchaineCommande(deps);
     if (traitee === undefined) break;
     traitees.push(traitee);
@@ -365,15 +369,20 @@ export async function viderLaFileDeCommandes(
 export function startCommandConsumer(
   deps: CommandDeps,
   options: { intervalMs?: number; max?: number; aChaqueTour?: () => Promise<void> } = {},
-): { close(): void } {
+): { close(): Promise<void> } {
   const intervalle = options.intervalMs ?? 2_000;
   let arrete = false;
   let minuterie: NodeJS.Timeout | undefined;
+  /** Le tour EN COURS, s'il y en a un — ce que `close` doit attendre. */
+  let enCours: Promise<void> | undefined;
 
   const tour = async (): Promise<void> => {
     if (arrete) return;
     try {
-      await viderLaFileDeCommandes(deps, options.max === undefined ? {} : { max: options.max });
+      await viderLaFileDeCommandes(deps, {
+        ...(options.max === undefined ? {} : { max: options.max }),
+        arrete: () => arrete,
+      });
     } catch (error) {
       // Une base momentanément injoignable ne doit pas TUER le consommateur : il repartira
       // au tour suivant. La taire, en revanche, laisserait la file s'accumuler en silence.
@@ -389,14 +398,34 @@ export function startCommandConsumer(
     } catch (error) {
       deps.log.error({ err: error }, "battement périodique du worker en échec");
     }
-    if (!arrete) minuterie = setTimeout(() => void tour(), intervalle);
+    if (!arrete) minuterie = setTimeout(() => lancerUnTour(), intervalle);
   };
 
-  minuterie = setTimeout(() => void tour(), intervalle);
+  const lancerUnTour = (): void => {
+    enCours = tour().finally(() => {
+      enCours = undefined;
+    });
+  };
+  minuterie = setTimeout(lancerUnTour, intervalle);
   return {
-    close: () => {
+    /**
+     * FERMER, C'EST ATTENDRE LE TOUR EN COURS — pas seulement arrêter le suivant.
+     *
+     * `close` posait le drapeau et effaçait la minuterie, puis rendait la main. Un tour
+     * DÉJÀ PARTI continuait pourtant : il relevait des commandes posées APRÈS la fermeture
+     * et les exécutait, sur un worker que l'utilisateur croyait arrêté. Et comme
+     * `main.ts` enchaîne sur `prisma.$disconnect()`, ce tour finissait ses requêtes sur un
+     * client fermé — une erreur au moment le plus déroutant, l'extinction.
+     *
+     * Le défaut ne se voyait qu'à la faveur d'une machine chargée : le test qui le
+     * surveille l'a fait tomber trois fois sur des exécutions complètes du gate, et
+     * passait en isolation. Ce n'était pas de l'instabilité de test, c'était la course
+     * elle-même, visible seulement quand le tour en vol dure plus longtemps que d'habitude.
+     */
+    close: async () => {
       arrete = true;
       if (minuterie !== undefined) clearTimeout(minuterie);
+      await enCours;
     },
   };
 }

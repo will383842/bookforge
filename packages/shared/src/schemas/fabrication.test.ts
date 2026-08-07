@@ -231,26 +231,32 @@ describe("kdpPriceSchema — ARGENT : prix et redevance nette par marché (annex
     expect(kdpPriceSchema.safeParse(prixFrance({ list_price: 9.99 })).success).toBe(false);
   });
 
-  it("MANQUE (lot 6) — ARGENT : une devise INCONNUE passe (fabrication.ts:29)", () => {
-    // `currency: z.string().min(1)` n'est adossé à aucun référentiel ISO 4217 ni au
-    // marché : « bitcoin » sur amazon.fr est accepté, et EUR sur .com aussi. Le kit
-    // afficherait alors une redevance dans une monnaie qui n'existe pas.
-    // À combler au lot 6 : enum ISO 4217 + cohérence marketplace→devise.
-    expect(kdpPriceSchema.safeParse(prixFrance({ currency: "bitcoin" })).success).toBe(true);
-    expect(kdpPriceSchema.safeParse(prixFrance({ currency: "XYZ" })).success).toBe(true);
+  it("ARGENT : la devise doit être CELLE DU MARCHÉ (lot 10)", () => {
+    // Le kit recopiait la devise STOCKÉE à côté d'une redevance RECALCULÉE sur la devise du
+    // marché : « 9,99 USD sur amazon.fr, vous toucherez 6,83 USD » — un prix à saisir dans
+    // un champ en euros, et une marge libellée dans une monnaie qui ne sera jamais versée.
+    expect(kdpPriceSchema.safeParse(prixFrance({ currency: "bitcoin" })).success).toBe(false);
+    expect(kdpPriceSchema.safeParse(prixFrance({ currency: "XYZ" })).success).toBe(false);
     expect(
       kdpPriceSchema.safeParse(prixFrance({ marketplace: "com", currency: "EUR" })).success,
-    ).toBe(true);
+    ).toBe(false);
+    // Et la bonne devise passe : la règle refuse ce qui est faux, pas ce qui est juste.
+    expect(kdpPriceSchema.safeParse(prixFrance({})).success).toBe(true);
   });
 
-  it("MANQUE (lot 6) — ARGENT : un prix à PLUS DE DEUX DÉCIMALES passe (fabrication.ts:28)", () => {
-    // `z.number().positive()` ne borne pas la précision décimale. Aucun marché KDP
-    // n'accepte 9,999 € : la saisie serait arrondie par Amazon, et le `netRoyalty`
-    // calculé localement divergerait alors du versement réel.
-    // À combler au lot 6 : `.multipleOf(0.01)` (ou arrondi explicite documenté).
-    expect(kdpPriceSchema.safeParse(prixFrance({ listPrice: 9.999 })).success).toBe(true);
-    expect(kdpPriceSchema.safeParse(prixFrance({ listPrice: 2.98765 })).success).toBe(true);
-    expect(kdpPriceSchema.safeParse(prixFrance({ listPrice: 1_000_000 })).success).toBe(true);
+  it("ARGENT : un prix a DEUX décimales, et vaut au moins le plancher Amazon (lot 10)", () => {
+    // Amazon arrondit la saisie ; le `netRoyalty` calculé ici divergerait alors du versement
+    // réel, et l'écart ne se verrait qu'au premier relevé.
+    expect(kdpPriceSchema.safeParse(prixFrance({ listPrice: 9.999 })).success).toBe(false);
+    expect(kdpPriceSchema.safeParse(prixFrance({ listPrice: 2.98765 })).success).toBe(false);
+    // Sous 0,99, KDP refuse la publication — et `ebookRoyalty(0.01)` rendait 0,00 sans un mot.
+    expect(kdpPriceSchema.safeParse(prixFrance({ listPrice: 0.5 })).success).toBe(false);
+    // Un prix à quatre chiffres reste ACCEPTÉ : le plan 35 % n'a pas de borne haute chez
+    // Amazon, et inventer un plafond refuserait un livre technique légitimement cher.
+    expect(
+      kdpPriceSchema.safeParse(prixFrance({ listPrice: 1000, royaltyRate: 0.35, netRoyalty: 350 }))
+        .success,
+    ).toBe(true);
   });
 
   it("ARGENT : aucun nombre NON FINI n'entre dans un prix KDP", () => {
@@ -275,25 +281,32 @@ describe("kdpPriceSchema — ARGENT : prix et redevance nette par marché (annex
     }
   });
 
-  it("MANQUE (lot 6) — ARGENT : 70 % HORS de la fourchette 2,99-9,99 passe (fabrication.ts:30)", () => {
-    // Le commentaire de `fabrication.ts` (l. 20-24) énonce la règle — le schéma ne la
-    // vérifie pas. Un 49,99 € annoncé à 70 % promet 34,99 € par vente alors qu'Amazon
-    // en versera 17,50 € : l'écart est un mensonge affiché à l'utilisateur.
-    // À combler au lot 6 : `.superRefine` liant `royaltyRate` à `listPrice`.
+  it("ARGENT : 70 % HORS de la fourchette est REFUSÉ (lot 10)", () => {
+    // 49,99 € annoncé à 70 % promet 34,99 € par vente là où Amazon en versera 17,50 : c'est
+    // le double, imprimé dans un document que l'utilisateur lit pour décider de son prix.
     expect(
       kdpPriceSchema.safeParse(prixFrance({ listPrice: 49.99, netRoyalty: 34.99 })).success,
-    ).toBe(true);
+    ).toBe(false);
+    // 0,99 € est au-dessus du plancher d'Amazon mais sous la fourchette des 70 %.
     expect(
       kdpPriceSchema.safeParse(prixFrance({ listPrice: 0.99, netRoyalty: 0.69 })).success,
+    ).toBe(false);
+    // Le même prix au plan 35 % est parfaitement valide : la règle vise le PLAN, pas le prix.
+    expect(
+      kdpPriceSchema.safeParse(
+        prixFrance({ listPrice: 49.99, royaltyRate: 0.35, netRoyalty: 17.5 }),
+      ).success,
     ).toBe(true);
   });
 
-  it("MANQUE (lot 6) — ARGENT : `netRoyalty` n'est recoupé avec RIEN (fabrication.ts:32)", () => {
-    // Aucun lien entre `netRoyalty` et `listPrice × royaltyRate − deliveryCost` : le kit
-    // peut annoncer 1 000 € nets sur un livre à 9,99 €. C'est le calcul KDP lui-même,
-    // c'est-à-dire exactement la zone que CLAUDE.md place sous test obligatoire.
-    // À combler au lot 6 : `.superRefine` avec tolérance d'arrondi au centime.
-    expect(kdpPriceSchema.safeParse(prixFrance({ netRoyalty: 1000 })).success).toBe(true);
+  it("ARGENT : une redevance SUPÉRIEURE AU PRIX est refusée (lot 10)", () => {
+    // 1 000 € nets sur un livre à 9,99 € : imprimé dans le kit, un tel chiffre ne se discute
+    // même pas — il faut qu'il ne puisse pas y entrer.
+    expect(kdpPriceSchema.safeParse(prixFrance({ netRoyalty: 1000 })).success).toBe(false);
+    // `netRoyalty: 0` reste ACCEPTÉ, et c'est délibéré : le schéma ne refait pas le calcul
+    // de `ebookRoyalty` (il n'a ni la taille du fichier ni le barème de livraison), il
+    // refuse l'impossible. Recouper au centime ici créerait une seconde formule de
+    // redevance à côté de la vraie — deux formules d'argent finissent par diverger.
     expect(kdpPriceSchema.safeParse(prixFrance({ netRoyalty: 0 })).success).toBe(true);
   });
 });
@@ -522,15 +535,25 @@ describe("kdpKitSchema — ARGENT : le kit KDP d'une édition (docs/13 §3, K.6)
     expect(kdpKitSchema.safeParse(kitMinimal({ asin: "B0XXXXXXX" })).success).toBe(false);
   });
 
-  it("MANQUE (lot 6) — ARGENT : DEUX prix pour le MÊME marché passent (fabrication.ts:74)", () => {
-    // `z.array(kdpPriceSchema)` n'impose aucune unicité de `marketplace` : le kit peut
-    // annoncer 9,99 € ET 4,99 € sur amazon.fr. Le `metadonnees.md` afficherait alors
-    // deux redevances contradictoires pour le même marché.
-    // À combler au lot 6 : `.refine` sur l'unicité des `marketplace`.
+  it("ARGENT : DEUX prix pour le MÊME marché sont refusés (lot 10)", () => {
+    // `metadonnees.md` est « prêt à coller » : deux lignes pour amazon.fr y affichaient deux
+    // prix contradictoires sans dire lequel vaut, et le document qui sert justement à ne pas
+    // réfléchir devenait celui où il faut deviner.
     const resultat = kdpKitSchema.safeParse(
       kitMinimal({ prices: [prixFrance(), prixFrance({ listPrice: 4.99, netRoyalty: 3.19 })] }),
     );
-    expect(resultat.success).toBe(true);
+    expect(resultat.success).toBe(false);
+    // Deux MARCHÉS distincts restent parfaitement valides — c'est même le cas nominal.
+    expect(
+      kdpKitSchema.safeParse(
+        kitMinimal({
+          prices: [
+            prixFrance(),
+            prixFrance({ marketplace: "com", currency: "USD", listPrice: 9.99, netRoyalty: 6.83 }),
+          ],
+        }),
+      ).success,
+    ).toBe(true);
   });
 
   it("MANQUE (lot 6) — un kit VIDE de mots-clés et de catégories passe (fabrication.ts:72-73)", () => {
