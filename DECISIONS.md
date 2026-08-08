@@ -2210,3 +2210,49 @@ chapitre réel via Claude Max ». L'implémentation envoie une poignée de main 
 moins de dix mots et son compte. C'est un meilleur test d'intégration (rapide, sans ambiguïté,
 quelques tokens) mais ce n'est pas ce que le document annonce. L'écart est ici, non corrigé :
 un smoke qui écrirait un chapitre coûterait cher pour vérifier une poignée de main.
+
+## D-047 — La refonte de l'interface selon docs/14 §1
+
+Trois bibliothèques que docs/03 §1 et docs/14 §1 nomment étaient **absentes** du Studio, et
+l'écart n'était consigné nulle part : `shadcn/ui`, `framer-motion`, `lucide-react`. Il n'y
+avait **aucune icône** dans toute l'interface.
+
+Ce qui était déjà conforme, et que je dois reconnaître : les jetons de couleur (fond neutre
+chaud, indigo profond, thème sombre automatique), la typographie éditoriale chargée par
+`next/font`, le focus visible partout, `prefers-reduced-motion` respecté. L'ossature était
+bonne ; c'est le vocabulaire visuel qui manquait.
+
+**`ui.tsx` passe à l'idiome shadcn** — `class-variance-authority` pour les variantes,
+`tailwind-merge` pour la fusion. Ce second point n'est pas cosmétique : `joindre()` produisait
+`px-4 px-2`, où c'est le PREMIER qui gagne en CSS. L'appelant croyait surcharger et ne
+surchargeait rien. `cn()` fait gagner la dernière classe, ce qui est le contrat qu'on attend
+d'une brique.
+
+**Les icônes portent du sens, pas de la décoration.** Le cas qui le montre : sept statuts de
+livre se distinguaient par cinq teintes de badge — deux paires partageaient donc leur couleur,
+et « en pause quota » se lisait comme « en pause utilisateur ». Ce sont pourtant deux
+situations opposées : l'une se résout toute seule, l'autre attend un clic. La forme sépare ce
+que la couleur confondait. Même raison sur la timeline, où cinq états jouaient sur cinq
+teintes seules — docs/14 §3.6 fait de l'accessibilité une exigence contractuelle, et
+« terminée » contre « en échec » ne doit pas dépendre de la capacité à distinguer un vert d'un
+rouge.
+
+**La bibliothèque devient une vraie grille de couvertures** (docs/14 §2). Elle affichait une
+vignette de 70 px à côté d'un bloc de texte : c'était une liste avec une image. La couverture
+domine désormais la carte, sur quatre colonnes. Quand elle n'existe pas encore — le cas le
+plus fréquent, elle arrive tard dans le pipeline — on compose le titre en serif sur un dégradé
+dérivé du titre par un hachage stable. Ni image grise, ni pictogramme d'attente : c'est ce que
+fait une maquette d'éditeur, et deux livres différents ne se ressemblent pas.
+
+**Une correction que le test m'a imposée, et il avait raison.** J'avais raccourci le badge de
+docs/15 §3 en « À mettre à jour » pour qu'il tienne sur la vignette. Le libellé contractuel est
+« mise à jour disponible ». Un libellé de document ne se raccourcit pas pour des raisons de
+mise en page — c'est la mise en page qui s'adapte, ici en bandeau de pied de vignette.
+
+**Le parcours d'édition de chapitre n'est plus sauté.** `test.fixme("… dette datée D-032")`
+attendait depuis le lot 8 ; l'éditeur existe, le test s'exécute. Un test sauté dont la dette
+est payée déclare non exécuté un parcours qui l'est — l'inverse exact du service que rend un
+`fixme` nommé.
+
+Les six exigences UX contractuelles et les contrastes AA dans les deux thèmes restent verts :
+ils ont servi de filet pendant toute la refonte, ce qui est exactement leur raison d'être.

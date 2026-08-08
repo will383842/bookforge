@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { AlertTriangle, Library } from "lucide-react";
 import { Badge } from "./ui";
 import { Reparer } from "./reparer";
 import { chargerEtatSysteme } from "@/lib/donnees";
@@ -32,7 +33,8 @@ export async function BarreSysteme(): Promise<ReactNode> {
   if (etat.alertes.length === 0) {
     return (
       <div className="flex items-center gap-3 text-sm text-encre-douce" data-testid="systeme-ok">
-        <span>
+        <span className="flex items-center gap-1.5">
+          <Library aria-hidden className="size-4" />
           {etat.livres} livre{etat.livres > 1 ? "s" : ""}
         </span>
         {etat.dernierRun !== null && (
@@ -59,7 +61,10 @@ export async function BarreSysteme(): Promise<ReactNode> {
       data-testid="systeme-probleme"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span data-testid={`alerte-${principale?.cle}`}>{principale?.cause}</span>
+        <span className="flex items-start gap-2" data-testid={`alerte-${principale?.cle}`}>
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {principale?.cause}
+        </span>
         {principale?.commande !== undefined && (
           <Reparer commande={principale.commande} libelle="Copier la commande" />
         )}

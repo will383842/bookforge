@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { CheckCircle2, Circle, Loader2, MinusCircle, Radio, WifiOff, XCircle } from "lucide-react";
 import { Carte, joindre } from "@/components/ui";
 import { phaseDeLEtape, raconterEtape } from "@/lib/narration";
 
@@ -68,9 +69,14 @@ export function Timeline({ runId, etapes }: { runId: string; etapes: EtapeTimeli
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-edition text-xl">Déroulé</h2>
         <span
-          className="text-xs text-encre-douce"
+          className="flex items-center gap-1.5 text-xs text-encre-douce"
           data-testid={connecte ? "flux-direct" : "flux-hors-ligne"}
         >
+          {connecte ? (
+            <Radio aria-hidden className="size-3.5 animate-pulse text-succes" />
+          ) : (
+            <WifiOff aria-hidden className="size-3.5" />
+          )}
           {connecte
             ? "Suivi en direct"
             : "Suivi en direct indisponible — état chargé au dernier rafraîchissement"}
@@ -81,7 +87,10 @@ export function Timeline({ runId, etapes }: { runId: string; etapes: EtapeTimeli
         {parPhase.map(([phase, etapesDeLaPhase]) => (
           <li key={phase}>
             <Carte className="space-y-3">
-              <h3 className="font-medium">
+              <h3 className="flex items-center gap-2 font-medium">
+                {etapesDeLaPhase.every((etape) => etape.statut === "done") && (
+                  <CheckCircle2 aria-hidden className="size-4 text-succes" />
+                )}
                 {phase}{" "}
                 <span className="text-sm font-normal text-encre-douce">
                   ({etapesDeLaPhase.filter((etape) => etape.statut === "done").length}/
@@ -122,17 +131,28 @@ export function Timeline({ runId, etapes }: { runId: string; etapes: EtapeTimeli
   );
 }
 
+/**
+ * La puce d'état : une ICÔNE, pas une pastille de couleur.
+ *
+ * Cinq états se distinguaient par cinq teintes seules. docs/14 §3.6 fait de l'accessibilité
+ * une exigence contractuelle, et « terminée » contre « en échec » ne doit pas se jouer sur la
+ * capacité à distinguer un vert d'un rouge. La forme porte le sens, la couleur le renforce.
+ *
+ * L'étape EN COURS tourne — c'est la seule animation de la liste, et c'est voulu : elle
+ * répond à la question qu'on se pose devant une génération de deux heures, « est-ce que ça
+ * avance ? ». Elle respecte `prefers-reduced-motion` par la règle globale du thème.
+ */
 function Puce({ statut }: { statut: StatutEtape }): ReactNode {
-  const commun = "mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full";
+  const commun = "mt-0.5 size-4 shrink-0";
   if (statut === "done")
-    return <span className={joindre(commun, "bg-succes")} aria-label="terminée" />;
-  if (statut === "running") {
-    return <span className={joindre(commun, "en-cours bg-accent")} aria-label="en cours" />;
-  }
+    return <CheckCircle2 className={joindre(commun, "text-succes")} aria-label="terminée" />;
+  if (statut === "running")
+    return (
+      <Loader2 className={joindre(commun, "animate-spin text-accent")} aria-label="en cours" />
+    );
   if (statut === "failed")
-    return <span className={joindre(commun, "bg-danger")} aria-label="en échec" />;
-  if (statut === "skipped") {
-    return <span className={joindre(commun, "bg-bord")} aria-label="sautée" />;
-  }
-  return <span className={joindre(commun, "border border-bord")} aria-label="à venir" />;
+    return <XCircle className={joindre(commun, "text-danger")} aria-label="en échec" />;
+  if (statut === "skipped")
+    return <MinusCircle className={joindre(commun, "text-bord")} aria-label="sautée" />;
+  return <Circle className={joindre(commun, "text-bord")} aria-label="à venir" />;
 }

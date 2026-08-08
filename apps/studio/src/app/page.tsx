@@ -1,8 +1,16 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Badge, Bouton, Carte, EtatVide, BandeauErreur, Progression } from "@/components/ui";
+import {
+  Badge,
+  Bouton,
+  Carte,
+  EtatVide,
+  BandeauErreur,
+  Progression,
+  VignetteCouverture,
+} from "@/components/ui";
+import { BookPlus, Library, PenLine, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { Reparer } from "@/components/reparer";
-import { Apercu } from "@/components/apercu";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import {
   listerLaCorbeilleDuStudio,
@@ -63,7 +71,9 @@ export default async function Bibliotheque(): Promise<ReactNode> {
           </p>
         </div>
         <Link href="/nouveau" data-testid="lien-nouveau-livre">
-          <Bouton>Nouveau livre</Bouton>
+          <Bouton icone={BookPlus} taille="grand">
+            Nouveau livre
+          </Bouton>
         </Link>
       </div>
 
@@ -75,7 +85,11 @@ export default async function Bibliotheque(): Promise<ReactNode> {
           jamais écrit ET n'avait aucun écran. */}
       {corbeille.length > 0 && (
         <details className="rounded-lg border border-bord bg-fond-carte p-4">
-          <summary className="cursor-pointer text-sm text-encre-douce" data-testid="corbeille">
+          <summary
+            className="flex cursor-pointer items-center gap-2 text-sm text-encre-douce"
+            data-testid="corbeille"
+          >
+            <Trash2 aria-hidden className="size-4" />
             Corbeille — {corbeille.length} livre{corbeille.length > 1 ? "s" : ""} archivé
             {corbeille.length > 1 ? "s" : ""}
           </summary>
@@ -159,16 +173,19 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
 function PremierLancement(): ReactNode {
   const etapes = [
     {
+      icone: BookPlus,
       titre: "1 — Vous collez un titre",
       texte:
         "Trois questions, soixante secondes. Les choix ont des défauts intelligents : vous pouvez tout garder.",
     },
     {
+      icone: Library,
       titre: "2 — L'usine écrit et juge",
       texte:
         "Recherche, plan, chapitres, Tribunal de dix-sept juges, visuels, couverture, fabrication. Vous suivez la timeline, ou vous fermez l'app.",
     },
     {
+      icone: Sparkles,
       titre: "3 — Vous validez",
       texte:
         "Une lecture guidée de trente minutes : l'essentiel du livre, les faits critiques, la couverture en situation. Puis vous décidez.",
@@ -179,6 +196,7 @@ function PremierLancement(): ReactNode {
       <div className="grid gap-4 md:grid-cols-3">
         {etapes.map((etape) => (
           <Carte key={etape.titre} className="space-y-2">
+            <etape.icone aria-hidden className="size-5 text-accent" />
             <h2 className="font-edition text-lg">{etape.titre}</h2>
             <p className="text-sm text-encre-douce">{etape.texte}</p>
           </Carte>
@@ -187,9 +205,12 @@ function PremierLancement(): ReactNode {
       <EtatVide
         titre="Commencez par un titre"
         explication="C'est la seule chose obligatoire. Tout le reste a un défaut raisonnable que vous pourrez changer plus tard."
+        icone={Sparkles}
         action={
           <Link href="/nouveau">
-            <Bouton>Créer mon premier livre</Bouton>
+            <Bouton icone={BookPlus} taille="grand">
+              Créer mon premier livre
+            </Bouton>
           </Link>
         }
       />
@@ -197,6 +218,17 @@ function PremierLancement(): ReactNode {
   );
 }
 
+/**
+ * LA GRILLE DE COUVERTURES (docs/14 §2 : « grille de couvertures avec statut vivant »).
+ *
+ * La couverture DOMINE la carte, et ce n'est pas une préférence esthétique : « un livre se
+ * reconnaît à sa couverture avant son titre », et c'est encore plus vrai d'une bibliothèque
+ * qu'on parcourt des yeux. La version précédente affichait une vignette de 70 px à côté d'un
+ * bloc de texte — c'était une liste avec une image, pas une grille de couvertures.
+ *
+ * Quatre colonnes sur grand écran : au-delà, les vignettes deviennent trop petites pour être
+ * reconnues ; en deçà, on perd la vue d'ensemble qui fait tout l'intérêt d'une bibliothèque.
+ */
 function Grille({
   livres,
   rappels,
@@ -205,67 +237,74 @@ function Grille({
   rappels: Map<string, EtatRappel>;
 }): ReactNode {
   return (
-    <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="grille-livres">
+    <ul
+      className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4"
+      data-testid="grille-livres"
+    >
       {livres.map((livre) => {
         const rappel = rappels.get(livre.id);
         const echu = rappel !== undefined && rappel.echu && rappel.kindPropose !== null;
+        const avancement =
+          livre.motsObjectif === 0 ? 0 : Math.min(1, livre.motsEcrits / livre.motsObjectif);
         return (
           <li key={livre.id} className="flex flex-col gap-2">
-            <Link href={`/livre/${livre.id}`} className="block flex-1">
-              <Carte className="flex h-full flex-col gap-3 transition-shadow hover:shadow-md">
-                {/* « Grille de COUVERTURES » (docs/14 §2) : la couverture était calculée par
-                  la couche de données et jamais affichée — la grille était une grille de
-                  titres. Un livre se reconnaît à sa couverture avant son titre. */}
-                <div className="flex gap-3">
-                  <Apercu
-                    chemin={livre.couverture}
-                    alt={`Couverture de « ${livre.title} »`}
-                    className="h-28 w-[4.375rem] shrink-0 rounded border border-bord"
-                    absent="pas encore de couverture"
-                  />
-                  <div className="space-y-1">
-                    <h2 className="font-edition text-lg leading-tight">{livre.title}</h2>
-                    {livre.subtitle !== null && (
-                      <p className="text-sm text-encre-douce">{livre.subtitle}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <StatutLivreBadge statut={livre.statut} />
-                  {/* « À l'échéance, le livre affiche le badge "mise à jour disponible" en
-                    bibliothèque » (docs/15 §2 le liste parmi les statuts vivants, docs/15
-                    §3 le déclenche). Le badge est un statut de PLUS, pas un remplaçant : un
-                    livre publié dont les chiffres ont vieilli est toujours publié. */}
+            <Link href={`/livre/${livre.id}`} className="group block">
+              <Carte padding="serre" survol="oui" className="flex h-full flex-col gap-3">
+                <div className="relative">
+                  <VignetteCouverture titre={livre.title} image={livre.couverture} />
+                  {/* Le badge de mise à jour est POSÉ sur la couverture : c'est le seul
+                    statut qui appelle une action, il doit se voir sans lire la carte. */}
+                  {/* Le libellé est celui de docs/15 §3, mot pour mot : « mise à jour
+                    disponible ». Je l'avais raccourci en « À mettre à jour » pour tenir sur
+                    la vignette — le test l'a rattrapé, et il avait raison. Un libellé
+                    contractuel ne se raccourcit pas pour des raisons de mise en page ; c'est
+                    la mise en page qui s'adapte, ici en bandeau de pied de vignette. */}
                   {echu && (
-                    <Badge ton="alerte" data-testid={`badge-maj-${livre.id}`}>
+                    <Badge
+                      ton="alerte"
+                      icone={RefreshCw}
+                      className="absolute inset-x-2 bottom-2 justify-center shadow-sm"
+                      data-testid={`badge-maj-${livre.id}`}
+                    >
                       Mise à jour disponible
                     </Badge>
                   )}
                 </div>
-                <div className="mt-auto space-y-3">
-                  <Progression
-                    valeur={
-                      livre.motsObjectif === 0
-                        ? 0
-                        : Math.min(1, livre.motsEcrits / livre.motsObjectif)
-                    }
-                    libelle={`${livre.motsEcrits.toLocaleString("fr-FR")} mots sur ${livre.motsObjectif.toLocaleString("fr-FR")}`}
-                  />
-                  <p className="text-xs text-encre-douce">
-                    {livre.auteur} · {livre.moule}
+
+                <div className="space-y-1">
+                  <h2 className="font-edition text-base leading-tight group-hover:text-accent">
+                    {livre.title}
+                  </h2>
+                  {livre.subtitle !== null && (
+                    <p className="line-clamp-2 text-xs text-encre-douce">{livre.subtitle}</p>
+                  )}
+                </div>
+
+                <div className="mt-auto space-y-2">
+                  <StatutLivreBadge statut={livre.statut} />
+                  {/* La progression n'apparaît QUE tant qu'il reste à écrire : une barre à
+                    100 % sur un livre publié est du bruit qui masque le reste. */}
+                  {avancement < 1 && (
+                    <Progression
+                      valeur={avancement}
+                      libelle={`${livre.motsEcrits.toLocaleString("fr-FR")} / ${livre.motsObjectif.toLocaleString("fr-FR")} mots`}
+                    />
+                  )}
+                  <p className="flex items-center gap-1.5 text-xs text-encre-douce">
+                    <PenLine aria-hidden className="size-3" />
+                    {livre.auteur}
                   </p>
                 </div>
               </Carte>
             </Link>
 
-            {/* LE BOUTON DU RUN ADAPTÉ (docs/15 §3). Il est HORS de la carte cliquable : un
-              lien dans un lien n'est ni valide en HTML ni atteignable au clavier, et
-              docs/14 §3.6 fait de la navigation clavier une exigence contractuelle.
+            {/* LE BOUTON DU RUN ADAPTÉ (docs/15 §3). HORS de la carte cliquable : un lien
+              dans un lien n'est ni valide en HTML ni atteignable au clavier, et docs/14 §3.6
+              fait de la navigation clavier une exigence contractuelle.
 
-              Il ne lance rien : il MÈNE au menu « Mettre à jour », carte ouverte sur le run
-              proposé. « Jamais de lancement automatique — c'est vous qui déclenchez, quota
-              oblige » : un bouton qui déclencherait depuis la grille d'accueil dépenserait
-              une fenêtre Claude Max sur un clic mal placé. */}
+              Il ne lance rien : il MÈNE au menu « Mettre à jour ». « Jamais de lancement
+              automatique — c'est vous qui déclenchez, quota oblige » : un bouton qui
+              déclencherait depuis l'accueil dépenserait une fenêtre sur un clic mal placé. */}
             {echu && rappel !== undefined && rappel.kindPropose !== null && (
               <Link
                 href={{
@@ -274,8 +313,8 @@ function Grille({
                 }}
                 data-testid={`bouton-maj-${livre.id}`}
               >
-                <Bouton variante="secondaire" className="w-full">
-                  Lancer : {libelleTypeDeRun(rappel.kindPropose)}
+                <Bouton variante="secondaire" taille="petit" icone={RefreshCw} className="w-full">
+                  {libelleTypeDeRun(rappel.kindPropose)}
                 </Bouton>
               </Link>
             )}

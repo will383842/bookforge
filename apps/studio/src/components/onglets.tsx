@@ -3,6 +3,18 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  BookImage,
+  FileText,
+  Gavel,
+  History,
+  Images,
+  Languages,
+  Package,
+  RefreshCw,
+  ShieldCheck,
+  Terminal,
+} from "lucide-react";
 import { joindre } from "./ui";
 
 /**
@@ -21,45 +33,58 @@ import { joindre } from "./ui";
  * contrôle qui empêche de livrer un onglet pointant vers une page qui n'existe pas.
  */
 export const ONGLETS = [
-  { cle: "", libelle: "Manuscrit", href: (b: string): `/livre/${string}` => `/livre/${b}` },
+  {
+    cle: "",
+    libelle: "Manuscrit",
+    icone: FileText,
+    href: (b: string): `/livre/${string}` => `/livre/${b}`,
+  },
   {
     cle: "visuels",
     libelle: "Visuels",
+    icone: Images,
     href: (b: string): `/livre/${string}/visuels` => `/livre/${b}/visuels`,
   },
   {
     cle: "couverture",
     libelle: "Couverture",
+    icone: BookImage,
     href: (b: string): `/livre/${string}/couverture` => `/livre/${b}/couverture`,
   },
   {
     cle: "faits",
     libelle: "Faits",
+    icone: ShieldCheck,
     href: (b: string): `/livre/${string}/faits` => `/livre/${b}/faits`,
   },
   {
     cle: "prompts",
     libelle: "Prompts",
+    icone: Terminal,
     href: (b: string): `/livre/${string}/prompts` => `/livre/${b}/prompts`,
   },
   {
     cle: "qualite",
     libelle: "Qualité",
+    icone: Gavel,
     href: (b: string): `/livre/${string}/qualite` => `/livre/${b}/qualite`,
   },
   {
     cle: "traduction",
     libelle: "Traduction EN",
+    icone: Languages,
     href: (b: string): `/livre/${string}/traduction` => `/livre/${b}/traduction`,
   },
   {
     cle: "exports",
     libelle: "Exports",
+    icone: Package,
     href: (b: string): `/livre/${string}/exports` => `/livre/${b}/exports`,
   },
   {
     cle: "editions",
     libelle: "Éditions",
+    icone: History,
     href: (b: string): `/livre/${string}/editions` => `/livre/${b}/editions`,
   },
   /**
@@ -70,6 +95,7 @@ export const ONGLETS = [
   {
     cle: "mises-a-jour",
     libelle: "Mettre à jour",
+    icone: RefreshCw,
     href: (b: string): `/livre/${string}/mises-a-jour` => `/livre/${b}/mises-a-jour`,
   },
 ] as const;
@@ -91,12 +117,13 @@ export function Onglets({ bookId }: { bookId: string }): ReactNode {
                 aria-current={estActif ? "page" : undefined}
                 data-testid={`onglet-${onglet.cle === "" ? "manuscrit" : onglet.cle}`}
                 className={joindre(
-                  "inline-block border-b-2 px-4 py-2.5 text-sm transition-colors",
+                  "inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm transition-colors",
                   estActif
                     ? "border-accent font-medium text-accent"
                     : "border-transparent text-encre-douce hover:border-bord hover:text-encre",
                 )}
               >
+                <onglet.icone aria-hidden className="size-4" />
                 {onglet.libelle}
               </Link>
             </li>

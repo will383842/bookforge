@@ -1,4 +1,15 @@
 import type { ReactNode } from "react";
+import {
+  AlertTriangle,
+  BookCheck,
+  CheckCircle2,
+  Eye,
+  FileText,
+  Hourglass,
+  Loader2,
+  PauseCircle,
+  type LucideIcon,
+} from "lucide-react";
 import { Badge, type TonBadge } from "./ui";
 import type { StatutLivre } from "@/lib/donnees";
 
@@ -13,14 +24,33 @@ import type { StatutLivre } from "@/lib/donnees";
 export function StatutLivreBadge({ statut }: { statut: StatutLivre }): ReactNode {
   const { ton, texte } = decrire(statut);
   return (
-    <Badge ton={ton} data-testid={`statut-${statut.kind}`}>
-      {statut.kind === "generation" && (
-        <span aria-hidden className="en-cours inline-block h-2 w-2 rounded-full bg-accent" />
-      )}
+    <Badge
+      ton={ton}
+      icone={ICONE_PAR_STATUT[statut.kind]}
+      className={statut.kind === "generation" ? "[&>svg]:animate-spin" : undefined}
+      data-testid={`statut-${statut.kind}`}
+    >
       {texte}
     </Badge>
   );
 }
+
+/**
+ * Une icône par statut. Sept états se distinguaient par cinq teintes de badge — deux paires
+ * partageaient donc leur couleur, et « en pause quota » se lisait comme « en pause
+ * utilisateur ». Ce sont pourtant deux situations opposées : l'une se résout toute seule,
+ * l'autre attend un clic. La forme sépare ce que la couleur confondait.
+ */
+const ICONE_PAR_STATUT: Record<StatutLivre["kind"], LucideIcon> = {
+  generation: Loader2,
+  "pause-quota": Hourglass,
+  "pause-utilisateur": PauseCircle,
+  "a-valider": Eye,
+  pret: CheckCircle2,
+  publie: BookCheck,
+  echec: AlertTriangle,
+  brouillon: FileText,
+};
 
 export function decrire(statut: StatutLivre): { ton: TonBadge; texte: string } {
   switch (statut.kind) {

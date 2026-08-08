@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { Bouton } from "./ui";
 
 /**
@@ -21,6 +22,7 @@ export function Reparer({ commande, libelle }: { commande: string; libelle: stri
     <div className="flex flex-wrap items-center gap-2">
       <Bouton
         variante="secondaire"
+        icone={copie ? Check : Copy}
         data-testid="bouton-reparer"
         onClick={() => {
           void navigator.clipboard

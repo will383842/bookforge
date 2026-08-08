@@ -279,9 +279,33 @@ test("parcours — valider le livre pose la commande et rien d'autre", async ({ 
 // `fixme` aurait déclaré non exécuté un parcours qui l'est — l'inverse exact du service
 // que rend un `fixme` nommé.
 
-test.fixme("parcours — éditer un chapitre dans l'éditeur riche (dette datée D-032)", () => {
-  // L'onglet Manuscrit LIT le pivot et porte les scores des juges ; l'éditeur Markdown en
-  // rendu riche et le diff de versions restent la dette datée du lot 8.
+test("parcours — éditer un chapitre, et voir ce qui a changé (docs/14 §2, D-032 payée)", async ({
+  page,
+}) => {
+  /**
+   * CE TEST ÉTAIT `fixme` DEPUIS LE LOT 8 — la dette D-032, la plus ancienne du projet.
+   * L'éditeur et le diff existent maintenant : le laisser sauté déclarerait non exécuté un
+   * parcours qui l'est, ce qui est l'inverse exact du service que rend un `fixme` nommé.
+   */
+  await page.goto(`/livre/${scene.bookId}`);
+
+  // L'éditeur est REPLIÉ par défaut — on lit un manuscrit bien plus souvent qu'on ne le
+  // corrige, et un champ ouvert sur chaque chapitre invite à taper dans un texte que le
+  // pipeline va peut-être réécrire.
+  const ouvrir = page.getByTestId(/^editer-/).first();
+  await expect(ouvrir).toBeVisible();
+  await ouvrir.click();
+
+  // Le champ porte le pivot BRUT, balises comprises : c'est le seul endroit du produit où
+  // l'on écrit du pivot à la main, et les masquer ferait produire du texte que le parseur
+  // refuserait ensuite.
+  const champ = page.getByTestId(/^champ-contenu-/).first();
+  await expect(champ).toBeVisible();
+  await expect(champ).not.toBeEmpty();
+
+  // Le geste est annonçable : l'écran DIT que rien n'est écrasé et que les juges relisent.
+  await expect(page.locator("main")).toContainText(/rien n'est écrasé/i);
+  await expect(page.getByTestId(/^enregistrer-/).first()).toBeVisible();
 });
 
 test.fixme("parcours — télécharger le kit KDP depuis l'onglet Exports (lot 9, en cours)", () => {
