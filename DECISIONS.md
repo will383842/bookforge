@@ -2121,3 +2121,39 @@ tombe au gate et passe seul — et je l'ai attribuée trois fois à autre chose 
 (D-040, faux). La bonne question n'était pas « quelle est la cause du défaut ? » mais
 « pourquoi ma mesure varie-t-elle ? ». **Une observation qui change d'une exécution à l'autre
 est d'abord un problème d'instrument.** C'est vrai des tests, et ce l'était de celui-ci.
+
+## D-045 — La vue diff entre versions : l'onglet Manuscrit est complet
+
+Dernière moitié de docs/14 §2. Les données existaient depuis le lot 1 —
+`ChapterVersion.diffFromId` chaîne les versions, et rien n'est jamais écrasé (ADR-7) ; c'est
+l'affichage qui manquait.
+
+**À quoi il sert, et pourquoi c'est la bonne réponse.** Au point de contrôle, l'utilisateur a
+UNE question devant un chapitre relu trois fois par le Tribunal : « qu'est-ce que la boucle a
+changé ? ». Relire deux textes de 3 000 mots côte à côte ne répond pas à cette question. Le
+RÉSUMÉ — « 12 lignes ajoutées, 9 retirées » — est visible sans ouvrir, et c'est souvent tout
+ce qu'il faut : savoir si la boucle a retouché trois phrases ou réécrit le chapitre.
+
+**Par LIGNE, pas par mot.** Le pivot est du Markdown : ses unités de sens sont le paragraphe
+et la balise. Un diff de mots disperserait une réécriture de paragraphe en trente
+micro-changements illisibles, et ferait disparaître le seul changement qui compte
+structurellement — une balise déplacée.
+
+**Sans dépendance.** L'algorithme de la plus longue sous-séquence commune tient en trente
+lignes ; une bibliothèque de diff apporterait ses options, ses formats et sa surface de mise à
+jour pour un besoin qui n'a qu'une forme.
+
+Deux garde-fous qui ne se voient pas :
+
+1. **La borne est DANS la fonction.** La table est quadratique : immédiate sur deux chapitres,
+   elle figerait l'écran sur un manuscrit complet passé là par erreur. Au-delà de 1 200 lignes,
+   elle rend un diff GROSSIER plutôt que rien — l'utilisateur voit qu'il y a un changement même
+   s'il ne voit pas lequel.
+2. **Le signe est un caractère, pas une couleur.** `+` et `−` précèdent chaque ligne, avec un
+   libellé pour les lecteurs d'écran. docs/14 §3.6 fait de l'accessibilité une exigence
+   contractuelle, et un diff qui ne se lit qu'en couleur est illisible pour une partie des
+   lecteurs — et à l'impression.
+
+Le calcul se fait dans le navigateur : il est purement textuel, ne dépend d'aucune donnée que
+le client n'a pas déjà, et le mettre au rendu serveur l'aurait placé sur le chemin critique de
+la page la plus consultée de l'atelier.

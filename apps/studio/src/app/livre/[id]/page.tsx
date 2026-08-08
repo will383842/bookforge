@@ -4,6 +4,7 @@ import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerPieces, chargerQualite, etatDArchivage } from "@/lib/donnees";
 import { libellePiece } from "@/lib/libelles";
 import { Archiver } from "./archiver";
+import { Diff } from "./diff";
 import { Editeur } from "./editeur";
 import { Regenerer } from "./regenerer";
 
@@ -154,6 +155,27 @@ export default async function OngletManuscrit({
                     {piece.currentVersion.summary}
                   </p>
                 )}
+
+              {/* LE DIFF (docs/14 §2). Il vient AVANT l'éditeur : on regarde ce que la
+                  dernière boucle a changé, PUIS on décide si l'on corrige. L'ordre suit le
+                  geste réel, pas la structure des données. */}
+              {piece.currentVersion !== null &&
+                (() => {
+                  // La version PRÉCÉDENTE est celle que la courante désigne par `diffFromId` :
+                  // le chaînage est posé à l'écriture, donc il ne se recalcule pas ici — et il
+                  // survit à un réordonnancement des versions par date.
+                  const precedente = piece.versions.find(
+                    (version) => version.id === piece.currentVersion?.diffFromId,
+                  );
+                  return precedente === undefined ? null : (
+                    <Diff
+                      avant={precedente.content}
+                      apres={piece.currentVersion.content}
+                      numeroAvant={precedente.number}
+                      numeroApres={piece.currentVersion.number}
+                    />
+                  );
+                })()}
 
               {/* L'ÉDITEUR (docs/14 §2, docs/06 §5). Il vient AVANT « régénérer » : corriger
                   soi-même ne coûte rien, régénérer coûte du quota — et l'ordre des boutons
