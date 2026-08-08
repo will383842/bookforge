@@ -387,6 +387,19 @@ export function assemblerPieces(
   return [...avant, ...corps, ...apres].map((piece, index) => ({ ...piece, position: index }));
 }
 
+/**
+ * Le compte de pages du PDF d'intérieur, s'il a été fabriqué dans ce run.
+ *
+ * `undefined` quand l'édition est ebook seul, ou quand l'étape print n'a pas tourné : le kit
+ * se tait alors sur le prix plancher plutôt que de le calculer sur une estimation. Un
+ * plancher faux est pire qu'un plancher absent — on fixe un prix en croyant marger.
+ */
+function comptePagesPrint(ctx: RunContext): number | undefined {
+  const sortie = ctx.outputs.get(`FABRICATION:${ctx.step.locale ?? "fr"}:print`);
+  const compte = (sortie as { pageCount?: unknown } | undefined)?.pageCount;
+  return typeof compte === "number" && Number.isInteger(compte) && compte > 0 ? compte : undefined;
+}
+
 /* ============================================================ FABRICATION:* */
 
 export interface FabricationResult {
@@ -1094,6 +1107,18 @@ export async function runKdpKit(
     // sortent de la colonne libre `Export.filePath`, et le kit est le dossier que le README
     // fait téléverser chez Amazon (D-037).
     sourceRoot: getPaths().root,
+    /**
+     * Le compte de pages RÉEL du broché, lu dans la sortie de l'étape print — jamais
+     * réestimé. C'est lui qui donne le coût d'impression, donc le prix plancher que le
+     * README écrit (docs/13 §3).
+     *
+     * Il transite par `ctx.outputs` et non par une colonne : la sortie d'étape est déjà la
+     * source de vérité du DAG (docs/06 §4), et ajouter une colonne pour un nombre que le
+     * pipeline connaît déjà aurait créé un second endroit où il peut devenir faux.
+     */
+    ...(comptePagesPrint(ctx) === undefined
+      ? {}
+      : { printPageCount: comptePagesPrint(ctx) as number }),
     book: {
       title: ctx.options.title,
       // Le sous-titre est FRANÇAIS : il n'entre pas dans le kit d'une langue traduite tant

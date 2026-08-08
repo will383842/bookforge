@@ -2004,3 +2004,37 @@ Trois arbitrages qui méritent leur ligne :
   incidence sur les décisions d'architecture. Tracé pour la même raison.
 
 Aucun des deux ne change une décision ; les taire changeait la lisibilité du dossier.
+
+## D-042 — Le prix plancher du broché est branché : le dernier chiffre d'argent mort
+
+`printingCost` et `printRoyalty` savaient calculer le coût d'impression et le point mort
+depuis le lot 6. **Aucun module de production ne les appelait.** Le kit contenait pourtant
+`interieur-print.pdf` et une étape « Le broché » qui envoie fixer un prix — sans dire lequel
+est viable. Sous le plancher (impression ÷ 0,60), KDP refuse le prix, ou l'accepte à marge
+nulle : le second cas est le pire, parce qu'il ne se voit qu'au premier relevé.
+
+C'était la position exacte qu'occupait `rearmerLesPausesQuota` pendant six lots — écrit,
+testé, couvert à 100 %, appelé par personne — sur la zone que CLAUDE.md place sous test
+obligatoire. Le seuil de couverture armé au lot 10 protégeait donc du code que le produit
+n'exécutait jamais : la couverture était vraie, la garantie qu'elle suggérait ne l'était pas.
+
+**Le compte de pages vient du PDF RÉELLEMENT paginé**, transporté par la sortie de l'étape
+print (`ctx.outputs`) et non par une nouvelle colonne : la sortie d'étape est déjà la source
+de vérité du DAG (docs/06 §4), et ajouter une colonne pour un nombre que le pipeline connaît
+aurait créé un second endroit où il peut devenir faux. Jamais une estimation par le nombre de
+mots : elle se trompe de palier, et un plancher faux est pire qu'un plancher absent.
+
+Trois refus qui font la valeur de ce calcul :
+
+1. **Les DEUX nombres sont écrits**, pas seulement le plancher. Un utilisateur qui voit d'où
+   vient la borne — « l'impression de 200 pages coûte 3,15 € » — peut décider au-dessus en
+   connaissance de cause ; un seuil sans origine ne se discute pas et ne se vérifie pas.
+2. **Rien n'est écrit sans compte de pages.** Une édition ebook seul n'a pas de broché à
+   tarifer, et un plancher au mauvais endroit est une information fausse.
+3. **Le marché sans barème vérifié se tait.** `co.uk` n'a pas de table d'impression en livres
+   (D-036 §1) : plutôt qu'un plancher calculé sur une devise que la table ne couvre pas, le
+   kit n'écrit rien.
+
+Le test qui portait « DETTE OUVERTE » dans son titre est **remplacé** par le contrat, comme
+il était prévu qu'il le soit. C'est le comportement attendu d'un test qui verrouille une
+absence : il tombe le jour où l'absence est comblée, et on le réécrit à l'endroit.

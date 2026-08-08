@@ -212,41 +212,42 @@ describe("le broché n'a AUCUN chiffre d'argent dans le kit", () => {
     rmSync(dossier, { recursive: true, force: true });
   });
 
-  it("DETTE OUVERTE : le README envoie fixer un prix de broché sans donner le prix plancher", () => {
-    // `printingCost` / `printRoyalty` (kdp-pricing.ts:126-184) ne sont appelés par AUCUN
-    // module de production : le seul consommateur de la table est `ebookRoyalty`, via
-    // `verifyPrices`. Le kit contient pourtant `interieur-print.pdf` et une étape 5
-    // « Le broché ». Sous le prix plancher (impression ÷ 0,60), KDP refuse le prix — ou
-    // l'accepte à marge nulle. Le seul module qui sait le calculer n'est pas branché.
+  it("donne le COÛT D'IMPRESSION et le PRIX PLANCHER dès qu'un intérieur est dans le kit", () => {
     /**
-     * CE TEST CONSTATE UNE DETTE, ET NE PRÉTEND PAS LE CONTRAIRE.
+     * LE SEUL CHIFFRE D'ARGENT QUE L'UTILISATEUR NE PEUT PAS DEVINER.
      *
-     * `printingCost` et `printRoyalty` savent calculer le coût d'impression et le prix
-     * plancher du broché ; aucun module de PRODUCTION ne les appelle. Le kit contient
-     * pourtant `interieur-print.pdf` et une étape « Le broché ». Sous le prix plancher
-     * (impression / 0,60), KDP refuse le prix — ou l'accepte à marge nulle.
+     * `printingCost` et `printRoyalty` savaient le calculer depuis le lot 6 ; aucun module
+     * de production ne les appelait. Le kit contenait `interieur-print.pdf` et une étape
+     * « Le broché » qui envoie fixer un prix — sans dire lequel est viable. Sous le plancher
+     * (impression ÷ 0,60), KDP refuse le prix, ou l'accepte à marge nulle.
      *
-     * Le brancher demande une donnée que le kit n'a pas : le nombre de pages du PDF. Ce
-     * n'est donc pas une retouche, et le lot 10 le DATE plutôt que de le bâcler sur une zone
-     * argent (docs/DETTE.md). Le test fixe l'état RÉEL — pas l'état souhaité — pour que la
-     * dette ne puisse pas être oubliée : le jour où le prix plancher entrera dans le kit, il
-     * TOMBERA, et ce sera le signal qu'il faut le réécrire à l'endroit.
-     *
-     * C'est l'inverse exact du cliquet du lot 6 : là-bas, cinq tests figeaient un défaut
-     * d'ARGENT en affirmant `success === true` sur des valeurs invalides, et bloquaient leur
-     * propre correction. Ici, le test ne verrouille aucun comportement de production — il
-     * verrouille une ABSENCE, et l'absence est nommée dans son titre.
+     * Le `pageCount` vient du PDF RÉELLEMENT paginé, jamais d'une estimation : c'est lui qui
+     * décide du coût d'impression, donc du plancher. Une estimation par le nombre de mots se
+     * trompe de palier, et un plancher faux est pire qu'un plancher absent — on fixe un prix
+     * en croyant marger.
      */
     const manifeste = writeKdpKit(
       dossier,
       entree({
+        printPageCount: 200,
         artifacts: [{ role: "print-pdf", sourcePath: join(RACINE_SOURCES, "absent.pdf") }],
       }),
     );
     const readme = readFileSync(join(manifeste.dir, "README.md"), "utf8");
-    const meta = readFileSync(join(manifeste.dir, "metadonnees.md"), "utf8");
     expect(readme).toContain("Le broché");
-    expect(`${readme}${meta}`).not.toMatch(/prix minimum|prix plancher|coût d'impression/i);
+    // À la main, barème eu : 0,75 + 200 × 0,012 = 3,15 € d'impression ; plancher = 3,15 / 0,6
+    // = 5,25 €. Les deux nombres doivent être écrits, pas seulement le second.
+    expect(readme).toMatch(/3[.,]15/);
+    expect(readme).toMatch(/5[.,]25/);
+  });
+
+  it("SANS intérieur de broché, le kit ne parle pas de prix plancher", () => {
+    // Une édition ebook seul n'a pas de broché à tarifer : y écrire un plancher serait une
+    // information juste au mauvais endroit, donc une information fausse.
+    const manifeste = writeKdpKit(dossier, entree({ printPageCount: 200 }));
+    const readme = readFileSync(join(manifeste.dir, "README.md"), "utf8");
+    expect(readme).toContain("ebook seul");
+    expect(readme).not.toMatch(/prix plancher/i);
   });
 
   it("`sourcePath` est confiné à la racine des données : aucun fichier arbitraire n'entre dans le kit", () => {

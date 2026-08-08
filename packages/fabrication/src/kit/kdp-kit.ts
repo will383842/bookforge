@@ -25,13 +25,14 @@ import {
   assertInsideRoot,
   authorPageSchema,
   campaignCodeSchema,
+  KDP_MARKETPLACE_CURRENCY,
   kdpKitSchema,
   launchPlanSchema,
   retainedKeywordSchema,
   shareableQuotesSchema,
   type KdpKit,
 } from "@bookforge/shared";
-import { ebookRoyalty, type Marketplace } from "../kdp-pricing.js";
+import { KDP_PRICING, ebookRoyalty, printingCost, type Marketplace } from "../kdp-pricing.js";
 import { exportChecklistSchema, renderChecklistMarkdown } from "./checklist.js";
 import { cheminDansDossier, estNomDeSortieSur, purgerFichiersGeres } from "./dossier.js";
 
@@ -156,6 +157,14 @@ export const kdpKitInputSchema = z
      * ses données (`getPaths().root`) ; une bibliothèque, non.
      */
     sourceRoot: z.string().min(1),
+    /**
+     * Le compte de pages du PDF d'intérieur RÉELLEMENT paginé (docs/13 §2), quand il y en a
+     * un. C'est lui qui décide du coût d'impression, donc du prix plancher du broché.
+     *
+     * Jamais une estimation par le nombre de mots : elle se trompe de palier, et un plancher
+     * faux est pire qu'un plancher absent — on fixe un prix en croyant marger.
+     */
+    printPageCount: z.number().int().finite().min(1).optional(),
   })
   .strict()
   .superRefine((entree, ctx) => {
@@ -276,6 +285,47 @@ export function verifyPrices(kit: KdpKit, epubSizeBytes: number): VerifiedPrice[
 }
 
 /* -------------------------------------------------------------------- rendus */
+
+/**
+ * LE PRIX PLANCHER DU BROCHÉ — le seul chiffre d'argent que l'utilisateur ne peut pas
+ * deviner (docs/13 §3).
+ *
+ * `printingCost` et `printRoyalty` savaient le calculer depuis le lot 6 et n'étaient
+ * appelés par AUCUN module de production : le kit envoyait fixer un prix de broché sans dire
+ * lequel est viable. Sous le plancher (impression ÷ 0,60), KDP refuse le prix — ou l'accepte
+ * à marge nulle, ce qui est pire parce que ça ne se voit qu'au premier relevé.
+ *
+ * Les DEUX nombres sont écrits, pas seulement le plancher : un utilisateur qui voit d'où
+ * vient la borne peut décider au-dessus en connaissance de cause, alors qu'un seuil sans
+ * origine ne se discute pas et ne se vérifie pas.
+ *
+ * Rien n'est écrit sans `printPageCount` : une édition ebook seul n'a pas de broché à
+ * tarifer, et un plancher au mauvais endroit est une information fausse.
+ */
+function prixPlancherBroche(entree: KdpKitInputParsed): string {
+  if (entree.printPageCount === undefined) return "";
+  const marche = entree.kit.prices[0]?.marketplace;
+  if (marche === undefined) return "";
+  let impression: number;
+  try {
+    impression = printingCost(entree.printPageCount, marche as Marketplace);
+  } catch {
+    // Marché sans barème vérifié (co.uk) : on se TAIT plutôt que d'inventer un plancher sur
+    // une devise que la table ne couvre pas (D-036 §1).
+    return "";
+  }
+  const devise = KDP_MARKETPLACE_CURRENCY[marche];
+  // Le prochain centime AU-DESSUS du point mort, jamais un arrondi au plus proche qui peut
+  // retomber dessous — même règle que `printRoyalty`.
+  const plancher = Math.ceil((impression / KDP_PRICING.rates.print - 1e-9) * 100) / 100;
+  return (
+    `- **Prix plancher** : l'impression de ${entree.printPageCount} pages coûte ` +
+    `${impression.toFixed(2)} ${devise} ; KDP verse 60 % du prix moins l'impression, donc ` +
+    `tout prix sous **${plancher.toFixed(2)} ${devise}** est refusé ou vous laisse une marge ` +
+    `nulle (annexe 99 K.3)
+`
+  );
+}
 
 const ou = (valeur: string | undefined, defaut = "—"): string =>
   valeur === undefined || valeur.trim() === "" ? defaut : valeur;
@@ -589,7 +639,9 @@ export function renderKitReadme(entree: KdpKitInputParsed, manquants: KitMissing
         `aplati, sans traits de coupe)\n` +
         `- ISBN : accepter l'ISBN KDP gratuit, ou saisir le vôtre (annexe 99 K.4)\n` +
         `- **GPSR** : renseigner la personne responsable UE dans les réglages du COMPTE — une ` +
-        `seule fois, pas par livre (annexe 99 K.5)\n\n`
+        `seule fois, pas par livre (annexe 99 K.5)\n` +
+        prixPlancherBroche(entree) +
+        `\n`
       : `### 5. Le broché\n\nAucun PDF d'intérieur dans ce kit : cette édition est ebook seul.\n\n`) +
     `### 6. Publier\n\n` +
     `Limite KDP : **3 nouveaux titres par jour et par compte** (annexe 99 K.2). Ne jamais ` +
