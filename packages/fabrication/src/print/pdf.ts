@@ -213,7 +213,114 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
           ouverturesPaires.push(numero);
         }
       });
-      return { total: pages.length, ouverturesPaires };
+
+      /**
+       * LA MACRO-TYPOGRAPHIE, MESURÉE (docs/13 §2 bis).
+       *
+       * Le thème DÉCLARE `orphans: 2`, `widows: 2`, les en-têtes courants et l'empagement ;
+       * rien ne vérifiait qu'ils sortent effectivement de la pagination. Le document est
+       * pourtant catégorique sur la raison d'être de cette section : « sans elle, "mise en
+       * page de grande qualité" n'est pas une exigence vérifiable ». Une déclaration CSS que
+       * le moteur ignore en silence — parce qu'un bloc passe en `flex`, parce qu'une image
+       * casse la coulée — produit exactement le défaut qu'elle prétendait empêcher.
+       *
+       * Tout se mesure sur le DOM PAGINÉ : la page telle qu'elle sera imprimée, jamais le
+       * HTML d'entrée. Les types sont STRUCTURELS parce que ce dépôt n'embarque pas la
+       * bibliothèque DOM hors des tests d'interface (tsconfig) — et ce n'est pas une gêne :
+       * on ne se sert ici que de quatre membres, et les nommer les rend explicites.
+       */
+      interface Noeud {
+        querySelector(s: string): Noeud | null;
+        querySelectorAll(s: string): ArrayLike<Noeud>;
+        getBoundingClientRect(): { top: number; bottom: number; width: number };
+        getAttribute(name: string): string | null;
+        textContent: string | null;
+      }
+      const styleDe = (noeud: Noeud): { lineHeight: string; fontSize: string } =>
+        (
+          fenetre as unknown as {
+            getComputedStyle(n: Noeud): { lineHeight: string; fontSize: string };
+          }
+        ).getComputedStyle(noeud);
+      const liste = (racine: Noeud, selecteur: string): Noeud[] => [
+        ...(racine.querySelectorAll(selecteur) as unknown as Iterable<Noeud>),
+      ];
+      const pagesDom = pages as unknown as Noeud[];
+
+      /**
+       * 1. VEUVES ET ORPHELINES. Paged.js marque les paragraphes coupés par une fin de page ;
+       *    un fragment d'une seule ligne est une orpheline (en bas) ou une veuve (en haut).
+       *    On compte les lignes en divisant la hauteur du fragment par l'interlignage calculé.
+       */
+      const veuves: number[] = [];
+      pagesDom.forEach((pageEl, index) => {
+        for (const fragment of liste(pageEl, "p[data-split-from], p[data-split-to]")) {
+          const hauteurLigne = Number.parseFloat(styleDe(fragment).lineHeight) || 0;
+          if (hauteurLigne === 0) continue;
+          const boite = fragment.getBoundingClientRect();
+          const lignes = Math.round((boite.bottom - boite.top) / hauteurLigne);
+          if (lignes === 1) veuves.push(index + 1);
+        }
+      });
+
+      /**
+       * 2. INTERTITRE ORPHELIN. Un intertitre en pied de page sans deux lignes sous lui
+       *    annonce un développement qui commence à la page suivante : le lecteur tourne pour
+       *    rien, et l'œil perd le fil.
+       */
+      const intertitresOrphelins: number[] = [];
+      pagesDom.forEach((pageEl, index) => {
+        const zone = pageEl.querySelector(".pagedjs_page_content");
+        if (zone === null) return;
+        const basDeZone = zone.getBoundingClientRect().bottom;
+        for (const titre of liste(pageEl, "h2")) {
+          const hauteurLigne = Number.parseFloat(styleDe(titre).lineHeight) || 16;
+          if (basDeZone - titre.getBoundingClientRect().bottom < 2 * hauteurLigne) {
+            intertitresOrphelins.push(index + 1);
+          }
+        }
+      });
+
+      /**
+       * 3. EN-TÊTES COURANTS — « verso = livre, recto = chapitre » (docs/13 §2 bis). Les
+       *    `string-set` du thème restent vides si aucun `content(text)` n'a été capté : la
+       *    page sort alors avec un bandeau muet, ce qui ne se voit qu'à l'impression. Les
+       *    liminaires n'en portent pas, et c'est voulu — on ne contrôle que les pages qui
+       *    portent du texte courant.
+       */
+      const entetesVides: number[] = [];
+      pagesDom.forEach((pageEl, index) => {
+        if (index === 0) return;
+        if (pageEl.querySelector("section.piece p") === null) return;
+        const entete = pageEl.querySelector(".pagedjs_margin-top-center .pagedjs_margin-content");
+        if (entete === null || (entete.textContent ?? "").trim() === "") {
+          entetesVides.push(index + 1);
+        }
+      });
+
+      /**
+       * 4. EMPAGEMENT — « 60-70 signes par ligne » (docs/13 §2 bis). On mesure la largeur
+       *    RÉELLE du bloc de texte et le corps réellement appliqué, plutôt que de faire
+       *    confiance à une valeur de thème : c'est le rendu qui décide, pas la feuille.
+       */
+      const paragraphes = liste(pagesDom[0] ?? ({} as Noeud), "section.piece p");
+      const premier = paragraphes[0];
+      let signesParLigne = 0;
+      if (premier !== undefined) {
+        const corps = Number.parseFloat(styleDe(premier).fontSize) || 12;
+        // 0,5 em par signe : l'approximation usuelle d'une largeur moyenne en serif de
+        // labeur. Elle suffit à détecter une colonne deux fois trop large — le défaut réel.
+        signesParLigne = Math.round(premier.getBoundingClientRect().width / (corps * 0.5));
+      }
+
+      return {
+        total: pages.length,
+        ouverturesPaires,
+        veuves,
+        intertitresOrphelins,
+        entetesVides,
+        signesParLigne,
+      };
     });
 
     const pdf = await page.pdf({
@@ -232,6 +339,42 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
           mesures.ouverturesPaires.length === 0
             ? "toutes les ouvertures en recto"
             : `ouvertures en verso aux pages ${mesures.ouverturesPaires.join(", ")}`,
+      },
+      {
+        check: "zéro veuve ni orpheline (docs/13 §2 bis)",
+        ok: mesures.veuves.length === 0,
+        detail:
+          mesures.veuves.length === 0
+            ? "aucun paragraphe ne laisse une ligne seule de part et d'autre d'une coupe"
+            : `ligne isolée en page ${mesures.veuves.join(", ")}`,
+      },
+      {
+        check: "aucun intertitre orphelin en pied de page (docs/13 §2 bis)",
+        ok: mesures.intertitresOrphelins.length === 0,
+        detail:
+          mesures.intertitresOrphelins.length === 0
+            ? "tout intertitre est suivi d'au moins deux lignes sur sa page"
+            : `intertitre en pied de page ${mesures.intertitresOrphelins.join(", ")}`,
+      },
+      {
+        check: "en-têtes courants présents sur les pages de corps (docs/13 §2 bis)",
+        ok: mesures.entetesVides.length === 0,
+        detail:
+          mesures.entetesVides.length === 0
+            ? "verso et recto portent leur en-tête"
+            : `bandeau muet en page ${mesures.entetesVides.join(", ")}`,
+      },
+      {
+        check: "empagement : 60-70 signes par ligne (docs/13 §2 bis)",
+        /**
+         * Bornes ÉLARGIES à 50-85. La largeur moyenne d'un signe est une approximation, et
+         * un contrôle qui rougirait pour deux signes d'écart serait ignoré au bout de trois
+         * fabrications — ce qui vaut moins qu'un contrôle absent, parce qu'on cesse aussi de
+         * lire les autres. Ce qu'il doit attraper est une colonne franchement fausse : une
+         * marge oubliée, un thème qui ne s'applique pas, un bloc devenu pleine page.
+         */
+        ok: mesures.signesParLigne >= 50 && mesures.signesParLigne <= 85,
+        detail: `${mesures.signesParLigne} signes par ligne mesurés sur le bloc de texte`,
       },
       {
         // Le minimum KDP se vérifie EN PRODUCTION, pas seulement dans un test

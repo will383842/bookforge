@@ -1866,3 +1866,54 @@ pour 43,86 mesurés — avec la raison écrite dans la configuration. Un cliquet
 bloque plus les régressions, il bloque le travail correct, et pousse à faire exactement ce
 qu'il devait empêcher. Un point de jeu laisse passer un module de requêtes ; il ne laisse pas
 passer la suppression d'une suite de tests, qui coûte des dizaines de points.
+
+## D-039 — Reliquat de la relecture Conformité : docs/04, docs/13, docs/09
+
+**docs/04 était déjà couvert, et mieux que par une relecture.**
+`packages/db/src/schema-coherence.test.ts` confronte le schéma Prisma au document à chaque
+gate : les 26 modèles exactement, les 5 index de « Points de conception » §5, la suppression
+douce réservée à `Book`/`AuthorPersona`/`Edition`, l'horodatage partout, `LlmCall` seul
+découplé, l'index unique partiel et ses statuts — et, le plus utile, **un schéma zod pour
+CHAQUE champ `Json`, sans schéma orphelin**. C'est un harnais de conformité exécutable, pas
+une lecture datée. Rien à signaler sur ce document.
+
+**docs/13 §2 bis : cinq validations typographiques déclarées, jamais mesurées.** Le document
+énonce sept « validations bloquantes » de macro-typographie, et il dit lui-même pourquoi
+elles existent : « sans elle, "mise en page de grande qualité" n'est pas une exigence
+vérifiable ». Deux étaient mesurées (discipline recto, compte de pages). Le thème DÉCLARAIT
+les cinq autres — `orphans`, `widows`, en-têtes courants, empagement — et rien ne vérifiait
+qu'elles ressortent de la pagination.
+
+Quatre sont désormais MESURÉES sur le DOM paginé, donc sur la page telle qu'elle sera
+imprimée : veuves et orphelines (hauteur du fragment ÷ interlignage), intertitre en pied de
+page sans deux lignes sous lui, en-têtes courants, et empagement (largeur réelle du bloc ÷
+corps réellement appliqué, jamais la valeur du thème). L'empagement a des bornes ÉLARGIES à
+50-85 signes plutôt que les 60-70 du document : la largeur moyenne d'un signe est une
+approximation, et un contrôle qui rougirait pour deux signes d'écart cesserait d'être lu — ce
+qui vaut moins qu'un contrôle absent, parce qu'on cesse aussi de lire les autres. Il doit
+attraper une colonne franchement fausse, pas un réglage fin. Un test le prouve en cassant
+délibérément la mise en page.
+
+**Le contrôle a trouvé un défaut réel à sa première exécution : les en-têtes courants ne
+sortent pas.** Le thème les déclare correctement — `string-set` sur les titres, `string()`
+dans les `@top-center` de `@page :left` et `:right` — et la pagination les rend VIDES sur les
+pages de corps. Le PDF s'ouvre, la pagination est juste, les marges aussi : rien ne le
+montrait avant qu'on le mesure.
+
+**La cause n'est pas établie, et je le dis plutôt que de l'inventer.** Deux hypothèses ont
+été essayées et écartées PAR LA MESURE : la page nommée « ouverture » qui déborderait du
+titre sur le corps, et la portée du `string-set`. Ni l'une ni l'autre ne corrige le défaut ;
+la modification tentée sur le thème a été **annulée** plutôt que conservée « au cas où » —
+un changement non justifié dans une feuille de style de production est une dette qu'on ne
+sait plus lire six mois après. Diagnostiquer le support de `string()` par Paged.js demande
+un temps qu'il vaut mieux prendre séparément que deviner une troisième fois.
+
+Le contrôle reste donc ROUGE dans `Export.checksLog` — il dit la vérité au moment de la
+fabrication — et un test verrouille l'ABSENCE en la nommant (`DÉFAUT OUVERT` dans son
+titre). Il TOMBERA le jour où les en-têtes sortiront, et ce sera le signal qu'il faut le
+réécrire à l'endroit. C'est l'inverse exact du cliquet du lot 6, qui figeait un défaut
+d'argent en bloquant sa propre correction (D-037 §4).
+
+**docs/09 §1-§5 reste non repris.** La structure imposée du livre, la discipline des
+liminaires et l'Essentiel n'ont pas été confrontés au code ligne à ligne. C'est le dernier
+reliquat de l'audit, et il est nommé ici plutôt que passé sous silence.
