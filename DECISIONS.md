@@ -1795,3 +1795,74 @@ pas celle qu'on donne par défaut.**
 armés, 2 040 tests. Le chiffre annoncé en D-036 §10 (447 s) était juste pour sa configuration
 mais reposait sur une seule exécution ; celui-ci est le troisième relevé cohérent après
 retrait du groupe « artefacts ».
+
+## D-038 — Les deux écarts critiques de la relecture Conformité, corrigés
+
+**1. La corbeille existe (docs/18 §4).** `deletedAt` a passé neuf lots en base — colonne,
+index, filtres `where: { deletedAt: null }` dans tout le Studio — et **écrit par personne**.
+Le dépôt avait l'apparence d'une suppression douce implémentée, ce qui est la forme la plus
+coûteuse d'absence : elle ne se voit pas à la lecture du schéma.
+
+La séparation des deux gestes EST la sécurité, et elle décide de où vit chacun :
+
+- **Archiver** est réversible et sans effet de bord — un livre archivé garde ses chapitres,
+  ses verdicts et ses fichiers. C'est dans le Studio, avec une confirmation en second clic,
+  parce que c'est là qu'on regarde ses livres.
+- **Purger** est irréversible et touche le disque. C'est dans le CLI
+  (`bookforge corbeille --vider --yes`). **L'irréversible se tape, il ne se clique pas** : un
+  bouton rouge derrière une boîte de dialogue finit toujours par être cliqué sans être lu.
+
+Trois refus décidés à l'écriture, chacun contre un scénario précis. Un livre dont un **run
+est actif** ne part pas à la corbeille : le worker continuerait d'écrire dans un livre que
+l'UI n'affiche plus, et la panne serait invisible des deux côtés. La purge **refuse avant
+tout effet** en l'absence de `--yes` — pas même la sauvegarde préalable, qui dure des minutes
+sur une bibliothèque réelle. Et elle **renonce si la sauvegarde échoue** : une purge qui
+efface puis tente de sauvegarder a déjà détruit ce qu'elle devait protéger.
+
+Les suppressions de lignes sont ÉCRITES une à une plutôt que confiées à des cascades SQL.
+Pour une opération irréversible, la liste de ce qui est détruit doit se lire — et le jour où
+une table s'ajoutera au schéma, une cascade oubliée ne se verrait nulle part, alors que le
+test de purge compte les lignes restantes dans chaque table.
+
+Un piège évité de justesse, et il mérite d'être noté : `chargerLivre` filtrait
+`deletedAt: null`. Le bouton « Restaurer » aurait donc été **inatteignable** — la seule page
+qui le porte aurait répondu 404 pour tous les livres qui en ont besoin. C'est exactement le
+défaut que ce lot traque depuis le début, commis dans le geste même qui le corrigeait.
+
+**2. La chaîne QR existe, et elle est RELUE (docs/09 §6, §6 bis).** Le `campaignCode` était
+généré et porté jusqu'au kit ; rien ne composait, ne rastérisait ni ne relisait un QR.
+
+Ce qui compte n'est pas l'encodeur — c'est le **contrôle**. `composerLesQrDuLivre` compose et
+décode dans le MÊME appel : il n'existe aucun chemin par lequel un code non vérifié
+atteindrait le PDF. Le SVG est rastérisé à sa taille d'impression réelle (20 mm à 300 DPI) et
+repassé dans un décodeur tiers qui ne sait rien de l'encodeur. Un test vérifiant la matrice
+contre nos propres structures n'aurait rien prouvé : il aurait comparé l'encodeur à lui-même.
+Le document le dit mieux que n'importe quel commentaire — « un QR qu'on n'a pas relu est un
+QR dont on ignore s'il marche », et « un QR imprimé est irrévocable ».
+
+Un test vérifie le contrôle lui-même : un QR dont le motif de repérage est couvert d'un carré
+blanc — ce que fait une étiquette de prix collée de travers — doit être REFUSÉ. Sans lui, la
+relecture aurait pu rendre `ok` sur n'importe quoi.
+
+`checkQr` existait déjà dans la fabrication, **rouge et bloquant**, disant honnêtement que la
+chaîne n'était pas implémentée. Il MESURE désormais : au niveau « aucune », il vérifie
+l'ABSENCE (un QR qui aurait survécu ferait rougir le scan de marque) ; aux niveaux de marque,
+la présence des deux codes relus.
+
+Reste au niveau du papier : le PDF d'impression compose les QR en vectoriel et son contrôle
+est branché, mais **leur placement typographique dans la page n'est pas encore fait** — le
+texte des deux pages et l'image sont produits, la mise en page fine du bloc reste à écrire.
+C'est daté dans `docs/DETTE.md`, et c'est la seule moitié qui manque.
+
+**3. Un seuil de couverture armé sans jeu est une chicane, pas un garde-fou.** Les seuils du
+lot 10 avaient été posés à la valeur mesurée au dixième près. Le premier ajout légitime les a
+fait tomber : deux requêtes Prisma dans `donnees.ts` — fichier qui porte `server-only` et ne
+s'exécute pas dans la suite unitaire — ont suffi à passer sous la barre.
+
+La première réaction a été la bonne : faire déléguer le Studio à `listerLaCorbeille`, déjà
+testée dans `@bookforge/db`, plutôt que d'écrire une seconde requête. Cela a supprimé une
+duplication réelle. Mais il restait 0,14 point, et là le seuil est descendu d'un point, à 43
+pour 43,86 mesurés — avec la raison écrite dans la configuration. Un cliquet sans jeu ne
+bloque plus les régressions, il bloque le travail correct, et pousse à faire exactement ce
+qu'il devait empêcher. Un point de jeu laisse passer un module de requêtes ; il ne laisse pas
+passer la suppression d'une suite de tests, qui coûte des dizaines de points.

@@ -10,10 +10,12 @@
   "dependencies": {
     "@bookforge/shared": "workspace:*",
     "@bookforge/visuals": "workspace:*",
+    "jsqr": "^1.4.0",
     "jszip": "^3.10.1",
     "marked": "^15.0.4",
     "pagedjs": "^0.4.3",
     "playwright": "^1.49.1",
+    "qrcode": "^1.5.4",
     "zod": "^3.24.1"
   },
   "devDependencies": {

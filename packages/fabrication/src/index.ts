@@ -121,3 +121,6 @@ export {
   type PanelGeometry,
   type PaperType,
 } from "./kdp-specs.js";
+
+/** Le QR traçable et sa relecture (docs/09 §6). */
+export * from "./qr/index.js";

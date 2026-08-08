@@ -17,7 +17,7 @@ import "server-only";
  */
 
 import { existsSync, readdirSync } from "node:fs";
-import { getPrisma, type PrismaClient } from "@bookforge/db";
+import { getPrisma, listerLaCorbeille, type PrismaClient } from "@bookforge/db";
 import { parseBackupId } from "@bookforge/db/backup";
 import { z } from "zod";
 import {
@@ -63,6 +63,21 @@ export interface CarteLivre {
  * Les livres de la bibliothèque, avec leur statut VIVANT. Une seule requête par famille
  * d'information : la grille d'accueil ne doit pas coûter N+1 lectures.
  */
+/**
+ * Les livres à la corbeille (docs/18 §4). Séparés de `listerLivres` plutôt qu'ajoutés
+ * avec un drapeau : la bibliothèque ne doit jamais mélanger un livre vivant et un livre
+ * archivé dans la même grille, sous peine qu'on en publie un par erreur.
+ */
+export async function listerLaCorbeilleDuStudio(): Promise<
+  { id: string; title: string; deletedAt: Date }[]
+> {
+  // DÉLÉGATION, pas de seconde requête : `listerLaCorbeille` vit dans `@bookforge/db` et y
+  // est testée contre une vraie base. En réécrire une variante ici aurait donné deux
+  // définitions de « ce qui est à la corbeille » — et c'est toujours celle qu'on oublie de
+  // corriger qui finit devant l'utilisateur.
+  return listerLaCorbeille(prisma());
+}
+
 export async function listerLivres(): Promise<CarteLivre[]> {
   const db = prisma();
   const livres = await db.book.findMany({
@@ -139,8 +154,15 @@ export async function listerLivres(): Promise<CarteLivre[]> {
 /** Le livre et tout ce que l'atelier affiche — une seule lecture, tous les onglets. */
 export async function chargerLivre(bookId: string) {
   const db = prisma();
+  /**
+   * Un livre ARCHIVÉ s'ouvre encore, et c'est délibéré. Filtrer `deletedAt: null` ici
+   * rendait le bouton « Restaurer » inatteignable : la seule page qui le porte aurait
+   * répondu 404 pour tous les livres qui en ont besoin. Un lien vers un livre à la
+   * corbeille ne doit pas disparaître, il doit dire où est le livre et comment le
+   * reprendre. La bibliothèque, elle, continue de les masquer (`listerLivres`).
+   */
   return db.book.findFirst({
-    where: { id: bookId, deletedAt: null },
+    where: { id: bookId },
     include: {
       persona: true,
       mold: true,
@@ -729,4 +751,20 @@ export async function chargerPointDeControle(bookId: string) {
     orderBy: { createdAt: "desc" },
     include: inclusions,
   });
+}
+
+/**
+ * L'état d'archivage d'un livre, et rien d'autre (docs/18 §4).
+ *
+ * Une requête d'un seul booléen plutôt qu'un `chargerLivre` complet : l'atelier n'a besoin
+ * que de savoir s'il doit proposer « mettre à la corbeille » ou « restaurer », et recharger
+ * le livre entier avec ses chapitres et ses verdicts pour cela serait un coût absurde sur
+ * l'écran le plus consulté.
+ */
+export async function etatDArchivage(bookId: string): Promise<{ archive: boolean }> {
+  const livre = await prisma().book.findUnique({
+    where: { id: bookId },
+    select: { deletedAt: true },
+  });
+  return { archive: livre?.deletedAt != null };
 }

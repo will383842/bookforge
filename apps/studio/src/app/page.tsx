@@ -4,7 +4,13 @@ import { Badge, Bouton, Carte, EtatVide, BandeauErreur, Progression } from "@/co
 import { Reparer } from "@/components/reparer";
 import { Apercu } from "@/components/apercu";
 import { StatutLivreBadge } from "@/components/statut-livre";
-import { listerLivres, reprisesEnCours, type CarteLivre, type RepriseEnCours } from "@/lib/donnees";
+import {
+  listerLaCorbeilleDuStudio,
+  listerLivres,
+  reprisesEnCours,
+  type CarteLivre,
+  type RepriseEnCours,
+} from "@/lib/donnees";
 import { rappelsDeLaBibliotheque } from "@/lib/donnees-mises-a-jour";
 import { libelleTypeDeRun } from "@/lib/libelles";
 import type { EtatRappel } from "@/lib/rappels";
@@ -24,11 +30,13 @@ export default async function Bibliotheque(): Promise<ReactNode> {
   let reprises: RepriseEnCours[];
   /** Les rappels programmés échus (docs/15 §3) — le badge « mise à jour disponible ». */
   let rappels: Map<string, EtatRappel>;
+  let corbeille: { id: string; title: string; deletedAt: Date }[];
   try {
-    [livres, reprises, rappels] = await Promise.all([
+    [livres, reprises, rappels, corbeille] = await Promise.all([
       listerLivres(),
       reprisesEnCours(),
       rappelsDeLaBibliotheque(),
+      listerLaCorbeilleDuStudio(),
     ]);
   } catch {
     // Exigence UX 4 : cause en français simple + action de réparation en UN bouton.
@@ -60,6 +68,38 @@ export default async function Bibliotheque(): Promise<ReactNode> {
       </div>
 
       {livres.length === 0 ? <PremierLancement /> : <Grille livres={livres} rappels={rappels} />}
+
+      {/* LA CORBEILLE (docs/18 §4). Repliée et en bas : elle ne doit pas peser sur la
+          bibliothèque, mais un livre archivé qu'on ne retrouve nulle part est un livre
+          perdu — et c'était exactement l'état du dépôt avant, où `deletedAt` n'était
+          jamais écrit ET n'avait aucun écran. */}
+      {corbeille.length > 0 && (
+        <details className="rounded-lg border border-bord bg-fond-carte p-4">
+          <summary className="cursor-pointer text-sm text-encre-douce" data-testid="corbeille">
+            Corbeille — {corbeille.length} livre{corbeille.length > 1 ? "s" : ""} archivé
+            {corbeille.length > 1 ? "s" : ""}
+          </summary>
+          <ul className="mt-3 space-y-2 text-sm">
+            {corbeille.map((livre) => (
+              <li key={livre.id} className="flex items-center justify-between gap-4">
+                <span>
+                  {livre.title}{" "}
+                  <span className="text-encre-douce">
+                    — archivé le {livre.deletedAt.toISOString().slice(0, 10)}
+                  </span>
+                </span>
+                <Link href={`/livre/${livre.id}`} data-testid={`corbeille-${livre.id}`}>
+                  <Bouton variante="discret">Ouvrir pour restaurer</Bouton>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-encre-douce">
+            Rien n'est effacé tant que vous ne videz pas la corbeille :{" "}
+            <code>bookforge corbeille --vider --yes</code> — une sauvegarde est faite avant.
+          </p>
+        </details>
+      )}
     </div>
   );
 }

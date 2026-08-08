@@ -47,6 +47,13 @@ import {
   type Marketplace,
 } from "@bookforge/fabrication";
 import { compressPng, getRenderBrowser } from "@bookforge/visuals";
+import {
+  composerLesQrDuLivre,
+  invitationPage5,
+  pageAxionIa,
+  qrEnImages,
+  type QrDuLivre,
+} from "./qr-pages";
 import { planDesVisuels, type RunContext } from "./context";
 import { reserverCodeCampagne } from "./editions";
 import type { ExecutorDeps } from "./execute";
@@ -65,30 +72,48 @@ interface Edition {
  * n+6, décodage au plus petit corps) n'est PAS implémentée — le check est ROUGE et
  * bloquant, jamais un vert par omission (D-030).
  */
-function checkQr(ctx: RunContext): {
+function checkQr(
+  ctx: RunContext,
+  qr: QrDuLivre,
+): {
   check: string;
   ok: boolean;
   detail: string;
   blocking: boolean;
 } {
-  if (ctx.options.brand === "aucune") {
+  const base = { check: "QR et invitations (docs/09 §6)", blocking: true };
+  if (ctx.options.brand === "aucune" || ctx.options.brand === undefined) {
     return {
-      check: "QR et invitations (docs/09 §6)",
-      ok: true,
+      ...base,
+      // Au niveau « aucune », l'ABSENCE est l'exigence, et on la vérifie plutôt que de la
+      // supposer : un QR qui aurait survécu ici ferait rougir le scan de marque.
+      ok: qr.pages.length === 0,
       detail:
-        "niveau « aucune » : absence exigée et tenue — aucun QR, aucune invitation, " +
-        "aucune page Axion-IA dans le livre assemblé",
-      blocking: true,
+        qr.pages.length === 0
+          ? "niveau « aucune » : absence exigée et tenue — aucun QR, aucune invitation, " +
+            "aucune page Axion-IA dans le livre assemblé"
+          : `niveau « aucune » mais ${qr.pages.length} QR composé(s) : le livre porterait une ` +
+            `référence que le document interdit`,
     };
   }
+  /**
+   * Aux niveaux de marque, les deux QR doivent être là — ET ils ont été RELUS pour en
+   * arriver là : `composerLesQrDuLivre` lève si un décodeur n'a pas retrouvé l'URL dans
+   * le code rastérisé à sa taille d'impression. Ce contrôle constate donc un fait déjà
+   * établi ; il ne le remplace pas.
+   */
+  const attendus = ["page-5", "axion-ia"];
+  const presents = qr.pages.map((page) => page.cle);
+  const manquants = attendus.filter((cle) => !presents.includes(cle as "page-5"));
   return {
-    check: "QR et invitations (docs/09 §6)",
-    ok: false,
+    ...base,
+    ok: manquants.length === 0,
     detail:
-      `niveau « ${ctx.options.brand} » : la chaîne QR (génération vectorielle page 5 et ` +
-      `page Axion-IA n+6, relecture par décodeur, URL de campagne ?d=) n'est pas encore ` +
-      `implémentée (D-030) — un livre de marque ne part pas sans elle`,
-    blocking: true,
+      manquants.length === 0
+        ? `niveau « ${ctx.options.brand} » : les deux QR (page 5 et page Axion-IA) sont ` +
+          `composés en vectoriel et RELUS par un décodeur à ${qr.pages[0]?.tailleMm ?? 0} mm, ` +
+          `correction ${qr.pages[0]?.correction ?? "?"} — ils rendent l'URL attendue`
+        : `niveau « ${ctx.options.brand} » : QR manquant(s) — ${manquants.join(", ")}`,
   };
 }
 
@@ -231,7 +256,7 @@ interface PieceAssemblee {
  */
 export function assemblerPieces(
   ctx: RunContext,
-  options: { copyrightInclus: boolean },
+  options: { copyrightInclus: boolean; qr?: QrDuLivre },
 ): PieceAssemblee[] {
   const locale = ctx.step.locale ?? "fr";
   const en = locale !== "fr";
@@ -271,6 +296,22 @@ export function assemblerPieces(
         `chapitre à la fois, et faites les gestes proposés au fil des pages.\n\n` +
         `Bonne lecture,\n\n${ctx.persona.penName}`,
   });
+
+  /**
+   * L'INVITATION ET LE QR de la page 5 (docs/09 §6), aux seuls niveaux de marque
+   * « mention discrète » et « livre de marque ».
+   *
+   * Ils viennent d'un QR déjà RELU : `composerLesQrDuLivre` compose et décode dans le même
+   * appel, donc il n'existe aucun chemin par lequel un code non vérifié atteindrait cette
+   * page. Au niveau « aucune », `qr.pages` est vide et la page reste le seul mot de
+   * l'auteur — ce que le scan mécanique du manuscrit exige.
+   */
+  const qrPage5 = options.qr?.pages.find((page) => page.cle === "page-5");
+  const message = avant[avant.length - 1];
+  if (qrPage5 !== undefined && message !== undefined) {
+    message.content += `${invitationPage5(qrPage5.url, en)}\n\n{{fig:qr-page-5}}`;
+  }
+
   avant.push({
     position: 0,
     kind: "avertissement",
@@ -294,6 +335,22 @@ export function assemblerPieces(
       apres.push({ position: 0, kind: "bio-auteur", title: "À propos de l'auteur", content: bio });
     }
   }
+  const qrAxion = options.qr?.pages.find((page) => page.cle === "axion-ia");
+  if (qrAxion !== undefined && ctx.options.brand !== undefined) {
+    // « Le pont du livre vers les services » (docs/09 §6 bis). UN SEUL QR : celui de la
+    // réservation d'appel. Le courrier est une ligne de texte — « deux QR côte à côte se
+    // cannibalisent et sèment le doute ».
+    const page = pageAxionIa({ urlAppel: qrAxion.url, brand: ctx.options.brand, en });
+    apres.push({
+      position: 0,
+      kind: "page-axion-ia",
+      title: page.title,
+      content: `${page.content}
+
+{{fig:qr-axion-ia}}`,
+    });
+  }
+
   apres.push(
     en
       ? {
@@ -350,6 +407,52 @@ export async function runEbookFabrication(
   const edition = await editionPourLocale(deps, runId, ctx);
   const { images, approvedFigKeys } = await imagesPourEpub(deps, ctx);
 
+  /**
+   * LES QR DU LIVRE (docs/09 §6 et §6 bis) — composés ET RELUS avant toute écriture.
+   *
+   * L'appel est ici, en tête de la fabrication, pour que l'échec de relecture arrête tout
+   * AVANT que le moindre octet d'EPUB soit écrit. Un QR mort dans un livre déjà fabriqué
+   * ne se voit plus : le fichier a l'air normal, et le code part à l'impression.
+   *
+   * Au niveau de marque « aucune », `pages` est vide et rien de tout ceci ne s'ajoute —
+   * c'est le cas nominal, et le scan mécanique du manuscrit l'exige (docs/10 §1).
+   */
+  const editionQr = await prisma.edition.findUniqueOrThrow({
+    where: { id: edition.id },
+    select: { campaignCode: true },
+  });
+  const qr = await composerLesQrDuLivre({
+    brand: ctx.options.brand,
+    campaignCode: editionQr.campaignCode ?? undefined,
+    siteBaseUrl: baseDuSite(),
+    // L'EPUB : le suffixe `f=e` distingue les scans venus de l'écran de ceux venus du
+    // papier, sans quoi le suivi de docs/09 §6 confondrait les deux supports.
+    format: "e",
+  });
+  /**
+   * La rastérisation du QR pour l'EPUB passe par `sharp`, la MÊME chaîne que le reste de
+   * la fabrication : `packages/fabrication` ne déclare pas `sharp` en dépendance de
+   * production, c'est le worker qui la fournit (même raison que le redimensionneur des
+   * jaquettes web).
+   */
+  for (const image of await qrEnImages(qr, async (svg, cotePx) =>
+    sharp(Buffer.from(svg, "utf8")).resize(cotePx, cotePx, { fit: "fill" }).png().toBuffer(),
+  )) {
+    images.push({
+      figKey: image.figKey,
+      href: `images/${image.figKey}.png`,
+      altText: image.alt,
+      // Pas de légende : un QR n'a rien à légender, et « Figure 3 — code QR » sous un
+      // carré noir ferait rire un lecteur.
+      caption: "",
+      data: image.data,
+      mediaType: image.mediaType,
+    });
+    // Le QR est approuvé par CONSTRUCTION : il vient d'être relu par un décodeur, ce qui
+    // est un contrôle plus dur que le verdict J11 des autres figures.
+    approvedFigKeys.push(image.figKey);
+  }
+
   const glossaire = await prisma.glossaryEntry.findMany({
     where: { bookId: ctx.bookId, language: ctx.step.locale ?? "fr", approved: true },
     select: { term: true, definition: true },
@@ -382,7 +485,7 @@ export async function runEbookFabrication(
         modifiedAt: `${ctx.runDate.toISOString().slice(0, 19)}Z`.replace(/\.\d+Z$/, "Z"),
         // Liminaires COMPRIS (docs/09 §1) : copyright, message, avertissement, résumé,
         // puis bio et demande d'avis — assemblés depuis la matière déjà jugée.
-        pieces: assemblerPieces(ctx, { copyrightInclus: true }),
+        pieces: assemblerPieces(ctx, { copyrightInclus: true, qr }),
         glossary: glossaire,
         css: loadTheme({ artifactCards: ctx.mold.fabrication.artifactCards }),
       },
@@ -418,7 +521,7 @@ export async function runEbookFabrication(
   const filePath = join(dossierExports, "livre.epub");
   writeFileSync(filePath, epub);
 
-  checks.push(checkQr(ctx));
+  checks.push(checkQr(ctx, qr));
   checks.push({
     // docs/13 §1.4 exige un « rendu de contrôle » (ouverture headless + captures de 6
     // pages types). Il n'existe pas encore : le dire est le comportement (D-030) —
@@ -571,8 +674,24 @@ export async function runPrintFabrication(
       detail: motif ?? `référence ${reference}, réel ${pageCount} : dans la tolérance du dos`,
     });
   }
-  const qr = checkQr(ctx);
-  controles.push({ check: qr.check, ok: qr.ok, detail: qr.detail });
+  /**
+   * Le PDF d'impression compose les QR en VECTORIEL (docs/09 §6). Ils sont recomposés ici
+   * avec le format `p` — le suffixe d'URL distingue un scan venu du papier d'un scan venu
+   * de l'écran — et la relecture par décodeur a lieu de la même façon : `composerLesQrDuLivre`
+   * lève si l'un d'eux ne se relit pas, donc le PDF ne s'écrit pas.
+   */
+  const editionQrPrint = await prisma.edition.findUniqueOrThrow({
+    where: { id: edition.id },
+    select: { campaignCode: true },
+  });
+  const qrPrint = await composerLesQrDuLivre({
+    brand: ctx.options.brand,
+    campaignCode: editionQrPrint.campaignCode ?? undefined,
+    siteBaseUrl: baseDuSite(),
+    format: "p",
+  });
+  const controleQr = checkQr(ctx, qrPrint);
+  controles.push({ check: controleQr.check, ok: controleQr.ok, detail: controleQr.detail });
 
   const dossierExports = getPaths().bookExports(ctx.bookId, edition.dossierLabel);
   mkdirSync(dossierExports, { recursive: true });

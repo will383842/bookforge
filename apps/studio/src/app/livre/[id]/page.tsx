@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Badge, Carte, EtatVide } from "@/components/ui";
-import { chargerPieces, chargerQualite } from "@/lib/donnees";
+import { chargerPieces, chargerQualite, etatDArchivage } from "@/lib/donnees";
 import { libellePiece } from "@/lib/libelles";
+import { Archiver } from "./archiver";
 import { Regenerer } from "./regenerer";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,13 @@ export default async function OngletManuscrit({
   params: Promise<{ id: string }>;
 }): Promise<ReactNode> {
   const { id } = await params;
-  const [pieces, qualite] = await Promise.all([chargerPieces(id, "fr"), chargerQualite(id)]);
+  const [pieces, qualite, livre] = await Promise.all([
+    chargerPieces(id, "fr"),
+    chargerQualite(id),
+    // Seulement l'état d'archivage : la carte du livre est déjà chargée par le layout, et
+    // la recharger entière ici doublerait une requête lourde pour un booléen.
+    etatDArchivage(id),
+  ]);
 
   if (pieces.length === 0) {
     return (
@@ -154,6 +161,10 @@ export default async function OngletManuscrit({
           );
         })}
       </div>
+
+      {/* La corbeille (docs/18 §4). En BAS de page et non dans l'en-tête : on ouvre un
+          livre pour le lire, pas pour l'archiver. */}
+      <Archiver bookId={id} archive={livre.archive} />
     </div>
   );
 }

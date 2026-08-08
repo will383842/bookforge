@@ -425,3 +425,53 @@ export function renderSmokeReport(report: SmokeReport, colors = colorsEnabled())
   lines.push("");
   return lines.join("\n");
 }
+
+/* ------------------------------------------------------- corbeille (docs/18 §4) */
+
+/** L'inventaire de la corbeille. Une corbeille vide le DIT — le silence n'informe pas. */
+export function renderCorbeille(rapport: {
+  livres: { id: string; title: string; deletedAt: Date }[];
+  vide: boolean;
+}): string {
+  if (rapport.vide) {
+    return "\n  La corbeille est vide.\n\n";
+  }
+  const lignes = rapport.livres
+    .map(
+      (livre) => `  ${livre.deletedAt.toISOString().slice(0, 10)}  ${livre.title}  (${livre.id})`,
+    )
+    .join("\n");
+  return (
+    `\n  CORBEILLE — ${rapport.livres.length} livre(s) archivé(s)\n\n${lignes}\n\n` +
+    `  Restaurer : depuis le Studio, onglet Bibliothèque.\n` +
+    `  Effacer définitivement : bookforge corbeille --vider --yes\n\n`
+  );
+}
+
+/**
+ * Le compte rendu de la purge.
+ *
+ * Le refus affiche CE QUI SERAIT DÉTRUIT, nommément. C'est le seul instant où l'utilisateur
+ * peut encore constater qu'il s'est trompé de livre, et un « relancez avec --yes » sans la
+ * liste le priverait de ce moment-là.
+ */
+export function renderPurge(rapport: {
+  ok: boolean;
+  livres: { id: string; title: string }[];
+  sauvegardeId?: string;
+  detail: string;
+}): string {
+  if (!rapport.ok) {
+    return `\n  PURGE NON EFFECTUÉE\n\n  ${rapport.detail}\n\n`;
+  }
+  if (rapport.livres.length === 0) {
+    return `\n  ${rapport.detail}\n\n`;
+  }
+  const lignes = rapport.livres.map((livre) => `  - ${livre.title} (${livre.id})`).join("\n");
+  const sauvegarde =
+    rapport.sauvegardeId === undefined
+      ? ""
+      : `  Sauvegarde faite AVANT la purge : ${rapport.sauvegardeId}\n` +
+        `  Restauration : bookforge restore ${rapport.sauvegardeId}\n`;
+  return `\n  PURGE EFFECTUÉE\n\n${lignes}\n\n${sauvegarde}  ${rapport.detail}\n\n`;
+}

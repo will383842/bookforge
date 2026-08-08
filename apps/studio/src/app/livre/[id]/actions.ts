@@ -11,6 +11,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { archiverLivre, restaurerLivre } from "@bookforge/db";
+import { errorMessage } from "@bookforge/shared";
 import { poserCommande, prisma } from "@/lib/donnees";
 
 const regenerationSchema = z
@@ -70,4 +72,50 @@ export async function regenererChapitre(
   return {
     message: "Demande enregistrée. Le worker la prendra à son prochain passage.",
   };
+}
+
+/* ------------------------------------------------- corbeille (docs/18 §4) */
+
+const archivageSchema = z.object({ bookId: z.string().min(1) }).strict();
+
+/**
+ * Met le livre à la corbeille — la moitié RÉVERSIBLE de docs/18 §4.
+ *
+ * Elle est ici, dans le Studio, parce qu'elle ne détruit rien : le livre garde ses
+ * chapitres, ses verdicts et ses fichiers, il sort simplement des listes. La moitié
+ * irréversible — la purge, qui efface le disque — vit dans le CLI (`bookforge corbeille
+ * --vider --yes`) : l'irréversible se tape, il ne se clique pas.
+ *
+ * Contrairement aux autres actions de cet écran, celle-ci n'écrit PAS dans `CommandQueue` :
+ * il n'y a rien à exécuter par le worker, seulement une date à poser. La faire transiter
+ * par la file aurait rendu asynchrone un geste que l'utilisateur doit voir aboutir.
+ */
+export async function archiverCeLivre(
+  _precedent: ResultatRegeneration | undefined,
+  donnees: FormData,
+): Promise<ResultatRegeneration> {
+  const parse = archivageSchema.safeParse({ bookId: donnees.get("bookId") });
+  if (!parse.success) return { erreur: "Livre inconnu." };
+  try {
+    await archiverLivre(prisma(), parse.data.bookId);
+  } catch (error) {
+    // Le refus le plus fréquent est « un run est en cours », et son message dit quoi faire.
+    return { erreur: errorMessage(error) };
+  }
+  revalidatePath("/");
+  revalidatePath(`/livre/${parse.data.bookId}`);
+  return { message: "Livre mis à la corbeille. Il reste restaurable depuis la bibliothèque." };
+}
+
+/** Sort le livre de la corbeille. Rien à confirmer : c'est l'annulation d'un geste. */
+export async function restaurerCeLivre(
+  _precedent: ResultatRegeneration | undefined,
+  donnees: FormData,
+): Promise<ResultatRegeneration> {
+  const parse = archivageSchema.safeParse({ bookId: donnees.get("bookId") });
+  if (!parse.success) return { erreur: "Livre inconnu." };
+  await restaurerLivre(prisma(), parse.data.bookId);
+  revalidatePath("/");
+  revalidatePath(`/livre/${parse.data.bookId}`);
+  return { message: "Livre restauré." };
 }

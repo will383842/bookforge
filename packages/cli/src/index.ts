@@ -1,6 +1,6 @@
 /**
  * Point d'entrée du CLI `bookforge` (docs/02 §5).
- * Commandes disponibles : `doctor`, `up`, `backup`, `restore`, `secrets`, `smoke`,
+ * Commandes disponibles : `doctor`, `up`, `backup`, `restore`, `corbeille`, `secrets`, `smoke`,
  * `calibrate`, `help`, `version`. Une commande dont le code n'est pas encore écrit se
  * déclare ici avec son lot d'arrivée, pour que `bookforge help` ne mente jamais.
  */
@@ -14,6 +14,7 @@ import {
   runRestore,
   type BackupDeps,
 } from "./commands/backup";
+import { runCorbeilleList, runPurge } from "./commands/corbeille";
 import { realDoctorDeps, runDoctor } from "./commands/doctor";
 import { runCalibrate } from "./commands/calibrate";
 import { runSecretsList, runSecretsSet } from "./commands/secrets";
@@ -23,7 +24,9 @@ import {
   renderBackupList,
   renderBackupReport,
   renderDailyBackup,
+  renderCorbeille,
   renderDoctorReport,
+  renderPurge,
   renderRestoreReport,
   renderSecretsList,
   renderSecretsSet,
@@ -50,6 +53,12 @@ const COMMANDS: readonly CommandSpec[] = [
       "sauvegarde base + assets + exports (--list pour la liste, --auto pour la quotidienne)",
   },
   { name: "restore", summary: "restaure une sauvegarde datée — destructeur, exige --yes" },
+  {
+    name: "corbeille",
+    summary:
+      "liste les livres archivés ; `corbeille --vider --yes` les efface DÉFINITIVEMENT " +
+      "(sauvegarde préalable automatique)",
+  },
   {
     name: "secrets",
     summary: "liste les clés déposées ; `secrets set <nom>` en dépose une (valeur sur stdin)",
@@ -80,7 +89,8 @@ function renderHelp(): string {
     "    --json      sortie machine (doctor)",
     "    --list      liste les sauvegardes existantes (backup)",
     "    --auto      backup : sauvegarde quotidienne, sans effet si le jour est déjà couvert",
-    "    --yes       confirme une opération destructrice (restore) — alias --oui",
+    "    --yes       confirme une opération destructrice (restore, corbeille --vider) — alias --oui",
+    "    --vider     vide la corbeille : efface définitivement les livres archivés",
     "    --no-files  restaure la base seule, sans assets/ ni exports/ (restore)",
     "    --real      smoke : UN appel réel via Claude Max — CONSOMME DU QUOTA, jamais en CI",
     "    --no-color  désactive les couleurs",
@@ -105,6 +115,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       auto: { type: "boolean", default: false },
       yes: { type: "boolean", default: false },
       oui: { type: "boolean", default: false },
+      vider: { type: "boolean", default: false },
       // `calibrate --lang en` (docs/12 §2) : `runCalibrate` acceptait la locale depuis le
       // lot 4, mais aucun drapeau ne la lui passait — l'étalonnage anglais était
       // inatteignable en ligne de commande (relecture lot 7, I6).
@@ -207,6 +218,43 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write("\n  Démarrage incomplet : lancer `pnpm bookforge doctor`.\n");
     }
     return result.ok ? 0 : 1;
+  }
+
+  if (command === "corbeille") {
+    const root = repoRoot();
+    // Import paresseux, comme pour `backup` : `@bookforge/db` tire le client Prisma.
+    const { createPrismaClient, databaseUrl, createBackup, listerLaCorbeille, purgerLaCorbeille } =
+      await import("@bookforge/db");
+    const prisma = createPrismaClient();
+    try {
+      if (values.vider !== true) {
+        const rapport = await runCorbeilleList({ lister: () => listerLaCorbeille(prisma) });
+        process.stdout.write(renderCorbeille(rapport));
+        return 0;
+      }
+      const rapport = await runPurge(
+        {
+          lister: () => listerLaCorbeille(prisma),
+          purger: () =>
+            purgerLaCorbeille({
+              prisma,
+              paths,
+              confirme: true,
+              /**
+               * La sauvegarde préalable EXIGÉE par docs/18 §4, et c'est la vraie : le même
+               * `createBackup` que `bookforge backup`, pas un doublon qui divergerait.
+               */
+              sauvegarde: () => createBackup({ paths, databaseUrl: databaseUrl(), repoRoot: root }),
+            }),
+        },
+        // Confirmation EXPLICITE, jamais déduite — même règle que `restore`.
+        { confirmed: values.yes === true || values.oui === true },
+      );
+      process.stdout.write(renderPurge(rapport));
+      return rapport.ok ? 0 : 1;
+    } finally {
+      await prisma.$disconnect();
+    }
   }
 
   if (command === "backup" || command === "restore") {

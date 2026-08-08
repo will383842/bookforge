@@ -67,3 +67,31 @@ describe("câblage du CLI — les branchements que rien d'autre ne vérifie", ()
     expect(aide).toMatch(/--auto/);
   });
 });
+
+describe("câblage de la corbeille (docs/18 §4)", () => {
+  it("`corbeille` est branchée, et la purge passe par `purgerLaCorbeille`", () => {
+    // `deletedAt` a passé neuf lots en base, indexé, LU partout comme filtre et écrit par
+    // personne : le dépôt avait l'apparence d'une suppression douce implémentée. Ce test
+    // surveille l'autre moitié — celle qui efface — pour qu'elle ne redevienne pas
+    // inatteignable.
+    expect(CODE).toMatch(/command === "corbeille"/);
+    expect(CODE).toContain("purgerLaCorbeille(");
+    expect(CODE).toContain("listerLaCorbeille(");
+  });
+
+  it("la purge exige --yes, exactement comme `restore`", () => {
+    // La confirmation est LUE des arguments, jamais déduite d'un contexte.
+    expect(CODE).toMatch(/confirmed: values\.yes === true \|\| values\.oui === true/);
+  });
+
+  it("la sauvegarde préalable est la VRAIE, pas un doublon", () => {
+    // docs/18 §4 : « fait une sauvegarde préalable ». Un second chemin de sauvegarde
+    // écrit pour l'occasion aurait divergé de `bookforge backup` au premier correctif.
+    expect(CODE).toMatch(/sauvegarde: \(\) =>\s*createBackup\(/);
+  });
+
+  it("`corbeille` figure dans l'aide — une commande cachée n'existe pas", () => {
+    expect(COMMANDS.map((commande) => commande.name)).toContain("corbeille");
+    expect(renderHelp()).toContain("--vider");
+  });
+});
