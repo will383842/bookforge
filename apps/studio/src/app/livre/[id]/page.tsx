@@ -4,6 +4,7 @@ import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerPieces, chargerQualite, etatDArchivage } from "@/lib/donnees";
 import { libellePiece } from "@/lib/libelles";
 import { Archiver } from "./archiver";
+import { Editeur } from "./editeur";
 import { Regenerer } from "./regenerer";
 
 export const dynamic = "force-dynamic";
@@ -153,6 +154,19 @@ export default async function OngletManuscrit({
                     {piece.currentVersion.summary}
                   </p>
                 )}
+
+              {/* L'ÉDITEUR (docs/14 §2, docs/06 §5). Il vient AVANT « régénérer » : corriger
+                  soi-même ne coûte rien, régénérer coûte du quota — et l'ordre des boutons
+                  est une recommandation qui ne se dit pas. */}
+              {piece.currentVersion !== null && (
+                <Editeur
+                  bookId={id}
+                  chapterId={piece.id}
+                  contenu={piece.currentVersion.content}
+                  numeroVersion={piece.currentVersion.number}
+                  producedBy={piece.currentVersion.producedBy}
+                />
+              )}
 
               {piece.kind === "chapitre" && (
                 <Regenerer bookId={id} position={piece.position} titre={piece.title} />

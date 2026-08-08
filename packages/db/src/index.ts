@@ -7,3 +7,4 @@ export * from "./client";
 export * from "./seed";
 export * from "./backup";
 export * from "./corbeille";
+export * from "./edition-manuelle";

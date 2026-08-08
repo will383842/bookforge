@@ -11,7 +11,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { archiverLivre, restaurerLivre } from "@bookforge/db";
+import { archiverLivre, enregistrerEditionManuelle, restaurerLivre } from "@bookforge/db";
 import { errorMessage } from "@bookforge/shared";
 import { poserCommande, prisma } from "@/lib/donnees";
 
@@ -118,4 +118,58 @@ export async function restaurerCeLivre(
   revalidatePath("/");
   revalidatePath(`/livre/${parse.data.bookId}`);
   return { message: "Livre restauré." };
+}
+
+/* --------------------------------------- édition manuelle (docs/06 §5, docs/14 §2) */
+
+const editionSchema = z
+  .object({
+    bookId: z.string().min(1),
+    chapterId: z.string().min(1),
+    contenu: z.string().trim().min(1, "Un chapitre vide n'est pas une correction."),
+  })
+  .strict();
+
+/**
+ * ENREGISTRE UNE CORRECTION HUMAINE sur un chapitre (docs/14 §2, onglet Manuscrit).
+ *
+ * Comme l'archivage et contrairement aux régénérations, elle n'écrit PAS dans `CommandQueue` :
+ * il n'y a rien à faire exécuter par le worker, seulement une version à créer. La faire
+ * transiter par la file aurait rendu asynchrone un geste dont l'utilisateur doit voir le
+ * résultat immédiatement — il vient de taper son texte.
+ *
+ * Le re-jugement, lui, n'est pas immédiat : l'étape de Tribunal du chapitre repasse en
+ * attente et repartira à la reprise du run (docs/06 §5). C'est le pipeline qui juge, pas cet
+ * écran.
+ */
+export async function enregistrerCorrection(
+  _precedent: ResultatRegeneration | undefined,
+  donnees: FormData,
+): Promise<ResultatRegeneration> {
+  const parse = editionSchema.safeParse({
+    bookId: donnees.get("bookId"),
+    chapterId: donnees.get("chapterId"),
+    contenu: donnees.get("contenu") ?? "",
+  });
+  if (!parse.success) {
+    return { erreur: parse.error.issues[0]?.message ?? "La correction n'a pas pu être lue." };
+  }
+  try {
+    const resultat = await enregistrerEditionManuelle(prisma(), {
+      chapterId: parse.data.chapterId,
+      content: parse.data.contenu,
+    });
+    revalidatePath(`/livre/${parse.data.bookId}`);
+    return {
+      message:
+        resultat.etapesARejuger.length > 0
+          ? `Version ${resultat.numero} enregistrée. Le chapitre repassera devant les juges à la reprise.`
+          : `Version ${resultat.numero} enregistrée.`,
+    };
+  } catch (error) {
+    // Les refus portent leur geste : « mettez la fabrication en pause », « le texte est
+    // identique ». Les remplacer par un message générique perdrait exactement l'information
+    // qui permet de s'y prendre autrement.
+    return { erreur: errorMessage(error) };
+  }
 }

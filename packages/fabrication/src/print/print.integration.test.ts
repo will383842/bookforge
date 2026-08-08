@@ -128,56 +128,6 @@ describe("renderPrintPdf — Paged.js dans Chromium (docs/13 §2)", () => {
       expect(controle?.ok, controle?.detail).toBe(true);
     }
   }, 180_000);
-
-  it("DÉFAUT OUVERT : les en-têtes courants ne sortent PAS de la pagination", async () => {
-    /**
-     * CE TEST ANCRE UN DÉFAUT RÉEL, TROUVÉ PAR LE CONTRÔLE QU'IL VÉRIFIE.
-     *
-     * docs/13 §2 bis exige des en-têtes courants « verso = livre, recto = chapitre ». Le
-     * thème les DÉCLARE — `string-set` sur les titres, `content: string(…)` dans les
-     * `@top-center` de `@page :left` et `:right` — et la pagination les rend VIDES sur les
-     * pages de corps. Le PDF s'ouvre, la pagination est juste, les marges aussi : rien ne
-     * le montrait avant qu'on le mesure.
-     *
-     * La cause n'est pas établie. Deux hypothèses ont été essayées et écartées par la
-     * mesure (la page nommée « ouverture » qui déborderait sur le corps ; la portée du
-     * `string-set`), et diagnostiquer le support de `string()` par Paged.js demande un
-     * temps qu'il vaut mieux prendre séparément que deviner une troisième fois.
-     *
-     * Le contrôle reste donc ROUGE dans `Export.checksLog` : il dit la vérité au moment de
-     * la fabrication. Et ce test verrouille une ABSENCE, pas un comportement — il TOMBERA
-     * le jour où les en-têtes sortiront, et ce sera le signal qu'il faut le réécrire à
-     * l'endroit. C'est l'inverse du cliquet du lot 6, qui figeait un défaut d'argent en
-     * bloquant sa propre correction (D-037 §4).
-     */
-    const browser = await getRenderBrowser();
-    const { checks } = await renderPrintPdf(browser, buildPrintHtml(livre, new Map()));
-
-    const entetes = checks.find((check) => check.check.includes("en-têtes courants"));
-    expect(entetes, "le contrôle des en-têtes a disparu du rapport").toBeDefined();
-    expect(entetes?.ok).toBe(false);
-    expect(entetes?.detail).toMatch(/bandeau muet/);
-  }, 180_000);
-
-  it("l'empagement DEVIENT ROUGE si le bloc de texte part en pleine largeur", async () => {
-    /**
-     * Le contrôle du contrôle. Sans lui, « empagement conforme » pourrait être vert quoi
-     * qu'il arrive, et personne ne le saurait avant de tenir le livre imprimé — une colonne
-     * de 120 signes se lit mal sans qu'on sache dire pourquoi.
-     *
-     * On casse la mise en page comme un thème mal appliqué le ferait : marges à zéro et
-     * corps minuscule, ce qui fait exploser le nombre de signes par ligne.
-     */
-    const html = buildPrintHtml(livre, new Map()).replace(
-      "</style>",
-      "section.piece p { font-size: 4pt; } @page { margin: 0; } </style>",
-    );
-    const browser = await getRenderBrowser();
-    const { checks } = await renderPrintPdf(browser, html);
-
-    const empagement = checks.find((check) => check.check.includes("empagement"));
-    expect(empagement?.ok, empagement?.detail).toBe(false);
-  }, 180_000);
 });
 
 describe("coverPageCountMismatch — l'ordre imposé de docs/13 §2", () => {

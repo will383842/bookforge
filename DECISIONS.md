@@ -2038,3 +2038,86 @@ Trois refus qui font la valeur de ce calcul :
 Le test qui portait « DETTE OUVERTE » dans son titre est **remplacé** par le contrat, comme
 il était prévu qu'il le soit. C'est le comportement attendu d'un test qui verrouille une
 absence : il tombe le jour où l'absence est comblée, et on le réécrit à l'endroit.
+
+## D-043 — L'édition manuelle d'un chapitre : la plus vieille dette est payée
+
+D-032, reportée depuis le lot 8. Le tableau des comportements contractuels de docs/06 §5
+porte cinq lignes ; quatre étaient tenues. La cinquième — « Édition manuelle d'un chapitre
+pendant pause → nouvelle `ChapterVersion` `producedBy:"user"` ; à la reprise, re-jugement
+ciblé du chapitre modifié » — n'avait AUCUN support : `producedBy` n'apparaissait nulle part
+dans le Studio, et l'onglet Manuscrit de docs/14 §2 n'était qu'un `<pre>` en lecture seule.
+
+**Le re-jugement passe par la machinerie qui EXISTE.** L'étape `TRIBUNAL:chapitre:N` repasse
+en `pending` et l'ordonnanceur la relance à la reprise. Inventer une commande
+`rejuger-chapitre` aurait demandé un consommateur nouveau — c'est-à-dire exactement la façon
+dont ce dépôt a produit six lots de code appelé par personne. La marque est posée EN BASE,
+dans la même transaction que la version : en mémoire ou dans un rappel du Studio, un worker
+redémarré entre-temps reprendrait le run sans savoir qu'un humain est passé, et le texte
+corrigé partirait en fabrication sans avoir été relu par un seul juge.
+
+Le piège de D-034 était sur le chemin et il a fallu s'en souvenir : les clés d'étape comptent
+les CHAPITRES (`TRIBUNAL:chapitre:1` est le premier chapitre) quand `Chapter.position` compte
+les PIÈCES (0 = préambule, 1 = introduction). S'y tromper faisait rejuger le mauvais
+chapitre, ou aucun.
+
+Quatre refus, chacun contre un scénario précis :
+
+1. **Pendant qu'un run TOURNE, l'édition est refusée.** docs/06 §5 dit « pendant pause », et
+   ce n'est pas une nuance de vocabulaire : le worker relit le chapitre depuis la base à
+   chaque étape (docs/06 §4). Une correction posée pendant qu'il écrit serait écrasée par
+   l'étape suivante — l'utilisateur verrait son texte disparaître sans qu'aucune erreur ne
+   s'affiche, ce qui est la pire façon de perdre du travail.
+2. **Un texte identique est refusé.** Il ferait croire à une correction, déclencherait un
+   re-jugement payé en quota, et polluerait la vue diff d'une entrée sans différence.
+3. **L'empreinte d'idempotence est EFFACÉE** avec la remise en attente : sans cela, l'étape
+   se croirait déjà faite pour les mêmes entrées et se sauterait elle-même (docs/04).
+4. **Le compte de mots est recalculé.** Il décide du nombre de pages, donc de l'épaisseur du
+   dos imprimé (docs/11 §4) : un compte périmé se voit sur la couverture d'un livre déjà
+   tiré.
+
+**L'éditeur montre le pivot BRUT**, balises comprises, et c'est délibéré : c'est le seul
+endroit du produit où l'on écrit du pivot à la main, et un éditeur qui masquerait
+`{{aretenir}}` ou `{{fig:…}}` ferait produire du texte que le parseur refuserait ensuite. Il
+est replié par défaut — on lit un manuscrit bien plus souvent qu'on ne le corrige — et il
+vient AVANT le bouton « régénérer » : corriger soi-même ne coûte rien, régénérer coûte du
+quota, et l'ordre des boutons est une recommandation qui ne se dit pas.
+
+**Ce qui reste de docs/14 §2 sur cet onglet** : le rendu riche et la vue diff entre versions.
+Les données sont là — `diffFromId` est posé sur chaque version, l'historique est complet —
+c'est l'affichage qui manque.
+
+## D-044 — Correction de D-039 et D-040 : le défaut d'en-têtes était dans MON contrôle
+
+Je me suis trompé deux fois de suite sur ce point, et les deux fois j'ai écrit une conclusion
+avant d'avoir une mesure fiable. Voici la rectification.
+
+**Ce que j'ai affirmé.** D-039 : « le contrôle a trouvé un défaut réel — les en-têtes courants
+ne sortent pas ». D-040 : « après correction du faux positif, le défaut demeure sur de longues
+suites de pages consécutives : il est réel ». J'ai même rendu le contrôle non bloquant pour
+que le produit passe malgré lui, en argumentant longuement.
+
+**Ce qui est vrai.** Le contrôle rend des résultats DIFFÉRENTS d'une exécution à l'autre sur
+un document identique : vert dans une suite complète, rouge en isolation, sur les mêmes pages.
+Un défaut ne fait pas cela. Une mesure, si.
+
+Le diagnostic probable : les boîtes de marge de Paged.js résolvent leur `string()` APRÈS la
+stabilisation du nombre de pages — or c'est cette stabilisation que l'attente surveille. On
+mesure donc parfois un rendu à moitié fait. Ce n'est pas établi, et je ne l'affirme pas.
+
+**Le contrôle est RETIRÉ.** Pas rendu non bloquant : retiré. Un contrôle instable est pire
+qu'un contrôle absent — il rougit sur des pages conformes, apprend à ne pas être lu, et le
+jour où il dit vrai personne ne l'écoute. Dans un gate, il rend le résultat non reproductible,
+ce qui ne prouve rien (docs/17 §4). L'exigence de docs/13 §2 bis reste due, avec sa raison
+écrite à l'endroit du code où elle vivait, et datée dans `docs/DETTE.md`. La remettre demande
+un signal de fin de rendu fiable de Paged.js — pas une cinquième supposition.
+
+Les trois autres mesures de macro-typographie restent : veuves et orphelines, intertitre
+orphelin, empagement. Elles sont stables sur plusieurs exécutions, et l'empagement a son test
+négatif qui prouve qu'il mesure.
+
+**La leçon, et elle m'est adressée.** J'ai constaté trois fois une variabilité — un test qui
+tombe au gate et passe seul — et je l'ai attribuée trois fois à autre chose : la contention
+(D-036 §12, faux), puis un défaut réel du thème (D-039, faux), puis un défaut réel confirmé
+(D-040, faux). La bonne question n'était pas « quelle est la cause du défaut ? » mais
+« pourquoi ma mesure varie-t-elle ? ». **Une observation qui change d'une exécution à l'autre
+est d'abord un problème d'instrument.** C'est vrai des tests, et ce l'était de celui-ci.

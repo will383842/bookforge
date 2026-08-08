@@ -325,32 +325,23 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
       });
 
       /**
-       * 3. EN-TÊTES COURANTS — « verso = livre, recto = chapitre » (docs/13 §2 bis). Les
-       *    `string-set` du thème restent vides si aucun `content(text)` n'a été capté : la
-       *    page sort alors avec un bandeau muet, ce qui ne se voit qu'à l'impression. Les
-       *    liminaires n'en portent pas, et c'est voulu — on ne contrôle que les pages qui
-       *    portent du texte courant.
+       * 3. LES EN-TÊTES COURANTS NE SONT PAS MESURÉS ICI, ET C'EST UN AVEU.
+       *
+       * docs/13 §2 bis les exige (« verso = livre, recto = chapitre »), le thème les déclare,
+       * et une première version de ce contrôle a été écrite. Elle a été RETIRÉE : ses
+       * résultats variaient d'une exécution à l'autre sur un document identique — verts dans
+       * une suite complète, rouges en isolation, sur les mêmes pages.
+       *
+       * Le diagnostic est probablement une course : les boîtes de marge de Paged.js résolvent
+       * leur `string()` après la stabilisation du nombre de pages, qui est ce que l'attente
+       * ci-dessus surveille. On mesure donc parfois un rendu à moitié fait.
+       *
+       * Un contrôle instable est pire qu'un contrôle absent. Il rougit sur des pages
+       * conformes, apprend à ne pas être lu, et le jour où il dit vrai personne ne l'écoute —
+       * et dans un gate, il rend le résultat non reproductible, ce qui ne prouve rien
+       * (docs/17 §4). Le remettre demande un signal de fin de rendu fiable de Paged.js, pas
+       * une cinquième supposition. Daté dans `docs/DETTE.md`.
        */
-      const entetesVides: number[] = [];
-      pagesDom.forEach((pageEl, index) => {
-        if (index === 0) return;
-        if (pageEl.querySelector("section.piece p") === null) return;
-        /**
-         * Les pages d'OUVERTURE n'ont ni folio ni en-tête — « la convention de l'édition »
-         * (`@page ouverture` du thème, docs/09 §1). Elles portent pourtant du texte, donc le
-         * premier jet de ce contrôle les comptait comme des bandeaux muets : il rougissait
-         * sur des pages parfaitement conformes.
-         *
-         * Un contrôle qui se trompe est pire qu'un contrôle absent — il apprend à ne pas
-         * être lu, et le jour où il dit vrai, personne ne l'écoute. D'où cette exclusion,
-         * qui n'est pas une indulgence mais la règle elle-même.
-         */
-        if (pageEl.querySelector("section.piece > h1") !== null) return;
-        const entete = pageEl.querySelector(".pagedjs_margin-top-center .pagedjs_margin-content");
-        if (entete === null || (entete.textContent ?? "").trim() === "") {
-          entetesVides.push(index + 1);
-        }
-      });
 
       /**
        * 4. EMPAGEMENT — « 60-70 signes par ligne » (docs/13 §2 bis). On mesure la largeur
@@ -377,7 +368,6 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
         ouverturesPaires,
         veuves,
         intertitresOrphelins,
-        entetesVides,
         signesParLigne,
       };
     });
@@ -414,32 +404,6 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
           mesures.intertitresOrphelins.length === 0
             ? "tout intertitre est suivi d'au moins deux lignes sur sa page"
             : `intertitre en pied de page ${mesures.intertitresOrphelins.join(", ")}`,
-      },
-      {
-        /**
-         * NON BLOQUANT, et c'est un choix argumenté — pas une facilité.
-         *
-         * Le contrôle dit vrai : sur une part des pages de corps, les `@top-center` de
-         * `@page :left` / `:right` ressortent vides de la pagination alors que le thème les
-         * déclare correctement. La cause n'est pas établie (support de `string()` par
-         * Paged.js ; trois hypothèses écartées par la mesure, D-039).
-         *
-         * Le rendre bloquant arrêterait TOUTE fabrication print sur un défaut d'en-tête
-         * courant — un livre parfaitement lisible, aux marges justes, à la pagination juste,
-         * refusé pour un bandeau. La proportion est fausse : ce défaut coûte du confort de
-         * lecture, pas la publication.
-         *
-         * Il reste donc ROUGE dans `Export.checksLog`, visible à chaque fabrication et au
-         * point de contrôle, et un test verrouille l'absence en la nommant. Ce qui serait
-         * malhonnête, ce serait de le rendre vert.
-         */
-        blocking: false,
-        check: "en-têtes courants présents sur les pages de corps (docs/13 §2 bis)",
-        ok: mesures.entetesVides.length === 0,
-        detail:
-          mesures.entetesVides.length === 0
-            ? "verso et recto portent leur en-tête"
-            : `bandeau muet en page ${mesures.entetesVides.join(", ")}`,
       },
       {
         check: "empagement : 60-70 signes par ligne (docs/13 §2 bis)",
