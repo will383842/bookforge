@@ -18,6 +18,7 @@ import {
   authorPageSchema,
   campaignCodeSchema,
   getPaths,
+  validateLiminaires,
   launchPlanSchema,
   printIsbnSchema,
   retainedKeywordSchema,
@@ -471,6 +472,29 @@ export async function runEbookFabrication(
       ? (champ(z3, "insideSummary") ?? `${ctx.options.title}.`)
       : `${ctx.options.title} — English edition.`;
 
+  /**
+   * LES LIMINAIRES COMPLETS (docs/09 §3) — le seul invariant de la liste qui n'avait aucun
+   * code.
+   *
+   * Le contrôle porte sur les pièces RÉELLEMENT assemblées, pas sur l'intention : c'est la
+   * même exigence que la discipline recto, vérifiée « sur le PDF produit, pas sur
+   * l'intention ». Et il LÈVE plutôt qu'il n'avertit, parce que le document ne laisse pas
+   * de place au doute : « un livre sans page de copyright ne part pas en fabrication ».
+   */
+  const piecesAssemblees = assemblerPieces(ctx, { copyrightInclus: true, qr });
+  const liminaires = validateLiminaires(piecesAssemblees.map((piece) => piece.kind));
+  if (!liminaires.ok) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Fabrication arrêtée — liminaires non conformes (docs/09 §1 et §3) : ` +
+        liminaires.errors.map((erreur) => erreur.message).join(" "),
+      { errors: liminaires.errors.map((erreur) => erreur.code) },
+    );
+  }
+  for (const avertissement of liminaires.warnings) {
+    deps.log.warn({ code: avertissement.code }, avertissement.message);
+  }
+
   const construire = async (imagesChoisies: EpubImage[]) =>
     buildEpub(
       {
@@ -485,7 +509,7 @@ export async function runEbookFabrication(
         modifiedAt: `${ctx.runDate.toISOString().slice(0, 19)}Z`.replace(/\.\d+Z$/, "Z"),
         // Liminaires COMPRIS (docs/09 §1) : copyright, message, avertissement, résumé,
         // puis bio et demande d'avis — assemblés depuis la matière déjà jugée.
-        pieces: assemblerPieces(ctx, { copyrightInclus: true, qr }),
+        pieces: piecesAssemblees,
         glossary: glossaire,
         css: loadTheme({ artifactCards: ctx.mold.fabrication.artifactCards }),
       },
@@ -665,7 +689,9 @@ export async function runPrintFabrication(
     select: { id: true, layers: true },
   });
   const reference = (design?.layers as { pageCountReference?: unknown } | null)?.pageCountReference;
-  const controles: { check: string; ok: boolean; detail: string }[] = [...checks];
+  const controles: { check: string; ok: boolean; detail: string; blocking?: boolean }[] = [
+    ...checks,
+  ];
   if (typeof reference === "number") {
     const motif = coverPageCountMismatch(reference, pageCount);
     controles.push({
@@ -698,7 +724,11 @@ export async function runPrintFabrication(
   const filePath = join(dossierExports, "interieur-print.pdf");
   writeFileSync(filePath, pdf);
 
+  // Tous les rouges sont ARCHIVÉS ; seuls les bloquants arrêtent la fabrication. Le défaut
+  // qui ne bloque pas reste écrit dans `checksLog` et remonte au point de contrôle : il est
+  // vu, il n'est simplement pas fatal.
   const rouges = controles.filter((check) => !check.ok);
+  const bloquants = rouges.filter((check) => check.blocking !== false);
   await prisma.export.create({
     data: {
       editionId: edition.id,
@@ -708,11 +738,14 @@ export async function runPrintFabrication(
       checksLog: controles as never,
     },
   });
-  if (rouges.length > 0) {
+  for (const signale of rouges.filter((check) => check.blocking === false)) {
+    deps.log.warn({ check: signale.check, detail: signale.detail }, "contrôle print en écart");
+  }
+  if (bloquants.length > 0) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
-      `Validations print en échec : ${rouges.map((check) => `${check.check} — ${check.detail}`).join(" | ")}`,
-      { checks: rouges },
+      `Validations print en échec : ${bloquants.map((check) => `${check.check} — ${check.detail}`).join(" | ")}`,
+      { checks: bloquants },
     );
   }
   return { format: "print", filePath, sizeBytes: pdf.byteLength, pageCount, checks: controles };

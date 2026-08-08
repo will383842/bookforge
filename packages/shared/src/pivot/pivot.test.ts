@@ -16,7 +16,7 @@ import {
   walkPivot,
   type PivotNode,
 } from "./parser";
-import { countBullets, validateChapterStructure } from "./structure";
+import { countBullets, validateChapterStructure, validateLiminaires } from "./structure";
 
 /* ------------------------------------------------------------------------ parseur */
 
@@ -284,5 +284,49 @@ describe("invariants mécaniques du chapitre (docs/09 §3)", () => {
       "ACTION_MANQUANTE",
       "ARETENIR_MANQUANT",
     ]);
+  });
+});
+
+describe("validateLiminaires — « aucun ne manque, dans cet ordre » (docs/09 §3)", () => {
+  it("accepte les liminaires complets dans l'ordre canonique", () => {
+    const rapport = validateLiminaires([
+      "copyright",
+      "message-aux-lecteurs",
+      "avertissement",
+      "resume",
+      "chapitre",
+    ]);
+    expect(rapport.ok).toBe(true);
+    expect(rapport.warnings).toEqual([]);
+  });
+
+  it("REFUSE un livre sans page de copyright", () => {
+    // docs/09 §3, mot pour mot : « un livre sans page de copyright ne part pas en
+    // fabrication ». Ce n'est pas un livre mal fait, c'est un livre qu'on ne peut pas
+    // publier.
+    const rapport = validateLiminaires(["message-aux-lecteurs", "avertissement", "resume"]);
+    expect(rapport.ok).toBe(false);
+    expect(rapport.errors.map((e) => e.code)).toContain("liminaire-manquant");
+    expect(rapport.errors[0]?.message).toMatch(/copyright/);
+  });
+
+  it("REFUSE un avertissement placé APRÈS le résumé", () => {
+    // Un avertissement qui se lit après avoir donné envie se lit trop tard.
+    const rapport = validateLiminaires([
+      "copyright",
+      "message-aux-lecteurs",
+      "resume",
+      "avertissement",
+    ]);
+    expect(rapport.ok).toBe(false);
+    expect(rapport.errors.map((e) => e.code)).toContain("liminaire-hors-ordre");
+  });
+
+  it("un résumé ABSENT est un avertissement, pas une erreur (D-031)", () => {
+    // L'édition anglaise n'en a pas tant que le Bureau du Buzz EN n'a pas produit le sien :
+    // en faire une erreur bloquerait une fabrication légitime.
+    const rapport = validateLiminaires(["copyright", "message-aux-lecteurs", "avertissement"]);
+    expect(rapport.ok).toBe(true);
+    expect(rapport.warnings.map((w) => w.code)).toContain("resume-absent");
   });
 });

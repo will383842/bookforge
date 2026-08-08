@@ -215,3 +215,59 @@ dl.lexique dt {
 dl.lexique dd {
   margin: 0 0 0 1.2em;
 }
+
+/* ------------------------------------------------------- liminaires (docs/09 §1) */
+
+/*
+ * Le FAUX-TITRE : titre seul, composé grand, rien d'autre. Ni folio ni en-tête — c'est la
+ * toute première page du livre, et une convention d'imprimerie constante.
+ */
+section.piece.faux-titre {
+  page: ouverture;
+  text-align: center;
+}
+
+section.piece.faux-titre h1.titre-livre {
+  margin-top: calc(12 * var(--ligne));
+  font-size: calc(1.6 * var(--corps-h1));
+}
+
+/*
+ * Le SOMMAIRE. Les numéros de page viennent de `target-counter`, résolu par Paged.js APRÈS
+ * la pagination : un sommaire composé autrement serait faux dès qu'une page blanche
+ * d'imposition décale la suite.
+ */
+ol.sommaire {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+ol.sommaire li.entree-sommaire {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  margin-bottom: var(--ligne);
+}
+
+ol.sommaire li.entree-sommaire a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Les points de conduite : ils guident l'œil du titre vers son numéro. */
+ol.sommaire li.entree-sommaire a::after {
+  content: leader(". ") target-counter(attr(href url), page);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * La page de titre porte le titre en clair ET un h1 lu par les seules technologies
+ * d'assistance : le titre composé est un `<p>` pour ne pas voler à `string-set` le
+ * `titre-chapitre` des en-têtes courants.
+ */
+section.piece.page-de-titre p.titre-compose {
+  font-size: var(--corps-h1);
+  line-height: calc(2 * var(--ligne));
+  margin-bottom: var(--ligne);
+}

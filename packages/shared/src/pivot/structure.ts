@@ -137,3 +137,81 @@ export function validateChapterStructure(
 
   return { ok: errors.length === 0, errors, warnings };
 }
+
+/* ------------------------------------------- liminaires complets (docs/09 §3) */
+
+/**
+ * L'ORDRE CANONIQUE des liminaires (docs/09 §1). Les `kind` sont ceux que la fabrication
+ * assemble ; le faux-titre et la page de titre sont composés par le générateur print et
+ * n'ont pas de pièce en base — ils sont donc hors de ce contrôle, qui porte sur ce que
+ * le pipeline PRODUIT.
+ */
+export const LIMINAIRES_ORDONNES = [
+  "copyright",
+  "message-aux-lecteurs",
+  "avertissement",
+  "resume",
+] as const;
+
+/**
+ * « Liminaires complets : […] présents, dans cet ordre, et aucun ne manque. Un livre sans
+ * page de copyright ne part pas en fabrication » (docs/09 §3).
+ *
+ * Cet invariant était le seul de la liste de docs/09 §3 à n'avoir aucun code. Les autres —
+ * un `{{aretenir}}` par chapitre, les termes du lexique, les figures approuvées, la
+ * discipline recto — sont vérifiés ; celui-ci ne l'était pas, et c'est le plus grossier :
+ * un livre sans page de copyright n'est pas un livre mal fait, c'est un livre qu'on ne peut
+ * pas publier.
+ *
+ * Le contrôle porte sur l'ORDRE autant que sur la présence. Un avertissement placé après le
+ * résumé se lit après avoir donné envie — donc trop tard — et une page de copyright qui
+ * dériverait ailleurs qu'en verso de la page de titre sortirait de la convention que
+ * docs/09 §1 pose sans exception.
+ *
+ * `resume` est OPTIONNEL : docs/12 laisse l'édition anglaise sans résumé tant que le Bureau
+ * du Buzz EN n'a pas produit le sien (D-031). Son absence n'est donc pas une erreur ; sa
+ * mauvaise place, si.
+ */
+export function validateLiminaires(kinds: readonly string[]): StructureReport {
+  const errors: StructureIssue[] = [];
+  const warnings: StructureIssue[] = [];
+
+  const obligatoires = LIMINAIRES_ORDONNES.filter((kind) => kind !== "resume");
+  for (const attendu of obligatoires) {
+    if (!kinds.includes(attendu)) {
+      errors.push({
+        code: "liminaire-manquant",
+        message:
+          `Liminaire manquant : « ${attendu} » (docs/09 §1 et §3). ` +
+          (attendu === "copyright"
+            ? "Un livre sans page de copyright ne part pas en fabrication."
+            : "Les liminaires sont contractuels, pas décoratifs."),
+      });
+    }
+  }
+  if (!kinds.includes("resume")) {
+    warnings.push({
+      code: "resume-absent",
+      message:
+        "Aucun résumé intérieur (docs/09 §1, ligne 8) : normal pour une édition traduite " +
+        "tant que le Bureau du Buzz EN n'a pas produit le sien (D-031), anormal en français.",
+    });
+  }
+
+  // L'ordre, sur les seuls liminaires réellement présents : on ne reproche pas une place à
+  // une pièce absente, on l'a déjà signalée au-dessus.
+  const presents = LIMINAIRES_ORDONNES.filter((kind) => kinds.includes(kind));
+  const rangs = presents.map((kind) => kinds.indexOf(kind));
+  for (let i = 1; i < rangs.length; i += 1) {
+    if ((rangs[i] ?? 0) < (rangs[i - 1] ?? 0)) {
+      errors.push({
+        code: "liminaire-hors-ordre",
+        message:
+          `Liminaire hors d'ordre : « ${presents[i]} » précède « ${presents[i - 1]} ». ` +
+          `L'ordre de docs/09 §1 est ${LIMINAIRES_ORDONNES.join(" → ")}.`,
+      });
+    }
+  }
+
+  return { ok: errors.length === 0, errors, warnings };
+}

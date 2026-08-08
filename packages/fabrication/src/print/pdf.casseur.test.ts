@@ -142,3 +142,74 @@ describe("coverPageCountMismatch — la tolérance du dos aux frontières exacte
     expect(gutterIn(145)).not.toBe(gutterIn(151));
   });
 });
+
+/**
+ * LES LIMINAIRES DU PRINT (docs/09 §1 et §3).
+ *
+ * Le tableau de docs/09 §1 est contractuel : faux-titre en page 1, page de titre en 3,
+ * copyright en 4, message aux lecteurs en 5, sommaire en 7. Le PDF n'avait NI faux-titre NI
+ * sommaire — un guide pratique imprimé sans table des matières, ce qu'aucun test ne
+ * regardait parce qu'aucun ne lisait la liste des sections produites.
+ *
+ * Le sommaire est « généré, jamais écrit » (docs/09 §1) : il se déduit des pièces, donc il
+ * ne peut pas mentir sur le nombre de chapitres. Ses numéros de page viennent de
+ * `target-counter`, résolu par Paged.js à la pagination — un sommaire dont les numéros
+ * seraient composés à la main serait faux dès la première réimpression.
+ */
+describe("liminaires du PDF print (docs/09 §1)", () => {
+  const livre: PrintInput = {
+    title: "Déployer l'IA",
+    subtitle: "Sans y laisser son équipe",
+    author: "Claire Vasseur",
+    publisher: "SAS AXION-IA",
+    language: "fr",
+    year: "2026",
+    aiMention: "Texte assisté par IA.",
+    pieces: [
+      { position: 1, kind: "introduction", title: "Introduction", content: "Ouverture." },
+      { position: 2, kind: "chapitre", title: "Le premier pas", content: "Corps." },
+      { position: 3, kind: "chapitre", title: "Le deuxième pas", content: "Corps." },
+    ],
+    glossary: [],
+  };
+
+  it("compose un FAUX-TITRE avant la page de titre — c'est lui qui cale la pagination", () => {
+    const html = buildPrintHtml(livre, new Map());
+    const fauxTitre = html.indexOf('class="piece faux-titre"');
+    const pageDeTitre = html.indexOf('class="piece page-de-titre"');
+    expect(fauxTitre, "aucun faux-titre composé").toBeGreaterThan(-1);
+    expect(fauxTitre).toBeLessThan(pageDeTitre);
+  });
+
+  it("génère un SOMMAIRE à partir des pièces, jamais écrit à la main", () => {
+    const html = buildPrintHtml(livre, new Map());
+    expect(html).toContain('data-kind="sommaire"');
+    // Une entrée par pièce, ancrée sur la pièce elle-même.
+    for (const piece of livre.pieces) {
+      expect(html).toContain(piece.title);
+    }
+    const entrees = (html.match(/class="entree-sommaire"/g) ?? []).length;
+    expect(entrees).toBe(livre.pieces.length);
+  });
+
+  it("le sommaire s'ADAPTE au nombre réel de chapitres", () => {
+    // « s'adapte au nombre réel de chapitres » (docs/09 §1) : la garantie tient parce que
+    // le sommaire est dérivé, pas saisi.
+    const court = buildPrintHtml({ ...livre, pieces: [livre.pieces[0]!] }, new Map());
+    expect((court.match(/class="entree-sommaire"/g) ?? []).length).toBe(1);
+  });
+
+  it("les liminaires sont dans l'ORDRE de docs/09 §1", () => {
+    const html = buildPrintHtml(livre, new Map());
+    const rang = (marqueur: string): number => html.indexOf(marqueur);
+    const ordre = [
+      rang('class="piece faux-titre"'),
+      rang('class="piece page-de-titre"'),
+      rang('class="piece copyright"'),
+      rang('data-kind="sommaire"'),
+    ];
+    for (const position of ordre) expect(position).toBeGreaterThan(-1);
+    // Strictement croissant : un liminaire hors d'ordre se voit à l'impression, jamais avant.
+    expect([...ordre].sort((a, b) => a - b)).toEqual(ordre);
+  });
+});

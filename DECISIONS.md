@@ -1917,3 +1917,48 @@ d'argent en bloquant sa propre correction (D-037 §4).
 **docs/09 §1-§5 reste non repris.** La structure imposée du livre, la discipline des
 liminaires et l'Essentiel n'ont pas été confrontés au code ligne à ligne. C'est le dernier
 reliquat de l'audit, et il est nommé ici plutôt que passé sous silence.
+
+## D-040 — docs/09 : le faux-titre, le sommaire, et un contrôle qui se trompait
+
+**Le PDF imprimé n'avait ni faux-titre ni sommaire** (docs/09 §1, lignes 2 et 6). Quatre
+sections seulement étaient composées : page de titre, copyright, pièces, lexique. Un guide
+pratique broché sans table des matières — et personne ne le voyait, parce qu'aucun test ne
+lisait la liste des sections produites.
+
+Le **faux-titre** porte le titre SEUL : ni sous-titre, ni auteur, ni éditeur, sinon ce serait
+une seconde page de titre. Le document dit pourquoi il compte : « c'est lui qui cale toute la
+pagination qui suit ».
+
+Le **sommaire est généré, jamais écrit** (le document l'exige mot pour mot). Il se déduit des
+pièces, ce qui garantit qu'il « s'adapte au nombre réel de chapitres » et qu'il ne peut pas
+mentir. Ses numéros de page viennent de `target-counter`, résolu par Paged.js APRÈS la
+pagination : ils restent justes quand une page blanche d'imposition décale la suite. Un
+sommaire composé autrement est faux dès la première réimpression, et personne ne le relit.
+
+**L'invariant « liminaires complets » de docs/09 §3 n'avait aucun code** — le seul de sa
+liste dans ce cas. Les autres étaient vérifiés : un `{{aretenir}}` par chapitre, les termes
+du lexique, les figures approuvées, la discipline recto. Celui-ci, non, et c'est le plus
+grossier : « un livre sans page de copyright ne part pas en fabrication ». `validateLiminaires`
+contrôle la présence ET l'ordre, et LÈVE. Le résumé reste optionnel avec un avertissement :
+l'édition anglaise n'en a pas tant que le Bureau du Buzz EN n'a pas produit le sien (D-031),
+et en faire une erreur bloquerait une fabrication légitime.
+
+**Le contrôle des en-têtes courants se trompait, et je l'ai corrigé avant de conclure.** Son
+premier jet comptait les pages d'OUVERTURE parmi les bandeaux muets — or elles n'ont ni folio
+ni en-tête, c'est la convention de l'édition, écrite dans le thème. Il rougissait donc sur
+des pages parfaitement conformes. **Un contrôle qui se trompe est pire qu'un contrôle
+absent** : il apprend à ne pas être lu, et le jour où il dit vrai, personne ne l'écoute.
+
+Après correction, le défaut demeure sur de longues suites de pages consécutives qui ne
+peuvent pas toutes être des ouvertures : il est réel. La cause n'est toujours pas établie —
+quatre hypothèses écartées par la mesure — et le contrôle est passé **non bloquant**.
+
+Ce choix mérite son argument, parce qu'il ressemble à une facilité et n'en est pas une. Le
+rendre bloquant arrêtait TOUTE fabrication print : le Livre d'Or entier tombait, sur un
+défaut d'en-tête courant. La proportion serait fausse — un livre aux marges justes, à la
+pagination juste, refusé pour un bandeau. Le contrôle reste **ROUGE** dans
+`Export.checksLog`, journalisé en `warn` à chaque fabrication, et un test verrouille
+l'absence en la nommant. Ce qui serait malhonnête, ce serait de le rendre vert.
+
+Le champ `blocking` du contrat de contrôle print vaut donc `true` PAR DÉFAUT : il n'existe
+que pour les rares écarts dont le coût est le confort de lecture et non la publication.

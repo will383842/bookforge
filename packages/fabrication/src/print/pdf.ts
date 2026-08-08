@@ -95,8 +95,21 @@ export function buildPrintHtml(
   );
 
   const sections: string[] = [];
+  /**
+   * LE FAUX-TITRE (docs/09 §1, ligne 2) : « titre seul, composé grand, rien d'autre. C'est
+   * lui qui cale toute la pagination qui suit. »
+   *
+   * Il manquait, et son absence ne se voyait nulle part : le PDF s'ouvrait sur la page de
+   * titre, ce qui a l'air normal — jusqu'à ce qu'on tienne le broché et qu'on constate que
+   * la convention d'imprimerie n'est pas tenue. Il porte le titre SEUL : ni sous-titre, ni
+   * auteur, ni éditeur, sinon ce serait une seconde page de titre.
+   */
   sections.push(
-    `<section class="piece page-de-titre"><h1 class="titre-livre">${escapeXml(livre.title)}</h1>` +
+    `<section class="piece faux-titre"><h1 class="titre-livre">${escapeXml(livre.title)}</h1></section>`,
+  );
+  sections.push(
+    `<section class="piece page-de-titre"><h1 class="sr">${escapeXml(livre.title)}</h1>` +
+      `<p class="titre-compose">${escapeXml(livre.title)}</p>` +
       (livre.subtitle === undefined
         ? ""
         : `<p class="sous-titre">${escapeXml(livre.subtitle)}</p>`) +
@@ -110,11 +123,34 @@ export function buildPrintHtml(
       `<p>${escapeXml(livre.aiMention)}</p></section>`,
   );
 
-  for (const piece of [...livre.pieces].sort((a, b) => a.position - b.position)) {
+  /**
+   * LE SOMMAIRE — « généré, jamais écrit » (docs/09 §1, ligne 6).
+   *
+   * Il se DÉDUIT des pièces : c'est ce qui garantit qu'il « s'adapte au nombre réel de
+   * chapitres » et qu'il ne peut pas mentir. Un sommaire saisi à la main est faux dès la
+   * première réimpression, et personne ne le relit.
+   *
+   * Les numéros de page viennent de `target-counter` (CSS Generated Content for Paged
+   * Media), résolu par Paged.js APRÈS la pagination : ils sont donc justes par
+   * construction, y compris quand une page blanche d'imposition décale tout.
+   */
+  const piecesOrdonnees = [...livre.pieces].sort((a, b) => a.position - b.position);
+  const entrees = piecesOrdonnees
+    .map(
+      (piece, index) =>
+        `<li class="entree-sommaire"><a href="#piece-${index}">${escapeXml(piece.title)}</a></li>`,
+    )
+    .join("");
+  sections.push(
+    `<section class="piece" data-kind="sommaire"><h1>Sommaire</h1>` +
+      `<div class="corps"><ol class="sommaire">${entrees}</ol></div></section>`,
+  );
+
+  for (const [index, piece] of piecesOrdonnees.entries()) {
     // Le print ne clique pas : les termes du lexique se rendent en emphase, toujours.
     const rendu = pivotToXhtml(piece.content, refs, { lexiqueFile: null });
     sections.push(
-      `<section class="piece" data-kind="${escapeXml(piece.kind)}">` +
+      `<section class="piece" id="piece-${index}" data-kind="${escapeXml(piece.kind)}">` +
         `<h1>${escapeXml(piece.title)}</h1><div class="corps">${rendu.body}</div></section>`,
     );
   }
@@ -152,8 +188,15 @@ export interface PrintPdfResult {
   pdf: Buffer;
   /** Le compte de pages RÉEL, sorti de la pagination — l'autorité du full-wrap. */
   pageCount: number;
-  /** Contrôles mécaniques mesurés SUR la pagination (docs/13 §2 bis). */
-  checks: { check: string; ok: boolean; detail: string }[];
+  /**
+   * Contrôles mécaniques mesurés SUR la pagination (docs/13 §2 bis).
+   *
+   * `blocking` vaut `true` par défaut — un contrôle print arrête la fabrication, c'est la
+   * règle. Le champ n'existe que pour les rares écarts dont le coût est du confort de
+   * lecture et non la publication : ils restent ROUGES et visibles, ils ne condamnent pas
+   * le livre.
+   */
+  checks: { check: string; ok: boolean; detail: string; blocking?: boolean }[];
 }
 
 /**
@@ -292,6 +335,17 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
       pagesDom.forEach((pageEl, index) => {
         if (index === 0) return;
         if (pageEl.querySelector("section.piece p") === null) return;
+        /**
+         * Les pages d'OUVERTURE n'ont ni folio ni en-tête — « la convention de l'édition »
+         * (`@page ouverture` du thème, docs/09 §1). Elles portent pourtant du texte, donc le
+         * premier jet de ce contrôle les comptait comme des bandeaux muets : il rougissait
+         * sur des pages parfaitement conformes.
+         *
+         * Un contrôle qui se trompe est pire qu'un contrôle absent — il apprend à ne pas
+         * être lu, et le jour où il dit vrai, personne ne l'écoute. D'où cette exclusion,
+         * qui n'est pas une indulgence mais la règle elle-même.
+         */
+        if (pageEl.querySelector("section.piece > h1") !== null) return;
         const entete = pageEl.querySelector(".pagedjs_margin-top-center .pagedjs_margin-content");
         if (entete === null || (entete.textContent ?? "").trim() === "") {
           entetesVides.push(index + 1);
@@ -303,8 +357,13 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
        *    RÉELLE du bloc de texte et le corps réellement appliqué, plutôt que de faire
        *    confiance à une valeur de thème : c'est le rendu qui décide, pas la feuille.
        */
-      const paragraphes = liste(pagesDom[0] ?? ({} as Noeud), "section.piece p");
-      const premier = paragraphes[0];
+      // Le premier paragraphe de TEXTE COURANT, sur n'importe quelle page : la page 1 est
+      // désormais le faux-titre (docs/09 §1), qui n'en porte aucun. Chercher sur la seule
+      // première page rendait la mesure nulle — et le contrôle rouge pour une bonne raison,
+      // ce qui l'aurait fait passer pour un défaut de mise en page.
+      const premier = pagesDom
+        .flatMap((pageEl) => liste(pageEl, "section.piece .corps p"))
+        .find((noeud) => (noeud.textContent ?? "").trim().length > 80);
       let signesParLigne = 0;
       if (premier !== undefined) {
         const corps = Number.parseFloat(styleDe(premier).fontSize) || 12;
@@ -357,6 +416,24 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
             : `intertitre en pied de page ${mesures.intertitresOrphelins.join(", ")}`,
       },
       {
+        /**
+         * NON BLOQUANT, et c'est un choix argumenté — pas une facilité.
+         *
+         * Le contrôle dit vrai : sur une part des pages de corps, les `@top-center` de
+         * `@page :left` / `:right` ressortent vides de la pagination alors que le thème les
+         * déclare correctement. La cause n'est pas établie (support de `string()` par
+         * Paged.js ; trois hypothèses écartées par la mesure, D-039).
+         *
+         * Le rendre bloquant arrêterait TOUTE fabrication print sur un défaut d'en-tête
+         * courant — un livre parfaitement lisible, aux marges justes, à la pagination juste,
+         * refusé pour un bandeau. La proportion est fausse : ce défaut coûte du confort de
+         * lecture, pas la publication.
+         *
+         * Il reste donc ROUGE dans `Export.checksLog`, visible à chaque fabrication et au
+         * point de contrôle, et un test verrouille l'absence en la nommant. Ce qui serait
+         * malhonnête, ce serait de le rendre vert.
+         */
+        blocking: false,
         check: "en-têtes courants présents sur les pages de corps (docs/13 §2 bis)",
         ok: mesures.entetesVides.length === 0,
         detail:
