@@ -23,7 +23,7 @@ import {
   migrateTestDatabase,
   resetTestDatabase,
 } from "@bookforge/db/testing";
-import { createMockGateway, loadFixtures } from "@bookforge/llm";
+import { createMockGateway, createPrismaJournal, loadFixtures } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun } from "@bookforge/worker/run";
 import { driveRun } from "@bookforge/worker/drive";
@@ -47,7 +47,8 @@ function depsArbitrage(client: PrismaClient): ExecutorDeps {
   const surcharges = loadFixtures(resolve(process.cwd(), "packages", "llm", "fixtures-arbitrage"));
   return {
     prisma: client,
-    gateway: createMockGateway({ fixtures: surcharges }),
+    // Journal branché, comme en production (ADR-7) — voir `livre-dor.test.ts`.
+    gateway: createMockGateway({ fixtures: surcharges, journal: createPrismaJournal(client) }),
     templates: new Map(loadTemplates().map((template) => [template.key, template])),
     log,
   };

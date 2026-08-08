@@ -41,7 +41,7 @@ import {
   migrateTestDatabase,
   resetTestDatabase,
 } from "@bookforge/db/testing";
-import { createMockGateway } from "@bookforge/llm";
+import { createMockGateway, createPrismaJournal } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun } from "@bookforge/worker/run";
 import { driveRun, simulateCrash } from "@bookforge/worker/drive";
@@ -73,7 +73,18 @@ function deps(client: PrismaClient): ExecutorDeps {
     // Les fixtures du Livre d'Or vivent sur le DISQUE (docs/05 §5 : « fixtures VERSIONNÉES »).
     // Les passer en mémoire ferait passer le test sur des données que le dépôt ne contient
     // pas — et le prochain venu ne saurait pas avec quoi il a été vert.
-    gateway: createMockGateway(),
+    /**
+     * La passerelle du Livre d'Or JOURNALISE, comme celle de la production (ADR-7).
+     *
+     * Elle ne le faisait pas, et c'est ce qui a permis au test nommé « traçabilité ADR-7 »
+     * de rester vert pendant dix lots en vérifiant autre chose : sans journal branché, il
+     * n'y avait aucune ligne `LlmCall` à regarder, donc personne ne s'est demandé pourquoi.
+     *
+     * Un test e2e maître doit câbler ce que la production câble. C'est même sa seule raison
+     * d'être : si sa passerelle est plus simple que la vraie, il valide un produit qui
+     * n'existe pas.
+     */
+    gateway: createMockGateway({ journal: createPrismaJournal(client) }),
     templates: new Map(loadTemplates().map((template) => [template.key, template])),
     log,
   };
@@ -392,7 +403,7 @@ describe("ce que le pipeline a rangé en base (docs/04, ADR-7)", () => {
     expect(termes.every((terme) => !terme.approved)).toBe(true);
   });
 
-  it("garde la sortie brute de CHAQUE étape LLM (traçabilité ADR-7)", async (ctx) => {
+  it("garde la sortie de CHAQUE étape terminée", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const etapes = await client.stepState.findMany({
       where: { runId: runId ?? "", status: "done" },
@@ -400,6 +411,53 @@ describe("ce que le pipeline a rangé en base (docs/04, ADR-7)", () => {
     });
     const sansSortie = etapes.filter((etape) => etape.output === null).map((e) => e.stepKey);
     expect(sansSortie, "étapes terminées sans sortie archivée").toEqual([]);
+  });
+
+  it("journalise CHAQUE APPEL LLM en base — la vraie traçabilité d'ADR-7", async (ctx) => {
+    /**
+     * CE TEST N'EXISTAIT PAS, ET CELUI QUI PORTAIT SON NOM NE LE FAISAIT PAS.
+     *
+     * L'assertion au-dessus s'intitulait « traçabilité ADR-7 » et vérifiait les sorties
+     * d'ÉTAPE. ADR-7 demande autre chose : « chaque appel LLM (prompt exact envoyé, réponse,
+     * modèle, durée, tokens estimés) est journalisé en base, lié à l'artefact produit ».
+     * Les deux se ressemblent et ne se recouvrent pas — une étape peut archiver sa sortie
+     * sans qu'on sache avec quel prompt elle a été obtenue, ce qui est précisément ce
+     * qu'ADR-7 veut empêcher : « c'est ce qui rend les livres améliorables et les bugs
+     * diagnosticables ».
+     *
+     * Un titre qui annonce une exigence qu'il ne teste pas est une sixième forme de vert
+     * menteur, après la donnée de test, sa forme, le sens de l'assertion, le contrat figé
+     * sur le défaut, et le garde-fou qui verrouille sa propre panne.
+     *
+     * Le défaut qu'il masquait : `createPrismaJournal` existait depuis le lot 2, testé, et
+     * n'était appelé PAR PERSONNE en production. Le premier appel réel du projet a consommé
+     * du quota et n'a laissé aucune trace.
+     */
+    const client = exige(ctx, prisma, "base");
+    const appels = await client.llmCall.findMany({
+      where: { runId: runId ?? "" },
+      select: {
+        promptKey: true,
+        model: true,
+        request: true,
+        response: true,
+        durationMs: true,
+        outcome: true,
+        stepKey: true,
+      },
+    });
+
+    expect(appels.length, "aucun appel LLM journalisé pour ce run").toBeGreaterThan(20);
+    // Chaque ligne porte ce qu'ADR-7 énumère : le prompt EXACT, la réponse, le modèle, la
+    // durée. Une ligne vide vaudrait une ligne absente.
+    for (const appel of appels) {
+      expect(appel.request.length, `prompt vide pour ${appel.promptKey}`).toBeGreaterThan(0);
+      expect(appel.response.length, `réponse vide pour ${appel.promptKey}`).toBeGreaterThan(0);
+      expect(appel.model.length).toBeGreaterThan(0);
+      expect(appel.durationMs).toBeGreaterThanOrEqual(0);
+    }
+    // « Lié à l'artefact produit » : le `stepKey` rattache l'appel à l'étape du DAG.
+    expect(appels.filter((appel) => appel.stepKey !== null).length).toBeGreaterThan(0);
   });
 });
 

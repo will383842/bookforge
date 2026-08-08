@@ -16,6 +16,7 @@ import IORedis from "ioredis";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PORTS, createLogger, getRuntime, runProgress } from "@bookforge/shared";
 import { createPrismaClient } from "@bookforge/db";
+import { createPrismaJournal } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
@@ -158,7 +159,11 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
   const runtime = getRuntime();
   const choisie =
     options?.gateway === undefined
-      ? await passerelleDuMode(runtime.config, { secretsDir: runtime.paths.secrets })
+      ? await passerelleDuMode(runtime.config, {
+          secretsDir: runtime.paths.secrets,
+          // ADR-7 : chaque appel écrit sa ligne `LlmCall` AVANT de retourner (docs/05 §2).
+          journal: createPrismaJournal(prisma),
+        })
       : { mode: "injectée" as const, gateway: options.gateway };
   log.info({ mode: choisie.mode }, "passerelle LLM choisie (docs/05 §1)");
 

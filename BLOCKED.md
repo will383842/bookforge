@@ -99,7 +99,13 @@ moment de les lui remettre.
 Aucun ne bloque le gate du lot 10 (`pnpm gate` < 10 min, couverture aux seuils, audit §5) :
 tous relèvent de la séquence post-lot 10 de docs/17 §6 et de docs/19 §4.
 
-### 1. `bookforge smoke --real` n'a jamais été exécuté
+### 1. ~~`bookforge smoke --real` n'a jamais été exécuté~~ — LEVÉ le 2026-08-08
+
+**Exécuté, et concluant.** Le SDK `@anthropic-ai/claude-agent-sdk` est installé, la session du CLI `claude` est réutilisée sans clé ni facturation à l'appel (ADR-2), `claude-sonnet-5` répond, et la sortie structurée est conforme au schéma du premier coup.
+
+L'appel a révélé un défaut qu'aucun test ne pouvait voir : ADR-7 n'était pas implémentée en production — `createPrismaJournal` n'était appelé par personne, et le premier appel réel du projet n'a laissé aucune trace. Corrigé et revérifié sur un second appel réel (D-046).
+
+Ce qui reste de ce point : le mode réel n'a jamais fabriqué de LIVRE. `calibrate` et le pilote de 8 000 mots (docs/17 §6) sont devant.
 
 Le chemin ADR-2 n'est prouvé par **aucun appel réel**. Il ne peut pas l'être en CI : l'appel
 consomme le quota de l'abonnement, et docs/16 §1 le classe explicitement « hors CI, lancé

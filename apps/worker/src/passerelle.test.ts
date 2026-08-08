@@ -25,6 +25,9 @@ import { describe, expect, it } from "vitest";
 import { defaultConfig, type BookForgeConfig } from "@bookforge/shared";
 import { passerelleDuMode } from "./passerelle";
 
+/** Un journal qui ne fait rien mais EXISTE : le paramètre est requis, c'est le sujet. */
+const journalFactice = () => async () => {};
+
 function config(mode: BookForgeConfig["llm"]["mode"]): BookForgeConfig {
   const base = defaultConfig();
   base.llm.mode = mode;
@@ -33,7 +36,10 @@ function config(mode: BookForgeConfig["llm"]["mode"]): BookForgeConfig {
 
 describe("passerelleDuMode — ce que `config.llm.mode` commande vraiment", () => {
   it("`mock` rend la passerelle de simulation", async () => {
-    const passerelle = await passerelleDuMode(config("mock"), { secretsDir: "/inexistant" });
+    const passerelle = await passerelleDuMode(config("mock"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+    });
     expect(passerelle.mode).toBe("mock");
     expect(passerelle.gateway).toBeDefined();
   });
@@ -50,6 +56,7 @@ describe("passerelleDuMode — ce que `config.llm.mode` commande vraiment", () =
     await expect(
       passerelleDuMode(config("claude-max"), {
         secretsDir: "/inexistant",
+        journal: journalFactice(),
         charger: async () => {
           throw new Error("ERR_MODULE_NOT_FOUND");
         },
@@ -59,16 +66,16 @@ describe("passerelleDuMode — ce que `config.llm.mode` commande vraiment", () =
 
   it("`api-key` sans clé ÉCHOUE, et dit où la déposer", async () => {
     await expect(
-      passerelleDuMode(config("api-key"), { secretsDir: "/inexistant" }),
+      passerelleDuMode(config("api-key"), { secretsDir: "/inexistant", journal: journalFactice() }),
     ).rejects.toThrow(/anthropic/i);
   });
 
   it("`claude-max` construit la vraie passerelle quand le SDK est là", async () => {
     const passerelle = await passerelleDuMode(config("claude-max"), {
       secretsDir: "/inexistant",
-      // Le SDK réel n'est pas installé dans ce dépôt (BLOCKED B-002) : on prouve le
-      // CHEMIN, pas le SDK. Ce que le test garantit est qu'aucune branche ne retombe sur
-      // la simulation.
+      journal: journalFactice(),
+      // On prouve le CHEMIN, pas le SDK : ce que le test garantit est qu'aucune branche ne
+      // retombe sur la simulation.
       charger: async () => ({ query: () => ({}) as never }),
     });
     expect(passerelle.mode).toBe("claude-max");

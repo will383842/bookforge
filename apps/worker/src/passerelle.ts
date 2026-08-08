@@ -31,6 +31,7 @@ import {
   createClaudeMaxGateway,
   createMockGateway,
   type LlmGateway,
+  type LlmJournal,
 } from "@bookforge/llm";
 import { loadSecrets } from "@bookforge/shared";
 
@@ -47,6 +48,19 @@ const SDK_API_KEY = "@anthropic-ai/sdk";
 export interface PasserelleOptions {
   /** `~/BookForge/secrets/` — d'où vient la clé du mode `api-key` (docs/18 §1). */
   secretsDir: string;
+  /**
+   * LE JOURNAL DES APPELS (ADR-7). Requis, et pas optionnel : « chaque appel LLM est
+   * journalisé en base » n'est pas un réglage, c'est l'une des dix décisions fondatrices.
+   *
+   * `createPrismaJournal` existait depuis le lot 2, testé, et n'était appelé PAR PERSONNE en
+   * production — la passerelle retombait sur `noopJournal`. Le premier appel réel du projet
+   * a donc consommé du quota et n'a laissé AUCUNE trace : ni prompt envoyé, ni réponse, ni
+   * modèle, ni durée. Or ADR-7 dit à quoi cela sert, et c'est vérifiable : « c'est ce qui
+   * rend les livres améliorables et les bugs diagnosticables ».
+   *
+   * Le paramètre est requis pour que l'oubli devienne une erreur de compilation.
+   */
+  journal: LlmJournal;
   /** Chargeur de module injectable : aucun test ne dépend d'un SDK installé. */
   charger?: (specifier: string) => Promise<Record<string, unknown>>;
 }
@@ -79,7 +93,10 @@ export async function passerelleDuMode(
     ((specifier: string) => import(specifier) as Promise<Record<string, unknown>>);
 
   if (mode === "mock") {
-    return { mode, gateway: createMockGateway() };
+    // Le mock journalise AUSSI : c'est la seule façon que le journal soit exercé par le
+    // Livre d'Or et par les tests d'intégration. Un journal branché uniquement en mode réel
+    // serait un journal jamais testé — donc un journal dont on ignore s'il écrit.
+    return { mode, gateway: createMockGateway({ journal: options.journal }) };
   }
 
   if (mode === "claude-max") {
@@ -93,7 +110,10 @@ export async function passerelleDuMode(
     if (typeof query !== "function") throw sdkAbsent(mode, SDK_CLAUDE_MAX, undefined);
     // ADR-10 : la session Claude Max passe par le SDK de l'agent, pas par une clé d'API.
     // Aucun secret n'est lu ici — c'est la session ouverte de l'utilisateur qui autorise.
-    return { mode, gateway: createClaudeMaxGateway({ query: query as never }) };
+    return {
+      mode,
+      gateway: createClaudeMaxGateway({ query: query as never, journal: options.journal }),
+    };
   }
 
   // `api-key` (ADR-8 : le repli facturé à l'appel, choisi explicitement).
@@ -107,7 +127,10 @@ export async function passerelleDuMode(
   const Anthropic = sdk["default"] ?? sdk["Anthropic"];
   if (typeof Anthropic !== "function") throw sdkAbsent(mode, SDK_API_KEY, undefined);
   const client = new (Anthropic as new (o: { apiKey: string }) => unknown)({ apiKey: clef });
-  return { mode, gateway: createApiKeyGateway({ client: client as never }) };
+  return {
+    mode,
+    gateway: createApiKeyGateway({ client: client as never, journal: options.journal }),
+  };
 }
 
 /**

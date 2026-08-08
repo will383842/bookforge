@@ -12,7 +12,13 @@
  */
 
 import { z } from "zod";
-import { createMockGateway, type LlmGateway, type LlmResult } from "@bookforge/llm";
+import {
+  createMockGateway,
+  createPrismaJournal,
+  type LlmGateway,
+  type LlmJournal,
+  type LlmResult,
+} from "@bookforge/llm";
 
 /** Le plus petit contrat qui prouve que la chaîne fonctionne : une sortie structurée. */
 export const SMOKE_SCHEMA = z
@@ -67,8 +73,30 @@ export async function loadClaudeMaxGateway(): Promise<LlmGateway> {
   if (typeof sdk.query !== "function") {
     throw new Error("Le Claude Agent SDK n'expose pas `query` : version incompatible.");
   }
+  /**
+   * LE JOURNAL (ADR-7). `smoke` est un appel HORS-RUN — docs/05 §1 le prévoit
+   * explicitement, et `LlmCall.runId` est nullable pour cette raison — mais « chaque appel
+   * LLM est journalisé » ne fait pas d'exception pour les petits.
+   *
+   * Le premier appel réel du projet a consommé du quota et n'a laissé AUCUNE trace : ni
+   * prompt, ni réponse, ni modèle, ni durée. Il a fallu un appel réel pour le voir, parce
+   * que les tests injectent leur propre passerelle.
+   *
+   * Base injoignable : on journalise dans le vide plutôt que d'empêcher le test
+   * d'intégration de tourner. `smoke` sert justement à diagnostiquer une machine mal en
+   * point, et exiger PostgreSQL pour vérifier Claude serait exiger la mauvaise chose.
+   */
+  let journal: LlmJournal | undefined;
+  try {
+    const { createPrismaClient } = await import("@bookforge/db");
+    journal = createPrismaJournal(createPrismaClient());
+  } catch {
+    journal = undefined;
+  }
+
   return createClaudeMaxGateway({
     query: sdk.query as Parameters<typeof createClaudeMaxGateway>[0]["query"],
+    ...(journal === undefined ? {} : { journal }),
   });
 }
 

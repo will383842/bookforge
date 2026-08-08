@@ -2157,3 +2157,56 @@ Deux garde-fous qui ne se voient pas :
 Le calcul se fait dans le navigateur : il est purement textuel, ne dépend d'aucune donnée que
 le client n'a pas déjà, et le mettre au rendu serveur l'aurait placé sur le chemin critique de
 la page la plus consultée de l'atelier.
+
+## D-046 — Le premier appel réel : la passerelle marche, et elle ne journalisait rien
+
+`bookforge smoke --real` a été exécuté pour la première fois. **La passerelle Claude Max
+fonctionne** : SDK installé, session du CLI `claude` réutilisée sans clé ni facturation à
+l'appel, `claude-sonnet-5` résolu, sortie structurée conforme au schéma du premier coup.
+BLOCKED B-002 point 1 est levé.
+
+**Et cet appel n'a laissé AUCUNE trace.** Ni prompt, ni réponse, ni modèle, ni durée.
+
+`createPrismaJournal` existait depuis le lot 2, testé, exporté — et **appelé par personne en
+production**. Ni le worker, ni le CLI, ni le Studio. La passerelle retombait sur
+`noopJournal`. ADR-7 — l'une des dix décisions fondatrices, « chaque appel LLM est journalisé
+en base, lié à l'artefact produit » — n'était donc pas implémentée dans le produit qui tourne.
+Le document dit lui-même à quoi cela sert, et ce n'est pas décoratif : « c'est ce qui rend les
+livres améliorables et les bugs diagnosticables ».
+
+**Pourquoi personne ne l'a vu, et c'est le plus instructif.** Le Livre d'Or porte un test
+intitulé « garde la sortie brute de CHAQUE étape LLM (traçabilité ADR-7) ». Il vérifie
+`StepState.output` — les sorties d'ÉTAPE. ADR-7 parle de `LlmCall` : le prompt EXACT envoyé,
+la réponse, le modèle, la durée, les tokens. Les deux se ressemblent et ne se recouvrent pas —
+une étape peut archiver sa sortie sans qu'on sache avec quel prompt elle a été obtenue, ce
+qu'ADR-7 existe précisément pour empêcher.
+
+**Un titre qui annonce une exigence qu'il ne teste pas** : c'est la sixième forme de vert
+menteur rencontrée dans ce projet, après la donnée de test (lot 7), sa forme (lot 8), le sens
+de l'assertion (lot 9), le contrat figé sur le défaut (D-037), et le garde-fou qui verrouille
+la panne qu'il cause (D-036). Celle-ci est la plus difficile à voir : l'assertion est juste,
+le code est bon, seul le NOM ment — et c'est le nom qu'on lit quand on cherche si une exigence
+est couverte.
+
+Le second facteur : le Livre d'Or construisait sa passerelle SANS journal. Il n'y avait donc
+aucune ligne `LlmCall` à regarder, et l'absence ne se remarquait pas. **Un test e2e maître
+doit câbler ce que la production câble** — c'est même sa seule raison d'être : si sa
+passerelle est plus simple que la vraie, il valide un produit qui n'existe pas.
+
+**Corrections.** Le journal est désormais un paramètre REQUIS de `passerelleDuMode` — l'oubli
+devient une erreur de compilation, et le compilateur a nommé les cinq appelants. Il est branché
+au worker, à `smoke --real` (appel hors-run, `runId` nul, ce que docs/05 §1 prévoit), et au
+Livre d'Or. Le mode `mock` journalise AUSSI : un journal branché uniquement en mode réel serait
+un journal jamais testé, donc un journal dont on ignore s'il écrit.
+
+Le nouveau test du Livre d'Or vérifie ce qu'ADR-7 énumère, ligne par ligne. Il était ROUGE
+(zéro appel journalisé sur un run complet) avant la correction.
+
+**Vérifié sur un appel RÉEL après correction** : `smoke-integration | claude-sonnet-5 |
+24014ms | tokens≈65 | ok`, prompt et réponse complets, `runId` nul.
+
+**Écart de docs/16 §1 relevé au passage** : le document décrit `smoke --real` comme « UN
+chapitre réel via Claude Max ». L'implémentation envoie une poignée de main — une phrase de
+moins de dix mots et son compte. C'est un meilleur test d'intégration (rapide, sans ambiguïté,
+quelques tokens) mais ce n'est pas ce que le document annonce. L'écart est ici, non corrigé :
+un smoke qui écrirait un chapitre coûterait cher pour vérifier une poignée de main.
