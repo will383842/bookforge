@@ -16,8 +16,9 @@ import "server-only";
  * depuis un composant client doit échouer À LA COMPILATION, pas exposer une connexion.
  */
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statfsSync } from "node:fs";
 import { getPrisma, listerLaCorbeille, type PrismaClient } from "@bookforge/db";
+import { alertesDuSysteme, type AlerteSysteme } from "./alertes";
 import { parseBackupId } from "@bookforge/db/backup";
 import { z } from "zod";
 import {
@@ -386,6 +387,8 @@ export interface EtatSysteme {
   dernierRun: { id: string; status: string } | null;
   livres: number;
   derniereSauvegarde: Date | null;
+  /** Les alertes de docs/18 §3, déjà décidées — la barre n'a plus qu'à les rendre. */
+  alertes: AlerteSysteme[];
 }
 
 /**
@@ -401,16 +404,69 @@ export async function chargerEtatSysteme(): Promise<EtatSysteme> {
     // de Next — sans cause en français, sans geste de réparation, sur exactement le cas que
     // l'exigence UX 4 vise et qui est le plus probable au premier lancement.
     const db = prisma();
-    const [livres, dernierRun] = await Promise.all([
+    const [livres, dernierRun, runsEnEchec, arbitragesEnAttente] = await Promise.all([
       db.book.count({ where: { deletedAt: null } }),
       db.pipelineRun.findFirst({
         orderBy: { createdAt: "desc" },
         select: { id: true, status: true },
       }),
+      db.pipelineRun.count({ where: { status: "failed" } }),
+      // « Arbitrage requis » (docs/18 §3) : le Tribunal gèle le run en `paused_user` et écrit
+      // la raison. C'est elle qui distingue un arbitrage d'une pause demandée par
+      // l'utilisateur — les deux gestes n'ont rien à voir.
+      db.pipelineRun.count({
+        where: { status: "paused_user", pausedReason: { contains: "Arbitrage" } },
+      }),
     ]);
-    return { base: true, livres, dernierRun, derniereSauvegarde: derniereSauvegarde() };
+    const sauvegarde = derniereSauvegarde();
+    return {
+      base: true,
+      livres,
+      dernierRun,
+      derniereSauvegarde: sauvegarde,
+      alertes: alertesDuSysteme({
+        base: true,
+        disqueLibreGo: disqueLibreGo(),
+        derniereSauvegarde: sauvegarde,
+        runsEnEchec,
+        arbitragesEnAttente,
+        maintenant: new Date(),
+      }),
+    };
   } catch {
-    return { base: false, livres: 0, dernierRun: null, derniereSauvegarde: null };
+    return {
+      base: false,
+      livres: 0,
+      dernierRun: null,
+      derniereSauvegarde: null,
+      alertes: alertesDuSysteme({
+        base: false,
+        // Sans base, on ne sait rien du reste : le dire plutôt que de compter des runs
+        // qu'on n'a pas pu lire.
+        disqueLibreGo: undefined,
+        derniereSauvegarde: null,
+        runsEnEchec: 0,
+        arbitragesEnAttente: 0,
+        maintenant: new Date(),
+      }).filter((alerte) => alerte.cle === "base"),
+    };
+  }
+}
+
+/**
+ * L'espace libre de la racine de données, en gigaoctets (docs/18 §3, seuil 5 Go).
+ *
+ * `statfsSync` et non la version asynchrone : la barre système est rendue par la coque
+ * racine, et une mesure qui prend une milliseconde n'a pas besoin d'un aller-retour
+ * d'ordonnanceur. `undefined` quand la mesure échoue — un chiffre inventé déclencherait une
+ * alerte au hasard, ce qui apprend à ne plus lire le bandeau.
+ */
+function disqueLibreGo(): number | undefined {
+  try {
+    const info = statfsSync(getPaths().root);
+    return (Number(info.bavail) * Number(info.bsize)) / 1024 ** 3;
+  } catch {
+    return undefined;
   }
 }
 

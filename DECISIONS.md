@@ -1962,3 +1962,45 @@ l'absence en la nommant. Ce qui serait malhonnête, ce serait de le rendre vert.
 
 Le champ `blocking` du contrat de contrôle print vaut donc `true` PAR DÉFAUT : il n'existe
 que pour les rares écarts dont le coût est le confort de lecture et non la publication.
+
+## D-041 — Les alertes de docs/18 §3 ont enfin une surface, et deux écarts de stack sont tracés
+
+**Les cinq alertes n'avaient AUCUNE surface.** docs/18 §3 : « Alerte UI (bandeau +
+notification système) sur : run failed, arbitrage requis, disque < 5 Go, sauvegarde en échec,
+session Claude expirée. » La barre système affichait le nombre de livres et le statut du
+dernier run. Son propre commentaire citait pourtant l'exigence mot pour mot, et défendait le
+parti pris « vert = invisible » — lequel est juste, mais ne dispense pas d'afficher le rouge.
+
+Le plus gênant tenait au calendrier : le déclencheur de sauvegarde quotidienne livré au lot 10
+n'avait aucun indicateur pour dire qu'il avait fonctionné. La fonction la plus silencieuse du
+produit, sans témoin.
+
+**La décision est un module PUR** (`lib/alertes.ts`), la lecture reste dans `donnees.ts`. Ce
+découpage n'est pas cosmétique : une décision d'affichage enfouie dans un composant serveur
+ne se teste pas, et « vert = invisible » ne vaut que si le rouge sort à coup sûr — c'est
+justement la moitié qu'il faut prouver.
+
+Trois arbitrages qui méritent leur ligne :
+
+1. **Une mesure absente ne produit jamais d'alerte.** Un disque non mesurable ne déclenche
+   rien. Crier au hasard sur un chiffre qu'on n'a pas apprend à ne plus lire le bandeau — y
+   compris le jour où il dit vrai.
+2. **Le seuil de sauvegarde est à 48 h, pas 24.** La quotidienne peut légitimement manquer une
+   journée (machine éteinte, disque plein passager) ; alerter dès le lendemain aurait le même
+   effet que le point précédent.
+3. **La session Claude n'est PAS sondée par le Studio.** La vérifier demande d'exécuter le CLI
+   `claude`, ce qu'un rendu d'écran n'a pas à faire. C'est le travail de `bookforge doctor`, et
+   le bandeau y renvoie. Inventer un état de session depuis l'UI serait pire que de se taire —
+   c'est la seule des cinq alertes qui reste hors de cette surface, et elle est nommée.
+
+**Deux écarts de stack, jamais consignés — CLAUDE.md l'exige, et il avait raison.**
+
+- **tRPC est absent** alors que docs/03 §1 le fixe. Le Studio utilise des Server Actions, ce
+  qui tient l'intention (typage bout en bout UI↔serveur) et que docs/02 §2 autorise
+  explicitement (« tRPC **ou** route handlers typés »). L'écart est défendable ; ne pas
+  l'écrire ne l'était pas. Un lecteur du dossier six mois plus tard aurait cherché une couche
+  tRPC qui n'existe pas.
+- **Next.js 16 au lieu du 15** de docs/03 §1 : montée de version dans la même famille, sans
+  incidence sur les décisions d'architecture. Tracé pour la même raison.
+
+Aucun des deux ne change une décision ; les taire changeait la lisibilité du dossier.
