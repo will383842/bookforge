@@ -11,6 +11,7 @@ export * from "./paths";
 export * from "./logger";
 export * from "./outils";
 export * from "./schemas";
+export * from "./pipeline/pauses";
 export * from "./pipeline/transitions";
 export * from "./pipeline/dag";
 export * from "./pipeline/input-hash";

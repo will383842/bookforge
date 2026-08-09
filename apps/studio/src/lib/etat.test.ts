@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { heureDeReprise, statutDuLivre } from "./etat";
+import { PHRASE_ARBITRAGE, PHRASE_VALIDATION_HUMAINE } from "@bookforge/shared";
+import { enCoursDeFabrication, heureDeReprise, statutDuLivre } from "./etat";
 
 /**
  * L'HEURE DE REPRISE touche au quota Claude (CLAUDE.md : tests obligatoires AVANT
@@ -69,6 +70,53 @@ describe("statutDuLivre — le badge de la bibliothèque", () => {
     ).toBe("pause-utilisateur");
   });
 
+  /**
+   * LE DÉFAUT SIGNALÉ PAR L'UTILISATEUR (2026-08-09), sur le premier livre complet du
+   * produit : un livre TERMINÉ, arrêté au point de contrôle, s'affichait « En pause —
+   * reprise au clic ». C'est l'inverse exact de la vérité : rien n'était en pause, et
+   * personne n'avait cliqué — le pipeline était allé au bout et attendait SON auteur.
+   *
+   * Les motifs de ces tests sont composés avec les phrases de `@bookforge/shared`, celles
+   * que le worker écrit vraiment : un test sur une prose recopiée à la main passerait au
+   * vert le jour où le worker changerait la sienne.
+   */
+  it("un point de contrôle atteint se dit « à valider », jamais « en pause »", () => {
+    const statut = statutDuLivre({
+      statutLivre: "generating",
+      run: run({
+        status: "paused_user",
+        pausedReason: `L'étape CHECKPOINT-FINAL ${PHRASE_VALIDATION_HUMAINE} (ADR-9, docs/06 §2).`,
+      }),
+      statutEdition: null,
+    });
+    expect(statut.kind).toBe("a-valider");
+  });
+
+  it("une non-convergence du Tribunal se dit « arbitrage », pas « à valider »", () => {
+    // Deux attentes humaines, deux gestes : trancher un verdict (écran Qualité) n'est pas
+    // valider un livre (point de contrôle). Les confondre envoie sur le mauvais écran.
+    const statut = statutDuLivre({
+      statutLivre: "generating",
+      run: run({
+        status: "paused_user",
+        pausedReason: `Double jury : J4, J7 refusent le manuscrit assemblé (docs/08 §2.4). ${PHRASE_ARBITRAGE}.`,
+      }),
+      statutEdition: null,
+    });
+    expect(statut.kind).toBe("arbitrage");
+  });
+
+  it("une pause SANS motif reconnu reste une pause utilisateur", () => {
+    // Le repli le moins alarmant : annoncer une validation qui n'est pas demandée
+    // enverrait l'auteur chercher un bouton qui n'existe pas.
+    const statut = statutDuLivre({
+      statutLivre: "generating",
+      run: run({ status: "paused_user", pausedReason: "mise en pause depuis la bibliothèque" }),
+      statutEdition: null,
+    });
+    expect(statut.kind).toBe("pause-utilisateur");
+  });
+
   it("un échec porte sa cause, jamais un statut muet", () => {
     const statut = statutDuLivre({
       statutLivre: "generating",
@@ -88,5 +136,32 @@ describe("statutDuLivre — le badge de la bibliothèque", () => {
     expect(statutDuLivre({ statutLivre: "draft", run: null, statutEdition: null }).kind).toBe(
       "brouillon",
     );
+  });
+});
+
+describe("enCoursDeFabrication — quand une barre de progression a un sens", () => {
+  /**
+   * Le défaut d'origine : la barre s'affichait dès que les mots écrits n'atteignaient pas
+   * la cible. Un livre TERMINÉ sorti à 5 278 mots pour 8 000 visés annonçait donc « 66 % »
+   * sous son badge — « la fabrication est aux deux tiers » d'un livre fini.
+   */
+  it("montre la barre tant que le livre est EN ROUTE, pause quota comprise", () => {
+    // La pause quota n'arrête pas le livre : elle l'attend. Retirer sa barre ferait
+    // disparaître l'avancement au moment précis où l'utilisateur se demande où il en est.
+    expect(enCoursDeFabrication({ kind: "generation", progression: 0.4, etape: "E3" })).toBe(true);
+    expect(enCoursDeFabrication({ kind: "pause-quota", reprise: null })).toBe(true);
+    expect(enCoursDeFabrication({ kind: "pause-utilisateur" })).toBe(true);
+    expect(enCoursDeFabrication({ kind: "arbitrage" })).toBe(true);
+  });
+
+  it("la retire dès que le livre n'avance plus — fini, prêt, publié, en échec", () => {
+    // « À valider » veut dire que le pipeline est allé au bout : une barre y annoncerait
+    // un travail restant qui n'existe pas.
+    expect(enCoursDeFabrication({ kind: "a-valider" })).toBe(false);
+    expect(enCoursDeFabrication({ kind: "pret" })).toBe(false);
+    expect(enCoursDeFabrication({ kind: "publie" })).toBe(false);
+    expect(enCoursDeFabrication({ kind: "brouillon" })).toBe(false);
+    // Un échec ne progresse plus : c'est sa CAUSE qui informe, pas un pourcentage figé.
+    expect(enCoursDeFabrication({ kind: "echec", message: "epubcheck a refusé" })).toBe(false);
   });
 });

@@ -26,11 +26,20 @@ import {
   commandPayloadSchema,
   getRuntime,
   getPaths,
+  PHRASE_ARBITRAGE,
+  naturePause,
   type CommandName,
   type CommandPayload,
+  type NaturePause,
 } from "@bookforge/shared";
 import type { QuatriemeLue } from "@/app/livre/[id]/couverture/vues";
-import { progressionDuRun, statutDuLivre, heureDeReprise, type StatutLivre } from "./etat";
+import {
+  progressionDuRun,
+  statutDuLivre,
+  heureDeReprise,
+  enCoursDeFabrication,
+  type StatutLivre,
+} from "./etat";
 import { synthetiserQualite, type CibleJugee } from "./verdicts";
 
 /**
@@ -38,7 +47,7 @@ import { synthetiserQualite, type CibleJugee } from "./verdicts";
  * être testables sans PostgreSQL. Elles sont réexportées ici parce que les écrans les
  * connaissent par cette porte depuis le début du lot.
  */
-export { progressionDuRun, statutDuLivre, heureDeReprise };
+export { progressionDuRun, statutDuLivre, heureDeReprise, enCoursDeFabrication };
 export type { StatutLivre, CibleJugee };
 
 export function prisma(): PrismaClient {
@@ -344,6 +353,13 @@ export interface RepriseEnCours {
   progression: number;
   /** L'heure de reprise annoncée, quand la pause est une pause quota. */
   reprise: Date | null;
+  /**
+   * CE QUE la pause attend vraiment. `paused_user` recouvre trois situations aux gestes
+   * opposés (cf. `naturePause`) : la bannière disait « en pause — vous l'avez demandée »
+   * sur un livre TERMINÉ arrêté au point de contrôle, c'est-à-dire sur un livre que
+   * personne n'avait mis en pause et qui attendait son auteur.
+   */
+  nature: NaturePause;
 }
 
 /**
@@ -377,6 +393,7 @@ export async function reprisesEnCours(): Promise<RepriseEnCours[]> {
     statut: run.status,
     progression: progressionDuRun(run.plan, run.steps),
     reprise: heureDeReprise(run.pausedReason),
+    nature: naturePause(run.pausedReason),
   }));
 }
 
@@ -407,15 +424,32 @@ export async function chargerEtatSysteme(): Promise<EtatSysteme> {
     const [livres, dernierRun, runsEnEchec, arbitragesEnAttente] = await Promise.all([
       db.book.count({ where: { deletedAt: null } }),
       db.pipelineRun.findFirst({
+        where: { book: { deletedAt: null } },
         orderBy: { createdAt: "desc" },
         select: { id: true, status: true },
       }),
-      db.pipelineRun.count({ where: { status: "failed" } }),
+      /**
+       * `book: { deletedAt: null }` — les runs des livres ARCHIVÉS ne comptent pas.
+       *
+       * Sans ce filtre, sept livres d'essai mis à la corbeille tenaient un bandeau
+       * « 7 run(s) en échec » en permanence, avec un lien « voir les livres concernés »
+       * qui ne menait à aucun d'eux : ils ne sont plus dans la bibliothèque. Un problème
+       * qu'on ne peut ni voir ni résoudre n'est pas une alerte, c'est du bruit — et la
+       * règle de la barre système est « vert = invisible » précisément pour que le rouge
+       * garde son sens. Archiver un livre, c'est dire qu'on ne veut plus en entendre
+       * parler ; son échec part avec lui.
+       */
+      db.pipelineRun.count({ where: { status: "failed", book: { deletedAt: null } } }),
       // « Arbitrage requis » (docs/18 §3) : le Tribunal gèle le run en `paused_user` et écrit
       // la raison. C'est elle qui distingue un arbitrage d'une pause demandée par
-      // l'utilisateur — les deux gestes n'ont rien à voir.
+      // l'utilisateur — les deux gestes n'ont rien à voir. La phrase vient de `shared`,
+      // celle-là même que le worker écrit.
       db.pipelineRun.count({
-        where: { status: "paused_user", pausedReason: { contains: "Arbitrage" } },
+        where: {
+          status: "paused_user",
+          pausedReason: { contains: PHRASE_ARBITRAGE },
+          book: { deletedAt: null },
+        },
       }),
     ]);
     const sauvegarde = derniereSauvegarde();

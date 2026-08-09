@@ -15,6 +15,7 @@
 
 import {
   BookForgeError,
+  PHRASE_ARBITRAGE,
   PROMPT_OUTPUT_SCHEMAS,
   judgeRubricSchema,
   type JudgeRubric,
@@ -981,7 +982,7 @@ export async function runRejudgeDiff(
       deps.prisma,
       runId,
       "paused_user",
-      `Re-jugement sur diff : ${[...new Set(failedJudges)].join(", ")} refusent le manuscrit final (N.5). Arbitrage requis.`,
+      `Re-jugement sur diff : ${[...new Set(failedJudges)].join(", ")} refusent le manuscrit final (N.5). ${PHRASE_ARBITRAGE}.`,
     );
   }
 
@@ -1068,7 +1069,7 @@ export async function runDoubleJury(
       deps.prisma,
       runId,
       "paused_user",
-      `Double jury : ${refus.join(", ")} refusent le manuscrit assemblé (docs/08 §2.4). Arbitrage requis.`,
+      `Double jury : ${refus.join(", ")} refusent le manuscrit assemblé (docs/08 §2.4). ${PHRASE_ARBITRAGE}.`,
     );
   }
   return { passed, judgeKeys: juges.map((juge) => juge.key), failedJudges: refus };

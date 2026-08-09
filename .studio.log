@@ -1,0 +1,9 @@
+▲ Next.js 16.3.0
+- Local:         http://localhost:4780
+- Network:       http://10.5.0.2:4780
+✓ Ready in 1367ms
+⚠ `eslint` configuration in next.config.ts is no longer supported. See more info here: https://nextjs.org/docs/app/api-reference/cli/next#next-lint-options
+⚠ Invalid next.config.ts options detected: 
+⚠     Unrecognized key(s) in object: 'eslint'
+⚠ See more info here: https://nextjs.org/docs/messages/invalid-next-config
+✓ Running next.config.ts took 1035ms

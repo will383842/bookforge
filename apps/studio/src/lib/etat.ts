@@ -6,7 +6,7 @@
  * une heure de reprise fausse envoie l'utilisateur devant son écran cinq heures trop tôt.
  */
 
-import { runPlanSchema, runProgress } from "@bookforge/shared";
+import { naturePause, runPlanSchema, runProgress } from "@bookforge/shared";
 import { parseResetHint } from "@bookforge/llm";
 
 /** Statut affiché sur une carte de la bibliothèque (docs/14 §2, « statut vivant »). */
@@ -15,6 +15,7 @@ export type StatutLivre =
   | { kind: "generation"; progression: number; etape: string }
   | { kind: "pause-quota"; reprise: Date | null }
   | { kind: "pause-utilisateur" }
+  | { kind: "arbitrage" }
   | { kind: "a-valider" }
   | { kind: "pret" }
   | { kind: "publie" }
@@ -61,7 +62,22 @@ export function statutDuLivre(input: {
     if (run.status === "paused_quota") {
       return { kind: "pause-quota", reprise: heureDeReprise(run.pausedReason, input.maintenant) };
     }
-    if (run.status === "paused_user") return { kind: "pause-utilisateur" };
+    /**
+     * `paused_user` recouvre TROIS situations aux gestes opposés (docs/06 §5, ADR-9,
+     * docs/08 §2.3). Les confondre affichait « En pause — reprise au clic » sur un livre
+     * TERMINÉ qui attendait sa validation : le message exact inverse de la vérité —
+     * « vous avez mis ça en pause » au lieu de « votre livre n'attend plus que vous ».
+     * Signalé par l'utilisateur sur le premier livre complet du produit (2026-08-09).
+     *
+     * La classification vient de `@bookforge/shared`, où vivent aussi les phrases que le
+     * worker écrit dans le motif : une seule règle, comme pour `javaBinary` (D-048).
+     */
+    if (run.status === "paused_user") {
+      const nature = naturePause(run.pausedReason);
+      if (nature === "validation") return { kind: "a-valider" };
+      if (nature === "arbitrage") return { kind: "arbitrage" };
+      return { kind: "pause-utilisateur" };
+    }
     if (run.status === "failed") {
       return { kind: "echec", message: run.pausedReason ?? "cause inconnue" };
     }
@@ -70,6 +86,30 @@ export function statutDuLivre(input: {
   if (input.statutEdition === "ready" || input.statutLivre === "ready") return { kind: "pret" };
   if (input.statutEdition === "awaiting_review") return { kind: "a-valider" };
   return { kind: "brouillon" };
+}
+
+/**
+ * Le livre est-il ENCORE EN ROUTE ? C'est la question à laquelle une barre de progression
+ * répond, et la seule où elle a un sens.
+ *
+ * Elle s'affichait dès que les mots écrits n'atteignaient pas la cible — donc aussi sur un
+ * livre TERMINÉ sorti plus court que visé, qui annonçait « 66 % » sous son badge. Lu
+ * ensemble, cela disait « la fabrication est aux deux tiers » d'un livre fini (signalé par
+ * l'utilisateur, 2026-08-09). Le chiffre n'était pas faux ; c'était l'instrument.
+ *
+ * En route veut dire : un run existe et n'a pas atteint son terme. Une pause de QUOTA en
+ * fait partie — elle reprendra toute seule, le livre avance encore — tout comme une pause
+ * demandée et un arbitrage en attente, qui gèlent un livre au milieu du chemin. En sont
+ * exclus le point de contrôle final (le travail est fait), l'échec (il ne progresse plus)
+ * et les livres prêts, publiés ou jamais lancés.
+ */
+export function enCoursDeFabrication(statut: StatutLivre): boolean {
+  return (
+    statut.kind === "generation" ||
+    statut.kind === "pause-quota" ||
+    statut.kind === "pause-utilisateur" ||
+    statut.kind === "arbitrage"
+  );
 }
 
 /**

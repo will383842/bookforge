@@ -21,6 +21,8 @@
 
 import {
   BookForgeError,
+  PHRASE_ARBITRAGE as PHRASE_ARBITRAGE_LOCAL,
+  PHRASE_VALIDATION_HUMAINE,
   PROMPT_OUTPUT_SCHEMAS,
   computeInputHash,
   errorMessage,
@@ -419,7 +421,9 @@ export async function executeStep(
     return {
       status: "awaiting_human",
       reused: false,
-      message: `L'étape ${step.key} attend une validation humaine (ADR-9, docs/06 §2).`,
+      // La phrase vient de `@bookforge/shared` : c'est elle que le Studio reconnaît pour
+      // distinguer « votre livre est prêt, validez-le » de « vous avez cliqué sur pause ».
+      message: `L'étape ${step.key} ${PHRASE_VALIDATION_HUMAINE} (ADR-9, docs/06 §2).`,
     };
   }
 
@@ -768,7 +772,7 @@ async function runMechanicalStep(
       if (!resultat.converged) {
         throw new BookForgeError(
           "ARBITRATION_REQUIRED",
-          `Pièces liminaires : ${resultat.failedJudges.join(", ")} refusent. Arbitrage requis.`,
+          `Pièces liminaires : ${resultat.failedJudges.join(", ")} refusent. ${PHRASE_ARBITRAGE_LOCAL}.`,
           { failedJudges: resultat.failedJudges },
         );
       }

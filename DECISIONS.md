@@ -2607,3 +2607,57 @@ servies (13 à 93 Ko), la couverture aussi, et `secrets/`, `C:\Windows\win.ini` 
 **Leçon, la même qu'au lot 3** : le mensonge le plus coûteux est celui qu'on se fait dans un
 commentaire. Ici il a suffi d'une phrase plausible sur le format des données pour vider
 toutes les galeries d'une application dont les images sont la moitié du produit.
+
+## D-051 — Trois mensonges d'écran, signalés par l'utilisateur sur son premier livre
+
+L'utilisateur a ouvert sa bibliothèque et collé ce qu'il y lisait. Trois défauts d'affichage
+en sont sortis, tous sur le seul livre du produit — et tous du même genre : des chiffres
+justes, des instruments faux.
+
+**1. `paused_user` recouvre trois situations opposées, et n'en affichait qu'une.** La
+machine à états n'a qu'un statut pour « gelé, attend un humain ». Y aboutissent : une pause
+demandée par l'utilisateur, un point de contrôle atteint (ADR-9), une non-convergence du
+Tribunal (docs/08 §2.3). Les trois s'affichaient « En pause — reprise au clic ».
+
+Sur un livre TERMINÉ arrêté au point de contrôle, ce libellé dit l'inverse exact de la
+vérité : « vous avez mis ça en pause, reprenez quand vous voulez » au lieu de « votre livre
+est fini, il n'attend plus que vous ». L'auteur n'avait rien mis en pause, et rien ne
+reprendrait à son clic — c'est LUI qu'on attendait.
+
+`naturePause` vit dans `@bookforge/shared`, avec les phrases que le worker écrit dans le
+motif : le Studio les reconnaît par construction. Même règle que `javaBinary` (D-048) et les
+segments du fichier d'étalonnage — une règle dupliquée est une règle qui divergera, et une
+chaîne de caractères est le pire endroit où en laisser deux copies. Trois badges désormais :
+« Terminé — à valider », « Arbitrage requis — un verdict à trancher », « En pause — reprise
+au clic ». La bannière de reprise suit.
+
+**2. Une barre de progression sur un livre fini.** Elle s'affichait dès que les mots écrits
+n'atteignaient pas la cible : un livre terminé, sorti à 5 278 mots pour 8 000 visés,
+annonçait « 66 % » sous son badge de pause. Lu ensemble : « la fabrication est aux deux
+tiers ». Le chiffre était juste ; l'instrument était faux — un livre fini plus court que sa
+cible est une observation sur sa LONGUEUR, pas sur son avancement.
+
+La règle est nommée (`enCoursDeFabrication`) plutôt qu'écrite en condition : la barre paraît
+tant que le livre est EN ROUTE — génération, pause quota, pause utilisateur, arbitrage — et
+disparaît dès qu'il n'avance plus. Ma première version la réservait à la seule génération :
+le test e2e de l'exigence UX 2 l'a refusée, et il avait raison — une pause de quota n'arrête
+pas un livre, elle l'attend, et retirer sa barre effacerait l'avancement au moment précis où
+l'on se demande où l'on en est.
+
+**3. Une alerte système sur des livres jetés.** « 7 run(s) en échec » tenait un bandeau
+permanent, avec un lien « voir les livres concernés » qui ne menait à aucun d'eux : ils
+étaient à la corbeille. Les comptes d'alerte filtrent désormais `book.deletedAt`. Archiver un
+livre, c'est dire qu'on ne veut plus en entendre parler ; son échec part avec lui. Un
+problème qu'on ne peut ni voir ni résoudre n'est pas une alerte, c'est du bruit — et la
+règle « vert = invisible » de la barre système n'a de valeur que si le rouge garde le sien.
+
+**Ce qui n'était PAS un défaut, et pourquoi je ne l'ai pas « corrigé ».** Le titre apparaît
+deux fois sur la carte : sur la couverture composée, et en légende dessous. C'est la
+disposition d'une étagère — celle d'Amazon, de Goodreads, d'Apple Books — et docs/14 §2
+demande des « cartes couverture ». Le doublon ne se voit qu'en copiant le texte de la page.
+
+**Ce que ces trois défauts ont en commun** mérite d'être noté : aucun n'est un calcul faux.
+Le statut était le bon, le pourcentage était exact, les sept runs avaient bien échoué. C'est
+la LECTURE qu'ils induisaient qui était fausse. Un test peut vérifier qu'un chiffre est juste ;
+il ne dit pas ce que ce chiffre raconte à celui qui le lit. Ces trois-là ont été trouvés par
+un utilisateur en dix secondes, sur le premier écran qu'il a regardé.

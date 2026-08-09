@@ -14,6 +14,7 @@ import { Reparer } from "@/components/reparer";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import {
   listerLaCorbeilleDuStudio,
+  enCoursDeFabrication,
   listerLivres,
   reprisesEnCours,
   type CarteLivre,
@@ -152,8 +153,17 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
                   : `en pause quota, reprise à ${reprise.reprise.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`}
               </span>
             )}
+            {/* Trois attentes derrière `paused_user`, trois phrases. « Vous l'avez
+                demandée » sur un livre TERMINÉ arrêté au point de contrôle était faux :
+                personne ne l'avait demandée, et c'est le livre qui attendait son auteur. */}
             {reprise.statut === "paused_user" && (
-              <span className="text-encre-douce">en pause — vous l'avez demandée</span>
+              <span className="text-encre-douce">
+                {reprise.nature === "validation"
+                  ? "terminé — attend votre validation"
+                  : reprise.nature === "arbitrage"
+                    ? "arrêté — un verdict à trancher"
+                    : "en pause — vous l'avez demandée"}
+              </span>
             )}
             <Link
               href={`/run/${reprise.runId}`}
@@ -282,13 +292,26 @@ function Grille({
 
                 <div className="mt-auto space-y-2">
                   <StatutLivreBadge statut={livre.statut} />
-                  {/* La progression n'apparaît QUE tant qu'il reste à écrire : une barre à
-                    100 % sur un livre publié est du bruit qui masque le reste. */}
-                  {avancement < 1 && (
+                  {/**
+                   * Une barre de PROGRESSION ne s'affiche que sur un livre ENCORE EN ROUTE
+                   * (`enCoursDeFabrication` — la règle et ses raisons vivent dans `etat.ts`).
+                   *
+                   * Un livre fini, plus court que sa cible, est une observation sur sa
+                   * LONGUEUR, pas sur son avancement : elle se lit en texte, sans barre ni
+                   * pourcentage.
+                   */}
+                  {enCoursDeFabrication(livre.statut) ? (
                     <Progression
                       valeur={avancement}
                       libelle={`${livre.motsEcrits.toLocaleString("fr-FR")} / ${livre.motsObjectif.toLocaleString("fr-FR")} mots`}
                     />
+                  ) : (
+                    livre.motsEcrits > 0 && (
+                      <p className="text-xs text-encre-douce">
+                        {livre.motsEcrits.toLocaleString("fr-FR")} mots
+                        {avancement < 1 && ` — ${livre.motsObjectif.toLocaleString("fr-FR")} visés`}
+                      </p>
+                    )
                   )}
                   <p className="flex items-center gap-1.5 text-xs text-encre-douce">
                     <PenLine aria-hidden className="size-3" />
