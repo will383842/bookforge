@@ -13,6 +13,7 @@ import {
 } from "@/lib/donnees";
 import { causeDePause, libelleRun, libelleTypeDeRun } from "@/lib/libelles";
 import { raconterEtape } from "@/lib/narration";
+import { formaterDuree, resumerAvancement } from "@/lib/avancement";
 import { CommandesDuRun } from "./commandes";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +50,20 @@ export default async function PageRun({
   const enCours = run.steps.find((etape) => etape.status === "running");
   const echouees = run.steps.filter((etape) => etape.status === "failed");
   const cause = causeDePause(run.status, run.pausedReason, heureDeReprise(run.pausedReason));
+
+  // « Ce qui est fait, ce qui reste » — calculé depuis le plan ARCHIVÉ avec le run et les
+  // durées réellement mesurées. Le module est pur et testé : c'est lui qui refuse d'inventer
+  // une estimation tant qu'aucune étape n'a été chronométrée.
+  const avancement = resumerAvancement(
+    etapes.map((etape) => ({ key: etape.key, cost: etape.cost })),
+    run.steps.map((etape) => ({
+      stepKey: etape.stepKey,
+      status: etape.status,
+      startedAt: etape.startedAt,
+      endedAt: etape.endedAt,
+    })),
+    new Date(),
+  );
 
   return (
     <div className="space-y-8">
@@ -125,6 +140,84 @@ export default async function PageRun({
             )}
           </div>
         )}
+      </Carte>
+
+      {/* CE QUI EST FAIT, CE QUI RESTE. La timeline répond à la question en cent vingt
+          lignes ; celle-ci y répond en trois. */}
+      <Carte className="space-y-4" data-testid="reste-a-faire">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="font-edition text-xl">Où en est-on</h2>
+          {avancement.ecouleMs !== null && (
+            <span className="text-sm text-encre-douce">
+              {formaterDuree(avancement.ecouleMs)} écoulées
+            </span>
+          )}
+        </div>
+
+        <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+          <Compteur terme="Fait" valeur={`${avancement.faites} / ${avancement.total}`} />
+          <Compteur terme="Reste à faire" valeur={String(avancement.restantes)} />
+          <Compteur
+            terme="Temps restant"
+            valeur={
+              avancement.resteEstimeMs === null
+                ? "pas encore mesurable"
+                : `~ ${formaterDuree(avancement.resteEstimeMs)}`
+            }
+          />
+          <Compteur
+            terme="Sautées / en échec"
+            valeur={`${avancement.sautees} / ${avancement.echouees}`}
+          />
+        </dl>
+
+        {/* La base de l'estimation est DITE. Un « ~ 40 min » sans savoir d'où il sort se
+            croit ou se méprise ; avec sa base, il se juge. */}
+        {avancement.resteEstimeMs !== null && (
+          <p className="text-xs text-encre-douce">
+            Estimation fondée sur la durée médiane de {avancement.etapesMesurees} étape
+            {avancement.etapesMesurees > 1 ? "s" : ""} déjà mesurée
+            {avancement.etapesMesurees > 1 ? "s" : ""}, pondérée par le coût de ce qui reste. Une
+            pause quota la rend caduque : elle compte le travail, pas l'attente.
+          </p>
+        )}
+        {avancement.resteEstimeMs === null && (
+          <p className="text-xs text-encre-douce">
+            Aucune étape n'a encore été chronométrée de bout en bout : annoncer une durée maintenant
+            reviendrait à l'inventer.
+          </p>
+        )}
+
+        <div className="grid gap-4 border-t border-bord pt-4 sm:grid-cols-2">
+          <div className="space-y-1">
+            <h3 className="text-sm font-medium">En cours</h3>
+            {avancement.enCours === null ? (
+              <p className="text-sm text-encre-douce">Aucune étape en cours.</p>
+            ) : (
+              <p className="text-sm" data-testid="etape-en-cours">
+                {raconterEtape(avancement.enCours.cle)}
+                {avancement.enCours.depuisMs !== null && (
+                  <span className="text-encre-douce">
+                    {" "}
+                    — depuis {formaterDuree(avancement.enCours.depuisMs)}
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-medium">Ensuite</h3>
+            {avancement.prochaines.length === 0 ? (
+              <p className="text-sm text-encre-douce">Plus rien en attente.</p>
+            ) : (
+              <ol className="space-y-1 text-sm text-encre-douce" data-testid="prochaines-etapes">
+                {avancement.prochaines.map((cle) => (
+                  <li key={cle}>{raconterEtape(cle)}</li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
       </Carte>
 
       <Timeline

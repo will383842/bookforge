@@ -2396,3 +2396,31 @@ quand le problème survient.
 **Un défaut corrigé au passage** : les deux surfaces lisent le même état système. Sans
 `cache()` de React, la coque interrogeait PostgreSQL deux fois par écran affiché pour
 obtenir exactement la même réponse.
+
+## D-052 — « Ce qui reste » : une estimation, ou rien
+
+Demande de Will : « je veux exactement savoir ce qui a déjà été fait, ce qu'il reste à
+faire » pendant une génération.
+
+Le tableau de bord disait déjà ce qui était FAIT — barre pondérée, compteurs du livre,
+timeline où chaque étape porte sa puce. Il ne disait nulle part ce qui RESTE : il fallait
+dérouler cent vingt lignes et compter les cercles vides. Une carte « Où en est-on » y
+répond en trois chiffres, plus l'étape en cours (et depuis quand) et les quatre suivantes.
+
+Trois règles, dans `lib/avancement.ts`, pur et testé :
+
+1. **Aucune estimation inventée.** Tant qu'aucune étape n'a été chronométrée de bout en
+   bout, le temps restant vaut `null` et l'écran DIT qu'il ne sait pas. Le premier
+   chargement d'un run est exactement le moment où une durée par défaut serait crue.
+2. **La médiane, jamais la moyenne.** Une étape traversée par une pause quota dure
+   quarante-cinq minutes ; sur une moyenne, elle triple l'estimation de tout le reste. Le
+   test le chiffre : 2 min annoncées contre 31 min avec une moyenne.
+3. **Le coût, pas le nombre d'étapes** (docs/06 §6) : « 12 étapes » peut valoir une minute
+   de fabrication mécanique ou trois heures de rédaction. L'estimation est une durée
+   médiane PAR UNITÉ DE COÛT, multipliée par le coût restant.
+
+Deux détails qui évitent un mensonge silencieux : une étape SAUTÉE n'est pas du travail
+restant (promettre une durée pour ce qui ne s'exécutera jamais), et une durée négative
+(horloge reculée) est écartée de la médiane au lieu de la fausser. La base de l'estimation
+— combien d'étapes l'ont nourrie — est affichée : un « ~ 40 min » sans sa base se croit ou
+se méprise ; avec elle, il se juge.
