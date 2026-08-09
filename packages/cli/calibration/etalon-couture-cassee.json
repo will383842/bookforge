@@ -1,0 +1,16 @@
+{
+  "id": "etalon-couture-cassee",
+  "title": "Étalon qualité basse — couture ratée : rupture de ton, promesse non tenue, redite (cible « book »)",
+  "language": "fr",
+  "targetType": "book",
+  "readingContract": "Promesse au lecteur : comprendre où part son argent, et reprendre la main sans devenir comptable.",
+  "extraContext": "Ce texte porte la FIN du chapitre 3 puis le DÉBUT du chapitre 4. C'est la couture qui est jugée, pas chaque chapitre pris à part.",
+  "text": "[FIN DU CHAPITRE 3]\n\nNous verrons dans le prochain chapitre comment choisir LA dépense unique par laquelle tout commence — c'est le geste qui change tout, et il tient en cinq minutes.\n\n[DÉBUT DU CHAPITRE 4]\n\nLa fiscalité du plan d'épargne en actions obéit à un régime dérogatoire dont l'articulation avec les prélèvements sociaux mérite un examen liminaire. Rappelons d'abord, comme nous l'avons vu au chapitre 3, que le budget se compose de revenus et de dépenses, que les dépenses se divisent en fixes et variables, et qu'il convient de soustraire les secondes des premiers. Rappelons également que trois postes concentrent l'essentiel des dépenses. Ces éléments étant posés, il apparaît que l'enveloppe fiscale optimale dépend de l'horizon de placement et du taux marginal d'imposition du foyer.",
+  "humanScores": {
+    "J17-fluidite": 1,
+    "J4-coherence": 2,
+    "J5-anti-redondance": 2,
+    "J10-structure": 3,
+    "J15-tension": 1
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "etalon-voix-qui-derape",
+  "title": "Étalon qualité basse — la voix change trois fois en un paragraphe (référence J8-voix-auteur)",
+  "language": "fr",
+  "readingContract": "Voix de l'auteur : direct, tutoiement, images concrètes tirées du quotidien, aucune formule de consultant.",
+  "text": "Tu n'as pas un problème d'argent, tu as un problème de robinet. Il convient toutefois de rappeler que l'optimisation des flux de trésorerie domestiques s'inscrit dans une démarche globale de pilotage patrimonial. Le lecteur voudra bien noter que les développements qui suivent supposent acquises les notions exposées supra. Bref, tu vois le truc, quoi : faut arrêter de dépenser n'importe comment, sinon t'es mal barré. Nous recommandons dès lors la mise en œuvre d'un dispositif de suivi mensuel adossé à des indicateurs de performance clairement définis. Et franchement, entre nous, qui a envie de faire ça un dimanche ? Personne. Mais il faut. La rigueur méthodologique constitue en effet le socle de toute démarche pérenne.",
+  "humanScores": {
+    "J1-enfant": 4,
+    "J2-anti-jargon": 2,
+    "J6-ennui": 3,
+    "J8-voix-auteur": 0,
+    "J9-langue": 5,
+    "J17-fluidite": 2
+  }
+}

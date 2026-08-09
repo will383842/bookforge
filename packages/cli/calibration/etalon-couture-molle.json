@@ -1,0 +1,16 @@
+{
+  "id": "etalon-couture-molle",
+  "title": "Étalon qualité moyenne — couture correcte mais mécanique (« nous venons de voir… »)",
+  "language": "fr",
+  "targetType": "book",
+  "readingContract": "Promesse au lecteur : comprendre où part son argent, et reprendre la main sans devenir comptable.",
+  "extraContext": "Ce texte porte la FIN du chapitre 3 puis le DÉBUT du chapitre 4. C'est la couture qui est jugée, pas chaque chapitre pris à part.",
+  "text": "[FIN DU CHAPITRE 3]\n\nVoilà pour les trois postes qui concentrent l'essentiel de vos dépenses. Vous savez désormais les repérer sur un relevé et les nommer. Passons maintenant au chapitre suivant.\n\n[DÉBUT DU CHAPITRE 4]\n\nNous venons de voir les trois postes principaux de dépenses. Dans ce chapitre, nous allons voir comment choisir celui sur lequel agir en premier. Nous commencerons par un critère simple, puis nous l'appliquerons à un exemple, avant de conclure sur la méthode à retenir. Comme indiqué précédemment, le budget se lit sur le dernier relevé et non sur une moyenne.",
+  "humanScores": {
+    "J17-fluidite": 5,
+    "J4-coherence": 7,
+    "J5-anti-redondance": 4,
+    "J10-structure": 6,
+    "J15-tension": 3
+  }
+}

@@ -39,6 +39,17 @@ const sampleFileSchema = z
      * mesurerait l'écart d'autre chose que ce qu'on croit (docs/12 §2, relecture lot 7).
      */
     language: z.enum(["fr", "en"]).default("fr"),
+    /**
+     * Ce que le texte EST. Un extrait isolé est un `chapter_version` ; un texte portant
+     * plusieurs chapitres et leurs coutures est un `book`. Chaque grille déclare les cibles
+     * qu'elle accepte, et J17 n'accepte que `book` (docs/08 §1) : sans ce champ, tout le
+     * corpus partait en `chapter_version` et J17 notait des transitions inexistantes.
+     */
+    targetType: z
+      .enum(["chapter_version", "book", "asset", "audio_segment", "artifact"])
+      .default("chapter_version"),
+    readingContract: z.string().optional(),
+    extraContext: z.string().optional(),
     text: z.string().min(50),
     humanScores: z.record(z.number().min(0).max(10)),
   })
@@ -189,6 +200,19 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
       for (const failure of report.failures) {
         write(`    ${failure.judgeKey} sur ${failure.sampleId} : ${failure.reason}`);
       }
+    }
+    // NON MESURABLE ≠ échec. Ces couples n'auraient jamais dû être notés : la grille du juge
+    // n'accepte pas ce que le texte est. Les taire laisserait croire le corpus complet.
+    if (report.notApplicable.length > 0) {
+      const juges = [...new Set(report.notApplicable.map((na) => na.judgeKey))];
+      write("");
+      write(`  Non mesurable sur ce corpus — ${juges.length} juge(s), aucun appel dépensé :`);
+      for (const cle of juges) {
+        const exemple = report.notApplicable.find((na) => na.judgeKey === cle);
+        const combien = report.notApplicable.filter((na) => na.judgeKey === cle).length;
+        write(`    ${cle} (${combien} texte(s)) : ${exemple?.reason ?? ""}`);
+      }
+      write("  Pour les étalonner, le corpus doit porter un texte de la cible qu'ils jugent.");
     }
     // La mesure est PERSISTÉE : c'est elle que le rapport qualité de chaque édition
     // joindra (docs/08 §4, « comparaisons d'étalonnage »). Un fichier daté plutôt qu'une

@@ -2424,3 +2424,111 @@ restant (promettre une durée pour ce qui ne s'exécutera jamais), et une durée
 (horloge reculée) est écartée de la médiane au lieu de la fausser. La base de l'estimation
 — combien d'étapes l'ont nourrie — est affichée : un « ~ 40 min » sans sa base se croit ou
 se méprise ; avec elle, il se juge.
+
+## D-049 — L'audit de bout en bout : ce que le premier livre RÉEL du produit a révélé
+
+Demande : « vérification end to end de tout l'outil, avec une extrême profondeur ». La méthode
+choisie : ne pas relancer la suite de tests — elle était verte, et c'est précisément ce vert
+qu'il fallait interroger — mais FAIRE CE QUE L'UTILISATEUR FERA : `bookforge up`, ouvrir le
+Studio, créer un livre par le wizard, et regarder chaque maillon réel. Aucun quota consommé :
+tout en mode simulé.
+
+**Ce que la base a dit d'abord : zéro livre.** 67 commits, 2 236 tests, et la table `Book` de
+la vraie base était vide. Tout le vert du projet venait des bases de test. Le premier livre
+jamais créé dans le produit réel l'a été par cet audit — et il est mort en huit secondes.
+
+Sept défauts, chacun invisible à la suite entière, chacun corrigé avec le test qui manquait :
+
+1. **Un octet non-JSON sur le canal Redis tuait le worker.** `JSON.parse` hors du `safeParse`
+   dans le handler d'abonnement. Prouvé par reproduction (`redis-cli PUBLISH … "{"` → port
+   4781 fermé). Le traitement vit désormais dans `traiterMessageDeProgression`, pure, qui ne
+   lève JAMAIS.
+
+2. **Le worker mourait sans laisser une ligne.** `stdio: "ignore"` dans `startDetached` — la
+   MÊME leçon que B-001 (`testing.ts`), revenue sous une autre forme. Les services écrivent
+   dans `~/BookForge/logs/<service>.log`, en append : relancer n'efface pas la trace de la
+   panne qu'on relance pour comprendre.
+
+3. **`detached` + `shell` sur Windows perd la sortie du petit-fils** — même via une
+   redirection `>>` posée dans la ligne de commande (établi par bissection). Le shell n'était
+   là que pour le wrapper `.cmd` de pnpm : `resoudreSansShell` résout le wrapper vers son
+   entrée JavaScript et lance node directement. Plus de cmd.exe du tout.
+
+4. **AUCUN livre réel ne pouvait s'enfiler.** BullMQ 6 refuse les `jobId` contenant `:` ; les
+   clés d'étapes en sont pleines. CHAQUE `start-run` de production échouait : run « running »,
+   zéro job, 0 % pour l'éternité — et la commande passait `failed` en laissant le run vivant,
+   verrouillant le livre (« un seul run actif »). Le Livre d'Or ne pouvait pas le voir : son
+   moteur `driveRun` boucle en processus, sans transport. `transport.integration.test.ts`
+   exécute désormais le VRAI `queue.add` contre le VRAI Redis.
+
+5. **Aucune relance n'atteignait jamais Redis.** L'anti-doublon par `jobId` + `removeOnFail:
+false` : BullMQ ignore silencieusement un `add` dont l'identifiant existe — même mort.
+   Après UN échec, `retry-step`, `regenerate-chapter` et la reprise enfilaient dans le vide.
+   La règle posée : l'anti-doublon protège les jobs VIVANTS ; un cadavre n'est pas un
+   doublon, c'est de l'histoire, et l'histoire vit dans `StepState`, pas dans Redis.
+
+6. **Une étape en sursis se ré-enfilait pendant que son propre job était `active`** — add
+   avalé, calage définitif (mesuré : 19/92, rien en vol, rien en échec). La relance part
+   désormais sur l'événement `completed`, quand le cadavre est purgeable. Et un job qui meurt
+   HORS du processeur (contexte incomposable) est réconcilié : étape marquée, canal notifié,
+   conclusion déléguée à `dispatchRun` — qui seul sait si d'autres branches vivent encore.
+
+7. **`defaults.wordCount` n'était lu par personne.** `bookforge config set defaults.wordCount
+5000` se validait, s'écrivait, s'affichait — et le wizard proposait la constante du
+   schéma. Le livre de test réglé à 5 000 mots est parti à 25 000. Les défauts de `config.json`
+   (docs/02 §4) ont désormais le dernier mot sur ceux du schéma.
+
+**Et le mensonge structurel qui portait tout : le Livre d'Or lançait un plan TRONQUÉ**
+(`until: ["PAQUET-WEB:fr", "KIT-KDP:en"]`). U1, U5, Z6, Z8 et CHECKPOINT-FINAL n'avaient
+JAMAIS tourné nulle part — et U1 ne POUVAIT pas tourner : planifié une fois pour tout le
+livre, son gabarit adapte « une pièce » (`{{pieceTitle}}`). Huitième forme de vert menteur du
+projet : l'e2e maître qui certifie un autre plan que celui que la production lance.
+
+Corrections de fond : U1 par pièce comme T2 (docs/06 §2 ne fixe aucune cardinalité — c'est la
+lecture conforme au gabarit) ; U5 lit le texte AUDIO-READY assemblé des U1, pas le texte
+écrit ; les cinq variables jamais branchées (`pieceTitle`, `sourceText`, `figDescriptions`,
+`candidateTerms`, `houseRules`) ont leurs sources dans `context.ts` ; fixtures U1/U5
+conformes aux schémas ; et le Livre d'Or déroule le PLAN COMPLET, dont l'état final attendu
+est « arrêté au point de contrôle, en attente d'un humain » (ADR-9) — un `completed` y serait
+le pipeline validant le livre à la place de son auteur.
+
+**Restes assumés de l'audit** : `bookforge up` relancé ne détecte pas un worker déjà démarré
+(le doublon meurt sur EADDRINUSE dans le journal — un sondage du port avant lancement serait
+mieux) ; et en mode simulé, seul un livre de la forme du livre de démonstration (3 chapitres)
+va au bout — docs/05 §5 l'assume, le run échoue désormais en le DISANT au lieu de se figer.
+
+## D-053 — Le juge « trop sévère » ne mesurait rien : la grille décide de ce qu'elle peut juger
+
+Le premier étalonnage réel donnait J17-fluidité à **−3,25 sur dix textes**, et j'en avais
+tiré la conclusion évidente : juge trop sévère, seuil à assouplir. Will a demandé de le
+corriger. La lecture de docs/08 §1 avant d'y toucher a montré que la conclusion était
+fausse, et le correctif qu'elle appelait, dangereux.
+
+**J17 déclare `targets: ["book"]`.** Il ne juge pas les chapitres un par un mais la LECTURE
+CONTINUE : il reçoit chaque couture (fin du chapitre N + début du N+1) et note la transition,
+la promesse du tremplin, le dosage des rappels. Or `calibrateJudges` soumettait TOUT le
+corpus en `chapter_version` — des extraits isolés de neuf cents signes. On demandait à J17
+de noter des coutures absentes du texte. Son −3,25 ne mesurait pas une sévérité : il
+mesurait le vide, et le chiffrait avec deux décimales.
+
+C'est la forme la plus coûteuse du vert menteur rencontrée dans ce projet, parce qu'elle
+inverse le geste de réparation : baisser le seuil d'un juge BLOQUANT sur une mesure
+inexistante, c'est désarmer un contrôle qui fonctionnait. Le défaut n'était pas dans le
+tribunal, il était dans l'instrument qui le mesure.
+
+**Corrigé.** Un couple (juge, texte) dont la grille n'accepte pas le `targetType` du texte
+est ÉCARTÉ avant tout appel, et rapporté à part : ni écart, ni échec — `notApplicable`, avec
+sa raison. Aucun quota dépensé pour produire un chiffre dépourvu de sens. Le corpus porte
+désormais `targetType`, `readingContract` et `extraContext` : sans eux, un juge qui note
+« la promesse est-elle tenue ? » notait contre une promesse qu'il n'avait jamais lue —
+deuxième forme du même défaut, corrigée en même temps.
+
+**Corpus étendu** : trois coutures inter-chapitres en cible `book` (une bonne, une molle,
+une cassée : rupture de ton, promesse trahie, redite) — le seul objet que J17 sache juger —
+et deux textes de voix d'auteur (tenue / qui dérape trois fois) pour J8, qui n'avait qu'un
+seul texte. J4, J5, J10, J14 passent de un ou deux textes à trois ou quatre.
+
+**Aucun seuil n'a été touché.** Les seuls écarts encore valables après ce correctif portent
+sur des juges de chapitre, mesurés contre des notes provisoires qui sont les miennes et non
+celles de Will (D-049). Régler un seuil bloquant sur cette base reviendrait à refaire, en
+plus discret, l'erreur que ce correctif vient d'éviter.

@@ -1,0 +1,16 @@
+{
+  "id": "etalon-voix-constante",
+  "title": "Étalon qualité haute — une voix tenue de bout en bout (référence J8-voix-auteur)",
+  "language": "fr",
+  "readingContract": "Voix de l'auteur : direct, tutoiement, images concrètes tirées du quotidien, aucune formule de consultant.",
+  "text": "Tu n'as pas un problème d'argent. Tu as un problème de robinet. Je m'explique : quand ta baignoire déborde, tu n'achètes pas une plus grande baignoire, tu fermes le robinet. Pourtant, avec l'argent, on fait tous l'inverse — on cherche à gagner plus au lieu de regarder ce qui coule. J'ai mis douze ans à comprendre ça, et je l'ai compris un dimanche soir en épongeant ma salle de bain, ce qui est probablement la façon la plus humiliante d'apprendre l'économie domestique. Alors avant de parler placements, rendements et enveloppes fiscales — on y viendra, promis, et ce sera moins pénible que tu ne le crains — on va faire une chose simple et légèrement désagréable : regarder ton robinet. Prends ton relevé du mois dernier. Pas celui de l'an dernier, pas une moyenne : le dernier. Celui qui dit la vérité.",
+  "humanScores": {
+    "J1-enfant": 9,
+    "J2-anti-jargon": 9,
+    "J6-ennui": 9,
+    "J8-voix-auteur": 9,
+    "J9-langue": 8,
+    "J15-tension": 8,
+    "J17-fluidite": 9
+  }
+}

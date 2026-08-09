@@ -1,0 +1,17 @@
+{
+  "id": "etalon-couture-bonne",
+  "title": "Étalon qualité haute — couture entre deux chapitres (cible « book », le seul objet que J17 sait juger)",
+  "language": "fr",
+  "targetType": "book",
+  "readingContract": "Promesse au lecteur : comprendre où part son argent, et reprendre la main sans devenir comptable.",
+  "extraContext": "Ce texte porte la FIN du chapitre 3 puis le DÉBUT du chapitre 4. C'est la couture qui est jugée, pas chaque chapitre pris à part.",
+  "text": "[FIN DU CHAPITRE 3]\n\nVous savez maintenant où part votre argent : trois postes en mangent les deux tiers, et vous pouvez les nommer. C'est déjà plus que ce que la plupart des gens sauront dire de leur propre budget cette année. Mais savoir où il part ne dit pas encore où il pourrait aller. Sophie, elle, avait sa liste au mur depuis trois semaines — et rien n'avait bougé d'un euro. Ce qui lui manquait n'était pas un chiffre de plus. C'était une décision.\n\n[DÉBUT DU CHAPITRE 4]\n\nUne décision, donc. Pas dix. La liste de Sophie tenait sur une feuille, et cette feuille était précisément le problème : vingt lignes se regardent, une seule se tranche. Le jour où elle a barré dix-neuf lignes pour ne garder que l'abonnement qu'elle n'ouvrait plus depuis deux ans, elle a économisé moins que ce que sa liste promettait — et, pour la première fois, elle a économisé quelque chose. Nous allons faire la même chose avec la vôtre : choisir la ligne unique par laquelle tout commence.",
+  "humanScores": {
+    "J17-fluidite": 9,
+    "J4-coherence": 9,
+    "J5-anti-redondance": 8,
+    "J10-structure": 8,
+    "J14-transformation": 8,
+    "J15-tension": 9
+  }
+}

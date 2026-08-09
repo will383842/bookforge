@@ -18,6 +18,20 @@ export interface CalibrationSample {
   id: string;
   title: string;
   text: string;
+  /**
+   * Ce que le texte EST. Un extrait isolé est un `chapter_version` ; un texte qui porte
+   * plusieurs chapitres — ou leurs coutures — est un `book`.
+   *
+   * Ce champ n'est pas décoratif : chaque grille déclare les cibles qu'elle accepte
+   * (`rubric.targets`), et J17 n'accepte que `book` parce qu'il juge la LECTURE CONTINUE,
+   * pas un chapitre isolé (docs/08 §1). Sans ce champ, tout le corpus était soumis en
+   * `chapter_version` et J17 notait des coutures inexistantes.
+   */
+  targetType?: "chapter_version" | "book" | "asset" | "audio_segment" | "artifact";
+  /** Contrat de lecture (S5) — la promesse contre laquelle le juge note. */
+  readingContract?: string;
+  /** Contexte propre au juge (coutures pour J17, FactBase pour J3 — docs/08 §1). */
+  extraContext?: string;
   /** Note humaine, par clé de juge — seuls les juges notés ici sont étalonnés dessus. */
   humanScores: Readonly<Record<string, number>>;
 }
@@ -37,6 +51,14 @@ export interface CalibrationReport {
   byJudge: { judgeKey: string; meanGap: number; samples: number }[];
   /** Échecs d'appel, nommés : un juge qui n'a pas pu noter n'est pas un juge à écart nul. */
   failures: { judgeKey: string; sampleId: string; reason: string }[];
+  /**
+   * Couples ÉCARTÉS avant tout appel : la grille du juge n'accepte pas ce que le texte est.
+   *
+   * Ils ne sont ni des réussites ni des échecs — ils n'auraient jamais dû être mesurés. Les
+   * distinguer est tout l'objet du correctif : mesurés en silence, ils produisaient un écart
+   * chiffré, crédible, et dépourvu de sens.
+   */
+  notApplicable: { judgeKey: string; sampleId: string; reason: string }[];
 }
 
 /**
@@ -53,18 +75,37 @@ export async function calibrateJudges(
 ): Promise<CalibrationReport> {
   const entries: CalibrationEntry[] = [];
   const failures: CalibrationReport["failures"] = [];
+  const notApplicable: CalibrationReport["notApplicable"] = [];
 
   for (const judge of judges) {
     for (const sample of corpus) {
       const humanScore = sample.humanScores[judge.key];
       if (humanScore === undefined) continue;
 
+      const targetType = sample.targetType ?? "chapter_version";
+
+      // LA GRILLE DÉCIDE DE CE QU'ELLE PEUT JUGER. J17 déclare `targets: ["book"]` : il
+      // note la lecture continue, pas un chapitre isolé. Soumis à un extrait, il notait
+      // des coutures absentes — et rendait un écart de −3,25 qui passait pour une sévérité
+      // excessive alors qu'il ne mesurait rien. Un appel qu'on n'a pas le droit de faire
+      // ne se fait pas : il coûterait du quota pour produire un chiffre trompeur.
+      if (!judge.rubric.targets.includes(targetType)) {
+        notApplicable.push({
+          judgeKey: judge.key,
+          sampleId: sample.id,
+          reason: `la grille n'accepte que ${judge.rubric.targets.join(", ")} — ce texte est un ${targetType}`,
+        });
+        continue;
+      }
+
       const outcome = await runJudge(gateway, {
         judge,
         target: {
-          targetType: "chapter_version",
+          targetType,
           targetId: `calibration:${sample.id}`,
           text: sample.text,
+          readingContract: sample.readingContract,
+          extraContext: sample.extraContext,
         },
         meta: { stepKey: `CALIBRATE:${judge.key}:${sample.id}` },
       });
@@ -103,5 +144,6 @@ export async function calibrateJudges(
       samples: agg.n,
     })),
     failures,
+    notApplicable,
   };
 }
