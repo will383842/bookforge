@@ -1,0 +1,13 @@
+{
+  "id": "etalon-en-corporate-memo",
+  "title": "EN benchmark, low quality — corporate jargon (nothing is ever explained)",
+  "language": "en",
+  "text": "Going forward, the optimization of household financial outcomes will be predicated on the activation of synergistic budgeting levers, benchmarked against best-in-class expenditure frameworks and operationalized through a phased implementation roadmap. Key stakeholders should leverage data-driven insights to drive alignment around savings-related KPIs, while ensuring that cross-functional visibility into discretionary spend is maintained on an ongoing basis. The overarching objective is to future-proof the household balance sheet by de-risking exposure to non-core outflows and doubling down on high-impact capital allocation opportunities. Quarterly touch-points will be scheduled to socialize learnings, surface actionable takeaways, and recalibrate the strategic roadmap as appropriate, in line with a culture of continuous improvement and holistic value creation.",
+  "humanScores": {
+    "J1-enfant": 1,
+    "J2-anti-jargon": 1,
+    "J6-ennui": 1,
+    "J9-langue": 5,
+    "J17-fluidite": 2
+  }
+}

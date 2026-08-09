@@ -1,0 +1,13 @@
+{
+  "id": "etalon-jargon-conseil",
+  "title": "Étalon qualité basse — jargon de conseil (référence J2-anti-jargon : rien n'est expliqué)",
+  "language": "fr",
+  "text": "L'optimisation de la trajectoire patrimoniale requiert l'activation séquencée de leviers d'allocation dynamique, calibrés sur le couple rendement-volatilité et adossés à une granularité fine des sous-jacents. La démarche implique un séquençage itératif : cartographie des flux entrants et sortants, scoring des postes budgétaires selon leur élasticité, puis arbitrage entre les enveloppes de capitalisation en fonction de leur fiscalité marginale et de leur horizon de liquidité. La performance consolidée du dispositif dépend de la capacité à mutualiser les externalités positives des différents véhicules d'investissement tout en neutralisant les frictions transactionnelles. Une gouvernance robuste du processus suppose des points de revue trimestriels, une contractualisation des objectifs-cibles et un monitoring des écarts par rapport au benchmark retenu, l'ensemble s'inscrivant dans une logique d'amélioration continue pilotée par la donnée.",
+  "humanScores": {
+    "J1-enfant": 1,
+    "J2-anti-jargon": 1,
+    "J6-ennui": 1,
+    "J9-langue": 5,
+    "J17-fluidite": 2
+  }
+}

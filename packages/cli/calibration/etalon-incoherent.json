@@ -1,0 +1,14 @@
+{
+  "id": "etalon-incoherent",
+  "title": "Étalon qualité basse — contradictions et renvois cassés (référence J4-coherence et J10-structure)",
+  "language": "fr",
+  "text": "Pour réussir un investissement, la règle d'or est de ne jamais emprunter : l'endettement est le piège qui ruine les ménages, et nous verrons au chapitre suivant pourquoi il faut le fuir absolument. L'effet de levier du crédit est d'ailleurs le meilleur ami de l'investisseur : en empruntant à 3 % pour un rendement de 6 %, vous gagnez la différence sans mobiliser votre argent — c'est la stratégie que ce livre recommande à chaque page. Prenons l'exemple de Sophie, infirmière à Lyon, qui a acheté un studio. Comme nous l'avons montré plus haut avec l'exemple de Marc — que nous n'avons en réalité pas encore présenté —, la localisation compte plus que la surface. Sophie a donc revendu son appartement de Bordeaux, qu'elle avait pourtant, on s'en souvient, toujours refusé d'acheter. En conclusion de cette première partie, retenons les trois règles présentées : nous en avons vu deux.",
+  "humanScores": {
+    "J1-enfant": 6,
+    "J4-coherence": 1,
+    "J6-ennui": 4,
+    "J9-langue": 6,
+    "J10-structure": 2,
+    "J17-fluidite": 4
+  }
+}

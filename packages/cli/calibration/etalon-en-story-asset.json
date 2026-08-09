@@ -1,0 +1,14 @@
+{
+  "id": "etalon-en-story-asset",
+  "title": "EN benchmark, high quality — teaching through story (in the manner of Rich Dad Poor Dad)",
+  "language": "en",
+  "text": "When I was nine, I asked my father why we weren't rich. He put down his newspaper, fetched two glasses and a jug of water, and said nothing for a moment. 'This glass is an asset: every time I fill it, it holds the water. This one is cracked — that's a liability: I can pour into it all my life and it will always run dry.' Then he pointed through the window at the neighbor's new car. 'Beautiful, isn't it? Every month, it takes money out of his pocket. Cracked.' It took me years to understand what he had done in that kitchen. An asset puts money into your pocket, even while you sleep. A liability takes money out, even when everything is going well. People who grow poorer as they earn more are simply buying bigger and bigger cracked glasses. The first kind of wealth is not a number: it is knowing, before you open your wallet, which of the two glasses you are about to fill.",
+  "humanScores": {
+    "J1-enfant": 9,
+    "J2-anti-jargon": 9,
+    "J6-ennui": 8,
+    "J9-langue": 8,
+    "J15-tension": 8,
+    "J17-fluidite": 9
+  }
+}

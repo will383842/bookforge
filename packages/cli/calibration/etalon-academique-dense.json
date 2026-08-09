@@ -1,0 +1,13 @@
+{
+  "id": "etalon-academique-dense",
+  "title": "Étalon qualité basse — prose académique en une seule phrase (grammaticalement juste, illisible)",
+  "language": "fr",
+  "text": "La propension marginale à consommer, dont Keynes postulait la stabilité relative à court terme sous l'hypothèse d'une loi psychologique fondamentale selon laquelle les agents accroissent leur consommation à mesure que leur revenu augmente mais dans une proportion moindre que l'accroissement dudit revenu, constitue, nonobstant les critiques adressées ultérieurement par les théoriciens du revenu permanent et du cycle de vie — lesquels objectèrent que la consommation courante dépend moins du revenu courant que de l'anticipation actualisée des ressources futures de l'agent sur l'ensemble de son existence —, l'un des paramètres dont la calibration conditionne la magnitude du multiplicateur budgétaire, et partant, l'efficacité relative des politiques contracycliques de soutien à la demande agrégée en situation de sous-emploi des facteurs de production.",
+  "humanScores": {
+    "J1-enfant": 0,
+    "J2-anti-jargon": 1,
+    "J6-ennui": 1,
+    "J9-langue": 6,
+    "J17-fluidite": 1
+  }
+}

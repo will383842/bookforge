@@ -1,0 +1,14 @@
+{
+  "id": "etalon-en-plain-guide",
+  "title": "EN benchmark, medium quality — correct, complete, and lifeless",
+  "language": "en",
+  "text": "To build a budget, start by listing your monthly income. Then list your fixed expenses: rent, insurance, subscriptions, loan payments. Next, estimate your variable expenses such as food, transport, and entertainment. Subtract total expenses from total income. If the result is positive, you can save the difference; if it is negative, you will need to cut some spending. Variable expenses are usually easier to reduce than fixed ones. It is recommended to keep an emergency fund equal to three months of income. You can use a spreadsheet or an app to track your spending. Repeat the calculation every month, because the amounts change. Over time you will get to know your habits better, and the budget will become more accurate. It is a useful tool for making financial decisions.",
+  "humanScores": {
+    "J1-enfant": 7,
+    "J2-anti-jargon": 8,
+    "J6-ennui": 3,
+    "J7-originalite": 2,
+    "J9-langue": 7,
+    "J17-fluidite": 6
+  }
+}

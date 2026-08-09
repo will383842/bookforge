@@ -1,0 +1,14 @@
+{
+  "id": "etalon-en-hollow-hustle",
+  "title": "EN benchmark, trap — simple, fluent and EMPTY (the complacency detector)",
+  "language": "en",
+  "text": "You have unlimited potential inside you. Yes, you. It's time to believe in your dreams, because your dreams believe in you. Every morning is a blank page waiting to be written. Don't listen to the doubters: winners are just dreamers who never gave up. Success is a journey, not a destination, and that journey begins with a single step. So stand up, breathe, and tell yourself that anything is possible. The only limit is the one you set for yourself. Be the best version of you. Visualize your success: it is already on its way. Happiness is waiting for your decision, and life always rewards those who dare. Today is the first day of the rest of your life — make it count. Believe, dare, shine: the world belongs to those who wake up with a clear intention and an open heart.",
+  "humanScores": {
+    "J1-enfant": 8,
+    "J2-anti-jargon": 7,
+    "J6-ennui": 1,
+    "J7-originalite": 0,
+    "J14-transformation": 0,
+    "J17-fluidite": 6
+  }
+}

@@ -2311,3 +2311,33 @@ exactement ce geste-là — c'est lui qui fait passer le produit aux appels fact
 l'implémentation d'abord et les dix-sept tests ensuite. Ils couvrent ce qu'ils devaient
 couvrir, mais ils n'ont pas eu l'occasion d'échouer avant d'exister, et c'est précisément la
 propriété que l'ordre inverse garantit.
+
+## D-049 — Le corpus d'étalonnage : des pastiches originaux, notés par Claude en référence provisoire
+
+Will a choisi ses références (« Père riche, père pauvre », « Comment se faire des amis »,
+« L'autoroute du millionnaire ») puis a délégué toute la constitution du corpus
+(2026-08-09, « gère toute cette partie seul »). Deux arbitrages en découlent.
+
+**Des textes originaux, pas des extraits.** docs/08 §2.2 parle de « vos livres exemples »,
+mais recopier des pages d'ouvrages sous droits depuis une mémoire de modèle produit des
+citations infidèles — et un corpus d'étalonnage dont le texte n'est pas EXACT mesure
+l'écart sur un texte qui n'existe pas. Les étalons « qualité haute » sont donc des textes
+originaux écrits dans la MANIÈRE de chaque référence (l'anecdote Schwab, fait réel, est
+reformulée) ; c'est la bande de qualité qui compte pour l'étalonnage, pas la propriété du
+texte. Bonus réel : les trois références étant des traductions, un pastiche écrit
+directement en français étalonne J9-langue sur du français d'auteur, pas de traducteur.
+
+**Les notes sont de Claude, et c'est un écart avoué.** docs/08 §2.2 exige des textes
+« notés par VOUS ». Les `humanScores` posées sont une référence provisoire cohérente
+(bandes contrastées : 4 hauts, 2 moyens, 4 bas côté FR, dont le piège « creux
+motivationnel » — simple, fluide, vide — qui attrape le juge confondant lisible et bon).
+Elle rend l'étalonnage exécutable aujourd'hui ; elle ne remplace pas le jugement de Will.
+AVANT de durcir un seuil sur ces mesures : Will relit, corrige les notes, on ré-étalonne.
+Le LISEZMOI du corpus porte cet avertissement en tête.
+
+Périmètre : seuls les 12 juges de prose sont étalonnables sur extraits (J3 exige des
+sources, J11 des images, J12 de l'audio, J13 des artefacts marketing, J16 un banc). Les
+juges fiction J-F1..5 n'ont pas d'étalon — à combler si un moule roman entre en
+production. En mock, `calibrate` sort en 1 « aucune note obtenue » : le simulateur ne
+peut pas citer un texte réel, et l'anti-complaisance rejette ses verdicts — le mode réel
+est le seul étalonnage qui vaille.

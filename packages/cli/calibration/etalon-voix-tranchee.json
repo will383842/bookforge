@@ -1,0 +1,15 @@
+{
+  "id": "etalon-voix-tranchee",
+  "title": "Étalon qualité haute — voix d'auteur tranchée (manière de « L'autoroute du millionnaire »)",
+  "language": "fr",
+  "text": "On vous a vendu un plan : faites des études, trouvez un poste stable, épargnez 10 % pendant quarante ans, et à 65 ans — si vos genoux tiennent — vous serez libre. Quarante ans de péage pour une sortie d'autoroute qui s'appelle « vieillesse ». Merci, sans façon. Je ne dis pas que l'épargne est stupide. Je dis que la lenteur déguisée en prudence reste de la lenteur, et qu'un plan dont la réussite exige que rien ne change en quarante ans — ni votre santé, ni votre métier, ni la monnaie — n'est pas prudent : il est fragile avec de bonnes manières. La richesse ne vient pas de la voie lente ni du bas-côté ; elle vient de la voie rapide : construire une chose qui sert beaucoup de gens, souvent, sans exiger vos heures à chaque fois. C'est plus dur ? Oui. C'est plus risqué ? Sur cinq ans, peut-être. Sur quarante, c'est l'inverse : le vrai pari fou, c'est d'attendre.",
+  "humanScores": {
+    "J1-enfant": 7,
+    "J6-ennui": 9,
+    "J7-originalite": 8,
+    "J8-voix-auteur": 9,
+    "J9-langue": 8,
+    "J15-tension": 8,
+    "J17-fluidite": 8
+  }
+}

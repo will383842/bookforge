@@ -1,0 +1,15 @@
+{
+  "id": "etalon-histoire-actif-passif",
+  "title": "Étalon qualité haute — pédagogie par l'histoire (manière de « Père riche, père pauvre »)",
+  "language": "fr",
+  "text": "À neuf ans, j'ai demandé à mon père pourquoi nous n'étions pas riches. Il a posé son journal, m'a regardé, et au lieu de répondre, il a pris deux verres et une carafe d'eau. « Ce verre-là, c'est un actif : chaque fois que je le remplis, il garde l'eau. Celui-ci est fêlé — c'est un passif : je peux le remplir toute ma vie, il se videra toujours. » Puis il a désigné la voiture neuve du voisin, par la fenêtre. « Belle, n'est-ce pas ? Chaque mois, elle prend de l'argent dans sa poche. Fêlée. » J'ai mis des années à mesurer la portée de ce geste. Un actif met de l'argent dans votre poche, même pendant votre sommeil. Un passif en retire, même quand tout va bien. Les gens qui s'appauvrissent en gagnant plus ne font qu'acheter des verres fêlés de plus en plus grands. La première richesse n'est pas un chiffre : c'est de savoir, avant d'ouvrir le portefeuille, dans lequel des deux verres on s'apprête à verser.",
+  "humanScores": {
+    "J1-enfant": 9,
+    "J2-anti-jargon": 9,
+    "J6-ennui": 8,
+    "J9-langue": 8,
+    "J14-transformation": 8,
+    "J15-tension": 8,
+    "J17-fluidite": 9
+  }
+}

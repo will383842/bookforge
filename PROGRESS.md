@@ -918,3 +918,25 @@ exhaustivement que chaque exigence des documents est tenue. Et le mode réel n'a
 exécuté** — les SDK Anthropic ne sont pas installés dans le dépôt. Le chemin est atteignable
 et son échec est explicite ; qu'un appel facturé aboutisse reste à prouver. C'est le premier
 point du retour à l'humain (docs/17 §6, BLOCKED B-002).
+
+---
+
+## Hors lot — corpus d'étalonnage des juges (2026-08-09)
+
+**Fait sur délégation de Will** (« gère toute cette partie seul », références choisies par
+lui : Kiyosaki, Carnegie, DeMarco). 12 nouveaux étalons français + 4 anglais dans
+`packages/cli/calibration/`, avec leur LISEZMOI : 4 hauts (pédagogie par l'histoire,
+anecdote-principe, voix tranchée, vulgarisation française pour J9), 2 moyens (correct-plat,
+bavard-répétitif), 4 bas dont les deux pièges qui comptent — le jargon fluide et le **creux
+motivationnel** (simple, lisible, vide : le détecteur du juge complaisant). Notes posées en
+référence provisoire par Claude — écart avoué et documenté (D-049), à réviser par Will
+avant tout durcissement de seuil.
+
+Vérifié : tests calibrate verts sur le corpus élargi ; mock = 1 « aucune note obtenue »
+(comportement attendu et expliqué en D-049) ; étalonnage RÉEL lancé sur les 69 couples
+français (un appel par note humaine), mesure archivée dans
+`<données>/calibration/dernier-etalonnage.json` que chaque rapport qualité joint.
+
+**Dette** : corpus fiction (J-F1..5) absent — à créer si le moule roman part en
+production ; étalonnage EN réel à lancer (corpus prêt, 4 textes) ; les notes provisoires
+deviennent définitives seulement après relecture de Will.

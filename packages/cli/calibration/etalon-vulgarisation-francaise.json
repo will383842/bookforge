@@ -1,0 +1,14 @@
+{
+  "id": "etalon-vulgarisation-francaise",
+  "title": "Étalon qualité haute — vulgarisation écrite en français (référence J9-langue)",
+  "language": "fr",
+  "text": "Un nénuphar double de surface chaque jour. En trente jours, il couvre tout l'étang. Question : quel jour couvrait-il la moitié de l'étang ? Presque tout le monde répond « le quinzième ». La bonne réponse est : le vingt-neuvième. La veille de la fin, la moitié de l'étang était encore libre. Voilà ce que nos intuitions font des croissances qui se multiplient : elles les imaginent en ligne droite, alors qu'elles plient comme une courbe qui s'emballe. C'est pour cela que les intérêts composés semblent ne rien faire pendant vingt ans, puis tout faire en cinq. Rien n'a changé dans la mécanique ; c'est seulement que l'œil ne voit la courbe qu'au moment où elle décolle. Épargner tôt n'est donc pas un conseil moral, c'est un conseil géométrique : les premières années ne rapportent presque rien, mais ce sont elles qui décident de la hauteur du décollage. Le nénuphar du vingt-neuvième jour n'est pas plus doué que celui du premier ; il est juste plus vieux.",
+  "humanScores": {
+    "J1-enfant": 9,
+    "J2-anti-jargon": 9,
+    "J6-ennui": 8,
+    "J7-originalite": 7,
+    "J9-langue": 9,
+    "J17-fluidite": 9
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "etalon-correct-plat",
+  "title": "Étalon qualité moyenne — correct, complet, et mort (piège : compétent n'est pas captivant)",
+  "language": "fr",
+  "text": "Pour établir un budget, commencez par lister vos revenus mensuels. Ensuite, listez vos dépenses fixes : loyer, assurances, abonnements, remboursements de crédit. Puis estimez vos dépenses variables : alimentation, transport, loisirs. Soustrayez le total des dépenses du total des revenus. Si le résultat est positif, vous pouvez épargner la différence. S'il est négatif, il faut réduire certaines dépenses. Les dépenses variables sont généralement plus faciles à réduire que les dépenses fixes. Il est recommandé de garder une épargne de précaution équivalente à trois mois de revenus. Vous pouvez utiliser un tableur ou une application pour suivre vos dépenses. Il est conseillé de refaire ce calcul chaque mois, car les montants changent. Avec le temps, vous connaîtrez mieux vos habitudes de consommation et le budget deviendra plus précis. C'est un outil utile pour prendre des décisions financières.",
+  "humanScores": {
+    "J1-enfant": 7,
+    "J2-anti-jargon": 8,
+    "J6-ennui": 3,
+    "J7-originalite": 2,
+    "J9-langue": 7,
+    "J15-tension": 2,
+    "J17-fluidite": 6
+  }
+}

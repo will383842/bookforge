@@ -1,0 +1,14 @@
+{
+  "id": "etalon-bavard-repetitif",
+  "title": "Étalon qualité basse — la même idée cinq fois (référence J5-anti-redondance)",
+  "language": "fr",
+  "text": "L'épargne, c'est important. Mettre de l'argent de côté chaque mois, c'est vraiment la base de tout. Pourquoi ? Parce que sans épargne, on ne peut rien construire. C'est pour ça qu'il faut épargner régulièrement, tous les mois, sans exception. Beaucoup de gens ne le font pas, et c'est bien dommage, car mettre de côté une partie de ses revenus est essentiel. Pensez-y : si vous n'épargnez pas, vous n'aurez pas de réserve. Et sans réserve, pas de projets. Voilà pourquoi l'épargne est si importante. Certains disent qu'ils n'y arrivent pas, mais en réalité, tout le monde peut mettre un peu d'argent de côté chaque mois. Même une petite somme, c'est déjà de l'épargne, et l'épargne, comme on l'a dit, c'est la base. Le plus important, c'est la régularité : épargner tous les mois. En résumé, épargnez chaque mois, car l'épargne est vraiment importante pour vous.",
+  "humanScores": {
+    "J1-enfant": 8,
+    "J5-anti-redondance": 1,
+    "J6-ennui": 2,
+    "J7-originalite": 1,
+    "J9-langue": 6,
+    "J17-fluidite": 4
+  }
+}

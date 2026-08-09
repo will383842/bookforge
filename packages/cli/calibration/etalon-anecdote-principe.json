@@ -1,0 +1,15 @@
+{
+  "id": "etalon-anecdote-principe",
+  "title": "Étalon qualité haute — anecdote puis principe (manière de « Comment se faire des amis » ; l'anecdote Schwab est authentique, reformulée)",
+  "language": "fr",
+  "text": "En 1921, Charles Schwab dirigeait une aciérie dont l'équipe de nuit ne tenait pas les cadences. Son prédécesseur avait menacé, affiché les chiffres, retenu des primes : rien. Schwab, lui, est arrivé à la fin du poste de jour, a demandé combien de coulées l'équipe avait réussies, et a écrit un grand « 6 » à la craie sur le sol de l'atelier. Rien d'autre. L'équipe de nuit a demandé ce que signifiait ce chiffre ; on le lui a dit. Au matin, le « 6 » avait été effacé et remplacé par un « 7 ». Le soir suivant, par un « 10 ». Pas une réunion, pas une menace, pas une prime : un chiffre à la craie, et l'envie très humaine de faire mieux que l'équipe d'en face. Voici le principe, et il vaut pour un atelier comme pour une famille : lancez un défi, jamais un reproche. Le reproche pousse l'autre à se défendre ; le défi le pousse à se dépasser. L'un ferme la conversation, l'autre l'ouvre.",
+  "humanScores": {
+    "J1-enfant": 9,
+    "J2-anti-jargon": 9,
+    "J6-ennui": 9,
+    "J9-langue": 8,
+    "J10-structure": 8,
+    "J15-tension": 8,
+    "J17-fluidite": 9
+  }
+}
