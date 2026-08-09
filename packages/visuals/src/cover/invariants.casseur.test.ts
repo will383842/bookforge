@@ -18,6 +18,7 @@ import { composeCover } from "./compose.js";
 import { expectedCoverGeometry } from "./geometry.js";
 import {
   checkBarcodeZone,
+  checkCoverIdentity,
   checkHook,
   checkNonDuplication,
   checkSafetyMargins,
@@ -308,6 +309,71 @@ describe("invariant 5 — budget RECALCULÉ, frontière exacte", () => {
   it("le wordCount ANNONCÉ par le modèle n'est pas cru : 151 mots déclarés « 10 » restent 151", () => {
     const menteur = { ...quatrieme(145), wordCount: 10 };
     expect(checkWordBudget(menteur)).toHaveLength(1);
+  });
+});
+
+/* ============================ invariant 8 — identité du livre, aux deux frontières */
+
+describe("invariant 8 — les deux seuils de tolérance, testés de part et d'autre", () => {
+  const face = (titre: string, auteur: string): CoverBlock[] => [
+    bloc({ layer: "front.title", panel: "front", content: titre }),
+    bloc({ layer: "front.author", panel: "front", content: auteur }),
+  ];
+  const identite = (title: string): { title: string; penName: string } => ({
+    title,
+    penName: "Camille Verne",
+  });
+
+  it("SEUIL DU PRÉFIXE : 40 % du titre passe, un caractère de moins ne passe plus", () => {
+    // Titre normalisé de 40 caractères : le préfixe doit en couvrir 16.
+    const titre = "abcde fghij klmno pqrst uvwxy zabcd efghi"; // 41 caractères
+    const seuil = Math.ceil(titre.length * 0.4);
+    const assez = titre.slice(0, seuil).trimEnd();
+    const troisPeu = titre.slice(0, Math.floor(titre.length * 0.4) - 4).trimEnd();
+    expect(checkCoverIdentity(face(assez, "Camille Verne"), identite(titre))).toEqual([]);
+    expect(checkCoverIdentity(face(troisPeu, "Camille Verne"), identite(titre)).length).toBe(1);
+  });
+
+  it("SEUIL DE COUVERTURE : sept mots sur dix passent, six ne passent pas", () => {
+    const titre = "alpha bravo charlie delta echo foxtrot golf hotel india juliett";
+    const sept = "alpha bravo charlie delta echo foxtrot golf en pratique";
+    const six = "alpha bravo charlie delta echo foxtrot en pratique";
+    // Ni l'un ni l'autre n'est un préfixe du titre — les deux mots ajoutés cassent la
+    // comparaison littérale. C'est donc bien la couverture de mots qui tranche.
+    expect(checkCoverIdentity(face(sept, "Camille Verne"), identite(titre))).toEqual([]);
+    expect(checkCoverIdentity(face(six, "Camille Verne"), identite(titre)).length).toBe(1);
+  });
+
+  it("un titre POSÉ fait d'espaces vaut un titre absent", () => {
+    const violations = checkCoverIdentity(face("   \n ", "Camille Verne"), identite("Un titre"));
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("aucun titre");
+  });
+
+  it("un titre de livre VIDE ne laisse rien passer — il ne rend pas le contrôle complaisant", () => {
+    const violations = checkCoverIdentity(face("N'importe quoi", "Camille Verne"), {
+      title: "   ",
+      penName: "Camille Verne",
+    });
+    expect(violations.some((violation) => violation.layer === "front.title")).toBe(true);
+  });
+
+  it("les deux défauts à la fois : deux violations distinctes, une par couche", () => {
+    const violations = checkCoverIdentity(face("Autre chose", "Quelqu'un d'autre"), {
+      title: "Sauvegarder ses fichiers",
+      penName: "Camille Verne",
+    });
+    expect(violations).toHaveLength(2);
+    expect(violations.map((violation) => violation.layer)).toEqual(["front.title", "front.author"]);
+  });
+
+  it("un homonyme partiel ne suffit pas : « Verne » seul n'est pas « Camille Verne »", () => {
+    const violations = checkCoverIdentity(face("Sauvegarder ses fichiers", "Verne"), {
+      title: "Sauvegarder ses fichiers",
+      penName: "Camille Verne",
+    });
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.layer).toBe("front.author");
   });
 });
 

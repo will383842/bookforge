@@ -47,6 +47,24 @@ export function wcagContrastRatio(hexA: string, hexB: string): number {
   return (clair + 0.05) / (sombre + 0.05);
 }
 
+/**
+ * Mélange sRGB de deux couleurs, `part` étant la fraction de la première. Déterministe au
+ * canal près : les golden files du studio couverture et la traduction Chart.js en dépendent.
+ *
+ * Le mélange se fait dans l'espace sRGB, pas en linéaire. C'est le choix VOULU : un dégradé
+ * SVG interpole lui aussi en sRGB, et une couleur calculée ici doit tomber sur la même teinte
+ * que celle qu'un `<stop>` produirait au même endroit du dégradé.
+ */
+export function melangeHex(a: string, b: string, part: number): string {
+  const ra = hexToRgb(a);
+  const rb = hexToRgb(b);
+  const canal = (ca: number, cb: number): string =>
+    Math.round(ca * part + cb * (1 - part))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${canal(ra.r, rb.r)}${canal(ra.g, rb.g)}${canal(ra.b, rb.b)}`;
+}
+
 /** Le seuil unique de la chaîne visuelle (docs/11 : « contraste vérifié ≥ 4.5:1 »). */
 export const CONTRAST_THRESHOLD = 4.5;
 

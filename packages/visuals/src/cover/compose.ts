@@ -11,6 +11,7 @@
 
 import type { CoverBlock, CoverDirection, CoverGeometry } from "@bookforge/shared";
 import { z } from "zod";
+import { melangeHex } from "../color.js";
 
 /** 1 point typographique en millimètres — la seule conversion de corps du studio. */
 export const PT_TO_MM = 25.4 / 72;
@@ -24,13 +25,25 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+/** Largeur moyenne d'un caractère, en em, pour l'estimation de découpe par défaut. */
+const LARGEUR_CARACTERE_EM = 0.52;
+
 /**
  * Découpe naïve d'un texte en lignes tenant dans une largeur donnée. L'estimation
  * (0,52 em par caractère) est volontairement prudente : une ligne coupée trop tôt reste
  * lisible, une ligne qui déborde du bloc viole la marge de sécurité.
+ *
+ * `largeurEm` permet aux couches qui portent de l'interlettrage ou des capitales d'annoncer
+ * leur vraie largeur : sans lui, une ligne en petites capitales espacées serait coupée
+ * d'après la largeur du bas de casse et déborderait du bloc.
  */
-export function wrapText(content: string, widthMm: number, fontSizePt: number): string[] {
-  const largeurCaractereMm = fontSizePt * PT_TO_MM * 0.52;
+export function wrapText(
+  content: string,
+  widthMm: number,
+  fontSizePt: number,
+  largeurEm: number = LARGEUR_CARACTERE_EM,
+): string[] {
+  const largeurCaractereMm = fontSizePt * PT_TO_MM * largeurEm;
   const parLigne = Math.max(1, Math.floor(widthMm / largeurCaractereMm));
   const lignes: string[] = [];
   for (const paragraphe of content.split("\n")) {
@@ -61,21 +74,68 @@ export interface ComposeOptions {
   includeTextLayers?: boolean;
 }
 
+/** Arrondi d'une cote à 0,01 mm : un SVG lisible, et un rendu identique d'un appel à l'autre. */
+function mm(valeur: number): number {
+  return Math.round(valeur * 100) / 100;
+}
+
 /**
- * Fond génératif local : un dégradé de la palette de la direction, traversant les trois
- * panneaux, plus une forme d'accent discrète. Déterministe — golden files.
+ * Hauteur relative du socle. La section d'or place la rupture au tiers bas : le champ
+ * respire au-dessus (là où vivent titre et accroche), le socle porte en dessous.
+ */
+const SOCLE = 0.618;
+
+/** Épaisseur du filet qui souligne le socle, en millimètres. */
+const FILET_MM = 0.9;
+
+/**
+ * Fond génératif local (docs/11 §3, « galerie de fonds SVG génératifs locaux »).
+ *
+ * CE QU'IL A CESSÉ D'ÊTRE : un dégradé en diagonale plus un cercle à 18 % d'opacité — le
+ * fond par défaut de n'importe quel gabarit, et le premier signe qu'une couverture n'a pas
+ * été composée. Trois défauts précis, corrigés ici :
+ *
+ * 1. LA DIAGONALE. Un dégradé de coin à coin est composé pour le document déplié ; recadré
+ *    sur la seule face avant — le format que 100 % des lecteurs voient sur la page Amazon —
+ *    il ne montre qu'un angle, donc une teinte plate et arbitraire. Le champ est désormais
+ *    VERTICAL (à peine incliné) : il se lit pareil sur le déplié et sur la face seule.
+ * 2. LE CERCLE. Une forme posée au hasard sur un panneau ne traverse rien et ne structure
+ *    rien. À sa place, un SOCLE horizontal souligné d'un filet, qui court sur les trois
+ *    panneaux : le fond « traverse le dos » au sens propre, et la composition a une assise.
+ * 3. LES COULEURS. Le cercle prenait la troisième couleur de la direction — souvent la plus
+ *    claire, celle du texte — et remontait la moyenne du fond sous les blocs, au détriment
+ *    de l'invariant 6.
+ *
+ * D'où la RÈGLE tenue par ce fond, et vérifiée par son test : toute surface peinte est une
+ * couleur du SEGMENT entre les deux premières couleurs de la direction. Comme la couleur de
+ * texte est choisie pour contraster avec ces deux extrémités, et que le contraste varie de
+ * façon monotone avec la clarté, tout mélange intermédiaire contraste au moins autant que la
+ * pire des deux. L'invariant 6 devient une propriété démontrable et non plus un espoir.
+ *
+ * Déterministe : aucun aléa, aucune date, des cotes arrondies au centième de millimètre.
  */
 export function generativeBackground(direction: CoverDirection, geometry: CoverGeometry): string {
   const [premiere, seconde] = direction.palette;
-  const accent = direction.palette[2] ?? seconde ?? premiere;
+  const haut = premiere ?? "#101010";
+  const bas = seconde ?? haut;
+  // Trois arrêts plutôt que deux : un dégradé à deux arrêts se lit comme un défaut de
+  // rendu, trois lui donnent une inflexion — c'est la différence entre un fond et un fondu.
+  const milieu = melangeHex(haut, bas, 0.45);
+  const socle = melangeHex(haut, bas, 0.72);
+  const ySocle = mm(geometry.heightMm * SOCLE);
+  const largeur = geometry.widthMm;
+  const hauteur = geometry.heightMm;
   return (
-    `<defs><linearGradient id="fond-degrade" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="${premiere}"/>` +
-    `<stop offset="1" stop-color="${seconde ?? premiere}"/>` +
+    `<defs><linearGradient id="fond-champ" x1="0" y1="0" x2="0.12" y2="1">` +
+    `<stop offset="0" stop-color="${haut}"/>` +
+    `<stop offset="0.58" stop-color="${milieu}"/>` +
+    `<stop offset="1" stop-color="${bas}"/>` +
     `</linearGradient></defs>` +
-    `<rect x="0" y="0" width="${geometry.widthMm}" height="${geometry.heightMm}" fill="url(#fond-degrade)"/>` +
-    `<circle cx="${geometry.widthMm * 0.78}" cy="${geometry.heightMm * 0.24}" ` +
-    `r="${geometry.heightMm * 0.35}" fill="${accent}" opacity="0.18"/>`
+    `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-champ)"/>` +
+    `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${socle}"/>` +
+    // Le filet prend la seconde couleur de la direction : une extrémité du segment, donc une
+    // valeur que la couleur de texte sait déjà affronter.
+    `<rect x="0" y="${ySocle}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>`
   );
 }
 
@@ -85,6 +145,102 @@ const composeInputSchema = z
     textColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   })
   .strict();
+
+/**
+ * LA HIÉRARCHIE TYPOGRAPHIQUE, couche par couche (docs/11 §3 et §4.2).
+ *
+ * Ce qui distingue une couverture professionnelle d'une couverture amateur n'est pas un
+ * effet : c'est que le titre, le sous-titre, le nom d'auteur et la catégorie ne se
+ * ressemblent pas. La version précédente posait TOUTES les couches dans la même police, la
+ * même graisse et le même interlettrage — seul le corps changeait, et une couverture dont
+ * la seule variable est le corps se lit comme un formulaire.
+ *
+ * Le CORPS n'est pas touché : il vient d'I6 et c'est lui que les invariants de marge de
+ * sécurité ont validé contre le rectangle du bloc. Ce qui change ici est ce qui ne modifie
+ * pas la boîte : la police (titre ou courant, deux fontes de la direction), la graisse, la
+ * casse et l'interlettrage — avec sa conséquence sur la largeur, reportée dans le calcul de
+ * découpe pour qu'une ligne en capitales espacées ne sorte pas du bloc.
+ */
+interface StyleDeCouche {
+  /** `titre` prend `direction.titleFont`, `courant` prend `direction.bodyFont`. */
+  fonte: "titre" | "courant";
+  graisse: number;
+  /** Interlettrage en em : négatif serre les grands corps, positif aère les capitales. */
+  interlettrage: number;
+  capitales: boolean;
+  italique: boolean;
+  /** Largeur moyenne d'un caractère, en em, casse et interlettrage compris. */
+  largeurEm: number;
+}
+
+function styleDeCouche(layer: string): StyleDeCouche {
+  const base: StyleDeCouche = {
+    fonte: "courant",
+    graisse: 400,
+    interlettrage: 0,
+    capitales: false,
+    italique: false,
+    largeurEm: LARGEUR_CARACTERE_EM,
+  };
+  switch (layer) {
+    case "front.title":
+    case "spine.title":
+      // Un grand corps se serre : aux tailles de titre, l'approche par défaut d'une fonte
+      // paraît lâche. C'est le réglage le plus visible de toute la couverture.
+      return { ...base, fonte: "titre", graisse: 700, interlettrage: -0.015, largeurEm: 0.52 };
+    case "back.hook":
+      return { ...base, fonte: "titre", graisse: 600, interlettrage: -0.005, largeurEm: 0.53 };
+    case "front.subtitle":
+      return { ...base, graisse: 400, interlettrage: 0.01, largeurEm: 0.53 };
+    case "front.author":
+    case "spine.author":
+      // Petites capitales espacées : la convention de l'édition pour une signature.
+      return {
+        ...base,
+        graisse: 600,
+        interlettrage: 0.14,
+        capitales: true,
+        largeurEm: 0.72,
+      };
+    case "back.category":
+    case "front.banner":
+      // docs/11 §4.2 : « une ligne, petites capitales ».
+      return { ...base, graisse: 600, interlettrage: 0.12, capitales: true, largeurEm: 0.7 };
+    case "back.proof":
+    case "back.comparables":
+      // Une citation et un « pour les lecteurs de… » se distinguent du pitch par l'italique.
+      return { ...base, italique: true, largeurEm: 0.5 };
+    case "back.footer":
+    case "spine.publisher":
+      return { ...base, interlettrage: 0.04, largeurEm: 0.56 };
+    default:
+      return base;
+  }
+}
+
+/** Le texte tel qu'il sera POSÉ : la casse est appliquée avant la découpe et l'échappement. */
+function contenuPose(contenu: string, style: StyleDeCouche): string {
+  return style.capitales ? contenu.toUpperCase() : contenu;
+}
+
+/** Les attributs typographiques d'une couche, prêts à être collés dans un `<text>`. */
+function attributsDeStyle(
+  style: StyleDeCouche,
+  direction: CoverDirection,
+  corpsMm: number,
+): string {
+  const police = style.fonte === "titre" ? direction.titleFont : direction.bodyFont;
+  // L'interlettrage est exprimé en UNITÉS DU DOCUMENT (des millimètres ici) et non en `em` :
+  // les rasteriseurs SVG ne s'accordent pas sur les unités relatives dans cet attribut, et
+  // un `em` ignoré rendrait des capitales collées là où la découpe en prévoyait d'espacées.
+  const interlettrage =
+    style.interlettrage === 0 ? "" : ` letter-spacing="${mm(style.interlettrage * corpsMm)}"`;
+  return (
+    ` font-family="${escapeXml(police)}" font-weight="${style.graisse}"` +
+    (style.italique ? ` font-style="italic"` : "") +
+    interlettrage
+  );
+}
 
 export interface ComposedCover {
   /** Le document SVG complet du full-wrap, couches nommées. */
@@ -141,7 +297,12 @@ export function composeCover(
     }
     const corpsPt = block.fontSizePt ?? 11;
     const corpsMm = corpsPt * PT_TO_MM;
-    const interligne = corpsMm * 1.35;
+    const style = styleDeCouche(block.layer);
+    const attributs = attributsDeStyle(style, direction, corpsMm);
+    const pose = contenuPose(contenu, style);
+    // L'interlignage se resserre quand le corps grandit : 1,35 convient à un pitch de 10 pt
+    // et disloque un titre de 34 pt, où les lignes doivent former un bloc.
+    const interligne = corpsMm * (corpsPt >= 24 ? 1.12 : corpsPt >= 16 ? 1.24 : 1.35);
 
     if (block.panel === "spine") {
       // Texte de dos : pivoté, centré sur la hauteur du bloc.
@@ -150,20 +311,28 @@ export function composeCover(
       couches.push(
         `<g id="layer:${block.layer}" data-panel="spine">` +
           `<text x="0" y="0" transform="translate(${cx} ${cy}) rotate(90)" ` +
-          `text-anchor="middle" dominant-baseline="middle" font-size="${corpsMm}" ` +
-          `fill="${textColor}">${escapeXml(contenu)}</text></g>`,
+          `text-anchor="middle" dominant-baseline="middle" font-size="${corpsMm}"${attributs} ` +
+          `fill="${textColor}">${escapeXml(pose)}</text></g>`,
       );
       continue;
     }
 
-    const lignes = wrapText(contenu, block.rect.widthMm, corpsPt);
+    const lignes = wrapText(pose, block.rect.widthMm, corpsPt, style.largeurEm);
     const centre = block.panel === "front";
     const x = centre ? block.rect.xMm + block.rect.widthMm / 2 : block.rect.xMm;
+    // Le pavé de lignes est CENTRÉ VERTICALEMENT dans son bloc, au lieu de pendre depuis le
+    // bord haut : un titre de deux lignes dans un bloc prévu pour trois laissait sinon un
+    // vide sous lui, et c'est exactement l'effet « gabarit non rempli » d'une couverture
+    // amateur. Le demi-œil (0,35 em) recentre optiquement sur les capitales.
+    const premiereLigne =
+      block.rect.yMm +
+      (block.rect.heightMm - (lignes.length - 1) * interligne) / 2 +
+      corpsMm * 0.35;
     const morceaux = lignes.map((ligne, index) => {
-      const y = block.rect.yMm + corpsMm + index * interligne;
+      const y = mm(premiereLigne + index * interligne);
       return (
         `<text x="${x}" y="${y}"${centre ? ` text-anchor="middle"` : ""} ` +
-        `font-size="${corpsMm}" fill="${textColor}">${escapeXml(ligne)}</text>`
+        `font-size="${corpsMm}"${attributs} fill="${textColor}">${escapeXml(ligne)}</text>`
       );
     });
     couches.push(

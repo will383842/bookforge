@@ -447,21 +447,27 @@ export function planDesVisuels(ctx: RunContext): PlannedVisual[] {
  * `visualCount` créneaux I2 avant de connaître la sortie d'A5 ; un créneau au-delà est
  * « sans objet », jamais un échec).
  *
- * Convention : `I2:visuel:n` désigne le n-ième SCHÉMA du plan A5 ; `I3` et
- * `RENDU:graphique` le premier graphique ; `I4` la première illustration.
+ * Convention (DT-20) : `I2:visuel:n` et `RENDU:visuel:n` désignent le n-ième SCHÉMA du plan
+ * A5 ; `I3:graphique:n` et `RENDU:graphique:n` le n-ième GRAPHIQUE ; `I4:illustration:n` la
+ * n-ième ILLUSTRATION. Les trois familles sont indexées de la même façon depuis que le plan
+ * réserve autant de créneaux de chaque type qu'il y a de visuels : la version d'avant ne
+ * numérotait que les schémas, et un livre qui planifiait trois graphiques n'en rendait qu'un
+ * — les deux autres figures restaient des appels `{{fig:…}}` sans image.
  */
 export function visuelPlanifie(ctx: RunContext, stepKey: string): PlannedVisual | undefined {
   const visuels = planDesVisuels(ctx);
-  const schema = /^(?:I2|RENDU):visuel:(\d+)/.exec(stepKey);
-  if (schema !== null) {
-    return visuels.filter((visual) => visual.type === "schema")[Number(schema[1]) - 1];
-  }
-  if (stepKey === "I3" || stepKey.startsWith("RENDU:graphique")) {
-    return visuels.find((visual) => visual.type === "chart");
-  }
-  if (stepKey === "I4") {
-    return visuels.find((visual) => visual.type === "illustration");
-  }
+  const nieme = (
+    type: PlannedVisual["type"],
+    rang: string | undefined,
+  ): PlannedVisual | undefined =>
+    visuels.filter((visual) => visual.type === type)[Number(rang) - 1];
+
+  const schema = /^(?:I2|RENDU):visuel:(\d+)$/.exec(stepKey);
+  if (schema !== null) return nieme("schema", schema[1]);
+  const graphique = /^(?:I3|RENDU):graphique:(\d+)$/.exec(stepKey);
+  if (graphique !== null) return nieme("chart", graphique[1]);
+  const illustration = /^I4:illustration:(\d+)$/.exec(stepKey);
+  if (illustration !== null) return nieme("illustration", illustration[1]);
   return undefined;
 }
 

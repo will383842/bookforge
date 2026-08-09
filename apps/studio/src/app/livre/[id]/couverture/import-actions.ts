@@ -25,7 +25,11 @@ import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { errorMessage, getPaths } from "@bookforge/shared";
-import { jugerFondImporte } from "@bookforge/visuals";
+// Le MODULE, jamais le baril. `@bookforge/visuals` réexporte l'atelier complet — Playwright,
+// Sharp, Mermaid, Chart.js — pour une fonction PURE de quelques lignes : le Studio n'a rien
+// à faire de ces dépendances, et le bundler de Next échouait à résoudre les imports en `.js`
+// du baril (build cassé, studio servi dans sa version précédente sans que rien ne le dise).
+import { jugerFondImporte } from "@bookforge/visuals/cover/fond-importe";
 import { poserCommande, prisma } from "@/lib/donnees";
 import { dimensionsImage } from "@/lib/image-entete";
 

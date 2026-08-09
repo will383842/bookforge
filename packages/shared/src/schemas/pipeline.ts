@@ -291,6 +291,14 @@ export const COMMAND_NAMES = [
   "approve-checkpoint",
   "arbitrate-verdict",
   "rebuild-exports",
+  /**
+   * Importer sa propre image de fond de couverture (docs/11 §3 : « import manuel drag &
+   * drop »). Le Studio a déjà écrit le fichier, créé l'`Asset` et posé
+   * `CoverDesign.chosenBgAssetId` : la commande demande au worker de RECOMPOSER la
+   * couverture avec ce fond, puis de refabriquer les exports — « la re-fabrication ebook
+   * après changement de couverture est un run partiel de 2 minutes » (docs/11 §3, docs/15 §1).
+   */
+  "import-cover-background",
 ] as const;
 export const commandNameSchema = z.enum(COMMAND_NAMES);
 export type CommandName = z.output<typeof commandNameSchema>;
@@ -310,6 +318,17 @@ export const commandPayloadSchema = z
      * inapplicable : le worker ne saurait quelle édition passer en « prêt ».
      */
     editionId: z.string().optional(),
+    /**
+     * `Asset` visé par la commande — aujourd'hui le fond de couverture importé
+     * (`import-cover-background`).
+     *
+     * Il est OPTIONNEL et le gestionnaire l'exige lui-même, parce que la source de vérité
+     * du fond retenu est `CoverDesign.chosenBgAssetId`, écrit par le Studio AVANT de poser
+     * la commande. Le champ sert à recouper : une commande qui nomme un asset que le dessin
+     * de couverture n'a pas retenu décrit un import à moitié fait, et il vaut mieux le dire
+     * que recomposer sur un fond que personne n'a choisi.
+     */
+    assetId: z.string().optional(),
     /**
      * Pièces à reprendre, quand la décision est négative. docs/14 §2 : « vos notes
      * deviennent des consignes de réécriture CIBLÉE ». `.min(1)` sur le tableau : une

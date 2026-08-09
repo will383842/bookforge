@@ -9,7 +9,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { chartSpecSchema, diagramSpecSchema } from "@bookforge/shared";
 import { closeRenderBrowser, getRenderBrowser } from "./browser.js";
-import { renderChartPng } from "./chart.js";
+import { couleurAccent, couleurNeutre, renderChartPng } from "./chart.js";
+import { hexToRgb } from "./color.js";
 import { renderMermaidSvg } from "./mermaid.js";
 import { applyCharteToSvg, svgToPng, svgToPngViaNavigateur, toEinkVariant } from "./postprocess.js";
 import { compressPng } from "./weight.js";
@@ -206,6 +207,166 @@ describe("renderChartPng — le graphique I3 rendu en 2x", () => {
     // Un canvas uniforme aurait un écart-type nul.
     expect(canal?.stdev ?? 0).toBeGreaterThan(5);
   }, 60_000);
+});
+
+/**
+ * LA FIGURE DE LIVRE, MESURÉE SUR SES PIXELS (docs/11 §1.3).
+ *
+ * Toutes les assertions de cette section portent sur l'IMAGE, jamais sur la configuration
+ * Chart.js — celle-ci a sa propre suite, pure, dans `visuals.test.ts`. La leçon a été payée
+ * cher sur les schémas mermaid : des libellés bien présents dans la chaîne SVG et absents de
+ * l'image livrée. Un titre présent dans un objet de configuration ne prouve rien non plus.
+ *
+ * Le procédé est le même partout : deux rendus qui ne diffèrent QUE par le texte à écrire, et
+ * la comparaison de l'encre déposée dans la bande de l'image qui doit le porter.
+ */
+describe("renderChartPng — le message, la source et les valeurs ATTEIGNENT les pixels", () => {
+  /** Compte les pixels franchement sombres d'une bande de lignes de l'image. */
+  const encre = async (
+    png: Buffer,
+    bande: { de: number; a: number },
+    seuil = 70,
+  ): Promise<number> => {
+    const { data, info } = await sharp(png).grayscale().raw().toBuffer({ resolveWithObject: true });
+    let sombres = 0;
+    const debut = Math.max(0, bande.de) * info.width;
+    const fin = Math.min(info.height, bande.a) * info.width;
+    for (let i = debut; i < fin; i += 1) if ((data[i] ?? 255) < seuil) sombres += 1;
+    return sombres;
+  };
+
+  const variante = (surcharges: Partial<Record<string, unknown>>): typeof graphique =>
+    chartSpecSchema.parse({ ...graphique, ...surcharges });
+
+  it("le MESSAGE est écrit en titre : un message long noircit la bande du titre", async () => {
+    const browser = await getRenderBrowser();
+    // Seul `message` change : mêmes données, mêmes barres, même note de source.
+    const [court, long] = await Promise.all([
+      renderChartPng(browser, variante({ message: "Net." }), charte),
+      renderChartPng(
+        browser,
+        variante({
+          message:
+            "La panne matérielle domine les pertes de données, loin devant l'erreur humaine et " +
+            "les logiciels malveillants réunis.",
+        }),
+        charte,
+      ),
+    ]);
+    // Les deux premières lignes du titre vivent dans les 120 premières lignes de pixels ;
+    // le sous-titre et le tracé commencent plus bas.
+    const [encreCourte, encreLongue] = await Promise.all([
+      encre(court, { de: 0, a: 120 }),
+      encre(long, { de: 0, a: 120 }),
+    ]);
+    expect(encreCourte, "un message court doit tout de même être écrit").toBeGreaterThan(0);
+    expect(
+      encreLongue,
+      "le titre doit porter le message : deux lignes déposent plus d'encre qu'une",
+    ).toBeGreaterThan(encreCourte * 1.5);
+  }, 120_000);
+
+  it("la NOTE DE SOURCE est écrite en pied : le bas de l'image la porte", async () => {
+    const browser = await getRenderBrowser();
+    const [minimale, complete] = await Promise.all([
+      renderChartPng(browser, variante({ sourceNote: "." }), charte),
+      renderChartPng(
+        browser,
+        variante({ sourceNote: "FactBase du livre, faits f04, f05 et f08, relevés en 2024." }),
+        charte,
+      ),
+    ]);
+    // Le pied de figure : les 50 dernières lignes de pixels, sous l'axe des catégories.
+    // La note est écrite en gris de service, d'où un seuil plus permissif que l'encre pleine.
+    const bande = { de: 1200 - 50, a: 1200 };
+    const [encreMinimale, encreComplete] = await Promise.all([
+      encre(minimale, bande, 170),
+      encre(complete, bande, 170),
+    ]);
+    expect(
+      encreComplete,
+      "aucune encre dans le pied de figure : la note de source n'est pas rendue",
+    ).toBeGreaterThan(0);
+    expect(encreComplete).toBeGreaterThan(encreMinimale * 5);
+  }, 120_000);
+
+  it("les VALEURS sont écrites sur les marques : allonger l'unité noircit le tracé", async () => {
+    const browser = await getRenderBrowser();
+    const allonge = (unit: string): typeof graphique =>
+      chartSpecSchema.parse({
+        ...graphique,
+        datasets: graphique.datasets.map((jeu) => ({ ...jeu, unit })),
+      });
+    // Une seule série : l'unité n'apparaît que dans les étiquettes de valeur (la légende est
+    // masquée). Toute encre supplémentaire vient donc des étiquettes, et d'elles seules.
+    const [bref, verbeux] = await Promise.all([
+      renderChartPng(browser, allonge("%"), charte),
+      renderChartPng(browser, allonge("pour cent des incidents"), charte),
+    ]);
+    const [encreBreve, encreVerbeuse] = await Promise.all([
+      encre(bref, { de: 0, a: 1200 }),
+      encre(verbeux, { de: 0, a: 1200 }),
+    ]);
+    expect(encreVerbeuse).toBeGreaterThan(encreBreve * 1.3);
+  }, 120_000);
+
+  it("UNE SEULE barre porte l'accent : les aires colorées suivent les valeurs", async () => {
+    const browser = await getRenderBrowser();
+    const png = await renderChartPng(browser, graphique, charte);
+    const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+    const compter = (hex: string): number => {
+      const { r, g, b } = hexToRgb(hex);
+      let total = 0;
+      for (let i = 0; i + 2 < data.length; i += info.channels) {
+        if (data[i] === r && data[i + 1] === g && data[i + 2] === b) total += 1;
+      }
+      return total;
+    };
+    const aireAccent = compter(couleurAccent(charte));
+    const aireNeutre = compter(couleurNeutre(charte));
+    expect(
+      aireAccent,
+      "aucun pixel à l'accent : la barre remarquable n'est pas mise en avant",
+    ).toBeGreaterThan(1000);
+    expect(
+      aireNeutre,
+      "aucun pixel neutre : toutes les barres partagent le même aplat",
+    ).toBeGreaterThan(1000);
+    // Barres de même largeur : les aires sont dans le rapport des valeurs, 42 contre 31+13.
+    expect(aireAccent / aireNeutre).toBeCloseTo(42 / 44, 1);
+  }, 60_000);
+
+  /**
+   * LE CONTRÔLE QUI A REDESSINÉ LA PALETTE. Une première version peignait l'accent dans le
+   * bleu brut de la charte et les autres barres dans un gris médian : à l'écran, une figure
+   * très présentable ; à la mesure, 2,76:1 — sous le seuil, donc ILLISIBLE en niveaux de gris.
+   * Les deux tons médians formaient une population intermédiaire que le seuil d'Otsu rangeait
+   * avec l'encre. La règle « accent encré à 6:1, neutre pâle à 1,5:1 » sort de cet échec.
+   * Valeur mesurée après correction sur ce jeu de test : 5,81:1.
+   */
+  it("la figure reste lisible en e-ink : contraste mesuré sur ses pixels ≥ 4.5:1", async () => {
+    const browser = await getRenderBrowser();
+    const eink = await toEinkVariant(await renderChartPng(browser, graphique, charte));
+    expect(eink.readable).toBe(true);
+    expect(eink.contrastRatio).toBeGreaterThanOrEqual(4.5);
+  }, 60_000);
+
+  it("les quatre types de graphique rendent une image encrée — anneau et nuage compris", async () => {
+    const browser = await getRenderBrowser();
+    const types = ["bar", "line", "scatter", "doughnut"] as const;
+    for (const chartType of types) {
+      const png = await renderChartPng(
+        browser,
+        // L'anneau n'accepte qu'une série et cinq parts ; le jeu de test en a trois.
+        chartSpecSchema.parse({ ...graphique, chartType, beginAtZero: true }),
+        charte,
+      );
+      const meta = await sharp(png).metadata();
+      expect(meta.width, chartType).toBe(1800);
+      const stats = await sharp(png).grayscale().stats();
+      expect(stats.channels[0]?.stdev ?? 0, chartType).toBeGreaterThan(5);
+    }
+  }, 180_000);
 });
 
 describe("post-traitement — PNG 300 DPI et variante e-ink (docs/11 §1.2)", () => {

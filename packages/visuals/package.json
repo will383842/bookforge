@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./cover/fond-importe": "./src/cover/fond-importe.ts"
   },
   "dependencies": {
     "@bookforge/fabrication": "workspace:*",

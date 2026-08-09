@@ -1035,6 +1035,102 @@ describe("rebuild-exports — la re-fabrication de docs/15 §1", () => {
     expect(traitee?.outcome.status).toBe("done");
     expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
   });
+
+  /**
+   * LA COUVERTURE ENTRE DANS LA RE-FABRICATION (docs/15 §1, docs/11 §3).
+   *
+   * docs/15 §1 nomme « couverture changée » comme PREMIER cas d'usage du `refabricate`, et
+   * le plan ne portait que la chaîne de livraison — qui LIT la couverture composée sans
+   * jamais la recomposer. Une re-fabrication après changement de fond réécrivait donc l'EPUB
+   * avec l'ancienne couverture, en deux minutes, sans un mot. Ce test échoue sur la version
+   * d'avant : `livraison()` ne rendait que `FABRICATION:*`, `KIT-KDP:*`, `PAQUET-WEB:*` et
+   * `CHECKPOINT-FINAL`.
+   */
+  it("le plan du `refabricate` porte l'étape COUVERTURE (docs/15 §1, docs/11 §3)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "re-fabrication avec couverture");
+    await edition10(client, bookId);
+
+    await poser(client, { command: "rebuild-exports", bookId });
+    await traiterProchaineCommande(deps());
+
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    const plan = run.plan as { steps: { key: string; queue: string }[] };
+    expect(plan.steps.map((step) => step.key)).toContain("COUVERTURE");
+    // Et la promesse chiffrée tient : `COUVERTURE` est un RENDU, pas un appel.
+    expect(plan.steps.every((step) => step.queue !== "llm")).toBe(true);
+  });
+});
+
+/* ============================ 9 bis. import-cover-background (docs/11 §3) */
+
+describe("import-cover-background — le fond importé entre dans le livre (docs/11 §3)", () => {
+  /** Un `Asset` de fond et le `CoverDesign` qui le retient — ce que le Studio a déjà posé. */
+  async function couvertureAvecFondImporte(
+    client: PrismaClient,
+    bookId: string,
+    editionId: string,
+  ): Promise<{ assetId: string; coverDesignId: string }> {
+    const asset = await client.asset.create({
+      data: {
+        bookId,
+        figKey: "fond-importe",
+        type: "cover_bg",
+        source: "upload",
+        // Un chemin, pas un fichier : cette commande ne lit AUCUN octet — elle lance un run.
+        filePath: "assets/couverture/fond-importe.png",
+        approved: true,
+      },
+      select: { id: true },
+    });
+    const design = await client.coverDesign.create({
+      data: { editionId, layers: {} as never, chosenBgAssetId: asset.id },
+      select: { id: true },
+    });
+    return { assetId: asset.id, coverDesignId: design.id };
+  }
+
+  it("lance un run partiel qui RECOMPOSE la couverture et refabrique, sans un appel", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "fond importé");
+    const editionId = await edition10(client, bookId);
+    const { assetId } = await couvertureAvecFondImporte(client, bookId, editionId);
+
+    await poser(client, { command: "import-cover-background", bookId, editionId, assetId });
+    const traitee = await traiterProchaineCommande(deps());
+
+    // `partial`, et jamais `done` : la couverture recomposée ne repasse PAS sous le regard
+    // J11 (il appelle le modèle, docs/15 §1 promet « zéro LLM »). Un `done` laisserait croire
+    // au contrôle complet de docs/11 §4.5.
+    expect(traitee?.outcome.status).toBe("partial");
+    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/J11/);
+
+    const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
+    expect(run.kind).toBe("refabricate");
+    const plan = run.plan as { steps: { key: string; queue: string }[] };
+    const cles = plan.steps.map((step) => step.key);
+    // Les deux moitiés de la commande : recomposer ET refabriquer.
+    expect(cles).toContain("COUVERTURE");
+    expect(cles.some((cle) => cle.startsWith("FABRICATION:"))).toBe(true);
+    expect(plan.steps.every((step) => step.queue !== "llm")).toBe(true);
+    // Le run est bien enfilé : sans cela, la commande annoncerait un travail que rien ne fait.
+    expect(relances).toContain(run.id);
+  });
+
+  it("refuse un second run sur un livre déjà occupé (docs/04 §3)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "fond importé pendant un run");
+    const editionId = await edition10(client, bookId);
+    const { assetId } = await couvertureAvecFondImporte(client, bookId, editionId);
+    await launchRun(client, { bookId, kind: "full" });
+
+    await poser(client, { command: "import-cover-background", bookId, assetId });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/un seul run actif/i);
+    // Et rien n'a été créé : un refus ne laisse pas une édition orpheline derrière lui.
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+  });
 });
 
 /* ==================================================== 10. la file dans son ensemble */

@@ -2711,3 +2711,27 @@ Un produit qui fabrique des images doit offrir un moyen d'en regarder une.
 quelque chose, qu'ils étaient dans l'EPUB, que leur contraste e-ink passait 4,5:1 — une image
 uniformément grise passe tous ces contrôles. Je n'avais jamais OUVERT un schéma. L'utilisateur
 l'a fait en dix secondes.
+
+## D-055 — Le Studio importait le baril de `@bookforge/visuals` : build cassé, et Playwright dans l'UI
+
+`pnpm bookforge up` lancé par Will a rendu `[ÉCHEC] construction du studio` — treize erreurs
+« Module not found » dans `packages/visuals/src/index.ts`, et le studio démarré quand même,
+servant sa version PRÉCÉDENTE. Un échec de build qui n'empêche pas le démarrage est la pire
+combinaison : l'écran répond, il ment d'une version.
+
+Cause : le nouvel écran d'import de couverture faisait `import { jugerFondImporte } from
+"@bookforge/visuals"`. Le baril réexporte tout l'atelier — et `visuals` (comme
+`fabrication`) écrit ses imports relatifs avec l'extension `.js`, que le bundler de Next ne
+sait pas ramener vers le `.ts` réel. `packages/shared`, lui, importe sans extension : c'est
+pourquoi le Studio l'a toujours compilé sans broncher.
+
+Deux corrections auraient marché ; une seule est bonne. Configurer le bundler pour résoudre
+`.js` → `.ts` aurait fait compiler le baril — donc embarqué **Playwright, Sharp, Mermaid et
+Chart.js dans le serveur du Studio** pour une fonction pure de quelques lignes, qui ne
+dépend que d'un type de `shared`. `visuals` expose désormais un sous-chemin
+(`@bookforge/visuals/cover/fond-importe`), comme `shared` le fait depuis le lot 0, et le
+Studio importe le MODULE, jamais le baril.
+
+Règle qui en découle, à tenir pour les prochains écrans : le Studio n'importe d'un paquet de
+production que des sous-chemins nommés. Un baril tire tout son arbre de dépendances dans un
+serveur web qui n'en a pas l'usage.

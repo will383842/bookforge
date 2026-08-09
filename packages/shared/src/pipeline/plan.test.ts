@@ -414,6 +414,62 @@ describe("un moule agit par sa seule config (critère d'acceptation docs/10 §4)
     expect(rendus).toHaveLength(dense.visualCount);
     expect(dense.visualCount).toBe(10);
   });
+
+  /* ------------------------------------------------------------------------------------
+   * DT-20 — « un livre planifiant plusieurs graphiques ou illustrations n'en rend que le
+   * premier ». Le plan ne réservait qu'UNE étape `I3` et UNE étape `I4` : un livre de
+   * 8 000 mots budgète 7 visuels (un pour 1 200 mots, plafonné par le moule), et si A5 en
+   * faisait trois graphiques, deux `{{fig:…}}` partaient en fabrication sans image.
+   *
+   * Ces trois tests portent sur du QUOTA — chaque créneau rempli est un appel payé — donc
+   * ils sont écrits avant l'indexation qu'ils décrivent (CLAUDE.md).
+   * ---------------------------------------------------------------------------------- */
+
+  it("réserve autant de créneaux de GRAPHIQUE et d'ILLUSTRATION que de visuels (DT-20)", () => {
+    const plan = buildRunPlan({ options: options(), mold: mold() });
+    const keys = cles(plan.steps);
+    const compter = (prefixe: string): string[] => keys.filter((key) => key.startsWith(prefixe));
+
+    // Le plan est figé au lancement : il ne SAIT PAS combien des `visualCount` figures
+    // seront des schémas, des graphiques ou des illustrations — A5 le dira plus tard. Il
+    // réserve donc autant de créneaux de chaque type qu'il y a de figures, et A5 remplit
+    // ceux qu'il remplit. Un créneau sans objet ne coûte pas un appel (D-028).
+    expect(compter("I2:visuel:")).toHaveLength(plan.visualCount);
+    expect(compter("I3:graphique:")).toHaveLength(plan.visualCount);
+    expect(compter("I4:illustration:")).toHaveLength(plan.visualCount);
+    // Et chaque graphique conçu a son RENDU : sans lui, la spec Chart.js reste un JSON en
+    // base et le graphique du livre n'existe jamais en pixels.
+    expect(compter("RENDU:graphique:")).toHaveLength(plan.visualCount);
+
+    // Les clés au singulier ont disparu : elles étaient la convention « le premier, et tant
+    // pis pour les autres ».
+    expect(keys).not.toContain("I3");
+    expect(keys).not.toContain("I4");
+    expect(keys).not.toContain("RENDU:graphique");
+  });
+
+  it("fait dépendre I5 de TOUS les rendus et de toutes les illustrations (DT-20)", () => {
+    const plan = buildRunPlan({ options: options(), mold: mold() });
+    const i5 = plan.steps.find((step) => step.key === "I5");
+    // Le contrôle J11 doit attendre la dernière image : s'il partait après le premier
+    // graphique, les suivants entreraient dans le livre sans avoir été regardés.
+    for (let n = 1; n <= plan.visualCount; n += 1) {
+      expect(i5?.dependsOn, `rendu du schéma ${n}`).toContain(`RENDU:visuel:${n}`);
+      expect(i5?.dependsOn, `rendu du graphique ${n}`).toContain(`RENDU:graphique:${n}`);
+      expect(i5?.dependsOn, `illustration ${n}`).toContain(`I4:illustration:${n}`);
+    }
+    expect(() => validatePlan(plan.steps)).not.toThrow();
+  });
+
+  it("un livre sans aucun visuel laisse I5 accroché au plan, pas en tête de run", () => {
+    // Le revers de l'indexation : sans visuel, il n'existe plus une seule clé `I3`/`I4` à
+    // laquelle I5 pouvait s'accrocher. Sans dépendance, il partirait avec la stratégie.
+    const sansVisuel = buildRunPlan({ options: options(), mold: mold({ maxVisuals: 0 }) });
+    const i5 = sansVisuel.steps.find((step) => step.key === "I5");
+    expect(sansVisuel.visualCount).toBe(0);
+    expect(i5?.dependsOn.length ?? 0).toBeGreaterThan(0);
+    expect(() => validatePlan(sansVisuel.steps)).not.toThrow();
+  });
 });
 
 /* ==================================================== sous-plan (gate du lot 3) */

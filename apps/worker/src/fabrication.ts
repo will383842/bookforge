@@ -18,6 +18,7 @@ import {
   authorPageSchema,
   campaignCodeSchema,
   getPaths,
+  getRuntime,
   validateLiminaires,
   launchPlanSchema,
   printIsbnSchema,
@@ -116,6 +117,146 @@ function checkQr(
           `correction ${qr.pages[0]?.correction ?? "?"} — ils rendent l'URL attendue`
         : `niveau « ${ctx.options.brand} » : QR manquant(s) — ${manquants.join(", ")}`,
   };
+}
+
+/* ========================================== le contrôle de longueur (docs/06 §3) */
+
+/**
+ * L'écart maximal toléré entre le livre LIVRÉ et le contrat de longueur.
+ *
+ * Le chiffre n'est pas choisi ici : docs/06 §3 l'écrit — « le compteur de mots réel est
+ * suivi par chapitre et le Juge Structure BLOQUE si l'écart au contrat dépasse ±15 % du
+ * total ». C'est la seule exigence de longueur du dossier, et rien ne l'appliquait : le
+ * livre pilote est sorti à 5 278 mots pour 8 000 visés — 34 % sous l'objectif — et il est
+ * parti vers le kit KDP sans un mot nulle part.
+ */
+export const TOLERANCE_LONGUEUR = 0.15;
+
+/**
+ * Compte les mots d'un texte PIVOT, tags retirés.
+ *
+ * Les `{{fig:…}}`, `{{lexique:…}}` et compagnie ne sont pas des mots du livre : les compter
+ * gonflerait la mesure d'exactement ce qui ne se lit pas, et le contrôle passerait au vert
+ * grâce à des balises. La leçon vient d'ailleurs mais elle vaut ici : ce qu'on mesure doit
+ * être ce que le lecteur reçoit.
+ */
+export function compterLesMots(contenu: string): number {
+  return contenu
+    .replace(/\{\{[^}]*\}\}/g, " ")
+    .split(/\s+/)
+    .filter((mot) => /[\p{L}\p{N}]/u.test(mot)).length;
+}
+
+/**
+ * LE CONTRÔLE DE LONGUEUR FINALE — mesuré sur le livre ASSEMBLÉ, pas sur les chapitres.
+ *
+ * **Où il vit, et pourquoi ici.** À la fabrication, sur les pièces réellement remises au
+ * générateur (liminaires, chapitres, essentiel, lexique compris) : c'est le livre LIVRÉ.
+ * Compter les `Chapter` en base aurait mesuré la matière première — un manuscrit dont une
+ * pièce n'entre pas dans l'assemblage serait passé au vert alors que le fichier remis au
+ * lecteur, lui, est court. Et la fabrication est le dernier endroit AVANT le kit KDP :
+ * c'est exactement le passage que le livre pilote a franchi en silence.
+ *
+ * **S'il bloque, et pourquoi la réponse est « cela dépend, et le contrôle le dit ».**
+ * docs/06 §3 veut un blocage. Mais en mode SIMULÉ, les textes sont des fixtures de longueur
+ * fixe : la mesure ne dit rien de la rédaction, elle dit la taille des fixtures. Un blocage
+ * y arrêterait toute fabrication de démonstration — y compris le Livre d'Or — pour un
+ * constat qui n'a aucun sens dans ce mode. Le contrôle est donc BLOQUANT en mode réel, et
+ * MESURÉ, ARCHIVÉ et DIT en mode simulé, avec la raison écrite dans son détail plutôt que
+ * cachée dans un `if`.
+ *
+ * Ce n'est pas « un avertissement que personne ne lit » : un rouge non bloquant atterrit
+ * dans `Export.checksLog`, remonte au point de contrôle humain avec les autres contrôles de
+ * fabrication, et sort en `warn` dans le journal. En mode réel — le seul où la mesure
+ * signifie quelque chose — il arrête la fabrication avant le kit.
+ *
+ * **Les langues traduites ne sont pas jugées sur `targetWords`.** Le contrat de longueur est
+ * celui du livre FRANÇAIS ; un texte anglais fait mécaniquement 10 à 15 % de moins pour le
+ * même contenu, et lui appliquer la même borne produirait un rouge structurel à chaque
+ * traduction. La mesure est faite et écrite, la comparaison ne l'est pas.
+ */
+export function controleDeLongueur(input: {
+  /** `targetWords` du livre — le contrat du wizard (docs/06 §3). */
+  cible: number;
+  /** Mots réellement présents dans les pièces assemblées. */
+  mots: number;
+  locale: string;
+  /** Mode simulé : les textes sont des fixtures, la mesure ne juge pas la rédaction. */
+  simule: boolean;
+}): { check: string; ok: boolean; detail: string; blocking: boolean } {
+  const check = `longueur du livre livré vs contrat (docs/06 §3, ±${Math.round(
+    TOLERANCE_LONGUEUR * 100,
+  )} %)`;
+  const mesure = `${input.mots} mots livrés pour ${input.cible} visés`;
+
+  if (input.locale !== "fr") {
+    return {
+      check,
+      ok: true,
+      blocking: false,
+      detail:
+        `${mesure} — SANS OBJET pour la locale « ${input.locale} » : « ${input.cible} » est le ` +
+        `contrat du livre français, et une traduction est mécaniquement plus courte. La mesure ` +
+        `est archivée, elle n'est pas comparée.`,
+    };
+  }
+  if (input.cible <= 0) {
+    // Un contrat absent ne se contrôle pas, et un contrôle vert par division par zéro
+    // serait pire qu'aucun contrôle.
+    return {
+      check,
+      ok: true,
+      blocking: false,
+      detail: `${mesure} — aucun contrat de longueur exploitable : rien à comparer.`,
+    };
+  }
+
+  const ecart = (input.mots - input.cible) / input.cible;
+  const pourcent = `${ecart >= 0 ? "+" : ""}${(ecart * 100).toFixed(1)} %`;
+  if (Math.abs(ecart) <= TOLERANCE_LONGUEUR) {
+    return { check, ok: true, blocking: false, detail: `${mesure} (${pourcent}) — dans la borne.` };
+  }
+  if (input.simule) {
+    return {
+      check,
+      ok: false,
+      blocking: false,
+      detail:
+        `${mesure} (${pourcent}) — HORS BORNE. Non bloquant parce que la passerelle est en ` +
+        `mode simulé : les textes sont des fixtures de longueur fixe, et ce nombre mesure les ` +
+        `fixtures, pas la rédaction. En mode réel, ce même écart arrête la fabrication.`,
+    };
+  }
+  return {
+    check,
+    ok: false,
+    blocking: true,
+    detail:
+      `${mesure} (${pourcent}) — HORS BORNE. docs/06 §3 : « le Juge Structure bloque si l'écart ` +
+      `au contrat dépasse ±${Math.round(TOLERANCE_LONGUEUR * 100)} % du total ». Le livre ne part ` +
+      `pas au kit KDP dans cet état : reprenez les chapitres courts (mise à jour « update-chapter ` +
+      `», docs/15 §1) ou corrigez le contrat de longueur du livre.`,
+  };
+}
+
+/**
+ * Le contrôle de longueur, mesuré sur les pièces réellement assemblées pour ce format.
+ *
+ * Exportée pour être exerçable : c'est elle, et non `controleDeLongueur`, qui lit le mode de
+ * la passerelle — donc elle seule prouve qu'un écart BLOQUE en mode réel et pas en simulé.
+ */
+export function checkLongueur(
+  ctx: RunContext,
+  pieces: readonly { content: string }[],
+): { check: string; ok: boolean; detail: string; blocking: boolean } {
+  return controleDeLongueur({
+    cible: ctx.options.targetWords,
+    mots: pieces.reduce((total, piece) => total + compterLesMots(piece.content), 0),
+    locale: ctx.step.locale ?? "fr",
+    // La configuration décide, comme pour la passerelle elle-même (`passerelle.ts`) : le
+    // mode n'est pas devinable depuis l'objet passerelle, qui n'expose que `run`.
+    simule: getRuntime().config.llm.mode === "mock",
+  });
 }
 
 async function editionDuRun(deps: ExecutorDeps, runId: string): Promise<Edition> {
@@ -559,6 +700,15 @@ export async function runEbookFabrication(
   writeFileSync(filePath, epub);
 
   checks.push(checkQr(ctx, qr));
+  // Le contrôle de longueur porte sur les pièces REMISES au générateur EPUB — celles de la
+  // ligne `pieces:` ci-dessus — et non sur les `Chapter` en base : c'est le livre livré.
+  const longueur = checkLongueur(ctx, piecesAssemblees);
+  checks.push(longueur);
+  if (!longueur.ok) {
+    // Le rouge non bloquant est archivé dans `checksLog` ; il est AUSSI dit au journal, sans
+    // quoi il n'existerait que pour qui va le chercher dans une colonne `Json`.
+    deps.log.warn({ check: longueur.check, detail: longueur.detail }, "longueur du livre en écart");
+  }
   checks.push({
     // docs/13 §1.4 exige un « rendu de contrôle » (ouverture headless + captures de 6
     // pages types). Il n'existe pas encore : le dire est le comportement (D-030) —
@@ -731,6 +881,9 @@ export async function runPrintFabrication(
   });
   const controleQr = checkQr(ctx, qrPrint);
   controles.push({ check: controleQr.check, ok: controleQr.ok, detail: controleQr.detail });
+  // Les mêmes pièces que celles remises à la chaîne print (`entreesPrint`) : le PDF
+  // intérieur est un livre livré au même titre que l'EPUB, et il part au même kit.
+  controles.push(checkLongueur(ctx, entreesPrint(ctx, glossaire).pieces));
 
   const dossierExports = getPaths().bookExports(ctx.bookId, edition.dossierLabel);
   mkdirSync(dossierExports, { recursive: true });

@@ -176,8 +176,12 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     const une = planDe("update-visuals", { figKeys: ["schema-3"] }, A5);
 
     // La mesure : ce que coûte une figure sur vingt et une doit être une FRACTION de ce que
-    // coûtent les vingt et une. Avant ce commit, les deux plans étaient identiques —
+    // coûtent les vingt et une. Avant le lot 9, les deux plans étaient identiques —
     // 19,8 points de quota dans les deux cas, soit 7,5 % du livre pour une seule image.
+    // RE-MESURE après DT-20 (2026-08-09) : une figure vaut toujours **3,8 points** (1,2 % du
+    // livre), le rafraîchissement complet passe à **61,8 points** (19,0 %) — il reconçoit
+    // désormais les graphiques et les illustrations, qu'il laissait derrière lui. L'écart
+    // entre cibler et tout reprendre est donc SEIZE fois, contre cinq auparavant.
     expect(coutLlm(une)).toBeLessThan(coutLlm(toutes) / 4);
 
     const cles = une.steps.map((etape) => etape.key);
@@ -195,20 +199,66 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(cles).toContain("I5");
   });
 
-  it("update-visuals résout un GRAPHIQUE vers I3, jamais vers un schéma", () => {
+  it("update-visuals résout un GRAPHIQUE vers son créneau, jamais vers un schéma", () => {
     // Le piège de la numérotation : `graphe-couts` est le DEUXIÈME visuel du plan A5 mais
     // n'est pas un schéma. Le compter comme tel régénérerait `I2:visuel:2` — une autre
     // figure, dans un autre chapitre, sans que rien ne le signale.
-    expect(etapeDuVisuel(A5, "graphe-couts")).toBe("I3");
+    expect(etapeDuVisuel(A5, "graphe-couts")).toBe("I3:graphique:1");
     expect(etapeDuVisuel(A5, "schema-2")).toBe("I2:visuel:2");
-    expect(etapeDuVisuel(A5, "illu-1")).toBe("I4");
+    expect(etapeDuVisuel(A5, "illu-1")).toBe("I4:illustration:1");
 
     const cles = planDe("update-visuals", { figKeys: ["graphe-couts"] }, A5).steps.map(
       (etape) => etape.key,
     );
-    expect(cles).toContain("I3");
-    expect(cles).toContain("RENDU:graphique");
+    expect(cles).toContain("I3:graphique:1");
+    expect(cles).toContain("RENDU:graphique:1");
     expect(cles.filter((cle) => cle.startsWith("I2:visuel:"))).toEqual([]);
+  });
+
+  /**
+   * DT-20 — LE SECOND GRAPHIQUE, celui qui n'existait pour personne.
+   *
+   * Ce test échoue mot pour mot sur la version d'avant : `etapeDuVisuel` y rendait
+   * `undefined` pour tout graphique au-delà du premier, et le plan partiel REFUSAIT la
+   * mise à jour (« le plan de run ne réserve qu'une seule étape pour son type »). Le refus
+   * était honnête tant que l'étape n'existait pas ; maintenant elle existe.
+   */
+  it("update-visuals cible le DEUXIÈME graphique et la DEUXIÈME illustration (DT-20)", () => {
+    const plusieurs: CorrespondanceVisuel[] = [
+      ...A5,
+      { figKey: "graphe-second", type: "chart" },
+      { figKey: "illu-2", type: "illustration" },
+    ];
+    expect(etapeDuVisuel(plusieurs, "graphe-second")).toBe("I3:graphique:2");
+    expect(etapeDuVisuel(plusieurs, "illu-2")).toBe("I4:illustration:2");
+
+    const cles = planDe("update-visuals", { figKeys: ["graphe-second"] }, plusieurs).steps.map(
+      (etape) => etape.key,
+    );
+    expect(cles).toContain("I3:graphique:2");
+    expect(cles).toContain("RENDU:graphique:2");
+    // Le VOISIN, seule assertion qui prouve le ciblage : régénérer le premier graphique à la
+    // place du second est exactement le défaut que le refus d'avant évitait.
+    expect(cles).not.toContain("I3:graphique:1");
+    expect(cles).not.toContain("RENDU:graphique:1");
+  });
+
+  it("un rafraîchissement COMPLET des visuels reprend les trois familles (DT-20)", () => {
+    const cles = planDe("update-visuals", {}, A5).steps.map((etape) => etape.key);
+    // « Rafraîchir les visuels » qui ne reprendrait que les schémas laisserait graphiques et
+    // illustrations à la charte d'avant — le défaut de DT-20, un cran plus loin.
+    expect(cles.some((cle) => cle.startsWith("I2:visuel:"))).toBe(true);
+    expect(cles.some((cle) => cle.startsWith("I3:graphique:"))).toBe(true);
+    expect(cles.some((cle) => cle.startsWith("I4:illustration:"))).toBe(true);
+    /**
+     * ET LE PRIX, dit plutôt que découvert : mesuré le 2026-08-09 sur ce moule (21 visuels),
+     * un rafraîchissement complet passe de **19,8 à 61,8 points de quota** — de 7,5 % à
+     * **19,0 %** du livre entier (325,8 points). Ce n'est pas une régression : c'est ce que
+     * coûte réellement de reconcevoir 21 schémas, 21 graphiques et 21 illustrations au lieu
+     * des 21 schémas + 1 + 1 d'avant. Le ciblage par `figKeys` reste la voie normale — une
+     * figure coûte 3,8 points (1,2 %).
+     */
+    expect(coutLlm(planDe("update-visuals", {}, A5))).toBeLessThan(coutLlm(COMPLET) * 0.2);
   });
 
   it("update-visuals REFUSE de deviner quand la correspondance manque ou ne dit rien", () => {
@@ -216,19 +266,10 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     // d'avant relançait alors TOUT en invoquant l'idempotence — un refus coûte zéro, un
     // élargissement silencieux coûte le livre.
     expect(() => planDe("update-visuals", { figKeys: ["schema-1"] })).toThrow(/plan des visuels/);
-    // Une figure absente du plan A5 : la clé vient d'une case à cochée postée, pas d'une
-    // vérité.
+    // Une figure absente du plan A5 : la clé vient d'une case cochée postée, pas d'une
+    // vérité. C'est désormais la SEULE cause de refus (DT-20 a supprimé l'autre).
     expect(() => planDe("update-visuals", { figKeys: ["schema-inconnu"] }, A5)).toThrow(
       /schema-inconnu/,
-    );
-    // Un SECOND graphique n'a aucune étape à lui — le plan de run n'en réserve qu'une (I3).
-    // Le dire vaut mieux que régénérer le premier à sa place.
-    const deuxGraphiques: CorrespondanceVisuel[] = [
-      ...A5,
-      { figKey: "graphe-second", type: "chart" },
-    ];
-    expect(() => planDe("update-visuals", { figKeys: ["graphe-second"] }, deuxGraphiques)).toThrow(
-      /graphe-second/,
     );
   });
 
@@ -237,6 +278,36 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     const llm = plan.steps.filter((etape) => etape.queue === "llm");
     expect(llm.map((etape) => etape.key)).toEqual([]);
     expect(plan.steps.length).toBeGreaterThan(0);
+  });
+
+  /**
+   * LA COUVERTURE DANS LA RE-FABRICATION — le premier cas d'usage nommé par docs/15 §1.
+   *
+   * « `refabricate` : fabrication seule (COUVERTURE CHANGÉE, thème, correction typo
+   * manuelle) », et docs/11 §3 : « la re-fabrication ebook après changement de couverture
+   * est un run partiel de 2 minutes ». Le plan ne portait pourtant que la chaîne de
+   * livraison, qui LIT la couverture composée sans jamais la recomposer : un fond importé
+   * ou une couleur changée ne serait jamais entré dans le fichier remis au lecteur.
+   *
+   * Ce test échoue sur la version d'avant : `livraison()` ne rend que `FABRICATION:*`,
+   * `KIT-KDP:*`, `PAQUET-WEB:*` et `CHECKPOINT-FINAL`.
+   */
+  it("refabricate RECOMPOSE la couverture, et toujours sans un appel au modèle", () => {
+    const plan = planDe("refabricate");
+    const cles = plan.steps.map((etape) => etape.key);
+    expect(cles).toContain("COUVERTURE");
+    // `COUVERTURE` est une étape de RENDU : la recomposition ne coûte pas un point de quota,
+    // et la promesse chiffrée tient. Mesuré : 0,0 point LLM.
+    expect(coutLlm(plan)).toBe(0);
+    expect(plan.steps.find((etape) => etape.key === "COUVERTURE")?.queue).toBe("render");
+    // I6 (la CONCEPTION des directions) reste dehors : recomposer n'est pas reconcevoir.
+    expect(cles).not.toContain("I6");
+    // J11-COUVERTURE est sur la file `llm` : la coupe l'écarte, et le geste qui lance ce
+    // plan porte la réserve (apps/worker/src/commands.ts).
+    expect(cles).not.toContain("J11-COUVERTURE");
+    // La dépendance I6 est élaguée, sans quoi le run attendrait une étape qu'il n'exécute
+    // jamais.
+    expect(plan.steps.find((etape) => etape.key === "COUVERTURE")?.dependsOn).toEqual([]);
   });
 
   it("translate-sync ciblé ne retraduit QUE les chapitres FR modifiés (docs/12 §2)", () => {
@@ -321,11 +392,18 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(cles.some((cle) => cle.startsWith("E3:"))).toBe(false);
 
     // 0,05 → 0,12 le 2026-08-09 : la chaîne d'adaptation orale (U1 par pièce + U5) est
-    // désormais dans l'aval de TOUT le manuscrit, et la fermeture la reprend — mesuré
-    // 30 points, ~10,5 % du complet. Ce n'est pas gratuit et ce n'est pas neutre : ces
-    // points sont dépensés même quand W5 ne trouve AUCUN fait périmé. Une fermeture plus
-    // fine (sauter la chaîne U quand aucune étape n'a changé le texte) rendrait ces points ;
-    // elle se paiera d'une règle de fermeture à deux régimes — à trancher séparément.
+    // désormais dans l'aval de TOUT le manuscrit, et la fermeture la reprend. Ce n'est pas
+    // gratuit et ce n'est pas neutre : ces points sont dépensés même quand W5 ne trouve
+    // AUCUN fait périmé. Une fermeture plus fine (sauter la chaîne U quand aucune étape n'a
+    // changé le texte) rendrait ces points ; elle se paiera d'une règle de fermeture à deux
+    // régimes — à trancher séparément.
+    //
+    // RE-MESURE après DT-20 (2026-08-09) : le plan partiel est INCHANGÉ à 30,0 points — un
+    // rafraîchissement de faits ne touche à aucun visuel. C'est le DÉNOMINATEUR qui bouge :
+    // le plan complet passe de 285,8 à 325,8 points (les créneaux de graphique et
+    // d'illustration, un par visuel), donc la part tombe de ~10,5 % à **9,2 %**. Le seuil
+    // reste à 0,12 : le desserrer serait gratuit, le resserrer ferait de ce test une alarme
+    // sur la taille du plan complet plutôt que sur le périmètre du run partiel.
     expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.12);
   });
 
@@ -341,8 +419,9 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(cles).not.toContain("E3:chapitre:3");
     expect(cles).toContain("W5");
     // Toujours en dessous des 22 % d'avant, chapitre réécrit ET chaîne orale compris
-    // (0,12 → 0,18 le 2026-08-09, même cause que ci-dessus : U1/U5 dans l'aval — mesuré
-    // 47 points, ~16,4 % du complet).
+    // (0,12 → 0,18 le 2026-08-09, même cause que ci-dessus : U1/U5 dans l'aval).
+    // RE-MESURE après DT-20 : 47,0 points, inchangés — **14,4 %** du complet (contre ~16,4 %
+    // avant, par le seul effet du dénominateur : 285,8 → 325,8 points).
     expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.18);
   });
 

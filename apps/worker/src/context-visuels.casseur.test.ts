@@ -143,9 +143,48 @@ describe("visuelPlanifie — créneaux hors plan, comptage par type", () => {
     expect(visuelPlanifie(contexte(), "I2:visuel:1")?.figKey).toBe("schema-flux");
   });
 
-  it("RENDU:graphique et I3 désignent le PREMIER graphique du plan", () => {
-    expect(visuelPlanifie(contexte(), "RENDU:graphique")?.figKey).toBe("graphique-pertes");
-    expect(visuelPlanifie(contexte(), "I3")?.figKey).toBe("graphique-pertes");
+  it("RENDU:graphique:1 et I3:graphique:1 désignent le PREMIER graphique du plan", () => {
+    expect(visuelPlanifie(contexte(), "RENDU:graphique:1")?.figKey).toBe("graphique-pertes");
+    expect(visuelPlanifie(contexte(), "I3:graphique:1")?.figKey).toBe("graphique-pertes");
+  });
+
+  /**
+   * DT-20 — les graphiques et les illustrations se comptent comme les schémas.
+   *
+   * La convention d'avant (D-028 §2) disait « `I3` le PREMIER graphique, `I4` la PREMIÈRE
+   * illustration » : un plan A5 qui en portait deux n'en rendait qu'un, et la seconde figure
+   * partait en fabrication comme un `{{fig:…}}` sans image. Ce test échoue sur la version
+   * d'avant, où les clés indexées ne résolvaient rien du tout.
+   */
+  it("I3:graphique:2 désigne le DEUXIÈME graphique, pas le premier (DT-20)", () => {
+    const deuxGraphiques = contexte({
+      outputs: new Map([
+        [
+          "A5",
+          visualPlanSchema.parse({
+            visuals: [
+              // Les graphiques partent du graphique du plan de référence : leur schéma exige
+              // des `factIds` (« ses chiffres seraient inventés »), et un fixture qui les
+              // oublierait ferait échouer le parse avant d'atteindre ce qu'on teste.
+              { ...A5.visuals[1], figKey: "graphique-pertes" },
+              { ...A5.visuals[1], figKey: "graphique-marges" },
+              { ...A5.visuals[0], figKey: "illu-couv", type: "illustration" },
+              { ...A5.visuals[0], figKey: "illu-fin", type: "illustration" },
+            ],
+            totalVisuals: 4,
+            ratioNote: "Deux graphiques et deux illustrations.",
+          }),
+        ],
+      ]),
+    });
+    expect(visuelPlanifie(deuxGraphiques, "I3:graphique:1")?.figKey).toBe("graphique-pertes");
+    expect(visuelPlanifie(deuxGraphiques, "I3:graphique:2")?.figKey).toBe("graphique-marges");
+    expect(visuelPlanifie(deuxGraphiques, "RENDU:graphique:2")?.figKey).toBe("graphique-marges");
+    expect(visuelPlanifie(deuxGraphiques, "I4:illustration:1")?.figKey).toBe("illu-couv");
+    expect(visuelPlanifie(deuxGraphiques, "I4:illustration:2")?.figKey).toBe("illu-fin");
+    // Le créneau au-delà du plan reste « sans objet » : il ne coûte pas un appel (D-028).
+    expect(visuelPlanifie(deuxGraphiques, "I3:graphique:3")).toBeUndefined();
+    expect(visuelPlanifie(deuxGraphiques, "I4:illustration:3")).toBeUndefined();
   });
 
   it("créneau AU-DELÀ du plan (visuel 99) : « sans objet », jamais un plantage (D-028)", () => {
@@ -162,8 +201,13 @@ describe("visuelPlanifie — créneaux hors plan, comptage par type", () => {
     expect(visuelPlanifie(contexte(), "E3:chapitre:1")).toBeUndefined();
   });
 
-  it("LIMITE ASSUMÉE : la clé n'est pas ancrée à droite — « I2:visuel:1:regen » résout le visuel 1", () => {
-    expect(visuelPlanifie(contexte(), "I2:visuel:1:regen")?.figKey).toBe("schema-flux");
+  it("la clé est ancrée aux DEUX bouts : « I2:visuel:1:regen » ne résout plus rien", () => {
+    // La limite d'avant était assumée mais n'avait aucune raison de survivre à l'indexation
+    // des trois familles : trois motifs non ancrés à droite, c'est trois façons de résoudre
+    // une clé forgée vers une figure voisine. `RENDU:graphique:1:regen` aurait par exemple
+    // fait rendre le premier graphique sous une clé qui n'existe dans aucun plan.
+    expect(visuelPlanifie(contexte(), "I2:visuel:1:regen")).toBeUndefined();
+    expect(visuelPlanifie(contexte(), "RENDU:graphique:1:regen")).toBeUndefined();
   });
 
   it("un plan A5 VIDE (livre sans visuels) : tous les créneaux sont sans objet", () => {
@@ -180,7 +224,8 @@ describe("visuelPlanifie — créneaux hors plan, comptage par type", () => {
       ]),
     });
     expect(visuelPlanifie(sansVisuels, "I2:visuel:1")).toBeUndefined();
-    expect(visuelPlanifie(sansVisuels, "I3")).toBeUndefined();
+    expect(visuelPlanifie(sansVisuels, "I3:graphique:1")).toBeUndefined();
+    expect(visuelPlanifie(sansVisuels, "I4:illustration:1")).toBeUndefined();
   });
 
   it("un A5 illisible LÈVE — un plan corrompu n'est pas un plan vide", () => {

@@ -1,8 +1,8 @@
 /**
  * L'atelier images et le studio couverture branchés au pipeline (docs/11).
  *
- * Cinq exécuteurs : rendu d'un schéma (`RENDU:visuel:n`), rendu du graphique
- * (`RENDU:graphique`), contrôle J11 avec ses trois essais et son gabarit de secours
+ * Cinq exécuteurs : rendu d'un schéma (`RENDU:visuel:n`), rendu d'un graphique
+ * (`RENDU:graphique:n`), contrôle J11 avec ses trois essais et son gabarit de secours
  * (`I5`), composition + invariants + exports de la couverture (`COUVERTURE`), et le
  * regard J11 sur le full-wrap déplié (`J11-COUVERTURE`). La MÉCANIQUE (rendus, couleurs,
  * invariants, exports) vit dans `@bookforge/visuals` et `@bookforge/fabrication` ; ce
@@ -264,23 +264,27 @@ function exigerSpecSchema(ctx: RunContext, n: number): DiagramSpec {
 /* ======================================================== rendu du graphique (I3) */
 
 /**
- * `RENDU:graphique` — la spec Chart.js d'I3, GARDÉE PAR LES FAITS avant tout rendu
- * (docs/11 §1.3 : « les données viennent EXCLUSIVEMENT de `Fact` — vérifié
+ * `RENDU:graphique:n` — la spec Chart.js du n-ième `I3:graphique:n`, GARDÉE PAR LES FAITS
+ * avant tout rendu (docs/11 §1.3 : « les données viennent EXCLUSIVEMENT de `Fact` — vérifié
  * mécaniquement »), puis rendue en Chromium 2x + variante e-ink.
+ *
+ * Le rang `n` est ce que DT-20 a apporté : le rendu ne connaissait que « le graphique » du
+ * livre, au singulier, et un moule qui en planifiait trois n'en produisait qu'un.
  */
 export async function runChartRender(
   deps: ExecutorDeps,
   runId: string,
   ctx: RunContext,
+  n: number,
 ): Promise<RenderResult> {
-  const visuel = visuelPlanifie(ctx, "RENDU:graphique");
+  const visuel = visuelPlanifie(ctx, `RENDU:graphique:${n}`);
   if (visuel === undefined) return { sansObjet: true };
 
-  const parse = chartSpecSchema.safeParse(ctx.outputs.get("I3"));
+  const parse = chartSpecSchema.safeParse(ctx.outputs.get(`I3:graphique:${n}`));
   if (!parse.success) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
-      `La spec du graphique I3 est illisible : ${parse.error.issues[0]?.message ?? "?"}.`,
+      `La spec du graphique I3:graphique:${n} est illisible : ${parse.error.issues[0]?.message ?? "?"}.`,
       { step: ctx.step.key },
     );
   }
@@ -578,12 +582,21 @@ async function regenererVisuel(
     return;
   }
 
-  // Graphique : même circuit via I3.
+  // Graphique : même circuit via I3, et même arithmétique de rang que les schémas — depuis
+  // DT-20, `I3:graphique:n` désigne le n-ième graphique et non « le » graphique du livre.
+  const rangGraphique = visuels
+    .filter((v) => v.type === "chart")
+    .findIndex((v) => v.figKey === figKey);
   const template = deps.templates.get("I3-concepteur-graphique");
-  if (template === undefined) {
-    throw new BookForgeError("CONFIG_INVALID", "Gabarit I3 introuvable.", {});
+  if (template === undefined || rangGraphique === -1) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Régénération impossible pour le graphique ${figKey}.`,
+      {},
+    );
   }
-  const ctxDuVisuel: RunContext = { ...ctx, step: { ...ctx.step, key: "I3" } };
+  const stepGraphique = `I3:graphique:${rangGraphique + 1}`;
+  const ctxDuVisuel: RunContext = { ...ctx, step: { ...ctx.step, key: stepGraphique } };
   const standard = resolveVariables(
     template.variables.filter((name) => name !== "visualBrief"),
     ctxDuVisuel,
@@ -603,7 +616,7 @@ async function regenererVisuel(
     compiled: compiled.content,
     model: template.model,
     outputSchema: chartSpecSchema,
-    meta: { runId, stepKey: "I3:regen", context: `Régénération J11 — ${figKey}` },
+    meta: { runId, stepKey: `${stepGraphique}:regen`, context: `Régénération J11 — ${figKey}` },
     priority: "background",
   });
   if (!result.ok) {
@@ -691,8 +704,26 @@ export interface CoverResult {
   direction: string;
 }
 
-function chargerI6(ctx: RunContext): CoverDirections {
-  const parse = coverDirectionsSchema.safeParse(ctx.outputs.get("I6"));
+/**
+ * La composition I6 — celle du run courant, ou à défaut celle du dernier run qui l'a produite.
+ *
+ * **Pourquoi la seconde moitié existe.** `ctx.outputs` ne porte que les sorties DU RUN EN
+ * COURS (`stepOutputs`, run.ts). Un run partiel `refabricate` ne réexécute aucune étape LLM,
+ * donc pas I6 : sans ce repli, l'étape `COUVERTURE` d'une re-fabrication échouerait
+ * systématiquement sur « la composition I6 est illisible », alors que la composition existe,
+ * archivée, à un run de distance. C'est le prix de la recomposition de couverture que
+ * docs/15 §1 réclame (« couverture changée … 2 minutes, zéro LLM ») : recomposer sans
+ * repayer la conception.
+ *
+ * Ce repli ne DEVINE rien — il relit une sortie d'étape réellement produite pour ce livre, et
+ * la repasse par son schéma comme n'importe quelle frontière. Si le livre n'a jamais eu de
+ * composition I6, l'échec reste franc.
+ */
+async function chargerI6(deps: ExecutorDeps, ctx: RunContext): Promise<CoverDirections> {
+  const brut = ctx.outputs.has("I6")
+    ? ctx.outputs.get("I6")
+    : await derniereCompositionI6(deps, ctx);
+  const parse = coverDirectionsSchema.safeParse(brut);
   if (!parse.success) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
@@ -743,6 +774,24 @@ async function chargerFondImporte(
   return fondImporteEnSvg(uriDeDonnees(mime, readFileSync(chemin)), geometry);
 }
 
+/**
+ * La DERNIÈRE composition I6 archivée pour ce livre.
+ *
+ * Un run partiel — recomposition après import de fond, refabrication — ne porte AUCUNE
+ * sortie d exécution : ses étapes amont ne tournent pas. Sans ce repli, toute
+ * recomposition mourait sur « composition I6 illisible », c est-à-dire sur l absence d une
+ * étape qu on avait justement décidé de ne pas repayer. La sortie archivée EST la
+ * composition : c est le même objet, lu en base au lieu d être lu en mémoire.
+ */
+async function derniereCompositionI6(deps: ExecutorDeps, ctx: RunContext): Promise<unknown> {
+  const etat = await deps.prisma.stepState.findFirst({
+    where: { stepKey: "I6", status: "done", run: { bookId: ctx.bookId } },
+    orderBy: { updatedAt: "desc" },
+    select: { output: true },
+  });
+  return etat?.output ?? undefined;
+}
+
 /** La couleur de texte de la direction : celle qui contraste le plus avec son fond. */
 export function couleurDeTexte(direction: CoverDirections["directions"][number]): string {
   const [fondA, fondB] = direction.palette;
@@ -773,7 +822,7 @@ export async function runCoverRender(
   ctx: RunContext,
 ): Promise<CoverResult> {
   const { prisma } = deps;
-  const i6 = chargerI6(ctx);
+  const i6 = await chargerI6(deps, ctx);
 
   const mots = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
   const pageCount = estimatePageCount(
@@ -929,7 +978,7 @@ export async function runCoverJudge(
   runId: string,
   ctx: RunContext,
 ): Promise<{ passed: true; score: number }> {
-  const i6 = chargerI6(ctx);
+  const i6 = await chargerI6(deps, ctx);
   const pngPath = join(dossierCouverture(ctx.bookId), "full-wrap.png");
   const verdict = await jugerImage(deps, runId, ctx, {
     target: "couverture-depliee",

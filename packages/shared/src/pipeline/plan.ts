@@ -453,24 +453,67 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   /* -------------------------------------------------------- visuels et couverture */
 
   push(llm("I1", "I1-directeur-artistique", ["A5"]));
-  const visuelsKeys: string[] = [];
+  /**
+   * UN CRÉNEAU PAR VISUEL ET PAR TYPE — la levée de DT-20.
+   *
+   * Le plan est figé au LANCEMENT, A5 ne dira que plus tard combien de schémas, de
+   * graphiques et d'illustrations composent les `visuels` figures du livre. Le plan ne peut
+   * donc pas répartir : il RÉSERVE `visuels` créneaux de chaque type, et A5 remplit ceux
+   * qu'il remplit. Un créneau sans objet se termine sans appel, sans gabarit compilé et
+   * sans échec (D-028, `execute.ts`) — il ne coûte rien.
+   *
+   * Ce que cela corrige : le plan ne réservait qu'UN `I3` et UN `I4`, si bien qu'un livre
+   * dont A5 planifiait trois graphiques n'en rendait qu'un — les deux autres restaient des
+   * `{{fig:…}}` sans image, alors que la règle du moule (un visuel par 1 200 mots, plafonné
+   * à `maxVisuals`) les avait bel et bien budgétés. Seuls les schémas montaient en nombre,
+   * pour la seule raison qu'ils étaient les seuls indexés.
+   *
+   * Le prix est réel et il est du QUOTA : chaque graphique supplémentaire est un appel I3
+   * payé. C'est le prix demandé — un livre qui promet sept visuels et n'en rend que trois
+   * ment sur son contenu.
+   */
+  const rendus: string[] = [];
+  const illustrations: string[] = [];
   for (let n = 1; n <= visuels; n += 1) {
-    const key = `I2:visuel:${n}`;
-    push(llm(key, "I2-concepteur-schema", ["I1", ...avantVisuels], { cost: 0.8 }));
-    const rendu = `RENDU:visuel:${n}`;
-    push({ key: rendu, queue: "render", cost: 0.5, mechanical: true, dependsOn: [key] });
-    visuelsKeys.push(rendu);
+    const schema = `I2:visuel:${n}`;
+    push(llm(schema, "I2-concepteur-schema", ["I1", ...avantVisuels], { cost: 0.8 }));
+    const renduSchema = `RENDU:visuel:${n}`;
+    push({ key: renduSchema, queue: "render", cost: 0.5, mechanical: true, dependsOn: [schema] });
+    rendus.push(renduSchema);
+
+    const graphique = `I3:graphique:${n}`;
+    push(llm(graphique, "I3-concepteur-graphique", ["I1", ...avantVisuels]));
+    // Le graphique se REND comme les schémas : sans cette étape, la spec Chart.js d'I3
+    // restait un JSON en base et le « graphique » du livre n'existait jamais en pixels.
+    const renduGraphique = `RENDU:graphique:${n}`;
+    push({
+      key: renduGraphique,
+      queue: "render",
+      cost: 0.5,
+      mechanical: true,
+      dependsOn: [graphique],
+    });
+    rendus.push(renduGraphique);
+
+    const illustration = `I4:illustration:${n}`;
+    push(llm(illustration, "I4-prompteur-illustration", ["I1", ...avantVisuels]));
+    illustrations.push(illustration);
   }
-  push(llm("I3", "I3-concepteur-graphique", ["I1", ...avantVisuels]));
-  // Le graphique se REND comme les schémas : sans cette étape, la spec Chart.js d'I3
-  // restait un JSON en base et le « graphique » du livre n'existait jamais en pixels.
-  push({ key: "RENDU:graphique", queue: "render", cost: 0.5, mechanical: true, dependsOn: ["I3"] });
-  push(llm("I4", "I4-prompteur-illustration", ["I1", ...avantVisuels]));
   // I5 n'est PAS un appel unique : c'est le contrôle J11 de docs/11 §1.4 — chaque image
   // est notée, régénérée jusqu'à 3 fois avec correctifs, sinon repliée sur le gabarit.
   // L'orchestrateur (worker) mène cette boucle comme le Tribunal mène les siennes ; l'étape
   // est donc mécanique sur la file `llm` — ses appels passent par la passerelle.
-  push(mecanique("I5", [...visuelsKeys, "RENDU:graphique", "I4"], { cost: 3, queue: "llm" }));
+  //
+  // Sans aucun visuel, I5 n'a plus une seule image à regarder : il retombe sur la porte qui
+  // précédait les visuels, exactement là où le plan d'avant le laissait par la chaîne
+  // `I3 → avantVisuels`. Le laisser sans dépendance le ferait partir en tête de run.
+  const avantJ11 = [...rendus, ...illustrations];
+  push(
+    mecanique("I5", avantJ11.length > 0 ? avantJ11 : ["I1", ...avantVisuels], {
+      cost: 3,
+      queue: "llm",
+    }),
+  );
   push(llm("I6", "I6-prompteur-couverture", ["I1", "Z1", ...avantVisuels]));
   push({ key: "COUVERTURE", queue: "render", cost: 1, mechanical: true, dependsOn: ["I6"] });
   // docs/11 §4.5 : « le full-wrap déplié passe le contrôle multimodal J11 comme les

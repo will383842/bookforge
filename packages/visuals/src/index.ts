@@ -22,14 +22,17 @@ export {
   type CoverBookSpec,
 } from "./cover/geometry.js";
 export {
+  INVARIANT_IDENTITE,
   checkBarcodeZone,
   checkContrastOnRender,
+  checkCoverIdentity,
   checkHook,
   checkNonDuplication,
   checkSafetyMargins,
   checkSpineText,
   checkWordBudget,
   runCoverInvariants,
+  type CoverIdentity,
   type CoverInvariantViolation,
   type CoverInvariantsInput,
 } from "./cover/invariants.js";
@@ -43,12 +46,23 @@ export {
   type FormatFondImporte,
   type VerdictFondImporte,
 } from "./cover/fond-importe.js";
-export { CHART_VIEWPORT, chartConfigFromSpec, renderChartPng } from "./chart.js";
+export {
+  CHART_VIEWPORT,
+  SEPARATION_EINK,
+  chartConfigFromSpec,
+  couleurAccent,
+  couleurNeutre,
+  couperEnLignes,
+  formatValeur,
+  indexRemarquable,
+  renderChartPng,
+} from "./chart.js";
 export {
   CONTRAST_THRESHOLD,
   grayscaleContrastRatio,
   hexToRgb,
   linearChannel,
+  melangeHex,
   relativeLuminance,
   wcagContrastRatio,
   type Rgb,

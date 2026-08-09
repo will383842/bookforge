@@ -653,9 +653,12 @@ describe("COMMAND_NAMES / commandPayloadSchema — `CommandQueue.payload` (docs/
     expect(result.success && result.data).toEqual(VALIDE);
   });
 
-  it("accepte les neuf noms de commande, et seulement eux", () => {
-    expect(COMMAND_NAMES).toHaveLength(9);
-    expect(new Set(COMMAND_NAMES).size).toBe(9);
+  it("accepte les dix noms de commande, et seulement eux", () => {
+    // Neuf jusqu'au lot 10 ; `import-cover-background` est le dixième — l'import manuel de
+    // fond de couverture de docs/11 §3, que le Studio pose et que le worker exécute.
+    expect(COMMAND_NAMES).toHaveLength(10);
+    expect(new Set(COMMAND_NAMES).size).toBe(10);
+    expect(COMMAND_NAMES).toContain("import-cover-background");
     for (const command of COMMAND_NAMES) {
       expect(accepte(commandNameSchema, command), `commande refusée : ${command}`).toBe(true);
       expect(accepte(commandPayloadSchema, { command }), `payload refusé : ${command}`).toBe(true);
@@ -666,6 +669,25 @@ describe("COMMAND_NAMES / commandPayloadSchema — `CommandQueue.payload` (docs/
       );
       expect(rejette(commandPayloadSchema, { command: invalide })).toBe(true);
     }
+  });
+
+  it("porte l'`assetId` de l'import de fond de couverture (docs/11 §3)", () => {
+    // Le contrat que le Studio et le worker partagent : l'action de l'écran couverture pose
+    // `bookId`, `editionId` et `assetId`. Sans le champ, `.strict()` refuserait la charge
+    // utile et le bouton serait muet — la panne la plus difficile à diagnostiquer.
+    expect(
+      accepte(commandPayloadSchema, {
+        command: "import-cover-background",
+        bookId: "ckq1book0001",
+        editionId: "ckq1edition0001",
+        assetId: "ckq1asset0001",
+      }),
+    ).toBe(true);
+    // Optionnel : la source de vérité reste `CoverDesign.chosenBgAssetId`, le champ recoupe.
+    expect(accepte(commandPayloadSchema, { command: "import-cover-background" })).toBe(true);
+    expect(rejette(commandPayloadSchema, { command: "import-cover-background", assetId: 7 })).toBe(
+      true,
+    );
   });
 
   it("exige le nom de commande : un payload sans `command` est refusé", () => {

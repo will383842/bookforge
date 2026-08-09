@@ -42,11 +42,12 @@ function ligne(command: string, payload: unknown): CommandRow {
 
 /* ------------------------------------------------------ couverture des neuf noms */
 
-describe("les neuf commandes de COMMAND_NAMES (docs/04, D-032 §1)", () => {
+describe("les commandes de COMMAND_NAMES (docs/04, D-032 §1)", () => {
   it("chacune a son gestionnaire, et il n'y en a pas une de plus", () => {
-    // Le Studio n'écrit QUE ces neuf noms depuis le lot 8. Un nom sans gestionnaire serait
-    // une ligne prise puis abandonnée ; un gestionnaire sans nom serait du code mort qu'aucun
-    // écran n'atteint.
+    // Le Studio n'écrit QUE ces noms. Un nom sans gestionnaire serait une ligne prise puis
+    // abandonnée ; un gestionnaire sans nom serait du code mort qu'aucun écran n'atteint.
+    // `Record<CommandName, CommandHandler>` le rend obligatoire à la compilation ; ce test
+    // le rend visible au moment où on ajoute un nom.
     expect(Object.keys(HANDLERS).sort()).toEqual([...COMMAND_NAMES].sort());
   });
 
@@ -139,6 +140,7 @@ describe("champs indispensables — refusés AVANT toute écriture", () => {
     { nom: "approve-checkpoint", payload: {}, attendu: /editionId/ },
     { nom: "arbitrate-verdict", payload: {}, attendu: /verdictId/ },
     { nom: "rebuild-exports", payload: {}, attendu: /bookId ou un editionId/ },
+    { nom: "import-cover-background", payload: {}, attendu: /bookId ou un editionId/ },
   ];
 
   for (const { nom, payload, attendu } of cas) {
@@ -156,5 +158,80 @@ describe("champs indispensables — refusés AVANT toute écriture", () => {
     );
     expect(outcome.status).toBe("failed");
     expect(outcome.message).toMatch(/aucun chapitre/i);
+  });
+});
+
+/* ------------------------------------------- import-cover-background (docs/11 §3) */
+
+/**
+ * LES QUATRE REFUS DE L'IMPORT DE FOND, tous AVANT le moindre lancement de run.
+ *
+ * La commande ne compose rien elle-même : elle lance un run partiel de deux minutes. Ce qui
+ * se décide ici, c'est s'il y a quelque chose à recomposer — et chaque « non » coûte zéro,
+ * là où un « oui » à tort recompose la couverture PRÉCÉDENTE, annonce « c'est fait », et
+ * perd le geste de l'utilisateur sans une trace.
+ *
+ * Le client Prisma est un bouchon minimal : ces quatre chemins s'arrêtent avant
+ * `refuserSiRunActif` et avant `launchUpdateRun`. Le chemin nominal, lui, exige une vraie
+ * base et vit dans `commands.integration.test.ts` — un run lancé pour de bon ne se prouve
+ * pas contre un objet maison.
+ */
+describe("« import-cover-background » — ce qu'il refuse de recomposer (docs/11 §3)", () => {
+  interface Faux {
+    design: { id: string; chosenBgAssetId: string | null; editionId: string } | null;
+    asset?: { id: string; bookId: string; filePath: string } | null;
+  }
+  const depsAvec = (faux: Faux): CommandDeps => ({
+    log: deps.log,
+    prisma: {
+      coverDesign: { findFirst: async () => faux.design },
+      asset: { findUnique: async () => faux.asset ?? null },
+    } as unknown as PrismaClient,
+  });
+  const commande = (payload: Record<string, unknown> = {}): CommandRow =>
+    ligne("import-cover-background", {
+      command: "import-cover-background",
+      bookId: "b1",
+      ...payload,
+    });
+
+  it("refuse un livre sans aucun dessin de couverture", async () => {
+    const outcome = await executerCommande(depsAvec({ design: null }), commande());
+    expect(outcome.status).toBe("failed");
+    expect(outcome.message).toMatch(/aucun dessin de couverture/i);
+  });
+
+  it("refuse quand aucun fond n'est retenu — sinon l'import serait perdu en silence", async () => {
+    const outcome = await executerCommande(
+      depsAvec({ design: { id: "cd1", chosenBgAssetId: null, editionId: "ed1" } }),
+      commande({ assetId: "as1" }),
+    );
+    expect(outcome.status).toBe("failed");
+    expect(outcome.message).toMatch(/chosenBgAssetId/);
+  });
+
+  it("refuse quand la commande et la base ne nomment pas le même fond", async () => {
+    // Deux vérités qui divergent : l'écran a posé la commande pour une image, la base en
+    // retient une autre. Recomposer donnerait un livre dont la couverture n'est pas celle
+    // qu'on a vue à l'écran.
+    const outcome = await executerCommande(
+      depsAvec({ design: { id: "cd1", chosenBgAssetId: "as2", editionId: "ed1" } }),
+      commande({ assetId: "as1" }),
+    );
+    expect(outcome.status).toBe("failed");
+    expect(outcome.message).toContain("as1");
+    expect(outcome.message).toContain("as2");
+  });
+
+  it("refuse un fond qui appartient à un AUTRE livre", async () => {
+    const outcome = await executerCommande(
+      depsAvec({
+        design: { id: "cd1", chosenBgAssetId: "as1", editionId: "ed1" },
+        asset: { id: "as1", bookId: "b2", filePath: "/fond.png" },
+      }),
+      commande({ assetId: "as1" }),
+    );
+    expect(outcome.status).toBe("failed");
+    expect(outcome.message).toMatch(/n'est pas un asset de ce livre/i);
   });
 });

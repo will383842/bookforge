@@ -19,10 +19,16 @@
  *
  * **Les trois CIBLAGES, et ce qu'ils ont coûté tant qu'ils n'existaient pas.** Le tableau de
  * docs/15 §1 promet trois périmètres que ce fichier ignorait, mesurés sur le moule « essai »
- * (8 chapitres, 21 visuels, FR+EN, 263,8 points de quota LLM au total) :
+ * (8 chapitres, 21 visuels, FR+EN). Les pourcentages ci-dessous datent de leur correction et
+ * rapportent au plan complet DE L'ÉPOQUE (263,8 points de quota LLM) ; le plan complet vaut
+ * **325,8 points** depuis DT-20 (re-mesuré le 2026-08-09), donc les mêmes dépenses pèsent
+ * aujourd'hui moins lourd en proportion. Les points absolus, eux, n'ont pas bougé :
  *
  * - « régénération de visuels CHOISIS » : `scope.figKeys` n'était pas lu, les vingt et un
- *   visuels étaient reconçus — 19,8 points (7,5 %) pour une image, contre 3,8 (1,4 %) depuis ;
+ *   visuels étaient reconçus — 19,8 points (7,5 %) pour une image, contre 3,8 (1,2 %) depuis.
+ *   Les deux nombres ont été re-mesurés le 2026-08-09, après DT-20 : le plan complet vaut
+ *   désormais 325,8 points de quota (contre 285,8), parce qu'il réserve un créneau de
+ *   graphique et un d'illustration PAR VISUEL et non plus un seul de chaque ;
  * - « retraduction des SEULS chapitres FR modifiés » (docs/12 §2) : `scope.chapterPositions`
  *   n'était pas lu pour ce `kind`, le livre anglais entier repassait — 27,5 points (10,4 %),
  *   contre 6,5 (2,5 %) pour un chapitre depuis ;
@@ -78,23 +84,23 @@ export interface BuildUpdateRunPlanInput {
  * L'étape du plan qui produit cette figure — ou `undefined` si le plan n'en porte aucune.
  *
  * Cette fonction recopie la convention de `visuelPlanifie` (apps/worker/src/context.ts) :
- * « `I2:visuel:n` désigne le n-ième SCHÉMA du plan A5 ; `I3` le premier graphique ; `I4` la
- * première illustration ». Elle est ici, dans le paquet partagé, pour que le worker puisse
- * un jour s'y brancher au lieu d'en tenir une seconde copie — deux conventions pour une même
- * donnée, et l'une des deux finit par régénérer la figure du voisin.
+ * « `I2:visuel:n` désigne le n-ième SCHÉMA du plan A5, `I3:graphique:n` le n-ième GRAPHIQUE,
+ * `I4:illustration:n` la n-ième ILLUSTRATION ». Elle est ici, dans le paquet partagé, pour
+ * que le worker puisse un jour s'y brancher au lieu d'en tenir une seconde copie — deux
+ * conventions pour une même donnée, et l'une des deux finit par régénérer la figure du
+ * voisin.
  *
- * `undefined` a un sens précis et il faut le traiter, pas l'ignorer : le plan de run ne
- * réserve qu'UNE étape de graphique et UNE d'illustration (docs/06 §2). Un SECOND graphique
- * planifié par A5 n'a donc aucune étape à lui, et le prétendre ferait partir un run qui
- * régénère le premier à sa place.
+ * `undefined` garde un sens précis, mais il en a CHANGÉ (DT-20). Il ne veut plus dire « le
+ * plan ne réserve qu'une étape pour ce type » — il en réserve désormais autant que le livre
+ * compte de visuels — mais seulement « cette figure n'est pas au plan A5 de ce livre ».
  */
 export function etapeDuVisuel(
   visualPlan: readonly CorrespondanceVisuel[],
   figKey: string,
 ): string | undefined {
   let schemas = 0;
-  let graphiqueVu = false;
-  let illustrationVue = false;
+  let graphiques = 0;
+  let illustrations = 0;
   for (const visuel of visualPlan) {
     const cible = visuel.figKey === figKey;
     switch (visuel.type) {
@@ -103,12 +109,12 @@ export function etapeDuVisuel(
         if (cible) return `I2:visuel:${schemas}`;
         break;
       case "chart":
-        if (cible) return graphiqueVu ? undefined : "I3";
-        graphiqueVu = true;
+        graphiques += 1;
+        if (cible) return `I3:graphique:${graphiques}`;
         break;
       case "illustration":
-        if (cible) return illustrationVue ? undefined : "I4";
-        illustrationVue = true;
+        illustrations += 1;
+        if (cible) return `I4:illustration:${illustrations}`;
         break;
     }
   }
@@ -180,7 +186,12 @@ function porteUneDonnee(depuis: string, vers: string): boolean {
   if (traductionDe && traductionVers) return false;
   // Les visuels et la couverture sont conçus depuis la charte, la bible et le titre
   // (I1, A5, Z1), pas depuis le texte jugé : les portes ne font que retenir leur départ.
-  if (PORTES.has(depuis) && /^(I2:visuel:\d+|I3|I4|I6)$/.test(vers)) return false;
+  if (
+    PORTES.has(depuis) &&
+    /^(I2:visuel:\d+|I3:graphique:\d+|I4:illustration:\d+|I6)$/.test(vers)
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -261,7 +272,11 @@ export function etapesCibles(
       // légitime (une charte qui change les repeint tous) et le seul cas où reconcevoir les
       // vingt et un rendus est ce qui a été demandé.
       if (figKeys.length === 0) {
-        const rendus = parPrefixe("I2:visuel:");
+        // Les TROIS familles de créneaux, depuis DT-20 : un « rafraîchir les visuels » qui
+        // ne reprendrait que les schémas laisserait les graphiques et les illustrations du
+        // livre à la charte d'avant — c'est-à-dire exactement le défaut qu'on vient de
+        // fermer, un cran plus loin.
+        const rendus = parPrefixe("I2:visuel:", "I3:graphique:", "I4:illustration:");
         if (rendus.length === 0) {
           throw new BookForgeError(
             "ILLEGAL_TRANSITION",
@@ -297,15 +312,14 @@ export function etapesCibles(
       for (const figKey of figKeys) {
         const etape = etapeDuVisuel(visualPlan, figKey);
         if (etape === undefined) {
-          // Deux causes, un seul verdict : la figure n'est pas au plan A5 du livre, ou elle
-          // est un SECOND graphique/une SECONDE illustration, pour lesquels le plan de run
-          // ne réserve aucune étape. Dans les deux cas, régénérer « quelque chose » à sa
-          // place serait pire que ne rien faire.
+          // La figure n'appartient pas au plan A5 de ce livre : la clé vient d'une case
+          // cochée dans une UI, pas d'une vérité. Régénérer « quelque chose » à sa place
+          // serait pire que ne rien faire.
           throw new BookForgeError(
             "ILLEGAL_TRANSITION",
-            `La figure « ${figKey} » n'a pas d'étape à elle dans le plan de ce livre : ` +
-              "elle n'appartient pas au plan des visuels, ou le plan de run ne réserve " +
-              "qu'une seule étape pour son type (un graphique, une illustration).",
+            `La figure « ${figKey} » n'appartient pas au plan des visuels A5 de ce livre : ` +
+              "aucune étape ne la produit, et en régénérer une autre à sa place dépenserait " +
+              "du quota sur une figure que personne n'a désignée.",
             { kind, figKey },
           );
         }
@@ -413,8 +427,32 @@ export function etapesCibles(
     }
 
     case "refabricate":
-      // « 2 minutes, zéro LLM » : la fabrication et ce qui la suit, rien d'autre.
-      return livraison(plan);
+      /**
+       * « Fabrication seule (COUVERTURE CHANGÉE, thème, correction typo manuelle) —
+       * 2 minutes, zéro LLM » (docs/15 §1), et c'est la couverture qui manquait.
+       *
+       * `livraison` ne rend que la fabrication et ce qui la suit. Or la fabrication LIT la
+       * couverture composée (`CoverDesign.layers`, ses exports) : elle ne la recompose pas.
+       * Une re-fabrication après un changement de fond réécrivait donc l'EPUB avec l'ANCIENNE
+       * couverture, en deux minutes, sans un mot — le premier des trois cas d'usage que le
+       * document nomme était le seul que le plan ne servait pas.
+       *
+       * `COUVERTURE` est une étape de RENDU (file `render`, mécanique) : l'ajouter ne coûte
+       * pas un appel au modèle et ne touche pas à la promesse chiffrée. Sa dépendance I6 est
+       * hors du sous-plan — l'étape est retirée par la coupe `estLlm` et l'arête est élaguée
+       * comme toutes les dépendances déjà satisfaites.
+       *
+       * CE QUE CELA NE FAIT PAS, et qui doit être dit : `J11-COUVERTURE` est sur la file
+       * `llm`, donc exclu. La couverture recomposée passe les SEPT invariants mécaniques et
+       * bloquants de docs/11 §4.4 (zone code-barres, marges, texte de dos, accroche, budget
+       * de mots, contraste, non-duplication), mais aucun regard multimodal. Rejuger coûterait
+       * un appel et contredirait « zéro LLM » ; le geste qui appelle ce plan le signale en
+       * réserve plutôt que de le taire (apps/worker/src/commands.ts).
+       */
+      return [
+        ...plan.steps.filter((e) => e.key === "COUVERTURE").map((e) => e.key),
+        ...livraison(plan),
+      ];
   }
 }
 

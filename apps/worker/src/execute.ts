@@ -474,11 +474,15 @@ export async function executeStep(
   }
 
   // ------------------------------------------- créneaux visuels sans objet (D-028)
-  // Le plan statique réserve `visualCount` créneaux I2 (plus I3 et I4) AVANT de connaître
-  // la sortie d'A5 : un créneau que le plan des visuels ne remplit pas est « sans objet »
-  // — l'étape se termine sans appel ni gabarit compilé. Ce n'est ni un échec ni un trou :
-  // A5 est l'autorité sur ce qui existe, le plan de run n'est que la réservation.
-  if (/^(?:I2:visuel:\d+|I3|I4)$/.test(step.key) && visuelPlanifie(ctx, step.key) === undefined) {
+  // Le plan statique réserve `visualCount` créneaux de CHAQUE type (I2 schémas, I3
+  // graphiques, I4 illustrations) AVANT de connaître la sortie d'A5 : un créneau que le plan
+  // des visuels ne remplit pas est « sans objet » — l'étape se termine sans appel ni gabarit
+  // compilé, donc sans un point de quota. Ce n'est ni un échec ni un trou : A5 est l'autorité
+  // sur ce qui existe, le plan de run n'est que la réservation.
+  if (
+    /^(?:I2:visuel|I3:graphique|I4:illustration):\d+$/.test(step.key) &&
+    visuelPlanifie(ctx, step.key) === undefined
+  ) {
     if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
     await markStep(prisma, runId, step.key, "done", {
       output: { sansObjet: true, raison: "Aucun visuel de ce type dans le plan A5." },
@@ -494,7 +498,7 @@ export async function executeStep(
   // docs/11 §2, ADR-3) arrive avec les connecteurs du lot 10 — d'ici là, l'échec est
   // IMMÉDIAT et daté, comme toute étape dont l'implémentation n'existe pas (relecture
   // lot 5, I4 ; dette datée en D-029).
-  if (step.key === "I4" && visuelPlanifie(ctx, step.key) !== undefined) {
+  if (/^I4:illustration:\d+$/.test(step.key) && visuelPlanifie(ctx, step.key) !== undefined) {
     if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
     const message =
       "Le plan A5 prévoit une illustration, mais la chaîne d'illustration IA (clé OpenAI + " +
@@ -694,6 +698,13 @@ async function runMechanicalStep(
     const { runVisualRender } = await import("./visuals");
     return runVisualRender(deps, runId, ctx, Number(rendu[1]));
   }
+  // Les graphiques sont indexés comme les schémas depuis DT-20 : le n-ième créneau rend le
+  // n-ième graphique du plan A5, et plus « le premier, et tant pis pour les autres ».
+  const renduGraphique = /^RENDU:graphique:(\d+)$/.exec(step.key);
+  if (renduGraphique !== null) {
+    const { runChartRender } = await import("./visuals");
+    return runChartRender(deps, runId, ctx, Number(renduGraphique[1]));
+  }
 
   // Le Tribunal COMPLET d'une langue traduite (docs/12 §1.4) — clé `TRIBUNAL:en`.
   const tribunalLocale = /^TRIBUNAL:([a-z]{2})$/.exec(step.key);
@@ -811,11 +822,6 @@ async function runMechanicalStep(
     case "BANC-ESSAI": {
       const { runArtifactBench } = await import("./tribunal");
       return runArtifactBench(deps, runId, ctx);
-    }
-
-    case "RENDU:graphique": {
-      const { runChartRender } = await import("./visuals");
-      return runChartRender(deps, runId, ctx);
     }
 
     case "I5": {

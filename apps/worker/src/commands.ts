@@ -506,6 +506,34 @@ async function resoudreRun(
   };
 }
 
+/**
+ * Le LIVRE visé par une commande qui parle d'une édition ou d'un livre.
+ *
+ * Les écrans de l'onglet « Exports » et de la couverture n'ont qu'un `editionId` sous la
+ * main ; la bibliothèque n'a que le livre. Résoudre à un seul endroit évite d'en avoir deux
+ * versions qui divergent — c'est le même arbitrage que `resoudreRun` pour les runs.
+ */
+async function livreVise(
+  prisma: PrismaClient,
+  payload: CommandPayload,
+): Promise<string | CommandOutcome> {
+  if (typeof payload.bookId === "string" && payload.bookId.length > 0) return payload.bookId;
+  if (typeof payload.editionId === "string" && payload.editionId.length > 0) {
+    const edition = await prisma.edition.findUnique({
+      where: { id: payload.editionId },
+      select: { bookId: true },
+    });
+    if (edition === null) {
+      return { status: "failed", message: `Édition introuvable : ${payload.editionId}.` };
+    }
+    return edition.bookId;
+  }
+  return {
+    status: "failed",
+    message: `La commande « ${payload.command} » exige un bookId ou un editionId et n'en porte aucun.`,
+  };
+}
+
 /** Refuse une commande qui lancerait un second run sur un livre déjà occupé (docs/04 §3). */
 async function refuserSiRunActif(
   prisma: PrismaClient,
@@ -1265,24 +1293,8 @@ const arbitrateVerdict: CommandHandler = async (deps, payload) => {
  * vérifiable plutôt que promise.
  */
 const rebuildExports: CommandHandler = async (deps, payload) => {
-  let bookId = payload.bookId;
-  if (bookId === undefined && typeof payload.editionId === "string") {
-    const edition = await deps.prisma.edition.findUnique({
-      where: { id: payload.editionId },
-      select: { bookId: true },
-    });
-    if (edition === null) {
-      return { status: "failed", message: `Édition introuvable : ${payload.editionId}.` };
-    }
-    bookId = edition.bookId;
-  }
-  if (bookId === undefined) {
-    return {
-      status: "failed",
-      message:
-        "La commande « rebuild-exports » exige un bookId ou un editionId et n'en porte aucun.",
-    };
-  }
+  const bookId = await livreVise(deps.prisma, payload);
+  if (estEchec(bookId)) return bookId;
 
   const refus = await refuserSiRunActif(deps.prisma, bookId);
   if (refus !== undefined) return refus;
@@ -1318,7 +1330,156 @@ const rebuildExports: CommandHandler = async (deps, payload) => {
 };
 
 /**
- * Les NEUF commandes de `COMMAND_NAMES`, et exactement elles.
+ * La réserve que porte TOUTE recomposition de couverture sans regard humain ni multimodal.
+ *
+ * `J11-COUVERTURE` est sur la file `llm` : la coupe « zéro LLM » du `refabricate` l'écarte,
+ * et c'est le bon arbitrage (docs/15 §1 chiffre la promesse en minutes). Mais une couverture
+ * qui part en fabrication sans avoir été regardée est précisément ce que docs/11 §4.5 veut
+ * éviter, et le taire ferait croire au contrôle complet. Les sept invariants mécaniques de
+ * docs/11 §4.4, eux, sont bien passés — ils sont bloquants et ne coûtent rien.
+ */
+const RESERVE_COUVERTURE_NON_REJUGEE =
+  "la couverture est recomposée et repasse les sept invariants mécaniques bloquants " +
+  "(zone code-barres, marges de sécurité, texte de dos, accroche, budget de mots, contraste, " +
+  "non-duplication — docs/11 §4.4), mais le regard multimodal J11 du full-wrap déplié " +
+  "(docs/11 §4.5) N'A PAS lieu : il appelle le modèle, et docs/15 §1 promet une " +
+  "re-fabrication « 2 minutes, zéro LLM ». Regardez la vignette avant de publier.";
+
+/**
+ * `import-cover-background` — « import manuel drag & drop » d'un fond de couverture
+ * (docs/11 §3).
+ *
+ * **Le partage des rôles.** Le Studio a déjà fait sa moitié : écrire le fichier, créer
+ * l'`Asset`, poser `CoverDesign.chosenBgAssetId`. Il ne reste à la commande qu'à déclencher
+ * ce qu'aucune écriture en base ne fait toute seule — RECOMPOSER la couverture avec ce fond,
+ * puis refabriquer les fichiers qui la portent.
+ *
+ * **Pourquoi `refabricate` et non un `kind` nouveau, et c'est l'arbitrage de ce
+ * gestionnaire.** docs/15 §1 énumère sept types de mise à jour et nomme le cas mot pour
+ * mot : « `refabricate` — fabrication seule (COUVERTURE CHANGÉE, thème, correction typo
+ * manuelle) — 2 minutes, zéro LLM » ; docs/11 §3 le confirme depuis l'autre bout (« la
+ * re-fabrication ebook après changement de couverture est un run partiel de 2 minutes »).
+ * Le cas d'usage a donc déjà son `kind` : ce qui manquait n'était pas un huitième type,
+ * c'était l'étape `COUVERTURE` dans le plan de celui-là (voir `plan-partiel.ts`). Ajouter un
+ * `kind` aurait demandé une valeur de plus dans `RUN_KINDS` — donc dans une colonne `String`
+ * sans contrainte (DT-43), dans le menu du Studio et dans les sept branches de
+ * `etapesCibles` — pour décrire exactement le run que le document décrit déjà.
+ *
+ * La conséquence est que `rebuild-exports` recompose désormais lui aussi : c'est voulu, et
+ * c'est la moitié de la correction. Une re-fabrication qui réécrivait l'EPUB avec la
+ * couverture d'avant tenait sa promesse de durée et pas sa promesse de contenu.
+ */
+const importCoverBackground: CommandHandler = async (deps, payload) => {
+  const bookId = await livreVise(deps.prisma, payload);
+  if (estEchec(bookId)) return bookId;
+
+  /**
+   * Le fond retenu se lit sur `CoverDesign`, pas sur la charge utile.
+   *
+   * `assetId` est un RECOUPEMENT, pas la source : c'est le Studio qui a posé
+   * `chosenBgAssetId`, et lancer une recomposition sur un dessin de couverture qui n'a
+   * retenu aucun fond produirait un run de deux minutes qui recompose la couverture
+   * PRÉCÉDENTE — le geste de l'utilisateur perdu, et un « c'est fait » pour le dire.
+   */
+  const design = await deps.prisma.coverDesign.findFirst({
+    where: { edition: { bookId } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, chosenBgAssetId: true, editionId: true },
+  });
+  if (design === null) {
+    return {
+      status: "failed",
+      message:
+        `Ce livre n'a aucun dessin de couverture (${bookId}) : il n'y a rien à recomposer. ` +
+        `L'import de fond suppose une couverture déjà composée par le pipeline (docs/11 §3).`,
+    };
+  }
+  if (design.chosenBgAssetId === null) {
+    return {
+      status: "failed",
+      message:
+        "Aucun fond n'est retenu sur la couverture de ce livre (`CoverDesign.chosenBgAssetId` " +
+        "est vide) : la recomposition repartirait du fond précédent et l'import serait perdu " +
+        "sans un message. Enregistrez le fond importé avant de demander la recomposition.",
+      details: { coverDesignId: design.id },
+    };
+  }
+  if (payload.assetId !== undefined && payload.assetId !== design.chosenBgAssetId) {
+    // Deux vérités qui divergent : l'écran a posé la commande pour une image, la base en
+    // retient une autre. Recomposer avec « celle de la base » donnerait un livre dont la
+    // couverture n'est pas celle qu'on a vue à l'écran.
+    return {
+      status: "failed",
+      message:
+        `Le fond nommé par la commande (${payload.assetId}) n'est pas celui que la couverture ` +
+        `retient (${design.chosenBgAssetId}) : l'import n'est pas allé à son terme, et ` +
+        `recomposer maintenant poserait un fond que personne n'a vu à l'écran.`,
+      details: { coverDesignId: design.id, chosenBgAssetId: design.chosenBgAssetId },
+    };
+  }
+
+  const fond = await deps.prisma.asset.findUnique({
+    where: { id: design.chosenBgAssetId },
+    select: { id: true, bookId: true, filePath: true },
+  });
+  if (fond === null || fond.bookId !== bookId) {
+    return {
+      status: "failed",
+      message:
+        `Le fond retenu (${design.chosenBgAssetId}) n'est pas un asset de ce livre : la ` +
+        `couverture pointe vers une image qui n'existe pas ou qui appartient à un autre livre.`,
+    };
+  }
+
+  const refus = await refuserSiRunActif(deps.prisma, bookId);
+  if (refus !== undefined) return refus;
+
+  const lance = await launchUpdateRun(deps.prisma, {
+    bookId,
+    kind: "refabricate",
+    scope: { reason: payload.note ?? "Fond de couverture importé (docs/11 §3)." },
+  });
+  const echecEnfilage = await enfilerLeRunLance(deps, lance.runId);
+  if (echecEnfilage !== undefined) return echecEnfilage;
+
+  // Le garde-fou de `rebuild-exports`, pour la même raison : un plan qui appellerait le
+  // modèle contredirait la promesse chiffrée, et le quota partirait là où l'utilisateur
+  // attend deux minutes de rendu.
+  const llm = lance.plan.steps.filter((step) => step.queue === "llm");
+  const recompose = lance.plan.steps.some((step) => step.key === "COUVERTURE");
+  const reserves = [
+    RESERVE_COUVERTURE_NON_REJUGEE,
+    ...(llm.length === 0
+      ? []
+      : [
+          `le plan contient ${llm.length} étape(s) « llm » alors que docs/15 §1 promet « zéro LLM »`,
+        ]),
+    ...(recompose
+      ? []
+      : [
+          "ce plan ne porte AUCUNE étape COUVERTURE : les exports repartiraient sur la " +
+            "couverture précédente et le fond importé n'entrerait pas dans le livre",
+        ]),
+  ];
+  return {
+    status: "partial",
+    message:
+      `Fond de couverture importé : recomposition et re-fabrication lancées sur l'édition ` +
+      `${lance.versionLabel} (${lance.plan.steps.length} étapes, aucun appel au modèle — ` +
+      `docs/11 §3, docs/15 §1).`,
+    reserves,
+    details: {
+      runId: lance.runId,
+      edition: lance.versionLabel,
+      etapes: lance.plan.steps.length,
+      coverDesignId: design.id,
+      assetId: fond.id,
+    },
+  };
+};
+
+/**
+ * Les DIX commandes de `COMMAND_NAMES`, et exactement elles.
  *
  * Le type `Record<CommandName, …>` est ce qui rend la couverture obligatoire : ajouter un
  * nom au contrat partagé sans écrire son gestionnaire ne compile pas. Un `switch` avec
@@ -1335,4 +1496,5 @@ export const HANDLERS: Readonly<Record<CommandName, CommandHandler>> = Object.fr
   "approve-checkpoint": approveCheckpoint,
   "arbitrate-verdict": arbitrateVerdict,
   "rebuild-exports": rebuildExports,
+  "import-cover-background": importCoverBackground,
 });

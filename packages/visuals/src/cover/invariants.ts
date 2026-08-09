@@ -24,11 +24,14 @@ import { CONTRAST_THRESHOLD, wcagContrastRatio } from "../color.js";
 import type { ComposedCover } from "./compose.js";
 
 export interface CoverInvariantViolation {
-  /** Numéro docs/11 §4.4 — 1 à 7. */
+  /** Numéro docs/11 §4.4 — 1 à 7, plus le 8 ajouté ci-dessous. */
   invariant: number;
   layer?: string;
   message: string;
 }
+
+/** Numéro de l'invariant d'identité, au-delà des sept de docs/11 §4.4 — voir `checkCoverIdentity`. */
+export const INVARIANT_IDENTITE = 8;
 
 function rectContains(outer: RectMm, inner: RectMm): boolean {
   return (
@@ -234,6 +237,166 @@ export function checkNonDuplication(
   return violations;
 }
 
+/* =================================== invariant 8 — la couverture porte CE livre */
+
+/**
+ * L'identité du livre que la face avant doit porter. Elle ne vient PAS d'I6 : le modèle
+ * écrirait ce qu'il a composé, et la comparaison serait circulaire. Elle vient de la
+ * fiche du livre — titre retenu, sous-titre, nom de plume de la persona.
+ */
+export interface CoverIdentity {
+  /** Le titre du livre tel qu'il part en fabrication. */
+  title: string;
+  /** Le sous-titre, quand il existe — souvent posé dans sa propre couche. */
+  subtitle?: string;
+  /** Le nom de plume, celui qui doit s'imprimer sous le titre. */
+  penName: string;
+}
+
+/** Part des mots attendus qu'un texte posé doit reprendre pour « porter » l'attendu. */
+const COUVERTURE_MOTS_MINIMALE = 0.7;
+
+/**
+ * Normalise un titre ou un nom pour la comparaison : casse, accents, apostrophes et
+ * guillemets typographiques, tirets de toutes largeurs, espaces insécables et fines.
+ *
+ * Cette tolérance est indispensable et strictement bornée : le modèle compose « L'Art
+ * d'archiver » là où la base dit « L'art d'archiver », et refuser sur une apostrophe
+ * courbe serait un faux positif. Elle ne va PAS jusqu'à ignorer les mots : c'est
+ * exactement ce que l'invariant doit voir.
+ */
+function normaliserIdentite(valeur: string): string {
+  return (
+    valeur
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .replace(/[\u2018\u2019\u02bc]/g, "'")
+      .replace(/[\u201c\u201d\u00ab\u00bb]/g, '"')
+      .replace(/[\u2010-\u2015\u2212]/g, "-")
+      .replace(/[\u00a0\u202f\u2009]/g, " ")
+      // Toute ponctuation devient une coupure de mot. Sans cela, une couverture qui pose son
+      // titre entre guillemets ou le termine par un point n'aurait plus AUCUN mot en commun
+      // avec la fiche du livre — un faux positif garanti sur une couverture parfaitement juste.
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
+/** Part des mots de `attendu` que l'on retrouve dans `pose`, de 0 à 1. */
+function couvertureDesMots(attendu: string, pose: string): number {
+  const mots = attendu.split(" ").filter(Boolean);
+  if (mots.length === 0) return 0;
+  const poses = new Set(pose.split(" ").filter(Boolean));
+  return mots.filter((mot) => poses.has(mot)).length / mots.length;
+}
+
+/**
+ * Le texte posé porte-t-il le titre du livre ? Quatre formes sont admises, et une seule
+ * est refusée : celle qui n'a rien à voir.
+ *
+ * 1. Égalité au titre, ou au titre suivi du sous-titre (les deux couches fusionnées).
+ * 2. Un PRÉFIXE de « titre + sous-titre » : la couverture porte le titre seul et laisse le
+ *    sous-titre à `front.subtitle`. Le préfixe doit tout de même couvrir 40 % du titre —
+ *    « Le » n'est pas un titre.
+ * 3. Le titre suivi d'autre chose (accroche de couverture, mention de collection).
+ * 4. Sinon, une reprise d'au moins 70 % des mots attendus : le modèle a réordonné ou
+ *    ponctué autrement, mais c'est bien le titre de ce livre.
+ */
+function porteLeTitre(pose: string, titre: string, sousTitre: string | undefined): boolean {
+  const attendu = normaliserIdentite(titre);
+  const complet = normaliserIdentite(sousTitre === undefined ? titre : `${titre} ${sousTitre}`);
+  if (attendu.length === 0) return false;
+  if (pose === attendu || pose === complet) return true;
+  if (complet.startsWith(pose) && pose.length >= attendu.length * 0.4) return true;
+  if (pose.startsWith(attendu)) return true;
+  return couvertureDesMots(attendu, pose) >= COUVERTURE_MOTS_MINIMALE;
+}
+
+/** Le texte posé porte-t-il le nom de plume ? « par Camille Verne » compte, « Anonyme » non. */
+function porteLeNom(pose: string, nom: string): boolean {
+  const attendu = normaliserIdentite(nom);
+  if (attendu.length === 0) return false;
+  const nu = pose.replace(/^(par|by|de)\s+/, "");
+  if (nu.includes(attendu)) return true;
+  return couvertureDesMots(attendu, nu) >= COUVERTURE_MOTS_MINIMALE;
+}
+
+/**
+ * Invariant 8 — LA COUVERTURE PORTE LE TITRE ET L'AUTEUR DE CE LIVRE-CI.
+ *
+ * Il ne figure pas dans les sept de docs/11 §4.4, et il est ajouté ici parce que le premier
+ * livre du produit en a montré le besoin de la façon la plus nette : sa couverture affichait
+ * « Guide de test » et « Camille Verne » — le titre et l'auteur du GABARIT de démonstration,
+ * pas les siens. Le texte de la face avant vient entièrement de `i6.blocks`, c'est-à-dire de
+ * la sortie du modèle, et absolument rien ne le confrontait à la fiche du livre. Une
+ * couverture peut donc être irréprochable sur les sept invariants — zone code-barres nette,
+ * marges tenues, contraste mesuré — et vendre un autre livre.
+ *
+ * C'est la définition même d'un invariant de fabrication : « violation = échec de
+ * fabrication, jamais un avertissement » (docs/11 §4.4).
+ *
+ * L'IDENTITÉ ABSENTE EST ELLE-MÊME UNE VIOLATION. Elle est optionnelle dans le TYPE d'entrée
+ * pour que l'appelant reste compilable le temps d'être branché, jamais pour que le contrôle
+ * puisse être sauté : un contrôle qu'on peut oublier de brancher ne protège personne.
+ */
+export function checkCoverIdentity(
+  blocks: readonly CoverBlock[],
+  identity: CoverIdentity | undefined,
+): CoverInvariantViolation[] {
+  if (identity === undefined) {
+    return [
+      {
+        invariant: INVARIANT_IDENTITE,
+        message:
+          "Identité du livre non fournie à runCoverInvariants : impossible de vérifier que la " +
+          "couverture porte le titre et l'auteur de CE livre. Passer `bookIdentity` " +
+          "(titre, sous-titre, nom de plume) depuis la fiche du livre.",
+      },
+    ];
+  }
+
+  const violations: CoverInvariantViolation[] = [];
+  const contenu = (layer: string): string =>
+    blocks.find((block) => block.layer === layer)?.content?.trim() ?? "";
+
+  const titrePose = contenu("front.title");
+  if (titrePose.length === 0) {
+    violations.push({
+      invariant: INVARIANT_IDENTITE,
+      layer: "front.title",
+      message: `La face avant ne porte aucun titre : elle devrait porter « ${identity.title} ».`,
+    });
+  } else if (!porteLeTitre(normaliserIdentite(titrePose), identity.title, identity.subtitle)) {
+    violations.push({
+      invariant: INVARIANT_IDENTITE,
+      layer: "front.title",
+      message:
+        `La face avant annonce « ${titrePose} » alors que le livre s'intitule ` +
+        `« ${identity.title} ». Reprendre le titre du livre dans la couche front.title.`,
+    });
+  }
+
+  const auteurPose = contenu("front.author");
+  if (auteurPose.length === 0) {
+    violations.push({
+      invariant: INVARIANT_IDENTITE,
+      layer: "front.author",
+      message: `La face avant ne porte aucun nom d'auteur : elle devrait porter « ${identity.penName} ».`,
+    });
+  } else if (!porteLeNom(normaliserIdentite(auteurPose), identity.penName)) {
+    violations.push({
+      invariant: INVARIANT_IDENTITE,
+      layer: "front.author",
+      message:
+        `La face avant signe « ${auteurPose} » alors que le livre est signé ` +
+        `« ${identity.penName} ». Reprendre le nom de plume dans la couche front.author.`,
+    });
+  }
+  return violations;
+}
+
 export interface CoverInvariantsInput {
   geometry: CoverGeometry;
   blocks: readonly CoverBlock[];
@@ -243,9 +406,17 @@ export interface CoverInvariantsInput {
   composedWithoutText: ComposedCover;
   amazonDescription?: string;
   interiorSummary?: string;
+  /**
+   * Titre, sous-titre et nom de plume du livre, pris sur SA fiche et non sur la sortie du
+   * modèle (invariant 8). Optionnel dans le type uniquement pour que l'appelant reste
+   * compilable avant branchement : ne pas le fournir produit une violation, jamais un
+   * laissez-passer. Côté worker, la source est `ctx.options.title` / `ctx.options.subtitle`
+   * (ou le titre retenu par Z1 s'il fait autorité) et `ctx.persona.penName`.
+   */
+  bookIdentity?: CoverIdentity;
 }
 
-/** Les sept, dans l'ordre de docs/11 §4.4. Une liste vide est le SEUL laissez-passer. */
+/** Les sept de docs/11 §4.4, plus l'identité. Une liste vide est le SEUL laissez-passer. */
 export async function runCoverInvariants(
   input: CoverInvariantsInput,
 ): Promise<CoverInvariantViolation[]> {
@@ -258,5 +429,6 @@ export async function runCoverInvariants(
     ...checkWordBudget(input.backCover),
     ...(await checkContrastOnRender(input.composedWithoutText, input.blocks, input.textColor)),
     ...checkNonDuplication(hook, input.amazonDescription, input.interiorSummary),
+    ...checkCoverIdentity(input.blocks, input.bookIdentity),
   ];
 }
