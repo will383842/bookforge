@@ -2576,3 +2576,34 @@ runtime de la production certifie un autre produit que celui qu'on livre._
 point de contrôle — c'est l'état exact dans lequel un vrai livre attendrait son auteur.
 `defaults.wordCount` reste à 8 000 : c'est la taille du pilote de docs/17 §6, et la seule
 forme que le mode simulé mène au bout (3 chapitres, docs/05 §5).
+
+## D-054 — Aucune image ne s'affichait : le contrôle jugeait la FORME du chemin, pas son atterrissage
+
+Signalé par Will : « les visuels sont aussi tous cassés. La couverture aussi. » Vérifié sur
+la vraie base : `Asset.filePath` est ABSOLU (`C:\…\BookForge\assets\<livre>\visuels\x.png`),
+les trois écrans le passent tel quel à `/fichier`, et la route **refusait tout chemin
+absolu**. Galerie de visuels, couverture, grille de la bibliothèque : vides. Depuis toujours.
+
+La cause tient en une phrase — un **commentaire qui affirmait le contraire de la réalité** :
+« tous les chemins stockés en base sont relatifs à la racine de données ». Il justifiait le
+refus, il était faux, et personne n'a comparé l'affirmation à une ligne de la table.
+
+Le contrôle n'était pas trop faible : il était **mal posé**. Ce qui protège n'est pas la
+forme du chemin, c'est l'endroit où il ATTERRIT — l'ancienne règle acceptait
+`assets/../secrets/openai.key` (relatif, donc admis) tout en refusant un chemin absolu
+parfaitement légitime sous `assets/`.
+
+Corrigé dans `apps/studio/src/lib/fichier-servi.ts`, pur et testé, appelé par la route : les
+deux formes sont acceptées, la cible est résolue puis comparée à la racine avec `relative()`
+plutôt qu'un `startsWith` de chaînes, et les trois refus d'origine tiennent — hors racine,
+hors `assets/`+`exports/`, hors types connus. Dix tests, dont le voisin `BookForgeAutre`, la
+remontée `assets/../secrets/`, et l'absolu hors racine, forme qu'un attaquant essaierait
+maintenant qu'elle est acceptée en principe.
+
+Vérifié en exécution réelle après correctif : les quatre images de la page Visuels sont
+servies (13 à 93 Ko), la couverture aussi, et `secrets/`, `C:\Windows\win.ini` et
+`assets/../secrets/` répondent 403.
+
+**Leçon, la même qu'au lot 3** : le mensonge le plus coûteux est celui qu'on se fait dans un
+commentaire. Ici il a suffi d'une phrase plausible sur le format des données pour vider
+toutes les galeries d'une application dont les images sont la moitié du produit.

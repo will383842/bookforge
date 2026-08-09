@@ -1024,3 +1024,24 @@ honnête. Onze onglets d'atelier en 200 sur ce livre. Chaîne temps réel prouv�
 meurt sur EADDRINUSE, journalisé) ; en mode simulé seul un livre de 3 chapitres va au bout
 (docs/05 §5 l'assume — l'échec le DIT désormais au lieu de se figer) ; le livre pilote attend
 sa validation au checkpoint, qui appartient à l'humain.
+
+### Étalonnage FR sur corpus corrigé — le « juge trop sévère » s'effondre à −1,00 (2026-08-09)
+
+Mesure refaite après D-053, sur les vraies cibles. Les douze juges tiennent désormais dans
+une bande étroite, et deux sont même légèrement généreux :
+
+```
+J9-langue    +0.22 (13)   J4-coherence   -0.97 (4)    J2-anti-jargon -1.28 (9)
+J8-voix      +0.17 (3)    J17-fluidite   -1.00 (3)    J1-enfant      -1.49 (14)
+J5-anti-red. -0.12 (4)    J14-transform. -1.03 (3)    J10-structure  -1.54 (5)
+J6-ennui     -0.30 (14)   J7-originalite -1.26 (5)    J15-tension    -1.62 (9)
+```
+
+**J17 passe de −3,25 à −1,00** : mesuré sur trois coutures réelles au lieu de dix extraits
+qui ne portaient aucune transition, il devient un juge ordinaire, sixième par sévérité. Les
+douze extraits inadaptés sont écartés explicitement (« non mesurable, aucun appel dépensé »).
+La panique du matin — « chaque chapitre partira en trois réécritures » — reposait donc
+entièrement sur l'artefact que D-053 a supprimé.
+
+Reste vrai : les juges notent en moyenne un point sous la référence, et la référence est
+celle de Claude, pas celle de Will (D-049). Aucun seuil n'est touché avant sa relecture.
