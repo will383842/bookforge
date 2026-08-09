@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { Archive, FolderTree, Gauge, Sparkles, Wand2, type LucideIcon } from "lucide-react";
 import { Badge, Carte } from "@/components/ui";
+import { Reparer } from "@/components/reparer";
 import { chargerReglages } from "@/lib/donnees";
 
 export const dynamic = "force-dynamic";
@@ -27,17 +29,20 @@ export default async function Reglages(): Promise<ReactNode> {
 
   return (
     <div className="space-y-8">
-      <div className="space-y-2">
+      <div className="space-y-3">
         <h1 className="font-edition text-3xl font-semibold tracking-tight">Réglages</h1>
         <p className="max-w-prose text-encre-douce">
-          Ce qui est réellement actif sur cette machine. Pour changer un réglage :{" "}
-          <code className="text-encre">bookforge config set &lt;clé&gt; &lt;valeur&gt;</code> —
-          c'est lui qui valide, pas cet écran. Le fichier est{" "}
-          <code className="text-encre">{reglages.fichierConfig}</code>.
+          Ce qui est réellement actif sur cette machine. L'écran est en lecture :{" "}
+          <code className="text-encre">bookforge config set</code> valide ce qu'il écrit, pas cet
+          écran — un réglage posé sans contrôle casse un run plus tard, loin d'ici.
         </p>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-encre-douce">
+          <code className="rounded bg-fond-doux px-2 py-1">{reglages.fichierConfig}</code>
+          <Reparer commande={`bookforge config set <clé> <valeur>`} libelle="Copier la commande" />
+        </div>
       </div>
 
-      <Section titre="Passerelle Claude">
+      <Section titre="Passerelle Claude" icone={Sparkles}>
         <Champ terme="Mode" valeur={libelleMode(reglages.llm.mode)} />
         <Champ terme="Appels simultanés" valeur={String(reglages.llm.concurrency)} />
         <Champ
@@ -57,7 +62,7 @@ export default async function Reglages(): Promise<ReactNode> {
         )}
       </Section>
 
-      <Section titre="Dossiers">
+      <Section titre="Dossiers" icone={FolderTree}>
         <Champ terme="Racine des données" valeur={reglages.dossiers.racine} mono />
         <Champ terme="Visuels" valeur={reglages.dossiers.assets} mono />
         <Champ terme="Exports" valeur={reglages.dossiers.exports} mono />
@@ -66,7 +71,7 @@ export default async function Reglages(): Promise<ReactNode> {
         <Champ terme="Secrets" valeur={reglages.dossiers.secrets} mono />
       </Section>
 
-      <Section titre="Sauvegardes">
+      <Section titre="Sauvegardes" icone={Archive}>
         <Champ
           terme="Automatique quotidienne"
           valeur={reglages.backups.autoDaily ? "activée" : "désactivée"}
@@ -86,7 +91,7 @@ export default async function Reglages(): Promise<ReactNode> {
         <Champ terme="Sauvegardes présentes" valeur={String(reglages.nombreSauvegardes)} />
       </Section>
 
-      <Section titre="Plafonds">
+      <Section titre="Plafonds" icone={Gauge}>
         <Champ
           terme="Durée maximale par livre"
           valeur={`${reglages.limits.maxMinutesPerBook} minutes`}
@@ -97,7 +102,7 @@ export default async function Reglages(): Promise<ReactNode> {
         />
       </Section>
 
-      <Section titre="Défauts du wizard">
+      <Section titre="Défauts du wizard" icone={Wand2}>
         <Champ terme="Moule" valeur={reglages.defaults.moldSlug} />
         <Champ terme="Public" valeur={reglages.defaults.audienceSlug} />
         <Champ
@@ -112,10 +117,21 @@ export default async function Reglages(): Promise<ReactNode> {
   );
 }
 
-function Section({ titre, children }: { titre: string; children: ReactNode }): ReactNode {
+function Section({
+  titre,
+  icone: Icone,
+  children,
+}: {
+  titre: string;
+  icone: LucideIcon;
+  children: ReactNode;
+}): ReactNode {
   return (
     <section className="space-y-3">
-      <h2 className="font-edition text-xl">{titre}</h2>
+      <h2 className="flex items-center gap-2 font-edition text-xl">
+        <Icone aria-hidden className="size-4 text-encre-douce" />
+        {titre}
+      </h2>
       <Carte>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">{children}</dl>
       </Carte>

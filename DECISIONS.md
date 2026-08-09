@@ -2364,3 +2364,35 @@ recommise dans le geste qui corrigeait autre chose.
 est inconnaissable ; la relire en la supposant française serait une devinette silencieuse
 sur le document de confiance du checkpoint. Elle se refait — `calibrate` est fait pour
 être rejoué.
+
+## D-051 — Une barre latérale permanente, et le rouge qui sort sur tous les écrans
+
+Demande de Will : « je voudrais que la console ait un sidebar avec tous les onglets, que ce
+soit vraiment bien fait, que l'on sache les erreurs s'il y a un problème, plus moderne ».
+
+docs/14 §2 énumère les écrans et impose une « barre système discrète en haut », mais ne
+décrit AUCUNE navigation transverse : les cinq écrans hors-livre vivaient dans trois liens
+texte serrés en haut à droite, sans repère de position. Ce n'est pas un écart au document,
+c'est un trou qu'il laissait — comblé ici, et consigné parce qu'il change la coque de
+toutes les pages.
+
+**La barre latérale.** Cinq sections (Bibliothèque, Nouveau livre, Personas, Journal,
+Réglages), permanentes, avec l'état actif déduit du CHEMIN comme les onglets de l'atelier.
+La règle de position vit dans `lib/navigation.ts`, pure et testée, parce qu'elle n'est pas
+triviale : `/` est préfixe de TOUTE URL, donc un `startsWith` naïf allume « Bibliothèque »
+sur chaque écran, Réglages compris — et un repère de position faux apprend à ne plus le
+regarder. Le test couvre aussi le voisin trompeur : `/livres-anciens` n'appartient pas à
+`/livre`. Sur écran étroit la barre devient une rangée défilante, jamais un hamburger :
+c'est l'endroit où l'on cache ce qu'on n'ose pas montrer.
+
+**Les erreurs.** Le bandeau d'alerte était coincé dans l'en-tête, à côté du nombre de
+livres. Il est désormais EN HAUT DU CONTENU, sur tous les écrans, et le pied de la barre
+latérale porte un témoin permanent : « Système opérationnel » en gris quand tout va bien,
+« N problèmes — voir le détail » en rouge sinon, ancré sur le bandeau. « Vert = invisible »
+(docs/14 §2) reste tenu — la ligne verte est grise et minuscule — mais la moitié qui compte
+est maintenant vraie partout : le rouge sort quelle que soit la page où l'on se trouve
+quand le problème survient.
+
+**Un défaut corrigé au passage** : les deux surfaces lisent le même état système. Sans
+`cache()` de React, la coque interrogeait PostgreSQL deux fois par écran affiché pour
+obtenir exactement la même réponse.
