@@ -95,3 +95,27 @@ describe("câblage de la corbeille (docs/18 §4)", () => {
     expect(renderHelp()).toContain("--vider");
   });
 });
+
+describe("câblage de `config` — la commande que le Studio nommait sans qu'elle existe", () => {
+  it("`config` est branchée et figure dans l'aide", () => {
+    // L'écran Réglages du Studio renvoie vers cette commande depuis le lot 8. Elle n'a
+    // existé qu'au lot 10 bis : entre les deux, l'interface envoyait chercher un outil
+    // absent. Ce test surveille le lien entre les deux, pas la commande seule.
+    expect(CODE).toMatch(/command === "config"/);
+    expect(COMMANDS.map((c) => c.name)).toContain("config");
+    expect(renderHelp()).toContain("config set");
+  });
+
+  it("`config set` écrit par `saveConfigFile`, qui revalide le fichier entier", () => {
+    // Écrire le JSON à la main ici contournerait `configSchema` : la commande poserait des
+    // valeurs que le prochain démarrage refuserait, et l'erreur apparaîtrait loin d'ici.
+    expect(CODE).toContain("saveConfigFile(fichier");
+    expect(CODE).not.toMatch(/writeFileSync\([^)]*configFile/);
+  });
+
+  it("la configuration est RELUE du disque, pas reprise de `getRuntime`", () => {
+    // `getRuntime` a chargé la configuration au début de la commande. S'en servir ferait
+    // écrire un fichier construit sur un état antérieur à la commande précédente.
+    expect(CODE).toContain("charger: () => loadConfigFile(fichier)");
+  });
+});

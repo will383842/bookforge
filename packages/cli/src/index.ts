@@ -6,7 +6,7 @@
  */
 
 import { parseArgs } from "node:util";
-import { getRuntime } from "@bookforge/shared";
+import { getRuntime, loadConfigFile, saveConfigFile } from "@bookforge/shared";
 import {
   runBackupAuto,
   runBackupCreate,
@@ -14,6 +14,7 @@ import {
   runRestore,
   type BackupDeps,
 } from "./commands/backup";
+import { runConfigSet, runConfigShow, type ConfigDeps } from "./commands/config";
 import { runCorbeilleList, runPurge } from "./commands/corbeille";
 import { realDoctorDeps, runDoctor } from "./commands/doctor";
 import { runCalibrate } from "./commands/calibrate";
@@ -23,6 +24,8 @@ import { realUpDeps, runUp } from "./commands/up";
 import {
   renderBackupList,
   renderBackupReport,
+  renderConfigSet,
+  renderConfigShow,
   renderDailyBackup,
   renderCorbeille,
   renderDoctorReport,
@@ -62,6 +65,12 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     name: "secrets",
     summary: "liste les clés déposées ; `secrets set <nom>` en dépose une (valeur sur stdin)",
+  },
+  {
+    name: "config",
+    summary:
+      "affiche les réglages actifs ; `config set <clé> <valeur>` en modifie un " +
+      "(ex. `config set llm.mode claude-max`)",
   },
   { name: "smoke", summary: "test d'intégration de la passerelle (--real consomme du quota)" },
   {
@@ -156,6 +165,40 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write(renderDoctorReport(report));
     }
     return report.ok ? 0 : 1;
+  }
+
+  if (command === "config") {
+    const fichier = paths.configFile;
+    const deps: ConfigDeps = {
+      fichier,
+      // Rechargé depuis le disque à chaque appel : `getRuntime` a déjà la configuration,
+      // mais s'appuyer dessus ferait écrire une valeur lue avant la commande précédente.
+      charger: () => loadConfigFile(fichier),
+      ecrire: (config) => saveConfigFile(fichier, config),
+    };
+
+    if (positionals[1] === "set") {
+      const [, , cle, ...reste] = positionals;
+      // La valeur peut contenir des espaces (`config set defaults.locales "fr, en"`) : on
+      // rejoint le reste plutôt que de ne prendre que le premier mot et d'écrire « fr, »
+      // sans rien dire.
+      const valeur = reste.join(" ");
+      if (cle === undefined || cle === "" || valeur === "") {
+        process.stderr.write("\n  Usage : pnpm bookforge config set <clé> <valeur>\n\n");
+        return 1;
+      }
+      const report = runConfigSet(deps, cle, valeur);
+      process.stdout.write(renderConfigSet(report));
+      return report.ok ? 0 : 1;
+    }
+    if (positionals[1] !== undefined) {
+      process.stderr.write(
+        `\n  Sous-commande inconnue : « ${positionals[1]} ». Attendu : bookforge config [set <clé> <valeur>].\n\n`,
+      );
+      return 1;
+    }
+    process.stdout.write(renderConfigShow(runConfigShow(deps)));
+    return 0;
   }
 
   if (command === "smoke") {

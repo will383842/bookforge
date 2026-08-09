@@ -2256,3 +2256,58 @@ est payée déclare non exécuté un parcours qui l'est — l'inverse exact du s
 
 Les six exigences UX contractuelles et les contrastes AA dans les deux thèmes restent verts :
 ils ont servi de filet pendant toute la refonte, ce qui est exactement leur raison d'être.
+
+## D-048 — Le rouge menteur du doctor, et la commande que le Studio nommait sans qu'elle existe
+
+Question posée : « reste-t-il des choses à faire avant de pouvoir générer un livre ? ». Y
+répondre demandait de lancer `bookforge doctor`, et le doctor a rendu **NON PRÊT**. Il avait
+tort.
+
+**Le faux rouge.** `packages/fabrication/src/epub/validate.ts` cherchait `java` dans
+`.tools/jre` d'abord, le PATH ensuite. `doctor.ts` ne regardait que le PATH. Deux règles pour
+un même binaire — et c'est la plus sévère des deux qui portait le VERDICT. Sur cette machine,
+qui porte un Temurin 21 dans `.tools/jre` et valide ses EPUB sans une faute, le doctor
+annonçait « binaire java absent du PATH » et refusait de dire prêt.
+
+Un faux rouge coûte aussi cher qu'un vert menteur, et plus longtemps. Le vert menteur se
+découvre le jour où la chose casse ; le rouge menteur, lui, apprend à ne plus lire le
+diagnostic — et le doctor est le PREMIER geste de l'utilisateur. S'il se trompe sur celui-là,
+il ne sera plus cru sur les suivants.
+
+La règle vit désormais dans `@bookforge/shared/outils.ts` — le seul paquet dont le CLI et la
+fabrication dépendent tous les deux — et les deux l'appellent. Une règle dupliquée est une
+règle qui divergera ; celle-ci avait déjà divergé.
+
+Le message aussi était faux, pas seulement le verdict : « absent du PATH » envoie chercher au
+mauvais endroit quand le dépôt a un emplacement prévu pour ce binaire. Le doctor nomme
+maintenant le fichier exact qu'il a essayé.
+
+**La commande fantôme.** L'écran Réglages est en lecture — à raison : un formulaire y aurait
+dupliqué les contrôles de `configSchema` ou s'en serait passé. Il renvoyait donc vers
+`bookforge config`… qui n'existait pas. Depuis le lot 8. Une interface qui nomme une commande
+absente est pire qu'une interface qui se tait : elle fait chercher, puis douter.
+
+`bookforge config` existe maintenant, avec trois garanties qui la distinguent d'un éditeur de
+texte :
+
+1. **Le chemin doit exister.** `llm.mod` est refusé, avec `llm.mode` proposé. C'est l'erreur
+   la plus fréquente sur un fichier de configuration, et celle qu'un `set` permissif rend
+   invisible : le réglage semble posé et le produit continue avec l'ancienne valeur.
+2. **Le type vient de la valeur en place**, jamais d'une devinette sur la chaîne saisie.
+   Deviner se trompe dans les deux sens : un slug numérique deviendrait un nombre, et
+   `"false"` resterait une chaîne — donc vraie.
+3. **Le fichier entier est revalidé** avant écriture. `llm.mode = gpt-4` a le bon type et la
+   mauvaise valeur : seule la revalidation intégrale l'attrape, et il faut le dire au moment
+   de la commande, pas au prochain démarrage.
+
+**Ce que je n'ai pas fait, et pourquoi.** Je n'ai pas basculé `llm.mode` sur `claude-max`.
+La commande est écrite, testée, et elle marche — mais l'exécuter change le coût de tous les
+runs suivants et consomme un abonnement qui n'est pas le mien. Le produit reste en mode
+simulé ; la commande exacte est affichée sur l'écran Réglages et dans le rapport.
+
+**Une règle du projet non tenue, dite plutôt que tue.** CLAUDE.md impose les tests AVANT
+l'implémentation sur tout ce qui touche au quota Claude. `config set llm.mode` est
+exactement ce geste-là — c'est lui qui fait passer le produit aux appels facturés. J'ai écrit
+l'implémentation d'abord et les dix-sept tests ensuite. Ils couvrent ce qu'ils devaient
+couvrir, mais ils n'ont pas eu l'occasion d'échouer avant d'exister, et c'est précisément la
+propriété que l'ordre inverse garantit.

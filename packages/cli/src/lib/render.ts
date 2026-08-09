@@ -12,6 +12,7 @@ import type {
 } from "../commands/backup";
 import type { CheckResult, CheckStatus, DoctorReport } from "../commands/doctor";
 import type { SecretsListReport, SecretsSetReport } from "../commands/secrets";
+import { afficher, type ConfigSetReport, type ConfigShowReport } from "../commands/config";
 import type { SmokeReport } from "../commands/smoke";
 
 const ESC = `${String.fromCharCode(27)}[`;
@@ -474,4 +475,50 @@ export function renderPurge(rapport: {
       : `  Sauvegarde faite AVANT la purge : ${rapport.sauvegardeId}\n` +
         `  Restauration : bookforge restore ${rapport.sauvegardeId}\n`;
   return `\n  PURGE EFFECTUÉE\n\n${lignes}\n\n${sauvegarde}  ${rapport.detail}\n\n`;
+}
+
+/* --------------------------------------------------------------------- config */
+
+/**
+ * Les réglages actifs, sous la forme exacte que `config set` accepte.
+ *
+ * Les chemins sont groupés par section et alignés : un fichier de configuration se lit en
+ * diagonale pour y retrouver UNE ligne, et une colonne de valeurs alignée rend ce
+ * balayage possible là où un JSON indenté oblige à suivre les accolades.
+ */
+export function renderConfigShow(rapport: ConfigShowReport): string {
+  const largeur = Math.max(...rapport.entrees.map((e) => e.chemin.length));
+  const lignes: string[] = [];
+  let sectionCourante: string | undefined;
+  for (const entree of rapport.entrees) {
+    const section = entree.chemin.includes(".") ? entree.chemin.split(".")[0] : "";
+    if (section !== sectionCourante) {
+      if (sectionCourante !== undefined) lignes.push("");
+      sectionCourante = section;
+    }
+    lignes.push(`  ${entree.chemin.padEnd(largeur)}  ${afficher(entree.valeur)}`);
+  }
+  return (
+    `\n  RÉGLAGES — ${rapport.fichier}\n\n${lignes.join("\n")}\n\n` +
+    `  Modifier : bookforge config set <clé> <valeur>\n\n`
+  );
+}
+
+/**
+ * Le compte rendu d'une modification.
+ *
+ * Le succès rappelle ce que le réglage ENGAGE quand il engage quelque chose. Basculer
+ * `llm.mode` sur un mode réel fait passer le produit de la simulation aux appels facturés au
+ * quota de l'abonnement : c'est la seule commande du CLI qui change le coût de tout ce qui
+ * suit, et elle doit le dire au moment où elle le fait, pas dans une documentation.
+ */
+export function renderConfigSet(rapport: ConfigSetReport): string {
+  if (!rapport.ok) return `\n  RÉGLAGE REFUSÉ\n\n  ${rapport.detail}\n\n`;
+
+  const engagement =
+    rapport.chemin === "llm.mode" && rapport.nouvelle !== undefined && rapport.nouvelle !== "mock"
+      ? "\n  Les prochains runs feront des appels RÉELS et consommeront le quota.\n" +
+        "  Vérifiez la session : bookforge doctor\n"
+      : "";
+  return `\n  RÉGLAGE MODIFIÉ\n\n  ${rapport.detail}\n${engagement}\n`;
 }

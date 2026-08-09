@@ -9,11 +9,16 @@ export const dynamic = "force-dynamic";
  * optionnelles, dossiers, sauvegardes, plafonds ».
  *
  * L'écran est en LECTURE. Ce n'est pas un raccourci : `config.json` vit dans la racine de
- * données de l'utilisateur (docs/02 §4) et c'est `bookforge doctor` / `bookforge config`
- * qui l'écrivent, avec leurs contrôles. Un formulaire ici aurait dupliqué ces contrôles ou
- * s'en serait passé — et un réglage écrit sans contrôle est un réglage qui casse un run
- * plus tard, loin de l'écran qui l'a produit. Ce que cet écran doit à l'utilisateur, c'est
- * la VÉRITÉ sur ce qui est actif, et le chemin exact du fichier à modifier.
+ * données de l'utilisateur (docs/02 §4) et c'est `bookforge config set` qui l'écrit, avec
+ * ses contrôles. Un formulaire ici aurait dupliqué ces contrôles ou s'en serait passé — et
+ * un réglage écrit sans contrôle est un réglage qui casse un run plus tard, loin de l'écran
+ * qui l'a produit. Ce que cet écran doit à l'utilisateur, c'est la VÉRITÉ sur ce qui est
+ * actif, et la commande exacte qui le change.
+ *
+ * Cette page nommait `bookforge config` depuis le lot 8, et la commande n'existait pas :
+ * l'écran envoyait chercher un outil absent. Une interface qui nomme une commande qui
+ * n'existe pas est pire qu'une interface qui se tait — elle fait perdre du temps avant de
+ * faire douter. La commande existe désormais ; c'est elle qui est citée ici.
  *
  * Aucun secret n'est affiché : la page dit qu'une clé est POSÉE, jamais sa valeur.
  */
@@ -25,10 +30,10 @@ export default async function Reglages(): Promise<ReactNode> {
       <div className="space-y-2">
         <h1 className="font-edition text-3xl font-semibold tracking-tight">Réglages</h1>
         <p className="max-w-prose text-encre-douce">
-          Ce qui est réellement actif sur cette machine. Pour changer un réglage, modifiez{" "}
-          <code className="text-encre">{reglages.fichierConfig}</code> puis relancez{" "}
-          <code className="text-encre">bookforge doctor</code> — c'est lui qui valide, pas cet
-          écran.
+          Ce qui est réellement actif sur cette machine. Pour changer un réglage :{" "}
+          <code className="text-encre">bookforge config set &lt;clé&gt; &lt;valeur&gt;</code> —
+          c'est lui qui valide, pas cet écran. Le fichier est{" "}
+          <code className="text-encre">{reglages.fichierConfig}</code>.
         </p>
       </div>
 
@@ -46,7 +51,8 @@ export default async function Reglages(): Promise<ReactNode> {
         {reglages.llm.mode === "mock" && (
           <p className="sm:col-span-2 text-sm text-alerte">
             En mode simulé, aucun appel n'est envoyé à Claude et aucun quota n'est consommé : les
-            livres produits sont des livres de test.
+            livres produits sont des livres de test. Pour produire de vrais livres :{" "}
+            <code className="text-encre">bookforge config set llm.mode claude-max</code>.
           </p>
         )}
       </Section>

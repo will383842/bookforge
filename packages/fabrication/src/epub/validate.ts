@@ -12,8 +12,14 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
+import { javaBinary } from "@bookforge/shared";
 import { lexiqueAnchor } from "./xhtml.js";
 import type { EpubBuildReport } from "./builder.js";
+
+// `javaBinary` vient de `@bookforge/shared` et n'est plus défini ici : le doctor du CLI
+// appliquait sa propre règle (PATH seulement) et déclarait « NON PRÊT » sur une machine où
+// cette validation-ci fonctionnait. Une règle par appelant, c'est une divergence en attente.
+export { javaBinary };
 
 const require = createRequire(import.meta.url);
 
@@ -22,18 +28,6 @@ const require = createRequire(import.meta.url);
 /** Racine du dépôt — les outils vivent dans `.tools/` (scripts/install-tools.mjs). */
 function repoRoot(): string {
   return resolve(dirname(require.resolve("@bookforge/fabrication/package.json")), "..", "..");
-}
-
-/** Le binaire java : JRE portable `.tools/jre` d'abord, java système sinon. */
-export function javaBinary(root: string = repoRoot()): string {
-  const portable = join(
-    root,
-    ".tools",
-    "jre",
-    "bin",
-    process.platform === "win32" ? "java.exe" : "java",
-  );
-  return existsSync(portable) ? portable : "java";
 }
 
 /** Le jar epubcheck : surcharge d'environnement, sinon `.tools/epubcheck/`. */

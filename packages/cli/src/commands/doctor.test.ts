@@ -89,6 +89,9 @@ function healthyDeps(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
     // `llm-sdk` a son propre fichier (`doctor-passerelle.test.ts`) ; ici, elle ne doit
     // simplement pas faire échouer les autres.
     moduleResolvable: async () => true,
+    // Machine « parfaite » sans JRE portable dans `.tools/` : le doctor retombe sur le
+    // `java` du PATH, ce que `exec` ci-dessus sait servir.
+    javaCommand: () => "java",
     now: () => 0,
     ...overrides,
   };
@@ -193,6 +196,64 @@ describe("bookforge doctor — affiche l'état RÉEL, jamais un état supposé",
     );
     // « 1.8 » → majeure 1 < 11 : la version doit être refusée, pas approuvée.
     expect(find(report.checks, "java").status).toBe("fail");
+  });
+
+  /**
+   * LE ROUGE MENTEUR. Le doctor exécutait `java` du PATH ; la fabrication exécute le JRE
+   * portable de `.tools/jre` quand il existe. Sur une machine où l'EPUB se validait sans
+   * une faute, le verdict tombait « NON PRÊT — binaire java absent du PATH ».
+   *
+   * Le test décrit exactement cette machine : PATH sans java, JRE portable présent. Il
+   * échoue sur la version d'avant — c'est sa seule raison d'exister.
+   */
+  it("interroge le JRE portable du dépôt, pas le PATH, quand `.tools/jre` existe", async () => {
+    const interroges: string[] = [];
+    const jrePortable = "/depot/.tools/jre/bin/java";
+    const report = await runDoctor(
+      healthyDeps({
+        javaCommand: () => jrePortable,
+        exec: async (command, args) => {
+          interroges.push(command);
+          // Cette machine n'a AUCUN java dans son PATH — comme celle de l'utilisateur.
+          if (command === "java") return missingExec();
+          if (command === jrePortable) return okExec('openjdk version "21.0.12" 2026-07-21 LTS');
+          if (command === "pnpm" && args[0] === "--version") return okExec("10.33.4");
+          if (command === "pnpm") return okExec("Version 1.49.1");
+          if (command === "docker" && args[0] === "info") return okExec("29.4.3");
+          if (command === "gs") return okExec("10.04.0");
+          return okExec("1.0.0");
+        },
+      }),
+    );
+
+    const java = find(report.checks, "java");
+    expect(java.status).toBe("ok");
+    expect(java.detail).toContain("JRE portable du dépôt");
+    expect(interroges).toContain(jrePortable);
+    // Et le verdict d'ensemble suit : c'est LUI qui refusait de dire prêt.
+    expect(report.ok).toBe(true);
+  });
+
+  it("nomme le binaire réellement essayé quand aucun java ne répond", async () => {
+    const jrePortable = "/depot/.tools/jre/bin/java";
+    const report = await runDoctor(
+      healthyDeps({
+        javaCommand: () => jrePortable,
+        exec: async (command, args) => {
+          if (command === jrePortable) return missingExec();
+          if (command === "pnpm" && args[0] === "--version") return okExec("10.33.4");
+          if (command === "docker" && args[0] === "info") return okExec("29.4.3");
+          return okExec("1.0.0");
+        },
+      }),
+    );
+
+    const java = find(report.checks, "java");
+    expect(java.status).toBe("fail");
+    // « absent du PATH » enverrait chercher au mauvais endroit : le dépôt a bien un
+    // emplacement pour ce binaire, et c'est celui-là qui est vide.
+    expect(java.detail).toContain(jrePortable);
+    expect(java.detail).not.toContain("du PATH");
   });
 
   it("signale un binaire optionnel manquant en avertissement, sans rougir", async () => {

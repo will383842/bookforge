@@ -18,6 +18,7 @@ import {
   SECRET_SUFFIX,
   SERVICE_PORTS,
   errorMessage,
+  javaBinary,
   listSecrets,
   loadDotEnv,
   type BookForgeConfig,
@@ -96,6 +97,16 @@ export interface DoctorDeps {
    * donc rien exécuter d'un paquet tiers pendant un diagnostic.
    */
   moduleResolvable: (specifier: string) => Promise<boolean>;
+  /**
+   * Le binaire `java` que la fabrication exécutera RÉELLEMENT — `javaBinary` de
+   * `@bookforge/shared`, JRE portable de `.tools/jre` d'abord, PATH ensuite.
+   *
+   * Le doctor n'a pas le droit d'avoir sa propre règle : il doit diagnostiquer ce qui
+   * tournera, pas ce qu'il aurait choisi. Avec `java` en dur il rendait « NON PRÊT » sur une
+   * machine où l'EPUB se validait sans faute — un rouge menteur, qui apprend à ne plus lire
+   * le diagnostic.
+   */
+  javaCommand: () => string;
   /** Horloge injectable pour la durée mesurée. */
   now: () => number;
 }
@@ -275,6 +286,7 @@ export function realDoctorDeps(paths: BookForgePaths, config: BookForgeConfig): 
         return false;
       }
     },
+    javaCommand: () => javaBinary(),
     now: () => Date.now(),
   };
 }
@@ -344,7 +356,11 @@ async function checkBinary(
   deps: DoctorDeps,
   binary: (typeof EXTERNAL_BINARIES)[number],
 ): Promise<CheckResult> {
-  const result = await deps.exec(binary.command, [...binary.args]);
+  // Pour `java`, on interroge le binaire que la fabrication exécutera vraiment : le JRE
+  // portable de `.tools/jre` quand le dépôt l'a installé. Interroger `java` du PATH aurait
+  // diagnostiqué une AUTRE machine que celle qui fabriquera le livre.
+  const commande = binary.key === "java" ? deps.javaCommand() : binary.command;
+  const result = await deps.exec(commande, [...binary.args]);
   // `java -version` écrit sur stderr : la présence compte, pas le flux.
   const output = `${result.stdout}${result.stderr}`.trim();
   const present = !result.notFound && (result.ok || output.length > 0);
@@ -352,6 +368,7 @@ async function checkBinary(
   if (binary.key === "java") {
     const major = present ? extractMajor(output) : undefined;
     const okVersion = major !== undefined && major >= REQUIREMENTS.javaMajorMin;
+    const portable = commande !== binary.command;
     return {
       key: "java",
       label: `Java ≥ ${REQUIREMENTS.javaMajorMin} (epubcheck)`,
@@ -359,9 +376,17 @@ async function checkBinary(
       required: true,
       status: okVersion ? "ok" : "fail",
       detail: present
-        ? `version détectée : ${output.split("\n")[0] ?? "inconnue"}`
-        : "binaire java absent du PATH",
-      ...(okVersion ? {} : { fix: "Installer un JRE 11+ (epubcheck en dépend)." }),
+        ? `${output.split("\n")[0] ?? "inconnue"}${portable ? " — JRE portable du dépôt" : " — java du PATH"}`
+        : // Dire QUEL binaire a été essayé : « absent du PATH » sur une machine qui porte un
+          // JRE dans `.tools/` envoie chercher au mauvais endroit.
+          `binaire introuvable : ${commande}`,
+      ...(okVersion
+        ? {}
+        : {
+            fix: portable
+              ? "Le JRE de `.tools/jre` ne répond pas : relancer `node scripts/install-tools.mjs`."
+              : "Installer un JRE 11+, ou le poser dans `.tools/jre` avec `node scripts/install-tools.mjs`.",
+          }),
     };
   }
 

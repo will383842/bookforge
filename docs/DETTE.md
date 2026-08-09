@@ -27,13 +27,32 @@ Convention : **OUVERT** (rien n'est fait), **PARTIEL** (la mécanique existe, le
 production ne l'emprunte pas ou pas partout), **À TRANCHER** (l'écart est assumé et attend une
 décision, pas du code).
 
+> **Mise à jour du 2026-08-09.** Les six points de la §1 — « ce qui empêche de produire un
+> livre » — sont **tous fermés** : DT-01 (chaîne QR), DT-02, DT-03 et DT-04 (`bookforge up`),
+> DT-05 (sauvegarde quotidienne), DT-06 (premier appel réel). DT-38 (les cinq alertes) est
+> payée, DT-36 passe à **PARTIEL** (l'éditeur de manuscrit existe ; prompts et 4e restent en
+> lecture). Chacune est barrée à sa place, avec la pièce.
+>
+> Ce que cela veut dire, et surtout ce que cela ne veut pas dire : plus aucune dette de ce
+> registre n'interdit de lancer un livre. Aucune ne garantit qu'un livre RÉEL en sortira
+> conforme — cela ne se saura qu'en en produisant un (BLOCKED B-002 §3).
+
 ---
 
 ## 1. Ce qui empêche de produire un livre aujourd'hui
 
 Six points. Les cinq premiers ne sont pas des imperfections : ils cassent le geste de l'utilisateur.
 
-### DT-01 — La chaîne QR n'existe pas : tout livre de marque est refusé à la fabrication
+### DT-01 — ~~La chaîne QR n'existe pas : tout livre de marque est refusé à la fabrication~~ — PAYÉ le 2026-08-08
+
+**Payée.** `packages/fabrication/src/qr/` compose le SVG (zone de silence 4 modules, ≥ 20 mm,
+correction M, Q sur fond non uni) et `apps/worker/src/qr-pages.ts` compose **et relit** dans le
+même appel : la fabrication échoue si un décodeur tiers (`jsQR`, qui ne sait rien de l'encodeur)
+ne retrouve pas l'URL. Le contrôle de `fabrication.ts` est passé de « pas encore implémentée » à
+une mesure. La route `/r/<code>` côté axion-ia.com reste hors de ce dépôt (D-013, D-017).
+
+Le texte d'origine est conservé ci-dessous : il dit pourquoi le refus était la bonne décision
+tant que la chaîne n'existait pas, et cette raison-là n'a pas changé.
 
 **Ce que le document exige.** docs/09 §6 et §6 bis : un QR vectoriel en page 5 (invitation à la
 lettre d'information) et un QR en page n+6 (page Axion-IA, `?d=appel`), l'un et l'autre relus par
@@ -128,7 +147,16 @@ sont pas démarrés au lieu d'inventer une cause, et se coupe par `backups.autoD
 **démarrage**, pas sur une horloge. Une machine allumée une semaine sans relancer `up` n'aura
 qu'une sauvegarde.
 
-### DT-06 — `bookforge smoke --real` n'a jamais été exécuté
+### DT-06 — ~~`bookforge smoke --real` n'a jamais été exécuté~~ — PAYÉ le 2026-08-08
+
+**Payée, et elle a rapporté.** Le SDK `@anthropic-ai/claude-agent-sdk` est installé, la session
+du CLI `claude` est réutilisée sans clé (ADR-2), `claude-sonnet-5` répond et la sortie structurée
+est conforme au schéma du premier coup. L'appel a révélé qu'**ADR-7 n'était pas implémentée** :
+`createPrismaJournal` n'était appelé par personne en production, et le premier appel réel du
+projet n'a laissé aucune trace. Corrigé et revérifié sur un second appel (D-046).
+
+Ce qui reste, et qui n'est PAS cette dette-ci : le mode réel n'a jamais fabriqué un LIVRE.
+`calibrate` et le pilote de 8 000 mots (docs/17 §6, BLOCKED B-002 §2 et §3) sont devant.
 
 **Ce que le document exige.** docs/17 §6 point 1 : c'est **la première chose** à faire après le lot
 10. docs/16 §1 en fait le test d'intégration du SDK à chaque montée de version.
@@ -402,9 +430,18 @@ d'Or ; des golden dédiés attendent la stabilisation du thème print. **OUVERT.
 
 ## 3. Le Studio
 
-### DT-36 — Les trois éditeurs de docs/14 §2 n'existent pas
+### DT-36 — Les trois éditeurs de docs/14 §2 n'existent pas — **PARTIEL** depuis le 2026-08-08
 
-Manuscrit, couverture, prompts : les trois sont en **lecture seule**, et le code le dit.
+**Le manuscrit est payé.** `packages/db/src/edition-manuelle.ts` crée une `ChapterVersion`
+`producedBy: "user"`, chaîne le `diffFromId`, recalcule le `wordCount`, refuse pendant un run
+`running` et remet `TRIBUNAL:chapitre:N` à `pending` avec `inputHash: null` — c'est la ligne
+« édition manuelle pendant pause → re-jugement ciblé » de docs/06 §5, celle qui rendait cette
+dette bloquante. La vue diff entre versions (`apps/studio/src/lib/diff.ts`) l'accompagne.
+
+**Restent en lecture seule** : les prompts et le texte de 4e de couverture. Le texte d'origine
+ci-dessous garde ses références de fichiers, qui restent exactes pour ces deux-là.
+
+Manuscrit, couverture, prompts : les trois étaient en **lecture seule**, et le code le disait.
 
 - `apps/studio/src/app/livre/[id]/prompts/page.tsx:21` — « L'ÉDITION des prompts est datée en
   D-032 » ; aucun formulaire, aucune action serveur.
@@ -436,9 +473,17 @@ parade locale. La règle du dépôt (« tout JSON lu ou écrit passe par son sch
 lot 8) n'est pas tenue ici. **Correction minimale** : faire consommer `coverLayersSchema` par le
 Studio et par le worker. **OUVERT**, à faire avec DT-36.
 
-### DT-38 — Une alerte sur cinq de docs/18 §3
+### DT-38 — ~~Une alerte sur cinq de docs/18 §3~~ — PAYÉ le 2026-08-08
 
-docs/18 §3 exige un bandeau et une notification système sur : run en échec, arbitrage requis,
+**Payée.** La décision de ce qu'il faut montrer vit dans `apps/studio/src/lib/alertes.ts`, pure
+et testée ; `barre-systeme.tsx` ne fait plus que rendre. Les cinq alertes ont une surface, la
+plus grave porte le bandeau et les autres sont listées dessous. Une mesure absente ne produit
+jamais d'alerte — un « peut-être » affiché comme un problème est un problème inventé.
+
+Reste ouvert et distinct : la **notification système** et le son (DT-40), que docs/18 §3 demande
+à côté du bandeau.
+
+**Ce qui manquait (texte d'origine).** docs/18 §3 exige un bandeau et une notification système sur : run en échec, arbitrage requis,
 disque < 5 Go, sauvegarde en échec, session Claude expirée.
 `apps/studio/src/components/barre-systeme.tsx` ne porte qu'une alerte réelle — « Base de données
 injoignable » (lignes 16-22), qui n'est d'ailleurs pas dans la liste — et un badge neutre
