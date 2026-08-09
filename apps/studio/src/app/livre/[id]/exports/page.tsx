@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
+import { Feuilleter } from "@/components/feuilleter";
 import { chargerEditions } from "@/lib/donnees";
 import { libelleEdition, libelleExport } from "@/lib/libelles";
 
@@ -60,6 +61,25 @@ export default async function OngletExports({
               </li>
             ))}
           </ul>
+
+          {/*
+            LE FEUILLETAGE, sous la liste des fichiers de l'édition.
+            Cet écran disait le nom, le poids et les contrôles d'un PDF — c'est-à-dire tout
+            sauf le livre. On pouvait livrer cinquante pages sans qu'aucun écran n'en ait
+            jamais affiché une, et c'est exactement ce qui est arrivé jusqu'au 2026-08-09.
+          */}
+          {edition.exports
+            .filter((fichier) => fichier.filePath.toLowerCase().endsWith(".pdf"))
+            .map((fichier) => (
+              <Feuilleter
+                key={`feuilleter-${fichier.id}`}
+                chemin={fichier.filePath}
+                titre={libelleExport(fichier.type)}
+                // La couverture dépliée est un full-wrap : deux fois plus large que haute,
+                // dos compris. La cadrer au ratio d'une page intérieure la comprimerait.
+                ratio={fichier.type.includes("cover") ? 2 : 6 / 9}
+              />
+            ))}
         </Carte>
       ))}
     </div>

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { Apercu } from "@/components/apercu";
 import { VuesCouverture } from "./vues";
+import { ImporterFond } from "./importer";
 import { chargerEditions, chargerQuatrieme, enteteLivre } from "@/lib/donnees";
 import { lireCouverture } from "@/lib/couverture";
 
@@ -88,6 +89,17 @@ export default async function OngletCouverture({
               quatrieme={quatrieme}
             />
           )}
+
+          {/*
+            L'IMPORT, sous les vues et non au-dessus : on ne remplace une couverture
+            qu'après avoir regardé celle qu'on a. Le placer en tête inviterait à écraser
+            avant d'avoir vu.
+          */}
+          <ImporterFond
+            bookId={id}
+            editionId={edition.id}
+            libelleEdition={`${edition.language} · ${edition.versionLabel}`}
+          />
 
           {composition !== null && Object.keys(composition.fichiers).length > 0 && (
             <Carte>
