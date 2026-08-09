@@ -949,3 +949,42 @@ découvert** : `calibrate --lang en` archiverait sa mesure dans le MÊME fichier
 français (`dernier-etalonnage.json`) — la mesure EN écraserait la mesure FR que les
 rapports qualité joignent. Étalonnage EN différé tant que la persistance n'est pas par
 langue. À corriger dans `calibrate.ts` (une ligne : suffixer la locale).
+
+### Étalonnage FR complet — le tribunal est SÉVÈRE, pas complaisant (2026-08-09)
+
+69 couples (juge, texte) mesurés en réel sur le corpus de D-049. Écart = note du juge −
+note humaine ; positif = juge plus généreux.
+
+```
+J4-coherence        +1.20 (1)    J1-enfant          -1.63 (12)
+J5-anti-redondance  +0.50 (1)    J10-structure      -1.85 (2)
+J9-langue           +0.09 (11)   J8-voix-auteur     -2.20 (1)
+J6-ennui            -0.36 (12)   J15-tension        -2.68 (5)
+J14-transformation  -0.65 (2)    J17-fluidite       -3.25 (10)
+J7-originalite      -1.30 (5)
+J2-anti-jargon      -1.61 (7)
+```
+
+**Le résultat marquant : dix juges sur douze notent PLUS BAS que la référence.** Le risque
+que l'anti-complaisance de docs/08 §2 combat — un tribunal qui valide tout — n'existe pas
+sur ce corpus. C'est la bonne direction : un juge sévère coûte des boucles, un juge
+complaisant laisse passer un mauvais livre.
+
+**Mais la sévérité a un coût, et J17-fluidité le chiffre.** −3,25 sur dix textes, y compris
+sur les étalons de qualité haute. Face à un seuil bloquant à 7/10, un tel juge renverrait en
+réécriture des textes que la référence tient pour bons — trois boucles, puis arbitrage
+humain, sur chaque cible. Même question, moins aiguë, pour J15 (−2,68) et J8 (−2,20).
+C'est exactement l'usage prévu par docs/08 §2.2 : régler les seuils sur des données. Le
+geste reste humain (docs/08 §2.3) et attend la relecture des notes par Will.
+
+**Ce que la mesure ne dit PAS.** J4, J5 et J8 n'ont qu'UN texte chacun, J10 et J14 deux :
+leur écart n'a aucune valeur statistique et ne doit pas servir à bouger un seuil. Seuls J1,
+J6 (12 textes), J9 (11), J17 (10), J2 (7), J7 et J15 (5) sont mesurés sur une base
+utilisable. Combler les autres demande d'étendre le corpus, pas de croire ces chiffres.
+
+Confirmation de stabilité : la passe partielle interrompue par le quota donnait J1 à −1,48
+sur 9 textes ; la passe complète donne −1,63 sur 12. Même verdict.
+
+**J9-langue à +0,09 sur 11 textes** est le seul juge quasi parfaitement aligné — et c'est
+celui dont la grille est la plus mécanique (langue, syntaxe, registre). Les écarts se
+creusent à mesure que le critère devient littéraire : fluidité, tension, voix.
