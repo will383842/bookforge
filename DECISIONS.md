@@ -2661,3 +2661,53 @@ Le statut était le bon, le pourcentage était exact, les sept runs avaient bien
 la LECTURE qu'ils induisaient qui était fausse. Un test peut vérifier qu'un chiffre est juste ;
 il ne dit pas ce que ce chiffre raconte à celui qui le lit. Ces trois-là ont été trouvés par
 un utilisateur en dix secondes, sur le premier écran qu'il a regardé.
+
+## D-052 — « Pourquoi les graphiques sont vides ? » — tous les schémas de tous les livres étaient muets
+
+L'utilisateur a ouvert son livre et posé la question. Il avait raison, et le défaut est le plus
+grave trouvé sur ce projet du point de vue du produit livré : **aucun schéma n'a jamais porté
+son texte**, ni dans l'EPUB, ni dans le PDF, ni dans les fichiers d'`assets/`. Des rectangles
+reliés par des flèches, et pas un mot dedans.
+
+**Deux causes en série, la seconde cachée derrière la première.**
+
+_Le `foreignObject`._ Par défaut, mermaid pose ses libellés dans des `<foreignObject>`
+contenant du HTML. Dans un navigateur, c'est parfait. Partout ailleurs, c'est du vide : aucun
+rasteriseur SVG ne rend un `foreignObject`. Les boîtes et les flèches sont du SVG pur et
+survivaient ; le texte disparaissait. `htmlLabels: false` (plus les drapeaux propres à
+`flowchart` et `class`, qui l'emportent sur le réglage global) fait émettre des `<text>`.
+
+_L'espacement._ Le correctif a fait apparaître « Troiscopiesautotal ». En SVG natif, mermaid
+écrit un `<tspan>` par MOT et laisse le moteur de rendu calculer où chacun se pose. `sharp`
+(resvg) ne fait pas cette mise en page : il colle les mots. Chromium, lui, l'a déjà faite pour
+produire le SVG — c'est donc le seul moteur qui garantit que l'image montre ce que le schéma
+disait. `svgToPngViaNavigateur` rastérise par le navigateur et repose la densité 300 DPI ;
+`svgToPng` (sharp) reste pour ce qui n'a pas de texte à composer.
+
+**Le vert menteur qui a tenu dix lots, et c'est sa forme la plus fine.** Le test disait :
+
+```ts
+expect(svg).toContain("3 copies");
+```
+
+Et c'était VRAI. La chaîne contenait bien les mots — à l'intérieur du `foreignObject`. Le test
+vérifiait une présence dans le format SOURCE ; ce qui compte est le format LIVRÉ. Septième
+forme cataloguée : **un test qui contrôle l'entrée d'une conversion et jamais sa sortie.**
+
+Les trois contrôles qui remplacent, et qui portent tous sur ce qui arrive au lecteur :
+
+1. le SVG contient `<text>` et **aucun** `<foreignObject>` ;
+2. à géométrie identique, un schéma étiqueté porte plus d'ENCRE qu'un schéma nu — la preuve
+   que le texte atteint les pixels, sans OCR ;
+3. à lettres identiques, un libellé espacé est plus LARGE qu'un libellé collé — la preuve que
+   les espaces survivent, sans OCR non plus.
+
+S'y ajoute `apercu-schema.manual.test.ts`, qui écrit un schéma sur le disque sur demande
+(`BOOKFORGE_APERCU=1`). Il ne garantit rien et n'entre pas dans le gate : il existe parce que
+ce défaut était invisible à toute assertion de chaîne et évident à la première image regardée.
+Un produit qui fabrique des images doit offrir un moyen d'en regarder une.
+
+**Ce que je n'avais pas vu, et pourquoi.** J'ai vérifié que les PNG existaient, qu'ils pesaient
+quelque chose, qu'ils étaient dans l'EPUB, que leur contraste e-ink passait 4,5:1 — une image
+uniformément grise passe tous ces contrôles. Je n'avais jamais OUVERT un schéma. L'utilisateur
+l'a fait en dix secondes.

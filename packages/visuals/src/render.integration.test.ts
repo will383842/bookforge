@@ -11,7 +11,7 @@ import { chartSpecSchema, diagramSpecSchema } from "@bookforge/shared";
 import { closeRenderBrowser, getRenderBrowser } from "./browser.js";
 import { renderChartPng } from "./chart.js";
 import { renderMermaidSvg } from "./mermaid.js";
-import { applyCharteToSvg, svgToPng, toEinkVariant } from "./postprocess.js";
+import { applyCharteToSvg, svgToPng, svgToPngViaNavigateur, toEinkVariant } from "./postprocess.js";
 import { compressPng } from "./weight.js";
 import { charteDeTest } from "./__fixtures__/charte.js";
 
@@ -61,12 +61,123 @@ describe("renderMermaidSvg — le schéma I2 rendu tel quel", () => {
     const browser = await getRenderBrowser();
     const svg = await renderMermaidSvg(browser, schema, charte);
     expect(svg).toContain("<svg");
-    expect(svg).toContain("3 copies");
-    expect(svg).toContain("2 supports");
-    expect(svg).toContain("1 hors site");
+    // Le texte est cherché SANS LES BALISES : en SVG natif, mermaid répartit un libellé sur
+    // plusieurs `<tspan>`, et « 3 copies » n'y est plus d'un seul tenant. Chercher la chaîne
+    // brute reviendrait à exiger une mise en forme précise du moteur — c'est le CONTENU qui
+    // est contractuel, pas le découpage.
+    const texte = svg.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(texte).toContain("3 copies");
+    expect(texte).toContain("2 supports");
+    expect(texte).toContain("1 hors site");
     // L'encre de la charte apparaît dans le rendu : le thème a bien été injecté.
     expect(svg.toLowerCase()).toContain("#1f2430");
   }, 60_000);
+
+  /**
+   * LE VERT MENTEUR QUE CE FICHIER PORTAIT, et la forme la plus fine rencontrée sur ce
+   * projet : le test ci-dessus cherchait les libellés DANS LA CHAÎNE SVG. Ils y étaient —
+   * à l'intérieur de `<foreignObject><div>`, la façon dont mermaid pose ses libellés par
+   * défaut. Or aucun rasteriseur SVG ne rend un `foreignObject` : les boîtes et les
+   * flèches (SVG pur) survivaient, le texte disparaissait. Tous les schémas de tous les
+   * livres étaient des rectangles muets, dans l'EPUB comme dans le PDF, et le test restait
+   * vert parce que la chaîne, elle, contenait bien les mots.
+   *
+   * *Vérifier une présence dans le format SOURCE ne prouve rien sur le format LIVRÉ.*
+   * D'où deux contrôles qui portent sur ce qui arrive vraiment au lecteur.
+   */
+  it("écrit ses libellés en SVG natif — jamais en foreignObject, que rien ne rasterise", async () => {
+    const browser = await getRenderBrowser();
+    const svg = await renderMermaidSvg(browser, schema, charte);
+    expect(svg).toContain("<text");
+    expect(
+      svg,
+      "un libellé en foreignObject est invisible dès que le SVG est rasterisé",
+    ).not.toContain("<foreignObject");
+  }, 60_000);
+
+  it("les libellés atteignent les PIXELS : un schéma étiqueté porte plus d'encre qu'un schéma nu", async () => {
+    const browser = await getRenderBrowser();
+    // Même géométrie, mêmes boîtes, mêmes flèches — seuls les libellés changent. Toute
+    // différence d'encre vient donc du TEXTE, et d'aucune autre cause.
+    const specSchema = (figKey: string, mermaid: string, labels: string[]) =>
+      diagramSpecSchema.parse({
+        figKey,
+        diagramType: "flowchart",
+        mermaid,
+        elementCount: 3,
+        labels,
+        message: "Comparaison d'encre entre schéma nu et schéma étiqueté.",
+        altText: "Trois boîtes reliées par des flèches.",
+        caption: "Schéma de contrôle.",
+      });
+    const nu = specSchema("schema-nu", `flowchart TD\n  A[" "] --> B[" "]\n  B --> C[" "]`, [
+      " ",
+      " ",
+      " ",
+    ]);
+    const etiquete = specSchema(
+      "schema-etiquete",
+      `flowchart TD\n  A["Trois copies au total"] --> B["Deux supports differents"]\n  B --> C["Une copie hors site"]`,
+      ["Trois copies au total", "Deux supports differents", "Une copie hors site"],
+    );
+
+    const encre = async (spec: typeof nu): Promise<number> => {
+      const png = await svgToPng(await renderMermaidSvg(browser, spec, charte));
+      // Compte les pixels sombres : le texte est de l'encre, et rien d'autre ne bouge.
+      const { data } = await sharp(png).grayscale().raw().toBuffer({ resolveWithObject: true });
+      let sombres = 0;
+      for (const valeur of data) if (valeur < 128) sombres += 1;
+      return sombres;
+    };
+
+    const [sansTexte, avecTexte] = await Promise.all([encre(nu), encre(etiquete)]);
+    expect(
+      avecTexte,
+      "le schéma étiqueté doit porter visiblement plus d'encre que le schéma nu",
+    ).toBeGreaterThan(sansTexte * 1.2);
+  }, 120_000);
+
+  /**
+   * L'ESPACEMENT, qui a failli passer inaperçu derrière le correctif précédent.
+   *
+   * En SVG natif, mermaid écrit un `<tspan>` par MOT et laisse le moteur de rendu calculer
+   * où chacun se pose. `sharp`/resvg ne fait pas cette mise en page : il colle les mots, et
+   * « Trois copies au total » se rasterisait en « Troiscopiesautotal » — parfaitement
+   * lisible pour un test qui ne regarde que la présence d'encre, illisible pour un lecteur.
+   *
+   * La preuve tient sans OCR : à lettres IDENTIQUES, un libellé espacé occupe plus de
+   * largeur qu'un libellé collé. Si les espaces disparaissent, les deux images ont la même
+   * largeur — et ce test tombe.
+   */
+  it("préserve les ESPACES entre les mots — la rasterisation refait la mise en page", async () => {
+    const browser = await getRenderBrowser();
+    const largeur = async (libelle: string): Promise<number> => {
+      const spec = diagramSpecSchema.parse({
+        figKey: "schema-espaces",
+        diagramType: "flowchart",
+        mermaid: `flowchart TD\n  A["${libelle}"]`,
+        elementCount: 1,
+        labels: [libelle],
+        message: "Mesure de largeur d'un libellé.",
+        altText: "Une boîte portant un libellé.",
+        caption: "Mesure.",
+      });
+      const png = await svgToPngViaNavigateur(
+        browser,
+        await renderMermaidSvg(browser, spec, charte),
+      );
+      return (await sharp(png).metadata()).width ?? 0;
+    };
+
+    const [colle, espace] = await Promise.all([
+      largeur("Troiscopiesautotal"),
+      largeur("Trois copies au total"),
+    ]);
+    expect(
+      espace,
+      "un libellé espacé doit être plus large que le même libellé collé",
+    ).toBeGreaterThan(colle);
+  }, 120_000);
 
   it("LÈVE sur un code mermaid invalide — le circuit de secours prend le relais", async () => {
     const browser = await getRenderBrowser();

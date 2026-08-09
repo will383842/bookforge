@@ -80,6 +80,28 @@ export async function renderMermaidSvg(
           securityLevel: "strict",
           theme: "base",
           themeVariables,
+          /**
+           * `htmlLabels: false` — LE DÉFAUT LE PLUS COÛTEUX DU RENDU.
+           *
+           * Par défaut, mermaid pose ses libellés dans des `<foreignObject>` contenant du
+           * HTML. C'est parfait dans un navigateur, et invisible partout ailleurs : aucun
+           * rasteriseur SVG (sharp/resvg, et la plupart des moteurs PDF) ne sait rendre un
+           * `foreignObject`. Les boîtes et les flèches, elles, sont du SVG pur et
+           * survivent — d'où des schémas qui ont l'air corrects tant qu'on ne les lit pas :
+           * trois rectangles reliés par des flèches, et pas un mot dedans.
+           *
+           * Tous les schémas de tous les livres produits jusqu'au 2026-08-09 sont muets,
+           * dans l'EPUB comme dans le PDF. Signalé par l'utilisateur (« pourquoi les
+           * graphiques sont vides ? ») en regardant son premier livre — jamais par un test,
+           * qui vérifiait que le PNG existait et pesait quelque chose.
+           *
+           * Avec `htmlLabels: false`, mermaid émet des `<text>`/`<tspan>` : du SVG que tout
+           * le monde sait rasteriser. `flowchart` ET `class` portent leur propre drapeau,
+           * qui l'emporte sur le réglage global — il faut donc les trois.
+           */
+          htmlLabels: false,
+          flowchart: { htmlLabels: false },
+          class: { htmlLabels: false },
         });
         const { svg } = await mermaid.render("bookforge-schema", code);
         return svg;

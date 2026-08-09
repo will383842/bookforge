@@ -40,7 +40,7 @@ import {
   renderChartPng,
   renderMermaidSvg,
   runCoverInvariants,
-  svgToPng,
+  svgToPngViaNavigateur,
   toEinkVariant,
   verifyChartFacts,
   wcagContrastRatio,
@@ -102,7 +102,14 @@ interface FichiersVisuel {
   einkReadable: boolean;
 }
 
-/** Écrit SVG + PNG 300 DPI + variante e-ink, et rend leurs chemins et la mesure. */
+/**
+ * Écrit SVG + PNG 300 DPI + variante e-ink, et rend leurs chemins et la mesure.
+ *
+ * La rasterisation passe par le NAVIGATEUR, pas par sharp : les libellés d'un schéma
+ * mermaid sont un `<tspan>` par mot, positionnés par la mise en page du moteur de rendu.
+ * resvg ne la fait pas et colle les mots — « Trois copies au total » devenait
+ * « Troiscopiesautotal ». Le SVG écrit à côté reste, lui, parfaitement portable.
+ */
 async function ecrireFichiersDepuisSvg(
   bookId: string,
   figKey: string,
@@ -112,7 +119,7 @@ async function ecrireFichiersDepuisSvg(
   const svgPath = join(dossier, `${figKey}.svg`);
   const pngPath = join(dossier, `${figKey}.png`);
   const einkPath = join(dossier, `${figKey}.eink.png`);
-  const png = await svgToPng(svg);
+  const png = await svgToPngViaNavigateur(await getRenderBrowser(), svg);
   const eink = await toEinkVariant(png);
   writeFileSync(svgPath, svg, "utf8");
   writeFileSync(pngPath, png);
