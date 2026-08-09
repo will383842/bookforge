@@ -9,7 +9,7 @@
  * fichier lit la base, appelle, écrit — rien d'autre.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   BookForgeError,
@@ -36,12 +36,14 @@ import {
   exportFullWrapPdf,
   exportFullWrapPng,
   expectedCoverGeometry,
+  fondImporteEnSvg,
   getRenderBrowser,
   renderChartPng,
   renderMermaidSvg,
   runCoverInvariants,
   svgToPngViaNavigateur,
   toEinkVariant,
+  uriDeDonnees,
   verifyChartFacts,
   wcagContrastRatio,
 } from "@bookforge/visuals";
@@ -701,6 +703,46 @@ function chargerI6(ctx: RunContext): CoverDirections {
   return parse.data;
 }
 
+/**
+ * Le fond importé par l'utilisateur pour ce livre, prêt à être posé — ou `undefined`.
+ *
+ * On le lit par l'ASSET lié au `CoverDesign` de l'édition courante, et pas par un chemin
+ * deviné : c'est le lien que l'écran d'import a posé, et c'est lui qui dit quelle image
+ * l'utilisateur a choisie parmi celles qu'il a pu essayer.
+ *
+ * Un fichier disparu ne fait PAS échouer la couverture : on journalise et on retombe sur le
+ * fond génératif. Un livre entier bloqué parce qu'une image a été déplacée serait une
+ * punition sans rapport avec la faute — et le fond génératif est un vrai fond, pas un
+ * pis-aller vide.
+ */
+async function chargerFondImporte(
+  deps: ExecutorDeps,
+  bookId: string,
+  geometry: Parameters<typeof fondImporteEnSvg>[1],
+): Promise<string | undefined> {
+  const edition = await deps.prisma.edition.findFirst({
+    where: { bookId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (edition === null) return undefined;
+  const design = await deps.prisma.coverDesign.findFirst({
+    where: { editionId: edition.id, chosenBgAssetId: { not: null } },
+    select: { chosenBgAsset: { select: { filePath: true, type: true } } },
+  });
+  const chemin = design?.chosenBgAsset?.filePath;
+  if (chemin === undefined || chemin === null || !existsSync(chemin)) {
+    if (chemin !== undefined && chemin !== null) {
+      deps.log.warn({ bookId, chemin }, "fond importé introuvable : retour au fond génératif");
+    }
+    return undefined;
+  }
+  const extension = chemin.slice(chemin.lastIndexOf(".") + 1).toLowerCase();
+  const mime =
+    extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+  return fondImporteEnSvg(uriDeDonnees(mime, readFileSync(chemin)), geometry);
+}
+
 /** La couleur de texte de la direction : celle qui contraste le plus avec son fond. */
 export function couleurDeTexte(direction: CoverDirections["directions"][number]): string {
   const [fondA, fondB] = direction.palette;
@@ -759,8 +801,23 @@ export async function runCoverRender(
   const texte = couleurDeTexte(direction);
   const style = { fontFamily: direction.bodyFont, textColor: texte };
 
-  const composed = composeCover(direction, attendue, i6.blocks, style);
+  /**
+   * LE FOND IMPORTÉ prime sur le fond génératif (docs/11 §3).
+   *
+   * `CoverDesign.chosenBgAssetId` existait en base depuis le lot 1 et n'était LU par
+   * personne : la couverture reprenait toujours le dégradé dérivé de la direction, même
+   * après un import. `coverMode: "import"` était donc une option qui ne faisait rien.
+   *
+   * Les invariants (contraste, marges, code-barres) tournent ensuite sur la composition
+   * RÉELLE : une image importée ne dispense d'aucun contrôle — c'est même sur elle qu'ils
+   * comptent le plus, puisque personne n'a choisi ses couleurs pour ce titre-là.
+   */
+  const fondImporte = await chargerFondImporte(deps, ctx.bookId, attendue);
+  const optionsFond = fondImporte === undefined ? {} : { backgroundSvg: fondImporte };
+
+  const composed = composeCover(direction, attendue, i6.blocks, style, optionsFond);
   const sansTexte = composeCover(direction, attendue, i6.blocks, style, {
+    ...optionsFond,
     includeTextLayers: false,
   });
 

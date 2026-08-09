@@ -33,6 +33,16 @@ export {
   type CoverInvariantViolation,
   type CoverInvariantsInput,
 } from "./cover/invariants.js";
+export {
+  FORMATS_FOND_IMPORTE,
+  LARGEUR_MINIMALE_PX,
+  LARGEUR_RECOMMANDEE_PX,
+  fondImporteEnSvg,
+  jugerFondImporte,
+  uriDeDonnees,
+  type FormatFondImporte,
+  type VerdictFondImporte,
+} from "./cover/fond-importe.js";
 export { CHART_VIEWPORT, chartConfigFromSpec, renderChartPng } from "./chart.js";
 export {
   CONTRAST_THRESHOLD,
