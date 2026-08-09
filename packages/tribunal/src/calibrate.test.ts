@@ -149,6 +149,25 @@ describe("calibrateJudges — la grille décide de ce qu'elle peut juger", () =>
     expect(gateway.appels).toBe(1);
   });
 
+  it("annonce sa progression couple par couple, total connu d'avance", async () => {
+    // Un étalonnage réel dure plus d'une heure et n'affichait rien avant la dernière
+    // seconde : rien ne distinguait une mesure qui avance d'un processus mort.
+    const vus: string[] = [];
+    const rapport = await calibrateJudges(
+      passerelle(),
+      [juge("J1-enfant", ["chapter_version"]), juge("J17-fluidite", ["book"])],
+      [extrait],
+      {
+        onProgress: (p) => vus.push(`${p.done}/${p.total} ${p.judgeKey} ${p.kind}`),
+      },
+    );
+
+    // Deux couples : l'un mesuré, l'autre écarté — les DEUX comptent dans la progression,
+    // sinon le compteur n'atteindrait jamais son total et paraîtrait bloqué.
+    expect(vus).toEqual(["1/2 J1-enfant measured", "2/2 J17-fluidite not-applicable"]);
+    expect(rapport.entries).toHaveLength(1);
+  });
+
   it("transmet le contrat de lecture et le contexte propre au juge", async () => {
     // Sans eux, un juge qui note « la promesse est-elle tenue ? » note contre une promesse
     // qu'il n'a jamais lue — deuxième forme du même défaut.

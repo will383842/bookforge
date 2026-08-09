@@ -68,14 +68,47 @@ export interface CalibrationReport {
  * sans note humaine pour un juge n'est pas noté par ce juge : l'écart ne se mesure que là
  * où il existe une référence.
  */
+/**
+ * Ce que l'étalonnage dit PENDANT qu'il travaille.
+ *
+ * Un étalonnage réel dure plus d'une heure et n'affichait rien avant la dernière seconde :
+ * impossible de distinguer une mesure qui avance d'un processus mort. Trois exécutions ont
+ * été interrompues sans qu'on sache jamais où elles en étaient.
+ */
+export interface CalibrationProgress {
+  judgeKey: string;
+  sampleId: string;
+  kind: "measured" | "failed" | "not-applicable";
+  /** Couples traités, sur le total à traiter — connu d'avance, donc annonçable. */
+  done: number;
+  total: number;
+  /** Note du juge et écart, quand la mesure a abouti. */
+  judgeScore?: number;
+  gap?: number;
+}
+
 export async function calibrateJudges(
   gateway: LlmGateway,
   judges: readonly JudgeInfo[],
   corpus: readonly CalibrationSample[],
+  options: { onProgress?: (progress: CalibrationProgress) => void } = {},
 ): Promise<CalibrationReport> {
   const entries: CalibrationEntry[] = [];
   const failures: CalibrationReport["failures"] = [];
   const notApplicable: CalibrationReport["notApplicable"] = [];
+
+  // Le total est connu AVANT de commencer : c'est le nombre de couples (juge, texte noté
+  // pour ce juge). L'annoncer permet de dire « 12 sur 84 » plutôt que « ça travaille ».
+  const total = judges.reduce(
+    (somme, judge) =>
+      somme + corpus.filter((sample) => sample.humanScores[judge.key] !== undefined).length,
+    0,
+  );
+  let done = 0;
+  const signaler = (progress: Omit<CalibrationProgress, "done" | "total">): void => {
+    done += 1;
+    options.onProgress?.({ ...progress, done, total });
+  };
 
   for (const judge of judges) {
     for (const sample of corpus) {
@@ -95,6 +128,7 @@ export async function calibrateJudges(
           sampleId: sample.id,
           reason: `la grille n'accepte que ${judge.rubric.targets.join(", ")} — ce texte est un ${targetType}`,
         });
+        signaler({ judgeKey: judge.key, sampleId: sample.id, kind: "not-applicable" });
         continue;
       }
 
@@ -116,14 +150,23 @@ export async function calibrateJudges(
           sampleId: sample.id,
           reason: outcome.failure ?? "verdict sans note",
         });
+        signaler({ judgeKey: judge.key, sampleId: sample.id, kind: "failed" });
         continue;
       }
+      const gap = Math.round((outcome.score - humanScore) * 10) / 10;
       entries.push({
         judgeKey: judge.key,
         sampleId: sample.id,
         humanScore,
         judgeScore: outcome.score,
-        gap: Math.round((outcome.score - humanScore) * 10) / 10,
+        gap,
+      });
+      signaler({
+        judgeKey: judge.key,
+        sampleId: sample.id,
+        kind: "measured",
+        judgeScore: outcome.score,
+        gap,
       });
     }
   }

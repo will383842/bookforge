@@ -164,7 +164,24 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
   }
 
   try {
-    const report = await calibrateJudges(gateway, juges, corpus);
+    // Une ligne PAR COUPLE mesuré. Un étalonnage réel dure plus d'une heure ; sans cela,
+    // rien ne distingue une mesure qui avance d'un processus mort — et trois exécutions
+    // ont été interrompues sans qu'on sache jamais où elles en étaient.
+    const report = await calibrateJudges(gateway, juges, corpus, {
+      onProgress: (p) => {
+        const compteur = `[${String(p.done).padStart(String(p.total).length)}/${p.total}]`;
+        if (p.kind === "measured") {
+          const signe = (p.gap ?? 0) > 0 ? "+" : "";
+          write(
+            `  ${compteur} ${p.judgeKey} sur ${p.sampleId} : ${p.judgeScore} (écart ${signe}${p.gap})`,
+          );
+        } else if (p.kind === "failed") {
+          write(`  ${compteur} ${p.judgeKey} sur ${p.sampleId} : ÉCHEC`);
+        } else {
+          write(`  ${compteur} ${p.judgeKey} sur ${p.sampleId} : non mesurable, écarté`);
+        }
+      },
+    });
 
     if (report.entries.length === 0) {
       // ZÉRO entrée est un échec, qu'il y ait des pannes ou non : un corpus dont aucun
