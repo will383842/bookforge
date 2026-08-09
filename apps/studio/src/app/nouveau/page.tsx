@@ -6,9 +6,9 @@ import {
   LONG_FORMAT_THRESHOLD,
   MAX_QUALITY_LOOPS_DEFAULT,
   SHORT_FORMAT_THRESHOLD,
-  TARGET_WORDS_DEFAULT,
   TARGET_WORDS_MAX,
   TARGET_WORDS_MIN,
+  getRuntime,
   launchOptionsSchema,
 } from "@bookforge/shared";
 import { BandeauErreur } from "@/components/ui";
@@ -52,14 +52,29 @@ function choix(
 }
 
 /**
- * Le référentiel et les DÉFAUTS, lus depuis `launchOptionsSchema` lui-même.
+ * Le référentiel et les DÉFAUTS — le schéma d'abord, la CONFIGURATION DE L'UTILISATEUR
+ * ensuite.
  *
- * Les défauts ne sont pas recopiés : ils sont obtenus en demandant au schéma ce qu'il fait
- * d'un formulaire vide. C'est la seule façon d'être certain que l'écran pré-sélectionne
- * exactement ce que le pipeline appliquerait — la version précédente les avait recopiés à
- * la main, et deux d'entre eux avaient déjà divergé (moule et langues).
+ * Les défauts du schéma ne sont pas recopiés : ils sont obtenus en demandant à
+ * `launchOptionsSchema` ce qu'il fait d'un formulaire vide. C'est la seule façon d'être
+ * certain que l'écran pré-sélectionne exactement ce que le pipeline appliquerait — la
+ * version précédente les avait recopiés à la main, et deux avaient déjà divergé.
+ *
+ * Puis `config.json` a le dernier mot : la section `defaults` de docs/02 §4 existe pour
+ * régler CE formulaire, et personne ne la lisait — `bookforge config set
+ * defaults.wordCount 5000` se validait, s'écrivait, s'affichait dans Réglages… et le
+ * wizard proposait toujours la constante du schéma. Un réglage que rien ne lit n'est pas
+ * un réglage : c'est un fichier. (Trouvé par l'audit du 2026-08-09 : le livre de test
+ * réglé à 5 000 mots est parti à 25 000.)
  */
-function reglagesDuWizard(): Reglages {
+function reglagesDuWizard(defauts_config: {
+  moldSlug: string;
+  audienceSlug: string;
+  wordCount: number;
+  locales: readonly string[];
+  formats: readonly string[];
+  brandLevel: string;
+}): Reglages {
   const defauts = launchOptionsSchema.parse({ title: "—" });
   return {
     audiences: choix(AUDIENCES, AIDE_AUDIENCE),
@@ -67,16 +82,27 @@ function reglagesDuWizard(): Reglages {
     couvertures: choix(COVER_MODES, AIDE_COUVERTURE),
     motsMin: TARGET_WORDS_MIN,
     motsMax: TARGET_WORDS_MAX,
-    motsDefaut: TARGET_WORDS_DEFAULT,
+    motsDefaut: bornerLesMots(defauts_config.wordCount),
     seuilCourt: SHORT_FORMAT_THRESHOLD,
     seuilLong: LONG_FORMAT_THRESHOLD,
     bouclesDefaut: MAX_QUALITY_LOOPS_DEFAULT,
-    mouleDefaut: defauts.mold,
-    audienceDefaut: defauts.audience,
-    marqueDefaut: defauts.brand,
-    localesDefaut: [...defauts.locales],
-    formatsDefaut: [...defauts.formats],
+    mouleDefaut: defauts_config.moldSlug || defauts.mold,
+    audienceDefaut: defauts_config.audienceSlug || defauts.audience,
+    marqueDefaut: defauts_config.brandLevel || defauts.brand,
+    localesDefaut:
+      defauts_config.locales.length > 0 ? [...defauts_config.locales] : [...defauts.locales],
+    formatsDefaut:
+      defauts_config.formats.length > 0 ? [...defauts_config.formats] : [...defauts.formats],
   };
+}
+
+/**
+ * La valeur configurée, RAMENÉE dans les bornes du curseur. Un `wordCount` hors bornes
+ * placerait le curseur sur une valeur qu'il ne sait pas représenter : l'écran afficherait
+ * un chiffre et enverrait l'autre.
+ */
+function bornerLesMots(mots: number): number {
+  return Math.min(TARGET_WORDS_MAX, Math.max(TARGET_WORDS_MIN, mots));
 }
 
 export const dynamic = "force-dynamic";
@@ -147,12 +173,17 @@ export default async function NouveauLivre(): Promise<ReactNode> {
     );
   }
 
+  // `reload: true` : le wizard doit lire le `config.json` d'AUJOURD'HUI — un réglage posé
+  // par `bookforge config set` pendant que le studio tourne s'applique au prochain écran,
+  // pas au prochain redémarrage.
+  const { config } = getRuntime({ reload: true });
+
   return (
     <FormulaireNouveauLivre
       moules={moules}
       personas={personas}
       narrations={narrations}
-      reglages={reglagesDuWizard()}
+      reglages={reglagesDuWizard(config.defaults)}
     />
   );
 }

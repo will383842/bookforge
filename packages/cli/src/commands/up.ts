@@ -7,6 +7,7 @@
  * silencieusement omises (docs/17 §4 — un lot ne prétend jamais faire plus qu'il ne fait).
  */
 
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { DailyBackupReport } from "@bookforge/db/backup";
@@ -20,6 +21,55 @@ import {
   type BookForgePaths,
 } from "@bookforge/shared";
 import { execCommand, type ExecFn } from "../lib/exec";
+
+/**
+ * Prépare un lancement SANS shell sur Windows.
+ *
+ * - Un wrapper npm (`pnpm`) est résolu vers son entrée JavaScript et lancé par le node
+ *   courant : le `.cmd` exigeait un shell, et detached+shell perd le journal (cf.
+ *   `startDetached`).
+ * - Un exécutable (chemin `.exe` ou binaire du PATH) se lance tel quel : sans shell,
+ *   `spawn` n'a plus besoin qu'on protège les espaces du chemin.
+ * - Dernier recours, si le wrapper est introuvable : le shell d'avant, qui démarre le
+ *   service mais journalise mal — un service qui tourne sans journal vaut mieux qu'un
+ *   service qui ne démarre pas.
+ */
+export function resoudreSansShell(
+  command: string,
+  argv: string[],
+  plateforme: NodeJS.Platform = process.platform,
+  chercherWrapper: (nom: string) => string | undefined = entreeJsDuWrapperNpm,
+): { executable: string; argv: string[]; shell: boolean } {
+  if (plateforme !== "win32") return { executable: command, argv, shell: false };
+  const entree = chercherWrapper(command);
+  if (entree !== undefined) {
+    return { executable: process.execPath, argv: [entree, ...argv], shell: false };
+  }
+  const estChemin = command.includes("/") || command.includes("\\");
+  return estChemin || command.toLowerCase().endsWith(".exe")
+    ? { executable: command, argv, shell: false }
+    : { executable: command, argv, shell: true };
+}
+
+/**
+ * L'entrée JavaScript d'un wrapper npm global : `where pnpm` → `…\npm\pnpm.CMD`, dont
+ * l'entrée réelle vit à côté dans `node_modules/<nom>/bin/<nom>.cjs` (convention npm).
+ * `undefined` si la commande n'est pas un wrapper de cette forme.
+ */
+function entreeJsDuWrapperNpm(nom: string): string | undefined {
+  // Un chemin explicite n'est pas un wrapper à résoudre.
+  if (nom.includes("/") || nom.includes("\\")) return undefined;
+  const ou = spawnSync("where", [nom], { encoding: "utf8" });
+  if (ou.status !== 0 || typeof ou.stdout !== "string") return undefined;
+  for (const ligne of ou.stdout.split(/\r?\n/)) {
+    const emplacement = ligne.trim();
+    if (emplacement === "") continue;
+    const dossier = emplacement.slice(0, Math.max(0, emplacement.lastIndexOf("\\")));
+    const candidat = join(dossier, "node_modules", nom, "bin", `${nom}.cjs`);
+    if (existsSync(candidat)) return candidat;
+  }
+  return undefined;
+}
 
 export interface UpStepResult {
   key: string;
@@ -90,13 +140,44 @@ export function realUpDeps(
       const args = process.platform === "win32" ? ["", url] : [url];
       await execCommand(command, args, { timeoutMs: 5_000 });
     },
-    async startDetached(_label, command, args) {
+    async startDetached(label, command, args) {
       const { spawn } = await import("node:child_process");
-      const child = spawn(command, [...args], {
+      const { openSync, mkdirSync } = await import("node:fs");
+      const { join } = await import("node:path");
+
+      /**
+       * La sortie du service va dans `~/BookForge/logs/<label>.log` — plus jamais
+       * `stdio: "ignore"`. La leçon avait déjà été payée une fois (BLOCKED B-001 : le
+       * `stdio: "ignore"` de `testing.ts` a caché un chemin faux pendant des jours), et
+       * elle est revenue sous une autre forme : le worker est mort en pleine exécution le
+       * 2026-08-09, et sa mort n'avait laissé AUCUNE trace nulle part. docs/18 §2 nomme
+       * `logs/` parmi les dossiers de la racine de données ; un dossier de logs vide à côté
+       * d'un processus mort est exactement l'observabilité que ce document interdit.
+       *
+       * Ouverture en APPEND : `up` relancé n'efface pas la trace de la panne qu'on relance
+       * précisément pour comprendre.
+       */
+      mkdirSync(paths.logs, { recursive: true });
+      const journal = openSync(join(paths.logs, `${label}.log`), "a");
+
+      /**
+       * PAS DE SHELL. Le shell n'était là que parce que `pnpm` est un wrapper `.cmd` sur
+       * Windows — et le trio detached+shell+journal PERD la sortie du petit-fils : mesuré
+       * le 2026-08-09 par bissection, cmd.exe écrit ses propres erreurs dans le journal
+       * mais le node qu'il lance n'y écrit jamais, même via une redirection `>>` posée
+       * dans la ligne de commande. Un journal qui ne reçoit que les erreurs du shell est
+       * un journal qui se tait précisément quand le SERVICE meurt.
+       *
+       * On résout donc le wrapper vers son entrée JavaScript et on lance node directement.
+       * Sans shell, plus de cmd.exe intermédiaire, plus de découpage des chemins à
+       * l'espace, et le descripteur du journal arrive au vrai processus.
+       */
+      const { executable, argv, shell } = resoudreSansShell(command, [...args]);
+      const child = spawn(executable, argv, {
         cwd: repoRoot,
         detached: true,
-        stdio: "ignore",
-        shell: process.platform === "win32",
+        stdio: ["ignore", journal, journal],
+        shell,
       });
 
       /**
@@ -133,6 +214,10 @@ export function realUpDeps(
       });
 
       child.unref();
+      // Le descripteur appartient désormais à l'enfant : garder notre copie ouverte ne
+      // servirait qu'à retenir le fichier dans le processus CLI.
+      const { closeSync } = await import("node:fs");
+      closeSync(journal);
       return verdict;
     },
   };

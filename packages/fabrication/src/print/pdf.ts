@@ -233,6 +233,16 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
       { timeout: 120_000, polling: 500 },
     );
 
+    /**
+     * Pose le shim `__name` AVANT d'évaluer une fonction transpilée. Sous tsx — le runtime
+     * du worker de production — esbuild enveloppe les fonctions nommées d'un appel
+     * `__name(...)` ; la fonction est ensuite SÉRIALISÉE vers Chromium, où ce helper
+     * n'existe pas : `ReferenceError: __name is not defined`. Sous vitest, la transformation
+     * n'injecte pas ce helper — le Livre d'Or était vert pendant que CHAQUE fabrication
+     * print de production échouait (trouvé par le livre pilote du 2026-08-09). La chaîne
+     * passée en STRING échappe, elle, à toute transpilation.
+     */
+    await page.evaluate("globalThis.__name = globalThis.__name ?? ((f) => f)");
     const mesures = await page.evaluate(() => {
       const fenetre = globalThis as unknown as {
         document: {

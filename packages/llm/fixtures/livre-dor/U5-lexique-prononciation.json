@@ -1,0 +1,41 @@
+{
+  "entries": [
+    {
+      "term": "NAS",
+      "kind": "sigle",
+      "reading": "prononcer",
+      "spoken": "nasse",
+      "note": "L'usage français dit « un nasse », jamais « èn-a-èsse »."
+    },
+    {
+      "term": "rançongiciel",
+      "kind": "terme-technique",
+      "reading": "prononcer",
+      "spoken": "ran-son-gi-ciel"
+    },
+    {
+      "term": "RAID",
+      "kind": "sigle",
+      "reading": "prononcer",
+      "spoken": "rède",
+      "note": "Comme le mot anglais « raid » — ne pas épeler."
+    },
+    {
+      "term": "USB",
+      "kind": "sigle",
+      "reading": "epeler",
+      "spoken": "u-èsse-bé"
+    }
+  ],
+  "uncertain": [
+    {
+      "term": "Backblaze",
+      "reason": "Nom propre d'entreprise américaine : « back-bléze » est probable, mais la marque n'a jamais publié de prononciation française — à trancher par un humain."
+    }
+  ],
+  "coverage": {
+    "candidatesReceived": 5,
+    "entriesProduced": 4,
+    "termsFoundInText": 1
+  }
+}

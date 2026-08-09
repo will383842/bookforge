@@ -369,6 +369,20 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   targetWords: (ctx) => ctx.options.targetWords,
   sourceChapter: (ctx) => pieceSourcePourTraduction(ctx).content,
   sourceTags: (ctx) => inventaireBalises([pieceSourcePourTraduction(ctx)]),
+  /* --- adaptation orale (U1, U5) — jamais branchées avant le 2026-08-09 : le Livre d'Or
+     lance un plan tronqué qui s'arrête avant, et le premier livre COMPLET du produit réel
+     est mort ici, sur « variables sans source connue ». --- */
+  pieceTitle: (ctx) => pieceOrale(ctx).title,
+  sourceText: (ctx) =>
+    // U5 lit le texte AUDIO-READY (celui que l'oreille entendra) ; U1 lit la pièce écrite.
+    ctx.step.key === "U5" ? textesAudioReady(ctx) : pieceOrale(ctx).content,
+  figDescriptions: (ctx) => descriptionsDesVisuels(ctx),
+  candidateTerms: (ctx) => termesCandidatsProononciation(ctx),
+  houseRules: () =>
+    // Aucune règle maison n'est déposée à ce jour : le dire est une information, un champ
+    // vide serait un oubli. Le jour où la maison fige « Axion-IA se prononce … », la liste
+    // vivra dans la configuration — pas dans un prompt.
+    "AUCUNE prononciation maison figée à ce jour.",
   styleGuideEn: (ctx) => {
     const bible = bibleDeTraduction(ctx) as { styleGuideEn?: unknown };
     return bible.styleGuideEn ?? bible;
@@ -715,6 +729,110 @@ function briefDuChapitre(ctx: RunContext): unknown {
     );
   }
   return brief;
+}
+
+/* ------------------------------------------------- adaptation orale (U1, U5) */
+
+/**
+ * La pièce que l'étape U1 courante adapte pour l'oreille — désignée par sa clé,
+ * `U1:chapitre:<i>` ou `U1:piece:<kind>`, sur le même patron que T2.
+ *
+ * Dans `ctx.pieces`, PAS `ctx.piecesSource` : la source-pour-traduction n'est chargée que
+ * pour les étapes non-françaises (execute.ts), et U1 adapte le manuscrit de SA langue —
+ * le premier passage du Livre d'Or complet l'a dit avec sept étapes rouges.
+ */
+function pieceOrale(ctx: RunContext): PieceEcrite {
+  const chapitre = /^U1:chapitre:(\d+)$/.exec(ctx.step.key);
+  if (chapitre !== null) {
+    const index = Number(chapitre[1]);
+    const piece = ctx.pieces.find(
+      (candidate) =>
+        candidate.kind === "chapitre" && candidate.position === POSITION_CHAPITRE_1 + index - 1,
+    );
+    if (piece !== undefined) return piece;
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Le chapitre ${index} n'est pas écrit alors que ${ctx.step.key} doit l'adapter à l'oral.`,
+      { step: ctx.step.key },
+    );
+  }
+  const parKind = /^U1:piece:([a-z-]+)$/.exec(ctx.step.key);
+  if (parKind !== null) {
+    const piece = ctx.pieces.find((candidate) => candidate.kind === parKind[1]);
+    if (piece !== undefined) return piece;
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `Aucune pièce « ${parKind[1]} » écrite : rien à adapter à l'oral pour ${ctx.step.key}.`,
+      { step: ctx.step.key },
+    );
+  }
+  throw new BookForgeError(
+    "ILLEGAL_TRANSITION",
+    `L'étape ${ctx.step.key} demande une pièce à adapter, mais sa clé n'en désigne aucune.`,
+    { step: ctx.step.key },
+  );
+}
+
+/**
+ * Le texte audio-ready COMPLET, assemblé des sorties U1 dans l'ordre du plan. C'est la
+ * matière de U5 : un lexique de prononciation bâti sur le texte écrit couvrirait des
+ * tournures que l'oreille n'entendra jamais.
+ */
+function textesAudioReady(ctx: RunContext): string {
+  const morceaux: string[] = [];
+  for (const step of ctx.plan.steps) {
+    if (!step.key.startsWith("U1:")) continue;
+    const sortie = ctx.outputs.get(step.key) as { content?: unknown } | undefined;
+    if (typeof sortie?.content === "string") morceaux.push(sortie.content);
+  }
+  if (morceaux.length === 0) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `U5 n'a trouvé aucun texte audio-ready : les étapes U1 n'ont rien produit.`,
+      { step: ctx.step.key },
+    );
+  }
+  return morceaux.join("\n\n");
+}
+
+/**
+ * Les descriptions des visuels de la pièce courante, tirées du plan des visuels A5 : U1
+ * en fait les descriptions parlées qui remplacent les schémas. Une pièce sans visuel le
+ * DIT — un champ vide ressemblerait à un oubli de câblage, et c'est précisément un oubli
+ * de câblage qui a enterré cette étape pendant dix lots.
+ */
+function descriptionsDesVisuels(ctx: RunContext): unknown {
+  const contenu = pieceOrale(ctx).content;
+  const plan = ctx.outputs.get("A5") as { visuals?: unknown[] } | undefined;
+  const visuels = Array.isArray(plan?.visuals) ? plan.visuals : [];
+  const presents = visuels.filter((visuel) => {
+    const figKey = (visuel as { figKey?: unknown } | null)?.figKey;
+    return typeof figKey === "string" && contenu.includes(figKey);
+  });
+  return presents.length === 0 ? "AUCUN visuel dans cette pièce." : presents;
+}
+
+/**
+ * Les termes candidats à la prononciation, pour U5 : l'union de ce que chaque U1 a signalé
+ * (`termsForPronunciation`) et d'un repérage mécanique — sigles en capitales dans le texte
+ * audio-ready. Le repérage est volontairement fruste : c'est U5 qui trie, et son schéma
+ * l'oblige à rendre compte de CHAQUE terme reçu.
+ */
+function termesCandidatsProononciation(ctx: RunContext): string[] {
+  const termes = new Set<string>();
+  for (const step of ctx.plan.steps) {
+    if (!step.key.startsWith("U1:")) continue;
+    const sortie = ctx.outputs.get(step.key) as { termsForPronunciation?: unknown } | undefined;
+    if (Array.isArray(sortie?.termsForPronunciation)) {
+      for (const terme of sortie.termsForPronunciation) {
+        if (typeof terme === "string" && terme.length > 0) termes.add(terme);
+      }
+    }
+  }
+  for (const sigle of textesAudioReady(ctx).match(/\b[A-ZÀ-Ý]{2,8}\b/g) ?? []) {
+    termes.add(sigle);
+  }
+  return [...termes].sort((a, b) => a.localeCompare(b, "fr"));
 }
 
 /** La pièce déjà écrite pour le chapitre courant. */

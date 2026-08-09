@@ -604,6 +604,38 @@ const RESERVE_CONSIGNE =
 type CommandHandler = (deps: CommandDeps, payload: CommandPayload) => Promise<CommandOutcome>;
 
 /**
+ * Enfile le run qui vient d'être CRÉÉ — ou le déclare mort, mais jamais entre les deux.
+ *
+ * Le 2026-08-09, l'enfilage BullMQ a levé (jobId à deux-points) APRÈS `launchRun` : la
+ * commande est passée `failed`, mais le run restait `running` avec zéro job — un état que
+ * rien ne pouvait plus faire bouger, et qui verrouillait le livre entier (« un seul run
+ * actif par livre », docs/04 §3 : `running` compte). Un run qu'on n'a pas su mettre en file
+ * n'est pas « en cours », il a ÉCHOUÉ — le dire en base rend le bouton « relancer »
+ * disponible au lieu d'un 0 % éternel.
+ */
+async function enfilerLeRunLance(
+  deps: CommandDeps,
+  runId: string,
+): Promise<{ status: "failed"; message: string } | undefined> {
+  try {
+    await deps.relancer?.(runId);
+    return undefined;
+  } catch (cause) {
+    const message = errorMessage(cause);
+    // Par `markRun`, comme toute transition : `running → failed` est légale dans la machine
+    // à états, et la raison reste lisible dans `pausedReason` — le seul champ de motif que
+    // le run porte.
+    await markRun(deps.prisma, runId, "failed", `enfilage impossible : ${message}`);
+    return {
+      status: "failed",
+      message:
+        `Le run a été créé puis marqué en échec : impossible de le mettre en file (${message}). ` +
+        `Le livre n'est pas verrouillé — corriger la cause puis relancer.`,
+    };
+  }
+}
+
+/**
  * `start-run` — lancer une génération ou une mise à jour (docs/06 §2, docs/15 §1).
  *
  * `runKind` absent vaut `full` : c'est le comportement que le Studio a posé avant que le
@@ -628,7 +660,8 @@ const startRun: CommandHandler = async (deps, payload) => {
       select: { editionId: true },
     });
     if (run.editionId !== null) await assignerCodeCampagne(deps.prisma, run.editionId);
-    await deps.relancer?.(lance.runId);
+    const echecEnfilage = await enfilerLeRunLance(deps, lance.runId);
+    if (echecEnfilage !== undefined) return echecEnfilage;
     return {
       status: "done",
       message: `Run complet lancé : ${lance.plan.steps.length} étapes planifiées (docs/06 §2).`,
@@ -645,7 +678,8 @@ const startRun: CommandHandler = async (deps, payload) => {
     kind,
     ...(payload.scope === undefined ? {} : { scope: payload.scope }),
   });
-  await deps.relancer?.(lance.runId);
+  const echecEnfilage = await enfilerLeRunLance(deps, lance.runId);
+  if (echecEnfilage !== undefined) return echecEnfilage;
   const reserves = [
     ...(payload.scope?.reason === undefined ? [] : [RESERVE_CONSIGNE]),
     ...(traduction === undefined ? [] : [traduction.reserve]),

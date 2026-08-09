@@ -515,10 +515,33 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // synthèse en V1.1) » : ces deux étapes sont planifiées même sans format `audio`, car
   // docs/06 §2 les place dans le DAG type. Le format `audio` ajoute, lui, le découpage et
   // le jugement d'écoute.
-  push(llm("U1", "U1-adaptateur-oral", [manuscriptCompleteKey], { cost: 2 }));
-  push(llm("U5", "U5-lexique-prononciation", [manuscriptCompleteKey]));
+  //
+  // U1 est PAR PIÈCE, comme T2 — c'est le contrat du gabarit (« Pièce à adapter :
+  // {{pieceTitle}} »), et docs/06 §2 ne fixe aucune cardinalité, pas plus que pour
+  // « traduction EN » qui s'éclate en T2:… par pièce. La version « U1 une fois pour tout
+  // le livre » ne pouvait pas COMPILER : le gabarit demandait pieceTitle, sourceText et
+  // figDescriptions, et aucune source de contexte ne peut désigner « la » pièce d'une
+  // étape qui les couvre toutes. Personne ne l'avait vu parce que le Livre d'Or lance un
+  // plan TRONQUÉ (`until`) qui s'arrête avant U1 — le premier livre complet du produit
+  // réel, le 2026-08-09, est mort ici.
+  const adaptationsOrales: string[] = [];
+  for (let i = 1; i <= chapitres; i += 1) {
+    const key = `U1:chapitre:${i}`;
+    push(llm(key, "U1-adaptateur-oral", [manuscriptCompleteKey], { cost: 2 }));
+    adaptationsOrales.push(key);
+  }
+  for (const kind of ["preambule", "introduction", "conclusion", "essentiel"] as const) {
+    if (!piecePlanifiee(mold, kind)) continue;
+    const key = `U1:piece:${kind}`;
+    push(llm(key, "U1-adaptateur-oral", [manuscriptCompleteKey], { cost: 2 }));
+    adaptationsOrales.push(key);
+  }
+  // U5 lit le texte AUDIO-READY (son gabarit : « Texte audio-ready du livre ») : il vient
+  // APRÈS les adaptations, pas à côté — un lexique de prononciation bâti sur le texte
+  // écrit couvrirait des tournures que l'oreille n'entendra jamais.
+  push(llm("U5", "U5-lexique-prononciation", adaptationsOrales));
   if (options.formats.includes("audio")) {
-    push(llm("U2", "U2-didascalies-voix", ["U1"]));
+    push(llm("U2", "U2-didascalies-voix", adaptationsOrales));
     push(llm("U3", "U3-decoupeur-audio", ["U2"]));
     push(llm("U4", "U4-juge-ecoute", ["U3", "U5"]));
   }
@@ -594,7 +617,10 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // humain (bloquant) → ready »). C'est la seule étape que le pipeline ne peut pas franchir
   // seul, et elle dépend de TOUT ce qui est livrable.
   push(
-    mecanique("CHECKPOINT-FINAL", ["PAQUET-WEB:fr", ...traductions, "U1", "U5", "Z6"], {
+    // `U5` porte transitivement toutes les adaptations U1:… — les relister ici ne dirait
+    // rien de plus, et un oubli lors d'un futur changement de la liste dirait quelque
+    // chose de faux.
+    mecanique("CHECKPOINT-FINAL", ["PAQUET-WEB:fr", ...traductions, "U5", "Z6"], {
       humanGate: true,
     }),
   );

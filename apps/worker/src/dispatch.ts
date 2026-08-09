@@ -42,9 +42,54 @@ import type { StepJobData } from "./main";
  * d'ajouter un job dont le `jobId` existe déjà, tant qu'il n'a pas été purgé — et
  * `DEFAULT_JOB_OPTIONS` conserve les jobs terminés (docs/06 §6, timeline consultable), donc
  * la protection tient pour toute la durée du run.
+ *
+ * AUCUN deux-points dans l'identifiant. BullMQ 6 refuse les `jobId` contenant `:` (réservé
+ * à ses clés Redis internes), avec une tolérance accidentelle pour EXACTEMENT trois
+ * segments — `runId:BRIEF` (2) et `runId:REDACTION:chapitre:1` (4) jetaient tous les deux.
+ * En production, CHAQUE `start-run` échouait donc à l'enfilage : run créé « running »,
+ * zéro job, livre figé à 0 % pour toujours. Le Livre d'Or ne pouvait pas le voir : son
+ * moteur (`driveRun`) exécute les étapes en boucle dans le processus, sans jamais toucher
+ * au transport. Trouvé le 2026-08-09 par le premier livre créé dans le VRAI produit.
+ * Le point remplace le deux-points : absent des clés d'étapes comme des cuid, il préserve
+ * l'unicité — et `verifierJobId` fige le contrat.
  */
 export function jobId(runId: string, stepKey: string): string {
-  return `${runId}:${stepKey}`;
+  return `${runId}.${stepKey}`.replaceAll(":", ".");
+}
+
+/** Le contrat que BullMQ impose aux identifiants — exporté pour être TESTÉ contre le vrai. */
+export function verifierJobId(id: string): boolean {
+  return !id.includes(":") && `${parseInt(id, 10)}` !== id;
+}
+
+/**
+ * Enfile une étape en écartant d'abord son CADAVRE, s'il y en a un.
+ *
+ * L'anti-doublon par `jobId` a un revers que seul le transport réel montre : BullMQ ignore
+ * SILENCIEUSEMENT un `add` dont l'identifiant existe déjà — y compris quand le job existant
+ * est `failed` ou `completed`, que `removeOnFail/removeOnComplete: false` conservent pour
+ * toujours. Conséquence mesurée le 2026-08-09 : après UN échec de job, l'étape restait
+ * `pending` en base et AUCUNE relance ne pouvait plus l'atteindre — `retry-step`,
+ * `regenerate-chapter` et la reprise après pause enfilaient dans le vide, sans erreur.
+ * Les tests ne pouvaient pas le voir : toutes les files y sont des objets maison.
+ *
+ * La règle : l'anti-doublon protège les jobs VIVANTS (waiting, active, delayed,
+ * prioritized) — deux dispatchs simultanés de la même étape n'en font qu'un. Un job mort,
+ * lui, n'est pas un doublon : c'est de l'histoire, et l'histoire du run vit dans
+ * `StepState`, pas dans Redis. On l'écarte, puis on enfile.
+ */
+export async function enfilerEnPurgeantLeCadavre(
+  queue: Queue<StepJobData>,
+  runId: string,
+  stepKey: string,
+): Promise<void> {
+  const id = jobId(runId, stepKey);
+  const existant = await queue.getJob(id);
+  if (existant !== undefined && existant !== null) {
+    const etat = await existant.getState();
+    if (etat === "completed" || etat === "failed") await existant.remove();
+  }
+  await queue.add(stepKey, { runId, stepKey }, { jobId: id });
 }
 
 export interface DispatchResult {
@@ -104,7 +149,7 @@ export async function dispatchRun(
       deps.log.error({ runId, step: step.key, queue: step.queue }, "file inconnue dans le plan");
       continue;
     }
-    await queue.add(step.key, { runId, stepKey: step.key }, { jobId: jobId(runId, step.key) });
+    await enfilerEnPurgeantLeCadavre(queue, runId, step.key);
     enqueued.push(step.key);
   }
 

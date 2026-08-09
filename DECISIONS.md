@@ -2532,3 +2532,47 @@ seul texte. J4, J5, J10, J14 passent de un ou deux textes à trois ou quatre.
 sur des juges de chapitre, mesurés contre des notes provisoires qui sont les miennes et non
 celles de Will (D-049). Régler un seuil bloquant sur cette base reviendrait à refaire, en
 plus discret, l'erreur que ce correctif vient d'éviter.
+
+## D-050 — Les deux derniers murs avant le premier livre complet, et le livre qui est passé
+
+La suite de D-049. Après le câblage d'U1/U5, le livre pilote (8 000 mots, la taille exacte du
+pilote de docs/17 §6) a encore trouvé deux défauts, chacun invisible par construction à tout
+l'appareil de test :
+
+8. **DOUBLE-JURY échouait sur toute machine où `calibrate` avait tourné — et sur aucune
+   machine de test.** `lireEtalonnage` FILTRAIT les entrées du fichier d'étalonnage sans les
+   TAILLER : `bookforge calibrate` écrit des entrées riches (`sampleId`, `gap`), le schéma
+   strict du rapport qualité refuse tout champ inconnu. Les racines temporaires des tests
+   n'ont jamais de fichier d'étalonnage : ce lecteur n'avait jamais lu un vrai fichier. Le
+   commentaire du code revendiquait « une seule règle pour les deux » — l'écrivain et le
+   lecteur en avaient deux. Taillé aux trois champs ; `etalonnage.test.ts` lit désormais une
+   copie du fichier réellement écrit.
+
+9. **CHAQUE fabrication print de production échouait — et le Livre d'Or était vert.** Sous
+   tsx (le runtime du worker de production), esbuild enveloppe les fonctions nommées d'un
+   appel `__name(...)` ; la fonction de mesure typographique est SÉRIALISÉE vers Chromium,
+   où ce helper n'existe pas : `ReferenceError: __name is not defined`. Sous vitest, la
+   transformation n'injecte pas ce helper. Même code, deux runtimes, deux vérités. Un shim
+   d'une ligne, passé en CHAÎNE (donc jamais transpilé), précède l'évaluation.
+
+**Et le livre est passé.** `108/109, 0 échec, paused_user : « CHECKPOINT-FINAL attend une
+validation humaine (ADR-9) »` — l'état final contractuel exact. Sur le disque : EPUB FR et EN
+(epubcheck : 0 fatale / 0 erreur / 0 avertissement), PDF intérieur print FR et EN, kit KDP
+complet (couverture, full-wrap, métadonnées, déclaration IA, plan de lancement, contenu A+),
+paquet web avec ses jaquettes en trois tailles et son `INCOMPLET.md` honnête (ASIN et URL
+Amazon n'existent qu'après publication). Les onze onglets de l'atelier répondent 200 sur ce
+livre. C'est la PREMIÈRE fois que le produit réel — wizard → CommandQueue → worker → BullMQ →
+Tribunal → fabrication — mène un livre du titre au point de contrôle.
+
+**Le décompte de l'audit** : neuf défauts de production corrigés, chacun avec le test qui
+manquait, dont sept qu'aucun des 2 236 tests ne POUVAIT voir — cinq parce que les files
+étaient truquées, un parce que la racine de test est toujours vierge, un parce que le runtime
+de test transpile autrement que celui de production. La leçon d'ensemble est celle du vert
+menteur d'environnement : _un test qui ne partage ni le transport, ni les données, ni le
+runtime de la production certifie un autre produit que celui qu'on livre._
+
+**Rangement** : les cinq livres d'essai morts pendant l'audit sont à la corbeille
+(réversibles) ; le pilote réussi reste dans la bibliothèque, en attente de SA validation au
+point de contrôle — c'est l'état exact dans lequel un vrai livre attendrait son auteur.
+`defaults.wordCount` reste à 8 000 : c'est la taille du pilote de docs/17 §6, et la seule
+forme que le mode simulé mène au bout (3 chapitres, docs/05 §5).

@@ -1079,8 +1079,13 @@ export async function runDoubleJury(
  * « comparaisons d'étalonnage » dans le rapport qualité). Absente ⇒ tableau vide — un
  * étalonnage jamais fait est une information, pas une erreur ; ILLISIBLE ⇒ avertissement
  * journalisé et tableau vide, car un fichier corrompu ne doit pas bloquer un livre.
+ *
+ * Exportée pour être testée contre le fichier que `calibrate` ÉCRIT VRAIMENT : les racines
+ * temporaires des tests n'ayant jamais d'étalonnage, ce lecteur n'avait jamais lu un vrai
+ * fichier avant le 2026-08-09 — et il en gardait les champs riches, que le schéma strict du
+ * rapport refusait.
  */
-function lireEtalonnage(
+export function lireEtalonnage(
   deps: ExecutorDeps,
   locale: "fr" | "en",
 ): { judgeKey: string; humanScore: number; judgeScore: number }[] {
@@ -1093,14 +1098,25 @@ function lireEtalonnage(
     if (!existsSync(chemin)) return [];
     const brut = JSON.parse(readFileSync(chemin, "utf8")) as { entries?: unknown };
     if (!Array.isArray(brut.entries)) return [];
-    return brut.entries
-      .map((entree) => entree as { judgeKey?: unknown; humanScore?: unknown; judgeScore?: unknown })
-      .filter(
-        (entree): entree is { judgeKey: string; humanScore: number; judgeScore: number } =>
-          typeof entree.judgeKey === "string" &&
-          typeof entree.humanScore === "number" &&
-          typeof entree.judgeScore === "number",
-      );
+    return (
+      brut.entries
+        .map(
+          (entree) => entree as { judgeKey?: unknown; humanScore?: unknown; judgeScore?: unknown },
+        )
+        .filter(
+          (entree): entree is { judgeKey: string; humanScore: number; judgeScore: number } =>
+            typeof entree.judgeKey === "string" &&
+            typeof entree.humanScore === "number" &&
+            typeof entree.judgeScore === "number",
+        )
+        // TAILLÉ aux trois champs, pas seulement filtré : `bookforge calibrate` écrit des
+        // entrées RICHES (`sampleId`, `gap`), et le schéma strict du rapport qualité
+        // refuse tout champ inconnu. Garder l'objet entier faisait échouer DOUBLE-JURY sur
+        // toute machine où `calibrate` avait déjà tourné — et sur AUCUNE machine de test,
+        // dont les racines temporaires n'ont jamais de fichier d'étalonnage. Trouvé par le
+        // premier livre complet du produit réel, le 2026-08-09.
+        .map(({ judgeKey, humanScore, judgeScore }) => ({ judgeKey, humanScore, judgeScore }))
+    );
   } catch (error) {
     deps.log.warn({ err: error }, "étalonnage illisible : rapport qualité sans comparaisons");
     return [];

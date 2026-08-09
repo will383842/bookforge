@@ -64,3 +64,39 @@ export function buildProgressEvent(input: {
     emittedAt: (input.now ?? new Date()).toISOString(),
   });
 }
+
+/**
+ * Traite un message BRUT reçu du canal Redis, et NE LÈVE JAMAIS.
+ *
+ * Cette fonction existe parce que son absence a tué le worker. Le handler faisait
+ * `safeParse(JSON.parse(raw))` : le `safeParse` protégeait du mauvais schéma, mais le
+ * `JSON.parse` était dehors — un seul octet non-JSON publié sur le canal levait une
+ * SyntaxError non rattrapée dans un listener ioredis, et le processus entier mourait.
+ * Prouvé par reproduction le 2026-08-09 : `redis-cli PUBLISH bookforge:progress "{"`,
+ * worker mort, port 4781 fermé, zéro trace.
+ *
+ * Un canal Redis est une frontière au même titre qu'une requête HTTP : n'importe quel
+ * processus de la machine peut y écrire. Ce qui en arrive se valide en entier — la SYNTAXE
+ * comme le schéma — et l'invalide se journalise puis s'ignore.
+ */
+export function traiterMessageDeProgression(
+  raw: string,
+  diffuser: (event: ProgressEvent) => void,
+  journal: { warn: (data: object, message: string) => void },
+): void {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    journal.warn(
+      { brut: raw.slice(0, 200) },
+      "événement de progression illisible (non-JSON), ignoré",
+    );
+    return;
+  }
+  const parsed = progressEventSchema.safeParse(json);
+  // Un événement malformé est ignoré et JOURNALISÉ : le laisser passer afficherait une
+  // progression fausse dans la timeline (docs/06 §6).
+  if (parsed.success) diffuser(parsed.data);
+  else journal.warn({ issues: parsed.error.issues }, "événement de progression invalide, ignoré");
+}

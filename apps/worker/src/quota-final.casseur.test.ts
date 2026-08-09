@@ -35,6 +35,9 @@ function filesFactices(): ReadonlyMap<QueueName, Queue<StepJobData>> {
   const faux = {
     add: async () => ({}),
     addBulk: async () => [],
+    // La purge des cadavres interroge l'existant avant d'enfiler ; « aucun job » suffit
+    // ici — le transport réel a son propre fichier (`transport.integration.test.ts`).
+    getJob: async () => null,
   } as unknown as Queue<StepJobData>;
   return new Map<QueueName, Queue<StepJobData>>([
     ["llm", faux],

@@ -139,13 +139,13 @@ beforeAll(async () => {
     },
   });
 
-  // Le périmètre du lot 6 (docs/17) : jusqu'au paquet web — fabrication FR (EPUB validé
-  // epubcheck, PDF print), kit KDP et paquet web compris. La traduction EN (lot 7)
-  // étendra encore.
-  const lance = await launchRun(client, {
-    bookId: book.id,
-    until: ["PAQUET-WEB:fr", "KIT-KDP:en"],
-  });
+  // Le plan COMPLET — plus jamais de `until`. Le plan tronqué s'arrêtait avant U1, U5 et
+  // CHECKPOINT-FINAL : ces étapes n'avaient donc JAMAIS tourné nulle part, leurs variables
+  // de contexte n'avaient jamais été branchées, et le premier livre complet du produit
+  // réel est mort dessus le 2026-08-09 (« variables sans source connue »). Un e2e maître
+  // qui n'exécute pas le plan que la production lance certifie un autre produit que celui
+  // qu'on livre.
+  const lance = await launchRun(client, { bookId: book.id });
   runId = lance.runId;
   planKeys = lance.plan.steps.map((step) => step.key);
 
@@ -173,7 +173,7 @@ describe("le pipeline mène le Livre d'Or jusqu'au manuscrit complet", () => {
     ).toEqual([]);
   });
 
-  it("termine toutes les étapes du plan", async (ctx) => {
+  it("termine toutes les étapes du plan — sauf le point de contrôle humain", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const id = exige(ctx, runId, "run");
     const etats = await client.stepState.findMany({
@@ -181,15 +181,26 @@ describe("le pipeline mène le Livre d'Or jusqu'au manuscrit complet", () => {
       select: { stepKey: true, status: true },
     });
     const pasFinies = etats.filter((etat) => etat.status !== "done").map((etat) => etat.stepKey);
-    expect(pasFinies, "étapes non terminées").toEqual([]);
+    // CHECKPOINT-FINAL est la SEULE étape que le pipeline n'a pas le droit de franchir
+    // seul (ADR-9) : la voir « non terminée » est le comportement contractuel, pas un
+    // reste. Toute autre étape non finie est un échec.
+    expect(pasFinies, "étapes non terminées").toEqual(["CHECKPOINT-FINAL"]);
     expect(etats).toHaveLength(planKeys.length);
   });
 
-  it("conclut le run", async (ctx) => {
+  it("s'arrête au point de contrôle final, en attente d'un humain (ADR-9)", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const id = exige(ctx, runId, "run");
     const run = await client.pipelineRun.findUniqueOrThrow({ where: { id } });
-    expect(run.status).toBe("completed");
+    // Le plan COMPLET ne se « termine » jamais tout seul : il s'arrête devant l'humain.
+    // Un `completed` ici voudrait dire que le pipeline a validé le livre à la place de
+    // son auteur — c'est précisément ce qu'ADR-9 interdit.
+    expect(run.status).toBe("paused_user");
+    const checkpoint = await client.stepState.findFirst({
+      where: { runId: id, stepKey: "CHECKPOINT-FINAL" },
+      select: { status: true },
+    });
+    expect(checkpoint?.status).not.toBe("done");
   });
 
   it("exécute VÉRIF-PROMPTS avant toute rédaction (docs/07 §4)", (ctx) => {

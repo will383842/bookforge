@@ -107,3 +107,126 @@ describe("bookforge up — le worker et le studio démarrent VRAIMENT", () => {
     expect(rapport.steps.find((step) => step.key === "studio-build")?.status).toBe("skipped");
   });
 });
+
+describe("realUpDeps.startDetached — la sortie du service atterrit dans un journal", () => {
+  /**
+   * QUATRIÈME DÉFAUT de cette famille, trouvé par l'audit du 2026-08-09 : `stdio: "ignore"`.
+   * Le worker est mort en pleine exécution (un octet non-JSON sur le canal Redis), et sa
+   * mort n'avait laissé AUCUNE trace — `~/BookForge/logs/` était vide à côté d'un port
+   * fermé. La leçon de B-001 (« le stdio: ignore de testing.ts interdisait de voir la
+   * panne ») était revenue sous une autre forme.
+   *
+   * Ces tests utilisent le VRAI `startDetached` sur un processus jetable : c'est le geste
+   * réel — spawn détaché, descripteur transmis — qui doit écrire le journal, pas un mock
+   * qui promettrait qu'il le fait.
+   */
+  it("écrit la sortie du processus dans logs/<label>.log", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const racine = mkdtempSync(join(tmpdir(), "bookforge-up-logs-"));
+    const { realUpDeps } = await import("./up");
+    const reels = realUpDeps(repoRoot(), createPaths(racine));
+
+    // `node -p 1` écrit « 1 » et sort aussitôt : le verdict sera « terminé aussitôt »
+    // (c'est le comportement correct pour un non-service), mais la trace doit être là.
+    await reels.startDetached("audit-jetable", process.execPath, ["-p", "1"]);
+    // Le processus détaché écrit après que `startDetached` a rendu la main : on attend le
+    // contenu, pas seulement le fichier.
+    const fichier = join(racine, "logs", "audit-jetable.log");
+    const contenu = await attendreContenu(fichier);
+    expect(contenu).toContain("1");
+  });
+
+  it("APPEND d'un lancement à l'autre : relancer n'efface pas la trace de la panne", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const racine = mkdtempSync(join(tmpdir(), "bookforge-up-append-"));
+    const { realUpDeps } = await import("./up");
+    const reels = realUpDeps(repoRoot(), createPaths(racine));
+
+    await reels.startDetached("audit-jetable", process.execPath, ["-e", "console.log(111)"]);
+    await reels.startDetached("audit-jetable", process.execPath, ["-e", "console.log(222)"]);
+
+    const fichier = join(racine, "logs", "audit-jetable.log");
+    const contenu = await attendreContenu(fichier, (c) => c.includes("111") && c.includes("222"));
+    // On relance `up` précisément pour comprendre la panne précédente : elle doit y être encore.
+    expect(contenu).toContain("111");
+    expect(contenu).toContain("222");
+  });
+});
+
+/** Relit le fichier jusqu'à ce qu'il ait du contenu (ou 5 s) — un détaché écrit quand il veut. */
+async function attendreContenu(
+  fichier: string,
+  pret: (contenu: string) => boolean = (c) => c.trim().length > 0,
+): Promise<string> {
+  const { existsSync } = await import("node:fs");
+  for (let essai = 0; essai < 50; essai += 1) {
+    if (existsSync(fichier)) {
+      const contenu = readFileSync(fichier, "utf8");
+      if (pret(contenu)) return contenu;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return existsSync(fichier) ? readFileSync(fichier, "utf8") : "";
+}
+
+describe("resoudreSansShell — le lancement sans cmd.exe", () => {
+  const wrapper = (reponses: Record<string, string | undefined>) => (nom: string) => reponses[nom];
+
+  it("résout un wrapper npm vers node + son entrée JS, sans shell", async () => {
+    const { resoudreSansShell } = await import("./up");
+    const r = resoudreSansShell(
+      "pnpm",
+      ["run", "start"],
+      "win32",
+      wrapper({ pnpm: "C:\npm\node_modules\pnpm\bin\pnpm.cjs" }),
+    );
+    expect(r.shell).toBe(false);
+    expect(r.executable).toBe(process.execPath);
+    expect(r.argv).toEqual(["C:\npm\node_modules\pnpm\bin\pnpm.cjs", "run", "start"]);
+  });
+
+  it("lance un exécutable à chemin (même avec espaces) sans shell — spawn n'a plus à le protéger", async () => {
+    const { resoudreSansShell } = await import("./up");
+    const r = resoudreSansShell(
+      "C:\Program Files\nodejs\node.exe",
+      ["-p", "1"],
+      "win32",
+      wrapper({}),
+    );
+    expect(r).toEqual({
+      executable: "C:\Program Files\nodejs\node.exe",
+      argv: ["-p", "1"],
+      shell: false,
+    });
+  });
+
+  it("garde le shell en DERNIER recours pour un nom nu non résolu", async () => {
+    // Un service qui tourne sans journal vaut mieux qu'un service qui ne démarre pas :
+    // si le wrapper est introuvable, on démarre comme avant, on ne refuse pas.
+    const { resoudreSansShell } = await import("./up");
+    expect(resoudreSansShell("pnpm", [], "win32", wrapper({})).shell).toBe(true);
+  });
+
+  it("ne touche à rien hors Windows", async () => {
+    const { resoudreSansShell } = await import("./up");
+    expect(resoudreSansShell("pnpm", ["x"], "linux", wrapper({ pnpm: "/npm/pnpm.cjs" }))).toEqual({
+      executable: "pnpm",
+      argv: ["x"],
+      shell: false,
+    });
+  });
+
+  it("SUR CETTE MACHINE, `pnpm` se résout réellement — le worker sera journalisé", async () => {
+    // Test d'environnement volontaire : si la résolution échoue ici, le produit retombe
+    // sur le shell et les journaux redeviennent muets. Autant le savoir par un test rouge
+    // que par la prochaine mort silencieuse.
+    const { resoudreSansShell } = await import("./up");
+    const r = resoudreSansShell("pnpm", ["--version"]);
+    if (process.platform === "win32") {
+      expect(r.shell).toBe(false);
+      expect(r.argv[0]).toMatch(/pnpm\.cjs$/);
+    }
+  });
+});

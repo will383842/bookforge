@@ -90,6 +90,10 @@ function files(options: { enPanne?: boolean } = {}): ReadonlyMap<QueueName, Queu
       publies.push(data.stepKey);
       return {};
     },
+    // La purge des cadavres (dispatch) interroge l'existant avant d'enfiler. « Aucun job »
+    // est la réponse d'une file neuve — le comportement du transport réel, lui, est prouvé
+    // par `transport.integration.test.ts` contre le vrai BullMQ.
+    getJob: async () => null,
   } as unknown as Queue<StepJobData>;
   return new Map<QueueName, Queue<StepJobData>>([
     ["llm", faux],

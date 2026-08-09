@@ -241,7 +241,8 @@ describe("ordre contractuel — rien n'échappe au jugement final (docs/06 §2)"
   });
 
   it("fait dépendre le checkpoint final humain de tout le livrable (ADR-9)", () => {
-    for (const cle of ["PAQUET-WEB:fr", "KIT-KDP:en", "U1", "U5", "Z6"]) {
+    // `U1:chapitre:1` transitivement via U5 : le checkpoint attend AUSSI l'audio-ready.
+    for (const cle of ["PAQUET-WEB:fr", "KIT-KDP:en", "U1:chapitre:1", "U5", "Z6"]) {
       expect(dependDe(steps, "CHECKPOINT-FINAL", cle), cle).toBe(true);
     }
     const final = steps.find((step) => step.key === "CHECKPOINT-FINAL");
@@ -311,8 +312,13 @@ describe("les options du wizard changent le plan, et rien d'autre (docs/10 §1)"
   it("archive le texte audio-ready même sans format audio, et n'ajoute la chaîne d'écoute que s'il est demandé", () => {
     // docs/06 §2 : « U1 adaptation orale + U5 lexique de prononciation (texte audio-ready
     // ARCHIVÉ — synthèse en V1.1) » figure dans le DAG type, format audio ou non.
+    // U1 par PIÈCE, comme T2 : le gabarit adapte « la pièce », pas « le livre ». La
+    // version mono-étape ne pouvait pas compiler (pieceTitle sans pièce désignée) — le
+    // premier livre complet du produit réel est mort dessus le 2026-08-09.
     const sans = cles(buildRunPlan({ options: options(), mold: mold() }).steps);
-    expect(sans).toContain("U1");
+    expect(sans).toContain("U1:chapitre:1");
+    expect(sans).toContain("U1:piece:conclusion");
+    expect(sans).not.toContain("U1");
     expect(sans).toContain("U5");
     expect(sans).not.toContain("U3");
 

@@ -1,0 +1,17 @@
+{
+  "content": "Imaginez un instant que votre ordinateur refuse de démarrer ce soir. Pas demain, pas dans un an : ce soir. Qu'est-ce qui disparaît avec lui ? Prenez trois secondes avant de répondre. Les photos des dix dernières années. Les documents administratifs que vous avez mis des heures à rassembler. Ce projet commencé un dimanche de pluie et jamais montré à personne. Voilà ce que ce chapitre vous propose : regarder en face ce que vous risquez de perdre, et comprendre pourquoi vous ne le voyez pas venir. Car la perte de données ne prévient pas. Elle ne fait pas de bruit. Un disque qui meurt, dans la grande majorité des cas, meurt en silence, un matin ordinaire, entre deux gestes que vous avez faits mille fois. Les études des grands hébergeurs le montrent année après année : la panne matérielle visible, celle qu'on imagine, celle du disque qui grince, ne représente qu'une petite part des pertes réelles. Le reste, ce sont les suppressions accidentelles, les synchronisations mal comprises, les rançongiciels, et l'usure invisible. Autrement dit : la cause principale de la perte de vos données, c'est le quotidien. Reprenons l'histoire de ce long métrage presque effacé en mille neuf cent quatre-vingt-dix-huit. Une commande de nettoyage lancée sur le mauvais serveur, et des années de travail qui s'évaporent. Ce qui a sauvé le film ce jour-là, ce n'est ni la technologie, ni un plan de reprise sophistiqué : c'est une copie, une seule, ramenée à la maison par une employée pour travailler pendant son congé. Une copie qui n'aurait jamais dû exister selon les règles de l'entreprise. Retenez cette idée, elle reviendra tout au long du livre : une sauvegarde qui existe vaut toujours mieux qu'un plan parfait qui n'existe pas. Dans les pages qui viennent, nous allons d'abord nommer les vraies causes de perte, puis mesurer ce qu'elles coûtent, non pas en chiffres abstraits, mais en heures de votre vie et en souvenirs irremplaçables.",
+  "wordCount": 324,
+  "spokenVisuals": [
+    {
+      "figKey": "graphique-causes-de-perte",
+      "spokenText": "Si l'on classait les causes de perte de données sur un graphique, la surprise serait celle-ci : la panne matérielle visible, celle qu'on redoute, arriverait loin derrière les suppressions accidentelles et les erreurs de synchronisation. Les causes silencieuses pèsent plus lourd que la panne spectaculaire."
+    }
+  ],
+  "removedVisualReferences": [
+    "« comme le montre le graphique ci-dessous » — remplacé par la description parlée du classement des causes de perte"
+  ],
+  "termsForPronunciation": ["rançongiciel", "NAS"],
+  "notes": [
+    "La date « 1998 » est écrite en toutes lettres pour la lecture à voix haute ; vérifier que ce choix convient à la charte."
+  ]
+}

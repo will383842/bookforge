@@ -320,7 +320,13 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     // d'auteur sans passer par un jugement — et les sept autres non.
     expect(cles.some((cle) => cle.startsWith("E3:"))).toBe(false);
 
-    expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.05);
+    // 0,05 → 0,12 le 2026-08-09 : la chaîne d'adaptation orale (U1 par pièce + U5) est
+    // désormais dans l'aval de TOUT le manuscrit, et la fermeture la reprend — mesuré
+    // 30 points, ~10,5 % du complet. Ce n'est pas gratuit et ce n'est pas neutre : ces
+    // points sont dépensés même quand W5 ne trouve AUCUN fait périmé. Une fermeture plus
+    // fine (sauter la chaîne U quand aucune étape n'a changé le texte) rendrait ces points ;
+    // elle se paiera d'une règle de fermeture à deux régimes — à trancher séparément.
+    expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.12);
   });
 
   it("refresh-facts réécrit les chapitres NOMMÉS, et eux seuls", () => {
@@ -334,8 +340,10 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(cles).not.toContain("E3:chapitre:1");
     expect(cles).not.toContain("E3:chapitre:3");
     expect(cles).toContain("W5");
-    // Toujours très en dessous des 22 % d'avant, chapitre réécrit compris.
-    expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.12);
+    // Toujours en dessous des 22 % d'avant, chapitre réécrit ET chaîne orale compris
+    // (0,12 → 0,18 le 2026-08-09, même cause que ci-dessus : U1/U5 dans l'aval — mesuré
+    // 47 points, ~16,4 % du complet).
+    expect(coutLlm(plan)).toBeLessThan(coutLlm(COMPLET) * 0.18);
   });
 
   it("refresh-facts ne retraduit pas le livre : c'est un autre kind (docs/15 §1)", () => {

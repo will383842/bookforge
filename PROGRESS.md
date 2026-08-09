@@ -988,3 +988,39 @@ sur 9 textes ; la passe complète donne −1,63 sur 12. Même verdict.
 **J9-langue à +0,09 sur 11 textes** est le seul juge quasi parfaitement aligné — et c'est
 celui dont la grille est la plus mécanique (langue, syntaxe, registre). Les écarts se
 creusent à mesure que le critère devient littéraire : fluidité, tension, voix.
+
+## Audit de bout en bout du 2026-08-09 — le premier livre complet du produit réel
+
+**Fait.** Demande : « vérification end to end, extrême profondeur, tout opérationnel à
+100 % ». Méthode : faire ce que l'utilisateur fera — `bookforge up`, le Studio, le wizard, un
+livre — et regarder chaque maillon du produit VIVANT, pas la suite de tests. Constat
+d'ouverture : après 67 commits et 2 236 tests verts, la table `Book` de la vraie base était
+VIDE. Tout le vert venait des bases de test.
+
+**Neuf défauts de production corrigés** (D-049, D-050), chacun avec le test qui manquait :
+l'octet non-JSON qui tuait le worker ; les services détachés sans journal (`stdio: "ignore"`,
+la leçon de B-001 revenue) ; detached+shell qui perd la sortie du petit-fils sur Windows ;
+les `jobId` à deux-points que BullMQ refuse — AUCUN livre réel ne pouvait s'enfiler ; les
+cadavres de jobs qui avalaient toute relance (`retry-step`, `regenerate-chapter`, reprise :
+tous morts sur le transport réel) ; l'étape en sursis qui se ré-enfilait pendant son propre
+job ; `defaults.wordCount` lu par personne ; `lireEtalonnage` qui gardait les champs riches
+du vrai fichier de `calibrate` (DOUBLE-JURY mort sur toute machine étalonnée, vivant sur
+toute machine de test) ; le helper `__name` d'esbuild absent de Chromium (CHAQUE fabrication
+print de production échouait — verte sous vitest).
+
+**Le mensonge structurel** : le Livre d'Or lançait un plan TRONQUÉ (`until`). U1, U5, Z6, Z8,
+CHECKPOINT-FINAL n'avaient jamais tourné nulle part — et U1 ne POUVAIT pas tourner (planifié
+une fois, gabarit par pièce, cinq variables jamais branchées). U1 est désormais par pièce
+comme T2, U5 lit le texte audio-ready assemblé, et le Livre d'Or déroule le PLAN COMPLET
+jusqu'à l'état contractuel : arrêté au point de contrôle, en attente d'un humain (ADR-9).
+
+**La preuve finale** : livre pilote de 8 000 mots par le vrai wizard — 108/109, 0 échec,
+`paused_user : CHECKPOINT-FINAL attend une validation humaine`. Sur le disque : EPUB FR+EN
+(epubcheck 0/0/0), PDF print FR+EN, kit KDP complet, paquet web avec son `INCOMPLET.md`
+honnête. Onze onglets d'atelier en 200 sur ce livre. Chaîne temps réel prouvée client-en-main
+(Redis → worker → WebSocket → client).
+
+**Dette laissée, dite** : `up` relancé ne détecte pas un service déjà démarré (le doublon
+meurt sur EADDRINUSE, journalisé) ; en mode simulé seul un livre de 3 chapitres va au bout
+(docs/05 §5 l'assume — l'échec le DIT désormais au lieu de se figer) ; le livre pilote attend
+sa validation au checkpoint, qui appartient à l'humain.

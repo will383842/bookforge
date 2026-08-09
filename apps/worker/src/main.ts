@@ -20,7 +20,7 @@ import { createPrismaJournal } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
-import { loadRun, mettreEnPauseSiEnCours } from "./run";
+import { loadRun, markStep, mettreEnPauseSiEnCours } from "./run";
 import {
   battementDuWorker,
   dispatchRun,
@@ -40,7 +40,7 @@ import {
 import {
   PROGRESS_CHANNEL,
   buildProgressEvent,
-  progressEventSchema,
+  traiterMessageDeProgression,
   type ProgressEvent,
 } from "./events";
 
@@ -123,13 +123,12 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
   const websocket = startWebSocketServer();
 
   await subscriber.subscribe(PROGRESS_CHANNEL);
-  subscriber.on("message", (_channel, raw) => {
-    const parsed = progressEventSchema.safeParse(JSON.parse(raw));
-    // Un événement malformé est ignoré et JOURNALISÉ : le laisser passer afficherait une
-    // progression fausse dans la timeline (docs/06 §6).
-    if (parsed.success) websocket.broadcast(parsed.data);
-    else log.warn({ issues: parsed.error.issues }, "événement de progression invalide, ignoré");
-  });
+  // `traiterMessageDeProgression` ne lève JAMAIS — c'est sa raison d'être : la version
+  // précédente faisait `JSON.parse` hors du `safeParse` ici même, et un octet non-JSON
+  // publié sur le canal tuait le processus entier (reproduit le 2026-08-09).
+  subscriber.on("message", (_channel, raw) =>
+    traiterMessageDeProgression(raw, websocket.broadcast, log),
+  );
 
   const queues = new Map<QueueName, Queue<StepJobData>>(
     QUEUE_NAMES.map((name) => [
@@ -245,6 +244,88 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
         { connection, concurrency: QUEUE_CONCURRENCY[name] },
       ),
   );
+
+  /**
+   * LA RELANCE D'APRÈS-JOB — le seul moment où une étape peut se ré-enfiler ELLE-MÊME.
+   *
+   * Quand une étape échoue avec sursis (« Tentative 1/3 »), son job se termine `completed`
+   * et le dispatch DU PROCESSEUR tente de la remettre en file — pendant que son propre job
+   * est encore `active`. BullMQ avale silencieusement cet `add` (anti-doublon), et le run
+   * cale pour toujours : mesuré le 2026-08-09 sur A4, 19/92, rien en vol, rien en échec.
+   * `driveRun` ne pouvait pas le voir — il boucle en processus, sans file.
+   *
+   * D'où ce dispatch au `completed` : le job est fini, son cadavre se purge, la relance
+   * part vraiment. Il est idempotent avec celui du processeur — l'anti-doublon des jobs
+   * VIVANTS fait qu'un même travail n'est jamais doublé.
+   */
+  for (const worker of workers) {
+    worker.on("completed", (job) => {
+      void dispatchRun(executeur, queues, job.data.runId).catch((cause) => {
+        log.error({ err: cause, jobId: job.id }, "dispatch d'après-job impossible");
+      });
+    });
+  }
+
+  /**
+   * LE RÉCONCILIATEUR — un job qui meurt hors du processeur ne doit pas laisser un run
+   * « running » pour l'éternité.
+   *
+   * Le processeur ci-dessus marque lui-même les étapes qu'il exécute. Mais une erreur levée
+   * AVANT l'exécution — un contexte incomposable (« A4 n'a produit aucun brief pour le
+   * chapitre 4 », mesuré le 2026-08-09), un plan illisible — fait échouer le JOB sans que
+   * la base n'en sache rien : étape `pending`, run `running`, timeline muette, et rien ne
+   * viendra jamais. L'échec doit exister QUELQUE PART où l'on regarde : dans `StepState`,
+   * dans le statut du run, et sur le canal de progression.
+   */
+  for (const worker of workers) {
+    worker.on("failed", (job) => {
+      void (async () => {
+        if (job === undefined) return;
+        const { runId, stepKey } = job.data;
+        const raison = job.failedReason ?? "échec sans message";
+        const etat = await prisma.stepState.findFirst({
+          where: { runId, stepKey },
+          select: { status: true },
+        });
+        // `done` : une relance a gagné la course, il n'y a rien à réconcilier. `failed` :
+        // le processeur a déjà marqué l'étape — on ne réécrit pas l'histoire, mais le run,
+        // lui, doit encore être conclu. Autrement (`pending`, `running`) : c'est le cas
+        // orphelin, l'étape porte enfin son échec.
+        if (etat === null || etat.status === "done") return;
+        if (etat.status === "pending") {
+          // Le job A tourné — l'erreur a levé avant `claimStep` (contexte incomposable).
+          // La machine à états n'a pas de `pending → failed`, et elle a raison : on passe
+          // par `running`, qui est la vérité de ce qui vient d'arriver.
+          await markStep(prisma, runId, stepKey, "running");
+        }
+        if (etat.status !== "failed") {
+          await markStep(prisma, runId, stepKey, "failed", { error: raison });
+        }
+        // La CONCLUSION appartient à `dispatchRun` : lui seul sait si d'autres branches
+        // restent exécutables. Conclure ici en `failed` a fauché un run dont 42 étapes
+        // indépendantes (traduction, visuels, fabrication) pouvaient encore tourner —
+        // docs/06 §5 ne condamne que l'AVAL d'une étape morte, jamais ses voisines.
+        await dispatchRun(executeur, queues, runId);
+        const apres = await loadRun(prisma, runId);
+        await publisher.publish(
+          PROGRESS_CHANNEL,
+          JSON.stringify(
+            buildProgressEvent({
+              runId,
+              stepKey,
+              stepStatus: "failed",
+              runStatus: "failed",
+              progress: runProgress(apres.plan.steps, apres.states),
+              message: raison,
+            }),
+          ),
+        );
+      })().catch((cause) => {
+        // Le réconciliateur ne doit jamais tuer le worker : c'est lui le filet.
+        log.error({ err: cause, jobId: job?.id }, "réconciliation d'un job échoué impossible");
+      });
+    });
+  }
 
   // Reprise au démarrage (docs/06 §5) : les runs `running` que personne ne porte plus. Les
   // runs en PAUSE sont laissés tels quels — les reprendre annulerait une décision.
