@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LlmGateway, LlmResult } from "@bookforge/llm";
-import { loadCorpus, runCalibrate } from "./calibrate";
+import { defaultCalibrationFile, loadCorpus, runCalibrate } from "./calibrate";
 
 /** Verdict conforme aux grilles de J1/J6/J9 pour les textes du corpus. */
 function verdictPour(texte: "clair" | "dense", criteria: string[]): unknown {
@@ -50,6 +50,24 @@ function verdictPour(texte: "clair" | "dense", criteria: string[]): unknown {
     summary: genereux ? "Très clair." : "Beaucoup trop dense.",
   };
 }
+
+describe("l'archive de la mesure", () => {
+  it("porte la langue dans son nom — l'étalonnage EN n'écrase pas le FR", () => {
+    // Défaut réel, trouvé en lançant `calibrate --real` sur le corpus bilingue : les deux
+    // langues archivaient dans `dernier-etalonnage.json`. Un étalonnage anglais effaçait
+    // donc la mesure française, et le rapport qualité de l'édition FR (docs/08 §4) joignait
+    // l'écart de juges ANGLAIS mesuré sur des textes anglais — sans qu'aucune ligne ne
+    // mente : le fichier existait, il était lisible, il parlait d'un autre tribunal.
+    const fr = defaultCalibrationFile("fr");
+    const en = defaultCalibrationFile("en");
+    expect(fr).not.toBe(en);
+    expect(fr).toContain("dernier-etalonnage-fr.json");
+    expect(en).toContain("dernier-etalonnage-en.json");
+    // Le défaut par défaut est le français : un appel sans argument ne peut pas archiver
+    // silencieusement sous une langue qu'on n'a pas choisie.
+    expect(defaultCalibrationFile()).toBe(fr);
+  });
+});
 
 describe("le corpus d'étalonnage versionné", () => {
   it("se charge et porte des notes humaines par juge", () => {

@@ -18,7 +18,12 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { errorMessage, getRuntime, judgeRubricSchema } from "@bookforge/shared";
+import {
+  calibrationFileSegments,
+  errorMessage,
+  getRuntime,
+  judgeRubricSchema,
+} from "@bookforge/shared";
 import { createMockGateway, type LlmGateway } from "@bookforge/llm";
 import { calibrateJudges, type CalibrationSample, type JudgeInfo } from "@bookforge/tribunal";
 import { JUDGE_SEEDS } from "@bookforge/db/seed";
@@ -80,10 +85,18 @@ export interface CalibrateOptions {
   persistTo?: string;
 }
 
-/** Emplacement par défaut de la dernière mesure, sous la racine de données (docs/02 §4). */
-export function defaultCalibrationFile(): string {
+/**
+ * Emplacement par défaut de la dernière mesure, sous la racine de données (docs/02 §4).
+ *
+ * Le fichier est nommé PAR LANGUE. Un fichier unique faisait écraser la mesure française
+ * par `calibrate --lang en` : deux tribunaux distincts (docs/12 §2), deux corpus filtrés
+ * par langue à la lecture — et une seule case pour archiver les deux. Le rapport qualité
+ * d'une édition française aurait joint l'écart mesuré sur des juges anglais, sans qu'une
+ * ligne ne mente nulle part.
+ */
+export function defaultCalibrationFile(locale: "fr" | "en" = "fr"): string {
   const { paths } = getRuntime({ reload: false });
-  return paths.under("calibration", "dernier-etalonnage.json");
+  return paths.under(...calibrationFileSegments(locale));
 }
 
 /**
@@ -180,7 +193,7 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
     // La mesure est PERSISTÉE : c'est elle que le rapport qualité de chaque édition
     // joindra (docs/08 §4, « comparaisons d'étalonnage »). Un fichier daté plutôt qu'une
     // table — l'étalonnage vaut pour TOUS les livres tant que les grilles ne changent pas.
-    const destination = options.persistTo ?? defaultCalibrationFile();
+    const destination = options.persistTo ?? defaultCalibrationFile(locale);
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(
       destination,

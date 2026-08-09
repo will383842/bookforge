@@ -276,3 +276,15 @@ export function getPaths(): BookForgePaths {
 export function dataRootExists(root?: string): boolean {
   return existsSync(root ?? getPaths().root);
 }
+
+/**
+ * Le fichier de la dernière mesure d'étalonnage, PAR LANGUE (docs/08 §2.2 et §4).
+ *
+ * Ici et nulle part ailleurs : `bookforge calibrate` l'écrit, le worker le relit pour
+ * joindre les « comparaisons d'étalonnage » au rapport qualité. Deux constructions du même
+ * chemin dans deux paquets, c'est la règle dupliquée de D-048 — celle qui avait déjà
+ * divergé pour `java`. À utiliser avec `paths.under(...)`.
+ */
+export function calibrationFileSegments(locale: "fr" | "en"): [string, string] {
+  return ["calibration", `dernier-etalonnage-${locale}.json`];
+}

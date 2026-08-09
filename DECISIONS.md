@@ -2341,3 +2341,26 @@ juges fiction J-F1..5 n'ont pas d'étalon — à combler si un moule roman entre
 production. En mock, `calibrate` sort en 1 « aucune note obtenue » : le simulateur ne
 peut pas citer un texte réel, et l'anti-complaisance rejette ses verdicts — le mode réel
 est le seul étalonnage qui vaille.
+
+## D-050 — L'archive d'étalonnage est par langue, et son nom vit dans `shared`
+
+Découvert en exécutant `calibrate --real` sur le corpus bilingue de D-049 : les deux
+langues archivaient dans le MÊME fichier (`<données>/calibration/dernier-etalonnage.json`).
+Un `calibrate --lang en` effaçait donc la mesure française, et le rapport qualité d'une
+édition FR (docs/08 §4) joignait l'écart de juges ANGLAIS mesuré sur des textes anglais.
+Aucune ligne ne mentait : le fichier existait, il était lisible, il parlait d'un autre
+tribunal. Le corpus est filtré par langue à la LECTURE (relecture du lot 7) et ne l'était
+pas à l'ÉCRITURE — la moitié d'une règle.
+
+Corrigé : `dernier-etalonnage-<locale>.json`, écrit par le CLI et relu par le worker avec
+la locale de l'édition. Test rouge d'abord, vert après.
+
+Le nom vit dans `@bookforge/shared` (`calibrationFileSegments`), pas dans les deux paquets :
+la première version du correctif construisait la même chaîne dans `calibrate.ts` ET dans
+`tribunal.ts` — exactement la règle dupliquée que D-048 venait de condamner pour `java`,
+recommise dans le geste qui corrigeait autre chose.
+
+**Conséquence assumée** : une mesure archivée sous l'ancien nom n'est plus lue. Sa langue
+est inconnaissable ; la relire en la supposant française serait une devinette silencieuse
+sur le document de confiance du checkpoint. Elle se refait — `calibrate` est fait pour
+être rejoué.

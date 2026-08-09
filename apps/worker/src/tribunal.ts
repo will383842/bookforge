@@ -21,7 +21,7 @@ import {
   type MoldConfig,
   type ReadabilityMetrics as SharedReadabilityMetrics,
 } from "@bookforge/shared";
-import { getPaths } from "@bookforge/shared";
+import { calibrationFileSegments, getPaths } from "@bookforge/shared";
 import {
   DEFAULT_READABILITY_BOUNDS,
   MAX_JUDGE_LOOPS,
@@ -1082,9 +1082,14 @@ export async function runDoubleJury(
  */
 function lireEtalonnage(
   deps: ExecutorDeps,
+  locale: "fr" | "en",
 ): { judgeKey: string; humanScore: number; judgeScore: number }[] {
   try {
-    const chemin = getPaths().under("calibration", "dernier-etalonnage.json");
+    // PAR LANGUE : le rapport d'une édition française ne joint que l'étalonnage des juges
+    // français. Le fichier unique d'avant se faisait écraser par `calibrate --lang en`,
+    // et le rapport joignait alors l'écart d'un autre tribunal sans le dire. Le nom vit
+    // dans `shared` — le CLI l'écrit, le worker le lit, une seule règle pour les deux.
+    const chemin = getPaths().under(...calibrationFileSegments(locale));
     if (!existsSync(chemin)) return [];
     const brut = JSON.parse(readFileSync(chemin, "utf8")) as { entries?: unknown };
     if (!Array.isArray(brut.entries)) return [];
@@ -1150,7 +1155,7 @@ async function ecrireRapportQualite(
 
   const report = buildQualityReport({
     locale,
-    calibration: lireEtalonnage(deps),
+    calibration: lireEtalonnage(deps, locale),
     verdicts: verdicts.map((verdict) => ({
       judgeKey: verdict.judgeKey,
       language: verdict.language,
@@ -1460,7 +1465,7 @@ async function archiverRapportLocale(
   });
   const report = buildQualityReport({
     locale: locale === "en" ? "en" : "fr",
-    calibration: lireEtalonnage(deps),
+    calibration: lireEtalonnage(deps, locale === "en" ? "en" : "fr"),
     verdicts: verdicts.map((verdict) => ({
       judgeKey: verdict.judgeKey,
       language: verdict.language,
