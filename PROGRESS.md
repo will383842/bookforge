@@ -940,3 +940,12 @@ français (un appel par note humaine), mesure archivée dans
 **Dette** : corpus fiction (J-F1..5) absent — à créer si le moule roman part en
 production ; étalonnage EN réel à lancer (corpus prêt, 4 textes) ; les notes provisoires
 deviennent définitives seulement après relecture de Will.
+
+**Constat de la première exécution réelle de `calibrate`** (2026-08-09, 03h45 UTC) : 9 couples
+mesurés avant l'épuisement de la limite de session — J1-enfant, écart moyen **−1,48 sur
+9 textes** : le juge est plus SÉVÈRE que la référence, pas complaisant. Les 60 couples
+restants sont refusés « session limit » ; reprise programmée au réarmement. **Défaut
+découvert** : `calibrate --lang en` archiverait sa mesure dans le MÊME fichier que le
+français (`dernier-etalonnage.json`) — la mesure EN écraserait la mesure FR que les
+rapports qualité joignent. Étalonnage EN différé tant que la persistance n'est pas par
+langue. À corriger dans `calibrate.ts` (une ligne : suffixer la locale).
