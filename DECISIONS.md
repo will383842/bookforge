@@ -2735,3 +2735,72 @@ Studio importe le MODULE, jamais le baril.
 Règle qui en découle, à tenir pour les prochains écrans : le Studio n'importe d'un paquet de
 production que des sous-chemins nommés. Un baril tire tout son arbre de dépendances dans un
 serveur web qui n'en a pas l'usage.
+
+## D-053 — Six demandes de l'utilisateur, deux escouades, et ce que les images ont dit
+
+L'utilisateur a regardé son premier livre et posé six questions. Elles ont produit deux
+escouades parallèles (docs/17 §4 bis, un écrivain par paquet) et une leçon de méthode.
+
+**Les graphiques.** Chart.js par défaut : barres monochromes, grilles partout, aucun titre,
+aucune valeur. Refondus selon quatre décisions : le titre porte le MESSAGE de la figure
+(`spec.message`) et non l'étiquette d'axe — un bon titre de figure dit la conclusion, pas la
+variable ; chaque marque porte sa valeur, ce qui fait disparaître l'axe et les grilles ; une
+seule barre en accent, le reste en gris ; la source en pied.
+
+**La mesure a fait redessiner la palette, et c'est le passage qui compte.** La première
+version était très correcte à l'écran et tombait à **2,76:1** en niveaux de gris — sous le
+seuil, donc illisible sur liseuse. Deux tons médians formaient une population intermédiaire
+que le seuillage rangeait avec l'encre. Règle retenue : accent encré jusqu'à **6:1**, neutre
+pâle à **1,5:1**. Deux populations franches, **5,81:1** mesuré. _Une palette se juge à la
+mesure, pas à l'œil — et l'œil, ici, disait le contraire de la mesure._
+
+**La couverture.** Un dégradé et un cercle sont devenus un champ vertical à trois arrêts, un
+socle à la section d'or, un filet — et surtout une HIÉRARCHIE TYPOGRAPHIQUE : police de titre
+contre police courante, graisses, petites capitales espacées pour la signature, interlignage
+resserré aux grands corps. C'est cela qui sépare une couverture éditée d'une couverture
+amateur, pas les effets. Règle nouvelle et testée : aucune surface peinte ne sort du segment
+entre les deux premières couleurs de la direction — l'invariant de contraste devient
+démontrable au lieu d'être espéré.
+
+**Le repli de police, trouvé en REGARDANT l'image.** Le sous-titre sortait en monospace : les
+directions nomment des polices libres premium que la bibliothèque locale de docs/11 §3 ne
+livre pas encore, et sans repli déclaré le moteur retombait sur sa police par défaut. Une
+couverture de livre avec un sous-titre de ticket de caisse. `avecReplis` fait suivre chaque
+police d'un repli de la MÊME FAMILLE : un serif dégrade en serif, la hiérarchie survit à
+l'absence. Aucun test ne l'aurait vu ; l'aperçu l'a montré en une seconde.
+
+**L'invariant 8 : la couverture doit porter le titre du LIVRE.** Le défaut d'origine était
+là — « Guide de test » / « Camille Verne » sur un livre qui s'appelait autrement. Le texte
+vient entièrement du modèle et rien ne le confrontait au livre. On compare au titre du
+LANCEMENT, pas au titre optimisé par Z1 : Z1 propose, l'auteur dispose, et valider une
+couverture portant un titre que personne n'a approuvé serait entériner à sa place.
+
+**Le seul arbitrage difficile de cette série.** En mode simulé, le texte de couverture vient
+d'une fixture qui ne peut pas connaître le titre de votre livre. Bloquer interdirait toute
+couverture à tout livre d'essai ; laisser passer en silence, c'est le défaut d'origine intact.
+L'invariant 8 est donc **bloquant sur le réel, constaté et DÉCLARÉ sur le simulé** — la
+réserve voyage dans `CoverDesign` jusqu'à un bandeau de l'écran Couverture. Même forme que le
+contrôle de longueur décidé le même jour : ce qui distingue les deux modes n'est pas la
+sévérité, c'est la nature de ce qu'on observe — dans l'un un défaut du livre, dans l'autre une
+propriété connue du banc d'essai.
+
+**DT-20 levée.** Le plan réserve des créneaux pour les trois familles de visuels, plus
+seulement pour les schémas : un livre de 8 000 mots passe de 3 figures à 7, jusqu'à 40. Les
+créneaux vides ne coûtent rien. Le plan complet passe de 285,8 à 325,8 points LLM — mesuré, et
+les seuils de coût des runs partiels ont été récrits avec leur mesure plutôt que laissés
+périmés.
+
+**Le contrôle de longueur finale**, qui n'existait pas : ±15 % (docs/06 §3), sur les pièces
+réellement remises aux générateurs et non sur les lignes en base, bloquant en mode réel,
+mesuré et archivé en simulé.
+
+**Ce que je n'ai pas cru sur parole.** L'escouade shared/worker a rapporté que
+`fondImporteEnSvg` n'existait pas. C'était vrai chez elle : son worktree était parti trois
+commits en arrière. Vérifier a pris trente secondes et a évité de « corriger » un fichier qui
+allait bien. _Un rapport d'agent se lit comme une mesure : d'abord on regarde l'instrument._
+
+**Ce qui reste ouvert, et que je ne masque pas** : le titre du graphique se replie sur un
+tiers de la largeur avec un interlignage trop lâche ; les seuils de tolérance de l'invariant 8
+(70 % des mots, préfixe à 40 %) sont calibrés sur des exemples et non sur des données, et
+peuvent refuser un titre volontairement raccourci — pratique éditoriale réelle ; la
+bibliothèque de polices locales de docs/11 §3 n'existe toujours pas.

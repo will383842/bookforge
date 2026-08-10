@@ -17,6 +17,7 @@ import {
   chartSpecSchema,
   coverDirectionsSchema,
   diagramSpecSchema,
+  getRuntime,
   getPaths,
   visualVerdictSchema,
   type ArtDirection,
@@ -702,6 +703,12 @@ export interface CoverResult {
   files: { svg: string; ebookJpg: string; fullWrapPdf: string; fullWrapPng: string };
   invariants: "verts";
   direction: string;
+  /**
+   * Ce que la couverture ne garantit PAS, quand elle passe quand même. Aujourd hui un seul
+   * cas : l identite de demonstration du mode simule (invariant 8). Une couverture qui part
+   * avec une reserve doit la porter jusqu a l ecran, sinon la reserve n existe pas.
+   */
+  reserve?: string;
 }
 
 /**
@@ -875,6 +882,25 @@ export async function runCoverRender(
   // c'est `descriptionHtml`, débarrassé de ses balises KDP, PAS `backCoverPitch` (qui est
   // le texte du même panneau : la comparaison serait sans objet). Relecture lot 5, C1.
   const z3 = ctx.outputs.get("Z3") as { descriptionHtml?: unknown; insideSummary?: unknown };
+  /**
+   * L'IDENTITÉ DU LIVRE, pour l'invariant 8 : la couverture doit porter SON titre.
+   *
+   * Le défaut qui a motivé cet invariant est concret : la couverture du premier livre du
+   * produit affichait « Guide de test » / « Camille Verne » — ni le titre ni l'auteur du
+   * livre. Le texte de couverture vient entièrement de la sortie du modèle, et rien ne le
+   * confrontait au livre.
+   *
+   * On compare au titre du LANCEMENT (`options.title`), pas au titre optimisé par Z1.
+   * Z1 propose, l'auteur dispose : tant qu'aucune décision humaine n'a entériné une
+   * variante, le titre qui fait foi est celui sous lequel le livre a été lancé. Prendre Z1
+   * ferait valider une couverture portant un titre que personne n'a encore approuvé.
+   */
+  const identite = {
+    title: ctx.options.title,
+    ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
+    penName: ctx.persona.penName,
+  };
+
   const violations = await runCoverInvariants({
     geometry: attendue,
     blocks: i6.blocks,
@@ -882,21 +908,54 @@ export async function runCoverRender(
     spineText: i6.spineText,
     textColor: texte,
     composedWithoutText: sansTexte,
+    bookIdentity: identite,
     amazonDescription:
       typeof z3?.descriptionHtml === "string"
         ? z3.descriptionHtml.replace(/<[^>]+>/g, " ")
         : undefined,
     interiorSummary: typeof z3?.insideSummary === "string" ? z3.insideSummary : undefined,
   });
-  if (violations.length > 0) {
+  /**
+   * L'INVARIANT 8 EN MODE SIMULÉ : constaté et DIT, jamais tu, mais pas bloquant.
+   *
+   * Les sept invariants de docs/11 §4.4 mesurent la COMPOSITION — marges, contraste,
+   * code-barres, non-duplication — et restent bloquants partout : ils ne dépendent d'aucun
+   * texte. Le huitième mesure autre chose : la FIDÉLITÉ du texte au livre. En mode simulé,
+   * ce texte vient d'une fixture figée dans le dépôt, qui porte le titre du livre de
+   * démonstration et ne peut pas connaître celui du vôtre. Bloquer là-dessus interdirait
+   * toute couverture à tout livre d'essai — et ferait échouer la chaîne entière en aval.
+   *
+   * Le laisser passer EN SILENCE serait pire : c'est exactement le défaut d'origine, une
+   * couverture portant « Guide de test » sur un livre qui s'appelle autrement, et personne
+   * pour le dire. La réserve part donc dans le résultat de l'étape et dans `CoverDesign`,
+   * où l'écran Couverture la lit.
+   *
+   * Même arbitrage que le contrôle de longueur : bloquant sur le réel, mesuré et déclaré
+   * sur le simulé. Ce qui distingue les deux modes n'est pas la sévérité, c'est la nature
+   * de ce qu'on observe — dans l'un, un défaut du livre ; dans l'autre, une propriété
+   * connue du banc d'essai.
+   */
+  const simule = getRuntime().config.llm.mode === "mock";
+  const bloquantes = violations.filter((v) => !(simule && v.invariant === 8));
+  const reserveIdentite =
+    violations.length > bloquantes.length
+      ? `Couverture de DÉMONSTRATION : en mode simulé, son titre et son auteur viennent du ` +
+        `livre d'exemple, pas de celui-ci. En mode réel, une couverture qui ne porte pas le ` +
+        `titre du livre est refusée.`
+      : undefined;
+
+  if (bloquantes.length > 0) {
     // « Violation = échec de fabrication, jamais un avertissement » (docs/11 §4.4).
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
-      `Invariants de couverture violés : ${violations
+      `Invariants de couverture violés : ${bloquantes
         .map((v) => `n°${v.invariant} ${v.layer ?? ""} — ${v.message}`)
         .join(" | ")}`,
-      { step: ctx.step.key, violations },
+      { step: ctx.step.key, violations: bloquantes },
     );
+  }
+  if (reserveIdentite !== undefined) {
+    deps.log.warn({ bookId: ctx.bookId, invariant: 8 }, reserveIdentite);
   }
 
   // ------------------------------------------------------------------ exports
@@ -943,6 +1002,9 @@ export async function runCoverRender(
     /** docs/13 §2 : la fabrication compare CE compte à celui du PDF intérieur. */
     pageCountReference: pageCount,
     exports: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath },
+    // La réserve voyage AVEC la composition : l'écran Couverture lit `layers`, et une
+    // réserve qui resterait dans le résultat de l'étape ne serait lue par personne.
+    ...(reserveIdentite === undefined ? {} : { reserve: reserveIdentite }),
   };
   const existant = await prisma.coverDesign.findFirst({
     where: { editionId: edition.id },
@@ -965,6 +1027,7 @@ export async function runCoverRender(
     files: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath, fullWrapPng: pngPath },
     invariants: "verts",
     direction: direction.name,
+    ...(reserveIdentite === undefined ? {} : { reserve: reserveIdentite }),
   };
 }
 

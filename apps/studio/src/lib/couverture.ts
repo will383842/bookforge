@@ -35,6 +35,7 @@ const rect = z
 const compositionSchema = z
   .object({
     svg: z.string().min(1),
+    reserve: z.string().min(1).optional(),
     geometry: z
       .object({
         widthMm: z.number().finite().positive(),
@@ -69,6 +70,12 @@ export interface CouvertureLue {
   };
   /** Surface où le texte a le droit de vivre, fond perdu et marge retirés. */
   zoneSure: { xMm: number; yMm: number; widthMm: number; heightMm: number } | null;
+  /**
+   * Ce que cette couverture ne garantit PAS, quand elle est partie quand même.
+   * Aujourd hui un seul cas : l identité de démonstration du mode simulé (invariant 8).
+   * Une réserve que l écran n affiche pas est une réserve qui n existe pas.
+   */
+  reserve: string | null;
   /** Gabarit du code-barres imprimé par KDP (docs/11 §4.4). */
   zoneCodeBarres: { xMm: number; yMm: number; widthMm: number; heightMm: number } | null;
   fichiers: Record<string, string>;
@@ -92,6 +99,7 @@ export function lireCouverture(brut: unknown): CouvertureLue | null {
     },
     zoneSure: geometry.safeArea === undefined ? null : lireRect(geometry.safeArea),
     zoneCodeBarres: geometry.barcodeZone === undefined ? null : lireRect(geometry.barcodeZone),
+    reserve: parse.data.reserve ?? null,
     fichiers: parse.data.exports ?? {},
   };
 }

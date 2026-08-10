@@ -113,7 +113,11 @@ describe("composeCover — échappement, panneaux, rotation du dos, frontViewBox
       ...STYLE,
       fontFamily: `Arial"; onload="x`,
     });
-    expect(composed.svg).toContain(`font-family="Arial&quot;; onload=&quot;x"`);
+    // La police demandée est désormais suivie d'un repli générique (`avecReplis`) : ce qui
+    // est contractuel ici, c'est que les guillemets soient ÉCHAPPÉS — donc qu'ils ne
+    // referment pas l'attribut et n'ouvrent pas un gestionnaire d'événement.
+    expect(composed.svg).toContain(`font-family="Arial&quot;; onload=&quot;x,`);
+    expect(composed.svg).not.toContain(`onload="x"`);
   });
 
   it("le texte du dos est pivoté de 90° et centré sur SON bloc — pas sur le document", () => {

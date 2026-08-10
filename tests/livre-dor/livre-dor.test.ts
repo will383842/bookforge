@@ -691,7 +691,7 @@ describe("les visuels du Livre d'Or sont RENDUS et contrôlés par J11 (gate du 
     expect((creneau.output as { sansObjet?: boolean } | null)?.sansObjet).toBe(true);
     // Et I4 de même : aucune illustration au plan.
     const i4 = await client.stepState.findUniqueOrThrow({
-      where: { runId_stepKey: { runId: id, stepKey: "I4" } },
+      where: { runId_stepKey: { runId: id, stepKey: "I4:illustration:1" } },
     });
     expect((i4.output as { sansObjet?: boolean } | null)?.sansObjet).toBe(true);
   });

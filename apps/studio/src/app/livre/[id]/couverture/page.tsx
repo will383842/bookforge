@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { Apercu } from "@/components/apercu";
 import { VuesCouverture } from "./vues";
@@ -56,6 +57,22 @@ export default async function OngletCouverture({
               {composition === null ? "composition illisible" : composition.direction}
             </Badge>
           </div>
+
+          {/*
+            LA RÉSERVE, au-dessus de la couverture et pas en note de bas de page : elle dit
+            que ce qu'on regarde n'est pas ce qui sera imprimé. La lire APRÈS avoir jugé la
+            couverture serait la lire trop tard.
+          */}
+          {composition?.reserve !== null && composition?.reserve !== undefined && (
+            <p
+              role="status"
+              data-testid={`reserve-couverture-${cover.id}`}
+              className="flex items-start gap-2 rounded-lg border border-alerte/40 bg-alerte-doux px-4 py-3 text-sm text-alerte"
+            >
+              <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {composition.reserve}
+            </p>
+          )}
 
           {composition === null ? (
             <Carte className="border-alerte/40 bg-alerte-doux">

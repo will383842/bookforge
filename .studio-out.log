@@ -1,0 +1,26 @@
+▲ Next.js 16.3.0
+- Local:         http://localhost:4780
+- Network:       http://10.5.0.2:4780
+✓ Ready in 1478ms
+✓ Running next.config.ts took 420ms
+prisma:error 
+Invalid `prisma.book.findMany()` invocation:
+
+
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+prisma:error 
+Invalid `prisma.book.count()` invocation:
+
+
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+prisma:error 
+Invalid `prisma.book.findMany()` invocation:
+
+
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.

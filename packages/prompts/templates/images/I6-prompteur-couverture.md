@@ -20,6 +20,7 @@ selfChecks:
   - "Le panneau arrière tient en 150 mots au maximum et porte une accroche non vide."
   - "Le dos porte du texte si et seulement si le nombre de pages l'autorise."
   - "Aucune promesse de résultat, aucun superlatif non étayé sur la couverture."
+  - "`front.title` porte le TITRE DE CE LIVRE et `front.author` le NOM DE PLUME de son auteur, tels qu'ils m'ont été donnés — jamais un titre inventé, raccourci ou emprunté à un exemple."
 minChars: 1500
 maxChars: 18000
 ---

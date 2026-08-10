@@ -49,9 +49,12 @@ const FAMILLES: { motif: RegExp; phrase: (groupes: string[]) => string }[] = [
   { motif: /^I1$/, phrase: () => "Établir la charte visuelle" },
   { motif: /^I2:visuel:(\d+)$/, phrase: (g) => `Concevoir le schéma n°${g[0]}` },
   { motif: /^RENDU:visuel:(\d+)$/, phrase: (g) => `Rendre le schéma n°${g[0]}` },
-  { motif: /^I3$/, phrase: () => "Concevoir le graphique" },
-  { motif: /^RENDU:graphique$/, phrase: () => "Rendre le graphique" },
-  { motif: /^I4$/, phrase: () => "Écrire le prompt d'illustration" },
+  // Les trois familles de visuels portent désormais leur RANG (levée de DT-20 : un livre
+  // n'a plus droit qu'à un seul graphique et une seule illustration). Sans le rang dans le
+  // motif, la timeline retombait sur la clé brute — lisible, mais muette sur le n-ième.
+  { motif: /^I3:graphique:(\d+)$/, phrase: (g) => `Concevoir le graphique n°${g[0]}` },
+  { motif: /^RENDU:graphique:(\d+)$/, phrase: (g) => `Rendre le graphique n°${g[0]}` },
+  { motif: /^I4:illustration:(\d+)$/, phrase: (g) => `Écrire le prompt d'illustration n°${g[0]}` },
   { motif: /^I5$/, phrase: () => "Le Juge Visuel contrôle les images" },
   { motif: /^I6$/, phrase: () => "Concevoir les directions de couverture" },
   { motif: /^COUVERTURE$/, phrase: () => "Composer et exporter la couverture" },

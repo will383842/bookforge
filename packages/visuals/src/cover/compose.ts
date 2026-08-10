@@ -63,6 +63,32 @@ export function wrapText(
   return lignes;
 }
 
+/**
+ * La police demandée, SUIVIE d'un repli générique de la même famille.
+ *
+ * Les directions I6 nomment des polices libres premium (« Source Serif 4 », « Source Sans
+ * 3 ») que docs/11 §3 prévoit dans une bibliothèque locale — laquelle n'est pas encore
+ * livrée. Sans repli déclaré, le moteur de rendu ne trouve rien et retombe sur SA police
+ * par défaut : un monospace, sur le sous-titre d'une couverture de livre. Le résultat a
+ * l'air d'un ticket de caisse, et c'est ce qu'on voyait à l'aperçu.
+ *
+ * Nommer le repli ne remplace pas la bibliothèque : cela garantit seulement qu'une police
+ * absente dégrade vers une police de la BONNE FAMILLE. Un serif reste un serif, une
+ * linéale reste une linéale — la hiérarchie typographique survit à l'absence.
+ *
+ * La détection est délibérément grossière (le mot « serif » ou « slab » dans le nom) :
+ * elle n'a qu'un choix binaire à faire, et se tromper coûte une nuance de dégradation,
+ * jamais une couverture illisible.
+ */
+export function avecReplis(police: string): string {
+  const serif = /serif|slab|garamond|georgia|times|playfair|merriweather/i.test(police);
+  const replis = serif
+    ? `Georgia, "Times New Roman", serif`
+    : `system-ui, "Segoe UI", Helvetica, Arial, sans-serif`;
+  // La police demandée d'abord : le jour où la bibliothèque locale arrive, rien à changer.
+  return `${police}, ${replis}`;
+}
+
 export interface ComposeOptions {
   /**
    * SVG du fond choisi (galerie locale, import, ou génération API). Absent → fond
@@ -229,7 +255,7 @@ function attributsDeStyle(
   direction: CoverDirection,
   corpsMm: number,
 ): string {
-  const police = style.fonte === "titre" ? direction.titleFont : direction.bodyFont;
+  const police = avecReplis(style.fonte === "titre" ? direction.titleFont : direction.bodyFont);
   // L'interlettrage est exprimé en UNITÉS DU DOCUMENT (des millimètres ici) et non en `em` :
   // les rasteriseurs SVG ne s'accordent pas sur les unités relatives dans cet attribut, et
   // un `em` ignoré rendrait des capitales collées là où la découpe en prévoyait d'espacées.
@@ -344,7 +370,7 @@ export function composeCover(
     `<svg xmlns="http://www.w3.org/2000/svg" ` +
     `viewBox="0 0 ${geometry.widthMm} ${geometry.heightMm}" ` +
     `width="${geometry.widthMm}mm" height="${geometry.heightMm}mm" ` +
-    `font-family="${escapeXml(fontFamily)}">` +
+    `font-family="${escapeXml(avecReplis(fontFamily))}">` +
     couches.join("") +
     `</svg>`;
 

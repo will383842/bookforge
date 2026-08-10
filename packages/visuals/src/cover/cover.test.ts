@@ -15,7 +15,7 @@ import {
   type CoverDirection,
 } from "@bookforge/shared";
 import { hexToRgb } from "../color.js";
-import { composeCover, generativeBackground, PT_TO_MM, wrapText } from "./compose.js";
+import { avecReplis, composeCover, generativeBackground, PT_TO_MM, wrapText } from "./compose.js";
 import { exportFullWrapPng } from "./exports.js";
 import {
   checkBarcodeZone,
@@ -319,8 +319,13 @@ describe("composeCover — la hiérarchie typographique, ce qui sépare l'édit�
       ],
       STYLE,
     ).svg;
-    expect(couche(svg, "front.title")).toContain(`font-family="Source Serif 4"`);
-    expect(couche(svg, "front.subtitle")).toContain(`font-family="Source Sans 3"`);
+    // La police DEMANDÉE est en tête de pile ; ce qui suit est le repli générique de la
+    // même famille (`avecReplis`), qui n'entre en jeu que si la police est absente.
+    expect(couche(svg, "front.title")).toContain(`font-family="Source Serif 4,`);
+    expect(couche(svg, "front.subtitle")).toContain(`font-family="Source Sans 3,`);
+    // Et le repli garde la FAMILLE : un titre serif ne dégrade pas en linéale.
+    expect(couche(svg, "front.title")).toContain("Georgia");
+    expect(couche(svg, "front.subtitle")).toContain("sans-serif");
   });
 
   it("quatre couches, quatre graisses ou casses — pas quatre fois le même réglage", () => {
@@ -654,5 +659,31 @@ describe("invariant 7 — non-duplication avec Z3 et le résumé intérieur", ()
 
   it("l'accroche recopiée du résumé intérieur est refusée", () => {
     expect(checkNonDuplication(accroche, undefined, accroche)[0]?.invariant).toBe(7);
+  });
+});
+
+describe("avecReplis — une police absente ne doit pas dégrader en monospace", () => {
+  it("fait suivre une linéale d'un repli sans empattement", () => {
+    // Le défaut vu à l'aperçu : « Source Sans 3 » n'est pas installée, le moteur retombe
+    // sur SA police par défaut — un monospace — et le sous-titre d'une couverture de livre
+    // prend l'air d'un ticket de caisse.
+    const pile = avecReplis("Source Sans 3");
+    expect(pile.startsWith("Source Sans 3,")).toBe(true);
+    expect(pile).toContain("sans-serif");
+    expect(pile).not.toContain("serif,");
+  });
+
+  it("fait suivre un serif d'un repli à empattements", () => {
+    // La hiérarchie typographique doit survivre à l'absence : un titre serif qui dégrade
+    // en linéale perd la distinction titre/courant, qui est tout le propos.
+    const pile = avecReplis("Source Serif 4");
+    expect(pile.startsWith("Source Serif 4,")).toBe(true);
+    expect(pile).toContain("Georgia");
+    expect(pile).not.toContain("sans-serif");
+  });
+
+  it("garde la police demandée EN TÊTE — le repli n'est qu'un repli", () => {
+    // Le jour où la bibliothèque locale de docs/11 §3 arrive, rien ne doit changer ici.
+    expect(avecReplis("Playfair Display").split(",")[0]).toBe("Playfair Display");
   });
 });
