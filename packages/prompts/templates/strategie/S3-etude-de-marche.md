@@ -5,7 +5,7 @@ model: opus
 outputSchema: marketStudySchema
 variables:
   - bookTitle
-  - identityCard
+  - identityCardDigest
   - marketplace
   - audience
   - comparableCount
@@ -17,7 +17,35 @@ selfChecks:
   - "`sources` est non vide et chaque entrée est une URL http(s) réellement consultée."
   - "Aucune estimation de volume de recherche n'apparaît nulle part : Amazon n'en publie pas."
 minChars: 1600
-maxChars: 8000
+# 8000 → 13000 le 2026-08-10, sur MESURE.
+#
+# Compilé réel du premier livre écrit en mode réel : 14 513 caractères, dont 6 472 pour la
+# seule carte d'identité produite par Opus — trois fois celle de la fixture de
+# démonstration sur laquelle cette borne avait été calibrée. Le condensé (`identityCardDigest`,
+# sans les dangers ni le ton attendu, hors-sujet ici) en retire 3 610 : reste ~10 900.
+#
+# La borne est une heuristique de QUALITÉ — « risque de dilution des consignes » — pas une
+# limite technique. Ce qui a été corrigé AVANT d'y toucher : le hors-sujet envoyé au
+# gabarit. On ne déplace un seuil qu'après avoir retiré ce qui n'avait rien à y faire.
+# La borne unique pour cinquante-sept gabarits reste la dette DT-19.
+# Plancher de 24 000 porté le 2026-08-10, sur MESURE — voir DECISIONS D-054.
+#
+# Tout prompt compilé porte ~8 000 caractères de contexte FIXE avant son propre travail :
+# les directives globales de S2 (3 282 mesurés), sa spécialisation (~1 100) et la carte
+# d'identité condensée (~3 600). Les bornes d'origine, réglées sur un livre de simulation
+# dont les fixtures tiennent en quelques lignes, ne laissaient que 5 000 caractères pour la
+# tâche elle-même. Elles refusaient donc des prompts parfaitement sains, un par un, à dix
+# minutes de diagnostic l'unité.
+#
+# Le garde-fou reste utile et n'est pas désarmé : il a réellement attrapé un catalogue
+# dupliqué et une étude de marché injectée en entier. Ce qu'il doit détecter, c'est
+# l'injection ACCIDENTELLE d'un objet énorme — un manuscrit là où l'on attend un chapitre,
+# qui pèse 40 000 et plus. À 24 000 il le voit encore, sans refuser le travail normal.
+#
+# Ordre de grandeur, pour mémoire : 24 000 caractères font environ 6 000 jetons. La
+# « dilution des consignes » que ce seuil invoque ne commence pas là pour un modèle à
+# fenêtre d'un million.
+maxChars: 24000
 ---
 
 RÔLE : tu relèves sur la place de marché ce que font réellement les livres concurrents, et tu sépares ce que tu as lu de ce que tu en déduis.
@@ -28,7 +56,7 @@ Titre du livre à positionner :
 {{bookTitle}}
 
 Carte d'Identité du livre — elle définit le rayon où chercher :
-{{identityCard}}
+{{identityCardDigest}}
 
 Place de marché à interroger : {{marketplace}}. Public visé : {{audience}}.
 Nombre de comparables attendus : {{comparableCount}}.

@@ -1,0 +1,26 @@
+{
+  "worktree": {
+    "bgIsolation": "none"
+  },
+  "permissions": {
+    "allow": [
+      "Bash",
+      "PowerShell",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "WebFetch",
+      "WebSearch",
+      "Skill",
+      "Agent",
+      "TaskCreate",
+      "TaskUpdate",
+      "TaskOutput",
+      "Monitor",
+      "mcp__claude-in-chrome"
+    ],
+    "defaultMode": "bypassPermissions"
+  }
+}

@@ -144,6 +144,47 @@ describe("epubcheck — le filet du générateur maison (gate du lot 6)", () => 
     expect(verdict.errors, verdict.errors.join("\n")).toEqual([]);
     expect(verdict.ok).toBe(true);
   }, 120_000);
+
+  /**
+   * CE QUE LE MANUSCRIT DE DÉMONSTRATION N'ÉCRIVAIT JAMAIS : une séparation de section.
+   *
+   * Trois tirets sur une ligne. Un modèle qui rédige un chapitre long en pose sans y penser,
+   * et le convertisseur les rendait en `<hr>` sans barre oblique. XHTML étant du XML, cette
+   * seule balise faisait rendre à epubcheck une « Erreur Fatale » — le livre COMPLET refusé,
+   * pour une ponctuation. Le test le prouve contre le vrai jar, pas contre une chaîne.
+   */
+  it("un chapitre contenant une séparation `---` passe epubcheck sans une erreur", async () => {
+    const { epub, report } = await buildEpub(
+      {
+        identifier: "livre-separation",
+        title: "Séparations",
+        author: "Camille Verne",
+        language: "fr",
+        description: "Un chapitre qui sépare ses sections comme le fait un vrai texte.",
+        publisher: "Bee Éditions",
+        publishedDate: "2026-08-05",
+        modifiedAt: "2026-08-05T12:00:00Z",
+        pieces: [
+          {
+            position: 0,
+            kind: "chapitre",
+            title: "Deux temps",
+            content:
+              "Le premier temps du raisonnement, posé calmement.\n\n---\n\n" +
+              "Le second temps, qui en tire les conséquences.",
+          },
+        ],
+        glossary: [],
+        css: loadTheme({ artifactCards: false }),
+      },
+      [],
+    );
+    expect(report.malformedXhtml).toEqual([]);
+    const chemin = join(dossier, "separations.epub");
+    writeFileSync(chemin, epub);
+    const verdict = runEpubcheck(chemin);
+    expect(verdict.errors, verdict.errors.join("\n")).toEqual([]);
+  }, 120_000);
 });
 
 describe("validations mécaniques (docs/13 §1.4)", () => {
@@ -195,6 +236,24 @@ describe("validations mécaniques (docs/13 §1.4)", () => {
     const lexique = checks.find((check) => check.check.includes("lexique"));
     expect(lexique?.ok).toBe(false);
     expect(lexique?.detail).toContain("chiffrement");
+  });
+
+  it("une balise vide non refermée rend le check XHTML bloquant ROUGE", async () => {
+    const { report } = await construire();
+    const checks = validateEpubReport(
+      // Le rapport est celui d'un livre par ailleurs conforme : seule la malformation change,
+      // et c'est bien elle que le contrôle doit voir.
+      { ...report, malformedXhtml: ["<hr>"] },
+      {
+        plannedFigKeys: ["schema-test"],
+        approvedFigKeys: ["schema-test"],
+        glossaryTerms: ["chiffrement"],
+      },
+    );
+    const xhtml = checks.find((check) => check.check.includes("XHTML bien formé"));
+    expect(xhtml?.ok).toBe(false);
+    expect(xhtml?.blocking).toBe(true);
+    expect(xhtml?.detail).toContain("<hr>");
   });
 
   it("findUnconsumedTags attrape un résidu {{…}} passé en texte", () => {

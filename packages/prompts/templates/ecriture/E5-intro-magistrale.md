@@ -12,6 +12,7 @@ variables:
   - stories
   - facts
   - targetWords
+  - pieceWordBudget
   - forbidden
 selfChecks:
   - "La promesse du livre tient en une phrase, et cette phrase figure telle quelle dans le texte."
@@ -50,7 +51,10 @@ Histoires vérifiées disponibles :
 Faits vérifiés utilisables. Tu ne peux avancer AUCUN chiffre absent de cette liste :
 {{facts}}
 
-Longueur du livre : {{targetWords}} mots. L'introduction fait entre 700 et 1 200 mots.
+Longueur du livre : {{targetWords}} mots.
+Budget de CETTE pièce, arrêté par le plan : {{pieceWordBudget}} mots. Vise ce nombre à
+20 % près. Il est mis à l'échelle de la longueur du livre : un livre court a une introduction
+courte, et une pièce qui déborde prend les mots d'une autre.
 
 Interdits du moule, non négociables :
 {{forbidden}}
@@ -80,4 +84,4 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Chaque annonce faite au lecteur est adossée à un chapitre des résumés.
 - Chaque chiffre du texte figure dans FAITS, et son identifiant est dans `factsUsed`.
 - Aucune promesse de résultat, aucun superlatif non étayé, aucune balise interdite.
-- `wordCount` est le compte réel, entre 700 et 1 200.
+- `wordCount` est le compte réel, à 20 % près de {{pieceWordBudget}} — le budget de cette pièce, mis à l échelle du livre. Aucune fourchette absolue ne s applique.

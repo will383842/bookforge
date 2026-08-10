@@ -16,6 +16,7 @@ selfChecks:
   - "Chaque phrase tient en une ligne et se comprend sortie de son livre."
   - "Aucune phrase n'avance de chiffre, ne promet un résultat ni n'emploie de superlatif non étayé."
   - "Chaque phrase s'enchaîne grammaticalement avec le texte qui l'entoure : on ne voit pas la couture."
+  - "Aucune ancre ne porte sur la phrase de clôture d'un chapitre ni sur l'intérieur d'un encadré À retenir ou d'un pas d'action : ces passages appartiennent à d'autres passes."
 minChars: 1400
 maxChars: 130000
 ---
@@ -55,6 +56,7 @@ RÈGLES
 7. La couture doit être invisible : la phrase s'enchaîne grammaticalement et logiquement avec ce qui la précède et ce qui la suit, dans la voix de l'auteur. Aucune mise en scène typographique, aucune citation encadrée, aucun changement de ton.
 8. Pas de balise. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. En particulier, n'enferme jamais une phrase-choc dans un `{{encadre:citation}}` : plaquée dans un cadre, elle cesse d'être une phrase du livre pour devenir une affiche.
 9. Deux phrases ne peuvent pas être bâties sur la même tournure. Trois renversements de suite, et le procédé se voit ; le lecteur cesse alors de croire ce qu'il lit.
+10. Deux endroits te sont INTERDITS, parce qu'une autre passe y travaille en même temps et que deux modifications ancrées sur le même passage se détruisent l'une l'autre : la toute dernière phrase d'un chapitre — c'est le tremplin vers le chapitre suivant, il appartient à la passe de tension narrative — et l'intérieur d'un encadré `{{aretenir}}` ou d'un `{{action}}`, dont le contenu a été arrêté à la rédaction en fonction du moule. Un placement `fin-de-chapitre` vise donc l'avant-dernier mouvement du chapitre, jamais sa phrase de clôture.
 
 FORMAT DE SORTIE
 
@@ -69,4 +71,5 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Chaque `text` fait vingt mots au plus et se comprend seul.
 - Aucun chiffre, aucune promesse de résultat, aucun superlatif non étayé, aucune exclamation.
 - Les tournures sont variées : aucune paire de phrases bâtie sur le même moule.
+- Aucune `anchor` n'est la phrase de clôture d'un chapitre, ni un fragment situé à l'intérieur d'un `{{aretenir}}` ou d'un `{{action}}`.
 - Relue avec l'ancre et son voisinage, chaque phrase s'enchaîne sans rupture de ton ni de grammaire.

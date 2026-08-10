@@ -18,11 +18,15 @@
 
 import {
   BookForgeError,
+  chapterBodyWords,
+  pieceWordBudget,
+  TARGET_WORDS_DEFAULT,
   countWords,
   parsePivot,
   pivotToPlainText,
   visualPlanSchema,
   walkPivot,
+  wordsPerChapter,
   type LaunchOptions,
   type MoldConfig,
   type PlannedVisual,
@@ -109,9 +113,288 @@ export const ARCHITECTURE_PHILOSOPHIES: readonly string[] = Object.freeze([
   "Progression par cas : chaque chapitre part d'une situation concrète et en extrait la règle générale.",
 ]);
 
+/* ==================================================== constantes de configuration */
+
+/**
+ * Largeur des fenêtres de texte servies aux passes qui travaillent « aux frontières ».
+ *
+ * Assez large pour porter une phrase entière et son contexte — un modèle qui doit recopier
+ * une ancre mot pour mot a besoin de voir où elle commence et où elle finit. Assez étroite
+ * pour que dix chapitres tiennent dans la borne du gabarit : c'est tout l'intérêt de ne pas
+ * servir le manuscrit. Les deux valeurs sont distinctes parce que E10 prend trois fenêtres
+ * par chapitre là où E8 en prend deux.
+ */
+const LARGEUR_FRONTIERE = 800;
+const LARGEUR_EXTRAIT = 1_200;
+
+/**
+ * L'éditeur — UNE source (N.13 : « éditeur SAS AXION-IA »), jamais une chaîne recopiée.
+ *
+ * Les livres au toggle « aucune » portent l'éditeur légal sans référence commerciale : la
+ * mention d'éditeur au copyright est une OBLIGATION, pas une promotion (docs/10 §1 interdit
+ * axion-ia.com, pas la raison sociale de l'éditeur responsable — GPSR, K.5). C'est pourquoi
+ * `imprint` ne dépend pas de `options.brand` : les crédits d'un livre audio créditent le même
+ * éditeur que la page de copyright du papier, sinon les deux éditions du même livre
+ * déclareraient deux éditeurs différents.
+ *
+ * La constante vit ICI, et non dans `fabrication.ts` d'où elle vient : `fabrication.ts` lit
+ * déjà `context.ts`, l'inverse ferait un cycle, et la recopier aurait fait exactement les
+ * deux chaînes divergentes que son commentaire d'origine interdisait.
+ */
+export const EDITEUR = "SAS AXION-IA";
+
+/**
+ * Débit de narration retenu pour toutes les durées estimées du plan de pistes (U3).
+ *
+ * 150 mots/minute est le débit d'une lecture posée en français — la fourchette usuelle d'un
+ * livre audio non-fiction va de 140 à 160. Le nombre est FIXE et injecté, jamais laissé au
+ * modèle : `audioTrackSchema.estimatedMinutes` est une estimation calculée (« mots ÷ débit »)
+ * et deux pistes calculées avec deux débits différents ne s'additionnent pas.
+ *
+ * Aucune durée réelle n'existe : la synthèse vocale est différée (docs/01 §2). Le jour où un
+ * moteur est branché, c'est cette constante que la mesure remplacera.
+ */
+export const MOTS_PAR_MINUTE_NARRATION = 150;
+
+/**
+ * La NOTATION des didascalies de voix (U2) — la liste FERMÉE des marques et leur syntaxe.
+ *
+ * Elle est maison, et c'est assumé : aucun moteur de synthèse n'est choisi (docs/01 §2), donc
+ * aucune syntaxe externe (SSML, notation propriétaire) ne peut faire autorité aujourd'hui.
+ * Ce qu'on fige est ce dont la suite a besoin : quatre familles de marques — exactement celles
+ * que `voiceMarkerCountsSchema` compte —, une syntaxe RETIRABLE mécaniquement (une expression
+ * régulière rend le texte source mot pour mot), et l'interdiction d'en inventer une cinquième.
+ *
+ * Le jour où le moteur est choisi, cette constante est le SEUL endroit à changer — et U2
+ * n'aura pas rendu, entre-temps, des marques que rien ne sait relire.
+ */
+export const NOTATION_DIDASCALIES =
+  "Quatre marques, et aucune autre. Toute marque hors de cette liste sera rejetée.\n" +
+  "- Pause : [[pause:court]], [[pause:moyen]] ou [[pause:long]] — marque ISOLÉE, sans " +
+  "fermante, posée entre deux mots.\n" +
+  "- Emphase : [[emphase]]le mot[[/emphase]] — encadre UN mot, jamais une phrase.\n" +
+  "- Ton : [[ton:<intention en un mot>]]le passage[[/ton]] — par exemple " +
+  "[[ton:confidentiel]], [[ton:vif]], [[ton:grave]].\n" +
+  "- Épellation : [[epellation]]SIGLE[[/epellation]] — le sigle sera dit lettre à lettre.\n" +
+  "Toute marque ouvrante a sa fermante, aucune ne chevauche une autre, aucune ne coupe un " +
+  "mot. Retirer toutes les marques doit rendre le texte reçu, caractère pour caractère.";
+
+/**
+ * Le PROFIL DE VOIX du narrateur par défaut (U2).
+ *
+ * Aucun narrateur n'est choisi et aucune voix n'est synthétisée (docs/01 §2) : ce profil est
+ * donc une DÉCISION éditoriale explicite, pas la description d'une voix existante. Il est
+ * volontairement sobre — une voix posée demande peu de marques —, parce que la densité de
+ * didascalies est ce que ce profil pilote : le sur-marquage s'entend immédiatement et ne se
+ * corrige qu'en régénérant tout le livre.
+ */
+export const PROFIL_DE_VOIX =
+  "Voix neutre de narration documentaire, en français : débit posé (~150 mots/minute), " +
+  "registre médium, articulation nette, chaleur retenue. Elle ne joue pas les personnages et " +
+  "ne dramatise pas : elle EXPLIQUE. Une telle voix demande PEU de marques — elle porte déjà " +
+  "le rythme. Aucun narrateur réel n'est engagé et aucune voix n'est encore synthétisée " +
+  "(docs/01 §2) : ce profil est le contrat que le moteur devra tenir, pas la description " +
+  "d'une voix existante.";
+
+/**
+ * Les RÈGLES DU CANAL de distribution audio (U3).
+ *
+ * Aucun canal n'est choisi — la synthèse et la mise en ligne sont différées (docs/01 §2). Ce
+ * qu'on injecte n'est donc PAS « les règles d'ACX » : ce serait une contrainte inventée, et
+ * la première conséquence en serait un plan de pistes calibré pour une plateforme dont
+ * personne n'a signé les conditions. On injecte le DÉNOMINATEUR COMMUN vérifiable des
+ * plateformes grand public, et on dit explicitement ce qui reste ouvert.
+ *
+ * Le point sensible est la mention de narration numérique : `audioTrackPlanSchema` porte un
+ * champ `disclosureVerbatim` précisément pour distinguer une formulation IMPOSÉE d'une
+ * formulation rédigée. Aucun canal n'imposant la sienne à ce jour, la réponse attendue est
+ * `false` — annoncer `true` ferait passer une phrase maison pour une mention légale.
+ */
+export const REGLES_CANAL_AUDIO =
+  "AUCUN canal de distribution n'est encore retenu (la mise en ligne audio est différée, " +
+  "docs/01 §2). Applique le dénominateur commun des plateformes grand public :\n" +
+  "- une piste dure entre 2 et 120 minutes ; vise des pistes de durée comparable ;\n" +
+  "- la première piste est une ouverture, la dernière une clôture suivie des crédits ;\n" +
+  "- les titres de pistes sont courts et numérotés, sans sous-titre à rallonge ;\n" +
+  "- la narration produite par une voix de synthèse DOIT être annoncée à l'auditeur.\n" +
+  "AUCUNE formulation légale n'est imposée : rédige une phrase simple et honnête, et " +
+  "déclare `disclosureVerbatim: false`. N'invente ni loi, ni article, ni numéro de référence.";
+
+/**
+ * Les CONDITIONS D'ÉCOUTE visées (U4) — ce qui rend un défaut audible grave ou véniel.
+ *
+ * Le public réel du livre (`options.audience`) est injecté avec elles : un texte technique
+ * écouté en voiture et un texte grand public écouté au calme n'ont pas les mêmes seuils de
+ * tolérance sur la longueur de phrase et les énumérations.
+ */
+function conditionsDEcoute(ctx: RunContext): string {
+  return (
+    `Public du livre : ${ctx.options.audience}. Écoute mobile supposée — trajet, marche, ` +
+    `tâches domestiques —, souvent en écouteurs, avec un bruit de fond et des interruptions. ` +
+    `L'auditeur ne peut ni revenir en arrière facilement, ni relire une phrase : ce qui n'est ` +
+    `pas compris au premier passage est perdu. Aucun enregistrement n'existe encore ` +
+    `(docs/01 §2) : tu juges le texte tel qu'il SERAIT lu dans ces conditions.`
+  );
+}
+
+/**
+ * Les CIBLES DU BANC D'ESSAI (K1, K2, P1, P2, P3) — les familles d'exécuteurs sur lesquelles
+ * les artefacts du livre seront réellement lancés (docs/10 §5, annexe 99 L.3).
+ *
+ * Les libellés sont ceux que le banc emploie (`packages/tribunal/src/runners.ts`, colonne
+ * `ArtifactTest.targetModel`) : les nommer autrement ici ferait écrire au livre des cibles que
+ * le rapport de test ne reconnaîtrait pas.
+ *
+ * La phrase dit ce qui est GARANTI et ce qui ne l'est pas. docs/10 §5 : « sans clés, les
+ * artefacts sont testés sur Claude uniquement et le livre l'affiche honnêtement ». Promettre
+ * ici les trois cibles ferait écrire un artefact calibré pour un banc qui n'aura pas eu lieu.
+ */
+export const CIBLES_DU_BANC =
+  "claude (TOUJOURS disponible — passerelle Claude Max), chatgpt et gemini (optionnels : " +
+  "testés seulement si une clé du fournisseur a été déposée dans les réglages, docs/10 §5). " +
+  "Écris pour qu'un artefact tienne sur claude seul ; ce qui suppose une capacité propre à un " +
+  "fournisseur doit être dit comme tel. Le périmètre RÉELLEMENT testé sera affiché par le " +
+  "livre, jamais supposé.";
+
+/**
+ * Les RÈGLES DE FORMAT D'UN SKILL (K1) — la structure qu'un skill doit avoir pour être
+ * chargeable tel quel par le banc d'essai.
+ *
+ * C'est une constante et non une donnée du livre : le format d'un skill appartient à
+ * l'outillage, pas au sujet traité. Elle est délibérément indépendante d'un numéro de version
+ * de modèle — le gabarit K1 interdit lui-même d'en écrire un dans le texte du skill.
+ */
+export const REGLES_FORMAT_SKILL =
+  "Un skill est un document autonome, chargeable tel quel, composé dans cet ordre :\n" +
+  "1. un NOM en minuscules avec des tirets (ex. `relecture-de-contrat`), unique et parlant ;\n" +
+  "2. une DESCRIPTION d'une à trois phrases qui dit QUAND l'employer — c'est elle qui sert de " +
+  "déclencheur ;\n" +
+  "3. le CORPS : rôle assigné, procédure numérotée de 1 à N sans trou, chaque étape portant sa " +
+  "condition préalable et son résultat observable ;\n" +
+  "4. les LIMITES : ce que le skill ne fait pas, et les cas où il ne doit PAS se déclencher.\n" +
+  "Interdits de format : aucun nom de modèle suivi d'un numéro de version, aucune étape " +
+  "implicite, aucun renvoi à un document que le lecteur n'a pas.";
+
+/**
+ * La GRILLE du Juge Écoute (U4), alignée sur `J12-ecoute` (docs/08 §1, seeds de juges).
+ *
+ * Pourquoi une constante et non la ligne `JudgeDefinition` de la base : `context.ts` est PUR
+ * — il ne lit ni base ni disque —, et c'est déjà le parti pris de `threshold`, qui résout le
+ * seuil du juge depuis le moule et le défaut de docs/08 §1 sans jamais ouvrir la table des
+ * juges. U4 est par ailleurs planifié comme un appel LLM ordinaire, pas comme une salve du
+ * Tribunal : personne ne lui charge de grille. DETTE ASSUMÉE : le jour où U4 rejoindra le
+ * Tribunal, la grille viendra de `JudgeDefinition.rubric` et cette constante disparaîtra.
+ *
+ * `minCharges` vient de la grille, et non d'un littéral posé à côté : docs/08 §2 fait de
+ * l'obligation de charge un attribut DU JUGE (`judgeRubricSchema.minCharges`, 3 par défaut),
+ * et deux constantes séparées auraient fini par se contredire.
+ */
+export const GRILLE_JUGE_ECOUTE = Object.freeze({
+  mission:
+    "Juger ce qui s'ENTEND dans un texte destiné à être dit : souffle, ambiguïtés sonores, " +
+    "répétitions à l'oreille, rythme, nombres et sigles. Ni le fond, ni le style, ni " +
+    "l'exactitude — d'autres juges s'en chargent.",
+  criteria: [
+    {
+      key: "prononciation",
+      label: "Prononciation",
+      weight: 1,
+      anchors: [
+        { score: 3, meaning: "Plusieurs noms propres ou sigles écorchés." },
+        { score: 6, meaning: "Un sigle mal prononcé." },
+        { score: 9, meaning: "Tout est dicible, lexique de prononciation appliqué." },
+      ],
+    },
+    {
+      key: "rythme",
+      label: "Naturel et rythme",
+      weight: 1,
+      anchors: [
+        { score: 3, meaning: "Débit monotone, pauses au mauvais endroit." },
+        { score: 6, meaning: "Rythme correct mais sans respiration." },
+        { score: 9, meaning: "On croit entendre un narrateur humain." },
+      ],
+    },
+    {
+      key: "intelligibilite",
+      label: "Intelligibilité à l'oreille",
+      weight: 1,
+      anchors: [
+        { score: 3, meaning: "Le sens dépend de l'orthographe : l'auditeur est perdu." },
+        { score: 6, meaning: "Une ou deux ambiguïtés sonores isolées." },
+        { score: 9, meaning: "Chaque phrase s'entend sans être vue." },
+      ],
+    },
+  ],
+  minCharges: 3,
+});
+
+/** Les grilles que ce module sait servir, par clé de gabarit. */
+const GRILLES: Readonly<Record<string, typeof GRILLE_JUGE_ECOUTE>> = Object.freeze({
+  "U4-juge-ecoute": GRILLE_JUGE_ECOUTE,
+});
+
+/**
+ * La grille du juge de l'étape courante. Un gabarit qui demanderait `{{rubric}}` sans que
+ * personne n'ait écrit sa grille LÈVE : une grille improvisée ferait noter sur des critères
+ * que le rapport qualité ne connaît pas, et « 8,2/10 » sur une grille inventée est le genre
+ * de chiffre auquel on finit par croire.
+ */
+function grilleDuJuge(ctx: RunContext): typeof GRILLE_JUGE_ECOUTE {
+  const grille = ctx.step.promptKey === undefined ? undefined : GRILLES[ctx.step.promptKey];
+  if (grille === undefined) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `L'étape ${ctx.step.key} demande une grille de notation, mais aucune grille n'est ` +
+        `déclarée pour le gabarit « ${ctx.step.promptKey ?? "(sans gabarit)"} » (docs/08 §1).`,
+      { step: ctx.step.key, promptKey: ctx.step.promptKey },
+    );
+  }
+  return grille;
+}
+
 /* ============================================================ table des sources */
 
 type Resolver = (ctx: RunContext) => unknown;
+
+/**
+ * LES PIÈCES JUSTIFICATIVES DE L'ÉTUDE DE MARCHÉ NE VOYAGENT PAS.
+ *
+ * S3 et S4 doivent PROUVER ce qu'ils avancent : les URL réellement ouvertes, les citations qui
+ * fondent le positionnement, et la liste de ce qu'ils ont trouvé puis écarté. C'est une
+ * exigence de docs/04 §3 — un comparable non sourcé n'est pas un comparable — et cette matière
+ * reste archivée intégralement dans `StepState`, consultable, opposable.
+ *
+ * Mais elle n'a rien à faire dans le prompt de l'étape SUIVANTE. On n'écrit pas un titre, une
+ * accroche ou un contrat de lecture avec une bibliographie sous les yeux. Mesuré sur le premier
+ * livre réel : 5 582 caractères pour S3, 3 115 pour S4, près de 9 000 de justificatif recopié
+ * dans chaque prompt qui lit l'une ou l'autre.
+ *
+ * ET CE N'EST PAS UNE RÈGLE GÉNÉRALE — j'ai commencé par en faire une, dans `fromStep`, ce qui
+ * l'aurait appliquée à TOUTES les sorties d'étape. Les sources de la recherche, elles, sont
+ * PORTEUSES : `facts` vient de R2 avec ses sources, et E3 a pour règle qu'« un chiffre sans
+ * source dans FAITS est une faute — soit tu cites, soit tu n'avances pas le chiffre ». Les
+ * effacer aurait laissé le rédacteur sans aucun chiffre citable, ou avec des chiffres
+ * inventés, dans un livre dont tous les contrôles seraient restés verts.
+ *
+ * La différence n'est pas de forme mais d'emploi : chez S3 et S4 la source PROUVE une analyse
+ * que le lecteur suivant prend pour acquise ; chez R2 elle ACCOMPAGNE une donnée que le
+ * lecteur suivant doit citer. Le même nom de champ, deux rôles opposés. C'est pourquoi
+ * l'allègement se déclare consommateur par consommateur, et jamais au passage.
+ */
+const PIECES_JUSTIFICATIVES: readonly string[] = ["sources", "notEvaluated"];
+
+function fromStepAllege(stepKey: string): Resolver {
+  return (ctx) => {
+    const sortie = fromStep(stepKey)(ctx);
+    if (sortie === null || typeof sortie !== "object" || Array.isArray(sortie)) return sortie;
+    const reste: Record<string, unknown> = {};
+    for (const [cle, valeur] of Object.entries(sortie as Record<string, unknown>)) {
+      if (!PIECES_JUSTIFICATIVES.includes(cle)) reste[cle] = valeur;
+    }
+    return reste;
+  };
+}
 
 /**
  * Sortie d'une étape déjà terminée. Absente ⇒ ERREUR : l'étape dépendait d'elle, donc le DAG
@@ -159,6 +442,40 @@ function chapitres(ctx: RunContext): PieceEcrite[] {
     .sort((a, b) => a.position - b.position);
 }
 
+/**
+ * LA PREMIÈRE PAGE DU LIVRE, telle qu'elle est écrite à cet instant.
+ *
+ * Découpée sur des frontières de PARAGRAPHE, jamais au milieu d'une phrase : cette chaîne
+ * sert à la fois de contexte à Z2 et d'ancre à son persisteur, qui la remplacera par la page
+ * réécrite. Une coupe arbitraire donnerait à Z2 une demi-phrase à reprendre et laisserait
+ * l'autre moitié orpheline dans le livre.
+ *
+ * Exportée parce que `persist.ts` doit calculer EXACTEMENT le même préfixe : deux découpes
+ * séparées divergeraient au premier changement de budget, et le persisteur remplacerait un
+ * texte que Z2 n'a jamais vu.
+ */
+export function budgetDOuverture(ctx: RunContext): number {
+  const chapitre = wordsPerChapter(ctx.mold, ctx.options.targetWords, ctx.plan.chapterCount);
+  return Math.max(120, Math.min(350, Math.round(chapitre / 8)));
+}
+
+export function premierePage(pieces: readonly PieceEcrite[], budgetMots: number): string {
+  const premier = [...pieces]
+    .filter((p) => p.kind === "chapitre")
+    .sort((a, b) => a.position - b.position)[0];
+  if (premier === undefined) return "";
+
+  const paragraphes = premier.content.split(/\n{2,}/);
+  const retenus: string[] = [];
+  let mots = 0;
+  for (const paragraphe of paragraphes) {
+    retenus.push(paragraphe);
+    mots += paragraphe.split(/\s+/).filter((mot) => mot.length > 0).length;
+    if (mots >= budgetMots) break;
+  }
+  return retenus.join("\n\n");
+}
+
 /** Encadrés « À retenir » réellement posés dans le manuscrit (docs/09 §1). */
 function pointsARetenir(ctx: RunContext): string[] {
   const points: string[] = [];
@@ -200,6 +517,16 @@ const EN_ATTENTE: Readonly<Record<string, string>> = Object.freeze({
     "INDISPONIBLE — aucun corpus d'étalonnage anglophone n'a encore été mesuré " +
     "(`bookforge calibrate --lang en`, docs/12 §2). Jugez sur la grille seule, sans " +
     "prétendre à une comparaison chiffrée avec des références.",
+  // La seule variable du chemin audio qui ne se câble PAS : il n'y a rien à câbler. La
+  // synthèse vocale est différée en V1.1 (docs/01 §2, docs/06 §2 : « texte audio-ready
+  // ARCHIVÉ — synthèse en V1.1 »), donc aucun son n'existe, donc aucune transcription ne
+  // peut en être tirée. Le gabarit U4 prévoit lui-même ce cas et interdit au juge de faire
+  // semblant d'avoir entendu — c'est cette phrase qui le lui dit.
+  sttTranscript:
+    "AUCUNE — la synthèse vocale est différée (docs/01 §2) : aucun enregistrement n'existe, " +
+    "donc aucune transcription n'a pu en être obtenue. Juge le texte tel qu'il SERAIT lu et " +
+    "n'affirme RIEN avoir entendu ; ne produis aucun reproche de type « mot-ecorche », qui " +
+    "n'a de sens que face à une transcription réelle.",
 });
 
 /**
@@ -209,6 +536,13 @@ const EN_ATTENTE: Readonly<Record<string, string>> = Object.freeze({
 const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   analogies: fromStep("R5"),
   artDirection: fromStep("I1"),
+  /* --- gabarits de moule (docs/10 §4) : la fiche mère du chapitre et ses reprises ---
+     `artifactCard`, `skillCard`, `ideaCard` et `exerciseStatement` désignent la MÊME chose
+     vue par quatre moules : la fiche que le premier gabarit du moule a produite pour ce
+     chapitre, et que les suivants reprennent. Quatre lignes plutôt qu'une seule variable
+     partagée parce que chaque gabarit nomme son objet — et qu'un `{{artifactCard}}` servi à
+     un cahier d'exercices serait un contresens qu'aucun schéma n'attraperait. */
+  artifactCard: ficheDuMoule,
   audience: (ctx) => ctx.options.audience,
   backCopySources: (ctx) => sourcesDeQuatrieme(ctx),
   chapterExcerpt: (ctx) => extraitPourVisuel(ctx),
@@ -219,6 +553,18 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     bio: ctx.persona.bio,
     styleGuide: ctx.persona.styleGuide,
   }),
+  // Le banc d'essai tourne APRÈS le manuscrit complet (docs/10 §5) alors que les gabarits de
+  // moule s'écrivent chapitre par chapitre : au premier passage, P4 n'a donc aucun résultat
+  // réel, et le lui dire est la seule réponse honnête — inventer des « échecs constatés »
+  // mettrait dans le livre des observations que personne n'a faites. Sur une régénération
+  // ciblée d'après-banc (docs/15), la sortie existe et c'est elle qui part.
+  benchResults: fromOptionalStep(
+    "BANC-ESSAI",
+    "AUCUN — le banc d'essai n'a pas encore exécuté cet artefact à ce stade du pipeline " +
+      "(docs/10 §5). N'invente AUCUN échec « constaté » : écris uniquement des erreurs " +
+      "prévisibles, et dis-le en tant que telles.",
+  ),
+  benchTargets: () => CIBLES_DU_BANC,
   bestsellerMechanics: fromStep("S6"),
   bible: fromStep("A3"),
   bookEssentials: fromStep("E9"),
@@ -237,35 +583,84 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   ),
   candidateArchitectures: (ctx) =>
     ARCHITECTURE_PHILOSOPHIES.map((_, index) => fromStep(`A1:candidat:${index + 1}`)(ctx)),
+  // LE TEXTE des frontières, et pas seulement leurs coordonnées.
+  //
+  // E8 écrit : « pour chaque chapitre, le texte EXACT de sa fin et de son début. C'est le
+  // seul texte que tu as le droit de modifier », et sa règle 1 exige des ancres « recopiées
+  // mot pour mot ». Il recevait trois entiers et un titre. Le modèle ne pouvait donc que
+  // citer de mémoire — et chaque édition serait rejetée à l'application, faute d'ancre
+  // retrouvable. La panne était invisible tant qu'aucun persisteur ne lisait E8 : l'étape
+  // passait `done` avec une sortie que personne n'ouvrait.
+  //
+  // 800 caractères de chaque côté : de quoi contenir la dernière phrase et la première, plus
+  // leur contexte, sans recopier le manuscrit. Sur un livre de dix chapitres cela fait
+  // ~16 000 caractères — la borne de E8 le porte, le manuscrit entier ne le porterait pas.
   chapterBoundaries: (ctx) =>
     chapitres(ctx).map((piece) => ({
       position: piece.position,
       title: piece.title,
       wordCount: piece.wordCount,
+      opening: piece.content.slice(0, LARGEUR_FRONTIERE),
+      ending: piece.content.slice(-LARGEUR_FRONTIERE),
     })),
   chapterBrief: (ctx) => briefDuChapitre(ctx),
   chapterBriefs: fromStep("A4"),
   chapterContent: (ctx) => pieceDuChapitre(ctx).content,
+  // Des EXTRAITS, comme le gabarit le dit — pas le manuscrit entier sous un autre nom.
+  //
+  // E10 annonce « extraits EXACTS des points de forte attention — ouverture, pivot, fin » et
+  // ajoute que c'est « le seul texte où tu as le droit d'intervenir ». Il recevait le contenu
+  // COMPLET de tous les chapitres : la clause ne bornait donc plus rien, et sur un livre de
+  // 50 000 mots — la borne haute de docs/06 §3 — le prompt dépassait sa propre limite et
+  // l'étape mourait. Un livre court passait ; un livre long, jamais.
   chapterExcerpts: (ctx) =>
-    chapitres(ctx).map((piece) => ({ title: piece.title, content: piece.content })),
+    chapitres(ctx).map((piece) => {
+      const milieu = Math.max(0, Math.floor(piece.content.length / 2) - LARGEUR_EXTRAIT / 2);
+      return {
+        title: piece.title,
+        opening: piece.content.slice(0, LARGEUR_EXTRAIT),
+        pivot: piece.content.slice(milieu, milieu + LARGEUR_EXTRAIT),
+        ending: piece.content.slice(-LARGEUR_EXTRAIT),
+      };
+    }),
   chapterSummaries: (ctx) =>
     chapitres(ctx).map((piece) => ({ title: piece.title, summary: piece.summary })),
+  channelRules: () => REGLES_CANAL_AUDIO,
   // L'architecture RETENUE, pas la délibération du jury. A2 rend aussi l'évaluation des
   // trois candidates sur dix critères : c'est précieux pour la traçabilité (et ça reste dans
   // `StepState.output`), mais A3 et A4 n'ont pas à relire pourquoi les deux autres ont
   // perdu — et le jeu complet faisait dépasser à A4 la borne de son gabarit.
   chosenArchitecture: (ctx) => architectureRetenue(ctx),
-  comparableCategories: fromStep("S3"),
+  comparableCategories: fromStepAllege("S3"),
   // Dix comparables : c'est le nombre que S3 exploite (annexe 99 C.1) — au-delà, l'étude
   // dilue plutôt qu'elle n'informe.
   comparableCount: () => 10,
-  comparables: fromStep("S3"),
+  comparables: fromStepAllege("S3"),
   // I6 n'a besoin que des comparables ATTESTÉS, pas de l'étude entière : le prompt de
   // couverture dépassait sa borne (VÉRIF-PROMPTS, TROP_LONG) en recevant plaintes,
   // opportunités et sources — dont il n'a que faire pour composer une vignette.
   comparablesDigest: (ctx) => {
     const s3 = fromStep("S3")(ctx) as { attestedComparables?: unknown } | null;
     return Array.isArray(s3?.attestedComparables) ? s3.attestedComparables : [];
+  },
+  // Le SYMÉTRIQUE de `comparablesDigest` : l'étude de marché privée de ses comparables.
+  //
+  // S5 écrit le contrat de lecture et son gabarit annonce lire « les griefs des lecteurs,
+  // les écarts à combler » — c'est-à-dire exactement ces deux champs. Il recevait l'étude
+  // entière, dont 5 763 caractères de comparables attestés qu'il ne mentionne nulle part,
+  // et compilait à 45 590 caractères.
+  //
+  // Ce n'est pas un doublon de `comparablesDigest` : les deux découpent la même étude selon
+  // ce que le LECTEUR en fait. Une couverture se compose en regardant la concurrence ; un
+  // contrat de lecture s'écrit en regardant ce qui manque au lecteur. Donner l'étude entière
+  // aux deux, c'est demander à chacun d'ignorer la moitié de ce qu'on lui montre — et un
+  // modèle n'ignore jamais tout à fait ce qu'on place sous ses yeux.
+  marketGaps: (ctx) => {
+    const s3 = fromStep("S3")(ctx) as Record<string, unknown> | null;
+    return {
+      attestedComplaints: s3?.attestedComplaints ?? [],
+      proposedOpportunities: s3?.proposedOpportunities ?? [],
+    };
   },
   // Les ANGLES du plan de recherche, pas le plan entier : R4 et R5 illustrent des notions,
   // ils n'ont que faire des vingt-cinq requêtes qui les ont documentées.
@@ -282,6 +677,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     stories: listeDigest(ctx.outputs.get("R4"), "stories", ["id", "title", "angle"]),
     analogies: listeDigest(ctx.outputs.get("R5"), "analogies", ["id", "concept", "analogy"]),
   }),
+  exerciseStatement: ficheDuMoule,
   facts: fromStep("R2"),
   factsDigest: (ctx) => digestDesFaits(ctx),
   // Les seuls faits DÉSIGNÉS PAR LE PLAN pour le visuel courant : I3 reçoit sa matière,
@@ -299,17 +695,45 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   firstPage: fromStep("Z2"),
   forbidden: (ctx) => interdits(ctx),
   forcedChapterCount: (ctx) =>
-    ctx.options.forcedChapters ?? "AUCUN — l'architecte calcule le nombre de chapitres.",
+    ctx.options.forcedChapters ?? // Une absence formulée en INSTRUCTION autorisait nommément le recalcul que A1 et A2
+    // interdisent trois lignes plus loin. Même famille que la valeur de repli de
+    // `narration` : une absence se DIT, elle ne se traduit jamais en liberté.
+    "AUCUN — l'utilisateur n'a imposé aucun nombre de chapitres. Cette absence ne te rend " +
+      "AUCUNE liberté : le nombre de chapitres reste celui que le plan t'a donné.",
   glossary: (ctx) => ctx.glossary,
   glossaryFr: (ctx) => ctx.glossaryEntries.filter((entree) => entree.language === "fr"),
   glossaryMinTerms: (ctx) => ctx.mold.structure.glossaryMinTerms,
   manuscriptEn: manuscript,
   glossaryState: (ctx) => ctx.glossary,
   identityCard: fromStep("S1"),
+  /**
+   * La carte d'identité SANS ce qui ne sert qu'à écrire — sujet, sous-genre, lecteur,
+   * promesse implicite, angle différenciant. On en retire `dangers` et `expectedTone`.
+   *
+   * Ce n'est pas une économie de place, c'est une question de pertinence : les dangers du
+   * sujet et le ton attendu guident la PLUME. Une étude de marché, un plan de recherche ou
+   * une page auteur n'en font rien, et les recevoir dilue les consignes qui les concernent
+   * — ce que la borne de longueur de chaque gabarit cherche précisément à empêcher.
+   *
+   * Même patron que `chosenArchitecture`, qui retire à A4 la délibération du jury : on ne
+   * donne pas tout à tout le monde parce que la donnée existe. Sur le premier livre réel,
+   * la carte produite par Opus fait 6 472 caractères dont 3 610 pour ces deux seuls
+   * champs — plus de la moitié du budget de S3 et S4, dépensée en hors-sujet.
+   */
+  identityCardDigest: (ctx) => {
+    const carte = fromStep("S1")(ctx);
+    if (carte === null || typeof carte !== "object") return carte;
+    const { dangers: _dangers, expectedTone: _ton, ...reste } = carte as Record<string, unknown>;
+    return reste;
+  },
+  ideaCard: ficheDuMoule,
+  imprint: () => EDITEUR,
   language: (ctx) => ctx.step.locale ?? "fr",
+  listeningContext: conditionsDEcoute,
   locale: (ctx) => ctx.step.locale ?? "fr",
   manuscript,
-  marketStudy: fromStep("S3"),
+  markupSpec: () => NOTATION_DIDASCALIES,
+  marketStudy: fromStepAllege("S3"),
   // Le marketplace principal découle de la langue : `.fr` pour un livre français (docs/07
   // §4 bis, qui raisonne marketplace par marketplace).
   marketplace: (ctx) => ((ctx.step.locale ?? "fr") === "fr" ? "amazon.fr" : "amazon.com"),
@@ -323,6 +747,9 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
       : 7;
   },
   maxVisuals: (ctx) => ctx.mold.maxVisuals,
+  // L'obligation de charge est un attribut DU JUGE (docs/08 §2) : elle sort de sa grille,
+  // jamais d'un littéral posé à côté — deux constantes finissent toujours par diverger.
+  minCharges: (ctx) => grilleDuJuge(ctx).minCharges,
   moldKey: (ctx) => ctx.mold.key,
   pageCount: (ctx) => pagesEstimees(ctx),
   printConstraints: () =>
@@ -331,16 +758,97 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     "que par la teinte deviennent le même gris : toute information portée par la couleur " +
     "doit survivre en niveaux de gris (annexe 99 K.3).",
   moldRules: (ctx) => ({
-    structure: ctx.mold.structure,
-    wordsPerChapter: ctx.mold.wordsPerChapter,
+    structure: structureAlEchelle(ctx),
+    wordsPerChapter: fourchetteAlEchelle(ctx),
     fabrication: ctx.mold.fabrication,
     buzz: ctx.mold.buzz,
   }),
-  moldStructure: (ctx) => ctx.mold.structure,
-  narration: (ctx) => ctx.narration ?? "AUCUN profil de narration choisi : voix neutre du moule.",
+  moldStructure: (ctx) => structureAlEchelle(ctx),
+  narration: (ctx) =>
+    ctx.narration ??
+    // Une absence doit être DITE, et dite de façon non interprétable. « Voix neutre du
+    // moule » tout court a conduit S2 à écrire une directive globale « pas de je, pas de
+    // personnage-auteur » — une interdiction que personne n'avait posée, et qui contredisait
+    // frontalement E0, dont le préambule s'écrit à la première personne. Le juge des prompts
+    // a refusé le livre pour cette contradiction, à raison. L'absence de profil de narration
+    // ne restreint NI la personne grammaticale NI le registre : elle dit seulement qu'aucun
+    // dispositif narratif particulier n'a été demandé.
+    "AUCUN profil de narration particulier n'a été choisi : le livre garde simplement la " +
+      "voix de l'auteur telle que le persona la définit. Cette absence n'interdit RIEN — " +
+      "ni la première personne, ni l'anecdote, ni aucun registre. N'en déduis aucune " +
+      "contrainte que le persona ne pose pas lui-même.",
   narrationProfile: (ctx) =>
-    ctx.narration ?? "AUCUN profil de narration choisi : voix neutre du moule.",
-  openingDraft: (ctx) => fromStep("E2:chapitre:1")(ctx),
+    ctx.narration ??
+    // Une absence doit être DITE, et dite de façon non interprétable. « Voix neutre du
+    // moule » tout court a conduit S2 à écrire une directive globale « pas de je, pas de
+    // personnage-auteur » — une interdiction que personne n'avait posée, et qui contredisait
+    // frontalement E0, dont le préambule s'écrit à la première personne. Le juge des prompts
+    // a refusé le livre pour cette contradiction, à raison. L'absence de profil de narration
+    // ne restreint NI la personne grammaticale NI le registre : elle dit seulement qu'aucun
+    // dispositif narratif particulier n'a été demandé.
+    "AUCUN profil de narration particulier n'a été choisi : le livre garde simplement la " +
+      "voix de l'auteur telle que le persona la définit. Cette absence n'interdit RIEN — " +
+      "ni la première personne, ni l'anecdote, ni aucun registre. N'en déduis aucune " +
+      "contrainte que le persona ne pose pas lui-même.",
+  /**
+   * L'ouverture écrite par E2 POUR CE CHAPITRE — celle que E3 doit reprendre.
+   *
+   * E2 tournait une fois par chapitre et sa sortie n'allait nulle part : seul `openingDraft`
+   * la lisait, figé sur le chapitre 1, pour Z2. E3 rédigeait donc son chapitre sans jamais
+   * voir l'ouverture qu'on venait de payer, et en écrivait une autre. Trois conséquences,
+   * toutes silencieuses : un appel par chapitre dépensé pour rien ; deux ouvertures écrites
+   * là où le pipeline en promet une ; et surtout, **la « première page » que Z2 optimise et
+   * que le Juge Buzz note n'était pas celle qui se trouve dans le livre**. Le lecteur qui
+   * clique « Feuilleter » sur Amazon voit le texte de E3 ; le juge notait celui de E2.
+   *
+   * Le commentaire de `persist.ts` affirmait pourtant : « l'ouverture reste dans
+   * `StepState.output`, d'où E3 la relit ». Elle y restait ; personne ne la relisait. Un
+   * commentaire qui décrit une intention se lit comme s'il décrivait le code.
+   */
+  chapterOpening: (ctx) => {
+    const numero = exigeChapitre(ctx);
+    const ouverture = fromStep(`E2:chapitre:${numero}`)(ctx) as { content?: unknown } | null;
+    if (typeof ouverture?.content !== "string" || ouverture.content.trim().length === 0) {
+      throw new BookForgeError(
+        "ILLEGAL_TRANSITION",
+        `L'étape ${ctx.step.key} attend l'ouverture écrite par E2 pour le chapitre ${numero}, ` +
+          `qui est vide : une ouverture absente ne se remplace pas par du silence.`,
+        { step: ctx.step.key, chapitre: numero },
+      );
+    }
+    return ouverture.content;
+  },
+  /**
+   * La part du chapitre que son ouverture a le droit de prendre.
+   *
+   * E2 demandait « entre 250 et 350 mots », absolu calibré sur le livre de référence de
+   * 25 000 mots. Tant que E3 réécrivait l'ouverture de son côté, ce chiffre ne coûtait rien —
+   * il chiffrait un texte qu'on jetait. Maintenant que E3 la reprend telle quelle, il MANGE le
+   * budget du chapitre : sur un livre de 8 000 mots en trois chapitres, 350 mots d'ouverture
+   * font 15 % du chapitre ; sur un moule workbook à 900 mots par unité, ils en font 39 % et le
+   * corps n'a plus la place de tenir la promesse.
+   *
+   * Un huitième du chapitre, borné : assez pour une scène et sa tension, jamais assez pour que
+   * l'accroche devienne le chapitre. Le plancher de 120 mots protège les moules courts — en
+   * dessous, ce n'est plus une ouverture, c'est une phrase.
+   */
+  openingWordBudget: (ctx) => budgetDOuverture(ctx),
+  /**
+   * L'ouverture ACTUELLE — celle du manuscrit, pas le brouillon de E2.
+   *
+   * Le gabarit de Z2 annonce « ouverture actuelle, telle qu'elle a été rédigée ». Elle valait
+   * la sortie de `E2:chapitre:1`, figée à l'écriture, avant le Tribunal et avant les passes
+   * W1 à W6. Z2 tourne en phase buzz, tout à la fin : entre les deux, l'ouverture a pu être
+   * réécrite trois fois. Il jugeait donc, et remplaçait, un texte qui n'était plus dans le
+   * livre — et le Juge Buzz notait ensuite sa page à lui, pas celle que l'acheteur lit.
+   *
+   * Le repli sur E2 n'est pas une commodité : `openingDraft` est aussi lu avant que le
+   * manuscrit existe, et une absence se dit plutôt qu'elle ne se tait.
+   */
+  openingDraft: (ctx) => {
+    const page = premierePage(ctx.pieces, budgetDOuverture(ctx));
+    return page.length > 0 ? page : fromStep("E2:chapitre:1")(ctx);
+  },
   outline: (ctx) => architectureRetenue(ctx),
   persona: (ctx) => ctx.persona,
   personaBrief: (ctx) => ({ penName: ctx.persona.penName, bio: ctx.persona.bio }),
@@ -349,18 +857,51 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   philosophie: (ctx) => philosophieDuCandidat(ctx),
   previousSummariesEn: (ctx) => resumesPrecedentsEnTraduction(ctx),
   pointsARetenir,
-  positioning: fromStep("S4"),
+  positioning: fromStepAllege("S4"),
+  previousExercises: fichesPrecedentes,
   previousSummaries: (ctx) => resumesPrecedents(ctx),
-  promptCatalogue: (ctx) =>
-    ctx.plan.steps.filter((s) => s.promptKey !== undefined).map((s) => s.promptKey),
+  /**
+   * Les GABARITS du plan, chacun une seule fois.
+   *
+   * La version précédente listait le gabarit de chaque ÉTAPE : `E3-redacteur-chapitre`
+   * apparaissait une fois par chapitre, `I2-schema` une fois par schéma — 87 entrées pour
+   * 49 gabarits sur un livre de 8 000 mots. Or S2 spécialise un GABARIT, pas une
+   * exécution : demander trois fois la spécialisation du rédacteur de chapitre n'a aucun
+   * sens, et le gabarit S2 se contredisait lui-même en exigeant que « chaque clé du
+   * catalogue apparaisse une fois et une seule dans `specializations` ».
+   *
+   * Les doublons coûtaient aussi du contexte pour rien — assez pour faire dépasser à S2 la
+   * borne de son gabarit dès que le plan a grandi (levée de DT-20). Découvert par le
+   * premier livre écrit en mode RÉEL, le 2026-08-10 : le mode simulé ne l'avait jamais
+   * montré parce que sa carte d'identité tient en un tiers de celle d'un vrai modèle.
+   */
+  promptCatalogue: (ctx) => [
+    ...new Set(
+      ctx.plan.steps.map((s) => s.promptKey).filter((cle): cle is string => cle !== undefined),
+    ),
+  ],
   punchLines: fromStep("E10"),
   quotes: fromStep("Z5"),
   readingContract: fromStep("S5"),
-  referenceCorpus: fromStep("S3"),
+  referenceCorpus: fromStepAllege("S3"),
+  // Ce que la recherche du livre a RÉELLEMENT établi (N2 vérifie une faisabilité). Le gabarit
+  // parle d'« une recherche menée pour cette vérification » : aucune étape du pipeline n'en
+  // mène une, idée par idée. Plutôt que d'inventer ce corpus, on sert celui qui existe — les
+  // faits R2 avec leur fiabilité, le recoupement R3 et les pages consultées par R1 — et le
+  // gabarit conserve le droit de conclure « invérifiable », qu'il exerce quand la matière
+  // manque. DETTE : une passe de recherche par idée reste à écrire (docs/15, refresh-facts).
+  researchFindings: (ctx) => ({
+    facts: digestDesFaits(ctx),
+    crossCheck: fromStep("R3")(ctx),
+    consultedPages: sourcesARelire(ctx),
+  }),
   researchIntent: (ctx) => anglesDeRecherche(ctx),
   retainedKeywords: fromStep("Z4"),
+  rubric: grilleDuJuge,
   runDate: (ctx) => ctx.runDate.toISOString().slice(0, 10),
   sharedBible: (ctx) => ctx.sharedBible ?? "AUCUNE — ce livre n'appartient à aucune série.",
+  skillCard: ficheDuMoule,
+  skillFormatRules: () => REGLES_FORMAT_SKILL,
   sliders: (ctx) => ctx.options.sliders,
   sourceUrl: (ctx) => sourcesARelire(ctx),
   stories: fromStep("R4"),
@@ -369,13 +910,23 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   targetWords: (ctx) => ctx.options.targetWords,
   sourceChapter: (ctx) => pieceSourcePourTraduction(ctx).content,
   sourceTags: (ctx) => inventaireBalises([pieceSourcePourTraduction(ctx)]),
-  /* --- adaptation orale (U1, U5) — jamais branchées avant le 2026-08-09 : le Livre d'Or
+  /* --- adaptation orale (U1..U5) — jamais branchées avant le 2026-08-09 : le Livre d'Or
      lance un plan tronqué qui s'arrête avant, et le premier livre COMPLET du produit réel
-     est mort ici, sur « variables sans source connue ». --- */
+     est mort ici, sur « variables sans source connue ». U1 fut réparée ce jour-là ; U2, U3 et
+     U4 restèrent mortes de la MÊME panne jusqu'à ce que le test cesse de les exempter. --- */
   pieceTitle: (ctx) => pieceOrale(ctx).title,
   sourceText: (ctx) =>
     // U5 lit le texte AUDIO-READY (celui que l'oreille entendra) ; U1 lit la pièce écrite.
     ctx.step.key === "U5" ? textesAudioReady(ctx) : pieceOrale(ctx).content,
+  // U2 annote et U4 juge le texte SORTI de U1 pour LA MÊME pièce — pas la pièce écrite, qui
+  // porte encore les balises du pivot et les renvois visuels que l'adaptation a supprimés.
+  oralText: texteAudioReadyDeLaPiece,
+  // Le lexique est produit une fois pour tout le livre (U5) : U2 s'en sert pour ne pas
+  // re-marquer un terme déjà tranché, U4 pour ne pas reprocher une prononciation imposée.
+  pronunciationLexicon: fromStep("U5"),
+  tableOfContents: sommaireDuLivre,
+  voiceProfile: () => PROFIL_DE_VOIX,
+  wordsPerMinute: () => MOTS_PAR_MINUTE_NARRATION,
   figDescriptions: (ctx) => descriptionsDesVisuels(ctx),
   candidateTerms: (ctx) => termesCandidatsProononciation(ctx),
   houseRules: () =>
@@ -399,8 +950,103 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   visualBrief: (ctx) => visuelCourant(ctx),
   visualsPerWords: (ctx) => ctx.mold.visualsPerWords,
   wordCountBefore: (ctx) => ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0),
-  wordsPerChapterMax: (ctx) => ctx.mold.wordsPerChapter.max,
-  wordsPerChapterMin: (ctx) => ctx.mold.wordsPerChapter.min,
+  /**
+   * Les mots du CORPS DES CHAPITRES, liminaires deduites — pas la longueur du livre.
+   *
+   * A1 et A4 raisonnent sur le corps des chapitres ; leur donner le total du livre leur
+   * faisait planifier les liminaires DEUX fois, et le juge des prompts refusait le livre
+   * au motif que le budget ne bouclait pas.
+   */
+  chapterBodyWords: (ctx) => chapterBodyWords(ctx.mold, ctx.options.targetWords),
+  /**
+   * Le nombre de VISUELS, arrêté par le plan (`plan.ts` : « A5 se voit imposer ce nombre ;
+   * il ne l'invente pas »). Il était pourtant exposé nulle part, et A5 avait pour règle de
+   * le CALCULER depuis le ratio du moule — avec un arrondi qui n'a aucune raison de tomber
+   * sur le même entier que celui du plan, lequel a déjà réservé ses créneaux d'étapes.
+   */
+  targetVisuals: (ctx) => ctx.plan.visualCount,
+  /**
+   * Le budget de LA piece liminaire que cette etape ecrit, mis a l echelle du livre.
+   *
+   * Les gabarits portaient leur longueur en dur (« entre 300 et 600 mots »), calibree sur
+   * le livre de reference de 25 000 mots. Sur un livre plus court, le plan alloue moins et
+   * le gabarit en reclame plus : le budget ne boucle pas, et le juge refuse — a raison.
+   */
+  pieceWordBudget: (ctx) => budgetDeLaPiece(ctx),
+  /**
+   * La regle de FIN DE CHAPITRE, dictee par le moule et non par le gabarit.
+   *
+   * E3 exigeait un pas d action a la fin de CHAQUE chapitre, sans condition — alors que le
+   * moule porte un drapeau `requiresAction` que le moule « essai » met a false. Le gabarit
+   * demandait donc une balise que le moule interdit, et le juge des prompts a refuse le
+   * livre pour cette contradiction. Les gabarits n ont pas de conditionnelle : c est au
+   * contexte de rendre la PHRASE qui convient.
+   */
+  /**
+   * La POLITIQUE des pas d action du livre, dictee par le moule.
+   *
+   * Trois gabarits raisonnaient dessus sans condition : E3 exigeait un pas d action par
+   * chapitre, S6 un pas concret par unite, E9 la liste de « tous les pas d action du
+   * livre ». Le moule « essai » porte pourtant `requiresAction: false`. Trois gabarits
+   * contre un drapeau : le juge des prompts a refuse le livre, et il avait raison.
+   *
+   * Une seule variable pour les trois, parce que trois formulations de la meme regle
+   * finiraient par diverger — c est litteralement le defaut qu on repare ici.
+   */
+  actionPolicy: (ctx) =>
+    ctx.mold.structure.requiresAction
+      ? "Ce livre COMPORTE des pas d action : chaque chapitre se clot sur un geste concret " +
+        "que le lecteur peut faire aujourd hui, et l Essentiel les reprend tous."
+      : "Ce livre ne comporte AUCUN pas d action : le moule ne les prevoit pas. N en propose " +
+        "pas, n en invente pas, et ne laisse aucune liste de gestes vide ou factice. Ce que " +
+        "le lecteur emporte, il l emporte par la comprehension, pas par une consigne.",
+  chapterEndingRule: (ctx) => {
+    // DEUX drapeaux, pas un. `requiresARetenir` était lu nulle part alors que le moule
+    // fiction le met à false : un roman qui se serait terminé sur un encadré « À retenir »
+    // aurait été fabriqué sans que rien ne proteste. Le défaut était jumeau de celui de
+    // `requiresAction`, écrit à côté, et il avait survécu à sa correction.
+    const aRetenir = ctx.mold.structure.requiresARetenir;
+    const action = ctx.mold.structure.requiresAction;
+    const debut = aRetenir
+      ? "Le chapitre se termine par un encadre {{aretenir}} de 3 a 5 puces"
+      : "CE MOULE N UTILISE PAS l encadre {{aretenir}} : n en pose aucun. Le chapitre se " +
+        "termine sur sa derniere scene ou sa derniere phrase";
+    return action
+      ? `${debut}, PUIS au moins un {{action}} : un pas concret que le lecteur peut faire ` +
+          "aujourd hui."
+      : `${debut}, et rien apres. CE MOULE N UTILISE PAS la balise {{action}} : n en pose ` +
+          "aucune, nulle part.";
+  },
+  /**
+   * La POLITIQUE de tension du livre, dictée par le moule — voir
+   * `MoldStructure.allowsCrossChapterTension`.
+   *
+   * E8 (« une boucle ouverte est une question posée tôt et résolue plus tard, dans un AUTRE
+   * chapitre ») et S6 (« la tension se construit d'une unité à l'autre », `resolvedAt`
+   * strictement supérieur à `openedAt`) l'exigeaient sans condition. La spécialisation d'un
+   * guide de méthodes interdit exactement l'inverse. Le juge des prompts a refusé le livre,
+   * et il avait raison : aucun des deux ne mentait, il manquait une autorité.
+   *
+   * Comme pour `actionPolicy` : UNE variable pour les deux gabarits. Deux formulations de la
+   * même règle finiraient par diverger, et c'est précisément le défaut qu'on répare.
+   */
+  tensionPolicy: (ctx) =>
+    ctx.mold.structure.allowsCrossChapterTension
+      ? "Ce livre se lit dans l ordre : une tension peut etre ouverte dans une unite et " +
+        "resolue dans une AUTRE, plus loin. C est meme ce qui fait tourner la page — la " +
+        "boucle ouverte est un outil, sers-t en."
+      : "Ce livre est un REPERTOIRE : chaque unite doit se suffire. Un lecteur qui ouvre la " +
+        "septieme sans avoir lu la troisieme ne doit rien manquer. Toute tension que tu " +
+        "ouvres se resout AVANT la fin de l unite ou tu l as ouverte. Aucun suspense " +
+        "reporte, aucun renvoi a un chapitre ulterieur pour la reponse : ce serait tenir en " +
+        "otage un lecteur venu chercher une methode.",
+  /** Le budget PAR chapitre tel que le plan l a arrete — pas la fourchette du moule. */
+  wordsPerChapterTarget: (ctx) =>
+    wordsPerChapter(ctx.mold, ctx.options.targetWords, ctx.plan.chapterCount),
+  // Les bornes vues par les prompts sont celles de CE livre, pas celles du moule de
+  // référence — même raison que .
+  wordsPerChapterMax: (ctx) => fourchetteAlEchelle(ctx).max,
+  wordsPerChapterMin: (ctx) => fourchetteAlEchelle(ctx).min,
 });
 
 /* ============================================================ résolutions fines */
@@ -737,18 +1383,104 @@ function briefDuChapitre(ctx: RunContext): unknown {
   return brief;
 }
 
+/* ------------------------------- le moule, À L'ÉCHELLE DE CE LIVRE ---------- */
+
+/**
+ * LE MOULE TEL QU'IL S'APPLIQUE À CE LIVRE — et non tel qu'il est écrit.
+ *
+ * Un moule exprime ses longueurs pour le livre de RÉFÉRENCE de 25 000 mots : préambule
+ * 500, introduction 900, conclusion 800, essentiel 1 200, chapitres de 2 200 à 3 000. Le
+ * plan met tout cela à l'échelle depuis le premier lot (`fixedWords`, `wordsPerChapter`) —
+ * mais le moule arrivait aux prompts BRUT, jamais mis à l'échelle.
+ *
+ * Le résultat, sur un livre de 8 000 mots : le plan alloue 160 mots au préambule, le prompt
+ * en réclame 500, et S2 fige ces 500 dans les spécialisations de tous les gabarits d'un
+ * seul coup. Le budget ne peut alors plus boucler, quelle que soit la qualité du modèle —
+ * et le juge des prompts refuse le livre. AUCUN livre d'une autre longueur que 25 000 mots
+ * n'était fabricable, et le mode simulé ne pouvait pas le montrer : il n'a qu'un livre, de
+ * 25 000 mots, dont les fixtures ont été écrites à la main pour être cohérentes.
+ *
+ * La mise à l'échelle vit ICI, à la frontière, et une seule fois. J'ai d'abord corrigé
+ * quatre gabarits l'un après l'autre — quatre échecs, quatre symptômes, une seule cause.
+ * *Corriger un symptôme là où il se voit ne dispense jamais de chercher où il naît.*
+ */
+function facteurDeLongueur(ctx: RunContext): number {
+  return ctx.options.targetWords / TARGET_WORDS_DEFAULT;
+}
+
+function structureAlEchelle(ctx: RunContext): MoldConfig["structure"] {
+  const facteur = facteurDeLongueur(ctx);
+  return {
+    ...ctx.mold.structure,
+    items: ctx.mold.structure.items.map((item) =>
+      item.targetWords === undefined
+        ? item
+        : { ...item, targetWords: Math.round(item.targetWords * facteur) },
+    ),
+  };
+}
+
+/**
+ * La fourchette par chapitre, recentrée sur ce que le plan a réellement arrêté.
+ *
+ * Les bornes du moule (2 200–3 000) valent pour 25 000 mots. Sur un livre court, le plan
+ * vise 2 304 mots par chapitre : garder la fourchette brute laisserait le modèle croire
+ * qu'un chapitre de 3 000 mots est acceptable, alors que trois d'entre eux dépasseraient le
+ * livre entier. On l'ouvre à ±20 % autour de la cible réelle — assez pour respirer, pas
+ * assez pour sortir du budget.
+ */
+function fourchetteAlEchelle(ctx: RunContext): { min: number; max: number } {
+  const cible = wordsPerChapter(ctx.mold, ctx.options.targetWords, ctx.plan.chapterCount);
+  return { min: Math.round(cible * 0.8), max: Math.round(cible * 1.2) };
+}
+
+/**
+ * Quelle pièce liminaire l'étape courante écrit, et son budget de mots.
+ *
+ * La correspondance est FERMÉE et vit ici : quatre gabarits écrivent une pièce liminaire,
+ * chacun la sienne. Une table plutôt qu'une convention de nommage, parce que les clés
+ * (`E0`, `E5`, `E6`, `E9`) ne portent pas le genre de la pièce et qu'aucune règle ne
+ * permettrait de le deviner.
+ */
+const PIECE_DE_L_ETAPE: Readonly<Record<string, string>> = Object.freeze({
+  E0: "preambule",
+  E5: "introduction",
+  E6: "conclusion",
+  E9: "essentiel",
+});
+
+function budgetDeLaPiece(ctx: RunContext): number | string {
+  const kind = PIECE_DE_L_ETAPE[ctx.step.key];
+  if (kind === undefined) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `L'étape ${ctx.step.key} demande un budget de pièce liminaire, mais elle n'en écrit aucune.`,
+      { step: ctx.step.key },
+    );
+  }
+  const budget = pieceWordBudget(ctx.mold, ctx.options.targetWords, kind);
+  // Une pièce sans longueur cible au moule : le dire plutôt que d'inventer un nombre, et
+  // laisser le gabarit décider avec ses propres bornes.
+  return budget ?? `AUCUNE longueur imposée par le moule pour la pièce « ${kind} ».`;
+}
+
 /* ------------------------------------------------- adaptation orale (U1, U5) */
 
 /**
- * La pièce que l'étape U1 courante adapte pour l'oreille — désignée par sa clé,
- * `U1:chapitre:<i>` ou `U1:piece:<kind>`, sur le même patron que T2.
+ * La pièce que l'étape orale courante concerne — désignée par sa clé, `U<n>:chapitre:<i>` ou
+ * `U<n>:piece:<kind>`, sur le même patron que T2.
+ *
+ * Le motif accepte TOUTE la famille U et non le seul `U1:` : U2 annote et U4 juge la même
+ * pièce, pièce par pièce, et leur `{{pieceTitle}}` a exactement le même sens. Restreindre à
+ * `U1:` faisait lever ces deux étapes sur « sa clé n'en désigne aucune » — la panne de U1,
+ * réparée pour U1 seul.
  *
  * Dans `ctx.pieces`, PAS `ctx.piecesSource` : la source-pour-traduction n'est chargée que
  * pour les étapes non-françaises (execute.ts), et U1 adapte le manuscrit de SA langue —
  * le premier passage du Livre d'Or complet l'a dit avec sept étapes rouges.
  */
 function pieceOrale(ctx: RunContext): PieceEcrite {
-  const chapitre = /^U1:chapitre:(\d+)$/.exec(ctx.step.key);
+  const chapitre = /^U\d:chapitre:(\d+)$/.exec(ctx.step.key);
   if (chapitre !== null) {
     const index = Number(chapitre[1]);
     const piece = ctx.pieces.find(
@@ -816,6 +1548,136 @@ function descriptionsDesVisuels(ctx: RunContext): unknown {
     return typeof figKey === "string" && contenu.includes(figKey);
   });
   return presents.length === 0 ? "AUCUN visuel dans cette pièce." : presents;
+}
+
+/**
+ * Le texte audio-ready DE LA PIÈCE de l'étape courante — la sortie du U1 de même suffixe.
+ *
+ * C'est une arête du DAG rendue lisible : `U2:chapitre:3` dépend de `U1:chapitre:3`, et
+ * `fromStep` refuse une sortie absente plutôt que d'annoter du vide. Reprendre `pieceOrale`
+ * ici aurait été le piège exact : U2 aurait posé ses pauses sur le texte ÉCRIT — balises du
+ * pivot comprises, renvois visuels compris — c'est-à-dire sur un texte que l'adaptation
+ * orale venait précisément de faire disparaître.
+ */
+function texteAudioReadyDeLaPiece(ctx: RunContext): string {
+  const suffixe = /^U\d:((?:chapitre:\d+)|(?:piece:[a-z-]+))$/.exec(ctx.step.key);
+  if (suffixe === null) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `L'étape ${ctx.step.key} demande le texte audio-ready d'une pièce, mais sa clé n'en ` +
+        `désigne aucune (attendu : U<n>:chapitre:<i> ou U<n>:piece:<kind>).`,
+      { step: ctx.step.key },
+    );
+  }
+  const amont = `U1:${suffixe[1]}`;
+  const sortie = fromStep(amont)(ctx) as { content?: unknown } | null;
+  if (typeof sortie?.content !== "string" || sortie.content.trim().length === 0) {
+    // Une sortie U1 présente mais sans `content` exploitable : le schéma l'aurait refusée à
+    // l'exécution, mais `StepState.output` est relu plus tard (rejeux, run partiel) et c'est
+    // là qu'un texte vide passerait pour un texte.
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La sortie de ${amont} ne porte aucun texte audio-ready : ${ctx.step.key} n'a rien à lire.`,
+      { step: ctx.step.key, missing: amont },
+    );
+  }
+  return sortie.content;
+}
+
+/**
+ * Le SOMMAIRE du livre pour le découpage en pistes (U3) : chaque pièce, dans l'ordre, avec son
+ * titre et son nombre de mots.
+ *
+ * Le compte de mots n'est pas décoratif : U3 calcule chaque durée par « mots ÷ débit » et son
+ * gabarit l'exige (« les durées sont un calcul, pas une opinion »). Un sommaire sans compte
+ * aurait rendu des durées estimées au jugé, présentées comme calculées.
+ *
+ * Un manuscrit vide LÈVE : un plan de pistes bâti sur zéro pièce serait un livre audio
+ * entièrement inventé — le même défaut que `manuscript` refuse quelques lignes plus haut.
+ */
+function sommaireDuLivre(ctx: RunContext): unknown {
+  if (ctx.pieces.length === 0) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `L'étape ${ctx.step.key} découpe le livre en pistes, mais aucune pièce n'est écrite.`,
+      { step: ctx.step.key },
+    );
+  }
+  return [...ctx.pieces]
+    .sort((a, b) => a.position - b.position)
+    .map((piece) => ({
+      position: piece.position,
+      kind: piece.kind,
+      title: piece.title,
+      words: piece.wordCount,
+    }));
+}
+
+/* ------------------------------------------------ gabarits de moule (docs/10 §4) */
+
+/**
+ * La FICHE MÈRE du chapitre courant : la sortie du PREMIER gabarit que le moule déclare, pour
+ * ce chapitre.
+ *
+ * La règle est volontairement structurelle et non nominative : un moule déclare ses gabarits
+ * DANS L'ORDRE OÙ ILS SE PRODUISENT, le premier écrit la fiche (P1 l'artefact, K1 le skill,
+ * N1 l'idée, X1 l'énoncé) et les suivants la reprennent (P2/P3/P4, K2, N2, X2). Écrire ici une
+ * table « artifactCard → P1-fiche-artefact » aurait mis un nom de moule dans le code, et
+ * docs/10 §4 est catégorique : « ajouter un moule = un fichier de config + ses gabarits +
+ * seeds, AUCUN code nouveau ».
+ *
+ * `plan.ts` garantit l'arête : dans un chapitre, chaque étape de moule dépend de la précédente.
+ */
+function ficheDuMoule(ctx: RunContext): unknown {
+  const index = exigeChapitre(ctx);
+  const suffixe = `:chapitre:${index}`;
+  const mere = ctx.plan.steps.find(
+    (step) => step.key.startsWith("MOULE:") && step.key.endsWith(suffixe),
+  );
+  if (mere === undefined || mere.key === ctx.step.key) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `L'étape ${ctx.step.key} reprend la fiche produite par le premier gabarit du moule pour ` +
+        `le chapitre ${index}, et le plan n'en déclare aucune avant elle : l'ordre des gabarits ` +
+        `du moule ne correspond pas à ce qu'ils lisent (docs/10 §4).`,
+      { step: ctx.step.key, chapterIndex: index },
+    );
+  }
+  return fromStep(mere.key)(ctx);
+}
+
+/**
+ * Les fiches déjà produites par LE MÊME gabarit dans les chapitres précédents.
+ *
+ * C'est la matière de `{{previousExercises}}` : « les exercices déjà posés définissent où en
+ * est le lecteur ». La liste vide est une INFORMATION — le premier exercice du cahier ne peut
+ * rien supposer d'acquis — et se dit en toutes lettres plutôt qu'en `[]`, qu'un modèle lit
+ * comme « il n'y en a jamais eu ».
+ */
+function fichesPrecedentes(ctx: RunContext): unknown {
+  const cle = /^MOULE:(.+):chapitre:(\d+)$/.exec(ctx.step.key);
+  if (cle === null) {
+    throw new BookForgeError(
+      "ILLEGAL_TRANSITION",
+      `L'étape ${ctx.step.key} demande les fiches déjà produites par son gabarit, mais sa clé ` +
+        `n'est pas celle d'un gabarit de moule (attendu : MOULE:<clé>:chapitre:<i>).`,
+      { step: ctx.step.key },
+    );
+  }
+  const gabarit = cle[1] ?? "";
+  const index = Number(cle[2]);
+  const faites: { chapterIndex: number; card: unknown }[] = [];
+  for (let precedent = 1; precedent < index; precedent += 1) {
+    const key = `MOULE:${gabarit}:chapitre:${precedent}`;
+    if (ctx.outputs.has(key)) faites.push({ chapterIndex: precedent, card: ctx.outputs.get(key) });
+  }
+  if (faites.length === 0) {
+    return (
+      "AUCUNE — c'est la première fiche produite par ce gabarit : rien n'a encore été posé " +
+      "au lecteur, ne suppose aucun acquis."
+    );
+  }
+  return faites;
 }
 
 /**
@@ -1081,6 +1943,49 @@ export function resolveVariables(
 /** Les variables que ce module sait résoudre — utilisé par un test de couverture. */
 export function knownVariables(): string[] {
   return [...Object.keys(SOURCES), ...Object.keys(EN_ATTENTE)].sort();
+}
+
+/**
+ * Les variables qu'AUCUNE table ne peut résoudre — et pourquoi.
+ *
+ * Elles n'existent qu'au moment de l'appel, dans la boucle qui le déclenche : le texte d'un
+ * chapitre à la troisième réécriture d'une salve, les verdicts de CETTE salve, le rang d'une
+ * tentative de régénération d'image. Rien de tout cela n'est en base, rien ne survit à
+ * l'étape — les mettre dans `SOURCES` aurait obligé la table à rendre une valeur pour un
+ * instant qui n'existe pas encore.
+ *
+ * Cette table N'EST PAS une exemption : c'est une SOURCE, déclarée et nommée, dont la valeur
+ * est le site d'injection. Le test de couverture s'en sert dans les deux sens — il vérifie
+ * qu'aucune de ces variables n'est demandée par une étape du plan (elle y lèverait, faute
+ * d'orchestrateur), et qu'aucune n'est morte (un gabarit doit la demander). Une entrée qui
+ * n'aurait plus de gabarit serait le début d'une liste « en retard » : c'est exactement ce
+ * qui a laissé cinq phases sur huit hors de tout contrôle jusqu'au 2026-08-10.
+ */
+export const VARIABLES_ORCHESTREES: Readonly<Record<string, string>> = Object.freeze({
+  chapterText:
+    "tribunal.ts, `appliquerPasse` — le texte du chapitre DANS l'état où la boucle qualité " +
+    "l'a laissé. La version persistée est celle d'avant la salve : la servir ferait réécrire " +
+    "trois fois la même faute.",
+  verdicts:
+    "tribunal.ts, `appliquerPasse` — les verdicts EN ÉCHEC de la salve courante, qui " +
+    "n'existent qu'entre le jugement et la réécriture qu'ils commandent.",
+  readability:
+    "tribunal.ts, `appliquerPasse` — les mesures de lisibilité du texte courant, recalculées " +
+    "à chaque passe (docs/08 §2).",
+  target:
+    "visuals.ts, `jugerImage` — ce que J11 regarde : un visuel interne ou la couverture " +
+    "dépliée. La même étape sert les deux (docs/11 §1.4 et §4.5).",
+  coverRules:
+    "visuals.ts, `jugerImage` — les règles propres à la couverture ; « sans objet » et dit " +
+    "comme tel pour un visuel interne.",
+  attempt:
+    "visuals.ts, `jugerImage` — le rang de la tentative : une image est régénérée jusqu'à " +
+    "trois fois avec correctifs (docs/11 §1.4).",
+});
+
+/** Les variables injectées par un orchestrateur — utilisé par le test de couverture. */
+export function orchestratedVariables(): string[] {
+  return Object.keys(VARIABLES_ORCHESTREES).sort();
 }
 
 /** Compte de mots d'un contenu pivot, en passant par le parseur (ADR-6, docs/09). */

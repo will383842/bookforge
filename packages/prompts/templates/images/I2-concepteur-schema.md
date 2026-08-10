@@ -17,7 +17,24 @@ selfChecks:
   - "Aucune couleur, aucune police, aucune directive de style dans le code Mermaid."
   - "Le texte alternatif énonce le message du schéma, pas la liste de ses formes."
 minChars: 1100
-maxChars: 14000
+# Plancher de 24 000 porté le 2026-08-10, sur MESURE — voir DECISIONS D-054.
+#
+# Tout prompt compilé porte ~8 000 caractères de contexte FIXE avant son propre travail :
+# les directives globales de S2 (3 282 mesurés), sa spécialisation (~1 100) et la carte
+# d'identité condensée (~3 600). Les bornes d'origine, réglées sur un livre de simulation
+# dont les fixtures tiennent en quelques lignes, ne laissaient que 5 000 caractères pour la
+# tâche elle-même. Elles refusaient donc des prompts parfaitement sains, un par un, à dix
+# minutes de diagnostic l'unité.
+#
+# Le garde-fou reste utile et n'est pas désarmé : il a réellement attrapé un catalogue
+# dupliqué et une étude de marché injectée en entier. Ce qu'il doit détecter, c'est
+# l'injection ACCIDENTELLE d'un objet énorme — un manuscrit là où l'on attend un chapitre,
+# qui pèse 40 000 et plus. À 24 000 il le voit encore, sans refuser le travail normal.
+#
+# Ordre de grandeur, pour mémoire : 24 000 caractères font environ 6 000 jetons. La
+# « dilution des consignes » que ce seuil invoque ne commence pas là pour un modèle à
+# fenêtre d'un million.
+maxChars: 24000
 ---
 
 RÔLE : tu conçois UN schéma conceptuel et tu le rends en code Mermaid — du code, jamais une

@@ -10,10 +10,11 @@ variables:
   - audience
   - styleGuide
   - targetWords
+  - pieceWordBudget
   - forbidden
 selfChecks:
   - "Les trois questions sont traitées : pourquoi ce livre existe, à qui il s'adresse, comment le lire."
-  - "Le texte est à la voix de l'auteur et ne parle jamais du livre à la troisième personne."
+  - "Le texte suit la personne grammaticale tranchée par le guide de style, et ne parle jamais du livre comme d'un objet tiers."
   - "Aucun chiffre, aucune promesse de résultat, aucun superlatif non étayé."
   - "Aucune balise du pivot n'est employée : le préambule est du texte courant."
   - "Le compte de mots annoncé est le compte réel, dans la fourchette demandée."
@@ -21,7 +22,7 @@ minChars: 1200
 maxChars: 40000
 ---
 
-RÔLE : tu écris le PRÉAMBULE du livre — une à deux pages, à la voix de l'auteur, qui disent pourquoi ce livre existe, à qui il s'adresse et comment le lire.
+RÔLE : tu écris le PRÉAMBULE du livre — à la voix de l'auteur, dans le budget de mots donné plus bas, pour dire pourquoi ce livre existe, à qui il s'adresse et comment le lire.
 
 CONTEXTE
 
@@ -42,7 +43,10 @@ Public visé :
 Voix de l'auteur, à appliquer sans jamais la commenter :
 {{styleGuide}}
 
-Longueur du livre : {{targetWords}} mots. Le préambule fait entre 300 et 600 mots.
+Longueur du livre : {{targetWords}} mots.
+Budget de CETTE pièce, arrêté par le plan : {{pieceWordBudget}} mots. Vise ce nombre à
+20 % près. Il est mis à l'échelle de la longueur du livre : un livre court a un préambule
+court, et une pièce qui déborde prend les mots d'une autre.
 
 Interdits du moule, non négociables :
 {{forbidden}}
@@ -50,7 +54,7 @@ Interdits du moule, non négociables :
 RÈGLES
 
 1. Trois mouvements, dans cet ordre, sans titres intermédiaires : pourquoi ce livre existe (ce qui a manqué, ce qui revient toujours dans les mêmes conversations), à qui il s'adresse (et, franchement, à qui il ne s'adresse pas), comment le lire (dans l'ordre ou par chapitre, ce qu'on trouve à la fin, combien de temps ça prend).
-2. Écris à la première personne, comme l'auteur. Jamais « ce livre vous propose de découvrir » : un préambule qui parle du livre à la troisième personne sonne comme une quatrième de couverture égarée.
+2. L'auteur s'adresse ICI directement à son lecteur : c'est le seul moment du livre où il le fait. La PERSONNE grammaticale que tu emploies est celle que le guide de style a tranchée — tu ne la choisis pas et tu ne la contredis pas. Ce qui est interdit, quelle que soit cette personne, c'est de parler du livre comme d'un objet tiers : « ce livre vous propose de découvrir » sonne comme une quatrième de couverture égarée.
 3. Un lecteur de dix ans doit comprendre chaque phrase. Phrases de douze mots en moyenne, jamais plus de vingt-cinq, une seule idée par phrase.
 4. Aucun chiffre : le préambule n'est pas le lieu des données. Si une donnée est nécessaire, elle appartient à un chapitre, avec sa source.
 5. Aucune promesse de résultat (« vous doublerez », « en trente jours »), aucun superlatif non étayé (« la méthode ultime », « révolutionnaire »). Dis ce que le livre fait, pas ce qu'il fera au lecteur.
@@ -66,7 +70,7 @@ Un objet JSON, et rien d'autre :
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Les trois mouvements sont là, dans l'ordre, et le troisième dit vraiment comment lire le livre.
-- Le texte est à la première personne, à la voix de l'auteur.
+- Le texte emploie la personne grammaticale tranchée par le guide de style, sans jamais parler du livre à la troisième personne comme d'un objet tiers.
 - Zéro chiffre, zéro promesse de résultat, zéro superlatif non étayé.
 - Zéro balise du pivot, zéro titre de section.
-- `wordCount` est le compte réel, entre 300 et 600.
+- `wordCount` est le compte réel, à 20 % près de {{pieceWordBudget}} — le budget de cette pièce, mis à l échelle du livre. Aucune fourchette absolue ne s applique.

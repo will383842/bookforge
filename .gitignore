@@ -35,3 +35,7 @@ secrets/
 .DS_Store
 Thumbs.db
 .etalonnage-fr.log
+.worker.log
+.worker.err.log
+.claude/worktrees/
+.gate.log

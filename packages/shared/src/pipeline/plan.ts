@@ -175,6 +175,50 @@ function exigerChapitresViables(mold: MoldConfig, targetWords: number, forced: n
 }
 
 /** Mots visés par chapitre, une fois les pièces fixes retirées et le compte arrêté. */
+/**
+ * Les mots RÉELLEMENT disponibles pour le corps des chapitres.
+ *
+ * `targetWords` est la longueur du LIVRE ; les pièces liminaires (préambule, introduction,
+ * conclusion, essentiel) en prennent leur part, mise à l'échelle de la longueur visée. Le
+ * reste est aux chapitres.
+ *
+ * Cette fonction existe parce que la distinction n'était nulle part accessible aux prompts.
+ * A1 lisait « Longueur totale visée : {{targetWords}} mots POUR LE CORPS DES CHAPITRES » et
+ * recevait le total du livre : il planifiait 8 000 mots de chapitres auxquels s'ajoutaient
+ * ensuite 1 088 mots de liminaires. Le juge des prompts a refusé le livre au motif que « le
+ * budget ne boucle pas » — il avait raison, et le défaut était dans ce qu'on lui donnait à
+ * lire, pas dans son jugement. Troisième défaut de la même famille sur ce premier livre
+ * réel : *le plan calcule un nombre, le prompt le recalcule autrement.*
+ */
+export function chapterBodyWords(mold: MoldConfig, targetWords: number): number {
+  return Math.max(0, targetWords - fixedWords(mold, targetWords));
+}
+
+/**
+ * Le budget d'UNE pièce liminaire, mis à l'échelle de la longueur du livre.
+ *
+ * Les moules donnent des longueurs pensées pour le livre de référence (25 000 mots) :
+ * préambule 500, introduction 900, conclusion 800, essentiel 1 200. `fixedWords` les met à
+ * l'échelle depuis toujours — mais les GABARITS portaient ces longueurs écrites en dur dans
+ * leur prose (« le préambule fait entre 300 et 600 mots »), donc calibrées pour un livre de
+ * 25 000 quelle que soit la commande. Sur un livre de 8 000, le plan alloue 160 mots au
+ * préambule pendant que le gabarit en réclame 300 à 600 : le budget ne peut pas boucler, et
+ * le juge des prompts refuse le livre — à raison.
+ *
+ * `undefined` si le moule ne planifie pas cette pièce : c'est une information, pas un zéro.
+ */
+export function pieceWordBudget(
+  mold: MoldConfig,
+  targetWords: number,
+  kind: string,
+): number | undefined {
+  const item = mold.structure.items.find(
+    (candidat) => candidat.kind === kind && candidat.presence !== "removed",
+  );
+  if (item?.targetWords === undefined) return undefined;
+  return Math.round(item.targetWords * (targetWords / TARGET_WORDS_DEFAULT));
+}
+
 export function wordsPerChapter(mold: MoldConfig, targetWords: number, chapters: number): number {
   if (chapters <= 0) {
     throw new BookForgeError("ILLEGAL_TRANSITION", "Un livre a au moins un chapitre.", {
@@ -346,17 +390,56 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     finsDeChapitre.push(tribunal);
   }
 
-  // Gabarits propres au moule (docs/10 §4) : une étape par gabarit déclaré, sans une seule
-  // ligne de code par moule. Ils s'exécutent une fois les chapitres écrits — ce sont des
-  // pièces rapportées (fiches d'artefact, exercices, cas clients) qui référencent le texte.
-  const etapesMoule = mold.templates.map((template) => `MOULE:${template.key}`);
-  for (const template of mold.templates) {
-    push(llm(`MOULE:${template.key}`, template.key, precedent, { cost: 1.5 }));
+  /*
+   * Gabarits propres au moule (docs/10 §4) — UNE ÉTAPE PAR CHAPITRE ET PAR GABARIT.
+   *
+   * La version d'avant planifiait `MOULE:<clé>` une seule fois, sans `chapterIndex`. Aucun
+   * gabarit de moule ne peut honorer ce contrat : ils rédigent tous « la fiche complète d'UN
+   * prompt », « d'UN skill », « UN exercice », « UNE fiche de cas client », et six d'entre eux
+   * demandent `{{chapterBrief}}` — que `exigeChapitre` refuse de servir à une étape sans
+   * numéro de chapitre. Les huit gabarits de moule sur neuf mouraient donc à l'exécution, sur
+   * la même panne que U1 le 2026-08-09. L'indexation reprend le patron déjà employé par
+   * `U1:chapitre:<i>` et `T2:<locale>:chapitre:<i>`.
+   *
+   * Le CHAÎNAGE est l'autre moitié du contrat, et il est déduit de l'ORDRE DE DÉCLARATION du
+   * moule — jamais d'un `if` sur sa clé (critère d'acceptation de docs/10 §4) :
+   *
+   * - dans un chapitre, les gabarits s'exécutent dans l'ordre déclaré, chacun après le
+   *   précédent. Le PREMIER produit la fiche mère (P1 la fiche d'artefact, K1 la fiche de
+   *   skill, N1 la fiche d'idée, X1 l'énoncé) et les suivants la relisent — c'est ce que
+   *   `ficheDuMoule` (apps/worker/src/context.ts) sert à `{{artifactCard}}`, `{{skillCard}}`,
+   *   `{{ideaCard}}` et `{{exerciseStatement}}` ;
+   * - d'un chapitre à l'autre, la fiche mère attend celle du chapitre précédent : c'est ce qui
+   *   donne un sens à `{{previousExercises}}` (« les exercices déjà posés »). Les gabarits de
+   *   queue restent parallèles entre chapitres.
+   *
+   * La fiche part du chapitre JUGÉ (`TRIBUNAL:chapitre:<i>`) et non de la fin du manuscrit :
+   * une fiche bâtie sur un texte que le Tribunal va faire réécrire décrirait un chapitre qui
+   * n'existera plus.
+   */
+  /** Dernière étape de moule de chaque chapitre : elle porte transitivement toute sa chaîne. */
+  const queuesDeMoule: string[] = [];
+  let ficheMerePrecedente: string | undefined;
+  for (let i = 1; i <= chapitres; i += 1) {
+    const tribunalDuChapitre = `TRIBUNAL:chapitre:${i}`;
+    let amont =
+      ficheMerePrecedente === undefined
+        ? [tribunalDuChapitre]
+        : [tribunalDuChapitre, ficheMerePrecedente];
+    for (const [rang, template] of mold.templates.entries()) {
+      const key = `MOULE:${template.key}:chapitre:${i}`;
+      push(llm(key, template.key, amont, { chapterIndex: i, cost: 1.5 }));
+      if (rang === 0) ficheMerePrecedente = key;
+      amont = [key];
+      if (rang === mold.templates.length - 1) queuesDeMoule.push(key);
+    }
   }
 
   /* ------------------------------------------------- passes globales du texte */
 
-  const apresChapitres = [...precedent, ...etapesMoule];
+  // Les QUEUES de chaîne suffisent : chacune porte transitivement les gabarits de son
+  // chapitre. Relister les N×M étapes ferait un plan illisible sans ajouter une arête.
+  const apresChapitres = [...precedent, ...queuesDeMoule];
   push(llm("E7", "E7-titres-internes", apresChapitres));
   push(llm("E8", "E8-tension-narrative", apresChapitres, { cost: 2 }));
   push(llm("E10", "E10-phrases-choc", apresChapitres, { cost: 2 }));
@@ -567,26 +650,39 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // étape qui les couvre toutes. Personne ne l'avait vu parce que le Livre d'Or lance un
   // plan TRONQUÉ (`until`) qui s'arrête avant U1 — le premier livre complet du produit
   // réel, le 2026-08-09, est mort ici.
-  const adaptationsOrales: string[] = [];
-  for (let i = 1; i <= chapitres; i += 1) {
-    const key = `U1:chapitre:${i}`;
-    push(llm(key, "U1-adaptateur-oral", [manuscriptCompleteKey], { cost: 2 }));
-    adaptationsOrales.push(key);
-  }
+  //
+  // U2 et U4 sont indexées DE LA MÊME FAÇON, et pour la même raison : leurs gabarits
+  // contractent eux aussi pour UNE pièce (« Pièce concernée : {{pieceTitle}} », « Pièce
+  // jugée »), et leur `{{oralText}}` est « le texte audio-ready DE CETTE PIÈCE » — c'est-à-dire
+  // la sortie du U1 correspondant. Une étape unique n'en désigne aucune : les trois étapes
+  // audio du format `audio` mouraient sur la panne de U1, jamais réparée après le 2026-08-09.
+  // U3 reste GLOBAL : il découpe le livre entier en pistes, son contexte est le sommaire.
+  const piecesOrales: string[] = [];
+  for (let i = 1; i <= chapitres; i += 1) piecesOrales.push(`chapitre:${i}`);
   for (const kind of ["preambule", "introduction", "conclusion", "essentiel"] as const) {
     if (!piecePlanifiee(mold, kind)) continue;
-    const key = `U1:piece:${kind}`;
+    piecesOrales.push(`piece:${kind}`);
+  }
+  const adaptationsOrales = piecesOrales.map((suffixe) => `U1:${suffixe}`);
+  for (const key of adaptationsOrales) {
     push(llm(key, "U1-adaptateur-oral", [manuscriptCompleteKey], { cost: 2 }));
-    adaptationsOrales.push(key);
   }
   // U5 lit le texte AUDIO-READY (son gabarit : « Texte audio-ready du livre ») : il vient
   // APRÈS les adaptations, pas à côté — un lexique de prononciation bâti sur le texte
   // écrit couvrirait des tournures que l'oreille n'entendra jamais.
   push(llm("U5", "U5-lexique-prononciation", adaptationsOrales));
   if (options.formats.includes("audio")) {
-    push(llm("U2", "U2-didascalies-voix", adaptationsOrales));
-    push(llm("U3", "U3-decoupeur-audio", ["U2"]));
-    push(llm("U4", "U4-juge-ecoute", ["U3", "U5"]));
+    // U2 attend AUSSI U5 : son gabarit dit que « les termes du lexique ont déjà leur
+    // prononciation imposée : tu n'as pas à les marquer une seconde fois ». Sans cette arête,
+    // la consigne parlait d'un lexique que l'étape n'avait pas.
+    const didascalies = piecesOrales.map((suffixe) => `U2:${suffixe}`);
+    for (const suffixe of piecesOrales) {
+      push(llm(`U2:${suffixe}`, "U2-didascalies-voix", [`U1:${suffixe}`, "U5"], { cost: 1.5 }));
+    }
+    push(llm("U3", "U3-decoupeur-audio", didascalies));
+    for (const suffixe of piecesOrales) {
+      push(llm(`U4:${suffixe}`, "U4-juge-ecoute", [`U2:${suffixe}`, "U3", "U5"]));
+    }
   }
 
   /* --------------------------------------------------------------- traduction */

@@ -21,7 +21,7 @@ import {
   type RectMm,
 } from "@bookforge/shared";
 import { CONTRAST_THRESHOLD, wcagContrastRatio } from "../color.js";
-import type { ComposedCover } from "./compose.js";
+import { paveDeTexte, type ComposedCover } from "./compose.js";
 
 export interface CoverInvariantViolation {
   /** Numéro docs/11 §4.4 — 1 à 7, plus le 8 ajouté ci-dessous. */
@@ -70,7 +70,21 @@ export function checkBarcodeZone(
   return violations;
 }
 
-/** Invariant 2 — marge de sécurité : aucun texte près d'une coupe ni d'une pliure. */
+/**
+ * Invariant 2 — marge de sécurité : aucun texte près d'une coupe ni d'une pliure.
+ *
+ * DEUX MESURES, ET LA SECONDE EST CELLE QUI COMPTE.
+ *
+ * La première porte sur `block.rect` : la boîte que le modèle a DEMANDÉE. C'était la seule,
+ * et elle ne prouve rien sur le papier — `composeCover` ne tronque ni ne redimensionne : si
+ * le texte demande plus de lignes que la boîte n'en porte, il déborde par le haut et par le
+ * bas, et le rectangle demandé, lui, reste impeccablement dans la surface de sécurité.
+ *
+ * La seconde porte sur `paveDeTexte` : la boîte que la composition a ÉCRITE. C'est elle que
+ * le massicot rencontrera. Contrôler l'entrée d'une conversion sans jamais contrôler sa
+ * sortie est la forme de vert menteur qui a déjà coûté le plus cher à ce projet (les
+ * libellés mermaid en `foreignObject`) ; l'invariant 2 la portait aussi.
+ */
 export function checkSafetyMargins(
   blocks: readonly CoverBlock[],
   geometry: CoverGeometry,
@@ -78,9 +92,29 @@ export function checkSafetyMargins(
   const violations: CoverInvariantViolation[] = [];
   const foldBack = geometry.bleedMm + geometry.pageWidthMm;
   const foldFront = foldBack + geometry.spineMm;
+
+  /** Les deux règles de l'invariant, appliquées à une boîte quelconque. */
+  const fautes = (
+    rect: RectMm,
+    panel: CoverBlock["panel"],
+  ): { coupe: boolean; pliure: boolean } => {
+    const left = rect.xMm;
+    const right = rect.xMm + rect.widthMm;
+    const loinDesPliures =
+      panel === "back"
+        ? right <= foldBack - geometry.safetyMm
+        : panel === "front"
+          ? left >= foldFront + geometry.safetyMm
+          : left >= foldBack + geometry.spineSafetyMm &&
+            right <= foldFront - geometry.spineSafetyMm;
+    return { coupe: !rectContains(geometry.safeArea, rect), pliure: !loinDesPliures };
+  };
+
   for (const block of blocks) {
     if (block.kind !== "text") continue;
-    if (!rectContains(geometry.safeArea, block.rect)) {
+
+    const demande = fautes(block.rect, block.panel);
+    if (demande.coupe) {
       violations.push({
         invariant: 2,
         layer: block.layer,
@@ -88,22 +122,35 @@ export function checkSafetyMargins(
       });
       continue;
     }
-    const left = block.rect.xMm;
-    const right = block.rect.xMm + block.rect.widthMm;
-    const loinDesPliures =
-      block.panel === "back"
-        ? right <= foldBack - geometry.safetyMm
-        : block.panel === "front"
-          ? left >= foldFront + geometry.safetyMm
-          : left >= foldBack + geometry.spineSafetyMm &&
-            right <= foldFront - geometry.spineSafetyMm;
-    if (!loinDesPliures) {
+    if (demande.pliure) {
       violations.push({
         invariant: 2,
         layer: block.layer,
         message: `La couche « ${block.layer} » passe trop près d'une pliure de dos.`,
       });
+      continue;
     }
+
+    // La boîte demandée est conforme : reste à savoir si le texte y tient.
+    const pave = paveDeTexte(block);
+    if (pave === undefined) continue;
+    const ecrit = fautes(pave.rect, block.panel);
+    if (!ecrit.coupe && !ecrit.pliure) continue;
+    const cote = (valeur: number): string => valeur.toFixed(1);
+    violations.push({
+      invariant: 2,
+      layer: block.layer,
+      message:
+        `Le texte de la couche « ${block.layer} » DÉBORDE de son bloc : ${pave.lignes.length} ` +
+        `ligne(s) occupent ${cote(pave.rect.widthMm)} × ${cote(pave.rect.heightMm)} mm à partir de ` +
+        `(${cote(pave.rect.xMm)} ; ${cote(pave.rect.yMm)}) alors que le bloc mesure ` +
+        `${cote(block.rect.widthMm)} × ${cote(block.rect.heightMm)} mm à partir de ` +
+        `(${cote(block.rect.xMm)} ; ${cote(block.rect.yMm)}). ` +
+        (ecrit.coupe
+          ? `Le texte posé sort de la surface de sécurité : il sera coupé à l'impression.`
+          : `Le texte posé passe trop près d'une pliure de dos.`) +
+        ` Raccourcissez le contenu, agrandissez le bloc ou baissez le corps.`,
+    });
   }
   return violations;
 }

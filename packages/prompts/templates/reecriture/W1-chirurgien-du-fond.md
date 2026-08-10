@@ -11,7 +11,7 @@ variables:
   - wordCountBefore
   - verdicts
   - facts
-  - targetWords
+  - wordsPerChapterTarget
   - forbidden
 selfChecks:
   - "Chaque reproche des VERDICTS est traité dans `changes` ou refusé dans `unaddressed` avec sa raison — aucun n'est ignoré en silence."
@@ -51,7 +51,8 @@ là, et nulle part ailleurs, que tu as le droit d'intervenir.
 Faits vérifiés. Tu ne peux avancer AUCUN chiffre, date ou nom propre absent de cette liste :
 {{facts}}
 
-Longueur cible du chapitre : {{targetWords}} mots.
+Longueur cible du chapitre : {{wordsPerChapterTarget}} mots — la part du chapitre arrêtée
+par le plan, jamais la longueur du livre entier.
 
 Interdits du moule, non négociables :
 {{forbidden}}
@@ -76,7 +77,7 @@ RÈGLES
 6. Tu peux refuser un reproche. Un juge se trompe parfois, ou deux verdicts se contredisent.
    Dans ce cas : `unaddressed`, avec l'argument. Le refus argumenté est honnête ; le silence
    ne l'est pas.
-7. La longueur reste dans une marge de 10 % autour de {{targetWords}}. Si les reproches
+7. La longueur reste dans une marge de 10 % autour de {{wordsPerChapterTarget}}. Si les reproches
    demandent d'ajouter plus que cette marge, coupe ailleurs ce que les juges ont désigné comme
    trop long — jamais du fond que personne n'a critiqué.
 8. Rends le chapitre ENTIER, du premier au dernier mot, jamais un extrait ni un diff.

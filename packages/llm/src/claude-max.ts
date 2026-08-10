@@ -172,8 +172,51 @@ export class ClaudeMaxTransport implements LlmTransport {
         disallowedTools: DISALLOWED_TOOLS,
         // Aucun réglage hérité du poste : la session ne doit dépendre que de ce qui est ici.
         settingSources: [],
-        // Sans outil, une seule passe suffit ; la recherche web en demande quelques-unes.
-        maxTurns: allowedTools.length > 0 ? 6 : 1,
+        /**
+         * Le plafond de tours — 20 sans outil, 60 avec. Deux garde-fous, aucun budget.
+         *
+         * Il valait 1 sans outil, sur l'hypothèse « sans outil, une seule passe suffit ».
+         * La production l'a démentie le 2026-08-10 : `S4-positionnement-buzz`, qui n'a
+         * aucun outil, a échoué TROIS fois d'affilée sur « Reached maximum number of turns
+         * (1) ». Un modèle qui réfléchit avant de répondre, ou dont la sortie structurée
+         * est longue, prend légitimement plus d'un tour.
+         *
+         * Relever ce plafond ne coûte rien. Ce n'est pas un objectif, c'est un plafond : le
+         * modèle rend la main quand il a fini, et sans outil il n'a aucune raison de
+         * boucler. Un plafond à 1 n'économisait donc aucun quota — il ne faisait que
+         * transformer une réponse un peu longue en échec d'étape, après trois tentatives
+         * toutes payées.
+         *
+         * ET SIX TOURS N'ONT PAS SUFFI NON PLUS, pour la même raison mal comprise. Le
+         * 2026-08-10, `R3-recoupement` et `R4-chasseur-histoires` ont échoué trois fois
+         * chacun sur « Reached maximum number of turns (6) ». C'était prévisible : une étape
+         * de recherche consulte des pages, et CHAQUE consultation est un tour. Recouper un
+         * fait sur deux sources indépendantes (annexe 99 C.2) en coûte au minimum quatre, et
+         * une FactBase en compte des dizaines. Six tours ne finançaient pas le premier fait.
+         *
+         * J'avais posé 6 en corrigeant le cas SANS outil, sans mesurer ce que coûte le cas
+         * AVEC. Poser un chiffre plausible sur un travail qu'on n'a pas chiffré, c'est
+         * exactement le défaut que ce fichier documente deux paragraphes plus haut.
+         *
+         * 60 : non pas un budget, un garde-fou anti-boucle. Ce qui borne réellement la
+         * dépense est le nombre de pages que le gabarit demande d'ouvrir, et le quota lui-même
+         * — pas ce plafond, qui ne doit se déclencher que si le modèle tourne en rond.
+         *
+         * ET LE CAS SANS OUTIL A REÇU LE MÊME TRAITEMENT, une fois de trop. J'avais écrit 4 :
+         * un chiffre plausible, posé sur un travail que je n'avais toujours pas chiffré — le
+         * défaut nommé trois paragraphes plus haut, commis dans la phrase qui le nomme. Le
+         * 2026-08-10 à 19 h, `S4-positionnement-buzz` l'a atteint à son tour, « Reached
+         * maximum number of turns (4) », trois tentatives payées, et le run est mort à la
+         * huitième étape sur 132.
+         *
+         * Sans outil, ce plafond n'arbitre RIEN. Le modèle n'a aucun moyen de boucler : il
+         * rend la main quand il a fini. Il ne peut donc pas coûter du quota qu'on lui aurait
+         * épargné en serrant le chiffre — la seule chose qu'un chiffre serré produit, c'est
+         * l'échec d'une étape qui allait aboutir. 20 est un garde-fou franchement au-dessus
+         * de tout besoin légitime — raisonnement long, sortie structurée volumineuse — et
+         * c'est tout ce qu'on lui demande d'être.
+         */
+        maxTurns: allowedTools.length > 0 ? 60 : 20,
         // Il n'y a pas d'humain devant cette session : une demande de confirmation la
         // ferait attendre indéfiniment. La sûreté vient de `disallowedTools`, pas d'une
         // invite. Le drapeau ci-dessous est EXIGÉ par le SDK avec ce mode (« Required when

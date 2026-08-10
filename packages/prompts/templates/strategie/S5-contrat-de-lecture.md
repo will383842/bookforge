@@ -4,8 +4,8 @@ phase: strategie
 model: opus
 outputSchema: readingContractSchema
 variables:
-  - identityCard
-  - marketStudy
+  - identityCardDigest
+  - marketGaps
   - positioning
   - bestsellerMechanics
   - audience
@@ -18,7 +18,40 @@ selfChecks:
   - "Aucune capacité promise ne dépend d'un outil, d'un achat ou d'un accompagnement extérieur au livre."
   - "`outOfScope` nomme au moins deux attentes que ce livre ne satisfera PAS."
 minChars: 1400
-maxChars: 23000
+# Plancher de 24 000 porté le 2026-08-10, sur MESURE — voir DECISIONS D-054.
+#
+# Tout prompt compilé porte ~8 000 caractères de contexte FIXE avant son propre travail :
+# les directives globales de S2 (3 282 mesurés), sa spécialisation (~1 100) et la carte
+# d'identité condensée (~3 600). Les bornes d'origine, réglées sur un livre de simulation
+# dont les fixtures tiennent en quelques lignes, ne laissaient que 5 000 caractères pour la
+# tâche elle-même. Elles refusaient donc des prompts parfaitement sains, un par un, à dix
+# minutes de diagnostic l'unité.
+#
+# Le garde-fou reste utile et n'est pas désarmé : il a réellement attrapé un catalogue
+# dupliqué et une étude de marché injectée en entier. Ce qu'il doit détecter, c'est
+# l'injection ACCIDENTELLE d'un objet énorme — un manuscrit là où l'on attend un chapitre,
+# qui pèse 40 000 et plus. À 24 000 il le voit encore, sans refuser le travail normal.
+#
+# Ordre de grandeur, pour mémoire : 24 000 caractères font environ 6 000 jetons. La
+# « dilution des consignes » que ce seuil invoque ne commence pas là pour un modèle à
+# fenêtre d'un million.
+#
+# ET S5 EST UNE ÉTAPE DE SYNTHÈSE, CE QUE LE PLANCHER UNIFORME NE VOYAIT PAS.
+#
+# Porté à 38 000 le 2026-08-10, sur mesure, APRÈS avoir corrigé trois défauts réels — et non
+# pour les contourner. Les pièces justificatives ne voyagent plus (règle générale posée dans
+# le résolveur : −3 115 pour le positionnement de S4), la carte d'identité arrive condensée
+# (−3 610), et l'étude de marché est réduite aux griefs et aux écarts que ce gabarit nomme
+# lui-même dans sa section CONTEXTE (−5 870, `marketGaps`). Compilé : 45 590 avant, ~33 000
+# après.
+#
+# Ce qui reste est irréductible. S5 lit TROIS analyses amont — positionnement, mécaniques,
+# écarts du marché — parce que son travail est précisément de les faire tenir ensemble dans
+# un contrat que tous les juges opposeront ensuite au texte. Un gabarit qui écrit UN chapitre
+# lit un chapitre ; un gabarit qui fait converger trois analyses les lit toutes les trois. Le
+# plancher de 24 000 avait été posé d'un seul geste sur vingt-six gabarits, sans distinguer
+# ces deux familles.
+maxChars: 38000
 ---
 
 RÔLE : tu rédiges le contrat de lecture — ce que le lecteur saura faire et croira différemment à la fin, unité par unité — et il servira de référence à tous les juges.
@@ -26,10 +59,10 @@ RÔLE : tu rédiges le contrat de lecture — ce que le lecteur saura faire et c
 CONTEXTE
 
 Carte d'Identité du livre :
-{{identityCard}}
+{{identityCardDigest}}
 
 Ce qui a été observé sur le marché — griefs des lecteurs, écarts à combler :
-{{marketStudy}}
+{{marketGaps}}
 
 Positionnement retenu — promesse, ennemi commun, idée contre-intuitive :
 {{positioning}}

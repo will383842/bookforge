@@ -8,7 +8,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createGateway, extractJson, type LlmTransport } from "./gateway";
+import { createGateway, delaiDeLAppel, extractJson, type LlmTransport } from "./gateway";
 import type { LlmCallRecord } from "./journal";
 import { LlmQueue } from "./queue";
 import type { LlmRequest } from "./types";
@@ -169,6 +169,28 @@ describe("retries réseau (docs/05 §4)", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.failure.kind).toBe("timeout");
+  });
+
+  it("laisse BEAUCOUP plus de temps à une étape OUTILLÉE : elle ouvre des pages", () => {
+    // `R3-recoupement` et `R4-chasseur-histoires` sont mortes trois fois chacune le
+    // 2026-08-10 sur le plafond de tours. Le relever sans toucher au délai n'aurait fait que
+    // déplacer l'échec de quelques minutes — et l'aurait rendu plus cher : un abandon à la
+    // quinzième minute jette tout le travail des quatorze précédentes.
+    //
+    // La règle est testée en PUR. J'ai d'abord voulu la prouver en lançant deux vrais appels
+    // et en regardant lequel abandonne ; le second, avec ses quarante-cinq minutes, retenait
+    // la boucle d'événements et suspendait la suite du fichier — le défaut que `retry.ts`
+    // documente depuis un lot (« un `setTimeout` non nettoyé retient la boucle »). Un test
+    // qui doit attendre le délai qu'il mesure ne prouve rien qu'on puisse attendre.
+    expect(delaiDeLAppel(15 * 60_000, requete())).toBe(15 * 60_000);
+    expect(delaiDeLAppel(15 * 60_000, requete({ tools: ["web_search"] }))).toBe(45 * 60_000);
+  });
+
+  it("ne RÉDUIT jamais un délai que l'appelant a voulu plus long", () => {
+    // Le plancher est un plancher. Un exploitant qui pose une heure pour tout le monde ne
+    // doit pas voir ses étapes de recherche ramenées à quarante-cinq minutes par une règle
+    // censée leur en donner davantage.
+    expect(delaiDeLAppel(90 * 60_000, requete({ tools: ["web_search"] }))).toBe(90 * 60_000);
   });
 });
 

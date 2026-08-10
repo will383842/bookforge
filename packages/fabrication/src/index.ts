@@ -7,7 +7,9 @@ export {
   type EpubInput,
 } from "./epub/builder.js";
 export {
+  VOID_ELEMENTS,
   escapeXml,
+  findUnclosedVoidElements,
   lexiqueAnchor,
   markdownToXhtml,
   pivotToXhtml,
@@ -26,6 +28,9 @@ export {
 } from "./epub/validate.js";
 export {
   buildPrintHtml,
+  checkPaginationBreak,
+  checkPaginationComplete,
+  countPrintPieces,
   coverPageCountMismatch,
   gutterIn,
   renderPrintPdf,

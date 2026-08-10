@@ -10,9 +10,10 @@ variables:
   - targetWords
   - visualsPerWords
   - maxVisuals
+  - targetVisuals
   - forbidden
 selfChecks:
-  - "Le nombre de visuels suit le ratio du moule, sans jamais dépasser le plafond du moule, et le calcul est écrit."
+  - "Le nombre de visuels rendu ne dépasse JAMAIS celui que le plan a arrêté et transmis en contexte : il est reçu, jamais recalculé depuis le ratio du moule."
   - "Chaque clé de visuel est unique, en minuscules sans accent, et stable : c'est elle que le texte appellera."
   - "Chaque visuel porte UN seul message, formulable en une phrase."
   - "Tout graphique cite les identifiants des faits qui lui fournissent ses chiffres."
@@ -50,7 +51,7 @@ Interdits du moule, non négociables :
 
 RÈGLES
 
-1. Calcule d'abord le nombre de visuels : longueur visée divisée par le ratio du moule,
+1. Le nombre de visuels t'est DONNÉ : {{targetVisuals}}. Tu le RÉPARTIS, tu ne le calcules pas — le plan de production l'a déjà arrêté et a réservé ses créneaux d'exécution. Tu peux en poser moins et dire pourquoi ; jamais plus. Pour mémoire seulement, la règle dont il découle : longueur visée divisée par le ratio du moule,
    plafonné par le maximum du moule. Écris ce calcul. Tu peux descendre sous le résultat si
    le sujet ne s'y prête pas — jamais le dépasser.
 2. Un visuel se justifie ou n'existe pas. La question n'est pas « est-ce que ça ferait
@@ -85,8 +86,11 @@ Un objet JSON, et rien d'autre :
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
-- `totalVisuals` est le nombre réel d'entrées, il respecte le plafond du moule, et
-  `ratioNote` montre le calcul.
+- `totalVisuals` est le nombre réel d'entrées et il est INFÉRIEUR OU ÉGAL à
+  {{targetVisuals}}, le nombre arrêté par le plan. Il ne le dépasse jamais, même si le ratio
+  du moule appliqué à la longueur du livre donnait un autre entier : c'est le plan qui a
+  réservé les créneaux d'exécution. `ratioNote` rappelle le calcul d'origine, il ne s'y
+  substitue pas.
 - Chaque clé est unique dans le livre, en minuscules, sans accent ni espace, et parlante.
 - Chaque `singleMessage` tient en une phrase et ne contient qu'une seule idée.
 - Chaque `chart` cite au moins un identifiant de fait présent dans l'inventaire.

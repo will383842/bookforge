@@ -136,7 +136,16 @@ export const conclusionSchema = z
   .object({
     content: z.string().min(1),
     /** Le premier pas concret, isolé pour être repris par le kit de lancement (Z6). */
-    firstStep: z.string().min(1),
+    /**
+     * Le premier pas — VIDE quand le moule ne prévoit aucun pas d'action.
+     *
+     * Le champ était requis et non vide, alors que `MoldStructure.requiresAction` peut
+     * valoir `false` : la conclusion devait à la fois donner un geste et n'en donner
+     * aucun. Le juge des prompts a refusé le livre pour cette contradiction, et il avait
+     * raison — un schéma qui exige ce qu'un drapeau interdit est une contradiction, pas
+     * une exigence.
+     */
+    firstStep: z.string().default(""),
     wordCount: z.number().int().finite().nonnegative(),
     /**
      * Promesses du contrat de lecture que le livre ne tient PAS. Champ volontairement

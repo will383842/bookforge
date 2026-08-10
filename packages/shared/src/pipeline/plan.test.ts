@@ -328,8 +328,16 @@ describe("les options du wizard changent le plan, et rien d'autre (docs/10 §1)"
         mold: mold(),
       }).steps,
     );
+    // U2 (didascalies) et U4 (juge écoute) sont PAR PIÈCE pour la même raison que U1 : leurs
+    // gabarits nomment « la pièce » et lisent son texte audio-ready. Seul U3 reste global —
+    // il découpe le livre entier en pistes. La chaîne d'écoute mourait sur la panne de U1,
+    // réparée pour U1 seul le 2026-08-09.
     expect(avec).toContain("U3");
-    expect(avec).toContain("U4");
+    expect(avec).toContain("U2:chapitre:1");
+    expect(avec).toContain("U2:piece:conclusion");
+    expect(avec).toContain("U4:chapitre:1");
+    expect(avec).not.toContain("U2");
+    expect(avec).not.toContain("U4");
   });
 });
 
@@ -346,10 +354,26 @@ describe("un moule agit par sa seule config (critère d'acceptation docs/10 §4)
       artifactBench: true,
     });
     const plan = buildRunPlan({ options: options(), mold: promptsBook });
-    expect(cles(plan.steps)).toContain("MOULE:P1-fiche-artefact");
-    expect(cles(plan.steps)).toContain("MOULE:P2-cas-de-test");
+    // Une étape par gabarit ET PAR CHAPITRE : chaque gabarit de moule rédige UNE fiche, pour
+    // UN chapitre, et six sur neuf demandent `{{chapterBrief}}`.
+    expect(cles(plan.steps)).toContain("MOULE:P1-fiche-artefact:chapitre:1");
+    expect(cles(plan.steps)).toContain("MOULE:P2-cas-de-test:chapitre:1");
     // Ces pièces entrent dans le livre : elles précèdent donc les passes globales.
-    expect(dependDe(plan.steps, "W4", "MOULE:P1-fiche-artefact")).toBe(true);
+    expect(dependDe(plan.steps, "W4", "MOULE:P1-fiche-artefact:chapitre:1")).toBe(true);
+    // P2 relit la fiche produite par P1 POUR LE MÊME CHAPITRE : l'ordre de déclaration du
+    // moule est l'ordre de production, et c'est ce qui donne une source à `{{artifactCard}}`.
+    expect(
+      dependDe(plan.steps, "MOULE:P2-cas-de-test:chapitre:2", "MOULE:P1-fiche-artefact:chapitre:2"),
+    ).toBe(true);
+    // La fiche mère d'un chapitre attend celle du précédent : sans cette arête,
+    // `{{previousExercises}}` (« les exercices déjà posés ») n'aurait rien à dire.
+    expect(
+      dependDe(
+        plan.steps,
+        "MOULE:P1-fiche-artefact:chapitre:2",
+        "MOULE:P1-fiche-artefact:chapitre:1",
+      ),
+    ).toBe(true);
   });
 
   it("n'ajoute le banc d'essai que si le moule le déclare (docs/10 §5)", () => {

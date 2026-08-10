@@ -13,7 +13,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import JSZip from "jszip";
 import { z } from "zod";
-import { lexiqueAnchor, escapeXml, pivotToXhtml, type FigureRef } from "./xhtml.js";
+import {
+  lexiqueAnchor,
+  escapeXml,
+  findUnclosedVoidElements,
+  pivotToXhtml,
+  type FigureRef,
+} from "./xhtml.js";
 
 /** Libellés du paratexte par langue (casseur lot 6, B8) — jamais de FR en dur dans un livre EN. */
 const BUILDER_LABELS: Record<
@@ -136,6 +142,12 @@ export interface EpubBuildReport {
   lexiqueTermsUsed: string[];
   /** Résidus `{{…}}` retrouvés dans les corps rendus — un texte, pas une balise vivante. */
   unconsumedTags: string[];
+  /**
+   * Éléments vides écrits sans auto-fermeture (`<hr>` au lieu de `<hr/>`) dans les fichiers
+   * XHTML produits. Un seul suffit à rendre l'EPUB non analysable : XHTML est du XML, et un
+   * analyseur XML n'a pas de mode indulgent.
+   */
+  malformedXhtml: string[];
   /** Vrai si une page lexique est embarquée et que les termes pointent vers elle. */
   lexiqueLinked: boolean;
   /** Ancres internes déclarées (fichier#ancre) — la validation les recoupe. */
@@ -198,6 +210,7 @@ export async function buildEpub(
     figuresUsed: [],
     lexiqueTermsUsed: [],
     unconsumedTags: [],
+    malformedXhtml: [],
     lexiqueLinked: livre.glossary.length > 0,
     anchors: [],
     bytes: 0,
@@ -209,6 +222,12 @@ export async function buildEpub(
   const ajouter = (chemin: string, contenu: string | Buffer): void => {
     zip.file(`OEBPS/${chemin}`, contenu, { date: EPOQUE_ZIP });
     rapport.files.push(`OEBPS/${chemin}`);
+    // Le contrôle porte sur le fichier TEL QU'IL ENTRE dans le zip — pas sur le Markdown
+    // d'entrée, pas sur un corps intermédiaire. C'est cette chaîne d'octets qu'epubcheck
+    // analysera, et c'est la seule dont la conformité prouve quelque chose.
+    if (typeof contenu === "string" && chemin.endsWith(".xhtml")) {
+      rapport.malformedXhtml.push(...findUnclosedVoidElements([contenu]));
+    }
   };
 
   // ------------------------------------------------------------------- pièces

@@ -2804,3 +2804,398 @@ tiers de la largeur avec un interlignage trop lâche ; les seuils de tolérance 
 (70 % des mots, préfixe à 40 %) sont calibrés sur des exemples et non sur des données, et
 peuvent refuser un titre volontairement raccourci — pratique éditoriale réelle ; la
 bibliothèque de polices locales de docs/11 §3 n'existe toujours pas.
+
+## D-054 — Le premier livre écrit en mode RÉEL, et les treize murs qu'il a fallu abattre
+
+L'utilisateur a demandé un livre de 8 000 mots sur un vrai sujet, écrit par Claude. Treize
+lancements ont été nécessaires. Chacun a révélé un défaut que le mode simulé ne pouvait pas
+montrer, et **tous appartiennent à deux familles**.
+
+### Famille 1 — une autorité décide, une autre devine
+
+Le plan de production calcule des nombres. Les gabarits les recalculaient autrement.
+
+| Ce que le plan savait     | Ce que le gabarit faisait                      |
+| ------------------------- | ---------------------------------------------- |
+| 49 gabarits distincts     | le catalogue en listait 87 (un par ÉTAPE)      |
+| 3 chapitres               | S2, puis A1, puis A2 les recalculaient         |
+| 6 912 mots pour le corps  | A1 et A4 prenaient les 8 000 du livre          |
+| 160 mots de préambule     | E0 en exigeait 300 à 600                       |
+| le moule, mis à l'échelle | il arrivait BRUT aux prompts                   |
+| `requiresAction: false`   | E3, S6, E9 puis E6 exigeaient des pas d'action |
+| 7 visuels réservés        | A5 les recalculait                             |
+| la longueur d'UN chapitre | E3 et W1 recevaient celle du LIVRE             |
+
+Le correctif de fond n'est pas dans les gabarits : il est à la FRONTIÈRE. Le moule est
+désormais mis à l'échelle une seule fois, là où il entre dans les prompts
+(`structureAlEchelle`, `fourchetteAlEchelle`), et les nombres arrêtés par le plan sont
+exposés comme tels — `targetChapters`, `chapterBodyWords`, `wordsPerChapterTarget`,
+`pieceWordBudget`, `targetVisuals`, `chapterEndingRule`, `actionPolicy`.
+
+**Aucun livre d'une longueur autre que 25 000 mots n'était fabricable.** Jamais. Le mode
+simulé ne pouvait pas le montrer : il n'a qu'un livre, de 25 000 mots, dont les fixtures ont
+été écrites à la main pour être cohérentes entre elles.
+
+### Famille 2 — un seuil calibré sur la simulation
+
+La carte d'identité produite par Opus fait **6 472 caractères** ; celle de la fixture en fait
+trois fois moins. Toutes les bornes `maxChars` avaient été réglées sur la seconde. Neuf
+gabarits ont été relevés — mais seulement APRÈS avoir retiré ce qui n'avait rien à y faire :
+le catalogue dupliqué pour S2, et pour sept autres les champs `dangers` et `expectedTone` de
+la carte, qui guident la PLUME et n'apprennent rien à une étude de marché
+(`identityCardDigest`, 3 610 caractères de hors-sujet en moins).
+
+_On ne déplace pas un seuil pour éviter de corriger un défaut. On corrige le défaut, on
+remesure, et on ajuste le seuil s'il reste faux._
+
+Même méthode pour `maxTurns`, qui valait 1 sans outil sur l'hypothèse « sans outil, une seule
+passe suffit ». S4 a échoué trois fois dessus. Un plafond n'est pas un objectif : le modèle
+rend la main quand il a fini. Celui-ci n'économisait aucun quota, il transformait une réponse
+un peu longue en échec d'étape — après trois tentatives toutes payées.
+
+### Ce que ces treize essais disent du juge des prompts
+
+`VERIF-PROMPTS:juge` est un appel au modèle. En mode simulé, il retourne une fixture qui
+approuve tout. **Les 57 gabarits n'avaient donc jamais été confrontés les uns aux autres** —
+écrits sur sept lots, chacun cohérent seul, aucun relu contre les autres.
+
+Il a tout attrapé, à l'étape 3 sur 127, avant la moindre ligne écrite. C'est le garde-fou le
+plus cher du système et le plus rentable : quelques appels par essai pour des défauts qui
+rendaient le produit incapable d'écrire un livre.
+
+### Deux erreurs de MÉTHODE, les miennes
+
+**Corriger le symptôme là où il se voit.** J'ai corrigé A1, puis A4, puis les quatre
+liminaires — quatre relances, quatre fois le même mur, une seule cause une couche plus haut.
+_Quand un défaut réapparaît trois fois au même endroit, ce n'est plus un défaut, c'est un
+motif — et on cherche le motif, pas l'occurrence._
+
+**Une passe « statique » qui n'en était pas une.** J'ai ensuite cherché toutes les
+occurrences… dans la prose des gabarits, en oubliant leurs auto-vérifications, qui portaient
+les mêmes chiffres. Un périmètre de recherche faux donne la même fausse assurance qu'une
+recherche non faite.
+
+Ce qui a fini par marcher : un audit de LECTURE des 57 gabarits contre les trois autorités
+(plan, moule, table des variables), sans rien exécuter. Douze contradictions rendues d'un
+coup, là où le pipeline en révélait une toutes les dix minutes.
+
+### Le durcissement qui a demandé deux tentatives
+
+S2 produisait des spécialisations qui ANNULAIENT des règles de base — interdire au chasseur
+d'histoires de nommer une entreprise réelle, quand sa règle 3 lui impose des histoires
+sourcées et nommées. J'ai durci les consignes de S2 ; il a reproduit la faute à l'identique.
+
+La parade n'est pas d'interdire mieux à celui qui écrit, mais de dire à celui qui LIT quoi
+faire du conflit. `specialiser()` écrit désormais, en tête du bloc injecté dans les 57
+gabarits : « ces consignes complètent les règles ci-dessus, elles ne les remplacent pas ; en
+cas de conflit, **la règle du gabarit prime** ». _Une règle de préséance vaut mieux qu'une
+interdiction répétée._
+
+Et la promesse elle-même a été remontée d'un cran : `S1` écrivait la promesse du livre sans
+savoir combien de chapitres il aurait. Il reçoit maintenant `targetChapters`, avec la consigne
+de resserrer le périmètre plutôt que d'annoncer quatre volets dont un sera silencieusement
+abandonné.
+
+### Dette laissée, datée et nommée
+
+L'audit a trouvé deux gouffres qui ne bloquent pas ce livre-ci mais bloquent tout le reste :
+
+- **Le format `audio` est mort** : `U2`, `U3`, `U4` demandent huit variables qui n'existent
+  dans aucune source. Exactement la panne de `U1` du 2026-08-09, jamais réparée chez ses
+  voisins.
+- **Huit moules sur neuf sont morts** : leurs gabarits sont planifiés une fois pour tout le
+  livre alors qu'ils contractent pour UNE fiche, et leurs variables de chaînage n'existent
+  pas.
+
+Et le test qui aurait dû attraper les deux les EXEMPTE explicitement, par une liste de phases
+« en retard » (`context.casseur.test.ts`). C'est cette exemption qu'il faudra retirer une fois
+le câblage fait, sans quoi le défaut reviendra sans bruit.
+
+### La troisième forme du même défaut : les pièces justificatives voyagent
+
+Le seizième essai est mort sur `S5`, à 45 590 caractères pour une borne de 24 000. Trois
+causes, toutes le même motif : **une étape reçoit ce que la précédente a produit en ENTIER,
+alors qu'elle n'en lit qu'une part.**
+
+| Ce que S5 recevait                                      | Ce que S5 en fait            | Poids |
+| ------------------------------------------------------- | ---------------------------- | ----- |
+| les URL ouvertes par S3 et S4, les titres écartés       | rien                         | 3 115 |
+| la carte d'identité entière, dangers et ton compris     | la promesse et le public     | 3 610 |
+| l'étude de marché entière, comparables attestés compris | « les griefs et les écarts » | 5 870 |
+
+La première ligne est une règle générale, et elle est désormais posée **une seule fois**, dans
+`fromStep` — au seul endroit par où une sortie d'étape entre dans un prompt. `sources` et
+`notEvaluated` sont des pièces justificatives : produites parce que docs/04 §3 exige qu'un
+comparable soit sourcé, archivées intégralement dans `StepState`, opposables — et sans emploi
+chez celui qui écrit ensuite. On ne rédige pas un contrat de lecture avec une bibliographie
+sous les yeux.
+
+Elle avait déjà été posée trois fois localement : pour `I6`, puis pour les sept lecteurs de
+l'étude de marché. Chaque nouvelle étape productrice de sources rouvrait la plaie chez un
+consommateur qu'on avait oublié. Le correctif ad hoc `etudeDeMarcheUtile` a été SUPPRIMÉ au
+profit de la règle générale : _une règle dupliquée est une règle qui divergera._
+
+La troisième ligne a donné `marketGaps`, symétrique de `comparablesDigest` : les deux
+découpent la même étude selon ce que le lecteur en fait. Une couverture se compose en
+regardant la concurrence ; un contrat de lecture s'écrit en regardant ce qui manque au
+lecteur. Donner l'étude entière aux deux, c'est demander à chacun d'ignorer la moitié de ce
+qu'on lui montre — et un modèle n'ignore jamais tout à fait ce qu'on place sous ses yeux.
+
+### Et une erreur de ma part dans le correctif précédent : un plancher posé d'un seul geste
+
+Après remesure, `S5` compile encore à ~33 000. Sa borne est portée à 38 000, et cette fois
+c'est le SEUIL qui était faux, pas le prompt.
+
+Le plancher de 24 000 avait été appliqué à vingt-six gabarits en une passe, sans distinguer
+deux familles qui n'ont pas la même taille légitime : un gabarit qui écrit UN chapitre lit un
+chapitre ; un gabarit de SYNTHÈSE — `S5` fait converger positionnement, mécaniques et écarts
+du marché en un contrat que tous les juges opposeront ensuite au texte — les lit tous les
+trois. Uniformiser une borne, c'est traiter les deux familles comme une seule.
+
+L'ordre reste celui de la règle : _on corrige le défaut, on remesure, et on ajuste le seuil
+s'il reste faux._ Trois défauts réels d'abord, −12 595 caractères, et seulement ensuite la
+borne.
+
+## D-055 — Trois escouades de LECTURE, et ce qu'un pipeline ne peut pas dire de lui-même
+
+Seize lancements réels avaient révélé seize défauts, à une dizaine de minutes l'unité. Trois
+escouades lancées en parallèle sur les zones que le pipeline n'avait PAS encore atteintes en
+ont rendu vingt-trois en une passe, sans exécuter quoi que ce soit. Le rapport est le même que
+pour l'audit statique des 57 gabarits (D-054) : ce qui se lit ne se paie pas en cycles.
+
+### Ce que seule la lecture pouvait trouver
+
+**Deux passes de réécriture n'atteignaient pas le livre.** `E8-tension-narrative` et
+`E10-phrases-choc` n'avaient aucun persisteur. Leurs sorties restaient dans `StepState` et
+personne ne les ouvrait — deux passes complètes payées en quota, puis jugées par J15 et le
+Juge Buzz sur un manuscrit qui ne les avait jamais reçues.
+
+Ce qui l'a caché : `persistOutput` rend `{ type: "none" }` quand aucun persisteur n'est
+déclaré. C'est juste pour une étape d'ANALYSE, dont la sortie n'a rien à écrire ; c'est un
+silence total pour une étape de RÉÉCRITURE. Rien ne distinguait les deux, et l'étape passait
+`done` dans les deux cas.
+
+Elles ne différaient de W4 que par le VOCABULAIRE — `anchor`/`replacement` au lieu de
+`before`/`after`, `chapterIndex` au lieu de `chapterId`. Trois gabarits écrits sur trois lots
+ont nommé la même chose de trois façons. `extraireEditions` normalise désormais les trois à la
+lecture, plutôt que d'imposer le sien.
+
+**E8 ne recevait aucun texte à ancrer.** Son gabarit annonce « le texte EXACT de la fin et du
+début de chaque chapitre — le seul texte que tu as le droit de modifier » ; `chapterBoundaries`
+rendait trois entiers et un titre. Le modèle ne pouvait que citer de mémoire, et chaque
+édition aurait été rejetée à l'application. Les deux défauts se protégeaient l'un l'autre :
+sans persisteur, personne ne voyait que les ancres étaient introuvables.
+
+**E2 tournait une fois par chapitre pour rien.** `persist.ts` affirmait en commentaire que
+« l'ouverture reste dans `StepState.output`, d'où E3 la relit ». Elle y restait ; E3 ne la
+demandait pas. Un appel par chapitre dépensé, deux ouvertures écrites là où le pipeline en
+promet une — et surtout **la « première page » que Z2 optimise et que le Juge Buzz note
+n'était pas celle du livre**. Le lecteur qui clique « Feuilleter » voit le texte de E3 ; le
+juge notait celui de E2. _Un commentaire qui décrit une intention se lit comme s'il décrivait
+le code._
+
+**Trois tirets rendaient l'EPUB entier invalide.** `marked` rend `---` en `<hr>` : valide en
+HTML5, fatal en XHTML, qui est du XML. Mesuré contre le vrai jar epubcheck. La séparation de
+section est la ponctuation la plus banale d'un texte long ; le manuscrit de démonstration n'en
+contient aucune.
+
+**Le PDF de référence perdait deux pièces sur huit, tous contrôles verts.** Quand la garde
+anti-boucle de Paged.js se déclenche sur un bloc incoupable, Paged.js **abandonne tout le reste
+du document** — sans exception, sans promesse rejetée, avec une seule ligne de console que
+personne n'écoutait. Discipline recto tenue, empagement bon, veuves absentes : aucun contrôle
+ne parlait du CONTENU. Le défaut était dans la fixture du dépôt depuis le début.
+
+**Le titre de couverture débordait sur le massicot, invariant 2 vert.** L'invariant regardait
+`block.rect`, la boîte DEMANDÉE par le modèle, jamais celle que `composeCover` a ÉCRITE. Sur un
+titre de 122 signes, 7 % de l'encre sortait de la surface de sécurité pendant que le rectangle
+demandé restait impeccable. _Contrôler l'entrée d'une conversion et jamais sa sortie — la
+huitième forme de vert menteur, et la plus chère._
+
+**Vingt et une variables sans source, exemptées par le test censé les trouver.** La liste
+`enRetard = ["images","audio","traduction","reecriture","moule"]` retirait cinq phases sur huit
+du contrôle. Le format audio et cinq moules sur neuf mouraient au premier appel. _Un test qui
+s'exempte est un test qui ment ; il porte le nom d'un contrôle exhaustif et n'en fait pas le
+tiers._
+
+### Ce qu'il a fallu redécouvrir sur l'intégration
+
+Les trois worktrees étaient partis d'un commit antérieur à celui qui portait les couvertures
+2026, et **aucun ne voyait les seize cycles de correctifs non commités**. Copier leurs fichiers
+aurait ramené le produit à son état de la veille — proprement, silencieusement, avec des tests
+verts.
+
+C'est exactement l'incident de D-053, sous une autre forme. La parade est de prendre le DIFF
+et non les fichiers : `git diff HEAD` chez l'escouade, `git apply --3way` chez l'orchestrateur.
+Deux conflits sur treize fichiers, tous les deux additifs, résolus en gardant les deux côtés.
+_Un rapport d'escouade se lit comme une mesure : d'abord on regarde l'instrument._
+
+### Le moule ne correspondait pas au livre
+
+Le juge des prompts a refusé le livre sur une contradiction que personne n'avait vue : E8 et S6
+exigeaient une boucle ouverte dans un chapitre et refermée dans un AUTRE, quand la
+spécialisation du livre interdisait tout suspense reporté. Aucun des deux ne mentait.
+
+La cause était en amont de tout : **le livre avait été créé avec le moule « Vulgarisation /
+essai »**, faute d'en choisir un. Un essai construit un argument d'un chapitre au suivant ; ce
+livre promet douze méthodes qu'on doit pouvoir lire dans le désordre.
+
+Le correctif de fond n'est pas de trancher entre les deux gabarits, c'est de donner une
+autorité : `MoldStructure.allowsCrossChapterTension`, vrai pour l'essai, le roman et le livre
+technique, faux pour les cinq moules RÉPERTOIRES. `{{tensionPolicy}}` la rend aux deux
+gabarits, comme `{{actionPolicy}}` l'avait fait pour les pas d'action — une variable pour les
+deux, parce que deux formulations de la même règle finissent par diverger.
+
+Et le schéma lui-même encodait l'hypothèse : `resolvedAt > openedAt`, strict, aurait rejeté la
+réponse JUSTE d'un guide après l'appel, sans jamais dire que le désaccord portait sur la forme
+du livre. Il vaut `>=` : ce qui reste garanti — une boucle ne se referme pas avant de s'ouvrir
+— est le vrai invariant.
+
+Au passage, `requiresARetenir` n'était lu nulle part : ses deux branches imposaient l'encadré
+« À retenir », y compris pour le moule fiction qui le met à false. Défaut jumeau de celui de
+`requiresAction`, écrit à côté, et qui avait survécu à sa correction.
+
+### Dette nommée, non traitée
+
+- **Les tableaux Markdown** : `marked` tourne avec `gfm: false`. Un modèle qui écrit un tableau
+  produit un paragraphe de barres verticales imprimé tel quel. Le pivot de docs/09 §2 ne
+  mentionne pas les tableaux — soit les prompts l'interdisent, soit `gfm` s'active et les deux
+  thèmes gagnent un style de tableau. À trancher, pas à ignorer.
+- **`BookArtifact` n'est créé nulle part** dans le dépôt : le banc d'essai trouve zéro artefact
+  quel que soit le moule.
+- **Les en-têtes courants ne sont toujours pas mesurés.** Le durcissement de l'attente de
+  pagination retire probablement la course qui les rendait instables ; la remise en service n'a
+  pas été tentée.
+- **La reprise après « Layout repeated »** : un encadré plus haut qu'une page fera abandonner
+  Paged.js. La fabrication le DIT désormais et bloque, ce qui vaut mieux qu'un livre amputé en
+  silence — mais le vrai correctif serait de relâcher `break-inside` sur le bloc fautif et de
+  repaginer.
+
+**Ajout à la dette de D-055, trouvé en préparant le premier livre au moule `guide`** :
+`MoldStructure.fabrication.exerciseBoxes` n'est lu NULLE PART — ni par un gabarit, ni par la
+fabrication, ni par un thème. Son jumeau `artifactCards` charge bien un supplément de feuille
+de style (`epub/builder.ts`). Deux moules l'activent, `guide` et `workbook`, et leur promesse
+d'encadrés d'exercice n'est donc tenue par rien. C'est la famille de `requiresARetenir` : un
+drapeau qui ne décide de rien se lit comme une fonctionnalité tant qu'on ne cherche pas son
+lecteur.
+
+**Dette trouvée en tuant un worker au milieu d'un appel (2026-08-10)** — et elle explique
+plusieurs « ça n'avance plus » observés depuis le matin.
+
+La file LLM est SÉRIALISÉE (un appel à la fois, docs/05 §2). Quand un worker meurt pendant un
+appel, son job reste `active` dans BullMQ avec son verrou. Le run suivant met son étape en
+`wait` — derrière un mort — et n'avance plus, pendant que la base affiche `running` et une
+progression figée. Rien ne ment, mais rien ne le dit non plus.
+
+Le worker a pourtant une reprise d'orphelines au démarrage (« étapes orphelines remises en
+attente », docs/06 §5). Elle regarde `StepState` et RE-ENFILE ; elle ne regarde pas la file.
+Un job laissé `active` par un processus disparu n'entre dans aucun de ses cas.
+
+Deuxième défaut, du même incident : **tous les runs non terminaux sont repris au démarrage**,
+simultanément. Trois runs abandonnés se sont réveillés ensemble et se sont disputé l'unique
+créneau, celui d'un livre en cours compris. Un run qu'on a laissé tomber devrait être clos, ou
+au moins ne pas reprendre sans qu'on le demande.
+
+Ce qu'il faut : à l'ouverture, réconcilier la file avec `StepState` — un job `active` dont
+l'étape est `pending`, ou dont le run est terminal, est un cadavre et se retire. Le patron
+existe déjà pour les jobs `completed`/`failed` (`enfilerEnPurgeantLeCadavre`) ; il ne couvre
+pas `active`.
+
+_Et mon propre correctif a empiré les choses_ : j'ai retiré le job à la main dans Redis, en
+laissant BullMQ avec une référence morte — le worker a planté dessus au démarrage suivant
+(`code: -1` dans `handleFailed`). Une file n'est pas une liste : on ne la corrige pas à la
+pince. La reprise propre a été de clore les runs non terminaux, de purger `bull:*` en entier
+et de repartir.
+
+## D-056 — Une intégration interrompue, deux plafonds posés à vue, et un flake INVERSÉ
+
+Claude Code s'est fermé inopinément au milieu de l'intégration de D-055. Le dépôt n'était pas
+corrompu, il était figé en plein vol : trois conflits résolus à la main dans les fichiers,
+jamais `git add`és, et le `MERGE_HEAD` parti avec le processus. Git affichait donc `UU` sur des
+fichiers propres — l'état le plus trompeur qui soit, parce qu'il décrit un travail à faire qui
+avait déjà été fait.
+
+_Une résolution de conflit qui n'est pas indexée n'existe pour personne._ Le coût n'a pas été
+de refaire le travail — il était intact — mais de PROUVER qu'il l'était : comparer le fichier
+aux trois étages du merge, vérifier l'absence de marqueurs, constater qu'il était plus gros que
+les deux côtés (1 994 lignes contre 1 384 et 1 558). Un `git add` de trente secondes, au bon
+moment, aurait épargné tout cela.
+
+### Le Livre d'Or est mort d'un correctif qui MARCHE
+
+`DOUBLE-JURY` a échoué sur `J13-buzz` : « Citation(s) introuvable(s) après relance ». La
+fixture du juge citait « personne ne veut de sauvegardes, tout le monde veut des
+restaurations ». Cette phrase n'existe plus — parce que `E10-phrases-choc` la REMPLACE, et que
+E10 vient d'obtenir le persisteur qui lui manquait (D-055). Tant que sa réécriture était
+silencieusement jetée, la citation survivait ; dès qu'elle s'applique, elle ne survit plus.
+
+Le défaut n'est donc pas dans le juge : la fixture enregistrait la réponse d'un juge qui lisait
+un manuscrit d'AVANT la passe de réécriture. _Une fixture est une photographie du monde ;
+réparer le monde la périme._
+
+Cinq fixtures citaient la phrase morte. Deux sont légitimes — `E10` la porte comme ancre, `E3`
+comme texte source. Trois la citaient comme si elle vivait encore : `J13-buzz`, corrigée parce
+que la vérification de citation l'exige à l'exécution ; **`Z5-citations-partageables` et
+`Z8-juge-buzz`, laissées en dette** — et c'est leur silence qui inquiète. Une citation
+partageable absente du livre est un défaut de PRODUIT, pas de test : elle ira sur une fiche
+Amazon, et le lecteur ne la trouvera pas. La question de fond est un ordre : Z5 et Z8 lisent le
+manuscrit avant que E10 ne le réécrive.
+
+### Deux plafonds, la même erreur, commise dans la phrase qui la nomme
+
+`maxTurns` valait 1 sans outil. Corrigé à 6/1, puis à 60/4 après que `R3` et `R4` eurent épuisé
+les six tours. Le commentaire écrit à cette occasion disait exactement ceci : _« poser un
+chiffre plausible sur un travail qu'on n'a pas chiffré, c'est exactement le défaut que ce
+fichier documente deux paragraphes plus haut »_. Et il posait 4 pour le cas sans outil — un
+chiffre plausible, sur un travail non chiffré.
+
+`S4-positionnement-buzz` l'a atteint le soir même : « Reached maximum number of turns (4) »,
+trois tentatives payées, run mort à la 8ᵉ étape sur 132.
+
+Sans outil, ce plafond n'arbitre RIEN : le modèle n'a aucun moyen de boucler, il rend la main
+quand il a fini. Un chiffre serré n'économise donc aucun quota — il ne produit que l'échec
+d'une étape qui allait aboutir. Porté à 20, et le test qui le garde n'accepte plus « > 1 » mais
+« >= 20 » : _un test qui valide une propriété trop faible est ce qui autorise le prochain
+chiffre à vue._
+
+### Le flake INVERSÉ : c'est la lenteur qui le cachait
+
+`commands.integration.test.ts` — « laisse une trace au journal » — échouait, et la première
+explication venue était la bonne famille et la mauvaise cause : machine chargée, Docker tombé
+en cours de gate, contention. Toutes fausses. Mesuré, le défaut est exact :
+
+    startedAt = 18:40:29.978Z   (horloge Postgres, posée par la prise)
+    seuil     = 18:40:29.978Z   (horloge Node, bail de zéro)
+    condition : startedAt < seuil  → FAUX → aucune ligne reprise
+
+Un bail de zéro veut dire « expirée tout de suite ». Avec un `<` strict, une ligne prise et
+reprise dans la MÊME milliseconde n'était jamais reprise. Sur machine rapide, aucune
+milliseconde ne s'écoule entre les deux appels : échec déterministe. Sur machine chargée, une
+milliseconde passe et le test réussit.
+
+_C'est un flake inversé, et il est plus dangereux que l'ordinaire : le vert d'une machine
+occupée ne prouvait rien, et la première explication disponible — « contention » — était
+précisément celle qui invitait à ne pas chercher._ La borne est désormais inclusive (`<=`).
+
+### Ce que l'incident du gate rappelle sur les preuves
+
+Un premier gate a été déclaré vert sur la foi d'un `exit code 0` — celui de `tail`, pas celui
+du gate, masqué par le tube. Il était rouge. _Un code de retour qui traverse un tube ne décrit
+plus la commande qu'on croit mesurer._
+
+Et un gate ultérieur est mort d'un défaut qui n'était pas le sien : Docker s'est arrêté en
+cours de route, emportant Postgres et Redis — donc le run réel en cours ET les tests
+d'intégration. On ne conclut pas d'un gate dont le socle est tombé pendant l'exécution ; on le
+rejoue.
+
+### Découvert en fermant la boucle : le gate et le worker ne peuvent pas tourner ensemble
+
+L'étape e2e du gate démarre une DOUBLURE du canal temps réel sur le port 4781 —
+`reuseExistingServer: false`, à raison : un test qui écouterait le VRAI worker ne
+contrôlerait plus ce qu'il injecte. Mais le vrai worker tient ce port en production, et sa
+surface WebSocket ne répond jamais aux sondes HTTP de Playwright : ni 200, ni erreur — la
+sonde attend, sans issue et sans message. Douze minutes de silence avant que quelqu'un
+regarde les processus.
+
+La règle opératoire, désormais écrite : ON ARRÊTE LE WORKER AVANT `pnpm gate` (aucun run
+actif ne doit être en vol), et on le relance après. Le symptôme qui doit y faire penser : un
+gate figé sur « e2e UI » qui n'écrit plus rien.

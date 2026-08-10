@@ -29,6 +29,52 @@ const livreMinimal = (surcharges: Partial<EpubInput> = {}): EpubInput => ({
   ...surcharges,
 });
 
+/**
+ * Le rapport d'autopsie d'un écart de déterminisme : entrées divergentes, premier octet,
+ * contexte lisible. Rendu VIDE quand les deux zips sont identiques (le message d'un expect
+ * est construit avant le verdict).
+ */
+const autopsieDuDeterminisme = async (a: Buffer, b: Buffer): Promise<string> => {
+  if (a.equals(b)) return "";
+  const lignes = [`zips inégaux : ${a.length} vs ${b.length} octets`];
+  let premier = -1;
+  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
+    if (a[i] !== b[i]) {
+      premier = i;
+      break;
+    }
+  }
+  lignes.push(`premier octet brut différent à l'offset ${premier}`);
+  try {
+    const [za, zb] = await Promise.all([JSZip.loadAsync(a), JSZip.loadAsync(b)]);
+    const noms = new Set([...Object.keys(za.files), ...Object.keys(zb.files)]);
+    for (const nom of noms) {
+      const fa = za.file(nom);
+      const fb = zb.file(nom);
+      if (fa === null || fb === null) {
+        lignes.push(`${nom} : présent d'un seul côté`);
+        continue;
+      }
+      const [ca, cb] = await Promise.all([fa.async("nodebuffer"), fb.async("nodebuffer")]);
+      if (ca.equals(cb)) continue;
+      lignes.push(`${nom} : contenu différent (${ca.length} vs ${cb.length} octets)`);
+      for (let i = 0; i < Math.min(ca.length, cb.length); i += 1) {
+        if (ca[i] !== cb[i]) {
+          const contexte = (buf: Buffer): string =>
+            JSON.stringify(buf.subarray(Math.max(0, i - 40), i + 80).toString("utf8"));
+          lignes.push(`  dès l'octet ${i} : ${contexte(ca)} VS ${contexte(cb)}`);
+          break;
+        }
+      }
+    }
+    if (lignes.length === 2)
+      lignes.push("aucune entrée ne diffère : l'écart est dans les en-têtes du zip");
+  } catch (cause) {
+    lignes.push(`autopsie interrompue : ${String(cause)}`);
+  }
+  return lignes.join("\n");
+};
+
 const texteDuZip = async (epub: Buffer, chemin: string): Promise<string> => {
   const zip = await JSZip.loadAsync(epub);
   const fichier = zip.file(chemin);
@@ -209,7 +255,11 @@ describe("déterminisme et conformité du zip", () => {
     const a = await buildEpub(entree, images);
     const b = await buildEpub(entree, images);
     expect(images[0]!.data.equals(avant)).toBe(true);
-    expect(a.epub.equals(b.epub)).toBe(true);
+    // Ce test a échoué deux fois en suite complète (gates du 2026-08-10) sans JAMAIS se
+    // reproduire ni en isolation, ni au niveau du paquet, ni sous charge CPU artificielle.
+    // Un booléen ne dit rien de ce qui a divergé : au prochain écart, le message nomme
+    // l'entrée fautive et l'octet — l'échec devient sa propre autopsie.
+    expect(a.epub.equals(b.epub), await autopsieDuDeterminisme(a.epub, b.epub)).toBe(true);
   });
 
   it("`mimetype` est la PREMIÈRE entrée du zip, non compressée — tient", async () => {

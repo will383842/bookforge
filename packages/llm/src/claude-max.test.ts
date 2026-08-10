@@ -180,3 +180,60 @@ describe("pièces jointes images (J11, docs/05 §1)", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("maxTurns — un plafond, jamais un objectif", () => {
+  /**
+   * Le plafond valait 1 sans outil, sur l'hypothèse « sans outil, une seule passe suffit ».
+   * `S4-positionnement-buzz` a échoué trois fois d'affilée dessus en production réelle, le
+   * 2026-08-10 : un modèle qui réfléchit avant de répondre prend légitimement plus d'un
+   * tour. Trois tentatives payées pour une hypothèse fausse.
+   */
+  it("laisse plusieurs tours même SANS outil", async () => {
+    const { query, vu } = faussSdk([
+      { type: "result", subtype: "success", result: '{"titre":"ok"}' },
+    ]);
+    const transport = new ClaudeMaxTransport({ query });
+    await transport.send({ request: requete(), model: "claude-sonnet-5" });
+    expect(
+      Number(vu.options?.maxTurns ?? 0),
+      "un seul tour transforme une réponse longue en échec d'étape",
+    ).toBeGreaterThan(1);
+  });
+
+  /**
+   * Le test ci-dessus (« > 1 ») laissait passer n'importe quel chiffre plausible, et c'est
+   * ainsi que 4 a été posé — puis atteint par `S4` le 2026-08-10, trois tentatives payées.
+   *
+   * Sans outil, ce plafond n'ARBITRE RIEN : le modèle rend la main quand il a fini, il n'a
+   * aucun moyen de boucler, et le quota est borné ailleurs. Le seul rôle légitime du chiffre
+   * est d'arrêter un emballement. Il doit donc être franchement au-dessus de tout besoin
+   * légitime — raisonnement long, sortie structurée volumineuse — et non calibré sur ce
+   * qu'on imagine suffire.
+   */
+  it("pose un GARDE-FOU sans outil, pas un budget calibré à vue", async () => {
+    const { query, vu } = faussSdk([
+      { type: "result", subtype: "success", result: '{"titre":"ok"}' },
+    ]);
+    await new ClaudeMaxTransport({ query }).send({ request: requete(), model: "claude-sonnet-5" });
+    expect(
+      Number(vu.options?.maxTurns ?? 0),
+      "un plafond calibré sur ce qu'on IMAGINE suffire se fait atteindre par une étape normale",
+    ).toBeGreaterThanOrEqual(20);
+  });
+
+  it("en laisse davantage AVEC outils — la recherche web en consomme par nature", async () => {
+    const avec = faussSdk([{ type: "result", subtype: "success", result: '{"titre":"ok"}' }]);
+    await new ClaudeMaxTransport({ query: avec.query }).send({
+      request: requete({ tools: ["web_search"] }),
+      model: "claude-sonnet-5",
+    });
+    const sans = faussSdk([{ type: "result", subtype: "success", result: '{"titre":"ok"}' }]);
+    await new ClaudeMaxTransport({ query: sans.query }).send({
+      request: requete(),
+      model: "claude-sonnet-5",
+    });
+    expect(Number(avec.vu.options?.maxTurns ?? 0)).toBeGreaterThan(
+      Number(sans.vu.options?.maxTurns ?? 0),
+    );
+  });
+});

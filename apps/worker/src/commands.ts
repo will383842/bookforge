@@ -176,12 +176,19 @@ export async function reprendreLesCommandesAbandonnees(
    *
    * `"startedAt" IS NULL` couvre les lignes prises AVANT l'existence de la colonne : leur
    * exécuteur est un processus qui n'existe plus, elles sont orphelines par construction.
+   *
+   * La borne est INCLUSIVE (`<=`), et ce n'est pas un détail de style. Un bail de zéro veut
+   * dire « expirée tout de suite » ; avec un `<` strict, une ligne prise et reprise dans la
+   * MÊME milliseconde n'était jamais reprise. Le défaut ne se voyait que sur machine
+   * rapide — dès que la machine était chargée, une milliseconde s'écoulait entre les deux
+   * appels et le test passait. C'est un flake inversé : la lenteur le cachait, et le gate
+   * vert d'une machine occupée ne prouvait rien.
    */
   const orphelines = await deps.prisma.$queryRaw<{ id: string; command: string }[]>`
     UPDATE "CommandQueue"
        SET status = 'pending', "startedAt" = NULL, "updatedAt" = NOW()
      WHERE status = 'processing'
-       AND ("startedAt" IS NULL OR "startedAt" < ${seuil})
+       AND ("startedAt" IS NULL OR "startedAt" <= ${seuil})
     RETURNING id, command`;
   if (orphelines.length === 0) return [];
 

@@ -9,7 +9,7 @@
  * F.4 : « le texte généré par IA est le marqueur n° 1 de l'amateurisme »).
  */
 
-import type { CoverBlock, CoverDirection, CoverGeometry } from "@bookforge/shared";
+import type { CoverBlock, CoverDirection, CoverGeometry, RectMm } from "@bookforge/shared";
 import { z } from "zod";
 import { melangeHex } from "../color.js";
 
@@ -249,6 +249,141 @@ function contenuPose(contenu: string, style: StyleDeCouche): string {
   return style.capitales ? contenu.toUpperCase() : contenu;
 }
 
+/* ================================================== où le texte tombe VRAIMENT */
+
+/**
+ * Hauteur du jambage supérieur et profondeur du jambage inférieur, en part de corps. Les
+ * valeurs sont celles d'une serif de labeur ; elles servent à borner la bande d'encre
+ * autour d'une ligne de base, pas à composer.
+ */
+const ASCENDANTE = 0.78;
+const DESCENDANTE = 0.24;
+
+/**
+ * LA DISPOSITION D'UNE COUCHE DE TEXTE — l'unique endroit où l'on décide OÙ les lignes
+ * tombent. `composeCover` s'en sert pour écrire le SVG, `paveDeTexte` pour dire quelle
+ * surface elles occupent : deux calculs séparés auraient divergé au premier réglage, et
+ * le contrôle aurait mesuré une composition qui n'existe pas.
+ */
+interface Disposition {
+  style: StyleDeCouche;
+  pose: string;
+  corpsPt: number;
+  corpsMm: number;
+  interligne: number;
+  lignes: string[];
+  /** Abscisse d'ancrage des `<text>` — le CENTRE du bloc quand `centre` vaut vrai. */
+  x: number;
+  centre: boolean;
+  /** Ordonnée de la ligne de base de la première ligne. */
+  premiereLigne: number;
+}
+
+function disposition(block: CoverBlock): Disposition | undefined {
+  if (block.kind !== "text") return undefined;
+  const contenu = block.content ?? "";
+  if (contenu.trim().length === 0) return undefined;
+  const corpsPt = block.fontSizePt ?? 11;
+  const corpsMm = corpsPt * PT_TO_MM;
+  const style = styleDeCouche(block.layer);
+  const pose = contenuPose(contenu, style);
+  // L'interlignage se resserre quand le corps grandit : 1,35 convient à un pitch de 10 pt
+  // et disloque un titre de 34 pt, où les lignes doivent former un bloc.
+  const interligne = corpsMm * (corpsPt >= 24 ? 1.12 : corpsPt >= 16 ? 1.24 : 1.35);
+  const lignes =
+    block.panel === "spine" ? [pose] : wrapText(pose, block.rect.widthMm, corpsPt, style.largeurEm);
+  const centre = block.panel === "front";
+  const x = centre ? block.rect.xMm + block.rect.widthMm / 2 : block.rect.xMm;
+  // Le pavé de lignes est CENTRÉ VERTICALEMENT dans son bloc, au lieu de pendre depuis le
+  // bord haut : un titre de deux lignes dans un bloc prévu pour trois laissait sinon un
+  // vide sous lui, et c'est exactement l'effet « gabarit non rempli » d'une couverture
+  // amateur. Le demi-œil (0,35 em) recentre optiquement sur les capitales.
+  const premiereLigne =
+    block.rect.yMm + (block.rect.heightMm - (lignes.length - 1) * interligne) / 2 + corpsMm * 0.35;
+  return { style, pose, corpsPt, corpsMm, interligne, lignes, x, centre, premiereLigne };
+}
+
+/** La largeur d'une ligne posée, avec la MÊME métrique que celle qui a servi à la découper. */
+function largeurDeLigne(ligne: string, corpsMm: number, largeurEm: number): number {
+  return ligne.length * corpsMm * largeurEm;
+}
+
+export interface PaveDeTexte {
+  layer: string;
+  panel: CoverBlock["panel"];
+  /** Les lignes RÉELLEMENT posées — casse appliquée, découpe faite. */
+  lignes: string[];
+  /**
+   * La boîte que les glyphes occupent, en millimètres. Ce n'est PAS `block.rect` : c'est ce
+   * que la composition a écrit, qui peut en sortir largement.
+   */
+  rect: RectMm;
+}
+
+/**
+ * LA BOÎTE RÉELLEMENT OCCUPÉE PAR UNE COUCHE DE TEXTE — le défaut le plus coûteux du studio
+ * couverture, et celui qu'aucun invariant ne voyait.
+ *
+ * `composeCover` ne tronque rien et ne redimensionne rien : il découpe le texte à la largeur
+ * du bloc, empile les lignes autour du centre du bloc, et écrit. Si le contenu demande plus
+ * de lignes que la hauteur n'en porte, le pavé DÉBORDE — vers le haut ET vers le bas, à parts
+ * égales. Les sept invariants, eux, ne regardaient que `block.rect`, c'est-à-dire la boîte
+ * que le modèle avait DEMANDÉE, jamais celle que la composition avait écrite.
+ *
+ * Mesuré le 2026-08-10 sur un titre de 120 signes dans un bloc de 110 × 30 mm : huit lignes
+ * au lieu d'une, la première ligne de base à 12,2 mm du haut du document (le fond perdu en
+ * fait 3,2, la marge de sécurité s'arrête à 9,5) et la dernière à 106 mm — 7 % de l'encre du
+ * titre hors de la surface de sécurité, sur un document que `checkSafetyMargins` déclarait
+ * conforme. Sur le papier : un titre coupé net par le massicot.
+ *
+ * La largeur des glyphes est estimée, et l'estimation est la MÊME que celle de `wrapText` —
+ * ce qui rend la mesure cohérente avec la découpe par construction. Elle ne prétend pas au
+ * dixième de millimètre ; elle attrape ce qui compte : un pavé qui sort de sa page.
+ */
+export function paveDeTexte(block: CoverBlock): PaveDeTexte | undefined {
+  const pose = disposition(block);
+  if (pose === undefined) return undefined;
+  const { corpsMm, interligne, lignes, style } = pose;
+
+  if (block.panel === "spine") {
+    // Le dos est PIVOTÉ de 90° : la ligne court le long de la hauteur du livre, et son corps
+    // occupe l'épaisseur du dos. Aucune découpe — un titre trop long dépasse par les deux
+    // bouts, `text-anchor="middle"` obligeant.
+    const longueur = largeurDeLigne(lignes[0] ?? "", corpsMm, style.largeurEm);
+    const epaisseur = corpsMm * (ASCENDANTE + DESCENDANTE);
+    const cx = block.rect.xMm + block.rect.widthMm / 2;
+    const cy = block.rect.yMm + block.rect.heightMm / 2;
+    return {
+      layer: block.layer,
+      panel: block.panel,
+      lignes,
+      rect: {
+        xMm: cx - epaisseur / 2,
+        yMm: cy - longueur / 2,
+        widthMm: epaisseur,
+        heightMm: longueur,
+      },
+    };
+  }
+
+  const largeurMax = Math.max(
+    ...lignes.map((ligne) => largeurDeLigne(ligne, corpsMm, style.largeurEm)),
+  );
+  const haut = pose.premiereLigne - corpsMm * ASCENDANTE;
+  const bas = pose.premiereLigne + (lignes.length - 1) * interligne + corpsMm * DESCENDANTE;
+  return {
+    layer: block.layer,
+    panel: block.panel,
+    lignes,
+    rect: {
+      xMm: pose.centre ? pose.x - largeurMax / 2 : pose.x,
+      yMm: haut,
+      widthMm: largeurMax,
+      heightMm: bas - haut,
+    },
+  };
+}
+
 /** Les attributs typographiques d'une couche, prêts à être collés dans un `<text>`. */
 function attributsDeStyle(
   style: StyleDeCouche,
@@ -316,19 +451,15 @@ export function composeCover(
       continue;
     }
     if (!includeText) continue;
-    const contenu = block.content ?? "";
-    if (contenu.trim().length === 0) {
+    // La disposition est calculée par le MÊME code que `paveDeTexte` : c'est ce qui garantit
+    // que le contrôle de débordement mesure la composition réellement écrite ici.
+    const pose = disposition(block);
+    if (pose === undefined) {
       couches.push(`<g id="layer:${block.layer}" data-panel="${block.panel}"></g>`);
       continue;
     }
-    const corpsPt = block.fontSizePt ?? 11;
-    const corpsMm = corpsPt * PT_TO_MM;
-    const style = styleDeCouche(block.layer);
+    const { corpsMm, interligne, lignes, style } = pose;
     const attributs = attributsDeStyle(style, direction, corpsMm);
-    const pose = contenuPose(contenu, style);
-    // L'interlignage se resserre quand le corps grandit : 1,35 convient à un pitch de 10 pt
-    // et disloque un titre de 34 pt, où les lignes doivent former un bloc.
-    const interligne = corpsMm * (corpsPt >= 24 ? 1.12 : corpsPt >= 16 ? 1.24 : 1.35);
 
     if (block.panel === "spine") {
       // Texte de dos : pivoté, centré sur la hauteur du bloc.
@@ -338,26 +469,15 @@ export function composeCover(
         `<g id="layer:${block.layer}" data-panel="spine">` +
           `<text x="0" y="0" transform="translate(${cx} ${cy}) rotate(90)" ` +
           `text-anchor="middle" dominant-baseline="middle" font-size="${corpsMm}"${attributs} ` +
-          `fill="${textColor}">${escapeXml(pose)}</text></g>`,
+          `fill="${textColor}">${escapeXml(pose.pose)}</text></g>`,
       );
       continue;
     }
 
-    const lignes = wrapText(pose, block.rect.widthMm, corpsPt, style.largeurEm);
-    const centre = block.panel === "front";
-    const x = centre ? block.rect.xMm + block.rect.widthMm / 2 : block.rect.xMm;
-    // Le pavé de lignes est CENTRÉ VERTICALEMENT dans son bloc, au lieu de pendre depuis le
-    // bord haut : un titre de deux lignes dans un bloc prévu pour trois laissait sinon un
-    // vide sous lui, et c'est exactement l'effet « gabarit non rempli » d'une couverture
-    // amateur. Le demi-œil (0,35 em) recentre optiquement sur les capitales.
-    const premiereLigne =
-      block.rect.yMm +
-      (block.rect.heightMm - (lignes.length - 1) * interligne) / 2 +
-      corpsMm * 0.35;
     const morceaux = lignes.map((ligne, index) => {
-      const y = mm(premiereLigne + index * interligne);
+      const y = mm(pose.premiereLigne + index * interligne);
       return (
-        `<text x="${x}" y="${y}"${centre ? ` text-anchor="middle"` : ""} ` +
+        `<text x="${pose.x}" y="${y}"${pose.centre ? ` text-anchor="middle"` : ""} ` +
         `font-size="${corpsMm}"${attributs} fill="${textColor}">${escapeXml(ligne)}</text>`
       );
     });

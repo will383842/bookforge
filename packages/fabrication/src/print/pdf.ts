@@ -60,6 +60,13 @@ const printInputSchema = z
 
 export type PrintInput = z.input<typeof printInputSchema>;
 
+/**
+ * Budget de pagination. Un livre de 25 000 mots pagine en moins de deux secondes (107 pages
+ * mesurées) ; la marge est là pour les livres longs et les figures lourdes, pas pour espérer
+ * qu'une pagination bloquée se débloque.
+ */
+const PAGINATION_TIMEOUT_MS = 180_000;
+
 /** Gouttière selon le pageCount (docs/13 §2 bis : « la gouttière mange de la marge »). */
 export function gutterIn(pageCount: number): number {
   if (pageCount <= 150) return 0.5;
@@ -200,39 +207,137 @@ export interface PrintPdfResult {
 }
 
 /**
+ * Le nombre de PIÈCES que le document HTML déclare — liminaires, sommaire, chapitres,
+ * lexique : tout ce que `buildPrintHtml` a composé en `<section class="piece …">`.
+ *
+ * C'est la référence du contrôle de complétude : ce que la source annonce, la pagination
+ * doit le rendre. Compter la source plutôt que refaire la liste des pièces garantit que les
+ * deux comptes viennent du MÊME document — un compte reconstitué à côté aurait dérivé le
+ * jour où le générateur ajoute une liminaire (le faux-titre l'a déjà fait une fois).
+ */
+export function countPrintPieces(html: string): number {
+  return (html.match(/<section class="piece(?=[\s"])/g) ?? []).length;
+}
+
+/**
+ * LE CONTRÔLE QUI MANQUAIT : le PDF contient-il tout le livre ?
+ *
+ * Aucun contrôle du rapport ne le disait, et ce n'était pas une précaution théorique — c'est
+ * arrivé, sur le livre de référence de ce dépôt même. Mesuré le 2026-08-10 : le manuscrit de
+ * démonstration de `print.integration.test.ts` déclare huit pièces, la pagination en rendait
+ * SIX. Le chapitre « Restaurer » et le lexique n'entraient dans aucune page. Vingt pages
+ * imprimées, 23 000 signes de source jamais consommés, et tous les contrôles du rapport au
+ * vert : la discipline recto est tenue sur les pages qui existent, l'empagement est bon, les
+ * fontes sont là, les veuves sont absentes. Le fichier s'ouvre, il est composé, et il
+ * s'arrête au milieu.
+ *
+ * La cause tient en une ligne dans la console du navigateur, que personne n'écoutait :
+ * `Layout repeated at:` — la garde anti-boucle de Paged.js. Quand elle se déclenche, Paged.js
+ * ABANDONNE le reste du document, sans exception, sans promesse rejetée, sans rien.
+ *
+ * Ce contrôle-ci mesure le CONTENU (combien de pièces ont atteint une page) et
+ * `checkPaginationBreak` écoute le DIAGNOSTIC du moteur. Les deux sont nécessaires : une
+ * rupture au milieu de la dernière pièce ne change pas le compte des pièces, et une pagination
+ * interrompue autrement (délai, page fermée) ne passe pas par la console.
+ *
+ * BLOQUANT, sans discussion : un livre amputé n'est pas un livre.
+ */
+export function checkPaginationComplete(
+  attendues: number,
+  paginees: number,
+): { check: string; ok: boolean; detail: string; blocking?: boolean } {
+  const check = "toutes les pièces du livre sont paginées (docs/13 §2)";
+  if (attendues === 0) {
+    return {
+      check,
+      ok: false,
+      detail:
+        "le document HTML ne déclare AUCUNE pièce (`section.piece`) : il n'y a pas de livre " +
+        "à imprimer, et aucun autre contrôle ne s'en apercevrait.",
+    };
+  }
+  return {
+    check,
+    ok: paginees >= attendues,
+    detail:
+      paginees >= attendues
+        ? `${paginees} pièce(s) paginées pour ${attendues} déclarées.`
+        : `SEULEMENT ${paginees} pièce(s) paginées sur ${attendues} déclarées : le PDF ` +
+          `s'arrête avant la fin du livre. La pagination a été interrompue ou déclarée ` +
+          `terminée trop tôt — le fichier est complet en apparence et amputé en fait.`,
+  };
+}
+
+/**
+ * LE MOTEUR A-T-IL ABANDONNÉ EN COURS DE ROUTE ?
+ *
+ * Paged.js n'échoue pas : il RENONCE, et il le dit sur `console.error`. Un bloc qu'il n'arrive
+ * pas à couper — le cas mesuré ici est un paragraphe unique plus haut qu'une page — le fait
+ * reboucler sur la même coupure ; il journalise « Layout repeated at: » et laisse tomber tout
+ * ce qui suit dans le document. Rien ne remonte au code appelant.
+ *
+ * Écouter cette ligne est le seul moyen d'apprendre la vérité au moment où elle se produit,
+ * plutôt qu'en comptant les pièces manquantes après coup — et c'est le seul moyen de voir une
+ * amputation qui tombe AU MILIEU d'une pièce, où le compte des pièces ne bouge pas.
+ */
+export function checkPaginationBreak(ruptures: readonly string[]): {
+  check: string;
+  ok: boolean;
+  detail: string;
+  blocking?: boolean;
+} {
+  return {
+    check: "la pagination n'a pas abandonné en route (Paged.js)",
+    ok: ruptures.length === 0,
+    detail:
+      ruptures.length === 0
+        ? "aucune rupture de mise en page signalée par le moteur."
+        : `Paged.js a signalé ${ruptures.length} rupture(s) et a ABANDONNÉ le reste du ` +
+          `document : « ${ruptures[0]} ». Un bloc s'est révélé incoupable — le plus souvent ` +
+          `un paragraphe ou un encadré plus haut qu'une page. Tout ce qui suit dans le livre ` +
+          `est absent du PDF, sans que le fichier produit le montre.`,
+  };
+}
+
+/**
+ * Le mouchard posé dans la page AVANT Paged.js : il détourne `console.error` pour retenir les
+ * abandons de mise en page. Écrit en CHAÎNE et non en fonction — comme le shim `__name`, et
+ * pour la même raison : une fonction sérialisée vers Chromium traverse d'abord le transpileur.
+ */
+const MOUCHARD_RUPTURES = `
+(() => {
+  const fenetre = globalThis;
+  if (fenetre.__ruptures !== undefined) return;
+  fenetre.__ruptures = [];
+  const original = fenetre.console.error.bind(fenetre.console);
+  fenetre.console.error = function () {
+    try {
+      const texte = Array.prototype.map
+        .call(arguments, (a) => (typeof a === "string" ? a : ""))
+        .join(" ");
+      if (texte.indexOf("Layout repeated") !== -1 || texte.indexOf("Overflow") !== -1) {
+        fenetre.__ruptures.push(texte.trim());
+      }
+    } catch (e) {
+      /* un mouchard ne casse jamais la page qu'il observe */
+    }
+    return original.apply(null, arguments);
+  };
+})()`;
+
+/**
  * Pagine et imprime. Les contrôles recto sont MESURÉS sur les pages produites : chaque
  * pièce ouvre sur une page impaire (recto), ou le contrôle le dit.
  */
 export async function renderPrintPdf(browser: Browser, html: string): Promise<PrintPdfResult> {
+  const piecesAttendues = countPrintPieces(html);
   const page = await browser.newPage();
   try {
     await page.setContent(html, { waitUntil: "load" });
+    // Le mouchard AVANT le polyfill : Paged.js commence à paginer dès son chargement, et une
+    // rupture survenue avant la pose du mouchard serait perdue.
+    await page.evaluate(MOUCHARD_RUPTURES);
     await page.addScriptTag({ path: PAGEDJS_POLYFILL });
-    await page.waitForFunction(
-      () =>
-        (
-          globalThis as unknown as { document: { querySelectorAll(s: string): { length: number } } }
-        ).document.querySelectorAll(".pagedjs_page").length > 0,
-      undefined,
-      { timeout: 120_000 },
-    );
-    // Paged.js émet « rendered » quand TOUT est paginé ; le sélecteur ci-dessus ne voit
-    // que la première page. On attend la stabilité du compte.
-    await page.waitForFunction(
-      () => {
-        const fenetre = globalThis as unknown as {
-          document: { querySelectorAll(s: string): { length: number } };
-          __pagesPrecedentes?: number;
-        };
-        const compte = fenetre.document.querySelectorAll(".pagedjs_page").length;
-        const stable = fenetre.__pagesPrecedentes === compte;
-        fenetre.__pagesPrecedentes = compte;
-        return stable && compte > 0;
-      },
-      undefined,
-      { timeout: 120_000, polling: 500 },
-    );
-
     /**
      * Pose le shim `__name` AVANT d'évaluer une fonction transpilée. Sous tsx — le runtime
      * du worker de production — esbuild enveloppe les fonctions nommées d'un appel
@@ -241,8 +346,67 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
      * n'injecte pas ce helper — le Livre d'Or était vert pendant que CHAQUE fabrication
      * print de production échouait (trouvé par le livre pilote du 2026-08-09). La chaîne
      * passée en STRING échappe, elle, à toute transpilation.
+     *
+     * Il est posé ICI, avant les attentes, et non juste avant la mesure : les prédicats
+     * d'attente sont eux aussi des fonctions sérialisées vers Chromium.
      */
     await page.evaluate("globalThis.__name = globalThis.__name ?? ((f) => f)");
+    await page.waitForFunction(
+      () =>
+        (
+          globalThis as unknown as { document: { querySelectorAll(s: string): { length: number } } }
+        ).document.querySelectorAll(".pagedjs_page").length > 0,
+      undefined,
+      { timeout: 120_000 },
+    );
+    /**
+     * L'ATTENTE DE FIN DE PAGINATION, et ce qu'elle a cessé de croire.
+     *
+     * Elle ne surveillait que la STABILITÉ du nombre de pages d'un scrutin à l'autre. Sur un
+     * livre court, Paged.js pose ses pages sans reprendre son souffle et l'heuristique est
+     * juste ; sur un livre réel, une image qui se charge ou un chapitre lourd suffit à
+     * marquer une pause de plus de 500 ms, et « stable » signifie alors « en train de
+     * travailler ». On sortait de l'attente avec un livre à moitié paginé.
+     *
+     * Trois changements : la stabilité doit tenir sur TROIS scrutins consécutifs ; le document
+     * doit porter au moins autant d'ouvertures de pièce que la source en déclare (un fait sur
+     * le contenu, pas une supposition sur le temps) ; et une rupture signalée par le moteur
+     * met fin à l'attente sur-le-champ.
+     *
+     * Le dépassement de délai n'est PAS relancé en exception : on continue, et les contrôles
+     * DISENT ce qui manque, chiffré. Une exception de délai ne nomme ni la cause ni le manque ;
+     * un contrôle rouge chiffré, si.
+     */
+    const finPagination = Date.now() + PAGINATION_TIMEOUT_MS;
+    let stables = 0;
+    let precedent = -1;
+    for (;;) {
+      const etat = await page.evaluate<{ pages: number; pieces: number; ruptures: number }>(
+        `({
+          pages: document.querySelectorAll(".pagedjs_page").length,
+          pieces: document.querySelectorAll(".pagedjs_page section.piece > h1").length,
+          ruptures: (globalThis.__ruptures || []).length,
+        })`,
+      );
+      // Le moteur a abandonné : rien de plus n'arrivera. On cesse d'attendre pour aller le
+      // DIRE — attendre l'improbable ne rend pas le livre complet, il rend le rapport tardif.
+      if (etat.ruptures > 0) break;
+      stables = etat.pages === precedent ? stables + 1 : 0;
+      precedent = etat.pages;
+      if (etat.pages > 0 && stables >= 3 && etat.pieces >= piecesAttendues) break;
+      if (Date.now() > finPagination) break;
+      await page.waitForTimeout(500);
+    }
+
+    /**
+     * La lecture du mouchard se fait dans le MÊME monde d'exécution que sa pose — celui de
+     * `page.evaluate`. C'est la raison pour laquelle l'attente ci-dessus est une boucle côté
+     * Node et non un `waitForFunction` : ce dernier n'évalue pas forcément son prédicat dans
+     * le monde principal, et un état global écrit d'un côté puis relu de l'autre est un
+     * contrôle qui ne voit jamais rien — la définition même d'un vert menteur.
+     */
+    const ruptures = await page.evaluate<string[]>("globalThis.__ruptures || []");
+
     const mesures = await page.evaluate(() => {
       const fenetre = globalThis as unknown as {
         document: {
@@ -373,12 +537,22 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
         signesParLigne = Math.round(premier.getBoundingClientRect().width / (corps * 0.5));
       }
 
+      /**
+       * 5. LA COMPLÉTUDE. Combien de pièces ont RÉELLEMENT atteint une page ? Comptée sur le
+       *    DOM paginé, cette valeur se confronte à ce que la source déclarait — c'est le seul
+       *    contrôle du rapport qui parle du CONTENU du livre et non de sa mise en page.
+       */
+      const piecesPaginees = pagesDom.flatMap((pageEl) =>
+        liste(pageEl, "section.piece > h1"),
+      ).length;
+
       return {
         total: pages.length,
         ouverturesPaires,
         veuves,
         intertitresOrphelins,
         signesParLigne,
+        piecesPaginees,
       };
     });
 
@@ -391,6 +565,10 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
 
     const texte = pdf.toString("latin1");
     const checks = [
+      // EN PREMIER, parce qu'ils conditionnent le sens de tous les autres : mesurer les
+      // veuves d'un livre amputé, c'est juger la mise en page d'un texte qui n'est pas là.
+      checkPaginationBreak(ruptures),
+      checkPaginationComplete(piecesAttendues, mesures.piecesPaginees),
       {
         check: "discipline recto : chaque pièce ouvre sur une page impaire (docs/09 §3)",
         ok: mesures.ouverturesPaires.length === 0,

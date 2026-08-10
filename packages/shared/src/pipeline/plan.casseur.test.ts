@@ -182,9 +182,18 @@ describe("cascade de la longueur — bornes et moules extrêmes (docs/06 §3)", 
     });
     const plan = buildRunPlan({ options: options(), mold: cinquante });
     planSain(plan, "cinquante gabarits de moule");
-    expect(cles(plan.steps).filter((key) => key.startsWith("MOULE:"))).toHaveLength(50);
+    // Un gabarit de moule contracte pour UN objet (« la fiche complète d'UN prompt », « UN
+    // exercice ») : il y a donc une étape par gabarit ET PAR CHAPITRE, sur le patron de
+    // `U1:chapitre:<i>`. La version mono-étape ne pouvait pas compiler — six gabarits sur neuf
+    // demandent `{{chapterBrief}}`, que le contexte refuse à une étape sans numéro de chapitre.
+    const etapesMoule = cles(plan.steps).filter((key) => key.startsWith("MOULE:"));
+    expect(etapesMoule).toHaveLength(50 * plan.chapterCount);
     for (const template of cinquante.templates) {
-      expect(dependDe(plan.steps, "W4", `MOULE:${template.key}`), template.key).toBe(true);
+      for (let i = 1; i <= plan.chapterCount; i += 1) {
+        const key = `MOULE:${template.key}:chapitre:${i}`;
+        expect(etapesMoule, key).toContain(key);
+        expect(dependDe(plan.steps, "W4", key), key).toBe(true);
+      }
     }
   });
 

@@ -398,6 +398,11 @@ describe("moldConfigSchema — le contrat complet d'un moule (docs/10 §4)", () 
         requiresARetenir: true,
         requiresAction: false,
         glossaryMinTerms: 6,
+        // Le défaut est « ce livre se lit dans l'ordre » : c'est le cas de l'essai, du roman
+        // et du livre technique. Seuls les moules RÉPERTOIRES le mettent à false, et ils le
+        // font explicitement dans leur seed — un moule qu'on ajoute sans y penser hérite du
+        // comportement le plus courant, pas d'un silence.
+        allowsCrossChapterTension: true,
       },
       wordsPerChapter: { min: 2_200, max: 3_000 },
       // docs/06 §3 : ~1 visuel pour 1 200 mots, borné par moule.

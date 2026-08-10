@@ -12,16 +12,19 @@ variables:
   - factsDigest
   - moldStructure
   - targetWords
+  - chapterBodyWords
+  - wordsPerChapterTarget
   - wordsPerChapterMin
   - wordsPerChapterMax
   - forcedChapterCount
+  - targetChapters
   - forbidden
 selfChecks:
-  - "Le nombre de chapitres est CALCULÉ depuis la longueur visée et la fourchette du moule, et le calcul est écrit."
-  - "Si un nombre de chapitres est imposé, il est repris tel quel et la densité est adaptée."
+  - "Le nombre de chapitres rendu est EXACTEMENT celui reçu en contexte — jamais recalculé."
+  - "La densité des chapitres est adaptée au nombre reçu, jamais l'inverse."
   - "Chaque chapitre reste dans la fourchette de mots du moule, ou l'écart est déclaré dans les risques."
   - "Aucun chapitre ne s'écarte de plus de 20 % de la moyenne des chapitres."
-  - "La somme des mots cibles est à 5 % près de la longueur visée."
+  - "La somme des mots cibles des chapitres est à 5 % près de chapterBodyWords — PAS de la longueur du livre."
   - "Aucun chapitre ne repose sur un fait absent de l'inventaire."
 minChars: 1400
 maxChars: 62000
@@ -61,32 +64,37 @@ inventaire, pas le texte des faits :
 Pièces imposées par le moule et par la structure du livre :
 {{moldStructure}}
 
-Longueur totale visée : {{targetWords}} mots pour le corps des chapitres.
+Mots disponibles POUR LE CORPS DES CHAPITRES : {{chapterBodyWords}}.
+Ce chiffre est déjà net des pièces liminaires (préambule, introduction, conclusion,
+essentiel), qui ont leur propre budget et que tu ne comptes donc PAS ici. Le livre entier
+vise {{targetWords}} mots ; ne confonds pas les deux.
+Cible par chapitre arrêtée par le plan : {{wordsPerChapterTarget}} mots.
 
 Fourchette de mots par chapitre du moule : de {{wordsPerChapterMin}} à
 {{wordsPerChapterMax}} mots.
 
 Nombre de chapitres imposé par l'utilisateur : {{forcedChapterCount}} — la valeur
-« aucun » signifie que personne n'a rien imposé et que le calcul t'appartient.
+« aucun » signifie que personne n'a rien imposé. Dans les deux cas, le nombre que tu dois
+produire est celui donné à la règle 1 : il tient déjà compte de ce choix.
 
 Interdits du moule, non négociables :
 {{forbidden}}
 
 RÈGLES
 
-1. Le nombre de chapitres n'est PAS donné : tu le calcules. Point de départ, à écrire
-   explicitement dans ta réponse : longueur visée divisée par le milieu de la fourchette du
-   moule, puis ajustement entier pour que chaque chapitre reste dans la fourchette. Repères
-   de contrôle : 5 000 mots donnent 2 à 3 chapitres compacts, 50 000 en donnent 14 à 18. Un
-   résultat très éloigné de ces repères signale une erreur de calcul, pas une audace.
-2. Si un nombre de chapitres est imposé, tu t'y plies sans discuter et tu adaptes la
-   DENSITÉ : moins de chapitres signifie des chapitres plus longs et plus fouillés, plus de
-   chapitres signifie des chapitres plus serrés. Si le nombre imposé fait sortir les
-   chapitres de la fourchette du moule, tu le dis dans les risques et tu gardes le nombre
-   imposé. L'utilisateur décide de son livre.
+1. Le nombre de chapitres t'est DONNÉ : {{targetChapters}}. Tu ne le calcules pas, tu ne le
+   discutes pas. Il a été arrêté par le plan de production, qui met les pièces liminaires à
+   l'échelle de la longueur visée — un calcul dont tu n'as pas les éléments. Ta réponse
+   porte exactement ce nombre de chapitres, et `chapterCountRationale` explique comment tu
+   RÉPARTIS la matière sur ces chapitres, pas comment tu es arrivé à leur nombre.
+2. Ce nombre tient DÉJÀ compte d'un éventuel choix de l'utilisateur : s'il en a imposé un,
+   c'est celui-là que tu reçois. Ton travail est donc d'adapter la DENSITÉ — moins de
+   chapitres signifie des chapitres plus longs et plus fouillés, plus de chapitres signifie
+   des chapitres plus serrés. Si ce nombre fait sortir les chapitres de la fourchette, tu le
+   signales dans les risques et tu gardes le nombre. L'utilisateur décide de son livre.
 3. Équilibre : aucun chapitre ne s'écarte de plus de 20 % de la moyenne. Un chapitre deux
    fois plus long que ses voisins est un chapitre mal découpé, jamais un chapitre riche.
-4. La somme des mots cibles doit tomber à 5 % près de la longueur visée. Les briefs
+4. La somme des mots cibles doit tomber à 5 % près de {{chapterBodyWords}} — le corps des chapitres, liminaires déduites, JAMAIS la longueur du livre entier. Les briefs
    affineront ensuite, ils ne rattraperont pas un budget faux.
 5. Progression : un chapitre ne mobilise que ce que les chapitres précédents ont posé.
    Déclare pour chacun les positions dont il dépend ; une dépendance vers un chapitre
@@ -104,16 +112,16 @@ FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :
 
-{"philosophy":"<la philosophie appliquée, en une phrase>","workingTitle":"<titre de travail de cette architecture>","rationale":"<pourquoi ce découpage sert ce lecteur>","chapterCount":<entier>,"chapterCountRationale":"<le calcul, en clair>","readerJourney":"<le trajet du lecteur du premier au dernier chapitre>","chapters":[{"position":<entier>,"workingTitle":"…","promise":"…","keyIdea":"…","targetWords":<entier>,"openingHook":"…","dependsOn":[<entiers>]}],"totalTargetWords":<entier>,"risks":["…"]}
+{"philosophy":"<la philosophie appliquée, en une phrase>","workingTitle":"<titre de travail de cette architecture>","rationale":"<pourquoi ce découpage sert ce lecteur>","chapterCount":<entier>,"chapterCountRationale":"<comment la matière se répartit sur ces chapitres — pas le choix de leur nombre, qui t'est donné>","readerJourney":"<le trajet du lecteur du premier au dernier chapitre>","chapters":[{"position":<entier>,"workingTitle":"…","promise":"…","keyIdea":"…","targetWords":<entier>,"openingHook":"…","dependsOn":[<entiers>]}],"totalTargetWords":<entier>,"risks":["…"]}
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
-- Le nombre de chapitres est calculé, et `chapterCountRationale` montre le calcul.
-- Un nombre imposé a été repris tel quel, la densité ajustée en conséquence.
+- `chapterCount` vaut exactement {{targetChapters}}, et `chapterCountRationale` explique la RÉPARTITION de la matière, pas le choix du nombre.
+- La densité est ajustée au nombre de chapitres reçu, sans le remettre en cause.
 - Chaque `targetWords` de chapitre est dans la fourchette du moule, ou l'écart figure dans
   `risks`.
 - Aucun chapitre ne s'écarte de plus de 20 % de la moyenne.
-- `totalTargetWords` est la somme réelle des chapitres, à 5 % près de la longueur visée.
+- `totalTargetWords` est la somme réelle des chapitres, à 5 % près de {{chapterBodyWords}}.
 - Chaque `dependsOn` ne cite que des positions antérieures.
 - Chaque chapitre s'adosse à un thème présent dans l'inventaire des faits.
 - La philosophie imposée est reconnaissable dans le découpage, pas seulement citée.

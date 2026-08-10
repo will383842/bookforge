@@ -38,6 +38,11 @@ const OPTIONS = launchOptionsSchema.parse({
   title: "Livre oral",
   forcedChapters: 3,
   locales: ["fr"],
+  // Le format `audio` est demandé : sans lui, U2, U3 et U4 ne sont même pas au plan — c'est
+  // exactement ce qui les a laissées mortes dix lots durant, personne ne les ayant jamais
+  // exécutées (docs/10 §1 : le format audio est optionnel, docs/01 §2 : la synthèse est
+  // différée, mais le TEXTE audio-ready, lui, se produit dès la V1).
+  formats: ["ebook", "audio"],
 });
 const PLAN: RunPlan = buildRunPlan({ options: OPTIONS, mold: moule });
 
@@ -175,5 +180,133 @@ describe("U5 — le lexique lit le texte AUDIO-READY, pas le manuscrit écrit", 
   it("dit qu'aucune règle maison n'existe, plutôt que de rendre une chaîne vide", () => {
     const ctx = contexte("U5", { outputs: sortiesU1() });
     expect(resolveVariables(["houseRules"], ctx).houseRules).toContain("AUCUNE");
+  });
+});
+
+describe("promptCatalogue — S2 spécialise des GABARITS, pas des exécutions", () => {
+  it("ne présente chaque gabarit qu'UNE fois, quel que soit le nombre d'étapes", () => {
+    // Le plan d'un livre de 3 chapitres exécute `E3-redacteur-chapitre` trois fois. Lister
+    // le gabarit à chaque exécution demandait à S2 de spécialiser trois fois la même chose
+    // — ce que son propre contrôle interdit (« chaque clé apparaît une fois et une seule »)
+    // — et gonflait son prompt jusqu'à lui faire dépasser sa borne dès que le plan a grandi.
+    const ctx = contexte("U5", { outputs: new Map() });
+    const catalogue = JSON.parse(
+      resolveVariables(["promptCatalogue"], ctx).promptCatalogue ?? "[]",
+    ) as string[];
+
+    expect(catalogue.length).toBeGreaterThan(0);
+    expect(new Set(catalogue).size, "le catalogue porte des doublons").toBe(catalogue.length);
+    // Et il reste FIDÈLE : tout gabarit du plan y figure.
+    const attendus = new Set(
+      PLAN.steps.map((etape) => etape.promptKey).filter((cle): cle is string => cle !== undefined),
+    );
+    expect(new Set(catalogue)).toEqual(attendus);
+  });
+});
+
+/* ================================================= U2, U3, U4 — la chaîne d'écoute */
+
+/**
+ * Ces trois étapes portaient la MÊME panne que U1 — « variables sans source connue » — et
+ * elle n'a jamais été réparée le 2026-08-09 : le test de couverture exemptait la phase
+ * `audio` en entier. Chacune de leurs variables se câble ici, et la résolution est vérifiée
+ * pour de vrai : la seule présence d'une ligne dans la table ne prouve rien, c'est ce qu'elle
+ * REND qui compte.
+ */
+function sortiesDeLaChaine(): Map<string, unknown> {
+  return new Map<string, unknown>([
+    ["U1:chapitre:1", { content: "Le premier chapitre, dit à voix haute." }],
+    ["U1:chapitre:2", { content: "Le deuxième chapitre, dit à voix haute." }],
+    ["U5", { entries: [{ term: "NAS", spoken: "nasse" }], uncertain: [], coverage: {} }],
+  ]);
+}
+
+describe("U2 — les didascalies se posent sur le texte AUDIO-READY de LA pièce", () => {
+  it("sert le texte du U1 de même suffixe, et non le manuscrit écrit", () => {
+    const ctx = contexte("U2:chapitre:2", {
+      pieces: manuscrit(),
+      outputs: sortiesDeLaChaine(),
+    });
+    const valeurs = resolveVariables(
+      ["pieceTitle", "oralText", "markupSpec", "voiceProfile", "pronunciationLexicon"],
+      ctx,
+    );
+    expect(valeurs.pieceTitle).toContain("Deux");
+    // Le texte ADAPTÉ, pas la pièce écrite : poser des pauses sur le texte du pivot
+    // annoterait des balises et des renvois visuels que l'adaptation venait de supprimer.
+    expect(valeurs.oralText).toContain("deuxième chapitre");
+    expect(valeurs.oralText).not.toContain("NAS et le graphique");
+    // La notation est FERMÉE et retirable mécaniquement : les quatre marques comptées par
+    // `voiceMarkerCountsSchema`, et aucune autre.
+    for (const marque of ["pause", "emphase", "ton", "epellation"]) {
+      expect(valeurs.markupSpec, marque).toContain(marque);
+    }
+    expect(valeurs.voiceProfile).toContain("150 mots/minute");
+    expect(valeurs.pronunciationLexicon).toContain("nasse");
+  });
+
+  it("REFUSE d'annoter une pièce dont l'adaptation orale n'a rien produit", () => {
+    // Une sortie U1 présente mais vide passerait pour un texte : U2 rendrait un « texte
+    // annoté » de zéro caractère, et le schéma le refuserait sans dire pourquoi.
+    const vide = contexte("U2:chapitre:1", {
+      pieces: manuscrit(),
+      outputs: new Map<string, unknown>([["U1:chapitre:1", { content: "   " }]]),
+    });
+    expect(() => resolveVariables(["oralText"], vide)).toThrow(/audio-ready/);
+
+    const absente = contexte("U2:chapitre:1", { pieces: manuscrit(), outputs: new Map() });
+    expect(() => resolveVariables(["oralText"], absente)).toThrow(/U1:chapitre:1/);
+  });
+});
+
+describe("U3 — le découpage en pistes calcule ses durées, il ne les estime pas", () => {
+  it("sert le sommaire AVEC les comptes de mots, l'éditeur et le débit", () => {
+    const ctx = contexte("U3", { pieces: manuscrit(), outputs: sortiesDeLaChaine() });
+    const valeurs = resolveVariables(
+      ["tableOfContents", "imprint", "channelRules", "wordsPerMinute"],
+      ctx,
+    );
+    const sommaire = JSON.parse(valeurs.tableOfContents ?? "[]") as { words: number }[];
+    // Les pièces dans l'ordre du livre, chacune avec son compte : sans lui, « mots ÷ débit »
+    // devient une durée devinée présentée comme calculée.
+    expect(sommaire).toHaveLength(manuscrit().length);
+    expect(sommaire.every((piste) => typeof piste.words === "number")).toBe(true);
+    expect(valeurs.imprint).toBe("SAS AXION-IA");
+    expect(valeurs.wordsPerMinute).toBe("150");
+    // Aucun canal n'est retenu : la mention de narration numérique n'est donc imposée par
+    // personne, et le dire évite qu'une phrase maison passe pour une mention légale.
+    expect(valeurs.channelRules).toContain("disclosureVerbatim: false");
+  });
+
+  it("REFUSE de découper un livre dont aucune pièce n'est écrite", () => {
+    const ctx = contexte("U3", { pieces: [], outputs: sortiesDeLaChaine() });
+    expect(() => resolveVariables(["tableOfContents"], ctx)).toThrow(/aucune pièce/);
+  });
+});
+
+describe("U4 — le juge écoute ne prétend jamais avoir entendu", () => {
+  it("dit explicitement qu'aucune transcription n'existe (docs/01 §2)", () => {
+    const ctx = contexte("U4:chapitre:1", { pieces: manuscrit(), outputs: sortiesDeLaChaine() });
+    const valeurs = resolveVariables(
+      ["sttTranscript", "listeningContext", "rubric", "minCharges", "threshold"],
+      ctx,
+    );
+    // Le vice que ce dépôt traque : une absence traitée comme une valeur. Une transcription
+    // vide aurait laissé le juge reprocher des « mots écorchés » qu'il n'a pas entendus.
+    expect(valeurs.sttTranscript).toContain("AUCUNE");
+    expect(valeurs.sttTranscript).toContain("mot-ecorche");
+    expect(valeurs.listeningContext).toContain("grand-public");
+    // La grille et l'obligation de charge viennent de la MÊME source : docs/08 §2 fait de
+    // `minCharges` un attribut du juge, deux constantes séparées auraient divergé.
+    const grille = JSON.parse(valeurs.rubric ?? "{}") as { minCharges: number };
+    expect(valeurs.minCharges).toBe(String(grille.minCharges));
+    expect(valeurs.threshold).toBe("8.5");
+  });
+
+  it("REFUSE de servir une grille à un gabarit dont personne n'a écrit la grille", () => {
+    // Une grille improvisée ferait noter sur des critères que le rapport qualité ignore, et
+    // « 8,2/10 » sur une grille inventée est le genre de chiffre auquel on finit par croire.
+    const ctx = contexte("U3", { pieces: manuscrit(), outputs: sortiesDeLaChaine() });
+    expect(() => resolveVariables(["rubric"], ctx)).toThrow(/aucune grille n'est déclarée/);
   });
 });

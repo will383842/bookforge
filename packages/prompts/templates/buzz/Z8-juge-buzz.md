@@ -39,7 +39,9 @@ Les dix citations proposées comme les meilleures phrases du livre :
 Titre, sous-titre et couverture, avec le rendu en vignette :
 {{titleAndCover}}
 
-Les dix livres concurrents relevés, avec leurs promesses et leurs critiques :
+Les livres concurrents relevés par l'étude de marché, avec leurs promesses et leurs
+critiques. Juge sur ceux qui sont là : l'étude n'en atteste que ce qu'elle a pu vérifier, et
+un comparable manquant ne s'invente pas :
 {{comparables}}
 
 Seuil de passage :

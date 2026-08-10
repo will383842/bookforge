@@ -3,9 +3,11 @@ export {
   PT_TO_MM,
   composeCover,
   generativeBackground,
+  paveDeTexte,
   wrapText,
   type ComposeOptions,
   type ComposedCover,
+  type PaveDeTexte,
 } from "./cover/compose.js";
 export {
   exportEbookJpg,

@@ -55,7 +55,15 @@ export const MOLD_SEEDS: readonly MoldSeed[] = [
   // ------------------------------------------------------------------------ guide
   mold("guide", "Guide pratique", {
     // « Chapitres orientés action, exercices, plans étape par étape, récapitulatifs ».
-    structure: { ...nonFictionStructure, requiresAction: true },
+    //
+    // `allowsCrossChapterTension: false` — un guide se consulte autant qu'il se lit. Le
+    // lecteur qui ouvre la méthode 7 sans avoir lu la 3 ne doit rien manquer : aucune boucle
+    // ouverte ici ne peut attendre un chapitre plus loin pour se refermer.
+    structure: {
+      ...nonFictionStructure,
+      requiresAction: true,
+      allowsCrossChapterTension: false,
+    },
     wordsPerChapter: { min: 1_600, max: 2_400 },
     visualsPerWords: 1_000,
     fabrication: { artifactCards: false, exerciseBoxes: true },
@@ -89,7 +97,12 @@ export const MOLD_SEEDS: readonly MoldSeed[] = [
   mold("prompts", "Livre de prompts", {
     // « Catalogue structuré par cas d'usage — chaque prompt = un artefact TESTÉ » (L.3).
     wordsPerChapter: { min: 1_200, max: 2_000 },
-    structure: { ...nonFictionStructure, requiresAction: true },
+    // Un catalogue par cas d'usage : chaque fiche est autonome par construction.
+    structure: {
+      ...nonFictionStructure,
+      requiresAction: true,
+      allowsCrossChapterTension: false,
+    },
     templates: [
       { key: "P1-fiche-artefact", phase: "moule", description: "Fiche complète d'un prompt" },
       { key: "P2-cas-de-test", phase: "moule", description: "Cas d'entrée pour le banc d'essai" },
@@ -104,7 +117,12 @@ export const MOLD_SEEDS: readonly MoldSeed[] = [
   // ------------------------------------------------------------------------ skills
   mold("skills", "Livre de skills", {
     wordsPerChapter: { min: 1_400, max: 2_200 },
-    structure: { ...nonFictionStructure, requiresAction: true },
+    // Un skill se consulte seul, comme une fiche de prompt.
+    structure: {
+      ...nonFictionStructure,
+      requiresAction: true,
+      allowsCrossChapterTension: false,
+    },
     templates: [
       { key: "K1-fiche-skill", phase: "moule", description: "Fiche complète d'un skill" },
       { key: "K2-scenario-test", phase: "moule", description: "Scénario de déclenchement" },
@@ -119,7 +137,12 @@ export const MOLD_SEEDS: readonly MoldSeed[] = [
     // « Chaque idée = problème, solution, outils actuels, difficulté, gain estimé —
     //   faisabilité VÉRIFIÉE » (annexe 99 L.2 et L.3).
     wordsPerChapter: { min: 1_000, max: 1_800 },
-    structure: { ...nonFictionStructure, requiresAction: true },
+    // Une idée d'automatisation vaut pour elle-même : on en pioche une, pas un feuilleton.
+    structure: {
+      ...nonFictionStructure,
+      requiresAction: true,
+      allowsCrossChapterTension: false,
+    },
     templates: [
       { key: "N1-fiche-idee", phase: "moule", description: "Problème, solution, outils, gain" },
       { key: "N2-verif-faisabilite", phase: "moule", description: "Vérification de faisabilité" },
@@ -132,7 +155,14 @@ export const MOLD_SEEDS: readonly MoldSeed[] = [
   mold("workbook", "Workbook / cahier d'exercices", {
     // « Ratio exercices/théorie inversé, progression pédagogique, corrigés ».
     wordsPerChapter: { min: 900, max: 1_600 },
-    structure: { ...nonFictionStructure, requiresAction: true },
+    // Nuance assumée : le workbook a bien une PROGRESSION pédagogique, mais l'exercice 7
+    // s'énonce et se corrige entièrement chez lui. Ce qui se reporte, c'est la difficulté,
+    // pas une question laissée en suspens.
+    structure: {
+      ...nonFictionStructure,
+      requiresAction: true,
+      allowsCrossChapterTension: false,
+    },
     templates: [
       { key: "X1-exercice", phase: "moule", description: "Énoncé d'exercice progressif" },
       { key: "X2-corrige", phase: "moule", description: "Corrigé commenté" },
@@ -162,6 +192,9 @@ export const MOLD_SEEDS: readonly MoldSeed[] = [
       requiresARetenir: false,
       requiresAction: false,
       glossaryMinTerms: 0,
+      // Un roman EST une boucle ouverte : la question posée au premier chapitre ne se
+      // referme qu'au dernier. C'est le seul moule où ce drapeau n'est pas discutable.
+      allowsCrossChapterTension: true,
     },
     judges: [
       { judgeKey: "J1-enfant", active: false },

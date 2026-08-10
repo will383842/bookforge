@@ -12,14 +12,16 @@ variables:
   - wordsPerChapterMin
   - wordsPerChapterMax
   - forcedChapterCount
+  - targetChapters
+  - chapterBodyWords
   - forbidden
 selfChecks:
   - "Les trois candidates sont notées sur les DIX critères, aucun critère omis, aucun ajouté."
   - "Chaque note porte une justification qui cite un élément précis de la candidate notée."
   - "Le choix est motivé par des différences de notes, jamais par une préférence de style."
-  - "Le nombre de chapitres final est recalculé et justifié depuis la longueur visée et la fourchette du moule."
-  - "Un nombre de chapitres imposé est repris tel quel."
-  - "Le sommaire final couvre tous les chapitres retenus et la somme des mots cibles est à 5 % près de la longueur visée."
+  - "Le nombre de chapitres du sommaire final est EXACTEMENT celui reçu en contexte."
+  - "La densité du sommaire est adaptée au nombre de chapitres reçu, jamais l'inverse."
+  - "Le sommaire final couvre tous les chapitres retenus et la somme des mots cibles est à 5 % près de chapterBodyWords."
 minChars: 1400
 maxChars: 56000
 ---
@@ -42,13 +44,15 @@ découpage différentes :
 Inventaire des faits vérifiés disponibles :
 {{factsDigest}}
 
-Longueur totale visée : {{targetWords}} mots.
+Longueur du livre : {{targetWords}} mots. Mots du CORPS DES CHAPITRES, liminaires
+déduites : {{chapterBodyWords}} — c'est sur ce chiffre que le sommaire doit retomber.
 
 Fourchette de mots par chapitre du moule : de {{wordsPerChapterMin}} à
 {{wordsPerChapterMax}} mots.
 
-Nombre de chapitres imposé par l'utilisateur : {{forcedChapterCount}} — la valeur
-« aucun » signifie que le nombre reste à décider.
+Nombre de chapitres imposé par l'utilisateur : {{forcedChapterCount}} — dans les deux cas,
+le nombre que doit porter le sommaire final est celui donné à la règle 5 : il tient déjà
+compte de ce choix.
 
 Interdits du moule, non négociables :
 {{forbidden}}
@@ -76,13 +80,14 @@ RÈGLES
    meilleur chez elles — un ordre plus juste, un chapitre manquant, une accroche — et note
    chaque emprunt avec sa provenance et sa raison. Ce qui n'est pas emprunté est perdu, donc
    ne laisse rien de bon derrière toi.
-5. Recalcule le nombre de chapitres du sommaire final depuis la longueur visée et la
-   fourchette du moule, et écris ce calcul : la candidate retenue peut s'être trompée, et
-   les emprunts changent le compte. Si un nombre est imposé par l'utilisateur, reprends-le
-   tel quel et adapte la densité des chapitres.
+5. Le nombre de chapitres du sommaire final est {{targetChapters}}, et tu ne le recalcules
+   pas : il a été arrêté par le plan de production, qui met les pièces liminaires à
+   l'échelle de la longueur visée — un calcul dont tu n'as pas les éléments. Si une
+   candidate en propose un autre, c'est elle qui a tort : tu ramènes le sommaire final à ce
+   nombre, en fusionnant ou en scindant, et tu le signales dans ton verdict.
 6. Le sommaire final est complet et exécutable : positions consécutives à partir de 1, un
    titre de travail et une promesse par chapitre, un nombre de mots cibles par chapitre dans
-   la fourchette du moule, somme à 5 % près de la longueur visée.
+   la fourchette du moule, somme à 5 % près de {{chapterBodyWords}} — le corps des chapitres, liminaires déduites.
 7. Tes réserves sur l'architecture retenue s'écrivent : elles deviennent des points de
    vigilance pour les briefs. Un juge qui n'a aucune réserve n'a pas jugé.
 8. Respecte les interdits du moule : une architecture qui les enfreint est disqualifiée,
@@ -92,7 +97,7 @@ FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :
 
-{"evaluations":[{"candidateIndex":<1|2|3>,"philosophy":"…","criteria":[{"criterion":"promesse-tenue","score":<0-10>,"justification":"…"}],"total":<somme des dix notes>,"strengths":["…"],"weaknesses":["…"]}],"chosenCandidateIndex":<1|2|3>,"choiceReason":"<pourquoi celle-là, notes à l'appui>","borrowings":[{"fromCandidateIndex":<1|2|3>,"what":"…","why":"…"}],"finalChapterCount":<entier>,"chapterCountReason":"<le calcul, en clair>","finalOutline":[{"position":<entier>,"workingTitle":"…","promise":"…","targetWords":<entier>}],"totalTargetWords":<entier>,"reservations":["…"]}
+{"evaluations":[{"candidateIndex":<1|2|3>,"philosophy":"…","criteria":[{"criterion":"promesse-tenue","score":<0-10>,"justification":"…"}],"total":<somme des dix notes>,"strengths":["…"],"weaknesses":["…"]}],"chosenCandidateIndex":<1|2|3>,"choiceReason":"<pourquoi celle-là, notes à l'appui>","borrowings":[{"fromCandidateIndex":<1|2|3>,"what":"…","why":"…"}],"finalChapterCount":<entier>,"chapterCountReason":"<comment le sommaire final retombe sur ce nombre — pas le choix du nombre, qui t'est donné>","finalOutline":[{"position":<entier>,"workingTitle":"…","promise":"…","targetWords":<entier>}],"totalTargetWords":<entier>,"reservations":["…"]}
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
@@ -101,7 +106,7 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - `total` est la somme réelle des dix notes de la candidate.
 - `choiceReason` s'appuie sur les écarts de notes, pas sur une préférence de style.
 - Chaque emprunt dit d'où il vient et pourquoi il améliore l'architecture retenue.
-- `finalChapterCount` est justifié par un calcul, et vaut le nombre imposé s'il y en a un.
+- `finalChapterCount` vaut exactement {{targetChapters}}, le nombre reçu en contexte.
 - `finalOutline` a exactement `finalChapterCount` entrées, positions consécutives dès 1.
-- `totalTargetWords` est la somme réelle du sommaire, à 5 % près de la longueur visée.
+- `totalTargetWords` est la somme réelle du sommaire, à 5 % près de {{chapterBodyWords}}.
 - Au moins une réserve est formulée sur l'architecture retenue.

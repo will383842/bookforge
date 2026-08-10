@@ -41,6 +41,15 @@ export interface PersistInput {
   chapterCount: number;
   /** Pièces SOURCES (fr) pour les étapes de traduction — vide pour une étape fr. */
   piecesSource?: readonly PieceEcrite[];
+  /**
+   * La première page telle qu'elle a été SERVIE à Z2, mot pour mot.
+   *
+   * Z2 rend une page réécrite dont le schéma dit qu'elle « c'est du contenu du livre ». Pour
+   * la poser, il faut savoir ce qu'elle remplace — et le seul texte dont on soit sûr est
+   * celui que Z2 a eu sous les yeux. Recalculer la découpe ici la ferait diverger de celle du
+   * contexte au premier réglage.
+   */
+  openingAnchor?: string;
 }
 
 /** Référence de l'artefact produit — c'est elle qui va dans `StepState.artifactRef`. */
@@ -495,6 +504,74 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
   "W4-harmonisateur": appliquerPasseGlobale("W4 (harmonisation)"),
   "W6-polisseur-typographique": appliquerPasseGlobale("W6 (typographie)"),
   "W5-verificateur-final-faits": appliquerPasseGlobale("W5 (vérification des faits)"),
+
+  // E8 (tension) et E10 (phrases-choc) sont EXACTEMENT le même cas que W4, et n'avaient
+  // pourtant aucun persisteur : leurs sorties restaient dans `StepState`, et rien, nulle
+  // part, ne les lisait. Deux passes complètes payées en quota, jugées ensuite par J15 et le
+  // Juge Buzz — sur un manuscrit qui ne les avait jamais reçues.
+  //
+  // Ce qui l'a caché si longtemps : `persistOutput` rend `{ type: "none" }` quand aucun
+  // persisteur n'est déclaré. C'est le bon comportement pour une étape d'analyse, dont la
+  // sortie n'a rien à écrire dans le livre ; c'est un silence total pour une étape de
+  // réécriture. Rien ne distinguait les deux, et l'étape passait `done` dans les deux cas.
+  //
+  // Elles ne diffèrent de W4 que par le NOM de leurs champs — `anchor`/`replacement` au lieu
+  // de `before`/`after`, `chapterIndex` au lieu de `chapterId`. `extraireEditions` normalise
+  // désormais les trois vocabulaires, plutôt que d'imposer le sien : trois gabarits écrits
+  // sur trois lots ont nommé la même chose de trois façons, et c'est au lecteur de s'adapter.
+  "E8-tension-narrative": appliquerPasseGlobale("E8 (tension narrative)"),
+  "E10-phrases-choc": appliquerPasseGlobale("E10 (phrases-choc)"),
+
+  /**
+   * Z2 réécrit la PREMIÈRE PAGE du livre — celle que l'acheteur lit dans « Feuilleter ».
+   *
+   * Son schéma le dit sans ambiguïté : « la page elle-même, en pivot : c'est du contenu du
+   * livre (docs/06 §2) ». Elle n'était persistée nulle part. Le Juge Buzz notait ensuite une
+   * page qui n'existait que dans `StepState`, pendant que l'acheteur en lisait une autre.
+   *
+   * Le remplacement est ANCRÉ, comme toutes les passes globales : on ne pose la nouvelle page
+   * que si l'ancienne se retrouve mot pour mot en tête du premier chapitre. Si le manuscrit a
+   * bougé entre la lecture et l'écriture, on refuse plutôt que d'écraser — poser une page
+   * réécrite à partir d'un texte disparu laisserait deux ouvertures qui se répondent mal, et
+   * personne pour s'en apercevoir avant l'impression.
+   */
+  "Z2-hook-premiere-page": async ({ prisma, bookId, output, locale, pieces, openingAnchor }) => {
+    const page = champ(output, "content", (v): v is string => typeof v === "string");
+    const premier = [...pieces]
+      .filter((piece) => piece.kind === "chapitre")
+      .sort((a, b) => a.position - b.position)[0];
+
+    if (premier === undefined || openingAnchor === undefined || openingAnchor.length === 0) {
+      throw new BookForgeError(
+        "ILLEGAL_TRANSITION",
+        "Z2 a réécrit la première page, mais le manuscrit ne porte aucun chapitre où la poser.",
+        { bookId },
+      );
+    }
+    if (!premier.content.startsWith(openingAnchor)) {
+      throw new BookForgeError(
+        "ILLEGAL_TRANSITION",
+        "Z2 a réécrit une première page qui n'est plus en tête du premier chapitre : le " +
+          "manuscrit a changé entre la lecture et l'écriture. La page n'est pas posée.",
+        { bookId, chapitre: premier.position },
+      );
+    }
+
+    const { versionId } = await upsertPiece(
+      { prisma },
+      {
+        bookId,
+        locale,
+        position: premier.position,
+        kind: premier.kind,
+        title: premier.title,
+        content: page + premier.content.slice(openingAnchor.length),
+        producedBy: "Z2-hook-premiere-page",
+        summary: premier.summary,
+      },
+    );
+    return { type: "chapter_version", ids: [versionId] };
+  },
 
   // E7 réécrit TOUS les titres d'un bloc : ils se posent sur les chapitres existants. Un
   // titre qui resterait dans une sortie d'étape ne serait jamais imprimé.

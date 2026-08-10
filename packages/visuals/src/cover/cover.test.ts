@@ -15,7 +15,14 @@ import {
   type CoverDirection,
 } from "@bookforge/shared";
 import { hexToRgb } from "../color.js";
-import { avecReplis, composeCover, generativeBackground, PT_TO_MM, wrapText } from "./compose.js";
+import {
+  avecReplis,
+  composeCover,
+  generativeBackground,
+  paveDeTexte,
+  PT_TO_MM,
+  wrapText,
+} from "./compose.js";
 import { exportFullWrapPng } from "./exports.js";
 import {
   checkBarcodeZone,
@@ -100,6 +107,16 @@ const blocsValides: CoverBlock[] = [
     rect: geometry.barcodeZone,
   },
 ];
+
+/** Le rectangle DEMANDÉ tient-il dans la surface de sécurité ? (l'ancienne — et seule — mesure) */
+function rectDansSafeArea(rect: { xMm: number; yMm: number; widthMm: number; heightMm: number }) {
+  return (
+    rect.xMm >= dansLeSur.xMm &&
+    rect.yMm >= dansLeSur.yMm &&
+    rect.xMm + rect.widthMm <= dansLeSur.xMm + dansLeSur.widthMm &&
+    rect.yMm + rect.heightMm <= dansLeSur.yMm + dansLeSur.heightMm
+  );
+}
 
 const copie: BackCoverCopy = backCoverCopySchema.parse({
   category: "Informatique pratique",
@@ -437,6 +454,152 @@ describe("invariant 2 — marge de sécurité (coupe ET pliures)", () => {
       }),
     ];
     expect(checkSafetyMargins(chevauche, geometry)[0]?.invariant).toBe(2);
+  });
+});
+
+/* ------------------------------------ invariant 2, mesuré sur ce qui est ÉCRIT */
+
+/**
+ * LE TITRE QUI NE DÉPASSE JAMAIS — parce que la fixture était courte.
+ *
+ * « Guide de test » tient sur une ligne dans n'importe quel bloc. Un vrai modèle rend des
+ * titres de cent signes, des accroches de trois phrases, des sous-titres qui expliquent. Or
+ * `composeCover` ne tronque rien : il empile autant de lignes qu'il en faut AUTOUR du centre
+ * du bloc, et l'invariant 2 ne regardait que le rectangle DEMANDÉ par le modèle — jamais le
+ * pavé écrit. Une couverture pouvait donc être « conforme » avec son titre à cheval sur le
+ * massicot.
+ *
+ * Les trois contrôles ci-dessous vont du plus mécanique au plus physique : la géométrie
+ * annoncée, sa concordance avec le SVG réellement produit, et l'encre sur l'image.
+ */
+describe("invariant 2 — le texte ÉCRIT, pas le rectangle demandé", () => {
+  /** Un titre de vrai livre : 122 signes, dans le bloc que la fixture courte occupait. */
+  const titreLong = bloc({
+    layer: "front.title",
+    panel: "front",
+    content:
+      "Sauvegarder ses fichiers sans y penser : la méthode complète pour ne plus jamais " +
+      "perdre une photo, un contrat ou un souvenir",
+    fontSizePt: 34,
+    rect: { xMm: foldFront + 20, yMm: 40, widthMm: 110, heightMm: 30 },
+  });
+
+  it("le pavé écrit déborde du bloc demandé, et la violation le CHIFFRE", () => {
+    const pave = paveDeTexte(titreLong);
+    expect(pave, "un bloc de texte non vide a toujours un pavé").toBeDefined();
+    expect(pave?.lignes.length).toBeGreaterThan(1);
+    // Le bloc va de 40 à 70 mm ; le pavé en sort par les deux bouts.
+    expect(pave?.rect.yMm ?? 0).toBeLessThan(titreLong.rect.yMm);
+    expect((pave?.rect.yMm ?? 0) + (pave?.rect.heightMm ?? 0)).toBeGreaterThan(
+      titreLong.rect.yMm + titreLong.rect.heightMm,
+    );
+
+    const violations = checkSafetyMargins([titreLong], geometry);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.invariant).toBe(2);
+    expect(violations[0]?.layer).toBe("front.title");
+    expect(violations[0]?.message).toContain("DÉBORDE");
+    // Le rectangle demandé, lui, est irréprochable : c'est bien la sortie qui est jugée.
+    expect(rectDansSafeArea(titreLong.rect)).toBe(true);
+  });
+
+  it("un dos trop bavard sort du livre par la tête et par le pied", () => {
+    const dosLong = bloc({
+      layer: "spine.title",
+      panel: "spine",
+      // Titre ET sous-titre sur le dos, ce qu'un modèle compose volontiers : 105 signes.
+      content:
+        "Sauvegarder ses fichiers sans y penser — la méthode complète, sans jargon et sans " +
+        "logiciel à acheter",
+      fontSizePt: 12,
+      rect: {
+        xMm: foldBack + geometry.spineSafetyMm,
+        yMm: 60,
+        widthMm: geometry.spineMm - 2 * geometry.spineSafetyMm,
+        heightMm: 100,
+      },
+    });
+    // Le texte du dos n'est JAMAIS découpé : il court sur toute sa longueur, centré sur le
+    // bloc — il sort donc de la hauteur du livre bien avant de sortir de son bloc.
+    const pave = paveDeTexte(dosLong);
+    expect(pave?.lignes).toHaveLength(1);
+    expect(pave?.rect.heightMm ?? 0).toBeGreaterThan(geometry.safeArea.heightMm);
+    expect(checkSafetyMargins([dosLong], geometry)[0]?.message).toContain("DÉBORDE");
+  });
+
+  /**
+   * LA CONCORDANCE. `paveDeTexte` ne vaut que s'il décrit le document que `composeCover`
+   * écrit vraiment — deux calculs séparés divergeraient au premier réglage d'interlignage.
+   * On relit donc les ordonnées des `<text>` du SVG produit et on les confronte au pavé.
+   */
+  it("le pavé annoncé encadre les lignes de base RÉELLEMENT écrites dans le SVG", () => {
+    const composed = composeCover(direction, geometry, [titreLong], {
+      fontFamily: "Source Sans 3",
+      textColor: "#f7f5f0",
+    });
+    const couche = /<g id="layer:front\.title"[^>]*>(.*?)<\/g>/.exec(composed.svg)?.[1] ?? "";
+    const basesY = [...couche.matchAll(/<text x="[-\d.]+" y="([-\d.]+)"/g)].map((m) =>
+      Number(m[1]),
+    );
+    const pave = paveDeTexte(titreLong);
+    expect(basesY).toHaveLength(pave?.lignes.length ?? 0);
+    for (const y of basesY) {
+      expect(y).toBeGreaterThanOrEqual(pave?.rect.yMm ?? 0);
+      expect(y).toBeLessThanOrEqual((pave?.rect.yMm ?? 0) + (pave?.rect.heightMm ?? 0));
+    }
+  });
+
+  /**
+   * LA PREUVE PHYSIQUE. Tout ce qui précède est de l'arithmétique ; ceci est de l'encre.
+   * La composition est rendue sur fond blanc, en noir, et l'on compte les pixels sombres
+   * TOMBÉS HORS de la surface de sécurité — c'est-à-dire ce que le massicot emporte.
+   */
+  it("l'encre du titre débordant tombe HORS de la surface de sécurité, sur les pixels", async () => {
+    const surBlanc = (blocs: CoverBlock[]) =>
+      composeCover(
+        direction,
+        geometry,
+        blocs,
+        { fontFamily: "Source Sans 3", textColor: "#000000" },
+        {
+          backgroundSvg:
+            `<rect x="0" y="0" width="${geometry.widthMm}" height="${geometry.heightMm}" ` +
+            `fill="#ffffff"/>`,
+        },
+      );
+    const encreHorsSurface = async (blocs: CoverBlock[]): Promise<number> => {
+      const largeurPx = 1200;
+      const echelle = largeurPx / geometry.widthMm;
+      const png = await exportFullWrapPng(surBlanc(blocs), largeurPx);
+      const { data, info } = await sharp(png)
+        .grayscale()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const x0 = geometry.safeArea.xMm * echelle;
+      const y0 = geometry.safeArea.yMm * echelle;
+      const x1 = x0 + geometry.safeArea.widthMm * echelle;
+      const y1 = y0 + geometry.safeArea.heightMm * echelle;
+      let hors = 0;
+      for (let y = 0; y < info.height; y += 1) {
+        for (let x = 0; x < info.width; x += 1) {
+          if ((data[y * info.width + x] ?? 255) >= 128) continue;
+          if (x < x0 || x > x1 || y < y0 || y > y1) hors += 1;
+        }
+      }
+      return hors;
+    };
+
+    const titreCourt = bloc({ ...titreLong, content: "Guide de test" });
+    const [court, long] = await Promise.all([
+      encreHorsSurface([titreCourt]),
+      encreHorsSurface([titreLong]),
+    ]);
+    expect(court, "un titre court ne laisse aucune encre hors de la surface").toBe(0);
+    expect(long, "le titre long doit répandre de l'encre hors de la surface").toBeGreaterThan(200);
+  }, 60_000);
+
+  it("les compositions courtes de la fixture restent CONFORMES — aucun faux positif", () => {
+    expect(checkSafetyMargins(blocsValides, geometry)).toEqual([]);
   });
 });
 

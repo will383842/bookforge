@@ -35,9 +35,43 @@ export function lexiqueAnchor(term: string): string {
 /* ------------------------------------------------------------------ markdown */
 
 /**
- * `marked` configuré pour du XHTML : `<br/>` auto-fermé, HTML brut ÉCHAPPÉ (le pivot
- * n'en contient pas — s'il en contenait, l'échapper est le seul comportement sûr),
+ * Les éléments HTML SANS contenu. En HTML on les écrit `<hr>` ; en XHTML — qui est du XML —
+ * une balise non refermée est une erreur FATALE d'analyse, pas une tolérance.
+ *
+ * La liste sert de FILET : `createXhtmlMarked` couvre nommément ceux que `marked` sait
+ * produire, et `findUnclosedVoidElements` relit le rendu pour attraper tout autre qui
+ * apparaîtrait — une version de `marked`, une extension, un jour où le pivot admettra les
+ * tableaux (`<col>`). Une liste sans relecture n'aurait servi qu'une fois.
+ */
+export const VOID_ELEMENTS = [
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+] as const;
+
+/**
+ * `marked` configuré pour du XHTML : `<br/>` et `<hr/>` auto-fermés, HTML brut ÉCHAPPÉ (le
+ * pivot n'en contient pas — s'il en contenait, l'échapper est le seul comportement sûr),
  * typographie laissée à W6 (aucune transformation « smart »).
+ *
+ * LE `<hr>`, ET CE QU'IL A COÛTÉ. `marked` rend une séparation Markdown `---` en `<hr>`,
+ * sans barre oblique — parfaitement valide en HTML5, FATAL en XHTML. Le manuscrit de
+ * démonstration n'en contenait aucune, et rien dans la chaîne ne pouvait le montrer : un
+ * modèle qui écrit une séparation de section (la ponctuation la plus banale d'un texte long)
+ * produisait un EPUB refusé par epubcheck avec « The element type "hr" must be terminated by
+ * the matching end-tag », c'est-à-dire un livre entier non fabricable pour trois tirets.
+ * Mesuré contre le vrai epubcheck le 2026-08-10.
  */
 function createXhtmlMarked(): Marked {
   const marked = new Marked({ gfm: false, breaks: false, async: false });
@@ -45,12 +79,33 @@ function createXhtmlMarked(): Marked {
     renderer: {
       html: ({ text }) => escapeXml(text),
       br: () => "<br/>",
+      hr: () => "<hr/>",
       // Les images Markdown n'existent pas dans le pivot ({{fig:…}} est la seule voie) :
       // en rencontrer une est une dérive amont, rendue inoffensive en texte.
       image: ({ text }) => escapeXml(text ?? ""),
     },
   });
   return marked;
+}
+
+/**
+ * Les éléments vides écrits SANS auto-fermeture dans un corps rendu — le défaut qui rend
+ * l'XHTML non analysable, donc l'EPUB non publiable.
+ *
+ * Le contrôle porte sur la SORTIE du convertisseur et non sur son entrée : c'est la seule
+ * façon d'attraper ce que la bibliothèque de rendu produit, y compris ce qu'elle produira
+ * demain. Rend les balises fautives, telles quelles, pour que le message nomme le coupable.
+ */
+export function findUnclosedVoidElements(xhtmlBodies: readonly string[]): string[] {
+  const motif = new RegExp(`<(${VOID_ELEMENTS.join("|")})\\b[^>]*?>`, "gi");
+  const fautives: string[] = [];
+  for (const corps of xhtmlBodies) {
+    for (const balise of corps.match(motif) ?? []) {
+      // `<br/>` et `<br />` sont conformes ; `<br>` ne l'est pas.
+      if (!/\/\s*>$/.test(balise)) fautives.push(balise);
+    }
+  }
+  return fautives;
 }
 
 const MARKED = createXhtmlMarked();

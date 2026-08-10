@@ -8,11 +8,36 @@ import { describe, expect, it, afterAll } from "vitest";
 import { getRenderBrowser, closeRenderBrowser } from "@bookforge/visuals";
 import {
   buildPrintHtml,
+  checkPaginationBreak,
+  checkPaginationComplete,
+  countPrintPieces,
   coverPageCountMismatch,
   gutterIn,
   renderPrintPdf,
   type PrintInput,
 } from "./pdf.js";
+
+/**
+ * LE MANUSCRIT DE DÉMONSTRATION, RÉÉCRIT EN PARAGRAPHES.
+ *
+ * Il était composé de blocs `"…".repeat(180)` — c'est-à-dire de PARAGRAPHES UNIQUES de plus de
+ * mille mots, hauts de plusieurs pages, ce qu'aucun texte de livre ne contient. Ce détail
+ * d'écriture de fixture n'était pas anodin : Paged.js ne sait pas couper un tel bloc, sa garde
+ * anti-boucle se déclenchait, et le moteur ABANDONNAIT le reste du document. Le PDF de
+ * référence de ce dépôt s'arrêtait au deuxième chapitre — sans que rien ne le dise (mesuré le
+ * 2026-08-10 : six pièces paginées sur huit).
+ *
+ * La fixture compose donc désormais comme un livre compose : des paragraphes. Le cas
+ * pathologique n'est pas perdu pour autant — il a son propre test, plus bas, qui exige que la
+ * rupture soit DÉTECTÉE et DITE.
+ */
+function paragraphes(phrase: string, nombre: number, parParagraphe = 8): string {
+  const blocs: string[] = [];
+  for (let i = 0; i < nombre; i += parParagraphe) {
+    blocs.push(phrase.repeat(Math.min(parParagraphe, nombre - i)).trim());
+  }
+  return blocs.join("\n\n");
+}
 
 const livre: PrintInput = {
   title: "Guide de test",
@@ -27,7 +52,7 @@ const livre: PrintInput = {
       position: 0,
       kind: "preambule",
       title: "Préambule",
-      content: "Pourquoi ce livre existe.\n\n" + "Un paragraphe. ".repeat(60),
+      content: "Pourquoi ce livre existe.\n\n" + paragraphes("Un paragraphe. ", 60),
     },
     {
       position: 2,
@@ -35,14 +60,14 @@ const livre: PrintInput = {
       title: "La règle 3-2-1",
       content:
         "## Le principe\n\n" +
-        `${"Une phrase de texte courant qui remplit la page. ".repeat(180)}\n\n` +
+        `${paragraphes("Une phrase de texte courant qui remplit la page. ", 180)}\n\n` +
         "{{aretenir}}\nTrois copies, deux supports, une ailleurs.\n{{/aretenir}}",
     },
     {
       position: 3,
       kind: "chapitre",
       title: "Restaurer",
-      content: "## Le geste\n\n" + "Encore du texte courant pour paginer. ".repeat(200),
+      content: "## Le geste\n\n" + paragraphes("Encore du texte courant pour paginer. ", 200),
     },
   ],
   glossary: [{ term: "restauration", definition: "Le retour d'un fichier depuis sa copie." }],
@@ -127,6 +152,103 @@ describe("renderPrintPdf — Paged.js dans Chromium (docs/13 §2)", () => {
       expect(controle, `contrôle « ${attendu} » absent du rapport`).toBeDefined();
       expect(controle?.ok, controle?.detail).toBe(true);
     }
+  }, 180_000);
+});
+
+/**
+ * LE CONTRÔLE DE COMPLÉTUDE — celui qui manquait, et que rien ne remplaçait.
+ *
+ * Un livre paginé à moitié laisse TOUS les autres contrôles verts : la discipline recto est
+ * tenue sur les pages qui existent, l'empagement est bon, les fontes sont là, et « ≥ 24
+ * pages » passe de toute façon. Le PDF s'ouvre, il est composé, et il s'arrête au milieu.
+ */
+describe("complétude de la pagination — le PDF contient-il tout le livre ?", () => {
+  it("countPrintPieces compte TOUTES les pièces du document, liminaires et lexique compris", () => {
+    const html = buildPrintHtml(livre, new Map());
+    // faux-titre + page de titre + copyright + sommaire + 3 pièces + lexique = 8.
+    expect(countPrintPieces(html)).toBe(8);
+    // Sans lexique, une pièce de moins — le compte suit la source, il n'est pas figé.
+    const sansLexique = buildPrintHtml({ ...livre, glossary: [] }, new Map());
+    expect(countPrintPieces(sansLexique)).toBe(7);
+  });
+
+  it("le contrôle ROUGIT quand il manque des pièces, et NOMME les deux comptes", () => {
+    const complet = checkPaginationComplete(8, 8);
+    expect(complet.ok).toBe(true);
+
+    const ampute = checkPaginationComplete(8, 5);
+    expect(ampute.ok).toBe(false);
+    expect(ampute.detail).toContain("5");
+    expect(ampute.detail).toContain("8");
+    expect(ampute.detail).toContain("amputé");
+
+    // Un HTML sans une seule pièce n'est pas « trivialement complet » : il n'est pas un livre.
+    expect(checkPaginationComplete(0, 0).ok).toBe(false);
+  });
+
+  it("checkPaginationBreak nomme l'abandon du moteur, et se tait quand il n'y en a pas", () => {
+    expect(checkPaginationBreak([]).ok).toBe(true);
+    const rompu = checkPaginationBreak(["Layout repeated at:"]);
+    expect(rompu.ok).toBe(false);
+    expect(rompu.detail).toContain("ABANDONNÉ");
+  });
+
+  it("sur le rendu RÉEL, autant de pièces paginées que le document en déclare", async () => {
+    const browser = await getRenderBrowser();
+    const html = buildPrintHtml(livre, new Map());
+    const { checks, pageCount } = await renderPrintPdf(browser, html);
+    const complet = checks.find((check) => check.check.includes("toutes les pièces"));
+    expect(complet, "le contrôle de complétude est absent du rapport").toBeDefined();
+    expect(complet?.ok, complet?.detail).toBe(true);
+    expect(complet?.detail).toContain(`${countPrintPieces(html)} déclarées`);
+    // Et le moteur n'a rien abandonné : les deux contrôles disent la même chose par deux
+    // chemins différents, l'un sur le contenu, l'autre sur le diagnostic du moteur.
+    const rupture = checks.find((check) => check.check.includes("abandonné"));
+    expect(rupture?.ok, rupture?.detail).toBe(true);
+    expect(pageCount).toBeGreaterThan(20);
+  }, 180_000);
+
+  /**
+   * LE CAS QUI A COÛTÉ LE PDF DE RÉFÉRENCE, désormais BRUYANT.
+   *
+   * Un paragraphe unique plus haut qu'une page : Paged.js reboucle sur la même coupure, déclare
+   * « Layout repeated », et abandonne tout ce qui suit. Le PDF sort quand même — composé,
+   * ouvrable, amputé. Ce test exige que les deux contrôles le disent, et que ce qui suit soit
+   * effectivement manquant : c'est la mesure de la gravité, pas seulement de la détection.
+   */
+  it("un paragraphe incoupable fait ROUGIR les deux contrôles, et le livre EST amputé", async () => {
+    const pathologique: PrintInput = {
+      ...livre,
+      pieces: [
+        {
+          position: 0,
+          kind: "chapitre",
+          title: "Le bloc incoupable",
+          // Un SEUL paragraphe de plus de mille mots : plusieurs pages sans une coupure.
+          // C'est mot pour mot ce que la fixture de ce fichier contenait jusqu'au 2026-08-10.
+          content:
+            "## Un seul souffle\n\n" +
+            "Une phrase de texte courant qui remplit la page. ".repeat(180),
+        },
+        {
+          position: 1,
+          kind: "chapitre",
+          title: "Ce chapitre disparaît",
+          content: "## Après le bloc\n\nCe texte n'atteint jamais le PDF.",
+        },
+      ],
+    };
+    const browser = await getRenderBrowser();
+    const html = buildPrintHtml(pathologique, new Map());
+    const { checks } = await renderPrintPdf(browser, html);
+
+    const rupture = checks.find((check) => check.check.includes("abandonné"));
+    expect(rupture?.ok, "le moteur a abandonné et le rapport ne le dit pas").toBe(false);
+    expect(rupture?.detail).toContain("Layout repeated");
+
+    const complet = checks.find((check) => check.check.includes("toutes les pièces"));
+    expect(complet?.ok, "des pièces manquent et le rapport ne le dit pas").toBe(false);
+    expect(complet?.detail).toContain(`${countPrintPieces(html)} déclarées`);
   }, 180_000);
 });
 

@@ -362,8 +362,20 @@ export const bestsellerMechanicsSchema = z
             resolvedAt: z.number().int().finite().positive(),
           })
           .strict()
-          .refine((device) => device.resolvedAt > device.openedAt, {
-            message: "Une boucle doit se refermer APRÈS s'être ouverte.",
+          // `>=` et non `>` : l'égalité dit « refermée dans l'unité même où elle s'ouvre »,
+          // et c'est la seule réponse valide pour un moule répertoire — guide de méthodes,
+          // workbook, livre de prompts — dont chaque unité doit se suffire
+          // (`MoldStructure.allowsCrossChapterTension`).
+          //
+          // La contrainte stricte encodait ici une hypothèse éditoriale — « ce livre se lit
+          // dans l'ordre » — qui n'appartient pas au schéma. Elle aurait rejeté la réponse
+          // JUSTE d'un guide, après l'appel, sans jamais dire que le désaccord portait sur la
+          // forme du livre et non sur la validité de la donnée.
+          //
+          // Ce qui reste garanti, et qui est le vrai invariant : une boucle ne se referme
+          // jamais AVANT de s'être ouverte.
+          .refine((device) => device.resolvedAt >= device.openedAt, {
+            message: "Une boucle ne peut pas se refermer AVANT de s'être ouverte.",
             path: ["resolvedAt"],
           }),
       )

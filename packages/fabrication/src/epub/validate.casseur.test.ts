@@ -23,6 +23,7 @@ const rapport = (surcharges: Partial<EpubBuildReport> = {}): EpubBuildReport => 
   figuresUsed: [],
   lexiqueTermsUsed: [],
   unconsumedTags: [],
+  malformedXhtml: [],
   lexiqueLinked: false,
   anchors: [],
   bytes: 1024,

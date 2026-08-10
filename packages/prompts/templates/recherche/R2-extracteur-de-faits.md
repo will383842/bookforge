@@ -4,7 +4,7 @@ phase: recherche
 model: sonnet
 outputSchema: extractedFactsSchema
 variables:
-  - identityCard
+  - identityCardDigest
   - sourceUrl
   - pageContent
   - researchIntent
@@ -16,7 +16,25 @@ selfChecks:
   - "Ce que la page ne dit pas est déclaré dans notFound, jamais deviné."
   - "La liste sources n'est pas vide."
 minChars: 1400
-maxChars: 9000
+# 9000 → 13000 le 2026-08-10 : voir S3.
+# Plancher de 24 000 porté le 2026-08-10, sur MESURE — voir DECISIONS D-054.
+#
+# Tout prompt compilé porte ~8 000 caractères de contexte FIXE avant son propre travail :
+# les directives globales de S2 (3 282 mesurés), sa spécialisation (~1 100) et la carte
+# d'identité condensée (~3 600). Les bornes d'origine, réglées sur un livre de simulation
+# dont les fixtures tiennent en quelques lignes, ne laissaient que 5 000 caractères pour la
+# tâche elle-même. Elles refusaient donc des prompts parfaitement sains, un par un, à dix
+# minutes de diagnostic l'unité.
+#
+# Le garde-fou reste utile et n'est pas désarmé : il a réellement attrapé un catalogue
+# dupliqué et une étude de marché injectée en entier. Ce qu'il doit détecter, c'est
+# l'injection ACCIDENTELLE d'un objet énorme — un manuscrit là où l'on attend un chapitre,
+# qui pèse 40 000 et plus. À 24 000 il le voit encore, sans refuser le travail normal.
+#
+# Ordre de grandeur, pour mémoire : 24 000 caractères font environ 6 000 jetons. La
+# « dilution des consignes » que ce seuil invoque ne commence pas là pour un modèle à
+# fenêtre d'un million.
+maxChars: 24000
 ---
 
 RÔLE : tu transformes UNE page web en faits atomiques sourcés, utilisables tels quels par un rédacteur qui n'aura pas lu la page.
@@ -24,7 +42,7 @@ RÔLE : tu transformes UNE page web en faits atomiques sourcés, utilisables tel
 CONTEXTE
 
 Carte d'Identité du livre — elle dit ce qui est pertinent, et donc ce qu'il est inutile d'extraire :
-{{identityCard}}
+{{identityCardDigest}}
 
 Page à dépouiller :
 {{sourceUrl}}

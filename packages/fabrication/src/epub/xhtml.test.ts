@@ -4,7 +4,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { lexiqueAnchor, markdownToXhtml, pivotToXhtml, type FigureRef } from "./xhtml.js";
+import {
+  findUnclosedVoidElements,
+  lexiqueAnchor,
+  markdownToXhtml,
+  pivotToXhtml,
+  type FigureRef,
+} from "./xhtml.js";
 
 const figures = new Map<string, FigureRef>([
   [
@@ -28,6 +34,38 @@ describe("markdownToXhtml", () => {
 
   it("ÉCHAPPE le HTML brut au lieu de le laisser passer", () => {
     expect(markdownToXhtml('Avant <script>alert("x")</script> après')).not.toContain("<script>");
+  });
+
+  /**
+   * LA SÉPARATION DE SECTION, la ponctuation la plus banale d'un texte long — et celle que
+   * le manuscrit de démonstration n'employait nulle part.
+   *
+   * `marked` rend `---` en `<hr>` : valide en HTML5, FATAL en XHTML. epubcheck répondait
+   * « The element type "hr" must be terminated by the matching end-tag », et le livre entier
+   * devenait impubliable pour trois tirets.
+   */
+  it("rend une séparation `---` en `<hr/>` AUTO-FERMÉ — XHTML est du XML", () => {
+    const html = markdownToXhtml("Première partie.\n\n---\n\nSeconde partie.");
+    expect(html).toContain("<hr/>");
+    expect(findUnclosedVoidElements([html])).toEqual([]);
+  });
+});
+
+describe("findUnclosedVoidElements — le filet, au cas où le rendu changerait", () => {
+  it("nomme la balise vide non refermée, et ne se trompe pas sur les conformes", () => {
+    expect(findUnclosedVoidElements(["<p>Un.</p>\n<hr>\n<p>Deux.</p>"])).toEqual(["<hr>"]);
+    expect(findUnclosedVoidElements([`<p>Un<br>deux</p><img src="a.png" alt="a">`])).toEqual([
+      "<br>",
+      `<img src="a.png" alt="a">`,
+    ]);
+    expect(
+      findUnclosedVoidElements([`<p>Un<br/>deux<br />trois</p><img src="a.png" alt="a"/>`]),
+    ).toEqual([]);
+  });
+
+  it("ne confond pas un élément vide avec un élément à contenu du même préfixe", () => {
+    // `<hr>` est fautif, `<header>` ne l'est pas : la frontière de mot compte.
+    expect(findUnclosedVoidElements(["<header><h1>Titre</h1></header>"])).toEqual([]);
   });
 });
 

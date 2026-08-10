@@ -29,8 +29,11 @@ Carte d'Identité du livre :
 Manuscrit complet, en Markdown pivot :
 {{manuscript}}
 
-Phrases marquantes déjà forgées par la passe dédiée — elles sont candidates de droit, mais
-elles ne sont pas retenues d'office :
+Phrases marquantes proposées par la passe dédiée. Ce sont des PROPOSITIONS de réécriture,
+ancrées sur un passage du livre : elles ne figurent dans le manuscrit que si elles y ont
+réellement été appliquées. Vérifie chacune dans le manuscrit avant de la retenir — une phrase
+qui ne s'y trouve pas caractère pour caractère n'est pas citable, quelle que soit sa qualité ;
+elle te sert alors seulement à repérer le passage où chercher la vraie phrase :
 {{punchLines}}
 
 Voix de l'auteur : une citation qui ne sonne pas comme lui n'est pas de lui :
@@ -39,7 +42,9 @@ Voix de l'auteur : une citation qui ne sonne pas comme lui n'est pas de lui :
 RÈGLES
 
 1. Tu EXTRAIS, tu n'inventes pas. Chaque citation existe déjà dans le manuscrit, recopiée
-   caractère pour caractère. Une belle phrase absente du livre est un mensonge sur le livre.
+   caractère pour caractère. Une belle phrase absente du livre est un mensonge sur le livre —
+   y compris une phrase venue de la liste des phrases marquantes qui n'y aurait pas été
+   appliquée.
 2. Une citation surlignable tient seule. Sortie de sa page, sans le paragraphe qui la
    précède, elle reste compréhensible et frappe. Si elle a besoin de son contexte, elle
    n'est pas surlignable.

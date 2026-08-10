@@ -8,17 +8,18 @@ variables:
   - bible
   - chapterBrief
   - previousSummaries
+  - chapterOpening
   - styleGuide
   - facts
   - analogies
-  - targetWords
+  - wordsPerChapterTarget
+  - chapterEndingRule
   - forbidden
 selfChecks:
-  - "Le chapitre contient exactement un encadré {{aretenir}} de 3 à 5 puces."
-  - "Le chapitre contient au moins un {{action}} concret et daté."
+  - "La fin de chapitre suit EXACTEMENT la règle reçue en contexte, y compris sur la présence ou l'absence d'un encadré À retenir et d'un pas d'action ; aucune de ces deux balises n'est posée si la règle ne la demande pas, et l'encadré, quand il est demandé, est unique dans le chapitre."
   - "Chaque chiffre avancé vient de FAITS et porte sa source ; aucun chiffre inventé."
   - "Aucune balise autre que fig, encadre, aretenir, lexique, action."
-  - "Le nombre de mots est dans une marge de 10 % autour de la cible."
+  - "Le nombre de mots est dans une marge de 10 % autour de la cible DU CHAPITRE, jamais de la longueur du livre."
 minChars: 900
 maxChars: 99000
 ---
@@ -39,6 +40,11 @@ Brief de CE chapitre — c'est ton contrat, il prime sur ton intuition :
 Ce que le lecteur a déjà lu (résumés des chapitres précédents) :
 {{previousSummaries}}
 
+L'OUVERTURE DE CE CHAPITRE, déjà écrite et déjà retenue. Tu la reprends telle quelle en tête
+de ton texte et tu écris la suite à partir d'elle. Tu ne la réécris pas, tu ne l'améliores
+pas, tu ne la déplaces pas :
+{{chapterOpening}}
+
 Voix de l'auteur, à imiter sans la commenter :
 {{styleGuide}}
 
@@ -48,7 +54,8 @@ Faits vérifiés utilisables. Tu ne peux avancer AUCUN chiffre absent de cette l
 Analogies disponibles, à préférer à toute explication abstraite :
 {{analogies}}
 
-Longueur cible : {{targetWords}} mots.
+Longueur cible de CE chapitre : {{wordsPerChapterTarget}} mots. C'est la part du chapitre,
+arrêtée par le plan — jamais la longueur du livre entier.
 
 Interdits du moule, non négociables :
 {{forbidden}}
@@ -56,13 +63,16 @@ Interdits du moule, non négociables :
 RÈGLES
 
 1. Écris le chapitre ENTIER, du premier au dernier mot. Pas de plan, pas de résumé, pas de
-   « voici ce que je vais écrire ».
+   « voici ce que je vais écrire ». **Ton texte COMMENCE par l'ouverture reçue en contexte,
+   recopiée mot pour mot** : elle a été écrite, jugée et retenue avant toi. C'est elle que le
+   lecteur verra en premier sur la fiche du livre, et c'est elle que la suite du pipeline
+   optimisera — en écrire une autre ferait juger une page qui n'est pas dans le livre. Elle
+   compte dans ta longueur cible.
 2. Un chiffre sans source dans FAITS est une faute : soit tu cites, soit tu n'avances pas le
    chiffre. Une approximation honnête vaut mieux qu'une précision inventée.
 3. Explique par l'analogie et l'exemple avant d'expliquer par le concept. Un lecteur de dix
    ans doit visualiser l'idée ; un expert doit la trouver juste.
-4. Le chapitre se termine par un encadré `{{aretenir}}` de 3 à 5 puces, puis au moins un
-   `{{action}}` : un pas concret que le lecteur peut faire aujourd'hui.
+4. {{chapterEndingRule}}
 5. Marque d'un `{{lexique:terme}}` chaque terme technique à sa PREMIÈRE occurrence, une
    seule fois.
 6. Place un `{{fig:<clé>}}` là où un visuel aide réellement — jamais pour décorer.
@@ -78,9 +88,13 @@ Un objet JSON, et rien d'autre :
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
-- Un seul `{{aretenir}}`, de 3 à 5 puces.
-- Au moins un `{{action}}`, concret et réalisable aujourd'hui.
+- La fin de chapitre est conforme MOT POUR MOT à la règle reçue en règle 4. Les balises
+  `aretenir` et `action` n'apparaissent que si cette règle les demande explicitement, et dans
+  la forme qu'elle décrit — ni l'une ni l'autre n'est un réflexe de rédacteur. Quand la règle
+  demande un `{{aretenir}}`, il y en a UN SEUL dans tout le chapitre, et il est en fin.
+- Le chapitre COMMENCE par l'ouverture reçue, recopiée mot pour mot. Pas une variante, pas une
+  reformulation : la même suite de mots.
 - Chaque chiffre du texte figure dans FAITS, et son identifiant est dans `factsUsed`.
 - `figKeys` et `glossaryTerms` listent EXACTEMENT les clés et termes réellement marqués.
-- `wordCount` est le compte réel, à 10 % près de {{targetWords}}.
+- `wordCount` est le compte réel, à 10 % près de {{wordsPerChapterTarget}}.
 - Aucune balise hors de la liste autorisée.

@@ -212,6 +212,26 @@ export function validateEpubReport(
   // et rapporte les résidus `{{…}}` passés en texte. La première version rendait ce
   // check toujours vert (il listait des comptes) — un check bloquant qui ne peut pas
   // rougir est un vert menteur (relecture lot 6, I3).
+  /**
+   * XHTML BIEN FORMÉ — le contrôle qui manquait entre le générateur et epubcheck.
+   *
+   * epubcheck l'attrape, mais tout à la fin, dans un message d'analyseur XML qui parle de
+   * `000-chapitre.xhtml:15` et jamais du texte du livre. Or la cause est toujours en amont
+   * (une séparation `---` devenue `<hr>`), et l'auteur du manuscrit n'a pas à lire un
+   * message de parseur pour l'apprendre. Le contrôle est ici parce que la fabrication doit
+   * savoir DIRE ce qui ne va pas, pas seulement échouer.
+   */
+  checks.push({
+    check: "XHTML bien formé (éléments vides auto-fermés)",
+    ok: report.malformedXhtml.length === 0,
+    detail:
+      report.malformedXhtml.length === 0
+        ? "tout élément vide est auto-fermé"
+        : `balises non refermées, FATALES pour un analyseur XML : ` +
+          `${[...new Set(report.malformedXhtml)].join(", ")}`,
+    blocking: true,
+  });
+
   checks.push({
     check: "balises pivot consommées",
     ok: report.unconsumedTags.length === 0,

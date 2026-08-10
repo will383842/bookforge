@@ -133,6 +133,28 @@ export function extractJson(text: string): unknown {
   });
 }
 
+/**
+ * Le délai d'un appel dépend du MÉTIER de l'étape, pas d'un chiffre unique.
+ *
+ * docs/05 §4 fixe quinze minutes par défaut, et c'est large pour ce que fait la plupart des
+ * étapes : un appel, une réponse structurée. Une étape de RECHERCHE fait autre chose — elle
+ * ouvre des pages, lit, recoupe, et chaque consultation coûte un aller-retour réseau. Le
+ * 2026-08-10, `R3` et `R4` sont mortes trois fois chacune sur le plafond de tours ; le relever
+ * sans toucher au délai n'aurait fait que déplacer l'échec de quelques minutes plus loin, et
+ * l'aurait rendu plus cher — un abandon à la quinzième minute jette tout le travail des
+ * quatorze précédentes.
+ *
+ * Quarante-cinq minutes : ce n'est pas une durée attendue, c'est le moment où l'on décide
+ * qu'un appel ne reviendra plus. Une étape outillée qui n'a pas fini au bout de trois quarts
+ * d'heure ne cherche plus, elle tourne en rond.
+ */
+const DELAI_AVEC_OUTILS_MS = 45 * 60_000;
+
+export function delaiDeLAppel(defaut: number, request: LlmRequest): number {
+  const outille = (request.tools?.length ?? 0) > 0;
+  return outille ? Math.max(defaut, DELAI_AVEC_OUTILS_MS) : defaut;
+}
+
 export class Gateway implements LlmGateway {
   readonly #transport: LlmTransport;
   readonly #queue: LlmQueue;
@@ -190,7 +212,7 @@ export class Gateway implements LlmGateway {
           () =>
             withTimeout(
               this.#transport.send({ request, model: resolved.id, correction }),
-              this.#timeoutMs,
+              delaiDeLAppel(this.#timeoutMs, request),
               request.promptKey,
             ),
           {

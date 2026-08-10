@@ -46,7 +46,14 @@ import {
 } from "@bookforge/prompts";
 import type { LlmGateway, LlmTool } from "@bookforge/llm";
 import type { PrismaClient } from "@bookforge/db";
-import { resolveVariables, visuelPlanifie, type PieceEcrite, type RunContext } from "./context";
+import {
+  budgetDOuverture,
+  premierePage,
+  resolveVariables,
+  visuelPlanifie,
+  type PieceEcrite,
+  type RunContext,
+} from "./context";
 import { claimStep, failStep, loadRun, markStep, stepOutputs } from "./run";
 import { persistStepOutput } from "./persist";
 
@@ -203,7 +210,28 @@ export function specialiser(compiled: CompiledPrompt, s2: unknown): CompiledProm
   if (lignes.length === 0) return compiled;
   return {
     ...compiled,
-    content: `${compiled.content}\n\n## SPÉCIALISATION DE CE LIVRE (S2)\n\n${lignes.join("\n")}\n`,
+    /**
+     * L'ORDRE DE PRÉSÉANCE est écrit dans le bloc lui-même.
+     *
+     * S2 a produit des spécialisations qui ANNULAIENT des règles de base : interdire au
+     * chasseur d'histoires de nommer une entreprise réelle, alors que sa règle 3 lui impose
+     * des histoires vraies, sourcées et nommées. Les deux consignes s'annulent, et il ne
+     * reste qu'une banque vide ou des scènes inventées présentées comme vérifiées. Le juge
+     * des prompts a refusé le livre — deux fois, la seconde après que j'aie durci les
+     * règles de S2, qui a reproduit la même faute.
+     *
+     * Durcir la consigne de celui qui écrit ne suffit pas : il faut que celui qui LIT sache
+     * quoi faire du conflit. Cette phrase-ci est lue par les 57 gabarits, à chaque appel, et
+     * ne dépend plus de la discipline d'un modèle en amont. Une règle de préséance vaut
+     * mieux qu'une interdiction répétée.
+     */
+    content:
+      `${compiled.content}\n\n## SPÉCIALISATION DE CE LIVRE (S2)\n\n` +
+      `Ces consignes COMPLÈTENT les règles ci-dessus, elles ne les remplacent pas. En cas de\n` +
+      `conflit — une consigne d'ici t'interdit ce qu'une règle de là-haut exige, ou l'inverse —\n` +
+      `**la règle du gabarit prime**, et tu signales le conflit dans ta réponse s'il existe un\n` +
+      `champ pour le dire. Une spécialisation qui annule une règle de base est une erreur de\n` +
+      `compilation, pas une consigne à suivre.\n\n${lignes.join("\n")}\n`,
   };
 }
 
@@ -632,6 +660,11 @@ export async function executeStep(
       pieces: ctx.pieces,
       chapterCount: ctx.plan.chapterCount,
       piecesSource: ctx.piecesSource,
+      // La page exacte que Z2 a reçue en contexte. Calculée ICI, où le moule et le plan sont
+      // connus, et transmise plutôt que recalculée : deux découpes séparées divergeraient au
+      // premier changement de budget, et le persisteur remplacerait un texte que Z2 n'a
+      // jamais vu — en croyant faire exactement l'inverse.
+      openingAnchor: premierePage(ctx.pieces, budgetDOuverture(ctx)),
     });
     await markStep(prisma, runId, step.key, "done", {
       inputHash,

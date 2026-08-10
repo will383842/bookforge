@@ -7,6 +7,7 @@ variables:
   - identityCard
   - chapterBrief
   - previousSummaries
+  - openingWordBudget
   - styleGuide
   - stories
   - facts
@@ -17,12 +18,12 @@ selfChecks:
   - "Aucune formule d'annonce du type « dans ce chapitre nous allons voir »."
   - "Chaque chiffre présent vient de FAITS et son identifiant est listé dans factsUsed."
   - "L'ouverture pose une question ou une tension que la suite du chapitre devra résoudre."
-  - "Le compte de mots annoncé est le compte réel, entre 250 et 350."
+  - "Le compte de mots annoncé est le compte réel, et il tient dans le budget d ouverture reçu en contexte."
 minChars: 1300
 maxChars: 124000
 ---
 
-RÔLE : tu écris UNIQUEMENT les trois cents premiers mots d'un chapitre — l'accroche, celle qui décide si le lecteur continue.
+RÔLE : tu écris UNIQUEMENT les tout premiers mots d'un chapitre — l'accroche, celle qui décide si le lecteur continue.
 
 CONTEXTE
 
@@ -52,6 +53,10 @@ Analogies disponibles :
 Interdits du moule, non négociables :
 {{forbidden}}
 
+Longueur de TON ouverture : {{openingWordBudget}} mots. Ce n'est pas une indication de
+confort : ton texte sera repris tel quel en tête du chapitre et compte dans son budget. Une
+ouverture trop longue ne s'ajoute pas au chapitre, elle le mange.
+
 RÈGLES
 
 1. Ouvre sur du concret vécu : une scène datée et située, une personne qui fait quelque chose, une question que le lecteur se pose déjà. Jamais sur une définition, jamais sur du contexte historique général.
@@ -68,7 +73,7 @@ FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :
 
-{"content":"<les 300 premiers mots du chapitre, en Markdown pivot>","hookType":"histoire|question|scene|paradoxe|chiffre-source","openQuestion":"<la tension posée, en une phrase>","wordCount":<entier>,"factsUsed":["<identifiant de fait>"],"glossaryTerms":["…"]}
+{"content":"<les tout premiers mots du chapitre, en Markdown pivot>","hookType":"histoire|question|scene|paradoxe|chiffre-source","openQuestion":"<la tension posée, en une phrase>","wordCount":<entier>,"factsUsed":["<identifiant de fait>"],"glossaryTerms":["…"]}
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
@@ -77,4 +82,4 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - `openQuestion` est réellement posée dans le texte, et n'y est pas résolue.
 - Chaque chiffre du texte figure dans FAITS, et son identifiant est dans `factsUsed`.
 - Aucun titre, aucun numéro de chapitre, aucune balise interdite.
-- `wordCount` est le compte réel, entre 250 et 350.
+- `wordCount` est le compte réel, et il tient dans {{openingWordBudget}} mots.

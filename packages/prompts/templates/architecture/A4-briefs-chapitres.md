@@ -12,16 +12,20 @@ variables:
   - stories
   - moldStructure
   - targetWords
+  - chapterBodyWords
+  - actionPolicy
+  - wordsPerChapterTarget
   - wordsPerChapterMin
   - wordsPerChapterMax
   - forbidden
 selfChecks:
   - "Il y a exactement un brief par chapitre du sommaire retenu, positions consécutives à partir de 1."
-  - "La SOMME des mots cibles des briefs tombe à 10 % près de la longueur visée, et le total annoncé est cette somme exacte."
+  - "La SOMME des mots cibles des briefs tombe à 10 % près de chapterBodyWords, et le total annoncé est cette somme exacte."
   - "Chaque brief reste dans la fourchette de mots par chapitre du moule."
   - "Chaque fait mobilisé existe dans l'inventaire ; aucun identifiant inventé."
   - "Chaque brief dit ce que le lecteur SAIT FAIRE à la fin du chapitre."
   - "Chaque transition annonce nommément le chapitre suivant, sauf pour le dernier."
+  - "Aucun brief ne commande un pas d'action que la politique reçue en contexte exclut."
 minChars: 1400
 maxChars: 86000
 ---
@@ -49,10 +53,16 @@ Inventaire des faits vérifiés disponibles, avec leurs identifiants :
 Histoires et cas réels collectés, utilisables en ouverture de chapitre :
 {{stories}}
 
-Pièces et exigences imposées par le moule — encadré « à retenir », pas d'action, lexique :
+Pièces et exigences du moule telles qu'elles s'appliquent à CE livre :
 {{moldStructure}}
 
-Longueur totale visée : {{targetWords}} mots.
+Politique des pas d'action de ce livre, dictée par le moule :
+{{actionPolicy}}
+
+Mots disponibles POUR LE CORPS DES CHAPITRES : {{chapterBodyWords}}.
+C'est sur CE chiffre que la somme de tes briefs doit retomber — pas sur les {{targetWords}}
+mots du livre entier, qui comprennent les pièces liminaires. Cible par chapitre arrêtée par
+le plan : {{wordsPerChapterTarget}} mots.
 
 Fourchette de mots par chapitre du moule : de {{wordsPerChapterMin}} à
 {{wordsPerChapterMax}} mots.
@@ -67,7 +77,7 @@ RÈGLES
    arbitré, il n'est pas rouvert ici.
 2. Le budget de mots est un budget, pas une intention. Chaque brief porte son nombre de mots
    cibles, dans la fourchette du moule, et la SOMME de ces nombres tombe à 10 % près de la
-   longueur visée. Si ta première répartition ne tombe pas dans cette marge, corrige-la avant
+   {{chapterBodyWords}}. Si ta première répartition ne tombe pas dans cette marge, corrige-la avant
    de répondre plutôt que d'espérer que la rédaction rattrape l'écart : elle ne le rattrapera
    pas, elle l'amplifiera.
 3. L'objectif dit ce que le chapitre démontre ; la promesse dit ce que le lecteur y gagne ;
@@ -90,23 +100,28 @@ RÈGLES
    recouvrent, resserre les promesses jusqu'à ce qu'elles se distinguent.
 9. N'écris pas le chapitre. Un brief est un contrat, pas un brouillon : pas de paragraphes
    rédigés, pas de phrases d'accroche prêtes à coller.
-10. Respecte les exigences du moule et ses interdits dans chaque brief.
+10. Respecte les exigences du moule et ses interdits dans chaque brief. En particulier, la
+    politique des pas d'action reçue plus haut fait autorité : n'inscris de geste à faire dans
+    la transformation d'un chapitre que si elle les autorise, et n'en promets aucun si elle
+    les exclut. Un brief qui commande un pas d'action que le moule interdit fait écrire au
+    rédacteur une balise qu'il n'a pas le droit de poser.
 
 FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :
 
-{"briefs":[{"position":<entier>,"workingTitle":"…","brief":{"objective":"…","promise":"…","factIds":["…"],"openingStory":"…","plannedVisuals":[{"figKey":"…","type":"schema|chart|illustration","message":"…"}],"transition":"…","targetWords":<entier>,"transformation":"…"}}],"totalTargetWords":<entier>,"wordBudgetNote":"<comment la somme retombe sur la cible>"}
+{"briefs":[{"position":<entier>,"workingTitle":"…","brief":{"objective":"…","promise":"…","factIds":["…"],"openingStory":"…","plannedVisuals":[{"figKey":"…","type":"schema|chart|illustration","message":"…"}],"transition":"…","targetWords":<entier>,"transformation":"…"}}],"totalTargetWords":<entier>,"wordBudgetNote":"<comment la somme retombe sur chapterBodyWords>"}
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Autant de briefs que de chapitres au sommaire, positions consécutives à partir de 1.
 - Additionne réellement les mots cibles : `totalTargetWords` est cette somme, et elle est à
-  10 % près de la longueur visée. Refais l'addition avant de répondre.
+  10 % près de {{chapterBodyWords}} — le corps des chapitres, jamais la longueur du livre.
+  Refais l'addition avant de répondre.
 - Chaque nombre de mots cibles est dans la fourchette du moule.
 - Chaque identifiant de fait figure dans l'inventaire, à l'identique.
 - Objectif, promesse et transformation sont trois phrases différentes, pour chaque chapitre.
 - Chaque clé de visuel proposée est en minuscules, sans accent ni espace, et unique dans
   tout le livre.
 - Chaque transition nomme le chapitre suivant ; seul le dernier brief n'en a pas.
-- Aucun brief n'enfreint les interdits du moule.
+- Aucun brief n'enfreint les interdits du moule ni la politique des pas d'action reçue.

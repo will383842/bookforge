@@ -160,22 +160,80 @@ function compter(source: string, aiguille: string): number {
  * et surtout, de l'oublier une fois.
  */
 export function extraireEditions(output: unknown): AnchoredEdit[] {
-  const source = output as { edits?: unknown; findings?: unknown } | null;
+  const source = output as { edits?: unknown; findings?: unknown; lines?: unknown } | null;
   const brutes = Array.isArray(source?.edits)
     ? source.edits
     : Array.isArray(source?.findings)
       ? source.findings
-      : [];
+      : Array.isArray(source?.lines)
+        ? source.lines
+        : [];
 
-  return brutes
-    .map((brut) => brut as { chapterId?: unknown; before?: unknown; after?: unknown })
-    .filter(
-      (edit): edit is AnchoredEdit =>
-        typeof edit.chapterId === "string" &&
-        typeof edit.before === "string" &&
-        typeof edit.after === "string",
-    )
-    .map((edit) => ({ chapterId: edit.chapterId, before: edit.before, after: edit.after }));
+  return brutes.map(normaliserEdition).filter((edit): edit is AnchoredEdit => edit !== undefined);
+}
+
+/**
+ * Ramène une édition au vocabulaire commun, quel que soit celui du gabarit qui l'a écrite.
+ *
+ * Trois passes globales rendent la même chose — « remplace CE passage exact par celui-ci » —
+ * sous trois noms, parce qu'elles ont été écrites sur trois lots différents :
+ *
+ * | Passe | la pièce visée | le texte cité | le texte posé |
+ * | --- | --- | --- | --- |
+ * | W4, W5, W6 | `chapterId` | `before` | `after` |
+ * | E8 (tension) | `chapterIndex` | `anchor` | `replacement` |
+ * | E10 (phrases-choc) | `chapterIndex` | `anchor` | `text`, selon `mode` |
+ *
+ * Normaliser à la lecture plutôt qu'imposer un vocabulaire aux gabarits : les renommer aurait
+ * demandé de toucher trois schémas, trois gabarits et leurs auto-vérifications, pour un gain
+ * nul côté modèle. Ce qui compte est qu'aucune sortie ne soit silencieusement ignorée — et
+ * c'est exactement ce qui arrivait à E8 et E10, dont les éditions n'ont jamais atteint un
+ * livre.
+ *
+ * `chapterIndex` devient `chapitre N`, forme que `resoudrePiece` sait déjà lire. La
+ * numérotation des gabarits commence à 1 : un `chapterIndex` de 0 désigne donc une pièce
+ * hors chapitres, qu'on ne sait pas viser — on la refuse plutôt que de la ranger au hasard.
+ */
+function normaliserEdition(brut: unknown): AnchoredEdit | undefined {
+  const edit = brut as {
+    chapterId?: unknown;
+    chapterIndex?: unknown;
+    before?: unknown;
+    anchor?: unknown;
+    after?: unknown;
+    replacement?: unknown;
+    text?: unknown;
+    mode?: unknown;
+  };
+
+  const cible =
+    typeof edit.chapterId === "string"
+      ? edit.chapterId
+      : typeof edit.chapterIndex === "number" && edit.chapterIndex >= 1
+        ? `chapitre ${edit.chapterIndex}`
+        : undefined;
+  if (cible === undefined) return undefined;
+
+  const ancre = typeof edit.before === "string" ? edit.before : edit.anchor;
+  if (typeof ancre !== "string" || ancre.length === 0) return undefined;
+
+  // E10 pose ses phrases de deux façons : `remplace` échange l'ancre, `insere-apres` la garde
+  // et écrit la phrase à sa suite. Le second mode s'exprime comme un remplacement par
+  // « l'ancre puis la phrase » — l'application par sous-chaîne reste la même, et l'ancre
+  // demeure vérifiable dans le manuscrit.
+  const pose =
+    typeof edit.after === "string"
+      ? edit.after
+      : typeof edit.replacement === "string"
+        ? edit.replacement
+        : typeof edit.text === "string"
+          ? edit.mode === "insere-apres"
+            ? `${ancre} ${edit.text}`
+            : edit.text
+          : undefined;
+  if (pose === undefined || pose.length === 0) return undefined;
+
+  return { chapterId: cible, before: ancre, after: pose };
 }
 
 /**

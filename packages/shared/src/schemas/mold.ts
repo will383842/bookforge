@@ -38,6 +38,21 @@ export const moldStructureSchema = z
     requiresAction: z.boolean().default(false),
     /** Le lexique n'apparaît qu'à partir de N termes (docs/09 §1 : 6). */
     glossaryMinTerms: z.number().int().min(0).default(6),
+    /**
+     * Une tension peut-elle être ouverte dans un chapitre et résolue dans un AUTRE ?
+     *
+     * Vrai pour un essai, un roman, un livre technique : le livre construit UN mouvement, et
+     * la boucle ouverte est ce qui fait tourner la page. Faux pour un répertoire — guide de
+     * méthodes, workbook, livre de prompts ou de skills — dont chaque unité doit se suffire :
+     * un lecteur qui ouvre la méthode 7 sans avoir lu la 3 ne doit rien manquer.
+     *
+     * Ce drapeau existe parce que le juge des prompts a refusé le livre sur cette exacte
+     * contradiction : E8 et S6 exigeaient une boucle « résolue dans un autre chapitre » sans
+     * condition, pendant que la spécialisation du livre interdisait tout suspense reporté.
+     * Aucun des deux n'avait tort ; il manquait une autorité pour trancher. Le moule est
+     * cette autorité (docs/10 §4) — un gabarit ne devine pas la forme du livre.
+     */
+    allowsCrossChapterTension: z.boolean().default(true),
   })
   .strict();
 
