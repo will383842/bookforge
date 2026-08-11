@@ -93,10 +93,13 @@ describe("exportFullWrapPdf — le print à cotes physiques exactes", () => {
 });
 
 describe("exportSquareJpg — le carré audio (V1.1)", () => {
+  // 60 s : la texture de filets de la charte (compose.ts) coûte ~21 s à librsvg à cette
+  // densité — mesuré le 2026-08-11 (37 s en tuiles de 3 mm, 21 s en 6 mm). Un seul carré
+  // par livre : on paie la profondeur du design, pas une régression.
   it("rend un carré 3000×3000", async () => {
     const carre = await exportSquareJpg(composed);
     const meta = await sharp(carre).metadata();
     expect(meta.width).toBe(3000);
     expect(meta.height).toBe(3000);
-  }, 30_000);
+  }, 60_000);
 });

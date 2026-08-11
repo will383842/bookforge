@@ -170,11 +170,34 @@ export function generativeBackground(
     `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-champ)"/>`;
 
   /**
-   * CHAQUE archétype tient la même règle démontrable : toute surface susceptible de porter
-   * du texte est un mélange du segment [haut, bas] — la preuve de contraste de
-   * l'invariant 6 vaut pour tous. Les filets de composition prennent une extrémité du
-   * segment (`bas`), déjà affrontée par la couleur de texte. Aucun aléa : la variété vient
-   * de l'ARCHÉTYPE, choisi par hachage du titre, pas d'un dé.
+   * PROFONDEUR — ce qui sépare un aplat d'une couverture. Deux effets, tous deux dans le
+   * segment [haut, bas], donc couverts par la preuve de contraste :
+   * — un VIGNETTAGE radial qui assombrit doucement les angles (le regard converge) ;
+   * — une TEXTURE de filets fins (hachures à 0,25 mm, pas de 3 mm) posée sur les surfaces
+   *   d'assise. Le jugement à l'œil du 2026-08-11 : sans eux, « propre mais plat ».
+   */
+  const vignette =
+    `<defs><radialGradient id="vignette" cx="0.5" cy="0.42" r="0.85">` +
+    `<stop offset="0.62" stop-color="${haut}" stop-opacity="0"/>` +
+    `<stop offset="1" stop-color="${haut}" stop-opacity="0.42"/>` +
+    `</radialGradient></defs>` +
+    `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#vignette)"/>`;
+  // La diagonale vit DANS la tuile : `patternTransform="rotate(45)"` envoyait Chromium
+  // sur un chemin de rasterisation lent (+30 s sur le carré 3000×3000, mesuré).
+  const texture =
+    `<defs><pattern id="texture-filets" width="6" height="6" patternUnits="userSpaceOnUse">` +
+    `<line x1="0" y1="6" x2="6" y2="0" stroke="${melangeHex(haut, bas, 0.92)}" stroke-width="0.22"/>` +
+    `</pattern></defs>`;
+  const surTexture = (x: number, y: number, w: number, h: number): string =>
+    `<rect x="${mm(x)}" y="${mm(y)}" width="${mm(w)}" height="${mm(h)}" fill="url(#texture-filets)" opacity="0.5"/>`;
+
+  /**
+   * LA RÈGLE DE POLARITÉ, apprise à l'œil (2026-08-11) : une couverture n'a qu'UNE couleur
+   * de texte — toute surface susceptible d'en porter reste donc dans la gamme sombre à
+   * moyenne du segment (part de `haut` ≥ 0,45). L'« assise claire » de la première version
+   * rendait le nom d'auteur invisible, et l'invariant 6 aurait brûlé des essais dessus.
+   * Les éclats clairs n'existent qu'en FILETS, jamais en surface portante. La variété est
+   * GÉOMÉTRIQUE : bandes, cadres, horizons, rythmes — pas des polarités inversées.
    */
   switch (archetype) {
     case "bandeau-lateral": {
@@ -183,60 +206,72 @@ export function generativeBackground(
       const bande = mm(largeur * 0.16);
       return (
         champ +
-        `<rect x="0" y="0" width="${bande}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.82)}"/>` +
-        `<rect x="${bande}" y="0" width="${FILET_MM}" height="${hauteur}" fill="${bas}"/>`
+        `<rect x="0" y="0" width="${bande}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.86)}"/>` +
+        surTexture(0, 0, largeur * 0.16, hauteur) +
+        `<rect x="${bande}" y="0" width="${FILET_MM}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.18)}"/>` +
+        vignette
       );
     }
     case "cadre-editorial": {
-      // Champ posé, cadre intérieur filet : la couverture « maison d'édition ». Le cadre
-      // est un mélange du segment — il peut croiser un bloc de texte sans risque.
+      // Plaque sombre posée, cadre filet clair : la couverture « maison d'édition ».
       const marge = mm(geometry.bleedMm + 7);
-      const cadre = melangeHex(haut, bas, 0.85);
       return (
-        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.3)}"/>` +
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.78)}"/>` +
+        texture +
+        surTexture(0, 0, largeur, hauteur) +
+        vignette +
         `<rect x="${marge}" y="${marge}" width="${mm(largeur - 2 * marge)}" ` +
-        `height="${mm(hauteur - 2 * marge)}" fill="none" stroke="${cadre}" stroke-width="${FILET_MM}"/>`
+        `height="${mm(hauteur - 2 * marge)}" fill="none" stroke="${melangeHex(haut, bas, 0.22)}" stroke-width="${FILET_MM}"/>`
       );
     }
     case "horizon-double": {
-      // Deux horizons francs — le partage au tiers haut, filet double à la ligne.
+      // Deux horizons de la même famille sombre — le partage au tiers, filet double clair.
       const yLigne = mm(hauteur * 0.382);
       return (
-        `<rect x="0" y="0" width="${largeur}" height="${yLigne}" fill="${melangeHex(haut, bas, 0.12)}"/>` +
+        `<rect x="0" y="0" width="${largeur}" height="${yLigne}" fill="${melangeHex(haut, bas, 0.88)}"/>` +
         `<rect x="0" y="${yLigne}" width="${largeur}" height="${mm(hauteur - yLigne)}" ` +
-        `fill="${melangeHex(haut, bas, 0.78)}"/>` +
-        `<rect x="0" y="${yLigne}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>` +
-        `<rect x="0" y="${mm(yLigne + FILET_MM * 2.2)}" width="${largeur}" height="${mm(FILET_MM / 2)}" fill="${bas}"/>`
+        `fill="${melangeHex(haut, bas, 0.58)}"/>` +
+        texture +
+        surTexture(0, 0, largeur, yLigne) +
+        `<rect x="0" y="${yLigne}" width="${largeur}" height="${FILET_MM}" fill="${melangeHex(haut, bas, 0.16)}"/>` +
+        `<rect x="0" y="${mm(yLigne + FILET_MM * 2.2)}" width="${largeur}" height="${mm(FILET_MM / 2)}" fill="${melangeHex(haut, bas, 0.16)}"/>` +
+        vignette
       );
     }
     case "assise-basse": {
-      // Champ clair montant, assise sombre courte : la composition typographique — le
-      // titre règne sur le clair, l'auteur s'assoit sur le sombre.
+      // Champ moyen montant, assise PROFONDE : le nom d'auteur s'assoit sur le plus
+      // sombre — même famille, jamais une inversion de polarité.
       const yAssise = mm(hauteur * 0.8);
       return (
-        `<defs><linearGradient id="fond-clair" x1="0" y1="0" x2="0" y2="1">` +
-        `<stop offset="0" stop-color="${melangeHex(haut, bas, 0.92)}"/>` +
-        `<stop offset="1" stop-color="${melangeHex(haut, bas, 0.55)}"/>` +
+        `<defs><linearGradient id="fond-assise" x1="0" y1="0" x2="0" y2="1">` +
+        `<stop offset="0" stop-color="${melangeHex(haut, bas, 0.6)}"/>` +
+        `<stop offset="1" stop-color="${melangeHex(haut, bas, 0.76)}"/>` +
         `</linearGradient></defs>` +
-        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-clair)"/>` +
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-assise)"/>` +
         `<rect x="0" y="${yAssise}" width="${largeur}" height="${mm(hauteur - yAssise)}" ` +
-        `fill="${melangeHex(haut, bas, 0.08)}"/>` +
-        `<rect x="0" y="${yAssise}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>`
+        `fill="${melangeHex(haut, bas, 0.94)}"/>` +
+        texture +
+        surTexture(0, yAssise, largeur, hauteur - yAssise) +
+        `<rect x="0" y="${yAssise}" width="${largeur}" height="${FILET_MM}" fill="${melangeHex(haut, bas, 0.2)}"/>` +
+        vignette
       );
     }
     case "filets-rythmiques": {
-      // Champ presque uni au pôle sombre ; trois filets au pied, en rythme — la sobriété
+      // Champ sombre presque uni ; trois filets clairs au pied, en rythme — la sobriété
       // qui se remarque. Les filets vivent sous la marge de sécurité basse : aucun texte.
       const yBase = mm(hauteur - geometry.bleedMm - 4);
       const filets = [0, 2.2, 4.4]
         .map(
           (delta) =>
             `<rect x="0" y="${mm(yBase + delta)}" width="${largeur}" ` +
-            `height="${mm(FILET_MM / 1.5)}" fill="${melangeHex(haut, bas, 0.6)}"/>`,
+            `height="${mm(FILET_MM / 1.5)}" fill="${melangeHex(haut, bas, 0.3)}"/>`,
         )
         .join("");
       return (
-        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.16)}"/>` +
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.84)}"/>` +
+        texture +
+        surTexture(0, 0, largeur, hauteur) +
+        vignette +
         filets
       );
     }
@@ -246,9 +281,12 @@ export function generativeBackground(
       return (
         champ +
         `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${socle}"/>` +
-        // Le filet prend la seconde couleur de la direction : une extrémité du segment,
-        // donc une valeur que la couleur de texte sait déjà affronter.
-        `<rect x="0" y="${ySocle}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>`
+        texture +
+        surTexture(0, ySocle, largeur, hauteur - ySocle) +
+        // Le filet clair souligne le socle : une extrémité du segment, un éclat d'un
+        // millimètre que la couleur de texte sait déjà affronter.
+        `<rect x="0" y="${ySocle}" width="${largeur}" height="${FILET_MM}" fill="${melangeHex(haut, bas, 0.18)}"/>` +
+        vignette
       );
     }
   }
