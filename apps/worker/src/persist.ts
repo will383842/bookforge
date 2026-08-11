@@ -112,6 +112,39 @@ function pieceSourceDeTraduction(
   );
 }
 
+/**
+ * LES TITRES DES PIÈCES STRUCTURELLES SONT FIXES — dans toutes les langues.
+ *
+ * Côté français, ils le sont depuis toujours : `pieceFixe(…, "Préambule")`,
+ * `"Introduction"`, `"Conclusion"`, `"L'essentiel du livre"`. La structure du livre est
+ * imposée (docs/09 §1) et ces libellés en font partie : ce ne sont pas des titres d'auteur,
+ * ce sont des repères de lecture.
+ *
+ * La traduction, elle, les laissait à l'invention du modèle — qui a nommé l'introduction ET
+ * la conclusion « Material First » sur le run 7 (2026-08-12). Deux pièces au même titre, et
+ * ce n'est pas qu'une laideur de sommaire : les corrections ancrées de T3 désignent leur
+ * pièce PAR SON TITRE, et deux pièces homonymes rendent chaque correction ambiguë.
+ *
+ * Le titre rendu par le modèle reste exigé et reste utilisé POUR LES CHAPITRES, qui portent
+ * de vrais titres d'auteur. Une locale absente de la table retombe sur le titre du modèle :
+ * mieux vaut un libellé inventé qu'un libellé français dans un livre anglais.
+ */
+const TITRES_STRUCTURELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
+  Object.freeze({
+    en: Object.freeze({
+      preambule: "Preface",
+      introduction: "Introduction",
+      conclusion: "Conclusion",
+      essentiel: "The Book in a Nutshell",
+      lexique: "Glossary",
+    }),
+  });
+
+function titreDeLaPiece(kind: string, locale: string, titreDuModele: string): string {
+  if (kind === "chapitre") return titreDuModele;
+  return TITRES_STRUCTURELS[locale]?.[kind] ?? titreDuModele;
+}
+
 function exigeChapitre(step: RunPlanStep): number {
   if (step.chapterIndex === undefined) {
     throw new BookForgeError(
@@ -758,7 +791,7 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
      * l'imprimer deux fois sous l'en-tête ; un intertitre ou une coquille, qui appartient au
      * texte et n'a pas à être mangé.
      */
-    const title = champ(output, "title", estTexte);
+    const title = titreDeLaPiece(source.kind, locale, champ(output, "title", estTexte));
     const enTete = /^#[ \t]+(.+)\n+/.exec(contenuBrut);
     const repeteLeTitre = enTete !== null && enTete[1]?.trim() === title.trim();
     const content =

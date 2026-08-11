@@ -373,6 +373,33 @@ describe("titre EN — le contrat `# …` de D-031 et ses deux bords", () => {
     expect(chapitre?.currentVersion?.content).toContain("# Where the copy sleeps");
   }, 120_000);
 
+  /**
+   * Le run 7 a vu le modèle nommer l'introduction ET la conclusion « Material First » —
+   * deux pièces homonymes dans le même livre. Ce n'est pas qu'un sommaire laid : les
+   * corrections ancrées de T3 désignent leur pièce par son TITRE, et deux homonymes rendent
+   * chaque correction ambiguë. Les pièces structurelles portent donc un libellé fixe, comme
+   * côté français.
+   */
+  it("une pièce STRUCTURELLE porte son libellé fixe, pas le titre inventé par le modèle", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "T2 pièce structurelle");
+    const source = piece(1, "introduction", "Introduction", "L'introduction française.");
+    await persistStepOutput({
+      prisma: client,
+      runId: "run-casseur-lot7",
+      bookId,
+      step: etape("T2:en:piece:introduction"),
+      template: gabarit("T2-traducteur-chapitre"),
+      output: { title: "Material First", content: "The English introduction." },
+      locale: "en",
+      pieces: [],
+      chapterCount: 3,
+      piecesSource: [source],
+    });
+    const chapitre = await chapitreEn(client, bookId, 1);
+    expect(chapitre?.title).toBe("Introduction");
+  }, 120_000);
+
   it("DÉFAUT TROUVÉ : un `#` nu en première ligne VOLE la première phrase du corps comme titre", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const bookId = await livre(client, "T2 dièse nu");
