@@ -12,6 +12,7 @@
 import type { CoverBlock, CoverDirection, CoverGeometry, RectMm } from "@bookforge/shared";
 import { z } from "zod";
 import { melangeHex } from "../color.js";
+import { CHARTE_AXION, choisirArchetype, type Archetype } from "./charte.js";
 
 /** 1 point typographique en millimètres — la seule conversion de corps du studio. */
 export const PT_TO_MM = 25.4 / 72;
@@ -98,6 +99,12 @@ export interface ComposeOptions {
   backgroundSvg?: string;
   /** Rendre ou non les couches de texte — les invariants de contraste rendent SANS. */
   includeTextLayers?: boolean;
+  /**
+   * Archétype IMPOSÉ — l'éditeur de couverture du Studio et les tests qui vérifient une
+   * composition précise. Absent : choisi par hachage du titre (charte.ts), déterministe
+   * par livre et varié entre livres.
+   */
+  archetype?: Archetype;
 }
 
 /** Arrondi d'une cote à 0,01 mm : un SVG lisible, et un rendu identique d'un appel à l'autre. */
@@ -140,7 +147,11 @@ const FILET_MM = 0.9;
  *
  * Déterministe : aucun aléa, aucune date, des cotes arrondies au centième de millimètre.
  */
-export function generativeBackground(direction: CoverDirection, geometry: CoverGeometry): string {
+export function generativeBackground(
+  direction: CoverDirection,
+  geometry: CoverGeometry,
+  archetype: Archetype = "socle-or",
+): string {
   const [premiere, seconde] = direction.palette;
   const haut = premiere ?? "#101010";
   const bas = seconde ?? haut;
@@ -148,21 +159,99 @@ export function generativeBackground(direction: CoverDirection, geometry: CoverG
   // rendu, trois lui donnent une inflexion — c'est la différence entre un fond et un fondu.
   const milieu = melangeHex(haut, bas, 0.45);
   const socle = melangeHex(haut, bas, 0.72);
-  const ySocle = mm(geometry.heightMm * SOCLE);
   const largeur = geometry.widthMm;
   const hauteur = geometry.heightMm;
-  return (
+  const champ =
     `<defs><linearGradient id="fond-champ" x1="0" y1="0" x2="0.12" y2="1">` +
     `<stop offset="0" stop-color="${haut}"/>` +
     `<stop offset="0.58" stop-color="${milieu}"/>` +
     `<stop offset="1" stop-color="${bas}"/>` +
     `</linearGradient></defs>` +
-    `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-champ)"/>` +
-    `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${socle}"/>` +
-    // Le filet prend la seconde couleur de la direction : une extrémité du segment, donc une
-    // valeur que la couleur de texte sait déjà affronter.
-    `<rect x="0" y="${ySocle}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>`
-  );
+    `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-champ)"/>`;
+
+  /**
+   * CHAQUE archétype tient la même règle démontrable : toute surface susceptible de porter
+   * du texte est un mélange du segment [haut, bas] — la preuve de contraste de
+   * l'invariant 6 vaut pour tous. Les filets de composition prennent une extrémité du
+   * segment (`bas`), déjà affrontée par la couleur de texte. Aucun aléa : la variété vient
+   * de l'ARCHÉTYPE, choisi par hachage du titre, pas d'un dé.
+   */
+  switch (archetype) {
+    case "bandeau-lateral": {
+      // Un bandeau côté tranche, la convention des collections : il traverse le dos et
+      // donne une verticale forte que la vignette Amazon lit encore à 80 px.
+      const bande = mm(largeur * 0.16);
+      return (
+        champ +
+        `<rect x="0" y="0" width="${bande}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.82)}"/>` +
+        `<rect x="${bande}" y="0" width="${FILET_MM}" height="${hauteur}" fill="${bas}"/>`
+      );
+    }
+    case "cadre-editorial": {
+      // Champ posé, cadre intérieur filet : la couverture « maison d'édition ». Le cadre
+      // est un mélange du segment — il peut croiser un bloc de texte sans risque.
+      const marge = mm(geometry.bleedMm + 7);
+      const cadre = melangeHex(haut, bas, 0.85);
+      return (
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.3)}"/>` +
+        `<rect x="${marge}" y="${marge}" width="${mm(largeur - 2 * marge)}" ` +
+        `height="${mm(hauteur - 2 * marge)}" fill="none" stroke="${cadre}" stroke-width="${FILET_MM}"/>`
+      );
+    }
+    case "horizon-double": {
+      // Deux horizons francs — le partage au tiers haut, filet double à la ligne.
+      const yLigne = mm(hauteur * 0.382);
+      return (
+        `<rect x="0" y="0" width="${largeur}" height="${yLigne}" fill="${melangeHex(haut, bas, 0.12)}"/>` +
+        `<rect x="0" y="${yLigne}" width="${largeur}" height="${mm(hauteur - yLigne)}" ` +
+        `fill="${melangeHex(haut, bas, 0.78)}"/>` +
+        `<rect x="0" y="${yLigne}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>` +
+        `<rect x="0" y="${mm(yLigne + FILET_MM * 2.2)}" width="${largeur}" height="${mm(FILET_MM / 2)}" fill="${bas}"/>`
+      );
+    }
+    case "assise-basse": {
+      // Champ clair montant, assise sombre courte : la composition typographique — le
+      // titre règne sur le clair, l'auteur s'assoit sur le sombre.
+      const yAssise = mm(hauteur * 0.8);
+      return (
+        `<defs><linearGradient id="fond-clair" x1="0" y1="0" x2="0" y2="1">` +
+        `<stop offset="0" stop-color="${melangeHex(haut, bas, 0.92)}"/>` +
+        `<stop offset="1" stop-color="${melangeHex(haut, bas, 0.55)}"/>` +
+        `</linearGradient></defs>` +
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-clair)"/>` +
+        `<rect x="0" y="${yAssise}" width="${largeur}" height="${mm(hauteur - yAssise)}" ` +
+        `fill="${melangeHex(haut, bas, 0.08)}"/>` +
+        `<rect x="0" y="${yAssise}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>`
+      );
+    }
+    case "filets-rythmiques": {
+      // Champ presque uni au pôle sombre ; trois filets au pied, en rythme — la sobriété
+      // qui se remarque. Les filets vivent sous la marge de sécurité basse : aucun texte.
+      const yBase = mm(hauteur - geometry.bleedMm - 4);
+      const filets = [0, 2.2, 4.4]
+        .map(
+          (delta) =>
+            `<rect x="0" y="${mm(yBase + delta)}" width="${largeur}" ` +
+            `height="${mm(FILET_MM / 1.5)}" fill="${melangeHex(haut, bas, 0.6)}"/>`,
+        )
+        .join("");
+      return (
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.16)}"/>` +
+        filets
+      );
+    }
+    case "socle-or":
+    default: {
+      const ySocle = mm(hauteur * SOCLE);
+      return (
+        champ +
+        `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${socle}"/>` +
+        // Le filet prend la seconde couleur de la direction : une extrémité du segment,
+        // donc une valeur que la couleur de texte sait déjà affronter.
+        `<rect x="0" y="${ySocle}" width="${largeur}" height="${FILET_MM}" fill="${bas}"/>`
+      );
+    }
+  }
 }
 
 const composeInputSchema = z
@@ -427,10 +516,23 @@ export function composeCover(
   const { fontFamily, textColor } = composeInputSchema.parse(style);
   const includeText = options.includeTextLayers ?? true;
 
+  // L'ARCHÉTYPE de composition est tiré du titre — déterministe par livre, différent d'un
+  // livre à l'autre. L'harmonisation de MARQUE, elle, vit en AMONT (worker, après I6) :
+  // la couleur de texte est choisie contre la palette harmonisée, et les invariants
+  // mesurent la même chose que ce qui est peint. L'harmoniser ICI a dégradé un contraste
+  // mesuré à 4,42:1 sous un titre (2026-08-11) — le casseur l'a refusée, à raison.
+  const titre = blocks.find((b) => b.layer === "front.title" && b.kind === "text");
+  const archetype =
+    options.archetype ??
+    choisirArchetype(
+      titre !== undefined && titre.kind === "text" ? (titre.content ?? "") : "",
+      direction.name,
+    );
+
   const couches: string[] = [];
   couches.push(
-    `<g id="layer:background" data-panel="full-wrap">` +
-      (options.backgroundSvg ?? generativeBackground(direction, geometry)) +
+    `<g id="layer:background" data-panel="full-wrap" data-archetype="${archetype}">` +
+      (options.backgroundSvg ?? generativeBackground(direction, geometry, archetype)) +
       `</g>`,
   );
 
@@ -484,6 +586,58 @@ export function composeCover(
     couches.push(
       `<g id="layer:${block.layer}" data-panel="${block.panel}">${morceaux.join("")}</g>`,
     );
+  }
+
+  // ------------------------------------------------- la signature de marque
+  //
+  // Une pastille carrée terracotta au pied du dos et une au pied de la 4e : la signature
+  // discrète d'un rayon Axion-IA. Le terracotta pur SORT du segment de la direction — il
+  // n'a donc pas la preuve de contraste des fonds, et ne doit JAMAIS passer sous un bloc
+  // de texte. Ce n'est pas promis, c'est vérifié : la pastille ne se pose que si aucun
+  // rectangle de texte ne la recouvre. Une couverture dense la perd — tant pis pour la
+  // signature, jamais pour la lisibilité.
+  const rectsTexte = blocks.filter((b) => b.kind === "text").map((b) => b.rect);
+  const libre = (r: RectMm): boolean =>
+    rectsTexte.every(
+      (t) =>
+        r.xMm + r.widthMm <= t.xMm ||
+        t.xMm + t.widthMm <= r.xMm ||
+        r.yMm + r.heightMm <= t.yMm ||
+        t.yMm + t.heightMm <= r.yMm,
+    );
+  const COTE_PASTILLE = 3.2;
+  const pastilles: string[] = [];
+  const yPied = geometry.heightMm - geometry.bleedMm - 6 - COTE_PASTILLE;
+  const candidates: RectMm[] = [
+    // Pied du dos, centrée sur la tranche.
+    {
+      xMm: geometry.bleedMm + geometry.pageWidthMm + geometry.spineMm / 2 - COTE_PASTILLE / 2,
+      yMm: yPied,
+      widthMm: COTE_PASTILLE,
+      heightMm: COTE_PASTILLE,
+    },
+    // Pied de la 4e, marge extérieure.
+    {
+      xMm: geometry.bleedMm + 8,
+      yMm: yPied,
+      widthMm: COTE_PASTILLE,
+      heightMm: COTE_PASTILLE,
+    },
+  ];
+  for (const c of candidates) {
+    if (c.widthMm > 0 && libre(c)) {
+      pastilles.push(
+        `<rect x="${mm(c.xMm)}" y="${mm(c.yMm)}" width="${COTE_PASTILLE}" ` +
+          `height="${COTE_PASTILLE}" fill="${CHARTE_AXION.terracotta}"/>`,
+      );
+    }
+  }
+  // La signature appartient au PREMIER PLAN, comme le texte : les rendus de mesure
+  // (`includeTextLayers: false` — invariants de contraste, détection d'horizon) regardent
+  // le fond, et une pastille dans leur échantillon fausserait la mesure sans rien dire du
+  // fond lui-même.
+  if (pastilles.length > 0 && includeText) {
+    couches.push(`<g id="layer:brand" data-panel="full-wrap">${pastilles.join("")}</g>`);
   }
 
   const svg =

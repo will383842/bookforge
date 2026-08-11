@@ -1,5 +1,13 @@
 export { closeRenderBrowser, getRenderBrowser } from "./browser.js";
 export {
+  ARCHETYPES,
+  CHARTE_AXION,
+  choisirArchetype,
+  empreinte,
+  harmoniserDirection,
+  type Archetype,
+} from "./cover/charte.js";
+export {
   PT_TO_MM,
   composeCover,
   generativeBackground,

@@ -47,6 +47,7 @@ import {
   uriDeDonnees,
   verifyChartFacts,
   wcagContrastRatio,
+  harmoniserDirection,
 } from "@bookforge/visuals";
 import { compilePrompt } from "@bookforge/prompts";
 import { planDesVisuels, resolveVariables, visuelPlanifie, type RunContext } from "./context";
@@ -849,11 +850,15 @@ export async function runCoverRender(
     );
   }
 
-  const direction = i6.directions.find((candidate) => candidate.name === i6.recommended);
+  const retenue = i6.directions.find((candidate) => candidate.name === i6.recommended);
   /* c8 ignore next 3 — le schéma I6 garantit que la recommandation existe. */
-  if (direction === undefined) {
+  if (retenue === undefined) {
     throw new BookForgeError("LLM_OUTPUT_INVALID", "Direction recommandée introuvable.", {});
   }
+  // L'identité Axion-IA s'applique ICI, avant le choix de la couleur de texte : elle est
+  // ainsi choisie contre la palette HARMONISÉE, celle que le fond peindra réellement —
+  // et les invariants de contraste mesurent un monde cohérent (charte.ts).
+  const direction = harmoniserDirection(retenue);
   const texte = couleurDeTexte(direction);
   const style = { fontFamily: direction.bodyFont, textColor: texte };
 

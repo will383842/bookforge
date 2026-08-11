@@ -249,7 +249,10 @@ describe("generativeBackground — un fond de couverture, pas un fond de gabarit
       geometry,
       blocsValides,
       { fontFamily: "Source Sans 3", textColor: "#f7f5f0" },
-      { includeTextLayers: false },
+      // L'horizon commun aux trois panneaux est la signature de l'archétype SOCLE-OR :
+      // on l'épingle. Les autres archétypes tiennent la continuité autrement (bandes et
+      // filets pleine largeur) — leurs propriétés ont leurs propres casseurs (charte).
+      { includeTextLayers: false, archetype: "socle-or" },
     );
     const largeurPx = 600;
     const png = await exportFullWrapPng(sansTexte, largeurPx);
