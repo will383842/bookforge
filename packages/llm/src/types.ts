@@ -48,6 +48,12 @@ export interface LlmRequest {
    * pour que l'outil reste agréable pendant qu'un livre se génère.
    */
   priority?: LlmPriority;
+  /**
+   * Profondeur de délibération demandée au modèle (SDK `effort`). Absent = défaut du
+   * modèle. Posé à `medium` par les passes de réécriture : un travail d exécution qui a
+   * pensé 30 minutes (W1, 2026-08-11) n exécutait plus rien.
+   */
+  effort?: "low" | "medium" | "high";
 }
 
 export const LLM_PRIORITIES = ["interactive", "background"] as const;

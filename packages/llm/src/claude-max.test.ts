@@ -221,6 +221,28 @@ describe("maxTurns — un plafond, jamais un objectif", () => {
     ).toBeGreaterThanOrEqual(20);
   });
 
+  it("transmet `effort` au SDK quand la requête le porte — et rien quand elle ne le porte pas", async () => {
+    /**
+     * `W1-chirurgien-du-fond` ne pendait pas : il PENSAIT — flux `thinking_tokens` continu
+     * pendant plus de trente minutes (2026-08-11), tour unique jamais fini, trois timeouts.
+     * Une passe de réécriture est un travail d'exécution, pas de conception : `effort`
+     * borne la délibération là où le plafond de délai ne fait que la tuer trop tard.
+     */
+    const avec = faussSdk([{ type: "result", subtype: "success", result: '{"titre":"ok"}' }]);
+    await new ClaudeMaxTransport({ query: avec.query }).send({
+      request: requete({ effort: "medium" }),
+      model: "claude-sonnet-5",
+    });
+    expect(avec.vu.options?.effort).toBe("medium");
+
+    const sans = faussSdk([{ type: "result", subtype: "success", result: '{"titre":"ok"}' }]);
+    await new ClaudeMaxTransport({ query: sans.query }).send({
+      request: requete(),
+      model: "claude-sonnet-5",
+    });
+    expect(sans.vu.options?.effort).toBeUndefined();
+  });
+
   it("en laisse davantage AVEC outils — la recherche web en consomme par nature", async () => {
     const avec = faussSdk([{ type: "result", subtype: "success", result: '{"titre":"ok"}' }]);
     await new ClaudeMaxTransport({ query: avec.query }).send({

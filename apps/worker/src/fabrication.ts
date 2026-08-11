@@ -665,7 +665,10 @@ export async function runEbookFabrication(
         // puis bio et demande d'avis — assemblés depuis la matière déjà jugée.
         pieces: piecesAssemblees,
         glossary: glossaire,
-        css: loadTheme({ artifactCards: ctx.mold.fabrication.artifactCards }),
+        css: loadTheme({
+          artifactCards: ctx.mold.fabrication.artifactCards,
+          exerciseBoxes: ctx.mold.fabrication.exerciseBoxes,
+        }),
       },
       imagesChoisies,
       couverture === undefined ? undefined : { data: couverture, mediaType: "image/jpeg" },

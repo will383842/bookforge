@@ -33,6 +33,7 @@ import {
   createBenchRunners,
   decideLoop,
   measureReadability,
+  passForJudge,
   runBench,
   runJudge,
   tightenBounds,
@@ -278,6 +279,9 @@ export async function runChapterTribunal(
   const locale = ctx.step.locale ?? "fr";
   const chapitre = pieceDuChapitre(ctx, chapterIndex);
   const targetId = `chapitre:${chapterIndex}`;
+  // Journal de position : deux pendaisons silencieuses de 15+ minutes ont coûté une nuit
+  // (2026-08-11) faute de savoir OÙ le Tribunal en était. Une ligne par jalon.
+  log.info({ runId, targetId }, "tribunal : entrée");
 
   // ------------------------------------------------- garde-fou de lisibilité (§1 bis)
   let texte = chapitre.content;
@@ -369,6 +373,62 @@ export async function runChapterTribunal(
         failedJudges: refusNonArbitres.map((v) => v.judgeKey),
         arbitrated: false,
       };
+    }
+  }
+
+  // ------------------------------------------ reprise : les passes de la boucle coupée
+  //
+  // Les passes vivent à la FIN d'une boucle. Une reprise qui entre « à la boucle
+  // suivante » après une salve complète mais refusée SAUTE donc les réécritures : la
+  // boucle n+1 rejuge un texte inchangé, et trois salves plus tard on demande à un humain
+  // d'arbitrer un chapitre qu'on n'a jamais laissé se corriger (2026-08-11 — c'est arrivé,
+  // deux fois). Les reproches sont en base (`Verdict.charges`) : on rejoue les passes de
+  // la dernière boucle complète AVANT d'ouvrir la suivante.
+  if (derniereBoucle > 0 && derniereBoucle < MAX_JUDGE_LOOPS && boucleComplete(derniereBoucle)) {
+    const finals = dejaRendus.filter((verdict) => verdict.loop === derniereBoucle);
+    const refusAReecrire = finals.filter((verdict) => {
+      const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
+      return (juge?.blocking ?? false) && !verdict.passed && !verdict.humanOverride;
+    });
+    if (refusAReecrire.length > 0) {
+      log.info(
+        { runId, targetId, boucle: derniereBoucle, refus: refusAReecrire.length },
+        "tribunal : reprise — rejeu des passes de la boucle coupée",
+      );
+      const verdictsEchec = refusAReecrire.map((verdict) => ({
+        judgeKey: verdict.judgeKey,
+        payload: { charges: verdict.charges },
+      }));
+      const passes = new Set<RewritePass>();
+      for (const verdict of refusAReecrire) {
+        const pass = passForJudge(verdict.judgeKey);
+        if (pass !== undefined) passes.add(pass);
+      }
+      for (const pass of passes) {
+        // Une passe déjà APPLIQUÉE dans cette boucle (appel `ok` au journal) ne rejoue
+        // pas : son texte est déjà la version courante — idempotence par PASSE, le
+        // pendant exact de l'idempotence par juge des salves.
+        const dejaAppliquee = await prisma.llmCall.findFirst({
+          where: {
+            runId,
+            stepKey: `${pass}:chapitre:${chapterIndex}:boucle:${derniereBoucle}`,
+            outcome: "ok",
+          },
+          select: { id: true },
+        });
+        if (dejaAppliquee !== null) continue;
+        const verdictsDeLaPasse = verdictsEchec.filter((v) => passForJudge(v.judgeKey) === pass);
+        texte = await appliquerPasse(
+          deps,
+          runId,
+          ctx,
+          chapterIndex,
+          pass,
+          derniereBoucle,
+          texte,
+          verdictsDeLaPasse,
+        );
+      }
     }
   }
 
@@ -490,6 +550,16 @@ export async function runChapterTribunal(
       payload: payloads.get(judgeKey),
     }));
     for (const pass of decision.passes) {
+      /**
+       * Chaque passe ne reçoit que les verdicts de SES juges — la table `PASS_BY_JUDGE`
+       * qui décide quelles passes tournent décide aussi de qui parle à qui. Servir les
+       * douze juges à chaque passe (2026-08-11) donnait à W1 cent reproches à opérer en
+       * un tour : ni le prompt (179 476 caractères) ni la SORTIE — une chirurgie
+       * documentée par reproche — ne tenaient dans une demi-heure d'appel. Et c'était
+       * contraire au contrat des gabarits eux-mêmes : « les verdicts des juges de FOND »
+       * (W1), « reproches de style » (W2), « Juge Enfant » (W3).
+       */
+      const verdictsDeLaPasse = verdictsEchec.filter((v) => passForJudge(v.judgeKey) === pass);
       texte = await appliquerPasse(
         deps,
         runId,
@@ -498,7 +568,7 @@ export async function runChapterTribunal(
         pass,
         boucle,
         texte,
-        verdictsEchec,
+        verdictsDeLaPasse,
       );
     }
   }
@@ -509,6 +579,51 @@ export async function runChapterTribunal(
     `Boucle de Tribunal épuisée sans décision (chapitre ${chapterIndex}).`,
     { chapterIndex },
   );
+}
+
+/**
+ * Réduit chaque verdict à ce qu'une passe de réécriture LIT : le juge, sa note globale, et
+ * ses reproches (critère, gravité, citation, explication, suggestion). Une forme inattendue
+ * passe entière — mieux vaut un prompt gros qu'un reproche perdu.
+ */
+/** Reproches par juge et par passe : la boucle est ITÉRATIVE, on opère le pire d'abord. */
+const CHARGES_MAX_PAR_JUGE = 3;
+/**
+ * Et un plafond GLOBAL par passe : huit chirurgies par tour. Trois reproches par juge sur
+ * huit juges de fond en font vingt-quatre, et vingt-quatre chirurgies sous contraintes
+ * croisées (ancres verbatim, balises intactes, longueur tenue) ont fait délibérer W1 plus
+ * de trente minutes sans rendre une ligne. Huit par boucle × trois boucles convergent.
+ */
+const CHARGES_MAX_PAR_PASSE = 8;
+
+function chargesDesVerdicts(
+  verdicts: readonly { judgeKey: string; payload: unknown }[],
+): unknown[] {
+  let budget = CHARGES_MAX_PAR_PASSE;
+  return verdicts.map(({ judgeKey, payload }) => {
+    const p = payload as { charges?: unknown; overall?: unknown; summary?: unknown } | null;
+    if (!Array.isArray(p?.charges)) return { judgeKey, payload };
+    /**
+     * Au plus TROIS reproches par juge, les « majeur » d'abord. Une passe qui reçoit tout
+     * doit tout opérer en un tour — c'est ce qui a pendu W1 deux fois. Trois boucles de
+     * trois reproches convergent ; une boucle de cent reproches meurt au timeout, et le
+     * chapitre ne s'améliore jamais.
+     */
+    const graves = [...p.charges].sort((a, b) => {
+      const rang = (c: unknown): number =>
+        (c as { severity?: unknown } | null)?.severity === "majeur" ? 0 : 1;
+      return rang(a) - rang(b);
+    });
+    const retenues = graves.slice(0, Math.min(CHARGES_MAX_PAR_JUGE, Math.max(0, budget)));
+    budget -= retenues.length;
+    return {
+      judgeKey,
+      overall: p.overall,
+      summary: p.summary,
+      charges: retenues,
+      chargesOmises: Math.max(0, graves.length - retenues.length),
+    };
+  });
 }
 
 /** La pièce du chapitre i, par POSITION (docs/04 : position = i + 1). */
@@ -576,7 +691,16 @@ async function appliquerPasse(
   const values: Record<string, string> = {
     ...standard,
     chapterText: texte,
-    verdicts: JSON.stringify(verdictsEchec, null, 2),
+    /**
+     * Les CHARGES seules — pas la comptabilité des juges. Le contrat des passes est
+     * explicite (« chaque reproche porte une citation EXACTE… c'est là que tu as le droit
+     * d'intervenir ») : le chirurgien lit les reproches, jamais les notes par critère, les
+     * forces ni les résumés. Servir les verdicts ENTIERS a compilé W1 à 179 476 caractères
+     * (112 759 de verdicts), et le tour unique — délibération + chapitre réécrit — n'a pas
+     * fini en trente minutes : deux timeouts, zéro token. La troisième forme du défaut
+     * D-054, à l'échelle du Tribunal.
+     */
+    verdicts: JSON.stringify(chargesDesVerdicts(verdictsEchec), null, 1),
     wordCountBefore: String(texte.split(/\s+/).length),
     pieceTitle: chapitre.title,
     readability: JSON.stringify(
@@ -588,6 +712,10 @@ async function appliquerPasse(
 
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
   const stepKey = `${pass}:chapitre:${chapterIndex}:boucle:${Math.max(1, boucle)}`;
+  deps.log.info(
+    { runId, stepKey, promptChars: compiled.content.length },
+    "passe : appel passerelle",
+  );
   const result = await gateway.run({
     promptKey,
     compiled: compiled.content,
@@ -595,6 +723,10 @@ async function appliquerPasse(
     outputSchema: passOutputSchema(deps, promptKey),
     meta: { runId, stepKey, context: `Boucle qualité — ${stepKey}` },
     priority: "background",
+    // Une passe EXÉCUTE des reproches déjà motivés — la conception a eu lieu chez les
+    // juges. Sans cette borne, W1 a pensé plus de trente minutes par tour (flux
+    // `thinking_tokens` mesuré, 2026-08-11) et n'a jamais rendu une ligne.
+    effort: "medium",
   });
   if (!result.ok) {
     /**

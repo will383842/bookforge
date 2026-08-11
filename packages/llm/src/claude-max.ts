@@ -226,6 +226,7 @@ export class ClaudeMaxTransport implements LlmTransport {
         allowDangerouslySkipPermissions: true,
         // Pas de persistance de session : « un appel = une session éphémère ».
         persistSession: false,
+        ...(request.effort ? { effort: request.effort } : {}),
         ...(this.#cwd ? { cwd: this.#cwd } : {}),
       },
     });

@@ -12,8 +12,16 @@
 
 import { BookForgeError } from "../errors";
 
-/** Types d'encadré autorisés (docs/09 §2). Liste fermée. */
-export const ENCADRE_TYPES = ["exemple", "attention", "action", "citation"] as const;
+/**
+ * Types d'encadré autorisés (docs/09 §2). Liste fermée.
+ *
+ * `exercice` ajouté le 2026-08-11 (D-057) : les moules `guide` et `workbook` promettent des
+ * encadrés d'exercice (`fabrication.exerciseBoxes`), la spécialisation S2 du moule les
+ * IMPOSE au rédacteur — et la liste de docs/09 §2, antérieure à ces moules, les refusait.
+ * Le premier chapitre réel d'un guide est mort exactement là. L'écart à docs/09 est
+ * consigné ; la feuille de style dédiée n'est chargée que si le moule le demande.
+ */
+export const ENCADRE_TYPES = ["exemple", "attention", "action", "citation", "exercice"] as const;
 export type EncadreType = (typeof ENCADRE_TYPES)[number];
 
 /** Balises à contenu, qui doivent être refermées. */

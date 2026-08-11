@@ -605,6 +605,25 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     })),
   chapterBrief: (ctx) => briefDuChapitre(ctx),
   chapterBriefs: fromStep("A4"),
+  /**
+   * Les visuels que le plan A5 a ARRÊTÉS pour le chapitre courant — clé définitive,
+   * placement, message. C'est la liste FERMÉE des `{{fig:…}}` que le rédacteur a le droit
+   * de poser : sans elle, E3 inventait ses clés (« listecollee », 2026-08-11) et le
+   * chapitre mourait en aval sur « pas d'asset approuvé ». L'autorité décide, le rédacteur
+   * ne devine pas (D-054) — même patron que `chapterBrief`.
+   */
+  chapterVisuals: (ctx) => {
+    const index = exigeChapitre(ctx);
+    return planDesVisuels(ctx)
+      .filter((v) => v.chapterPosition === index)
+      .map((v) => ({
+        figKey: v.figKey,
+        type: v.type,
+        title: v.title,
+        placement: v.placement,
+        singleMessage: v.singleMessage,
+      }));
+  },
   chapterContent: (ctx) => pieceDuChapitre(ctx).content,
   // Des EXTRAITS, comme le gabarit le dit — pas le manuscrit entier sous un autre nom.
   //

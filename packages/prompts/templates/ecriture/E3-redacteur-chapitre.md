@@ -12,6 +12,7 @@ variables:
   - styleGuide
   - facts
   - analogies
+  - chapterVisuals
   - wordsPerChapterTarget
   - chapterEndingRule
   - forbidden
@@ -54,6 +55,10 @@ Faits vérifiés utilisables. Tu ne peux avancer AUCUN chiffre absent de cette l
 Analogies disponibles, à préférer à toute explication abstraite :
 {{analogies}}
 
+Les visuels ARRÊTÉS par le plan pour CE chapitre — leurs clés sont définitives, leur
+placement est décidé :
+{{chapterVisuals}}
+
 Longueur cible de CE chapitre : {{wordsPerChapterTarget}} mots. C'est la part du chapitre,
 arrêtée par le plan — jamais la longueur du livre entier.
 
@@ -75,8 +80,15 @@ RÈGLES
 4. {{chapterEndingRule}}
 5. Marque d'un `{{lexique:terme}}` chaque terme technique à sa PREMIÈRE occurrence, une
    seule fois.
-6. Place un `{{fig:<clé>}}` là où un visuel aide réellement — jamais pour décorer.
+6. Pose un `{{fig:<clé>}}` pour CHAQUE visuel arrêté par le plan pour ce chapitre, à
+   l'endroit que son `placement` décrit — la clé recopiée à l'IDENTIQUE, une fois chacune.
+   Tu n'en inventes AUCUNE autre : une clé hors du plan n'a pas d'image derrière elle et
+   fait échouer le chapitre entier. Si le plan n'en prévoit aucun pour ce chapitre, aucun
+   `{{fig:…}}` n'apparaît.
 7. N'utilise que les balises autorisées : `fig`, `encadre`, `aretenir`, `lexique`, `action`.
+   Un `encadre` porte OBLIGATOIREMENT l'un de ces types, en minuscules et sans autre
+   graphie : `exemple`, `attention`, `action`, `citation`, `exercice`. Tout autre type —
+   ou une majuscule — fait échouer la fabrication du chapitre entier.
    Toute autre balise fait échouer la fabrication.
 8. Pas de superlatif non étayé, pas de promesse de résultat, aucune formule creuse.
 

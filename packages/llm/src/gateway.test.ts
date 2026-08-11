@@ -206,6 +206,25 @@ describe("retries réseau (docs/05 §4)", () => {
     expect(delaiDeLAppel(15 * 60_000, requete({ tools: ["web_search"] }))).toBe(45 * 60_000);
   });
 
+  it("laisse TRENTE minutes à un prompt long même SANS outil — la réécriture n'est pas une réponse courte", () => {
+    /**
+     * `W1-chirurgien-du-fond` est mort le 2026-08-11 : « abandonné après 900 s ». Aucun
+     * outil — donc le délai par défaut — mais un prompt de ~80 000 caractères dont la
+     * sortie attendue est un chapitre entier retravaillé. La règle « sans outil, quinze
+     * minutes suffisent » refaisait l'erreur de `maxTurns` : un chiffre posé sur la forme
+     * de l'appel (outillé ou non), pas sur son TRAVAIL. La taille du prompt compilé est le
+     * seul indice de travail dont la passerelle dispose ; au-delà de 40 000 caractères, la
+     * sortie est presque toujours un texte long, et l'abandon à la quinzième minute jette
+     * quatorze minutes payées.
+     */
+    const long = "x".repeat(40_000);
+    expect(delaiDeLAppel(15 * 60_000, requete({ compiled: long }))).toBe(30 * 60_000);
+    // Les deux règles ne s'additionnent pas : outillé ET long → le plus grand des deux.
+    expect(delaiDeLAppel(15 * 60_000, requete({ compiled: long, tools: ["web_search"] }))).toBe(
+      45 * 60_000,
+    );
+  });
+
   it("ne RÉDUIT jamais un délai que l'appelant a voulu plus long", () => {
     // Le plancher est un plancher. Un exploitant qui pose une heure pour tout le monde ne
     // doit pas voir ses étapes de recherche ramenées à quarante-cinq minutes par une règle

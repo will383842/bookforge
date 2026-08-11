@@ -150,9 +150,25 @@ export function extractJson(text: string): unknown {
  */
 const DELAI_AVEC_OUTILS_MS = 45 * 60_000;
 
+/**
+ * Et le même raisonnement vaut pour un appel SANS outil dont le prompt est long.
+ *
+ * `W1-chirurgien-du-fond` est mort le 2026-08-11 : « abandonné après 900 s ». La règle
+ * « sans outil, le délai par défaut suffit » refaisait l'erreur de `maxTurns`, un chiffre
+ * posé sur la FORME de l'appel (outillé ou non) et pas sur son TRAVAIL. Un prompt de
+ * 80 000 caractères dont la sortie attendue est un chapitre retravaillé n'est pas une
+ * réponse structurée courte. La taille du compilé est le seul indice de travail dont la
+ * passerelle dispose ; au-delà de 40 000 caractères, trente minutes — un abandon à la
+ * quinzième jette quatorze minutes payées.
+ */
+const DELAI_PROMPT_LONG_MS = 30 * 60_000;
+const SEUIL_PROMPT_LONG = 40_000;
+
 export function delaiDeLAppel(defaut: number, request: LlmRequest): number {
   const outille = (request.tools?.length ?? 0) > 0;
-  return outille ? Math.max(defaut, DELAI_AVEC_OUTILS_MS) : defaut;
+  if (outille) return Math.max(defaut, DELAI_AVEC_OUTILS_MS);
+  if (request.compiled.length >= SEUIL_PROMPT_LONG) return Math.max(defaut, DELAI_PROMPT_LONG_MS);
+  return defaut;
 }
 
 export class Gateway implements LlmGateway {

@@ -10,7 +10,7 @@ variables:
   - chapterText
   - wordCountBefore
   - verdicts
-  - facts
+  - factsDigest
   - wordsPerChapterTarget
   - forbidden
 selfChecks:
@@ -53,7 +53,7 @@ là, et nulle part ailleurs, que tu as le droit d'intervenir.
 {{verdicts}}
 
 Faits vérifiés. Tu ne peux avancer AUCUN chiffre, date ou nom propre absent de cette liste :
-{{facts}}
+{{factsDigest}}
 
 Longueur cible du chapitre : {{wordsPerChapterTarget}} mots — la part du chapitre arrêtée
 par le plan, jamais la longueur du livre entier.

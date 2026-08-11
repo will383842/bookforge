@@ -1,0 +1,22 @@
+/* ------------------------------------------------------------ encadrés d'exercice
+ *
+ * Chargé UNIQUEMENT quand le moule promet des encadrés d'exercice
+ * (`fabrication.exerciseBoxes` — moules guide et workbook). C'est le drapeau qui décide :
+ * sans lui, un encadré `exercice` égaré retombe sur le style générique des encadrés.
+ *
+ * Le trait double fait le repérage au feuilletage que la spécialisation du moule exige :
+ * « les éléments graphiques servent à repérer […] un encadré d'exercice au feuilletage ».
+ */
+
+aside.encadre-exercice {
+  border-style: double;
+  border-width: 3px;
+}
+
+aside.encadre-exercice > p:first-child {
+  font-weight: bold;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+  text-indent: 0;
+  margin-bottom: 0.4em;
+}

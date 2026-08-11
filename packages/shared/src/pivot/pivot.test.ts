@@ -84,6 +84,15 @@ describe("le parseur est STRICT — aucun passage silencieux", () => {
     refus("{{encadre}}x{{/encadre}}", /Type d'encadré inconnu/);
   });
 
+  it("accepte l'encadré d'exercice — la promesse des moules guide et workbook (D-055/D-057)", () => {
+    // `exerciseBoxes` promettait des encadrés d'exercice que personne n'implémentait : la
+    // spécialisation du moule guide les IMPOSE au rédacteur, et le parseur les refusait —
+    // premier chapitre réel mort sur « Type d'encadré inconnu "Exercice" » (2026-08-11).
+    // La casse reste stricte : `Exercice` avec majuscule demeure une faute du rédacteur.
+    expect(() => parsePivot("{{encadre:exercice}}Essayez ceci.{{/encadre}}")).not.toThrow();
+    refus("{{encadre:Exercice}}x{{/encadre}}", /Type d'encadré inconnu/);
+  });
+
   it("refuse une balise autonome sans valeur", () => {
     refus("{{fig:}}", /exige une valeur/);
     refus("{{lexique:   }}", /exige une valeur/);

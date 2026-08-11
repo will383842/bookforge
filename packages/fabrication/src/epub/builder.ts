@@ -52,11 +52,15 @@ export function themesRoot(): string {
 }
 
 /** Le CSS du livre : thème par défaut, PLUS la surcouche fiches si le moule la demande. */
-export function loadTheme(options: { artifactCards: boolean }): string {
+export function loadTheme(options: { artifactCards: boolean; exerciseBoxes?: boolean }): string {
   const racine = themesRoot();
-  const base = readFileSync(join(racine, "default.css"), "utf8");
-  if (!options.artifactCards) return base;
-  return `${base}\n${readFileSync(join(racine, "fiches.css"), "utf8")}`;
+  let css = readFileSync(join(racine, "default.css"), "utf8");
+  if (options.artifactCards) css += `\n${readFileSync(join(racine, "fiches.css"), "utf8")}`;
+  // Le jumeau de `artifactCards`, resté lettre morte jusqu'au 2026-08-11 (D-055 : « un
+  // drapeau qui ne décide de rien ») : c'est LUI qui charge le style des encadrés
+  // d'exercice promis par les moules guide et workbook.
+  if (options.exerciseBoxes) css += `\n${readFileSync(join(racine, "exercices.css"), "utf8")}`;
+  return css;
 }
 
 /* ------------------------------------------------------------------ entrées */
