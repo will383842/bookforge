@@ -1350,21 +1350,18 @@ function sourcesDeQuatrieme(ctx: RunContext): unknown {
   };
 }
 
-/** Le titre RETENU par Z1 — la variante recommandée, pas la délibération entière. */
+/**
+ * Le titre et le sous-titre DU LIVRE — rien d'autre.
+ *
+ * La première version servait AUSSI la variante recommandée par Z1 et sa justification :
+ * un buffet. Sur la première couverture réelle (2026-08-11), I6 y a picoré une accroche
+ * (« Ne lui faites pas écrire vos messages ») et l'a posée en `front.title` — refusée par
+ * l'invariant 8, à raison. La couverture porte le titre du LIVRE : l'optimisation Z1 est
+ * une proposition qui attend la décision humaine au checkpoint, pas une matière de
+ * composition. On ne met pas sous les yeux d'un modèle ce qu'il ne doit pas utiliser.
+ */
 function titreRetenu(ctx: RunContext): unknown {
-  const base = { title: ctx.options.title, subtitle: ctx.options.subtitle ?? null };
-  if (!ctx.outputs.has("Z1")) return { ...base, optimized: "AUCUNE optimisation Z1." };
-  const z1 = ctx.outputs.get("Z1") as {
-    variants?: unknown[];
-    recommendedIndex?: unknown;
-    recommendationRationale?: unknown;
-  };
-  const index = typeof z1.recommendedIndex === "number" ? z1.recommendedIndex : 0;
-  return {
-    ...base,
-    optimized: Array.isArray(z1.variants) ? (z1.variants[index] ?? null) : null,
-    rationale: z1.recommendationRationale ?? null,
-  };
+  return { title: ctx.options.title, subtitle: ctx.options.subtitle ?? null };
 }
 
 /**

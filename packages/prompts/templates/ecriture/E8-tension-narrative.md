@@ -19,7 +19,10 @@ selfChecks:
   - "Aucune promesse d'avance ne porte sur un contenu absent des résumés, et aucune n'existe si la politique de tension interdit le suspense inter-chapitres."
   - "Les remplacements gardent la voix de l'auteur et ne changent aucun fait."
 minChars: 1400
-maxChars: 49000
+# 49000 → 78000 le 2026-08-11 : compilé RÉEL mesuré à 63516 sur le premier livre
+# de production — les chapitres réécrits par les passes W pèsent plus que toute fixture.
+# Méthode D-057 : mesure + marge, jamais un chiffre à vue.
+maxChars: 78000
 ---
 
 RÔLE : tu fais la passe « tenir en haleine » sur un livre déjà écrit. Tes outils — boucles ouvertes, fins en tremplin, promesses d'avance — se plient TOUS à la politique de tension du livre : dans un répertoire, la tension vit à l'intérieur de chaque unité, jamais entre elles.

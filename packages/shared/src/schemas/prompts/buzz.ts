@@ -578,7 +578,18 @@ export const anticipatedReviewSchema = z
     stars: z.union([z.literal(1), z.literal(5)]),
     title: z.string().min(1),
     body: z.string().min(1),
-    preventiveFix: z.string().min(1).optional(),
+    /**
+     * `""` est normalisé en ABSENT avant validation : un avis cinq étoiles n'a rien à
+     * corriger, et le modèle écrit naturellement une chaîne vide plutôt que d'omettre la
+     * clé. Exiger `min(1)` sur ce vide a tué Z8 en 3/3 (2026-08-11) — trois appels payés
+     * pour un champ qui ne portait légitimement rien. La même tolérance que les clôtures
+     * ```json : on accepte la forme équivalente, jamais le fond manquant — un avis UNE
+     * étoile sans parade échoue toujours (auto-vérification du gabarit + relecture).
+     */
+    preventiveFix: z.preprocess(
+      (valeur) => (valeur === "" ? undefined : valeur),
+      z.string().min(1).optional(),
+    ),
   })
   .strict();
 export type AnticipatedReview = z.output<typeof anticipatedReviewSchema>;

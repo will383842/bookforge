@@ -21,7 +21,8 @@ selfChecks:
   - "Chaque idée-clé est formulée de façon autonome : on la comprend sans avoir lu le chapitre."
   - "Les termes du glossaire sont employés exactement comme dans la bible, sans synonyme concurrent."
 minChars: 1300
-maxChars: 51000
+# 51000 → 72000 le 2026-08-11 : compilé RÉEL mesuré à 60325 — méthode D-057 (mesure + marge).
+maxChars: 72000
 ---
 
 RÔLE : tu écris « L'ESSENTIEL DU LIVRE » — la synthèse qui condense tout l'ouvrage et se relit d'une traite, dans le budget de mots donné plus bas.

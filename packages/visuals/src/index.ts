@@ -1,4 +1,5 @@
 export { closeRenderBrowser, getRenderBrowser } from "./browser.js";
+export { disposerBlocs, type ContenusCouverture } from "./cover/mise-en-page.js";
 export {
   ARCHETYPES,
   CHARTE_AXION,

@@ -47,7 +47,10 @@ import {
   uriDeDonnees,
   verifyChartFacts,
   wcagContrastRatio,
+  choisirArchetype,
+  disposerBlocs,
   harmoniserDirection,
+  melangeHex,
 } from "@bookforge/visuals";
 import { compilePrompt } from "@bookforge/prompts";
 import { planDesVisuels, resolveVariables, visuelPlanifie, type RunContext } from "./context";
@@ -800,16 +803,55 @@ async function derniereCompositionI6(deps: ExecutorDeps, ctx: RunContext): Promi
   return etat?.output ?? undefined;
 }
 
-/** La couleur de texte de la direction : celle qui contraste le plus avec son fond. */
+/** Le contenu d'une couche telle qu'I6 l'a ÉCRITE — la matière, jamais sa géométrie. */
+function texteDeBloc(
+  blocks: readonly { layer: string; kind: string; content?: string }[],
+  layer: string,
+): string | undefined {
+  const bloc = blocks.find((b) => b.layer === layer && b.kind === "text");
+  const texte = bloc?.content?.trim();
+  return texte !== undefined && texte.length > 0 ? texte : undefined;
+}
+
+/**
+ * Le nom de plume tel qu'il doit paraître. On le relit à la SOURCE (page auteur Z7, sinon
+ * le persona) plutôt que dans ce que le modèle a recopié : un nom d'auteur inventé sur une
+ * couverture est le genre de faute qui ne se rattrape pas après impression.
+ */
+function nomDePlume(ctx: RunContext): string {
+  const z7 = ctx.outputs.get("Z7") as { authorName?: unknown } | undefined;
+  if (typeof z7?.authorName === "string" && z7.authorName.trim().length > 0) {
+    return z7.authorName.trim();
+  }
+  return ctx.persona.penName;
+}
+
+/**
+ * La couleur de texte de la direction : celle qui contraste le plus avec les surfaces que
+ * le compositeur peindra RÉELLEMENT sous le texte.
+ *
+ * L'ancienne règle optimisait contre les DEUX extrémités de la palette. Sur une palette
+ * pleine amplitude (blanc ↔ noir), AUCUNE couleur ne contraste avec les deux — la
+ * « meilleure » était un gris moyen, et la première couverture réelle est morte à 2,03:1
+ * (invariant 6, 2026-08-11). Or les archétypes tiennent une règle de polarité : toute
+ * surface portante est un mélange à part de sombre ≥ 0,45. Les surfaces à affronter sont
+ * donc le pôle SOMBRE et le mélange 0,45 — et le blanc pur les bat toujours.
+ */
 export function couleurDeTexte(direction: CoverDirections["directions"][number]): string {
   const [fondA, fondB] = direction.palette;
-  const reference = fondB ?? fondA ?? "#000000";
+  const a = fondA ?? "#000000";
+  const b = fondB ?? a;
+  const sombre = wcagContrastRatio(a, "#ffffff") >= wcagContrastRatio(b, "#ffffff") ? a : b;
+  const clair = sombre === a ? b : a;
+  const surfaceLaPlusClaire = melangeHex(sombre, clair, 0.45);
   let meilleure = direction.palette[direction.palette.length - 1] ?? "#ffffff";
   let meilleurRatio = 0;
-  for (const candidate of direction.palette) {
+  // Le blanc et la crème de la charte sont TOUJOURS candidats : une palette dont toutes
+  // les couleurs vivent au milieu ne doit pas condamner la couverture.
+  for (const candidate of [...direction.palette, "#ffffff", "#FFF5EC"]) {
     const ratio = Math.min(
-      wcagContrastRatio(candidate, fondA ?? reference),
-      wcagContrastRatio(candidate, reference),
+      wcagContrastRatio(candidate, sombre),
+      wcagContrastRatio(candidate, surfaceLaPlusClaire),
     );
     if (ratio > meilleurRatio) {
       meilleurRatio = ratio;
@@ -876,9 +918,44 @@ export async function runCoverRender(
   const fondImporte = await chargerFondImporte(deps, ctx.bookId, attendue);
   const optionsFond = fondImporte === undefined ? {} : { backgroundSvg: fondImporte };
 
-  const composed = composeCover(direction, attendue, i6.blocks, style, optionsFond);
-  const sansTexte = composeCover(direction, attendue, i6.blocks, style, {
+  /**
+   * LES RECTANGLES VIENNENT DU CODE, les textes du modèle (D-058).
+   *
+   * I6 rendait les deux. Trois cycles de trois tentatives ont été brûlés sur « la couche
+   * front.title sort de la surface de sécurité », et la couverture finalement acceptée
+   * laissait un tiers de la face vide — marges tenues, contraste tenu, aucun équilibre.
+   * `disposerBlocs` place sur une grille éditoriale, dans la surface de sécurité par
+   * construction. Le modèle garde ce qui est son métier : écrire.
+   */
+  const archetype = choisirArchetype(ctx.options.title, direction.name);
+  const blocs = disposerBlocs(attendue, archetype, {
+    title: ctx.options.title,
+    subtitle: ctx.options.subtitle ?? undefined,
+    authorName: nomDePlume(ctx),
+    banner: texteDeBloc(i6.blocks, "front.banner"),
+    spineText: i6.spineText ?? undefined,
+    back: {
+      category: i6.backCover.category,
+      hook: i6.backCover.hook,
+      pitch: i6.backCover.pitch,
+      bullets: i6.backCover.bullets,
+      comparables: i6.backCover.comparables,
+      proof:
+        i6.backCover.proof === undefined
+          ? undefined
+          : `« ${i6.backCover.proof.quote} » — ${i6.backCover.proof.attribution}`,
+      bio: i6.backCover.bio,
+      footer: i6.backCover.footer,
+    },
+  });
+
+  const composed = composeCover(direction, attendue, blocs, style, {
     ...optionsFond,
+    archetype,
+  });
+  const sansTexte = composeCover(direction, attendue, blocs, style, {
+    ...optionsFond,
+    archetype,
     includeTextLayers: false,
   });
 
@@ -908,7 +985,7 @@ export async function runCoverRender(
 
   const violations = await runCoverInvariants({
     geometry: attendue,
-    blocks: i6.blocks,
+    blocks: blocs,
     backCover: i6.backCover,
     spineText: i6.spineText,
     textColor: texte,
@@ -1002,7 +1079,7 @@ export async function runCoverRender(
   const layers = {
     svg: composed.svg,
     geometry: attendue,
-    blocks: i6.blocks,
+    blocks: blocs,
     direction: direction.name,
     /** docs/13 §2 : la fabrication compare CE compte à celui du PDF intérieur. */
     pageCountReference: pageCount,

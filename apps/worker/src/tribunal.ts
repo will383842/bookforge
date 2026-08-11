@@ -1061,8 +1061,38 @@ export async function runRejudgeDiff(
     if (!modifie) continue;
 
     rejudged.push(chapterIndex);
+
+    /**
+     * IDEMPOTENCE PAR JUGE — la même que le Tribunal de chapitre, et elle manquait ICI.
+     * Sans elle, chaque reprise re-jugeait TOUT (36 appels), écrivait de nouveaux refus,
+     * re-pausait — et l'arbitrage relançait la roue : trois tours mesurés le 2026-08-11,
+     * 108 puis 121 puis 143 verdicts arbitrés pour le même texte inchangé. Un verdict de
+     * re-jugement déjà rendu est RELU ; un verdict arbitré vaut passage.
+     */
+    const dejaRendus = await prisma.verdict.findMany({
+      where: { runId, targetType: "chapter_version", targetId, loop: MAX_JUDGE_LOOPS + 1 },
+      orderBy: { createdAt: "asc" },
+    });
+    const parJuge = new Map<string, (typeof dejaRendus)[number]>();
+    for (const verdict of dejaRendus) {
+      const connu = parJuge.get(verdict.judgeKey);
+      // Le meilleur état l'emporte : un verdict arbitré ou passé prime sur un refus.
+      if (connu === undefined || verdict.passed || verdict.humanOverride) {
+        parJuge.set(verdict.judgeKey, verdict);
+      }
+    }
+
     const vues: VerdictView[] = [];
     for (const juge of juges) {
+      const archive = parJuge.get(juge.key);
+      if (archive !== undefined) {
+        vues.push({
+          judgeKey: juge.key,
+          blocking: juge.blocking,
+          passed: archive.passed || archive.humanOverride,
+        });
+        continue;
+      }
       const outcome = await runJudge(gateway, {
         judge: juge,
         target: {
@@ -1149,8 +1179,35 @@ export async function runDoubleJury(
   const manuscritMelange = buildShuffledManuscript(ctx.pieces);
   const coutures = buildSeams(chapitres);
 
+  /**
+   * IDEMPOTENCE PAR JUGE — la même que le Tribunal de chapitre et le rejugement-diff, qui
+   * manquait ici aussi : chaque reprise rejugeait les neuf juges du manuscrit (≈ 18 min
+   * de quota), écrivait de nouveaux refus, re-pausait — la roue du 2026-08-11. Un verdict
+   * déjà rendu est relu ; un verdict arbitré vaut passage.
+   */
+  const dejaRendusJury = await prisma.verdict.findMany({
+    where: { runId, targetType: "book", targetId: "manuscrit", loop: 1 },
+    orderBy: { createdAt: "asc" },
+  });
+  const parJugeJury = new Map<string, (typeof dejaRendusJury)[number]>();
+  for (const verdict of dejaRendusJury) {
+    const connu = parJugeJury.get(verdict.judgeKey);
+    if (connu === undefined || verdict.passed || verdict.humanOverride) {
+      parJugeJury.set(verdict.judgeKey, verdict);
+    }
+  }
+
   const vues: VerdictView[] = [];
   for (const juge of juges) {
+    const archive = parJugeJury.get(juge.key);
+    if (archive !== undefined) {
+      vues.push({
+        judgeKey: juge.key,
+        blocking: juge.blocking,
+        passed: archive.passed || archive.humanOverride,
+      });
+      continue;
+    }
     const outcome = await runJudge(gateway, {
       judge: juge,
       target: {

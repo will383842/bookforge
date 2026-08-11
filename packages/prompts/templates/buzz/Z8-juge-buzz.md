@@ -99,5 +99,6 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - `bestQuotes` contient MES meilleures phrases, indépendamment de celles qu'on me propose.
 - `anticipatedReviews` compte six entrées, trois à une étoile et trois à cinq.
 - Chaque avis à une étoile porte un `preventiveFix` applicable avant publication.
+- Les avis à cinq étoiles n'ont PAS de `preventiveFix` : omets la clé, rien à corriger.
 - `passed` vaut vrai si et seulement si `overall` atteint le seuil fourni ; sinon
   `blockingReasons` n'est pas vide.

@@ -17,7 +17,10 @@ selfChecks:
   - "Les titres se lisent ensemble comme une progression, sans deux formulations jumelles."
   - "Aucun titre ne promet un résultat que le chapitre ne démontre pas."
 minChars: 1200
-maxChars: 45000
+# 45000 → 68000 le 2026-08-11 : compilé RÉEL mesuré à 55542 sur le premier livre
+# de production — les chapitres réécrits par les passes W pèsent plus que toute fixture.
+# Méthode D-057 : mesure + marge, jamais un chiffre à vue.
+maxChars: 68000
 ---
 
 RÔLE : tu réécris tous les titres du livre — chapitres et sections — pour qu'ils donnent envie de lire la page suivante, et tu produis la forme courte que la mise en page imprimera en en-tête.

@@ -57,7 +57,7 @@ Carte d'Identité du livre :
 Charte visuelle du livre :
 {{artDirection}}
 
-Titre et sous-titre retenus :
+Titre et sous-titre DU LIVRE — `front.title` et `front.subtitle` les recopient MOT POUR MOT, sans variante, sans accroche à leur place :
 {{titleAndSubtitle}}
 
 Nom d'auteur tel qu'il doit apparaître :
@@ -103,6 +103,13 @@ RÈGLES
    code-barres y sera imprimé par-dessus : tout ce qui s'y trouve disparaît. Les mentions de
    pied se placent AU-DESSUS d'elle.
 9. Aucun texte à moins de la marge de sécurité d'un bord de coupe ou d'une pliure de dos.
+   L'ARITHMÉTIQUE, à vérifier pour CHAQUE bloc avant de répondre (valeurs dans la
+   géométrie fournie) :
+   — 4e de couverture : xMm ≥ bleedMm + safetyMm, et xMm + widthMm ≤ bleedMm + pageWidthMm − safetyMm ;
+   — face avant : xMm ≥ bleedMm + pageWidthMm + spineMm + safetyMm, et xMm + widthMm ≤ widthMm(document) − bleedMm − safetyMm ;
+   — partout : yMm ≥ bleedMm + safetyMm, et yMm + heightMm ≤ heightMm(document) − bleedMm − safetyMm.
+   Une seule inégalité violée fait rejeter la réponse ENTIÈRE : pose chaque nombre, fais
+   chaque somme, compare — ne place jamais un bloc à l'estime.
 10. Le dos ne porte du texte que si le nombre de pages atteint le seuil autorisé par la
     géométrie fournie. En dessous, le dos reste muet : l'imprimeur refuserait le fichier.
 11. Tout texte posé doit rester lisible sur le fond qui se trouve réellement sous lui, avec
@@ -128,6 +135,12 @@ Noms de couches autorisés : `front.background`, `front.veil`, `front.title`,
 `front.subtitle`, `front.author`, `front.banner`, `spine.title`, `spine.author`,
 `spine.publisher`, `back.category`, `back.hook`, `back.bullets`, `back.pitch`,
 `back.comparables`, `back.proof`, `back.bio`, `back.footer`, `back.barcode-safe`.
+
+Types de bloc autorisés — TROIS, et pas un de plus : `text` (porte `content` et
+`fontSizePt`), `image` (une surface, sans texte), `reserved` (une zone qu'on protège et
+qu'on laisse vide — la zone du code-barres). Aucun autre mot n'existe : ni `shape`, ni
+`zone`, ni `background`. Une couche décorative est un `image` ; une couche à protéger est
+un `reserved`.
 
 AUTO-VÉRIFICATIONS — les huit premières sont bloquantes : une seule en défaut et le livre ne
 part pas en fabrication

@@ -101,6 +101,52 @@ describe("identité — la marque infléchit sans écraser", () => {
     expect(h.palette[2]).toBe(direction.palette[2]);
   });
 
+  it("l'harmonisation mesure la POLARITÉ — une palette claire-d'abord garde son pôle clair clair", () => {
+    /**
+     * La première couverture réelle (2026-08-11) : I6 a rendu ["#FFFFFF", "#1A1A1A", …] —
+     * le clair D'ABORD. L'harmonisation supposait l'ordre sombre→clair : le blanc partait
+     * vers la brique, le noir vers la crème, le segment s'effondrait en brun moyen et le
+     * contraste mesuré tombait à 1,18:1 sous le titre. La polarité se MESURE en luminance.
+     */
+    const claireDAbord: CoverDirection = {
+      ...direction,
+      palette: ["#FFFFFF", "#1A1A1A", "#4D4D4D"],
+    };
+    const h = harmoniserDirection(claireDAbord);
+    const luminance = (hex: string): number => {
+      const v = parseInt(hex.slice(1), 16);
+      return ((v >> 16) & 255) * 0.2126 + ((v >> 8) & 255) * 0.7152 + (v & 255) * 0.0722;
+    };
+    // Le pôle clair reste FRANCHEMENT clair, le sombre franchement sombre.
+    expect(luminance(h.palette[0]!)).toBeGreaterThan(200);
+    expect(luminance(h.palette[1]!)).toBeLessThan(60);
+  });
+
+  it("l'inflexion reste MINORITAIRE : la direction domine sa propre couverture", () => {
+    /**
+     * Le casseur d'origine vérifiait « différent de l'original » — vrai dans les deux sens.
+     * Il a laissé passer une inflexion écrite à l'envers : 82 % de marque, et toutes les
+     * couvertures en terracotta saturé (J11, note 5,6, 2026-08-11). On mesure désormais la
+     * PART : chaque pôle harmonisé reste plus proche de sa couleur d'origine que de la
+     * couleur de marque vers laquelle il tire.
+     */
+    const distance = (x: string, y: string): number => {
+      const [a, b] = [parseInt(x.slice(1), 16), parseInt(y.slice(1), 16)];
+      return (
+        Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) +
+        Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) +
+        Math.abs((a & 255) - (b & 255))
+      );
+    };
+    const h = harmoniserDirection(direction);
+    expect(distance(h.palette[0]!, direction.palette[0]!)).toBeLessThan(
+      distance(h.palette[0]!, CHARTE_AXION.brique),
+    );
+    expect(distance(h.palette[1]!, direction.palette[1]!)).toBeLessThan(
+      distance(h.palette[1]!, CHARTE_AXION.creme),
+    );
+  });
+
   it("deux directions différentes restent différentes APRÈS harmonisation — pas d'uniforme", () => {
     const autre: CoverDirection = { ...direction, palette: ["#0b3d2e", "#f2efe6", "#c8a24a"] };
     const h1 = harmoniserDirection(direction);

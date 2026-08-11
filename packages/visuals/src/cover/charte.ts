@@ -54,14 +54,43 @@ const INFLEXION = 0.18;
  * contraste de l'invariant 6 s'applique à la palette harmonisée exactement comme à
  * l'originale, puisque c'est ELLE que le fond peint désormais.
  */
+/** Luminance relative approchée d'un hex — assez pour ordonner deux pôles. */
+export function luminanceHex(hex: string): number {
+  const v = parseInt(hex.slice(1), 16);
+  return ((v >> 16) & 255) * 0.2126 + ((v >> 8) & 255) * 0.7152 + (v & 255) * 0.0722;
+}
+
 export function harmoniserDirection(direction: CoverDirection): CoverDirection {
   const [premiere, seconde, ...reste] = direction.palette;
   if (premiere === undefined || seconde === undefined) return direction;
+  /**
+   * La polarité se MESURE, elle ne se suppose pas. I6 ne garantit aucun ordre : la
+   * première couverture réelle est arrivée claire-d'abord (["#FFFFFF", "#1A1A1A", …]),
+   * l'inflexion supposée sombre→clair a mélangé le blanc vers la brique et le noir vers
+   * la crème — segment effondré en brun moyen, contraste mesuré à 1,18:1 sous le titre,
+   * couverture refusée par l'invariant 6 (2026-08-11). Chaque pôle tire désormais vers le
+   * membre de la marque QUI LUI RESSEMBLE : le sombre vers la brique, le clair vers la
+   * crème, quelles que soient leurs positions.
+   */
+  const premiereEstSombre = luminanceHex(premiere) <= luminanceHex(seconde);
   return {
     ...direction,
     palette: [
-      melangeHex(premiere, CHARTE_AXION.brique, INFLEXION),
-      melangeHex(seconde, CHARTE_AXION.creme, INFLEXION),
+      // melangeHex(a, b, part) pèse A à `part` : la direction doit donc venir EN PREMIER
+      // avec 1 − inflexion. Écrit à l'envers, l'"inflexion de 0,18" appliquait 82 % de
+      // marque — toutes les couvertures sortaient en terracotta saturé, et le juge J11 l'a
+      // refusée (note 5,6 : « brun terracotta saturé ») le 2026-08-11. Le casseur ne voyait
+      // rien : il vérifiait « différent de l'original », ce qui est vrai dans les deux sens.
+      melangeHex(
+        premiere,
+        premiereEstSombre ? CHARTE_AXION.brique : CHARTE_AXION.creme,
+        1 - INFLEXION,
+      ),
+      melangeHex(
+        seconde,
+        premiereEstSombre ? CHARTE_AXION.creme : CHARTE_AXION.brique,
+        1 - INFLEXION,
+      ),
       ...reste,
     ],
   };

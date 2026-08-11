@@ -12,7 +12,7 @@
 import type { CoverBlock, CoverDirection, CoverGeometry, RectMm } from "@bookforge/shared";
 import { z } from "zod";
 import { melangeHex } from "../color.js";
-import { CHARTE_AXION, choisirArchetype, type Archetype } from "./charte.js";
+import { CHARTE_AXION, choisirArchetype, luminanceHex, type Archetype } from "./charte.js";
 
 /** 1 point typographique en millimètres — la seule conversion de corps du studio. */
 export const PT_TO_MM = 25.4 / 72;
@@ -153,8 +153,16 @@ export function generativeBackground(
   archetype: Archetype = "socle-or",
 ): string {
   const [premiere, seconde] = direction.palette;
-  const haut = premiere ?? "#101010";
-  const bas = seconde ?? haut;
+  /**
+   * POLARITÉ MESURÉE, ici aussi. Tous les dosages de ce compositeur pèsent `haut` comme le
+   * pôle SOMBRE (0,78 de `haut` = surface d'assise…). I6 ne garantit aucun ordre : une
+   * palette claire-d'abord a fait peindre les « surfaces sombres » à 78 % de blanc, et la
+   * couverture réelle est morte à 2,03:1 de contraste (2026-08-11, seconde forme du même
+   * défaut que l'harmonisation). Le plus foncé des deux EST `haut`, quel que soit l'ordre.
+   */
+  const a = premiere ?? "#101010";
+  const b = seconde ?? a;
+  const [haut, bas] = luminanceHex(a) <= luminanceHex(b) ? [a, b] : [b, a];
   // Trois arrêts plutôt que deux : un dégradé à deux arrêts se lit comme un défaut de
   // rendu, trois lui donnent une inflexion — c'est la différence entre un fond et un fondu.
   const milieu = melangeHex(haut, bas, 0.45);
@@ -189,7 +197,7 @@ export function generativeBackground(
     `<line x1="0" y1="6" x2="6" y2="0" stroke="${melangeHex(haut, bas, 0.92)}" stroke-width="0.22"/>` +
     `</pattern></defs>`;
   const surTexture = (x: number, y: number, w: number, h: number): string =>
-    `<rect x="${mm(x)}" y="${mm(y)}" width="${mm(w)}" height="${mm(h)}" fill="url(#texture-filets)" opacity="0.5"/>`;
+    `<rect x="${mm(x)}" y="${mm(y)}" width="${mm(w)}" height="${mm(h)}" fill="url(#texture-filets)" opacity="0.18"/>`;
 
   /**
    * LA RÈGLE DE POLARITÉ, apprise à l'œil (2026-08-11) : une couverture n'a qu'UNE couleur
@@ -643,39 +651,24 @@ export function composeCover(
         r.yMm + r.heightMm <= t.yMm ||
         t.yMm + t.heightMm <= r.yMm,
     );
-  const COTE_PASTILLE = 3.2;
-  const pastilles: string[] = [];
-  const yPied = geometry.heightMm - geometry.bleedMm - 6 - COTE_PASTILLE;
-  const candidates: RectMm[] = [
-    // Pied du dos, centrée sur la tranche.
-    {
-      xMm: geometry.bleedMm + geometry.pageWidthMm + geometry.spineMm / 2 - COTE_PASTILLE / 2,
-      yMm: yPied,
-      widthMm: COTE_PASTILLE,
-      heightMm: COTE_PASTILLE,
-    },
-    // Pied de la 4e, marge extérieure.
-    {
-      xMm: geometry.bleedMm + 8,
-      yMm: yPied,
-      widthMm: COTE_PASTILLE,
-      heightMm: COTE_PASTILLE,
-    },
-  ];
-  for (const c of candidates) {
-    if (c.widthMm > 0 && libre(c)) {
-      pastilles.push(
-        `<rect x="${mm(c.xMm)}" y="${mm(c.yMm)}" width="${COTE_PASTILLE}" ` +
-          `height="${COTE_PASTILLE}" fill="${CHARTE_AXION.terracotta}"/>`,
-      );
-    }
-  }
-  // La signature appartient au PREMIER PLAN, comme le texte : les rendus de mesure
-  // (`includeTextLayers: false` — invariants de contraste, détection d'horizon) regardent
-  // le fond, et une pastille dans leur échantillon fausserait la mesure sans rien dire du
-  // fond lui-même.
-  if (pastilles.length > 0 && includeText) {
-    couches.push(`<g id="layer:brand" data-panel="full-wrap">${pastilles.join("")}</g>`);
+  // LA SIGNATURE : un filet fin au pied de la 4e, pas des carrés. J11 a refusé le premier
+  // essai (note 5,6) en décrivant « deux carrés orange vif en bas à gauche » : à 3 mm, une
+  // pastille ne se lit pas comme une signature mais comme un défaut de rendu. Un filet de
+  // 24 × 0,7 mm sous le pied dit la même chose sans se faire remarquer.
+  const LARGEUR_FILET = 24;
+  const HAUTEUR_FILET = 0.7;
+  const filetMarque: RectMm = {
+    xMm: geometry.bleedMm + 8,
+    yMm: geometry.heightMm - geometry.bleedMm - 7,
+    widthMm: LARGEUR_FILET,
+    heightMm: HAUTEUR_FILET,
+  };
+  if (includeText && libre(filetMarque)) {
+    couches.push(
+      `<g id="layer:brand" data-panel="back"><rect x="${mm(filetMarque.xMm)}" ` +
+        `y="${mm(filetMarque.yMm)}" width="${LARGEUR_FILET}" height="${HAUTEUR_FILET}" ` +
+        `fill="${CHARTE_AXION.terracotta}"/></g>`,
+    );
   }
 
   const svg =
