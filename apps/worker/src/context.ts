@@ -978,6 +978,17 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     // vide serait un oubli. Le jour où la maison fige « Axion-IA se prononce … », la liste
     // vivra dans la configuration — pas dans un prompt.
     "AUCUNE prononciation maison figée à ce jour.",
+  /**
+   * Les reproches du juge natif, VUS DEPUIS LA TABLE DU CONTEXTE : aucun.
+   *
+   * T3 tourne d'abord comme harmonisateur, avant que le juge n'ait lu quoi que ce soit — il
+   * n'y a alors rien à appliquer, et le dire est une information. Les charges réelles
+   * n'existent que PENDANT la boucle de correction native, qui les injecte elle-même à la
+   * place de cette valeur (voir `traduction.ts`) : elles sont locales à la boucle, comme les
+   * verdicts d'une passe W le sont à la sienne.
+   */
+  nativeCharges: () =>
+    "AUCUN reproche du juge natif à ce stade — il n'a pas encore lu ce manuscrit.",
   styleGuideEn: (ctx) => {
     const bible = bibleDeTraduction(ctx) as { styleGuideEn?: unknown };
     return bible.styleGuideEn ?? bible;

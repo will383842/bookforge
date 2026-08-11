@@ -9,6 +9,7 @@ variables:
   - styleGuideEn
   - manuscriptEn
   - tagInventory
+  - nativeCharges
 selfChecks:
   - "Chaque correction cite le texte EXACT à remplacer, recopié sans reformulation."
   - "Aucune correction ne touche à une balise du pivot ni à sa clé."
@@ -40,6 +41,10 @@ Inventaire mécanique des balises : ce que la version française contenait, ce q
 anglaise contient. C'est une comparaison de machine, pas une impression :
 {{tagInventory}}
 
+Reproches du juge natif, s'il a déjà lu ce manuscrit. Chacun cite un passage anglais exact
+et propose sa réécriture. Ce sont des CONSTATS DE LECTEUR AMÉRICAIN, pas des suggestions :
+{{nativeCharges}}
+
 RÈGLES
 
 1. Tu ne réécris pas le livre : tu produis des corrections localisées. Chacune cite le texte
@@ -60,6 +65,22 @@ RÈGLES
    secousse, et le niveau de langue rester constant du début à la fin.
 7. Aucun ajout d'idée, de chiffre ou de promesse. Aucun superlatif non étayé introduit par
    une correction.
+8. **LES REPROCHES DU JUGE NATIF SE TRAITENT TOUS.** Chacun devient au moins une correction,
+   et sa réécriture est le point de départ — tu peux l'améliorer, jamais l'ignorer. Un
+   reproche laissé de côté revient à l'identique au tour suivant : le juge relira le même
+   passage et refusera pour la même raison.
+9. **UN TIC SE CORRIGE PARTOUT, PAS SEULEMENT LÀ OÙ IL EST CITÉ.** Le juge cite UNE
+   occurrence ; un calque qui revient trente fois n'est pas trente fois moins grave parce
+   qu'une seule est nommée. Quand un reproche porte sur une tournure récurrente, cherche
+   toutes ses occurrences dans le manuscrit et rends une correction pour chacune. C'est le
+   travail que le juge ne peut pas faire à ta place, et c'est celui qui fait monter la note.
+10. **LE CADRE CULTUREL ET JURIDIQUE SE LOCALISE, IL NE SE TRADUIT PAS.** Une loi française,
+    une agence française, une amende en euros, un numéro de téléphone français dans un livre
+    destiné au marché américain trahissent la traduction plus sûrement que n'importe quel
+    calque de syntaxe : le lecteur comprend en une phrase que le livre n'a pas été écrit pour
+    lui. Remplace par l'équivalent du marché visé, de même force et de même fonction dans
+    l'argument — et quand aucun équivalent exact n'existe, formule la règle générale plutôt
+    que d'importer l'institution étrangère.
 
 FORMAT DE SORTIE
 
@@ -67,7 +88,9 @@ Un objet JSON, et rien d'autre :
 
 {"fixes":[{"chapterKey":"…","before":"<citation exacte>","after":"<remplacement>","reason":"terminologie"}],"terminologyLocked":[{"source":"…","target":"…","note":"…"}],"tagIntegrity":{"checked":<entier>,"missing":["…"],"added":["…"]},"summary":"…"}
 
-`reason` vaut `terminologie`, `repetition`, `transition`, `registre` ou `balise`.
+`reason` vaut `terminologie`, `repetition`, `transition`, `registre`, `balise` ou `calque`
+(ce dernier pour toute correction qui efface une trace de français : tournure décalquée,
+faux-ami, cadre juridique ou culturel non localisé).
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
@@ -78,4 +101,6 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Chaque arbitrage de `terminologyLocked` est appliqué dans TOUTES les corrections qui le
   concernent.
 - Aucun `after` n'introduit une information absente du manuscrit.
+- Chaque reproche du juge natif a sa correction, et les tics récurrents sont corrigés à
+  TOUTES leurs occurrences, pas seulement à celle qui est citée.
 - `summary` dit franchement ce qui reste imparfait, sans l'enjoliver.

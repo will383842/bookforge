@@ -739,6 +739,19 @@ async function runMechanicalStep(
     return runChartRender(deps, runId, ctx, Number(renduGraphique[1]));
   }
 
+  /**
+   * Le juge natif est une BOUCLE, pas un appel (docs/12 §1.4 : « cité ET réécrit »).
+   *
+   * Il passait par le chemin générique des étapes à prompt : un appel, un verdict, et une
+   * relance de la MÊME lecture sur le MÊME texte quand il refusait. La correction que le
+   * document exige n'avait lieu nulle part.
+   */
+  const jugeNatif = /^T4:([a-z]{2})$/.exec(step.key);
+  if (jugeNatif !== null) {
+    const { runJugeNatif } = await import("./traduction");
+    return runJugeNatif(deps, runId, ctx, jugeNatif[1] as string);
+  }
+
   // Le Tribunal COMPLET d'une langue traduite (docs/12 §1.4) — clé `TRIBUNAL:en`.
   const tribunalLocale = /^TRIBUNAL:([a-z]{2})$/.exec(step.key);
   if (tribunalLocale !== null && tribunalLocale[1] !== "fr") {

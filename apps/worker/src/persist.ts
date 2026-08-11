@@ -767,7 +767,56 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
   // aux pièces EN — la même mécanique d'éditions que W4/W6. L'intégrité de balises
   // rendue par le modèle est un rapport ; la vérité mécanique a déjà été établie par la
   // vérification post-T2, pièce par pièce.
-  "T3-harmonisateur-en": async ({ prisma, bookId, output, locale, pieces }) => {
+  "T3-harmonisateur-en": async (args) => appliquerHarmonisationEn(args),
+
+  // T4 : le verdict du juge natif entre dans la table Verdict comme tout verdict — la
+  // trace docs/04, et le Tribunal EN qui suit peut le relire.
+  "T4-juge-natif": async ({ prisma, runId, output, locale }) => {
+    const { id, passed, score } = await enregistrerVerdictNatif({
+      prisma,
+      runId,
+      output,
+      locale,
+      loop: 1,
+    });
+    if (!passed) {
+      // Un juge natif qui refuse bloque la branche EN : trois tentatives (docs/06 §5),
+      // puis l'arbitrage humain habituel — jamais un livre EN qui « sent la traduction »
+      // publié parce que personne n'a regardé le verdict.
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `T4-juge-natif refuse le manuscrit ${locale} (note ${String(score)}).`,
+        { runId },
+      );
+    }
+    return { type: "verdict", ids: [id] };
+  },
+});
+
+/**
+ * L'APPLICATION D'UNE HARMONISATION ANGLAISE, hors de son persisteur.
+ *
+ * Elle est extraite parce qu'elle sert DEUX fois : à l'étape `T3:en`, par le chemin normal
+ * des persisteurs ; et dans la boucle de correction native (`traduction.ts`), qui rejoue T3
+ * avec les reproches du juge et a besoin des pièces corrigées EN MÉMOIRE pour les faire
+ * relire au juge sans repasser par la base. Recopier cette mécanique aurait dédoublé la
+ * vérification d'intégrité des balises — c'est-à-dire le seul garde-fou qui empêche une
+ * correction d'effacer une figure du livre anglais.
+ */
+export async function appliquerHarmonisationEn({
+  prisma,
+  bookId,
+  output,
+  locale,
+  pieces,
+}: {
+  prisma: PrismaClient;
+  bookId: string;
+  output: unknown;
+  locale: string;
+  pieces: readonly PieceEcrite[];
+}): Promise<ArtifactRef> {
+  {
     const rapport = output as { fixes?: unknown };
     const brutes = Array.isArray(rapport.fixes) ? rapport.fixes : [];
     if (brutes.length === 0) return { type: "none" };
@@ -848,39 +897,50 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
       ids.push(versionId);
     }
     return { type: "chapter_version", ids };
-  },
+  }
+}
 
-  // T4 : le verdict du juge natif entre dans la table Verdict comme tout verdict — la
-  // trace docs/04, et le Tribunal EN qui suit peut le relire.
-  "T4-juge-natif": async ({ prisma, runId, output, locale }) => {
-    const verdict = output as { score?: unknown; passed?: unknown; findings?: unknown };
-    const cree = await prisma.verdict.create({
-      data: {
-        runId,
-        judgeKey: "T4-juge-natif",
-        language: locale,
-        targetType: "manuscript",
-        targetId: `manuscrit:${locale}`,
-        loop: 1,
-        score: typeof verdict.score === "number" ? verdict.score : 0,
-        charges: (Array.isArray(verdict.findings) ? verdict.findings : []) as never,
-        passed: verdict.passed === true,
-      },
-      select: { id: true },
-    });
-    if (verdict.passed !== true) {
-      // Un juge natif qui refuse bloque la branche EN : trois tentatives (docs/06 §5),
-      // puis l'arbitrage humain habituel — jamais un livre EN qui « sent la traduction »
-      // publié parce que personne n'a regardé le verdict.
-      throw new BookForgeError(
-        "LLM_OUTPUT_INVALID",
-        `T4-juge-natif refuse le manuscrit ${locale} (note ${String(verdict.score)}).`,
-        { runId },
-      );
-    }
-    return { type: "verdict", ids: [cree.id] };
-  },
-});
+/**
+ * L'ÉCRITURE D'UN VERDICT NATIF, sans la décision qui va avec.
+ *
+ * Le persisteur de T4 refuse et lève ; la boucle de correction (`traduction.ts`), elle, a
+ * besoin d'ENREGISTRER un refus pour pouvoir le corriger et rejuger. Séparer l'écriture de
+ * la sanction est ce qui permet aux deux d'exister sans que l'une simule l'autre : le
+ * verdict entre en base une fois, avec son numéro de tour, et c'est l'appelant qui dit ce
+ * qu'il en fait.
+ */
+export async function enregistrerVerdictNatif({
+  prisma,
+  runId,
+  output,
+  locale,
+  loop,
+}: {
+  prisma: PrismaClient;
+  runId: string;
+  output: unknown;
+  locale: string;
+  loop: number;
+}): Promise<{ id: string; passed: boolean; score: number; charges: unknown[] }> {
+  const verdict = output as { score?: unknown; passed?: unknown; findings?: unknown };
+  const charges = Array.isArray(verdict.findings) ? verdict.findings : [];
+  const score = typeof verdict.score === "number" ? verdict.score : 0;
+  const cree = await prisma.verdict.create({
+    data: {
+      runId,
+      judgeKey: "T4-juge-natif",
+      language: locale,
+      targetType: "manuscript",
+      targetId: `manuscrit:${locale}`,
+      loop,
+      score,
+      charges: charges as never,
+      passed: verdict.passed === true,
+    },
+    select: { id: true },
+  });
+  return { id: cree.id, passed: verdict.passed === true, score, charges };
+}
 
 /* ================================================================== utilitaires */
 

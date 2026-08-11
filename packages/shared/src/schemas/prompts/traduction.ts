@@ -135,6 +135,13 @@ export const enFixReasonSchema = z.enum([
   "transition",
   "registre",
   "balise",
+  /**
+   * `calque` est arrivé avec la boucle de correction native (docs/12 §1.4, « cité ET
+   * réécrit ») : quand T3 applique les reproches de T4, il ne fait plus de l'harmonisation
+   * mais de la DÉ-FRANCISATION, et ranger cela sous « registre » aurait rendu la
+   * comptabilité par famille aveugle à la seule dérive qui bloquait la branche anglaise.
+   */
+  "calque",
 ]);
 
 /**
