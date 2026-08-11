@@ -329,7 +329,13 @@ const MOUCHARD_RUPTURES = `
  * Pagine et imprime. Les contrôles recto sont MESURÉS sur les pages produites : chaque
  * pièce ouvre sur une page impaire (recto), ou le contrôle le dit.
  */
-export async function renderPrintPdf(browser: Browser, html: string): Promise<PrintPdfResult> {
+export async function renderPrintPdf(
+  browser: Browser,
+  html: string,
+  /** Profondeur du rattrapage des veuves — bornée, une composition qui résiste doit sortir
+   *  en ROUGE honnête plutôt que boucler. */
+  rattrapage = 0,
+): Promise<PrintPdfResult> {
   const piecesAttendues = countPrintPieces(html);
   const page = await browser.newPage();
   try {
@@ -558,67 +564,62 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
       };
     };
 
-    let mesures = await page.evaluate(MESURER);
+    const mesures = await page.evaluate(MESURER);
     // Deux passes au plus : renvoyer un paragraphe à la page suivante peut en isoler un
     // autre. Mesuré le 2026-08-11 — la première passe est passée de deux veuves à une.
     const PASSES_RATTRAPAGE = 2;
 
     /**
-     * LA PASSE DE RATTRAPAGE DES VEUVES — parce que Paged.js n'applique pas `orphans` ni
-     * `widows`.
+     * LE RATTRAPAGE DES VEUVES — Paged.js n'applique ni `orphans` ni `widows`.
      *
      * La feuille d'impression les déclare depuis toujours (docs/13 §2 bis) ; le moteur les
      * ignore en silence, et la fabrication réelle du 2026-08-11 est tombée sur deux lignes
      * isolées, pages 24 et 46. Une déclaration CSS que le moteur ignore est exactement le
      * « vert menteur » que ce fichier documente plus haut.
      *
-     * Le rattrapage est TYPOGRAPHIQUE, pas cosmétique : un paragraphe dont un fragment ne
-     * porte qu'une ligne est renvoyé ENTIER à la page suivante (`break-before: page`), ce
-     * qu'un metteur en pages fait à la main depuis toujours. La mesure est refaite APRÈS —
-     * ce qui est imprimé est ce qui est contrôlé, et si le rattrapage échoue le contrôle le
-     * dit encore.
+     * Le rattrapage est celui d'un metteur en pages : un paragraphe dont un fragment ne
+     * porte qu'une ligne repart ENTIER à la page suivante. Il se fait en RELANÇANT un rendu
+     * neuf avec la règle injectée dans le HTML — deux tentatives ont échoué avant celle-ci :
+     * styler le fragment rendu (Paged.js le reconstruit, la correction s'évapore) puis
+     * rappeler `PagedPolyfill.preview()` (l'état interne du moteur se corrompt :
+     * « item doesn't belong to list »). Un document neuf est le seul terrain sûr.
      */
-    for (let passe = 0; passe < PASSES_RATTRAPAGE && mesures.veuves.length > 0; passe += 1) {
-      const rattrapees = await page.evaluate(() => {
-        const fenetre = globalThis as unknown as {
-          document: {
-            querySelectorAll(s: string): ArrayLike<{
-              getBoundingClientRect(): { top: number; bottom: number };
-              closest(s: string): { style: { breakBefore: string } } | null;
-              dataset?: Record<string, string>;
-            }>;
-          };
-          getComputedStyle(e: unknown): { lineHeight: string };
+    const refsVeuves = await page.evaluate(() => {
+      const fenetre = globalThis as unknown as {
+        document: {
+          querySelectorAll(s: string): ArrayLike<{
+            getBoundingClientRect(): { top: number; bottom: number };
+            getAttribute(n: string): string | null;
+          }>;
         };
-        const fragments = Array.from(
-          fenetre.document.querySelectorAll("p[data-split-from], p[data-split-to]"),
-        );
-        let posees = 0;
-        for (const fragment of fragments) {
-          const hauteurLigne =
-            Number.parseFloat(fenetre.getComputedStyle(fragment).lineHeight) || 0;
-          if (hauteurLigne === 0) continue;
-          const boite = fragment.getBoundingClientRect();
-          if (Math.round((boite.bottom - boite.top) / hauteurLigne) !== 1) continue;
-          // Le fragment isolé est renvoyé avec TOUT son paragraphe : couper autrement
-          // déplacerait le défaut d'une page sans le supprimer.
-          const cible = fragment as unknown as { style: { breakBefore: string } };
-          cible.style.breakBefore = "page";
-          posees += 1;
-        }
-        return posees;
-      });
-      // Rien de neuf à poser : la mise en page ne converge pas, on sort et le contrôle
-      // dira la vérité. Boucler sur une composition qui résiste serait pire qu'un rouge.
-      if (rattrapees === 0) break;
-      {
-        await page.evaluate(() => {
-          const f = globalThis as unknown as { PagedPolyfill?: { preview(): Promise<unknown> } };
-          return f.PagedPolyfill?.preview();
-        });
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
-        mesures = await page.evaluate(MESURER);
+        getComputedStyle(e: unknown): { lineHeight: string };
+      };
+      const refs = new Set<string>();
+      for (const fragment of Array.from(
+        fenetre.document.querySelectorAll("p[data-split-from], p[data-split-to]"),
+      )) {
+        const hauteurLigne = Number.parseFloat(fenetre.getComputedStyle(fragment).lineHeight) || 0;
+        if (hauteurLigne === 0) continue;
+        const boite = fragment.getBoundingClientRect();
+        if (Math.round((boite.bottom - boite.top) / hauteurLigne) !== 1) continue;
+        const ref = fragment.getAttribute("data-ref");
+        if (ref !== null && ref.length > 0) refs.add(ref);
       }
+      return Array.from(refs);
+    });
+
+    if (refsVeuves.length > 0 && rattrapage < PASSES_RATTRAPAGE) {
+      const regles = refsVeuves
+        .map((ref) => `[data-ref="${ref}"] { break-before: page; }`)
+        .join(" ");
+      await page.close();
+      // Un rendu NEUF, sur un document qui porte la correction : c'est la seule façon de
+      // faire repaginer Paged.js sans lui demander de se relire lui-même.
+      return renderPrintPdf(
+        browser,
+        html.replace("</head>", `<style>${regles}</style></head>`),
+        rattrapage + 1,
+      );
     }
 
     const pdf = await page.pdf({
