@@ -407,7 +407,9 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
      */
     const ruptures = await page.evaluate<string[]>("globalThis.__ruptures || []");
 
-    const mesures = await page.evaluate(() => {
+    // La mesure est NOMMÉE pour pouvoir être refaite après le rattrapage des veuves : ce qui
+    // est contrôlé doit être ce qui est imprimé, pas l'état d'avant correction.
+    const MESURER = () => {
       const fenetre = globalThis as unknown as {
         document: {
           querySelectorAll(s: string): ArrayLike<{
@@ -554,7 +556,70 @@ export async function renderPrintPdf(browser: Browser, html: string): Promise<Pr
         signesParLigne,
         piecesPaginees,
       };
-    });
+    };
+
+    let mesures = await page.evaluate(MESURER);
+    // Deux passes au plus : renvoyer un paragraphe à la page suivante peut en isoler un
+    // autre. Mesuré le 2026-08-11 — la première passe est passée de deux veuves à une.
+    const PASSES_RATTRAPAGE = 2;
+
+    /**
+     * LA PASSE DE RATTRAPAGE DES VEUVES — parce que Paged.js n'applique pas `orphans` ni
+     * `widows`.
+     *
+     * La feuille d'impression les déclare depuis toujours (docs/13 §2 bis) ; le moteur les
+     * ignore en silence, et la fabrication réelle du 2026-08-11 est tombée sur deux lignes
+     * isolées, pages 24 et 46. Une déclaration CSS que le moteur ignore est exactement le
+     * « vert menteur » que ce fichier documente plus haut.
+     *
+     * Le rattrapage est TYPOGRAPHIQUE, pas cosmétique : un paragraphe dont un fragment ne
+     * porte qu'une ligne est renvoyé ENTIER à la page suivante (`break-before: page`), ce
+     * qu'un metteur en pages fait à la main depuis toujours. La mesure est refaite APRÈS —
+     * ce qui est imprimé est ce qui est contrôlé, et si le rattrapage échoue le contrôle le
+     * dit encore.
+     */
+    for (let passe = 0; passe < PASSES_RATTRAPAGE && mesures.veuves.length > 0; passe += 1) {
+      const rattrapees = await page.evaluate(() => {
+        const fenetre = globalThis as unknown as {
+          document: {
+            querySelectorAll(s: string): ArrayLike<{
+              getBoundingClientRect(): { top: number; bottom: number };
+              closest(s: string): { style: { breakBefore: string } } | null;
+              dataset?: Record<string, string>;
+            }>;
+          };
+          getComputedStyle(e: unknown): { lineHeight: string };
+        };
+        const fragments = Array.from(
+          fenetre.document.querySelectorAll("p[data-split-from], p[data-split-to]"),
+        );
+        let posees = 0;
+        for (const fragment of fragments) {
+          const hauteurLigne =
+            Number.parseFloat(fenetre.getComputedStyle(fragment).lineHeight) || 0;
+          if (hauteurLigne === 0) continue;
+          const boite = fragment.getBoundingClientRect();
+          if (Math.round((boite.bottom - boite.top) / hauteurLigne) !== 1) continue;
+          // Le fragment isolé est renvoyé avec TOUT son paragraphe : couper autrement
+          // déplacerait le défaut d'une page sans le supprimer.
+          const cible = fragment as unknown as { style: { breakBefore: string } };
+          cible.style.breakBefore = "page";
+          posees += 1;
+        }
+        return posees;
+      });
+      // Rien de neuf à poser : la mise en page ne converge pas, on sort et le contrôle
+      // dira la vérité. Boucler sur une composition qui résiste serait pire qu'un rouge.
+      if (rattrapees === 0) break;
+      {
+        await page.evaluate(() => {
+          const f = globalThis as unknown as { PagedPolyfill?: { preview(): Promise<unknown> } };
+          return f.PagedPolyfill?.preview();
+        });
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        mesures = await page.evaluate(MESURER);
+      }
+    }
 
     const pdf = await page.pdf({
       preferCSSPageSize: true,

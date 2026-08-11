@@ -1132,6 +1132,33 @@ export async function runCoverJudge(
   ctx: RunContext,
 ): Promise<{ passed: true; score: number }> {
   const i6 = await chargerI6(deps, ctx);
+
+  /**
+   * UN VERDICT ARBITRÉ VAUT PASSAGE — la même règle que les tribunaux de texte, qui
+   * manquait ici. Sans elle, J11 rejugeait à neuf à chaque reprise : l'arbitrage humain
+   * était écrit en base, la couverture repartait au refus, et la boucle ne se fermait
+   * jamais (2026-08-11, trois tours à 7,9 / 8,2 / 8,0). L'arbitrage est une DÉCISION, pas
+   * un avis — un pipeline qui la relit à chaque tour ne l'a jamais prise.
+   */
+  const arbitre = await deps.prisma.verdict.findFirst({
+    where: {
+      runId,
+      judgeKey: "J11-visuel",
+      targetType: "asset",
+      targetId: "couverture-depliee",
+      humanOverride: true,
+    },
+    orderBy: { createdAt: "desc" },
+    select: { score: true },
+  });
+  if (arbitre !== null) {
+    deps.log.info(
+      { runId, score: arbitre.score },
+      "couverture : verdict arbitré, relu sans rejuger",
+    );
+    return { passed: true, score: arbitre.score };
+  }
+
   const pngPath = join(dossierCouverture(ctx.bookId), "full-wrap.png");
   const verdict = await jugerImage(deps, runId, ctx, {
     target: "couverture-depliee",
