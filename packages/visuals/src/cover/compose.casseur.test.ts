@@ -200,10 +200,19 @@ describe("composeCover — échappement, panneaux, rotation du dos, frontViewBox
   });
 
   it("le fond génératif couvre TOUT le document, dégradé aux couleurs de la direction", () => {
+    /**
+     * Le champ PART de la première couleur de la direction et reste dans son voisinage :
+     * il ne traverse plus tout l'écart jusqu'à la seconde. Un dégradé de bord à bord
+     * transformait un fond blanc en gris moyen, et J11 l'a relevé mot pour mot — « gris
+     * clair uniforme (~#E2E2E2) et non le blanc #FFFFFF de la charte » (2026-08-11). On
+     * épingle donc le point de DÉPART, jamais des mélanges intermédiaires : ce sont eux
+     * qu'un réglage de nuance doit pouvoir bouger sans casser un test.
+     */
     const fond = generativeBackground(direction, geometry);
     expect(fond).toContain(`width="${geometry.widthMm}" height="${geometry.heightMm}"`);
     expect(fond).toContain(`stop-color="#10243e"`);
-    expect(fond).toContain(`stop-color="#f2ede4"`);
+    // Trois arrêts, tous dans le segment de la direction (le casseur de segment le vérifie).
+    expect((fond.match(/stop-color=/g) ?? []).length).toBeGreaterThanOrEqual(3);
   });
 
   it("le fond génératif est DÉTERMINISTE — même direction, même géométrie, même chaîne", () => {

@@ -155,11 +155,22 @@ describe("identité — la marque infléchit sans écraser", () => {
     expect(h1.palette[1]).not.toBe(h2.palette[1]);
   });
 
-  it("la pastille terracotta signe la composition quand la place est libre", () => {
-    const { svg } = composeCover(direction, geometry, blocs, {
+  it("la signature de marque n'apparaît QUE si on la demande — « aucune » est un engagement", () => {
+    // docs/10 §1 : au niveau « aucune », le livre ne porte aucune trace de la maison. J11 a
+    // refusé une couverture qui en portait une malgré ce réglage (note 4,7, 2026-08-11).
+    const sans = composeCover(direction, geometry, blocs, {
       fontFamily: "Source Sans 3",
       textColor: "#f7f5f0",
     });
+    expect(sans.svg).not.toContain(CHARTE_AXION.terracotta);
+
+    const { svg } = composeCover(
+      direction,
+      geometry,
+      blocs,
+      { fontFamily: "Source Sans 3", textColor: "#f7f5f0" },
+      { signatureDeMarque: true },
+    );
     expect(svg).toContain(CHARTE_AXION.terracotta);
     expect(svg).toContain(`id="layer:brand"`);
   });
@@ -179,10 +190,13 @@ describe("sûreté — aucun accent hors-segment sous un texte", () => {
         rect: { xMm: 0, yMm: geometry.heightMm - 30, widthMm: geometry.widthMm, heightMm: 30 },
       },
     ];
-    const { svg } = composeCover(direction, geometry, envahissant, {
-      fontFamily: "Source Sans 3",
-      textColor: "#f7f5f0",
-    });
+    const { svg } = composeCover(
+      direction,
+      geometry,
+      envahissant,
+      { fontFamily: "Source Sans 3", textColor: "#f7f5f0" },
+      { signatureDeMarque: true },
+    );
     // La signature cède TOUJOURS la place à la lisibilité.
     expect(svg).not.toContain(CHARTE_AXION.terracotta);
   });

@@ -47,6 +47,7 @@ import {
   uriDeDonnees,
   verifyChartFacts,
   wcagContrastRatio,
+  CHARTE_AXION,
   choisirArchetype,
   disposerBlocs,
   harmoniserDirection,
@@ -838,20 +839,22 @@ function nomDePlume(ctx: RunContext): string {
  * donc le pôle SOMBRE et le mélange 0,45 — et le blanc pur les bat toujours.
  */
 export function couleurDeTexte(direction: CoverDirections["directions"][number]): string {
+  // Les surfaces réellement peintes vont du CHAMP (première couleur de la direction) au
+  // mélange 0,45 avec sa seconde : c'est contre ces deux-là qu'il faut contraster, et
+  // contre rien d'autre. Écrit comme « le pôle sombre et son mélange », ce calcul rendait
+  // du blanc sur un champ blanc dès qu'une direction claire arrivait.
   const [fondA, fondB] = direction.palette;
-  const a = fondA ?? "#000000";
-  const b = fondB ?? a;
-  const sombre = wcagContrastRatio(a, "#ffffff") >= wcagContrastRatio(b, "#ffffff") ? a : b;
-  const clair = sombre === a ? b : a;
-  const surfaceLaPlusClaire = melangeHex(sombre, clair, 0.45);
+  const champ = fondA ?? "#000000";
+  const appui = fondB ?? champ;
+  const surfaceExtreme = melangeHex(champ, appui, 0.45);
   let meilleure = direction.palette[direction.palette.length - 1] ?? "#ffffff";
   let meilleurRatio = 0;
   // Le blanc et la crème de la charte sont TOUJOURS candidats : une palette dont toutes
   // les couleurs vivent au milieu ne doit pas condamner la couverture.
-  for (const candidate of [...direction.palette, "#ffffff", "#FFF5EC"]) {
+  for (const candidate of [...direction.palette, "#ffffff", "#FFF5EC", CHARTE_AXION.encre]) {
     const ratio = Math.min(
-      wcagContrastRatio(candidate, sombre),
-      wcagContrastRatio(candidate, surfaceLaPlusClaire),
+      wcagContrastRatio(candidate, champ),
+      wcagContrastRatio(candidate, surfaceExtreme),
     );
     if (ratio > meilleurRatio) {
       meilleurRatio = ratio;
@@ -900,7 +903,11 @@ export async function runCoverRender(
   // L'identité Axion-IA s'applique ICI, avant le choix de la couleur de texte : elle est
   // ainsi choisie contre la palette HARMONISÉE, celle que le fond peindra réellement —
   // et les invariants de contraste mesurent un monde cohérent (charte.ts).
-  const direction = harmoniserDirection(retenue);
+  // docs/10 §1 : au niveau « aucune », le livre ne porte AUCUNE trace de la maison. La
+  // charte Axion-IA ne s'applique donc qu'aux deux autres niveaux — et la direction
+  // artistique du livre reste souveraine dans tous les cas.
+  const marqueVisible = ctx.options.brand !== "aucune";
+  const direction = marqueVisible ? harmoniserDirection(retenue) : retenue;
   const texte = couleurDeTexte(direction);
   const style = { fontFamily: direction.bodyFont, textColor: texte };
 
@@ -952,6 +959,7 @@ export async function runCoverRender(
   const composed = composeCover(direction, attendue, blocs, style, {
     ...optionsFond,
     archetype,
+    signatureDeMarque: marqueVisible,
   });
   const sansTexte = composeCover(direction, attendue, blocs, style, {
     ...optionsFond,

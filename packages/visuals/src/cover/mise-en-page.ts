@@ -24,6 +24,7 @@
 
 import type { CoverBlock, CoverGeometry, RectMm } from "@bookforge/shared";
 import type { Archetype } from "./charte.js";
+import { PT_TO_MM } from "./compose.js";
 
 /** Ce que le modèle fournit : du texte, rien que du texte. */
 export interface ContenusCouverture {
@@ -64,7 +65,9 @@ function corpsAjuste(texte: string, largeurMm: number, hauteurMm: number, max: n
   const parLargeur = ((largeurMm * 3) / (caracteres * 0.52)) * (72 / 25.4);
   // Hauteur : trois lignes à 1,2 d'interligne doivent tenir dans le bloc.
   const parHauteur = (hauteurMm / (3 * 1.2)) * (72 / 25.4);
-  return Math.max(8, Math.min(max, Math.floor(Math.min(parLargeur, parHauteur))));
+  // Plancher à 9 pt : J11 a relevé des blocs « sous le plancher de 8 pt de la charte » à
+  // taille réelle (2026-08-11). Un texte de 4e qui ne se lit pas en librairie ne sert à rien.
+  return Math.max(9, Math.min(max, Math.floor(Math.min(parLargeur, parHauteur))));
 }
 
 /** Le panneau utile (surface de sécurité) d'une face, en coordonnées du document déplié. */
@@ -214,13 +217,27 @@ export function disposerBlocs(
   const zoneCode = geometry.barcodeZone;
   const basUtile = Math.min(arriere.yMm + arriere.heightMm, zoneCode.yMm) - 4;
   let curseur = arriere.yMm;
+  /**
+   * La 4e se TASSE : chaque bande prend la hauteur dont son texte a besoin, et le curseur
+   * avance d'autant. Les parts fixes laissaient « deux vides d'environ un quart de hauteur »
+   * entre paragraphe, liste et citation quand les textes étaient courts — J11, note 4,7.
+   * La part reste un PLAFOND : elle empêche un texte long de manger la page.
+   */
   const bande = (
     part: number,
     contenu: string | undefined,
     layer: CoverBlock["layer"],
     corps: number,
   ): void => {
-    const hauteur = (basUtile - arriere.yMm) * part;
+    const disponible = basUtile - arriere.yMm;
+    const texte = (contenu ?? "").trim();
+    if (texte.length === 0) return;
+    // Hauteur NÉCESSAIRE : lignes estimées à la largeur du panneau, interligne 1,25.
+    const parLigne = Math.max(1, Math.floor(arriere.widthMm / (corps * PT_TO_MM * 0.52)));
+    const sauts = texte.split("\n").length - 1;
+    const lignes = Math.max(1, Math.ceil(texte.length / parLigne) + sauts);
+    const necessaire = lignes * corps * PT_TO_MM * 1.25 + 2.5;
+    const hauteur = Math.min(necessaire, disponible * part);
     poser(
       layer,
       "back",

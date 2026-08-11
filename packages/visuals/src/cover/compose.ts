@@ -12,7 +12,7 @@
 import type { CoverBlock, CoverDirection, CoverGeometry, RectMm } from "@bookforge/shared";
 import { z } from "zod";
 import { melangeHex } from "../color.js";
-import { CHARTE_AXION, choisirArchetype, luminanceHex, type Archetype } from "./charte.js";
+import { CHARTE_AXION, choisirArchetype, type Archetype } from "./charte.js";
 
 /** 1 point typographique en millimètres — la seule conversion de corps du studio. */
 export const PT_TO_MM = 25.4 / 72;
@@ -105,6 +105,13 @@ export interface ComposeOptions {
    * par livre et varié entre livres.
    */
   archetype?: Archetype;
+  /**
+   * Pose la signature de marque (filet terracotta). FAUX par défaut : docs/10 §1 fait du
+   * niveau « aucune » un ENGAGEMENT de non-présence, vérifié mécaniquement — une signature
+   * posée d'office le trahirait, et J11 a refusé la couverture d'un livre réglé sur
+   * « aucune » en citant sa charte (note 4,7, 2026-08-11).
+   */
+  signatureDeMarque?: boolean;
 }
 
 /** Arrondi d'une cote à 0,01 mm : un SVG lisible, et un rendu identique d'un appel à l'autre. */
@@ -154,26 +161,36 @@ export function generativeBackground(
 ): string {
   const [premiere, seconde] = direction.palette;
   /**
-   * POLARITÉ MESURÉE, ici aussi. Tous les dosages de ce compositeur pèsent `haut` comme le
-   * pôle SOMBRE (0,78 de `haut` = surface d'assise…). I6 ne garantit aucun ordre : une
-   * palette claire-d'abord a fait peindre les « surfaces sombres » à 78 % de blanc, et la
-   * couverture réelle est morte à 2,03:1 de contraste (2026-08-11, seconde forme du même
-   * défaut que l'harmonisation). Le plus foncé des deux EST `haut`, quel que soit l'ordre.
+   * LE CHAMP EST CELUI DE LA DIRECTION — pas celui que ce fichier préfère.
+   *
+   * J'ai d'abord réordonné la palette par luminance pour imposer un champ sombre : une
+   * règle inventée ici, et qui CONTREDIT la direction artistique du livre. Sur « la fiche
+   * annotée » — charte blanc, encre noire, trois gris, aplats interdits au-delà du quart —
+   * elle a produit un aplat brun-taupe sur toute la couverture. J11 l'a refusée (note 4,7,
+   * 2026-08-11) en citant la charte, et il avait raison : un compositeur n'a pas à décider
+   * de la clarté d'un livre.
+   *
+   * `champ` est donc la PREMIÈRE couleur de la direction (son fond déclaré) et `appui` la
+   * seconde. Tous les dosages ci-dessous restent majoritairement `champ` : une direction
+   * claire donne une couverture claire, une direction sombre une couverture sombre, et la
+   * preuve de contraste tient dans les deux cas puisque la couleur de texte est choisie
+   * contre ces surfaces-là.
    */
-  const a = premiere ?? "#101010";
-  const b = seconde ?? a;
-  const [haut, bas] = luminanceHex(a) <= luminanceHex(b) ? [a, b] : [b, a];
+  const haut = premiere ?? "#101010";
+  const bas = seconde ?? haut;
   // Trois arrêts plutôt que deux : un dégradé à deux arrêts se lit comme un défaut de
   // rendu, trois lui donnent une inflexion — c'est la différence entre un fond et un fondu.
-  const milieu = melangeHex(haut, bas, 0.45);
-  const socle = melangeHex(haut, bas, 0.72);
+  // Les surfaces principales restent PRÈS du champ (0,86 à 0,96) : un dégradé qui traverse
+  // tout l'écart entre les deux pôles transforme un fond blanc en gris moyen, et une charte
+  // qui dit « fond blanc » n'est plus respectée. La variation se joue dans la nuance, pas
+  // dans le contraste — celui-ci appartient au texte.
   const largeur = geometry.widthMm;
   const hauteur = geometry.heightMm;
   const champ =
     `<defs><linearGradient id="fond-champ" x1="0" y1="0" x2="0.12" y2="1">` +
     `<stop offset="0" stop-color="${haut}"/>` +
-    `<stop offset="0.58" stop-color="${milieu}"/>` +
-    `<stop offset="1" stop-color="${bas}"/>` +
+    `<stop offset="0.58" stop-color="${melangeHex(haut, bas, 0.94)}"/>` +
+    `<stop offset="1" stop-color="${melangeHex(haut, bas, 0.86)}"/>` +
     `</linearGradient></defs>` +
     `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-champ)"/>`;
 
@@ -214,7 +231,7 @@ export function generativeBackground(
       const bande = mm(largeur * 0.16);
       return (
         champ +
-        `<rect x="0" y="0" width="${bande}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.86)}"/>` +
+        `<rect x="0" y="0" width="${bande}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.9)}"/>` +
         surTexture(0, 0, largeur * 0.16, hauteur) +
         `<rect x="${bande}" y="0" width="${FILET_MM}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.18)}"/>` +
         vignette
@@ -224,7 +241,7 @@ export function generativeBackground(
       // Plaque sombre posée, cadre filet clair : la couverture « maison d'édition ».
       const marge = mm(geometry.bleedMm + 7);
       return (
-        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.78)}"/>` +
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.95)}"/>` +
         texture +
         surTexture(0, 0, largeur, hauteur) +
         vignette +
@@ -236,9 +253,9 @@ export function generativeBackground(
       // Deux horizons de la même famille sombre — le partage au tiers, filet double clair.
       const yLigne = mm(hauteur * 0.382);
       return (
-        `<rect x="0" y="0" width="${largeur}" height="${yLigne}" fill="${melangeHex(haut, bas, 0.88)}"/>` +
+        `<rect x="0" y="0" width="${largeur}" height="${yLigne}" fill="${melangeHex(haut, bas, 0.96)}"/>` +
         `<rect x="0" y="${yLigne}" width="${largeur}" height="${mm(hauteur - yLigne)}" ` +
-        `fill="${melangeHex(haut, bas, 0.58)}"/>` +
+        `fill="${melangeHex(haut, bas, 0.88)}"/>` +
         texture +
         surTexture(0, 0, largeur, yLigne) +
         `<rect x="0" y="${yLigne}" width="${largeur}" height="${FILET_MM}" fill="${melangeHex(haut, bas, 0.16)}"/>` +
@@ -252,8 +269,8 @@ export function generativeBackground(
       const yAssise = mm(hauteur * 0.8);
       return (
         `<defs><linearGradient id="fond-assise" x1="0" y1="0" x2="0" y2="1">` +
-        `<stop offset="0" stop-color="${melangeHex(haut, bas, 0.6)}"/>` +
-        `<stop offset="1" stop-color="${melangeHex(haut, bas, 0.76)}"/>` +
+        `<stop offset="0" stop-color="${melangeHex(haut, bas, 0.96)}"/>` +
+        `<stop offset="1" stop-color="${melangeHex(haut, bas, 0.88)}"/>` +
         `</linearGradient></defs>` +
         `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="url(#fond-assise)"/>` +
         `<rect x="0" y="${yAssise}" width="${largeur}" height="${mm(hauteur - yAssise)}" ` +
@@ -276,7 +293,7 @@ export function generativeBackground(
         )
         .join("");
       return (
-        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.84)}"/>` +
+        `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="${melangeHex(haut, bas, 0.95)}"/>` +
         texture +
         surTexture(0, 0, largeur, hauteur) +
         vignette +
@@ -288,7 +305,7 @@ export function generativeBackground(
       const ySocle = mm(hauteur * SOCLE);
       return (
         champ +
-        `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${socle}"/>` +
+        `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${melangeHex(haut, bas, 0.8)}"/>` +
         texture +
         surTexture(0, ySocle, largeur, hauteur - ySocle) +
         // Le filet clair souligne le socle : une extrémité du segment, un éclat d'un
@@ -582,6 +599,20 @@ export function composeCover(
       `</g>`,
   );
 
+  /**
+   * LE CARTOUCHE BLANC DU CODE-BARRES. KDP imprime le code-barres par-dessus la 4e : sans
+   * fond blanc, les barres tombent sur un aplat sombre et deviennent illisibles au scanner.
+   * J11 l'a nommé (note 4,7, 2026-08-11) : « le bas de la 4e n'offre aucun cartouche
+   * blanc ». Il est posé APRÈS le fond et AVANT tout texte — et le fond, lui, n'a pas à
+   * s'arrêter : c'est ce rectangle qui protège, pas une absence de peinture.
+   */
+  couches.push(
+    `<g id="layer:barcode-cartouche" data-panel="back">` +
+      `<rect x="${mm(geometry.barcodeZone.xMm)}" y="${mm(geometry.barcodeZone.yMm)}" ` +
+      `width="${mm(geometry.barcodeZone.widthMm)}" height="${mm(geometry.barcodeZone.heightMm)}" ` +
+      `fill="#ffffff"/></g>`,
+  );
+
   for (const block of blocks) {
     if (block.kind === "reserved") {
       // La zone du code-barres : une couche PRÉSENTE et VIDE — elle réserve, elle ne
@@ -663,7 +694,7 @@ export function composeCover(
     widthMm: LARGEUR_FILET,
     heightMm: HAUTEUR_FILET,
   };
-  if (includeText && libre(filetMarque)) {
+  if (options.signatureDeMarque === true && includeText && libre(filetMarque)) {
     couches.push(
       `<g id="layer:brand" data-panel="back"><rect x="${mm(filetMarque.xMm)}" ` +
         `y="${mm(filetMarque.yMm)}" width="${LARGEUR_FILET}" height="${HAUTEUR_FILET}" ` +
