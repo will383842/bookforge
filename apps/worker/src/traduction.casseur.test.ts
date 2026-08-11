@@ -106,9 +106,16 @@ const VERDICT_PASSE = {
   nativeReaderVerdict: "It reads like it was written in English.",
 };
 
-function harmonisation(before: string, after: string) {
+function harmonisation(before: string, after: string, options: { sansCle?: boolean } = {}) {
   return {
-    fixes: [{ chapterKey: "Chapter One", before, after, reason: "calque" as const }],
+    fixes: [
+      {
+        ...(options.sansCle === true ? {} : { chapterKey: "Chapter One" }),
+        before,
+        after,
+        reason: "calque" as const,
+      },
+    ],
     terminologyLocked: [],
     tagIntegrity: { checked: 0, missing: [], added: [] },
     summary: "Le calque relevé par le juge est effacé partout où il apparaît.",
@@ -247,6 +254,43 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     });
     expect(chapitre.currentVersion?.content).toContain(NATIF);
     expect(chapitre.currentVersion?.content).not.toContain(CALQUE);
+  }, 120_000);
+
+  /**
+   * LA CORRECTION SANS CLÉ DE CHAPITRE.
+   *
+   * Trouvé en production le 2026-08-12, au premier tour réel de la boucle : nourri des
+   * reproches du juge, T3 rend des `before`/`after` justes et OMET `chapterKey`. Le schéma
+   * refusait la réponse entière, la relance corrective de la passerelle n'y changeait rien,
+   * et l'étape mourait sur `fixes.0.chapterKey : Required` — une correction juste perdue
+   * pour une case administrative.
+   *
+   * La citation est exacte par contrat : c'est elle qui désigne la cible, et le code sait
+   * chercher la pièce qui la porte. Ce test tient la porte fermée.
+   */
+  it("une correction SANS clé de chapitre s'applique quand même — la citation suffit", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — correction sans clé");
+
+    let lecture = 0;
+    const deps = executeur(client, {
+      "T4-juge-natif": () => {
+        lecture += 1;
+        return lecture === 1 ? VERDICT_REFUS : VERDICT_PASSE;
+      },
+      "T3-harmonisateur-en": () => harmonisation(CALQUE, NATIF, { sansCle: true }),
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    const resultat = await runJugeNatif(deps, runId, runCtx, "en");
+
+    expect(resultat.passed).toBe(true);
+    expect(resultat.corrections).toBe(1);
+    const chapitre = await client.chapter.findFirstOrThrow({
+      where: { title: "Chapter One", language: "en" },
+      select: { currentVersion: { select: { content: true } } },
+    });
+    expect(chapitre.currentVersion?.content).toContain(NATIF);
   }, 120_000);
 
   it("un refus qui persiste s'arrête à la borne et demande l'arbitrage — jamais un livre publié en douce", async (ctx) => {

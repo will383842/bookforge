@@ -152,7 +152,15 @@ export const enFixReasonSchema = z.enum([
  */
 export const enFixSchema = z
   .object({
-    chapterKey: z.string().min(1),
+    /**
+     * FACULTATIF depuis la boucle de correction native. Nourri des reproches du juge, T3
+     * rend des `before`/`after` justes et omet la clé — la réponse entière était alors
+     * refusée par le schéma pour une case administrative, et la correction perdue (run 7,
+     * 2026-08-12). La citation est exacte par contrat : c'est elle qui désigne la cible, et
+     * le code retrouve la pièce qui la porte. La clé reste utile quand elle est là — elle
+     * lève l'ambiguïté d'une citation présente dans deux pièces.
+     */
+    chapterKey: z.string().min(1).optional(),
     before: z.string().min(1),
     after: z.string().min(1),
     reason: enFixReasonSchema,

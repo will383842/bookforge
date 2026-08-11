@@ -86,7 +86,12 @@ FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :
 
-{"fixes":[{"chapterKey":"…","before":"<citation exacte>","after":"<remplacement>","reason":"terminologie"}],"terminologyLocked":[{"source":"…","target":"…","note":"…"}],"tagIntegrity":{"checked":<entier>,"missing":["…"],"added":["…"]},"summary":"…"}
+{"fixes":[{"chapterKey":"<titre EXACT de la pièce, ou omis>","before":"<citation exacte>","after":"<remplacement>","reason":"terminologie"}],"terminologyLocked":[{"source":"…","target":"…","note":"…"}],"tagIntegrity":{"checked":<entier>,"missing":["…"],"added":["…"]},"summary":"…"}
+
+`chapterKey` est le TITRE de la pièce, recopié tel qu'il apparaît dans le manuscrit. Tu peux
+l'omettre : la citation exacte suffit à retrouver la pièce. Ne l'invente jamais et n'y mets
+pas une localisation approximative (« Chapitre 3, encadré ») — une clé fausse coûte plus
+cher qu'une clé absente.
 
 `reason` vaut `terminologie`, `repetition`, `transition`, `registre`, `balise` ou `calque`
 (ce dernier pour toute correction qui efface une trace de français : tournure décalquée,

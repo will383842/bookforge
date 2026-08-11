@@ -803,6 +803,34 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
  * vérification d'intégrité des balises — c'est-à-dire le seul garde-fou qui empêche une
  * correction d'effacer une figure du livre anglais.
  */
+/**
+ * LA PIÈCE QUE VISE UNE CORRECTION — nommée par le modèle, ou RETROUVÉE par sa citation.
+ *
+ * `chapterKey` était obligatoire, et c'était demander au modèle une comptabilité que le code
+ * peut faire seul. La boucle de correction native l'a prouvé sur le run 7 : nourri des
+ * reproches du juge, T3 rend des `before`/`after` justes et OMET la clé de chapitre — la
+ * réponse est refusée par le schéma, la relance corrective de la passerelle n'y change rien,
+ * et la correction entière est perdue pour une case administrative.
+ *
+ * Or la citation est EXACTE par contrat : c'est elle, pas la clé, qui désigne la cible. On
+ * cherche donc la pièce qui la contient, et une citation présente dans deux pièces n'a pas de
+ * cible unique — la correction est alors inapplicable, exactement comme avant.
+ */
+function pieceDeLaCorrection(
+  pieces: readonly PieceEcrite[],
+  chapterKey: unknown,
+  citation: string,
+): PieceEcrite | undefined {
+  if (typeof chapterKey === "string") {
+    const nommee = pieces.find(
+      (candidate) => candidate.title === chapterKey || String(candidate.position) === chapterKey,
+    );
+    if (nommee !== undefined) return nommee;
+  }
+  const porteuses = pieces.filter((candidate) => candidate.content.includes(citation));
+  return porteuses.length === 1 ? porteuses[0] : undefined;
+}
+
 export async function appliquerHarmonisationEn({
   prisma,
   bookId,
@@ -830,22 +858,18 @@ export async function appliquerHarmonisationEn({
     const editions: AnchoredEdit[] = [];
     for (const brute of brutes) {
       const fix = brute as { chapterKey?: unknown; before?: unknown; after?: unknown };
-      if (
-        typeof fix.chapterKey !== "string" ||
-        typeof fix.before !== "string" ||
-        typeof fix.after !== "string"
-      ) {
-        continue;
-      }
-      const piece = pieces.find(
-        (candidate) =>
-          candidate.title === fix.chapterKey || String(candidate.position) === fix.chapterKey,
-      );
+      if (typeof fix.before !== "string" || typeof fix.after !== "string") continue;
+
+      const piece = pieceDeLaCorrection(pieces, fix.chapterKey, fix.before);
       if (piece === undefined) {
         throw new BookForgeError(
           "LLM_OUTPUT_INVALID",
-          `Correction T3 sur « ${fix.chapterKey} » : aucune pièce de ce nom ni de cette position.`,
-          { chapterKey: fix.chapterKey },
+          typeof fix.chapterKey === "string"
+            ? `Correction T3 sur « ${fix.chapterKey} » : aucune pièce de ce nom ni de cette ` +
+                `position, et la citation ne se retrouve dans aucune pièce.`
+            : `Correction T3 sans pièce nommée : la citation « ${fix.before.slice(0, 60)}… » ` +
+                `ne se retrouve dans aucune pièce, ou s'y retrouve dans plusieurs.`,
+          { chapterKey: typeof fix.chapterKey === "string" ? fix.chapterKey : null },
         );
       }
       editions.push({ chapterId: piece.title, before: fix.before, after: fix.after });
