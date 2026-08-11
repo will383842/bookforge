@@ -729,7 +729,17 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
       chapitresTraduits.push(key);
     }
     push(llm(`T3:${locale}`, "T3-harmonisateur-en", chapitresTraduits, { locale, cost: 1.5 }));
-    push(llm(`T4:${locale}`, "T4-juge-natif", [`T3:${locale}`], { locale }));
+    /**
+     * T4 est ORCHESTRÉE, pas simplement appelée (docs/12 §1.4 : « cité ET réécrit »).
+     *
+     * Elle était déclarée `llm(…)` — un prompt, un appel, un verdict — et le moteur, quand
+     * le juge refusait, relançait l'ÉTAPE : c'est-à-dire le juge, sur un manuscrit que
+     * personne n'avait corrigé. La boucle qui corrige entre deux lectures vit dans
+     * `traduction.ts`, du côté des étapes orchestrées ; la déclarer `llm` la rendait
+     * inatteignable. Même forme que `TRIBUNAL:<locale>` juste dessous, et pour la même
+     * raison : plusieurs appels, une décision, une seule étape au plan.
+     */
+    push(mecanique(`T4:${locale}`, [`T3:${locale}`], { locale, cost: 2, queue: "llm" }));
     // Tribunal EN (docs/12, lot 7) : déclaré pour la même raison que le double jury FR.
     push(mecanique(`TRIBUNAL:${locale}`, [`T4:${locale}`], { locale, cost: 2, queue: "llm" }));
 
