@@ -173,6 +173,20 @@ export function buildPrintHtml(
     );
   }
 
+  /**
+   * NUMÉROTATION STABLE DES PARAGRAPHES. Paged.js pose bien un `data-ref` sur chaque nœud,
+   * mais il le RÉ-ENGENDRE à chaque rendu : une référence relevée sur une pagination ne
+   * désigne plus rien sur la suivante. Le rattrapage des veuves a besoin d un identifiant qui
+   * traverse les rendus — celui-ci est posé ici, à la source, et se retrouve sur tous les
+   * fragments que le moteur en tire.
+   */
+  let compteur = 0;
+  const numerotees = sections.map((section) =>
+    section.replace(/<p(?=[ >])/g, () => `<p data-p="${compteur++}"`),
+  );
+  sections.length = 0;
+  sections.push(...numerotees);
+
   const css = readFileSync(join(themesRoot(), "print.css"), "utf8");
   const pages =
     options.pageCountOverride ??
@@ -329,6 +343,14 @@ const MOUCHARD_RUPTURES = `
  * Pagine et imprime. Les contrôles recto sont MESURÉS sur les pages produites : chaque
  * pièce ouvre sur une page impaire (recto), ou le contrôle le dit.
  */
+/**
+ * Deux passes de rattrapage au plus : renvoyer un paragraphe à la page suivante peut en
+ * isoler un autre. Mesuré le 2026-08-11 — la première passe est passée de deux veuves à une.
+ * Exporté pour que le test puisse entrer au dernier cran, rattrapage désarmé, et prouver que
+ * sa fixture engendre bien la veuve qu'il prétend soigner.
+ */
+export const PASSES_RATTRAPAGE = 2;
+
 export async function renderPrintPdf(
   browser: Browser,
   html: string,
@@ -565,9 +587,6 @@ export async function renderPrintPdf(
     };
 
     const mesures = await page.evaluate(MESURER);
-    // Deux passes au plus : renvoyer un paragraphe à la page suivante peut en isoler un
-    // autre. Mesuré le 2026-08-11 — la première passe est passée de deux veuves à une.
-    const PASSES_RATTRAPAGE = 2;
 
     /**
      * LE RATTRAPAGE DES VEUVES — Paged.js n'applique ni `orphans` ni `widows`.
@@ -602,16 +621,14 @@ export async function renderPrintPdf(
         if (hauteurLigne === 0) continue;
         const boite = fragment.getBoundingClientRect();
         if (Math.round((boite.bottom - boite.top) / hauteurLigne) !== 1) continue;
-        const ref = fragment.getAttribute("data-ref");
+        const ref = fragment.getAttribute("data-p");
         if (ref !== null && ref.length > 0) refs.add(ref);
       }
       return Array.from(refs);
     });
 
     if (refsVeuves.length > 0 && rattrapage < PASSES_RATTRAPAGE) {
-      const regles = refsVeuves
-        .map((ref) => `[data-ref="${ref}"] { break-before: page; }`)
-        .join(" ");
+      const regles = refsVeuves.map((ref) => `[data-p="${ref}"] { break-before: page; }`).join(" ");
       await page.close();
       // Un rendu NEUF, sur un document qui porte la correction : c'est la seule façon de
       // faire repaginer Paged.js sans lui demander de se relire lui-même.

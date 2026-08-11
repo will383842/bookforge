@@ -13,6 +13,7 @@ import {
   countPrintPieces,
   coverPageCountMismatch,
   gutterIn,
+  PASSES_RATTRAPAGE,
   renderPrintPdf,
   type PrintInput,
 } from "./pdf.js";
@@ -71,6 +72,33 @@ const livre: PrintInput = {
     },
   ],
   glossary: [{ term: "restauration", definition: "Le retour d'un fichier depuis sa copie." }],
+};
+
+/**
+ * UNE FIXTURE FAITE POUR CASSER. Le manuscrit de démonstration compose des paragraphes tous
+ * de même longueur : ses coupes tombent régulièrement, et il n'engendre jamais de veuve.
+ * Celui-ci fait varier la longueur d'un paragraphe à l'autre selon un pas qui n'a pas de
+ * période commune avec la hauteur de page — c'est cette irrégularité qui finit par poser une
+ * ligne seule en haut d'une page, exactement comme un vrai manuscrit.
+ */
+function paragraphesIrreguliers(nombre: number): string {
+  const blocs: string[] = [];
+  for (let index = 0; index < nombre; index += 1) {
+    const phrases = 3 + ((index * 7) % 11);
+    blocs.push(
+      `Paragraphe ${index}. ${"Une phrase de texte courant qui remplit la ligne. ".repeat(phrases)}`.trim(),
+    );
+  }
+  return blocs.join("\n\n");
+}
+
+const livreAVeuves: PrintInput = {
+  ...livre,
+  title: "Le livre aux coupes irrégulières",
+  pieces: [
+    { position: 0, kind: "chapitre", title: "Premier", content: paragraphesIrreguliers(90) },
+    { position: 1, kind: "chapitre", title: "Second", content: paragraphesIrreguliers(90) },
+  ],
 };
 
 afterAll(async () => {
@@ -153,6 +181,49 @@ describe("renderPrintPdf — Paged.js dans Chromium (docs/13 §2)", () => {
       expect(controle?.ok, controle?.detail).toBe(true);
     }
   }, 180_000);
+
+  /**
+   * LA VEUVE, ENGENDRÉE PUIS RATTRAPÉE.
+   *
+   * Le test précédent constate que la fixture ordinaire n'a pas de veuve — il ne prouve rien
+   * du rattrapage, puisqu'un moteur qui ne rattrape RIEN le passe aussi. Deux corrections
+   * ont d'ailleurs été livrées vertes sur ce seul constat, et ont échoué en fabrication
+   * réelle (2026-08-11, lignes isolées pages 24 et 46).
+   *
+   * Celui-ci ferme la porte : il EXIGE que le rouge apparaisse rattrapage désarmé, puis
+   * qu'il passe au vert rattrapage armé. Si un jour la fixture cesse d'engendrer sa veuve,
+   * c'est la première assertion qui tombe — le test le dit, il ne devient pas silencieusement
+   * vide.
+   *
+   * POURQUOI LA FIXTURE DÉSARME `orphans`/`widows`. Mesuré le 2026-08-11 : Paged.js les
+   * honore sur un paragraphe ordinaire — 326 paragraphes sur 43 pages, zéro coupe. Une
+   * fixture synthétique ne peut donc PAS engendrer de veuve naturelle, et un test qui
+   * attendrait la chance serait vide. Le livre réel, lui, en a produit deux : ce sont ses
+   * structures (intertitres à coller, encadrés incoupables, figures) qui poussent le moteur
+   * hors de sa garde. La fixture reproduit l'ÉTAT — un fragment d'une ligne — en levant la
+   * garde, ce qui met le rattrapage sur le terrain le plus défavorable : il doit renvoyer le
+   * paragraphe alors que rien n'empêche le moteur de le recouper.
+   */
+  it("une veuve ENGENDRÉE est rouge sans rattrapage, et verte avec", async () => {
+    const browser = await getRenderBrowser();
+    const html = buildPrintHtml(livreAVeuves, new Map()).replace(
+      "</head>",
+      "<style>p { orphans: 1; widows: 1; }</style></head>",
+    );
+
+    // Entrée au dernier cran : la relance est déjà épuisée, on voit la pagination BRUTE.
+    const brut = await renderPrintPdf(browser, html, PASSES_RATTRAPAGE);
+    const veuveBrute = brut.checks.find((check) => check.check.includes("veuve"));
+    expect(
+      veuveBrute?.ok,
+      "la fixture n'engendre AUCUNE veuve : ce test ne prouve plus rien, il faut la rallonger",
+    ).toBe(false);
+
+    // Rendu normal : le rattrapage relance un document NEUF portant la règle de renvoi.
+    const soigne = await renderPrintPdf(browser, html);
+    const veuveSoignee = soigne.checks.find((check) => check.check.includes("veuve"));
+    expect(veuveSoignee?.ok, veuveSoignee?.detail).toBe(true);
+  }, 300_000);
 });
 
 /**
