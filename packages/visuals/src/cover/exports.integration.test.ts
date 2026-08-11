@@ -93,13 +93,23 @@ describe("exportFullWrapPdf — le print à cotes physiques exactes", () => {
 });
 
 describe("exportSquareJpg — le carré audio (V1.1)", () => {
-  // 60 s : la texture de filets de la charte (compose.ts) coûte ~21 s à librsvg à cette
-  // densité — mesuré le 2026-08-11 (37 s en tuiles de 3 mm, 21 s en 6 mm). Un seul carré
-  // par livre : on paie la profondeur du design, pas une régression.
+  /**
+   * 120 s : la texture de filets de la charte (compose.ts) coûte ~21 s à librsvg à cette
+   * densité — mesuré le 2026-08-11 (37 s en tuiles de 3 mm, 21 s en 6 mm). Un seul carré
+   * par livre : on paie la profondeur du design, pas une régression.
+   *
+   * La borne est passée de 60 à 120 s le même jour, après un gate rouge sur CE test seul :
+   * 37,8 s en isolation, dépassement à 60 s sous la charge du gate complet (quatre
+   * processus vitest et un Chromium en parallèle). Ce que la borne mesure alors, c'est le
+   * débit de librsvg sur une machine chargée — pas la correction du carré, qui reste
+   * vérifiée cote pour cote. Une borne calée au plus juste sur la mesure d'un jour calme
+   * est un test qui rougira au hasard, et un gate qui rougit au hasard finit par ne plus
+   * être lu.
+   */
   it("rend un carré 3000×3000", async () => {
     const carre = await exportSquareJpg(composed);
     const meta = await sharp(carre).metadata();
     expect(meta.width).toBe(3000);
     expect(meta.height).toBe(3000);
-  }, 60_000);
+  }, 120_000);
 });

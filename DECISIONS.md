@@ -3271,3 +3271,40 @@ cause — reste à écrire ; la recette ci-dessus est son cahier des charges.
 gate complet n'a pas retourné depuis le dernier — il exige d'arrêter le worker, et un run
 réel est en vol. Le gate passera à la prochaine frontière (livre fini ou échec long), avant
 tout commit suivant.
+
+## D-058 — Le juge natif corrigeait le vide, et la veuve visait un fantôme
+
+Deux défauts de la même famille, trouvés le même jour sur le run 7 : une correction qui
+s'exécute et ne mord sur rien. Ils méritent d'être consignés ensemble parce que c'est le
+motif, pas le symptôme, qui coûte cher — dans les deux cas la machine faisait le geste, la
+trace disait « corrigé », et le résultat ne bougeait pas d'un caractère.
+
+**Le rattrapage des veuves visait des identifiants périmés.** Paged.js pose un `data-ref`
+sur chaque nœud mais le RÉ-ENGENDRE à chaque rendu. Le rattrapage relevait ses veuves sur
+une pagination, puis injectait `[data-ref="…"] { break-before: page }` dans un rendu neuf où
+ces références ne désignaient plus rien. La fabrication est retombée deux fois de suite sur
+les mêmes lignes isolées — pages 24 et 46, à l'identique : la signature d'une correction qui
+ne mord pas. Les paragraphes portent désormais un `data-p` numéroté à la CONSTRUCTION du
+HTML, qui traverse les rendus. Mesuré au passage, et noté pour la suite : **Paged.js honore
+`orphans`/`widows` sur un paragraphe ordinaire** (326 paragraphes, 43 pages, zéro coupe) —
+aucune fixture synthétique n'engendre de veuve par hasard, et le test qui a laissé passer le
+défaut se contentait justement de constater qu'il n'y en avait pas.
+
+**`T4:en` rejugeait au lieu de corriger.** docs/12 §1.4 exige qu'un calque soit « cité ET
+réécrit » ; la chaîne ne tenait que la première moitié. Le juge refusait, le moteur relançait
+l'étape — c'est-à-dire relançait le JUGE sur un manuscrit que personne n'avait touché. Trois
+tentatives de dés : 6.4 → 7.4 → 6.4 → 6.3, puis échec de la branche anglaise. `T4:<locale>`
+devient une BOUCLE (juger, corriger, rejuger, deux corrections, puis arbitrage), sur le
+modèle du Tribunal français. Le correcteur est T3 nourri des reproches : il rend déjà des
+corrections ancrées sur le manuscrit anglais entier avec vérification des balises, et un juge
+cite UNE occurrence d'un tic qui en compte trente — seul un passeur global les atteint
+toutes. Deux consignes lui sont ajoutées, tirées mot pour mot des refus réels : un tic se
+corrige PARTOUT ; le cadre juridique et culturel se LOCALISE au lieu de se traduire (une
+agence française et une amende en euros dans un livre destiné à amazon.com trahissent la
+traduction plus sûrement que n'importe quelle syntaxe).
+
+Écart de discipline **soldé** : le gate complet, différé depuis `lot-13` et consigné dans
+D-057, a été passé à cette frontière (run arrêté, worker arrêté). Une seule borne a bougé —
+le carré audio 3000×3000, de 60 à 120 s : il tient en 37,8 s seul et dépassait sous la charge
+du gate complet. Ce que cette borne mesure est le débit de librsvg sur une machine chargée,
+pas la correction du carré, qui reste vérifiée cote pour cote. Aucun test désactivé.
