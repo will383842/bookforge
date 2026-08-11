@@ -21,7 +21,11 @@ selfChecks:
   - "Le mantra est une phrase courte, réutilisable telle quelle, et ses reformulations sont interdites."
   - "Aucune règle de style ne contredit la voix de l'auteur ni les interdits du moule."
 minChars: 1400
-maxChars: 45000
+# 45000 → 70000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (9 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 70000
 ---
 
 RÔLE : tu écris la bible du livre — le vocabulaire imposé, les exemples fil rouge, les arcs

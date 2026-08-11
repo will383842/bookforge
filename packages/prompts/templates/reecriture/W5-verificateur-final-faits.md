@@ -77,7 +77,7 @@ Un objet JSON, et rien d'autre :
 
 {"wordCountBefore":<entier>,"wordCountAfter":<entier>,"findings":[{"claim":"<l'affirmation, verbatim>","location":"<identifiant de pièce, repère de paragraphe>","kind":"nombre|date|montant|nom-propre|citation|causalite","status":"sourcee|orpheline|contredite|imprecise","factId":"<identifiant de fait, si status vaut sourcee ou contredite>","severity":"mineur|important|majeur","recommendation":"conserver|sourcer|attenuer|supprimer","suggestedText":"<remplacement sans aucun chiffre inventé, ou omis>","note":"…"}],"unverifiable":[{"claim":"…","location":"…","reason":"…"}],"totals":{"claimsChecked":<entier>,"sourced":<entier>,"orphan":<entier>,"contradicted":<entier>,"imprecise":<entier>}}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - `wordCountAfter` est égal à `wordCountBefore`. Tu n'as rendu aucun texte de livre.
 - Chaque `claim` est recopiée à la lettre depuis le manuscrit ; vérifie-le sur trois d'entre

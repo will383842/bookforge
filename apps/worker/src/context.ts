@@ -679,6 +679,29 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   }),
   exerciseStatement: ficheDuMoule,
   facts: fromStep("R2"),
+  /**
+   * La base de faits TAILLÉE pour le recoupement (R3). Le vérificateur croisé n'a besoin,
+   * par fait, que de l'affirmation, de sa criticité et de la source d'ORIGINE — sa règle 1
+   * (deux domaines différents) se juge sur l'URL. La citation verbatim et le titre de page
+   * appartiennent aux lecteurs qui CITENT (E2/E3/E5, W1/W5) ; les servir à R3 a compilé à
+   * 51 985 caractères pour une borne de 38 000 (2026-08-10, D-056) — la troisième forme du
+   * défaut « une étape reçoit ce que la précédente a produit en ENTIER ».
+   */
+  factsToCrossCheck: (ctx) => {
+    const r2 = fromStep("R2")(ctx) as { facts?: unknown } | null;
+    if (!Array.isArray(r2?.facts)) return [];
+    return r2.facts.map((fait) => {
+      const f = fait as Record<string, unknown>;
+      const source = (f.source ?? {}) as Record<string, unknown>;
+      return {
+        id: f.id,
+        claim: f.claim,
+        critical: f.critical,
+        reliability: f.reliability,
+        source: { url: source.url, date: source.date },
+      };
+    });
+  },
   factsDigest: (ctx) => digestDesFaits(ctx),
   // Les seuls faits DÉSIGNÉS PAR LE PLAN pour le visuel courant : I3 reçoit sa matière,
   // pas la FactBase entière — qui faisait dépasser sa borne de gabarit (TROP_LONG).
@@ -883,7 +906,9 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   punchLines: fromStep("E10"),
   quotes: fromStep("Z5"),
   readingContract: fromStep("S5"),
-  referenceCorpus: fromStepAllege("S3"),
+  // `referenceCorpus` (l'étude allégée entière) a été retiré le 2026-08-10 : son unique
+  // lecteur, S6, est passé à `comparablesDigest` — il tire des mécaniques des comparables
+  // et n'a que faire des griefs et des créneaux, qui appartiennent à S5 (D-054, D-056).
   // Ce que la recherche du livre a RÉELLEMENT établi (N2 vérifie une faisabilité). Le gabarit
   // parle d'« une recherche menée pour cette vérification » : aucune étape du pipeline n'en
   // mène une, idée par idée. Plutôt que d'inventer ce corpus, on sert celui qui existe — les

@@ -21,7 +21,11 @@ selfChecks:
   - "`wordCountBefore` reprend la valeur donnée, `wordCountAfter` est le compte réel du texte rendu, et l'écart s'explique par `changes` et `removed`."
   - "Les passages qu'aucun reproche ne vise sont rendus mot pour mot."
 minChars: 2600
-maxChars: 40000
+# 40000 → 100000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (9 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 100000
 ---
 
 RÔLE : tu opères un chapitre déjà écrit pour appliquer les verdicts des juges de fond — et
@@ -88,7 +92,7 @@ Un objet JSON, et rien d'autre :
 
 {"content":"<le chapitre entier, en Markdown pivot>","wordCountBefore":<entier>,"wordCountAfter":<entier>,"tagsBefore":{"fig":<entier>,"encadre":<entier>,"aretenir":<entier>,"lexique":<entier>,"action":<entier>},"tagsAfter":{"fig":<entier>,"encadre":<entier>,"aretenir":<entier>,"lexique":<entier>,"action":<entier>},"changes":[{"chargeQuote":"<la citation exacte du reproche traité>","operation":"comble|coupe|renforce|reformule","excerptBefore":"<le passage avant, verbatim>","excerptAfter":"<le passage après, vide si l'opération est une coupe>","rationale":"<en quoi le reproche est levé>"}],"unaddressed":[{"chargeQuote":"…","reason":"<pourquoi tu ne l'as pas traité>"}],"removed":[{"excerpt":"<le passage supprimé, verbatim>","reason":"…","wordsRemoved":<entier>}],"factsUsed":["<identifiant de fait>"]}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Chaque reproche des VERDICTS apparaît dans `changes` OU dans `unaddressed`. Aucun n'a disparu.
 - `removed` contient TOUT ce que tu as retiré, verbatim. S'il est vide, c'est que tu n'as

@@ -105,6 +105,26 @@ describe("sortie structurée : validation et relance UNIQUE (docs/05 §2)", () =
     expect(transport.corrections[1]).toMatch(/mots/);
   });
 
+  it("sur une clé INVENTÉE, la correction dit de SUPPRIMER — pas de renommer", async () => {
+    /**
+     * Vu en production le 2026-08-10 (S5, run tué en 3/3) : le modèle invente une clé
+     * d'annotation (`beliefBefore_note`), la relance dit « Unrecognized key », et le modèle
+     * répond en la RENOMMANT (`canDoAfterNote`) — trois appels payés, zéro livre. « Corrige
+     * ces points » ne dit pas le geste attendu ; face à une clé inconnue, le geste est
+     * unique : la supprimer, sans la renommer, sans en ajouter d'autre.
+     */
+    const transport = transportScript([
+      JSON.stringify({ ...VALIDE, titre_note: "commentaire" }),
+      JSON.stringify(VALIDE),
+    ]);
+    const gateway = createGateway({ transport });
+    const result = await gateway.run(requete());
+
+    expect(result.ok).toBe(true);
+    expect(transport.corrections[1]).toMatch(/supprime/i);
+    expect(transport.corrections[1]).toMatch(/sans (la |les )?renommer/i);
+  });
+
   it("échoue en `schema_error` après la relance, sans boucler", async () => {
     // docs/05 §4 : « interdiction absolue de boucler stupidement ». Deux passages, pas trois.
     const transport = transportScript(['{"titre":"","mots":-3}']);

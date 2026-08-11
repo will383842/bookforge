@@ -17,7 +17,11 @@ selfChecks:
   - "Aucune coupure ne tombe au milieu d'une idée : une piste commence et finit sur une frontière du livre."
   - "L'annonce de narration numérique reprend MOT POUR MOT la formulation imposée par le canal quand il en impose une."
 minChars: 1200
-maxChars: 30000
+# 30000 → 38000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (6 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 38000
 ---
 
 RÔLE : tu établis le plan de pistes du livre audio et tu écris les textes d'accompagnement —

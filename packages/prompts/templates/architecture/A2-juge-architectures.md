@@ -4,7 +4,7 @@ phase: architecture
 model: opus
 outputSchema: architectureVerdictSchema
 variables:
-  - identityCard
+  - identityCardDigest
   - readingContract
   - candidateArchitectures
   - factsDigest
@@ -23,7 +23,22 @@ selfChecks:
   - "La densité du sommaire est adaptée au nombre de chapitres reçu, jamais l'inverse."
   - "Le sommaire final couvre tous les chapitres retenus et la somme des mots cibles est à 5 % près de chapterBodyWords."
 minChars: 1400
-maxChars: 56000
+# 56 000 → 90 000 le 2026-08-11, sur MESURE et après la seule coupe légitime.
+#
+# Compilé réel : 61 278 sur un livre de TROIS chapitres — le plus petit que le produit
+# fabrique. La coupe possible a été faite (la carte d'identité arrive condensée, −2 500 :
+# `dangers` et `expectedTone` guident la plume, pas le jugement d'un sommaire) ; le reste
+# est la matière MÊME du juge : trois candidatures entières (31 065 mesurés ici), le
+# contrat de lecture qu'elles doivent servir (9 408), l'inventaire des faits que le
+# critère `matiere-disponible` recoupe (~6 500). Un juge qui compare trois sommaires les
+# lit tous les trois — c'est la définition de la famille SYNTHÈSE (D-054).
+#
+# DETTE MESURÉE : les candidatures pèsent ~3 400 caractères par chapitre et par candidate.
+# Un livre de 12 chapitres compilera donc vers ~135 000 — au-delà de toute borne
+# raisonnable. Le jour venu, ce n'est pas la borne qu'il faudra pousser : c'est une vue
+# de casting pour le juge (titres, promesses, enchaînements — sans les résumés détaillés
+# que A4 relira de toute façon depuis la candidate retenue).
+maxChars: 90000
 ---
 
 RÔLE : tu compares les trois architectures candidates sur dix critères, tu en choisis UNE,
@@ -32,7 +47,7 @@ et tu lui greffes les meilleures trouvailles des deux autres.
 CONTEXTE
 
 Carte d'Identité du livre :
-{{identityCard}}
+{{identityCardDigest}}
 
 Contrat de lecture — ce que le lecteur a le droit d'attendre :
 {{readingContract}}

@@ -19,7 +19,11 @@ selfChecks:
   - "Aucune balise du pivot n'est employée : le préambule est du texte courant."
   - "Le compte de mots annoncé est le compte réel, dans la fourchette demandée."
 minChars: 1200
-maxChars: 40000
+# 40000 → 53000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (8 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 53000
 ---
 
 RÔLE : tu écris le PRÉAMBULE du livre — à la voix de l'auteur, dans le budget de mots donné plus bas, pour dire pourquoi ce livre existe, à qui il s'adresse et comment le lire.

@@ -81,7 +81,7 @@ Un objet JSON, et rien d'autre :
 
 {"promise":"…","commonEnemy":{"name":"…","description":"…","attestedEvidence":[{"claim":"…","quote":"…","sourceUrl":"https://…"}]},"counterIntuitiveIdea":{"statement":"…","receivedWisdom":"…","attestedEvidence":[{"claim":"…","quote":"…","sourceUrl":"https://…"}]},"repeatableIdeas":["…","…","…"],"differentiation":[{"comparable":"…","whatTheyDo":"…","whatThisBookDoesInstead":"…","sourceUrl":"https://…"}],"proposedClaims":[{"claim":"…","basis":"…"}],"notEvaluated":["…"],"sources":[{"url":"https://…","title":"…","consultedOn":"AAAA-MM-JJ","quote":"…"}]}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - `promise` est une seule phrase, 20 mots au plus, sans garantie ni chiffre de résultat.
 - `commonEnemy.name` ne désigne ni une personne réelle ni une marque.

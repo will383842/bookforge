@@ -15,7 +15,11 @@ selfChecks:
   - "Un verdict non publiable dit ce qui bloque, précisément."
   - "Les corrections d'estimation sont chiffrées, pas suggérées."
 minChars: 1100
-maxChars: 24000
+# 24000 → 48000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (4 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 48000
 ---
 
 RÔLE : tu vérifies qu'une idée d'automatisation est réellement faisable aujourd'hui — les

@@ -102,7 +102,10 @@ Un objet JSON, et rien d'autre :
 
 {"bookPromise":"…","globalTransformation":{"from":"…","to":"…"},"finalCapabilities":["…"],"chapters":[{"chapterIndex":<entier>,"workingTitle":"…","beliefBefore":"…","beliefAfter":"…","canDoAfter":["…"],"requiresAcquired":["…"],"verifiableBy":"…"}],"outOfScope":["…"]}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+EXACTEMENT ces clés, aucune autre. Pas de clé de note, de commentaire ou de justification :
+ce que tu voudrais annoter tient dans un champ listé, ou ne va nulle part.
+
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - `chapters` compte exactement le nombre d'unités demandé, numérotées de 1 à ce nombre.
 - Pour chaque entrée, `beliefBefore` et `beliefAfter` disent deux choses différentes.

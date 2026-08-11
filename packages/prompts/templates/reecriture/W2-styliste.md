@@ -17,7 +17,11 @@ selfChecks:
   - "Aucun chiffre, date, nom propre ou source n'a été modifié : le style ne touche pas aux faits."
   - "`wordCountAfter` ne s'écarte pas de plus de 5 % de `wordCountBefore` ; tout retrait figure dans `removed`."
 minChars: 2400
-maxChars: 30000
+# 30000 → 58000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (6 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 58000
 ---
 
 RÔLE : tu passes le chapitre au style — rythme, musicalité, variété — sans changer une seule
@@ -78,7 +82,7 @@ Un objet JSON, et rien d'autre :
 
 {"content":"<le chapitre entier, en Markdown pivot>","wordCountBefore":<entier>,"wordCountAfter":<entier>,"tagsBefore":{"fig":<entier>,"encadre":<entier>,"aretenir":<entier>,"lexique":<entier>,"action":<entier>},"tagsAfter":{"fig":<entier>,"encadre":<entier>,"aretenir":<entier>,"lexique":<entier>,"action":<entier>},"changes":[{"before":"<le passage avant, verbatim>","after":"<le passage après>","tic":"symetrie-mecanique|liste-reflexe|formule-creuse|repetition|rythme-plat|cliche|autre","rationale":"…"}],"unaddressed":[{"chargeQuote":"…","reason":"…"}],"removed":[{"excerpt":"…","reason":"…","wordsRemoved":<entier>}],"meaningDrifts":[{"before":"…","after":"…","reason":"…"}]}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Chaque reproche de style apparaît dans `changes` OU dans `unaddressed`.
 - `meaningDrifts` est vide, et tu l'as vérifié en relisant les `changes` un par un — pas en

@@ -87,7 +87,7 @@ Un objet JSON, et rien d'autre :
 
 {"wordCountBefore":<entier>,"wordCountAfter":<entier>,"edits":[{"chapterId":"<identifiant de la pièce>","before":"<verbatim, unique dans la pièce>","after":"<le remplacement, vide si suppression>","category":"terminologie|repetition|transition|contradiction|promesse","rationale":"…"}],"terminology":[{"retained":"<la forme retenue>","variantsReplaced":["…"],"reason":"…"}],"repetitions":[{"idea":"…","chapterIds":["…"],"keptIn":"<identifiant de la pièce qui la garde>","rationale":"…"}],"removed":[{"excerpt":"…","reason":"…","wordsRemoved":<entier>}],"unresolved":[{"issue":"…","chapterIds":["…"],"reason":"…"}]}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Chaque `before` est recopié à la lettre depuis le manuscrit et ne désigne qu'un seul endroit
   de sa pièce. Vérifie-le sur trois corrections au hasard.

@@ -20,7 +20,11 @@ selfChecks:
   - "Chaque visuel est rattaché à un chapitre existant du plan des briefs."
   - "Les idées de visuels écartées sont listées avec la raison du refus."
 minChars: 1400
-maxChars: 37000
+# 37000 → 62000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (8 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 62000
 ---
 
 RÔLE : tu décides où un visuel remplace avantageusement cinq cents mots, et nulle part

@@ -22,7 +22,11 @@ selfChecks:
   - "La promesse implicite et l'angle différenciant sont tenables en le nombre de chapitres reçu — aucun découpage naturel du sujet n'excède ce nombre."
   - "Si le titre annonce un nombre d'éléments, chacun dispose d'au moins trois cents mots ; sinon l'écart est nommé dans l'angle différenciant."
 minChars: 1200
-maxChars: 6000
+# 6000 → 47000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (9 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 47000
 ---
 
 RÔLE : tu transformes un titre en Carte d'Identité du livre, le document dont tous les autres prompts hériteront.
@@ -89,7 +93,7 @@ reprend telle quelle la valeur de {{audience}} :
 
 {"subject":"…","subGenre":"…","reader":{"audience":"…","level":"…","description":"…"},"implicitPromise":"…","expectedTone":"…","differentiatingAngle":"…","dangers":{"cliches":["…"],"frequentFactualErrors":["…"],"sensitiveTopics":["…"]}}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Chaque champ parle de CE titre : remplacer le titre par un autre rendrait la phrase fausse.
 - `reader.audience` vaut exactement la valeur reçue en contexte, sans reformulation.

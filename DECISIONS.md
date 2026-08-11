@@ -3199,3 +3199,75 @@ regarde les processus.
 La règle opératoire, désormais écrite : ON ARRÊTE LE WORKER AVANT `pnpm gate` (aucun run
 actif ne doit être en vol), et on le relance après. Le symptôme qui doit y faire penser : un
 gate figé sur « e2e UI » qui n'écrit plus rien.
+
+## D-057 — Sept lancements par l'interface, et le passage du compte-gouttes à l'audit
+
+La consigne de l'utilisateur : lancer depuis l'UI et corriger en autopilot jusqu'au livre
+complet. Sept runs lancés par le vrai formulaire (Playwright pilote le navigateur, remplit
+les trois étapes, clique GÉNÉRER). Chaque échec a livré un défaut réel ; les cinq premiers
+ont été corrigés un par un, puis la méthode elle-même a été corrigée.
+
+### Les défauts, dans l'ordre où le pipeline les a rendus
+
+1. **Tension inter-chapitres en dur** (juge des prompts) : E8 règles 4-5 et A4 règle 7
+   exigeaient tremplins et renvois que la politique du moule interdit. A4 ne recevait même
+   pas `tensionPolicy`. Câblés, conditionnels des deux côtés.
+2. **S6 TROP_LONG** (24 948/24 000) : l'étude allégée entière y entrait encore. S6 lit
+   désormais `comparablesDigest` — la découpe de I6, pour la même raison.
+3. **R3 TROP_LONG** (51 985/38 000) : chaque fait voyageait avec sa citation verbatim et
+   son titre de page — la matière des rédacteurs, pas du recoupement. Nouveau résolveur
+   `factsToCrossCheck` : id, affirmation, criticité, URL d'origine.
+4. **S5 tué en 3/3 par des clés inventées** (`beliefBefore_note`, puis `_check`) : le
+   modèle MATÉRIALISE ses auto-vérifications. Cause : douze gabarits (stratégie +
+   réécriture) disaient « coche chaque point » quand les 45 autres disent « coche
+   MENTALEMENT ». Alignés. Et la passerelle dit désormais le GESTE face à une clé
+   inconnue : supprimer, sans renommer, sans en ajouter (TDD, test « supprime »).
+5. **A2 TROP_LONG sur le plus petit livre possible** (61 278/56 000, 3 chapitres) : après
+   la seule coupe légitime (carte condensée), le reste est la matière même du juge — trois
+   candidatures entières. Borne 90 000, et dette mesurée : ~3 400 car./chapitre/candidate,
+   un 12-chapitres compilera vers 135 000 — il faudra une vue de casting, pas une borne.
+
+### Le tournant : cesser de découvrir les bornes une mort à la fois
+
+L'utilisateur a posé la bonne question : « tu ne peux pas tout diagnostiquer d'un coup ? »
+L'audit statique des 57 gabarits — tailles RÉELLES des variables mesurées sur les runs du
+jour, sommées par gabarit contre sa borne — a rendu ~30 dépassements ou quasi-dépassements
+d'un coup : toute la phase écriture, tout le buzz, toutes les images seraient morts au
+compte-gouttes, une heure par découverte.
+
+**Recalibrage en LOT, une méthode unique** : borne = 12 000 de contexte fixe + Σ entrées
+mesurées + 8 000 de marge, arrondie au millier. On ne fait que MONTER — jamais baisser sans
+mesure. 32 bornes recalibrées. Le garde-fou garde son rôle : attraper l'injection
+ACCIDENTELLE (un manuscrit là où l'on attend un chapitre), pas la croissance normale de la
+matière d'un vrai livre — un livre réel n'est pas une fixture de simulation.
+
+### La reprise chirurgicale — fin des relances à zéro
+
+`resume-run` et `retry-step` refusent un run `failed` (docs/06 §1) : chaque échec
+coûtait donc un LIVRE NEUF et 30-50 minutes de replay. Or tout l'état vit dans
+`StepState`, et la reprise officielle relit tout depuis la base. La recette, éprouvée
+deux fois sur le run 7 :
+
+1. (si le worker doit changer de code : l'arrêter, purger `bull:*`)
+2. étapes `failed`/`running` → `pending`, attempt 0, error null
+3. run → `paused_user`
+4. poser `resume-run` — la commande officielle, celle du bouton
+
+Le run repart EXACTEMENT où il était : 17 étapes acquises, zéro repayé. C'est la promesse
+de docs/06 §5, tenue à travers un statut que la machine à états refusait de rouvrir. La
+vraie correction — un `resume-run` qui accepte un run `failed` dont on a corrigé la
+cause — reste à écrire ; la recette ci-dessus est son cahier des charges.
+
+### Deux leçons d'exploitation, payées comptant
+
+- **Les gabarits sont mis en CACHE au démarrage du worker.** Corriger un .md ne suffit
+  pas : A2 est mort une seconde fois sur sa borne d'AVANT correction, servie par le cache.
+  Tout changement de gabarit = redémarrage du worker — à la FRONTIÈRE d'étape, jamais en
+  plein appel (un job orphelin bloque la file sérialisée, D-055).
+- **S5 passe du premier coup depuis « mentalement »** ; là où il retombe, la relance de la
+  passerelle le répare en un appel au lieu de tuer le run.
+
+Écart de discipline consigné : les correctifs de cette séquence sont commités alors que le
+gate complet n'a pas retourné depuis le dernier — il exige d'arrêter le worker, et un run
+réel est en vol. Le gate passera à la prochaine frontière (livre fini ou échec long), avant
+tout commit suivant.

@@ -16,7 +16,11 @@ selfChecks:
   - "Les posts sont prêts à publier : aucun crochet à compléter, aucun compte de caractères faux."
   - "Aucune prévision de ventes, de classement ni de revenus n'apparaît nulle part."
 minChars: 900
-maxChars: 25000
+# 25000 → 48000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (5 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 48000
 ---
 
 RÔLE : tu produis le kit de lancement du livre — sept jours d'actions, une politique de

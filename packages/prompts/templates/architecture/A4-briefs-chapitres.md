@@ -14,6 +14,7 @@ variables:
   - targetWords
   - chapterBodyWords
   - actionPolicy
+  - tensionPolicy
   - wordsPerChapterTarget
   - wordsPerChapterMin
   - wordsPerChapterMax
@@ -24,7 +25,7 @@ selfChecks:
   - "Chaque brief reste dans la fourchette de mots par chapitre du moule."
   - "Chaque fait mobilisé existe dans l'inventaire ; aucun identifiant inventé."
   - "Chaque brief dit ce que le lecteur SAIT FAIRE à la fin du chapitre."
-  - "Chaque transition annonce nommément le chapitre suivant, sauf pour le dernier."
+  - "Chaque transition suit la politique de tension du livre : elle nomme le chapitre suivant si le livre se lit dans l'ordre, elle referme l'unité sans renvoi si le livre est un répertoire."
   - "Aucun brief ne commande un pas d'action que la politique reçue en contexte exclut."
 minChars: 1400
 maxChars: 86000
@@ -58,6 +59,9 @@ Pièces et exigences du moule telles qu'elles s'appliquent à CE livre :
 
 Politique des pas d'action de ce livre, dictée par le moule :
 {{actionPolicy}}
+
+Politique de tension de ce livre, dictée par le moule :
+{{tensionPolicy}}
 
 Mots disponibles POUR LE CORPS DES CHAPITRES : {{chapterBodyWords}}.
 C'est sur CE chiffre que la somme de tes briefs doit retomber — pas sur les {{targetWords}}
@@ -93,9 +97,12 @@ RÈGLES
 6. Les visuels que tu prévois sont des INTENTIONS : type, message unique, clé proposée. Le
    plan des visuels tranchera ensuite — il peut en retirer, en ajouter, en renommer, et
    c'est lui qui fixe les clés définitives. N'en prévois donc pas pour décorer.
-7. La transition annonce nommément le chapitre suivant et la question qu'il ouvre ; le
-   dernier chapitre n'en a pas. Une transition qui pourrait relier n'importe quels chapitres
-   ne relie rien.
+7. La transition obéit à la politique de tension ci-dessus. Dans un livre qui se lit dans
+   l'ordre, elle annonce nommément le chapitre suivant et la question qu'il ouvre — une
+   transition qui pourrait relier n'importe quels chapitres ne relie rien. Dans un
+   RÉPERTOIRE, elle ne renvoie à AUCUN chapitre : elle referme l'unité sur son propre
+   acquis, et c'est le sommaire qui oriente le lecteur, pas la fin du chapitre. Le dernier
+   chapitre n'a de transition dans aucun des deux cas.
 8. Deux briefs ne peuvent pas viser le même objectif dit autrement : si deux chapitres se
    recouvrent, resserre les promesses jusqu'à ce qu'elles se distinguent.
 9. N'écris pas le chapitre. Un brief est un contrat, pas un brouillon : pas de paragraphes
@@ -123,5 +130,7 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Objectif, promesse et transformation sont trois phrases différentes, pour chaque chapitre.
 - Chaque clé de visuel proposée est en minuscules, sans accent ni espace, et unique dans
   tout le livre.
-- Chaque transition nomme le chapitre suivant ; seul le dernier brief n'en a pas.
+- Chaque transition suit la politique de tension : renvoi nommé au chapitre suivant dans un
+  livre lu dans l'ordre, clôture sans renvoi dans un répertoire ; le dernier brief n'en a
+  pas dans les deux cas.
 - Aucun brief n'enfreint les interdits du moule ni la politique des pas d'action reçue.

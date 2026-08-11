@@ -5,7 +5,7 @@ model: opus
 outputSchema: bestsellerMechanicsSchema
 variables:
   - identityCardDigest
-  - referenceCorpus
+  - comparablesDigest
   - audience
   - targetWords
   - targetChapters
@@ -28,6 +28,12 @@ minChars: 1500
 # Ce qui reste — le socle réel de ce gabarit — approche 16 600. La borne de 14 000 avait été
 # posée sur un livre de simulation dont l'étude de marché est une fixture de quelques lignes.
 # Plancher de 24 000 porté le 2026-08-10, sur MESURE — voir DECISIONS D-054.
+#
+# Et 24 000 a suffi… jusqu'au run suivant, compilé à 24 948 : l'étude ALLÉGÉE entière
+# (~10 900 car. sur ce livre) entrait encore ici, griefs et créneaux compris. Le correctif
+# n'est PAS un seuil plus haut : S6 lit désormais `comparablesDigest` (les comparables
+# attestés seuls, ~5 600 car.), la même découpe que la couverture I6 — les griefs et les
+# créneaux appartiennent au contrat de lecture (S5, `marketGaps`), pas aux mécaniques.
 #
 # Tout prompt compilé porte ~8 000 caractères de contexte FIXE avant son propre travail :
 # les directives globales de S2 (3 282 mesurés), sa spécialisation (~1 100) et la carte
@@ -54,9 +60,11 @@ CONTEXTE
 Carte d'Identité du livre :
 {{identityCardDigest}}
 
-Corpus d'étalonnage — extraits des ouvrages de référence contre lesquels ce livre sera
-comparé. Tu en tires des MÉCANIQUES, jamais des formulations à recopier :
-{{referenceCorpus}}
+Corpus d'étalonnage — les ouvrages comparables ATTESTÉS par l'étude de marché, contre
+lesquels ce livre sera comparé. Tu en tires des MÉCANIQUES, jamais des formulations à
+recopier. (Les griefs des lecteurs et les créneaux du marché ne sont pas là : ils
+appartiennent au contrat de lecture, pas aux mécaniques.) :
+{{comparablesDigest}}
 
 Public : {{audience}}. Longueur visée : {{targetWords}} mots.
 Nombre d'unités attendues au sommaire : {{targetChapters}}.
@@ -96,7 +104,7 @@ Un objet JSON, et rien d'autre :
 
 {"signatureConcepts":[{"name":"…","definition":"…","distinguishes":"…","whyMemorable":"…","firstAppearsAt":<entier>,"reusedAt":[<entier>]}],"centralMantra":{"statement":"…","anglesByUnit":[{"chapterIndex":<entier>,"angle":"…","carriedByStory":"…"}],"forbiddenRepetitions":["…"]},"readerTransformation":{"from":"…","to":"…","milestones":["…"]},"immediateActions":[{"chapterIndex":<entier>,"action":"…","minutesToFirstResult":<entier>}],"tensionDevices":[{"kind":"boucle-ouverte","description":"…","openedAt":<entier>,"resolvedAt":<entier>}],"storyRule":{"maxWordsWithoutStory":<entier>,"rationale":"…"}}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Entre un et trois concepts-signatures, chacun nommé en trois mots au plus.
 - Aucun nom de concept n'apparaît dans le corpus d'étalonnage ni dans le vocabulaire courant du domaine.

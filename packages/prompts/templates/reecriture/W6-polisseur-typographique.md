@@ -86,7 +86,7 @@ Un objet JSON, et rien d'autre :
 
 {"language":"fr|en","wordCountBefore":<entier>,"wordCountAfter":<entier>,"edits":[{"chapterId":"<identifiant de la pièce>","before":"<verbatim, unique dans la pièce>","after":"<le même texte, correctement composé>","rule":"espace-insecable|guillemets|apostrophe|tiret|ellipse|nombre|capitale-accentuee|sigle|espaces-multiples|ponctuation-doublee"}],"untouched":[{"chapterId":"…","passage":"…","reason":"…"}]}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - `wordCountAfter` est égal à `wordCountBefore`, au mot près.
 - Pour chaque correction, `before` et `after` contiennent exactement les mêmes mots dans le

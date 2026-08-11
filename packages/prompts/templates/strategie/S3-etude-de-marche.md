@@ -92,7 +92,7 @@ Un objet JSON, et rien d'autre :
 
 {"attestedComparables":[{"title":"…","author":"…","asin":"…","marketplace":"…","averageRating":<nombre ou null>,"reviewCount":<entier ou null>,"bestSellerRank":<entier ou null>,"categories":["…"],"observedOn":"AAAA-MM-JJ","sourceUrl":"https://…"}],"attestedComplaints":[{"theme":"…","quote":"…","sourceUrl":"https://…","targetedBook":"…"}],"proposedOpportunities":[{"opportunity":"…","basis":"…","confidence":"faible|moyenne|forte"}],"notEvaluated":["…"],"sources":[{"url":"https://…","title":"…","consultedOn":"AAAA-MM-JJ","quote":"…"}]}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - `attestedComparables` compte au moins autant d'entrées que demandé, ou `notEvaluated`
   explique pourquoi il en manque.

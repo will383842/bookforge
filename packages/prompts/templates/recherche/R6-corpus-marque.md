@@ -32,7 +32,11 @@ minChars: 1400
 # Ordre de grandeur, pour mémoire : 24 000 caractères font environ 6 000 jetons. La
 # « dilution des consignes » que ce seuil invoque ne commence pas là pour un modèle à
 # fenêtre d'un million.
-maxChars: 24000
+# 24000 → 39000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (4 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 39000
 ---
 
 RÔLE : tu structures le corpus maison d'Axion-IA pour les livres de marque UNIQUEMENT — méthode AXION, cas clients, positionnement, ton — afin que l'écriture puisse s'y appuyer sans jamais improviser sur la marque.

@@ -308,9 +308,17 @@ export class Gateway implements LlmGateway {
     const issues = result.error.issues
       .map((issue) => `${issue.path.join(".") || "(racine)"} : ${issue.message}`)
       .join(" ; ");
+    // « Corrige ces points » ne suffit pas pour une clé INVENTÉE : vu en production
+    // (2026-08-10, S5), le modèle répond à « Unrecognized key » en RENOMMANT la clé —
+    // trois tentatives payées, zéro livre. Face à une clé inconnue, le geste attendu est
+    // unique et il faut le dire : supprimer, sans renommer, sans compenser ailleurs.
+    const clesInventees = result.error.issues.some((issue) => issue.code === "unrecognized_keys");
+    const gesteCles = clesInventees
+      ? " Les clés non reconnues sont à SUPPRIMER purement et simplement — sans les renommer, et sans en ajouter d'autres : le schéma liste déjà toutes les clés permises."
+      : "";
     return {
       ok: false,
-      correction: `La réponse précédente ne respecte pas le schéma attendu — ${issues}. Corrige EXACTEMENT ces points et réponds uniquement avec le JSON conforme.`,
+      correction: `La réponse précédente ne respecte pas le schéma attendu — ${issues}. Corrige EXACTEMENT ces points et réponds uniquement avec le JSON conforme.${gesteCles}`,
     };
   }
 

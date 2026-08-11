@@ -17,7 +17,11 @@ selfChecks:
   - "Aucune promesse de résultat, aucun superlatif non étayé, aucun chiffre sans source."
   - "Aucune formule d'annonce du type « dans ces pages, nous allons voir »."
 minChars: 900
-maxChars: 25000
+# 25000 → 51000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (6 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 51000
 ---
 
 RÔLE : tu écris la première page du livre — celle qu'un inconnu lit dans l'aperçu avant

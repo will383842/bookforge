@@ -4,8 +4,8 @@ phase: recherche
 model: sonnet
 outputSchema: crossCheckReportSchema
 variables:
-  - identityCard
-  - facts
+  - identityCardDigest
+  - factsToCrossCheck
   - locale
 selfChecks:
   - "Aucun fait n'est marqué confirme sans DEUX sources de domaines différents."
@@ -23,10 +23,11 @@ RÔLE : tu recroises la base de faits du livre — chaque fait important doit ê
 CONTEXTE
 
 Carte d'Identité du livre — elle dit quels faits sont décisifs pour l'argument :
-{{identityCard}}
+{{identityCardDigest}}
 
-Faits à recroiser, tels que l'extraction les a rendus :
-{{facts}}
+Faits à recroiser — réduits à l'essentiel du recoupement : l'affirmation, sa criticité, et
+la source d'ORIGINE dont l'URL te dit quel domaine NE compte PAS comme seconde source :
+{{factsToCrossCheck}}
 
 Langue d'interrogation privilégiée : {{locale}}. Élargis à l'anglais dès qu'une donnée internationale est en jeu.
 

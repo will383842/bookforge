@@ -19,7 +19,11 @@ selfChecks:
   - "Aucune balise lexique nouvelle : un terme à ajouter au glossaire passe par `glossarySuggestions`, jamais par une balise posée d'autorité."
   - "Tout passage retiré figure dans `removed`, verbatim, avec son nombre de mots."
 minChars: 2600
-maxChars: 30000
+# 30000 → 66000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
+# somme des entrées déclarées (8 variables) + 12 000 de contexte fixe
+# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
+# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
+maxChars: 66000
 ---
 
 RÔLE : tu réécris les phrases qu'un lecteur de dix ans n'a pas comprises, jusqu'à ce qu'il les
@@ -85,7 +89,7 @@ Un objet JSON, et rien d'autre :
 
 {"content":"<le chapitre entier, en Markdown pivot>","wordCountBefore":<entier>,"wordCountAfter":<entier>,"tagsBefore":{"fig":<entier>,"encadre":<entier>,"aretenir":<entier>,"lexique":<entier>,"action":<entier>},"tagsAfter":{"fig":<entier>,"encadre":<entier>,"aretenir":<entier>,"lexique":<entier>,"action":<entier>},"rewrittenSentences":[{"before":"<la phrase signalée, verbatim>","after":"<la phrase réécrite>","obstacle":"<ce qui bloquait : mot rare, phrase trop longue, deux idées, abstraction>"}],"addedAnalogies":[{"concept":"…","analogy":"…","fromBank":true}],"glossarySuggestions":[{"term":"…","plainDefinition":"…"}],"ideasDropped":[{"idea":"…","reason":"…"}],"removed":[{"excerpt":"…","reason":"…","wordsRemoved":<entier>}],"unaddressed":[{"chargeQuote":"…","reason":"…"}],"averageSentenceWordsAfter":<nombre>}
 
-AUTO-VÉRIFICATIONS — coche chaque point avant de répondre
+AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Chaque phrase signalée apparaît dans `rewrittenSentences` OU dans `unaddressed`.
 - `ideasDropped` est vide. Pour t'en assurer : reprends les idées du texte reçu une à une et
