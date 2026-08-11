@@ -3308,3 +3308,33 @@ D-057, a été passé à cette frontière (run arrêté, worker arrêté). Une s
 le carré audio 3000×3000, de 60 à 120 s : il tient en 37,8 s seul et dépassait sous la charge
 du gate complet. Ce que cette borne mesure est le débit de librsvg sur une machine chargée,
 pas la correction du carré, qui reste vérifiée cote pour cote. Aucun test désactivé.
+
+## D-059 — Le livre anglais est sorti avec ses sept titres en français
+
+D-031 §1 avait tranché : « Sans titre `#`, le titre FRANÇAIS est conservé — visible, jamais
+silencieux », le pari étant qu'un titre français dans un sommaire anglais saute aux yeux du
+checkpoint humain. Le casseur du lot 7 avait laissé sa réserve en marge du test qui
+verrouillait cette décision : « aucune vérification MÉCANIQUE ne signale ce repli (ni ici, ni
+au Tribunal EN, qui juge le manuscrit assemblé sans examiner les titres un à un) ; "visible"
+repose entièrement sur l'œil de l'humain. »
+
+Le run 7 a réglé le débat le 2026-08-12. Les SEPT pièces de l'édition anglaise portaient leur
+titre français — « La liste de prospects que vous n'osez pas montrer » au sommaire d'un livre
+destiné à amazon.com — et rien ne l'a dit : ni la fabrication, ni les juges de fond, qui
+lisent le corps des pièces. Le titre n'était pas rendu par le modèle mais DÉDUIT d'un `# Titre`
+en tête du contenu, convention que le gabarit n'exigeait nulle part.
+
+Le titre devient un CHAMP de la sortie de T2 (`title`), obligatoire. Son absence est une
+sortie invalide, plus un repli. Deux conséquences en cascade :
+
+- l'en-tête `# …` n'est retiré du corps que s'il RÉPÈTE le titre rendu. L'ancienne règle
+  retirait toute première ligne commençant par `#` — une pièce ouvrant sur un intertitre y
+  perdait sa première ligne, silencieusement (c'était l'autre bord du même défaut) ;
+- le gabarit T2 dit maintenant pourquoi le titre compte : il se lit en couverture, au
+  sommaire et en en-tête de chaque page — un titre resté français trahit la traduction avant
+  la première phrase.
+
+La leçon vaut au-delà de ce cas : **un repli silencieux sur la langue source produit un livre
+qui se fabrique, se valide et se publie**, et qu'aucun lecteur de la langue cible ne peut
+ouvrir. Quand une décision repose sur « l'humain le verra », elle a besoin d'un contrôle
+mécanique — ou elle n'est pas une décision, c'est un pari.

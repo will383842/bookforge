@@ -104,6 +104,17 @@ export type TranslationBible = z.output<typeof translationBibleSchema>;
 /** `T2-traducteur-chapitre` — une section réécrite en anglais natif, balises intactes. */
 export const chapterTranslationSchema = z
   .object({
+    /**
+     * LE TITRE DE LA PIÈCE, EN ANGLAIS — un champ, pas une convention.
+     *
+     * Le code le cherchait sous la forme d'un `# Titre` en tête du contenu, et retombait sur
+     * le titre FRANÇAIS quand il ne l'y trouvait pas. Rien n'imposait cette forme au modèle,
+     * qui ne l'a pas devinée : le livre anglais du run 7 est sorti avec ses sept titres en
+     * français — sommaire, en-têtes courants et ouvertures de chapitre compris (2026-08-12).
+     * Un repli silencieux sur la langue source est le pire des replis : il produit un livre
+     * qui se fabrique, se valide et se publie, et qu'aucun lecteur anglophone ne peut ouvrir.
+     */
+    title: z.string().min(1),
     /** Le texte réécrit, en pivot anglais. */
     content: z.string().min(1),
     /** Compte ANNONCÉ par le modèle — recoupé par `countWords` côté code, comme en écriture. */

@@ -743,9 +743,26 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
     // D-031) : extrait comme titre de pièce, retiré du corps. `[ \t]+` et non `\s+` —
     // `\s` avale les sauts de ligne, et un `#` nu volait la première phrase du texte
     // comme titre, la retirant du livre publié (casseur lot 7, B5).
-    const titreEn = /^#[ \t]+(.+)\n+/.exec(contenuBrut);
-    const title = titreEn?.[1]?.trim() ?? source.title;
-    const content = titreEn === null ? contenuBrut : contenuBrut.slice(titreEn[0].length);
+    /**
+     * LE TITRE VIENT DU CHAMP, plus d'une convention d'écriture.
+     *
+     * Il était déduit d'un `# Titre` en tête du contenu, avec repli sur le titre FRANÇAIS
+     * quand la ligne manquait. Rien n'imposait cette forme au modèle : le livre anglais du
+     * run 7 est sorti avec ses sept titres en français, et rien ne l'a dit — ni la
+     * fabrication, ni les juges de fond, qui lisent le CORPS des pièces.
+     *
+     * Le `#` de tête n'est retiré QUE s'il répète le titre rendu. La règle d'avant retirait
+     * toute première ligne commençant par `#` : un `#` nu volait la première phrase du
+     * chapitre, qui disparaissait du livre publié (casseur lot 7, B5). Comparer au titre
+     * distingue enfin les deux cas — un titre répété, qu'il faut retirer pour ne pas
+     * l'imprimer deux fois sous l'en-tête ; un intertitre ou une coquille, qui appartient au
+     * texte et n'a pas à être mangé.
+     */
+    const title = champ(output, "title", estTexte);
+    const enTete = /^#[ \t]+(.+)\n+/.exec(contenuBrut);
+    const repeteLeTitre = enTete !== null && enTete[1]?.trim() === title.trim();
+    const content =
+      repeteLeTitre && enTete !== null ? contenuBrut.slice(enTete[0].length) : contenuBrut;
 
     const { chapterId, versionId } = await upsertPiece(
       { prisma },

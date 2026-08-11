@@ -12,6 +12,7 @@ variables:
   - targetMarket
   - forbidden
 selfChecks:
+  - "Le titre que je rends est en anglais, réécrit comme le corps — jamais recopié du français."
   - "Chaque balise de l'inventaire fourni est présente dans ma sortie, écrite CARACTÈRE POUR CARACTÈRE."
   - "Aucune clé de balise n'a été traduite, renommée, réordonnée ni fusionnée."
   - "Aucune balise nouvelle n'a été ajoutée."
@@ -77,7 +78,11 @@ FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :
 
-{"content":"<le texte réécrit en Markdown pivot anglais>","wordCount":<entier>,"preservedTags":[{"raw":"{{fig:cycle}}","kind":"fig","key":"cycle"}],"glossaryUsed":["…"],"adaptations":[{"frenchReference":"…","englishReplacement":"…","rationale":"…","strength":"equivalente"}],"notes":["…"]}
+{"title":"<le titre de la pièce, EN ANGLAIS>","content":"<le texte réécrit en Markdown pivot anglais>","wordCount":<entier>,"preservedTags":[{"raw":"{{fig:cycle}}","kind":"fig","key":"cycle"}],"glossaryUsed":["…"],"adaptations":[{"frenchReference":"…","englishReplacement":"…","rationale":"…","strength":"equivalente"}],"notes":["…"]}
+
+`title` est le titre de la pièce RÉÉCRIT en anglais — jamais recopié du français, jamais
+laissé vide. Il se lit en couverture, au sommaire et en en-tête de chaque page : un titre
+resté français trahit la traduction avant la première phrase.
 
 `kind` vaut `fig`, `encadre`, `aretenir`, `lexique` ou `action`.
 `strength` vaut `equivalente`, `affaiblie` ou `renforcee`.

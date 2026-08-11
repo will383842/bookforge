@@ -1,8 +1,13 @@
 {
+  "title": "The book in a nutshell",
   "content": "# The book in a nutshell\n\nThis book fits on one page, and here it is.\n\nThree causes make files disappear. Hardware failure, visible and dated, is the least fearsome. Human error makes no sound and travels at the speed of your sync. Ransomware destroys nothing; it makes everything unreadable, which comes to the same thing. The last two are only repaired with an older copy.\n\nSyncing is not backing up. A sync service copies your mistakes as diligently as your work, and a multi-drive enclosure protects you from a dead disk, never from a deletion. What sets a real backup apart is history, the ability to go back to yesterday.\n\nThe rule fits in three digits. Three copies, counting the working copy. Two different kinds of media, so they don't share a failure mode. One copy off site, because a fire, a burglary or a burst pipe destroys a room and not a file. The rule says nothing about frequency, retention or verification, and those three questions stay on your desk.\n\nRestoring is the only test that counts. A backup never restored is a hypothesis. Failures come from lost logins, badly drawn scope, encryption keys nobody wrote down and speeds nobody anticipated, never from the hardware. The full test takes forty minutes, three files, an old date and a stopwatch, and it produces three numbers: duration, recovery rate, and the real age of the version you got back.\n\nThe minimum calendar fits on two lines. One file restored at random every quarter, one full test every year, and a sheet of paper filed with your important papers that says where the copies are and when the last test happened.",
   "wordCount": 274,
   "preservedTags": [],
-  "glossaryUsed": ["backup", "encryption", "ransomware"],
+  "glossaryUsed": [
+    "backup",
+    "encryption",
+    "ransomware"
+  ],
   "adaptations": [],
   "notes": [
     "One-page recap: every formulation mirrors the English phrasing used in the chapters, so the book says the same thing twice the same way.",

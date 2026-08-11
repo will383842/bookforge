@@ -122,6 +122,7 @@ async function persisteT2(
   source: PieceEcrite,
   chapterIndex: number,
   contenu: string,
+  titre = "Chapter One — The Two Disks",
 ): Promise<unknown> {
   return persistStepOutput({
     prisma: client,
@@ -129,7 +130,7 @@ async function persisteT2(
     bookId,
     step: etape(`T2:en:chapitre:${chapterIndex}`, chapterIndex),
     template: gabarit("T2-traducteur-chapitre"),
-    output: { content: contenu },
+    output: { title: titre, content: contenu },
     locale: "en",
     pieces: [],
     chapterCount: 3,
@@ -304,6 +305,8 @@ describe("titre EN — le contrat `# …` de D-031 et ses deux bords", () => {
       "protects you from everything else.";
     await persisteT2(client, bookId, SOURCE_FR, 1, traduction);
     const chapitre = await chapitreEn(client, bookId, 2);
+    // Le titre vient du CHAMP `title` ; l'en-tête qui le répète est retiré du corps pour ne
+    // pas s'imprimer deux fois sous le titre de chapitre.
     expect(chapitre?.title).toBe("Chapter One — The Two Disks");
     expect(chapitre?.kind).toBe("chapitre");
     expect(chapitre?.currentVersion?.content.startsWith("# ")).toBe(false);
@@ -313,29 +316,61 @@ describe("titre EN — le contrat `# …` de D-031 et ses deux bords", () => {
     expect(chapitre?.currentVersion?.summary).toBeNull();
   }, 120_000);
 
-  it("sans ligne `# …`, le titre FRANÇAIS est conservé — le comportement TRANCHÉ par D-031 §1", async (ctx) => {
+  /**
+   * LE REPLI SUR LE TITRE FRANÇAIS EST MORT — et le casseur avait prévenu.
+   *
+   * D-031 §1 tranchait : « Sans titre `#`, le titre FRANÇAIS est conservé — visible, jamais
+   * silencieux », le pari étant qu'un titre français dans un sommaire anglais saute aux yeux
+   * au checkpoint humain. Le commentaire de ce test gardait la réserve : « aucune
+   * vérification MÉCANIQUE ne signale ce repli […] ; "visible" repose entièrement sur l'œil
+   * de l'humain. »
+   *
+   * Le run 7 a réglé le débat le 2026-08-12 : le livre anglais est allé jusqu'à la
+   * fabrication avec ses SEPT titres en français, sans que rien ne le dise. Le titre est
+   * désormais un CHAMP de la sortie de T2 ; son absence est une sortie invalide, pas un
+   * repli.
+   */
+  it("sans titre rendu, la sortie est REFUSÉE — plus de repli silencieux sur le français", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const bookId = await livre(client, "T2 titre absent");
-    // D-031 §1 tranche : « Sans titre `#`, le titre FRANÇAIS est conservé — visible,
-    // jamais silencieux. » Le pari est que « Chapitre 2 — La copie distante » au milieu
-    // d'un sommaire anglais SAUTE AUX YEUX du checkpoint humain (et le Bureau du Buzz EN
-    // reprendra les titres, dette datée). Ce test verrouille la décision — et son
-    // commentaire garde la réserve du casseur : aucune vérification MÉCANIQUE ne signale
-    // ce repli (ni ici, ni au Tribunal EN, qui juge le manuscrit assemblé sans examiner
-    // les titres un à un) ; « visible » repose entièrement sur l'œil de l'humain.
+    const erreur = await persistStepOutput({
+      prisma: client,
+      runId: "run-casseur-lot7",
+      bookId,
+      step: etape("T2:en:chapitre:2", 2),
+      template: gabarit("T2-traducteur-chapitre"),
+      output: { content: "The remote copy sleeps elsewhere, and that is what makes it precious." },
+      locale: "en",
+      pieces: [],
+      chapterCount: 3,
+      piecesSource: [SOURCE_FR_NUE],
+    }).catch((e: unknown) => e);
+
+    expect(erreur).toBeInstanceOf(BookForgeError);
+    expect(String((erreur as Error).message)).toContain("title");
+    // Et rien n'a été écrit : une pièce à moitié posée serait pire qu'une étape en échec.
+    expect(await chapitreEn(client, bookId, 3)).toBeNull();
+  }, 120_000);
+
+  /**
+   * Un en-tête qui NE répète PAS le titre appartient au texte. L'ancienne règle retirait
+   * toute première ligne commençant par `#` : une pièce qui ouvre sur un intertitre y
+   * perdait sa première ligne, silencieusement. Comparer au titre rendu distingue les deux.
+   */
+  it("un `# …` qui ne répète pas le titre reste DANS le corps", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "T2 en-tête distinct");
     await persisteT2(
       client,
       bookId,
       SOURCE_FR_NUE,
       2,
-      "The remote copy sleeps elsewhere, and that is what makes it precious.",
+      "# Where the copy sleeps\n\nThe remote copy sleeps elsewhere.",
+      "Chapter Two — The Remote Copy",
     );
     const chapitre = await chapitreEn(client, bookId, 3);
-    expect(chapitre?.title).toBe(SOURCE_FR_NUE.title);
-    // Le corps, lui, est bien la traduction intégrale — rien n'a été mangé.
-    expect(chapitre?.currentVersion?.content).toBe(
-      "The remote copy sleeps elsewhere, and that is what makes it precious.",
-    );
+    expect(chapitre?.title).toBe("Chapter Two — The Remote Copy");
+    expect(chapitre?.currentVersion?.content).toContain("# Where the copy sleeps");
   }, 120_000);
 
   it("DÉFAUT TROUVÉ : un `#` nu en première ligne VOLE la première phrase du corps comme titre", async (ctx) => {
