@@ -460,6 +460,96 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     }
   }, 120_000);
 
+  /**
+   * LE TERME QUE PERSONNE N'AVAIT LE DROIT DE CHANGER.
+   *
+   * Run 7, trois refus de suite : le juge natif déclare « the move » (pour « la fiche »)
+   * incompréhensible — « un natif comprend une manœuvre, pas une unité de méthode » — et
+   * l'harmonisateur répond, mot pour mot dans sa réponse réelle : « Locked term kept
+   * everywhere, including the one instance a native-reader pass found unintelligible ; the
+   * surrounding clause was rewritten, the term itself was not touched. »
+   *
+   * Il obéissait. T1 fige le glossaire à l'aveugle, T2 et T3 ont interdiction d'y toucher,
+   * T4 refuse en boucle : le livre était verrouillé dans un cul-de-sac par construction, et
+   * aucune boucle de correction, si longue soit-elle, ne pouvait en sortir.
+   *
+   * Un terme que le juge natif CITE devient donc ré-arbitrable — et le renommage est
+   * mécanique, sur toutes les pièces à la fois, parce qu'un terme figé à moitié est pire que
+   * le terme fautif : deux mots pour un concept, ce que la bible existe pour interdire.
+   */
+  it("un terme ré-arbitré est renommé PARTOUT et la bible suit — sinon le livre reste bloqué", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — terme ré-arbitré", [
+      {
+        position: 1,
+        kind: "introduction",
+        title: "Introduction",
+        content: "Everything is built around {{lexique:disk}}: one disk, one habit.",
+      },
+      {
+        position: 2,
+        kind: "chapitre",
+        title: "Chapter One",
+        content: `A {{lexique:disk}} holds your photos. ${CALQUE} The disk never travels.`,
+      },
+    ]);
+
+    // La bible telle que T1 l'a écrite en base : c'est cette ligne que l'arbitrage doit
+    // faire bouger, pas une nouvelle ligne posée à côté de l'ancienne.
+    const livre = await client.chapter.findFirstOrThrow({
+      where: { title: "Chapter One", language: "en" },
+      select: { bookId: true },
+    });
+    await client.glossaryEntry.create({
+      data: {
+        bookId: livre.bookId,
+        language: "en",
+        term: "disk",
+        definition: "Equivalent of the French term « disque ».",
+        approved: false,
+        firstChapter: 1,
+      },
+    });
+
+    let lecture = 0;
+    const deps = executeur(client, {
+      "T4-juge-natif": () => {
+        lecture += 1;
+        return lecture === 1 ? VERDICT_REFUS : VERDICT_PASSE;
+      },
+      "T3-harmonisateur-en": () => ({
+        ...harmonisation(CALQUE, NATIF),
+        // L'arbitrage : le terme figé par T1 (« disk ») est remplacé. Le code doit le
+        // propager, T3 n'a pas à écrire trente corrections ancrées pour un renommage.
+        terminologyLocked: [{ source: "disque", target: "drive", note: "« disk » ne se dit pas" }],
+      }),
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    const resultat = await runJugeNatif(deps, runId, runCtx, "en");
+    expect(resultat.passed).toBe(true);
+
+    // LE FAIT QUI COMPTE : plus une seule occurrence de l'ancien terme, ni en balise ni en
+    // clair, dans AUCUNE pièce — et la bible porte le nouveau terme.
+    const pieces = await client.chapter.findMany({
+      where: { language: "en" },
+      select: { title: true, currentVersion: { select: { content: true } } },
+    });
+    for (const piece of pieces) {
+      const contenu = piece.currentVersion?.content ?? "";
+      expect(contenu).not.toContain("{{lexique:disk}}");
+      expect(contenu).not.toMatch(/\bdisk\b/);
+    }
+    expect(
+      pieces.some((p) => (p.currentVersion?.content ?? "").includes("{{lexique:drive}}")),
+    ).toBe(true);
+    const bible = await client.glossaryEntry.findMany({
+      where: { language: "en" },
+      select: { term: true },
+    });
+    expect(bible.map((e) => e.term)).toContain("drive");
+  }, 120_000);
+
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — correction sans prise");

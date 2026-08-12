@@ -15,6 +15,7 @@ selfChecks:
   - "Aucune correction ne touche à une balise du pivot ni à sa clé."
   - "L'écart de balises entre source et version anglaise est rapporté même s'il est nul."
   - "Un terme du glossaire arbitré une fois l'est de la même façon dans toutes les corrections."
+  - "Tout terme que le juge natif déclare fautif porte un NOUVEAU target dans terminologyLocked, sans aucune correction ancrée pour le renommer ; tout autre terme y garde sa valeur inchangée."
   - "Aucune correction n'ajoute une idée, un chiffre ou une promesse absents du texte."
 minChars: 900
 maxChars: 600000
@@ -81,6 +82,20 @@ RÈGLES
     lui. Remplace par l'équivalent du marché visé, de même force et de même fonction dans
     l'argument — et quand aucun équivalent exact n'existe, formule la règle générale plutôt
     que d'importer l'institution étrangère.
+11. **UN TERME QUE LE JUGE NATIF DÉCLARE FAUTIF REDEVIENT ARBITRABLE — ET LUI SEUL.** Le
+    glossaire est figé contre la dérive, pas contre le lecteur : un terme que le juge cite
+    comme incompréhensible, industriel, ou impossible à employer comme nom commun n'est plus
+    intouchable. Choisis-en un meilleur et déclare-le dans `terminologyLocked`, à la ligne
+    du même `source`, avec le NOUVEAU `target` et la raison en `note`. Trois points qui
+    comptent :
+    - **tu n'écris AUCUNE correction ancrée pour ce renommage** : il est appliqué
+      mécaniquement, partout, balises `{{lexique:…}}` comprises, et la bible est mise à jour
+      avec lui. Trente corrections à la main feraient le même travail en moins sûr ;
+    - **tout terme non contesté garde exactement sa valeur** dans `terminologyLocked` : une
+      ligne inchangée est une confirmation, elle ne déclenche rien. Ne rouvre jamais un terme
+      que le juge n'a pas nommé ;
+    - **un terme fautif gardé par obéissance bloque le livre.** Le juge le refusera au tour
+      suivant, et à tous les suivants : c'est un cul-de-sac, pas une fidélité.
 
 FORMAT DE SORTIE
 

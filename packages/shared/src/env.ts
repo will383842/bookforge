@@ -49,9 +49,16 @@ export function parseDotEnv(content: string): Record<string, string> {
 export function loadDotEnv(options?: { file?: string; env?: NodeJS.ProcessEnv }): string[] {
   const env = options?.env ?? process.env;
   const file = options?.file ?? findRepoEnvFile();
-  if (!file || !existsSync(file)) return [];
+  /*
+   * `turbopackIgnore` — le chemin est calculé à l'exécution, et Turbopack en déduit qu'il
+   * doit TRACER LE PROJET ENTIER pour être sûr de rien oublier. La build du Studio
+   * embarquait alors toute l'arborescence, warning à l'appui, et échouait par intermittence
+   * après la compilation (mesuré deux fois le 2026-08-12, sur une machine chargée).
+   * Le fichier lu est le `.env` du dépôt, jamais un fichier de l'application : rien à tracer.
+   */
+  if (!file || !existsSync(/* turbopackIgnore: true */ file)) return [];
 
-  const parsed = parseDotEnv(readFileSync(file, "utf8"));
+  const parsed = parseDotEnv(readFileSync(/* turbopackIgnore: true */ file, "utf8"));
   const added: string[] = [];
   for (const [key, value] of Object.entries(parsed)) {
     if (env[key] === undefined) {

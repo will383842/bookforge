@@ -3463,3 +3463,62 @@ et rien ne redescend jusqu'à la bible qui le fige.** T2 et T3 n'ont pas le droi
 et T1 ne rejoue jamais avec les reproches sous les yeux. À traiter au prochain refus s'il
 porte encore sur le glossaire — la correction est plus lourde que celles d'aujourd'hui, elle
 touche au contrat « le glossaire est figé ».
+
+## D-063 — Le terme que personne n'avait le droit de changer
+
+Le motif de la journée, sixième et dernière variante — et celle qui explique toutes les
+autres. Cette fois, personne ne juge sans corriger : **tout le monde obéit, et le livre est
+verrouillé quand même.**
+
+Trois refus de suite du juge natif après D-061 et D-062, avec les mêmes trois reproches
+majeurs, tous portant sur des TERMES de la bible et non sur des phrases : « the move » pour
+« la fiche » (« un natif comprend une manœuvre, pas une unité de méthode répétée à chaque
+chapitre »), « your own raw material » pour « votre matière » (« raw material évoque
+l'industrie, pas les notes d'un commercial »), et « what the chatbot makes up », périphrase
+verbale de six mots employée comme nom commun.
+
+La réponse réelle de T3, citée mot pour mot, dit tout :
+
+> « Locked term kept everywhere, including the one instance a native-reader pass found
+> unintelligible ("fits inside the move") ; the surrounding clause was rewritten, the term
+> itself was not touched. »
+
+Il obéissait. Sa règle 2 déclare `{{lexique:terme}}` intouchable ; la bible est contractuelle.
+T1 fige le glossaire AVANT la première page traduite, donc sans jamais avoir vu une phrase
+anglaise ; T2 et T3 n'ont pas le droit d'y toucher ; T4 refuse. **Le cul-de-sac était dans
+l'architecture, pas dans une erreur de code** : aucune boucle de correction, si longue soit-
+elle, ne pouvait en sortir. C'est ce qui rendait D-061 insuffisant — rendre ses tours à la
+boucle ne sert à rien si le seul correctif possible est interdit.
+
+Trois choses changent, et une seule est un changement de contrat :
+
+1. **Un terme que le juge natif CITE redevient arbitrable — et lui seul** (règle 11 de T3).
+   Le glossaire reste figé contre la dérive, ce pour quoi il existe ; il ne l'est plus contre
+   le lecteur. Un terme non contesté garde sa valeur, et une ligne inchangée de
+   `terminologyLocked` reste ce qu'elle a toujours été : une confirmation.
+2. **`terminologyLocked` cesse d'être un canal mort.** Il était déclaré dans le gabarit,
+   validé par zod, présent dans la fixture du Livre d'Or — et lu par personne. Une entrée
+   dont la cible diffère de celle que T1 avait figée est désormais un arbitrage : la bible
+   est mise à jour, et le manuscrit renommé.
+3. **Le renommage est MÉCANIQUE, pas rendu en corrections ancrées.** Balises
+   `{{lexique:…}}` d'abord, puis le texte nu aux frontières de mot, capitale de tête
+   comprise, sur TOUTES les pièces — y compris celles qu'aucune correction ne visait. Trente
+   corrections à la main pour un renommage, c'est trente occasions d'en oublier une, et un
+   terme figé à moitié donne deux mots pour un concept : exactement ce que la bible existe
+   pour interdire.
+
+La bible suit le manuscrit dans le même geste. Sans cela, le terme renommé dans le texte
+resterait figé dans le glossaire et la première étape qui le relit le réimposerait — la
+correction aurait l'air appliquée et ne tiendrait pas une étape. Quand l'ancienne entrée
+manque (une reprise de branche efface le glossaire de la langue avant de le refaire), la
+nouvelle est créée : la bible ne doit jamais contredire le livre.
+
+Le test écrit avant le code prend le cas par son bout dur : un terme présent en balise ET en
+clair, dans une pièce que la correction ancrée ne touche pas. Après arbitrage, plus une seule
+occurrence de l'ancien terme nulle part, et la bible porte le nouveau.
+
+**Ce que cela ne résout pas.** T1 continue de figer un glossaire entier sans avoir lu une
+phrase anglaise : on corrige désormais ses erreurs au lieu de les subir, mais il les commet
+toujours. La vraie question — faut-il figer la terminologie avant la traduction, ou la
+laisser se stabiliser pendant ? — est une décision de produit, pas un correctif, et elle
+appartient à Will.

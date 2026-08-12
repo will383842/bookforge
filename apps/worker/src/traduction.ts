@@ -231,6 +231,7 @@ export async function runJugeNatif(
 
     const applique = await appliquerHarmonisationEn({
       prisma,
+      runId,
       bookId: ctx.bookId,
       output: rapport,
       locale,

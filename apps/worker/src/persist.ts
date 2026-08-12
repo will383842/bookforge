@@ -892,14 +892,93 @@ function piecesDeLaCorrection(
   return [];
 }
 
+/**
+ * LE RENOMMAGE D'UN TERME FIGÉ, partout à la fois.
+ *
+ * Un terme du glossaire vit sous deux formes dans le manuscrit : dans sa balise
+ * `{{lexique:…}}`, et en clair dans les phrases. Les deux doivent changer ensemble — un
+ * terme renommé à moitié donne deux mots pour un concept, exactement ce que la bible existe
+ * pour interdire. La balise est délimitée, donc sûre ; le texte nu est remplacé aux
+ * FRONTIÈRES DE MOT, pour qu'un terme court n'aille pas manger l'intérieur d'un autre mot.
+ */
+function renommerTerme(contenu: string, ancien: string, nouveau: string): string {
+  const echappe = ancien.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const capitale = (mot: string): string => mot.charAt(0).toUpperCase() + mot.slice(1);
+  return contenu
+    .replace(new RegExp(`\\{\\{lexique:${echappe}\\}\\}`, "g"), `{{lexique:${nouveau}}}`)
+    .replace(new RegExp(`\\b${echappe}\\b`, "g"), nouveau)
+    .replace(new RegExp(`\\b${capitale(echappe)}\\b`, "g"), capitale(nouveau));
+}
+
+/**
+ * LES TERMES QUE LE JUGE A FAIT ROUVRIR.
+ *
+ * `terminologyLocked` était un accusé de réception : T3 y listait ce qu'il avait gardé
+ * verrouillé, et le code n'en lisait rien. Mesuré sur le run 7 — le juge natif déclare « the
+ * move » incompréhensible pour un lecteur américain, et T3 répond dans sa note « locked term
+ * kept everywhere, the term itself was not touched ». Il obéissait : T1 fige à l'aveugle, T2
+ * et T3 n'ont pas le droit d'y toucher, T4 refuse en boucle. Le livre était verrouillé dans
+ * un cul-de-sac par construction.
+ *
+ * Une entrée dont la cible DIFFÈRE de celle que T1 avait figée est désormais un arbitrage :
+ * la bible suit, et le manuscrit entier est renommé. Une entrée identique reste ce qu'elle
+ * a toujours été — une confirmation, qui ne déclenche rien.
+ */
+async function renommagesArbitres({
+  prisma,
+  runId,
+  locale,
+  output,
+}: {
+  prisma: PrismaClient;
+  runId: string;
+  locale: string;
+  output: unknown;
+}): Promise<{ ancien: string; nouveau: string; note?: string }[]> {
+  const rapport = output as { terminologyLocked?: unknown };
+  const arbitrages = Array.isArray(rapport.terminologyLocked) ? rapport.terminologyLocked : [];
+  if (arbitrages.length === 0) return [];
+
+  const bible = await prisma.stepState.findFirst({
+    where: { runId, stepKey: `T1:${locale}` },
+    select: { output: true },
+  });
+  const paires = (bible?.output as { glossary?: unknown } | null)?.glossary;
+  if (!Array.isArray(paires)) return [];
+
+  const figes = new Map<string, string>();
+  for (const brute of paires) {
+    const paire = brute as { source?: unknown; target?: unknown };
+    if (typeof paire.source === "string" && typeof paire.target === "string") {
+      figes.set(paire.source, paire.target);
+    }
+  }
+
+  const renommages: { ancien: string; nouveau: string; note?: string }[] = [];
+  for (const brute of arbitrages) {
+    const arbitrage = brute as { source?: unknown; target?: unknown; note?: unknown };
+    if (typeof arbitrage.source !== "string" || typeof arbitrage.target !== "string") continue;
+    const ancien = figes.get(arbitrage.source);
+    if (ancien === undefined || ancien === arbitrage.target) continue;
+    renommages.push({
+      ancien,
+      nouveau: arbitrage.target,
+      note: typeof arbitrage.note === "string" ? arbitrage.note : undefined,
+    });
+  }
+  return renommages;
+}
+
 export async function appliquerHarmonisationEn({
   prisma,
+  runId,
   bookId,
   output,
   locale,
   pieces,
 }: {
   prisma: PrismaClient;
+  runId: string;
   bookId: string;
   output: unknown;
   locale: string;
@@ -937,19 +1016,32 @@ export async function appliquerHarmonisationEn({
         editions.push({ chapterId: piece.title, before: fix.before, after: fix.after });
       }
     }
-    if (editions.length === 0) return { type: "none" };
+    const renommages = await renommagesArbitres({ prisma, runId, locale, output });
+    if (editions.length === 0 && renommages.length === 0) return { type: "none" };
 
     const resultat = appliquerEditions(pieces, editions);
     // Une correction dont la cible est introuvable ou ambiguë est INAPPLICABLE :
     // docs/12 §1.4 impose la citation exacte précisément pour que cet échec soit
     // détectable, et `exigerApplication` lève avec le détail.
-    exigerApplication("T3-harmonisateur-en", resultat);
+    if (editions.length > 0) exigerApplication("T3-harmonisateur-en", resultat);
+
+    // Le contenu final de CHAQUE pièce : l'édition ancrée quand il y en a une, puis les
+    // renommages de termes — qui touchent aussi les pièces qu'aucune correction ne visait.
+    const finales = new Map<number, string>(pieces.map((p) => [p.position, p.content]));
+    for (const modifiee of resultat.updated) finales.set(modifiee.position, modifiee.content);
+    for (const [position, contenu] of finales) {
+      let sortie = contenu;
+      for (const { ancien, nouveau } of renommages) sortie = renommerTerme(sortie, ancien, nouveau);
+      finales.set(position, sortie);
+    }
 
     const ids: string[] = [];
-    for (const modifiee of resultat.updated) {
-      const piece = pieces.find((candidate) => candidate.position === modifiee.position);
-      /* c8 ignore next — `updated` ne contient que des positions issues de `pieces`. */
+    for (const [position, contenuFinal] of finales) {
+      const piece = pieces.find((candidate) => candidate.position === position);
+      /* c8 ignore next — `finales` est construite depuis `pieces`. */
       if (piece === undefined) continue;
+      if (contenuFinal === piece.content) continue;
+      const modifiee = { position, content: contenuFinal };
 
       // T3 tourne APRÈS T2 : la vérification post-T2 ne dit RIEN de ce que
       // l'harmonisation vient de faire. Un fix dont le `before` couvre une balise
@@ -982,6 +1074,39 @@ export async function appliquerHarmonisationEn({
         },
       );
       ids.push(versionId);
+    }
+
+    // La bible suit le manuscrit. Sans cela, le terme renommé dans le texte resterait figé
+    // dans le glossaire, et la prochaine étape qui le lit le réimposerait — la correction
+    // aurait l'air appliquée et ne tiendrait pas une étape.
+    for (const { ancien, nouveau, note } of renommages) {
+      const existante = await prisma.glossaryEntry.findUnique({
+        where: { bookId_language_term: { bookId, language: locale, term: ancien } },
+        select: { id: true, definition: true, firstChapter: true },
+      });
+      if (existante !== null) {
+        await prisma.glossaryEntry.update({
+          where: { id: existante.id },
+          data: { term: nouveau, definition: note ?? existante.definition, approved: false },
+        });
+        continue;
+      }
+      // L'ancienne entrée peut manquer — une reprise de branche efface le glossaire de la
+      // langue avant de le refaire. Le manuscrit vient d'être renommé : la bible doit porter
+      // le nouveau terme dans tous les cas, sans quoi elle contredit le livre.
+      await prisma.glossaryEntry.upsert({
+        where: { bookId_language_term: { bookId, language: locale, term: nouveau } },
+        create: {
+          bookId,
+          language: locale,
+          term: nouveau,
+          definition: note ?? `Arbitré par le juge natif en remplacement de « ${ancien} ».`,
+          approved: false,
+          firstChapter: 1,
+        },
+        update: {},
+        select: { id: true },
+      });
     }
     return { type: "chapter_version", ids };
   }
