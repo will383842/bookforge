@@ -129,7 +129,10 @@ async function glossaireFige(
   if (!Array.isArray(paires)) return [];
   const propres: { source: string; target: string }[] = [];
   for (const brute of paires) {
-    const paire = brute as { source?: unknown; target?: unknown };
+    const paire = brute as { source?: unknown; target?: unknown; arbitre?: unknown };
+    // Un concept déjà ré-arbitré n'est plus contestable : il ne figure pas dans la liste
+    // remise à l'harmonisateur, et il n'achète plus de tour. Une chance, pas un ballottage.
+    if (paire.arbitre === true) continue;
     if (typeof paire.source === "string" && typeof paire.target === "string") {
       propres.push({ source: paire.source, target: paire.target });
     }

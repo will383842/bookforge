@@ -420,7 +420,7 @@ export const visualVerdictSchema = z
     seen: z.string().min(20),
     scores: z.array(visualScoreSchema).min(3),
     overall: scoreSchema,
-    threshold: scoreSchema.default(8.5),
+    threshold: scoreSchema.default(8),
     passed: z.boolean(),
     /** Obligation de charge : J11 a `minCharges` à 1 (docs/08 §2). */
     charges: z.array(visualChargeSchema).min(1),

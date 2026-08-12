@@ -29,7 +29,7 @@ const CHAPTER_AND_BOOK = ["chapter_version", "book"] as const;
 interface JudgeSpec {
   key: string;
   blocking: boolean;
-  /** Seuil surchargeant le défaut 8,5 (docs/08 §1). */
+  /** Seuil surchargeant le défaut 8,0 (D-068, docs/08 §1). */
   threshold?: number;
   minCharges?: number;
   targets?: readonly ("chapter_version" | "book" | "asset" | "audio_segment" | "artifact")[];
@@ -57,7 +57,7 @@ function buildRubric(spec: JudgeSpec, locale: Locale): JudgeRubric {
       weight: criterion.weight ?? 1,
       anchors: criterion.anchors.map(([score, meaning]) => ({ score, meaning })),
     })),
-    threshold: spec.threshold ?? 8.5,
+    threshold: spec.threshold ?? 8,
     minCharges: spec.minCharges ?? 3,
     targets: spec.targets ?? CHAPTER_AND_BOOK,
     comparative: spec.comparative ?? false,

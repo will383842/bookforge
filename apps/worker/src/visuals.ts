@@ -59,8 +59,8 @@ import { specialiser, type ExecutorDeps } from "./execute";
 
 /* ================================================================== outillage */
 
-/** Seuil J11 : 8,5 par défaut, SURCHARGEABLE par le moule comme tout juge (docs/08 §1). */
-const J11_DEFAULT_THRESHOLD = 8.5;
+/** Seuil J11 : 8,0 par défaut (D-068), SURCHARGEABLE par le moule comme tout juge (docs/08 §1). */
+const J11_DEFAULT_THRESHOLD = 8;
 
 function seuilJ11(ctx: RunContext): number {
   return (

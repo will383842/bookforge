@@ -3628,3 +3628,81 @@ Ce que la règle ne fait PAS, et c'est ce qui la rend sûre :
 Ce défaut appartient à la même famille que D-058 (« une correction juste rejetée en bloc par
 le schéma pour une case administrative ») et il coûte plus cher : là où une correction perdue
 se rattrape au tour suivant, un jugement perdu tue l'étape et bloque la branche entière.
+
+## D-067 — Un terme ne se ré-arbitre qu'une fois
+
+Le premier run réel de l'arbitrage de terminologie a fait ce qu'on lui demandait : les deux
+termes qui bloquaient le livre anglais depuis huit refus sont tombés, sans intervention.
+`what the chatbot makes up` est devenu `invented filler`, `the move` est devenu `the routine`.
+
+Et un troisième s'est mis à osciller. « Votre matière » a été rendu, tour après tour, par
+`your own raw material`, puis `source material`, puis `real material`, puis `raw material` de
+nouveau, puis `stuff`. La bible a fini le cycle avec **onze entrées pour dix concepts** :
+`your own source material` et `your own raw material` y cohabitaient.
+
+Un terme figé à moitié est le défaut que la bible existe pour interdire ; un terme qui
+ballotte est le même défaut en mouvement, et il est plus difficile à voir — **un système qui
+oscille a l'air de travailler.** Le remède devenait la maladie.
+
+**Un concept ne se ré-arbitre donc qu'UNE fois par run.** Le renommage marque la paire de la
+sortie T1 (`arbitre: true`) ; une paire marquée n'entre plus dans la liste des termes
+contestés, n'achète plus de tour (D-065) et ne peut plus être renommée. Une chance de
+corriger, et c'est figé pour de bon. Si le juge insiste après ça, ce n'est plus un mot mal
+choisi — c'est un désaccord de fond, et il part en arbitrage humain, ce qui est exactement sa
+place.
+
+Deuxième correctif du même défaut, côté table : quand le nouveau terme existe DÉJÀ dans le
+glossaire — deux concepts que le juge pousse vers le même mot, ou un aller-retour —
+l'ancienne ligne est effacée au lieu d'être doublée. Renommer par-dessus violerait l'unicité ;
+garder les deux laisse la bible plus riche que le livre.
+
+**Défaut d'isolation trouvé en écrivant le test.** Les épreuves de ce fichier lisaient leurs
+pièces par TITRE (`Chapter One`), à travers toutes les bases de la suite. Plusieurs livres de
+test portent ce titre : elles vérifiaient donc, au hasard de l'ordre d'exécution, le contenu
+d'un livre voisin. Elles passaient — jusqu'à ce qu'une nouvelle épreuve crée un « Chapter One »
+plus ancien et fasse tomber la précédente. Toutes les requêtes sont désormais bornées au livre
+de LEUR run. Une épreuve qui interroge la base par un champ non unique ne mesure pas ce
+qu'elle croit.
+
+## D-068 — Le seuil de publication passe de 8,5 à 8,0
+
+**Arbitrage de Will, le 2026-08-12**, sur une question que je lui avais posée avec ses chiffres.
+Écart assumé à docs/08 §1, qui fixait 8,5 ; la spec est mise à jour et renvoie ici.
+
+Ce qui a motivé la question :
+
+- après quatre boucles de réécriture, les douze juges plafonnent **entre 5 et 8** sur les trois
+  chapitres français, sans tendance ;
+- le juge natif anglais, une fois toutes les pannes de la nuit corrigées, tourne autour de
+  **7,6 – 8,2** ;
+- surtout : sur un texte **inchangé**, relu quatre fois par le même juge, les notes tombent à
+  5,6 / 5,3 / 4,9 / 6,4 — **1,5 point de bruit**. À 8,5, même un texte qui « vaut » 8,5
+  échouerait une fois sur deux.
+
+Un seuil qu'aucune production n'atteint ne mesure plus la qualité : il bloque la sortie, et il
+transforme chaque publication en arbitrage humain — ce qui a produit les 136 arbitrages du
+livre français, posés en masse pour débloquer la chaîne.
+
+Portée exacte du changement : les **44 lignes `JudgeDefinition`** (22 juges × 2 langues), le
+moule `technique` dont le J3 était surchargé à 8,5, et cinq constantes de code — défaut du
+schéma de grille, seed, seuil de contexte, juge visuel J11, juge d'images. Les surcharges
+volontairement PLUS HAUTES ne bougent pas : J1 reste à 9 quand le titre promet la simplicité.
+
+Le seuil atteint le juge par son PROMPT, via la grille en base : il juge donc avec 8,0 en
+tête, ce n'est pas une comparaison faite après coup sur une note rendue pour 8,5.
+
+Trois tests verrouillaient 8,5 — le défaut du schéma et le seuil injecté dans deux prompts.
+Ils sont mis à jour avec la raison et la date en commentaire. **Aucun test désactivé** : ils
+vérifient toujours la même chose, contre la nouvelle valeur.
+
+**Ce que cette décision ne règle pas, et qu'il faudra rouvrir** : le bruit de 1,5 point reste
+entier. Baisser le seuil le rend supportable, il ne le supprime pas. Le corriger vraiment
+demande de moyenner plusieurs lectures — au prix du quota — ou d'améliorer la chaîne
+d'écriture. Les deux étaient sur la table ; Will a choisi de sortir le livre d'abord.
+
+**Réserve d'exécution.** L'étape `e2e-ui` du gate n'a pas pu être menée à terme après ce
+changement : la machine n'avait plus que 0,78 Go de RAM libre et Chromium plus le serveur Next
+n'y tiennent pas. Les huit autres étapes sont vertes, et `e2e-ui` était verte trois fois sur ce
+même code avant le changement — qui ne touche que des seuils de juges, jamais l'interface. La
+vérification reste À FAIRE dès que la machine respire, et elle est notée ici plutôt que
+supposée acquise.

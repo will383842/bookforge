@@ -1114,7 +1114,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
 /* ============================================================ résolutions fines */
 
 /**
- * Seuil de note du juge de l'étape courante (docs/08 §1 : 8,5 par défaut).
+ * Seuil de note du juge de l'étape courante (docs/08 §1 : 8,0 par défaut depuis D-068).
  *
  * Le seuil est cherché par la CLÉ DU JUGE, pas au premier trouvé. La version précédente
  * prenait `judges.find(j => j.threshold !== undefined)` : un moule qui abaissait le seuil
@@ -1131,7 +1131,7 @@ function seuilDuJuge(ctx: RunContext): number {
 }
 
 /** Seuil par défaut du Tribunal (docs/08 §1). */
-export const DEFAULT_JUDGE_THRESHOLD = 8.5;
+export const DEFAULT_JUDGE_THRESHOLD = 8;
 
 /* ------------------------------------------------------------ visuels (docs/11) */
 

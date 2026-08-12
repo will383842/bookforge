@@ -223,6 +223,10 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
   it("un refus déclenche une correction, et le juge suivant lit le texte corrigé", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — refus puis passage");
+    const { bookId } = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
 
     const espion: Espion = { jugements: [], corrections: [] };
     let lecture = 0;
@@ -259,7 +263,7 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
 
     // Le manuscrit en base est corrigé : c'est lui qui part en fabrication.
     const chapitre = await client.chapter.findFirstOrThrow({
-      where: { title: "Chapter One", language: "en" },
+      where: { bookId, title: "Chapter One", language: "en" },
       select: { currentVersion: { select: { content: true } } },
     });
     expect(chapitre.currentVersion?.content).toContain(NATIF);
@@ -281,6 +285,10 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
   it("une correction SANS clé de chapitre s'applique quand même — la citation suffit", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — correction sans clé");
+    const { bookId } = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
 
     let lecture = 0;
     const deps = executeur(client, {
@@ -297,7 +305,7 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(resultat.passed).toBe(true);
     expect(resultat.corrections).toBe(1);
     const chapitre = await client.chapter.findFirstOrThrow({
-      where: { title: "Chapter One", language: "en" },
+      where: { bookId, title: "Chapter One", language: "en" },
       select: { currentVersion: { select: { content: true } } },
     });
     expect(chapitre.currentVersion?.content).toContain(NATIF);
@@ -456,9 +464,13 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
 
     // LE FAIT QUI COMPTE : le calque a disparu des DEUX pièces. En corriger une seule
     // laisserait le résumé démentir le chapitre — et le juge le reverrait au tour suivant.
+    const { bookId } = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
     for (const titre of ["Chapter One", "The Book in a Nutshell"]) {
       const piece = await client.chapter.findFirstOrThrow({
-        where: { title: titre, language: "en" },
+        where: { bookId, title: titre, language: "en" },
         select: { currentVersion: { select: { content: true } } },
       });
       expect(piece.currentVersion?.content).toContain(NATIF);
@@ -501,9 +513,11 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     ]);
 
     // La bible telle que T1 l'a écrite en base : c'est cette ligne que l'arbitrage doit
-    // faire bouger, pas une nouvelle ligne posée à côté de l'ancienne.
-    const livre = await client.chapter.findFirstOrThrow({
-      where: { title: "Chapter One", language: "en" },
+    // faire bouger, pas une nouvelle ligne posée à côté de l'ancienne. Le livre est repris
+    // du RUN : plusieurs épreuves de ce fichier créent un « Chapter One », et une recherche
+    // par titre seul désignerait celui d'une autre.
+    const livre = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
       select: { bookId: true },
     });
     await client.glossaryEntry.create({
@@ -538,7 +552,7 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     // LE FAIT QUI COMPTE : plus une seule occurrence de l'ancien terme, ni en balise ni en
     // clair, dans AUCUNE pièce — et la bible porte le nouveau terme.
     const pieces = await client.chapter.findMany({
-      where: { language: "en" },
+      where: { bookId: livre.bookId, language: "en" },
       select: { title: true, currentVersion: { select: { content: true } } },
     });
     for (const piece of pieces) {
@@ -550,7 +564,7 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
       pieces.some((p) => (p.currentVersion?.content ?? "").includes("{{lexique:drive}}")),
     ).toBe(true);
     const bible = await client.glossaryEntry.findMany({
-      where: { language: "en" },
+      where: { bookId: livre.bookId, language: "en" },
       select: { term: true },
     });
     expect(bible.map((e) => e.term)).toContain("drive");
@@ -685,6 +699,76 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
       ),
     ).toEqual([]);
   });
+
+  /**
+   * UN TERME NE SE RÉ-ARBITRE QU'UNE FOIS.
+   *
+   * Le premier run réel de l'arbitrage a débloqué les deux termes qui tenaient le livre —
+   * et en a fait ballotter un troisième : « votre matière » est passé par raw material →
+   * source material → real material → raw material → stuff en quatre tours, et la bible a
+   * fini avec ONZE entrées pour dix concepts. Deux mots pour un concept, c'est exactement ce
+   * que la bible existe pour interdire : le remède devenait la maladie.
+   *
+   * Une chance de corriger, puis c'est figé. Si le juge insiste encore, ce n'est plus un
+   * terme mal choisi, c'est un désaccord de fond — et il revient à l'humain.
+   */
+  it("un terme déjà ré-arbitré ne rouvre plus, même si le juge insiste", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — un seul arbitrage", [
+      {
+        position: 1,
+        kind: "chapitre",
+        title: "Chapter One",
+        content: `A {{lexique:disk}} holds your photos. ${CALQUE} The disk never travels.`,
+      },
+    ]);
+
+    const espion: Espion = { jugements: [], corrections: [] };
+    // Le juge refuse toujours, en citant le terme courant quel qu'il soit.
+    const deps = executeur(client, {
+      "T4-juge-natif": () => ({
+        ...VERDICT_REFUS,
+        findings: [
+          reproche("A {{lexique:disk}} holds your photos."),
+          reproche("A {{lexique:drive}} holds your photos."),
+          reproche(CALQUE),
+        ],
+      }),
+      "T3-harmonisateur-en": (request: { compiled: string }) => {
+        espion.corrections.push(request.compiled);
+        // Il propose un nouveau mot à CHAQUE tour : c'est le ballottage qu'on interdit.
+        const cible = espion.corrections.length === 1 ? "drive" : "platter";
+        return {
+          ...harmonisation(CALQUE, NATIF),
+          terminologyLocked: [{ source: "disque", target: cible, note: "arbitrage" }],
+        };
+      },
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    await runJugeNatif(deps, runId, runCtx, "en").catch(() => undefined);
+
+    // LE FAIT QUI COMPTE : le second arbitrage n'a pas pris. Le terme s'est arrêté sur le
+    // premier remplacement, et la bible porte UNE entrée pour ce concept, pas deux.
+    // La requête est bornée au LIVRE DE CE RUN : plusieurs épreuves du fichier créent un
+    // « Chapter One », et une recherche par titre seul lirait celui d'une autre.
+    const { bookId } = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
+    const piece = await client.chapter.findFirstOrThrow({
+      where: { bookId, title: "Chapter One", language: "en" },
+      select: { currentVersion: { select: { content: true } } },
+    });
+    expect(piece.currentVersion?.content).toContain("{{lexique:drive}}");
+    expect(piece.currentVersion?.content).not.toContain("{{lexique:platter}}");
+
+    const bible = await client.glossaryEntry.findMany({
+      where: { bookId, language: "en" },
+      select: { term: true },
+    });
+    expect(bible.map((e) => e.term)).not.toContain("platter");
+  }, 120_000);
 
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
     const client = exige(ctx, prisma, "base");

@@ -948,7 +948,13 @@ async function renommagesArbitres({
 
   const figes = new Map<string, string>();
   for (const brute of paires) {
-    const paire = brute as { source?: unknown; target?: unknown };
+    const paire = brute as { source?: unknown; target?: unknown; arbitre?: unknown };
+    // UN TERME NE SE RÉ-ARBITRE QU'UNE FOIS. Sans cette borne, mesuré sur le run 7 : « votre
+    // matière » est passé par raw material → source material → real material → raw material
+    // → stuff en quatre tours, et la bible a fini avec deux entrées pour un concept. Le
+    // ballottage est pire que le terme fautif — c'est précisément ce que la bible interdit.
+    // Une chance de corriger ; si le juge insiste encore, c'est un désaccord pour l'humain.
+    if (paire.arbitre === true) continue;
     if (typeof paire.source === "string" && typeof paire.target === "string") {
       figes.set(paire.source, paire.target);
     }
@@ -1085,6 +1091,18 @@ export async function appliquerHarmonisationEn({
         select: { id: true, definition: true, firstChapter: true },
       });
       if (existante !== null) {
+        // Le nouveau terme peut DÉJÀ exister — deux concepts que le juge pousse vers le même
+        // mot, ou un aller-retour. Renommer par-dessus violerait l'unicité ; garder les deux
+        // laisserait la bible avec plus d'entrées que de concepts (mesuré : 11 pour 10 sur
+        // le run 7). L'ancienne ligne s'efface, la nouvelle fait foi.
+        const deja = await prisma.glossaryEntry.findUnique({
+          where: { bookId_language_term: { bookId, language: locale, term: nouveau } },
+          select: { id: true },
+        });
+        if (deja !== null) {
+          await prisma.glossaryEntry.delete({ where: { id: existante.id } });
+          continue;
+        }
         await prisma.glossaryEntry.update({
           where: { id: existante.id },
           data: { term: nouveau, definition: note ?? existante.definition, approved: false },
@@ -1126,7 +1144,10 @@ export async function appliquerHarmonisationEn({
         const aJour = sortie.glossary.map((brute) => {
           const paire = brute as { target?: unknown };
           const renomme = renommages.find((r) => r.ancien === paire.target);
-          return renomme === undefined ? brute : { ...(brute as object), target: renomme.nouveau };
+          // `arbitre` ferme la porte : ce concept a eu son tour, il ne rouvrira plus.
+          return renomme === undefined
+            ? brute
+            : { ...(brute as object), target: renomme.nouveau, arbitre: true };
         });
         await prisma.stepState.update({
           where: { id: etape.id },

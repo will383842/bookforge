@@ -30,13 +30,13 @@ export const rubricCriterionSchema = z
 
 /**
  * `JudgeDefinition.rubric` — « critères, ancres de notes, seuil » (docs/04).
- * Seuil par défaut 8,5, surchargeable par moule/options (docs/08 §1).
+ * Seuil par défaut 8,0 (D-068), surchargeable par moule/options (docs/08 §1).
  */
 export const judgeRubricSchema = z
   .object({
     mission: z.string().min(10),
     criteria: z.array(rubricCriterionSchema).min(1),
-    threshold: scoreSchema.default(8.5),
+    threshold: scoreSchema.default(8),
     /** Obligation de charge : nombre minimal de reproches cités (docs/08 §2). */
     minCharges: z.number().int().min(1).default(3),
     /** Cibles jugées par ce juge (docs/08 §3). */
