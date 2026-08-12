@@ -18,7 +18,7 @@
 import { BookForgeError, PROMPT_OUTPUT_SCHEMAS } from "@bookforge/shared";
 import { compilePrompt } from "@bookforge/prompts";
 import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
-import { specialiser, type ExecutorDeps } from "./execute";
+import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 import { appliquerHarmonisationEn, enregistrerVerdictNatif } from "./persist";
 
 /**
@@ -211,6 +211,7 @@ async function appelerGabarit(
     compilePrompt(template, { values: { ...standard, ...locales } }),
     ctx.outputs.get("S2"),
   );
+  exigerPromptConforme(template, compiled, stepKey);
   deps.log.info(
     { runId, stepKey, promptChars: compiled.content.length },
     "juge natif : appel passerelle",

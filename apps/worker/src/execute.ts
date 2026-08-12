@@ -235,6 +235,47 @@ export function specialiser(compiled: CompiledPrompt, s2: unknown): CompiledProm
   };
 }
 
+/**
+ * VÉRIF-PROMPTS pour les exécuteurs SPÉCIALISÉS — tribunal, traduction, visuels.
+ *
+ * `executeStep` lint chaque prompt compilé avant de payer l'appel et échoue immédiatement
+ * (docs/07 §4 : « échec = blocage immédiat avec message précis »). Trois exécuteurs
+ * compilaient et appelaient la passerelle sans jamais consulter ce contrôle : les passes et
+ * juges du tribunal, la boucle de traduction, les visuels.
+ *
+ * **Ce que ce trou a coûté, mesuré.** Run réel du 2026-08-12 : trois prompts
+ * `W1-chirurgien-du-fond` de 186 235, 179 476 et 129 020 caractères sont partis contre une
+ * borne de 100 000. Les trois se sont figés jusqu'à leur délai maximal — 15 + 30 + 30
+ * minutes — pour rendre une réponse VIDE. Le garde-fou existait et il était calibré ; le
+ * chemin emprunté ne le lisait pas.
+ *
+ * **Portée volontairement limitée à ce qui a été MESURÉ.** Les 578 prompts réellement
+ * envoyés du run ont été rejoués à travers le linter : seul `TROP_LONG` se déclenche. Les
+ * contrôles de langue et de mots interdits du chemin générique ne sont PAS activés ici —
+ * ils dépendent d'un contexte que ces exécuteurs n'ont pas, et surtout leur effet sur les
+ * étapes qui marchent aujourd'hui n'a pas pu être vérifié sur des données réelles. Armer un
+ * garde-fou sans savoir ce qu'il refuse est la faute qui a rendu celui-ci inoffensif.
+ *
+ * Lève `CONFIG_INVALID` : un prompt qui viole les bornes de son propre gabarit ne se répare
+ * pas en réessayant, exactement comme sur le chemin générique.
+ */
+export function exigerPromptConforme(
+  template: PromptTemplate,
+  compiled: CompiledPrompt,
+  stepKey: string,
+): void {
+  const issues = lintPrompt(template, compiled, {
+    knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
+  });
+  if (issues.length === 0) return;
+  const message = issues.map((issue) => `${issue.code} : ${issue.message}`).join(" | ");
+  throw new BookForgeError("CONFIG_INVALID", `VÉRIF-PROMPTS — ${stepKey} — ${message}`, {
+    step: stepKey,
+    promptKey: template.key,
+    chars: compiled.content.length,
+  });
+}
+
 /* ================================================================= le contexte */
 
 export interface ExecutorDeps {

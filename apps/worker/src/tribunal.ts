@@ -50,7 +50,7 @@ import { loadProviderKeys } from "@bookforge/llm";
 import type { PrismaClient } from "@bookforge/db";
 import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
 import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
-import { specialiser, upsertPiece, type ExecutorDeps } from "./execute";
+import { exigerPromptConforme, specialiser, upsertPiece, type ExecutorDeps } from "./execute";
 import { markRun } from "./run";
 
 /* ============================================================== les juges actifs */
@@ -742,6 +742,9 @@ async function appliquerPasse(
 
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
   const stepKey = `${pass}:${cible.cle}:boucle:${Math.max(1, boucle)}`;
+  // Avant de payer : le 2026-08-12, trois prompts W1 hors borne ont brûlé 75 minutes de
+  // délai pour rendre des réponses vides, faute que ce chemin lise le garde-fou.
+  exigerPromptConforme(template, compiled, stepKey);
   deps.log.info(
     { runId, stepKey, promptChars: compiled.content.length },
     "passe : appel passerelle",

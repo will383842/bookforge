@@ -56,7 +56,7 @@ import {
 } from "@bookforge/visuals";
 import { compilePrompt } from "@bookforge/prompts";
 import { planDesVisuels, resolveVariables, visuelPlanifie, type RunContext } from "./context";
-import { specialiser, type ExecutorDeps } from "./execute";
+import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 
 /* ================================================================== outillage */
 
@@ -495,6 +495,7 @@ async function jugerImage(
   };
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
   const stepKey = `J11:${input.figKey}:essai:${input.attempt}`;
+  exigerPromptConforme(template, compiled, stepKey);
   const result = await deps.gateway.run({
     promptKey: "I5-juge-visuel",
     compiled: compiled.content,
@@ -556,6 +557,7 @@ async function regenererVisuel(
       ),
     };
     const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+    exigerPromptConforme(template, compiled, `${stepCle}:regen`);
     const result = await deps.gateway.run({
       promptKey: "I2-concepteur-schema",
       compiled: compiled.content,
@@ -616,6 +618,7 @@ async function regenererVisuel(
     ),
   };
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  exigerPromptConforme(template, compiled, `${stepGraphique}:regen`);
   const result = await deps.gateway.run({
     promptKey: "I3-concepteur-graphique",
     compiled: compiled.content,

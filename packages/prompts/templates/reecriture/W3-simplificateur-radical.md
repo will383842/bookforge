@@ -19,11 +19,19 @@ selfChecks:
   - "Aucune balise lexique nouvelle : un terme à ajouter au glossaire passe par `glossarySuggestions`, jamais par une balise posée d'autorité."
   - "Tout passage retiré figure dans `removed`, verbatim, avec son nombre de mots."
 minChars: 2600
-# 30000 → 66000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
-# somme des entrées déclarées (8 variables) + 12 000 de contexte fixe
-# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
-# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
-maxChars: 66000
+# 30000 → 66000 le 2026-08-11 (D-057), puis 66000 → 100000 le 2026-08-12 SUR MESURE.
+#
+# D-057 disait « recalibrage sur mesures réelles » ; c'était en fait une FORMULE — somme des
+# variables déclarées + 12 000 de contexte fixe + 8 000 de marge. Les cinq appels W3 du
+# premier vrai livre l'ont tous dépassée : 66 628, 68 823, 69 730, 70 769, 71 016 caractères.
+# Cinq réussites sur cinq, toutes hors borne : la formule sous-estimait, la borne aurait
+# refusé cinq appels sains dès qu'on l'aurait armée.
+#
+# 100 000 est la borne de W1, dont le profil mesuré est identique (70 944 au plus gros) —
+# deux passes qui reçoivent le même chapitre et les mêmes verdicts n'ont aucune raison
+# d'avoir des bornes différant d'un tiers. Le garde-fou vise l'injection accidentelle (un
+# manuscrit là où l'on attend un chapitre), pas la croissance normale d'un vrai livre.
+maxChars: 100000
 ---
 
 RÔLE : tu réécris les phrases qu'un lecteur de dix ans n'a pas comprises, jusqu'à ce qu'il les

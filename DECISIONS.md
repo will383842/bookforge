@@ -3956,3 +3956,55 @@ lecture du code — le calcul est juste, la règle est juste, le test unitaire q
 spontanément passe. Il n'était visible que dans les nombres réellement rendus par un vrai
 livre. La traçabilité totale d'ADR-7 n'est pas seulement une garantie d'audit : c'est un
 instrument de diagnostic, utilisable à quota épuisé.
+
+## D-075 — Un garde-fou que trois chemins sur quatre ne lisaient pas
+
+Trouvé dans la foulée de D-074, par la même méthode : rejouer hors ligne, contre le linter,
+les 578 prompts que le run réel a effectivement envoyés.
+
+`executeStep` fait passer chaque prompt compilé par VÉRIF-PROMPTS avant de payer l'appel, et
+échoue immédiatement — docs/07 §4 : « échec = blocage immédiat avec message précis ». Mais
+trois exécuteurs compilent et appellent la passerelle **directement** : les passes et juges du
+tribunal (`tribunal.ts`), la boucle de traduction (`traduction.ts`), les visuels
+(`visuals.ts`). Aucun ne consultait le garde-fou.
+
+**Ce que le trou a coûté, mesuré.** Trois prompts `W1-chirurgien-du-fond` de 186 235, 179 476
+et 129 020 caractères sont partis contre une borne déclarée de 100 000. Les trois se sont
+figés jusqu'à leur délai maximal — 15 + 30 + 30 minutes — pour rendre une réponse **vide**.
+`lintPrompt`, rejoué sur ces trois prompts exacts, répond `TROP_LONG` sur les trois. Le
+garde-fou existait, il était calibré, il aurait rendu la main en quelques millisecondes.
+
+Le 2026-08-11, on avait déjà traité le symptôme en bornant l'effort de W1 à `medium` (« W1 a
+pensé plus de trente minutes par tour et n'a jamais rendu une ligne »). C'était la bonne
+observation et la mauvaise cause : le prompt faisait le triple de sa borne.
+
+**L'ordre des deux gestes est le cœur de cette décision.** Armer le linter d'abord aurait
+cassé ce qui marche. La mesure le dit sans ambiguïté : les CINQ appels `W3-simplificateur-
+radical` du run — 66 628, 68 823, 69 730, 70 769, 71 016 caractères — dépassaient tous leur
+borne de 66 000, et **tous ont abouti**. La borne de W3 venait de D-057, qui annonçait un
+« recalibrage sur mesures réelles » alors que c'était une FORMULE : somme des variables
+déclarées + contexte fixe + marge. La formule sous-estimait de 8 %.
+
+W3 passe donc à 100 000 — la borne de W1, dont le profil mesuré est identique (70 944 au plus
+gros). Deux passes qui reçoivent le même chapitre et les mêmes verdicts n'ont aucune raison
+d'avoir des bornes différant d'un tiers.
+
+**Portée volontairement limitée à ce qui a été mesuré.** Le rejeu des 578 prompts ne
+déclenche QUE `TROP_LONG` : ni variable non résolue, ni schéma inconnu, ni mot interdit. Les
+contrôles de langue et de mots interdits du chemin générique ne sont pas activés sur les
+exécuteurs spécialisés — ils dépendent d'un contexte que ces exécuteurs n'ont pas, et leur
+effet sur les étapes qui marchent n'a pas pu être vérifié sur données réelles. Armer un
+garde-fou sans savoir ce qu'il refuse est exactement la faute qui a rendu celui-ci inoffensif.
+
+**Ce que cette décision laisse ouvert, et qu'il faudra rouvrir.**
+
+- **Neuf gabarits ont moins de 15 % de marge** entre leur borne et le plus gros prompt abouti
+  du run : E6 (3 %), E0 (4 %), A4 (6 %), **E3-redacteur-chapitre (6 %, sur neuf appels)**,
+  T1 (7 %), E5 (8 %), S5 (11 %), A1 (13 %). Ils sont sur le chemin générique, donc déjà
+  armés : un livre plus gros que le pilote de 8 000 mots les fera tomber. Les bornes de D-057
+  sont à refaire sur mesure, pas sur formule — ce run donne enfin la matière pour le faire.
+- **304 appels sur 578 n'ont aucune borne déclarée** : ce sont les juges, dont le prompt est
+  bâti depuis la grille en base et non depuis un gabarit sur disque. Le garde-fou ne les
+  couvre pas du tout.
+- Un prompt de 78 451 caractères, sous sa borne, s'est figé lui aussi. La longueur n'explique
+  donc pas tout : W1 sur le chapitre 1 avait un problème que ce correctif ne règle pas.
