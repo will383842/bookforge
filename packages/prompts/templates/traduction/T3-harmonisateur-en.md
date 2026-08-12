@@ -10,12 +10,13 @@ variables:
   - manuscriptEn
   - tagInventory
   - nativeCharges
+  - contestedTerms
 selfChecks:
   - "Chaque correction cite le texte EXACT à remplacer, recopié sans reformulation."
   - "Aucune correction ne touche à une balise du pivot ni à sa clé."
   - "L'écart de balises entre source et version anglaise est rapporté même s'il est nul."
   - "Un terme du glossaire arbitré une fois l'est de la même façon dans toutes les corrections."
-  - "Tout terme que le juge natif déclare fautif porte un NOUVEAU target dans terminologyLocked, sans aucune correction ancrée pour le renommer ; tout autre terme y garde sa valeur inchangée."
+  - "Chaque terme de la liste TERMES CONTESTÉS porte un NOUVEAU target dans terminologyLocked, sans aucune correction ancrée pour le renommer ; tout terme absent de cette liste y garde sa valeur inchangée."
   - "Aucune correction n'ajoute une idée, un chiffre ou une promesse absents du texte."
 minChars: 900
 maxChars: 600000
@@ -45,6 +46,10 @@ anglaise contient. C'est une comparaison de machine, pas une impression :
 Reproches du juge natif, s'il a déjà lu ce manuscrit. Chacun cite un passage anglais exact
 et propose sa réécriture. Ce sont des CONSTATS DE LECTEUR AMÉRICAIN, pas des suggestions :
 {{nativeCharges}}
+
+Termes du glossaire que les reproches ci-dessus citent. Cette liste est CALCULÉE — croisement
+mécanique des citations du juge avec les termes figés — et non une appréciation :
+{{contestedTerms}}
 
 RÈGLES
 
@@ -82,12 +87,14 @@ RÈGLES
     lui. Remplace par l'équivalent du marché visé, de même force et de même fonction dans
     l'argument — et quand aucun équivalent exact n'existe, formule la règle générale plutôt
     que d'importer l'institution étrangère.
-11. **UN TERME QUE LE JUGE NATIF DÉCLARE FAUTIF REDEVIENT ARBITRABLE — ET LUI SEUL.** Le
-    glossaire est figé contre la dérive, pas contre le lecteur : un terme que le juge cite
-    comme incompréhensible, industriel, ou impossible à employer comme nom commun n'est plus
-    intouchable. Choisis-en un meilleur et déclare-le dans `terminologyLocked`, à la ligne
-    du même `source`, avec le NOUVEAU `target` et la raison en `note`. Trois points qui
-    comptent :
+11. **CHAQUE TERME DE LA LISTE « TERMES CONTESTÉS » REÇOIT UN NOUVEAU MOT — CE N'EST PAS UNE
+    APPRÉCIATION.** Le glossaire est figé contre la dérive, pas contre le lecteur. La liste
+    t'est donnée calculée : un terme y figure parce qu'un reproche du juge le CITE, et cela
+    suffit. Tu n'as pas à décider s'il est « assez » contesté, ni à exiger que le juge
+    propose lui-même un remplacement, ni à attendre qu'il emploie tel ou tel mot — c'est ton
+    métier de trouver le meilleur terme, pas de t'autoriser à le chercher. Choisis-en un
+    meilleur et déclare-le dans `terminologyLocked`, à la ligne du même `source`, avec le
+    NOUVEAU `target` et la raison en `note`. Trois points qui comptent :
     - **tu n'écris AUCUNE correction ancrée pour ce renommage** : il est appliqué
       mécaniquement, partout, balises `{{lexique:…}}` comprises, et la bible est mise à jour
       avec lui. Trente corrections à la main feraient le même travail en moins sûr ;

@@ -550,6 +550,75 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(bible.map((e) => e.term)).toContain("drive");
   }, 120_000);
 
+  /**
+   * QUI DÉCIDE QU'UN TERME EST CONTESTÉ.
+   *
+   * La règle 11 laissait l'harmonisateur en juger. Mesuré sur le run 7, sa réponse réelle :
+   * « Judge called "the move" strange-sounding […] but never states the term is
+   * incomprehensible, industrial, or unusable as a common noun, nor offers a replacement.
+   * Below the rule-11 bar for reopening a locked term. » Il exigeait du juge les mots exacts
+   * de la règle — et gardait le terme que le juge venait de refuser.
+   *
+   * L'appréciation lui est retirée : le code croise les citations du juge avec les termes de
+   * la bible et lui remet la liste. Le modèle choisit le meilleur remplacement, ce qu'il sait
+   * faire ; il ne décide plus s'il a le droit de le faire, ce qu'il faisait mal.
+   */
+  it("le prompt de correction NOMME les termes que le juge a cités — l'harmonisateur n'en juge plus", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — termes contestés nommés", [
+      {
+        position: 1,
+        kind: "chapitre",
+        title: "Chapter One",
+        content: `A {{lexique:disk}} holds your photos. ${CALQUE} The disk never travels.`,
+      },
+    ]);
+
+    const espion: Espion = { jugements: [], corrections: [] };
+    let lecture = 0;
+    const deps = executeur(client, {
+      // Le juge refuse TANT QU'aucune correction n'a eu lieu : une doublure qui compte ses
+      // appels se ferait piéger par la relance corrective de la passerelle.
+      "T4-juge-natif": () => {
+        lecture += 1;
+        return espion.corrections.length === 0
+          ? {
+              ...VERDICT_REFUS,
+              // Le juge cite le terme figé SANS employer les mots de la règle : ni
+              // « incompréhensible », ni « industriel », et sans proposer de remplacement.
+              findings: [
+                {
+                  kind: "calque" as const,
+                  quote: "A {{lexique:disk}} holds your photos.",
+                  location: "Chapter One",
+                  why: "Nobody says disk here; it sounds like hardware.",
+                  rewrite: "A drive holds your photos.",
+                  severity: "majeur" as const,
+                },
+                reproche(CALQUE),
+                reproche("The disk never travels."),
+              ],
+            }
+          : VERDICT_PASSE;
+      },
+      "T3-harmonisateur-en": (request: { compiled: string }) => {
+        espion.corrections.push(request.compiled);
+        return harmonisation(CALQUE, NATIF);
+      },
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    await runJugeNatif(deps, runId, runCtx, "en");
+    expect(lecture).toBeGreaterThanOrEqual(2);
+
+    // LE FAIT QUI COMPTE : le prompt de correction porte le terme contesté, nommé, avec sa
+    // source française — l'harmonisateur n'a plus à deviner s'il a le droit d'y toucher.
+    expect(espion.corrections).toHaveLength(1);
+    expect(espion.corrections[0]).toContain("TERMES CONTESTÉS");
+    expect(espion.corrections[0]).toContain("disk");
+    expect(espion.corrections[0]).toContain("disque");
+  }, 120_000);
+
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — correction sans prise");

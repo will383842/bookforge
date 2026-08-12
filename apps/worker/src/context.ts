@@ -989,6 +989,13 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
    */
   nativeCharges: () =>
     "AUCUN reproche du juge natif à ce stade — il n'a pas encore lu ce manuscrit.",
+  /**
+   * Les termes du glossaire que le juge conteste : aucun, pour la même raison que ci-dessus.
+   * La boucle de correction native les CALCULE — croisement des citations du juge avec les
+   * termes figés par T1 — et les injecte à la place de cette valeur (`traduction.ts`).
+   */
+  contestedTerms: () =>
+    "AUCUN terme contesté à ce stade — le juge natif n'a pas encore lu ce manuscrit.",
   styleGuideEn: (ctx) => {
     const bible = bibleDeTraduction(ctx) as { styleGuideEn?: unknown };
     return bible.styleGuideEn ?? bible;

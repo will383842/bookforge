@@ -63,6 +63,77 @@ export const GAIN_MINIMAL = 0.5;
  * gagnent : il faut que la correction précédente ait fait monter la note pour de bon, et
  * le plafond dur ferme la porte dans tous les cas.
  */
+/**
+ * LES TERMES QUE LE JUGE A CITÉS, calculés plutôt qu'appréciés.
+ *
+ * Première version : la règle du gabarit laissait l'harmonisateur décider si un terme était
+ * « assez » contesté pour être rouvert. Sa réponse réelle sur le run 7 : « Judge called "the
+ * move" strange-sounding […] but never states the term is incomprehensible, industrial, or
+ * unusable as a common noun, nor offers a replacement. Below the rule-11 bar. » Il exigeait
+ * du juge les mots exacts de la règle, et gardait le terme que le juge venait de refuser.
+ *
+ * Un croisement de chaînes n'a pas cette timidité : un reproche dont la citation porte un
+ * terme figé conteste ce terme, point. Le modèle garde ce qu'il sait faire — trouver un
+ * meilleur mot — et perd ce qu'il faisait mal : s'autoriser à le faire.
+ */
+export function termesContestes(
+  glossaire: readonly { source: string; target: string }[],
+  charges: readonly unknown[],
+): { source: string; target: string; citation: string }[] {
+  const contestes: { source: string; target: string; citation: string }[] = [];
+  for (const paire of glossaire) {
+    const aiguille = paire.target.toLowerCase();
+    for (const brute of charges) {
+      const charge = brute as { quote?: unknown; why?: unknown };
+      const citation = typeof charge.quote === "string" ? charge.quote : "";
+      const motif = typeof charge.why === "string" ? charge.why : "";
+      if (`${citation} ${motif}`.toLowerCase().includes(aiguille)) {
+        contestes.push({ source: paire.source, target: paire.target, citation });
+        break;
+      }
+    }
+  }
+  return contestes;
+}
+
+/** Les termes contestés, tels que l'harmonisateur les lit dans son prompt. */
+function libelleContestes(
+  contestes: readonly { source: string; target: string; citation: string }[],
+): string {
+  if (contestes.length === 0) {
+    return "AUCUN terme du glossaire n'est cité par les reproches de ce tour — n'en rouvre aucun.";
+  }
+  return contestes
+    .map(
+      (terme) =>
+        `- « ${terme.target} » (figé pour « ${terme.source} ») — cité par le juge dans : ` +
+        `« ${terme.citation.slice(0, 160)} »`,
+    )
+    .join("\n");
+}
+
+/** Le glossaire figé par T1, relu depuis la sortie de l'étape. */
+async function glossaireFige(
+  deps: ExecutorDeps,
+  runId: string,
+  locale: string,
+): Promise<{ source: string; target: string }[]> {
+  const etape = await deps.prisma.stepState.findFirst({
+    where: { runId, stepKey: `T1:${locale}` },
+    select: { output: true },
+  });
+  const paires = (etape?.output as { glossary?: unknown } | null)?.glossary;
+  if (!Array.isArray(paires)) return [];
+  const propres: { source: string; target: string }[] = [];
+  for (const brute of paires) {
+    const paire = brute as { source?: unknown; target?: unknown };
+    if (typeof paire.source === "string" && typeof paire.target === "string") {
+      propres.push({ source: paire.source, target: paire.target });
+    }
+  }
+  return propres;
+}
+
 export function encoreUnTour(tour: number, gain: number): boolean {
   if (tour <= CORRECTIONS_NATIVES_MAX) return true;
   if (tour > CORRECTIONS_NATIVES_PLAFOND) return false;
@@ -226,7 +297,12 @@ export async function runJugeNatif(
       { ...ctx, pieces },
       "T3-harmonisateur-en",
       `T3:${locale}:correction:${tour}`,
-      { nativeCharges: JSON.stringify(chargesServies(verdict.charges), null, 1) },
+      {
+        nativeCharges: JSON.stringify(chargesServies(verdict.charges), null, 1),
+        contestedTerms: libelleContestes(
+          termesContestes(await glossaireFige(deps, runId, locale), verdict.charges),
+        ),
+      },
     );
 
     const applique = await appliquerHarmonisationEn({

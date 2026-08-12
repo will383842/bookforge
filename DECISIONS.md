@@ -3522,3 +3522,41 @@ phrase anglaise : on corrige désormais ses erreurs au lieu de les subir, mais i
 toujours. La vraie question — faut-il figer la terminologie avant la traduction, ou la
 laisser se stabiliser pendant ? — est une décision de produit, pas un correctif, et elle
 appartient à Will.
+
+## D-064 — Qui décide qu'un terme est contesté
+
+D-063 a rendu les termes du glossaire arbitrables quand le juge natif les conteste. Le tour
+suivant a montré que rouvrir la porte ne suffit pas : encore faut-il que quelqu'un accepte de
+la franchir.
+
+La règle 11 laissait l'harmonisateur juger si un terme était « assez » contesté. Sa réponse
+réelle, run 7, tour 2 :
+
+> « Judge called "the move" strange-sounding for a recurring concept, but that comment
+> surfaced inside a different complaint and never states the term is incomprehensible,
+> industrial, or unusable as a common noun, nor offers a replacement. Below the rule-11 bar
+> for reopening a locked term. Kept as glossaried. »
+
+Il avait lu la règle — il la cite — et il en a fait une liste de conditions à satisfaire
+littéralement : les mots exacts de la règle dans la bouche du juge, plus un remplacement
+proposé. Un modèle à qui l'on donne un critère et un doute choisit le statu quo. C'est
+prévisible, et c'était à moi de ne pas le lui demander.
+
+L'appréciation lui est retirée. `termesContestes` croise les citations du juge — `quote` et
+`why` — avec les termes figés par T1, et la liste calculée entre dans son prompt sous le
+titre « TERMES CONTESTÉS », avec pour chaque terme la phrase du juge qui le porte. La règle
+11 ne demande plus d'évaluer : chaque terme de la liste reçoit un nouveau mot, et aucun terme
+absent de la liste ne bouge.
+
+**Le partage est celui qui vaut partout ailleurs dans ce dépôt** : au code ce qui se mesure,
+au modèle ce qui se juge. Trouver un meilleur terme anglais demande une oreille — c'est son
+métier. Constater qu'un reproche cite « the move » demande une comparaison de chaînes — ce
+n'en est pas un, et le lui confier produisait exactement ce qu'on a mesuré : trois refus
+identiques, et un livre bloqué par politesse envers sa propre bible.
+
+Note d'exploitation, trouvée en écrivant le test : une doublure de juge qui COMPTE ses appels
+se fait piéger par la relance corrective de la passerelle. Une réponse rejetée par le schéma
+consomme un appel sans produire de jugement, et la doublure sert son verdict suivant à la
+place. Elle conditionne désormais sa réponse à l'état du monde — refuser tant qu'aucune
+correction n'a eu lieu — ce qui est plus juste ET insensible aux relances. Le schéma du juge
+exige au moins trois reproches ; un test qui en fournit deux mesure la relance, pas la boucle.
