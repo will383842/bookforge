@@ -28,7 +28,15 @@ selfChecks:
   - "Chaque transition suit la politique de tension du livre : elle nomme le chapitre suivant si le livre se lit dans l'ordre, elle referme l'unité sans renvoi si le livre est un répertoire."
   - "Aucun brief ne commande un pas d'action que la politique reçue en contexte exclut."
 minChars: 1400
-maxChars: 86000
+# 86000 → 185000 le 2026-08-12 (D-076) — sur DÉCOMPOSITION du prompt réel, pas sur formule.
+#
+# Mesuré : 80 844 caractères sur le livre pilote, dont {{stories}} 17 090,
+# {{chosenArchitecture}} 15 566, {{bible}} 13 468, {{readingContract}} 12 003. Dans
+# `chosenArchitecture`, seul `finalOutline` dépend du nombre de chapitres : 1 213 par chapitre.
+#
+# Le pilote est le plus PETIT livre légal : 8 000 mots, 3 chapitres, quand `targetWords` monte
+# à 50 000. Borne = 2 × observé + 17 × coût par chapitre (un livre de 20 chapitres).
+maxChars: 185000
 ---
 
 RÔLE : tu écris le brief de chaque chapitre — le contrat que le rédacteur devra tenir, mot

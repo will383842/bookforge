@@ -42,7 +42,9 @@ function compile(taille: number): CompiledPrompt {
 describe("le garde-fou de longueur, sur le chemin des exécuteurs spécialisés", () => {
   it("REFUSE le prompt de 186 235 caractères qui a coûté quinze minutes de délai", () => {
     const w1 = gabarit("W1-chirurgien-du-fond");
-    expect(w1.maxChars).toBe(100_000);
+    // La VALEUR de la borne appartient au gabarit et à `bornes.test.ts`, qui la confronte aux
+    // mesures d'un vrai livre. Ce qui se joue ici est autre chose : que ce chemin la LISE.
+    expect(w1.maxChars).toBeDefined();
     const echec = (): void => exigerPromptConforme(w1, compile(186_235), "W1:chapitre:1:boucle:1");
     expect(echec).toThrow(BookForgeError);
     expect(echec).toThrow(/TROP_LONG/);

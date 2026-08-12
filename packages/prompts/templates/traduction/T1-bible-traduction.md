@@ -18,11 +18,15 @@ selfChecks:
   - "Les noms propres, marques et concepts-signatures à laisser intacts sont listés explicitement."
   - "Aucune entrée du glossaire n'est laissée vide ou remplacée par une paraphrase."
 minChars: 900
-# 24000 → 49000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
-# somme des entrées déclarées (6 variables) + 12 000 de contexte fixe
-# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
-# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
-maxChars: 49000
+# 49000 → 95000 le 2026-08-12 (D-076) — sur mesure du prompt réel, pas sur formule.
+#
+# 45 368 caractères envoyés sur le livre pilote, soit 7 % de marge. Aucune entrée de T1 ne
+# dépend du nombre de chapitres — {{bible}}, {{glossaryFr}}, {{culturalReferences}} sont de
+# niveau livre —, la borne n'a donc pas de terme par chapitre. Le doublement couvre leur
+# croissance entre un livre de 8 000 mots et un de 50 000 : c'est le glossaire et la bible
+# qui enflent, pas la structure. Le garde-fou vise l'injection accidentelle (un manuscrit là
+# où l'on attend une bible), pas la croissance normale d'un vrai livre.
+maxChars: 95000
 ---
 
 RÔLE : tu figes la bible de traduction du livre — le glossaire anglais, la voix anglaise et

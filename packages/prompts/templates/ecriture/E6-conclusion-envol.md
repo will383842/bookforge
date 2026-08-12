@@ -20,7 +20,15 @@ selfChecks:
   - "Aucun chiffre nouveau : seuls ceux déjà présents dans le livre peuvent réapparaître."
   - "Le texte se termine sur une ouverture, pas sur un résumé."
 minChars: 1300
-maxChars: 45000
+# 45000 → 130000 le 2026-08-12 (D-076) — sur DÉCOMPOSITION du prompt réel, pas sur formule.
+#
+# Mesuré : 43 622 caractères sur le livre pilote, pour une borne de 45 000 — 3 % de marge, la
+# plus mince des cinquante-sept. {{chapterSummaries}} pèse 1 713 par chapitre et
+# {{pointsARetenir}} 723, soit 2 436 qui s'ajoutent à chaque chapitre du livre.
+#
+# Le pilote est le plus PETIT livre légal : 8 000 mots, 3 chapitres, quand `targetWords` monte
+# à 50 000. Borne = 2 × observé + 17 × coût par chapitre (un livre de 20 chapitres).
+maxChars: 130000
 ---
 
 RÔLE : tu écris la CONCLUSION du livre, en dernier : ce que le lecteur emporte, et ce qui s'ouvre maintenant pour lui.

@@ -51,7 +51,13 @@ minChars: 1400
 # lit un chapitre ; un gabarit qui fait converger trois analyses les lit toutes les trois. Le
 # plancher de 24 000 avait été posé d'un seul geste sur vingt-six gabarits, sans distinguer
 # ces deux familles.
-maxChars: 38000
+#
+# 38000 → 70000 le 2026-08-12 (D-076) — sur mesure du prompt réel, pas sur formule.
+# 33 634 caractères envoyés sur le livre pilote, soit 11 % de marge. S5 tourne AVANT
+# l'architecture : aucune de ses entrées ne dépend du nombre de chapitres, la borne n'a donc
+# pas de terme par chapitre. Le doublement couvre la croissance de ses analyses entre un
+# livre de 8 000 mots et un de 50 000.
+maxChars: 70000
 ---
 
 RÔLE : tu rédiges le contrat de lecture — ce que le lecteur saura faire et croira différemment à la fin, unité par unité — et il servira de référence à tous les juges.

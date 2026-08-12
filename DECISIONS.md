@@ -4008,3 +4008,72 @@ garde-fou sans savoir ce qu'il refuse est exactement la faute qui a rendu celui-
   couvre pas du tout.
 - Un prompt de 78 451 caractères, sous sa borne, s'est figé lui aussi. La longueur n'explique
   donc pas tout : W1 sur le chapitre 1 avait un problème que ce correctif ne règle pas.
+
+## D-076 — Les bornes de prompt étaient calibrées pour un livre de trois chapitres
+
+Suite directe de D-075, qui avait relevé neuf gabarits à moins de 15 % de marge sans les
+corriger. En les regardant de près, le diagnostic « marge trop mince » s'est révélé faux : le
+défaut n'est pas une marge, c'est une **échelle**.
+
+Le livre pilote fait **8 000 mots et 3 chapitres**. `targetWords` va de 5 000 à **50 000**,
+défaut 25 000. Toutes les bornes ont donc été calibrées sur le plus PETIT livre que la machine
+accepte, et huit d'entre elles se seraient refermées sur le premier livre normal.
+
+**La méthode : décomposer, pas estimer.** Le corps d'un gabarit se découpe sur ses marqueurs
+`{{variable}}` ; les segments littéraux se retrouvent tels quels dans le prompt compilé, et ce
+qui les sépare EST la valeur substituée. On obtient donc, pour chaque prompt réellement envoyé,
+la taille exacte de chaque variable — sans instrumenter le worker et sans dépenser un appel.
+
+Ce que cela a corrigé dans mon propre raisonnement : j'avais conclu de `{{outline}}` (15 566
+caractères pour 3 chapitres) un coût de 5 189 par chapitre, et prédit que cette seule variable
+dépasserait la borne entière d'E0 sur un livre normal. **Faux.** La décomposition montre que
+`finalOutline` ne pèse que 3 638 des 15 566 — soit **1 213 par chapitre** — le reste étant le
+raisonnement d'architecture (9 emprunts, 9 réserves), indépendant du nombre de chapitres. La
+vérification a divisé mon estimation par quatre.
+
+Coûts par chapitre effectivement mesurés : `chapterSummaries` 1 713, `previousSummaries` 1 832
+(qui s'accumule à chaque chapitre écrit), `finalOutline` 1 213, `pointsARetenir` 723.
+
+**La règle retenue, uniforme et vérifiable :**
+
+```
+borne = 2 × observé sur le pilote  +  17 × coût par chapitre
+```
+
+Le doublement couvre la croissance de la matière de niveau livre (bible, faits, analogies,
+glossaire) entre un livre de 8 000 mots et un de 50 000 ; le second terme couvre un livre de
+vingt chapitres là où le pilote en a trois. `packages/prompts/src/bornes.test.ts` fige les
+mesures et vérifie la règle sur les dix gabarits concernés — une borne qui redescendrait sous
+la mesure d'un vrai livre fait désormais échouer le gate.
+
+| gabarit                   | avant           | après   | coût/chapitre |
+| ------------------------- | --------------- | ------- | ------------- |
+| E6-conclusion-envol       | 45 000          | 130 000 | 2 436         |
+| E0-preambule              | 53 000          | 125 000 | 1 213         |
+| A4-briefs-chapitres       | 86 000          | 185 000 | 1 213         |
+| E3-redacteur-chapitre     | 99 000          | 220 000 | 1 832         |
+| T1-bible-traduction       | 49 000          | 95 000  | 0             |
+| E5-intro-magistrale       | 101 000         | 240 000 | 2 926         |
+| S5-contrat-de-lecture     | 38 000          | 70 000  | 0             |
+| A1-architecte             | 62 000          | 110 000 | 0             |
+| W1-chirurgien-du-fond     | 100 000         | 145 000 | 0             |
+| W3-simplificateur-radical | 100 000 (D-075) | 145 000 | 0             |
+
+**Une exemption que je m'étais accordée, et que le test a refusée.** J'avais laissé W1 et W3 à
+100 000 en me disant que leur contenu est « un chapitre et ses verdicts », donc insensible à la
+taille du livre. C'est faux pour un cinquième de leur volume : `bible` et `factsDigest` sont de
+niveau livre. La borne de 100 000 aurait fait tomber CHAQUE chapitre d'un livre dont la bible
+double. Le test que je venais d'écrire a échoué sur ces deux lignes ; je les ai corrigées plutôt
+que d'affaiblir la règle pour qu'elle m'arrange.
+
+**Le prix, assumé et dit.** Sur les trois emballements de W1 du 2026-08-12 — 186 235, 179 476
+et 129 020 caractères — la borne à 145 000 n'en intercepte plus que deux. Trente minutes de
+délai restent possibles sur le troisième. Casser tous les chapitres d'un gros livre est un
+défaut plus grave que laisser passer un emballement rare.
+
+**Ce que cette décision ne règle pas.** Une borne STATIQUE doit servir des livres allant de
+5 000 à 50 000 mots — un facteur dix. Le doublement est un compromis, pas une réponse : la
+vraie correction est une borne CALCULÉE depuis les paramètres du livre (mots visés, nombre de
+chapitres), que le contexte connaît déjà au moment de compiler. Elle serait juste pour les
+deux extrêmes au lieu d'être approximative pour tout le monde. Et 304 appels sur 578 — les
+juges, dont le prompt vient de la grille en base — n'ont toujours aucune borne.

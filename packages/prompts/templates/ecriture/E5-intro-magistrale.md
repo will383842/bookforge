@@ -21,7 +21,15 @@ selfChecks:
   - "Rien n'est promis que les chapitres résumés ne tiennent réellement."
   - "Aucune promesse de résultat chiffrée, aucun superlatif non étayé."
 minChars: 1400
-maxChars: 101000
+# 101000 → 240000 le 2026-08-12 (D-076) — sur DÉCOMPOSITION du prompt réel, pas sur formule.
+#
+# Mesuré : 93 000 caractères sur le livre pilote. Deux variables s'accumulent par chapitre —
+# `finalOutline` dans {{outline}} (1 213 par chapitre) et {{chapterSummaries}} (1 713 par
+# chapitre) —, soit 2 926 par chapitre, le plus fort coefficient des huit gabarits recalibrés.
+#
+# Le pilote est le plus PETIT livre légal : 8 000 mots, 3 chapitres, quand `targetWords` monte
+# à 50 000. Borne = 2 × observé + 17 × coût par chapitre (un livre de 20 chapitres).
+maxChars: 240000
 ---
 
 RÔLE : tu écris l'INTRODUCTION du livre, en dernier, une fois tous les chapitres écrits — la page la plus lue de tout le livre.

@@ -27,11 +27,13 @@ minChars: 2600
 # Cinq réussites sur cinq, toutes hors borne : la formule sous-estimait, la borne aurait
 # refusé cinq appels sains dès qu'on l'aurait armée.
 #
-# 100 000 est la borne de W1, dont le profil mesuré est identique (70 944 au plus gros) —
-# deux passes qui reçoivent le même chapitre et les mêmes verdicts n'ont aucune raison
-# d'avoir des bornes différant d'un tiers. Le garde-fou vise l'injection accidentelle (un
-# manuscrit là où l'on attend un chapitre), pas la croissance normale d'un vrai livre.
-maxChars: 100000
+# Puis 100000 → 145000 le même jour (D-076), avec W1 dont le profil mesuré est identique
+# (70 944 au plus gros) : deux passes qui reçoivent le même chapitre et les mêmes verdicts
+# n'ont aucune raison d'avoir des bornes différentes. Le doublement couvre {{bible}} et
+# {{factsDigest}}, de niveau LIVRE, qui grandissent quand le livre grandit — un cinquième du
+# volume de la passe. Le garde-fou vise l'injection accidentelle (un manuscrit là où l'on
+# attend un chapitre), pas la croissance normale d'un vrai livre.
+maxChars: 145000
 ---
 
 RÔLE : tu réécris les phrases qu'un lecteur de dix ans n'a pas comprises, jusqu'à ce qu'il les

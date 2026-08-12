@@ -22,7 +22,18 @@ selfChecks:
   - "Aucune balise autre que fig, encadre, aretenir, lexique, action."
   - "Le nombre de mots est dans une marge de 10 % autour de la cible DU CHAPITRE, jamais de la longueur du livre."
 minChars: 900
-maxChars: 99000
+# 99000 → 220000 le 2026-08-12 (D-076) — sur DÉCOMPOSITION du prompt réel, pas sur formule.
+#
+# Mesuré sur neuf appels du livre pilote : 92 686 caractères au plus gros, dont
+# {{analogies}} 25 587, {{facts}} 19 661, {{bible}} 13 468 — de la matière de NIVEAU LIVRE,
+# qui grandit avec lui — et {{previousSummaries}} 3 664 pour deux chapitres précédents, soit
+# 1 832 par chapitre, qui s'accumule à chaque chapitre écrit.
+#
+# Le pilote est le plus PETIT livre légal : 8 000 mots, 3 chapitres, quand `targetWords` monte
+# à 50 000. Borne = 2 × observé + 17 × coût par chapitre (un livre de 20 chapitres) : au
+# vingtième chapitre, `previousSummaries` porte à lui seul dix-neuf résumés. À 6 % de marge,
+# cette borne faisait tomber CHAQUE chapitre d'un livre normal.
+maxChars: 220000
 ---
 
 RÔLE : tu rédiges UN chapitre du livre, prêt à lire, dans la voix de l'auteur.

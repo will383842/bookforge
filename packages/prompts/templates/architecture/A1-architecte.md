@@ -27,7 +27,14 @@ selfChecks:
   - "La somme des mots cibles des chapitres est à 5 % près de chapterBodyWords — PAS de la longueur du livre."
   - "Aucun chapitre ne repose sur un fait absent de l'inventaire."
 minChars: 1400
-maxChars: 62000
+# 62000 → 110000 le 2026-08-12 (D-076) — sur DÉCOMPOSITION du prompt réel, pas sur formule.
+#
+# Mesuré : 53 785 caractères sur le livre pilote. AUCUNE variable par chapitre — A1 PRODUIT
+# l'architecture, il ne la reçoit pas : {{readingContract}} 12 003, {{bestsellerMechanics}}
+# 11 209, {{positioning}} 8 070, {{identityCard}} 6 822, {{factsDigest}} 4 486 sont tous de
+# niveau livre. La borne n'a donc pas de terme par chapitre, seulement le doublement qui
+# couvre la croissance de cette matière entre un livre de 8 000 mots et un de 50 000.
+maxChars: 110000
 ---
 
 RÔLE : tu proposes UNE architecture complète du livre — combien de chapitres, dans quel

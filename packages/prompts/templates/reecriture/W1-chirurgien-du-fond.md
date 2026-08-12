@@ -25,7 +25,17 @@ minChars: 2600
 # somme des entrées déclarées (9 variables) + 12 000 de contexte fixe
 # + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
 # l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
-maxChars: 100000
+# 100000 → 145000 le 2026-08-12 (D-076). 70 944 caractères mesurés sur le livre pilote.
+#
+# Aucune entrée par chapitre — W1 opère UN chapitre —, mais {{bible}} et {{factsDigest}} sont
+# de niveau livre et grandissent avec lui. J'ai d'abord voulu exempter W1 du doublement, en
+# me disant que « son contenu est un chapitre » ; c'est faux pour un cinquième de son volume,
+# et la borne de 100 000 aurait fait tomber CHAQUE chapitre d'un livre dont la bible double.
+#
+# Ce desserrage a un prix, assumé : sur les trois emballements du 2026-08-12 — 186 235,
+# 179 476 et 129 020 caractères —, la borne n'en intercepte plus que deux. Casser tous les
+# chapitres d'un gros livre est un défaut plus grave que laisser passer un emballement rare.
+maxChars: 145000
 ---
 
 RÔLE : tu opères un chapitre déjà écrit pour appliquer les verdicts des juges de fond — et

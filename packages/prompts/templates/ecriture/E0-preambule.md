@@ -19,11 +19,17 @@ selfChecks:
   - "Aucune balise du pivot n'est employée : le préambule est du texte courant."
   - "Le compte de mots annoncé est le compte réel, dans la fourchette demandée."
 minChars: 1200
-# 40000 → 53000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
-# somme des entrées déclarées (8 variables) + 12 000 de contexte fixe
-# + 8 000 de marge. Le garde-fou vise l'injection accidentelle (un manuscrit là où
-# l'on attend un chapitre), pas la croissance normale de la matière d'un vrai livre.
-maxChars: 53000
+# 53000 → 125000 le 2026-08-12 (D-076) — sur DÉCOMPOSITION du prompt réel, pas sur formule.
+#
+# Mesuré : 50 726 caractères envoyés sur le livre pilote, dont {{outline}} 15 566 — mais
+# seulement 3 638 de `finalOutline`, soit 1 213 PAR CHAPITRE ; le reste (emprunts, réserves,
+# raisons) ne dépend pas du nombre de chapitres.
+#
+# Le pilote est le plus PETIT livre légal : 8 000 mots, 3 chapitres, quand `targetWords` monte
+# à 50 000. Borne = 2 × observé (croissance de la matière de niveau livre) + 17 × coût par
+# chapitre (un livre de 20 chapitres). Le garde-fou vise l'injection accidentelle — un
+# manuscrit là où l'on attend un chapitre —, pas la croissance normale d'un vrai livre.
+maxChars: 125000
 ---
 
 RÔLE : tu écris le PRÉAMBULE du livre — à la voix de l'auteur, dans le budget de mots donné plus bas, pour dire pourquoi ce livre existe, à qui il s'adresse et comment le lire.
