@@ -3896,3 +3896,63 @@ Le bouton suit, sans quoi la reprise existerait dans le worker sans que rien ne 
 qui reste `failed` en base. Elles lui donnent un bouton. La fenêtre d'abonnement rouvre le
 15 août à 21 h (Europe/Paris) — avant cette heure, aucun appel réel n'aboutira, et le run
 repartirait pour remourir aussitôt.
+
+## D-074 — Cinquante-sept femtomètres ont coûté huit appels d'Opus
+
+Trouvé le 2026-08-12 en fouillant la base du run réel, sans dépenser un seul appel : les
+réponses brutes y sont archivées (ADR-7), et il suffit de les rejouer hors ligne contre leur
+schéma pour obtenir le motif exact de chaque refus.
+
+`I6-prompteur-couverture` a coûté **dix appels — un abouti, huit refusés — et cinquante et
+une minutes**. Le motif dominant, présent dans six refus et SEUL dans quatre : « la couche
+front.title sort de la surface de sécurité ».
+
+Elle n'en sortait pas. Le modèle posait le titre sur toute la largeur utile de la face avant,
+`xMm: 165.02, widthMm: 139.69`, dans une surface sûre allant de 9,53 sur 295,18 mm. Les deux
+bords valent 304,71 mm. En arithmétique flottante :
+
+```
+9.53   + 295.18 = 304.70999999999997954
+165.02 + 139.69 = 304.71000000000003638
+```
+
+Le bloc « débordait » de **5,68 × 10⁻¹⁴ mm** — cinquante-sept femtomètres, moins qu'un noyau
+atomique, sur une géométrie exprimée au centième de millimètre.
+
+**Ce que le modèle a fait de ce refus est la partie instructive.** N'ayant aucun moyen de voir
+la faute, il l'a cherchée là où elle pouvait être : il a reculé le titre de trois millimètres
+(refus), changé la composition (refus), inventé des `kind` que le schéma ne connaît pas
+(refus), ajouté des champs d'explication (refus). Huit réponses complètes, argumentées et
+JUSTES, détruites par une comparaison. Un contrôle qui ne peut pas être satisfait ne discipline
+pas le modèle : il le fait dériver.
+
+La correction est une tolérance d'**un micron** (`GEOMETRY_TOLERANCE_MM`), mille fois plus fine
+que le centième de millimètre où vit la géométrie — donc invisible à l'impression — et des
+dizaines de millions de fois plus grande que l'erreur de représentation binaire. La marge de
+sécurité KDP reste tenue au dixième de millimètre près : le test le vérifie explicitement, car
+une tolérance qui devient une permission serait un défaut pire que celui qu'elle corrige.
+
+Elle joue dans les DEUX sens, ce qui n'est pas symétrique par hasard :
+
+- `rectContains` devient clément d'un micron — un bloc qui affleure la surface sûre y tient ;
+- `rectsOverlap` devient sévère d'un micron — deux rectangles qui se touchent bord à bord ne
+  se recouvrent pas. Sans quoi un bloc posé juste au-dessus de la zone du code-barres serait
+  déclaré en conflit, et docs/11 §4.4 fait de ce conflit un échec de fabrication, jamais un
+  avertissement.
+
+Le contrôle de pliure de dos reçoit la même tolérance. Il n'a PAS mordu sur le format 6×9 du
+run — les deux sommes y tombaient sur le même double — mais c'est une coïncidence de gabarit :
+ce sont les mêmes décimales additionnées dans un autre ordre.
+
+**Mesure de l'effet, sur les huit refus réels.** Trois deviennent valides par cette seule
+correction. Trois autres (`level`, `conflictWithTemplate`) sont couverts par le retrait des
+clés inconnues (`0943f91`) — commité le même jour à 09 h 25, donc absent quand I6 a tourné, ce
+que j'ai vérifié plutôt que supposé après avoir soupçonné à tort un second défaut. Les deux
+derniers restent refusés à bon droit : ils inventent des valeurs d'énumération (`panel: full`,
+`kind: shape`) qui, elles, décident de la mise en page.
+
+**La leçon de méthode compte autant que le correctif.** Ce défaut était introuvable par la
+lecture du code — le calcul est juste, la règle est juste, le test unitaire qu'on écrirait
+spontanément passe. Il n'était visible que dans les nombres réellement rendus par un vrai
+livre. La traçabilité totale d'ADR-7 n'est pas seulement une garantie d'audit : c'est un
+instrument de diagnostic, utilisable à quota épuisé.

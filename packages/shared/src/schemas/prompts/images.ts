@@ -644,23 +644,53 @@ export function countBackCoverWords(copy: BackCoverCopy): number {
   return parts.join(" ").trim().split(/\s+/).filter(Boolean).length;
 }
 
-/** Vrai si deux rectangles se recouvrent, ne serait-ce que d'un millimètre. */
+/**
+ * Tolérance des comparaisons géométriques, en millimètres — UN MICRON.
+ *
+ * TUÉ EN PRODUCTION LE 2026-08-12. Le modèle pose le titre de face avant sur toute la
+ * largeur utile : `xMm: 165.02, widthMm: 139.69`, dans une surface sûre qui va de 9,53 à
+ * 9,53 + 295,18. Les deux bords valent 304,71 mm pour un imprimeur. En double :
+ *
+ *     9.53  + 295.18 = 304.70999999999997954
+ *     165.02 + 139.69 = 304.71000000000003638
+ *
+ * Le bloc « sortait » donc de la surface sûre de 5,68 × 10⁻¹⁴ mm — cinquante-sept
+ * femtomètres, moins qu'un noyau atomique. **Huit réponses d'Opus complètes et justes ont
+ * été rejetées d'affilée**, une cinquantaine de minutes, sur une étape que tout livre
+ * traverse. Le modèle a cherché la faute là où elle ne pouvait pas être : il a reculé le
+ * titre, changé la géométrie, inventé des `kind` — sans jamais pouvoir gagner.
+ *
+ * Un micron est mille fois plus fin que le centième de millimètre où vit cette géométrie,
+ * donc invisible à l'impression ; et des dizaines de millions de fois plus grand que
+ * l'erreur de représentation binaire, donc suffisant. La marge de sécurité KDP, elle,
+ * reste tenue au dixième de millimètre près.
+ */
+export const GEOMETRY_TOLERANCE_MM = 1e-6;
+
+/**
+ * Vrai si deux rectangles se recouvrent VRAIMENT — se toucher bord à bord n'est pas un
+ * recouvrement.
+ *
+ * La tolérance joue ici dans le sens sévère, l'inverse de `rectContains` : un bloc posé
+ * juste au-dessus de la zone du code-barres la touche sans l'occuper, et la même erreur
+ * d'arrondi le ferait passer pour un empiètement — donc pour un échec de fabrication.
+ */
 export function rectsOverlap(a: RectMm, b: RectMm): boolean {
   return (
-    a.xMm < b.xMm + b.widthMm &&
-    b.xMm < a.xMm + a.widthMm &&
-    a.yMm < b.yMm + b.heightMm &&
-    b.yMm < a.yMm + a.heightMm
+    a.xMm < b.xMm + b.widthMm - GEOMETRY_TOLERANCE_MM &&
+    b.xMm < a.xMm + a.widthMm - GEOMETRY_TOLERANCE_MM &&
+    a.yMm < b.yMm + b.heightMm - GEOMETRY_TOLERANCE_MM &&
+    b.yMm < a.yMm + a.heightMm - GEOMETRY_TOLERANCE_MM
   );
 }
 
-/** Vrai si `inner` tient entièrement dans `outer`. */
-function rectContains(outer: RectMm, inner: RectMm): boolean {
+/** Vrai si `inner` tient dans `outer`, au micron près ({@link GEOMETRY_TOLERANCE_MM}). */
+export function rectContains(outer: RectMm, inner: RectMm): boolean {
   return (
-    inner.xMm >= outer.xMm &&
-    inner.yMm >= outer.yMm &&
-    inner.xMm + inner.widthMm <= outer.xMm + outer.widthMm &&
-    inner.yMm + inner.heightMm <= outer.yMm + outer.heightMm
+    inner.xMm >= outer.xMm - GEOMETRY_TOLERANCE_MM &&
+    inner.yMm >= outer.yMm - GEOMETRY_TOLERANCE_MM &&
+    inner.xMm + inner.widthMm <= outer.xMm + outer.widthMm + GEOMETRY_TOLERANCE_MM &&
+    inner.yMm + inner.heightMm <= outer.yMm + outer.heightMm + GEOMETRY_TOLERANCE_MM
   );
 }
 
@@ -744,13 +774,18 @@ export const coverDirectionsSchema = z
       if (block.kind !== "text") continue;
       const left = block.rect.xMm;
       const right = block.rect.xMm + block.rect.widthMm;
+      // Au micron près, comme `rectContains` : ces bornes sont des sommes de décimales
+      // (fond perdu + largeur de page + dos + marge) et souffrent du même arrondi binaire.
+      // Elle n'a pas mordu sur le format 6×9 du 2026-08-12 — les deux sommes y tombaient
+      // sur le même double — mais c'est une coïncidence de gabarit, pas une garantie.
+      const t = GEOMETRY_TOLERANCE_MM;
       const dansLePanneau =
         block.panel === "back"
-          ? right <= foldBack - geometry.safetyMm
+          ? right <= foldBack - geometry.safetyMm + t
           : block.panel === "front"
-            ? left >= foldFront + geometry.safetyMm
-            : left >= foldBack + geometry.spineSafetyMm &&
-              right <= foldFront - geometry.spineSafetyMm;
+            ? left >= foldFront + geometry.safetyMm - t
+            : left >= foldBack + geometry.spineSafetyMm - t &&
+              right <= foldFront - geometry.spineSafetyMm + t;
       if (!dansLePanneau) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
