@@ -3860,3 +3860,39 @@ c'est le plafond de sept jours qui rend cette déduction sans danger. La convers
 de mur vers UTC passe par `Intl` en deux passes, ce qui rattrape les changements d'heure ; un
 fuseau inconnu fait retomber sur la progression aveugle, parce qu'une heure de reprise
 inventée serait pire que pas d'heure du tout.
+
+## D-073 — `failed` n'est pas une fin : la reprise après correction
+
+Corollaire de D-072, et dette explicitement ouverte par la séquence du run 7 : « la vraie
+correction — un `resume-run` qui accepte un run `failed` dont on a corrigé la cause — reste à
+écrire ; la recette ci-dessus est son cahier des charges ». Elle est écrite.
+
+`failed` était rangé avec `completed` et `cancelled`, et il ne leur ressemble pas. Les deux
+autres disent une FIN : le livre est rendu, ou l'abandon est décidé. `failed` dit seulement
+qu'une étape est tombée — souvent pour une cause **extérieure au livre**, qui se lève d'elle-
+même. Cette porte fermée n'offrait qu'une issue à un run de 126 étapes : un livre neuf et
+quarante minutes de replay, ou une recette SQL à la main.
+
+La machine à états ouvre donc `failed → running`, **une porte et une seule** : pas de saut
+direct à `completed`, qui publierait un livre jamais terminé. `resume-run` remet en `pending`
+les seules étapes `failed` et `running`, compteurs de tentatives à zéro — sans cette remise à
+zéro, l'étape fautive retomberait aussitôt sur son plafond et le run remourrait au premier
+tour, faisant passer la reprise pour cassée alors que sa cause est corrigée. Les étapes
+acquises ne sont pas même touchées.
+
+**« Terminal » et « définitif » ont cessé de coïncider.** `failed` reste dans
+`TERMINAL_RUN_STATUSES` : il ne tient pas le verrou « un seul run actif par livre », ce qui
+permet d'en lancer un neuf après un échec. Un `DEFINITIVE_RUN_STATUSES` distinct porte
+désormais `completed` et `cancelled`. La conséquence est réelle et gardée : reprendre un run
+échoué pendant qu'un run neuf tourne ferait deux DAG concurrents sur les mêmes chapitres — la
+corruption silencieuse que docs/04 §3 interdit. L'index unique partiel en base le refuserait ;
+`resume-run` le refuse d'abord, pour que l'utilisateur lise une phrase et non une contrainte
+Postgres.
+
+Le bouton suit, sans quoi la reprise existerait dans le worker sans que rien ne l'atteigne :
+« Reprendre après correction » sur un run échoué.
+
+**Ce que ces deux décisions ne font pas** : elles ne ressuscitent pas le run du 2026-08-12,
+qui reste `failed` en base. Elles lui donnent un bouton. La fenêtre d'abonnement rouvre le
+15 août à 21 h (Europe/Paris) — avant cette heure, aucun appel réel n'aboutira, et le run
+repartirait pour remourir aussitôt.

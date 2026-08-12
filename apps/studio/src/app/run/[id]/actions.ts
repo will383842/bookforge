@@ -30,6 +30,10 @@ const GESTES_POSSIBLES: Record<string, ("pause" | "reprise" | "arret")[]> = {
   running: ["pause", "arret"],
   paused_quota: ["arret"],
   paused_user: ["reprise", "arret"],
+  // `failed` n'est pas une fin : la reprise après correction rouvre le run là où il est
+  // tombé, sans repayer les étapes acquises (docs/06 §5). Sans cette ligne, la reprise
+  // existerait dans le worker et aucun bouton ne l'atteindrait.
+  failed: ["reprise"],
 };
 
 export async function commanderLeRun(

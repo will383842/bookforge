@@ -22,7 +22,8 @@ export function CommandesDuRun({ runId, statut }: { runId: string; statut: strin
   const [confirmation, setConfirmation] = useState(false);
 
   const peutMettreEnPause = statut === "running";
-  const peutReprendre = statut === "paused_user";
+  // `failed` reprend là où le run est tombé, sans repayer les étapes acquises (docs/06 §5).
+  const peutReprendre = statut === "paused_user" || statut === "failed";
   const peutArreter = ["running", "paused_quota", "paused_user"].includes(statut);
 
   return (
@@ -51,7 +52,7 @@ export function CommandesDuRun({ runId, statut }: { runId: string; statut: strin
             disabled={enCours}
             data-testid="bouton-reprise"
           >
-            Reprendre
+            {statut === "failed" ? "Reprendre après correction" : "Reprendre"}
           </Bouton>
         )}
         {peutArreter && !confirmation && (

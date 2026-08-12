@@ -802,10 +802,59 @@ const resumeRun: CommandHandler = async (deps, payload) => {
       details: { runId: run.id },
     };
   }
-  if (run.status !== "paused_user" && run.status !== "paused_quota") {
+  if (run.status !== "paused_user" && run.status !== "paused_quota" && run.status !== "failed") {
     return {
       status: "failed",
       message: `Le run ${run.id} est ${run.status} : un run terminé ne repart pas (docs/06 §1). Lancez-en un nouveau.`,
+    };
+  }
+
+  // REPRISE CHIRURGICALE D'UN RUN `failed` (docs/06 §5).
+  //
+  // Un run échoue sur une étape, jamais sur les 126 qui l'ont précédée. Refuser le statut
+  // `failed` obligeait à relancer un LIVRE NEUF pour une limite d'abonnement atteinte —
+  // une cause extérieure au livre, qui se lève d'elle-même. Tout l'état vit dans
+  // `StepState` et la reprise relit tout depuis la base : seules les étapes non acquises
+  // sont remises à zéro, les autres ne sont pas même touchées.
+  //
+  // Les compteurs de tentatives repartent à zéro AVEC elles : sans cela, l'étape fautive
+  // retombe immédiatement sur son plafond et le run remeurt au premier tour, ce qui ferait
+  // passer la reprise pour cassée alors que sa cause, elle, est corrigée.
+  if (run.status === "failed") {
+    // Le verrou « un seul run actif par livre » (docs/04 §3) tient par un index unique
+    // partiel en base, et `failed` ne l'occupe pas — c'est ce qui permet de relancer un
+    // livre neuf après un échec. Reprendre l'ancien pendant que le neuf tourne ferait donc
+    // DEUX DAG concurrents sur les mêmes chapitres. La base le refuserait par violation
+    // d'unicité ; on le refuse ici d'abord, pour que l'utilisateur lise une phrase plutôt
+    // qu'une contrainte Postgres.
+    const bookId = (
+      await deps.prisma.pipelineRun.findUniqueOrThrow({
+        where: { id: run.id },
+        select: { bookId: true },
+      })
+    ).bookId;
+    const concurrent = await runActif(deps.prisma, bookId);
+    if (concurrent !== null && concurrent.id !== run.id) {
+      return {
+        status: "failed",
+        message:
+          `Le run ${run.id} ne peut pas reprendre : le livre a déjà un run actif ` +
+          `(${concurrent.id}, ${concurrent.status}). Arrêtez-le d'abord, ou continuez avec lui.`,
+      };
+    }
+
+    const remises = await deps.prisma.stepState.updateMany({
+      where: { runId: run.id, status: { in: ["failed", "running"] } },
+      data: { status: "pending", attempt: 0, error: null },
+    });
+    await markRun(deps.prisma, run.id, "running");
+    await deps.relancer?.(run.id);
+    return {
+      status: "done",
+      message:
+        `Run repris après échec : ${remises.count} étape(s) remise(s) en attente, ` +
+        `les étapes acquises sont conservées.`,
+      details: { runId: run.id, reprises: remises.count },
     };
   }
 

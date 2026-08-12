@@ -587,6 +587,104 @@ describe("pause, reprise et annulation d'un run (docs/06 §5)", () => {
     expect(traitee?.outcome.status).toBe("failed");
     expect(traitee?.outcome.message).toMatch(/ne repart pas/i);
   });
+
+  /**
+   * LA REPRISE CHIRURGICALE D'UN RUN `failed`.
+   *
+   * Le 2026-08-12, un run de 126 étapes terminées est mort sur une limite hebdomadaire
+   * d'abonnement — une cause EXTÉRIEURE au livre, qui se lève d'elle-même trois jours plus
+   * tard. `resume-run` refusait le statut `failed` : la seule issue était un livre neuf et
+   * quarante minutes de replay, ou une recette SQL à la main (DECISIONS, run 7).
+   *
+   * Tout l'état vit dans `StepState`, et la reprise relit tout depuis la base : le statut
+   * `failed` n'était donc pas une impossibilité technique, seulement une porte fermée.
+   */
+  it("REPREND un run `failed` sans repayer une seule étape acquise", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "reprise après échec");
+    const { runId } = await launchRun(client, { bookId });
+    relances = [];
+
+    // Le décor du run mort : une étape acquise, une étape échouée, une restée en vol.
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "S1" } },
+      data: { status: "done", attempt: 1, output: { fait: true } },
+    });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "S2" } },
+      data: { status: "failed", attempt: 3, error: "quota épuisé" },
+    });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "S3" } },
+      data: { status: "running", attempt: 1 },
+    });
+    await markRun(client, runId, "failed");
+
+    await poser(client, { command: "resume-run", runId });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("done");
+
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("running");
+    expect(relances).toContain(runId);
+
+    // CE QUI COMPTE : l'étape acquise n'est pas retouchée — c'est elle qu'on refuse de repayer.
+    const s1 = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "S1" } },
+    });
+    expect(s1.status).toBe("done");
+    expect(s1.output).toEqual({ fait: true });
+
+    // L'échouée et celle restée en vol repartent PROPRES : sans quoi la première retombe
+    // aussitôt sur son plafond de tentatives, et la seconde reste orpheline pour toujours.
+    for (const stepKey of ["S2", "S3"]) {
+      const etape = await client.stepState.findUniqueOrThrow({
+        where: { runId_stepKey: { runId, stepKey } },
+      });
+      expect(etape.status, stepKey).toBe("pending");
+      expect(etape.attempt, stepKey).toBe(0);
+      expect(etape.error, stepKey).toBeNull();
+    }
+  });
+
+  it("REFUSE de reprendre un run échoué quand le livre a déjà repris avec un run neuf", async (ctx) => {
+    // `failed` ne tient pas le verrou « un seul run actif par livre » : c'est ce qui permet
+    // d'en lancer un neuf après un échec. Reprendre l'ancien pendant que le neuf tourne
+    // ferait DEUX DAG concurrents écrivant les mêmes chapitres — la corruption silencieuse
+    // que docs/04 §3 interdit. La base le refuserait ; on veut une phrase lisible avant.
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "reprise concurrente");
+    const { runId: ancien } = await launchRun(client, { bookId });
+    await markRun(client, ancien, "failed");
+    const { runId: neuf } = await launchRun(client, { bookId });
+
+    await poser(client, { command: "resume-run", runId: ancien });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toContain(neuf);
+
+    // L'ancien n'a pas bougé, et le neuf non plus : le refus ne casse rien au passage.
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: ancien } })).status).toBe(
+      "failed",
+    );
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: neuf } })).status).toBe(
+      "running",
+    );
+  });
+
+  it("refuse toujours de reprendre un run TERMINÉ — `failed` n'est pas `completed`", async (ctx) => {
+    // La porte ouverte au-dessus est étroite et le reste : un run allé au bout n'a rien à
+    // reprendre, et le rouvrir écrirait par-dessus un livre déjà rendu.
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "reprise d'un run terminé");
+    const { runId } = await launchRun(client, { bookId });
+    await markRun(client, runId, "completed");
+
+    await poser(client, { command: "resume-run", runId });
+    const traitee = await traiterProchaineCommande(deps());
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/ne repart pas/i);
+  });
 });
 
 /* ================================================================ 5. retry-step */

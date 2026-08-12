@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { BookForgeError } from "../errors";
 import { RUN_STATUSES, STEP_STATUSES } from "../schemas/pipeline";
 import {
+  DEFINITIVE_RUN_STATUSES,
   SETTLED_STEP_STATUSES,
   TERMINAL_RUN_STATUSES,
   canTransitionRun,
@@ -104,14 +105,34 @@ describe("transitions de run (docs/06 §1)", () => {
     expect(transitionRun("paused_user", "cancelled")).toBe("cancelled");
   });
 
-  it("rend les statuts terminaux DÉFINITIFS", () => {
-    // Un run fini ne repart pas : une nouvelle génération est un NOUVEAU run. C'est ce qui
-    // garde l'historique lisible et le verrou « un seul run actif » vrai.
-    for (const terminal of TERMINAL_RUN_STATUSES) {
+  it("rend `completed` et `cancelled` DÉFINITIFS", () => {
+    // Un run abouti ne repart pas : une nouvelle génération est un NOUVEAU run. C'est ce
+    // qui garde l'historique lisible.
+    for (const definitif of DEFINITIVE_RUN_STATUSES) {
       for (const cible of RUN_STATUSES) {
-        expect(canTransitionRun(terminal, cible), `${terminal} → ${cible}`).toBe(false);
+        expect(canTransitionRun(definitif, cible), `${definitif} → ${cible}`).toBe(false);
       }
     }
+  });
+
+  it("ouvre à `failed` UNE seule porte — `running`, la reprise après correction", () => {
+    // `failed` ne dit pas une fin, il dit qu'une étape est tombée : souvent pour une cause
+    // extérieure au livre (limite d'abonnement, gabarit à corriger). Le rouvrir évite de
+    // repayer des dizaines d'étapes acquises. Mais UNE porte, pas deux : un run échoué ne
+    // saute pas directement à `completed`, ce qui publierait un livre jamais terminé.
+    expect(canTransitionRun("failed", "running")).toBe(true);
+    for (const cible of RUN_STATUSES.filter((statut) => statut !== "running")) {
+      expect(canTransitionRun("failed", cible), `failed → ${cible}`).toBe(false);
+    }
+  });
+
+  it("garde `failed` parmi les statuts qui LIBÈRENT le verrou, bien qu'il puisse repartir", () => {
+    // « Terminal » (ne tient pas le verrou) et « définitif » (ne repart jamais) ont cessé
+    // de coïncider : un livre doit pouvoir recevoir un run neuf après un échec, ET ce run
+    // échoué doit pouvoir reprendre. C'est la vérification explicite de `resume-run`, pas
+    // la machine à états, qui interdit les deux à la fois.
+    expect(TERMINAL_RUN_STATUSES).toContain("failed");
+    expect(DEFINITIVE_RUN_STATUSES).not.toContain("failed");
   });
 
   it("REFUSE une pause depuis une pause, et le passage direct d'une pause à completed", () => {

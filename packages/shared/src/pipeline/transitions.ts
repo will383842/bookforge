@@ -68,15 +68,43 @@ const RUN_TRANSITIONS: Readonly<Record<RunStatus, readonly RunStatus[]>> = Objec
   // annuler pendant la pause, sans repasser par `running`.
   paused_quota: ["running", "cancelled", "failed"],
   paused_user: ["running", "cancelled", "failed"],
-  // Statuts terminaux : un run fini ne repart pas. Une nouvelle génération est un NOUVEAU
-  // run — c'est ce qui garde l'historique lisible et le verrou « un run actif » vrai.
+  // Statuts ABOUTIS : le livre est rendu, ou l'abandon est décidé. Une nouvelle génération
+  // est un NOUVEAU run — c'est ce qui garde l'historique lisible.
   completed: [],
-  failed: [],
   cancelled: [],
+  /**
+   * `failed → running` : LA REPRISE APRÈS CORRECTION (docs/06 §5).
+   *
+   * `failed` était rangé avec `completed` et `cancelled`, et il ne leur ressemble pas. Les
+   * deux autres disent une FIN — le livre est rendu, ou abandonné. `failed` dit seulement
+   * qu'une étape est tombée, souvent pour une cause extérieure au livre : une limite
+   * d'abonnement, un gabarit à corriger, une panne. Le 2026-08-12, un run de 126 étapes
+   * terminées est mort sur une limite hebdomadaire, et cette porte fermée n'offrait qu'une
+   * issue : un livre neuf et quarante minutes de replay pour une cause qui se levait seule.
+   *
+   * Tout l'état vit dans `StepState` et la reprise relit tout depuis la base : rouvrir
+   * n'invente rien, cela emprunte le chemin qui existait déjà pour `paused_user`.
+   *
+   * **Une seule porte, et le verrou reste vrai.** `failed` demeure dans
+   * {@link TERMINAL_RUN_STATUSES} : il ne tient pas le verrou « un seul run actif par
+   * livre », ce qui permet d'en lancer un neuf après un échec. Reprendre un run échoué
+   * alors qu'un autre est actif est donc refusé — par l'index unique partiel en base, et
+   * par une vérification explicite avant lui, pour que le refus se lise.
+   */
+  failed: ["running"],
 });
 
-/** Statuts de run terminaux. Ils libèrent le verrou « un seul run actif par livre ». */
+/**
+ * Statuts de run terminaux. Ils libèrent le verrou « un seul run actif par livre ».
+ *
+ * « Terminal » ne veut PAS dire « définitif » depuis la reprise après correction : `failed`
+ * libère le verrou et peut pourtant repartir. Les deux notions étaient confondues tant
+ * qu'elles coïncidaient ; elles ne coïncident plus.
+ */
 export const TERMINAL_RUN_STATUSES: readonly RunStatus[] = ["completed", "failed", "cancelled"];
+
+/** Statuts dont un run ne revient JAMAIS : le livre est rendu, ou l'abandon est décidé. */
+export const DEFINITIVE_RUN_STATUSES: readonly RunStatus[] = ["completed", "cancelled"];
 
 export function canTransitionRun(from: RunStatus, to: RunStatus): boolean {
   return (RUN_TRANSITIONS[from] ?? []).includes(to);
