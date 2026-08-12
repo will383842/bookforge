@@ -153,7 +153,32 @@ export const enFixReasonSchema = z.enum([
    * comptabilité par famille aveugle à la seule dérive qui bloquait la branche anglaise.
    */
   "calque",
+  /**
+   * `autre` n'est jamais demandé au modèle : c'est le refuge d'un motif hors liste.
+   *
+   * Mesuré en production le 2026-08-12 : sur 31 corrections rendues, DEUX portaient le motif
+   * « rythme », absent de l'énumération. Les trente et une ont été rejetées en bloc, et la
+   * boucle est morte — pour une ÉTIQUETTE, sur des corrections dont le contenu était juste.
+   * Le motif sert à compter les familles de dérive ; il ne décide de rien. Un compteur ne
+   * vaut pas qu'on jette le travail qu'il compte.
+   */
+  "autre",
 ]);
+
+/**
+ * Le motif d'une correction, TOLÉRANT à l'invention.
+ *
+ * Un motif hors liste retombe sur `autre` au lieu de faire échouer la réponse entière. La
+ * comptabilité par famille reste exacte pour tout ce que le modèle range correctement, et
+ * elle rend visible — sous `autre` — ce qu'il a voulu nommer autrement.
+ *
+ * `.catch` rattrape TOUT échec, y compris le motif ABSENT : un `reason` manquant vaut donc
+ * `autre` au lieu de refuser la correction. C'est voulu et c'est le même raisonnement — un
+ * champ qui ne sert qu'à compter ne doit jamais décider du sort d'une correction juste. Le
+ * `before`/`after`, lui, reste obligatoire : c'est le livrable, et il est vérifié contre le
+ * manuscrit.
+ */
+export const enFixReasonTolerantSchema = enFixReasonSchema.catch("autre");
 
 /**
  * Une correction localisée. `before` est une CITATION EXACTE : docs/08 §2 impose déjà cette
@@ -174,7 +199,7 @@ export const enFixSchema = z
     chapterKey: z.string().min(1).optional(),
     before: z.string().min(1),
     after: z.string().min(1),
-    reason: enFixReasonSchema,
+    reason: enFixReasonTolerantSchema,
   })
   .strict();
 export type EnFix = z.output<typeof enFixSchema>;

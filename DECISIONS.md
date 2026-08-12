@@ -3779,3 +3779,42 @@ Ce que cette décision ne règle toujours pas : le bruit de 1,5 point. Le corrig
 moyenner plusieurs lectures (au prix du quota) ou d'améliorer la chaîne d'écriture. Baisser le
 seuil rend le bruit supportable ; il ne le supprime pas, et c'est la deuxième fois qu'on le
 paie de cette façon.
+
+## D-071 — Trente et une corrections jetées pour deux étiquettes
+
+Tué en production le 2026-08-12, sur la boucle native anglaise. `T3-harmonisateur-en` rend
+**31 corrections** : 29 rangées sous un motif de l'énumération, et **deux** sous « rythme »,
+qui n'y figure pas. `enFixReasonSchema` étant un `z.enum` strict, la réponse ENTIÈRE est
+rejetée, la relance ne rattrape pas, et l'étape meurt — avec les vingt-neuf corrections
+justes qu'elle transportait.
+
+Le motif ne **décide de rien**. Il n'est lu par aucune branche à l'exécution : il sert à
+compter les familles de dérive pour le journal (D-066 s'en sert pour rendre visible la famille
+« calque »). Le contenu d'une correction, lui, est `before` / `after` — une citation exacte et
+son remplacement, vérifiés par ailleurs.
+
+**Un compteur ne vaut pas qu'on jette le travail qu'il compte.** Le motif retombe donc sur
+`autre` quand il sort de la liste (`enFixReasonSchema.catch("autre")`). `autre` n'est jamais
+demandé au modèle : c'est un refuge, pas une option. La comptabilité par famille reste exacte
+pour tout ce que le modèle range correctement, et elle rend **visible** — sous `autre` — ce
+qu'il a voulu nommer autrement, au lieu de le faire disparaître avec l'étape.
+
+`.catch` rattrape aussi le motif **absent** : un `reason` manquant vaut `autre` au lieu de
+faire refuser la correction. C'est un élargissement volontaire, et le même raisonnement — la
+même clémence que celle accordée à `chapterKey` quelques heures plus tôt, pour la même raison.
+Le `before`/`after` reste obligatoire et vérifié contre le manuscrit : c'est le livrable.
+
+**D'où venait « rythme ».** Ce n'est pas une invention libre : c'est le vocabulaire du JUGE.
+`translationeseKindSchema` (T4) énumère `rythme`, `syntaxe-francaise`, `idiome-force`,
+`faux-ami`, `ponctuation` — que T3, dont le travail consiste précisément à appliquer les
+reproches de T4, recopie naturellement sur sa propre correction. Deux vocabulaires voisins
+pour deux étapes enchaînées : la collision était structurelle, pas accidentelle. Le gabarit
+T3 le dit désormais explicitement (« ne recopie pas l'étiquette du juge »), ce qui réduit le
+tas `autre` sans jamais redevenir une condition de survie de l'étape.
+
+Le test rejoue le cas de production dans ses deux formes — motif inventé, motif absent — et
+vérifie que le texte du chapitre a bien **mordu**, pas que le schéma a parsé.
+
+La leçon rejoint D-069 : la validation stricte est un bon réflexe **aux frontières qui
+décident**. Appliquée à un champ décoratif, elle transforme une imprécision de vocabulaire en
+panne de production.

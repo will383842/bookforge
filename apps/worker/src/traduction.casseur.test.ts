@@ -844,6 +844,56 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(bible.map((e) => e.term)).not.toContain("platter");
   }, 120_000);
 
+  /**
+   * TRENTE ET UNE CORRECTIONS JETÉES POUR DEUX ÉTIQUETTES.
+   *
+   * Tué en production le 2026-08-12 : T3 rend 31 corrections, dont 29 rangées sous un motif
+   * valide et DEUX sous « rythme », absent de l'énumération. Le schéma a rejeté la réponse
+   * entière, la relance n'a pas rattrapé, la boucle est morte.
+   *
+   * Le motif sert à COMPTER les familles de dérive. Il ne décide de rien, ne s'applique à
+   * rien, et personne ne le lit à l'exécution. Un compteur ne vaut pas qu'on jette le travail
+   * qu'il compte : un motif hors liste retombe sur `autre`, et la correction s'applique.
+   */
+  it("une correction au motif INVENTÉ ou ABSENT s'applique quand même — l'étiquette ne décide de rien", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — motif hors liste");
+    const { bookId } = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
+
+    let lecture = 0;
+    const deps = executeur(client, {
+      "T4-juge-natif": () => {
+        lecture += 1;
+        return lecture === 1 ? VERDICT_REFUS : VERDICT_PASSE;
+      },
+      "T3-harmonisateur-en": () => ({
+        ...harmonisation(CALQUE, NATIF),
+        fixes: [
+          // Le motif du juge natif, recopié tel quel : absent de l'énumération de T3.
+          { chapterKey: "Chapter One", before: CALQUE, after: NATIF, reason: "rythme" },
+          // Et le cas voisin : pas de motif du tout. `.catch` le rattrape aussi.
+          { chapterKey: "Chapter One", before: "five minutes", after: "a few minutes" },
+        ],
+      }),
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    const resultat = await runJugeNatif(deps, runId, runCtx, "en");
+
+    // LE FAIT QUI COMPTE : les deux corrections ont MORDU sur le texte.
+    expect(resultat.passed).toBe(true);
+    const piece = await client.chapter.findFirstOrThrow({
+      where: { bookId, title: "Chapter One", language: "en" },
+      select: { currentVersion: { select: { content: true } } },
+    });
+    expect(piece.currentVersion?.content).toContain(NATIF);
+    expect(piece.currentVersion?.content).not.toContain(CALQUE);
+    expect(piece.currentVersion?.content).toContain("a few minutes");
+  }, 120_000);
+
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — correction sans prise");

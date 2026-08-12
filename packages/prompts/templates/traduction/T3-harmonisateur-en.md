@@ -117,7 +117,10 @@ cher qu'une clé absente.
 
 `reason` vaut `terminologie`, `repetition`, `transition`, `registre`, `balise` ou `calque`
 (ce dernier pour toute correction qui efface une trace de français : tournure décalquée,
-faux-ami, cadre juridique ou culturel non localisé).
+faux-ami, cadre juridique ou culturel non localisé). Ces six mots sont les SEULS admis, et
+ils ne sont pas ceux du juge natif : quand tu appliques un de ses reproches, ne recopie pas
+son étiquette (`rythme`, `syntaxe-francaise`, `idiome-force`, `ponctuation`, `faux-ami`) —
+choisis le mot de CETTE liste qui s'en approche le plus, presque toujours `calque`.
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
