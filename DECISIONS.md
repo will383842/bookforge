@@ -4178,3 +4178,41 @@ sur ce qui est arrivé.
 
 Le contrôle est posé dans le Livre d'Or, sur un vrai livre bilingue où les verdicts des deux
 langues coexistent en base : aucune note d'une autre langue dans l'un ni l'autre rapport.
+
+## D-080 — Six lignes d'export pour un seul fichier
+
+Trouvé en confrontant les `Export` de la base aux fichiers réellement présents sur le disque.
+Le livre pilote porte **sept lignes pour deux fichiers** : une pour l'EPUB, et **six pour le
+même `interieur-print.pdf`**. Quatre d'entre elles annoncent une taille que le fichier n'a
+plus (227 012 et 227 161 octets contre 227 998 mesurés), et un `checksLog` qui décrit une
+fabrication remplacée depuis.
+
+La cause tient en un mot : `prisma.export.create()`. Le fichier, lui, est réécrit SUR PLACE au
+même chemin à chaque fabrication. Une seconde ligne ne décrit donc pas un second livrable —
+elle décrit un fichier qui n'existe plus.
+
+**Qui s'en tirait, qui ne s'en tirait pas.** Le kit KDP lit ses exports avec
+`orderBy: { createdAt: "desc" }` et prend le premier : il a toujours vu le bon. L'onglet
+Exports du Studio charge `exports: { orderBy: { type: "asc" } }` — il les aurait affichées
+toutes les six, avec quatre tailles fausses. Le plus instructif est à trois lignes de là :
+`covers` porte un `orderBy: { createdAt: "desc" }` et un commentaire qui explique précisément
+ce défaut — « sans ordre explicite, une édition re-composée pouvait afficher la géométrie
+périmée ». La leçon avait été tirée pour les couvertures et pas appliquée aux exports, dans le
+même objet de requête.
+
+**Rendre l'état impossible, pas le corriger après coup** (leçon de D-069). Un `@@unique([editionId, type])`
+et deux `upsert` : le prochain `create` oublié échouerait au lieu de reconstituer le tas en
+silence. La migration supprime d'abord les doublons en gardant le plus RÉCENT par couple —
+c'est le seul qui décrive le fichier réellement présent — puis pose l'index.
+
+**Ce que la suppression emporte, et pourquoi c'est juste.** Les `checksLog` des fabrications
+antérieures disparaissent. Ils décrivaient un fichier écrasé : une trace qui ne correspond
+plus à rien ne vaut pas une trace, elle vaut un mensonge. La traçabilité des fabrications
+successives vit dans `StepState` (ADR-7), qui garde une ligne par exécution d'étape.
+
+Les épreuves portent sur l'invariant lui-même, en base : une seconde ligne du même couple est
+refusée avec `P2002`, trois refabrications successives laissent UNE ligne portant la dernière
+taille, et les couples différents — autre type, autre langue — continuent de coexister.
+
+**Note d'exploitation.** La base de travail de Will porte encore ses six lignes : la migration
+les supprimera au prochain `prisma migrate deploy`, que `up` déclenche. Rien à faire à la main.

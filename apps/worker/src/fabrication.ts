@@ -736,15 +736,18 @@ export async function runEbookFabrication(
   });
 
   const rouges = checks.filter((check) => check.blocking && !check.ok);
-  await prisma.export.create({
-    data: {
-      editionId: edition.id,
-      type: "epub",
-      filePath,
-      sizeBytes: epub.byteLength,
-      epubcheckOk: verdict.ok,
-      checksLog: checks as never,
-    },
+  // UPSERT et non `create` : le fichier est réécrit sur place, donc une seconde ligne ne
+  // décrirait pas un second livrable mais un fichier qui n'existe plus (D-080).
+  const donneesEpub = {
+    filePath,
+    sizeBytes: epub.byteLength,
+    epubcheckOk: verdict.ok,
+    checksLog: checks as never,
+  };
+  await prisma.export.upsert({
+    where: { editionId_type: { editionId: edition.id, type: "epub" } },
+    update: donneesEpub,
+    create: { editionId: edition.id, type: "epub", ...donneesEpub },
   });
   if (rouges.length > 0) {
     throw new BookForgeError(
@@ -898,14 +901,18 @@ export async function runPrintFabrication(
   // vu, il n'est simplement pas fatal.
   const rouges = controles.filter((check) => !check.ok);
   const bloquants = rouges.filter((check) => check.blocking !== false);
-  await prisma.export.create({
-    data: {
-      editionId: edition.id,
-      type: "pdf_print",
-      filePath,
-      sizeBytes: pdf.byteLength,
-      checksLog: controles as never,
-    },
+  // UPSERT et non `create` : six lignes `pdf_print` s'étaient accumulées pour un seul
+  // `interieur-print.pdf` sur le livre pilote, dont quatre annonçaient une taille périmée
+  // et des contrôles remplacés depuis (D-080).
+  const donneesPrint = {
+    filePath,
+    sizeBytes: pdf.byteLength,
+    checksLog: controles as never,
+  };
+  await prisma.export.upsert({
+    where: { editionId_type: { editionId: edition.id, type: "pdf_print" } },
+    update: donneesPrint,
+    create: { editionId: edition.id, type: "pdf_print", ...donneesPrint },
   });
   for (const signale of rouges.filter((check) => check.blocking === false)) {
     deps.log.warn({ check: signale.check, detail: signale.detail }, "contrôle print en écart");

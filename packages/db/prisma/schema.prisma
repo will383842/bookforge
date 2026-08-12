@@ -502,7 +502,10 @@ model Export {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@index([editionId, type])
+  /// UN SEUL export par (édition, type) : le fichier est réécrit sur place au même chemin,
+  /// donc une seconde ligne ne décrit pas un second livrable — elle décrit un fichier qui
+  /// n'existe plus. Le livre pilote en portait six pour un seul PDF (D-080).
+  @@unique([editionId, type])
 }
 
 model CommandQueue {
