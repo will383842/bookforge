@@ -3420,3 +3420,46 @@ Note de forme, soldée au passage : la règle ajoutée à T1 par D-059 était nu
 ce que markdown ne sait pas lire — prettier l'indentait en sous-paragraphe de la règle 2, la
 rétrogradant de règle à remarque dans le prompt réellement envoyé au modèle. Elle devient la
 règle 3, les suivantes glissent d'un rang, et son texte n'a pas bougé d'un mot.
+
+## D-062 — Une phrase qui vit dans deux pièces n'était corrigible dans aucune
+
+Le correctif de D-061 a rendu ses tours à la boucle native. Elle est morte au tour suivant,
+sur autre chose : « Correction T3 sans pièce nommée : la citation "Follow up too often and
+you stop looking persistent…" ne se retrouve dans aucune pièce, ou s'y retrouve dans
+plusieurs. »
+
+Elle s'y retrouvait dans deux. Mot pour mot, dans le chapitre 3 et dans « The Book in a
+Nutshell » — la pièce de synthèse dont le métier est précisément de reprendre les phrases du
+livre. Le code refusait cette correction comme ambiguë, au nom d'une « cible unique ».
+
+Or l'harmonisateur n'a pas de cible unique. C'était écrit deux lignes plus haut dans le même
+fichier, dans le commentaire qui justifie l'ancrage : « pour un harmonisateur dont le métier
+est d'unifier la terminologie PARTOUT ». Le code d'à côté abandonnait dès que « partout »
+valait plus d'un endroit. Une pièce de synthèse rend donc la panne STRUCTURELLE : tout livre
+qui en porte une expose la boucle à mourir sur la première phrase reprise.
+
+La citation désigne désormais TOUTES les pièces qui la portent, et chacune reçoit sa
+correction. Trois précisions sur ce que cela ne change pas :
+
+- l'ambiguïté DANS une pièce reste refusée — deux occurrences de la même ancre dans un même
+  texte n'ont pas de cible sûre, et `appliquerEditions` continue de le dire (casseur lot 7) ;
+- la clé de chapitre devient un dernier recours, utilisé seulement quand la citation ne se
+  retrouve nulle part — l'inverse de l'ordre précédent, et l'ordre que le contrat impose :
+  c'est la citation qui fait foi, pas la case administrative (D-058) ;
+- une citation introuvable partout reste une erreur, avec son message inchangé.
+
+Le test qui manquait reproduit le cas de production : la même phrase dans un chapitre et dans
+une pièce de synthèse, corrigée sans clé, disparaît des deux. En corriger une seule laisserait
+le résumé démentir le chapitre — et le juge le reverrait au tour suivant, ce qui coûte une
+lecture complète du manuscrit pour rien.
+
+**Reste ouvert, et c'est le vrai sujet.** Au dernier tour, les deux reproches MAJEURS du juge
+ne visent plus des phrases mais des TERMES de la bible : « the move » pour « fiche » (un move
+est une action ponctuelle, pas une unité de contenu) et « your own raw material » pour
+« matière » (raw material évoque le minerai, pas des notes de vente). La règle 3 ajoutée à T1
+a supprimé « worksheet » et « material » ; elle en a produit deux autres. Le motif de la
+journée revient une cinquième fois, un cran plus haut : **le juge sait nommer le terme fautif,
+et rien ne redescend jusqu'à la bible qui le fige.** T2 et T3 n'ont pas le droit d'y toucher,
+et T1 ne rejoue jamais avec les reproches sous les yeux. À traiter au prochain refus s'il
+porte encore sur le glossaire — la correction est plus lourde que celles d'aujourd'hui, elle
+touche au contrat « le glossaire est figé ».

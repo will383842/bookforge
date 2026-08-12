@@ -862,23 +862,34 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
  * réponse est refusée par le schéma, la relance corrective de la passerelle n'y change rien,
  * et la correction entière est perdue pour une case administrative.
  *
- * Or la citation est EXACTE par contrat : c'est elle, pas la clé, qui désigne la cible. On
- * cherche donc la pièce qui la contient, et une citation présente dans deux pièces n'a pas de
- * cible unique — la correction est alors inapplicable, exactement comme avant.
+ * Or la citation est EXACTE par contrat : c'est elle, pas la clé, qui désigne la cible.
+ *
+ * Et elle peut en désigner PLUSIEURS. Une première version refusait comme ambiguë une
+ * citation présente dans deux pièces ; le run 7 a montré ce que ce refus coûte : « Follow up
+ * too often and you stop looking persistent… » vit mot pour mot dans le chapitre 3 et dans
+ * la pièce de synthèse, dont le métier est précisément de reprendre les phrases du livre.
+ * L'étape mourait sur une situation structurellement normale. L'harmonisateur n'a pas de
+ * cible unique — son métier est d'unifier la terminologie PARTOUT : deux pièces porteuses
+ * demandent deux corrections, jamais un abandon. L'ambiguïté DANS une pièce reste refusée,
+ * elle, par `appliquerEditions` : c'est une autre question, et elle est toujours tenue.
  */
-function pieceDeLaCorrection(
+function piecesDeLaCorrection(
   pieces: readonly PieceEcrite[],
   chapterKey: unknown,
   citation: string,
-): PieceEcrite | undefined {
+): PieceEcrite[] {
+  const porteuses = pieces.filter((candidate) => candidate.content.includes(citation));
+  if (porteuses.length > 0) return porteuses;
+
+  // La citation ne se retrouve nulle part : la clé reste un dernier recours, et
+  // `exigerApplication` dira ensuite précisément ce qui n'a pas mordu.
   if (typeof chapterKey === "string") {
     const nommee = pieces.find(
       (candidate) => candidate.title === chapterKey || String(candidate.position) === chapterKey,
     );
-    if (nommee !== undefined) return nommee;
+    if (nommee !== undefined) return [nommee];
   }
-  const porteuses = pieces.filter((candidate) => candidate.content.includes(citation));
-  return porteuses.length === 1 ? porteuses[0] : undefined;
+  return [];
 }
 
 export async function appliquerHarmonisationEn({
@@ -910,19 +921,21 @@ export async function appliquerHarmonisationEn({
       const fix = brute as { chapterKey?: unknown; before?: unknown; after?: unknown };
       if (typeof fix.before !== "string" || typeof fix.after !== "string") continue;
 
-      const piece = pieceDeLaCorrection(pieces, fix.chapterKey, fix.before);
-      if (piece === undefined) {
+      const porteuses = piecesDeLaCorrection(pieces, fix.chapterKey, fix.before);
+      if (porteuses.length === 0) {
         throw new BookForgeError(
           "LLM_OUTPUT_INVALID",
           typeof fix.chapterKey === "string"
             ? `Correction T3 sur « ${fix.chapterKey} » : aucune pièce de ce nom ni de cette ` +
                 `position, et la citation ne se retrouve dans aucune pièce.`
             : `Correction T3 sans pièce nommée : la citation « ${fix.before.slice(0, 60)}… » ` +
-                `ne se retrouve dans aucune pièce, ou s'y retrouve dans plusieurs.`,
+                `ne se retrouve dans aucune pièce.`,
           { chapterKey: typeof fix.chapterKey === "string" ? fix.chapterKey : null },
         );
       }
-      editions.push({ chapterId: piece.title, before: fix.before, after: fix.after });
+      for (const piece of porteuses) {
+        editions.push({ chapterId: piece.title, before: fix.before, after: fix.after });
+      }
     }
     if (editions.length === 0) return { type: "none" };
 

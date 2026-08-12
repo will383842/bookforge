@@ -150,7 +150,11 @@ const ETAPE_T4: RunPlanStep = {
   locale: "en",
 } as RunPlanStep;
 
-async function decor(client: PrismaClient, titre: string): Promise<{ runId: string }> {
+async function decor(
+  client: PrismaClient,
+  titre: string,
+  pieces: readonly { position: number; kind: string; title: string; content: string }[] = PIECES_EN,
+): Promise<{ runId: string }> {
   const book = await client.book.create({
     data: {
       title: titre,
@@ -189,7 +193,7 @@ async function decor(client: PrismaClient, titre: string): Promise<{ runId: stri
     });
   }
 
-  for (const piece of PIECES_EN) {
+  for (const piece of pieces) {
     await upsertPiece(
       { prisma: client },
       {
@@ -399,6 +403,61 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(String((erreur as Error).message)).toContain("arbitrage humain");
     expect(corrige).toBe(CORRECTIONS_NATIVES_PLAFOND);
     expect(lecture).toBe(CORRECTIONS_NATIVES_PLAFOND + 1);
+  }, 120_000);
+
+  /**
+   * LA PHRASE QUI VIT DANS DEUX PIÈCES.
+   *
+   * Trouvé en production le 2026-08-12, run 7 : « Follow up too often and you stop looking
+   * persistent… » apparaît mot pour mot dans le chapitre 3 ET dans « The Book in a
+   * Nutshell », la pièce de synthèse dont le métier est justement de reprendre les phrases
+   * du livre. La correction a été REFUSÉE comme ambiguë, et l'étape est morte.
+   *
+   * Le refus se réclamait d'une cible unique. Mais l'harmonisateur n'a pas de cible unique :
+   * son métier est d'unifier la terminologie PARTOUT — c'est écrit deux lignes plus haut
+   * dans le même fichier. Une phrase présente dans deux pièces demande deux corrections,
+   * pas un abandon. L'ambiguïté DANS une pièce, elle, reste refusée : c'est une autre
+   * question, et `appliquerEditions` la tient.
+   */
+  it("une citation présente dans DEUX pièces se corrige dans les deux, au lieu de tuer l'étape", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — citation partagée", [
+      ...PIECES_EN,
+      {
+        position: 3,
+        kind: "essentiel",
+        title: "The Book in a Nutshell",
+        // La pièce de synthèse reprend la phrase du chapitre MOT POUR MOT.
+        content: `The short version. ${CALQUE} That is the whole method.`,
+      },
+    ]);
+
+    let lecture = 0;
+    const deps = executeur(client, {
+      "T4-juge-natif": () => {
+        lecture += 1;
+        return lecture === 1 ? VERDICT_REFUS : VERDICT_PASSE;
+      },
+      // Aucune clé de chapitre : c'est la citation qui désigne la cible — les deux.
+      "T3-harmonisateur-en": () => harmonisation(CALQUE, NATIF, { sansCle: true }),
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    const resultat = await runJugeNatif(deps, runId, runCtx, "en");
+
+    expect(resultat.passed).toBe(true);
+    expect(resultat.corrections).toBe(1);
+
+    // LE FAIT QUI COMPTE : le calque a disparu des DEUX pièces. En corriger une seule
+    // laisserait le résumé démentir le chapitre — et le juge le reverrait au tour suivant.
+    for (const titre of ["Chapter One", "The Book in a Nutshell"]) {
+      const piece = await client.chapter.findFirstOrThrow({
+        where: { title: titre, language: "en" },
+        select: { currentVersion: { select: { content: true } } },
+      });
+      expect(piece.currentVersion?.content).toContain(NATIF);
+      expect(piece.currentVersion?.content).not.toContain(CALQUE);
+    }
   }, 120_000);
 
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
