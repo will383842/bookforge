@@ -105,24 +105,45 @@ describe("sortie structurée : validation et relance UNIQUE (docs/05 §2)", () =
     expect(transport.corrections[1]).toMatch(/mots/);
   });
 
-  it("sur une clé INVENTÉE, la correction dit de SUPPRIMER — pas de renommer", async () => {
+  it("une clé INVENTÉE seule est retirée, pas relancée — la réponse valide est gardée", async () => {
     /**
-     * Vu en production le 2026-08-10 (S5, run tué en 3/3) : le modèle invente une clé
-     * d'annotation (`beliefBefore_note`), la relance dit « Unrecognized key », et le modèle
-     * répond en la RENOMMANT (`canDoAfterNote`) — trois appels payés, zéro livre. « Corrige
-     * ces points » ne dit pas le geste attendu ; face à une clé inconnue, le geste est
-     * unique : la supprimer, sans la renommer, sans en ajouter d'autre.
+     * Vu en production le 2026-08-10 (S5, run tué en 3/3) puis le 2026-08-12 (T4:en:tour:2,
+     * jugement complet perdu) : le modèle ajoute une clé décorative — `beliefBefore_note`,
+     * puis `level: "high"` — à côté de champs tous présents et tous valides. La parade
+     * d'alors nommait le geste attendu dans la relance ; elle coûtait un appel entier et
+     * échouait quand même une fois sur deux, le modèle RENOMMANT la clé au lieu de la
+     * supprimer.
+     *
+     * Une clé que personne ne lit ne justifie pas de jeter un jugement de 50 000 caractères.
+     * Elle est retirée, la réponse est validée, et rien n'est repayé. Le reste du contrat ne
+     * bouge pas : un champ manquant ou invalide reste une non-conformité.
      */
+    const transport = transportScript([JSON.stringify({ ...VALIDE, titre_note: "commentaire" })]);
+    const gateway = createGateway({ transport });
+    const result = await gateway.run(requete());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // AUCUNE relance : c'est tout l'intérêt.
+    expect(result.usage.schemaRetries).toBe(0);
+    expect(transport.corrections).toHaveLength(1);
+    // Et la clé inventée n'entre pas dans les données.
+    expect(Object.keys(result.data as object)).not.toContain("titre_note");
+  });
+
+  it("une clé inventée AVEC une vraie erreur reste une non-conformité relancée", async () => {
+    // Le retrait ne blanchit pas une réponse fautive : si le schéma a d'autres reproches que
+    // des clés en trop, la relance a lieu et cite tout — sans quoi on accepterait un livre
+    // au titre vide parce qu'il portait aussi une annotation.
     const transport = transportScript([
-      JSON.stringify({ ...VALIDE, titre_note: "commentaire" }),
+      JSON.stringify({ ...VALIDE, titre: "", titre_note: "commentaire" }),
       JSON.stringify(VALIDE),
     ]);
     const gateway = createGateway({ transport });
     const result = await gateway.run(requete());
 
     expect(result.ok).toBe(true);
-    expect(transport.corrections[1]).toMatch(/supprime/i);
-    expect(transport.corrections[1]).toMatch(/sans (la |les )?renommer/i);
+    expect(transport.corrections[1]).toMatch(/titre/);
   });
 
   it("échoue en `schema_error` après la relance, sans boucler", async () => {

@@ -319,6 +319,30 @@ export class Gateway implements LlmGateway {
       return { ok: true, data: result.data };
     }
 
+    /**
+     * UNE CLÉ EN TROP N'EST PAS UNE RÉPONSE FAUTIVE.
+     *
+     * Quand les SEULS reproches du schéma sont des clés non reconnues, tous les champs
+     * attendus sont là et valides : la réponse est bonne, elle est seulement bavarde. La
+     * jeter coûte un appel entier — mesuré deux fois en production, le 2026-08-10 (S5) et le
+     * 2026-08-12 (`T4:en:tour:2`, un jugement de 50 000 caractères perdu pour un
+     * `level: "high"` que personne ne lit). Et la relance ne rattrape pas toujours : face à
+     * « Unrecognized key », le modèle RENOMME la clé aussi souvent qu'il la supprime.
+     *
+     * On retire donc les clés inconnues et on revalide. Le contrat ne bouge pas pour autant :
+     * un champ manquant, vide ou hors bornes reste une non-conformité relancée, y compris
+     * quand il cohabite avec une clé en trop.
+     */
+    if (result.error.issues.every((issue) => issue.code === "unrecognized_keys")) {
+      const nettoye = retirerClesInconnues(payload, result.error.issues);
+      const second = request.outputSchema.safeParse(nettoye);
+      if (second.success) {
+        const missing = this.#missingSources(request, second.data);
+        if (missing) return { ok: false, correction: missing };
+        return { ok: true, data: second.data };
+      }
+    }
+
     // La relance CITE l'erreur de validation (docs/05 §2) : sans elle, le modèle reproduit
     // la même sortie et la relance est du quota jeté par la fenêtre.
     const issues = result.error.issues
@@ -428,6 +452,32 @@ export class Gateway implements LlmGateway {
     if (isTransient(error)) return { kind: "network_error", message };
     return { kind: "refused", message };
   }
+}
+
+/**
+ * Rend une COPIE de la charge utile privée des clés que le schéma ne reconnaît pas.
+ *
+ * Chaque reproche `unrecognized_keys` porte le chemin de l'objet fautif et la liste des clés
+ * en trop : on descend au chemin, on retire, et l'original n'est pas touché — il reste
+ * journalisé tel que le modèle l'a rendu (ADR-7), sans quoi la trace mentirait sur ce qui a
+ * réellement été reçu.
+ */
+function retirerClesInconnues(payload: unknown, issues: readonly { code: string }[]): unknown {
+  const copie = structuredClone(payload) as Record<string, unknown>;
+  for (const brut of issues) {
+    const issue = brut as { code: string; path?: (string | number)[]; keys?: string[] };
+    if (issue.code !== "unrecognized_keys" || !Array.isArray(issue.keys)) continue;
+    let cible: unknown = copie;
+    for (const segment of issue.path ?? []) {
+      cible =
+        typeof cible === "object" && cible !== null
+          ? (cible as Record<string | number, unknown>)[segment]
+          : undefined;
+    }
+    if (typeof cible !== "object" || cible === null) continue;
+    for (const cle of issue.keys) delete (cible as Record<string, unknown>)[cle];
+  }
+  return copie;
 }
 
 /** Fabrique une passerelle à partir d'un transport (mock, Claude Max, clé API). */

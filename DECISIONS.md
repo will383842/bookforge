@@ -3595,3 +3595,36 @@ rouvrait la bible, et la boucle tournait jusqu'au plafond pour rien. Le croiseme
 maintenant aux frontières de mot, et ce cas précis est verrouillé par une assertion. C'est le
 test de la borne historique qui a rougi — celui-là même que D-061 avait pris soin de laisser
 intact. Une borne bien testée finit par payer.
+
+## D-066 — Une clé en trop n'est pas une réponse fautive
+
+`T4:en:tour:2` est mort sur : « (racine) : Unrecognized key(s) in object: 'level' ». Le
+jugement était complet et valide — `score`, `passed`, `findings` avec ses trois reproches,
+`nativeReaderVerdict` — et portait en plus un `level: "high"` décoratif. Le schéma `.strict()`
+a rejeté l'ensemble, la relance n'a pas rattrapé, et un appel de 50 000 caractères a été
+perdu pour une clé que personne ne lit.
+
+Le dépôt connaissait déjà le piège. Le commentaire du 2026-08-10 (S5, run tué en 3/3) le
+dit : « le modèle répond à "Unrecognized key" en RENOMMANT la clé — trois appels payés, zéro
+livre ». La parade d'alors nommait le geste attendu dans le message de relance. C'était le bon
+réflexe et il ne suffit pas : il coûte un appel entier et échoue quand le modèle renomme.
+
+**Quand les SEULS reproches du schéma sont des clés non reconnues, elles sont retirées et la
+réponse est validée.** Aucune relance, rien de repayé. Le raisonnement tient en une ligne :
+si les seules plaintes portent sur des clés en trop, c'est que tous les champs attendus sont
+là et valides — la réponse est bonne, elle est seulement bavarde.
+
+Ce que la règle ne fait PAS, et c'est ce qui la rend sûre :
+
+- un champ manquant, vide ou hors bornes reste une non-conformité relancée, **y compris**
+  quand il cohabite avec une clé en trop — le test le verrouille, sans quoi on accepterait un
+  livre au titre vide parce qu'il portait aussi une annotation ;
+- la charge utile BRUTE reste journalisée telle que le modèle l'a rendue (ADR-7). Le nettoyage
+  travaille sur une copie : une trace qui masquerait ce qui a réellement été reçu vaudrait
+  moins que pas de trace du tout ;
+- les 225 `.strict()` des schémas de prompts ne bougent pas. La discipline reste écrite au
+  même endroit ; c'est la SANCTION qui devient proportionnée.
+
+Ce défaut appartient à la même famille que D-058 (« une correction juste rejetée en bloc par
+le schéma pour une case administrative ») et il coûte plus cher : là où une correction perdue
+se rattrape au tour suivant, un jugement perdu tue l'étape et bloque la branche entière.
