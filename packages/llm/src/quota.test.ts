@@ -143,3 +143,108 @@ describe("plafond de l'heure de réinitialisation annoncée (relecture lot 2)", 
     expect(quotaDelayMs(Number.POSITIVE_INFINITY)).toBe(60 * 60_000);
   });
 });
+
+/* ----------------------------------------- le message que Claude Code envoie VRAIMENT */
+
+/**
+ * TUÉ EN PRODUCTION LE 2026-08-12, sur le run « L'IA pour vendre et prospecter ».
+ *
+ * 126 étapes terminées, 5 restantes. À `T3:en:correction:2`, la passerelle reçoit :
+ *
+ *     You've hit your weekly limit · resets Aug 15, 9pm (Europe/Paris)
+ *
+ * Aucune des huit signatures ne matche — ni « usage limit » (le message dit « weekly
+ * limit »), ni « limit reached » (il dit « limit · resets »), ni `\b429\b`. La passerelle
+ * a donc classé la limite hebdomadaire d'abonnement en `refused`, le run est parti en
+ * `failed` avec `pausedReason: null`, et les 126 étapes payées sont mortes avec lui.
+ *
+ * Tout le mécanisme de survie existait — `paused_quota`, la reprise planifiée, le réveil.
+ * Il n'a jamais été appelé, parce qu'une liste de sous-chaînes ne connaissait pas la
+ * phrase que le service envoie réellement.
+ */
+describe("la limite HEBDOMADAIRE de Claude Code (production, 2026-08-12)", () => {
+  const REEL =
+    "Claude Code returned an error result: You've hit your weekly limit · resets Aug 15, 9pm (Europe/Paris)";
+
+  it("reconnaît le message EXACT qui a tué le run des 126 étapes", () => {
+    expect(isQuotaExhausted(new Error(REEL))).toBe(true);
+  });
+
+  it("reconnaît les variantes de fenêtre que le même service emploie", () => {
+    // La phrase est la même à la fenêtre près : Claude Code annonce aussi bien une limite
+    // de 5 heures qu'une limite hebdomadaire, et l'opus/sonnet a sa propre formulation.
+    for (const message of [
+      "You've hit your weekly limit · resets Aug 15, 9pm (Europe/Paris)",
+      "You've hit your 5-hour limit · resets 3pm",
+      "You have hit your usage limit",
+      "Weekly limit reached for Opus",
+      "You've hit your limit · resets Sep 1, 10am (America/New_York)",
+    ]) {
+      expect(isQuotaExhausted(new Error(message)), message).toBe(true);
+    }
+  });
+
+  it("ne prend TOUJOURS PAS une limite qui n'en est pas une pour un quota", () => {
+    // La contrepartie du point précédent : élargir la détection ne doit pas transformer
+    // le mot « limit » en signature. Un dépassement de taille de prompt ou une borne de
+    // boucle mettrait sinon le run en pause un quart d'heure pour une erreur définitive.
+    for (const message of [
+      "TROP_LONG : Prompt compilé de 61278 caractères, maximum 56000",
+      "invalid_request_error: max_tokens limit is 8192",
+      "rate limiter disabled",
+      "Character limit exceeded in title field",
+      "boucle native : plafond de 4 tours atteint",
+    ]) {
+      expect(isQuotaExhausted(new Error(message)), message).toBe(false);
+    }
+  });
+});
+
+describe("l'heure de reprise ANNONCÉE dans le format réel de Claude Code", () => {
+  // Le run est mort le 12 août à 16h19 (Paris). Le service annonçait sa reprise le 15 à 21h.
+  const MORT = new Date("2026-08-12T14:19:19.000Z");
+
+  it("lit « resets Aug 15, 9pm (Europe/Paris) » — sans « at », mois en toutes lettres, fuseau nommé", () => {
+    // 21h à Paris en août = CEST = UTC+2, donc 19h00 UTC. Sans cette lecture, le run
+    // retente à l'aveugle toutes les heures pendant TROIS JOURS avant que la fenêtre
+    // ne rouvre — soit une soixantaine d'appels refusés, pour rien.
+    const hint = parseResetHint(
+      "You've hit your weekly limit · resets Aug 15, 9pm (Europe/Paris)",
+      MORT,
+    );
+    expect(hint?.toISOString()).toBe("2026-08-15T19:00:00.000Z");
+  });
+
+  it("comprend minuit et midi sans les inverser", () => {
+    const base = new Date("2026-08-12T14:19:19.000Z");
+    expect(parseResetHint("resets Aug 13, 12am (Europe/Paris)", base)?.toISOString()).toBe(
+      "2026-08-12T22:00:00.000Z",
+    );
+    expect(parseResetHint("resets Aug 13, 12pm (Europe/Paris)", base)?.toISOString()).toBe(
+      "2026-08-13T10:00:00.000Z",
+    );
+  });
+
+  it("garde le plafond de sept jours sur ce format aussi", () => {
+    // Le plafond de la relecture lot 2 protégeait `resets at 9999`. Il doit protéger
+    // autant « resets Dec 31 » : une pause de quatre mois est un run mort, pas une pause.
+    expect(parseResetHint("resets Dec 31, 9pm (Europe/Paris)", MORT)).toBeUndefined();
+  });
+
+  it("ignore une annonce déjà passée plutôt que de reprendre en boucle", () => {
+    expect(parseResetHint("resets Aug 10, 9pm (Europe/Paris)", MORT)).toBeUndefined();
+  });
+
+  it("retombe sur la progression aveugle quand le fuseau est inconnu ou le texte abîmé", () => {
+    // Un `undefined` ici n'est pas un échec : c'est le repli documenté vers 15/30/60 min.
+    expect(parseResetHint("resets Aug 15, 9pm (Mars/Olympus)", MORT)).toBeUndefined();
+    expect(parseResetHint("resets Aug 15, 9pm", MORT)).toBeUndefined();
+    expect(parseResetHint("resets Foo 15, 9pm (Europe/Paris)", MORT)).toBeUndefined();
+  });
+
+  it("n'a rien cassé du format ISO déjà reconnu", () => {
+    expect(parseResetHint("resets at 2026-08-04T11:30:00Z", T0)?.toISOString()).toBe(
+      "2026-08-04T11:30:00.000Z",
+    );
+  });
+});

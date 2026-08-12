@@ -3818,3 +3818,45 @@ vérifie que le texte du chapitre a bien **mordu**, pas que le schéma a parsé.
 La leçon rejoint D-069 : la validation stricte est un bon réflexe **aux frontières qui
 décident**. Appliquée à un champ décoratif, elle transforme une imprécision de vocabulaire en
 panne de production.
+
+## D-072 — Un run de 126 étapes tué par une phrase que personne n'avait lue
+
+Mort en production le 2026-08-12 à 16 h 19, sur « L'IA pour vendre et prospecter ». À
+`T3:en:correction:2`, la passerelle reçoit :
+
+```
+You've hit your weekly limit · resets Aug 15, 9pm (Europe/Paris)
+```
+
+`isQuotaExhausted` compare ce texte à huit **sous-chaînes**. Aucune ne matche : « usage
+limit » ne couvre pas « weekly limit », « limit reached » ne couvre pas « limit · resets »,
+et il n'y a pas de `429`. La limite hebdomadaire d'abonnement a donc été classée `refused`
+— la catégorie des refus de contenu. Le run est parti en `failed`, `pausedReason: null`,
+**126 étapes terminées, 5 restantes**.
+
+**Tout le mécanisme de survie existait** : `paused_quota`, la reprise planifiée 15/30/60, le
+réveil automatique, l'affichage « reprise ~HH:MM ». Rien n'était à écrire. Il n'a simplement
+jamais été appelé, parce qu'une liste de morceaux de mots ne connaissait pas la phrase que le
+service envoie réellement. C'est le défaut le plus cher de la semaine, et le moins visible :
+aucun test ne pouvait le trouver, puisque tous les tests citaient les formulations que la
+liste connaissait déjà.
+
+Les signatures sont désormais des **motifs ancrés**. Ce qui qualifie une limite d'ABONNEMENT :
+le mot `limit` qualifié par une fenêtre (`usage`, `weekly`, `5-hour`…) ou par un possessif
+(`hit your limit`). L'exigence n'est pas décorative — sans elle, `max_tokens limit is 8192`
+et `Character limit exceeded`, qui sont des erreurs DÉFINITIVES, mettraient le run en pause à
+attendre une fenêtre qui ne rouvrira jamais.
+
+Le même changement a fermé un faux positif que personne n'avait vu : « rate limit » en
+sous-chaîne libre matchait **`rate limiter disabled`**. Les deux défauts, opposés en apparence,
+avaient une cause unique — comparer des morceaux de mots — et une seule correction.
+
+**La seconde moitié du même message.** `parseResetHint` ne lisait que « resets at <ISO> ».
+Claude Code écrit « resets Aug 15, 9pm (Europe/Paris) » : pas de « at », mois en toutes
+lettres, heure en 12 h, fuseau nommé, et **aucune année**. Sans lecture, le run serait reparti
+à l'aveugle toutes les heures pendant trois jours — une soixantaine d'appels refusés avant la
+vraie réouverture. L'année manquante est déduite (celle d'aujourd'hui, ou la suivante), et
+c'est le plafond de sept jours qui rend cette déduction sans danger. La conversion d'une heure
+de mur vers UTC passe par `Intl` en deux passes, ce qui rattrape les changements d'heure ; un
+fuseau inconnu fait retomber sur la progression aveugle, parce qu'une heure de reprise
+inventée serait pire que pas d'heure du tout.
