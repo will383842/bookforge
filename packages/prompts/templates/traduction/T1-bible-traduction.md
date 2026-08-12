@@ -12,6 +12,7 @@ variables:
   - targetMarket
 selfChecks:
   - "Chaque terme source a UNE seule traduction, et aucune traduction ne sert à deux termes sources."
+  - "Aucun terme cible n'est un décalque : chacun est le mot qu'un professionnel du marché visé emploie lui-même, et que le lecteur comprend sans effort."
   - "Chaque référence franco-centrée reçoit un équivalent anglophone de force comparable, avec sa justification."
   - "La voix de l'auteur est réinventée en anglais, jamais décalquée mot à mot du guide français."
   - "Les noms propres, marques et concepts-signatures à laisser intacts sont listés explicitement."
@@ -54,6 +55,16 @@ RÈGLES
    bible existe pour interdire.
 2. Deux concepts différents ne peuvent pas recevoir le même terme anglais. Si la langue t'y
    pousse, choisis un terme plus précis pour l'un des deux et dis pourquoi.
+2 bis. **CHAQUE TERME EST CHOISI POUR L'OREILLE DU LECTEUR, PAS POUR SA PROXIMITÉ AVEC LE MOT
+   SOURCE.** Avant de figer un terme, pose-toi deux questions : quel mot un professionnel de
+   ce domaine emploierait-il spontanément sur le marché visé, et que va COMPRENDRE le lecteur
+   en le lisant ? Les deux réponses priment sur la fidélité. Trois exemples mesurés sur un
+   livre réel : « worksheet » traduit « fiche » mais annonce un exercice scolaire à cases
+   vides, que le lecteur cherche et ne trouve pas ; « material » traduit « matière » mais ne
+   désigne rien de précis en anglais courant ; « the instruction you type » traduit « la
+   consigne » là où le lecteur dit simplement « the prompt » depuis des années. Un terme
+   fidèle que le lecteur lit de travers n'est pas de la fidélité, c'est une faute de
+   traduction — et comme il est FIGÉ, il se répète à chaque page du livre.
 3. La voix de l'auteur ne se traduit pas, elle se réinvente : les tics, le rythme et les
    figures d'une voix française n'ont pas d'équivalent littéral. Rédige un guide de voix
    anglais autonome, utilisable sans lire le guide français.
