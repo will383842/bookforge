@@ -82,12 +82,15 @@ export function termesContestes(
 ): { source: string; target: string; citation: string }[] {
   const contestes: { source: string; target: string; citation: string }[] = [];
   for (const paire of glossaire) {
-    const aiguille = paire.target.toLowerCase();
+    // Aux FRONTIÈRES DE MOT : « disk » ne doit pas se reconnaître dans « two disks », sans
+    // quoi un reproche qui ne parle pas du terme rouvrirait quand même la bible.
+    const echappe = paire.target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const motif = new RegExp(`(?<![\\w])${echappe}(?![\\w])`, "i");
     for (const brute of charges) {
       const charge = brute as { quote?: unknown; why?: unknown };
       const citation = typeof charge.quote === "string" ? charge.quote : "";
-      const motif = typeof charge.why === "string" ? charge.why : "";
-      if (`${citation} ${motif}`.toLowerCase().includes(aiguille)) {
+      const pourquoi = typeof charge.why === "string" ? charge.why : "";
+      if (motif.test(`${citation} ${pourquoi}`)) {
         contestes.push({ source: paire.source, target: paire.target, citation });
         break;
       }
@@ -134,9 +137,18 @@ async function glossaireFige(
   return propres;
 }
 
-export function encoreUnTour(tour: number, gain: number): boolean {
+export function encoreUnTour(tour: number, gain: number, termesRouvrables = 0): boolean {
   if (tour <= CORRECTIONS_NATIVES_MAX) return true;
   if (tour > CORRECTIONS_NATIVES_PLAFOND) return false;
+  /*
+   * Un refus qui NOMME un terme figé n'est pas une impasse : c'est une correction jamais
+   * tentée. Mesuré sur le run 7 — la boucle s'arrêtait sur un jugement, donc les reproches
+   * du DERNIER tour ne partaient jamais en correction, et c'est précisément au dernier tour
+   * que le juge écrivait « on annonce un nom et on livre une paraphrase ». Une note qui
+   * stagne pendant qu'un correctif mécanique reste sur la table ne mesure pas un désaccord
+   * de fond, seulement un tour qui manque.
+   */
+  if (termesRouvrables > 0) return true;
   return gain >= GAIN_MINIMAL;
 }
 
@@ -284,10 +296,22 @@ export async function runJugeNatif(
     if (verdict.passed) {
       return { passed: true, score: verdict.score, corrections, arbitrated: false };
     }
-    if (!encoreUnTour(tour, gain)) break;
+
+    // Calculés AVANT la décision de continuer : un terme figé que le refus cite est un
+    // correctif mécanique encore disponible, et il vaut un tour de plus.
+    const contestes = termesContestes(await glossaireFige(deps, runId, locale), verdict.charges);
+    if (!encoreUnTour(tour, gain, contestes.length)) break;
 
     deps.log.info(
-      { runId, locale, tour, note: verdict.score, gain, charges: verdict.charges.length },
+      {
+        runId,
+        locale,
+        tour,
+        note: verdict.score,
+        gain,
+        charges: verdict.charges.length,
+        termesContestes: contestes.map((t) => t.target),
+      },
       "juge natif : refus — passe de correction",
     );
 
@@ -299,9 +323,7 @@ export async function runJugeNatif(
       `T3:${locale}:correction:${tour}`,
       {
         nativeCharges: JSON.stringify(chargesServies(verdict.charges), null, 1),
-        contestedTerms: libelleContestes(
-          termesContestes(await glossaireFige(deps, runId, locale), verdict.charges),
-        ),
+        contestedTerms: libelleContestes(contestes),
       },
     );
 

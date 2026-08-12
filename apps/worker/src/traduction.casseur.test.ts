@@ -24,7 +24,13 @@ import { createMockGateway, type MockFixture } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun } from "./run";
 import { buildContext, upsertPiece, type ExecutorDeps } from "./execute";
-import { CORRECTIONS_NATIVES_MAX, CORRECTIONS_NATIVES_PLAFOND, runJugeNatif } from "./traduction";
+import {
+  CORRECTIONS_NATIVES_MAX,
+  CORRECTIONS_NATIVES_PLAFOND,
+  encoreUnTour,
+  runJugeNatif,
+  termesContestes,
+} from "./traduction";
 
 const log = createLogger({ name: "traduction-casseur", level: "error" });
 
@@ -548,6 +554,16 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
       select: { term: true },
     });
     expect(bible.map((e) => e.term)).toContain("drive");
+
+    // Et la SORTIE DE T1 suit : c'est elle qui alimente `translationBible` dans tous les
+    // gabarits. Périmée, elle montrerait à l'harmonisateur un glossaire qui contredit le
+    // manuscrit — il « corrigerait » la dérive en restaurant le terme que le juge refuse.
+    const t1 = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey: "T1:en" },
+      select: { output: true },
+    });
+    const paires = (t1.output as { glossary: { source: string; target: string }[] }).glossary;
+    expect(paires.find((p) => p.source === "disque")?.target).toBe("drive");
   }, 120_000);
 
   /**
@@ -618,6 +634,57 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(espion.corrections[0]).toContain("disk");
     expect(espion.corrections[0]).toContain("disque");
   }, 120_000);
+
+  /**
+   * LE DERNIER REFUS N'ÉTAIT JAMAIS CORRIGÉ.
+   *
+   * La boucle finit sur un JUGEMENT : juger, corriger, juger, corriger, juger, stop. Les
+   * reproches du dernier tour ne partaient donc jamais en correction — et sur le run 7,
+   * c'est exactement au dernier tour que le juge écrivait « on annonce un nom et on livre
+   * une paraphrase » à propos d'un terme figé. Le correctif existait, mécanique, à portée :
+   * personne n'allait le chercher.
+   *
+   * Une note qui stagne pendant qu'un correctif mécanique reste sur la table ne mesure pas
+   * un désaccord de fond — seulement un tour qui manque.
+   */
+  it("un refus qui NOMME un terme figé achète un tour, même sans gain de note", () => {
+    // Sans terme contesté : la note doit monter pour acheter le tour (D-061).
+    expect(encoreUnTour(3, 0.1)).toBe(false);
+    expect(encoreUnTour(3, 0.6)).toBe(true);
+
+    // Avec un terme contesté : le tour est dû, la note n'a pas à le justifier.
+    expect(encoreUnTour(3, 0.1, 1)).toBe(true);
+    expect(encoreUnTour(3, -1, 2)).toBe(true);
+
+    // Le plafond dur ne cède à rien, pas même à dix termes contestés : le quota est partagé.
+    expect(encoreUnTour(CORRECTIONS_NATIVES_PLAFOND + 1, 2, 10)).toBe(false);
+  });
+
+  it("un terme cité par le juge est repéré par le code, même sans les mots de la règle", () => {
+    const glossaire = [
+      { source: "la fiche", target: "the move" },
+      { source: "la relance", target: "the follow-up" },
+    ];
+    const charges = [
+      { quote: "Everything fits inside {{lexique:the move}}: the situation, the prompt.", why: "" },
+      { quote: "Send it.", why: "Rien à redire." },
+    ];
+
+    const trouves = termesContestes(glossaire, charges);
+    expect(trouves.map((t) => t.target)).toEqual(["the move"]);
+    // Le terme non cité n'est PAS rouvert : la bible reste figée contre la dérive.
+    expect(trouves.map((t) => t.target)).not.toContain("the follow-up");
+
+    // AUX FRONTIÈRES DE MOT. Sans cela « disk » se reconnaissait dans « two disks » et un
+    // reproche qui ne parle pas du terme rouvrait quand même la bible — mesuré en cassant
+    // le test de la borne, qui s'est mis à tourner jusqu'au plafond pour rien.
+    expect(
+      termesContestes(
+        [{ source: "disque", target: "disk" }],
+        [{ quote: "I keep my photos on two disks.", why: "" }],
+      ),
+    ).toEqual([]);
+  });
 
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
     const client = exige(ctx, prisma, "base");

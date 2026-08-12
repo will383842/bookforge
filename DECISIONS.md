@@ -3560,3 +3560,38 @@ consomme un appel sans produire de jugement, et la doublure sert son verdict sui
 place. Elle conditionne désormais sa réponse à l'état du monde — refuser tant qu'aucune
 correction n'a eu lieu — ce qui est plus juste ET insensible aux relances. Le schéma du juge
 exige au moins trois reproches ; un test qui en fournit deux mesure la relance, pas la boucle.
+
+## D-065 — Le dernier refus n'était jamais corrigé
+
+Le mécanisme de D-063/D-064 a fonctionné dès son premier tour réel : trois termes ré-arbitrés
+seuls par la boucle, sans intervention — `out of scope` → `off the table`,
+`the AI chatbot` → `the chatbot`, `your own raw material` → `your own source material`.
+Deux termes ont résisté, et la raison n'était pas dans l'arbitrage.
+
+**La boucle finit sur un JUGEMENT.** Juger, corriger, juger, corriger, juger, stop. Les
+reproches du dernier tour ne partent donc jamais en correction. Sur le run 7, c'est
+exactement au dernier tour que le juge a écrit, à propos de `what the chatbot makes up` :
+« Annoncer "there's a name for it" puis livrer une périphrase de six mots au lieu d'un nom
+est tautologique à l'oreille anglaise. » Le correctif était mécanique et disponible ; il ne
+manquait qu'un tour pour aller le chercher.
+
+`encoreUnTour` gagne donc une clause : **un refus qui NOMME un terme figé achète un tour,
+même sans gain de note.** Une note qui stagne pendant qu'un correctif mécanique reste sur la
+table ne mesure pas un désaccord de fond — seulement un tour qui manque. Le plafond dur de
+D-061 ne cède à rien, pas même à dix termes contestés : le quota reste partagé.
+
+**Deuxième correctif, une incohérence que je n'avais pas vue en écrivant D-063.** Le
+renommage mettait à jour la table `GlossaryEntry`, mais pas la SORTIE DE T1 — et c'est elle,
+pas la table, qui alimente la variable `translationBible` de tous les gabarits de traduction
+et le croisement qui détecte les termes contestés. L'harmonisateur voyait donc un glossaire
+périmé contredisant le manuscrit qu'il relit : sa règle 4 lui ordonne de trancher les
+variantes, il aurait « corrigé la dérive » en restaurant le terme que le juge venait de faire
+changer, et le tour suivant aurait recommencé. La sortie de T1 suit désormais le renommage
+dans le même geste.
+
+**Un défaut de mon propre correctif, trouvé par un test existant.** `termesContestes`
+reconnaissait « disk » dans « two disks » : n'importe quel reproche citant un pluriel
+rouvrait la bible, et la boucle tournait jusqu'au plafond pour rien. Le croisement travaille
+maintenant aux frontières de mot, et ce cas précis est verrouillé par une assertion. C'est le
+test de la borne historique qui a rougi — celui-là même que D-061 avait pris soin de laisser
+intact. Une borne bien testée finit par payer.

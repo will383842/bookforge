@@ -1108,6 +1108,32 @@ export async function appliquerHarmonisationEn({
         select: { id: true },
       });
     }
+
+    // La SORTIE DE T1 porte elle aussi le renommage.
+    //
+    // C'est elle, pas la table, qui alimente la variable `translationBible` de tous les
+    // gabarits de traduction, et le croisement qui détecte les termes contestés. La laisser
+    // périmée montrerait à l'harmonisateur un glossaire qui contredit le manuscrit qu'il
+    // relit : il « corrigerait » la dérive en restaurant le terme que le juge venait de
+    // faire changer, et le tour suivant recommencerait.
+    if (renommages.length > 0) {
+      const etape = await prisma.stepState.findFirst({
+        where: { runId, stepKey: `T1:${locale}` },
+        select: { id: true, output: true },
+      });
+      const sortie = etape?.output as { glossary?: unknown } | null;
+      if (etape !== null && sortie !== null && Array.isArray(sortie.glossary)) {
+        const aJour = sortie.glossary.map((brute) => {
+          const paire = brute as { target?: unknown };
+          const renomme = renommages.find((r) => r.ancien === paire.target);
+          return renomme === undefined ? brute : { ...(brute as object), target: renomme.nouveau };
+        });
+        await prisma.stepState.update({
+          where: { id: etape.id },
+          data: { output: { ...sortie, glossary: aJour } as never },
+        });
+      }
+    }
     return { type: "chapter_version", ids };
   }
 }
