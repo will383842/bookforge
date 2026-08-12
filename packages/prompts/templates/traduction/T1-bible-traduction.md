@@ -55,7 +55,7 @@ RÈGLES
    bible existe pour interdire.
 2. Deux concepts différents ne peuvent pas recevoir le même terme anglais. Si la langue t'y
    pousse, choisis un terme plus précis pour l'un des deux et dis pourquoi.
-2 bis. **CHAQUE TERME EST CHOISI POUR L'OREILLE DU LECTEUR, PAS POUR SA PROXIMITÉ AVEC LE MOT
+3. **CHAQUE TERME EST CHOISI POUR L'OREILLE DU LECTEUR, PAS POUR SA PROXIMITÉ AVEC LE MOT
    SOURCE.** Avant de figer un terme, pose-toi deux questions : quel mot un professionnel de
    ce domaine emploierait-il spontanément sur le marché visé, et que va COMPRENDRE le lecteur
    en le lisant ? Les deux réponses priment sur la fidélité. Trois exemples mesurés sur un
@@ -65,18 +65,18 @@ RÈGLES
    consigne » là où le lecteur dit simplement « the prompt » depuis des années. Un terme
    fidèle que le lecteur lit de travers n'est pas de la fidélité, c'est une faute de
    traduction — et comme il est FIGÉ, il se répète à chaque page du livre.
-3. La voix de l'auteur ne se traduit pas, elle se réinvente : les tics, le rythme et les
+4. La voix de l'auteur ne se traduit pas, elle se réinvente : les tics, le rythme et les
    figures d'une voix française n'ont pas d'équivalent littéral. Rédige un guide de voix
    anglais autonome, utilisable sans lire le guide français.
-4. Chaque référence franco-centrée est remplacée par un équivalent anglophone de FORCE
+5. Chaque référence franco-centrée est remplacée par un équivalent anglophone de FORCE
    comparable — même familiarité, même charge émotionnelle, même rôle dans l'argument.
    Un remplacement plus faible que l'original doit être signalé comme tel, jamais maquillé.
-5. Ce qui ne se traduit pas se déclare : noms propres, marques, titres d'œuvres,
+6. Ce qui ne se traduit pas se déclare : noms propres, marques, titres d'œuvres,
    concepts-signatures du livre. Un concept-signature qui perd son nom perd le
    bouche-à-oreille qu'il porte.
-6. Unités, monnaies, dates et formats de nombres suivent le marché visé. Une conversion
+7. Unités, monnaies, dates et formats de nombres suivent le marché visé. Une conversion
    approximative se dit approximative ; tu n'inventes aucun chiffre.
-7. Aucune promesse de résultat, aucun superlatif non étayé n'entre dans le guide de voix.
+8. Aucune promesse de résultat, aucun superlatif non étayé n'entre dans le guide de voix.
 
 FORMAT DE SORTIE
 

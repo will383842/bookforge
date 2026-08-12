@@ -22,7 +22,7 @@ import { specialiser, type ExecutorDeps } from "./execute";
 import { appliquerHarmonisationEn, enregistrerVerdictNatif } from "./persist";
 
 /**
- * Deux corrections au plus, donc trois lectures du juge.
+ * Deux corrections ACQUISES, donc trois lectures du juge.
  *
  * La borne est celle du Tribunal français (docs/06 §2, « boucle 1..3 ») et pour la même
  * raison : au-delà, une note qui ne monte plus ne signale pas un correcteur qui manque de
@@ -30,6 +30,44 @@ import { appliquerHarmonisationEn, enregistrerVerdictNatif } from "./persist";
  * l'arbitrage habituel, jamais un livre anglais publié parce que la boucle a fatigué.
  */
 export const CORRECTIONS_NATIVES_MAX = 2;
+
+/**
+ * Le plafond DUR, quand la note monte encore.
+ *
+ * La justification de la borne ci-dessus est conditionnelle — « une note QUI NE MONTE
+ * PLUS » — et le code ne vérifiait jamais la condition. Le run 7 a payé l'écart : le juge
+ * natif est monté 7,0 → 7,2 → 8,1, sans un seul reproche majeur au dernier tour, et la
+ * boucle a rendu le livre à l'humain parce qu'elle comptait les tours au lieu de lire la
+ * courbe. Un tour de plus valait mieux qu'un arbitrage.
+ *
+ * Au-delà de ce plafond, l'arbitrage reprend ses droits même si la courbe montait encore :
+ * le quota est partagé avec tout ce qui tourne sur la machine (docs/05 §3), et une montée
+ * qui a besoin de cinq lectures est un désaccord de fond déguisé en progrès.
+ */
+export const CORRECTIONS_NATIVES_PLAFOND = 4;
+
+/**
+ * Le gain qui achète un tour supplémentaire.
+ *
+ * Mesuré au-dessus du bruit du juge, pas en dessous : sur un texte INCHANGÉ, un juge de ce
+ * dépôt varie de plus d'un point d'une lecture à l'autre. Un seuil trop bas ferait donc
+ * financer du hasard par le quota. Une correction qui rapporte au moins un demi-point a,
+ * elle, mordu sur le texte.
+ */
+export const GAIN_MINIMAL = 0.5;
+
+/**
+ * Reste-t-il un tour à jouer après ce refus ?
+ *
+ * Les deux premières corrections sont dues — c'est la borne historique. Les suivantes se
+ * gagnent : il faut que la correction précédente ait fait monter la note pour de bon, et
+ * le plafond dur ferme la porte dans tous les cas.
+ */
+export function encoreUnTour(tour: number, gain: number): boolean {
+  if (tour <= CORRECTIONS_NATIVES_MAX) return true;
+  if (tour > CORRECTIONS_NATIVES_PLAFOND) return false;
+  return gain >= GAIN_MINIMAL;
+}
 
 export interface JugeNatifResult {
   passed: boolean;
@@ -168,14 +206,17 @@ export async function runJugeNatif(
       locale,
       loop: tour,
     });
+    // Le gain de la correction précédente : c'est lui qui achète les tours au-delà de la
+    // borne acquise. Au premier tour il n'y a rien à comparer — la borne suffit.
+    const gain = tour === 1 ? 0 : verdict.score - derniereNote;
     derniereNote = verdict.score;
     if (verdict.passed) {
       return { passed: true, score: verdict.score, corrections, arbitrated: false };
     }
-    if (tour > CORRECTIONS_NATIVES_MAX) break;
+    if (!encoreUnTour(tour, gain)) break;
 
     deps.log.info(
-      { runId, locale, tour, note: verdict.score, charges: verdict.charges.length },
+      { runId, locale, tour, note: verdict.score, gain, charges: verdict.charges.length },
       "juge natif : refus — passe de correction",
     );
 

@@ -3376,3 +3376,47 @@ Note d'exploitation : un test de `commands.integration` comptait les commandes r
 GLOBALEMENT sur une base partagée entre fichiers de suite parallèles. L'ajout de deux
 fichiers de Tribunal l'a fait rougir une fois sur deux. Il vérifie désormais que SA commande
 est reprise, par identifiant.
+
+## D-061 — La boucle native comptait les tours au lieu de lire la courbe
+
+Quatrième variation du motif de la journée, et la plus retorse : ici, une boucle qui corrige
+VRAIMENT — celle rétablie par D-058 — s'arrêtait quand même trop tôt.
+
+`CORRECTIONS_NATIVES_MAX = 2` bornait la boucle du juge natif à trois lectures, quelle que
+soit la trajectoire. Sa docstring justifiait pourtant la borne par une condition : « au-delà,
+une note QUI NE MONTE PLUS ne signale pas un correcteur qui manque de tours, mais un
+désaccord de fond qu'un humain doit trancher ». Le code n'a jamais vérifié cette condition.
+Il comptait.
+
+Le run 7 a payé l'écart. Une fois la bible corrigée (D-059 amont), le juge natif est monté
+**7,0 → 7,2 → 8,1** — la première montée franche jamais mesurée sur ce livre, contre
+6,4 → 7,1 → 6,8 au cycle précédent — et le dernier tour ne portait **aucun reproche majeur**,
+seulement dix-sept mineurs. La boucle s'est arrêtée là, à quatre dixièmes du seuil de 8,5, et
+a rendu le livre à l'humain en pleine progression. Un tour de plus valait mieux qu'un
+arbitrage : c'est exactement ce que la docstring promettait, et exactement ce que le code
+refusait.
+
+La règle est désormais celle qui était écrite :
+
+- les **deux premières corrections sont dues**, la borne historique ne bouge pas ;
+- les **suivantes se gagnent** — il faut que la correction précédente ait fait monter la note
+  d'au moins `GAIN_MINIMAL = 0,5` ;
+- `CORRECTIONS_NATIVES_PLAFOND = 4` ferme la porte dans tous les cas.
+
+Le demi-point n'est pas arbitraire : il se mesure AU-DESSUS du bruit du juge. Sur un texte
+inchangé, un juge de ce dépôt varie de plus d'un point d'une lecture à l'autre (rapport du
+run 7 : J3-exactitude relit quatre fois le même chapitre 1 et rend 5,6 / 5,3 / 4,9 / 6,4).
+Un seuil plus bas ferait financer du hasard par un quota partagé ; un plafond absent le ferait
+financer sans fin. Cinq lectures au maximum, et une montée qui en réclame davantage est un
+désaccord de fond déguisé en progrès.
+
+Deux tests écrits AVANT le code (zone quota, règle du CLAUDE.md) : une note qui monte gagne
+son tour supplémentaire et finit par passer ; une note qui monte sans fin s'arrête au plafond
+et repart en arbitrage. Les cinq tests existants de la boucle sont inchangés et verts — celui
+qui verrouille la borne historique tient parce qu'un refus à note CONSTANTE ne gagne aucun
+tour, ce qui est précisément la règle.
+
+Note de forme, soldée au passage : la règle ajoutée à T1 par D-059 était numérotée « 2 bis. »,
+ce que markdown ne sait pas lire — prettier l'indentait en sous-paragraphe de la règle 2, la
+rétrogradant de règle à remarque dans le prompt réellement envoyé au modèle. Elle devient la
+règle 3, les suivantes glissent d'un rang, et son texte n'a pas bougé d'un mot.

@@ -24,7 +24,7 @@ import { createMockGateway, type MockFixture } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun } from "./run";
 import { buildContext, upsertPiece, type ExecutorDeps } from "./execute";
-import { CORRECTIONS_NATIVES_MAX, runJugeNatif } from "./traduction";
+import { CORRECTIONS_NATIVES_MAX, CORRECTIONS_NATIVES_PLAFOND, runJugeNatif } from "./traduction";
 
 const log = createLogger({ name: "traduction-casseur", level: "error" });
 
@@ -323,6 +323,82 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(lecture).toBe(CORRECTIONS_NATIVES_MAX + 1);
     // Chaque verdict est TRACÉ, avec son numéro de tour — l'arbitre humain les relit.
     expect(await client.verdict.count({ where: { runId, judgeKey: "T4-juge-natif" } })).toBe(3);
+  }, 120_000);
+
+  /**
+   * LA BORNE FIXE COUPAIT LA CORRECTION EN PLEIN TRAVAIL.
+   *
+   * Trouvé en production le 2026-08-12, sur le run 7. Une fois la bible de traduction
+   * corrigée (D-061 amont), le juge natif est passé de 7,0 à 7,2 puis à 8,1 — la première
+   * montée franche jamais mesurée sur ce livre, et zéro reproche MAJEUR au dernier tour.
+   * La boucle s'est arrêtée là, sur « arbitrage humain requis », parce qu'elle comptait
+   * les tours au lieu de regarder la note.
+   *
+   * La justification écrite du plafond était pourtant conditionnelle : « au-delà, une note
+   * QUI NE MONTE PLUS ne signale pas un correcteur qui manque de tours ». Le code ne
+   * vérifiait jamais cette condition. Il la vérifie maintenant.
+   */
+  it("une note qui MONTE franchement gagne un tour de plus, au lieu de partir en arbitrage", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — la note monte");
+
+    const notes = [6.3, 7.2, 7.8];
+    let lecture = 0;
+    let corrige = 0;
+    const deps = executeur(client, {
+      "T4-juge-natif": () => {
+        const note = notes[lecture];
+        lecture += 1;
+        return note === undefined ? VERDICT_PASSE : { ...VERDICT_REFUS, score: note };
+      },
+      "T3-harmonisateur-en": () => {
+        corrige += 1;
+        return corrige % 2 === 1 ? harmonisation(CALQUE, NATIF) : harmonisation(NATIF, CALQUE);
+      },
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    const resultat = await runJugeNatif(deps, runId, runCtx, "en");
+
+    // LE FAIT QUI COMPTE : la troisième correction n'existait pas avant — la borne fixe
+    // renvoyait le livre à l'humain alors que la note avait gagné 1,5 point en deux tours.
+    expect(resultat.passed).toBe(true);
+    expect(resultat.corrections).toBe(3);
+    expect(lecture).toBe(4);
+  }, 120_000);
+
+  /**
+   * ET LE PLAFOND TIENT QUAND MÊME.
+   *
+   * Une note qui monte de peu à chaque tour ne doit pas acheter une boucle infinie : le
+   * quota est partagé avec tout ce qui tourne sur la machine (docs/05 §3). Au-delà du
+   * plafond dur, l'arbitrage reprend ses droits, même si la courbe montait encore.
+   */
+  it("une note qui monte sans fin s'arrête au plafond dur — le quota n'est pas infini", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — plafond dur");
+
+    let lecture = 0;
+    let corrige = 0;
+    const deps = executeur(client, {
+      "T4-juge-natif": () => {
+        lecture += 1;
+        // Une montée franche à chaque tour, mais jamais jusqu'au seuil de passage.
+        return { ...VERDICT_REFUS, score: 4 + lecture * 0.6 };
+      },
+      "T3-harmonisateur-en": () => {
+        corrige += 1;
+        return corrige % 2 === 1 ? harmonisation(CALQUE, NATIF) : harmonisation(NATIF, CALQUE);
+      },
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    const erreur = await runJugeNatif(deps, runId, runCtx, "en").catch((e: unknown) => e);
+
+    expect(isBookForgeError(erreur)).toBe(true);
+    expect(String((erreur as Error).message)).toContain("arbitrage humain");
+    expect(corrige).toBe(CORRECTIONS_NATIVES_PLAFOND);
+    expect(lecture).toBe(CORRECTIONS_NATIVES_PLAFOND + 1);
   }, 120_000);
 
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
