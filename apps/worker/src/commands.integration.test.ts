@@ -1370,11 +1370,20 @@ describe("commandes prises puis abandonnées — la reprise au bail (docs/06 §5
     });
     const bookId = await livre(client, "reprise journalisée");
     const { runId } = await launchRun(client, { bookId });
-    await poser(client, { command: "pause-run", runId });
+    const commandeId = await poser(client, { command: "pause-run", runId });
     await prendreCommandeSuivante(client);
 
+    /**
+     * On vérifie que LA commande de ce test est reprise, pas combien le sont EN TOUT.
+     *
+     * La base de test est partagée par les fichiers de suite, que vitest exécute en
+     * parallèle : un `toHaveLength(1)` comptait aussi les commandes posées au même instant
+     * par un autre fichier, et rougissait au hasard selon la composition de la suite (mesuré
+     * le 2026-08-12, une exécution sur deux après l'ajout de deux fichiers de Tribunal). Le
+     * `updateMany` d'en-tête ne protège de rien : il solde le passé, pas le concurrent.
+     */
     const reprises = await reprendreLesCommandesAbandonnees(deps(), { leaseMs: 0 });
-    expect(reprises).toHaveLength(1);
+    expect(reprises).toContain(commandeId);
 
     const journal = await client.appEvent.findFirst({
       where: { scope: "commands", level: "warn", message: { contains: "abandonnée" } },

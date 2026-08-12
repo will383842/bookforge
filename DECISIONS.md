@@ -3338,3 +3338,41 @@ La leçon vaut au-delà de ce cas : **un repli silencieux sur la langue source p
 qui se fabrique, se valide et se publie**, et qu'aucun lecteur de la langue cible ne peut
 ouvrir. Quand une décision repose sur « l'humain le verra », elle a besoin d'un contrôle
 mécanique — ou elle n'est pas une décision, c'est un pari.
+
+## D-060 — Les pièces liminaires étaient jugées sans jamais être corrigées
+
+Troisième fois aujourd'hui que le même motif ressort, et c'est ce qui le rend intéressant :
+**une instance qui juge sans que rien ne corrige entre deux jugements**. T4 rejugeait un
+manuscrit intact (D-058) ; ici, `runPiecesTribunal` jugeait UNE fois et partait directement
+en arbitrage.
+
+Le code l'assumait : « Pas de boucle de réécriture ici : les passes W1-W3 sont écrites pour
+UN chapitre […] Un refus sur les liminaires part directement en arbitrage — c'est rare. »
+Deux affirmations, deux erreurs.
+
+**« C'est rare » est faux.** Sur le run 7, ONZE juges sur douze ont refusé les liminaires,
+avec des notes descendant à 3,7 sur 10 (J3-exactitude) et 3,9 (J15-tension). Le préambule,
+l'introduction et la conclusion — les pages qu'un lecteur lit en premier, et celles que
+l'aperçu Kindle montre gratuitement — sont parties en fabrication sans qu'une ligne soit
+corrigée.
+
+**« Les passes sont écrites pour un chapitre » est faux aussi.** Aucune variable de W1, W2 ou
+W3 n'est propre à un chapitre : elles demandent un TEXTE, ses verdicts, et le cadre du livre.
+La restriction n'était pas un contrat, c'était une commodité de signature — `appliquerPasse`
+recevait un `chapterIndex` et allait chercher le chapitre elle-même. Elle reçoit désormais la
+PIÈCE à opérer, quelle qu'elle soit.
+
+`runPiecesTribunal` déroule donc la même boucle que les chapitres : juger en bloc, corriger,
+rejuger, trois tours, puis arbitrage. Les liminaires restent jugées ENSEMBLE — leur cohérence
+mutuelle est ce que J4 vérifie — mais se réécrivent une par une : chaque reproche part vers la
+pièce dont il cite un passage, et un reproche dont la citation ne retombe sur aucune pièce est
+DIT au journal plutôt que perdu.
+
+La fonction n'avait aucun test. C'est ce qui a permis à sa docstring de promettre « mêmes
+juges, mêmes boucles, même arbitrage que pour un chapitre » pendant que son code faisait
+autre chose. Elle en a deux maintenant.
+
+Note d'exploitation : un test de `commands.integration` comptait les commandes reprises
+GLOBALEMENT sur une base partagée entre fichiers de suite parallèles. L'ajout de deux
+fichiers de Tribunal l'a fait rougir une fois sur deux. Il vérifie désormais que SA commande
+est reprise, par identifiant.
