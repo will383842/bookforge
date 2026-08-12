@@ -1455,8 +1455,24 @@ async function ecrireRapportQualite(
   doubleJury: { run: boolean; judgeKeys: string[]; passed: boolean },
 ): Promise<void> {
   const { prisma } = deps;
-  const verdicts = await prisma.verdict.findMany({ where: { runId } });
   const locale = (ctx.step.locale ?? "fr") as "fr" | "en";
+  /**
+   * Les verdicts de CETTE langue, comme le fait `archiverRapportLocale`.
+   *
+   * Le rapport est écrit sur l'`Edition`, qui est par langue, et c'est LUI que l'humain lit
+   * pour décider de publier (docs/08 §4, ADR-9). Sans ce filtre, un run bilingue versait les
+   * verdicts anglais dans le rapport français : les totaux — juges passés, échecs bloquants,
+   * reproches restants — auraient compté contre le livre français des refus appartenant à
+   * l'anglais.
+   *
+   * Le défaut était LATENT, et c'est pour cela qu'il faut le dire : sur le run du
+   * 2026-08-12, les quatre rapports en base ne contiennent chacun que leur propre langue,
+   * parce que la branche anglaise ne rend ses verdicts qu'APRÈS le double jury français.
+   * Rien ne garantit cet ordre — un `translate-sync`, ou un tribunal rejoué après la
+   * traduction, suffit à le rompre. La fonction sœur filtrait déjà ; celle-ci ne le faisait
+   * pas, et deux agrégats du même document ne peuvent pas répondre à deux règles.
+   */
+  const verdicts = await prisma.verdict.findMany({ where: { runId, language: locale } });
 
   const tous = await loadJudges(
     prisma,

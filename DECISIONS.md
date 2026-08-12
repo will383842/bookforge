@@ -4124,3 +4124,57 @@ partageaient les mêmes bases de travailleur) ; la purge ne l'aggrave pas mais n
 pas. Et les bases sont VIDÉES, pas supprimées : l'accumulation que DT-50 décrivait reste, à
 huit bases vides près, ce qui est le prix à payer pour ne pas repayer une migration complète
 au démarrage de chaque exécution.
+
+## D-078 — Ce que le seuil abaissé change VRAIMENT sur le livre réel : presque rien
+
+Mesure, pas décision. Elle qualifie D-068 et D-070, et elle appartient à Will.
+
+Le rapport qualité du livre pilote français est en base. Ses 57 notes, confrontées aux trois
+seuils successifs :
+
+| seuil             | notes qui passent |
+| ----------------- | ----------------- |
+| 8,5 (avant D-068) | **0 / 57**        |
+| 8,0 (D-068)       | 1 / 57            |
+| 7,5 (D-070)       | **9 / 57 — 16 %** |
+
+Distribution : sept notes sous 5, quatorze entre 5 et 6, dix-huit entre 6 et 7, dix-sept
+entre 7 et 8,5. Médiane autour de 6,3.
+
+**Ce que cela dit.** Les deux arbitrages ont été pris sur le raisonnement « un seuil qu'aucune
+production n'atteint ne mesure plus la qualité, il bloque la sortie ». Le raisonnement tient,
+mais le remède ne suffit pas : à 7,5, **quarante-huit notes sur cinquante-sept échouent
+encore**. Le livre demanderait toujours des dizaines d'arbitrages humains — c'est d'ailleurs
+ce qui s'est passé : 56 des 57 notes portent `humanOverride`. L'écart n'est pas un problème de
+seuil, c'est un problème de niveau : le texte est jugé autour de 6, pas autour de 8.
+
+**La réserve qui va avec, et elle est importante.** Ces notes ont été rendues par des juges qui
+avaient **8,5 en tête** — le seuil atteint le juge par sa grille, donc par son prompt (D-068).
+Appliquer 7,5 après coup à des notes rendues pour 8,5 n'est PAS la même chose que refaire
+juger à 7,5 : un juge à qui l'on annonce une barre plus basse ne note pas forcément pareil. Le
+chiffre de 16 % est donc une borne indicative, pas une prédiction. Seul un run réel après
+reprise le dira — et il ne peut pas avoir lieu avant la réouverture du quota.
+
+**Un point qui mérite un regard humain, indépendamment du seuil.** `J3-exactitude` — la
+justesse factuelle — a rendu **3,7/10**, et l'arbitrage humain l'a franchi. Sur un livre qui
+portera un nom d'auteur, une note d'exactitude à 3,7 n'est pas du même ordre qu'une note de
+style basse. Je ne touche à rien : je la signale.
+
+## D-079 — Le rapport d'une édition ne portait pas que sa langue
+
+Trouvé en confrontant les rapports qualité en base à leurs verdicts. `ecrireRapportQualite`
+lisait `verdict.findMany({ where: { runId } })` — tous les verdicts du run, les deux langues
+confondues — alors que sa fonction sœur `archiverRapportLocale` filtrait déjà par langue. Le
+rapport est écrit sur l'`Edition`, qui est PAR LANGUE, et c'est lui que l'humain lit pour
+décider de publier (docs/08 §4, ADR-9) : des refus anglais comptés dans les totaux du livre
+français — juges passés, échecs bloquants, reproches restants — le feraient mentir.
+
+**Le défaut était LATENT, et c'est pour cela qu'il faut le dire.** Les quatre rapports en base
+ne contiennent chacun que leur propre langue : sur ce run, la branche anglaise ne rend ses
+verdicts qu'APRÈS le double jury français. Rien ne garantit cet ordre — un `translate-sync`,
+ou un tribunal rejoué après la traduction, suffit à le rompre. J'ai vérifié le mélange avant
+de l'affirmer, et je ne l'ai pas trouvé ; le correctif porte sur ce qui pouvait arriver, pas
+sur ce qui est arrivé.
+
+Le contrôle est posé dans le Livre d'Or, sur un vrai livre bilingue où les verdicts des deux
+langues coexistent en base : aucune note d'une autre langue dans l'un ni l'autre rapport.

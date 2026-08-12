@@ -556,15 +556,22 @@ describe("le Tribunal a jugé le Livre d'Or (gate du lot 4, docs/17)", () => {
     expect(run.editionId, "le run n'a pas d'édition").not.toBeNull();
     const edition = await client.edition.findUniqueOrThrow({ where: { id: run.editionId ?? "" } });
     const rapport = edition.qualityReport as {
+      locale?: string;
       doubleJury?: { run?: boolean; passed?: boolean };
       readability?: unknown[];
-      scores?: { judgeKey: string; loops: number }[];
+      scores?: { judgeKey: string; loops: number; locale?: string }[];
       totals?: { totalLoops?: number; blockingFailures?: number };
       summary?: string;
     } | null;
     expect(rapport, "aucun rapport qualité archivé").not.toBeNull();
     expect(rapport?.doubleJury?.run).toBe(true);
     expect(rapport?.doubleJury?.passed).toBe(true);
+    // Le rapport d'une édition ne porte QUE les verdicts de SA langue. L'édition est par
+    // langue, et ce document est celui sur lequel l'humain décide de publier (ADR-9) : des
+    // refus anglais comptés dans les totaux du livre français le feraient mentir. Le run
+    // est bilingue, donc les verdicts anglais existent bel et bien en base à ce moment.
+    expect(rapport?.locale).toBe("fr");
+    expect([...new Set((rapport?.scores ?? []).map((note) => note.locale))]).toEqual(["fr"]);
     // Le garde-fou de lisibilité est archivé, chapitre par chapitre (docs/08 §1 bis).
     expect(rapport?.readability?.length).toBe(3);
     expect(rapport?.totals?.blockingFailures).toBe(0);
@@ -1038,12 +1045,14 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
     const editionEn = await client.edition.findFirstOrThrow({ where: { language: "en" } });
     const rapport = editionEn.qualityReport as {
       locale?: string;
-      scores?: { judgeKey: string }[];
+      scores?: { judgeKey: string; locale?: string }[];
       totals?: { blockingFailures?: number };
       readability?: unknown[];
     } | null;
     expect(rapport, "aucun rapport qualité sur l'édition EN").not.toBeNull();
     expect(rapport?.locale).toBe("en");
+    // Symétrique du contrôle posé sur le rapport français : aucune note d'une autre langue.
+    expect([...new Set((rapport?.scores ?? []).map((note) => note.locale))]).toEqual(["en"]);
     expect(rapport?.scores?.length ?? 0).toBeGreaterThanOrEqual(14);
     expect(rapport?.totals?.blockingFailures).toBe(0);
     // La lisibilité mécanique est calée sur le français : le rapport EN n'en porte PAS
