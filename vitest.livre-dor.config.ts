@@ -14,9 +14,18 @@ import { defineConfig } from "vitest/config";
  * concurrents sur la même base de test se marcheraient dessus, et l'échec ressemblerait à un
  * défaut du pipeline plutôt qu'à un défaut du harnais.
  */
+/**
+ * L'étiquette de suite est posée AUSSI sur le processus principal, pas seulement dans
+ * `test.env` : `globalSetup` tourne ici, avant tout travailleur, et c'est elle qui lui dit
+ * quelles bases purger. Sans elle, la purge du Livre d'Or viserait la racine de la suite
+ * principale — donc les bases d'une exécution voisine, en plein milieu de son travail.
+ */
+process.env.BOOKFORGE_TEST_SUITE = "livredor";
+
 export default defineConfig({
   test: {
     include: ["tests/livre-dor/**/*.test.ts"],
+    globalSetup: ["./vitest.global-setup.ts"],
     /**
      * Base de données PROPRE au Livre d'Or.
      *

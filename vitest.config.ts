@@ -31,6 +31,13 @@ export default defineConfig({
     environment: "node",
     globals: false,
     restoreMocks: true,
+    /**
+     * Purge des bases de test avant toute chose (DT-50). Chaque fichier vide déjà la sienne
+     * dans son `beforeAll` ; ce que `globalSetup` ajoute, c'est la garantie qu'une exécution
+     * ne commence pas sur ce qu'une PRÉCÉDENTE a laissé. Trois défaillances intermittentes
+     * du 2026-08-12 venaient de là.
+     */
+    globalSetup: ["./vitest.global-setup.ts"],
     // Les tests d'intégration touchent Postgres/Redis. `forks` isole les processus, mais
     // n'en lance PAS qu'un seul : la non-collision entre fichiers est assurée par une base
     // par travailleur (`VITEST_POOL_ID`, voir `packages/db/src/testing.ts`), pas par la

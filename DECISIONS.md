@@ -4077,3 +4077,50 @@ vraie correction est une borne CALCULÉE depuis les paramètres du livre (mots v
 chapitres), que le contexte connaît déjà au moment de compiler. Elle serait juste pour les
 deux extrêmes au lieu d'être approximative pour tout le monde. Et 304 appels sur 578 — les
 juges, dont le prompt vient de la grille en base — n'ont toujours aucune borne.
+
+## D-077 — Les bases de test gardaient l'histoire de la machine
+
+DT-50 était consignée comme de l'hygiène : « les bases `bookforge_test_w<N>` ne sont jamais
+purgées, sans effet fonctionnel ; elles s'accumulent dans le conteneur PostgreSQL ». L'effet
+fonctionnel existe, et il coûte cher.
+
+Chaque fichier d'intégration vide déjà SA base dans son `beforeAll` : l'état ne fuit pas d'un
+fichier à l'autre. Il fuit d'une **exécution** à l'autre. Une base laissée dans un état
+particulier par un run précédent est encore là au suivant, et tout test qui interroge la base
+autrement que par une clé de son propre run devient dépendant de l'histoire de la machine.
+
+Trois défaillances intermittentes ont été observées le 2026-08-12 sur cette cause : le
+déterminisme de l'EPUB, la reprise au bail des commandes, et une troisième qui m'a fait
+**accuser à tort un correctif sans rapport** — j'avais comparé une exécution avec mes
+changements et une sans, sur une base persistante, et conclu de cette paire ordonnée que mes
+éditions cassaient un test. Elles ne le cassaient pas. Comparer deux exécutions consécutives
+sur un état partagé ne prouve rien, et je l'avais écrit comme un fait.
+
+`purgeTestDatabases` vide donc toutes les bases de la suite courante, appelée par un
+`globalSetup` qui tourne une fois par invocation de Vitest, avant tout travailleur.
+
+**Portée : la suite courante, jamais le serveur entier.** Le suffixe de suite existe pour
+qu'on puisse lancer le Livre d'Or pendant que la suite principale tourne ; une purge qui
+ratisserait tout détruirait cette isolation au milieu d'une exécution voisine. La config du
+Livre d'Or pose donc son étiquette sur `process.env` en plus de `test.env` — `globalSetup`
+tourne dans le processus principal et ne voit pas le second. Vérifié dans les deux sens : la
+suite principale purge ses huit bases, le Livre d'Or purge la sienne et seulement la sienne.
+
+**Le motif SQL, resserré après une mesure.** `LIKE '<racine>_w%'` acceptait n'importe quoi
+après `_w` : il ramenait `bookforge_test_w1_livredor_w1`, c'est-à-dire la base d'une autre
+suite. Le filtre est devenu une expression régulière exacte — la racine, ou la racine suivie
+de `_w` et de CHIFFRES. Le suffixe de travailleur est numérique par construction.
+
+**La faute que ce travail a commise, et ce qu'elle enseigne.** La première version des
+épreuves appelait `purgeTestDatabases()` telle quelle, au milieu de la suite. Elle a vidé les
+bases des autres travailleurs PENDANT qu'ils s'en servaient : quatre fichiers sans rapport
+sont tombés, dont un sur « Livre introuvable » pour un livre créé deux lignes plus haut. Une
+épreuve de l'outil qui efface ne peut pas s'exercer sur ce qui est en cours d'utilisation :
+elles montent désormais un bac à sable dédié, monté et détruit par le fichier lui-même.
+
+**Ce que la purge ne règle pas.** Deux invocations concurrentes de la MÊME suite se marchent
+toujours dessus — la seconde purge les bases de la première. C'était déjà vrai avant (elles
+partageaient les mêmes bases de travailleur) ; la purge ne l'aggrave pas mais ne le corrige
+pas. Et les bases sont VIDÉES, pas supprimées : l'accumulation que DT-50 décrivait reste, à
+huit bases vides près, ce qui est le prix à payer pour ne pas repayer une migration complète
+au démarrage de chaque exécution.

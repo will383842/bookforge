@@ -253,3 +253,96 @@ export async function resetTestDatabase(client: PrismaClient): Promise<void> {
   const tables = TRUNCATION_ORDER.map((table) => `"${table}"`).join(", ");
   await client.$executeRawUnsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
 }
+
+/** Ce qu'une purge a fait, pour que l'appelant puisse le DIRE plutôt que le supposer. */
+export interface PurgeResult {
+  /** Bases effectivement vidées. */
+  purgees: string[];
+  /** Bases trouvées puis écartées (pas de tables, inaccessibles) — jamais un échec. */
+  ignorees: string[];
+  /** Pourquoi rien n'a été fait, quand rien n'a été fait. */
+  motif?: string;
+}
+
+/**
+ * Vide TOUTES les bases de test de la suite courante, AVANT qu'elle ne commence.
+ *
+ * Chaque fichier d'intégration vide déjà la sienne dans son `beforeAll` : l'état ne fuit pas
+ * d'un fichier à l'autre. Il fuit d'une EXÉCUTION à l'autre. Une base laissée dans un état
+ * particulier par un run précédent est encore là au suivant, et tout test qui interroge la
+ * base autrement que par une clé de son propre run devient dépendant de l'histoire de la
+ * machine. Trois défaillances intermittentes ont été observées sur cette cause le
+ * 2026-08-12 — dont une qui m'a fait accuser à tort un correctif sans rapport, parce que
+ * comparer deux exécutions consécutives sur une base persistante ne prouve rien.
+ *
+ * **Portée : la suite courante, jamais le serveur entier.** Le suffixe de suite
+ * (`BOOKFORGE_TEST_SUITE`) existe pour qu'on puisse lancer le Livre d'Or pendant que la
+ * suite principale tourne ; une purge qui ratisserait tout détruirait cette isolation au
+ * milieu d'une exécution voisine. Le motif s'arrête donc aux travailleurs de CETTE suite.
+ *
+ * **Trois refus, dans cet ordre.** `testDatabaseUrl` refuse déjà une URL qui désigne la base
+ * de travail ou un nom sans « test » ; on ne fait rien de plus dans ce cas. Puis chaque nom
+ * candidat est revérifié un par un — le motif SQL est bâti depuis un nom validé, mais une
+ * base peut porter un nom voisin par accident, et `TRUNCATE` ne se rattrape pas.
+ */
+export async function purgeTestDatabases(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<PurgeResult> {
+  // Sans le suffixe de travailleur : on veut la RACINE, pour couvrir `_w1`, `_w2`, …
+  const url = testDatabaseUrl({ ...env, VITEST_POOL_ID: "" });
+  if (!url) {
+    return { purgees: [], ignorees: [], motif: "aucune base de test configurée, ou refusée" };
+  }
+  const racine = parsePostgresUrl(url).database;
+  const baseDeTravail = (() => {
+    try {
+      return env.DATABASE_URL ? new URL(env.DATABASE_URL).pathname.replace(/^\//, "") : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+
+  const adminUrl = new URL(url);
+  adminUrl.pathname = "/postgres";
+  const admin = createPrismaClient({ url: adminUrl.toString() });
+
+  const purgees: string[] = [];
+  const ignorees: string[] = [];
+  try {
+    // Motif EXACT : la racine, ou la racine suivie de `_w` et de CHIFFRES. Un `LIKE
+    // '<racine>_w%'` acceptait n'importe quelle suite dont le nom passe par là — mesuré :
+    // il ramenait `bookforge_test_w1_livredor_w1`, c'est-à-dire la base d'une exécution
+    // voisine. Le suffixe de travailleur est numérique par construction (`VITEST_POOL_ID`),
+    // et rien d'autre ne doit entrer dans le filet.
+    const echappee = racine.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const trouvees = await admin.$queryRawUnsafe<{ datname: string }[]>(
+      `SELECT datname FROM pg_database WHERE datname ~ $1 ORDER BY datname`,
+      `^${echappee}(_w[0-9]+)?$`,
+    );
+    for (const { datname } of trouvees) {
+      // Revérification NOM PAR NOM, et non confiance au motif : `TRUNCATE` est définitif.
+      if (!datname.includes("test") || datname === baseDeTravail) {
+        ignorees.push(datname);
+        continue;
+      }
+      const cible = new URL(url);
+      cible.pathname = `/${datname}`;
+      const client = createPrismaClient({ url: cible.toString() });
+      try {
+        await resetTestDatabase(client);
+        purgees.push(datname);
+      } catch {
+        // Base existante mais jamais migrée : elle n'a pas les tables. L'ignorer, jamais
+        // faire échouer la purge des autres — un vestige rendrait chaque exécution rouge.
+        ignorees.push(datname);
+      } finally {
+        await client.$disconnect();
+      }
+    }
+    return { purgees, ignorees };
+  } catch (error) {
+    return { purgees, ignorees, motif: `serveur de test injoignable : ${String(error)}` };
+  } finally {
+    await admin.$disconnect();
+  }
+}

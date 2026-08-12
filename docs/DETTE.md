@@ -600,9 +600,23 @@ battement ne le reverra plus. Non revérifié ligne à ligne dans cette passe : 
 D-033 et n'apparaît pas dans les corrections de D-034 ni de D-035. Le contournement utilisateur est
 au RUNBOOK §4.2. **OUVERT — à revérifier.**
 
-### DT-50 — Les bases de test `bookforge_test_w<N>` ne sont jamais purgées
+### DT-50 — ~~Les bases de test `bookforge_test_w<N>` ne sont jamais purgées~~ — PAYÉ le 2026-08-12
 
-Sans effet fonctionnel ; elles s'accumulent dans le conteneur PostgreSQL. **OUVERT** (hygiène).
+**Payée, et le diagnostic d'origine était faux.** « Sans effet fonctionnel ; elles
+s'accumulent dans le conteneur PostgreSQL » : l'effet fonctionnel existait. L'état d'une
+exécution survivait à la suivante, et tout test interrogeant la base autrement que par une
+clé de son propre run devenait dépendant de l'histoire de la machine — trois défaillances
+intermittentes le 2026-08-12, dont une qui a fait accuser à tort un correctif sans rapport
+(D-077).
+
+`purgeTestDatabases` (`packages/db/src/testing.ts`) vide toutes les bases de la suite
+courante, appelée par `vitest.global-setup.ts` une fois par invocation de Vitest, avant tout
+travailleur. La portée s'arrête à la suite : le Livre d'Or ne touche pas aux bases de la
+suite principale, et réciproquement — vérifié dans les deux sens.
+
+Reste vrai de l'énoncé d'origine : les bases sont VIDÉES, pas supprimées. Elles s'accumulent
+toujours, à huit bases vides près — le prix de ne pas repayer une migration complète au
+démarrage de chaque exécution.
 
 ### DT-51 — `siteBaseUrl` vit hors de `configSchema`, avec un domaine en dur
 
