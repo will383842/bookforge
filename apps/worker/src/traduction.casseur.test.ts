@@ -770,6 +770,80 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(bible.map((e) => e.term)).not.toContain("platter");
   }, 120_000);
 
+  /**
+   * DEUX CONCEPTS POUSSÉS VERS LE MÊME MOT.
+   *
+   * Tué en production le 2026-08-12 : « Unique constraint failed on the fields:
+   * (bookId, language, term) ». Le renommage vérifiait d'abord si le nouveau terme existait,
+   * puis renommait — et la vérification ne couvrait pas tous les cas de collision (doublon
+   * hérité d'un cycle antérieur, aller-retour, deux sources vers la même cible).
+   *
+   * Les collisions ne sont plus énumérées, elles sont rendues impossibles : toute autre ligne
+   * portant déjà le nouveau terme est effacée avant le renommage. La bible garde une entrée
+   * par concept — ce pour quoi elle existe — et l'étape ne peut plus mourir là-dessus.
+   */
+  it("deux termes ré-arbitrés vers le MÊME mot ne cassent pas la bible", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await decor(client, "Boucle native — collision de termes", [
+      {
+        position: 1,
+        kind: "chapitre",
+        title: "Chapter One",
+        content: `A {{lexique:disk}} and a {{lexique:platter}} both hold photos. ${CALQUE}`,
+      },
+    ]);
+    const { bookId } = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { bookId: true },
+    });
+    // La bible de départ porte les deux concepts, et T1 les déclare tous les deux.
+    for (const terme of ["disk", "platter"]) {
+      await client.glossaryEntry.create({
+        data: { bookId, language: "en", term: terme, definition: "figé", firstChapter: 1 },
+      });
+    }
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "T1:en" } },
+      data: {
+        output: {
+          glossary: [
+            { source: "disque", target: "disk", note: "figé" },
+            { source: "plateau", target: "platter", note: "figé" },
+          ],
+          styleGuideEn: "Short sentences.",
+          culturalSwaps: [],
+        } as never,
+      },
+    });
+
+    let lecture = 0;
+    const deps = executeur(client, {
+      "T4-juge-natif": () => {
+        lecture += 1;
+        return lecture === 1 ? VERDICT_REFUS : VERDICT_PASSE;
+      },
+      // Les DEUX concepts sont poussés vers le même mot anglais.
+      "T3-harmonisateur-en": () => ({
+        ...harmonisation(CALQUE, NATIF),
+        terminologyLocked: [
+          { source: "disque", target: "drive", note: "arbitrage" },
+          { source: "plateau", target: "drive", note: "arbitrage" },
+        ],
+      }),
+    } as Record<string, MockFixture>);
+
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE_T4);
+    await runJugeNatif(deps, runId, runCtx, "en");
+
+    // LE FAIT QUI COMPTE : l'étape survit, et la bible porte UNE entrée « drive », pas deux.
+    const bible = await client.glossaryEntry.findMany({
+      where: { bookId, language: "en" },
+      select: { term: true },
+    });
+    expect(bible.filter((e) => e.term === "drive")).toHaveLength(1);
+    expect(bible.map((e) => e.term)).not.toContain("platter");
+  }, 120_000);
+
   it("une correction qui n'ancre RIEN s'arrête tout de suite, sans repayer une lecture", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — correction sans prise");

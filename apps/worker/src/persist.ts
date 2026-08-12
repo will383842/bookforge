@@ -1091,18 +1091,19 @@ export async function appliquerHarmonisationEn({
         select: { id: true, definition: true, firstChapter: true },
       });
       if (existante !== null) {
-        // Le nouveau terme peut DÉJÀ exister — deux concepts que le juge pousse vers le même
-        // mot, ou un aller-retour. Renommer par-dessus violerait l'unicité ; garder les deux
-        // laisserait la bible avec plus d'entrées que de concepts (mesuré : 11 pour 10 sur
-        // le run 7). L'ancienne ligne s'efface, la nouvelle fait foi.
-        const deja = await prisma.glossaryEntry.findUnique({
-          where: { bookId_language_term: { bookId, language: locale, term: nouveau } },
-          select: { id: true },
+        /*
+         * Le nouveau terme peut DÉJÀ exister : deux concepts que le juge pousse vers le même
+         * mot, un aller-retour, ou un doublon laissé par un cycle antérieur. Une version
+         * précédente vérifiait puis renommait — et s'est cassée en production sur un cas que
+         * la vérification ne couvrait pas (unique constraint sur bookId+language+term).
+         *
+         * Plutôt que d'énumérer les collisions, on les rend impossibles : toute AUTRE ligne
+         * portant déjà le nouveau terme est effacée d'abord. La bible garde une entrée par
+         * concept, ce pour quoi elle existe, et le renommage ne peut plus échouer.
+         */
+        await prisma.glossaryEntry.deleteMany({
+          where: { bookId, language: locale, term: nouveau, NOT: { id: existante.id } },
         });
-        if (deja !== null) {
-          await prisma.glossaryEntry.delete({ where: { id: existante.id } });
-          continue;
-        }
         await prisma.glossaryEntry.update({
           where: { id: existante.id },
           data: { term: nouveau, definition: note ?? existante.definition, approved: false },

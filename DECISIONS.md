@@ -3706,3 +3706,24 @@ n'y tiennent pas. Les huit autres étapes sont vertes, et `e2e-ui` était verte 
 même code avant le changement — qui ne touche que des seuils de juges, jamais l'interface. La
 vérification reste À FAIRE dès que la machine respire, et elle est notée ici plutôt que
 supposée acquise.
+
+## D-069 — Les collisions de renommage ne sont plus vérifiées, elles sont impossibles
+
+`T4:en` est mort sur « Unique constraint failed on the fields: (bookId, language, term) ».
+Défaut de mon propre correctif D-067 : le renommage VÉRIFIAIT si le nouveau terme existait
+déjà, puis renommait. La vérification couvrait les cas auxquels j'avais pensé — deux concepts
+poussés vers le même mot, un aller-retour — et pas ceux auxquels je n'avais pas pensé : un
+doublon hérité d'un cycle antérieur, par exemple, exactement celui que le ballottage de D-067
+avait laissé en base.
+
+**Énumérer les collisions était la mauvaise approche.** Toute AUTRE ligne portant déjà le
+nouveau terme est désormais effacée AVANT le renommage, sans condition. Le renommage ne peut
+plus échouer, et la bible garde une entrée par concept — ce pour quoi elle existe.
+
+La leçon vaut au-delà du cas : un garde-fou qui liste les situations dangereuses protège de
+celles que l'auteur a imaginées ; un garde-fou qui rend la situation dangereuse impossible
+protège aussi des autres. Le second coûtait ici une ligne de moins.
+
+Le test reproduit le cas de production dans sa forme la plus dure : deux concepts distincts
+que le juge pousse vers le même mot anglais, avec les deux entrées déjà en base. L'étape
+survit, et il reste une entrée « drive », pas deux.
