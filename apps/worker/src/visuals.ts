@@ -16,6 +16,7 @@ import {
   artDirectionSchema,
   chartSpecSchema,
   coverDirectionsSchema,
+  DEFAULT_JUDGE_THRESHOLD,
   diagramSpecSchema,
   getRuntime,
   getPaths,
@@ -59,13 +60,11 @@ import { specialiser, type ExecutorDeps } from "./execute";
 
 /* ================================================================== outillage */
 
-/** Seuil J11 : 8,0 par défaut (D-068), SURCHARGEABLE par le moule comme tout juge (docs/08 §1). */
-const J11_DEFAULT_THRESHOLD = 8;
-
+/** J11 suit le seuil commun (docs/08 §1), SURCHARGEABLE par le moule comme tout juge. */
 function seuilJ11(ctx: RunContext): number {
   return (
     ctx.mold.judges.find((juge) => juge.judgeKey === "J11-visuel")?.threshold ??
-    J11_DEFAULT_THRESHOLD
+    DEFAULT_JUDGE_THRESHOLD
   );
 }
 

@@ -29,14 +29,28 @@ export const rubricCriterionSchema = z
   .strict();
 
 /**
+ * Seuil de publication par défaut du Tribunal (docs/08 §1).
+ *
+ * 8,5 à l'origine, 8,0 le 2026-08-12 (D-068), 7,5 le même jour (D-070) — deux arbitrages de
+ * Will sur ses chiffres. Surchargeable juge par juge par le moule ou les options : les
+ * surcharges PLUS HAUTES restent (J1 à 9 quand le titre promet la simplicité).
+ *
+ * **Une seule constante, partout.** D-068 avait déplacé cinq copies du chiffre et en avait
+ * manqué une sixième — le repli du rapport qualité, resté à 8,5 : le document sur lequel
+ * l'humain décide de publier annonçait donc un seuil auquel personne n'avait jugé. Un défaut
+ * dupliqué se désynchronise au premier changement ; celui-ci ne peut plus.
+ */
+export const DEFAULT_JUDGE_THRESHOLD = 7.5;
+
+/**
  * `JudgeDefinition.rubric` — « critères, ancres de notes, seuil » (docs/04).
- * Seuil par défaut 8,0 (D-068), surchargeable par moule/options (docs/08 §1).
+ * Seuil par défaut {@link DEFAULT_JUDGE_THRESHOLD}, surchargeable par moule/options (docs/08 §1).
  */
 export const judgeRubricSchema = z
   .object({
     mission: z.string().min(10),
     criteria: z.array(rubricCriterionSchema).min(1),
-    threshold: scoreSchema.default(8),
+    threshold: scoreSchema.default(DEFAULT_JUDGE_THRESHOLD),
     /** Obligation de charge : nombre minimal de reproches cités (docs/08 §2). */
     minCharges: z.number().int().min(1).default(3),
     /** Cibles jugées par ce juge (docs/08 §3). */

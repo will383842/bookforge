@@ -29,6 +29,7 @@
 
 import { z } from "zod";
 import { scoreSchema } from "../common";
+import { DEFAULT_JUDGE_THRESHOLD } from "../judge";
 
 /* ------------------------------------------------------------------ briques */
 
@@ -420,7 +421,7 @@ export const visualVerdictSchema = z
     seen: z.string().min(20),
     scores: z.array(visualScoreSchema).min(3),
     overall: scoreSchema,
-    threshold: scoreSchema.default(8),
+    threshold: scoreSchema.default(DEFAULT_JUDGE_THRESHOLD),
     passed: z.boolean(),
     /** Obligation de charge : J11 a `minCharges` à 1 (docs/08 §2). */
     charges: z.array(visualChargeSchema).min(1),

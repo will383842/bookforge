@@ -3727,3 +3727,55 @@ protège aussi des autres. Le second coûtait ici une ligne de moins.
 Le test reproduit le cas de production dans sa forme la plus dure : deux concepts distincts
 que le juge pousse vers le même mot anglais, avec les deux entrées déjà en base. L'étape
 survit, et il reste une entrée « drive », pas deux.
+
+## D-070 — Le seuil descend à 7,5, et il n'existe plus qu'en un seul endroit
+
+**Second arbitrage de Will le 2026-08-12**, quelques heures après D-068 : 8,0 ne suffisait pas.
+Écart assumé à docs/08 §1, mis à jour et renvoyant ici.
+
+Le motif est celui de D-068, inchangé et non résolu : **1,5 point de bruit** sur un texte
+inchangé relu quatre fois par le même juge (5,6 / 5,3 / 4,9 / 6,4), et un étalonnage FR qui
+place les douze juges **un point sous la référence** en moyenne (2026-08-09). Un seuil à 8,0
+laissait donc encore la publication dépendre du tirage : les juges les plus sévères — J15
+tension (−1,62), J10 structure (−1,54), J1 enfant (−1,49) — refusaient un texte que le même
+juge aurait passé à la lecture suivante. 7,5 place le seuil sous la sévérité mesurée, au lieu
+de la nier.
+
+**Ce que D-068 avait manqué, et qui est la vraie leçon de celle-ci.** D-068 énumérait « cinq
+constantes de code » à déplacer. Il y en avait **six**. La sixième était le repli du rapport
+qualité (`packages/tribunal/src/report.ts`), appliqué au juge absent de la table des seuils :
+resté à 8,5, il faisait annoncer, **dans le document même sur lequel l'humain décide de
+publier** (docs/08 §4, ADR-9), un seuil auquel personne n'avait jugé. Et son test le
+verrouillait — `expect(...).toBe(8.5)`, écrit avec sa justification, resté vert pendant que
+le seuil bougeait partout ailleurs. Une épreuve qui recopie un défaut au lieu de le désigner
+ne protège pas la valeur : elle protège la divergence.
+
+Le chiffre vit donc désormais **une seule fois**, dans `DEFAULT_JUDGE_THRESHOLD`
+(`packages/shared/src/schemas/judge.ts`), d'où le lisent le schéma de grille, le seed des 44
+`JudgeDefinition`, le contexte des prompts, le juge visuel J11, le juge d'images et le rapport
+qualité. Le prochain arbitrage se fera en une ligne, et aucune copie ne pourra rester en
+arrière. Le test du rapport compare maintenant le repli **à la constante**, pas à un nombre
+recopié : il vérifie la propriété qui compte (le rapport dit le seuil qui a servi), pas une
+valeur qu'il faut penser à mettre à jour. Le test du schéma, lui, garde le littéral `7.5` —
+c'est lui qui épingle la valeur, et il doit échouer si elle change sans décision.
+
+Les surcharges volontairement **plus hautes** ne bougent pas : J1 à 9 quand le titre promet
+la simplicité, J3-exactitude à 9,5 dans le moule technique.
+
+**Le changement n'atteint une base existante qu'après un `pnpm --filter @bookforge/db seed`.**
+Le seuil parvient au juge par sa grille en base (`JudgeDefinition.rubric`), et le seed est un
+`upsert` dont la branche `update` réécrit bien `rubric` — mais il n'est lancé ni par `up` ni
+par le gate. Tant qu'il n'a pas tourné, la base garde 8,0 et le juge continue de juger contre
+8,0. La même réserve valait pour D-068 sans y être écrite ; elle l'est ici.
+
+**Un effet de bord que je signale au lieu de le corriger.** Le moule technique abaissait
+`J2-anti-jargon` à 7,5 — un livre technique a le droit à son jargon. Le défaut valant
+désormais 7,5, cette indulgence ne veut plus rien dire : elle est devenue une écriture de la
+valeur par défaut. La rétablir demanderait de descendre J2 sous le défaut, c'est-à-dire
+d'abaisser un seuil — ce que docs/08 §2 réserve à l'arbitrage humain. La ligne reste donc
+telle quelle, et le fait est **dit ici** plutôt que réparé en douce ou passé sous silence.
+
+Ce que cette décision ne règle toujours pas : le bruit de 1,5 point. Le corriger demande de
+moyenner plusieurs lectures (au prix du quota) ou d'améliorer la chaîne d'écriture. Baisser le
+seuil rend le bruit supportable ; il ne le supprime pas, et c'est la deuxième fois qu'on le
+paie de cette façon.

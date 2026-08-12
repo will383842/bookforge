@@ -275,7 +275,7 @@ describe("judgeRubricSchema — grille ancrée d'un juge (docs/08 §1)", () => {
     expect(result.data.targets).toEqual(["chapter_version", "book"]);
   });
 
-  it("applique les défauts de docs/08 §1 : seuil 8,0 (D-068), minCharges 3, ni comparatif ni multimodal", () => {
+  it("applique les défauts de docs/08 §1 : seuil 7,5 (D-070), minCharges 3, ni comparatif ni multimodal", () => {
     const result = judgeRubricSchema.safeParse({
       mission: rubric().mission,
       criteria: [criterion()],
@@ -286,7 +286,7 @@ describe("judgeRubricSchema — grille ancrée d'un juge (docs/08 §1)", () => {
     // 8,5 jusqu'au 2026-08-12 : arbitrage de Will (D-068). La chaîne plafonnait à 8 sur
     // trois chapitres, et le juge varie de 1,5 point sur un texte inchangé — un seuil
     // qu'aucune production n'atteint ne mesure plus la qualité, il bloque la sortie.
-    expect(result.data.threshold).toBe(8);
+    expect(result.data.threshold).toBe(7.5);
     expect(result.data.minCharges).toBe(3);
     expect(result.data.comparative).toBe(false);
     expect(result.data.multimodal).toBe(false);

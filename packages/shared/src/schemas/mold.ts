@@ -67,7 +67,7 @@ export const wordsPerChapterSchema = z
     message: "la borne basse doit être inférieure ou égale à la borne haute",
   });
 
-/** Surcharge d'un juge par le moule (docs/08 §1 : seuil par défaut 8,5). */
+/** Surcharge d'un juge par le moule (docs/08 §1 ; défaut : `DEFAULT_JUDGE_THRESHOLD`). */
 export const judgeOverrideSchema = z
   .object({
     judgeKey: z.string().min(1),

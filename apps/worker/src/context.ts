@@ -19,6 +19,7 @@
 import {
   BookForgeError,
   chapterBodyWords,
+  DEFAULT_JUDGE_THRESHOLD,
   pieceWordBudget,
   TARGET_WORDS_DEFAULT,
   countWords,
@@ -1114,7 +1115,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
 /* ============================================================ résolutions fines */
 
 /**
- * Seuil de note du juge de l'étape courante (docs/08 §1 : 8,0 par défaut depuis D-068).
+ * Seuil de note du juge de l'étape courante (docs/08 §1 : {@link DEFAULT_JUDGE_THRESHOLD}).
  *
  * Le seuil est cherché par la CLÉ DU JUGE, pas au premier trouvé. La version précédente
  * prenait `judges.find(j => j.threshold !== undefined)` : un moule qui abaissait le seuil
@@ -1130,8 +1131,7 @@ function seuilDuJuge(ctx: RunContext): number {
   return surcharge?.threshold ?? DEFAULT_JUDGE_THRESHOLD;
 }
 
-/** Seuil par défaut du Tribunal (docs/08 §1). */
-export const DEFAULT_JUDGE_THRESHOLD = 8;
+export { DEFAULT_JUDGE_THRESHOLD };
 
 /* ------------------------------------------------------------ visuels (docs/11) */
 

@@ -267,7 +267,7 @@ describe("le seuil injecté dans les prompts (docs/08 §1)", () => {
     });
     const ctx = contexte({ step: etape("E8"), mold: indulgent });
     // 8,5 jusqu'à l'arbitrage de Will du 2026-08-12 (D-068).
-    expect(resolveVariables(["threshold"], ctx).threshold).toBe("8");
+    expect(resolveVariables(["threshold"], ctx).threshold).toBe("7.5");
   });
 });
 

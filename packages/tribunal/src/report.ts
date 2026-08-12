@@ -11,6 +11,7 @@
  */
 
 import {
+  DEFAULT_JUDGE_THRESHOLD,
   qualityReportSchema,
   type QualityReport,
   type ReadabilityMetrics as SharedReadabilityMetrics,
@@ -78,7 +79,7 @@ export function buildQualityReport(input: BuildReportInput): QualityReport {
     judgeKey: verdict.judgeKey,
     locale: verdict.language as "fr" | "en",
     score: verdict.score,
-    threshold: input.thresholds.get(verdict.judgeKey) ?? 8.5,
+    threshold: input.thresholds.get(verdict.judgeKey) ?? DEFAULT_JUDGE_THRESHOLD,
     passed: verdict.passed,
     loops: boucles.get(cle) ?? verdict.loop,
     humanOverride: verdict.humanOverride,

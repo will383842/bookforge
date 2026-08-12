@@ -14,8 +14,8 @@ export const localeSchema = z.enum(LOCALES);
  *
  * Le pas de 0,1 est imposé, pas seulement documenté : un juge LLM rend volontiers
  * `7.123456`, et une note à six décimales donne une fausse impression de précision à un
- * jugement qui n'en a pas. Les seuils de docs/08 §2 (8,5 ; 9 quand le titre promet la
- * simplicité) sont eux-mêmes au dixième — comparer un `7.94999` à un seuil au dixième
+ * jugement qui n'en a pas. Les seuils de docs/08 §2 (7,5 ; 9 quand le titre promet la
+ * simplicité) sont eux-mêmes au dixième — comparer un `7.44999` à un seuil au dixième
  * n'a aucun sens éditorial. `.finite()` écarte en outre `Infinity`, que `z.number()`
  * accepte : une note infinie franchirait tous les seuils.
  */

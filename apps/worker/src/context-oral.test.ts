@@ -301,7 +301,7 @@ describe("U4 — le juge écoute ne prétend jamais avoir entendu", () => {
     const grille = JSON.parse(valeurs.rubric ?? "{}") as { minCharges: number };
     expect(valeurs.minCharges).toBe(String(grille.minCharges));
     // 8,5 jusqu'à l'arbitrage de Will du 2026-08-12 (D-068).
-    expect(valeurs.threshold).toBe("8");
+    expect(valeurs.threshold).toBe("7.5");
   });
 
   it("REFUSE de servir une grille à un gabarit dont personne n'a écrit la grille", () => {

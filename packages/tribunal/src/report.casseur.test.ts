@@ -12,6 +12,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { DEFAULT_JUDGE_THRESHOLD } from "@bookforge/shared";
 import { buildQualityReport, type VerdictRow } from "./report";
 
 function ligne(overrides: Partial<VerdictRow> = {}): VerdictRow {
@@ -114,11 +115,15 @@ describe("charges non-tableau — la colonne Json ne promet rien", () => {
     }
   });
 
-  it("applique le seuil PAR DÉFAUT 8,5 à un juge absent de la table des seuils", () => {
+  it("applique LE MÊME seuil par défaut que le reste de la chaîne à un juge absent de la table", () => {
     // La table des seuils vient de `loadJudges` ; un verdict d'un juge retiré du moule
-    // entre deux exécutions n'y figure plus. Le repli 8,5 (docs/08 §1) évite un rapport
-    // qui refuse de se construire — et ce test évite qu'un futur refactor le remplace par
+    // entre deux exécutions n'y figure plus. Le repli (docs/08 §1) évite un rapport qui
+    // refuse de se construire — et ce test évite qu'un futur refactor le remplace par
     // `undefined`, que `qualityReportSchema` rejetterait au moment précis du checkpoint.
+    //
+    // Le repli est comparé à LA constante partagée, jamais à un chiffre recopié : ce test
+    // était écrit `toBe(8.5)` et il est resté vert pendant que D-068 abaissait le seuil
+    // partout ailleurs — verrouillant, au lieu de la dénoncer, la seule copie oubliée.
     const report = buildQualityReport({
       locale: "fr",
       verdicts: [ligne({ judgeKey: "J99-disparu" })],
@@ -126,6 +131,6 @@ describe("charges non-tableau — la colonne Json ne promet rien", () => {
       blocking: new Set(),
       generatedAt: new Date("2026-08-05T12:00:00Z"),
     });
-    expect(report.scores[0]?.threshold).toBe(8.5);
+    expect(report.scores[0]?.threshold).toBe(DEFAULT_JUDGE_THRESHOLD);
   });
 });
