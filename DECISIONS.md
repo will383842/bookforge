@@ -4593,3 +4593,25 @@ ne voient pas. Sa correction est actionnable (« six mots maximum par libellé, 
 boîte automatique ») et vivra comme chantier de la phase visuels. Ses notes rejoignent le
 rapport qualité que le checkpoint montre ; la promotion en bloquant reste l'arbitrage de
 Will (docs/08 §2.3), désormais fondé sur deux mesures réelles.
+
+## D-091 — L'idempotence de J11 a écrasé les schémas régénérés avec le gabarit de secours
+
+Trouvé en vérifiant de mes yeux les pages du PDF après la régénération demandée par Will :
+la nouvelle spec I2 était PARFAITE (cinq libellés courts, sans titre ni boîte de renvoi),
+le rendu neuf a bien été écrit — puis la page imprimée montrait toujours l'ancien schéma,
+avec une légende NEUVE sous une image ANCIENNE.
+
+**La mécanique du dégât.** L'idempotence de la boucle J11 (« les verdicts déjà rendus ne
+sont pas rejoués ») relit les verdicts du run — y compris ceux d'il y a deux jours, rendus
+sur les ANCIENS rendus. Au re-jugement, elle a donc cru reprendre à l'ESSAI 4 — au-delà du
+plafond de régénérations — a refusé le rendu neuf sans jamais l'avoir regardé aux essais
+1-3, et s'est repliée sur le GABARIT DE SECOURS, composé depuis les champs de l'ancien
+actif : titre dans l'image, sous-titre tronqué, boîtes-phrases — précisément ce que la
+régénération devait effacer. Le fichier propre a vécu quinze minutes.
+
+Une idempotence pensée pour la REPRISE (ne pas repayer ce qui est acquis) devient fausse au
+RE-JUGEMENT d'une matière neuve : le compteur d'essais doit appartenir à la GÉNÉRATION du
+rendu, pas au run. Correction de fond à câbler (le compteur repart quand `Asset.filePath`
+change de contenu) ; l'immédiat est passé par la purge des 32 verdicts J11 périmés des huit
+schémas et un re-rendu + re-jugement à neuf. Les notes J18 de la vague intermédiaire
+(6,5/6,4) ont mesuré ce gabarit de secours, pas la régénération — elles sont à jeter.
