@@ -1093,3 +1093,20 @@ avant le correctif — se remplira à la prochaine fabrication) ; le Tribunal EN
 mono-boucle (D-031) ; les moniteurs de fond de la session se font tuer par l'environnement
 (~10 min) — l'outil Monitor persistant les remplace ; Chrome de la machine ne charge pas
 localhost:4780 (proxy 10.5.0.2 soupçonné) — l'UI a été pilotée par le Chromium de Playwright.
+
+### Addendum du même jour — D-086/D-087 : l'œil de Will a battu le gate
+
+Deux découvertes APRÈS le journal ci-dessus, toutes deux venues de Will regardant le
+produit réel. **D-086** : l'EPUB anglais partait sans couverture embarquée — le chemin EPUB
+n'avait pas reçu le repli « langue traduite → couverture du livre » que le kit et le print
+avaient. **D-087, le gros** : le PDF print était une « catastrophe » de son propre mot, et
+il avait raison — chaque titre seul sur sa page (changement de page nommée = coupure
+obligatoire), sommaire sans numéros (`leader()` inexistant dans Paged.js), toutes les
+figures cassées (`about:blank` ne charge pas de `file://`). Trois défauts, zéro test rouge :
+un gate ne voit que ce qu'on lui a appris à regarder — leçon D-049, payée une seconde fois.
+Deux contrôles bloquants mesurent désormais le DOM paginé (titre suivi de son texte, figures
+avec pixels). Les quatre livrables print/kit des deux langues refabriqués : sommaire avec
+folios et conduite, ouvertures pleines, 8 schémas imprimés, 57 pages, 14/14 contrôles verts
+FR et 13/13 EN. Le run est revenu se poser au CHECKPOINT-FINAL. Écran Qualité aligné sur la
+règle du pipeline (`passed || humanOverride`) — plus de « en attente de réécriture » sur un
+livre fini.
