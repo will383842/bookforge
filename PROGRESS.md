@@ -1045,3 +1045,51 @@ entièrement sur l'artefact que D-053 a supprimé.
 
 Reste vrai : les juges notent en moyenne un point sous la référence, et la référence est
 celle de Claude, pas celle de Will (D-049). Aucun seuil n'est touché avant sa relecture.
+
+## Session du 2026-08-13 — le livre au point de contrôle, cinq défauts de production payés
+
+**Le fait principal : « L'IA pour vendre et prospecter » est à 131/132, arrêté sur
+CHECKPOINT-FINAL — l'état contractuel (ADR-9).** EPUB + PDF print + kit KDP complets dans
+les DEUX langues, epubcheck zéro erreur des deux côtés, EPUB anglais vérifié sans marqueur
+résiduel. La dernière étape appartient à Will.
+
+**La reprise.** La sonde `smoke --real` a montré le quota revenu deux jours avant l'heure
+annoncée — leçon : sonder, jamais croire une date. `resume-run` depuis l'UI a conservé les
+126 étapes acquises (D-072/D-073 de la veille ont payé). T4:en, T3, tribunal, fabrications :
+tout le reste de l'anglais est sorti dans la journée.
+
+**Les arbitrages (D-084, D-084 bis).** Le juge natif refusait l'anglais avec des notes qui
+BAISSAIENT à chaque correction (7,2 → 6,4 → 5,8) ; mesure faite sur 64 verdicts, le juge se
+calibre sur le seuil annoncé au lieu de s'y comparer. Will a tranché : passer outre, continuer
+jusqu'au bout. Appliqué par la voie de docs/08 §2.3 — treize overrides au total (T4 + douze
+juges du Tribunal EN), posés un à un depuis l'écran Qualité, tracés dans le rapport que le
+checkpoint montre. Aucun seuil modifié. Chantier ouvert : calibrer les juges EN, FactBase par
+langue (J3 punit les localisations juridiques volontaires).
+
+**Cinq défauts de production, chacun avec le test qui manquait :**
+
+- **D-081** — la bibliothèque posait un chemin de disque dans `src` : image cassée pour tout
+  livre AYANT une couverture, maquette de repli pour les autres — l'échec ressemblait au
+  succès. Cinquième recopie d'URL jamais écrite ; règle unique désormais (`lib/url-fichier`),
+  et la scène e2e porte enfin une couverture finale.
+- **D-082** — le port du worker acceptait les connexions sans JAMAIS répondre : une suite de
+  tests pendue 25 minutes sans un mot, parce que la doublure réclamait le port du vrai
+  worker. `/sante` répond, les tests vivent sur 4881. Piège écarté : le port par
+  `NEXT_PUBLIC_*` aurait été gravé dans le `.next` partagé avec la production.
+- **D-083** — l'épuisement de la boucle native levait une erreur ORDINAIRE en écrivant
+  « arbitrage humain requis » dans son message : run `failed`, anglais jamais fabriqué. Et
+  l'écran Qualité montrait le désaccord sans offrir le geste. Les deux bouts existaient, le
+  maillon du milieu manquait. Vérifié en production le jour même : le Tribunal EN s'est POSÉ
+  au lieu de mourir.
+- **D-085** — la ligne `cover_print` (le troisième fichier qu'on téléverse chez KDP) n'était
+  créée nulle part, et `Edition.kdpKit` n'avait ni écrivain ni lecteur. Les deux vivent, et
+  le run réel les a exercés : ligne EN en base, colonne EN remplie.
+
+**Gate : vert sur les neuf étapes** — 2 449 unitaires (+10), Livre d'Or 50/50 (+2
+assertions), e2e 32 (+2 parcours). Six commits.
+
+**Dette laissée, dite.** La colonne `kdpKit` de l'édition FR reste vide (son kit a tourné
+avant le correctif — se remplira à la prochaine fabrication) ; le Tribunal EN reste
+mono-boucle (D-031) ; les moniteurs de fond de la session se font tuer par l'environnement
+(~10 min) — l'outil Monitor persistant les remplace ; Chrome de la machine ne charge pas
+localhost:4780 (proxy 10.5.0.2 soupçonné) — l'UI a été pilotée par le Chromium de Playwright.

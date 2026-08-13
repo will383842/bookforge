@@ -4380,3 +4380,25 @@ sa projection officielle (`toKdpChecklistItems`) — jamais un « non exécuté 
 Les épreuves vivent dans le Livre d'Or : la ligne `cover_print` existe, son fichier commence
 par `%PDF-`, sa taille est celle du disque ; la colonne repasse son schéma, ses 7 mots-clés
 et sa checklist non vide, aucun état non-passé coché.
+
+## D-084 bis — L'arbitrage étendu au Tribunal EN, et le livre au point de contrôle
+
+Le Tribunal EN (mono-boucle par conception, dette D-031 : pas de passes de réécriture pour
+une langue traduite) a refusé le manuscrit anglais en boucle 1 — douze juges bloquants sur
+treize, J14-transformation seul à passer (8,0). Le run s'est posé en `paused_user` : D-083
+vérifié en production, un désaccord n'est plus une panne.
+
+Les reproches ont été LUS avant d'agir. Le plus sévère (J3-exactitude, 3,8) est éditorial,
+pas mécanique : la traduction a localisé le cadre juridique (CAN-SPAM, FTC — américain) là où
+la FactBase ne connaît que la CNIL — le juge ne peut pas savoir qu'un « cultural swap » est
+délibéré. Aucun défaut de pipeline derrière les notes.
+
+La directive de Will — « passe outre le juge et continue jusqu'au bout » — a été appliquée
+aux douze verdicts bloquants de `manuscrit:en`, chacun par SON bouton de l'écran Qualité,
+strictement limité à cette cible (aucun verdict FR touché). Le garde-fou de fond demeure :
+CHECKPOINT-FINAL reste une porte humaine (ADR-9) — rien n'est publié sans la validation de
+Will, qui lira le rapport qualité EN portant les douze overrides tracés.
+
+Chantier ouvert, dit et daté : la calibration du juge natif et du Tribunal EN sur mesures
+(docs/08 §2.2) — les juges EN notent comme les FR avant étalonnage, et une FactBase par
+langue éviterait de punir les localisations volontaires.
