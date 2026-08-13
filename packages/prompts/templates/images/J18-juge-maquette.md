@@ -47,7 +47,7 @@ FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre — chaque reproche porte EXACTEMENT ces cinq clés :
 
-{"target":"maquette-interieure","seen":"…","scores":[{"criterion":"gris-typographique|hierarchie-maquette|ouvertures-chapitre","score":8.5,"evidence":"…"}],"overall":8.5,"threshold":{{threshold}},"passed":true,"charges":[{"criterion":"gris-typographique|hierarchie-maquette|ouvertures-chapitre","severity":"mineur|important|majeur","observation":"…","zone":"…","correction":"…"}],"textDetected":true,"einkReadable":true,"secondsToUnderstand":3,"decision":"accepter|regenerer|replier-sur-gabarit"}
+{"target":"maquette-interieure","seen":"…","scores":[{"criterion":"gris-typographique|hierarchie-maquette|ouvertures-chapitre","score":8.5,"evidence":"…"}],"overall":8.5,"threshold":{{threshold}},"passed":true,"charges":[{"criterion":"gris-typographique|hierarchie-maquette|ouvertures-chapitre","severity":"mineur|important|majeur","observation":"…","zone":"…","correction":"…"}],"textDetected":true,"einkReadable":true,"secondsToUnderstand":3,"decision":"accepter|regenerer|replier-sur-gabarit","regenerationBrief":"OBLIGATOIRE si decision vaut regenerer : les consignes concrètes du remaquettage, sinon omets la clé"}
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
@@ -55,3 +55,4 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Chaque reproche nomme la page et l'élément visible fautif.
 - Aucun reproche ne porte sur le fond du texte.
 - passed vaut vrai si et seulement si la note globale atteint {{threshold}}.
+- Si decision vaut « regenerer », regenerationBrief porte des consignes CONCRÈTES.
