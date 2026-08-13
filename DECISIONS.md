@@ -4470,3 +4470,40 @@ chaque page : le rattrapage des veuves, qui convergeait en 2 passes par chance d
 page, en demande plus — plafond porté à 6, règles cumulées d'une passe à l'autre, quelques
 secondes de rendu local par passe. Les quatre étapes print/kit des deux langues sont
 refabriquées ; l'EPUB, lui, était sain (vérifié par rendu : typographie propre).
+
+## D-088 — La maquette composée : Literata, ouvertures, page de titre — et le sommaire anglais parlait français
+
+Suite directe de D-087, sur la demande de Will : « améliorer fortement la mise en page,
+travaillée et propre, au niveau de 2026/2027 ».
+
+**Le français dans le livre anglais, d'abord.** Le print titrait « Sommaire » et « Lexique »
+en dur — dans les deux langues. L'EPUB porte une table de libellés localisés depuis le
+casseur B8 (« jamais de FR en dur dans un livre EN ») ; le print ne l'avait jamais reçue.
+Même famille que D-086 : la leçon appliquée à un canal, pas au voisin.
+
+**La fonte.** `font-family: serif` donnait le Times du navigateur — correct, jamais composé.
+Le thème embarque désormais **Literata** (SIL OFL, `themes/fonts/`, licence dans le dossier),
+romaine contemporaine dessinée pour la lecture longue. Quatre instances STATIQUES — romain,
+italique, demi-gras, extra-maigre — et surtout pas la variable : mesuré à la sonde, Chromium
+déclare une fonte variable dans le PDF (`FontDescriptor`) **sans écrire son flux**
+(`FontFile`) — un PDF aux fontes non embarquées, que KDP refuse. Le contrôle « fontes
+embarquées » du gate l'a attrapé au premier essai : il vient de payer sa place. Les fontes
+voyagent en `data:` comme les figures (D-087, même contrainte d'origine).
+
+**La composition.** Chiffres elzéviriens dans le texte courant, tabulaires-alignés dans les
+folios du sommaire ; ouvertures de chapitre composées — numéro en grand corps maigre (posé
+par le GÉNÉRATEUR, jamais un compteur CSS : Paged.js fragmente les sections et un compteur
+par fragment mentirait), titre en demi-gras sous filet, lettrine de trois lignes
+(`initial-letter`) ; page de titre en hiérarchie de maquette — titre, sous-titre italique,
+auteur en petites capitales espacées, éditeur au pied.
+
+**Et le juge que Will demande (« il ne faudrait pas un juge sur la mise en page ? ») — OUI,
+et son design est arrêté :** `J18-maquette`, calqué sur J11-visuel (multimodal, pièces
+jointes image). La fabrication print capturera les pages CLÉS du rendu paginé — ouverture de
+chapitre, sommaire, double page courante, page à figure — et les soumettra à une grille de
+maquettiste (gris typographique, hiérarchie, régularité de la grille, ouvertures, sommaire).
+Trois décisions de doctrine : (1) `blocking: false` à la naissance — docs/08 §2.3 réserve
+les seuils à l'humain, un juge non étalonné ne bloque pas un livre ; Will le promeut après
+étalonnage ; (2) zone QUOTA → TDD avant implémentation (CLAUDE.md) ; (3) les contrôles
+mécaniques de D-087 restent la ligne de défense bloquante — le juge voit le LAID, les
+mesures voient le CASSÉ, aucun ne remplace l'autre.

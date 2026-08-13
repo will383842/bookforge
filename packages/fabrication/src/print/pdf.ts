@@ -93,6 +93,17 @@ export function buildPrintHtml(
   } = {},
 ): string {
   const livre = printInputSchema.parse(input);
+  /**
+   * Libellés du paratexte par langue (D-088). L'EPUB porte cette table depuis le casseur
+   * B8 — « jamais de FR en dur dans un livre EN » — et le print ne l'avait jamais reçue :
+   * le livre anglais imprimé titrait son sommaire « Sommaire ». Même famille que D-086 :
+   * la leçon appliquée à un canal, pas au voisin.
+   */
+  const PRINT_LABELS: Record<string, { sommaire: string; lexique: string }> = {
+    fr: { sommaire: "Sommaire", lexique: "Lexique" },
+    en: { sommaire: "Table of Contents", lexique: "Glossary" },
+  };
+  const labels = PRINT_LABELS[livre.language] ?? PRINT_LABELS.fr!;
 
   /**
    * Les figures sont EMBARQUÉES en `data:` — jamais référencées en `file://` (D-087).
@@ -170,16 +181,23 @@ export function buildPrintHtml(
     )
     .join("");
   sections.push(
-    `<section class="piece" data-kind="sommaire"><h1>Sommaire</h1>` +
+    `<section class="piece" data-kind="sommaire"><h1>${escapeXml(labels.sommaire)}</h1>` +
       `<div class="corps"><ol class="sommaire">${entrees}</ol></div></section>`,
   );
 
+  let numeroChapitre = 0;
   for (const [index, piece] of piecesOrdonnees.entries()) {
     // Le print ne clique pas : les termes du lexique se rendent en emphase, toujours.
     const rendu = pivotToXhtml(piece.content, refs, { lexiqueFile: null });
+    // Le NUMÉRO d'ouverture vient d'ici, jamais d'un compteur CSS : Paged.js fragmente
+    // les sections, et un compteur incrémenté par fragment mentirait (D-088).
+    const numero =
+      piece.kind === "chapitre"
+        ? `<p class="numero-chapitre" aria-hidden="true">${String(++numeroChapitre)}</p>`
+        : "";
     sections.push(
       `<section class="piece" id="piece-${index}" data-kind="${escapeXml(piece.kind)}">` +
-        `<h1>${escapeXml(piece.title)}</h1><div class="corps">${rendu.body}</div></section>`,
+        `${numero}<h1>${escapeXml(piece.title)}</h1><div class="corps">${rendu.body}</div></section>`,
     );
   }
 
@@ -189,7 +207,7 @@ export function buildPrintHtml(
       .map((e) => `<dt>${escapeXml(e.term)}</dt><dd>${escapeXml(e.definition)}</dd>`)
       .join("");
     sections.push(
-      `<section class="piece" data-kind="lexique"><h1>Lexique</h1>` +
+      `<section class="piece" data-kind="lexique"><h1>${escapeXml(labels.lexique)}</h1>` +
         `<div class="corps"><dl class="lexique">${entrees}</dl></div></section>`,
     );
   }
@@ -209,6 +227,37 @@ export function buildPrintHtml(
   sections.push(...numerotees);
 
   const css = readFileSync(join(themesRoot(), "print.css"), "utf8");
+  /**
+   * Les FONTES embarquées en `data:` (D-088) — même contrainte d'origine que les figures
+   * (D-087) : le document vit sur `about:blank`, qui ne charge aucun `file://`. Literata
+   * est VARIABLE (graisses 200-900 dans un seul fichier) : deux `@font-face` suffisent,
+   * romain et italique. Une fonte absente retombe sur `serif` — le PDF sort, et le
+   * contrôle des fontes embarquées dira ce qui a été réellement composé.
+   */
+  const fontFaces = (
+    [
+      // Des instances STATIQUES, jamais la variable : Chromium déclare la fonte variable
+      // dans le PDF (`FontDescriptor`) sans écrire son flux (`FontFile`) — un PDF aux
+      // fontes non embarquées, que KDP refuse. Mesuré à la sonde, attrapé par le contrôle
+      // « fontes embarquées » du gate.
+      ["Literata-Regular.ttf", "normal", "400"],
+      ["Literata-Italic.ttf", "italic", "400"],
+      ["Literata-SemiBold.ttf", "normal", "600"],
+      ["Literata-ExtraLight.ttf", "normal", "200"],
+    ] as const
+  )
+    .map(([fichier, style, graisse]) => {
+      try {
+        const donnees = readFileSync(join(themesRoot(), "fonts", fichier)).toString("base64");
+        return (
+          `@font-face { font-family: "Literata"; font-style: ${style}; ` +
+          `font-weight: ${graisse}; src: url(data:font/ttf;base64,${donnees}) format("truetype"); }`
+        );
+      } catch {
+        return "";
+      }
+    })
+    .join("\n");
   const pages =
     options.pageCountOverride ??
     estimatePageCount(
@@ -219,7 +268,7 @@ export function buildPrintHtml(
   return (
     `<!DOCTYPE html><html lang="${escapeXml(livre.language)}"><head><meta charset="utf-8"/>` +
     `<title>${escapeXml(livre.title)}</title>` +
-    `<style>${css}\n:root { --gouttiere: ${gutterIn(pages)}in; }</style>` +
+    `<style>${fontFaces}\n${css}\n:root { --gouttiere: ${gutterIn(pages)}in; }</style>` +
     `</head><body>${sections.join("\n")}</body></html>`
   );
 }
@@ -614,9 +663,11 @@ export async function renderPrintPdf(
       const titresOrphelins: number[] = [];
       pagesDom.forEach((pageEl, index) => {
         if (pageEl.querySelector("section.piece[data-kind] > h1") === null) return;
-        if (pageEl.querySelector("section.piece[data-kind] .corps p") === null &&
-            pageEl.querySelector("section.piece[data-kind] .corps li") === null &&
-            pageEl.querySelector("section.piece[data-kind] .corps dt") === null) {
+        if (
+          pageEl.querySelector("section.piece[data-kind] .corps p") === null &&
+          pageEl.querySelector("section.piece[data-kind] .corps li") === null &&
+          pageEl.querySelector("section.piece[data-kind] .corps dt") === null
+        ) {
           titresOrphelins.push(index + 1);
         }
       });
@@ -628,8 +679,9 @@ export async function renderPrintPdf(
        */
       const figuresCassees = (
         [
-          ...((fenetre.document as unknown as { querySelectorAll(s: string): ArrayLike<Noeud> })
-            .querySelectorAll("img") as unknown as Iterable<
+          ...((
+            fenetre.document as unknown as { querySelectorAll(s: string): ArrayLike<Noeud> }
+          ).querySelectorAll("img") as unknown as Iterable<
             Noeud & { complete?: boolean; naturalWidth?: number }
           >),
         ] as (Noeud & { complete?: boolean; naturalWidth?: number })[]

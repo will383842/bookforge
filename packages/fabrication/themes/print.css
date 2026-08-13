@@ -88,10 +88,22 @@
   }
 }
 
+/*
+ * LA FONTE DE LABEUR : Literata (SIL OFL, `themes/fonts/`), une romaine contemporaine
+ * dessinée pour la lecture longue, à graisse et axe optique variables. Le générique
+ * `serif` donnait le Times du navigateur — correct, jamais composé. Les `@font-face`
+ * sont INJECTÉS par le générateur en `data:` (même contrainte que les figures, D-087 :
+ * `about:blank` ne charge pas de `file://`) — cette feuille n'a donc pas d'`url()` à
+ * porter, seulement l'usage.
+ */
 html {
-  font-family: serif;
+  font-family: "Literata", serif;
   font-size: var(--corps);
   line-height: var(--ligne);
+  /* Chiffres elzéviriens dans le texte courant — la marque d'une composition de livre.
+   * Les folios et le sommaire repassent en chiffres tabulaires là où ils comptent. */
+  font-variant-numeric: oldstyle-nums;
+  font-kerning: normal;
 }
 
 body {
@@ -118,9 +130,43 @@ section.piece {
 section.piece > h1 {
   string-set: titre-chapitre content(text);
   font-size: var(--corps-h1);
-  line-height: calc(2 * var(--ligne));
+  font-weight: 600;
+  line-height: calc(1.5 * var(--ligne));
+  letter-spacing: 0.01em;
   margin: calc(4 * var(--ligne)) 0 calc(2 * var(--ligne));
   page-break-after: avoid;
+}
+
+/*
+ * L'OUVERTURE DE CHAPITRE, composée (D-088) : le numéro en grand corps maigre au-dessus
+ * du titre, un filet court dessous, et une lettrine sur le premier paragraphe. C'est la
+ * grammaire visuelle d'un livre mis en pages, pas d'un document imprimé. Le numéro vient
+ * du GÉNÉRATEUR (`.numero-chapitre`), jamais d'un compteur CSS : Paged.js fragmente les
+ * sections, et un compteur incrémenté par fragment mentirait.
+ */
+section.piece[data-kind="chapitre"] p.numero-chapitre {
+  font-size: calc(2.4 * var(--corps-h1));
+  font-weight: 200;
+  line-height: calc(3 * var(--ligne));
+  margin: calc(3 * var(--ligne)) 0 0;
+  text-indent: 0;
+  text-align: left;
+  font-variant-numeric: lining-nums;
+  opacity: 0.35;
+  page-break-after: avoid;
+}
+
+section.piece[data-kind="chapitre"] > h1 {
+  margin-top: 0;
+  padding-bottom: calc(0.75 * var(--ligne));
+  border-bottom: 0.6pt solid currentColor;
+}
+
+/* La lettrine : trois lignes, graisse posée — sur le premier paragraphe du chapitre. */
+section.piece[data-kind="chapitre"] .corps > p:first-child::first-letter {
+  initial-letter: 3;
+  font-weight: 600;
+  padding-right: 0.12em;
 }
 
 h2 {
@@ -282,7 +328,8 @@ ol.sommaire li.entree-sommaire .points {
 
 ol.sommaire li.entree-sommaire a.folio::after {
   content: target-counter(attr(href), page);
-  font-variant-numeric: tabular-nums;
+  /* Tabulaires ET alignés (lining) : une colonne de folios se lit en colonne. */
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /*
@@ -290,8 +337,50 @@ ol.sommaire li.entree-sommaire a.folio::after {
  * d'assistance : le titre composé est un `<p>` pour ne pas voler à `string-set` le
  * `titre-chapitre` des en-têtes courants.
  */
+/*
+ * LA PAGE DE TITRE, composée (D-088). Elle empilait quatre paragraphes au fil du texte —
+ * une page de garde de rapport, pas de livre. La hiérarchie est celle d'une maquette :
+ * titre en grand corps, sous-titre en italique maigre, filet court, auteur en petites
+ * capitales espacées, éditeur au pied de page.
+ */
+section.piece.page-de-titre {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  height: 7.4in;
+}
+
+section.piece.page-de-titre p {
+  text-indent: 0;
+  text-align: center;
+}
+
 section.piece.page-de-titre p.titre-compose {
-  font-size: var(--corps-h1);
+  margin-top: calc(8 * var(--ligne));
+  font-size: calc(1.4 * var(--corps-h1));
+  font-weight: 600;
   line-height: calc(2 * var(--ligne));
   margin-bottom: var(--ligne);
+}
+
+section.piece.page-de-titre p.sous-titre {
+  font-style: italic;
+  font-size: var(--corps-h3);
+  line-height: calc(1.25 * var(--ligne));
+  margin: 0 calc(2 * var(--ligne));
+}
+
+section.piece.page-de-titre p.auteur {
+  margin-top: calc(4 * var(--ligne));
+  font-variant: small-caps;
+  letter-spacing: 0.14em;
+  font-size: var(--corps-h3);
+}
+
+section.piece.page-de-titre p.editeur {
+  margin-top: auto;
+  font-size: var(--corps-legende);
+  letter-spacing: 0.08em;
+  font-variant: small-caps;
+  opacity: 0.75;
 }
