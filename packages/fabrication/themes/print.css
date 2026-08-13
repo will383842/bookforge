@@ -177,7 +177,10 @@ section.piece[data-kind="chapitre"] > h1 {
 }
 
 /* La lettrine : trois lignes, graisse posée — sur le premier paragraphe du chapitre. */
-section.piece[data-kind="chapitre"] .corps > p:first-child::first-letter {
+/* :not([data-split-from]) — Paged.js recoupe les paragraphes en fragments qui restent
+ * p:first-child sur leur page : sans la garde, la lettrine se réappliquait au fragment
+ * — un « r » géant au milieu d'un mot coupé, vu page 31 du livre pilote (D-092). */
+section.piece[data-kind="chapitre"] .corps > p:first-child:not([data-split-from])::first-letter {
   initial-letter: 3;
   font-weight: 600;
   padding-right: 0.12em;
