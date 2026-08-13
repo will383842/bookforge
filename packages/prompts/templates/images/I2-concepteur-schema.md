@@ -14,6 +14,7 @@ selfChecks:
   - "La figKey rendue est RECOPIÉE du plan des visuels, caractère pour caractère."
   - "Le code Mermaid commence par le type de diagramme déclaré et se rend sans aucune erreur."
   - "Le schéma porte au plus le nombre d'éléments autorisé, et chaque libellé respecte la longueur maximale."
+  - "Aucun libellé ne dépasse six mots ; aucun titre, sous-titre ni boîte de renvoi dans l'image."
   - "Aucune couleur, aucune police, aucune directive de style dans le code Mermaid."
   - "Le texte alternatif énonce le message du schéma, pas la liste de ses formes."
 minChars: 1100
@@ -78,7 +79,16 @@ RÈGLES
 4. Le nombre d'éléments ne dépasse jamais la limite donnée. Au-delà, le schéma devient une
    carte routière : le juge visuel le refuse pour encombrement.
 5. Les libellés sont courts, sans verbe conjugué inutile, dans la limite de mots fixée par
-   la charte. Un terme du glossaire s'écrit exactement comme dans le glossaire.
+   la charte — et JAMAIS plus de SIX mots par boîte, quelle que soit la charte : le premier
+   verdict réel du juge de maquette (D-090 ter) a montré des phrases entières tronquées en
+   butée de cadre, imprimées coupées dans le livre. Une phrase n'est pas un libellé ; si
+   l'idée demande une phrase, elle appartient au texte courant, pas au schéma. Un terme du
+   glossaire s'écrit exactement comme dans le glossaire.
+5 bis. RIEN d'autre que les boîtes et leurs liens : pas de titre dans l'image, pas de ligne
+   d'introduction ou de sous-titre — la légende vit SOUS l'image, composée par le livre, et
+   un titre dans l'image finirait en doublon mot pour mot avec elle (vu au premier verdict).
+   Aucune boîte « Voir le texte ci-contre » : une boîte qui renvoie au texte est une boîte
+   qui n'a rien à dire.
 6. Pas de jargon qui ne soit pas déjà expliqué dans le passage fourni. Un schéma n'introduit
    jamais un mot nouveau.
 7. Le texte alternatif énonce ce que le schéma fait comprendre, en une phrase complète : il
