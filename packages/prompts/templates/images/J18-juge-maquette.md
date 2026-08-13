@@ -45,7 +45,9 @@ RÈGLES
 
 FORMAT DE SORTIE
 
-Un objet JSON conforme au schéma des verdicts visuels, et rien d'autre.
+Un objet JSON, et rien d'autre — chaque reproche porte EXACTEMENT ces cinq clés :
+
+{"target":"maquette-interieure","seen":"…","scores":[{"criterion":"gris-typographique|hierarchie-maquette|ouvertures-chapitre","score":8.5,"evidence":"…"}],"overall":8.5,"threshold":{{threshold}},"passed":true,"charges":[{"criterion":"gris-typographique|hierarchie-maquette|ouvertures-chapitre","severity":"mineur|important|majeur","observation":"…","zone":"…","correction":"…"}],"textDetected":true,"einkReadable":true,"secondsToUnderstand":3,"decision":"accepter|regenerer|replier-sur-gabarit"}
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
