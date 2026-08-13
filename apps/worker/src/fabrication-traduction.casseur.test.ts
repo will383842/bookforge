@@ -107,6 +107,7 @@ function prismaFactice(options: {
     pipelineRun: { findUniqueOrThrow: async () => ({ editionId: "ed-fr" }) },
     edition: {
       findUniqueOrThrow: async () => ({ id: "ed-fr", versionLabel: "1.0" }),
+      update: async () => ({ id: "ed-fr" }), // D-085
       findFirst: async () =>
         options.editionEnExistante === true ? { id: "ed-en", versionLabel: "1.0" } : null,
       create: async () => {

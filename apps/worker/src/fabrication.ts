@@ -841,7 +841,7 @@ export async function runPrintFabrication(
   const html = buildPrintHtml(entreesPrint(ctx, glossaire), figures);
 
   const browser = await getRenderBrowser();
-  let { pdf, pageCount, checks } = await renderPrintPdf(browser, html);
+  let { pdf, pageCount, checks, apercus } = await renderPrintPdf(browser, html);
 
   // La GOUTTIÈRE dépend du palier de pages, et la première passe la calcule sur une
   // ESTIMATION par mots : si le compte réel change de palier (150/400), le livre serait
@@ -861,7 +861,7 @@ export async function runPrintFabrication(
       { pageCountReel: pageCount },
       "gouttière recomposée sur le compte de pages réel (changement de palier)",
     );
-    ({ pdf, pageCount, checks } = await renderPrintPdf(
+    ({ pdf, pageCount, checks, apercus } = await renderPrintPdf(
       browser,
       buildPrintHtml(entreesPrint(ctx, glossaire), figures, { pageCountOverride: pageCount }),
     ));
@@ -972,6 +972,15 @@ export async function runPrintFabrication(
       { checks: bloquants },
     );
   }
+  /**
+   * J18 — le juge de maquette REGARDE les pages capturées (D-090). Non bloquant : seul le
+   * quota fermé remonte (le run se met en pause, comme partout) ; toute autre défaillance
+   * est journalisée et la fabrication rend son PDF — les contrôles mécaniques ci-dessus
+   * restent la défense bloquante.
+   */
+  const { jugerMaquetteSansBloquer } = await import("./maquette");
+  await jugerMaquetteSansBloquer(deps, runId, ctx, ctx.step.locale ?? "fr", apercus);
+
   return { format: "print", filePath, sizeBytes: pdf.byteLength, pageCount, checks: controles };
 }
 

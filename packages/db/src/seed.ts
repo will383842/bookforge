@@ -2,7 +2,7 @@
  * Seeds IDEMPOTENTS (docs/17 lot 1 : « seeds idempotents (moules, juges, profils,
  * gabarits vides) » ; docs/04 §3 : « toute migration régénère les seeds idempotents »).
  *
- * Contenu exigé par docs/03 §3 : 9 moules, 44 grilles de juges ((17 + 5) × 2 langues),
+ * Contenu exigé par docs/03 §3 : 9 moules, 46 grilles de juges ((17 + 5 + J18, D-090) × 2 langues),
  * 3 profils de narration, 1 persona d'exemple, les 57 gabarits de prompts — auxquels
  * s'ajoutent, depuis docs/10 §4, « les gabarits de moule […] déclarés par la config du
  * moule qui les possède ». Le compte écrit en base est donc « 57 + somme des gabarits
@@ -279,9 +279,9 @@ export function checkSeedInvariants(): string[] {
   if (MOLD_SEEDS.length !== 9) {
     problems.push(`9 moules attendus (docs/03 §3), ${MOLD_SEEDS.length} déclarés.`);
   }
-  if (JUDGE_SEEDS.length !== 44) {
+  if (JUDGE_SEEDS.length !== 46) {
     problems.push(
-      `44 définitions de juges attendues — (17 + 5) × 2 langues (docs/03 §3, docs/08 §1), ` +
+      `46 définitions de juges attendues — (17 + 5 fiction + J18-maquette) × 2 langues (docs/03 §3, docs/08 §1, D-090), ` +
         `${JUDGE_SEEDS.length} déclarées.`,
     );
   }

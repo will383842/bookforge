@@ -170,7 +170,7 @@ describe("les 57 sont RÉDIGÉS (docs/17 §4, gate du lot 3)", () => {
       audio: 5,
       buzz: 8,
       ecriture: 11,
-      images: 6,
+      images: 7, // J18-juge-maquette depuis D-090
       recherche: 6,
       reecriture: 6,
       strategie: 6,

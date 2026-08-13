@@ -1,0 +1,37 @@
+{
+  "target": "maquette-interieure",
+  "seen": "Quatre pages intérieures d'un broché 6×9 : une ouverture de chapitre avec numéro en grand corps maigre, titre demi-gras sous filet et lettrine de trois lignes ; un sommaire folioté à points de conduite ; une page de texte courant justifié en Literata ; une page portant un schéma centré et sa légende italique.",
+  "scores": [
+    {
+      "criterion": "gris-typographique",
+      "score": 8.4,
+      "evidence": "Texte courant régulier, justification propre, césures discrètes ; aucune lézarde sur la page de labeur."
+    },
+    {
+      "criterion": "hierarchie-maquette",
+      "score": 8.6,
+      "evidence": "Numéro, titre, texte et légende se distinguent au premier regard, sans concurrence de graisse."
+    },
+    {
+      "criterion": "ouvertures-chapitre",
+      "score": 8.2,
+      "evidence": "Blanc de tête équilibré ; lettrine assise sur trois lignes, filet qui clôt le bloc-titre."
+    }
+  ],
+  "overall": 8.4,
+  "threshold": 7.5,
+  "passed": true,
+  "charges": [
+    {
+      "criterion": "gris-typographique",
+      "severity": "mineur",
+      "observation": "Deux lignes consécutives se terminent par une césure sur la page de texte courant.",
+      "zone": "bas de la page courante",
+      "correction": "Autoriser une entorse de justification d'un demi-point pour casser la seconde césure."
+    }
+  ],
+  "einkReadable": true,
+  "secondsToUnderstand": 3,
+  "decision": "accepter",
+  "textDetected": true
+}

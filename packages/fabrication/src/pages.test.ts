@@ -16,9 +16,12 @@ import {
 } from "./pages.js";
 
 describe("estimatePageCount", () => {
-  it("le cas MESURÉ du Livre d'Or : 5 263 mots, 13 pièces → dans la tolérance de 46 pages réelles", () => {
+  it("le cas MESURÉ du Livre d'Or : 5 263 mots, 13 pièces → dans la tolérance de 38 pages réelles", () => {
+    // 38 pages depuis l'imposition D-089 (option B) : les liminaires ne forcent plus de
+    // belle page — l'ancienne mesure était 46 pour le MÊME livre. La tolérance reste celle
+    // du dos (0,5 mm ≈ 9 pages, D-029) : au-delà, le full-wrap serait recomposé pour rien.
     const estime = estimatePageCount(5_263, 13);
-    expect(Math.abs(estime - 46)).toBeLessThanOrEqual(8);
+    expect(Math.abs(estime - 38)).toBeLessThanOrEqual(8);
   });
 
   it("compte corps + ouvertures + pages fixes", () => {

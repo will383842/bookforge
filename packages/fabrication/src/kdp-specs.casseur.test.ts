@@ -199,10 +199,13 @@ describe("estimatePageCount — jamais sous le plancher KDP, frontière du texte
   });
 
   it("FRONTIÈRE ARGENT (formule recalibrée) : le passage 79/80 pages bascule le texte de dos", () => {
-    // Aux pièces par défaut (DEFAULT_ASSEMBLED_PIECES), l'overhead vaut
-    // DEFAULT_ASSEMBLED_PIECES × 2 + 4 pages : la frontière du corps est
-    // (80 − overhead) × 300 mots.
-    const overhead = DEFAULT_ASSEMBLED_PIECES * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES;
+    // Aux pièces par défaut, l'overhead vaut DEFAULT_ASSEMBLED_PIECES × 1,2 + 4 pages
+    // (imposition D-089) — FRACTIONNAIRE, arrondi au plafond par la formule : la
+    // frontière du corps se calcule sur l'overhead ARRONDI, sinon on vise 80 et on
+    // obtient 81.
+    const overhead = Math.ceil(
+      DEFAULT_ASSEMBLED_PIECES * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES,
+    );
     const frontiere = (80 - overhead) * WORDS_PER_PRINT_PAGE;
     expect(estimatePageCount(frontiere)).toBe(80);
     expect(spineTextAllowed(estimatePageCount(frontiere))).toBe(true);

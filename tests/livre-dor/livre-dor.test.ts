@@ -532,9 +532,11 @@ describe("le Tribunal a jugé le Livre d'Or (gate du lot 4, docs/17)", () => {
       // L'obligation de charge (docs/08 §2) : au moins un reproche cité, même en passant.
       expect(charges.length, `${verdict.judgeKey} ${verdict.targetId}`).toBeGreaterThan(0);
       for (const charge of charges) {
-        if (verdict.targetType === "asset") {
+        if (verdict.targetType === "asset" || verdict.judgeKey === "J18-maquette") {
           // On ne cite pas une image : le reproche visuel désigne CE QUI EST VU et OÙ
-          // (`visualChargeSchema`) — même anti-complaisance, autre matière.
+          // (`visualChargeSchema`) — même anti-complaisance, autre matière. J18-maquette
+          // (D-090) juge des PAGES rendues : même régime que les assets, sa cible est un
+          // `book` mais sa matière est visuelle.
           expect(typeof charge.observation, `${verdict.judgeKey} : reproche sans observation`).toBe(
             "string",
           );

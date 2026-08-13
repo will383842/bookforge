@@ -4533,3 +4533,31 @@ fixture d'intégration passe de 20 à 16 (l'imposition a maigri, pas le livre).
 
 Format du livre, pour mémoire (question de Will) : 6×9 po = 15,24 × 22,86 cm, le « US
 Trade » de KDP (docs/13 §2).
+
+## D-090 — J18-maquette : le juge qui regarde les pages (implémenté)
+
+Demandé par Will (« il ne faudrait pas un juge sur la mise en page ? »), conçu dans D-088,
+livré ici — TDD d'abord, zone quota oblige (5 épreuves avant le câblage).
+
+**Ce qu'il fait.** `renderPrintPdf` capture les pages CLÉS du DOM paginé — ouverture de
+chapitre, sommaire, page à figure, page courante — les écrit sous
+`assets/<livre>/maquette/<locale>/`, et `J18-juge-maquette` (Opus, multimodal, motif J11)
+les REGARDE avec une grille de maquettiste : gris typographique, hiérarchie, ouvertures.
+Verdict tracé (`maquette:<locale>`), visible à l'écran Qualité, arbitrable comme les autres.
+
+**Doctrine tenue.** Non bloquant à la naissance (docs/08 §2.3 — un juge jamais étalonné ne
+gèle pas un livre ; Will le promeut après étalonnage) ; seul le QUOTA fermé remonte — toute
+autre défaillance du juge est journalisée et avalée : la fabrication a déjà prouvé son PDF
+par les contrôles mécaniques de D-087, qui restent la défense bloquante. Le refus d'un juge
+n'est jamais transformé en panne — la leçon de D-083, appliquée dès la naissance.
+
+**Les comptes contractuels bougent, et c'est dit** : 58 gabarits (le « 57 » de docs/07 §1
+date d'avant le juge de maquette), 45 juges. L'énumération des critères visuels gagne trois
+regards (`gris-typographique`, `hierarchie-maquette`, `ouvertures-chapitre`), la cible
+`maquette-interieure` rejoint les verdicts visuels.
+
+**Recalibrage d'entraînement de D-089, payé ici** : l'estimateur de pages composait encore
+la couverture sur l'ancienne imposition (2 pages par pièce) — le Livre d'Or a rejeté le
+full-wrap à 48 pages estimées contre 38 réelles, EXACTEMENT le rejet pour lequel cette
+estimation est archivée. `PAGES_PER_PIECE_OPENING` passe à 1,2 (mesuré), la géométrie de la
+fixture I6 est recalée (laize 313,32, dos 2,17, safeArea 294,26).

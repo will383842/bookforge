@@ -61,6 +61,7 @@ export const PROMPT_KEYS = [
   "I3-concepteur-graphique",
   "I4-prompteur-illustration",
   "I5-juge-visuel",
+  "J18-juge-maquette",
   "I6-prompteur-couverture",
   // C.7 — audio
   "U1-adaptateur-oral",
@@ -87,7 +88,8 @@ export const PROMPT_KEYS = [
 export type PromptKey = (typeof PROMPT_KEYS)[number];
 
 /** Le compte de référence du projet. Toute divergence est un défaut, jamais un ajustement. */
-export const CORE_PROMPT_COUNT = 57;
+// 58 depuis D-090 : J18-juge-maquette rejoint la famille I (le « 57 » de docs/07 §1 date d'avant le juge de maquette — écart consigné).
+export const CORE_PROMPT_COUNT = 58;
 
 /** Racine des gabarits, résolue depuis ce fichier (jamais un chemin en dur). */
 export function templatesRoot(): string {

@@ -364,6 +364,8 @@ export const visualTargetSchema = z.enum([
   "visuel-interne",
   "couverture-face",
   "couverture-depliee",
+  /** Pages intérieures composées, jugées par J18-maquette (D-090). */
+  "maquette-interieure",
 ]);
 
 /** Critères de J11 (annexe 99 D.1 J11, docs/11 §1.4 et §4.5). */
@@ -377,6 +379,10 @@ export const visualCriterionSchema = z.enum([
   "absence-de-texte-parasite",
   "hierarchie-couverture",
   "zone-code-barres",
+  /* Les trois regards de J18-maquette (D-090) : pages intérieures composées. */
+  "gris-typographique",
+  "hierarchie-maquette",
+  "ouvertures-chapitre",
 ]);
 
 /**

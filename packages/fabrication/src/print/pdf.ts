@@ -279,6 +279,8 @@ export interface PrintPdfResult {
   pdf: Buffer;
   /** Le compte de pages RÉEL, sorti de la pagination — l'autorité du full-wrap. */
   pageCount: number;
+  /** Pages clés capturées pour J18-maquette (D-090) : ouverture, sommaire, figure, courante. */
+  apercus: { role: string; png: Buffer }[];
   /**
    * Contrôles mécaniques mesurés SUR la pagination (docs/13 §2 bis).
    *
@@ -889,7 +891,38 @@ export async function renderPrintPdf(
       },
     ];
 
-    return { pdf, pageCount: mesures.total, checks };
+    /**
+     * LES APERÇUS DE MAQUETTE (D-090) — les pages que J18-maquette regardera. Capturées
+     * sur le DOM PAGINÉ, avant fermeture : ouverture du premier chapitre, sommaire, la
+     * page qui suit l'ouverture (texte courant), une page à figure. Une page absente est
+     * simplement omise — un livre sans figure n'a pas d'aperçu de figure.
+     */
+    const apercus: { role: string; png: Buffer }[] = [];
+    const CIBLES: readonly [string, string][] = [
+      ["ouverture", '.pagedjs_page:has(section.piece[data-kind="chapitre"] .numero-chapitre)'],
+      ["sommaire", '.pagedjs_page:has(section.piece[data-kind="sommaire"] > h1)'],
+      ["figure", ".pagedjs_page:has(figure img)"],
+    ];
+    for (const [role, selecteur] of CIBLES) {
+      const element = await page.$(selecteur);
+      if (element === null) continue;
+      apercus.push({ role, png: (await element.screenshot({ type: "png" })) as Buffer });
+    }
+    const ouverture = await page.$(CIBLES[0]![1]);
+    if (ouverture !== null) {
+      const suivante = await page.evaluateHandle((el: unknown) => {
+        return (el as { nextElementSibling: unknown }).nextElementSibling;
+      }, ouverture);
+      const suivanteEl = suivante.asElement();
+      if (suivanteEl !== null) {
+        apercus.push({
+          role: "courante",
+          png: (await suivanteEl.screenshot({ type: "png" })) as Buffer,
+        });
+      }
+    }
+
+    return { pdf, pageCount: mesures.total, checks, apercus };
   } finally {
     await page.close();
   }

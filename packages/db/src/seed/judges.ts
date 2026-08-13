@@ -1,5 +1,5 @@
 /**
- * Les 44 `JudgeDefinition` : (17 juges + 5 juges fiction) × 2 langues
+ * Les 46 `JudgeDefinition` : (17 juges + 5 fiction + J18-maquette, D-090) × 2 langues
  * (docs/03 §3, docs/08 §1, annexe 99 D.1).
  *
  * docs/08 §2 impose des **grilles ancrées** : « chaque note est définie par des exemples
@@ -1492,12 +1492,97 @@ const FICTION_JUDGE_SPECS: readonly JudgeSpec[] = [
       ],
     },
   },
+  {
+    /**
+     * J18 — LE JUGE DE MAQUETTE (D-090, demandé par Will après D-087 : « il ne faudrait
+     * pas un juge sur la mise en page ? »). Multimodal : il REGARDE des pages intérieures
+     * du PDF paginé — ouverture de chapitre, sommaire, page courante, page à figure.
+     *
+     * NON BLOQUANT à sa naissance : docs/08 §2.3 réserve les seuils à l'humain, et un juge
+     * jamais étalonné ne gèle pas un livre. Les contrôles mécaniques de D-087 restent la
+     * défense bloquante — le juge voit le LAID, les mesures voient le CASSÉ. Will le
+     * promeut (`blocking: true`) après étalonnage.
+     */
+    key: "J18-maquette",
+    blocking: false,
+    multimodal: true,
+    targets: ["book"],
+    minCharges: 1,
+    fr: {
+      name: "Juge de Maquette",
+      mission:
+        "Regarder les pages intérieures composées du broché : gris typographique, hiérarchie des niveaux, ouvertures de chapitre, sommaire, assise des figures.",
+      criteria: [
+        {
+          key: "gris",
+          label: "Gris typographique",
+          anchors: [
+            [3, "Lézardes, rivières ou justification qui bâille."],
+            [6, "Page régulière mais césures ou espacements perfectibles."],
+            [9, "Gris régulier, justification propre, césures discrètes."],
+          ],
+        },
+        {
+          key: "hierarchie",
+          label: "Hiérarchie des niveaux",
+          anchors: [
+            [3, "Titres, texte et légendes se confondent."],
+            [6, "Niveaux distincts mais rapports de force maladroits."],
+            [9, "Chaque niveau se lit au premier regard, sans crier."],
+          ],
+        },
+        {
+          key: "ouvertures",
+          label: "Ouvertures de chapitre",
+          anchors: [
+            [3, "Ouverture nue ou déséquilibrée, blancs subis."],
+            [6, "Ouverture composée mais blancs mal répartis."],
+            [9, "Numéro, titre, lettrine : équilibre de maquette."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Layout Judge",
+      mission:
+        "Look at the composed interior pages of the paperback: typographic colour, level hierarchy, chapter openings, table of contents, figure placement.",
+      criteria: [
+        {
+          key: "gris",
+          label: "Typographic colour",
+          anchors: [
+            [3, "Rivers, gaps or loose justification."],
+            [6, "Even page but hyphenation or spacing could improve."],
+            [9, "Even colour, clean justification, discreet hyphenation."],
+          ],
+        },
+        {
+          key: "hierarchie",
+          label: "Level hierarchy",
+          anchors: [
+            [3, "Titles, text and captions blur together."],
+            [6, "Distinct levels but awkward proportions."],
+            [9, "Every level reads at first glance, without shouting."],
+          ],
+        },
+        {
+          key: "ouvertures",
+          label: "Chapter openings",
+          anchors: [
+            [3, "Bare or unbalanced opening, accidental whitespace."],
+            [6, "Composed opening but whitespace poorly distributed."],
+            [9, "Numeral, title, drop cap: a designed balance."],
+          ],
+        },
+      ],
+    },
+  },
 ];
 
-/** Les 22 juges (17 + 5 fiction), toutes langues confondues. */
+/** Les 23 juges (17 + 5 fiction + J18-maquette, D-090), toutes langues confondues. */
 export const ALL_JUDGE_SPECS: readonly JudgeSpec[] = [...JUDGE_SPECS, ...FICTION_JUDGE_SPECS];
 
-/** Les 44 définitions à seeder : 22 juges × 2 langues (docs/03 §3, docs/08 §1). */
+/** Les 46 définitions à seeder : 23 juges × 2 langues (docs/03 §3, docs/08 §1, D-090). */
 export const JUDGE_SEEDS: readonly JudgeSeed[] = ALL_JUDGE_SPECS.flatMap((spec) =>
   (["fr", "en"] as const).map((language) => ({
     key: spec.key,

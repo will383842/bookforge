@@ -65,6 +65,8 @@ const prismaFactice = (surcharges: { exports?: unknown[] } = {}) =>
     },
     edition: {
       findUniqueOrThrow: async () => ({ id: "ed1", versionLabel: "v1" }),
+      // D-085 : le kit écrit désormais son contrat dans `Edition.kdpKit` après writeKdpKit.
+      update: async () => ({ id: "ed1" }),
     },
     export: {
       findMany: async () => surcharges.exports ?? [exportEpub()],

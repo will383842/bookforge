@@ -283,6 +283,12 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
     role: "Agent VISION : lisibilité, charte, texte déformé, message en 3 s (J11)",
   },
   {
+    key: "J18-juge-maquette",
+    phase: "images",
+    model: "opus",
+    role: "Agent VISION maquette : gris typo, hiérarchie, ouvertures, sommaire (J18, D-090)",
+  },
+  {
     key: "I6-prompteur-couverture",
     phase: "images",
     model: "opus",
@@ -402,7 +408,8 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
  * LE référentiel du projet (docs/07 §1). Toute dérive de ce nombre casse le gate :
  * c'est voulu — le catalogue est un contrat, pas une suggestion.
  */
-export const CORE_PROMPT_COUNT = 57;
+// 58 depuis D-090 : J18-juge-maquette rejoint la famille I (le « 57 » de docs/07 §1 date d'avant le juge de maquette — écart consigné).
+export const CORE_PROMPT_COUNT = 58;
 
 /* ------------------------------------------------- gabarits de moule (docs/10 §4) */
 

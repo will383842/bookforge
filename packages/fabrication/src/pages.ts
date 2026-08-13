@@ -21,8 +21,14 @@ import { KDP_SPECS, type PaperType } from "./kdp-specs.js";
 /** Mots de texte courant par page d'un 6×9 au thème print (mesuré, pas supposé). */
 export const WORDS_PER_PRINT_PAGE = 300;
 
-/** Coût moyen d'UNE ouverture de pièce : page d'ouverture + demi-blanche recto (mesuré). */
-export const PAGES_PER_PIECE_OPENING = 2;
+/**
+ * Coût moyen d'UNE ouverture de pièce. RECALIBRÉ pour l'imposition D-089 (option B,
+ * arbitrage de Will) : seules les pièces de STRUCTURE ouvrent en belle page, les
+ * liminaires coulent recto ou verso — le coût moyen tombe de 2 (ouverture + demi-blanche
+ * systématique) à ~1,2 (l'ouverture, plus la blanche occasionnelle des chapitres). Mesuré
+ * sur le Livre d'Or : 38 pages réelles là où l'ancienne imposition en donnait 46.
+ */
+export const PAGES_PER_PIECE_OPENING = 1.2;
 
 /** Pages fixes hors pièces : faux-titre/titre, copyright, garde de fin. */
 export const FIXED_FRONT_PAGES = 4;
@@ -48,8 +54,12 @@ export function estimatePageCount(
 ): number {
   const mots = z.number().finite().nonnegative().parse(totalWords);
   const pieces = z.number().int().finite().nonnegative().parse(assembledPieceCount);
+  // `ceil` sur la SOMME : le coût d'ouverture est fractionnaire depuis D-089 (1,2 page
+  // par pièce en moyenne), et un compte de pages n'est jamais une fraction.
   return Math.max(
     KDP_SPECS.minPageCount,
-    Math.ceil(mots / WORDS_PER_PRINT_PAGE) + pieces * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES,
+    Math.ceil(
+      Math.ceil(mots / WORDS_PER_PRINT_PAGE) + pieces * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES,
+    ),
   );
 }
