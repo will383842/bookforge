@@ -4507,3 +4507,29 @@ les seuils à l'humain, un juge non étalonné ne bloque pas un livre ; Will le 
 étalonnage ; (2) zone QUOTA → TDD avant implémentation (CLAUDE.md) ; (3) les contrôles
 mécaniques de D-087 restent la ligne de défense bloquante — le juge voit le LAID, les
 mesures voient le CASSÉ, aucun ne remplace l'autre.
+
+## D-089 — L'imposition passe à la convention du métier (arbitrage de Will — option B)
+
+Will, feuilletant le PDF : « une page sur deux est toute blanche, est-ce normal ? » Mesuré :
+9 blanches sur 61, dont SEPT dans les seize premières pages — dans les liminaires, c'était
+littéralement une sur deux. La cause est docs/09 §3 : « recto = belle page, appliqué sans
+exception » — chaque pièce, même une liminaire d'une page, forçait une blanche derrière
+elle. La vraie tradition est plus fine que cette règle : le copyright s'imprime au DOS de la
+page de titre, et seules les pièces de structure exigent la belle page.
+
+**Écart au dossier, décidé par l'humain** : trois options présentées (statu quo / convention
+du métier / tout en nouvelle page), Will a choisi la convention du métier. La belle page est
+désormais réservée au faux-titre, à la page de titre, au sommaire, aux chapitres et au
+lexique (classe `belle-page`, posée par le générateur) ; les liminaires ouvrent recto OU
+verso ; le copyright tombe au dos du titre — sa place.
+
+**La conséquence technique qui ne se voyait pas** : `@page chapitre:first` ne marchait que
+parce que les blanches de l'ancienne règle interrompaient chaque séquence de pages nommées.
+Des liminaires qui coulent au verso fusionnent les séquences, et `:first` cesse de désigner
+les ouvertures. Les boîtes de marge sont donc masquées SUR LE DOM PAGINÉ, page par page, là
+où une pièce ouvre — c'est le rendu qui décide, plus une convention de cascade. Le contrôle
+« discipline recto » ne tient plus que les pièces de structure ; la borne de pages de la
+fixture d'intégration passe de 20 à 16 (l'imposition a maigri, pas le livre).
+
+Format du livre, pour mémoire (question de Will) : 6×9 po = 15,24 × 22,86 cm, le « US
+Trade » de KDP (docs/13 §2).

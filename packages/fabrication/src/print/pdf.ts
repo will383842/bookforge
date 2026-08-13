@@ -139,10 +139,10 @@ export function buildPrintHtml(
    * auteur, ni éditeur, sinon ce serait une seconde page de titre.
    */
   sections.push(
-    `<section class="piece faux-titre"><h1 class="titre-livre">${escapeXml(livre.title)}</h1></section>`,
+    `<section class="piece faux-titre belle-page"><h1 class="titre-livre">${escapeXml(livre.title)}</h1></section>`,
   );
   sections.push(
-    `<section class="piece page-de-titre"><h1 class="sr">${escapeXml(livre.title)}</h1>` +
+    `<section class="piece page-de-titre belle-page"><h1 class="sr">${escapeXml(livre.title)}</h1>` +
       `<p class="titre-compose">${escapeXml(livre.title)}</p>` +
       (livre.subtitle === undefined
         ? ""
@@ -181,7 +181,7 @@ export function buildPrintHtml(
     )
     .join("");
   sections.push(
-    `<section class="piece" data-kind="sommaire"><h1>${escapeXml(labels.sommaire)}</h1>` +
+    `<section class="piece belle-page" data-kind="sommaire"><h1>${escapeXml(labels.sommaire)}</h1>` +
       `<div class="corps"><ol class="sommaire">${entrees}</ol></div></section>`,
   );
 
@@ -196,7 +196,7 @@ export function buildPrintHtml(
         ? `<p class="numero-chapitre" aria-hidden="true">${String(++numeroChapitre)}</p>`
         : "";
     sections.push(
-      `<section class="piece" id="piece-${index}" data-kind="${escapeXml(piece.kind)}">` +
+      `<section class="piece${piece.kind === "chapitre" ? " belle-page" : ""}" id="piece-${index}" data-kind="${escapeXml(piece.kind)}">` +
         `${numero}<h1>${escapeXml(piece.title)}</h1><div class="corps">${rendu.body}</div></section>`,
     );
   }
@@ -207,7 +207,7 @@ export function buildPrintHtml(
       .map((e) => `<dt>${escapeXml(e.term)}</dt><dd>${escapeXml(e.definition)}</dd>`)
       .join("");
     sections.push(
-      `<section class="piece" data-kind="lexique"><h1>${escapeXml(labels.lexique)}</h1>` +
+      `<section class="piece belle-page" data-kind="lexique"><h1>${escapeXml(labels.lexique)}</h1>` +
         `<div class="corps"><dl class="lexique">${entrees}</dl></div></section>`,
     );
   }
@@ -531,8 +531,13 @@ export async function renderPrintPdf(
       const ouverturesPaires: number[] = [];
       pages.forEach((pageEl, index) => {
         const numero = index + 1;
-        // Une pièce ouvre ici si la page contient le premier h1 d'une section.piece.
-        if (pageEl.querySelector("section.piece > h1") !== null && numero % 2 === 0) {
+        // La belle page n'est due qu'aux pièces de STRUCTURE (D-089, option B de Will) :
+        // les liminaires ouvrent recto OU verso, comme dans l'édition réelle.
+        const structurel =
+          "section.piece.faux-titre > h1, section.piece.page-de-titre > h1, " +
+          'section.piece[data-kind="sommaire"] > h1, section.piece[data-kind="chapitre"] > h1, ' +
+          'section.piece[data-kind="lexique"] > h1';
+        if (pageEl.querySelector(structurel) !== null && numero % 2 === 0) {
           ouverturesPaires.push(numero);
         }
       });
@@ -752,6 +757,35 @@ export async function renderPrintPdf(
       );
     }
 
+    /**
+     * PAGES D'OUVERTURE MUETTES, déterministes (D-089). `@page chapitre:first` ne marche
+     * que si chaque pièce ouvre une NOUVELLE séquence de pages nommées — ce que les
+     * blanches de la discipline recto garantissaient par accident. Depuis l'option B, une
+     * liminaire peut couler au verso de la précédente : les séquences fusionnent et
+     * `:first` ne désigne plus les ouvertures. On masque donc les boîtes de marge SUR LE
+     * DOM PAGINÉ, page par page, là où une pièce ouvre : c'est le rendu qui décide.
+     */
+    await page.evaluate(() => {
+      interface NoeudMarge {
+        querySelector(s: string): unknown;
+        querySelectorAll(s: string): ArrayLike<{ style: { visibility: string } }>;
+      }
+      const doc = (
+        globalThis as unknown as {
+          document: { querySelectorAll(s: string): ArrayLike<NoeudMarge> };
+        }
+      ).document;
+      for (const pageEl of Array.from(doc.querySelectorAll(".pagedjs_page"))) {
+        if (pageEl.querySelector("section.piece > h1, section.piece .numero-chapitre") === null)
+          continue;
+        for (const marge of Array.from(
+          pageEl.querySelectorAll(".pagedjs_margin-top-center, .pagedjs_margin-bottom-center"),
+        )) {
+          marge.style.visibility = "hidden";
+        }
+      }
+    });
+
     const pdf = await page.pdf({
       preferCSSPageSize: true,
       printBackground: true,
@@ -766,7 +800,8 @@ export async function renderPrintPdf(
       checkPaginationBreak(ruptures),
       checkPaginationComplete(piecesAttendues, mesures.piecesPaginees),
       {
-        check: "discipline recto : chaque pièce ouvre sur une page impaire (docs/09 §3)",
+        check:
+          "discipline recto : chaque pièce de STRUCTURE ouvre en belle page (docs/09 §3, D-089)",
         ok: mesures.ouverturesPaires.length === 0,
         detail:
           mesures.ouverturesPaires.length === 0

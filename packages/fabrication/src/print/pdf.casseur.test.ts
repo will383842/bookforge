@@ -175,8 +175,8 @@ describe("liminaires du PDF print (docs/09 §1)", () => {
 
   it("compose un FAUX-TITRE avant la page de titre — c'est lui qui cale la pagination", () => {
     const html = buildPrintHtml(livre, new Map());
-    const fauxTitre = html.indexOf('class="piece faux-titre"');
-    const pageDeTitre = html.indexOf('class="piece page-de-titre"');
+    const fauxTitre = html.indexOf('class="piece faux-titre belle-page"');
+    const pageDeTitre = html.indexOf('class="piece page-de-titre belle-page"');
     expect(fauxTitre, "aucun faux-titre composé").toBeGreaterThan(-1);
     expect(fauxTitre).toBeLessThan(pageDeTitre);
   });
@@ -203,8 +203,8 @@ describe("liminaires du PDF print (docs/09 §1)", () => {
     const html = buildPrintHtml(livre, new Map());
     const rang = (marqueur: string): number => html.indexOf(marqueur);
     const ordre = [
-      rang('class="piece faux-titre"'),
-      rang('class="piece page-de-titre"'),
+      rang('class="piece faux-titre belle-page"'),
+      rang('class="piece page-de-titre belle-page"'),
       rang('class="piece copyright"'),
       rang('data-kind="sommaire"'),
     ];

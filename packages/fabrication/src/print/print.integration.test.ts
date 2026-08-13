@@ -276,7 +276,10 @@ describe("complétude de la pagination — le PDF contient-il tout le livre ?", 
     // chemins différents, l'un sur le contenu, l'autre sur le diagnostic du moteur.
     const rupture = checks.find((check) => check.check.includes("abandonné"));
     expect(rupture?.ok, rupture?.detail).toBe(true);
-    expect(pageCount).toBeGreaterThan(20);
+    // 19 pages depuis D-089 : les liminaires ouvrent recto OU verso (option B, arbitrage
+    // de Will), la fixture a perdu ses blanches d'imposition. La borne garde sa raison
+    // d'être — un livre amputé pagine à quelques pages — sans figer l'imposition.
+    expect(pageCount).toBeGreaterThan(16);
   }, 180_000);
 
   /**

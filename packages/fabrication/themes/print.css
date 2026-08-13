@@ -118,13 +118,23 @@ h1.titre-livre {
 
 /* Chaque pièce liminaire et chaque chapitre OUVRE SUR UN RECTO (docs/09 §3,
  * docs/13 §2 bis) : Paged.js insère la page blanche qui manque. */
+/*
+ * CONVENTION DU MÉTIER (D-089, arbitrage de Will — option B) : la belle page est réservée
+ * aux pièces de STRUCTURE — faux-titre, page de titre, sommaire, chapitres, lexique. Les
+ * petites liminaires ouvrent en « nouvelle page », recto ou verso, et le copyright tombe
+ * naturellement au DOS de la page de titre — sa place dans l'édition réelle. La règle
+ * précédente (« sans exception », docs/09 §3) mettait une blanche derrière chaque
+ * liminaire d'une page : sept versos blancs d'affilée en début de volume.
+ */
 section.piece {
-  break-before: right;
-  /* Une seule page nommée pour TOUTE la pièce : la première page de la séquence est
-   * l'ouverture (`@page chapitre:first`), les suivantes portent folio et en-têtes.
-   * Surtout pas de `page:` différent sur `.corps` — voir le commentaire de
-   * `@page chapitre:first`. */
+  break-before: page;
+  /* Une seule page nommée pour TOUTE la pièce — surtout pas de `page:` différent sur
+   * `.corps` (voir `@page chapitre:first`, D-087). */
   page: chapitre;
+}
+
+section.piece.belle-page {
+  break-before: right;
 }
 
 section.piece > h1 {
