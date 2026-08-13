@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerQualite } from "@/lib/donnees";
+import { ArbitrageDuVerdict } from "./arbitrage";
 
 export const dynamic = "force-dynamic";
 
@@ -136,6 +137,18 @@ export default async function OngletQualite({
                         </li>
                       ))}
                     </ol>
+                  )}
+
+                  {/* Le geste que docs/08 §2.3 promet, sur les seuls verdicts où il a un
+                      sens : un refus que personne n'a encore tranché. L'offrir sur un
+                      verdict accepté serait une invitation à défaire ce qui va bien. */}
+                  {!verdict.passed && !verdict.humanOverride && (
+                    <ArbitrageDuVerdict
+                      bookId={id}
+                      verdictId={verdict.id}
+                      judgeKey={verdict.judgeKey}
+                      score={verdict.score}
+                    />
                   )}
                 </details>
               </li>

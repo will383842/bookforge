@@ -20,6 +20,7 @@ import { compilePrompt } from "@bookforge/prompts";
 import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
 import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 import { appliquerHarmonisationEn, enregistrerVerdictNatif } from "./persist";
+import { mettreEnPauseSiEnCours } from "./run";
 
 /**
  * Deux corrections ACQUISES, donc trois lectures du juge.
@@ -360,11 +361,41 @@ export async function runJugeNatif(
     pieces = await relirePieces(deps, ctx, locale);
   }
 
+  /**
+   * BOUCLE ÉPUISÉE : c'est un DÉSACCORD, pas une panne (docs/08 §2.3, ADR-9).
+   *
+   * Ce bloc levait `LLM_OUTPUT_INVALID` — une erreur ordinaire — tout en écrivant « arbitrage
+   * humain requis » dans son message. Le moteur mettait donc le run en `failed` et l'étape en
+   * `failed` : l'anglais n'était jamais fabriqué, et l'écran annonçait une panne là où le
+   * produit voulait poser une question. Le Tribunal, lui, traite exactement le même
+   * événement en gelant le run — même document, même règle, deux comportements.
+   *
+   * Les deux bouts de l'arbitrage existaient déjà : `Verdict.humanOverride` en base, la
+   * commande `arbitrate-verdict` dans le worker, et en tête de cette boucle la relecture du
+   * verdict arbitré (« la branche repart »). Seul le maillon du milieu manquait — celui qui
+   * met le run en attente au lieu de le tuer.
+   *
+   * `ARBITRATION_REQUIRED` est le code que le moteur distingue déjà d'un échec : l'étape
+   * redevient `pending`, la tentative est rendue, et la reprise relira le verdict arbitré
+   * sans repayer une seule des étapes acquises.
+   */
+  const juges = ["T4-juge-natif"];
+  deps.log.warn(
+    { runId, locale, note: derniereNote, corrections },
+    "juge natif : non-convergence — arbitrage humain requis",
+  );
+  await mettreEnPauseSiEnCours(
+    prisma,
+    runId,
+    "paused_user",
+    `Arbitrage humain requis sur le manuscrit ${locale} : ${juges.join(", ")} refuse à ` +
+      `${String(derniereNote)} après ${String(corrections)} correction(s) (docs/08 §2.3).`,
+  );
   throw new BookForgeError(
-    "LLM_OUTPUT_INVALID",
+    "ARBITRATION_REQUIRED",
     `T4-juge-natif refuse le manuscrit ${locale} (note ${String(derniereNote)}) après ` +
       `${String(corrections)} correction(s) : arbitrage humain requis.`,
-    { runId, locale },
+    { runId, locale, failedJudges: juges, score: derniereNote },
   );
 }
 

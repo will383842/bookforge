@@ -12,7 +12,13 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { createLogger, errorMessage, isBookForgeError, type RunPlanStep } from "@bookforge/shared";
+import {
+  createLogger,
+  errorMessage,
+  isBookForgeError,
+  type BookForgeError,
+  type RunPlanStep,
+} from "@bookforge/shared";
 import { runSeeds, type PrismaClient } from "@bookforge/db";
 import {
   createTestClient,
@@ -314,6 +320,7 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
   it("un refus qui persiste s'arrête à la borne et demande l'arbitrage — jamais un livre publié en douce", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — refus persistant");
+    await client.pipelineRun.update({ where: { id: runId }, data: { status: "running" } });
 
     let lecture = 0;
     let corrige = 0;
@@ -335,6 +342,12 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
 
     expect(isBookForgeError(erreur)).toBe(true);
     expect(String((erreur as Error).message)).toContain("arbitrage humain");
+    // « Jamais un livre publié en douce » — mais jamais non plus un livre DÉCLARÉ EN PANNE
+    // pour un désaccord de goût (D-083). Le run est gelé, l'étape rejouable après arbitrage.
+    expect((erreur as BookForgeError).code).toBe("ARBITRATION_REQUIRED");
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
     // La borne est TENUE des deux côtés : autant de lectures que de corrections + 1, et
     // pas une de plus. Une boucle qui déborde brûle un quota partagé (docs/05 §3).
     expect(corrige).toBe(CORRECTIONS_NATIVES_MAX);
@@ -395,6 +408,9 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
   it("une note qui monte sans fin s'arrête au plafond dur — le quota n'est pas infini", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId } = await decor(client, "Boucle native — plafond dur");
+    // Le run est EN COURS : c'est la seule condition dans laquelle cette boucle s'exécute,
+    // et `mettreEnPauseSiEnCours` refuse — à raison — de réveiller un run annulé.
+    await client.pipelineRun.update({ where: { id: runId }, data: { status: "running" } });
 
     let lecture = 0;
     let corrige = 0;
@@ -417,6 +433,27 @@ describe("la boucle native — le texte CHANGE entre deux lectures", () => {
     expect(String((erreur as Error).message)).toContain("arbitrage humain");
     expect(corrige).toBe(CORRECTIONS_NATIVES_PLAFOND);
     expect(lecture).toBe(CORRECTIONS_NATIVES_PLAFOND + 1);
+
+    /**
+     * ET C'EST UN GEL, PAS UN ÉCHEC (D-083).
+     *
+     * Cette épreuve s'arrêtait au message. Le message disait « arbitrage humain requis »
+     * depuis toujours — pendant que le code levait `LLM_OUTPUT_INVALID`, une erreur
+     * ordinaire, qui mettait le run en `failed`. L'anglais n'était donc jamais fabriqué, et
+     * l'écran annonçait une panne là où le produit voulait poser une question. Le libellé
+     * était juste, le mécanisme absent, et le test regardait le libellé.
+     *
+     * `ARBITRATION_REQUIRED` est le code que le moteur distingue d'un échec : l'étape
+     * redevient `pending` et la reprise relit le verdict arbitré. Le vérifier ICI, avec le
+     * statut du run, est le seul moyen d'empêcher la régression.
+     */
+    expect((erreur as BookForgeError).code).toBe("ARBITRATION_REQUIRED");
+    const run = await client.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { status: true, pausedReason: true },
+    });
+    expect(run.status).toBe("paused_user");
+    expect(run.pausedReason).toContain("Arbitrage humain requis");
   }, 120_000);
 
   /**
