@@ -24,16 +24,40 @@ export interface EtapeTimeline {
   statut: StatutEtape;
 }
 
-const PORT_WEBSOCKET = 4781;
+/**
+ * Le port du canal temps réel par défaut : 4781, celui du worker (docs/02 §3).
+ *
+ * Il était codé en dur ICI, donc la suite d'interface devait faire tourner sa doublure sur
+ * le port du VRAI worker. Un `bookforge up` en cours — le cas normal quand un livre se
+ * fabrique — bloquait alors la suite entière, sans un mot (D-082). Le port arrive
+ * désormais en propriété, lu à l'exécution par le composant serveur : jamais un
+ * `NEXT_PUBLIC_*`, qui serait gravé dans le bundle et suivrait la build partagée.
+ */
+/*
+ * LITTÉRAL, et non `PORTS.websocket` : ce fichier est un composant CLIENT, et importer le
+ * tonneau `@bookforge/shared` y entraîne `paths.ts` — donc `node:fs`, que le bundle
+ * navigateur refuse (la build entière tombait). La valeur de référence vit dans
+ * `PORTS.websocket` (packages/shared) ; `lib/port-websocket.ts`, côté serveur, la lit et la
+ * passe en propriété — ce littéral n'est que le repli des rendus sans page (tests).
+ */
+export const PORT_WEBSOCKET_PAR_DEFAUT = 4781;
 
-export function Timeline({ runId, etapes }: { runId: string; etapes: EtapeTimeline[] }): ReactNode {
+export function Timeline({
+  runId,
+  etapes,
+  portWebsocket = PORT_WEBSOCKET_PAR_DEFAUT,
+}: {
+  runId: string;
+  etapes: EtapeTimeline[];
+  portWebsocket?: number;
+}): ReactNode {
   const [statuts, setStatuts] = useState<Record<string, StatutEtape>>(() =>
     Object.fromEntries(etapes.map((etape) => [etape.key, etape.statut])),
   );
   const [connecte, setConnecte] = useState(false);
 
   useEffect(() => {
-    const socket = new WebSocket(`ws://localhost:${PORT_WEBSOCKET}`);
+    const socket = new WebSocket(`ws://localhost:${portWebsocket}`);
     socket.addEventListener("open", () => setConnecte(true));
     socket.addEventListener("close", () => setConnecte(false));
     socket.addEventListener("error", () => setConnecte(false));
@@ -51,7 +75,7 @@ export function Timeline({ runId, etapes }: { runId: string; etapes: EtapeTimeli
       }
     });
     return () => socket.close();
-  }, [runId]);
+  }, [runId, portWebsocket]);
 
   const parPhase = useMemo(() => {
     const groupes = new Map<string, EtapeTimeline[]>();

@@ -75,9 +75,33 @@ export interface WorkerHandle {
  * Ils arrivent par Redis pub/sub plutôt que directement : le worker peut être redémarré ou
  * multiplié sans que l'UI perde le fil, et c'est Redis qui porte la diffusion (docs/02 §3).
  */
-function startWebSocketServer(): { close(): Promise<void>; broadcast(event: ProgressEvent): void } {
+export function startWebSocketServer(port: number = PORTS.websocket): {
+  close(): Promise<void>;
+  broadcast(event: ProgressEvent): void;
+  /** Le port RÉELLEMENT écouté — `0` demande un port libre, ce dont les tests ont besoin. */
+  port(): number;
+} {
   const clients = new Set<WebSocket>();
-  const server = createServer();
+  /**
+   * Le serveur répond en HTTP, et c'est le point : sans gestionnaire de requête, Node
+   * ACCEPTE la connexion et ne répond JAMAIS. Une sonde de santé — celle de Playwright,
+   * celle d'un `doctor`, un simple `curl` — restait alors pendue indéfiniment, sans erreur
+   * et sans message. C'est ce qui a fait attendre une suite de tests vingt-cinq minutes
+   * pour zéro ligne de sortie (D-082).
+   *
+   * `/sante` rend l'état ; tout le reste rend 404. Un port qui parle est diagnosticable ;
+   * un port muet ne l'est pas. La doublure du canal temps réel expose déjà exactement ces
+   * deux surfaces : le vrai worker les lui devait.
+   */
+  const server = createServer((requete, reponse) => {
+    if (requete.url === "/sante") {
+      reponse.writeHead(200, { "content-type": "application/json" });
+      reponse.end(JSON.stringify({ ok: true, service: "worker", clients: clients.size }));
+      return;
+    }
+    reponse.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    reponse.end("Ce port ne sert que le canal temps réel et /sante.");
+  });
   const wss = new WebSocketServer({ server });
 
   wss.on("connection", (socket) => {
@@ -87,11 +111,17 @@ function startWebSocketServer(): { close(): Promise<void>; broadcast(event: Prog
     socket.on("error", (error) => log.warn({ err: error }, "client websocket en erreur"));
   });
 
-  server.listen(PORTS.websocket, () => {
-    log.info({ port: PORTS.websocket }, "serveur websocket démarré");
+  server.listen(port, () => {
+    log.info({ port: portEcoute() }, "serveur websocket démarré");
   });
 
+  function portEcoute(): number {
+    const adresse = server.address();
+    return typeof adresse === "object" && adresse !== null ? adresse.port : port;
+  }
+
   return {
+    port: portEcoute,
     broadcast: (event) => {
       const payload = JSON.stringify(event);
       for (const socket of clients) {

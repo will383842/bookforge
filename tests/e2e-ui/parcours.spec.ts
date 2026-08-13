@@ -13,7 +13,7 @@
 
 import { expect, test } from "@playwright/test";
 import { AUDIENCES, commandPayloadSchema } from "@bookforge/shared";
-import { lireScene } from "./scene";
+import { lireScene, URL_DOUBLURE_WS } from "./scene";
 import { clientDeScene, LIVRE } from "./fixture";
 
 const scene = lireScene();
@@ -110,7 +110,7 @@ test("parcours — le suivi en direct met la timeline à jour sans rechargement"
 
   // Le worker publie `{runId, stepKey, status}` à chaque transition (docs/06 §6) : la
   // doublure diffuse exactement cela.
-  const reponse = await page.request.post("http://127.0.0.1:4781/pousser", {
+  const reponse = await page.request.post(`${URL_DOUBLURE_WS}/pousser`, {
     data: {
       runId: scene.runEnPauseId,
       stepKey: "J6:chapitre:2:boucle:1",
@@ -124,7 +124,7 @@ test("parcours — le suivi en direct met la timeline à jour sans rechargement"
 
   // Et un message qui vise un AUTRE run ne touche à rien : un seul canal pour tous les
   // runs, l'UI filtre (docs/06 §6).
-  await page.request.post("http://127.0.0.1:4781/pousser", {
+  await page.request.post(`${URL_DOUBLURE_WS}/pousser`, {
     data: { runId: "un-autre-run", stepKey: "F1", stepStatus: "done" },
   });
   await expect(page.getByTestId("etape-F1")).toHaveAttribute("data-statut", "pending");
@@ -149,6 +149,100 @@ test("parcours — les neuf onglets de l'atelier répondent", async ({ page }) =
   for (const onglet of onglets) {
     await page.getByTestId(`onglet-${onglet.cle}`).click();
     await expect(page.locator("main")).toContainText(onglet.attendu);
+  }
+});
+
+test("parcours — aucune image du Studio ne porte un chemin de disque (D-081)", async ({ page }) => {
+  /**
+   * Le défaut que ce test aurait attrapé : `VignetteCouverture` posait `Asset.filePath`
+   * — `C:\Users\…\assets\couverture-ebook.jpg` — directement dans `src`. Un navigateur ne
+   * peut pas ouvrir un chemin de disque : la bibliothèque, PREMIER écran du produit,
+   * montrait une image cassée pour chaque livre ayant une couverture, et sa maquette de
+   * repli pour chaque livre n'en ayant pas. L'échec ressemblait au succès.
+   *
+   * On vérifie la règle sur les écrans qui montrent des fichiers, pas seulement sur celui
+   * qui était cassé : c'est la cinquième recopie de l'URL qui avait été oubliée, une
+   * sixième le serait aussi.
+   */
+  const ecrans = [
+    "/",
+    `/livre/${scene.bookId}`,
+    `/livre/${scene.bookId}/visuels`,
+    `/livre/${scene.bookId}/couverture`,
+    `/livre/${scene.bookId}/exports`,
+  ];
+
+  for (const ecran of ecrans) {
+    await page.goto(ecran);
+    const sources = await page
+      .locator("img")
+      .evaluateAll((images) =>
+        images.map((image) => (image as HTMLImageElement).getAttribute("src") ?? ""),
+      );
+    for (const source of sources) {
+      expect(source, `${ecran} — src de disque`).not.toMatch(/^[A-Za-z]:[\\/]/);
+      expect(source, `${ecran} — src de disque`).not.toMatch(/^file:/);
+    }
+    const liens = await page
+      .locator("a[href]")
+      .evaluateAll((ancres) => ancres.map((a) => a.getAttribute("href") ?? ""));
+    for (const lien of liens) {
+      expect(lien, `${ecran} — href de disque`).not.toMatch(/^[A-Za-z]:[\\/]/);
+    }
+  }
+
+  // Et la vignette montre BIEN une image : sans cette assertion, supprimer la couverture
+  // de la scène rendrait le test vert en ne regardant plus rien.
+  await page.goto("/");
+  const vignette = page.locator(`img[alt*="${LIVRE.titre}"]`).first();
+  await expect(vignette).toHaveAttribute("src", /^\/fichier\?chemin=/);
+});
+
+test("parcours — trancher un désaccord avec un juge, depuis l'écran Qualité (D-083)", async ({
+  page,
+}) => {
+  /**
+   * docs/08 §2.3 promet : « l'UI montre le désaccord et vous tranchez (`humanOverride`) ».
+   * L'écran montrait le désaccord et n'offrait AUCUN geste — la commande existait dans le
+   * worker, la colonne en base, le badge à l'affichage, et rien entre les deux. Un run gelé
+   * par une non-convergence n'avait donc pas de sortie atteignable.
+   */
+  await page.goto(`/livre/${scene.bookId}/qualite`);
+
+  // Le verdict recalé de la scène (J6 à 6,2) porte le geste ; il faut déplier pour le voir.
+  const recale = page.locator("details", { hasText: "J6" }).filter({ hasText: "6.2" }).first();
+  await recale.locator("summary").click();
+
+  const ouvrir = recale.getByTestId(/^arbitrage-ouvrir-/);
+  await expect(ouvrir).toBeVisible();
+
+  // Passer outre est un geste lourd : il demande une confirmation, et elle DIT ce qu'elle
+  // engage plutôt que de se contenter d'un « êtes-vous sûr ».
+  await ouvrir.click();
+  await expect(recale).toContainText("Passer outre publie le texte tel quel");
+  await recale.getByTestId(/^arbitrage-accepter-/).click();
+  await expect(page.getByRole("status")).toContainText("vous passez outre ce juge");
+
+  const prisma = clientDeScene();
+  try {
+    const commande = await prisma.commandQueue.findFirst({
+      where: { command: "arbitrate-verdict" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(commande).not.toBeNull();
+    // La charge utile doit passer le schéma que le worker appliquera : une ligne qu'il
+    // refuserait est une ligne que personne ne viendra jamais prendre.
+    const payload = commandPayloadSchema.parse(commande?.payload);
+    expect(payload.decision).toBe("accept");
+    expect(payload.verdictId).toBeTruthy();
+    // Le Studio n'a RIEN forcé lui-même : l'override appartient au worker (docs/02 §2).
+    const verdict = await prisma.verdict.findUniqueOrThrow({
+      where: { id: String(payload.verdictId) },
+      select: { humanOverride: true },
+    });
+    expect(verdict.humanOverride).toBe(false);
+  } finally {
+    await prisma.$disconnect();
   }
 });
 

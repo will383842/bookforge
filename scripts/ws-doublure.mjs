@@ -8,9 +8,12 @@
  * indifféremment « connecté » et « hors ligne », si bien que supprimer entièrement le code
  * de connexion l'aurait laissée verte.
  *
- * Cette doublure tient le port du worker (4781) et expose deux surfaces :
+ * Elle tient un port À ELLE — 4881 par défaut, jamais le 4781 du vrai worker. Elle prenait
+ * ce dernier, si bien qu'un `bookforge up` en cours bloquait la suite entière sans un mot
+ * (D-082). Le port est décidé une seule fois, dans `tests/e2e-ui/scene.ts`, et arrive ici
+ * par `BOOKFORGE_WS_PORT`. Deux surfaces :
  *
- * - `ws://127.0.0.1:4781` — le canal que la timeline écoute ;
+ * - `ws://127.0.0.1:<port>` — le canal que la timeline écoute ;
  * - `POST /pousser` — par où le test injecte une transition d'étape, exactement comme le
  *   worker le ferait (docs/06 §6 : `{runId, stepKey, status, progress, message}`).
  *

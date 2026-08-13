@@ -17,6 +17,19 @@ const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Sous `.turbo/` : un dossier déjà ignoré par git et par prettier. */
 export const CHEMIN_SCENE = join(RACINE, ".turbo", "e2e-ui-scene.json");
 
+/**
+ * Le port du canal temps réel PENDANT LES TESTS — jamais 4781, celui du vrai worker.
+ *
+ * Lu ici, par la configuration comme par les tests, pour qu'un seul endroit décide. Les
+ * deux appels à `/pousser` de `parcours.spec.ts` le codaient en dur : déplacer la doublure
+ * sans les toucher les aurait envoyés frapper à la porte du worker de la machine — donc,
+ * quand un livre se fabrique, à une porte qui ne répond jamais (D-082).
+ */
+export const PORT_WS_TESTS = process.env.BOOKFORGE_E2E_WS_PORT ?? "4881";
+
+/** L'URL HTTP de la doublure — celle par laquelle un test lui fait diffuser un événement. */
+export const URL_DOUBLURE_WS = `http://127.0.0.1:${PORT_WS_TESTS}`;
+
 export interface Scene {
   bookId: string;
   editionId: string;

@@ -14,6 +14,7 @@ import {
 import { causeDePause, libelleRun, libelleTypeDeRun } from "@/lib/libelles";
 import { raconterEtape } from "@/lib/narration";
 import { formaterDuree, resumerAvancement } from "@/lib/avancement";
+import { portWebsocket } from "@/lib/port-websocket";
 import { CommandesDuRun } from "./commandes";
 
 export const dynamic = "force-dynamic";
@@ -222,6 +223,9 @@ export default async function PageRun({
 
       <Timeline
         runId={run.id}
+        // Lu ici, côté serveur, à l'exécution : la suite d'interface fait vivre sa doublure
+        // sur un autre port que le worker de la machine (D-082).
+        portWebsocket={portWebsocket()}
         etapes={etapes.map((etape) => ({
           key: etape.key,
           // Le statut vient de la base, où il est une chaîne : la timeline n'affiche que

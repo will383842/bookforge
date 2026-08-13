@@ -18,6 +18,7 @@
 
 import { defineConfig, devices } from "@playwright/test";
 import { testDatabaseUrl } from "@bookforge/db/testing";
+import { PORT_WS_TESTS } from "./tests/e2e-ui/scene";
 
 // AVANT le calcul de l'URL : `testDatabaseUrl` compose le nom de base à partir de cette
 // variable, et la lecture se fait à l'appel, pas au chargement du module.
@@ -25,8 +26,17 @@ process.env.BOOKFORGE_TEST_SUITE = "ui";
 
 const PORT = process.env.BOOKFORGE_E2E_PORT ?? "4782";
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-/** Le port du canal temps réel du worker (docs/02 §3) — la doublure le tient pendant les tests. */
-const PORT_WS = "4781";
+/**
+ * Le port du canal temps réel PENDANT LES TESTS — délibérément différent du 4781 de
+ * production (docs/02 §3).
+ *
+ * Il valait 4781, celui du vrai worker. Un `bookforge up` en cours — le cas NORMAL quand on
+ * fabrique un livre — le tenait donc déjà, et la suite se bloquait sans un mot : le serveur
+ * du worker acceptait la sonde HTTP de Playwright et ne répondait jamais. Vingt-cinq
+ * minutes, zéro ligne de sortie, aucun test exécuté. Le port du worker répond désormais à
+ * `/sante` (D-082), mais la vraie correction est ici : les deux ne se disputent plus rien.
+ */
+const PORT_WS = PORT_WS_TESTS;
 
 export default defineConfig({
   testDir: "tests/e2e-ui",
@@ -63,6 +73,14 @@ export default defineConfig({
         // Le Studio doit lire la base de la SCÈNE, pas celle de travail. L'URL est calculée
         // ici, dans le processus qui connaît l'étiquette de suite.
         DATABASE_URL: urlDeLaBaseUi(),
+        /**
+         * La timeline doit viser la DOUBLURE, pas le worker de la machine. Lu à l'exécution
+         * par le composant serveur et passé en propriété — surtout PAS un `NEXT_PUBLIC_*` :
+         * celui-là serait gravé dans le bundle à la compilation, et cette build écrit dans
+         * le même `.next` que celle que `bookforge up` sert. On y figerait le port des
+         * tests pour le vrai Studio.
+         */
+        BOOKFORGE_WS_PORT: PORT_WS,
         NODE_ENV: "production",
       },
     },
