@@ -180,7 +180,16 @@ export function synthetiserQualite(
     cible.score = retenus.reduce((total, verdict) => total + verdict.score, 0) / retenus.length;
     // `every` rend `true` sur une liste vide : sans la garde de longueur, ce serait un
     // « accepté » par défaut dans le code qui décide de publier.
-    cible.passed = retenus.length > 0 && retenus.every((verdict) => verdict.passed);
+    //
+    // `passed || humanOverride` — la MÊME règle que le pipeline (D-086 bis). Le Tribunal
+    // relit `archive.passed || archive.humanOverride` pour décider si la branche repart ;
+    // cet écran comptait `passed` seul, et affichait donc « Recalé » sur une cible dont
+    // tous les refus avaient été ARBITRÉS — un livre au checkpoint se lisait « 16 cibles
+    // en attente de réécriture » alors que plus rien n'attendait personne. Le badge
+    // « Arbitrage humain » reste posé verdict par verdict : l'override est visible, il
+    // n'est simplement plus compté comme un refus actif.
+    cible.passed =
+      retenus.length > 0 && retenus.every((verdict) => verdict.passed || verdict.humanOverride);
     cibles.push(cible);
   }
 

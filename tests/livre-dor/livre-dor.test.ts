@@ -1123,6 +1123,19 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
     // Résumé et bio Z3/Z7 sont FRANÇAIS : absents de l'EPUB EN plutôt que recopiés
     // (D-031 — ils attendent le Bureau du Buzz EN).
     expect(Object.keys(zip.files).some((nom) => nom.includes("resume"))).toBe(false);
+
+    /*
+     * ET IL EMBARQUE SA COUVERTURE (D-086). La composition vit sur l'édition d'origine
+     * (D-031 : une couverture par LIVRE) ; ce chemin cherchait `coverDesign` sur l'édition
+     * de SA langue et partait donc sans couverture — pendant que l'EPUB français avait la
+     * sienne et que le kit EN copiait le bon JPG. epubcheck ne dit RIEN d'une couverture
+     * absente : ce test est le seul à la voir.
+     */
+    expect(
+      Object.keys(zip.files).some((nom) => nom.includes("couverture")),
+      "l'EPUB EN ne contient aucune couverture embarquée",
+    ).toBe(true);
+    expect(opf).toContain('properties="cover-image"');
   });
 
   it("le kit KDP EN est HONNÊTE : livrable + déclaration + prix, métadonnées buzz absentes et DITES", async (ctx) => {

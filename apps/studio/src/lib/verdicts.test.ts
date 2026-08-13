@@ -109,6 +109,32 @@ describe("synthetiserQualite — la note et le verdict affichés", () => {
     expect(cible?.verdicts[0]?.humanOverride).toBe(true);
   });
 
+  it("compte un refus ARBITRÉ comme accepté — la même règle que le pipeline (D-086 bis)", () => {
+    /**
+     * Le Tribunal relit `passed || humanOverride` pour laisser la branche repartir ; cet
+     * écran comptait `passed` seul. Un livre dont les treize refus avaient été arbitrés
+     * — donc un livre AU CHECKPOINT — s'affichait « Recalé, en attente de réécriture »,
+     * alors que plus rien n'attendait personne. L'écran contredisait l'état du run.
+     */
+    const [cible] = synthetiserQualite(
+      [
+        verdict({ id: "a", judgeKey: "J1", passed: true, score: 8.1 }),
+        verdict({ id: "b", judgeKey: "T4", passed: false, humanOverride: true, score: 6.4 }),
+      ],
+      PIECES,
+      VERSIONS,
+    );
+    expect(cible?.passed).toBe(true);
+
+    // Et un refus SANS arbitrage reste un refus : l'écran ne blanchit personne.
+    const [recalee] = synthetiserQualite(
+      [verdict({ id: "c", judgeKey: "T4", passed: false, score: 6.4 })],
+      PIECES,
+      VERSIONS,
+    );
+    expect(recalee?.passed).toBe(false);
+  });
+
   it("classe les cibles par libellé, pour un rapport stable d'une lecture à l'autre", () => {
     const cibles = synthetiserQualite(
       [

@@ -4402,3 +4402,33 @@ Will, qui lira le rapport qualité EN portant les douze overrides tracés.
 Chantier ouvert, dit et daté : la calibration du juge natif et du Tribunal EN sur mesures
 (docs/08 §2.2) — les juges EN notent comme les FR avant étalonnage, et une FactBase par
 langue éviterait de punir les localisations volontaires.
+
+## D-086 — L'EPUB anglais partait sans couverture, et l'écran Qualité contredisait le run
+
+**La couverture absente.** Trouvé en montrant la couverture à Will : `images/couverture.jpg`
+est dans l'EPUB français, absent de l'anglais. La cause est un chemin qui n'a pas reçu la
+règle des deux autres : la couverture appartient au LIVRE (D-031, composée une fois sur
+l'édition d'origine), et `couverturesDuLivre` porte le repli « langue traduite → couverture
+du livre » — le kit et le print s'en servent. `runEbookFabrication` cherchait `coverDesign`
+sur l'édition de SA langue : l'édition EN n'en a pas, donc pas de couverture embarquée. Même
+famille que D-080/D-081 : la leçon appliquée à un endroit, pas au voisin. epubcheck ne dit
+RIEN d'une couverture absente — vert des deux côtés. Chez KDP le lecteur ne l'aurait pas vu
+(la couverture est téléversée à part) ; partout ailleurs — lecture directe, sideload — le
+livre s'ouvrait sans visage. L'EPUB passe par la même résolution que le kit, et le Livre
+d'Or vérifie désormais `properties="cover-image"` dans l'OPF anglais.
+
+**D-086 bis — « 16 sous le seuil, en attente de réécriture » sur un livre au checkpoint.**
+Relevé par Will devant l'écran Qualité. Deux mensonges dans une ligne : la synthèse comptait
+`passed` seul là où le pipeline relit `passed || humanOverride` — une cible dont tous les
+refus sont ARBITRÉS s'affichait « Recalé » ; et « en attente de réécriture » affirme un
+futur que l'écran ne connaît pas (les réécritures n'existent que pendant les boucles du
+run). La synthèse applique la règle du pipeline — le badge « Arbitrage humain » reste posé
+verdict par verdict, l'override est visible, plus compté comme refus actif — et le libellé
+dit le FAIT : « sous le seuil sans arbitrage ». Épreuve ajoutée dans les deux sens : un
+refus arbitré accepte, un refus nu reste un refus.
+
+**Contexte de lecture des notes, pour mémoire.** La moyenne de 6,48 qui a inquiété Will est
+une note d'instrument, pas une note de lecture : les juges sont volontairement sévères
+(docs/08 §2) et leur biais est MESURÉ à −1/−1,5 sous la référence (étalonnage du 09/08),
+référence qui est elle-même celle de Claude, pas celle de Will (D-049). Le réglage des
+seuils sur sa lecture reste le chantier ouvert de D-049.

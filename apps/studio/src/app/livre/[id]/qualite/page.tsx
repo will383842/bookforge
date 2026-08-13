@@ -52,9 +52,13 @@ export default async function OngletQualite({
             {cibles.length} cible{cibles.length > 1 ? "s" : ""} jugée{cibles.length > 1 ? "s" : ""}
           </p>
           <p className={recales.length > 0 ? "text-sm text-alerte" : "text-sm text-succes"}>
+            {/* « en attente de réécriture » affirmait un futur que cet écran ne connaît
+                pas : les réécritures n'existent que pendant les boucles du run, et un
+                livre au checkpoint n'attend plus personne. On dit le FAIT — sous le
+                seuil — et le geste possible, rien d'autre (D-086 bis). */}
             {recales.length === 0
-              ? "toutes au-dessus du seuil"
-              : `${recales.length} sous le seuil, en attente de réécriture`}
+              ? "toutes acceptées — seuil atteint ou arbitrage humain"
+              : `${recales.length} sous le seuil sans arbitrage — détail ci-dessous`}
           </p>
         </div>
         {recales.length > 0 && (

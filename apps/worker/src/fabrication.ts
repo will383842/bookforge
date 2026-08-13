@@ -614,11 +614,25 @@ export async function runEbookFabrication(
     where: { bookId: ctx.bookId, language: ctx.step.locale ?? "fr", approved: true },
     select: { term: true, definition: true },
   });
-  const design = await prisma.coverDesign.findFirst({
-    where: { editionId: edition.id },
-    select: { layers: true },
-  });
-  const couverture = design === null ? undefined : litCouverture(deps, design.layers);
+  /**
+   * La couverture par la MÊME résolution que le kit et le print (D-086) : en langue
+   * traduite, elle est celle du LIVRE — la composition vit sur l'édition d'origine et
+   * l'atelier ne la refait pas par langue (D-031). Ce chemin-ci cherchait `coverDesign`
+   * sur l'édition de SA langue : l'édition EN n'en a pas, et l'EPUB anglais partait donc
+   * SANS couverture embarquée — pendant que le français avait la sienne, que le kit EN
+   * copiait le bon JPG, et qu'epubcheck ne dit rien d'une couverture absente. Trois
+   * chemins, deux règles : la même famille que D-080 et D-081.
+   */
+  const couvertureEbook = await couverturesDuLivre(
+    prisma,
+    ctx.bookId,
+    edition.id,
+    ctx.step.locale ?? "fr",
+  );
+  const couverture =
+    couvertureEbook.ebookJpg === undefined
+      ? undefined
+      : litCouverture(deps, { exports: { ebookJpg: couvertureEbook.ebookJpg } });
 
   const z3 = ctx.outputs.get("Z3");
   // La description EN attend le Bureau du Buzz EN (D-031) : d'ici là, le titre — jamais
