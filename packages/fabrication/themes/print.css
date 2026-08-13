@@ -127,7 +127,11 @@ h1.titre-livre {
  * liminaire d'une page : sept versos blancs d'affilée en début de volume.
  */
 section.piece {
+  /* LES DEUX SYNTAXES, obligatoirement : Paged.js ignore `break-before: page` (mesuré —
+   * deux liminaires empilées sur la même page) et n'honore que la forme héritée
+   * `page-break-before: always`. La moderne reste pour tout moteur qui la lit. */
   break-before: page;
+  page-break-before: always;
   /* Une seule page nommée pour TOUTE la pièce — surtout pas de `page:` différent sur
    * `.corps` (voir `@page chapitre:first`, D-087). */
   page: chapitre;
