@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge, Bouton, Carte, EtatVide } from "@/components/ui";
 import { Apercu } from "@/components/apercu";
+import { urlDuFichier } from "@/lib/url-fichier";
 import { chargerVisuels } from "@/lib/donnees";
 import { libelleVisuel } from "@/lib/libelles";
 
@@ -45,7 +46,7 @@ export default async function OngletVisuels({
                 docs/14 §2 demande de regarder les visuels, et le Juge Visuel juge ce qui
                 est ICI — pas ce que la ligne de base en dit. */}
             <a
-              href={`/fichier?chemin=${encodeURIComponent(visuel.filePath)}`}
+              href={urlDuFichier(visuel.filePath)}
               target="_blank"
               rel="noreferrer"
               className="block"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { urlDuFichier } from "@/lib/url-fichier";
 import { BookOpen, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
 import { Bouton, Carte, cn } from "./ui";
 
@@ -37,7 +38,7 @@ export function Feuilleter({
 }): ReactNode {
   const [ouvert, setOuvert] = useState(false);
   const [plein, setPlein] = useState(false);
-  const url = `/fichier?chemin=${encodeURIComponent(chemin)}`;
+  const url = urlDuFichier(chemin);
 
   return (
     <Carte className="space-y-3" data-testid="feuilleter">

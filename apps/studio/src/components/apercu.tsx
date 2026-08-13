@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { joindre } from "./ui";
+import { urlDuFichier } from "@/lib/url-fichier";
 
 /**
  * L'APERÇU d'un fichier produit (docs/14 §1 : « cartes “couverture” partout où on parle
@@ -40,7 +41,7 @@ export function Apercu({
   }
   return (
     <img
-      src={`/fichier?chemin=${encodeURIComponent(chemin)}`}
+      src={urlDuFichier(chemin)}
       alt={alt}
       loading="lazy"
       className={joindre("bg-fond-doux object-contain", className)}

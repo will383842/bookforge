@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
+import { urlDuFichier } from "@/lib/url-fichier";
 import { Apercu } from "@/components/apercu";
 import { VuesCouverture } from "./vues";
 import { ImporterFond } from "./importer";
@@ -126,7 +127,7 @@ export default async function OngletCouverture({
                     <span className="min-w-32 font-medium">{nom}</span>
                     <code className="break-all text-xs text-encre-douce">{chemin}</code>
                     <a
-                      href={`/fichier?chemin=${encodeURIComponent(chemin)}`}
+                      href={urlDuFichier(chemin)}
                       target="_blank"
                       rel="noreferrer"
                       className="text-accent underline"

@@ -15,6 +15,8 @@
  *    fichier : ils lisent ce que la base raconte.
  */
 
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
 import { runSeeds, type PrismaClient } from "@bookforge/db";
 import { chargesSchema, promptSnapshotContentSchema, runPlanSchema } from "@bookforge/shared";
 import {
@@ -24,6 +26,19 @@ import {
   resetTestDatabase,
   testDatabaseUrl,
 } from "@bookforge/db/testing";
+
+/**
+ * Le chemin de la couverture finale de la scène. ABSOLU, comme `Asset.filePath` l'est en
+ * production, et hors de la racine de données : le test qui s'en sert vérifie la FORME de
+ * l'URL rendue, pas que la route serve l'octet — la scène n'écrit aucun fichier (§2
+ * ci-dessus), et un fichier réel ne dirait rien de plus sur le défaut visé.
+ */
+export const CHEMIN_COUVERTURE_FINALE = resolve(
+  tmpdir(),
+  "bookforge-e2e",
+  "assets",
+  "couverture-ebook.jpg",
+);
 
 /** Le livre de la scène — celui que les tests ouvrent, lisent et valident. */
 export const LIVRE = {
@@ -425,6 +440,30 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
     },
   });
 
+  /**
+   * La couverture FINALE, celle que la bibliothèque affiche en vignette.
+   *
+   * Elle manquait à la scène, et c'est ce qui a laissé passer D-081 : sans
+   * `finalAsset`, `VignetteCouverture` retombait toujours sur sa maquette composée, et la
+   * branche qui pose une image n'était jouée par AUCUN test. Son chemin est absolu comme
+   * en production (`Asset.filePath` l'est — voir `lib/fichier-servi`), parce que c'est
+   * précisément la forme qui cassait.
+   */
+  const couvertureFinale = await prisma.asset.create({
+    data: {
+      bookId: livre.id,
+      chapterPosition: 0,
+      figKey: "couverture-ebook",
+      type: "cover",
+      source: "svg",
+      filePath: CHEMIN_COUVERTURE_FINALE,
+      altText: "Couverture de Sauvegarder.",
+      approved: true,
+      einkChecked: false,
+    },
+    select: { id: true },
+  });
+
   const edition = await prisma.edition.create({
     data: {
       bookId: livre.id,
@@ -458,6 +497,8 @@ export async function semerScene(prisma: PrismaClient): Promise<Scene> {
           {
             layers: COMPOSITION_COUVERTURE as never,
             chosenBgAssetId: schema.id,
+            // La couverture FABRIQUÉE, celle que la bibliothèque affiche (D-081).
+            finalAssetId: couvertureFinale.id,
           },
         ],
       },

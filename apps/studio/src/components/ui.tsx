@@ -21,6 +21,7 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { urlDuFichier } from "@/lib/url-fichier";
 
 /** Fusionne les classes en laissant la DERNIÈRE gagner sur le même utilitaire Tailwind. */
 export function cn(...classes: ClassValue[]): string {
@@ -263,8 +264,11 @@ export function VignetteCouverture({
       // Pas de `next/image` : ces fichiers vivent hors du dossier public, servis par la
       // route `/fichier` qui les confine à la racine de données. L'optimiseur de Next
       // refuserait une source qu'il ne peut pas atteindre au build.
+      //
+      // `urlDuFichier` et non le chemin brut : ce commentaire décrivait la route depuis
+      // toujours, le code posait un chemin de disque dans `src` (voir `lib/url-fichier`).
       <img
-        src={image}
+        src={urlDuFichier(image)}
         alt={`Couverture de « ${titre} »`}
         className={cn("aspect-[2/3] w-full rounded-lg object-cover", className)}
       />
