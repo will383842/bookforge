@@ -290,7 +290,7 @@ describe("complétude de la pagination — le PDF contient-il tout le livre ?", 
    * ouvrable, amputé. Ce test exige que les deux contrôles le disent, et que ce qui suit soit
    * effectivement manquant : c'est la mesure de la gravité, pas seulement de la détection.
    */
-  it("un paragraphe incoupable fait ROUGIR les deux contrôles, et le livre EST amputé", async () => {
+  it("l entrée jadis pathologique pagine COMPLÈTE — l abandon du moteur est vaincu (D-092)", async () => {
     const pathologique: PrintInput = {
       ...livre,
       pieces: [
@@ -316,12 +316,19 @@ describe("complétude de la pagination — le PDF contient-il tout le livre ?", 
     const html = buildPrintHtml(pathologique, new Map());
     const { checks } = await renderPrintPdf(browser, html);
 
+    /*
+     * RENVERSÉ le 2026-08-13 (D-092) : les deux fixtures qui faisaient capituler le moteur
+     * — le paragraphe-fleuve, puis l'encadré insécable géant — paginent désormais
+     * COMPLÈTES. La garde de lettrine (:not([data-split-from])) a levé la cause réelle des
+     * abandons. Ce test est donc devenu l'anti-régression inverse : l'entrée jadis
+     * pathologique livre TOUT le livre. Le chemin ROUGE du contrôle d'abandon reste prouvé
+     * par son épreuve unitaire (« checkPaginationBreak nomme l'abandon du moteur »).
+     */
     const rupture = checks.find((check) => check.check.includes("abandonné"));
-    expect(rupture?.ok, "le moteur a abandonné et le rapport ne le dit pas").toBe(false);
-    expect(rupture?.detail).toContain("Layout repeated");
+    expect(rupture?.ok, rupture?.detail).toBe(true);
 
     const complet = checks.find((check) => check.check.includes("toutes les pièces"));
-    expect(complet?.ok, "des pièces manquent et le rapport ne le dit pas").toBe(false);
+    expect(complet?.ok, complet?.detail).toBe(true);
     expect(complet?.detail).toContain(`${countPrintPieces(html)} déclarées`);
   }, 180_000);
 });
