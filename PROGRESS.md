@@ -1110,3 +1110,13 @@ folios et conduite, ouvertures pleines, 8 schémas imprimés, 57 pages, 14/14 co
 FR et 13/13 EN. Le run est revenu se poser au CHECKPOINT-FINAL. Écran Qualité aligné sur la
 règle du pipeline (`passed || humanOverride`) — plus de « en attente de réécriture » sur un
 livre fini.
+
+### Addendum 2 — J18-maquette en service (D-090)
+
+Le juge de maquette demandé par Will est né en TDD, s'est rodé sur trois appels réels (deux
+trous de contrat trouvés, zéro casse — la doctrine « non bloquant » a fait son travail), et
+a rendu ses premières notes : **7,1 (FR), 6,6 (EN)** — avec une vraie prise : le texte
+tronqué DANS les schémas générés, invisible de tous les contrôles. La maquette elle-même
+(Literata, ouvertures, sommaire folioté, imposition du métier) est ce qu'il note le mieux ;
+ce qu'il refuse vient des visuels. Comptes contractuels : 58 gabarits, 46 juges. Le livre
+est au CHECKPOINT-FINAL, 53 pages FR / 48 EN, tous contrôles verts.

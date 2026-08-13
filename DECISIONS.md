@@ -4576,3 +4576,20 @@ Deux enseignements. Le mécanisme de survie conçu la veille a été éprouvé p
 appel réel : défaillance JOURNALISÉE, fabrication intacte, aucun run gelé — exactement le
 contrat « le juge voit le laid, jamais il ne casse ». Et le gabarit épelle désormais son
 format, clé par clé.
+
+## D-090 ter — Les premières notes réelles de J18 : 7,1 (FR) et 6,6 (EN), et une vraie prise
+
+Troisième appel réel, contrat épelé : les deux verdicts s'enregistrent. Le juge REFUSE les
+deux maquettes — sans rien bloquer, par construction — et ses reproches convergent sur UNE
+cause que ni les contrôles mécaniques ni quatre paires d'yeux n'avaient vue : **le texte à
+l'intérieur des schémas est tronqué**. « Le "Ce que v" est mangé à gauche », « le deuxième
+cadre se termine par "ce que l'a", coupé net sans point ni suite », « le titre gras répète
+mot pour mot la légende ». Ces défauts vivent dans les PNG générés par la phase visuels
+(libellés I2 trop longs pour leurs boîtes) — J11 les avait notés 6-8 sur d'autres critères,
+et aucun contrôle ne mesurait le débord de texte DANS l'image.
+
+Le juge a donc fait exactement ce pour quoi Will l'a demandé : voir le laid que les mesures
+ne voient pas. Sa correction est actionnable (« six mots maximum par libellé, hauteur de
+boîte automatique ») et vivra comme chantier de la phase visuels. Ses notes rejoignent le
+rapport qualité que le checkpoint montre ; la promotion en bloquant reste l'arbitrage de
+Will (docs/08 §2.3), désormais fondé sur deux mesures réelles.
