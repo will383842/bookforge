@@ -4216,3 +4216,167 @@ taille, et les couples différents — autre type, autre langue — continuent d
 
 **Note d'exploitation.** La base de travail de Will porte encore ses six lignes : la migration
 les supprimera au prochain `prisma migrate deploy`, que `up` déclenche. Rien à faire à la main.
+
+## D-081 — La bibliothèque montrait un chemin de disque à la place des couvertures
+
+Trouvé en lisant le HTML réellement servi par le Studio, pendant la reprise du run réel :
+
+```
+<img src="C:\Users\simon\BookForge\assets\cmsnumuss…\couverture\couverture-ebook.jpg">
+```
+
+Un navigateur ne peut pas ouvrir un chemin de disque — ce n'est pas une URL. La grille de la
+bibliothèque, **premier écran du produit**, affichait donc une image cassée pour chaque livre
+AYANT une couverture fabriquée.
+
+**L'inversion est ce qui rend le défaut coûteux.** `VignetteCouverture` ne pose une image que
+si `couverture` est non vide ; sinon elle compose une maquette titre-sur-dégradé, soignée et
+convaincante. Un livre allé jusqu'à sa couverture avait donc l'air cassé, et un livre qui n'y
+était jamais arrivé avait l'air fini. L'échec ressemblait au succès.
+
+**Le code portait déjà la bonne explication, au-dessus de la mauvaise ligne** : « ces fichiers
+vivent hors du dossier public, servis par la route `/fichier` ». Le commentaire décrivait la
+route ; `src={image}` posait le chemin brut. Quatre autres écrans — aperçu, feuilletage,
+galerie de visuels, onglet couverture — construisaient bien `/fichier?chemin=…`, chacun avec
+sa propre recopie du gabarit. La cinquième recopie n'a jamais été écrite.
+
+**Une règle, un endroit** (leçon de D-069, D-070 et D-080, la troisième fois ce mois-ci) :
+`lib/url-fichier.ts` porte `urlDuFichier`, et les cinq écrans l'appellent. Pas de `node:path`
+dedans, volontairement : `feuilleter` est un composant client, `lib/fichier-servi` (qui résout
+des chemins) ne peut pas y être importé. Ses épreuves vérifient l'échappement des antislashs
+Windows et des esperluettes, et surtout que **les deux bouts se parlent** : l'URL produite,
+relue par `resoudreFichierServi`, désigne bien le fichier d'origine et est acceptée.
+
+**Pourquoi 2 443 tests ne l'ont pas vu.** La scène e2e ne posait pas de `finalAsset` sur sa
+couverture. La branche « il y a une image » n'était donc jouée par AUCUN test : tous les
+écrans voyaient la maquette de repli. La scène porte désormais une couverture finale, avec un
+chemin ABSOLU comme en production — c'est précisément la forme qui cassait.
+
+Le nouveau parcours e2e refuse tout `src` ou `href` commençant par une lettre de lecteur ou
+`file:`, sur cinq écrans et non sur le seul qui était cassé : c'est une sixième recopie
+oubliée qu'il doit attraper, pas la cinquième. Il vérifie en plus que la vignette montre bien
+une image — sans quoi retirer la couverture de la scène rendrait le test vert en ne regardant
+plus rien.
+
+## D-082 — Une suite de tests bloquée vingt-cinq minutes par un port qui ne répond pas
+
+Trouvé en voulant vérifier D-081 pendant que le livre se fabriquait : `playwright test` a
+construit le Studio, l'a servi, puis n'a **plus rien écrit pendant vingt-cinq minutes**.
+Aucun test exécuté, aucune erreur, aucun délai déclenché.
+
+**Deux fautes se sont additionnées, et aucune des deux n'était visible.**
+
+**La première est dans le worker.** Son canal temps réel est un `createServer()` sans
+gestionnaire de requête. Sans gestionnaire, Node ACCEPTE la connexion HTTP et ne répond
+jamais — la sonde reste pendue au lieu d'échouer. `curl http://127.0.0.1:4781/sante` ne rend
+pas 404 : il ne rend rien, indéfiniment. Un délai de 30 s côté Playwright ne sert à rien face
+à une connexion qui reste ouverte.
+
+**La seconde est dans la configuration des tests.** La doublure du canal temps réel prenait
+`4781` — le port du VRAI worker — parce que la timeline codait ce numéro en dur côté client.
+Or `bookforge up` tourne précisément quand on fabrique un livre, c'est-à-dire quand on a le
+plus besoin des tests. Les deux se disputaient un port, et le perdant attendait pour
+toujours.
+
+**Correction, dans cet ordre.** Le port du worker répond désormais : `/sante` rend son état,
+tout le reste rend 404. _Un port qui parle est diagnosticable ; un port muet ne l'est pas._
+Puis la vraie séparation : la timeline reçoit son port en PROPRIÉTÉ, lue à l'exécution côté
+serveur (`lib/port-websocket`, défaut `PORTS.websocket`), et la suite d'interface fait vivre
+sa doublure sur 4881. Les deux ne se disputent plus rien.
+
+**Le piège écarté en chemin, qui aurait été pire que le défaut.** Ma première version passait
+le port par `NEXT_PUBLIC_BOOKFORGE_WS_PORT`. Un `NEXT_PUBLIC_*` est gravé dans le bundle à la
+COMPILATION — et `studio-e2e-server.mjs` construit dans le même `.next` que celui que
+`bookforge up` sert. Le port des tests aurait été figé dans le Studio de production, dont la
+timeline aurait cessé de suivre en direct, silencieusement. La lecture à l'exécution évite
+cela entièrement ; une valeur illisible retombe sur le défaut plutôt que de composer
+`ws://localhost:NaN`, qui échoue sans rien dire.
+
+Les épreuves du worker tournent sur un port ÉPHÉMÈRE (`listen(0)`) : elles ne peuvent pas
+voler le 4781 d'un worker en train de fabriquer un livre — la faute même qu'elles corrigent.
+
+## D-083 — Un désaccord de goût déclaré en panne, et l'arbitrage sans bouton
+
+Trouvé en regardant pourquoi l'anglais n'aboutissait pas. Le juge natif refuse le manuscrit
+anglais depuis deux jours — `7,2 · 6,4 · 5,8` aujourd'hui contre un seuil de 7,5, `6,4 · 7,2 ·
+7,1` hier. Ce n'est pas une panne : c'est un désaccord, et le dossier prévoit exactement ce
+cas.
+
+**Deux manques, aux deux bouts du même geste.**
+
+**Le premier est dans le worker.** À l'épuisement de la boucle, `runJugeNatif` levait
+`LLM_OUTPUT_INVALID` — une erreur ORDINAIRE — avec, dans son message, les mots « arbitrage
+humain requis ». Le moteur mettait donc le run en `failed` et l'étape en `failed` : l'anglais
+n'était jamais fabriqué, et l'écran annonçait une panne là où le produit voulait poser une
+question. Le Tribunal traite le MÊME événement — un juge qui refuse après épuisement des
+boucles — en gelant le run : `markRun(paused_user)` puis `ARBITRATION_REQUIRED`, un code que
+le moteur distingue déjà d'un échec (l'étape redevient `pending`, la tentative est rendue).
+Même document, même règle, deux comportements.
+
+Le plus frappant est que **les deux extrémités de l'arbitrage existaient déjà** :
+`Verdict.humanOverride` en base, la commande `arbitrate-verdict` dans le worker, et en tête
+de cette même boucle la relecture du verdict arbitré — « verdict arbitré relu, la branche
+repart ». Seul manquait le maillon du milieu, celui qui met le run en attente au lieu de le
+tuer. Le libellé disait la bonne chose depuis toujours ; le mécanisme n'existait pas.
+
+**Le second est dans le Studio.** docs/08 §2.3 : « l'UI montre le désaccord (texte, verdicts,
+historique) et vous tranchez ». L'écran Qualité montre le désaccord, affiche même un badge
+« Arbitrage humain » quand l'override est posé — et n'offre **aucun geste pour le poser**. Le
+Studio ne pose que cinq commandes ; `arbitrate-verdict` n'en fait pas partie. L'unique sortie
+d'un run gelé était donc inatteignable autrement qu'en écrivant une ligne en base à la main.
+Le geste est ajouté sur les seuls verdicts où il a un sens — un refus que personne n'a
+tranché — avec la confirmation qu'impose docs/14 §1 : publier un texte qu'un juge refuse est
+une décision d'éditeur, pas un réglage.
+
+**Ce qui n'est PAS fait, et ne doit pas l'être.** Aucun seuil n'est abaissé, aucun override
+n'est posé automatiquement. « AUCUN abaissement automatique de seuil, jamais » (docs/08 §2.3).
+Refuser reste un geste plein : le juge garde raison, le run reste gelé — c'est le
+comportement voulu tant que personne n'a tranché POUR le texte.
+
+**Pourquoi les tests ne l'ont pas vu.** Les deux épreuves qui couvrent l'épuisement de la
+boucle vérifiaient que le message CONTIENT « arbitrage humain ». Le message le contenait.
+Elles regardaient le libellé, pas le mécanisme. Elles vérifient désormais le code d'erreur et
+le statut du run — la seule chose qui distingue un gel d'un échec.
+
+## D-084 — Arbitrage de Will : passer outre le juge natif sur l'anglais du run 7
+
+Décision humaine explicite (13/08, session de reprise) : « passe outre le juge et continue
+jusqu'au bout ». L'override est posé par la voie prévue — `arbitrate-verdict`, docs/08 §2.3 —
+aucun seuil n'est modifié.
+
+**La question de Will en la posant : « du coup aucun livre anglais ne passera ? » La mesure
+dit que non.** Sur 64 verdicts du juge natif : il a passé deux fois (8,8) sur les livres
+pilotes du 9/08 ; ce manuscrit a atteint sept notes ≥ 7,5 (max 8,2) — toutes jugées contre
+l'ancien seuil de 8,5, donc refusées ; depuis que 7,5 est dans le prompt, max 7,6 et moyenne
+6,90 sur 9 verdicts. Confirmation du constat de D-071 : le juge se CALIBRE sur le seuil
+annoncé (seuil plus bas → notes plus basses), avec un bruit de ±1,5. Le chantier est une
+calibration du juge natif sur mesures (docs/08 §2.2), pas un abandon de l'anglais. À
+instruire avec la relecture humaine, comme l'étalonnage FR.
+
+## D-085 — Le troisième fichier KDP invisible, et la colonne du kit jamais écrite
+
+Deux moitiés du même symptôme, trouvées en répondant à la question de Will — « les pages de
+couverture aussi ? » — en confrontant l'écran Exports à ce que le disque porte réellement.
+
+**La ligne `cover_print` n'était créée nulle part.** Le type existait au schéma, le Studio
+portait son libellé — « couverture broché (full-wrap) » — et aucun code ne produisait la
+ligne. L'onglet Exports listait l'EPUB et l'intérieur print, jamais la couverture broché : le
+TROISIÈME fichier qu'on téléverse chez KDP. Le kit la copiait par un autre chemin
+(`CoverDesign.layers.exports`), ce qui rendait l'absence invisible à tous les tests du kit.
+La ligne est posée dans `FABRICATION:<locale>:print`, à l'endroit où le full-wrap acquiert sa
+légitimité — validé contre le pageCount réel (docs/13 §2) — et son `checksLog` porte ce
+contrôle. Un livre ebook seul n'écrit rien : une ligne sans fichier serait le mensonge
+inverse de D-080.
+
+**`Edition.kdpKit` n'avait ni écrivain ni lecteur.** Déclarée au schéma (« description,
+mots-clés, catégories, prix, déclaration IA »), contrat `kdpKitSchema` éprouvé en zone
+ARGENT, décrite par `checklist.ts` comme la source de « l'écran Exports »… et morte. Les
+documents du kit sur le disque étaient JUSTES ; la base ignorait qu'un kit existait. La
+colonne est écrite à la fin de `KIT-KDP:<locale>`, APRÈS `writeKdpKit` — le module refuse
+avant d'écrire si les prix ne se recoupent pas, donc la colonne ne peut pas porter une grille
+que le kit du disque n'a pas. Relue par `kdpKitSchema.parse` avant l'écriture, checklist par
+sa projection officielle (`toKdpChecklistItems`) — jamais un « non exécuté » re-coché.
+
+Les épreuves vivent dans le Livre d'Or : la ligne `cover_print` existe, son fichier commence
+par `%PDF-`, sa taille est celle du disque ; la colonne repasse son schéma, ses 7 mots-clés
+et sa checklist non vide, aucun état non-passé coché.

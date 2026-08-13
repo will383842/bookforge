@@ -5,7 +5,7 @@
  * base (`Export.checksLog`) — rien d'autre.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +22,7 @@ import {
   validateLiminaires,
   launchPlanSchema,
   printIsbnSchema,
+  kdpKitSchema,
   retainedKeywordSchema,
   shareableQuotesSchema,
   type LaunchOptions,
@@ -39,6 +40,7 @@ import {
   renderPrintPdf,
   royaltyGrid,
   runEpubcheck,
+  toKdpChecklistItems,
   validateEpubReport,
   writeKdpKit,
   writeWebPackage,
@@ -914,6 +916,38 @@ export async function runPrintFabrication(
     update: donneesPrint,
     create: { editionId: edition.id, type: "pdf_print", ...donneesPrint },
   });
+
+  /**
+   * La ligne `cover_print` que PERSONNE ne créait (D-085). Le type existait au schéma, le
+   * Studio portait son libellé — « couverture broché (full-wrap) » — et l'onglet Exports ne
+   * la montrait jamais : le full-wrap venait d'être RE-VALIDÉ trois écrans plus haut, puis
+   * disparaissait de la liste des livrables. Le kit KDP s'en sortait par un autre chemin
+   * (`CoverDesign.layers.exports`), ce qui rendait l'absence invisible.
+   *
+   * Elle est posée ICI parce que c'est ici que le full-wrap acquiert sa légitimité : composé
+   * sur le pageCount réel (docs/13 §2), jamais avant. Le contrôle de cohérence dos/pages
+   * vient d'être poussé dans `controles` — il est donc AUSSI le `checksLog` de cette ligne.
+   * Un full-wrap absent (livre ebook seul) n'écrit rien : une ligne sans fichier serait le
+   * mensonge inverse de celui de D-080.
+   */
+  const couverturePrint = await couverturesDuLivre(
+    prisma,
+    ctx.bookId,
+    edition.id,
+    ctx.step.locale ?? "fr",
+  );
+  if (couverturePrint.fullWrapPdf !== undefined) {
+    const donneesCouverture = {
+      filePath: couverturePrint.fullWrapPdf,
+      sizeBytes: statSync(couverturePrint.fullWrapPdf).size,
+      checksLog: controles.filter((check) => check.check.startsWith("full-wrap")) as never,
+    };
+    await prisma.export.upsert({
+      where: { editionId_type: { editionId: edition.id, type: "cover_print" } },
+      update: donneesCouverture,
+      create: { editionId: edition.id, type: "cover_print", ...donneesCouverture },
+    });
+  }
   for (const signale of rouges.filter((check) => check.blocking === false)) {
     deps.log.warn({ check: signale.check, detail: signale.detail }, "contrôle print en écart");
   }
@@ -1314,6 +1348,37 @@ export async function runKdpKit(
     ...(citations === undefined ? {} : { quotes: citations }),
     checklist,
     artifacts,
+  });
+
+  /**
+   * La colonne `Edition.kdpKit` recevait… rien (D-085). Déclarée au schéma (« description,
+   * mots-clés, catégories, prix, déclaration IA »), contrat validé en zone ARGENT
+   * (`kdpKitSchema`), décrite par `checklist.ts` comme ce que « l'écran Exports » lit — et
+   * aucun écrivain, aucun lecteur. Les documents du kit sur le disque étaient JUSTES ; la
+   * base, elle, ignorait qu'un kit existait.
+   *
+   * On y écrit le contrat du kit plus sa checklist, APRÈS `writeKdpKit` : le module vient de
+   * valider les prix (il refuse avant d'écrire), donc la colonne ne peut pas porter une
+   * grille que le kit du disque n'a pas. C'est la même discipline que `Export` : la ligne
+   * décrit ce qui est réellement livré, jamais un état intermédiaire.
+   */
+  await prisma.edition.update({
+    where: { id: edition.id },
+    data: {
+      // `kdpKitSchema.parse` AVANT l'écriture (zone ARGENT) : une colonne JSON qui ne passe
+      // pas son propre contrat vaudrait pire que la colonne vide qu'elle remplace. La
+      // checklist passe par sa projection officielle — jamais un `not-executed` re-coché.
+      kdpKit: kdpKitSchema.parse({
+        descriptionHtml: enFrancais
+          ? (descriptionZ3 ?? DESCRIPTION_ABSENTE_FR)
+          : DESCRIPTION_EN_A_COMPLETER,
+        keywords: motsCles.map((mot) => mot.phrase),
+        categories,
+        prices: grilleDuKit(epubExport.sizeBytes, enFrancais ? PRIX_EBOOK_FR : PRIX_EBOOK_EN),
+        aiDisclosure: enFrancais ? DECLARATION_IA_FR : DECLARATION_IA_EN,
+        checklist: toKdpChecklistItems(checklist),
+      }) as never,
+    },
   });
 
   return { files: manifeste.files };

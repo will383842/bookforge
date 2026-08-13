@@ -771,6 +771,17 @@ describe("la fabrication du Livre d'Or (gate du lot 6)", () => {
     expect((etat.output as { pageCount?: number } | null)?.pageCount ?? 0).toBeGreaterThanOrEqual(
       24,
     );
+
+    /**
+     * La ligne `cover_print` existe (D-085). Le type avait un libellé au Studio et aucun
+     * producteur : l'onglet Exports listait l'EPUB et l'intérieur print, jamais la
+     * couverture broché — le troisième fichier qu'on téléverse chez KDP. Le kit la copiait
+     * par un autre chemin, ce qui rendait l'absence invisible à tous les tests du kit.
+     */
+    const couverture = await client.export.findFirstOrThrow({ where: { type: "cover_print" } });
+    expect(readFileSync(couverture.filePath).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const { statSync } = await import("node:fs");
+    expect(statSync(couverture.filePath).size).toBe(couverture.sizeBytes);
   });
 
   it("le kit KDP est complet — docs/13 §3, « publier en ~10 minutes »", async (ctx) => {
@@ -872,6 +883,26 @@ describe("la fabrication du Livre d'Or (gate du lot 6)", () => {
       "| Traduction générée par IA ? |",
     ]) {
       expect(declaration, `${question} absente de la déclaration`).toContain(question);
+    }
+
+    /*
+     * `Edition.kdpKit` PORTE le kit (D-085). La colonne était déclarée, son contrat validé
+     * en zone ARGENT, `checklist.ts` la décrivait comme la source de l'écran Exports — et
+     * rien ne l'écrivait : les documents du disque étaient justes, la base ignorait qu'un
+     * kit existait. Elle est relue ici par SON schéma, et sa grille de prix recoupée sur le
+     * poids réel de l'EPUB — la même vérité que `metadonnees.md`, dans la colonne.
+     */
+    const editionKit = await client.edition.findUniqueOrThrow({
+      where: { id: run.editionId ?? "" },
+      select: { kdpKit: true },
+    });
+    const { kdpKitSchema } = await import("@bookforge/shared");
+    const kitEnBase = kdpKitSchema.parse(editionKit.kdpKit);
+    expect(kitEnBase.keywords).toHaveLength(7);
+    expect(kitEnBase.checklist.length).toBeGreaterThan(0);
+    // Jamais un « non exécuté » re-coché : la projection préserve la nuance.
+    for (const ligne of kitEnBase.checklist) {
+      if (ligne.status !== "passed") expect(ligne.checked).not.toBe(true);
     }
   });
 
