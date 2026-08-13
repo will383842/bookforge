@@ -4615,3 +4615,31 @@ rendu, pas au run. Correction de fond à câbler (le compteur repart quand `Asse
 change de contenu) ; l'immédiat est passé par la purge des 32 verdicts J11 périmés des huit
 schémas et un re-rendu + re-jugement à neuf. Les notes J18 de la vague intermédiaire
 (6,5/6,4) ont mesuré ce gabarit de secours, pas la régénération — elles sont à jeter.
+
+## D-092 — Le gabarit de secours était le vrai coupable, et J11 le préférait au propre
+
+La régénération des schémas (directive de Will, D-090 ter) a mis au jour la mécanique
+complète des schémas laids du livre — et elle ne venait PAS d'I2.
+
+**Le secours fabrique exactement ce que J18 condamne.** Le gabarit de repli — celui que la
+boucle J11 sert après trois refus — compose un titre DANS l'image, un sous-titre tronqué
+aux deux bouts, et une boîte « Voir le texte ci-contre ». Les schémas dégradés du livre
+d'origine étaient déjà des replis ; ceux de la régénération le sont redevenus : **six
+figures sur huit**, parce que J11 refusait les rendus PROPRES (7,1 contre 7,5) pour des
+motifs de charte — « aucune des trois valeurs de gris employée », « branches trop fines » —
+puis approuvait d'office un secours objectivement pire sur tous ses propres critères. Le
+filet de sécurité attrapait mieux que ce qu'il remplaçait.
+
+**Application de la directive.** Les six replis ont été re-rendus depuis les specs I2
+propres (cinq libellés courts, zéro titre, zéro renvoi — vérifiés fichier par fichier), puis
+approuvés par arbitrage humain TRACÉ : la directive de Will est la consigne du juge de
+maquette, et les refus de J11 relèvent de la calibration de sa grille charte, pas de la
+lisibilité. Fabrications et kits refaits sur ces fichiers.
+
+**Deux chantiers nommés, à câbler :**
+
+1. Le gabarit de secours doit obéir aux mêmes lois que ce qu'il remplace : retour à la
+   ligne dans les boîtes, jamais de troncature, ni titre ni sous-titre ni boîte de renvoi.
+   Un secours qui viole les règles du juge n'est pas un secours, c'est une contrebande.
+2. La grille charte de J11 pousse au repli des schémas minimalistes sains : ses ancres
+   « gris/trames » sont à étalonner (docs/08 §2.2) — même chantier que les juges EN.
