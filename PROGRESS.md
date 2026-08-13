@@ -1120,3 +1120,16 @@ tronqué DANS les schémas générés, invisible de tous les contrôles. La maqu
 (Literata, ouvertures, sommaire folioté, imposition du métier) est ce qu'il note le mieux ;
 ce qu'il refuse vient des visuels. Comptes contractuels : 58 gabarits, 46 juges. Le livre
 est au CHECKPOINT-FINAL, 53 pages FR / 48 EN, tous contrôles verts.
+
+### Addendum 3 — schémas régénérés, gabarit de secours démasqué (D-090 ter → D-092)
+
+Directive de Will exécutée : les 8 schémas régénérés avec la consigne de J18 (six mots par
+boîte, gravée dans I2). En chemin, trois défauts de fond démasqués et consignés : le
+GABARIT DE SECOURS était le vrai fabricant des schémas laids (titre dans l'image,
+troncatures, boîte de renvoi) ; l'idempotence de J11 écrasait les rendus neufs en croyant
+reprendre à l'essai 4 (D-091) ; la branche EN du plan avait perdu son arête FABRICATION→I5
+(réparée dans le plan du run). Et l'inattendu : la garde de lettrine a VAINCU les abandons
+de Paged.js — les fixtures pathologiques paginent complètes, test renversé en
+anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,5 mesuré sur
+paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
+plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
