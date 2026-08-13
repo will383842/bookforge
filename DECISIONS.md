@@ -4432,3 +4432,41 @@ une note d'instrument, pas une note de lecture : les juges sont volontairement s
 (docs/08 §2) et leur biais est MESURÉ à −1/−1,5 sous la référence (étalonnage du 09/08),
 référence qui est elle-même celle de Claude, pas celle de Will (D-049). Le réglage des
 seuils sur sa lecture reste le chantier ouvert de D-049.
+
+## D-087 — « La mise en page est une catastrophe » : trois défauts que 2 449 tests verts ne voyaient pas
+
+Will a ouvert le PDF print du livre pilote et a dit ce que les gates ne disaient pas. Le
+rendu page à page (poppler) lui donne raison — trois défauts distincts, tous structurels :
+
+**1. Chaque titre seul sur sa page.** « Sommaire » page 7, ses entrées page 8. « Message aux
+lecteurs » page 9, son texte page 10. « Préambule » page 15, pareil pour chaque chapitre.
+Douze pages quasi vides sur soixante. La cause : `section.piece { page: ouverture }` avec
+`.corps { page: auto }` — l'intention était de priver d'en-tête et de folio la page
+d'ouverture, mais un CHANGEMENT DE PAGE NOMMÉE est une coupure obligatoire, que le
+`page-break-after: avoid` du h1 ne peut pas empêcher. La forme correcte est une seule page
+nommée pour toute la pièce et `@page chapitre:first` pour la convention d'ouverture.
+
+**2. Un sommaire sans numéros de page.** `content: leader(". ") target-counter(…)` —
+`leader()` n'existe pas dans Paged.js, et une fonction inconnue invalide la déclaration
+`content` ENTIÈRE : ni points de conduite, ni numéros. Un sommaire d'ebook dans un livre
+papier. Corrigé en séparant les rôles : un filet pointillé en bordure pour la conduite, un
+`target-counter` seul — que Paged.js sait résoudre — pour le folio.
+
+**3. Toutes les figures imprimées cassées.** Le document est chargé par `page.setContent()`,
+donc depuis `about:blank` — et Chromium interdit à cette origine les sous-ressources
+`file://`. Chaque schéma sortait en icône brisée suivie de son texte alternatif, DANS le
+livre. Les figures sont désormais embarquées en `data:` URI.
+
+**Pourquoi tout était vert.** epubcheck ne regarde pas le print ; les cotes physiques, la
+discipline recto, les veuves, l'empagement étaient conformes — aucun contrôle ne regardait
+NI si un titre est suivi de son texte, NI si les images ont des pixels. Leçon déjà payée par
+D-049 (« la table Book était vide sous 2 236 tests verts ») : un gate ne voit que ce qu'on
+lui a appris à regarder. Deux contrôles BLOQUANTS mesurent désormais le DOM paginé : « chaque
+titre de pièce est suivi de son texte sur la même page » et « toutes les figures du PDF sont
+chargées ».
+
+**Effet de bord assumé.** Une pagination pleine (le texte suit son titre) remplit davantage
+chaque page : le rattrapage des veuves, qui convergeait en 2 passes par chance de mise en
+page, en demande plus — plafond porté à 6, règles cumulées d'une passe à l'autre, quelques
+secondes de rendu local par passe. Les quatre étapes print/kit des deux langues sont
+refabriquées ; l'EPUB, lui, était sain (vérifié par rendu : typographie propre).

@@ -56,8 +56,18 @@
   }
 }
 
-/* Pages d'ouverture : ni folio ni en-tête — la convention de l'édition. */
-@page ouverture {
+/*
+ * Page d'OUVERTURE d'une pièce : ni folio ni en-tête — la convention de l'édition.
+ *
+ * `chapitre:first` — la PREMIÈRE page de chaque séquence nommée — et non une page nommée
+ * distincte pour le titre. La version précédente posait la section sur `page: ouverture`
+ * et renvoyait son `.corps` sur `page: auto` : un changement de page nommée est une
+ * COUPURE OBLIGATOIRE, que `page-break-after: avoid` ne peut pas empêcher. Chaque titre
+ * restait donc seul sur sa page et le texte commençait à la suivante — douze pages
+ * quasi blanches sur le livre pilote, et un sommaire dont le titre vivait à une page des
+ * entrées (D-087).
+ */
+@page chapitre:first {
   @top-center {
     content: none;
   }
@@ -98,11 +108,11 @@ h1.titre-livre {
  * docs/13 §2 bis) : Paged.js insère la page blanche qui manque. */
 section.piece {
   break-before: right;
-  page: ouverture;
-}
-
-section.piece .corps {
-  page: auto;
+  /* Une seule page nommée pour TOUTE la pièce : la première page de la séquence est
+   * l'ouverture (`@page chapitre:first`), les suivantes portent folio et en-têtes.
+   * Surtout pas de `page:` différent sur `.corps` — voir le commentaire de
+   * `@page chapitre:first`. */
+  page: chapitre;
 }
 
 section.piece > h1 {
@@ -223,7 +233,6 @@ dl.lexique dd {
  * toute première page du livre, et une convention d'imprimerie constante.
  */
 section.piece.faux-titre {
-  page: ouverture;
   text-align: center;
 }
 
@@ -255,9 +264,24 @@ ol.sommaire li.entree-sommaire a {
   text-decoration: none;
 }
 
-/* Les points de conduite : ils guident l'œil du titre vers son numéro. */
-ol.sommaire li.entree-sommaire a::after {
-  content: leader(". ") target-counter(attr(href url), page);
+/*
+ * Les points de conduite et le NUMÉRO DE PAGE de chaque entrée.
+ *
+ * `leader()` n'existe pas dans Paged.js : la déclaration `content: leader(". ")
+ * target-counter(…)` entière était donc invalide, et le sommaire imprimé sortait sans un
+ * seul numéro de page — un sommaire d'ebook dans un livre papier (D-087). Les points sont
+ * un filet en bordure pointillée, le numéro un `target-counter` seul, que Paged.js sait
+ * résoudre.
+ */
+ol.sommaire li.entree-sommaire .points {
+  flex: 1;
+  border-bottom: 1px dotted currentColor;
+  transform: translateY(-0.3em);
+  opacity: 0.6;
+}
+
+ol.sommaire li.entree-sommaire a.folio::after {
+  content: target-counter(attr(href), page);
   font-variant-numeric: tabular-nums;
 }
 

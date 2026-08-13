@@ -94,11 +94,27 @@ export function buildPrintHtml(
 ): string {
   const livre = printInputSchema.parse(input);
 
+  /**
+   * Les figures sont EMBARQUÉES en `data:` — jamais référencées en `file://` (D-087).
+   *
+   * Le document est chargé par `page.setContent()`, donc depuis `about:blank` ; Chromium
+   * interdit à cette origine de charger des sous-ressources `file://`. Chaque image du PDF
+   * print sortait CASSÉE — icône brisée et texte alternatif imprimés dans le livre — et
+   * aucun contrôle ne le voyait : epubcheck ne regarde pas le print, les cotes physiques
+   * étaient justes, la pagination stable. Le fichier illisible retombe sur `file://` : le
+   * contrôle « figures chargées » de la pagination le déclarera, au lieu d'imprimer un
+   * livre borgne en silence.
+   */
   const refs = new Map<string, FigureRef>(
-    [...figures].map(([figKey, figure]) => [
-      figKey,
-      { ...figure, href: pathToFileURL(figure.filePath).href },
-    ]),
+    [...figures].map(([figKey, figure]) => {
+      let href: string;
+      try {
+        href = `data:image/png;base64,${readFileSync(figure.filePath).toString("base64")}`;
+      } catch {
+        href = pathToFileURL(figure.filePath).href;
+      }
+      return [figKey, { ...figure, href }];
+    }),
   );
 
   const sections: string[] = [];
@@ -145,7 +161,12 @@ export function buildPrintHtml(
   const entrees = piecesOrdonnees
     .map(
       (piece, index) =>
-        `<li class="entree-sommaire"><a href="#piece-${index}">${escapeXml(piece.title)}</a></li>`,
+        // Trois morceaux par entrée : le titre, le filet de conduite, le folio. Le numéro
+        // vit dans un second lien parce que `target-counter(attr(href), page)` se résout
+        // sur l'élément qui PORTE le href — un ::after du <li> n'y aurait pas accès.
+        `<li class="entree-sommaire"><a href="#piece-${index}">${escapeXml(piece.title)}</a>` +
+        `<span class="points"></span>` +
+        `<a class="folio" href="#piece-${index}" aria-hidden="true"></a></li>`,
     )
     .join("");
   sections.push(
@@ -344,12 +365,18 @@ const MOUCHARD_RUPTURES = `
  * pièce ouvre sur une page impaire (recto), ou le contrôle le dit.
  */
 /**
- * Deux passes de rattrapage au plus : renvoyer un paragraphe à la page suivante peut en
- * isoler un autre. Mesuré le 2026-08-11 — la première passe est passée de deux veuves à une.
- * Exporté pour que le test puisse entrer au dernier cran, rattrapage désarmé, et prouver que
- * sa fixture engendre bien la veuve qu'il prétend soigner.
+ * Le rattrapage relance tant qu'il reste des veuves : renvoyer un paragraphe à la page
+ * suivante décale tout ce qui suit et peut en isoler un autre plus loin. Deux passes ont
+ * suffi tant que chaque titre occupait sa page seule (D-087) ; une pagination PLEINE — le
+ * texte suit son titre — remplit davantage chaque page et demande plus de tours avant que
+ * la dernière ligne isolée ne trouve sa place. Le plafond borne le coût (un rendu local de
+ * quelques secondes par passe), pas la promesse : les règles s'ACCUMULENT d'une passe à
+ * l'autre, chaque tour repart donc d'acquis — mesuré sur la fixture la plus défavorable
+ * (garde `widows` désarmée), la convergence tient en quelques passes.
+ * Exporté pour que le test puisse entrer au dernier cran, rattrapage désarmé, et prouver
+ * que sa fixture engendre bien la veuve qu'il prétend soigner.
  */
-export const PASSES_RATTRAPAGE = 2;
+export const PASSES_RATTRAPAGE = 6;
 
 export async function renderPrintPdf(
   browser: Browser,
@@ -576,6 +603,38 @@ export async function renderPrintPdf(
         liste(pageEl, "section.piece > h1"),
       ).length;
 
+      /**
+       * 6. TITRES ORPHELINS (D-087). Le titre d'une pièce doit être suivi de son texte SUR
+       *    LA MÊME PAGE. Le défaut réel : un changement de page nommée entre le h1 et le
+       *    `.corps` coupait chaque pièce en deux — titre seul, texte à la page suivante,
+       *    douze pages quasi vides sur le livre pilote. Seules les pièces qui ONT un corps
+       *    sont tenues (`[data-kind]` : chapitres, liminaires, sommaire, lexique — le
+       *    faux-titre et le copyright n'en portent pas).
+       */
+      const titresOrphelins: number[] = [];
+      pagesDom.forEach((pageEl, index) => {
+        if (pageEl.querySelector("section.piece[data-kind] > h1") === null) return;
+        if (pageEl.querySelector("section.piece[data-kind] .corps p") === null &&
+            pageEl.querySelector("section.piece[data-kind] .corps li") === null &&
+            pageEl.querySelector("section.piece[data-kind] .corps dt") === null) {
+          titresOrphelins.push(index + 1);
+        }
+      });
+
+      /**
+       * 7. FIGURES CHARGÉES (D-087). Une image qui n'a pas chargé s'imprime comme une icône
+       *    cassée suivie de son texte alternatif — dans le LIVRE. `naturalWidth === 0` est
+       *    le seul témoin : le rendu, lui, ne lève aucune erreur.
+       */
+      const figuresCassees = (
+        [
+          ...((fenetre.document as unknown as { querySelectorAll(s: string): ArrayLike<Noeud> })
+            .querySelectorAll("img") as unknown as Iterable<
+            Noeud & { complete?: boolean; naturalWidth?: number }
+          >),
+        ] as (Noeud & { complete?: boolean; naturalWidth?: number })[]
+      ).filter((image) => image.complete !== true || (image.naturalWidth ?? 0) === 0).length;
+
       return {
         total: pages.length,
         ouverturesPaires,
@@ -583,6 +642,8 @@ export async function renderPrintPdf(
         intertitresOrphelins,
         signesParLigne,
         piecesPaginees,
+        titresOrphelins,
+        figuresCassees,
       };
     };
 
@@ -675,6 +736,28 @@ export async function renderPrintPdf(
           mesures.intertitresOrphelins.length === 0
             ? "tout intertitre est suivi d'au moins deux lignes sur sa page"
             : `intertitre en pied de page ${mesures.intertitresOrphelins.join(", ")}`,
+      },
+      {
+        // D-087 : douze pages quasi vides — un titre, rien dessous — sur le livre pilote,
+        // et aucun contrôle ne le voyait. La cause (un changement de page nommée entre le
+        // h1 et son corps) est corrigée dans le thème ; cette mesure interdit son retour.
+        check: "chaque titre de pièce est suivi de son texte sur la même page (docs/13 §2 bis)",
+        ok: mesures.titresOrphelins.length === 0,
+        detail:
+          mesures.titresOrphelins.length === 0
+            ? "aucun titre seul sur sa page"
+            : `titre sans texte en page ${mesures.titresOrphelins.join(", ")}`,
+      },
+      {
+        // D-087 : une image non chargée s'imprime comme une icône cassée suivie de son
+        // texte alternatif — dans le livre. Le rendu ne lève aucune erreur : seule cette
+        // mesure la voit.
+        check: "toutes les figures du PDF sont chargées (docs/13 §2)",
+        ok: mesures.figuresCassees === 0,
+        detail:
+          mesures.figuresCassees === 0
+            ? "chaque image du document a des pixels"
+            : `${String(mesures.figuresCassees)} figure(s) cassée(s) dans le rendu`,
       },
       {
         check: "empagement : 60-70 signes par ligne (docs/13 §2 bis)",
