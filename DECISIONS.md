@@ -4561,3 +4561,18 @@ la couverture sur l'ancienne imposition (2 pages par pièce) — le Livre d'Or a
 full-wrap à 48 pages estimées contre 38 réelles, EXACTEMENT le rejet pour lequel cette
 estimation est archivée. `PAGES_PER_PIECE_OPENING` passe à 1,2 (mesuré), la géométrie de la
 fixture I6 est recalée (laize 313,32, dos 2,17, safeArea 294,26).
+
+## D-090 bis — Le premier verdict réel de J18 a éprouvé sa survie, pas sa grille
+
+Premier appel réel du juge de maquette : Opus VOIT les pages — sa description du rendu est
+exacte au détail près (le « 1 » gris clair, le filet sous le titre, la lettrine « V » sur
+trois lignes, l'absence de folio « conforme à une page d'ouverture ») — mais ses reproches
+sortaient sans `criterion` ni `severity`. La cause est dans mon gabarit : « un objet JSON
+conforme au schéma des verdicts visuels » NOMME le schéma sans le MONTRER — I5 épelle son
+JSON depuis toujours, J18 ne l'épelait pas. Un modèle ne devine pas un contrat qu'on ne lui
+montre pas.
+
+Deux enseignements. Le mécanisme de survie conçu la veille a été éprouvé par le premier
+appel réel : défaillance JOURNALISÉE, fabrication intacte, aucun run gelé — exactement le
+contrat « le juge voit le laid, jamais il ne casse ». Et le gabarit épelle désormais son
+format, clé par clé.
