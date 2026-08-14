@@ -94,6 +94,14 @@ RÈGLES
 7. Le texte alternatif énonce ce que le schéma fait comprendre, en une phrase complète : il
    remplace l'image pour qui ne la voit pas, il ne la décrit pas.
 8. Aucune promesse de résultat, aucun superlatif dans la légende.
+   8 bis. La légende NE PORTE AUCUN NUMÉRO. N'écris jamais « Schéma 1.1 — », « Figure 2 : »
+   ni aucune numérotation : tu ne sais pas combien de figures te précèdent dans le livre, et
+   tu te trompes. Constaté sur le livre pilote : les TROIS schémas du chapitre 2 s'appelaient
+   tous « Schéma 2.1 », deux autres n'avaient aucun numéro — un lecteur qui suit un renvoi ne
+   sait plus où regarder (D-105). La légende DÉCRIT ce que la figure fait comprendre, et rien
+   d'autre : « De dix lignes en vrac à dix lignes classées », pas « Schéma 1.1 — De dix… ».
+   Si une numérotation est un jour nécessaire, c'est la fabrication qui la posera, parce
+   qu'elle seule compte les figures.
 9. LE SCHÉMA DOIT TENIR DANS UNE COLONNE DE LIVRE, et c'est une contrainte de GÉOMÉTRIE, pas
    de goût. La colonne de texte du broché 6×9 fait environ 4,5 pouces. Ton schéma y est
    réduit à cette largeur, et tout ce qu'il contient rétrécit avec lui : un schéma large de
@@ -116,6 +124,7 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - `figKey` est identique au caractère près à celle du brief.
 - Le premier mot de `mermaid` est exactement la valeur de `diagramType`.
 - Aucune rangée ne porte plus de trois boîtes, et le schéma n'est pas plus large que haut.
+- La légende ne commence NI par « Schéma », NI par « Figure », NI par un numéro.
 - Tu as relu le code ligne par ligne : identifiants uniques, flèches bien formées, crochets
   et guillemets refermés, aucun caractère qui casserait l'analyse. Ce code se rend.
 - Aucune couleur, aucune police, aucun `style`, `classDef`, `linkStyle` ni `%%{init}%%`.

@@ -67,6 +67,21 @@
  * quasi blanches sur le livre pilote, et un sommaire dont le titre vivait à une page des
  * entrées (D-087).
  */
+/*
+ * PAS de marge de pied particulière sur les ouvertures — et c'est une correction de MA
+ * correction (D-105).
+ *
+ * J'avais posé `margin-bottom: 1.35in` pour donner un blanc de pied à ces pages. Vu sur
+ * le PDF : chaque ouverture perdait un quart de sa tache, et le texte se coupait au
+ * milieu d'une phrase avec un grand vide dessous — « vérifiez le cadre du » suivi de rien,
+ * page 58. Une marge de page ne crée pas du blanc décoratif : elle RACCOURCIT la colonne,
+ * et le texte se coupe où elle tombe.
+ *
+ * La demande d'origine du juge était d'ailleurs l'inverse : « fixer la ligne de pied du
+ * bloc de texte à la MÊME HAUTEUR que celle des pages courantes ». Une ouverture respire
+ * par sa DESCENTE (le blanc au-dessus du numéro), pas par un pied plus haut. Le blanc de
+ * tête a été réduit ; le pied reste celui de tout le livre.
+ */
 @page chapitre:first {
   @top-center {
     content: none;
@@ -104,6 +119,28 @@ html {
    * Les folios et le sommaire repassent en chiffres tabulaires là où ils comptent. */
   font-variant-numeric: oldstyle-nums;
   font-kerning: normal;
+  /*
+   * ENCRE NOIRE, DÉCLARÉE (D-104 bis). Le thème ne fixait aucune couleur de texte : il
+   * héritait du noir par défaut du navigateur, ce qui SEMBLE équivalent et ne l'est pas —
+   * rien n'empêchait un jour une feuille amont de la changer, et surtout rien ne l'écrivait.
+   * Le noir d'un livre est une décision, pas un défaut hérité.
+   */
+  color: #000;
+  /*
+   * PAS D'ANTICRÉNELAGE SUB-PIXEL, et c'est un défaut de la CHAÎNE DE JUGEMENT.
+   *
+   * Chromium lisse le texte par sous-pixels (ClearType) : chaque glyphe reçoit des franges
+   * rouges et bleues, invisibles à l'œil sur un écran, parfaitement visibles dans une
+   * capture PNG agrandie. Le juge de maquette, qui ne voit QUE ces captures, a conclu que
+   * « le corps de texte n'est pas composé en noir : les caractères tirent vers un
+   * bleu-noir » — et a pénalisé le livre pour un artefact du photographe.
+   *
+   * Le PDF imprimé n'a jamais eu ce défaut. C'est donc la capture qu'il fallait corriger,
+   * pas la couleur : `antialiased` rend un lissage en niveaux de gris, identique à ce que
+   * l'imprimeur produit. Un juge doit voir le livre, pas l'appareil qui le photographie.
+   */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
 }
 
 body {
@@ -158,11 +195,25 @@ section.piece > h1 {
  * du GÉNÉRATEUR (`.numero-chapitre`), jamais d'un compteur CSS : Paged.js fragmente les
  * sections, et un compteur incrémenté par fragment mentirait.
  */
+/*
+ * Le blanc de tête passe de TROIS interlignes à un seul (D-104).
+ *
+ * Le juge de maquette : « le bloc numéro + titre + filet + texte s'arrête aux deux tiers de
+ * la hauteur et laisse un pied vide d'environ un quart de page, alors que le blanc de tête
+ * est déjà large : la page paraît tomber en avant ». C'est exact, et c'est arithmétique —
+ * le blanc de tête (3 lignes) + le corps du numéro (3 lignes) + les marges du titre
+ * (4 + 2 lignes) poussaient douze interlignes avant le premier mot, sur une page qui en
+ * compte trente. Ce qui est descendu en tête manque forcément au pied.
+ *
+ * Une ouverture de chapitre PEUT respirer plus que les pages courantes — c'est la
+ * convention. Elle ne doit pas verser en avant : le blanc doit se répartir, pas s'empiler
+ * en haut. Le numéro garde son grand corps ; c'est le vide au-dessus de lui qui se réduit.
+ */
 section.piece[data-kind="chapitre"] p.numero-chapitre {
   font-size: calc(2.4 * var(--corps-h1));
   font-weight: 200;
   line-height: calc(3 * var(--ligne));
-  margin: calc(3 * var(--ligne)) 0 0;
+  margin: var(--ligne) 0 0;
   text-indent: 0;
   text-align: left;
   font-variant-numeric: lining-nums;
@@ -170,17 +221,33 @@ section.piece[data-kind="chapitre"] p.numero-chapitre {
   page-break-after: avoid;
 }
 
+/*
+ * Le blanc SOUS le titre de chapitre passe de deux interlignes à un (D-104) : le même
+ * calcul que le numéro. Ce qui s'empile en tête d'une ouverture manque à son pied, et le
+ * juge a vu la page « tomber en avant ». Le titre garde son filet et son air ; il cesse
+ * simplement de pousser le texte vers le bas.
+ */
 section.piece[data-kind="chapitre"] > h1 {
   margin-top: 0;
+  margin-bottom: var(--ligne);
   padding-bottom: calc(0.75 * var(--ligne));
   border-bottom: 0.6pt solid currentColor;
 }
 
-/* La lettrine : trois lignes, graisse posée — sur le premier paragraphe du chapitre. */
-/* :not([data-split-from]) — Paged.js recoupe les paragraphes en fragments qui restent
- * p:first-child sur leur page : sans la garde, la lettrine se réappliquait au fragment
- * — un « r » géant au milieu d'un mot coupé, vu page 31 du livre pilote (D-092). */
-section.piece[data-kind="chapitre"] .corps > p:first-child:not([data-split-from])::first-letter {
+/*
+ * La lettrine : trois lignes, graisse posée — sur le premier paragraphe du chapitre.
+ *
+ * `[data-ouverture]` vient du GÉNÉRATEUR, et c'est tout l'objet de D-104. Le sélecteur
+ * visait `p:first-child` : or Paged.js RECONSTRUIT `.corps` dans chaque page, si bien que
+ * chaque page a son « premier paragraphe » — la lettrine se posait donc en tête de chaque
+ * page du chapitre (relevé page 14). La garde `:not([data-split-from])` (D-092) n'écartait
+ * que les paragraphes COUPÉS en deux, pas ceux qui ouvrent une page sans être coupés.
+ * Un attribut de la SOURCE ne se duplique pas : il n'y a qu'un premier paragraphe.
+ *
+ * `:not([data-split-from])` reste : quand le paragraphe d'ouverture est lui-même coupé,
+ * sa seconde moitié porte encore `data-ouverture` et ne doit pas reprendre la lettrine.
+ */
+section.piece[data-kind="chapitre"] .corps p[data-ouverture]:not([data-split-from])::first-letter {
   initial-letter: 3;
   font-weight: 600;
   padding-right: 0.12em;
@@ -312,11 +379,24 @@ figure img {
   object-fit: contain;
 }
 
+/*
+ * LA LÉGENDE SE DÉTACHE DU TEXTE COURANT (D-104). Le juge : « la légende de figure en
+ * italique et le texte courant sont trop proches en corps : la légende ne se lit pas
+ * immédiatement comme un niveau distinct ». Elle était déjà plus petite (8,75 contre
+ * 10,5 pt) et en italique — trop peu pour un œil qui balaie.
+ *
+ * Il proposait deux remèdes : « gris 70 % OU petites capitales pour l'amorce ». Le gris
+ * est retenu, pas les petites capitales : sans balise autour de l'amorce, elles
+ * s'appliqueraient à la légende ENTIÈRE — une phrase italique en petites capitales est
+ * illisible, et le remède serait pire que le mal. 72 % d'encre sur du noir donne un gris
+ * franc qui tient l'impression sans passer sous le seuil de contraste.
+ */
 figcaption {
   font-size: var(--corps-legende);
   font-style: italic;
   line-height: var(--ligne);
   margin-top: calc(0.5 * var(--ligne));
+  opacity: 0.72;
 }
 
 a.lexique {
@@ -334,6 +414,63 @@ dl.lexique dd {
 }
 
 /* ------------------------------------------------------- liminaires (docs/09 §1) */
+
+/*
+ * LES TITRES RÉSERVÉS AUX TECHNOLOGIES D'ASSISTANCE (D-105) — et le défaut qu'ils ont
+ * causé pendant tout ce temps.
+ *
+ * Le générateur pose `<h1 class="sr">` sur la page de titre et sur le copyright : des
+ * titres de STRUCTURE, destinés à ne jamais être vus. La classe `.sr` n'était définie
+ * NULLE PART dans ce thème. Ces titres héritaient donc du style de `section.piece > h1` —
+ * 18 pt, gras, une marge de quatre interlignes au-dessus — et s'imprimaient en toutes
+ * lettres dans le livre :
+ *
+ *   - « L'IA pour vendre et prospecter » en gros, DEUX fois sur la page de titre ;
+ *   - le mot « Copyright » en titre de chapitre au-dessus de la mention légale ;
+ *   - et deux pouces de hauteur en trop, qui faisaient DÉBORDER la page de titre sur une
+ *     seconde page — l'auteur et l'éditeur relégués seuls sur la page suivante, avec un
+ *     folio, ce qu'aucune page de titre ne porte.
+ *
+ * Le masquage est VISUEL, pas structurel : `display: none` retirerait l'élément du flux,
+ * et la page cesserait d'être reconnue comme une ouverture par le code qui rend ses
+ * marges muettes — l'en-tête et le folio reviendraient. Un pixel hors du champ garde la
+ * boîte, l'ancre et la structure du document.
+ */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * LA PAGE DE COPYRIGHT : la mention au PIED de la page (D-105).
+ *
+ * Son `<h1 class="sr">Copyright</h1>` s'imprimait — la classe n'était pas définie — et
+ * portait, en héritant du style des titres de pièce, une marge de quatre interlignes qui
+ * faisait office de descente. Le titre masqué, la mention s'est retrouvée collée au bord
+ * supérieur de la page.
+ *
+ * La convention de l'édition place cette mention EN BAS du verso de la page de titre, et
+ * c'est ce que fait la règle ci-dessous. Ce n'est pas un rattrapage de la marge perdue :
+ * c'est la place qu'elle aurait dû avoir depuis le début.
+ */
+section.piece.copyright {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 7.4in;
+}
+
+section.piece.copyright p {
+  text-indent: 0;
+  font-size: var(--corps-legende);
+  line-height: var(--ligne);
+}
 
 /*
  * Le FAUX-TITRE : titre seul, composé grand, rien d'autre. Ni folio ni en-tête — c'est la
@@ -359,11 +496,17 @@ ol.sommaire {
   padding: 0;
 }
 
+/*
+ * L'interligne des entrées passe d'UNE ligne à trois quarts (D-104). Le juge : « l'interligne
+ * entre entrées est plus large que nécessaire, ce qui creuse la page ». Un sommaire se lit en
+ * bloc — c'est une carte, pas une liste à parcourir ligne à ligne — et l'air entre les entrées
+ * y travaille contre la lecture. Trois quarts d'interligne reste un multiple de la grille.
+ */
 ol.sommaire li.entree-sommaire {
   display: flex;
   align-items: baseline;
   gap: 0.5em;
-  margin-bottom: var(--ligne);
+  margin-bottom: calc(0.75 * var(--ligne));
 }
 
 ol.sommaire li.entree-sommaire a {
@@ -372,28 +515,28 @@ ol.sommaire li.entree-sommaire a {
 }
 
 /*
- * LA HIÉRARCHIE DU SOMMAIRE (D-097). Les entrées se composaient toutes pareil : le lecteur
- * ne voyait pas où commence le corps du livre. Trois signaux, et pas un de plus — le
- * demi-gras et le numéro pour les chapitres, un renfoncement et une encre plus légère pour
- * les liminaires, un blanc de respiration au-dessus de chaque chapitre. La structure se lit
- * alors au premier regard, sans qu'aucune entrée change de corps.
+ * LA HIÉRARCHIE DU SOMMAIRE (D-097, corrigée en D-104).
+ *
+ * Premier essai : demi-gras pour les chapitres, PLUS un renfoncement et une encre plus
+ * légère pour les liminaires. Le juge de maquette a refusé le résultat — « les entrées de
+ * chapitre en gras et les pièces liminaires en romain n'ont pas le même retrait de fer
+ * gauche ». Il a raison, et c'est une règle de métier que j'avais enfreinte : dans une
+ * table des matières, TOUT s'aligne sur un seul fer gauche ; la hiérarchie se marque par
+ * la graisse, jamais par un décalage — un décalage dit « sous-niveau », pas « autre
+ * nature ». Le renfoncement est donc retiré, et l'atténuation avec lui : le gras suffit,
+ * et il est le seul signal qui ne creuse pas la page.
  */
 ol.sommaire li.entree-sommaire[data-kind="chapitre"] > a:first-child {
   font-weight: 600;
 }
 
 ol.sommaire li.entree-sommaire[data-kind="chapitre"] {
-  margin-top: calc(0.75 * var(--ligne));
+  margin-top: calc(0.5 * var(--ligne));
 }
 
 /* Le numéro de chapitre en chiffres alignés : une colonne de numéros se lit en colonne. */
 ol.sommaire li.entree-sommaire .numero-entree {
   font-variant-numeric: tabular-nums lining-nums;
-}
-
-ol.sommaire li.entree-sommaire:not([data-kind="chapitre"]) > a:first-child {
-  padding-left: 1.2em;
-  opacity: 0.82;
 }
 
 /*

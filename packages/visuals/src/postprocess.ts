@@ -79,9 +79,32 @@ export async function svgToPngViaNavigateur(
         `<div id="cible" style="display:inline-block">${svg}</div></body></html>`,
     );
     const png = await page.locator("#cible").screenshot({ type: "png" });
+    /**
+     * LE BLANC PARASITE EST DÉTOURÉ (D-105).
+     *
+     * Le viewBox de mermaid porte sa propre respiration, et `applyCharteToSvg` en ajoute
+     * encore (SVG_MARGIN). La capture gardait donc une bordure blanche large, invisible en
+     * soi — mais le thème print cale la figure sur la largeur de la colonne, et c'est ce
+     * BLANC qui prenait la place. Résultat mesuré page 24 du livre pilote : un schéma qui
+     * n'atteint ni le fer gauche ni le fer droit du texte, et des libellés composés plus
+     * petits que la légende parce que le dessin utile n'occupe qu'une fraction du cadre.
+     *
+     * `trim` supprime les bords d'une couleur uniforme. Deux gardes : `background` fixé au
+     * blanc de la capture (sinon sharp devine à partir du pixel du coin, et un schéma
+     * bordé de gris perdrait son cadre), et un seuil bas — les anticrénelages laissent des
+     * pixels presque blancs qu'un seuil trop strict conserverait.
+     *
+     * L'image détourée est ENSUITE remarginée de quelques pixels : une figure dont l'encre
+     * touche le bord se colle visuellement au texte qui l'entoure.
+     */
+    const detoure = await sharp(png)
+      .trim({ background: "#ffffff", threshold: 12 })
+      .extend({ top: 8, bottom: 8, left: 8, right: 8, background: "#ffffff" })
+      .png()
+      .toBuffer();
     // La densité est une MÉTADONNÉE : la capture ne la porte pas, et le PDF print la lit
     // pour dimensionner l'image. La reposer ici évite une figure au format d'un timbre.
-    return await sharp(png).withMetadata({ density: 300 }).png().toBuffer();
+    return await sharp(detoure).withMetadata({ density: 300 }).png().toBuffer();
   } finally {
     await page.close();
   }

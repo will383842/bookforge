@@ -7,7 +7,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { buildPrintHtml, coverPageCountMismatch, gutterIn, type PrintInput } from "./pdf.js";
+import {
+  buildPrintHtml,
+  coverPageCountMismatch,
+  gutterIn,
+  marquerOuverture,
+  type PrintInput,
+} from "./pdf.js";
 
 const entree = (surcharges: Partial<PrintInput> = {}): PrintInput => ({
   title: "Le Livre du Casseur",
@@ -36,6 +42,62 @@ describe("gutterIn — les paliers 150 / 400 au compte exact", () => {
     // Inoffensif tant que l'appelant passe par estimatePageCount (qui valide), mais
     // la fonction est exportée : noté.
     expect(gutterIn(Number.NaN)).toBe(0.75);
+  });
+});
+
+/* ================================================================= lettrine */
+
+/**
+ * LA LETTRINE N'APPARTIENT QU'AU PREMIER PARAGRAPHE (D-104).
+ *
+ * Le thème visait `p:first-child`, et Paged.js reconstruit `.corps` dans CHAQUE page :
+ * chaque page avait donc son « premier paragraphe », et la lettrine s'y reposait — un
+ * « P » de trois lignes en tête de la page 14, relevé par le juge de maquette. La marque
+ * vient maintenant de la SOURCE, où il n'y a qu'un premier paragraphe.
+ */
+describe("marquerOuverture — un seul paragraphe porte la lettrine", () => {
+  it("marque le PREMIER paragraphe, et lui seul", () => {
+    const corps = marquerOuverture("<p>Un.</p><p>Deux.</p><p>Trois.</p>");
+    expect(corps).toBe(`<p data-ouverture="1">Un.</p><p>Deux.</p><p>Trois.</p>`);
+    expect([...corps.matchAll(/data-ouverture/g)]).toHaveLength(1);
+  });
+
+  it("préserve les attributs déjà posés sur ce paragraphe", () => {
+    // Le rendu du pivot pose ses propres attributs ; les écraser perdrait une ancre ou
+    // une référence de figure.
+    expect(marquerOuverture(`<p class="intro" id="a">Un.</p>`)).toBe(
+      `<p data-ouverture="1" class="intro" id="a">Un.</p>`,
+    );
+  });
+
+  it("ne confond pas `<p>` avec une balise qui COMMENCE par p", () => {
+    // `<picture>`, `<pre>` : sans la garde sur le caractère suivant, la marque se posait
+    // sur la première balise venue et le vrai paragraphe restait nu.
+    const corps = marquerOuverture("<pre>code</pre><p>Le vrai premier.</p>");
+    expect(corps).toBe(`<pre>code</pre><p data-ouverture="1">Le vrai premier.</p>`);
+  });
+
+  it("rend un corps SANS paragraphe inchangé, sans lever", () => {
+    // Une pièce faite d'une seule figure ou d'une liste : rien à marquer, et surtout pas
+    // de plantage de la fabrication pour si peu.
+    expect(marquerOuverture("<ul><li>Un</li></ul>")).toBe("<ul><li>Un</li></ul>");
+  });
+
+  it("le HTML print réel porte la marque une fois par pièce", () => {
+    const html = buildPrintHtml(
+      entree({
+        pieces: [
+          { position: 1, kind: "chapitre", title: "Un", content: "Alpha.\n\nBêta.\n\nGamma." },
+          { position: 2, kind: "chapitre", title: "Deux", content: "Delta.\n\nEpsilon." },
+        ],
+      }),
+      new Map(),
+    );
+    // `data-ouverture="1"` et non `data-ouverture` : le thème est inliné dans le document,
+    // et son sélecteur — comme les commentaires qui l'expliquent — cite l'attribut nu.
+    // Compter le nom seul revenait à compter la feuille de style avec les paragraphes.
+    // Deux chapitres, deux ouvertures — pas une par paragraphe, pas une par page.
+    expect([...html.matchAll(/data-ouverture="1"/g)]).toHaveLength(2);
   });
 });
 

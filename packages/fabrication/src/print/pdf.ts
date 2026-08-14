@@ -218,7 +218,7 @@ export function buildPrintHtml(
         : "";
     sections.push(
       `<section class="piece${piece.kind === "chapitre" ? " belle-page" : ""}" id="piece-${index}" data-kind="${escapeXml(piece.kind)}">` +
-        `${numero}<h1>${escapeXml(piece.title)}</h1><div class="corps">${rendu.body}</div></section>`,
+        `${numero}<h1>${escapeXml(piece.title)}</h1><div class="corps">${marquerOuverture(rendu.body)}</div></section>`,
     );
   }
 
@@ -311,6 +311,25 @@ export interface PrintPdfResult {
    * le livre.
    */
   checks: { check: string; ok: boolean; detail: string; blocking?: boolean }[];
+}
+
+/**
+ * Marque le PREMIER paragraphe d'une pièce — celui qui porte la lettrine (D-104).
+ *
+ * Le thème visait `.corps > p:first-child`, et c'était faux pour une raison de fond :
+ * **Paged.js RECONSTRUIT les ancêtres dans chaque page**. Une pièce de dix pages produit
+ * dix `.corps`, et chacun a son `p:first-child`. La lettrine se posait donc sur le premier
+ * paragraphe de CHAQUE page — un « P » de trois lignes au milieu d'un chapitre, relevé
+ * page 14 par le juge de maquette.
+ *
+ * La garde `:not([data-split-from])` (D-092) ne réglait qu'une moitié du problème : elle
+ * écarte les paragraphes COUPÉS en deux, pas ceux qui commencent une page parce que la
+ * coupure est tombée pile entre deux paragraphes. Un attribut posé par le GÉNÉRATEUR ne
+ * peut pas se dupliquer : il n'y a qu'un premier paragraphe dans la source, et c'est la
+ * source qui le sait.
+ */
+export function marquerOuverture(corps: string): string {
+  return corps.replace(/<p(\s|>)/, `<p data-ouverture="1"$1`);
 }
 
 /**

@@ -4988,3 +4988,116 @@ anglaise affiche le titre FRANÇAIS, parce qu'aucun titre anglais n'existe en ba
 du Buzz EN reste à faire (D-031). La couverture anglaise, elle, porte bien son titre traduit,
 puisqu'il vit dans l'image. Afficher un titre inventé côté écran serait pire que le décalage :
 il ne correspondrait à aucune métadonnée KDP.
+
+## D-104 — Les quatre défauts de maquette du second verdict, et une lettrine mal gardée
+
+Second passage du juge J18 sur l'édition FR. Quatre reproches, dont **deux causés par mes
+propres corrections de D-097** — c'est la partie qui vaut d'être écrite.
+
+**1. La lettrine réapparaissait au milieu des chapitres.** Le thème visait
+`.corps > p:first-child`. Or **Paged.js RECONSTRUIT les ancêtres dans chaque page** : une
+pièce de dix pages produit dix `.corps`, et chacun a son « premier paragraphe ». La lettrine
+se posait donc en tête de CHAQUE page du chapitre. La garde `:not([data-split-from])`
+(D-092) n'écartait qu'une moitié du problème — les paragraphes COUPÉS en deux — pas ceux qui
+ouvrent une page parce que la coupure est tombée pile entre deux paragraphes. La marque vient
+désormais du GÉNÉRATEUR (`data-ouverture`) : un attribut de la source ne peut pas se
+dupliquer, il n'y a qu'un premier paragraphe. Cinq tests le verrouillent.
+
+**2. Le sommaire : ma correction était une faute de métier.** J'avais renfoncé les liminaires
+pour les distinguer des chapitres. Le juge : « les entrées de chapitre en gras et les pièces
+liminaires en romain n'ont pas le même retrait de fer gauche ». Il a raison — dans une table
+des matières, TOUT s'aligne sur un seul fer ; la hiérarchie se marque par la graisse. Un
+décalage dit « sous-niveau », pas « autre nature ». Renfoncement et atténuation retirés,
+interligne resserré d'un quart.
+
+**3. L'ouverture de chapitre « tombait en avant ».** Arithmétique : blanc de tête (3 lignes)
++ corps du numéro (3) + marges du titre (4 + 2) = douze interlignes avant le premier mot, sur
+une page qui en compte trente. Ce qui s'empile en tête manque au pied. Ramené à sept.
+
+**4. La légende de figure ne se détachait pas.** Le juge proposait « gris 70 % OU petites
+capitales pour l'amorce ». Le gris est retenu : sans balise autour de l'amorce, les petites
+capitales s'appliqueraient à la légende ENTIÈRE — une phrase italique en petites capitales
+est illisible, le remède serait pire que le mal.
+
+**Ce que ce tour a appris sur le juge lui-même.** Trois passages ont donné 7,3 → 7,4 → 8,2 →
+7,5 sur le même livre, avec des reproches différents à chaque fois. La variance du juge
+multimodal est de l'ordre de ±0,7 point : au-delà d'un certain seuil, on poursuit du bruit
+autant que des défauts. Les corrections qui valent sont celles qu'on peut CONSTATER sur le
+PDF, pas celles qui font monter une note.
+
+## D-104 bis — Le juge pénalisait un artefact du photographe, pas le livre
+
+Le verdict EN reprochait : « le corps de texte n'est pas composé en noir : les caractères
+tirent vers un bleu-noir ». Vérification faite sur la capture agrandie : il avait raison de
+le voir, et tort de l'imputer au livre. Chromium lisse le texte par SOUS-PIXELS (ClearType),
+ce qui pose des franges rouges et bleues sur chaque glyphe — invisibles à l'œil sur un écran,
+parfaitement visibles dans un PNG que l'on agrandit. **Le PDF imprimé n'a jamais eu ce
+défaut.**
+
+C'est donc la chaîne de JUGEMENT qu'il fallait corriger, pas la couleur :
+`-webkit-font-smoothing: antialiased` rend un lissage en niveaux de gris, identique à ce que
+produit l'imprimeur. Un juge doit voir le livre, pas l'appareil qui le photographie. La
+couleur d'encre est par ailleurs déclarée explicitement (`color: #000`) : elle était héritée
+du défaut du navigateur, ce qui n'est pas la même chose qu'une décision.
+
+Corollaire, appris à mes dépens : j'avais aussi ajouté `margin-bottom: 1.35in` sur les pages
+d'ouverture pour leur donner un blanc de pied. Vu sur le PDF : chaque ouverture perdait un
+quart de sa tache et le texte se coupait en pleine phrase — « vérifiez le cadre du » suivi de
+rien, page 58. Une marge de page ne crée pas du blanc décoratif : elle RACCOURCIT la colonne.
+Retiré. Une ouverture respire par sa DESCENTE, pas par un pied plus haut.
+
+## D-105 — Ce qu'un feuilletage page à page a trouvé, et qu'aucun juge n'avait vu
+
+Will : « feuillette le livre en français de bout en bout et vérifie qu'il est à la
+perfection ». Les 62 pages du PDF ont été rendues en images et relues une à une. Trois
+défauts sont apparus — dont deux graves — qu'aucun tour de juge n'avait signalés, pour une
+raison simple : **J18 regarde quatre pages** (ouverture, sommaire, figure, courante). Les
+liminaires ne sont jamais dans l'échantillon.
+
+**1. Des titres « invisibles » parfaitement visibles.** Le générateur pose
+`<h1 class="sr">` sur la page de titre et sur le copyright — des titres de structure,
+destinés aux seules technologies d'assistance. **La classe `.sr` n'était définie nulle part
+dans le thème print.** Ces titres héritaient donc du style de `section.piece > h1` : 18 pt,
+gras, quatre interlignes de marge. Résultat imprimé : le titre du livre écrit DEUX fois sur
+la page de titre, le mot « Copyright » en titre de chapitre au-dessus de la mention légale,
+et deux pouces de hauteur en trop qui faisaient **déborder la page de titre sur une seconde
+page** — auteur et éditeur relégués seuls, avec un folio, ce qu'aucune page de titre ne
+porte.
+
+Le masquage retenu est VISUEL, pas structurel : `display: none` retirerait l'élément du flux
+et la page cesserait d'être reconnue comme une ouverture par le code qui rend ses marges
+muettes (l'en-tête et le folio reviendraient). Un pixel hors du champ garde la boîte,
+l'ancre et la structure.
+
+Corollaire : la mention légale, privée de la marge que lui donnait ce faux titre, s'est
+retrouvée collée au bord supérieur. Elle est désormais posée EN BAS de page — la place que
+lui donne la convention de l'édition, et qu'elle aurait dû avoir depuis le début.
+
+**2. Les figures flottaient dans du blanc.** Le viewBox de mermaid porte sa propre
+respiration et `applyCharteToSvg` en ajoute encore. La capture gardait donc une large
+bordure blanche — invisible en soi, sauf que le thème cale la figure sur la largeur de la
+colonne : c'était le BLANC qui prenait la place. D'où un schéma qui n'atteint ni le fer
+gauche ni le fer droit, et des libellés plus petits que la légende parce que le dessin utile
+n'occupe qu'une fraction du cadre. C'était le reproche n° 1 du juge à CHAQUE tour, et je le
+croyais hors de portée du code — il fallait régénérer les schémas. C'était faux : un
+détourage suffit.
+
+`svgToPngViaNavigateur` détoure désormais (`trim` sur fond blanc, seuil 12 pour absorber
+l'anticrénelage), puis remarge de 8 px — une figure dont l'encre touche le bord se colle au
+texte. Appliqué aux figures déjà rendues par un script ponctuel : **16 à 33 % de blanc
+parasite retiré**. Le schéma vertical de la page 23 est devenu lisible sans qu'une seule
+ligne de mermaid change.
+
+**3. La numérotation des figures était fausse.** Les TROIS schémas du chapitre 2
+s'appelaient tous « Schéma 2.1 » ; deux autres n'avaient aucun numéro. Un lecteur qui suit un
+renvoi ne sait plus où regarder. La cause est la même que pour les numéros de chapitre
+(D-088) : **le numéro venait du modèle**, qui ne sait pas combien de figures le précèdent.
+
+Le prompt I2 interdit désormais toute numérotation dans une légende — elle décrit, elle ne
+numérote pas — et `scripts/nettoyer-legendes.ts` répare les livres déjà générés (six légendes
+sur ce livre). Le motif est ancré et exige un séparateur, pour qu'une légende qui PARLE d'un
+schéma ne soit pas amputée.
+
+**Résultat mesuré après ces corrections : FR 7,8 ✓ et EN 7,9 ✓ — les deux langues acceptées
+pour la première fois.** Le feuilletage a rapporté plus que trois tours de correction guidés
+par la note : les défauts qui comptent se voient en tournant les pages.
