@@ -337,7 +337,9 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
   {
     key: "T2-traducteur-chapitre",
     phase: "traduction",
-    model: "sonnet",
+    // `opus` depuis D-108 : réécriture longue SOUS contrainte de balises, où sonnet a échoué
+    // six fois de suite sur le chapitre le plus dense du livre pilote.
+    model: "opus",
     role: "« Réécris comme un auteur natif, ne traduis pas »",
   },
   {
@@ -415,7 +417,9 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
  * c'est voulu — le catalogue est un contrat, pas une suggestion.
  */
 // 58 depuis D-090 : J18-juge-maquette rejoint la famille I (le « 57 » de docs/07 §1 date d'avant le juge de maquette — écart consigné).
-export const CORE_PROMPT_COUNT = 58;
+// 59 depuis D-106 : T5-buzz-en, le Bureau du Buzz de la langue traduite — il ferme la dette
+// D-031 (kit anglais sans description, EPUB anglais sous titre français).
+export const CORE_PROMPT_COUNT = 59;
 
 /* ------------------------------------------------- gabarits de moule (docs/10 §4) */
 

@@ -249,7 +249,11 @@ describe("seeds idempotents sur une vraie base (docs/04 §3, docs/16 §1)", () =
 
     // D-011 : « Le décompte des 57 se fait en excluant la phase `moule` ».
     expect(counts.promptTemplatesHorsMoule).toBe(CORE_PROMPT_COUNT);
-    expect(counts.promptTemplatesHorsMoule).toBe(58);
+    // Le nombre EN DUR double la constante à dessein : si quelqu'un modifie
+    // `CORE_PROMPT_COUNT` pour faire passer un gate, cette ligne le rattrape. Elle se met à
+    // jour avec une DÉCISION, jamais pour réparer un test rouge.
+    // 58 → 59 : `T5-buzz-en` (D-106), le Bureau du Buzz de la langue traduite.
+    expect(counts.promptTemplatesHorsMoule).toBe(59);
 
     // LE test de comptage contractuel de docs/10 §4, calculé DEPUIS les configs de moules.
     expect(counts.promptTemplates).toBe(expectedPromptTemplateCount());

@@ -1,7 +1,13 @@
 ---
 key: T2-traducteur-chapitre
 phase: traduction
-model: sonnet
+# `opus` depuis D-108, et le motif est MESURÉ, pas une préférence. La traduction d'un
+# chapitre est une réécriture longue SOUS contrainte structurelle : le pivot du chapitre 1 du
+# livre pilote porte 20 balises (15 ouvrantes, 5 fermantes) à replacer au caractère près dans
+# 2 200 mots réécrits. Sonnet a échoué SIX fois de suite dessus — toujours 10 balises rendues
+# sur 15, les blocs `encadre` perdus —, et le contrôle post-T2 a bloqué le run à chaque
+# tentative. Un chapitre qui ne passe jamais coûte plus cher que le modèle qui le passe.
+model: opus
 outputSchema: chapterTranslationSchema
 variables:
   - translationBible
@@ -60,6 +66,28 @@ RÈGLES
    `{{action}}` et sa fermante : leurs CLÉS ne se traduisent pas. Seul le texte autour
    change. Une clé traduite, une balise perdue ou déplacée hors de son bloc casse la
    fabrication anglaise — c'est une faute bloquante, pas une imperfection de style.
+   2 bis. **LA MÉTHODE, parce que la bonne volonté ne suffit pas.** Le défaut le plus
+   fréquent de cette étape n'est pas la clé traduite : c'est la balise OUBLIÉE, et elle
+   s'oublie toujours de la même façon — on réécrit un passage d'un trait, et un
+   `{{encadre:exemple}}` … `{{/encadre}}` disparaît avec le paragraphe qu'il entourait.
+   Mesuré sur le livre pilote : 10 balises rendues sur 15, six tentatives de suite, toujours
+   les blocs `encadre` (D-108).
+   Procède donc ainsi, dans cet ordre :
+   a) compte les balises de l'inventaire fourni AVANT d'écrire une seule phrase ;
+   b) écris le chapitre en posant chaque balise à sa place au FUR ET À MESURE, jamais en
+   te promettant de les remettre après — après, il est trop tard, le texte a bougé ;
+   c) une fois fini, relis ta sortie en pointant les balises une à une contre l'inventaire,
+   dans l'ORDRE, et compte-les. Le compte doit être identique, ouvrantes ET fermantes.
+   Un bloc ouvrant sans sa fermante est aussi grave qu'un bloc absent : la fabrication
+   s'arrête sur les deux.
+   2 ter. **UN INVENTAIRE VIDE VEUT DIRE ZÉRO BALISE, et c'est un ordre.** Beaucoup de
+   pièces — préambule, conclusion, message aux lecteurs — n'en portent aucune. Le contrôle
+   compte dans les DEUX SENS : une balise ajoutée est une faute aussi bloquante qu'une
+   balise perdue. Mesuré sur le livre pilote : la conclusion française ne portait aucune
+   balise, la traduction en a inventé une, et le run s'est arrêté trois fois de suite
+   (D-108). Si `{{sourceTags}}` est vide, ta sortie ne contient PAS UN SEUL `{{…}}` — quelle
+   que soit l'envie d'encadrer une belle phrase ou de marquer un terme du lexique. Tu ne
+   décides pas de la structure : tu la recopies.
 3. Une seule exception, et elle est bornée : le terme marqué par `{{lexique:terme}}` porte
    le terme ANGLAIS figé par le glossaire, parce que cette balise nomme une entrée du
    lexique et non un identifiant technique. `fig` et `encadre` gardent leur clé intacte.
@@ -104,7 +132,8 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
   caractère pour caractère.
 - `preservedTags` reproduit cet inventaire à l'identique : même nombre, mêmes clés, même
   ordre d'apparition.
-- Aucune balise absente de l'inventaire n'apparaît dans `content`.
+- Aucune balise absente de l'inventaire n'apparaît dans `content`. Si l'inventaire est VIDE,
+  `content` ne contient aucune accolade double — j'ai vérifié en cherchant « {{ ».
 - Les blocs ouvrants ont tous leur fermante, dans le même bloc de texte qu'à l'origine.
 - Chaque concept du glossaire est rendu par son terme figé, sans une seule variante.
 - Aucune phrase ne se lit comme une phrase française habillée en anglais.

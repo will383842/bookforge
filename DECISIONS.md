@@ -5165,3 +5165,42 @@ c) retirer l'affirmation et renvoyer le lecteur à sa juridiction.
 
 Ce qu'il ne faut jamais faire : nommer un cadre juridique de mémoire. Une phrase en moins vaut
 mieux qu'une règle fausse — et une règle fausse dans un livre, c'est un lecteur qui s'y fie.
+
+## D-108 — La traduction passe sur Opus, et les balises se comptent dans les DEUX sens
+
+La retraduction de l'édition anglaise a buté deux fois sur le même mur, et le mur n'était pas
+celui qu'on croyait.
+
+**Le chapitre 1 : six échecs de suite, toujours 10 balises sur 15.** Le pivot du chapitre le
+plus dense porte 20 balises (15 ouvrantes, 5 fermantes) à replacer au caractère près dans
+2 200 mots RÉÉCRITS — pas traduits : réécrits. Sonnet a rendu six fois le même résultat, les
+blocs `{{encadre:…}}` perdus avec le paragraphe qu'ils entouraient, et le contrôle post-T2 a
+bloqué le run à chaque tentative.
+
+Ce n'est pas de la malchance : c'est une tâche de réécriture longue SOUS contrainte
+structurelle forte, et le modèle n'y tenait pas. **T2 passe donc sur `opus`** — le chapitre 1
+est passé du premier coup, puis les chapitres 2 et 3. Un chapitre qui ne passe jamais coûte
+plus cher que le modèle qui le passe.
+
+Le prompt reçoit en plus une MÉTHODE, parce que l'interdiction seule ne suffisait pas :
+compter les balises de l'inventaire avant d'écrire une phrase, les poser au fur et à mesure
+(jamais « je les remettrai après » — après, le texte a bougé), puis les pointer une à une
+contre l'inventaire, dans l'ordre.
+
+**Puis la conclusion a bloqué pour la raison INVERSE — et c'était ma faute.** Le contrôle
+compte dans les deux sens : « 0 balise dans la source, 1 dans la traduction ». La conclusion
+française n'en porte aucune ; à force d'insister sur « ne perds aucune balise », ma consigne
+avait poussé le modèle à en INVENTER une. Trois tentatives, trois fois la même invention.
+
+D'où la règle 2 ter : **un inventaire vide veut dire zéro balise, et c'est un ordre.** Une
+balise ajoutée est aussi bloquante qu'une balise perdue. « Tu ne décides pas de la structure :
+tu la recopies. » La conclusion est passée du premier coup après correction.
+
+**Vérifié dans le texte, et c'est le résultat qui compte** : CAN-SPAM, la FTC et le TCPA ont
+disparu des sept pièces anglaises ; CNIL et DGCCRF sont revenues, aux mêmes positions que dans
+le français (chapitres 1 et 2, et « l'essentiel »). Le défaut le plus grave de l'édition
+anglaise — une règle de droit inventée, présentée à un lecteur qui la croirait — est corrigé
+à la source.
+
+Le run s'est ensuite mis en `paused_quota` pendant la boucle de correction native (T3), la
+session Claude étant épuisée. Les neuf étapes acquises sont conservées : il reprendra seul.
