@@ -144,6 +144,44 @@ export function chapterCount(mold: MoldConfig, targetWords: number, forced?: num
 }
 
 /**
+ * L'INVERSE de `chapterCount` : quelle longueur viser pour obtenir N chapitres.
+ *
+ * Elle existe pour que l'outil puisse répondre à la vraie question de l'auteur. Personne ne
+ * pense « je veux 28 000 mots » ; on pense « je veux douze méthodes ». Sans cette fonction,
+ * l'écran ne savait que refuser — il pouvait dire « votre longueur donne 3 chapitres », sans
+ * jamais dire laquelle en donnerait douze, et c'est la moitié utile de la phrase.
+ *
+ * La longueur idéale se calcule d'un trait (les pièces liminaires sont proportionnelles à
+ * la longueur, donc `mots = chapitres × milieu ÷ (1 − part des liminaires)`), mais elle est
+ * ensuite VÉRIFIÉE contre `chapterCount` et ajustée : les arrondis de `fixedWords` peuvent
+ * faire tomber le calcul direct sur le voisin. Proposer une longueur qui ne donne pas le
+ * compte annoncé serait exactement le défaut que ce module vient fermer.
+ */
+export function longueurPourChapitres(mold: MoldConfig, chapitres: number): number {
+  if (!Number.isInteger(chapitres) || chapitres < 1) {
+    throw new BookForgeError("CONFIG_INVALID", `Nombre de chapitres invalide : ${chapitres}.`, {
+      chapitres,
+    });
+  }
+  const { min, max } = mold.wordsPerChapter;
+  const milieu = (min + max) / 2;
+  const partLiminaires = fixedWords(mold, TARGET_WORDS_DEFAULT) / TARGET_WORDS_DEFAULT;
+
+  const ideal = (chapitres * milieu) / Math.max(0.05, 1 - partLiminaires);
+  const arrondi = Math.max(500, Math.round(ideal / 500) * 500);
+
+  // Vérification, puis marche d'escalier : on ne rend que ce qui donne VRAIMENT le compte.
+  if (chapterCount(mold, arrondi) === chapitres) return arrondi;
+  for (let ecart = 500; ecart <= 10_000; ecart += 500) {
+    for (const candidat of [arrondi + ecart, arrondi - ecart]) {
+      if (candidat < 500) continue;
+      if (chapterCount(mold, candidat) === chapitres) return candidat;
+    }
+  }
+  return arrondi;
+}
+
+/**
  * Refuse un nombre de chapitres forcé qui viderait les chapitres de leur substance.
  *
  * docs/10 §1 laisse forcer le nombre de chapitres en mode avancé, et docs/06 §3 précise que

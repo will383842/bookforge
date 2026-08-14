@@ -22,6 +22,8 @@ import { revalidatePath } from "next/cache";
 import {
   chapterCount,
   launchOptionsSchema,
+  lirePromesseChiffree,
+  longueurPourChapitres,
   moldConfigSchema,
   visualCount,
   wordsPerChapter,
@@ -42,6 +44,21 @@ export interface StructurePrevue {
   visuels: number;
   fenetresQuota: number;
   erreur: string | null;
+  /**
+   * L'ÉCART ENTRE CE QUE LE TITRE PROMET ET CE QUE LE PLAN PRODUIRA.
+   *
+   * `null` quand le titre n'annonce aucun nombre — le cas normal — ou quand la promesse est
+   * tenue. Sinon, de quoi écrire la phrase entière : ce qui est promis, ce qui sortira, et
+   * la longueur qui réconcilierait les deux.
+   */
+  promesse: {
+    /** L'expression repérée, telle qu'elle est écrite (« 12 méthodes »). */
+    expression: string;
+    annonce: number;
+    obtenu: number;
+    /** Longueur à viser pour tenir la promesse. */
+    longueurRequise: number;
+  } | null;
 }
 
 /**
@@ -58,6 +75,12 @@ export async function estimerStructure(
   moldKey: string,
   targetWords: number,
   forcedChapters: number | null,
+  /**
+   * Le titre et le sous-titre saisis. Ils entrent dans l'estimation parce qu'ils portent
+   * parfois une promesse chiffrée — et que jusqu'ici personne ne la lisait.
+   */
+  titre?: string,
+  sousTitre?: string,
 ): Promise<StructurePrevue> {
   const fenetresQuota = Math.max(1, Math.ceil(targetWords / MOTS_PAR_FENETRE_QUOTA));
   const vide: StructurePrevue = {
@@ -66,6 +89,7 @@ export async function estimerStructure(
     visuels: 0,
     fenetresQuota,
     erreur: null,
+    promesse: null,
   };
   try {
     const moule = await prisma().mold.findUnique({
@@ -77,12 +101,22 @@ export async function estimerStructure(
       return { ...vide, erreur: "La configuration de ce moule est illisible." };
     }
     const chapitres = chapterCount(config.data, targetWords, forcedChapters ?? undefined);
+    const promesse = lirePromesseChiffree(titre, sousTitre);
     return {
       chapitres,
       motsParChapitre: wordsPerChapter(config.data, targetWords, chapitres),
       visuels: visualCount(config.data, targetWords),
       fenetresQuota,
       erreur: null,
+      promesse:
+        promesse === null || promesse.nombre === chapitres
+          ? null
+          : {
+              expression: promesse.expression,
+              annonce: promesse.nombre,
+              obtenu: chapitres,
+              longueurRequise: longueurPourChapitres(config.data, promesse.nombre),
+            },
     };
   } catch (erreur) {
     // `chapterCount` refuse une demande impossible (trop de chapitres pour la longueur, ou
@@ -188,10 +222,47 @@ export async function creerLivre(
     const db = prisma();
     const moule = await db.mold.findUnique({
       where: { key: options.mold },
-      select: { id: true },
+      // `config` est lu ici et pas dans une seconde requête : le contrôle de promesse en a
+      // besoin, et deux allers-retours pour la même ligne se désynchronisent un jour.
+      select: { id: true, config: true },
     });
     if (moule === null) {
       return { erreur: `Le moule « ${options.mold} » n'existe pas dans le référentiel.` };
+    }
+
+    /**
+     * LE REFUS DE LA PROMESSE NON TENUE.
+     *
+     * Un livre a été publié en annonçant « 12 méthodes concrètes » et en contenant trois.
+     * Le sous-titre est un champ libre que rien ne lisait : le nombre de chapitres se
+     * déduit de la longueur (docs/06 §3), et l'architecte le reçoit tout fait — son gabarit
+     * lui dit « tu ne le calcules pas, tu ne le discutes pas ». Les deux nombres pouvaient
+     * donc diverger jusqu'à la fiche Amazon sans que personne les rapproche.
+     *
+     * Le refus est ICI, au lancement, et pas au Tribunal : le Tribunal juge le texte, jamais
+     * la couverture, et il tourne après plusieurs fenêtres de quota. Refuser à la seconde où
+     * la faute se commet ne coûte rien ; la découvrir au point de contrôle final coûte le
+     * livre entier.
+     *
+     * Il NOMME les deux sorties, parce qu'un refus qui n'en propose aucune n'est qu'un mur :
+     * allonger le livre pour tenir la promesse, ou changer la promesse.
+     */
+    const configMoule = moldConfigSchema.safeParse(moule.config);
+    const promesse = lirePromesseChiffree(options.title, options.subtitle);
+    if (promesse !== null && configMoule.success) {
+      const prevus = chapterCount(configMoule.data, options.targetWords, options.forcedChapters);
+      if (prevus !== promesse.nombre) {
+        const requise = longueurPourChapitres(configMoule.data, promesse.nombre);
+        return {
+          erreur:
+            `Votre titre promet « ${promesse.expression} », mais la longueur demandée ` +
+            `(${options.targetWords.toLocaleString("fr-FR")} mots) produira ${prevus} chapitre` +
+            `${prevus > 1 ? "s" : ""}. Un livre qui annonce ${promesse.nombre} ${promesse.nom} ` +
+            `et en livre ${prevus} se retourne contre vous sur la fiche Amazon. ` +
+            `Deux sorties : viser ${requise.toLocaleString("fr-FR")} mots pour tenir la ` +
+            `promesse, ou retirer le nombre du titre.`,
+        };
+      }
     }
 
     // Le persona vient d'un `<select>` : c'est une valeur postée, pas une vérité. Un

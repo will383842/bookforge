@@ -84,7 +84,7 @@ RÈGLES
    butée de cadre, imprimées coupées dans le livre. Une phrase n'est pas un libellé ; si
    l'idée demande une phrase, elle appartient au texte courant, pas au schéma. Un terme du
    glossaire s'écrit exactement comme dans le glossaire.
-5 bis. RIEN d'autre que les boîtes et leurs liens : pas de titre dans l'image, pas de ligne
+   5 bis. RIEN d'autre que les boîtes et leurs liens : pas de titre dans l'image, pas de ligne
    d'introduction ou de sous-titre — la légende vit SOUS l'image, composée par le livre, et
    un titre dans l'image finirait en doublon mot pour mot avec elle (vu au premier verdict).
    Aucune boîte « Voir le texte ci-contre » : une boîte qui renvoie au texte est une boîte

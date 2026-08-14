@@ -79,6 +79,9 @@ export function FormulaireNouveauLivre({
 }): ReactNode {
   const [etape, setEtape] = useState(1);
   const [titre, setTitre] = useState("");
+  // Le sous-titre est SUIVI, et pas seulement posté : c'est lui qui porte le plus souvent
+  // la promesse chiffrée que le récapitulatif doit confronter au plan.
+  const [sousTitre, setSousTitre] = useState("");
   const [moule, setMoule] = useState(
     moules.find((m) => m.key === reglages.mouleDefaut)?.key ?? moules[0]!.key,
   );
@@ -112,11 +115,46 @@ export function FormulaireNouveauLivre({
    * millier de mots ferait travailler le serveur pour un chiffre que personne ne regarde
    * encore.
    */
+  /**
+   * Adopte la longueur qui tient la promesse du titre, puis REFAIT l'estimation.
+   *
+   * Le second geste compte autant que le premier : sans lui, l'avertissement resterait
+   * affiché après le clic — l'écran dirait encore « refusé » d'un formulaire qui ne l'est
+   * plus, et l'auteur ne saurait pas si son clic a pris.
+   */
+  function ajusterLaLongueur(longueur: number): void {
+    setMots(longueur);
+    setStructure(null);
+    const forces = chapitresForces.trim() === "" ? null : Number(chapitresForces);
+    demarrerEstimation(async () => {
+      setStructure(
+        await estimerStructure(
+          moule,
+          longueur,
+          Number.isFinite(forces) ? forces : null,
+          titre,
+          sousTitre,
+        ),
+      );
+    });
+  }
+
   function allerAuRecapitulatif(): void {
     setStructure(null);
     const forces = chapitresForces.trim() === "" ? null : Number(chapitresForces);
     demarrerEstimation(async () => {
-      setStructure(await estimerStructure(moule, mots, Number.isFinite(forces) ? forces : null));
+      // Le titre et le sous-titre partent avec : c'est là que se cache une éventuelle
+      // promesse chiffrée (« 12 méthodes »), et le récapitulatif est le dernier écran où la
+      // confronter au plan avant d'engager du quota.
+      setStructure(
+        await estimerStructure(
+          moule,
+          mots,
+          Number.isFinite(forces) ? forces : null,
+          titre,
+          sousTitre,
+        ),
+      );
     });
     setEtape(3);
   }
@@ -172,6 +210,8 @@ export function FormulaireNouveauLivre({
             <span className="font-medium">Sous-titre (facultatif)</span>
             <input
               name="subtitle"
+              value={sousTitre}
+              onChange={(evenement) => setSousTitre(evenement.target.value)}
               data-testid="champ-sous-titre"
               className="w-full rounded-lg border border-bord bg-fond px-4 py-2"
             />
@@ -473,6 +513,47 @@ export function FormulaireNouveauLivre({
                 ) : (
                   <p className="text-alerte">{structure.erreur}</p>
                 )}
+
+                {/* LA PROMESSE DU TITRE, CONFRONTÉE AU PLAN.
+                    Un livre a été publié en annonçant « 12 méthodes » et en contenant trois :
+                    le sous-titre est un champ libre que rien ne relisait. L'écart s'affiche
+                    ICI, avant le lancement, avec la longueur qui le résoudrait — parce qu'on
+                    ne pense pas « je veux 28 000 mots », on pense « je veux douze méthodes ». */}
+                {structure.promesse !== null && (
+                  <div
+                    className="space-y-2 rounded-lg border border-alerte/40 bg-alerte-doux px-3 py-2 text-alerte"
+                    data-testid="structure-promesse"
+                  >
+                    <p>
+                      Votre titre promet « {structure.promesse.expression} », mais cette longueur
+                      produira {structure.promesse.obtenu} chapitre
+                      {structure.promesse.obtenu > 1 ? "s" : ""}. Il en faut{" "}
+                      <strong>
+                        {structure.promesse.longueurRequise.toLocaleString("fr-FR")} mots
+                      </strong>{" "}
+                      pour tenir la promesse.
+                    </p>
+                    {/* LA SORTIE EN UN CLIC. La longueur reste VOTRE décision — le bouton la
+                        propose, il ne l'impose pas, et l'autre sortie (retirer le nombre du
+                        titre) est nommée juste à côté. Sans lui, l'écran posait à l'auteur une
+                        arithmétique qu'il n'a pas à faire. */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <Bouton
+                        type="button"
+                        variante="secondaire"
+                        data-testid="promesse-ajuster"
+                        onClick={() => ajusterLaLongueur(structure.promesse!.longueurRequise)}
+                      >
+                        Passer à {structure.promesse.longueurRequise.toLocaleString("fr-FR")} mots
+                      </Bouton>
+                      <span className="text-sm">
+                        ou revenez au titre pour en retirer le nombre. Le lancement est refusé tant
+                        que les deux ne concordent pas.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-encre-douce">
                   Environ {structure.fenetresQuota} fenêtre
                   {structure.fenetresQuota > 1 ? "s" : ""} de quota Claude Max, soit{" "}
