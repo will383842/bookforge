@@ -352,6 +352,12 @@ export const PROMPT_TEMPLATE_SEEDS: readonly PromptTemplateSeed[] = [
     model: "opus",
     role: "Juge « lecteur américain » : tout ce qui sent la traduction est signalé",
   },
+  {
+    key: "T5-buzz-en",
+    phase: "traduction",
+    model: "sonnet",
+    role: "Bureau du Buzz EN : titre, description et mots-clés PENSÉS pour le marché (D-031)",
+  },
 
   // ------------------------------- C.9 Phase buzz (8)
   {

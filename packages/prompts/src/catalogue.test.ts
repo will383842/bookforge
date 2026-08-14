@@ -49,7 +49,10 @@ describe("le référentiel de 57 (docs/07 §1)", () => {
       U: compte("U"),
       T: compte("T"),
       Z: compte("Z"),
-    }).toEqual({ S: 6, R: 6, A: 5, E: 11, W: 6, I: 6, U: 5, T: 4, Z: 8 });
+      // T passe de 4 à 5 avec `T5-buzz-en` (D-106) : le Bureau du Buzz de la langue
+      // traduite, sans lequel le kit anglais n'avait pas de description et l'EPUB anglais
+      // portait le titre français.
+    }).toEqual({ S: 6, R: 6, A: 5, E: 11, W: 6, I: 6, U: 5, T: 5, Z: 8 });
   });
 
   it("porte les trois clés ajoutées par le dossier d'implémentation", () => {
@@ -174,7 +177,7 @@ describe("les 57 sont RÉDIGÉS (docs/17 §4, gate du lot 3)", () => {
       recherche: 6,
       reecriture: 6,
       strategie: 6,
-      traduction: 4,
+      traduction: 5, // T5-buzz-en depuis D-106
     });
   });
 });

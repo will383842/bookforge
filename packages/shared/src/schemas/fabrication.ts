@@ -195,7 +195,14 @@ export const checklistItemSchema = z
  */
 export const kdpKitSchema = z
   .object({
-    /** Description Amazon en HTML autorisé, écrite en copywriting AIDA (Z3). */
+    /**
+     * Titre et sous-titre DE VENTE de cette édition, dans SA langue (T5, D-106).
+     * Optionnels : le français les tient de `Book.title` — seule une édition traduite a
+     * besoin d'un nom à elle en base, et c'est ici que la bibliothèque le lit.
+     */
+    title: z.string().min(1).optional(),
+    subtitle: z.string().min(1).optional(),
+    /** Description Amazon en HTML autorisé, écrite en copywriting AIDA (Z3 ou T5). */
     descriptionHtml: z.string().min(1),
     keywords: z.array(z.string().min(1)).max(7),
     categories: z.array(z.string().min(1)).max(3),

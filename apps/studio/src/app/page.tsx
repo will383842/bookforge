@@ -371,11 +371,15 @@ function Grille({
                       cartes du même livre, et un lecteur qui parcourt une grille lit les
                       étiquettes avant les titres. */}
                   {langueCarte !== null && <LanguesDuLivre langues={[langueCarte]} />}
+                  {/* Le titre DE CETTE VERSION (D-106) : un livre traduit se vend sous un
+                      autre nom, et la carte anglaise affichait le titre français. */}
                   <h2 className="font-edition text-base leading-tight group-hover:text-accent">
-                    {livre.title}
+                    {edition?.titre ?? livre.title}
                   </h2>
-                  {livre.subtitle !== null && (
-                    <p className="line-clamp-2 text-xs text-encre-douce">{livre.subtitle}</p>
+                  {(edition?.sousTitre ?? livre.subtitle) !== null && (
+                    <p className="line-clamp-2 text-xs text-encre-douce">
+                      {edition?.sousTitre ?? livre.subtitle}
+                    </p>
                   )}
                 </div>
 

@@ -25,6 +25,8 @@ import {
   kdpKitSchema,
   retainedKeywordSchema,
   shareableQuotesSchema,
+  englishBuzzSchema,
+  type EnglishBuzz,
   type LaunchOptions,
   type RetainedKeyword,
 } from "@bookforge/shared";
@@ -628,12 +630,18 @@ export async function runEbookFabrication(
       : litCouverture(deps, { exports: { ebookJpg: couvertureEbook.ebookJpg } });
 
   const z3 = ctx.outputs.get("Z3");
-  // La description EN attend le Bureau du Buzz EN (D-031) : d'ici là, le titre — jamais
-  // un résumé FRANÇAIS dans les métadonnées d'un livre anglais.
+  /**
+   * LES MÉTADONNÉES DE LA LANGUE (D-106, résolution de D-031). En langue traduite, titre,
+   * sous-titre et description viennent du Bureau du Buzz de la langue (`T5:<locale>`) —
+   * l'EPUB anglais s'annonçait sous son titre FRANÇAIS dans les métadonnées Kindle. Le
+   * repli d'avant subsiste pour les éditions traduites AVANT cette étape, mais il est
+   * désormais l'exception, plus la règle.
+   */
+  const buzz = buzzDeLaLangue(ctx);
   const description =
     (ctx.step.locale ?? "fr") === "fr"
       ? (champ(z3, "insideSummary") ?? `${ctx.options.title}.`)
-      : `${ctx.options.title} — English edition.`;
+      : (buzz?.insideSummary ?? `${ctx.options.title} — English edition.`);
 
   /**
    * LES LIMINAIRES COMPLETS (docs/09 §3) — le seul invariant de la liste qui n'avait aucun
@@ -662,8 +670,13 @@ export async function runEbookFabrication(
     buildEpub(
       {
         identifier: ctx.bookId,
-        title: ctx.options.title,
-        ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
+        // Le titre DE LA LANGUE (D-106) : celui que la boutique Kindle affiche.
+        title: buzz?.title ?? ctx.options.title,
+        ...(buzz?.subtitle !== undefined
+          ? { subtitle: buzz.subtitle }
+          : ctx.options.subtitle === undefined
+            ? {}
+            : { subtitle: ctx.options.subtitle }),
         author: ctx.persona.penName,
         language: ctx.step.locale ?? "fr",
         description,
@@ -1023,6 +1036,19 @@ function sortieValide<T extends z.ZodTypeAny>(schema: T, sortie: unknown): z.out
  *
  * Une entrée sans phrase lisible est ignorée : on ne peut pas nommer ce qu'on ne sait pas lire.
  */
+/**
+ * Le Bureau du Buzz de la LANGUE de l'étape (`T5:<locale>`, D-106) — ou `undefined` :
+ * langue source (le français a sa chaîne Z), édition traduite d'avant l'étape T5, ou
+ * sortie illisible. Le repli de l'appelant reste alors celui de la dette D-031, mais il
+ * est devenu l'exception.
+ */
+function buzzDeLaLangue(ctx: RunContext): EnglishBuzz | undefined {
+  const locale = ctx.step.locale ?? "fr";
+  if (locale === "fr") return undefined;
+  const lu = englishBuzzSchema.safeParse(ctx.outputs.get(`T5:${locale}`));
+  return lu.success ? lu.data : undefined;
+}
+
 function motsClesRetenus(z4: unknown): RetainedKeyword[] {
   const mots: RetainedKeyword[] = [];
   for (const brut of listeOuVide(z4, "retained")) {
@@ -1265,9 +1291,26 @@ export async function runKdpKit(
   // Z5, Z6 et Z7 sont des sorties FRANÇAISES : elles n'entrent pas dans le kit d'une langue
   // traduite (D-031). Absentes, le module écrit « NON PRODUIT » — un manque assumé, jamais un
   // remplissage en français dans un dossier anglais.
-  const motsCles = enFrancais ? motsClesRetenus(z4) : [];
-  const categories = enFrancais ? categoriesVisees(z4) : [];
-  const descriptionZ3 = enFrancais ? champ(z3, "descriptionHtml") : undefined;
+  /**
+   * Le Bureau du Buzz DE LA LANGUE (`T5:<locale>`, D-106) fournit au kit traduit sa
+   * description, son titre et ses sept mots-clés — PENSÉS pour le marché, comme docs/12
+   * §1.5 l'exige. Ses mots-clés entrent PROPOSÉS, jamais attestés : l'attestation vient
+   * d'une observation de la place de marché, que T5 ne fait pas (docs/07 §4 bis).
+   * Les catégories restent celles de Z4 : les chemins BISAC d'Amazon sont les mêmes
+   * arbres d'une boutique à l'autre.
+   */
+  const buzzLangue = buzzDeLaLangue(ctx);
+  const motsCles = enFrancais
+    ? motsClesRetenus(z4)
+    : (buzzLangue?.keywords ?? []).map((phrase) => ({
+        status: "proposed" as const,
+        phrase,
+        rationale:
+          "proposé par le Bureau du Buzz EN (T5) pour le marché anglophone — sans " +
+          "attestation : aucune observation de la place de marché n'a été faite (docs/07 §4 bis).",
+      }));
+  const categories = categoriesVisees(z4);
+  const descriptionZ3 = enFrancais ? champ(z3, "descriptionHtml") : buzzLangue?.descriptionHtml;
   const attestation = (z4 as { attestationAvailable?: unknown } | undefined)?.attestationAvailable;
   const plan = enFrancais ? sortieValide(launchPlanSchema, ctx.outputs.get("Z6")) : undefined;
   const pageAuteur = enFrancais ? sortieValide(authorPageSchema, ctx.outputs.get("Z7")) : undefined;
@@ -1344,12 +1387,13 @@ export async function runKdpKit(
       ? {}
       : { printPageCount: comptePagesPrint(ctx) as number }),
     book: {
-      title: ctx.options.title,
-      // Le sous-titre est FRANÇAIS : il n'entre pas dans le kit d'une langue traduite tant
-      // que le Bureau du Buzz EN n'a pas produit le sien (D-031).
-      ...(enFrancais && ctx.options.subtitle !== undefined
-        ? { subtitle: ctx.options.subtitle }
-        : {}),
+      // Le titre DE LA LANGUE (D-106) : celui de la fiche Amazon du marché visé.
+      title: buzzLangue?.title ?? ctx.options.title,
+      ...(buzzLangue?.subtitle !== undefined
+        ? { subtitle: buzzLangue.subtitle }
+        : enFrancais && ctx.options.subtitle !== undefined
+          ? { subtitle: ctx.options.subtitle }
+          : {}),
       author: ctx.persona.penName,
       publisher: EDITEUR,
       language: locale,
@@ -1358,9 +1402,10 @@ export async function runKdpKit(
       ...(codeCampagne.success ? { campaignCode: codeCampagne.data } : {}),
     },
     kit: {
-      descriptionHtml: enFrancais
-        ? (descriptionZ3 ?? DESCRIPTION_ABSENTE_FR)
-        : DESCRIPTION_EN_A_COMPLETER,
+      // La description de la langue quand elle existe (T5, D-106) ; sinon le manque est
+      // DIT, à l'endroit exact où l'utilisateur irait chercher le texte à coller.
+      descriptionHtml:
+        descriptionZ3 ?? (enFrancais ? DESCRIPTION_ABSENTE_FR : DESCRIPTION_EN_A_COMPLETER),
       // Les deux formes du même mot-clé viennent de LA MÊME liste : le module refuse une
       // divergence entre les phrases du contrat et celles qui portent leur statut.
       keywords: motsCles.map((mot) => mot.phrase),
@@ -1396,9 +1441,12 @@ export async function runKdpKit(
       // pas son propre contrat vaudrait pire que la colonne vide qu'elle remplace. La
       // checklist passe par sa projection officielle — jamais un `not-executed` re-coché.
       kdpKit: kdpKitSchema.parse({
-        descriptionHtml: enFrancais
-          ? (descriptionZ3 ?? DESCRIPTION_ABSENTE_FR)
-          : DESCRIPTION_EN_A_COMPLETER,
+        // Le titre et le sous-titre de la LANGUE entrent en base : c'est là que la
+        // bibliothèque lit le nom sous lequel cette édition se vend (D-106).
+        ...(buzzLangue?.title === undefined ? {} : { title: buzzLangue.title }),
+        ...(buzzLangue?.subtitle === undefined ? {} : { subtitle: buzzLangue.subtitle }),
+        descriptionHtml:
+          descriptionZ3 ?? (enFrancais ? DESCRIPTION_ABSENTE_FR : DESCRIPTION_EN_A_COMPLETER),
         keywords: motsCles.map((mot) => mot.phrase),
         categories,
         prices: grilleDuKit(epubExport.sizeBytes, enFrancais ? PRIX_EBOOK_FR : PRIX_EBOOK_EN),

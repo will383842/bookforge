@@ -73,6 +73,17 @@ RÈGLES
    française. Un faux ami est une faute de sens, pas une maladresse.
 7. Aucun superlatif non étayé, aucune promesse de résultat, aucun ajout d'idée absente du
    texte source.
+8. **NE « LOCALISE » JAMAIS UNE RÈGLE DE DROIT, UNE AUTORITÉ, UNE DATE OU UNE ÉTUDE.** La
+   règle 5 porte sur les unités et les exemples du quotidien ; celle-ci porte sur ce qui est
+   VÉRIFIABLE, et elle est plus forte qu'elle. Si le texte français cite la CNIL, la DGCCRF,
+   l'Insee, une date d'entrée en vigueur ou une étude, tu gardes cette source et tu explicites
+   son territoire — « in France, the CNIL requires… ». Tu ne la remplaces PAS par le cadre
+   équivalent du marché visé : tu ne sais pas ce qu'il dit, et le nommer de mémoire fabrique
+   une affirmation juridique sans source. Constaté sur le livre pilote : l'édition anglaise
+   annonçait que le courriel commercial n'exige PAS de consentement — l'inverse de la source —
+   en citant trois dispositifs américains introuvables dans la base de faits (D-106).
+   Si garder la source française n'a aucun sens pour ce livre, RETIRE l'affirmation et renvoie
+   le lecteur à sa propre juridiction. Une phrase en moins vaut mieux qu'une règle fausse.
 
 FORMAT DE SORTIE
 
@@ -98,3 +109,6 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Chaque concept du glossaire est rendu par son terme figé, sans une seule variante.
 - Aucune phrase ne se lit comme une phrase française habillée en anglais.
 - Chaque chiffre du texte source se retrouve, inchangé ou converti avec sa mention d'arrondi.
+- Aucune autorité, aucune loi, aucune date d'entrée en vigueur, aucune étude n'a été
+  remplacée par son équivalent du marché visé : elles sont gardées avec leur territoire, ou
+  retirées (règle 8). Je n'ai nommé AUCUN texte de loi que la source ne nomme pas.

@@ -5101,3 +5101,67 @@ schéma ne soit pas amputée.
 **Résultat mesuré après ces corrections : FR 7,8 ✓ et EN 7,9 ✓ — les deux langues acceptées
 pour la première fois.** Le feuilletage a rapporté plus que trois tours de correction guidés
 par la note : les défauts qui comptent se voient en tournant les pages.
+
+## D-106 — Le Bureau du Buzz de la langue traduite (résolution de la dette D-031)
+
+Will : « il faudra que tu fixes ça aussi ». Deux manques, une seule cause — la chaîne buzz
+n'existait qu'en français, et docs/12 §1.5 exige des métadonnées « PENSÉES pour le marché
+anglophone, pas traduites ». Faute de les produire, le pipeline écrivait le manque :
+
+- le kit KDP anglais portait `« À COMPLÉTER »` à la place de sa description Amazon ;
+- l'EPUB anglais s'annonçait sous son TITRE FRANÇAIS — dans les métadonnées Kindle, sur la
+  fiche de la boutique, dans la bibliothèque du studio ;
+- l'édition traduite n'avait ni mots-clés, ni résumé intérieur (avertissement `resume-absent`
+  à chaque fabrication).
+
+**Décision : une étape `T5:<locale>`, `T5-buzz-en`, dans la branche de traduction.** Elle rend
+le titre, le sous-titre, la description Amazon (AIDA, balises KDP autorisées), sept mots-clés
+et le résumé intérieur. Elle vit APRÈS `TRIBUNAL:<locale>` — des métadonnées de vente décrivent
+un manuscrit jugé — et la fabrication de la langue en DÉPEND, puisque c'est elle qui écrit le
+titre dans l'EPUB et la description dans le kit.
+
+**Ce que cette étape ne fait pas, et qui reste honnête.** Ses mots-clés entrent au kit comme
+`proposed`, jamais `attested` : l'attestation vient d'une observation de la place de marché
+(docs/07 §4 bis), que T5 ne fait pas. Les catégories BISAC restent celles de Z4 — ce sont les
+mêmes arbres d'une boutique Amazon à l'autre. Et la règle 5 du prompt interdit toute
+affirmation, tout chiffre, tout cadre juridique absent des documents fournis : le Bureau du
+Buzz vend le livre, il ne l'invente pas.
+
+**Le titre de vente vit dans `Edition.kdpKit`**, pas dans une colonne neuve. C'est là que la
+bibliothèque le lit désormais — une carte anglaise affiche son titre anglais, une carte
+française le sien. La lecture est tolérante : un kit d'avant T5 n'a pas ce champ, la carte
+retombe alors sur le titre du livre plutôt que de rester vide.
+
+Le compte de prompts passe de 58 à 59, la famille T de 4 à 5. Les trois tests qui verrouillent
+ces cardinalités ont été mis à jour explicitement — dont l'exemption `/^T\d-/` du linter, qui
+attrape T5 à juste titre : ce gabarit ÉCRIT en anglais.
+
+## D-107 — Une règle de droit ne se « localise » pas
+
+Le verdict J3-exactitude de l'édition anglaise notait 3,8/10, avec trois charges majeures. En
+remontant la piste, la cause n'était pas une erreur : c'était une DÉCISION, écrite noir sur
+blanc dans la sortie de T1 —
+
+> « CNIL and DGCCRF describe French statutory obligations… printing them in a US edition would
+> point the reader at the wrong regulator entirely. »
+
+Le traducteur avait donc remplacé les autorités françaises par leurs équivalents américains :
+CAN-SPAM Act, FTC, TCPA, National Do Not Call Registry. Le raisonnement se défend — un lecteur
+américain n'est pas soumis à la CNIL. Le résultat, lui, ne se défend pas :
+
+- **aucun** de ces cadres ne figure dans la FactBase : ils ont été nommés de mémoire ;
+- le texte anglais affirmait que le courriel commercial n'exige PAS de consentement, soit
+  l'INVERSE du fait f1 ;
+- la seule date à conséquence légale du livre (11 août 2026) avait disparu.
+
+**Décision : la règle d'adaptation culturelle s'arrête où commence le vérifiable.** T1 et T2
+distinguent désormais deux catégories que leur règle 5 confondait — ce qui s'adapte (un GPS, un
+facteur, un voisin de palier) et ce qui ne s'adapte pas (une autorité, un texte de loi, une date
+d'entrée en vigueur, une étude chiffrée). Pour la seconde, trois sorties dans l'ordre :
+
+a) garder la source en explicitant son territoire — « in France, the CNIL requires… » ;
+b) citer une source du marché visé UNIQUEMENT si elle est dans la base de faits ;
+c) retirer l'affirmation et renvoyer le lecteur à sa juridiction.
+
+Ce qu'il ne faut jamais faire : nommer un cadre juridique de mémoire. Une phrase en moins vaut
+mieux qu'une règle fausse — et une règle fausse dans un livre, c'est un lecteur qui s'y fie.

@@ -800,6 +800,18 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     push(mecanique(`TRIBUNAL:${locale}`, [`T4:${locale}`], { locale, cost: 2, queue: "llm" }));
 
     /**
+     * LE BUREAU DU BUZZ DE LA LANGUE (D-106, résolution de la dette D-031) : titre,
+     * sous-titre, description Amazon, mots-clés et résumé intérieur PENSÉS pour le marché
+     * visé (docs/12 §1.5). Sans lui, le kit traduit portait « À COMPLÉTER » à la place de
+     * sa description, et l'EPUB anglais s'annonçait sous son titre FRANÇAIS.
+     *
+     * Après le TRIBUNAL, pas avant : les métadonnées de vente décrivent un manuscrit jugé,
+     * et T5 lit la bible de traduction que T1 a figée. La fabrication de la langue en
+     * dépend — c'est elle qui écrit le titre dans l'EPUB et la description dans le kit.
+     */
+    push(llm(`T5:${locale}`, "T5-buzz-en", [`TRIBUNAL:${locale}`], { locale, cost: 1 }));
+
+    /**
      * UNE COUVERTURE PAR LANGUE (D-100).
      *
      * Il n'y avait qu'une étape `COUVERTURE`, sans locale : le livre anglais partait donc
@@ -830,7 +842,8 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
         cost: 1.5,
         mechanical: true,
         locale,
-        dependsOn: [`TRIBUNAL:${locale}`, `COUVERTURE:${locale}`],
+        // T5 en dépendance : l'EPUB porte le titre et la description de SA langue (D-106).
+        dependsOn: [`TRIBUNAL:${locale}`, `COUVERTURE:${locale}`, `T5:${locale}`],
       });
       fabricationsLocale.push(key);
     }

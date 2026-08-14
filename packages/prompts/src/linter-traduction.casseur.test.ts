@@ -49,12 +49,16 @@ const codes = (issues: readonly { code: string }[]): string[] => issues.map((iss
 /* ============================ 1. le périmètre RÉEL du préfixe « T » au catalogue */
 
 describe("l'exemption `/^T\\d-/` — périmètre verrouillé (D-031, relecture lot 7 M4)", () => {
-  it("n'attrape aujourd'hui QUE les quatre gabarits de traduction — le catalogue est verrouillé", () => {
+  it("n'attrape aujourd'hui QUE les cinq gabarits de traduction — le catalogue est verrouillé", () => {
     // Le préfixe corrigé `/^T\d-/` (linter.ts:128, et son jumeau `langueDeLint` dans
     // apps/worker/src/execute.ts) n'attrape plus « TEST-… » — mais un futur gabarit de
-    // moule « T5-fiche-… » hériterait ENCORE de l'exemption sans qu'aucun test ne le
+    // moule « T6-fiche-… » hériterait ENCORE de l'exemption sans qu'aucun test ne le
     // dise, sauf celui-ci. Si ce test casse : renommer le nouveau gabarit, ou remplacer
-    // le préfixe par la liste fermée des clés T1-T4.
+    // le préfixe par la liste fermée des clés T1-T5.
+    //
+    // `T5-buzz-en` a été ajouté en connaissance de cause (D-106) : il ÉCRIT en anglais —
+    // titre, description Amazon, mots-clés du marché anglophone — et relève donc du même
+    // régime de langue que T1..T4. L'exemption est ici correcte, pas subie.
     const clesT = TEMPLATES.map((template) => template.key)
       .filter((key) => /^T\d-/.test(key))
       .sort();
@@ -63,6 +67,7 @@ describe("l'exemption `/^T\\d-/` — périmètre verrouillé (D-031, relecture l
       "T2-traducteur-chapitre",
       "T3-harmonisateur-en",
       "T4-juge-natif",
+      "T5-buzz-en",
     ]);
     // Et aucune clé du catalogue ne commence par « T » sans être de la famille T1..T4 :
     // le jour où l'une apparaît, décider EXPLICITEMENT de son régime de langue.

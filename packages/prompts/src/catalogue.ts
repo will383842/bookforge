@@ -74,6 +74,7 @@ export const PROMPT_KEYS = [
   "T2-traducteur-chapitre",
   "T3-harmonisateur-en",
   "T4-juge-natif",
+  "T5-buzz-en",
   // C.9 — buzz
   "Z1-optimiseur-titre",
   "Z2-hook-premiere-page",
@@ -89,7 +90,9 @@ export type PromptKey = (typeof PROMPT_KEYS)[number];
 
 /** Le compte de référence du projet. Toute divergence est un défaut, jamais un ajustement. */
 // 58 depuis D-090 : J18-juge-maquette rejoint la famille I (le « 57 » de docs/07 §1 date d'avant le juge de maquette — écart consigné).
-export const CORE_PROMPT_COUNT = 58;
+// 59 depuis D-106 : T5-buzz-en, le Bureau du Buzz de la langue traduite — il résout la dette
+// D-031 (kit anglais sans description, EPUB anglais sous titre français).
+export const CORE_PROMPT_COUNT = 59;
 
 /** Racine des gabarits, résolue depuis ce fichier (jamais un chemin en dur). */
 export function templatesRoot(): string {

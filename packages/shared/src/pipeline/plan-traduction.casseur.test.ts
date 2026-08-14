@@ -189,11 +189,22 @@ describe("le plan bilingue est un DAG sain, de T1 au checkpoint final", () => {
     expect(couvertureEn.locale).toBe("en");
     expect(couvertureEn.queue).toBe("render");
 
+    /**
+     * LE BUREAU DU BUZZ DE LA LANGUE (D-106) : la fabrication en dépend, parce que c'est
+     * lui qui donne à l'EPUB son TITRE anglais et au kit sa DESCRIPTION anglaise. Sans
+     * cette arête, l'anglais se fabriquait sous le titre français (dette D-031).
+     */
+    const buzzEn = etape(plan.steps, "T5:en");
+    expect(buzzEn.dependsOn).toEqual(["TRIBUNAL:en"]);
+    expect(buzzEn.locale).toBe("en");
+    expect(buzzEn.promptKey).toBe("T5-buzz-en");
+
     for (const format of ["ebook", "print"]) {
       const fabrication = etape(plan.steps, `FABRICATION:en:${format}`);
-      // La fabrication EN attend le Tribunal EN **et** la couverture DE SA LANGUE — jamais
-      // un EPUB EN fabriqué avant que les 15 juges n'aient parlé (docs/12 §1.4).
-      expect(fabrication.dependsOn).toEqual([`TRIBUNAL:en`, "COUVERTURE:en"]);
+      // La fabrication EN attend le Tribunal EN, la couverture DE SA LANGUE et son Bureau
+      // du Buzz — jamais un EPUB EN fabriqué avant que les 15 juges n'aient parlé
+      // (docs/12 §1.4), ni sous le titre d'une autre langue.
+      expect(fabrication.dependsOn).toEqual([`TRIBUNAL:en`, "COUVERTURE:en", "T5:en"]);
       expect(fabrication.locale).toBe("en");
     }
     expect([...etape(plan.steps, "KIT-KDP:en").dependsOn].sort()).toEqual([

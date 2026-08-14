@@ -942,6 +942,9 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   }),
   researchIntent: (ctx) => anglesDeRecherche(ctx),
   retainedKeywords: fromStep("Z4"),
+  // La description Amazon FRANÇAISE, matière de T5-buzz-en (D-031 → D-106) : le Bureau du
+  // Buzz EN transpose sa structure et ses promesses, jamais ses phrases.
+  amazonDescriptionFr: fromStep("Z3"),
   rubric: grilleDuJuge,
   runDate: (ctx) => ctx.runDate.toISOString().slice(0, 10),
   sharedBible: (ctx) => ctx.sharedBible ?? "AUCUNE — ce livre n'appartient à aucune série.",

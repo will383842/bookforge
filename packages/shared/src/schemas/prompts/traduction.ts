@@ -99,6 +99,36 @@ export const translationBibleSchema = z
   .strict();
 export type TranslationBible = z.output<typeof translationBibleSchema>;
 
+/* ----------------------------------------------------------------------------- T5 */
+
+/**
+ * `T5-buzz-en` — les métadonnées de VENTE de l'édition traduite : titre, sous-titre,
+ * description Amazon et mots-clés, PENSÉS pour le marché anglophone (docs/12 §1.5).
+ *
+ * C'est la résolution de la dette D-031 : sans cette étape, le kit anglais portait
+ * « À COMPLÉTER » à la place de sa description, et l'EPUB anglais s'annonçait sous son
+ * titre FRANÇAIS — dans les métadonnées Kindle, au sommaire de la boutique, partout où un
+ * lecteur anglophone décide d'acheter.
+ *
+ * Les mots-clés sont au nombre de SEPT (cardinalité Amazon, docs/13 §3) et entrent au kit
+ * comme PROPOSÉS, jamais attestés : l'attestation vient d'une observation de la place de
+ * marché (docs/07 §4 bis), que cette étape ne fait pas.
+ */
+export const englishBuzzSchema = z
+  .object({
+    /** Le titre de VENTE anglais — celui de la fiche, de l'EPUB et de la bibliothèque. */
+    title: z.string().min(1),
+    subtitle: z.string().min(1),
+    /** La description Amazon, structure AIDA, balises KDP autorisées seulement. */
+    descriptionHtml: z.string().min(1),
+    keywords: z.array(z.string().min(1)).length(7),
+    /** Le résumé intérieur (docs/09 §1, ligne 8) — la pièce que l'EPUB anglais n'avait pas. */
+    insideSummary: z.string().min(1),
+    notes: z.string().optional(),
+  })
+  .strict();
+export type EnglishBuzz = z.output<typeof englishBuzzSchema>;
+
 /* ----------------------------------------------------------------------------- T2 */
 
 /** `T2-traducteur-chapitre` — une section réécrite en anglais natif, balises intactes. */

@@ -78,13 +78,19 @@ export interface CarteLivre {
    */
   langues: string[];
   /**
-   * L'édition COURANTE de chaque langue — sa version et son statut (D-103).
+   * L'édition COURANTE de chaque langue — sa version, son statut et son TITRE DE VENTE
+   * (D-103, complété par D-106).
    *
    * Une version française « prête à publier » et une anglaise « en fabrication » sont
    * deux états distincts que la bibliothèque montrait sous un seul badge, celui du
-   * livre. Or ce sont deux PRODUITS : deux fiches Amazon, deux ASIN, deux prix.
+   * livre. Or ce sont deux PRODUITS : deux fiches Amazon, deux ASIN, deux prix — et deux
+   * titres, ce qui manquait : `titre` est `null` tant que le Bureau du Buzz de la langue
+   * n'a pas tourné, et la carte retombe alors sur le titre du livre.
    */
-  editionParLangue: Record<string, { versionLabel: string; statut: string }>;
+  editionParLangue: Record<
+    string,
+    { versionLabel: string; statut: string; titre: string | null; sousTitre: string | null }
+  >;
 }
 
 /**
@@ -149,6 +155,9 @@ export async function listerLivres(): Promise<CarteLivre[]> {
           status: true,
           language: true,
           versionLabel: true,
+          // Le kit porte le titre DE VENTE de l'édition dans sa langue (T5, D-106) : la
+          // carte anglaise affichait le titre français, faute de l'avoir en base.
+          kdpKit: true,
           covers: {
             orderBy: { createdAt: "desc" },
             take: 1,
@@ -205,9 +214,26 @@ export async function listerLivres(): Promise<CarteLivre[]> {
       editionParLangue: Object.fromEntries(
         [...new Set(livre.editions.map((e) => e.language))].map((langue) => {
           const courante = livre.editions.find((e) => e.language === langue);
+          /**
+           * Le TITRE DE VENTE de cette langue, quand le kit en porte un (D-106). Un livre
+           * traduit n'a pas le même titre que sa source — « AI for Selling and
+           * Prospecting » n'est pas « L'IA pour vendre et prospecter » — et la carte
+           * anglaise affichait le titre FRANÇAIS, faute de l'avoir en base. La lecture est
+           * tolérante : un kit d'avant T5 n'a pas ce champ, la carte retombe alors sur le
+           * titre du livre plutôt que de rester vide.
+           */
+          const kit = courante?.kdpKit as { title?: unknown; subtitle?: unknown } | null;
+          const titre = typeof kit?.title === "string" && kit.title !== "" ? kit.title : null;
+          const sousTitre =
+            typeof kit?.subtitle === "string" && kit.subtitle !== "" ? kit.subtitle : null;
           return [
             langue,
-            { versionLabel: courante?.versionLabel ?? "", statut: courante?.status ?? "" },
+            {
+              versionLabel: courante?.versionLabel ?? "",
+              statut: courante?.status ?? "",
+              titre,
+              sousTitre,
+            },
           ] as const;
         }),
       ),

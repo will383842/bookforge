@@ -75,6 +75,25 @@ RÈGLES
 5. Chaque référence franco-centrée est remplacée par un équivalent anglophone de FORCE
    comparable — même familiarité, même charge émotionnelle, même rôle dans l'argument.
    Un remplacement plus faible que l'original doit être signalé comme tel, jamais maquillé.
+   5 bis. **UNE RÈGLE DE DROIT, UN CHIFFRE OU UNE SOURCE NE SE « LOCALISENT » JAMAIS.** La
+   règle 5 vaut pour les images, les habitudes et les repères culturels — un GPS, un facteur,
+   un voisin de palier. Elle NE VAUT PAS pour ce qui est vérifiable : autorité publique,
+   texte de loi, date d'entrée en vigueur, étude chiffrée. Remplacer « la CNIL » par « le
+   CAN-SPAM Act et la FTC » n'adapte pas une référence : cela FABRIQUE une affirmation
+   juridique que rien ne source, et l'expose à un lecteur qui la croira. Constaté sur le
+   livre pilote : l'édition anglaise énonçait une règle de consentement INVERSÉE pour le
+   courriel, citait trois dispositifs américains absents de la base de faits, et perdait au
+   passage la seule date à conséquence légale du livre (D-106).
+   Trois sorties possibles, dans cet ordre :
+   a) **garder la source réelle en explicitant son périmètre** — « in France, the CNIL
+   requires… » : un lecteur anglophone comprend très bien qu'une règle a un territoire ;
+   b) **citer une source du marché visé UNIQUEMENT si elle figure dans la base de faits**,
+   avec son intitulé exact ;
+   c) **retirer l'affirmation** et renvoyer le lecteur à sa propre juridiction, sans énoncer
+   de règle.
+   Ce qu'il ne faut jamais faire : nommer un cadre juridique de mémoire. Tu ne sais pas s'il
+   dit ce que tu crois, et le juge d'exactitude le vérifiera contre la base de faits, pas
+   contre ton souvenir.
 6. Ce qui ne se traduit pas se déclare : noms propres, marques, titres d'œuvres,
    concepts-signatures du livre. Un concept-signature qui perd son nom perd le
    bouche-à-oreille qu'il porte.
@@ -98,3 +117,6 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Chaque élément de `culturalReferences` a été traité : remplacé, ou explicitement conservé.
 - `doNotTranslate` contient au moins les concepts-signatures et les noms propres du livre.
 - Aucun chiffre absent des sources fournies n'apparaît dans la sortie.
+- AUCUN `culturalSwap` ne remplace une autorité, une loi, une date d'entrée en vigueur ou
+  une étude par un équivalent du marché visé : ces éléments se gardent avec leur périmètre,
+  ou se retirent (règle 5 bis). Un nom de loi que tu cites de mémoire est une invention.
