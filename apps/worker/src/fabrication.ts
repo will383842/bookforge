@@ -615,20 +615,13 @@ export async function runEbookFabrication(
     select: { term: true, definition: true },
   });
   /**
-   * La couverture par la MÊME résolution que le kit et le print (D-086) : en langue
-   * traduite, elle est celle du LIVRE — la composition vit sur l'édition d'origine et
-   * l'atelier ne la refait pas par langue (D-031). Ce chemin-ci cherchait `coverDesign`
-   * sur l'édition de SA langue : l'édition EN n'en a pas, et l'EPUB anglais partait donc
-   * SANS couverture embarquée — pendant que le français avait la sienne, que le kit EN
-   * copiait le bon JPG, et qu'epubcheck ne dit rien d'une couverture absente. Trois
-   * chemins, deux règles : la même famille que D-080 et D-081.
+   * La couverture par la MÊME résolution que le kit et le print (D-086), et désormais
+   * celle de SA LANGUE (D-100) : le plan porte une étape `COUVERTURE:<locale>`, chaque
+   * édition a donc sa composition. Le repli sur la couverture du livre reste pour les
+   * éditions traduites d'avant ce changement — sans lui, l'EPUB anglais repartirait SANS
+   * couverture embarquée, ce qu'epubcheck ne signale pas.
    */
-  const couvertureEbook = await couverturesDuLivre(
-    prisma,
-    ctx.bookId,
-    edition.id,
-    ctx.step.locale ?? "fr",
-  );
+  const couvertureEbook = await couverturesDuLivre(prisma, ctx.bookId, edition.id);
   const couverture =
     couvertureEbook.ebookJpg === undefined
       ? undefined
@@ -944,12 +937,7 @@ export async function runPrintFabrication(
    * Un full-wrap absent (livre ebook seul) n'écrit rien : une ligne sans fichier serait le
    * mensonge inverse de celui de D-080.
    */
-  const couverturePrint = await couverturesDuLivre(
-    prisma,
-    ctx.bookId,
-    edition.id,
-    ctx.step.locale ?? "fr",
-  );
+  const couverturePrint = await couverturesDuLivre(prisma, ctx.bookId, edition.id);
   if (couverturePrint.fullWrapPdf !== undefined) {
     const donneesCouverture = {
       filePath: couverturePrint.fullWrapPdf,
@@ -1184,23 +1172,39 @@ async function couverturesDuLivre(
   prisma: ExecutorDeps["prisma"],
   bookId: string,
   editionId: string,
-  locale: string,
-): Promise<{ ebookJpg?: string; fullWrapPdf?: string }> {
-  // En langue traduite, la couverture est celle du LIVRE : l'atelier ne la refait pas par
-  // langue (dette datée D-031 — titre et 4e anglais viendront avec le Bureau du Buzz EN).
+): Promise<{ ebookJpg?: string; fullWrapPdf?: string; replisurCouvertureDuLivre?: boolean }> {
+  /**
+   * LA COUVERTURE DE CETTE ÉDITION, quelle que soit la langue (D-100).
+   *
+   * Le repli d'avant était explicite : « en langue traduite, la couverture est celle du
+   * LIVRE ». C'était la dette D-031, et son coût s'est vu à l'usage — l'EPUB anglais
+   * partait avec la couverture FRANÇAISE, titre et 4e en français sur une édition vendue
+   * en anglais, sans qu'aucun contrôle ne le dise (personne ne LIT l'image).
+   *
+   * Depuis que le plan porte une étape `COUVERTURE:<locale>`, chaque édition a la sienne.
+   * Le repli sur la couverture du livre demeure — mais comme REPLI, et il est journalisé :
+   * il sert les éditions traduites d'avant ce changement, dont la couverture n'a jamais
+   * été composée. Mieux vaut une couverture en français qu'un EPUB sans couverture.
+   */
+  const propre = await prisma.coverDesign.findFirst({
+    where: { editionId },
+    orderBy: { createdAt: "desc" },
+  });
   const design =
-    locale === "fr"
-      ? await prisma.coverDesign.findFirst({ where: { editionId } })
-      : await prisma.coverDesign.findFirst({
-          where: { edition: { bookId } },
-          orderBy: { createdAt: "desc" },
-        });
+    propre ??
+    (await prisma.coverDesign.findFirst({
+      where: { edition: { bookId } },
+      orderBy: { createdAt: "desc" },
+    }));
   const exports = (
     design?.layers as { exports?: { ebookJpg?: string; fullWrapPdf?: string } } | null
   )?.exports;
   return {
     ...(typeof exports?.ebookJpg === "string" ? { ebookJpg: exports.ebookJpg } : {}),
     ...(typeof exports?.fullWrapPdf === "string" ? { fullWrapPdf: exports.fullWrapPdf } : {}),
+    // Le repli est DIT à l'appelant, qui le porte en réserve : livrer une édition sous la
+    // couverture d'une autre langue est acceptable en dépannage, jamais en silence.
+    ...(propre === null && design !== null ? { replisurCouvertureDuLivre: true } : {}),
   };
 }
 
@@ -1240,7 +1244,7 @@ export async function runKdpKit(
     );
   }
   const printExport = exportsFaits.find((exportFait) => exportFait.type === "pdf_print");
-  const couverture = await couverturesDuLivre(prisma, ctx.bookId, edition.id, locale);
+  const couverture = await couverturesDuLivre(prisma, ctx.bookId, edition.id);
 
   // Les pièces sont DÉSIGNÉES, jamais copiées ici : `writeKdpKit` les copie sous le nom
   // stable auquel le README renvoie, et écrit l'absence de celles qu'il ne trouve pas.
@@ -1447,7 +1451,7 @@ export async function runWebPackage(
   const { prisma } = deps;
   const locale = ctx.step.locale ?? "fr";
   const edition = await editionPourLocale(deps, runId, ctx);
-  const couverture = await couverturesDuLivre(prisma, ctx.bookId, edition.id, locale);
+  const couverture = await couverturesDuLivre(prisma, ctx.bookId, edition.id);
 
   // Le changelog et le retour de publication sont ceux de l'ÉDITION en base (docs/15 §2 et
   // §2 bis) — la première version écrivait le changelog en dur, faux dès la 2e édition, et

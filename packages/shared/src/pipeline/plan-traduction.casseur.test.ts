@@ -175,11 +175,25 @@ describe("le plan bilingue est un DAG sain, de T1 au checkpoint final", () => {
     const plan = buildRunPlan({ options: options({ formats: ["ebook", "print"] }), mold: mold() });
     expect(etape(plan.steps, "T4:en").dependsOn).toEqual(["T3:en"]);
     expect(etape(plan.steps, "TRIBUNAL:en").dependsOn).toEqual(["T4:en"]);
+    /**
+     * LA COUVERTURE DE SA LANGUE, et c'est le cœur de D-100.
+     *
+     * La fabrication EN dépendait de `J11-COUVERTURE` — la couverture FRANÇAISE, jugée.
+     * Elle partait donc avec elle : titre, accroche et 4e en français sur une édition
+     * vendue en anglais, sans qu'aucun contrôle ne le voie (personne ne LIT l'image).
+     * Elle dépend maintenant de `COUVERTURE:en`, qui compose la couverture anglaise — et
+     * qui dépend elle-même de la couverture source, donc l'ordre reste tenu.
+     */
+    const couvertureEn = etape(plan.steps, "COUVERTURE:en");
+    expect([...couvertureEn.dependsOn].sort()).toEqual(["COUVERTURE", "TRIBUNAL:en"]);
+    expect(couvertureEn.locale).toBe("en");
+    expect(couvertureEn.queue).toBe("render");
+
     for (const format of ["ebook", "print"]) {
       const fabrication = etape(plan.steps, `FABRICATION:en:${format}`);
-      // La fabrication EN attend le Tribunal EN **et** la couverture jugée — jamais un
-      // EPUB EN fabriqué avant que les 15 juges n'aient parlé (docs/12 §1.4).
-      expect(fabrication.dependsOn).toEqual([`TRIBUNAL:en`, "J11-COUVERTURE"]);
+      // La fabrication EN attend le Tribunal EN **et** la couverture DE SA LANGUE — jamais
+      // un EPUB EN fabriqué avant que les 15 juges n'aient parlé (docs/12 §1.4).
+      expect(fabrication.dependsOn).toEqual([`TRIBUNAL:en`, "COUVERTURE:en"]);
       expect(fabrication.locale).toBe("en");
     }
     expect([...etape(plan.steps, "KIT-KDP:en").dependsOn].sort()).toEqual([

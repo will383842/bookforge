@@ -781,6 +781,28 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     // Tribunal EN (docs/12, lot 7) : déclaré pour la même raison que le double jury FR.
     push(mecanique(`TRIBUNAL:${locale}`, [`T4:${locale}`], { locale, cost: 2, queue: "llm" }));
 
+    /**
+     * UNE COUVERTURE PAR LANGUE (D-100).
+     *
+     * Il n'y avait qu'une étape `COUVERTURE`, sans locale : le livre anglais partait donc
+     * avec la couverture FRANÇAISE — titre, accroche et 4e en français sur une édition
+     * vendue en anglais. Le défaut était masqué tant que personne ne regardait le fichier :
+     * l'EPUB anglais embarquait bien une image, et aucun contrôle ne lit ce qu'elle dit.
+     *
+     * Elle est MÉCANIQUE et dépend de `COUVERTURE` (la source) plutôt que d'I6 : le
+     * compositeur réutilise la direction artistique déjà arrêtée et n'appelle pas le
+     * modèle — la promesse « zéro LLM » des refabrications tient. Quand l'édition traduite
+     * porte sa propre image importée, c'est elle qui est posée ; sinon la composition
+     * reprend celle du livre, sur la géométrie de CETTE langue (son dos suit sa pagination).
+     */
+    push(
+      mecanique(`COUVERTURE:${locale}`, ["COUVERTURE", `TRIBUNAL:${locale}`], {
+        locale,
+        queue: "render",
+        cost: 1,
+      }),
+    );
+
     const fabricationsLocale: string[] = [];
     for (const format of options.formats) {
       const key = `FABRICATION:${locale}:${format}`;
@@ -790,7 +812,7 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
         cost: 1.5,
         mechanical: true,
         locale,
-        dependsOn: [`TRIBUNAL:${locale}`, "J11-COUVERTURE"],
+        dependsOn: [`TRIBUNAL:${locale}`, `COUVERTURE:${locale}`],
       });
       fabricationsLocale.push(key);
     }

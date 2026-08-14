@@ -1502,7 +1502,9 @@ const importCoverBackground: CommandHandler = async (deps, payload) => {
   // modèle contredirait la promesse chiffrée, et le quota partirait là où l'utilisateur
   // attend deux minutes de rendu.
   const llm = lance.plan.steps.filter((step) => step.queue === "llm");
-  const recompose = lance.plan.steps.some((step) => step.key === "COUVERTURE");
+  const recompose = lance.plan.steps.some(
+    (step) => step.key === "COUVERTURE" || /^COUVERTURE:[a-z]{2}$/.test(step.key),
+  );
   const reserves = [
     RESERVE_COUVERTURE_NON_REJUGEE,
     ...(llm.length === 0

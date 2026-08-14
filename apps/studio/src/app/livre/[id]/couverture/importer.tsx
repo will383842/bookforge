@@ -42,7 +42,7 @@ export function ImporterFond({
       <div className="space-y-1">
         <h3 className="flex items-center gap-2 font-edition text-lg">
           <ImageUp aria-hidden className="size-4" />
-          Importer votre propre image — {libelleEdition}
+          Importer votre propre image — couverture {libelleEdition}
         </h3>
         <p className="max-w-prose text-sm text-encre-douce">
           {mode === "fond" ? (

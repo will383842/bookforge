@@ -82,7 +82,23 @@ const EXPORT: Record<string, string> = {
   audio: "audio",
 };
 
+/**
+ * Le nom des langues, en toutes lettres et en français.
+ *
+ * Les écrans affichaient le code brut (« fr », « en ») ou pire, rien du tout : sur une
+ * bibliothèque bilingue, l'utilisateur ne savait pas quelle couverture appartenait à
+ * quelle édition (D-100). Le code reste bon pour une pastille de deux lettres ; une
+ * légende, un onglet ou un titre demandent un mot.
+ */
+const LANGUE: Record<string, string> = {
+  fr: "Français",
+  en: "Anglais",
+};
+
 const traduire = (table: Record<string, string>, cle: string): string => table[cle] ?? cle;
+
+/** « fr » → « Français ». Rend le code inchangé pour une langue non répertoriée. */
+export const nomDeLangue = (cle: string): string => traduire(LANGUE, cle);
 
 export const libelleRun = (cle: string): string => traduire(RUN, cle);
 export const libelleLivre = (cle: string): string => traduire(LIVRE, cle);

@@ -63,10 +63,22 @@ export interface CarteLivre {
   auteur: string;
   moule: string;
   couverture: string | null;
+  /** La couverture de chaque langue, quand elle est composée. Clé = code langue. */
+  couvertureParLangue: Record<string, string>;
   motsEcrits: number;
   motsObjectif: number;
   statut: StatutLivre;
   majLe: Date;
+  /**
+   * Les langues dont ce livre porte une édition, ordonnées (la source d'abord).
+   *
+   * La bibliothèque n'en disait rien : un livre bilingue et un livre français seul
+   * s'affichaient exactement pareil, et rien ne permettait de ne voir que l'un ou
+   * l'autre (D-100). C'est une propriété du LIVRE, pas de sa carte : deux cartes pour
+   * un même livre auraient dédoublé la couverture, le titre et le bouton de mise à
+   * jour — un livre, une carte, ses langues affichées dessus.
+   */
+  langues: string[];
 }
 
 /**
@@ -129,6 +141,7 @@ export async function listerLivres(): Promise<CarteLivre[]> {
         orderBy: { createdAt: "desc" },
         select: {
           status: true,
+          language: true,
           covers: {
             orderBy: { createdAt: "desc" },
             take: 1,
@@ -158,8 +171,28 @@ export async function listerLivres(): Promise<CarteLivre[]> {
       couverture:
         livre.editions.find((e) => e.covers[0]?.finalAsset != null)?.covers[0]?.finalAsset
           ?.filePath ?? null,
+      /**
+       * La couverture PAR LANGUE (D-100) — pour que la bibliothèque montre la bonne quand
+       * on filtre sur l'anglais. Elle en affichait une seule, celle de l'édition la plus
+       * récemment couverte : filtrer sur « Anglais » rendait la vignette FRANÇAISE, et
+       * rien ne le disait.
+       */
+      couvertureParLangue: Object.fromEntries(
+        [...new Set(livre.editions.map((e) => e.language))].flatMap((langue) => {
+          const chemin = livre.editions.find(
+            (e) => e.language === langue && e.covers[0]?.finalAsset != null,
+          )?.covers[0]?.finalAsset?.filePath;
+          return chemin === undefined ? [] : [[langue, chemin] as const];
+        }),
+      ),
       motsEcrits,
       motsObjectif: livre.targetWords,
+      // Dédoublonnées, source en tête : un livre porte une édition par langue ET par
+      // version (1.0, 1.1, 1.2…), donc « fr » revient autant de fois qu'il y a de
+      // versions françaises. Ce qui intéresse la bibliothèque est la LISTE des langues.
+      langues: [...new Set(livre.editions.map((e) => e.language))].sort((a, b) =>
+        a === "fr" ? -1 : b === "fr" ? 1 : a.localeCompare(b),
+      ),
       statut: statutDuLivre({
         statutLivre: livre.status,
         run:

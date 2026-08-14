@@ -4872,3 +4872,54 @@ même code.
 Vérifié en conditions réelles sur le livre pilote : écran rechargé → « Édition fr · 1.2 »,
 validation → FR 1.2 `ready`, 1.0 et 1.1 `superseded`, run `completed`, livre `ready`, avec
 la couverture complète importée dans les trois livrables.
+
+## D-100 — Une couverture PAR LANGUE, et une bibliothèque qui sait laquelle est laquelle
+
+Will, en regardant le livre anglais : « il y a un problème parce que le livre en anglais a une
+couverture qui est écrite en français ». C'était vrai, et la cause n'était pas l'import : le
+PLAN n'avait qu'une seule étape `COUVERTURE`, sans langue.
+
+**La chaîne du défaut, de bout en bout.** `plan.ts` créait une étape `COUVERTURE` unique ;
+`FABRICATION:<locale>:*` en dépendait via `J11-COUVERTURE` ; et `couverturesDuLivre`
+(fabrication.ts) portait le repli en toutes lettres — « en langue traduite, la couverture est
+celle du LIVRE » (dette D-031). L'édition anglaise n'avait donc jamais de couverture à elle, et
+l'EPUB anglais partait avec le titre, l'accroche et la 4e en FRANÇAIS. Rien ne le signalait :
+epubcheck ne lit pas ce qu'une image raconte, et le kit EN copiait le même JPG sans broncher.
+
+**Décision : le plan porte `COUVERTURE:<locale>` pour chaque langue traduite.** Mécanique,
+file `render`, dépendante de `COUVERTURE` (la source) et de `TRIBUNAL:<locale>` — donc zéro
+appel au modèle, la promesse « 2 minutes, zéro LLM » des refabrications tient. La fabrication de
+la langue en dépend désormais, à la place de `J11-COUVERTURE`.
+
+**Ce que la couverture d'une langue lit :** son image importée si l'édition en a une
+(`fondRetenuDuLivre` filtre sur `edition.language`), sinon la composition du livre ; sa
+GÉOMÉTRIE vient de `FABRICATION:<locale>:print` — une traduction n'a pas la pagination de sa
+source, et le dos suit la sienne. Ses fichiers s'écrivent dans `couverture/<langue>/` : tout
+allait au même chemin, donc composer l'anglaise ÉCRASAIT la française, et les `layers` de
+l'édition FR pointaient ensuite sur l'image EN. La clé d'asset porte aussi la langue
+(`couverture-finale-<langue>`), pour la même raison.
+
+Le repli sur la couverture du livre SUBSISTE — mais comme repli, et il est déclaré : il sert les
+éditions traduites d'avant ce changement, dont la couverture n'a jamais été composée. Mieux vaut
+une couverture en français qu'un EPUB sans couverture.
+
+**Fragilité connue, assumée pour l'instant :** l'édition traduite est créée par
+`FABRICATION:<locale>:*`, donc APRÈS `COUVERTURE:<locale>` — l'archivage du design vise alors
+l'édition traduite PRÉCÉDENTE, et c'est le repli qui rattrape le rendu. Mesuré sur le livre
+pilote : l'EPUB anglais porte bien la couverture anglaise, par ce chemin. Créer l'édition en
+amont de la couverture est la correction propre ; elle touche l'ordre des étapes et attend un
+lot dédié.
+
+**Côté écrans, trois défauts du même sujet.**
+
+1. L'onglet Couverture parcourait les COUVERTURES : une édition sans composition n'existait pas
+   sur la page, et avec elle disparaissait son formulaire d'import. Il était donc IMPOSSIBLE
+   d'importer une couverture à l'édition anglaise — le geste même qui lui en aurait donné une.
+   Il parcourt maintenant les ÉDITIONS ; le vide est un état à montrer.
+2. Le titre disait « Édition en · 1.2 ». Deux couvertures se suivaient sans que rien ne dise
+   laquelle est laquelle : un code de deux lettres au milieu d'une ligne ne se lit pas comme une
+   identité. La langue passe devant, en toutes lettres, dans un badge (`nomDeLangue`).
+3. La bibliothèque ne montrait qu'UNE couverture par livre et aucune langue. Elle porte
+   désormais un filtre (`?langue=en`, donc partageable et resistant au rechargement), des
+   pastilles FR/EN sur chaque carte, et la vignette de la LANGUE FILTRÉE — filtrer sur
+   l'anglais rendait la couverture française.

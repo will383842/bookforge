@@ -7,6 +7,7 @@ import { VuesCouverture } from "./vues";
 import { ImporterFond } from "./importer";
 import { chargerEditions, chargerQuatrieme, enteteLivre } from "@/lib/donnees";
 import { lireCouverture } from "@/lib/couverture";
+import { nomDeLangue } from "@/lib/libelles";
 
 export const dynamic = "force-dynamic";
 
@@ -33,11 +34,29 @@ export default async function OngletCouverture({
     chargerQuatrieme(id),
   ]);
 
-  const couvertures = editions.flatMap((edition) =>
-    edition.covers.map((cover) => ({ edition, cover, composition: lireCouverture(cover.layers) })),
-  );
+  /**
+   * UNE SECTION PAR ÉDITION — y compris celles qui n'ont PAS encore de couverture (D-100).
+   *
+   * L'écran parcourait les COUVERTURES : une édition sans couverture composée n'existait
+   * donc pas sur cette page, et avec elle disparaissait son formulaire d'import. Sur un
+   * livre traduit, l'édition anglaise n'a pas de `CoverDesign` tant que rien ne l'a
+   * composée — il était par conséquent IMPOSSIBLE de lui importer une couverture, alors
+   * que c'est exactement le geste qui lui en donnerait une. Le vide est un état à montrer,
+   * pas une raison de masquer l'édition.
+   *
+   * On garde la couverture la plus récente de chaque édition ; les versions antérieures
+   * ne sont pas des couvertures « en plus », ce sont d'anciennes compositions de la même.
+   */
+  const sections = editions.map((edition) => {
+    const cover = edition.covers[0];
+    return {
+      edition,
+      cover: cover ?? null,
+      composition: cover === undefined ? null : lireCouverture(cover.layers),
+    };
+  });
 
-  if (couvertures.length === 0) {
+  if (sections.length === 0) {
     return (
       <EtatVide
         titre="La couverture n'est pas encore composée"
@@ -48,14 +67,28 @@ export default async function OngletCouverture({
 
   return (
     <div className="space-y-8">
-      {couvertures.map(({ edition, cover, composition }) => (
-        <section key={cover.id} className="space-y-4">
+      {sections.map(({ edition, cover, composition }) => (
+        <section key={edition.id} className="space-y-4">
+          {/*
+            LA LANGUE EN TOUTES LETTRES, et en tête (D-100). Le titre disait « Édition en ·
+            1.2 » : sur un livre traduit, deux couvertures se suivaient sur la page sans
+            que rien ne dise laquelle est laquelle — un code de deux lettres au milieu
+            d'une ligne ne se lit pas comme une identité. La langue est ce qui distingue
+            ces blocs ; elle passe donc devant, en mot, dans un badge.
+          */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-edition text-xl">
-              Édition {edition.language} · {edition.versionLabel}
+            <h2 className="flex flex-wrap items-center gap-2 font-edition text-xl">
+              <Badge ton="accent" data-testid={`langue-couverture-${edition.id}`}>
+                {nomDeLangue(edition.language)}
+              </Badge>
+              <span>Couverture — version {edition.versionLabel}</span>
             </h2>
-            <Badge ton={composition === null ? "danger" : "accent"}>
-              {composition === null ? "composition illisible" : composition.direction}
+            <Badge ton={cover === null ? "neutre" : composition === null ? "danger" : "neutre"}>
+              {cover === null
+                ? "aucune couverture"
+                : composition === null
+                  ? "composition illisible"
+                  : composition.direction}
             </Badge>
           </div>
 
@@ -67,7 +100,7 @@ export default async function OngletCouverture({
           {composition?.reserve !== null && composition?.reserve !== undefined && (
             <p
               role="status"
-              data-testid={`reserve-couverture-${cover.id}`}
+              data-testid={`reserve-couverture-${edition.id}`}
               className="flex items-start gap-2 rounded-lg border border-alerte/40 bg-alerte-doux px-4 py-3 text-sm text-alerte"
             >
               <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -75,7 +108,15 @@ export default async function OngletCouverture({
             </p>
           )}
 
-          {composition === null ? (
+          {cover === null ? (
+            <Carte className="space-y-2">
+              <p className="text-sm text-encre-douce">
+                Cette édition n'a pas encore de couverture composée. Elle en recevra une à la
+                prochaine fabrication — ou tout de suite, si vous en importez une ci-dessous :
+                l'import déclenche la composition et la refabrication de ses fichiers.
+              </p>
+            </Carte>
+          ) : composition === null ? (
             <Carte className="border-alerte/40 bg-alerte-doux">
               <p className="text-sm text-alerte">
                 La composition enregistrée pour cette édition n'a pas la forme que produit la
@@ -105,7 +146,7 @@ export default async function OngletCouverture({
               }
               apercuFace={
                 <Apercu
-                  chemin={cover.finalAsset?.filePath ?? composition.fichiers.ebookJpg ?? null}
+                  chemin={cover?.finalAsset?.filePath ?? composition.fichiers.ebookJpg ?? null}
                   alt={`Face avant de « ${livre?.title ?? "ce livre"} »`}
                   className="h-full w-full rounded"
                   absent="face avant non rendue"
@@ -113,7 +154,7 @@ export default async function OngletCouverture({
               }
               vignette={
                 <Apercu
-                  chemin={cover.finalAsset?.filePath ?? composition.fichiers.ebookJpg ?? null}
+                  chemin={cover?.finalAsset?.filePath ?? composition.fichiers.ebookJpg ?? null}
                   alt="Vignette de recherche, 80 pixels de large"
                   className="h-32 w-20 rounded border border-bord"
                   absent={livre?.title ?? ""}
@@ -131,7 +172,7 @@ export default async function OngletCouverture({
           <ImporterFond
             bookId={id}
             editionId={edition.id}
-            libelleEdition={`${edition.language} · ${edition.versionLabel}`}
+            libelleEdition={`${nomDeLangue(edition.language).toLowerCase()} · ${edition.versionLabel}`}
           />
 
           {composition !== null && Object.keys(composition.fichiers).length > 0 && (

@@ -21,8 +21,9 @@ import {
   type RepriseEnCours,
 } from "@/lib/donnees";
 import { rappelsDeLaBibliotheque } from "@/lib/donnees-mises-a-jour";
-import { libelleTypeDeRun } from "@/lib/libelles";
+import { libelleTypeDeRun, nomDeLangue } from "@/lib/libelles";
 import type { EtatRappel } from "@/lib/rappels";
+import { FiltreLangue, LanguesDuLivre } from "./filtre-langue";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,12 @@ export const dynamic = "force-dynamic";
  * hydrater, rien à charger après coup — l'exigence UX 2 (« aucune opération > 2 s sans
  * indicateur ») se tient d'abord en ne faisant pas attendre.
  */
-export default async function Bibliotheque(): Promise<ReactNode> {
+export default async function Bibliotheque({
+  searchParams,
+}: {
+  searchParams: Promise<{ langue?: string }>;
+}): Promise<ReactNode> {
+  const { langue: langueDemandee } = await searchParams;
   let livres: CarteLivre[];
   let reprises: RepriseEnCours[];
   /** Les rappels programmés échus (docs/15 §3) — le badge « mise à jour disponible ». */
@@ -58,6 +64,26 @@ export default async function Bibliotheque(): Promise<ReactNode> {
     );
   }
 
+  /**
+   * LE FILTRE DE LANGUE (D-100). Les langues viennent des livres RÉELS, jamais d'une liste
+   * en dur : un atelier qui ne produit qu'en français ne doit pas voir d'onglet « Anglais »
+   * vide, et le jour où une troisième langue arrive, elle apparaît sans qu'on touche ici.
+   *
+   * Une langue demandée qui n'existe pas est ignorée plutôt que rendue en grille vide :
+   * une URL périmée doit ramener la bibliothèque, pas un écran mort.
+   */
+  const languesConnues = [...new Set(livres.flatMap((livre) => livre.langues))].sort((a, b) =>
+    a === "fr" ? -1 : b === "fr" ? 1 : a.localeCompare(b),
+  );
+  const langueActive =
+    langueDemandee !== undefined && languesConnues.includes(langueDemandee) ? langueDemandee : null;
+  const visibles =
+    langueActive === null ? livres : livres.filter((livre) => livre.langues.includes(langueActive));
+  const comptes = new Map<string, number>([["toutes", livres.length]]);
+  for (const langue of languesConnues) {
+    comptes.set(langue, livres.filter((livre) => livre.langues.includes(langue)).length);
+  }
+
   return (
     <div className="space-y-8">
       {reprises.length > 0 && <BanniereDeReprise reprises={reprises} />}
@@ -68,7 +94,9 @@ export default async function Bibliotheque(): Promise<ReactNode> {
           <p className="mt-1 text-encre-douce">
             {livres.length === 0
               ? "Aucun livre pour l'instant."
-              : `${livres.length} livre${livres.length > 1 ? "s" : ""} dans l'atelier.`}
+              : langueActive === null
+                ? `${livres.length} livre${livres.length > 1 ? "s" : ""} dans l'atelier.`
+                : `${visibles.length} livre${visibles.length > 1 ? "s" : ""} en ${nomDeLangue(langueActive).toLowerCase()}, sur ${livres.length} dans l'atelier.`}
           </p>
         </div>
         <Link href="/nouveau" data-testid="lien-nouveau-livre">
@@ -78,7 +106,21 @@ export default async function Bibliotheque(): Promise<ReactNode> {
         </Link>
       </div>
 
-      {livres.length === 0 ? <PremierLancement /> : <Grille livres={livres} rappels={rappels} />}
+      {livres.length > 0 && (
+        <FiltreLangue langues={languesConnues} actif={langueActive} comptes={comptes} />
+      )}
+
+      {livres.length === 0 ? (
+        <PremierLancement />
+      ) : visibles.length === 0 ? (
+        <EtatVide
+          titre={`Aucun livre en ${nomDeLangue(langueActive ?? "").toLowerCase()}`}
+          explication="Un livre reçoit son édition traduite au moment où vous lancez la traduction, depuis son onglet « Traduction »."
+          icone={Library}
+        />
+      ) : (
+        <Grille livres={visibles} rappels={rappels} langue={langueActive} />
+      )}
 
       {/* LA CORBEILLE (docs/18 §4). Repliée et en bas : elle ne doit pas peser sur la
           bibliothèque, mais un livre archivé qu'on ne retrouve nulle part est un livre
@@ -242,9 +284,12 @@ function PremierLancement(): ReactNode {
 function Grille({
   livres,
   rappels,
+  langue,
 }: {
   livres: CarteLivre[];
   rappels: Map<string, EtatRappel>;
+  /** La langue filtrée : la vignette montre SA couverture, pas celle du livre. */
+  langue: string | null;
 }): ReactNode {
   return (
     <ul
@@ -261,7 +306,16 @@ function Grille({
             <Link href={`/livre/${livre.id}`} className="group block">
               <Carte padding="serre" survol="oui" className="flex h-full flex-col gap-3">
                 <div className="relative">
-                  <VignetteCouverture titre={livre.title} image={livre.couverture} />
+                  {/* Filtré sur une langue : SA couverture. Sinon celle du livre. Une
+                      langue dont la couverture n'est pas encore composée retombe sur
+                      celle du livre — montrer un cadre vide serait pire. */}
+                  <VignetteCouverture
+                    titre={livre.title}
+                    image={
+                      (langue === null ? null : (livre.couvertureParLangue[langue] ?? null)) ??
+                      livre.couverture
+                    }
+                  />
                   {/* Le badge de mise à jour est POSÉ sur la couverture : c'est le seul
                     statut qui appelle une action, il doit se voir sans lire la carte. */}
                   {/* Le libellé est celui de docs/15 §3, mot pour mot : « mise à jour
@@ -288,6 +342,9 @@ function Grille({
                   {livre.subtitle !== null && (
                     <p className="line-clamp-2 text-xs text-encre-douce">{livre.subtitle}</p>
                   )}
+                  {/* Les langues du livre, sur la carte : c'est ce qui distingue un livre
+                      traduit d'un livre français seul, et la grille n'en disait rien. */}
+                  <LanguesDuLivre langues={livre.langues} />
                 </div>
 
                 <div className="mt-auto space-y-2">

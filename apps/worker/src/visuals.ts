@@ -98,8 +98,15 @@ function dossierVisuels(bookId: string): string {
   return dossier;
 }
 
-function dossierCouverture(bookId: string): string {
-  const dossier = join(getPaths().bookAssets(bookId), "couverture");
+/**
+ * Le dossier des fichiers de couverture. SANS locale : celui du livre — la langue source,
+ * et les chemins historiques que J11 et les designs archivés connaissent. AVEC locale :
+ * le sous-dossier d'une langue TRADUITE (D-100) — chaque langue a sa géométrie (le dos
+ * suit SA pagination) et, depuis D-098, possiblement sa propre image importée.
+ */
+function dossierCouverture(bookId: string, locale?: string): string {
+  const racine = join(getPaths().bookAssets(bookId), "couverture");
+  const dossier = locale === undefined ? racine : join(racine, locale);
   mkdirSync(dossier, { recursive: true });
   return dossier;
 }
@@ -777,9 +784,16 @@ async function chargerI6(deps: ExecutorDeps, ctx: RunContext): Promise<CoverDire
 async function fondRetenuDuLivre(
   deps: ExecutorDeps,
   bookId: string,
+  language?: string,
 ): Promise<{ filePath: string; type: string } | undefined> {
   const design = await deps.prisma.coverDesign.findFirst({
-    where: { edition: { bookId }, chosenBgAssetId: { not: null } },
+    // Le filtre de LANGUE (D-100) : une image déposée sur l'édition anglaise habille la
+    // couverture anglaise, jamais la française — et réciproquement. Sans langue, le
+    // dernier geste du livre gagne, toutes langues confondues (la langue source).
+    where: {
+      edition: { bookId, ...(language === undefined ? {} : { language }) },
+      chosenBgAssetId: { not: null },
+    },
     orderBy: { updatedAt: "desc" },
     select: { chosenBgAsset: { select: { filePath: true, type: true } } },
   });
@@ -798,8 +812,9 @@ async function chargerFondImporte(
   deps: ExecutorDeps,
   bookId: string,
   geometry: Parameters<typeof fondImporteEnSvg>[1],
+  language?: string,
 ): Promise<string | undefined> {
-  const retenu = await fondRetenuDuLivre(deps, bookId);
+  const retenu = await fondRetenuDuLivre(deps, bookId, language);
   if (retenu === undefined) return undefined;
   const chemin = retenu.filePath;
   if (!existsSync(chemin)) {
@@ -952,12 +967,26 @@ export function comptePagesPrintPourCouverture(ctx: RunContext): number | undefi
  * recours, et c'est légitime. C'est à la RE-fabrication que le compte réel existe — et
  * c'est précisément là qu'une couverture périmée doit se corriger.
  */
-function geometriePourCouverture(ctx: RunContext): {
+function geometriePourCouverture(
+  ctx: RunContext,
+  locale = "fr",
+): {
   pageCount: number;
   compteReel: number | undefined;
   attendue: ReturnType<typeof expectedCoverGeometry>["geometry"];
 } {
-  const compteReel = comptePagesPrintPourCouverture(ctx);
+  /**
+   * Le compte de LA langue d'abord (D-100) : une traduction n'a pas la pagination de sa
+   * source — le full-wrap anglais était calculé sur le dos FRANÇAIS, donc faux d'autant
+   * que les paginations divergent. À défaut, le compte du français, puis l'estimation.
+   */
+  const lire = (cle: string): number | undefined => {
+    const compte = (ctx.outputs.get(cle) as { pageCount?: unknown } | undefined)?.pageCount;
+    return typeof compte === "number" && Number.isInteger(compte) && compte > 0
+      ? compte
+      : undefined;
+  };
+  const compteReel = lire(`FABRICATION:${locale}:print`) ?? comptePagesPrintPourCouverture(ctx);
   const mots = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
   const pageCount =
     compteReel ??
@@ -978,8 +1007,9 @@ function geometriePourCouverture(ctx: RunContext): {
 async function couvertureCompleteChoisie(
   deps: ExecutorDeps,
   bookId: string,
+  language?: string,
 ): Promise<{ filePath: string } | undefined> {
-  const retenu = await fondRetenuDuLivre(deps, bookId);
+  const retenu = await fondRetenuDuLivre(deps, bookId, language);
   if (retenu === undefined || retenu.type !== "cover_complete") return undefined;
   return { filePath: retenu.filePath };
 }
@@ -989,7 +1019,10 @@ export async function runCoverRender(
   runId: string,
   ctx: RunContext,
 ): Promise<CoverResult> {
-  const { pageCount, compteReel, attendue } = geometriePourCouverture(ctx);
+  // La LANGUE de l'étape (D-100) : `COUVERTURE` porte une locale quand le plan la
+  // spécialise par langue. Sans locale, c'est la langue source — le comportement d'avant.
+  const locale = ctx.step.locale ?? "fr";
+  const { pageCount, compteReel, attendue } = geometriePourCouverture(ctx, locale);
 
   /**
    * LE MODE « COUVERTURE COMPLÈTE » : l'image de l'utilisateur EST la couverture.
@@ -1001,11 +1034,12 @@ export async function runCoverRender(
    * le sien quoi que l'image en dise. L'auteur est souverain sur sa maquette ; le gabarit
    * physique du full-wrap ne se négocie pas.
    */
-  const complete = await couvertureCompleteChoisie(deps, ctx.bookId);
+  const complete = await couvertureCompleteChoisie(deps, ctx.bookId, locale);
   if (complete !== undefined) {
     return renderCouvertureComplete(deps, runId, ctx, complete.filePath, {
       pageCount,
       attendue,
+      locale,
     });
   }
 
@@ -1068,7 +1102,7 @@ export async function runCoverRender(
    * RÉELLE : une image importée ne dispense d'aucun contrôle — c'est même sur elle qu'ils
    * comptent le plus, puisque personne n'a choisi ses couleurs pour ce titre-là.
    */
-  const fondImporte = await chargerFondImporte(deps, ctx.bookId, attendue);
+  const fondImporte = await chargerFondImporte(deps, ctx.bookId, attendue, locale);
   const optionsFond = fondImporte === undefined ? {} : { backgroundSvg: fondImporte };
 
   /**
@@ -1200,6 +1234,7 @@ export async function runCoverRender(
     direction: direction.name,
     pageCount,
     reserve: reserveIdentite,
+    locale,
   });
 
   return {
@@ -1222,7 +1257,11 @@ async function renderCouvertureComplete(
   runId: string,
   ctx: RunContext,
   filePath: string,
-  reel: { pageCount: number; attendue: ReturnType<typeof geometriePourCouverture>["attendue"] },
+  reel: {
+    pageCount: number;
+    attendue: ReturnType<typeof geometriePourCouverture>["attendue"];
+    locale: string;
+  },
 ): Promise<CoverResult> {
   if (!existsSync(filePath)) {
     throw new BookForgeError(
@@ -1262,6 +1301,7 @@ async function renderCouvertureComplete(
     direction: DIRECTION_COUVERTURE_COMPLETE,
     pageCount: reel.pageCount,
     reserve: undefined,
+    locale: reel.locale,
   });
 
   return {
@@ -1292,10 +1332,23 @@ async function ecrireExportsEtArchiver(
     direction: string;
     pageCount: number;
     reserve: string | undefined;
+    /** La langue de cette couverture. Absente = la langue source du livre. */
+    locale?: string;
   },
 ): Promise<CoverResult["files"]> {
   const { prisma } = deps;
-  const dossier = dossierCouverture(ctx.bookId);
+  /**
+   * UN DOSSIER PAR LANGUE pour les couvertures traduites (D-100).
+   *
+   * Tous les fichiers s'écrivaient sous `couverture/`, sans langue : composer la
+   * couverture anglaise ÉCRASAIT la française, au même chemin — et les `layers` de
+   * l'édition FR pointaient dès lors sur l'image EN. Le français reste à la racine (les
+   * compositions déjà archivées y renvoient, et un déplacement les casserait) ; toute
+   * autre langue prend son sous-dossier.
+   */
+  const langue = archive.locale ?? "fr";
+  const dossier =
+    langue === "fr" ? dossierCouverture(ctx.bookId) : dossierCouverture(ctx.bookId, langue);
   const svgPath = join(dossier, "full-wrap.svg");
   const jpgPath = join(dossier, "couverture-ebook.jpg");
   const pdfPath = join(dossier, "full-wrap.pdf");
@@ -1307,19 +1360,26 @@ async function ecrireExportsEtArchiver(
   // Le PNG du full-wrap n'est pas un livrable : c'est la pièce que J11-COUVERTURE regarde.
   writeFileSync(pngPath, await exportFullWrapPng(composed));
 
+  // L'édition de CETTE langue (D-100) : archiver la couverture anglaise sur l'édition
+  // française — « la plus récente », qui est la traduction dès qu'elle existe — donnait
+  // à chaque édition la couverture de l'autre.
   const edition = await prisma.edition.findFirst({
-    where: { bookId: ctx.bookId },
+    where: { bookId: ctx.bookId, language: langue },
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });
   if (edition === null) {
-    throw new BookForgeError("CONFIG_INVALID", "Aucune édition : la couverture n'a pas de foyer.", {
-      runId,
-    });
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Aucune édition ${langue} : la couverture n'a pas de foyer.`,
+      { runId },
+    );
   }
   const finalAssetId = await upsertAsset(deps, {
     bookId: ctx.bookId,
-    figKey: "couverture-finale",
+    // La clé porte la langue : sans elle, l'unique asset « couverture-finale » du livre
+    // était réécrit par chaque langue, et les deux éditions pointaient sur le même JPG.
+    figKey: langue === "fr" ? "couverture-finale" : `couverture-finale-${langue}`,
     chapterPosition: null,
     type: "cover_final",
     source: "svg_template",

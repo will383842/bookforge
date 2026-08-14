@@ -449,8 +449,16 @@ export function etapesCibles(
        * un appel et contredirait « zéro LLM » ; le geste qui appelle ce plan le signale en
        * réserve plutôt que de le taire (apps/worker/src/commands.ts).
        */
+      /*
+       * TOUTES les couvertures, langues traduites comprises (D-100). Filtrer sur la seule
+       * clé « COUVERTURE » ne recomposait que la source : une image importée sur l'édition
+       * anglaise déclenchait bien une re-fabrication, mais l'étape qui l'aurait posée
+       * n'était pas au plan — et l'anglais repartait sous la couverture française.
+       */
       return [
-        ...plan.steps.filter((e) => e.key === "COUVERTURE").map((e) => e.key),
+        ...plan.steps
+          .filter((e) => e.key === "COUVERTURE" || /^COUVERTURE:[a-z]{2}$/.test(e.key))
+          .map((e) => e.key),
         ...livraison(plan),
       ];
   }

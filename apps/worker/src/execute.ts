@@ -822,6 +822,14 @@ async function runMechanicalStep(
     return resultat;
   }
 
+  // La couverture d'une langue TRADUITE (D-100) — clé `COUVERTURE:en`. Même exécuteur que
+  // la couverture source : c'est `ctx.step.locale` qui lui dit quelle image poser, sur
+  // quelle géométrie, et sous quelle édition archiver.
+  if (/^COUVERTURE:[a-z]{2}$/.test(step.key)) {
+    const { runCoverRender } = await import("./visuals");
+    return runCoverRender(deps, runId, ctx);
+  }
+
   // Fabrication et kit par LOCALE (docs/12 §1.5, docs/13) — les mêmes exécuteurs, la
   // langue vient de l'étape.
   const fabrication = /^FABRICATION:[a-z]{2}:(ebook|print)$/.exec(step.key);
