@@ -13,11 +13,12 @@ import { importerFondCouverture, type ResultatImportFond } from "./import-action
  * image. C'est l'utilisateur qui l'a demandé en regardant une couverture qui ne lui
  * plaisait pas.
  *
- * CE QUE L'ÉCRAN PROMET, ET QU'IL DOIT TENIR. Il dit « fond », pas « couverture », et le
- * dit avant le dépôt : le titre, le sous-titre et l'auteur restent composés PAR-DESSUS
- * l'image, en texte vectoriel. Quelqu'un qui déposerait une couverture déjà titrée
- * obtiendrait deux titres — c'est la seule mauvaise surprise possible ici, donc c'est la
- * seule chose que ce texte doit empêcher.
+ * CE QUE L'ÉCRAN PROMET, ET QU'IL DOIT TENIR. Deux modes aux promesses OPPOSÉES (D-098) :
+ * « fond » — le titre, le sous-titre et l'auteur restent composés PAR-DESSUS l'image, en
+ * texte vectoriel ; « couverture complète » — l'image porte déjà tous ses textes et rien
+ * n'est composé dessus. La mauvaise surprise possible est symétrique (deux titres dans un
+ * cas, aucun dans l'autre) : le mode se choisit donc AVANT le dépôt, et le texte de
+ * l'écran change avec lui.
  */
 export function ImporterFond({
   bookId,
@@ -34,25 +35,78 @@ export function ImporterFond({
   );
   const [survol, setSurvol] = useState(false);
   const [nom, setNom] = useState<string | null>(null);
+  const [mode, setMode] = useState<"fond" | "complete">("fond");
 
   return (
     <Carte className="space-y-4" data-testid={`import-fond-${editionId}`}>
       <div className="space-y-1">
         <h3 className="flex items-center gap-2 font-edition text-lg">
           <ImageUp aria-hidden className="size-4" />
-          Importer votre propre fond — {libelleEdition}
+          Importer votre propre image — {libelleEdition}
         </h3>
         <p className="max-w-prose text-sm text-encre-douce">
-          L&apos;image devient le <strong>fond</strong> de la couverture, continu sur la face, le
-          dos et la 4e. Le titre, le sous-titre et le nom d&apos;auteur restent composés en texte
-          par-dessus — ne déposez donc pas une couverture qui les porte déjà, vous les verriez en
-          double. Format paysage recommandé, au moins 2 400 px de large pour une belle impression.
+          {mode === "fond" ? (
+            <>
+              L&apos;image devient le <strong>fond</strong> de la couverture, continu sur la face,
+              le dos et la 4e. Le titre, le sous-titre et le nom d&apos;auteur restent composés en
+              texte par-dessus — ne déposez donc pas une couverture qui les porte déjà, vous les
+              verriez en double. Format paysage recommandé, au moins 2 400 px de large pour une
+              belle impression.
+            </>
+          ) : (
+            <>
+              L&apos;image <strong>est</strong> la couverture : titre, dos et 4e compris — rien ne
+              sera composé par-dessus, hors le cartouche blanc du code-barres que KDP imprime sur la
+              4e. Elle doit être aux proportions <strong>exactes</strong> du full-wrap déplié (les
+              cotes sont vérifiées à l&apos;import) : un recadrage déplacerait le dos hors de la
+              pliure.
+            </>
+          )}
         </p>
       </div>
 
       <form action={action} className="space-y-3">
         <input type="hidden" name="bookId" value={bookId} />
         <input type="hidden" name="editionId" value={editionId} />
+
+        {/*
+          LE MODE DU DÉPÔT, choisi AVANT le dépôt : les deux promesses sont opposées
+          (« vos textes seront écrits par-dessus » contre « rien ne touchera votre image »),
+          et découvrir la mauvaise sur le PDF fabriqué coûte une refabrication.
+        */}
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Ce que votre image contient</legend>
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="mode"
+              value="fond"
+              checked={mode === "fond"}
+              onChange={() => setMode("fond")}
+              data-testid="mode-fond"
+              className="mt-1"
+            />
+            <span>
+              <strong>Un fond seul</strong> — le titre, l&apos;auteur et la 4e sont composés
+              par-dessus par BookForge.
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="mode"
+              value="complete"
+              checked={mode === "complete"}
+              onChange={() => setMode("complete")}
+              data-testid="mode-complete"
+              className="mt-1"
+            />
+            <span>
+              <strong>La couverture complète</strong> — mon image porte déjà tous les textes,
+              n&apos;écrivez rien dessus.
+            </span>
+          </label>
+        </fieldset>
 
         {/*
           Le dépôt par glisser-déposer passe par un `<input type="file">` recouvert plutôt
@@ -94,7 +148,11 @@ export function ImporterFond({
           <Bouton type="submit" disabled={enCours} data-testid="bouton-importer-fond">
             {/* Exigence UX 2 : le bouton DIT qu'il travaille, il ne se contente pas d'être
                 grisé — un bouton grisé ressemble à un bouton cassé. */}
-            {enCours ? "Import et recomposition…" : "Importer ce fond"}
+            {enCours
+              ? "Import et recomposition…"
+              : mode === "complete"
+                ? "Importer cette couverture"
+                : "Importer ce fond"}
           </Bouton>
           <span className="text-xs text-encre-douce">
             La couverture est recomposée, puis les fichiers sont refabriqués.

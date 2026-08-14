@@ -11,6 +11,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import sharp from "sharp";
 import {
   BookForgeError,
   artDirectionSchema,
@@ -34,6 +35,8 @@ import {
   buildFallbackSvg,
   compareCoverGeometry,
   composeCover,
+  composeCouvertureComplete,
+  jugerCouvertureComplete,
   exportEbookJpg,
   exportFullWrapPdf,
   exportFullWrapPng,
@@ -760,32 +763,50 @@ async function chargerI6(deps: ExecutorDeps, ctx: RunContext): Promise<CoverDire
  * punition sans rapport avec la faute — et le fond génératif est un vrai fond, pas un
  * pis-aller vide.
  */
+/**
+ * L'image que le livre RETIENT pour sa couverture — fond ou couverture complète — avec le
+ * type d'asset qui dit le mode. `undefined` si aucun import n'a été retenu.
+ *
+ * On cherche le `CoverDesign` le plus récemment TOUCHÉ qui retient un fond, sur TOUTES
+ * les éditions du livre — jamais « le design de la dernière édition créée ». La couverture
+ * est unique par livre, mais les designs vivent par édition : quand une traduction crée
+ * une édition APRÈS celle où l'utilisateur a déposé son image (EN 1.1 créée deux minutes
+ * après FR 1.1, vu sur le livre pilote), le design de la dernière édition n'a aucun fond,
+ * et l'image déposée était silencieusement remplacée par le fond génératif.
+ */
+async function fondRetenuDuLivre(
+  deps: ExecutorDeps,
+  bookId: string,
+): Promise<{ filePath: string; type: string } | undefined> {
+  const design = await deps.prisma.coverDesign.findFirst({
+    where: { edition: { bookId }, chosenBgAssetId: { not: null } },
+    orderBy: { updatedAt: "desc" },
+    select: { chosenBgAsset: { select: { filePath: true, type: true } } },
+  });
+  const asset = design?.chosenBgAsset;
+  if (asset === null || asset === undefined) return undefined;
+  return { filePath: asset.filePath, type: asset.type };
+}
+
+/** Le MIME d'un fichier image importé, déduit de son extension. */
+function mimeDuFichier(chemin: string): string {
+  const extension = chemin.slice(chemin.lastIndexOf(".") + 1).toLowerCase();
+  return extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+}
+
 async function chargerFondImporte(
   deps: ExecutorDeps,
   bookId: string,
   geometry: Parameters<typeof fondImporteEnSvg>[1],
 ): Promise<string | undefined> {
-  const edition = await deps.prisma.edition.findFirst({
-    where: { bookId },
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-  });
-  if (edition === null) return undefined;
-  const design = await deps.prisma.coverDesign.findFirst({
-    where: { editionId: edition.id, chosenBgAssetId: { not: null } },
-    select: { chosenBgAsset: { select: { filePath: true, type: true } } },
-  });
-  const chemin = design?.chosenBgAsset?.filePath;
-  if (chemin === undefined || chemin === null || !existsSync(chemin)) {
-    if (chemin !== undefined && chemin !== null) {
-      deps.log.warn({ bookId, chemin }, "fond importé introuvable : retour au fond génératif");
-    }
+  const retenu = await fondRetenuDuLivre(deps, bookId);
+  if (retenu === undefined) return undefined;
+  const chemin = retenu.filePath;
+  if (!existsSync(chemin)) {
+    deps.log.warn({ bookId, chemin }, "fond importé introuvable : retour au fond génératif");
     return undefined;
   }
-  const extension = chemin.slice(chemin.lastIndexOf(".") + 1).toLowerCase();
-  const mime =
-    extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
-  return fondImporteEnSvg(uriDeDonnees(mime, readFileSync(chemin)), geometry);
+  return fondImporteEnSvg(uriDeDonnees(mimeDuFichier(chemin), readFileSync(chemin)), geometry);
 }
 
 /**
@@ -917,34 +938,78 @@ export function comptePagesPrintPourCouverture(ctx: RunContext): number | undefi
   return undefined;
 }
 
-export async function runCoverRender(
-  deps: ExecutorDeps,
-  runId: string,
-  ctx: RunContext,
-): Promise<CoverResult> {
-  const { prisma } = deps;
-  const i6 = await chargerI6(deps, ctx);
-
-  /**
-   * LE COMPTE DE PAGES QUI COMMANDE LE DOS — le RÉEL quand il existe, l'estimation sinon.
-   *
-   * Le kit KDP affirme « dos calculé sur le pageCount réel » (docs/13 §2). Le code, lui,
-   * n'estimait que par le nombre de mots : mesuré sur un livre réel, 44 pages estimées
-   * contre 58 imprimées, soit 0,8 mm d'erreur sur le dos. `fabrication.ts` faisait déjà
-   * mieux pour la gouttière — il relit `FABRICATION:<langue>:print` et recompose sur le
-   * compte mesuré. La couverture ne le faisait pas ; elle le fait maintenant, par le même
-   * chemin.
-   *
-   * Au premier passage la fabrication n'a pas encore tourné : l'estimation reste le seul
-   * recours, et c'est légitime. C'est à la RE-fabrication que le compte réel existe — et
-   * c'est précisément là qu'une couverture périmée doit se corriger.
-   */
+/**
+ * LE COMPTE DE PAGES QUI COMMANDE LE DOS — le RÉEL quand il existe, l'estimation sinon.
+ *
+ * Le kit KDP affirme « dos calculé sur le pageCount réel » (docs/13 §2). Le code, lui,
+ * n'estimait que par le nombre de mots : mesuré sur un livre réel, 44 pages estimées
+ * contre 58 imprimées, soit 0,8 mm d'erreur sur le dos. `fabrication.ts` faisait déjà
+ * mieux pour la gouttière — il relit `FABRICATION:<langue>:print` et recompose sur le
+ * compte mesuré. La couverture ne le faisait pas ; elle le fait maintenant, par le même
+ * chemin.
+ *
+ * Au premier passage la fabrication n'a pas encore tourné : l'estimation reste le seul
+ * recours, et c'est légitime. C'est à la RE-fabrication que le compte réel existe — et
+ * c'est précisément là qu'une couverture périmée doit se corriger.
+ */
+function geometriePourCouverture(ctx: RunContext): {
+  pageCount: number;
+  compteReel: number | undefined;
+  attendue: ReturnType<typeof expectedCoverGeometry>["geometry"];
+} {
   const compteReel = comptePagesPrintPourCouverture(ctx);
   const mots = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
   const pageCount =
     compteReel ??
     estimatePageCount(mots > 0 ? mots : ctx.options.targetWords, ctx.pieces.length + 6);
   const { geometry: attendue } = expectedCoverGeometry({ ...DEFAULT_TRIM, pageCount });
+  return { pageCount, compteReel, attendue };
+}
+
+/**
+ * L'image retenue par le livre quand c'est une COUVERTURE COMPLÈTE — une image qui porte
+ * déjà tous ses textes et sur laquelle rien ne doit être composé. `undefined` dans tous
+ * les autres cas : pas de design, fond simple.
+ *
+ * Contrairement au fond (`chargerFondImporte`), un fichier disparu FAIT échouer l'étape
+ * en aval : il n'existe aucun repli acceptable — retomber sur la composition générative
+ * imprimerait une couverture que l'utilisateur a explicitement remplacée.
+ */
+async function couvertureCompleteChoisie(
+  deps: ExecutorDeps,
+  bookId: string,
+): Promise<{ filePath: string } | undefined> {
+  const retenu = await fondRetenuDuLivre(deps, bookId);
+  if (retenu === undefined || retenu.type !== "cover_complete") return undefined;
+  return { filePath: retenu.filePath };
+}
+
+export async function runCoverRender(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<CoverResult> {
+  const { pageCount, compteReel, attendue } = geometriePourCouverture(ctx);
+
+  /**
+   * LE MODE « COUVERTURE COMPLÈTE » : l'image de l'utilisateur EST la couverture.
+   *
+   * Aucun texte composé, aucun appel à I6, aucun invariant de texte — ils mesureraient
+   * des couches qui n'existent pas. Ce qui reste vérifié est ce qui reste vrai : le
+   * format, la résolution et les PROPORTIONS (une couverture complète recadrée perd son
+   * dos sur la pliure), puis le cartouche du code-barres, posé parce que KDP imprimera
+   * le sien quoi que l'image en dise. L'auteur est souverain sur sa maquette ; le gabarit
+   * physique du full-wrap ne se négocie pas.
+   */
+  const complete = await couvertureCompleteChoisie(deps, ctx.bookId);
+  if (complete !== undefined) {
+    return renderCouvertureComplete(deps, runId, ctx, complete.filePath, {
+      pageCount,
+      attendue,
+    });
+  }
+
+  const i6 = await chargerI6(deps, ctx);
 
   /**
    * « Une composition juste dans un mauvais gabarit est aussi inutilisable qu'une
@@ -1129,7 +1194,107 @@ export async function runCoverRender(
     deps.log.warn({ bookId: ctx.bookId, invariant: 8 }, reserveIdentite);
   }
 
-  // ------------------------------------------------------------------ exports
+  const files = await ecrireExportsEtArchiver(deps, runId, ctx, composed, {
+    geometry: attendue,
+    blocks: blocs,
+    direction: direction.name,
+    pageCount,
+    reserve: reserveIdentite,
+  });
+
+  return {
+    pageCountReference: pageCount,
+    spineTextAllowed: attendue.spineTextAllowed,
+    files,
+    invariants: "verts",
+    direction: direction.name,
+    ...(reserveIdentite === undefined ? {} : { reserve: reserveIdentite }),
+  };
+}
+
+/**
+ * Le rendu d'une COUVERTURE COMPLÈTE (voir la branche dans `runCoverRender`) : jugement
+ * des proportions sur la géométrie RÉELLE, composition image + cartouche, mêmes exports
+ * et même archivage que la voie composée.
+ */
+async function renderCouvertureComplete(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  filePath: string,
+  reel: { pageCount: number; attendue: ReturnType<typeof geometriePourCouverture>["attendue"] },
+): Promise<CoverResult> {
+  if (!existsSync(filePath)) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `La couverture complète importée est introuvable sur le disque (${filePath}) : ` +
+        `réimportez l'image depuis l'écran Couverture. Recomposer sans elle imprimerait ` +
+        `la couverture que vous avez explicitement remplacée.`,
+      { step: ctx.step.key },
+    );
+  }
+  const octets = readFileSync(filePath);
+  const meta = await sharp(octets).metadata();
+  const mime = mimeDuFichier(filePath);
+  const verdict = jugerCouvertureComplete({
+    mimeType: mime,
+    largeurPx: meta.width ?? 0,
+    hauteurPx: meta.height ?? 0,
+    geometry: reel.attendue,
+  });
+  // Le juge tourne ICI, sur la géométrie du jour — pas seulement à l'import : le dos
+  // s'épaissit avec la pagination, et une image aux proportions d'hier peut ne plus
+  // tomber sur les pliures d'aujourd'hui. Mieux vaut un refus qui donne les cotes qu'un
+  // livre dont le dos est imprimé de biais.
+  if (!verdict.accepte) {
+    throw new BookForgeError("CONFIG_INVALID", verdict.refus ?? "Couverture complète refusée.", {
+      step: ctx.step.key,
+    });
+  }
+  if (verdict.avertissement !== undefined) {
+    deps.log.warn({ bookId: ctx.bookId, filePath }, verdict.avertissement);
+  }
+
+  const composed = composeCouvertureComplete(uriDeDonnees(mime, octets), reel.attendue);
+  const files = await ecrireExportsEtArchiver(deps, runId, ctx, composed, {
+    geometry: reel.attendue,
+    blocks: [],
+    direction: DIRECTION_COUVERTURE_COMPLETE,
+    pageCount: reel.pageCount,
+    reserve: undefined,
+  });
+
+  return {
+    pageCountReference: reel.pageCount,
+    spineTextAllowed: reel.attendue.spineTextAllowed,
+    files,
+    invariants: "verts",
+    direction: DIRECTION_COUVERTURE_COMPLETE,
+  };
+}
+
+/**
+ * Le nom de « direction » archivé pour une couverture complète. Ce n'est pas une
+ * direction artistique — c'est le marqueur que l'écran Couverture et les runs suivants
+ * lisent pour savoir qu'AUCUN texte n'a été composé sur ce full-wrap.
+ */
+export const DIRECTION_COUVERTURE_COMPLETE = "couverture-importee-complete";
+
+/** Exports du full-wrap + archivage `CoverDesign` — la sortie commune aux deux voies. */
+async function ecrireExportsEtArchiver(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  composed: ReturnType<typeof composeCover>,
+  archive: {
+    geometry: ReturnType<typeof geometriePourCouverture>["attendue"];
+    blocks: readonly unknown[];
+    direction: string;
+    pageCount: number;
+    reserve: string | undefined;
+  },
+): Promise<CoverResult["files"]> {
+  const { prisma } = deps;
   const dossier = dossierCouverture(ctx.bookId);
   const svgPath = join(dossier, "full-wrap.svg");
   const jpgPath = join(dossier, "couverture-ebook.jpg");
@@ -1142,7 +1307,6 @@ export async function runCoverRender(
   // Le PNG du full-wrap n'est pas un livrable : c'est la pièce que J11-COUVERTURE regarde.
   writeFileSync(pngPath, await exportFullWrapPng(composed));
 
-  // ------------------------------------------------------- CoverDesign + Assets
   const edition = await prisma.edition.findFirst({
     where: { bookId: ctx.bookId },
     orderBy: { createdAt: "desc" },
@@ -1167,15 +1331,15 @@ export async function runCoverRender(
   });
   const layers = {
     svg: composed.svg,
-    geometry: attendue,
-    blocks: blocs,
-    direction: direction.name,
+    geometry: archive.geometry,
+    blocks: archive.blocks,
+    direction: archive.direction,
     /** docs/13 §2 : la fabrication compare CE compte à celui du PDF intérieur. */
-    pageCountReference: pageCount,
+    pageCountReference: archive.pageCount,
     exports: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath },
     // La réserve voyage AVEC la composition : l'écran Couverture lit `layers`, et une
     // réserve qui resterait dans le résultat de l'étape ne serait lue par personne.
-    ...(reserveIdentite === undefined ? {} : { reserve: reserveIdentite }),
+    ...(archive.reserve === undefined ? {} : { reserve: archive.reserve }),
   };
   const existant = await prisma.coverDesign.findFirst({
     where: { editionId: edition.id },
@@ -1191,15 +1355,7 @@ export async function runCoverRender(
       data: { layers: layers as never, finalAssetId },
     });
   }
-
-  return {
-    pageCountReference: pageCount,
-    spineTextAllowed: attendue.spineTextAllowed,
-    files: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath, fullWrapPng: pngPath },
-    invariants: "verts",
-    direction: direction.name,
-    ...(reserveIdentite === undefined ? {} : { reserve: reserveIdentite }),
-  };
+  return { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath, fullWrapPng: pngPath };
 }
 
 /**

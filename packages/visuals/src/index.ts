@@ -48,10 +48,14 @@ export {
   type CoverInvariantsInput,
 } from "./cover/invariants.js";
 export {
+  ECART_PROPORTIONS_MAX,
   FORMATS_FOND_IMPORTE,
   LARGEUR_MINIMALE_PX,
   LARGEUR_RECOMMANDEE_PX,
+  composeCouvertureComplete,
+  cotesEnPixels,
   fondImporteEnSvg,
+  jugerCouvertureComplete,
   jugerFondImporte,
   uriDeDonnees,
   type FormatFondImporte,

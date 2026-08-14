@@ -29,7 +29,8 @@ import { errorMessage, getPaths } from "@bookforge/shared";
 // Sharp, Mermaid, Chart.js — pour une fonction PURE de quelques lignes : le Studio n'a rien
 // à faire de ces dépendances, et le bundler de Next échouait à résoudre les imports en `.js`
 // du baril (build cassé, studio servi dans sa version précédente sans que rien ne le dise).
-import { jugerFondImporte } from "@bookforge/visuals/cover/fond-importe";
+import { jugerCouvertureComplete, jugerFondImporte } from "@bookforge/visuals/cover/fond-importe";
+import { lireCouverture } from "@/lib/couverture";
 import { poserCommande, prisma } from "@/lib/donnees";
 import { dimensionsImage } from "@/lib/image-entete";
 
@@ -40,6 +41,13 @@ const entreeSchema = z
   .object({
     bookId: z.string().min(1),
     editionId: z.string().min(1),
+    /**
+     * « fond » : l'image est la matière, les textes sont composés par-dessus (l'écran
+     * historique). « complete » : l'image EST la couverture — titre, dos et 4e compris —
+     * et rien ne sera composé dessus, hors le cartouche blanc du code-barres que KDP
+     * imprimera de toute façon.
+     */
+    mode: z.enum(["fond", "complete"]).default("fond"),
   })
   .strict();
 
@@ -59,11 +67,12 @@ export async function importerFondCouverture(
   const parse = entreeSchema.safeParse({
     bookId: donnees.get("bookId"),
     editionId: donnees.get("editionId"),
+    mode: donnees.get("mode") ?? "fond",
   });
   if (!parse.success) {
     return { erreur: "Livre ou édition manquant : rechargez la page." };
   }
-  const { bookId, editionId } = parse.data;
+  const { bookId, editionId, mode } = parse.data;
 
   const fichier = donnees.get("fond");
   if (!(fichier instanceof File) || fichier.size === 0) {
@@ -94,13 +103,6 @@ export async function importerFondCouverture(
         ? "image/webp"
         : "image/jpeg";
 
-  const verdict = jugerFondImporte({
-    mimeType,
-    largeurPx: dimensions.largeur,
-    hauteurPx: dimensions.hauteur,
-  });
-  if (!verdict.accepte) return { erreur: verdict.refus ?? "Image refusée." };
-
   try {
     const db = prisma();
     const edition = await db.edition.findFirst({
@@ -108,6 +110,34 @@ export async function importerFondCouverture(
       select: { id: true },
     });
     if (edition === null) return { erreur: "Édition introuvable pour ce livre." };
+
+    const design = await db.coverDesign.findFirst({
+      where: { editionId: edition.id },
+      select: { id: true, layers: true },
+    });
+
+    /**
+     * Le juge du mode. Une couverture COMPLÈTE porte du texte placé : ses proportions
+     * doivent être celles du gabarit, et le refus se donne À L'IMPORT, avec les cotes,
+     * pas trois écrans plus loin dans un run échoué. La géométrie vient de la dernière
+     * composition archivée ; si le livre n'en a pas encore, le contrôle des proportions
+     * attendra la recomposition — le worker rejoue le même juge sur la géométrie du jour.
+     */
+    const geometrie = design === null ? null : (lireCouverture(design.layers)?.geometrie ?? null);
+    const verdict =
+      mode === "complete" && geometrie !== null
+        ? jugerCouvertureComplete({
+            mimeType,
+            largeurPx: dimensions.largeur,
+            hauteurPx: dimensions.hauteur,
+            geometry: { widthMm: geometrie.widthMm, heightMm: geometrie.heightMm },
+          })
+        : jugerFondImporte({
+            mimeType,
+            largeurPx: dimensions.largeur,
+            hauteurPx: dimensions.hauteur,
+          });
+    if (!verdict.accepte) return { erreur: verdict.refus ?? "Image refusée." };
 
     const dossier = join(getPaths().bookAssets(bookId), "couverture");
     mkdirSync(dossier, { recursive: true });
@@ -117,6 +147,9 @@ export async function importerFondCouverture(
     writeFileSync(chemin, octets);
 
     const figKey = `fond-importe-${edition.id}`;
+    // Le TYPE de l'asset porte le mode : c'est lui que le worker lit pour savoir s'il
+    // compose des textes par-dessus (« cover_background ») ou rien (« cover_complete »).
+    const typeAsset = mode === "complete" ? "cover_complete" : "cover_background";
     const existant = await db.asset.findFirst({
       where: { bookId, figKey },
       select: { id: true },
@@ -128,7 +161,7 @@ export async function importerFondCouverture(
               bookId,
               figKey,
               chapterPosition: null,
-              type: "cover_background",
+              type: typeAsset,
               source: "import",
               sourceCode: null,
               filePath: chemin,
@@ -143,14 +176,12 @@ export async function importerFondCouverture(
           })
         : await db.asset.update({
             where: { id: existant.id },
-            data: { filePath: chemin, source: "import", approved: false },
+            // Le type SUIT le mode du dépôt : réimporter en « fond » après un essai en
+            // « couverture complète » doit rendre les textes composés, et inversement.
+            data: { filePath: chemin, source: "import", approved: false, type: typeAsset },
             select: { id: true },
           });
 
-    const design = await db.coverDesign.findFirst({
-      where: { editionId: edition.id },
-      select: { id: true },
-    });
     if (design === null) {
       // Pas encore de composition : on enregistre quand même le choix. La première
       // composition le lira — perdre l'import parce que le livre n'en est pas là serait
@@ -175,8 +206,12 @@ export async function importerFondCouverture(
     revalidatePath(`/livre/${bookId}/couverture`);
     return {
       message:
-        `Fond importé (${dimensions.largeur} × ${dimensions.hauteur} px). ` +
-        `La couverture est en cours de recomposition : le titre et l'auteur seront posés par-dessus.`,
+        mode === "complete"
+          ? `Couverture complète importée (${dimensions.largeur} × ${dimensions.hauteur} px). ` +
+            `Les fichiers sont en cours de refabrication : aucun texte ne sera composé sur ` +
+            `votre image — seul le cartouche blanc du code-barres KDP est ajouté sur la 4e.`
+          : `Fond importé (${dimensions.largeur} × ${dimensions.hauteur} px). ` +
+            `La couverture est en cours de recomposition : le titre et l'auteur seront posés par-dessus.`,
       ...(verdict.avertissement === undefined ? {} : { avertissement: verdict.avertissement }),
     };
   } catch (error) {

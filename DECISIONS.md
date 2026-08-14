@@ -4798,3 +4798,48 @@ est un inconfort de lecture, pas un obstacle à la publication.
 Le thème cale par ailleurs la figure sur la largeur EXACTE de la colonne (`width: 100%` et non
 `max-width`, avec `object-fit: contain` pour que la limite de hauteur ne déforme rien) : un
 schéma plus étroit que la colonne se centrait en flottant, d'aplomb sur rien.
+
+## D-098 — Le mode « couverture complète » : l'image de l'auteur EST la couverture
+
+Will a tranché en regardant l'écran d'import : « ce sera beaucoup mieux si on intègre le
+texte dans l'infographie, ce sera beaucoup plus qualitatif ». L'import ne connaissait que le
+FOND — l'image comme matière, les textes composés par-dessus (docs/11 §3, annexe 99) —
+et aurait écrit titre, 4e et auteur en double sur une maquette finie.
+
+**Décision : deux modes à l'import, choisis AVANT le dépôt.** « Fond seul » (l'existant,
+inchangé) et « couverture complète » : l'image porte déjà tous ses textes, rien n'est
+composé dessus. Le mode voyage par le TYPE de l'asset (`cover_complete` contre
+`cover_background`) — une colonne `String` déjà là, zéro migration — et le worker branche
+dans `runCoverRender` avant même de charger I6.
+
+**Ce que le mode complet désarme, et pourquoi c'est juste.** Pas d'I6, pas d'invariants de
+texte (1 à 8) : ils mesurent des couches qui n'existent pas. L'auteur est souverain sur sa
+maquette. Deux choses ne se négocient pas :
+
+- **le cartouche blanc du code-barres** reste posé sur la 4e — KDP imprime le sien quoi que
+  l'image en dise, et des barres sur une illustration sombre ne se scannent pas ;
+- **les proportions**. C'est l'exception assumée à la règle du recadrage : `slice` recadre
+  un FOND sans dommage, mais une couverture complète porte du texte PLACÉ — recadrée, son
+  dos quitte la pliure. `jugerCouvertureComplete` tolère 2 % d'écart (≈3 mm par bord,
+  l'ordre du fond perdu) et REFUSE au-delà, en donnant les cotes cibles en mm ET en px à
+  300 DPI : celui qui doit refaire l'image a besoin d'un nombre, pas d'un adjectif. Le juge
+  tourne à l'import (géométrie archivée) ET à la recomposition (géométrie du jour) — le dos
+  s'épaissit avec la pagination, et une image aux proportions d'hier peut ne plus tomber
+  sur les pliures d'aujourd'hui.
+
+**Un fichier disparu FAIT échouer l'étape** en mode complet, là où le fond retombe sur le
+génératif : il n'existe aucun repli acceptable — le génératif imprimerait la couverture que
+l'utilisateur a explicitement remplacée.
+
+**Défaut réel trouvé en chemin : le fond retenu se cherchait sur la DERNIÈRE ÉDITION
+CRÉÉE.** Or les designs vivent par édition et la couverture par livre : sur le livre pilote,
+EN 1.1 est née deux minutes APRÈS FR 1.1 — un import sur FR aurait été silencieusement
+remplacé par le fond génératif, le design de la dernière édition n'ayant aucun fond.
+`fondRetenuDuLivre` cherche désormais le `CoverDesign` le plus récemment TOUCHÉ qui retient
+un fond, sur toutes les éditions du livre — le dernier geste de l'utilisateur, où qu'il ait
+été posé.
+
+La sortie commune (exports SVG/JPG/PDF/PNG + archivage `CoverDesign`) est extraite en
+`ecrireExportsEtArchiver`, partagée par les deux voies : deux archivages divergeraient un
+jour. La « direction » archivée du mode complet est le marqueur
+`couverture-importee-complete`.
