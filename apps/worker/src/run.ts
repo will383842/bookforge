@@ -545,16 +545,58 @@ export function incrementerLesPausesQuota(costTokens: unknown): Record<string, u
   return { ...base, totals: { ...totals, quotaPauses: rang + 1 } };
 }
 
-/** Sorties déjà produites par le run, indexées par clé d'étape — l'entrée du contexte. */
+/**
+ * Sorties déjà produites, indexées par clé d'étape — l'entrée du contexte.
+ *
+ * ELLES NE VIENNENT PAS QUE DU RUN COURANT, et c'est la correction d'un défaut qui rendait
+ * inaboutissables les sept types de mise à jour de docs/15 §1.
+ *
+ * Un run partiel ne rejoue que ce qu'il doit rejouer : `refabricate` fabrique, il ne
+ * planifie pas les visuels. Son plan ne porte donc aucune étape `A5`, et le contexte, qui
+ * ne lisait que `where: { runId }`, rendait une carte sans `A5`. La fabrication mourait sur
+ * « Le plan des visuels A5 est illisible : Required » — c'est-à-dire que le seul remède
+ * documenté pour « couverture changée » ne pouvait jamais aboutir sur un livre à figures.
+ * Le défaut ne se voyait pas en test : les suites construisent leur contexte à la main et
+ * lui passent les sorties dont elles ont besoin.
+ *
+ * Les runs ANTÉRIEURS sont donc versés d'abord, du plus ancien au plus récent, puis le run
+ * courant PAR-DESSUS : ce que ce run a recalculé gagne toujours sur ce qu'il a hérité.
+ *
+ * L'héritage est EXPLICITE (`herite`) et jamais déduit : une génération initiale ne doit
+ * rien reprendre. Un second `full` sur le même livre hériterait sinon des sorties de
+ * l'édition précédente pour les étapes que son plan n'a pas encore atteintes — un chapitre
+ * écrit contre la bible d'avant, sans que rien ne le signale.
+ */
 export async function stepOutputs(
   prisma: PrismaClient,
   runId: string,
+  herite?: { bookId: string },
 ): Promise<Map<string, unknown>> {
+  const sorties = new Map<string, unknown>();
+
+  if (herite !== undefined) {
+    const precedents = await prisma.pipelineRun.findMany({
+      where: { bookId: herite.bookId, status: "completed", id: { not: runId } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+    if (precedents.length > 0) {
+      const anciennes = await prisma.stepState.findMany({
+        where: { runId: { in: precedents.map((run) => run.id) }, status: "done" },
+        // Du plus ancien au plus récent : sur une même clé, la dernière sortie l'emporte.
+        orderBy: { createdAt: "asc" },
+        select: { stepKey: true, output: true },
+      });
+      for (const row of anciennes) {
+        if (row.output !== null) sorties.set(row.stepKey, row.output);
+      }
+    }
+  }
+
   const rows = await prisma.stepState.findMany({
     where: { runId, status: "done" },
     select: { stepKey: true, output: true },
   });
-  const sorties = new Map<string, unknown>();
   for (const row of rows) {
     if (row.output !== null) sorties.set(row.stepKey, row.output);
   }
