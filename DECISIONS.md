@@ -4923,3 +4923,41 @@ lot dédié.
    désormais un filtre (`?langue=en`, donc partageable et resistant au rechargement), des
    pastilles FR/EN sur chaque carte, et la vignette de la LANGUE FILTRÉE — filtrer sur
    l'anglais rendait la couverture française.
+
+## D-101 — La fabrication attendait la couverture par une arête que la coupe emportait
+
+Régression trouvée en vérifiant D-100 sur les fichiers réels : l'EPUB **français** sortait
+SANS aucune image de couverture, pendant que l'anglais avait la sienne.
+
+`FABRICATION:<langue>:*` ne dépendait pas de `COUVERTURE` mais de `J11-COUVERTURE`, son juge.
+Dans un run COMPLET l'ordre tenait — le juge dépend de la couverture. Mais un run PARTIEL
+coupe la file `llm` : le juge disparaît, et l'arête vers `COUVERTURE` part avec lui. Les deux
+étapes redeviennent des racines PARALLÈLES, et selon laquelle finit la première, la fabrication
+embarque la couverture précédente, ou aucune. Mesuré : `FABRICATION:fr:ebook` terminée à
+10:35:26, `COUVERTURE` à 10:35:31 — cinq secondes trop tard, et un EPUB français sans
+couverture, qu'epubcheck accepte sans un mot.
+
+**Décision : `COUVERTURE` entre dans `avantFabrication`, EN PLUS de son juge.** L'arête directe
+survit à la coupe ; la redondance dans le run complet ne coûte rien (le graphe est déjà
+ordonné) et c'est elle qui porte la garantie quand le juge n'est pas là. Deux tests la
+verrouillent, dont un sur le plan bilingue : chaque langue attend SA couverture.
+
+Le défaut préexistait à D-100 — il ne s'est vu que parce que la couverture par langue a rendu
+la course visible côté anglais. Il valait pour le français depuis que `refabricate` recompose
+(D-094).
+
+## D-102 — `scripts/poser-commande.ts` : le pipeline pilotable sans navigateur
+
+Le Studio ne fait rien d'autre, devant un bouton, que d'écrire une ligne dans `CommandQueue`
+(docs/02 §2 : « l'UI n'exécute pas, elle demande »). Quand le navigateur a cessé de transmettre
+les soumissions au milieu d'une séance, le pipeline s'est retrouvé bloqué sur un run en pause
+que plus rien ne pouvait annuler — alors que la base, elle, répondait très bien.
+
+Le script écrit la MÊME ligne, validée par le MÊME `commandPayloadSchema`. Il n'ouvre aucune
+porte que l'écran n'ouvre pas : le worker ne fait aucune différence entre les deux, et une
+commande mal formée est refusée à l'écriture plutôt que découverte trois secondes plus tard.
+
+Il sert le dépannage (reprendre après un plantage, annuler, relancer une fabrication) et rend
+le produit utilisable sans écran. La validation d'un point de contrôle reste une DÉCISION
+humaine (ADR-9) : le script peut la poser, comme le bouton, mais c'est un humain qui lance la
+commande.

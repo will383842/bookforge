@@ -310,6 +310,42 @@ describe("buildUpdateRunPlan — chaque `kind` de docs/15 §1", () => {
     expect(plan.steps.find((etape) => etape.key === "COUVERTURE")?.dependsOn).toEqual([]);
   });
 
+  /**
+   * LA FABRICATION ATTEND LA COUVERTURE — l'arête qui a disparu à la coupe (D-100).
+   *
+   * La fabrication ne dépendait que de `J11-COUVERTURE`. Dans un run complet l'ordre
+   * tenait, le juge dépendant de la couverture ; mais un run partiel écarte la file
+   * `llm`, et l'arête vers `COUVERTURE` partait avec le juge. Les deux étapes devenaient
+   * des racines parallèles : selon laquelle finissait la première, l'EPUB embarquait la
+   * couverture PRÉCÉDENTE ou AUCUNE. Mesuré sur le livre pilote — un EPUB français sans
+   * une seule image de couverture, qu'epubcheck accepte sans un mot.
+   */
+  it("refabricate : la fabrication DÉPEND de la couverture, une fois le juge coupé", () => {
+    const plan = planDe("refabricate");
+    const fabrication = plan.steps.find((etape) => etape.key === "FABRICATION:fr:ebook");
+    expect(fabrication).toBeDefined();
+    expect(fabrication?.dependsOn).toContain("COUVERTURE");
+    // Et l'ordre est réellement exécutable : la couverture n'attend rien, la fabrication
+    // l'attend. Un cycle ou une arête pendante rendrait le run insoluble.
+    expect(plan.steps.find((etape) => etape.key === "COUVERTURE")?.dependsOn).toEqual([]);
+  });
+
+  /**
+   * Le même contrat sur une langue TRADUITE : la fabrication anglaise attend la couverture
+   * ANGLAISE, jamais celle du livre — c'est ce qui évite un EPUB anglais sous couverture
+   * française (D-100).
+   */
+  it("refabricate bilingue : chaque langue attend SA couverture", () => {
+    const plan = planDe("refabricate", { locales: ["en"] });
+    const cles = plan.steps.map((etape) => etape.key);
+    expect(cles).toContain("COUVERTURE:en");
+    expect(plan.steps.find((e) => e.key === "FABRICATION:en:ebook")?.dependsOn).toContain(
+      "COUVERTURE:en",
+    );
+    // Toujours zéro appel au modèle : composer n'est pas concevoir.
+    expect(coutLlm(plan)).toBe(0);
+  });
+
   it("translate-sync ciblé ne retraduit QUE les chapitres FR modifiés (docs/12 §2)", () => {
     const tout = planDe("translate-sync", { locales: ["en"] });
     const cible = planDe("translate-sync", { locales: ["en"], chapterPositions: [2] });

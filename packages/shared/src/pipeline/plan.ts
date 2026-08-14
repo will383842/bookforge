@@ -654,7 +654,25 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
 
   push(mecanique("PLAGIAT", [manuscriptCompleteKey]));
 
-  const avantFabrication = ["PLAGIAT", "I5", "J11-COUVERTURE", ...avantVisuels, ...bancEssai];
+  /**
+   * `COUVERTURE` EN PLUS de son juge, et ce n'est pas une redondance (D-100).
+   *
+   * La fabrication n'attendait que `J11-COUVERTURE`. Dans un run COMPLET, l'ordre tenait :
+   * le juge dépend de la couverture. Mais un run PARTIEL coupe les étapes de la file `llm`
+   * — le juge disparaît, l'arête vers `COUVERTURE` avec lui, et la fabrication démarrait
+   * EN MÊME TEMPS que la composition. Selon lequel finissait le premier, l'EPUB partait
+   * avec la couverture d'avant, ou SANS couverture du tout — mesuré sur le livre pilote,
+   * un EPUB français fabriqué sans une seule image de couverture, qu'epubcheck accepte
+   * sans broncher. L'arête directe survit à la coupe, elle.
+   */
+  const avantFabrication = [
+    "PLAGIAT",
+    "I5",
+    "COUVERTURE",
+    "J11-COUVERTURE",
+    ...avantVisuels,
+    ...bancEssai,
+  ];
   const fabricationsFr: string[] = [];
   for (const format of options.formats) {
     const key = `FABRICATION:fr:${format}`;
