@@ -4643,3 +4643,79 @@ lisibilité. Fabrications et kits refaits sur ces fichiers.
    Un secours qui viole les règles du juge n'est pas un secours, c'est une contrebande.
 2. La grille charte de J11 pousse au repli des schémas minimalistes sains : ses ancres
    « gris/trames » sont à étalonner (docs/08 §2.2) — même chantier que les juges EN.
+
+## D-093 — Le sous-titre promettait douze méthodes, le livre en contenait trois
+
+Le livre « L'IA pour vendre et prospecter » annonce sur sa couverture, et dans le champ
+sous-titre de sa fiche Amazon, « le guide pratique : **12 méthodes concrètes** ». Il compte
+trois chapitres. Le texte, lui, est cohérent partout : l'introduction écrit « trois moments
+sont couverts, un par chapitre », l'essentiel « gardez ces trois fiches ».
+
+**Le défaut n'est pas une erreur de génération.** Le sous-titre est un champ libre saisi au
+lancement et stocké tel quel ; le nombre de chapitres se déduit de `targetWords` et du moule
+(docs/06 §3), et A1 le reçoit tout fait — sa règle 1 lui dit « tu ne le calcules pas, tu ne
+le discutes pas ». Les deux nombres n'ont jamais été rapprochés par personne. Le Tribunal ne
+pouvait pas l'attraper : ses dix-huit juges lisent le TEXTE, aucun ne regarde ce qui est
+imprimé sur la couverture. L'arithmétique ne pouvait pas non plus tomber juste — 8 000 mots
+visés pour 12 méthodes font 667 mots par fiche, là où le moule en réclame 1 600 au minimum.
+
+**Décision : refuser au lancement, et nommer les deux sorties.** `lirePromesseChiffree`
+repère « 12 méthodes », « sept étapes », « 5 clés » — nom de découpage au pluriel exigé, ce
+qui écarte « en 30 jours », « 3 minutes par jour » et « la règle 3-2-1 ».
+`longueurPourChapitres` rend l'inverse de `chapterCount`, vérifié contre elle : on ne pense
+pas « je veux 28 000 mots », on pense « je veux douze méthodes ». Le récapitulatif affiche
+l'écart avec un bouton qui applique la longueur requise.
+
+Refuser ICI plutôt qu'au Tribunal : la faute coûte zéro à la seconde où elle se commet, et
+le livre entier au point de contrôle final. Rien ne se déclenche sur un titre sans nombre —
+la longueur reste libre, c'est la PROMESSE qui engage.
+
+## D-094 — Un run partiel ne voyait pas ce que le run initial avait produit
+
+`stepOutputs` ne lisait que `where: { runId }`. Or un run partiel ne rejoue que ce qu'il doit
+rejouer : `refabricate` fabrique, il ne planifie pas les visuels, et son plan ne porte aucune
+étape `A5`. Le contexte rendait donc une carte sans plan de visuels et la fabrication mourait
+sur « Le plan des visuels A5 est illisible : Required ». Autrement dit, le seul remède que
+docs/15 §1 propose pour « couverture changée » ne pouvait **jamais** aboutir sur un livre à
+figures.
+
+Le contournement existait déjà pour I6 (`chargerI6`, visuals.ts), écrit à la main pour cette
+seule étape ; personne ne l'avait généralisé. Les suites unitaires ne pouvaient pas l'attraper :
+elles construisent `RunContext` en littéral et lui passent les sorties dont elles ont besoin.
+
+**Décision : héritage explicite, jamais déduit.** Les runs antérieurs TERMINÉS du même livre
+sont versés d'abord, du plus ancien au plus récent, puis le run courant par-dessus — ce qu'un
+run a recalculé gagne toujours sur ce qu'il a hérité. `full` et `new-edition-full` n'héritent
+de rien : une génération initiale qui hériterait écrirait un chapitre contre la bible d'avant
+sans que rien ne le signale. Mesure sur le livre réel : la re-fabrication passe de 2/9 à 7/9
+étapes.
+
+## D-095 — Le dos était calculé sur une estimation, là où le kit KDP promet le compte réel
+
+Trois comptes de pages coexistaient pour le même ouvrage : **54** dans la composition I6
+archivée, **44** estimées au moment du contrôle, **58** réellement imprimées. Le garde-fou de
+`COUVERTURE` comparait donc deux estimations dont aucune ne valait la réalité, et refusait la
+re-fabrication au motif que la première ne collait pas à la seconde. Le kit KDP, lui, affirme
+noir sur blanc « dos calculé sur le pageCount réel » (docs/13 §2).
+
+`fabrication.ts` faisait DÉJÀ mieux : `comptePagesPrint` relit `FABRICATION:<langue>:print` et
+recompose la gouttière sur le compte mesuré, précisément parce qu'« un palier faux relierait le
+livre avec la marge du mauvais palier ». La couverture ignorait ce chemin.
+
+**Deux décisions.**
+
+1. **Le compte réel l'emporte** quand il existe, l'estimation sert au premier passage — là où
+   la fabrication n'a pas encore tourné, et c'est légitime. C'est à la RE-fabrication que le
+   compte mesuré existe, et c'est précisément là qu'une couverture périmée doit se corriger.
+   Ce chemin n'était atteignable qu'une fois D-094 posée.
+2. **Tous les écarts ne se valent pas.** Une dérive de COTES ne condamne rien : `disposerBlocs`
+   replace les blocs sur la géométrie réelle, jamais sur celle qu'I6 a échoée — recomposer est
+   donc exactement ce qu'il faut faire, et refuser laissait le livre avec sa couverture périmée,
+   le contraire du but. `spineTextAllowed` est d'une autre nature : c'est une AUTORISATION, et
+   I6 a écrit ou omis un texte de dos en fonction d'elle. Là, aucune mise en page ne rattrape —
+   il faut refaire I6, et le refus demeure.
+
+**Dette laissée :** au premier passage, la couverture reste composée sur une estimation, donc
+un livre neuf peut sortir avec un dos approximatif jusqu'à sa première re-fabrication. La
+réparation complète demanderait de composer la couverture APRÈS `FABRICATION:*:print`, donc de
+déplacer une arête du DAG — arbitrage non pris ici.

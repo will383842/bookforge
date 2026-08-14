@@ -871,6 +871,52 @@ export function couleurDeTexte(direction: CoverDirections["directions"][number])
  * deux formats (JPG ebook, PDF print), archivage `CoverDesign` avec le `pageCount` de
  * référence (docs/13 §2 : la fabrication rejettera un compte périmé).
  */
+/**
+ * Le compte de pages MESURÉ sur le PDF intérieur, s'il a déjà été fabriqué.
+ *
+ * Jumeau de `comptePagesPrint` (fabrication.ts), qui s'en sert pour la gouttière. Il est
+ * répété ici plutôt qu'importé parce que la couverture n'a pas de langue à elle : elle est
+ * unique pour le livre, là où la fabrication tourne par langue. On prend donc le français —
+ * la langue source (docs/12 §1) — et à défaut n'importe quel print déjà fabriqué : deux
+ * éditions du même livre ont le même intérieur à la traduction près, donc la même épaisseur
+ * à une page ou deux, et c'est toujours mieux qu'une estimation par le nombre de mots.
+ */
+/**
+ * L'écart entre la géométrie composée et la réelle condamne-t-il la composition d'I6 ?
+ *
+ * NON pour une dérive de cotes : les blocs sont replacés sur la géométrie réelle, donc
+ * recomposer suffit et refuser laisserait le livre avec sa couverture périmée.
+ *
+ * OUI si `spineTextAllowed` a changé : ce n'est pas une cote, c'est une autorisation. I6 a
+ * écrit — ou omis — un texte de dos en fonction d'elle. Sa composition porte alors du texte
+ * qui ne tient plus sur la pliure, ou laisse un dos nu qui pouvait être imprimé. Aucune
+ * mise en page ne rattrape ça : il faut refaire I6.
+ */
+export function decisionDeContenuInvalidee(
+  echoee: { spineTextAllowed: boolean },
+  reelle: { spineTextAllowed: boolean },
+): boolean {
+  return echoee.spineTextAllowed !== reelle.spineTextAllowed;
+}
+
+export function comptePagesPrintPourCouverture(ctx: RunContext): number | undefined {
+  const lire = (cle: string): number | undefined => {
+    const compte = (ctx.outputs.get(cle) as { pageCount?: unknown } | undefined)?.pageCount;
+    return typeof compte === "number" && Number.isInteger(compte) && compte > 0
+      ? compte
+      : undefined;
+  };
+  const francais = lire("FABRICATION:fr:print");
+  if (francais !== undefined) return francais;
+  for (const cle of ctx.outputs.keys()) {
+    if (cle.startsWith("FABRICATION:") && cle.endsWith(":print")) {
+      const autre = lire(cle);
+      if (autre !== undefined) return autre;
+    }
+  }
+  return undefined;
+}
+
 export async function runCoverRender(
   deps: ExecutorDeps,
   runId: string,
@@ -879,21 +925,54 @@ export async function runCoverRender(
   const { prisma } = deps;
   const i6 = await chargerI6(deps, ctx);
 
+  /**
+   * LE COMPTE DE PAGES QUI COMMANDE LE DOS — le RÉEL quand il existe, l'estimation sinon.
+   *
+   * Le kit KDP affirme « dos calculé sur le pageCount réel » (docs/13 §2). Le code, lui,
+   * n'estimait que par le nombre de mots : mesuré sur un livre réel, 44 pages estimées
+   * contre 58 imprimées, soit 0,8 mm d'erreur sur le dos. `fabrication.ts` faisait déjà
+   * mieux pour la gouttière — il relit `FABRICATION:<langue>:print` et recompose sur le
+   * compte mesuré. La couverture ne le faisait pas ; elle le fait maintenant, par le même
+   * chemin.
+   *
+   * Au premier passage la fabrication n'a pas encore tourné : l'estimation reste le seul
+   * recours, et c'est légitime. C'est à la RE-fabrication que le compte réel existe — et
+   * c'est précisément là qu'une couverture périmée doit se corriger.
+   */
+  const compteReel = comptePagesPrintPourCouverture(ctx);
   const mots = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
-  const pageCount = estimatePageCount(
-    mots > 0 ? mots : ctx.options.targetWords,
-    ctx.pieces.length + 6,
-  );
+  const pageCount =
+    compteReel ??
+    estimatePageCount(mots > 0 ? mots : ctx.options.targetWords, ctx.pieces.length + 6);
   const { geometry: attendue } = expectedCoverGeometry({ ...DEFAULT_TRIM, pageCount });
 
-  // « Une composition juste dans un mauvais gabarit est aussi inutilisable qu'une
-  // composition fausse » : l'écho d'I6 est comparé à la géométrie RÉELLE du livre.
+  /**
+   * « Une composition juste dans un mauvais gabarit est aussi inutilisable qu'une
+   * composition fausse » — mais les écarts ne se valent pas, et les confondre bloquait la
+   * seule reprise possible.
+   *
+   * Une dérive de COTES ne condamne rien : les blocs sont replacés par `disposerBlocs` sur
+   * `attendue`, la géométrie réelle, jamais sur celle qu'I6 a échoée. Recomposer est donc
+   * exactement ce qu'il faut faire, et refuser laissait le livre avec sa couverture périmée
+   * — le contraire du but.
+   *
+   * `spineTextAllowed` est d'une autre nature : c'est une DÉCISION DE CONTENU. I6 a écrit,
+   * ou non, un texte de dos en fonction de cette autorisation. Si elle a changé, sa
+   * composition porte du texte qui ne tient plus sur la pliure, ou en a omis un qui aurait
+   * eu sa place. Là, il faut refaire I6 — recomposer ne suffirait pas.
+   */
   const ecarts = compareCoverGeometry(i6.geometry, attendue);
   if (ecarts.length > 0) {
-    throw new BookForgeError(
-      "LLM_OUTPUT_INVALID",
-      `I6 a composé sur un mauvais gabarit : ${ecarts.join(" | ")}`,
-      { step: ctx.step.key, ecarts },
+    if (decisionDeContenuInvalidee(i6.geometry, attendue)) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `I6 a composé sur un mauvais gabarit : ${ecarts.join(" | ")}`,
+        { step: ctx.step.key, ecarts },
+      );
+    }
+    deps.log.warn(
+      { ecarts, pageCount, compteReel: compteReel ?? null },
+      "couverture recomposée sur la géométrie réelle : la composition I6 datait d'un autre compte de pages",
     );
   }
 
