@@ -21,7 +21,7 @@ import {
   type RepriseEnCours,
 } from "@/lib/donnees";
 import { rappelsDeLaBibliotheque } from "@/lib/donnees-mises-a-jour";
-import { libelleTypeDeRun, nomDeLangue } from "@/lib/libelles";
+import { libelleEdition, libelleTypeDeRun, nomDeLangue } from "@/lib/libelles";
 import type { EtatRappel } from "@/lib/rappels";
 import { FiltreLangue, LanguesDuLivre } from "./filtre-langue";
 
@@ -79,9 +79,20 @@ export default async function Bibliotheque({
     langueDemandee !== undefined && languesConnues.includes(langueDemandee) ? langueDemandee : null;
   const visibles =
     langueActive === null ? livres : livres.filter((livre) => livre.langues.includes(langueActive));
-  const comptes = new Map<string, number>([["toutes", livres.length]]);
+  /**
+   * Les comptes du filtre sont des comptes de VERSIONS, comme les cartes (D-103) : un
+   * onglet qui annonce « 1 » devant deux vignettes ferait douter de l'un ou de l'autre.
+   * « Toutes les langues » additionne donc les éditions, pas les livres.
+   */
+  const versions = (liste: CarteLivre[], filtre: string | null): number =>
+    liste.reduce((total, livre) => {
+      const langues = livre.langues.filter((l) => filtre === null || l === filtre);
+      return total + (langues.length === 0 ? (filtre === null ? 1 : 0) : langues.length);
+    }, 0);
+  const versionsVisibles = versions(visibles, langueActive);
+  const comptes = new Map<string, number>([["toutes", versions(livres, null)]]);
   for (const langue of languesConnues) {
-    comptes.set(langue, livres.filter((livre) => livre.langues.includes(langue)).length);
+    comptes.set(langue, versions(livres, langue));
   }
 
   return (
@@ -91,12 +102,15 @@ export default async function Bibliotheque({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-edition text-3xl font-semibold tracking-tight">Bibliothèque</h1>
+          {/* Le compte parle de VERSIONS, puisque la grille en montre une par carte : dire
+              « 1 livre » devant deux vignettes serait un compte faux. Le nombre de livres
+              suit, parce que c'est lui qui dit ce qu'on a écrit. */}
           <p className="mt-1 text-encre-douce">
             {livres.length === 0
               ? "Aucun livre pour l'instant."
               : langueActive === null
-                ? `${livres.length} livre${livres.length > 1 ? "s" : ""} dans l'atelier.`
-                : `${visibles.length} livre${visibles.length > 1 ? "s" : ""} en ${nomDeLangue(langueActive).toLowerCase()}, sur ${livres.length} dans l'atelier.`}
+                ? `${versionsVisibles} version${versionsVisibles > 1 ? "s" : ""} — ${livres.length} livre${livres.length > 1 ? "s" : ""} dans l'atelier.`
+                : `${versionsVisibles} version${versionsVisibles > 1 ? "s" : ""} en ${nomDeLangue(langueActive).toLowerCase()}, sur ${livres.length} livre${livres.length > 1 ? "s" : ""}.`}
           </p>
         </div>
         <Link href="/nouveau" data-testid="lien-nouveau-livre">
@@ -288,34 +302,51 @@ function Grille({
 }: {
   livres: CarteLivre[];
   rappels: Map<string, EtatRappel>;
-  /** La langue filtrée : la vignette montre SA couverture, pas celle du livre. */
+  /** La langue filtrée, ou `null` pour toutes. */
   langue: string | null;
 }): ReactNode {
+  /**
+   * UNE CARTE PAR VERSION, pas par livre (D-103).
+   *
+   * La grille montrait une carte par LIVRE, avec des pastilles de langue dessus : « un
+   * livre, une carte ». C'était défendable comme modèle de données, et faux comme modèle
+   * d'usage — Will l'a dit en regardant l'écran : « toutes les langues » n'affichait que
+   * la version française. Sur KDP, une traduction n'est pas une variante d'un produit :
+   * c'est un AUTRE produit, avec sa fiche, son ASIN, son prix et son état de publication.
+   * La bibliothèque montre donc ce qu'on publie, pas ce qu'on a écrit.
+   *
+   * Un livre sans aucune édition garde une carte — sinon un livre en cours de génération
+   * disparaîtrait de l'accueil, exactement quand on le cherche.
+   */
+  const cartes = livres.flatMap((livre) => {
+    const langues = livre.langues.filter((l) => langue === null || l === langue);
+    if (langues.length === 0) return [{ livre, langue: null as string | null }];
+    return langues.map((l) => ({ livre, langue: l as string | null }));
+  });
+
   return (
     <ul
       className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4"
       data-testid="grille-livres"
     >
-      {livres.map((livre) => {
+      {cartes.map(({ livre, langue: langueCarte }) => {
         const rappel = rappels.get(livre.id);
         const echu = rappel !== undefined && rappel.echu && rappel.kindPropose !== null;
         const avancement =
           livre.motsObjectif === 0 ? 0 : Math.min(1, livre.motsEcrits / livre.motsObjectif);
+        const edition = langueCarte === null ? undefined : livre.editionParLangue[langueCarte];
+        const couverture =
+          (langueCarte === null ? null : (livre.couvertureParLangue[langueCarte] ?? null)) ??
+          livre.couverture;
         return (
-          <li key={livre.id} className="flex flex-col gap-2">
+          <li key={`${livre.id}:${langueCarte ?? "-"}`} className="flex flex-col gap-2">
             <Link href={`/livre/${livre.id}`} className="group block">
               <Carte padding="serre" survol="oui" className="flex h-full flex-col gap-3">
                 <div className="relative">
-                  {/* Filtré sur une langue : SA couverture. Sinon celle du livre. Une
-                      langue dont la couverture n'est pas encore composée retombe sur
-                      celle du livre — montrer un cadre vide serait pire. */}
-                  <VignetteCouverture
-                    titre={livre.title}
-                    image={
-                      (langue === null ? null : (livre.couvertureParLangue[langue] ?? null)) ??
-                      livre.couverture
-                    }
-                  />
+                  {/* La couverture DE CETTE VERSION. Une langue dont la couverture n'est
+                      pas encore composée retombe sur celle du livre — montrer un cadre
+                      vide serait pire. */}
+                  <VignetteCouverture titre={livre.title} image={couverture} />
                   {/* Le badge de mise à jour est POSÉ sur la couverture : c'est le seul
                     statut qui appelle une action, il doit se voir sans lire la carte. */}
                   {/* Le libellé est celui de docs/15 §3, mot pour mot : « mise à jour
@@ -336,19 +367,34 @@ function Grille({
                 </div>
 
                 <div className="space-y-1">
+                  {/* La LANGUE en tête, avant le titre : c'est ce qui distingue deux
+                      cartes du même livre, et un lecteur qui parcourt une grille lit les
+                      étiquettes avant les titres. */}
+                  {langueCarte !== null && <LanguesDuLivre langues={[langueCarte]} />}
                   <h2 className="font-edition text-base leading-tight group-hover:text-accent">
                     {livre.title}
                   </h2>
                   {livre.subtitle !== null && (
                     <p className="line-clamp-2 text-xs text-encre-douce">{livre.subtitle}</p>
                   )}
-                  {/* Les langues du livre, sur la carte : c'est ce qui distingue un livre
-                      traduit d'un livre français seul, et la grille n'en disait rien. */}
-                  <LanguesDuLivre langues={livre.langues} />
                 </div>
 
                 <div className="mt-auto space-y-2">
-                  <StatutLivreBadge statut={livre.statut} />
+                  {/* Le statut de CETTE version quand elle existe : une édition française
+                      « prête à publier » et une anglaise « en fabrication » sont deux
+                      états, et un seul badge de livre les confondait. */}
+                  {edition === undefined ? (
+                    <StatutLivreBadge statut={livre.statut} />
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge ton={edition.statut === "ready" ? "succes" : "neutre"}>
+                        {libelleEdition(edition.statut)}
+                      </Badge>
+                      <span className="text-xs tabular-nums text-encre-douce">
+                        v{edition.versionLabel}
+                      </span>
+                    </div>
+                  )}
                   {/**
                    * Une barre de PROGRESSION ne s'affiche que sur un livre ENCORE EN ROUTE
                    * (`enCoursDeFabrication` — la règle et ses raisons vivent dans `etat.ts`).

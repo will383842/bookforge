@@ -4961,3 +4961,30 @@ Il sert le dépannage (reprendre après un plantage, annuler, relancer une fabri
 le produit utilisable sans écran. La validation d'un point de contrôle reste une DÉCISION
 humaine (ADR-9) : le script peut la poser, comme le bouton, mais c'est un humain qui lance la
 commande.
+
+## D-103 — La bibliothèque montre une carte par VERSION, pas par livre
+
+D-100 avait posé « un livre, une carte, ses langues affichées dessus ». Will l'a corrigé en
+regardant l'écran : « lorsque l'on clique sur toutes les langues, il n'y a que la version
+française qui apparaît ». C'était le comportement voulu, et le raisonnement était faux.
+
+**Un livre traduit n'est pas un livre à variantes : ce sont DEUX PRODUITS.** Deux fiches
+Amazon, deux ASIN, deux prix, deux états de publication — l'édition française peut être « prête
+à publier » pendant que l'anglaise est encore en fabrication. Une carte unique portait un seul
+badge de statut et une seule vignette : elle confondait deux choses que l'auteur doit pouvoir
+suivre séparément. La bibliothèque montre ce qu'on PUBLIE, pas ce qu'on a écrit.
+
+Chaque carte porte donc la couverture de sa langue, sa langue en tête (avant le titre : dans
+une grille, on lit les étiquettes avant les titres), le statut de SON édition et son numéro de
+version. Les comptes du filtre et l'en-tête comptent des versions — « 1 livre » devant deux
+vignettes serait un compte faux ; le nombre de livres suit, car c'est lui qui dit ce qu'on a
+écrit.
+
+Un livre SANS aucune édition garde une carte : sinon un livre en cours de génération
+disparaîtrait de l'accueil exactement quand on le cherche.
+
+**Ce que cet écran ne peut pas encore dire, et qu'il ne faut pas lui reprocher :** la carte
+anglaise affiche le titre FRANÇAIS, parce qu'aucun titre anglais n'existe en base — le Bureau
+du Buzz EN reste à faire (D-031). La couverture anglaise, elle, porte bien son titre traduit,
+puisqu'il vit dans l'image. Afficher un titre inventé côté écran serait pire que le décalage :
+il ne correspondrait à aucune métadonnée KDP.

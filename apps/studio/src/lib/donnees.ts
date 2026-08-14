@@ -74,11 +74,17 @@ export interface CarteLivre {
    *
    * La bibliothèque n'en disait rien : un livre bilingue et un livre français seul
    * s'affichaient exactement pareil, et rien ne permettait de ne voir que l'un ou
-   * l'autre (D-100). C'est une propriété du LIVRE, pas de sa carte : deux cartes pour
-   * un même livre auraient dédoublé la couverture, le titre et le bouton de mise à
-   * jour — un livre, une carte, ses langues affichées dessus.
+   * l'autre (D-100).
    */
   langues: string[];
+  /**
+   * L'édition COURANTE de chaque langue — sa version et son statut (D-103).
+   *
+   * Une version française « prête à publier » et une anglaise « en fabrication » sont
+   * deux états distincts que la bibliothèque montrait sous un seul badge, celui du
+   * livre. Or ce sont deux PRODUITS : deux fiches Amazon, deux ASIN, deux prix.
+   */
+  editionParLangue: Record<string, { versionLabel: string; statut: string }>;
 }
 
 /**
@@ -142,6 +148,7 @@ export async function listerLivres(): Promise<CarteLivre[]> {
         select: {
           status: true,
           language: true,
+          versionLabel: true,
           covers: {
             orderBy: { createdAt: "desc" },
             take: 1,
@@ -192,6 +199,17 @@ export async function listerLivres(): Promise<CarteLivre[]> {
       // versions françaises. Ce qui intéresse la bibliothèque est la LISTE des langues.
       langues: [...new Set(livre.editions.map((e) => e.language))].sort((a, b) =>
         a === "fr" ? -1 : b === "fr" ? 1 : a.localeCompare(b),
+      ),
+      // `editions` est déjà trié du plus récent au plus ancien : la PREMIÈRE de chaque
+      // langue est donc son édition courante — celle dont l'état intéresse l'auteur.
+      editionParLangue: Object.fromEntries(
+        [...new Set(livre.editions.map((e) => e.language))].map((langue) => {
+          const courante = livre.editions.find((e) => e.language === langue);
+          return [
+            langue,
+            { versionLabel: courante?.versionLabel ?? "", statut: courante?.status ?? "" },
+          ] as const;
+        }),
       ),
       statut: statutDuLivre({
         statutLivre: livre.status,
