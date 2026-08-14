@@ -28,6 +28,23 @@ secrets/
 # Volumes docker locaux
 .docker-data/
 
+# RACINE DE DONNÉES (docs/02 §4).
+#
+# Sur Windows, `~/Bookforge` (le code) et `~/BookForge` (les données) sont LE MÊME dossier :
+# la casse ne les sépare pas. Les livres, leurs visuels, leurs exports et les sauvegardes
+# atterrissent donc au milieu du dépôt. Sans ces lignes, un `git add -A` embarque plus d'un
+# gigaoctet de données utilisateur — et, pire, les sauvegardes de la base, qui contiennent
+# tout ce que `secrets/` est justement censé tenir hors du dépôt.
+# Les chemins sont ANCRÉS par un `/` initial : sans lui, `exports/` aurait aussi exclu
+# `apps/studio/src/app/livre/[id]/exports/`, et `calibration/` a réellement fait disparaître
+# les 22 étalons de `packages/cli/calibration/` — du code source, silencieusement non suivi.
+/assets/
+/exports/
+/backups/
+/logs/
+/calibration/
+/config.json
+
 # Binaires externes téléchargés par scripts/install-tools.mjs (epubcheck…)
 .tools/
 

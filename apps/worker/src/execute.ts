@@ -303,6 +303,9 @@ export async function buildContext(
     select: {
       createdAt: true,
       plan: true,
+      // `kind` décide de l'héritage des sorties : un run de mise à jour reprend celles des
+      // runs précédents du livre, une génération initiale ne reprend rien (cf. stepOutputs).
+      kind: true,
       book: {
         select: {
           id: true,
@@ -332,7 +335,17 @@ export async function buildContext(
 
   const { plan, options } = await loadRunPlanAndOptions(deps, runId);
   const mold = moldConfigSchema.parse(run.book.mold.config);
-  const outputs = await stepOutputs(prisma, runId);
+  /**
+   * Un run de MISE À JOUR hérite des sorties des runs précédents du livre : son plan ne
+   * porte que les étapes qu'il rejoue, et tout ce qu'il ne rejoue pas, il doit pouvoir le
+   * LIRE. `full` et `new-edition-full` produisent tout eux-mêmes et n'héritent de rien.
+   */
+  const genereTout = run.kind === "full" || run.kind === "new-edition-full";
+  const outputs = await stepOutputs(
+    prisma,
+    runId,
+    genereTout ? undefined : { bookId: run.book.id },
+  );
 
   const chapters = await prisma.chapter.findMany({
     where: { bookId: run.book.id, language: step.locale ?? "fr" },

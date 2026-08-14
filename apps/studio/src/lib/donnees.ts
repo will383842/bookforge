@@ -117,9 +117,16 @@ export async function listerLivres(): Promise<CarteLivre[]> {
         where: { language: "fr" },
         select: { currentVersion: { select: { wordCount: true } } },
       },
+      /**
+       * PAS de `take: 1` ici, et c'est la correction d'un défaut visible : le statut vient
+       * bien de l'édition la PLUS RÉCENTE, mais la couverture, elle, doit être cherchée dans
+       * TOUTES les éditions. Une traduction crée une édition EN plus récente que la FR et
+       * sans couverture composée — avec `take: 1`, la vignette retombait sur le dégradé de
+       * repli alors que le livre a une vraie couverture. Autrement dit, traduire un livre
+       * lui faisait perdre sa couverture dans la bibliothèque.
+       */
       editions: {
         orderBy: { createdAt: "desc" },
-        take: 1,
         select: {
           status: true,
           covers: {
@@ -145,7 +152,12 @@ export async function listerLivres(): Promise<CarteLivre[]> {
       subtitle: livre.subtitle,
       auteur: livre.persona.penName,
       moule: livre.mold.name,
-      couverture: edition?.covers[0]?.finalAsset?.filePath ?? null,
+      // La première édition (de la plus récente à la plus ancienne) qui porte réellement une
+      // couverture composée — et non celle de l'édition la plus récente, qui peut ne pas en
+      // avoir encore.
+      couverture:
+        livre.editions.find((e) => e.covers[0]?.finalAsset != null)?.covers[0]?.finalAsset
+          ?.filePath ?? null,
       motsEcrits,
       motsObjectif: livre.targetWords,
       statut: statutDuLivre({
