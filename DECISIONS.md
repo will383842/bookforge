@@ -4719,3 +4719,31 @@ livre avec la marge du mauvais palier ». La couverture ignorait ce chemin.
 un livre neuf peut sortir avec un dos approximatif jusqu'à sa première re-fabrication. La
 réparation complète demanderait de composer la couverture APRÈS `FABRICATION:*:print`, donc de
 déplacer une arête du DAG — arbitrage non pris ici.
+
+## D-096 — L'import de fond de couverture était mort, coupé par Next avant d'exister
+
+L'écran d'import de couverture répondait « This page couldn't load — a server error occurred »,
+sans un mot de plus. La cause n'était visible que dans `logs/studio.log` :
+
+    ⨯ Error: Body exceeded 1 MB limit.   statusCode: 413
+
+Next plafonne le corps d'une Server Action à **1 Mo** par défaut et coupe la requête AVANT que
+l'action ne s'exécute. Or l'écran promet « JPEG, PNG ou WebP — 40 Mo au plus » et recommande
+« au moins 2 400 px de large pour une belle impression » : toute couverture répondant à cette
+consigne pèse plus d'1 Mo. La fonctionnalité était donc **morte pour l'usage exact qu'elle
+annonce**, et le contrôle de taille d'`import-actions.ts` — qui refuse poliment au-delà de
+40 Mo, en français — était du code inatteignable.
+
+**Décision : `serverActions.bodySizeLimit` à 48 Mo, délibérément AU-DESSUS des 40 Mo du
+produit.** Le corps multipart pèse un peu plus que le fichier seul ; un fichier de 39,9 Mo doit
+être refusé par le message de l'action, jamais par une erreur de framework. Le garde-fou qui
+PARLE reste `TAILLE_MAX_OCTETS`.
+
+Un test verrouille l'invariant (`plafond-import.test.ts`) : si le plafond du framework repasse
+sous celui du produit, l'utilisateur récupère une erreur opaque au lieu d'un message lisible, et
+c'est ce test qui doit rougir. Il lit les deux fichiers comme du TEXTE — `next.config.ts` n'est
+pas chargeable par vitest, et `import-actions.ts` porte « use server » plus une chaîne
+d'imports `server-only`. Un test qui ne peut pas s'exécuter ne protège rien.
+
+Vérifié en conditions réelles : un corps de 5 Mo est désormais accepté et analysé — le serveur
+va jusqu'à résoudre l'identifiant d'action, ce qui n'arrive qu'après le parsing du corps.
