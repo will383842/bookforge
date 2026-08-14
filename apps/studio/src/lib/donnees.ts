@@ -830,8 +830,17 @@ export async function chargerQuatrieme(bookId: string): Promise<QuatriemeLue | n
 
 /**
  * L'édition qui attend une décision humaine (écran Point de contrôle, docs/14 §3).
- * `awaiting_review` d'abord : c'est l'édition sur laquelle porte la décision. À défaut,
- * la plus récente — pour que l'écran puisse montrer ce qui a DÉJÀ été décidé.
+ *
+ * L'ÉDITION DU RUN ACTIF d'abord : quand un run est en pause sur son point de contrôle,
+ * c'est SON édition que la décision engage — `validerLivre` postera cet `editionId`, et
+ * `accepterCheckpoint` posera « prêt » dessus. L'écran prenait « la plus récente », et sur
+ * un livre bilingue c'est la traduction qui naît en dernier : le run attendait sur
+ * l'édition FR 1.2, l'écran affichait EN 1.2, et valider aurait déclaré « prêt à publier »
+ * une édition que personne ne relisait — pendant que celle qu'on venait de relire restait
+ * « en fabrication » pour toujours. Vu sur le livre pilote (D-099).
+ *
+ * `awaiting_review` ensuite, puis la plus récente — pour que l'écran puisse montrer ce
+ * qui a DÉJÀ été décidé quand plus rien n'attend.
  */
 export async function chargerPointDeControle(bookId: string) {
   const inclusions = {
@@ -842,6 +851,22 @@ export async function chargerPointDeControle(bookId: string) {
     },
   } as const;
   const db = prisma();
+  const runActif = await db.pipelineRun.findFirst({
+    where: {
+      bookId,
+      status: { in: ["running", "paused_user", "paused_quota"] },
+      editionId: { not: null },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { editionId: true },
+  });
+  if (runActif?.editionId != null) {
+    const duRun = await db.edition.findFirst({
+      where: { id: runActif.editionId, bookId },
+      include: inclusions,
+    });
+    if (duRun !== null) return duRun;
+  }
   const enAttente = await db.edition.findFirst({
     where: { bookId, status: "awaiting_review" },
     orderBy: { createdAt: "desc" },

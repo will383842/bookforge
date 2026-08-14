@@ -1336,7 +1336,10 @@ async function ecrireExportsEtArchiver(
     direction: archive.direction,
     /** docs/13 §2 : la fabrication compare CE compte à celui du PDF intérieur. */
     pageCountReference: archive.pageCount,
-    exports: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath },
+    // Le PNG du full-wrap est ici pour l'ÉCRAN : la vue « Full-wrap déplié » montre le
+    // rendu réel au-dessus du gabarit — indispensable depuis qu'une couverture peut être
+    // importée complète (D-098), où le gabarit seul ne montre rien de l'image.
+    exports: { svg: svgPath, ebookJpg: jpgPath, fullWrapPdf: pdfPath, fullWrapPng: pngPath },
     // La réserve voyage AVEC la composition : l'écran Couverture lit `layers`, et une
     // réserve qui resterait dans le résultat de l'étape ne serait lue par personne.
     ...(archive.reserve === undefined ? {} : { reserve: archive.reserve }),

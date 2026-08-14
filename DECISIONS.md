@@ -4843,3 +4843,32 @@ La sortie commune (exports SVG/JPG/PDF/PNG + archivage `CoverDesign`) est extrai
 `ecrireExportsEtArchiver`, partagée par les deux voies : deux archivages divergeraient un
 jour. La « direction » archivée du mode complet est le marqueur
 `couverture-importee-complete`.
+
+## D-099 — Le point de contrôle visait la mauvaise édition, et le full-wrap ne se montrait pas
+
+Deux défauts d'écran, trouvés en menant la première couverture complète (D-098) jusqu'au
+« prêt à publier » du livre pilote.
+
+**1. L'écran du point de contrôle prenait « l'édition la plus récente ».** Sur un livre
+bilingue, c'est la traduction qui naît en dernier : le run de refabrication attendait sa
+validation sur l'édition FR 1.2, l'écran affichait EN 1.2 — et « Valider ce livre » aurait
+posé « prêt à publier » sur une édition que personne ne relisait, pendant que celle qu'on
+venait de relire restait « en fabrication » pour toujours. `chargerPointDeControle` cherche
+désormais D'ABORD l'édition du RUN ACTIF (running / paused_user / paused_quota) : c'est son
+`editionId` que `validerLivre` poste et que `accepterCheckpoint` passe « ready » — l'écran
+doit montrer ce que la décision engage, pas ce que le calendrier a produit en dernier.
+`awaiting_review` puis « la plus récente » restent en replis, pour montrer ce qui a déjà
+été décidé quand plus rien n'attend.
+
+**2. La vue « Full-wrap déplié » ne montrait QUE le gabarit filaire.** Suffisant pour
+vérifier des zones quand le texte est composé par le système ; aveugle depuis qu'une
+couverture peut être importée complète : l'utilisateur venait voir SA couverture dépliée et
+ne trouvait que des rectangles — il l'a dit (« je ne vois pas le rendu »). La vue montre
+désormais le RENDU réel (le PNG du full-wrap, déjà écrit par la fabrication pour J11) puis
+le gabarit en dessous. Le chemin du PNG entre dans `exports` archivés ; sur une composition
+archivée avant, l'écran le retrouve à côté du PDF — les deux sont écrits ensemble, par le
+même code.
+
+Vérifié en conditions réelles sur le livre pilote : écran rechargé → « Édition fr · 1.2 »,
+validation → FR 1.2 `ready`, 1.0 et 1.1 `superseded`, run `completed`, livre `ready`, avec
+la couverture complète importée dans les trois livrables.

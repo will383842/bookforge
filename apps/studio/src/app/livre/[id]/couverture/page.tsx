@@ -88,6 +88,21 @@ export default async function OngletCouverture({
               titre={livre?.title ?? "Sans titre"}
               auteur={livre?.auteur ?? ""}
               composition={composition}
+              fullWrap={
+                <Apercu
+                  // Le PNG du full-wrap n'entre dans `exports` que depuis D-098 : sur une
+                  // composition archivée avant, on le retrouve à côté du PDF — les deux
+                  // sont écrits ensemble, par le même code.
+                  chemin={
+                    composition.fichiers.fullWrapPng ??
+                    composition.fichiers.fullWrapPdf?.replace(/\.pdf$/, ".png") ??
+                    null
+                  }
+                  alt={`Full-wrap déplié de « ${livre?.title ?? "ce livre"} » : 4e, dos et face`}
+                  className="w-full rounded border border-bord"
+                  absent="full-wrap non rendu"
+                />
+              }
               apercuFace={
                 <Apercu
                   chemin={cover.finalAsset?.filePath ?? composition.fichiers.ebookJpg ?? null}

@@ -31,6 +31,7 @@ export function VuesCouverture({
   titre,
   auteur,
   composition,
+  fullWrap,
   apercuFace,
   vignette,
   quatrieme,
@@ -38,6 +39,8 @@ export function VuesCouverture({
   titre: string;
   auteur: string;
   composition: CouvertureLue;
+  /** Le RENDU réel du full-wrap (PNG exporté) — le gabarit filaire vient en dessous. */
+  fullWrap: ReactNode;
   apercuFace: ReactNode;
   vignette: ReactNode;
   quatrieme: QuatriemeLue | null;
@@ -85,6 +88,17 @@ export function VuesCouverture({
         </div>
       ) : (
         <div className="space-y-4" data-testid="panneau-fullwrap">
+          {/*
+            LE RENDU D'ABORD, le gabarit ensuite. Cette vue ne montrait QUE le gabarit
+            filaire — suffisant pour vérifier des zones quand le texte est composé par le
+            système, aveugle depuis qu'une couverture peut être importée complète (D-098) :
+            l'utilisateur venait ici voir SA couverture dépliée et ne trouvait que des
+            rectangles.
+          */}
+          <Carte className="space-y-3">
+            <h3 className="font-medium">Le full-wrap rendu — 4e, dos et face</h3>
+            <div data-testid="fullwrap-rendu">{fullWrap}</div>
+          </Carte>
           <Carte className="space-y-3">
             <h3 className="font-medium">Gabarit réel, à l'échelle</h3>
             <GabaritFullWrap composition={composition} titre={titre} auteur={auteur} />
