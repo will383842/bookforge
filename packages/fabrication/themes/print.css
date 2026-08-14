@@ -209,6 +209,29 @@ p {
   hyphens: auto;
   orphans: 2;
   widows: 2;
+  /*
+   * DISCIPLINE DE CÉSURE (D-097). Le juge de maquette a relevé page 14 trois césures sur
+   * des lignes voisines et une césure en dernière ligne de page. `hyphens: auto` seul
+   * laisse le moteur couper partout, y compris sur deux lettres.
+   *
+   * `hyphenate-limit-chars: 7 3 3` — ne couper qu'un mot d'au moins 7 signes, en laissant
+   * au moins 3 signes de chaque côté : c'est l'usage français, et cela supprime à lui seul
+   * la majorité des coupures laides.
+   *
+   * `text-wrap: pretty` — l'algorithme de composition de paragraphe de Chromium, qui pèse
+   * le paragraphe entier au lieu de couper ligne à ligne, et PÉNALISE les césures
+   * consécutives.
+   *
+   * CE QUE CE MOTEUR NE SAIT PAS FAIRE, et qu'il ne faut pas croire écrit ici : le juge
+   * demandait aussi « limiter à deux les césures consécutives » et « interdire la césure
+   * en dernière ligne d'une page ». `hyphenate-limit-lines` et `hyphenate-limit-last` sont
+   * les propriétés faites pour cela — MESURÉ sur le Chromium 151 de fabrication, aucune
+   * des deux n'est reconnue (`CSS.supports` répond non, y compris aux formes
+   * `-webkit-`). Les déclarer donnerait l'illusion de la règle sans la règle. `pretty`
+   * est ce que le moteur sait honorer ; le reste attend qu'il sache.
+   */
+  hyphenate-limit-chars: 7 3 3;
+  text-wrap: pretty;
 }
 
 h1 + p,
@@ -258,21 +281,42 @@ blockquote p {
   text-indent: 0;
 }
 
+/*
+ * LA FIGURE S'ASSOIT DANS SON PROPRE BLANC (D-097).
+ *
+ * Elle portait UNE ligne de blanc au-dessus et au-dessous. Le groupe figure+légende
+ * paraissait donc collé au paragraphe qui le suit — relevé page 20 par le juge de
+ * maquette. Deux lignes de part et d'autre, en multiples de l'interligne pour ne pas
+ * casser la grille de ligne de base : le blanc appartient à la figure, pas au texte.
+ */
 figure {
-  margin: var(--ligne) 0;
+  margin: calc(2 * var(--ligne)) 0;
   text-align: center;
   page-break-inside: avoid;
 }
 
+/*
+ * `width: 100%` et non `max-width` : la figure se cale EXACTEMENT sur la largeur de la
+ * colonne de texte, fers gauche et droit alignés sur le pavé. Avec `max-width` seul, un
+ * schéma dont la largeur intrinsèque tombe sous celle de la colonne se centrait en
+ * flottant, et la page montrait une image qui n'était d'aplomb sur rien.
+ *
+ * Les schémas sont rastérisés à 3× (`svgToPngViaNavigateur`) : les agrandir jusqu'à la
+ * colonne reste très au-dessus de la résolution d'impression. `max-height` garde la main
+ * pour qu'une figure haute ne mange pas la page entière — d'où `object-fit: contain`, qui
+ * préserve les proportions quand cette limite mord.
+ */
 figure img {
-  max-width: 100%;
+  width: 100%;
   max-height: 5.5in;
+  object-fit: contain;
 }
 
 figcaption {
   font-size: var(--corps-legende);
   font-style: italic;
   line-height: var(--ligne);
+  margin-top: calc(0.5 * var(--ligne));
 }
 
 a.lexique {
@@ -325,6 +369,31 @@ ol.sommaire li.entree-sommaire {
 ol.sommaire li.entree-sommaire a {
   color: inherit;
   text-decoration: none;
+}
+
+/*
+ * LA HIÉRARCHIE DU SOMMAIRE (D-097). Les entrées se composaient toutes pareil : le lecteur
+ * ne voyait pas où commence le corps du livre. Trois signaux, et pas un de plus — le
+ * demi-gras et le numéro pour les chapitres, un renfoncement et une encre plus légère pour
+ * les liminaires, un blanc de respiration au-dessus de chaque chapitre. La structure se lit
+ * alors au premier regard, sans qu'aucune entrée change de corps.
+ */
+ol.sommaire li.entree-sommaire[data-kind="chapitre"] > a:first-child {
+  font-weight: 600;
+}
+
+ol.sommaire li.entree-sommaire[data-kind="chapitre"] {
+  margin-top: calc(0.75 * var(--ligne));
+}
+
+/* Le numéro de chapitre en chiffres alignés : une colonne de numéros se lit en colonne. */
+ol.sommaire li.entree-sommaire .numero-entree {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+ol.sommaire li.entree-sommaire:not([data-kind="chapitre"]) > a:first-child {
+  padding-left: 1.2em;
+  opacity: 0.82;
 }
 
 /*

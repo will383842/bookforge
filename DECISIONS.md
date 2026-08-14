@@ -4747,3 +4747,54 @@ d'imports `server-only`. Un test qui ne peut pas s'exécuter ne protège rien.
 
 Vérifié en conditions réelles : un corps de 5 Mo est désormais accepté et analysé — le serveur
 va jusqu'à résoudre l'identifiant d'action, ce qui n'arrive qu'après le parsing du corps.
+
+## D-097 — Les quatre défauts de maquette du juge J18, et celui qu'un moteur ne sait pas corriger
+
+Le premier verdict réel de J18 sur l'édition FR (7,3/10, run `cmssgiq6`) relève quatre défauts.
+Trois sont des règles de composition, réparées dans le thème ; le quatrième est un défaut de
+GÉOMÉTRIE, qui ne se répare pas en CSS et remonte donc au prompt qui dessine les schémas.
+
+**1. Le blanc de la figure (mineur).** `figure` portait UNE ligne de blanc de part et d'autre :
+le groupe figure+légende paraissait collé au paragraphe suivant plutôt qu'assis dans son
+propre blanc. Porté à DEUX lignes, en multiples de l'interligne pour ne pas casser la grille
+de ligne de base, plus une demi-ligne entre l'image et sa légende.
+
+**2. La discipline de césure (mineur).** Page 14 : trois césures sur des lignes voisines, et une
+césure en dernière ligne de page. Ajout de `hyphenate-limit-chars: 7 3 3` (ne couper qu'un mot
+d'au moins sept signes, trois de chaque côté — l'usage français) et de `text-wrap: pretty`, qui
+pèse le paragraphe entier au lieu de couper ligne à ligne et pénalise les césures consécutives.
+
+Ce que le juge demandait aussi et que le moteur NE SAIT PAS faire : `hyphenate-limit-lines`
+(plafonner les césures consécutives) et `hyphenate-limit-last` (interdire la césure en dernière
+ligne de page). MESURÉ par `CSS.supports` sur le Chromium 151 de fabrication : aucune des deux
+n'est reconnue, ni sous forme préfixée. Les déclarer aurait donné l'illusion de la règle sans
+la règle — la limite est écrite dans le thème, à côté de ce qui marche.
+
+**3. La hiérarchie du sommaire (important).** Les onze entrées se composaient au même corps, à
+la même graisse, dans la même couleur : « Message aux lecteurs », « Introduction » et les trois
+titres de chapitres ne se distinguaient pas, et rien ne signalait où commence le corps du livre.
+Le générateur pose désormais `data-kind` sur chaque `<li>` et le numéro de chapitre en tête de
+l'entrée ; le thème en tire trois signaux et pas un de plus — demi-gras et numéro pour les
+chapitres, renfoncement et encre plus légère pour les liminaires, blanc de respiration au-dessus
+de chaque chapitre. Aucune entrée ne change de corps. Le numéro est compté sur la même liste
+ordonnée que la boucle des pièces : le sommaire ne peut pas annoncer un « 2. » que l'ouverture
+du chapitre appellerait « 3 ».
+
+**4. Le schéma trop large (important) — la vraie cause n'est pas dans le thème.** Le juge voit
+page 20 un schéma dont les rangées ne s'alignent pas et dont le texte interne est nettement plus
+petit que la légende. Mesure faite sur le fichier : le PNG fait 900 px de large, le SVG mermaid
+compose ses libellés à 16 px, et la colonne de texte du 6×9 fait 4,45 pouces, soit 427 px. Le
+facteur d'échelle est donc de 0,47 — et 16 px imprimés deviennent **5,7 points**, sous les 8,75
+points de la légende. Aucune valeur de CSS ne corrige cela : réduire l'image rapetisse le texte
+avec elle, et grossir la police de mermaid élargit les boîtes d'autant, le rapport ne bouge pas.
+
+**La cause est la FORME du schéma, décidée à l'écriture** : une frise horizontale de cinq boîtes
+ne tient pas dans une colonne de livre. La règle est donc remontée dans `I2-concepteur-schema`,
+avec sa géométrie chiffrée : `flowchart TD` par défaut, jamais `LR`, jamais plus de trois boîtes
+côte à côte, et un schéma plus haut que large. Les schémas déjà rendus gardent leur défaut
+jusqu'à leur prochaine génération — c'est assumé : les régénérer coûte des appels, et le défaut
+est un inconfort de lecture, pas un obstacle à la publication.
+
+Le thème cale par ailleurs la figure sur la largeur EXACTE de la colonne (`width: 100%` et non
+`max-width`, avec `object-fit: contain` pour que la limite de hauteur ne déforme rien) : un
+schéma plus étroit que la colonne se centrait en flottant, d'aplomb sur rien.

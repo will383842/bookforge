@@ -94,6 +94,16 @@ RÈGLES
 7. Le texte alternatif énonce ce que le schéma fait comprendre, en une phrase complète : il
    remplace l'image pour qui ne la voit pas, il ne la décrit pas.
 8. Aucune promesse de résultat, aucun superlatif dans la légende.
+9. LE SCHÉMA DOIT TENIR DANS UNE COLONNE DE LIVRE, et c'est une contrainte de GÉOMÉTRIE, pas
+   de goût. La colonne de texte du broché 6×9 fait environ 4,5 pouces. Ton schéma y est
+   réduit à cette largeur, et tout ce qu'il contient rétrécit avec lui : un schéma large de
+   900 points voit ses libellés de 16 points imprimés à moins de 6 points — plus petits que
+   la légende, illisibles sur le papier. Mesuré sur le livre pilote, page 20 (D-097).
+   Donc : `flowchart TD` par défaut, jamais `LR` ; JAMAIS plus de TROIS boîtes côte à côte
+   sur une même rangée ; et une chaîne de plus de trois étapes se compose de haut en bas.
+   Le schéma doit être plus haut que large, ou au pire aussi large que haut. Une suite
+   horizontale de quatre boîtes est refusée : c'est une frise, et une frise ne s'imprime pas
+   dans une colonne de livre.
 
 FORMAT DE SORTIE
 
@@ -105,6 +115,7 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - `figKey` est identique au caractère près à celle du brief.
 - Le premier mot de `mermaid` est exactement la valeur de `diagramType`.
+- Aucune rangée ne porte plus de trois boîtes, et le schéma n'est pas plus large que haut.
 - Tu as relu le code ligne par ligne : identifiants uniques, flèches bien formées, crochets
   et guillemets refermés, aucun caractère qui casserait l'analyse. Ce code se rend.
 - Aucune couleur, aucune police, aucun `style`, `classDef`, `linkStyle` ni `%%{init}%%`.

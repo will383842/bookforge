@@ -169,16 +169,37 @@ export function buildPrintHtml(
    * construction, y compris quand une page blanche d'imposition décale tout.
    */
   const piecesOrdonnees = [...livre.pieces].sort((a, b) => a.position - b.position);
+  /**
+   * Le sommaire porte la NATURE de chaque entrée et le NUMÉRO des chapitres (D-097).
+   *
+   * Ses onze entrées se composaient au même corps, à la même graisse et dans la même
+   * couleur : « Message aux lecteurs », « Introduction » et les trois titres de chapitres
+   * ne se distinguaient pas, et rien ne signalait où commence le corps du livre. Un
+   * sommaire est une CARTE — s'il ne montre pas la structure, il ne sert qu'à trouver une
+   * page. Le `data-kind` porté par le `<li>` donne au thème de quoi hiérarchiser sans que
+   * le générateur ait à décider d'une graisse.
+   *
+   * Le numéro est compté ICI, sur la même liste ordonnée que la boucle des pièces plus
+   * bas : les deux numérotations viennent donc de la même source, et le sommaire ne peut
+   * pas annoncer un « 2. » que l'ouverture du chapitre appellerait « 3 ».
+   */
+  let numeroAuSommaire = 0;
   const entrees = piecesOrdonnees
-    .map(
-      (piece, index) =>
-        // Trois morceaux par entrée : le titre, le filet de conduite, le folio. Le numéro
-        // vit dans un second lien parce que `target-counter(attr(href), page)` se résout
-        // sur l'élément qui PORTE le href — un ::after du <li> n'y aurait pas accès.
-        `<li class="entree-sommaire"><a href="#piece-${index}">${escapeXml(piece.title)}</a>` +
+    .map((piece, index) => {
+      const numero =
+        piece.kind === "chapitre"
+          ? `<span class="numero-entree">${String(++numeroAuSommaire)}.</span> `
+          : "";
+      // Trois morceaux par entrée : le titre, le filet de conduite, le folio. Le numéro
+      // vit dans un second lien parce que `target-counter(attr(href), page)` se résout
+      // sur l'élément qui PORTE le href — un ::after du <li> n'y aurait pas accès.
+      return (
+        `<li class="entree-sommaire" data-kind="${escapeXml(piece.kind)}">` +
+        `<a href="#piece-${index}">${numero}${escapeXml(piece.title)}</a>` +
         `<span class="points"></span>` +
-        `<a class="folio" href="#piece-${index}" aria-hidden="true"></a></li>`,
-    )
+        `<a class="folio" href="#piece-${index}" aria-hidden="true"></a></li>`
+      );
+    })
     .join("");
   sections.push(
     `<section class="piece belle-page" data-kind="sommaire"><h1>${escapeXml(labels.sommaire)}</h1>` +
