@@ -5238,3 +5238,64 @@ texte final. Vérifier le PRODUIT, jamais les statuts.
 **Arbitrage de Will (2026-08-15) : le texte anglais part en l'état.** Repasser T3 avec la règle
 corrigée coûterait un cycle de traduction complet ; il a jugé que le jeu n'en valait pas la
 chandelle pour cette édition. Les prompts sont corrigés pour les livres suivants.
+
+## D-110 — Créer un livre sans navigateur : `scripts/creer-livre.ts`
+
+`poser-commande.ts` (D-102) savait tout faire du pipeline SAUF le commencer : chacune de ses
+commandes exige un `bookId`, et le seul chemin pour en obtenir un passait par le wizard du
+Studio — c'est-à-dire par un navigateur, précisément ce que D-102 avait cessé de tenir pour
+acquis. Un pipeline pilotable de bout en bout en ligne de commande, à condition qu'un humain
+ait cliqué une fois au début, n'est pas pilotable en ligne de commande.
+
+Le script REPRODUIT `creerLivre()` (apps/studio/src/app/nouveau/actions.ts) étape par étape,
+dans le même ordre et avec les mêmes refus : `launchOptionsSchema` d'abord, lecture du moule,
+**refus de la promesse non tenue**, résolution du persona et de la narration, création, puis
+`start-run` dans `CommandQueue`. Aucune règle n'est allégée au motif que l'appelant est un
+script — ce sont les refus qui font la valeur du wizard, pas son HTML.
+
+Un seul écart, délibéré : le persona et le profil de narration se désignent par leur **NOM**
+et non par leur identifiant. Un `<select>` affiche un libellé et poste un cuid ; une ligne de
+commande n'affiche que ce qu'on y écrit, et `narration=cmse4jmyh001iutl0lffqlgie` est
+illisible et invérifiable à la relecture. La résolution reste stricte, et un nom inconnu
+arrête le lancement en listant les noms connus.
+
+Premier usage : le livre « Le Second » (7 chapitres, 20 000 mots, français seul,
+`checkpointToc=oui`).
+
+## D-111 — R5 figeait ses domaines d'analogies et ignorait l'auteur
+
+Premier lancement du livre « Le Second » : le run MEURT à sa quatrième étape, sur le juge des
+prompts. Le refus est juste, et il pointe une contradiction que personne n'avait vue en onze
+livres :
+
+> « La règle 4 du gabarit R5 impose le quotidien ordinaire (cuisine, maison, voiture, jardin,
+> courses, animaux familiers) […] ; la spécialisation R5 exige au contraire que TOUTES les
+> analogies viennent du monde du travail. Comme "la règle du gabarit prime", la banque se
+> remplira d'images domestiques, alors que E1 et E3 n'autorisent que la famille d'analogies de
+> travail et que la Carte l'exige. Résultat : soit une banque de trente images inutilisables
+> par les rédacteurs, soit une violation de la Carte. »
+
+**La cause : `AuthorPersona.styleGuide.analogyDomains` existe — le schéma le décrit comme les
+« domaines d'analogies fil rouge » — et R5 ne le lisait pas.** E1 et E3 le lisent ; R5, qui
+construit précisément la banque d'images que ces deux-là consommeront, portait sa propre
+liste fermée en dur. Deux sources de vérité pour la même décision, dont une invisible.
+
+**Décision : R5 reçoit `personaStyleGuide` et la règle 4 défère aux `analogyDomains` de
+l'auteur.** La liste domestique devient un REPLI pour les personas qui ne déclarent aucun
+domaine, plus une norme. Deux garde-fous conservés, et dits explicitement dans la règle :
+
+- le test de l'enfant de 10 ans (règle 1) reste le SEUL critère d'admission, et le domaine
+  n'en affranchit jamais. Le juge l'avait signalé au passage — « l'associé silencieux » vient
+  bien du monde du travail et échoue par construction. La règle nomme maintenant les deux
+  colonnes : intérimaire / associé silencieux / sous-traitant échouent, veilleur de nuit /
+  remplaçant sur le banc de touche / ouvrier à la chaîne passent ;
+- une auto-vérification exige que chaque `domain` rendu figure dans les domaines de l'auteur.
+
+**Ce que cet incident dit du dispositif.** Le juge des prompts a fait exactement ce pour quoi
+il existe : il a lu la CHAÎNE (R5 / E1 / E3 / S2 / Carte) et vu une incohérence qu'aucun des
+gabarits, pris seul, ne montrait. Même famille de défaut que D-109 — un maillon qui contredit
+les autres — mais attrapé AVANT la dépense, pour le coût de quatre étapes. C'est la
+démonstration que le contrôle de cohérence inter-prompts vaut ce qu'il coûte.
+
+Persona créé dans la foulée pour ce livre : **Williams J.**, voix frontale, domaines
+d'analogies entreprise / sport de haut niveau / artisanat / armée / mécanique.
