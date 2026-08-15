@@ -101,17 +101,36 @@ export function extractJson(text: string): unknown {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
   if (fenced?.[1]) candidates.push(fenced[1].trim());
 
-  // Premier objet/tableau ÉQUILIBRÉ, en respectant les chaînes. La stratégie naïve
-  // « première `{` … dernière `}` » échouait dès qu'une accolade traînait après l'objet —
-  // cas fréquent quand le modèle commente sa sortie (« Remarque : { voir plus haut } ») —
-  // et faisait payer une relance pour un JSON pourtant parfaitement exploitable.
-  for (const [open, close] of [
-    ["{", "}"],
-    ["[", "]"],
-  ] as const) {
-    const balanced = firstBalanced(trimmed, open, close);
-    if (balanced) candidates.push(balanced);
-  }
+  /**
+   * Premier objet/tableau ÉQUILIBRÉ, en respectant les chaînes. La stratégie naïve
+   * « première `{` … dernière `}` » échouait dès qu'une accolade traînait après l'objet —
+   * cas fréquent quand le modèle commente sa sortie (« Remarque : { voir plus haut } ») —
+   * et faisait payer une relance pour un JSON pourtant parfaitement exploitable.
+   *
+   * LA FORME DU DOCUMENT DÉCIDE DES CANDIDATS, et c'est une correction, pas un détail
+   * (D-114). Les deux formes étaient essayées à la suite, quoi qu'annonce le texte. Sur une
+   * réponse TRONQUÉE commençant par `{`, l'objet racine ne s'équilibrait jamais — mais le
+   * premier TABLEAU interne, lui, s'équilibrait très bien. `extractJson` rendait donc
+   * silencieusement le contenu d'un champ à la place du document.
+   *
+   * Mesuré le 2026-08-15 sur `S6-mecaniques-bestseller` : le modèle s'arrête après
+   * `centralMantra`, deux clés sur six. La passerelle rend le tableau `signatureConcepts`,
+   * zod répond « (racine) : Expected object, received array », et la relance ORDONNE au
+   * modèle de corriger une faute qu'il n'a pas commise — il n'a jamais rendu de tableau, il
+   * a été coupé. Trois tentatives, trois fois le même malentendu, run mort.
+   *
+   * Un document qui s'ouvre par `{` ne peut donc plus être « rattrapé » en tableau.
+   */
+  const debutObjet = trimmed.indexOf("{");
+  const debutTableau = trimmed.indexOf("[");
+  // La forme retenue est celle qui S'OUVRE EN PREMIER, et non celle qui finit par
+  // s'équilibrer. Se fier au premier caractère aurait suffi pour le cas mesuré, mais pas
+  // pour une réponse précédée d'une phrase — fréquent — où le document commence plus loin.
+  const documentEstUnTableau =
+    debutTableau !== -1 && (debutObjet === -1 || debutTableau < debutObjet);
+  const [open, close] = documentEstUnTableau ? (["[", "]"] as const) : (["{", "}"] as const);
+  const balanced = firstBalanced(trimmed, open, close);
+  if (balanced) candidates.push(balanced);
 
   // Repli : de la première ouverture à la dernière fermeture, pour les sorties dont le
   // préambule contient lui-même une accolade non appariée.
@@ -127,6 +146,22 @@ export function extractJson(text: string): unknown {
     } catch {
       /* candidat suivant */
     }
+  }
+  /**
+   * NOMMER LA TRONCATURE (D-114). Une réponse qui s'ouvre bien et ne se referme jamais n'a
+   * pas « un JSON invalide » : elle a été COUPÉE. La distinction n'est pas cosmétique, car
+   * ce message part au modèle dans la consigne de relance : lui dire que son JSON est
+   * illisible l'invite à le réécrire pareil, lui dire qu'il a été coupé l'invite à le
+   * raccourcir. C'est la différence entre trois tentatives perdues et une qui aboutit.
+   */
+  if (balanced === undefined && trimmed.includes(open)) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La réponse a été COUPÉE avant la fin : le « ${open} » ouvrant n'est jamais refermé ` +
+        `(${trimmed.length} caractères reçus). Rends le MÊME document, complet et refermé, ` +
+        `en abrégeant les textes libres — pas en changeant sa forme.`,
+      { preview: trimmed.slice(-200), longueur: trimmed.length, tronquee: true },
+    );
   }
   throw new BookForgeError("LLM_OUTPUT_INVALID", "La réponse ne contient aucun JSON exploitable.", {
     preview: trimmed.slice(0, 200),

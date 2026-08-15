@@ -528,6 +528,30 @@ describe("extraction du JSON dans une réponse bavarde", () => {
     });
   });
 
+  /**
+   * D-114. Le cas RÉEL du 2026-08-15, réduit à sa forme minimale : le modèle est coupé au
+   * milieu d'un objet, après avoir refermé un tableau interne. L'extraction rendait ce
+   * tableau, zod annonçait « Expected object, received array », et la relance ordonnait au
+   * modèle de corriger une faute qu'il n'avait pas commise. Trois tentatives, run mort.
+   */
+  it("une réponse COUPÉE ne se rattrape jamais en tableau interne", () => {
+    const tronquee = '{"signatureConcepts":[{"name":"A"}],"centralMantra":{"statement":"x"';
+    expect(() => extractJson(tronquee)).toThrow(/COUPÉE/);
+  });
+
+  it("le refus d'une réponse coupée dit sa LONGUEUR et ordonne d'abréger, pas de changer de forme", () => {
+    const tronquee = '{"a":[1,2],"b":{"c":"' + "x".repeat(50);
+    // Le message part au modèle dans la consigne de relance : c'est lui qui décide si la
+    // tentative suivante aboutit ou répète la même erreur.
+    expect(() => extractJson(tronquee)).toThrow(/abrégeant/);
+  });
+
+  it("un vrai tableau racine reste extrait, même précédé d'une phrase", () => {
+    // Le correctif choisit la forme qui S'OUVRE EN PREMIER : il ne doit pas avoir rendu
+    // les réponses en tableau inextractibles au passage.
+    expect(extractJson('Voici la liste :\n[{"a":1},{"a":2}]')).toEqual([{ a: 1 }, { a: 2 }]);
+  });
+
   it("ne lève qu'une erreur du domaine, même sur une entrée absurde", () => {
     // `undefined` levait un `TypeError` sur `.trim()` : la garantie « ne lève qu'une
     // BookForgeError » était fausse au premier appelant distrait.

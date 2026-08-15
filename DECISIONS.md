@@ -5372,3 +5372,50 @@ livre aurait laissé la variable `brandCorpus` répondre « AUCUN — le livre e
 marque » pendant que la consigne autorisait quatre mentions : encore deux voix contraires.
 Coût assumé : l'étude de marché, la recherche et l'architecture sont refaites. Aucun chapitre
 n'était écrit — c'était le moment le moins cher pour trancher.
+
+## D-114 — Une réponse COUPÉE était rattrapée en tableau, et le diagnostic envoyait le modèle sur une fausse piste
+
+Le run de « Le Second » meurt à `S6-mecaniques-bestseller`, trois tentatives, avec ce
+message :
+
+> Tentative 3/3 — La réponse précédente ne respecte pas le schéma attendu — (racine) :
+> Expected object, received array.
+
+Le message est FAUX, et c'est lui qui a tué le run. Les trois réponses commencent par
+`{"signatureConcepts":[…` — le modèle n'a jamais rendu de tableau. Vérifié sur la réponse
+réelle en base, pas sur le statut : elle compte 21 `{` pour 20 `}`, s'arrête après
+`centralMantra` — deux clés sur six — et se termine sur une phrase complète. Le modèle a été
+COUPÉ en cours de génération.
+
+**La cause : `extractJson` essayait les deux formes à la suite.** Ses candidats étaient, dans
+l'ordre : le texte entier, le bloc clôturé, le premier OBJET équilibré, le premier TABLEAU
+équilibré, puis un repli. Sur une réponse tronquée qui s'ouvre par `{`, l'objet racine ne
+s'équilibre jamais — mais le premier tableau interne, `signatureConcepts`, s'équilibre très
+bien. La passerelle rendait donc silencieusement **le contenu d'un champ à la place du
+document**, et zod, cohérent avec ce qu'on lui donnait, annonçait un tableau à la racine.
+
+La relance ordonnait alors au modèle de corriger une faute qu'il n'avait pas commise. Il
+rendait un objet — déjà le cas — se faisait couper au même endroit, et le cycle
+recommençait. Trois tentatives payées pour un malentendu.
+
+**Décision, en deux temps.**
+
+1. **La forme du document décide des candidats**, et elle est déterminée par l'ouverture qui
+   vient EN PREMIER dans le texte (et non par le premier caractère : une réponse précédée
+   d'une phrase est fréquente). Un document qui s'ouvre par `{` ne peut plus être « rattrapé »
+   en tableau. Une extraction qui rend autre chose que ce que le modèle a écrit est pire
+   qu'une extraction qui échoue.
+2. **La troncature se NOMME.** Quand l'ouvrant n'est jamais refermé, l'erreur dit que la
+   réponse a été coupée, donne sa longueur, et demande le MÊME document en abrégeant les
+   textes libres. Ce message part au modèle dans la consigne de relance : lui dire que son
+   JSON est illisible l'invite à le réécrire pareil ; lui dire qu'il a été coupé l'invite à
+   le raccourcir. C'est la différence entre trois tentatives perdues et une qui aboutit.
+
+**Ce que cet incident dit du dispositif, encore.** Quatrième occurrence de la même famille en
+un jour (D-109, D-111, D-112, D-114) : un composant affirme quelque chose qu'il n'a pas
+vérifié, et sa certitude se propage. Ici le mensonge était dans le DIAGNOSTIC, ce qui est la
+pire place — il a dirigé trois corrections vers un problème inexistant. Le seul contrôle qui
+l'a vu est le comptage des accolades de la réponse RÉELLE. Vérifier le produit, jamais les
+statuts.
+
+Trois tests de non-régression sur `extractJson`, dont le cas réel réduit à sa forme minimale.
