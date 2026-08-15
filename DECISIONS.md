@@ -5824,3 +5824,40 @@ PRODUIT et non le statut. Je l'ai appliqué partout — sauf à mes propres mess
 J'ai écrit trois versions successives d'un texte destiné à un modèle sans jamais vérifier
 qu'il lui parvenait. Une requête `position(... in request)` — la même que celle qui avait
 démasqué D-112 le matin — l'aurait montré en dix secondes.
+
+## D-125 — Le seuil des juges descend à 7,0 : deuxième abaissement, même raison
+
+**Décision de Will, prise sur les données.** Le seuil de 7,5 n'a jamais été atteint. Livre
+pilote : **230 verdicts de chapitre, ZÉRO passage** — les neuf chapitres sont tous partis en
+arbitrage humain, chacun après avoir brûlé ses trois boucles de réécriture.
+
+C'est le DEUXIÈME abaissement, et le commentaire du test qui verrouillait 7,5 portait déjà la
+bonne raison, écrite le 2026-08-12 (D-068) :
+
+> « un seuil qu'aucune production n'atteint ne mesure plus la qualité, il bloque la sortie »
+
+Le premier abaissement — 8,5 → 7,5 — n'était simplement pas allé assez bas. On avait déplacé
+le chiffre sans vérifier ensuite qu'il devenait franchissable.
+
+**Ce que valent les premiers jets**, une fois les défauts de la journée corrigés (D-116 à
+D-124), chapitre 1 de « Le Second », douze juges :
+
+```
+7,9 J14   7,8 J9   7,5 J10   7,3 J6   6,9 J7   6,7 J8
+6,5 J15   6,5 J2   6,5 J1    6,4 J4   6,3 J5   6,1 J3     → moyenne 7,14
+```
+
+À 7,5 : cinq juges passent, le chapitre part en arbitrage. À 7,0 : la moitié passe, et un
+refus redevient un SIGNAL — il désigne un chapitre réellement en dessous des autres, au lieu
+de désigner tous les chapitres.
+
+**Ce n'est pas un renoncement.** Les grilles, les obligations de charge et les boucles de
+réécriture ne bougent pas. C'est l'aveu qu'un contrôle automatique que rien ne franchit
+n'arbitre plus rien : il transforme une décision en formalité, et fait payer trois boucles de
+réécriture — qui DÉGRADENT le texte, cf. D-120 — avant de rendre la main à l'humain de toute
+façon.
+
+**À rouvrir.** Ce chiffre est un constat sur l'état actuel du pipeline, pas une cible
+éditoriale. Il remonte quand l'étape d'écriture progresse — et la bonne méthode pour le
+décider est celle employée ici : mesurer ce que les premiers jets obtiennent, pas choisir un
+nombre qui sonne exigeant.

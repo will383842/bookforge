@@ -275,7 +275,7 @@ describe("judgeRubricSchema — grille ancrée d'un juge (docs/08 §1)", () => {
     expect(result.data.targets).toEqual(["chapter_version", "book"]);
   });
 
-  it("applique les défauts de docs/08 §1 : seuil 7,5 (D-070), minCharges 3, ni comparatif ni multimodal", () => {
+  it("applique les défauts de docs/08 §1 : seuil 7,0 (D-125), minCharges 3, ni comparatif ni multimodal", () => {
     const result = judgeRubricSchema.safeParse({
       mission: rubric().mission,
       criteria: [criterion()],
@@ -283,10 +283,14 @@ describe("judgeRubricSchema — grille ancrée d'un juge (docs/08 §1)", () => {
     });
     expect(result.success).toBe(true);
     if (!result.success) return;
-    // 8,5 jusqu'au 2026-08-12 : arbitrage de Will (D-068). La chaîne plafonnait à 8 sur
-    // trois chapitres, et le juge varie de 1,5 point sur un texte inchangé — un seuil
-    // qu'aucune production n'atteint ne mesure plus la qualité, il bloque la sortie.
-    expect(result.data.threshold).toBe(7.5);
+    // 8,5 jusqu'au 2026-08-12 (D-068), puis 7,5 jusqu'au 2026-08-15 (D-125) : DEUX
+    // arbitrages de Will, pour la raison écrite ici la première fois — « un seuil qu'aucune
+    // production n'atteint ne mesure plus la qualité, il bloque la sortie ». Le premier
+    // abaissement n'était pas allé assez bas : à 7,5, le livre pilote a rendu 230 verdicts
+    // de chapitre et ZÉRO passage, et ses neuf chapitres sont tous partis en arbitrage
+    // humain. Un contrôle automatique que rien ne franchit n'est plus un contrôle, c'est une
+    // formalité qui coûte trois boucles de réécriture avant de rendre la main.
+    expect(result.data.threshold).toBe(7.0);
     expect(result.data.minCharges).toBe(3);
     expect(result.data.comparative).toBe(false);
     expect(result.data.multimodal).toBe(false);

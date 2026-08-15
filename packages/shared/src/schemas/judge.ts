@@ -40,7 +40,35 @@ export const rubricCriterionSchema = z
  * l'humain décide de publier annonçait donc un seuil auquel personne n'avait jugé. Un défaut
  * dupliqué se désynchronise au premier changement ; celui-ci ne peut plus.
  */
-export const DEFAULT_JUDGE_THRESHOLD = 7.5;
+/**
+ * 7,5 -> 7,0 le 2026-08-15 (D-125), sur MESURE et par décision de Will.
+ *
+ * Le seuil de 7,5 n'a jamais été atteint. Livre pilote : **230 verdicts de chapitre, ZÉRO
+ * passage** — les neuf chapitres sont passés par un arbitrage humain, après avoir brûlé
+ * leurs trois boucles de réécriture. Ce n'était pas un défaut de ces livres-là : c'était une
+ * barre posée au-dessus de ce que l'étape d'écriture produit.
+ *
+ * Ce que valent les premiers jets, une fois les défauts de la journée corrigés (D-116 à
+ * D-124) — chapitre 1 de « Le Second », douze juges :
+ *
+ * ```
+ * 7,9  J14   7,8  J9   7,5  J10   7,3  J6   6,9  J7   6,7  J8
+ * 6,5  J15   6,5  J2   6,5  J1    6,4  J4   6,3  J5   6,1  J3    → moyenne 7,14
+ * ```
+ *
+ * À 7,5, cinq juges sur douze passent et le chapitre part en arbitrage. À 7,0, la moitié
+ * passe et le refus redevient un signal — il désigne un chapitre réellement en dessous des
+ * autres, au lieu de désigner tous les chapitres.
+ *
+ * Ce n'est PAS un renoncement à la qualité : les grilles, les obligations de charge et les
+ * boucles de réécriture ne bougent pas. C'est l'aveu qu'un seuil que rien ne franchit
+ * n'arbitre rien — il transforme un contrôle automatique en formalité humaine, et un
+ * arbitrage systématique n'est plus un arbitrage.
+ *
+ * À rouvrir quand l'étape d'écriture aura progressé : ce chiffre est un constat sur l'état
+ * actuel du pipeline, pas une cible éditoriale.
+ */
+export const DEFAULT_JUDGE_THRESHOLD = 7.0;
 
 /**
  * `JudgeDefinition.rubric` — « critères, ancres de notes, seuil » (docs/04).
