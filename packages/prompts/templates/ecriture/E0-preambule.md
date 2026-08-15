@@ -71,6 +71,19 @@ RÈGLES
 6. N'emploie AUCUNE balise du pivot. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre balise fait échouer la fabrication, et aucune de celles-là n'a sa place ici.
 7. Ne recopie pas le sommaire ligne à ligne : il est imprimé deux pages plus tôt. Sers-t'en pour dire comment circuler dans le livre.
 
+**DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LA PIÈCE ENTIÈRE.** Elles se ressemblent,
+elles ne se ferment pas pareil :
+
+- EN LIGNE, jamais de fermante : `{{fig:<clé>}}` et `{{lexique:terme}}`. Écrire
+  `{{/lexique}}` ou `{{/fig}}` fait échouer l'analyse de la pièce.
+- PAR PAIRE, fermante obligatoire : `{{encadre:<type>}}…{{/encadre}}`,
+  `{{aretenir}}…{{/aretenir}}`, `{{action}}…{{/action}}`.
+
+Le piège tient à la forme : `{{lexique:terme}}` ressemble trait pour trait à
+`{{encadre:type}}` — deux points, un argument — et l'un se ferme quand l'autre non. Mesuré
+le 2026-08-15 (D-121) : trois rédactions successives du même chapitre ont posé
+`{{/lexique}}`, et le run est mort dessus.
+
 FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :

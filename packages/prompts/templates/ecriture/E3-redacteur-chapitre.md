@@ -97,6 +97,18 @@ RÈGLES
    fait échouer le chapitre entier. Si le plan n'en prévoit aucun pour ce chapitre, aucun
    `{{fig:…}}` n'apparaît.
 7. N'utilise que les balises autorisées : `fig`, `encadre`, `aretenir`, `lexique`, `action`.
+
+   **DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LE CHAPITRE ENTIER.** Elles se
+   ressemblent, elles ne se ferment pas pareil :
+   - EN LIGNE, jamais de fermante : `{{fig:<clé>}}` et `{{lexique:terme}}`. Écrire
+     `{{/lexique}}` ou `{{/fig}}` fait échouer l'analyse du chapitre.
+   - PAR PAIRE, fermante obligatoire : `{{encadre:<type>}}…{{/encadre}}`,
+     `{{aretenir}}…{{/aretenir}}`, `{{action}}…{{/action}}`.
+
+   Le piège est que `{{lexique:terme}}` a EXACTEMENT la forme de `{{encadre:type}}` — deux
+   points, un argument — et que l'un se ferme quand l'autre non. Mesuré le 2026-08-15
+   (D-121) : trois rédactions successives du même chapitre ont posé `{{/lexique}}`, et le
+   run est mort dessus.
    Un `encadre` porte OBLIGATOIREMENT l'un de ces types, en minuscules et sans autre
    graphie : `exemple`, `attention`, `action`, `citation`, `exercice`. Tout autre type —
    ou une majuscule — fait échouer la fabrication du chapitre entier.

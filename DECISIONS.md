@@ -5675,3 +5675,38 @@ défaut de livre, c'est un défaut de calibrage — soit les juges sont systéma
 sévères, soit la barre est posée au-dessus de ce que l'étape d'écriture produit. Will a
 choisi de garder 7,5 et de corriger d'abord la boucle. La question reste entière, et elle
 mérite un étalonnage mesuré plutôt qu'un chiffre déplacé à vue.
+
+## D-121 — Cinq balises listées sur le même plan, deux familles incompatibles
+
+Le run meurt sur `E3:chapitre:1`, trois tentatives, même erreur :
+
+> Balise fermante « {{/lexique}} » sans ouverture correspondante (position 121).
+
+Le modèle a écrit `{{lexique:second}} … {{/lexique}}`. Ce n'est pas une étourderie : c'est la
+lecture la plus raisonnable de ce qu'on lui donne.
+
+**Le pivot a DEUX familles de balises, et rien ne le disait.** `INLINE_TAGS = ["fig",
+"lexique"]` dans le parseur ; les trois autres — `encadre`, `aretenir`, `action` — se ferment.
+Or les cinq gabarits qui les mentionnent les listent d'un seul souffle :
+
+> « N'utilise que les balises autorisées : `fig`, `encadre`, `aretenir`, `lexique`, `action`. »
+
+Le piège est dans la FORME. `{{lexique:terme}}` ressemble trait pour trait à
+`{{encadre:type}}` — deux accolades, un nom, deux points, un argument — et l'un se ferme
+quand l'autre non. Un modèle qui vient d'écrire `{{encadre:exercice}}…{{/encadre}}` trois
+lignes plus haut ferme le lexique par symétrie. Trois fois de suite, parce que le message de
+reprise disait ce qui était faux sans dire ce qui était vrai.
+
+**Décision : les six gabarits qui ÉCRIVENT du texte balisé portent la distinction en toutes
+lettres** — E0, E2, E3, E5, E6, E9 : quelles balises sont en ligne, lesquelles vont par
+paire, et pourquoi elles se confondent. Les gabarits de réécriture (W1 à W4) ne la reçoivent
+pas : leur contrat est déjà `tagsAfter` identique à `tagsBefore`, et W4 s'interdit même toute
+accolade dans ses éditions — ils ne créent pas de balises, ils les préservent.
+
+**La leçon.** Une liste plate de cinq éléments dont deux obéissent à une règle différente est
+un piège, pas une documentation. Le défaut n'était visible ni au test — le catalogue est
+cohérent avec lui-même — ni au juge des prompts, qui vérifie les contradictions ENTRE
+gabarits et non les ambiguïtés à l'intérieur d'un seul. Il fallait qu'un modèle tombe dedans
+pour qu'il apparaisse. C'est le troisième défaut du jour où l'écrit est exact mais
+insuffisant : dire la règle sans dire le piège revient à ne rien dire à celui qui va tomber
+dedans.

@@ -75,6 +75,19 @@ RÈGLES
 8. Balises : tu peux clore par un `{{action}}…{{/action}}` portant le premier pas, mais SEULEMENT si la politique reçue en règle 1 autorise les pas d'action. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. Pas de `{{aretenir}}` ici : cet encadré appartient aux chapitres.
 9. La dernière phrase regarde devant. Une conclusion qui finit par une récapitulation laisse le lecteur assis ; une conclusion qui finit par une ouverture le fait se lever.
 
+**DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LA PIÈCE ENTIÈRE.** Elles se ressemblent,
+elles ne se ferment pas pareil :
+
+- EN LIGNE, jamais de fermante : `{{fig:<clé>}}` et `{{lexique:terme}}`. Écrire
+  `{{/lexique}}` ou `{{/fig}}` fait échouer l'analyse de la pièce.
+- PAR PAIRE, fermante obligatoire : `{{encadre:<type>}}…{{/encadre}}`,
+  `{{aretenir}}…{{/aretenir}}`, `{{action}}…{{/action}}`.
+
+Le piège tient à la forme : `{{lexique:terme}}` ressemble trait pour trait à
+`{{encadre:type}}` — deux points, un argument — et l'un se ferme quand l'autre non. Mesuré
+le 2026-08-15 (D-121) : trois rédactions successives du même chapitre ont posé
+`{{/lexique}}`, et le run est mort dessus.
+
 FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :

@@ -73,6 +73,19 @@ RÈGLES
 7. Aucun superlatif non étayé, aucune promesse de résultat.
 8. Balises : cette page est composée en titres et en listes, sans encadré. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. N'emploie ici ni `{{aretenir}}` ni `{{action}}` : ces balises appartiennent aux chapitres et le validateur de structure compte leurs occurrences.
 
+**DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LA PIÈCE ENTIÈRE.** Elles se ressemblent,
+elles ne se ferment pas pareil :
+
+- EN LIGNE, jamais de fermante : `{{fig:<clé>}}` et `{{lexique:terme}}`. Écrire
+  `{{/lexique}}` ou `{{/fig}}` fait échouer l'analyse de la pièce.
+- PAR PAIRE, fermante obligatoire : `{{encadre:<type>}}…{{/encadre}}`,
+  `{{aretenir}}…{{/aretenir}}`, `{{action}}…{{/action}}`.
+
+Le piège tient à la forme : `{{lexique:terme}}` ressemble trait pour trait à
+`{{encadre:type}}` — deux points, un argument — et l'un se ferme quand l'autre non. Mesuré
+le 2026-08-15 (D-121) : trois rédactions successives du même chapitre ont posé
+`{{/lexique}}`, et le run est mort dessus.
+
 FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :
