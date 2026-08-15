@@ -5617,3 +5617,61 @@ un défaut de FOND : le pipeline a produit un livre cohérent, actionnable, bien
 à côté de son sujet sur un tiers de sa surface. Aucun test ne peut attraper ça. C'est
 exactement le genre de chose pour laquelle le point de contrôle du sommaire existe — et c'est
 la première fois qu'il sert vraiment.
+
+## D-119 — La longueur d'un chapitre n'était contrôlée qu'une fois le livre entier écrit
+
+Le chapitre 1 de « Le Second » sort à **1 315 mots pour 1 920 visés** — 31 % sous la cible.
+Sur neuf chapitres, le livre partait à ~13 000 mots pour 20 000 promis au lecteur et vendus
+sur la fiche Amazon.
+
+**Ce qui est troublant, c'est que le rédacteur croyait avoir tenu.** Le prompt envoyé disait
+« Longueur cible de CE chapitre : 1 920 mots », et E3 a déclaré `wordCount: 1897` — dans sa
+marge de 10 %, son auto-vérification était donc satisfaite. Le comptage mécanique, lui, en
+trouve 1 315. **Un modèle compte très mal ses propres mots, et rien ne recoupait sa
+déclaration.** (`countWords` est correct : vérifié, il descend bien dans les encadrés et
+compte les termes de lexique — l'écart n'est pas un artefact de mesure.)
+
+**Le contrôle existait pourtant** — `controleDeLongueur` (fabrication.ts), tolérance ±15 %,
+bloquant. Mais il tourne à la FABRICATION : après les neuf chapitres, leurs Tribunaux et
+leurs réécritures. Il constatait un livre trop court là où il fallait empêcher un chapitre
+trop court. Un contrôle juste, posé trop tard, ne protège rien.
+
+**Décision : la longueur réelle est vérifiée dès la sortie de E3**, dans `controlerStructure`
+— le contrôle mécanique qui tourne déjà là, gratuitement, avant le Tribunal. Hors tolérance,
+le chapitre repart en réécriture avec les DEUX nombres et l'écart en pourcentage : sans eux,
+le modèle refait la même estimation et retombe au même endroit. Tolérance ±15 %, celle de la
+fabrication, et non les 10 % du gabarit : le gabarit vise la justesse, ce seuil-ci décide
+d'une dépense, et entre les deux la marge est le droit à l'imprécision.
+
+## D-120 — La boucle qualité dégradait le texte, et c'est la version dégradée qu'on gardait
+
+Le chapitre 1 refusé par onze juges après trois boucles. En cherchant pourquoi, une mesure
+qui remet en cause tout le dispositif de réécriture :
+
+```
+                 boucle 1   boucle 2   boucle 3   boucle 4
+livre pilote       6,64       6,42       6,79       6,68     (230 verdicts, ZÉRO passage)
+« Le Second »      6,65       5,95       6,38        —
+```
+
+**La boucle 2 est plus basse que la boucle 1 dans les deux livres.** Sur le chapitre 1,
+J9-langue PASSAIT au premier jet (7,7) ; après réécriture il tombe à 5,5. La cause est
+mécanique : onze juges réclament chacun leurs corrections, et les appliquer toutes sur
+1 300 mots défait le texte plus qu'elle ne le répare.
+
+**Et le pipeline conservait la dernière version.** Sept versions écrites pour le chapitre 1,
+la septième gardée, la première — la meilleure — perdue. L'humain arbitrait donc le **pire**
+des sept textes, en croyant trancher sur le dernier état d'un travail d'amélioration.
+
+**Décision : avant l'arbitrage, le chapitre est ramené à la version dont la salve a rendu la
+moyenne la plus haute.** On ne touche pas à la boucle : ses passes servent quand elles
+servent, et c'est au Tribunal de dire laquelle a gagné, pas à un pari sur le sens du progrès.
+L'historique porte `restauration-boucle-N` — une restauration doit se voir comme telle, pas
+se déguiser en passe de réécriture.
+
+**La question de fond, ouverte et assumée.** 230 verdicts de chapitre sur le livre pilote,
+**zéro passage** : le seuil de 7,5 n'est jamais atteint par ce pipeline. Ce n'est pas un
+défaut de livre, c'est un défaut de calibrage — soit les juges sont systématiquement trop
+sévères, soit la barre est posée au-dessus de ce que l'étape d'écriture produit. Will a
+choisi de garder 7,5 et de corriger d'abord la boucle. La question reste entière, et elle
+mérite un étalonnage mesuré plutôt qu'un chiffre déplacé à vue.

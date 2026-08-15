@@ -29,7 +29,9 @@ import {
   isBookForgeError,
   moldConfigSchema,
   needsRerun,
+  countWords,
   parsePivot,
+  wordsPerChapter,
   validateChapterStructure,
   type MoldConfig,
   type createLogger,
@@ -127,14 +129,60 @@ function controlerStructure(ctx: RunContext, promptKey: string, output: unknown)
   const contenu = (output as { content?: unknown }).content;
   if (typeof contenu !== "string") return [];
 
-  const rapport = validateChapterStructure(parsePivot(contenu), {
+  const noeuds = parsePivot(contenu);
+  const rapport = validateChapterStructure(noeuds, {
     // Le glossaire du livre tel qu'il est À CET INSTANT : un terme marqué mais jamais défini
     // laisserait une puce morte dans le lexique final.
     glossaryTerms: ctx.glossary,
     approvedFigKeys: figuresPlanifiees(ctx),
   });
-  return rapport.errors.map((issue) => issue.message);
+  const defauts = rapport.errors.map((issue) => issue.message);
+
+  /**
+   * LA LONGUEUR RÉELLE, CONTRÔLÉE ICI ET PAS À LA FABRICATION (D-119).
+   *
+   * Le contrat de longueur n'était vérifié qu'une fois le livre entier assemblé
+   * (`controleDeLongueur`, fabrication.ts) — c'est-à-dire après les neuf chapitres, leurs
+   * Tribunaux et leurs réécritures. Le contrôle arrivait donc quand plus rien n'était
+   * rattrapable : il constatait un livre trop court au lieu d'empêcher un chapitre trop
+   * court.
+   *
+   * MESURÉ sur le chapitre 1 de « Le Second » : le rédacteur reçoit « 1 920 mots », DÉCLARE
+   * en avoir écrit 1 897 — dans sa marge de 10 %, son auto-vérification est donc satisfaite
+   * — et le comptage réel en trouve **1 315**, soit 31 % sous la cible. Un modèle compte
+   * très mal ses propres mots ; son `wordCount` déclaré ne vaut rien, et rien ne le
+   * recoupait. Sur neuf chapitres, le livre sortait à ~13 000 mots pour 20 000 promis.
+   *
+   * La tolérance est celle de la fabrication (±15 %), pas les 10 % du gabarit : on ne
+   * repaie pas un chapitre pour 12 % d'écart, on le repaie quand le contrat du livre est
+   * réellement menacé. Le message donne les DEUX nombres et l'écart — sans quoi le modèle
+   * refait la même estimation et retombe au même endroit.
+   */
+  const cible = wordsPerChapter(ctx.mold, ctx.options.targetWords, ctx.plan.chapterCount);
+  const reels = countWords(noeuds);
+  if (cible > 0) {
+    const ecart = (reels - cible) / cible;
+    if (Math.abs(ecart) > TOLERANCE_CHAPITRE) {
+      const sens = ecart < 0 ? "TROP COURT" : "TROP LONG";
+      defauts.push(
+        `Longueur : ${reels} mots comptés pour ${cible} visés — ${sens} de ` +
+          `${Math.abs(Math.round(ecart * 100))} %. Ne te fie pas à ton estimation : ce ` +
+          `compte est mécanique, balises exclues. Réécris le chapitre ENTIER à la bonne ` +
+          `longueur, en ${ecart < 0 ? "développant les passages que tu as expédiés" : "coupant ce qui délaye"}.`,
+      );
+    }
+  }
+  return defauts;
 }
+
+/**
+ * Écart de longueur toléré sur UN chapitre avant de le faire refaire.
+ *
+ * Aligné sur `TOLERANCE_LONGUEUR` de la fabrication, et non sur les 10 % que le gabarit E3
+ * demande au modèle : le gabarit vise la justesse, ce seuil-ci décide d'une DÉPENSE. Entre
+ * les deux, la marge est le droit à l'imprécision.
+ */
+const TOLERANCE_CHAPITRE = 0.15;
 
 /** Les `figKey` que A5 a planifiées — la liste contre laquelle E3 est contrôlé. */
 function figuresPlanifiees(ctx: RunContext): string[] {

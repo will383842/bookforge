@@ -457,7 +457,14 @@ export async function runChapterTribunal(
     derniereBoucle > 0 && !boucleComplete(derniereBoucle) ? derniereBoucle : derniereBoucle + 1;
 
   let verdictsRendered = 0;
+  /**
+   * Ce que valait le texte À CHAQUE BOUCLE : la note moyenne de la salve, et le texte jugé.
+   * C'est la matière de `restaurerMeilleureVersion` (D-120).
+   */
+  const notesParBoucle: { boucle: number; moyenne: number; texte: string }[] = [];
   for (let boucle = premiereBoucle; boucle <= MAX_JUDGE_LOOPS; boucle += 1) {
+    const texteJuge = texte;
+    const notes: number[] = [];
     const vues: VerdictView[] = [];
     const payloads = new Map<string, unknown>();
     const dejaCetteBoucle = new Map(
@@ -476,6 +483,7 @@ export async function runChapterTribunal(
           blocking: juge.blocking,
           passed: archive.passed || archive.humanOverride,
         });
+        notes.push(archive.score);
         payloads.set(juge.key, { charges: archive.charges });
         continue;
       }
@@ -519,8 +527,17 @@ export async function runChapterTribunal(
         },
       });
       verdictsRendered += 1;
+      notes.push(outcome.score);
       vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
       payloads.set(juge.key, outcome.payload);
+    }
+
+    if (notes.length > 0) {
+      notesParBoucle.push({
+        boucle,
+        moyenne: notes.reduce((somme, note) => somme + note, 0) / notes.length,
+        texte: texteJuge,
+      });
     }
 
     const decision = decideLoop(vues, boucle);
@@ -548,6 +565,8 @@ export async function runChapterTribunal(
       };
     }
     if (decision.kind === "arbitration") {
+      // D-120 : on rend à l'arbitre la MEILLEURE version, pas la dernière.
+      texte = await restaurerMeilleureVersion(deps, ctx, chapterIndex, texte, notesParBoucle);
       await demanderArbitrage(deps, runId, targetId, decision.failedJudges);
       return {
         converged: false,
@@ -956,6 +975,73 @@ async function appliquerPasse(
     },
   );
   return nouveau;
+}
+
+/**
+ * RENDRE À L'ARBITRE LA MEILLEURE VERSION, PAS LA DERNIÈRE (D-120).
+ *
+ * La boucle qualité réécrit le chapitre à chaque tour et laisse en place ce que la dernière
+ * passe a produit. On supposait que réécrire améliore. **Mesuré, c'est faux** :
+ *
+ * ```
+ *              boucle 1   boucle 2   boucle 3
+ * livre pilote   6,64       6,42       6,79      (230 verdicts, ZÉRO passage)
+ * « Le Second »  6,65       5,95       6,38
+ * ```
+ *
+ * La boucle 2 est plus basse que la boucle 1 dans les DEUX livres. Sur le chapitre 1 de
+ * « Le Second », J9-langue PASSAIT à 7,7 au premier jet ; après réécriture il tombe à 5,5.
+ * La cause est mécanique : onze juges réclament chacun leurs corrections, et les appliquer
+ * toutes sur 1 300 mots défait le texte plus qu'elle ne le répare.
+ *
+ * Le premier jet restait donc la meilleure version du chapitre, et c'est précisément celle
+ * que le pipeline jetait : sept versions écrites, la septième conservée, la première
+ * perdue. L'humain arbitrait ensuite le pire texte des sept, en croyant trancher sur le
+ * dernier état d'un travail d'amélioration.
+ *
+ * On ne touche PAS à la boucle elle-même : ses passes servent quand elles servent, et c'est
+ * le Tribunal qui doit dire laquelle a gagné. On rend simplement à l'arbitre le meilleur
+ * état constaté — celui dont la salve a rendu la moyenne la plus haute. Si c'est déjà le
+ * texte courant, rien n'est écrit.
+ */
+async function restaurerMeilleureVersion(
+  deps: ExecutorDeps,
+  ctx: RunContext,
+  chapterIndex: number,
+  texteCourant: string,
+  notesParBoucle: readonly { boucle: number; moyenne: number; texte: string }[],
+): Promise<string> {
+  if (notesParBoucle.length < 2) return texteCourant;
+  const meilleure = notesParBoucle.reduce((a, b) => (b.moyenne > a.moyenne ? b : a));
+  const derniere = notesParBoucle[notesParBoucle.length - 1];
+  if (derniere === undefined || meilleure.texte === texteCourant) return texteCourant;
+
+  const chapitre = pieceDuChapitre(ctx, chapterIndex);
+  await upsertPiece(
+    { prisma: deps.prisma },
+    {
+      bookId: ctx.bookId,
+      locale: ctx.step.locale ?? "fr",
+      position: chapitre.position,
+      kind: chapitre.kind,
+      title: chapitre.title,
+      content: meilleure.texte,
+      // Le producteur DIT ce qui s'est passé : l'historique doit montrer une restauration,
+      // pas une passe de réécriture qui n'a jamais eu lieu.
+      producedBy: `restauration-boucle-${meilleure.boucle}`,
+      summary: chapitre.summary,
+    },
+  );
+  deps.log.info(
+    {
+      chapterIndex,
+      boucleRetenue: meilleure.boucle,
+      moyenneRetenue: Number(meilleure.moyenne.toFixed(2)),
+      moyenneDerniere: Number(derniere.moyenne.toFixed(2)),
+    },
+    "tribunal : meilleure version restaurée avant arbitrage (D-120)",
+  );
+  return meilleure.texte;
 }
 
 const PASS_TEMPLATES: Readonly<Record<RewritePass, string>> = Object.freeze({
