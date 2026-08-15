@@ -27,6 +27,34 @@ export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 export const BRAND_LEVELS = ["aucune", "mention-discrete", "livre-de-marque"] as const;
 export type BrandLevel = (typeof BRAND_LEVELS)[number];
 
+/** Plafond de mentions par défaut de « mention discrète » (docs/10 §1). */
+export const BRAND_MENTIONS_DEFAUT = 2;
+
+/** Plafond maximal acceptable : au-delà, « discrète » ne veut plus rien dire. */
+export const BRAND_MENTIONS_MAX = 20;
+
+/**
+ * COMBIEN DE FOIS LA MARQUE PEUT PARAÎTRE — UNE SEULE FONCTION, DEUX APPELANTS.
+ *
+ * Ce nombre était écrit en dur à DEUX endroits qui ne se connaissaient pas : la consigne
+ * envoyée au modèle (« au maximum DEUX références », `interdits()` du worker) et le scan
+ * mécanique qui refuse le manuscrit (`runBrandControl`). Tant que les deux valaient 2, la
+ * duplication ne se voyait pas. Elle se serait vue le jour où l'une des deux bouge — c'est
+ * exactement la panne D-109, où un maillon d'une chaîne portait la règle inverse des autres
+ * et défaisait leur travail sans qu'aucun test ne s'en aperçoive.
+ *
+ * `null` signifie « non tranché » et rend le défaut du niveau. `livre-de-marque` n'a pas de
+ * plafond : la marque EST le sujet, et le plan ne planifie même pas le contrôle dans ce cas.
+ */
+export function plafondDeMentions(
+  brand: BrandLevel,
+  demande?: number | null,
+): number | typeof Infinity {
+  if (brand === "aucune") return 0;
+  if (brand === "livre-de-marque") return Infinity;
+  return demande ?? BRAND_MENTIONS_DEFAUT;
+}
+
 /** Modes de couverture (ADR-3, docs/11). */
 export const COVER_MODES = ["svg", "import", "ia"] as const;
 export type CoverMode = (typeof COVER_MODES)[number];

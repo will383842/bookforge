@@ -33,6 +33,7 @@ import {
   type PlannedVisual,
   type RunPlan,
   type RunPlanStep,
+  plafondDeMentions,
 } from "@bookforge/shared";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
 import { expectedCoverGeometry } from "@bookforge/visuals";
@@ -1942,9 +1943,14 @@ function interdits(ctx: RunContext): string[] {
         "lancé sans marque et un scan mécanique du manuscrit le vérifiera (docs/10 §1).",
     );
   } else if (ctx.options.brand === "mention-discrete") {
+    // Le nombre vient de `plafondDeMentions`, la MÊME fonction qu'interroge le scan
+    // mécanique `runBrandControl`. Il était écrit « DEUX » en toutes lettres ici et `2` en
+    // chiffre là-bas : demander au modèle un plafond et en contrôler un autre est la
+    // définition d'un livre refusé pour avoir obéi.
+    const plafond = plafondDeMentions(ctx.options.brand, ctx.options.brandMentions);
     liste.push(
-      "Au maximum DEUX références contextuelles naturelles à Axion-IA dans le corps du livre, " +
-        "jamais sur un ton publicitaire (docs/10 §1).",
+      `Au maximum ${plafond} référence(s) contextuelle(s) naturelle(s) à Axion-IA dans le ` +
+        "corps du livre, jamais sur un ton publicitaire (docs/10 §1).",
     );
   }
 

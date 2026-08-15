@@ -157,6 +157,7 @@ const NOM_DU_CHAMP: Record<string, string> = {
   locales: "Les langues",
   formats: "Les formats",
   brand: "Le niveau de marque",
+  brandMentions: "Le nombre de mentions de la marque",
   cover: "Le mode de couverture",
   checkpointToc: "La validation du sommaire",
   "caps.maxQualityLoops": "Le nombre de boucles qualité",
@@ -198,6 +199,7 @@ export async function creerLivre(
     locales: donnees.getAll("locales"),
     formats: donnees.getAll("formats"),
     brand: donnees.get("brand") ?? undefined,
+    brandMentions: entierOuIndefini(donnees.get("brandMentions")),
     cover: texteOuIndefini(donnees.get("cover")),
     checkpointToc: donnees.get("checkpointToc") === "oui",
     caps: {
@@ -304,6 +306,7 @@ export async function creerLivre(
         audience: options.audience,
         sliders: options.sliders,
         brand: options.brand,
+        brandMentions: options.brandMentions ?? null,
         targetWords: options.targetWords,
         forcedChapters: options.forcedChapters ?? null,
         checkpointToc: options.checkpointToc,

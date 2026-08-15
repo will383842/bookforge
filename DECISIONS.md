@@ -5334,3 +5334,41 @@ message la nomme explicitement plutôt que de laisser l'utilisateur la deviner.
 **La leçon.** Même famille que D-109 et D-111, troisième forme : un composant affirme un
 succès qu'il n'a pas vérifié. Ici, le seul contrôle qui l'a vu est la lecture du prompt
 RÉELLEMENT ENVOYÉ au modèle. Vérifier le produit, jamais les statuts.
+
+## D-113 — Le plafond de mentions de la marque était écrit deux fois, en dur
+
+Will demande « mention discrète, QUATRE fois dans tout le livre ». Le nombre n'était pas
+réglable : il était écrit `2`, en dur, à DEUX endroits qui ne se connaissaient pas.
+
+- `interdits()` (`apps/worker/src/context.ts`) : « Au maximum DEUX références contextuelles
+  naturelles à Axion-IA » — en toutes lettres, dans la consigne envoyée au modèle ;
+- `runBrandControl()` (`apps/worker/src/visuals.ts`) : `const plafond = level === "aucune" ? 0 : 2`
+  — en chiffre, dans le scan mécanique qui REFUSE le manuscrit.
+
+Tant que les deux valaient 2, la duplication était invisible. Elle devenait une panne au
+premier réglage : on aurait demandé quatre mentions au modèle, il aurait obéi, et le scan
+aurait refusé le livre à la troisième. **Un livre recalé pour avoir suivi la consigne.**
+Même famille que D-109 (T3 portait la règle inverse de T1/T2) et D-111 (R5 ignorait le champ
+que E1 et E3 respectaient) : deux sources de vérité pour une seule décision.
+
+**Décision : `plafondDeMentions(brand, demande)` dans `packages/shared/src/config.ts` est
+l'unique source.** Les deux appelants l'interrogent ; aucun ne porte plus de nombre.
+`aucune` rend 0, `livre-de-marque` rend `Infinity` (le plan ne planifie même pas le contrôle
+dans ce cas — la branche était donc morte et affirmait un plafond de 2 pour un livre dont la
+marque EST le sujet), `mention-discrete` rend la valeur demandée ou `BRAND_MENTIONS_DEFAUT`.
+
+Le nombre est désormais un champ du livre (`Book.brandMentions`, `null` = défaut du niveau),
+exposé dans le wizard par un curseur qui n'apparaît QU'EN « mention discrète » — à `aucune`
+il vaut zéro par définition, et un livre de marque n'en a pas — et dans
+`scripts/creer-livre.ts` par `brandMentions=`.
+
+Deux tests de non-régression sur `runBrandControl` : quatre mentions passent quand on en
+demande quatre, la cinquième échoue avec le plafond RÉEL dans le message.
+
+**Appliqué à « Le Second »** : `mention-discrete`, plafond 4. Le run a été relancé depuis
+zéro — obligatoire, le plan est figé au lancement et celui d'avant ne contenait pas l'étape
+`R6 corpus marque`, qui n'existe que si une marque est demandée. Modifier le seul champ du
+livre aurait laissé la variable `brandCorpus` répondre « AUCUN — le livre est lancé sans
+marque » pendant que la consigne autorisait quatre mentions : encore deux voix contraires.
+Coût assumé : l'étude de marché, la recherche et l'architecture sont refaites. Aucun chapitre
+n'était écrit — c'était le moment le moins cher pour trancher.

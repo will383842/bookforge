@@ -29,7 +29,8 @@
  *   audience=       grand-public | …
  *   locales=        liste séparée par des virgules — « fr » pour un livre français seul
  *   formats=        liste séparée par des virgules — ebook,print
- *   brand=          aucune | …
+ *   brand=          aucune | mention-discrete | livre-de-marque
+ *   brandMentions=  plafond de mentions de la marque (mention-discrete ; defaut 2)
  *   cover=
  *   checkpointToc=  oui | non — « oui » gèle le run sur le sommaire, AVANT tout chapitre
  *   narration=      NOM du profil de narration (pas son identifiant)
@@ -48,6 +49,7 @@ import {
   lirePromesseChiffree,
   longueurPourChapitres,
   moldConfigSchema,
+  plafondDeMentions,
 } from "@bookforge/shared";
 import { disconnectPrisma, getPrisma } from "@bookforge/db";
 
@@ -106,6 +108,7 @@ async function principal(): Promise<void> {
     locales: listeOuIndefinie(args.locales),
     formats: listeOuIndefinie(args.formats),
     brand: texteOuIndefini(args.brand),
+    brandMentions: entierOuIndefini(args.brandMentions),
     cover: texteOuIndefini(args.cover),
     checkpointToc: args.checkpointToc === "oui",
     caps: {
@@ -187,6 +190,7 @@ async function principal(): Promise<void> {
         audience: options.audience,
         sliders: options.sliders,
         brand: options.brand,
+        brandMentions: options.brandMentions ?? null,
         targetWords: options.targetWords,
         forcedChapters: options.forcedChapters ?? null,
         checkpointToc: options.checkpointToc,
@@ -220,6 +224,11 @@ async function principal(): Promise<void> {
         `  moule        : ${options.mold}${chapitres === undefined ? "" : ` → ${chapitres} chapitres`}`,
         `  longueur     : ${options.targetWords} mots`,
         `  langues      : ${options.locales.join(", ")}`,
+        `  marque       : ${options.brand}${
+          options.brand === "mention-discrete"
+            ? ` — au plus ${plafondDeMentions(options.brand, options.brandMentions)} mention(s)`
+            : ""
+        }`,
         `  formats      : ${options.formats.join(", ")}`,
         `  auteur       : ${persona.penName}`,
         `  narration    : ${narration?.name ?? "(aucune)"}`,

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import {
   AUDIENCES,
   BRAND_LEVELS,
+  BRAND_MENTIONS_DEFAUT,
+  BRAND_MENTIONS_MAX,
   COVER_MODES,
   LONG_FORMAT_THRESHOLD,
   MAX_QUALITY_LOOPS_DEFAULT,
@@ -89,6 +91,8 @@ function reglagesDuWizard(defauts_config: {
     mouleDefaut: defauts_config.moldSlug || defauts.mold,
     audienceDefaut: defauts_config.audienceSlug || defauts.audience,
     marqueDefaut: defauts_config.brandLevel || defauts.brand,
+    mentionsDefaut: BRAND_MENTIONS_DEFAUT,
+    mentionsMax: BRAND_MENTIONS_MAX,
     localesDefaut:
       defauts_config.locales.length > 0 ? [...defauts_config.locales] : [...defauts.locales],
     formatsDefaut:

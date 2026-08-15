@@ -28,6 +28,7 @@ import {
   type DiagramSpec,
   type PlannedVisual,
   type VisualVerdict,
+  plafondDeMentions,
 } from "@bookforge/shared";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
 import {
@@ -1520,14 +1521,18 @@ export function runBrandControl(ctx: RunContext): BrandControlResult {
     occurrences += piece.content.match(BRAND_PATTERN)?.length ?? 0;
   }
   const level = ctx.options.brand;
-  const plafond = level === "aucune" ? 0 : 2;
+  // Le plafond vient de `plafondDeMentions` et de nulle part ailleurs : c'est la MÊME
+  // fonction qui écrit la consigne envoyée au modèle (`interdits()`). Il valait 2 en dur
+  // ici et 2 en dur là-bas ; le jour où l'un des deux bouge sans l'autre, le pipeline
+  // demande une chose au modèle et en refuse une autre au scan.
+  const plafond = plafondDeMentions(level, ctx.options.brandMentions);
   if (occurrences > plafond) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
       level === "aucune"
         ? `${occurrences} référence(s) à la marque dans un livre déclaré SANS marque (docs/10 §1).`
-        : `${occurrences} références à la marque dans le corps — le plafond « mention discrète » est de 2.`,
-      { occurrences, level },
+        : `${occurrences} références à la marque dans le corps — le plafond « mention discrète » est de ${plafond}.`,
+      { occurrences, level, plafond },
     );
   }
   return { scanned: ctx.pieces.length, occurrences, level };

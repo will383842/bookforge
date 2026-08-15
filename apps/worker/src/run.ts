@@ -72,6 +72,7 @@ export function optionsFromBook(book: {
   audience: string;
   sliders: unknown;
   brand: string | null;
+  brandMentions: number | null;
   locales: string[];
   formats: string[];
   forcedChapters: number | null;
@@ -93,6 +94,7 @@ export function optionsFromBook(book: {
     // (`aucune`). C'est le seul défaut sûr : il déclenche le contrôle de marque plutôt que
     // de l'omettre, donc il ne peut pas laisser passer une référence non voulue.
     brand: book.brand ?? undefined,
+    brandMentions: book.brandMentions ?? undefined,
     checkpointToc: book.checkpointToc,
     cover: book.coverMode ?? undefined,
   });

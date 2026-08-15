@@ -622,6 +622,29 @@ describe("runBrandControl — les graphies de la marque et les plafonds de docs/
     expect(() => runBrandControl(ctx)).toThrowError(/3 références/);
   });
 
+  /**
+   * D-113. Le plafond était écrit « 2 » en dur ICI et « DEUX » en toutes lettres dans la
+   * consigne envoyée au modèle (`interdits()` de `context.ts`). Tant que les deux valeurs
+   * coïncidaient, la duplication ne se voyait pas ; le jour où l'une bouge, le pipeline
+   * demande un nombre au modèle et en contrôle un autre — un livre refusé pour avoir obéi.
+   * Les deux passent désormais par `plafondDeMentions`.
+   */
+  it("le plafond demandé est celui qui est contrôlé : quatre mentions passent quand on en demande quatre", () => {
+    const ctx = contexte({
+      options: options({ brand: "mention-discrete", brandMentions: 4 }),
+      pieces: piecesAvec("Axion-IA et encore Axion-IA.", "axion-ia.com puis Axion IA."),
+    });
+    expect(runBrandControl(ctx)).toEqual({ scanned: 2, occurrences: 4, level: "mention-discrete" });
+  });
+
+  it("le plafond relevé reste un plafond : la cinquième mention échoue quand on en a demandé quatre", () => {
+    const ctx = contexte({
+      options: options({ brand: "mention-discrete", brandMentions: 4 }),
+      pieces: piecesAvec("Axion-IA, Axion-IA, Axion-IA.", "axion-ia.com et Axion IA."),
+    });
+    expect(() => runBrandControl(ctx)).toThrowError(/plafond « mention discrète » est de 4/);
+  });
+
   it("un manuscrit VIDE (aucune pièce) : zéro partout, pas de division ni de plantage", () => {
     const ctx = contexte({ options: options({ brand: "aucune" }), pieces: [] });
     expect(runBrandControl(ctx)).toEqual({ scanned: 0, occurrences: 0, level: "aucune" });

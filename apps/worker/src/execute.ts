@@ -313,6 +313,7 @@ export async function buildContext(
           audience: true,
           sliders: true,
           brand: true,
+          brandMentions: true,
           locales: true,
           formats: true,
           forcedChapters: true,

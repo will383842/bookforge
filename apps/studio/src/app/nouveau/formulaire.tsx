@@ -55,6 +55,9 @@ export interface Reglages {
   mouleDefaut: string;
   audienceDefaut: string;
   marqueDefaut: string;
+  /** Plafond de mentions proposé et borne haute du curseur (« mention discrète »). */
+  mentionsDefaut: number;
+  mentionsMax: number;
   localesDefaut: string[];
   formatsDefaut: string[];
 }
@@ -87,6 +90,7 @@ export function FormulaireNouveauLivre({
   );
   const [audience, setAudience] = useState(reglages.audienceDefaut);
   const [marque, setMarque] = useState(reglages.marqueDefaut);
+  const [mentions, setMentions] = useState(reglages.mentionsDefaut);
   const [mots, setMots] = useState(reglages.motsDefaut);
   const [anglais, setAnglais] = useState(reglages.localesDefaut.includes("en"));
   const [print, setPrint] = useState(reglages.formatsDefaut.includes("print"));
@@ -245,6 +249,33 @@ export function FormulaireNouveauLivre({
           surChangement={setMarque}
           options={reglages.marques}
         />
+        {/*
+          Le plafond n'apparaît QUE pour « mention discrète » : à « aucune » il vaut zéro par
+          définition, et un livre de marque n'en a pas. Un champ affiché en permanence
+          laisserait croire qu'on peut régler ce qui n'est pas réglable.
+        */}
+        {marque === "mention-discrete" && (
+          <Carte className="space-y-2">
+            <label className="block space-y-2">
+              <span className="font-medium">Mentions de la marque autorisées : {mentions}</span>
+              <input
+                type="range"
+                name="brandMentions"
+                min={0}
+                max={reglages.mentionsMax}
+                step={1}
+                value={mentions}
+                onChange={(evenement) => setMentions(Number(evenement.target.value))}
+                data-testid="champ-mentions"
+                className="w-full accent-accent"
+              />
+              <span className="block text-sm text-doux">
+                Nombre maximal d'apparitions d'Axion-IA dans le corps du livre. Le manuscrit
+                est scanné mécaniquement : au-delà, il est refusé.
+              </span>
+            </label>
+          </Carte>
+        )}
         <Carte className="space-y-4">
           <label className="block space-y-2">
             <span className="font-medium">

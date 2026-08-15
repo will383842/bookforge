@@ -112,6 +112,11 @@ model Book {
   // tranché, ce qui n'est PAS « aucune » : « aucune » est un engagement de non-présence
   // vérifié mécaniquement par l'étape CONTROLE-MARQUE, `null` ne dit rien à personne.
   brand                String?
+  // Plafond de mentions de la marque dans le corps, quand `brand` vaut `mention-discrete`.
+  // `null` = non tranché, donc le défaut du niveau (BRAND_MENTIONS_DEFAUT). Le nombre vit
+  // ici et non en dur dans le code parce qu'il était écrit à DEUX endroits qui ne se
+  // parlaient pas — la consigne au modèle et le scan mécanique (cf. `plafondDeMentions`).
+  brandMentions        Int?
   targetWords          Int               @default(25000)
 
   // --- Reste du formulaire de lancement (docs/10 §1, « champs contractuels ») ---

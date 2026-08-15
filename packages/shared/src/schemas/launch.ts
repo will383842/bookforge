@@ -31,7 +31,12 @@ import { slidersSchema } from "./book";
  * un livre configuré d'un côté et fabriqué de l'autre ; le duplicata est le défaut, pas
  * l'import transversal.
  */
-import { BRAND_LEVELS, COVER_MODES, OUTPUT_FORMATS } from "../config";
+import {
+  BRAND_LEVELS,
+  BRAND_MENTIONS_MAX,
+  COVER_MODES,
+  OUTPUT_FORMATS,
+} from "../config";
 
 /**
  * Bornes du nombre de mots (docs/06 §3, docs/10 §1 : « slider + saisie 5 000-50 000 »).
@@ -138,6 +143,14 @@ export const launchOptionsSchema = z
 
     /** Toggle de marque à trois niveaux (docs/10 §1). */
     brand: z.enum(BRAND_LEVELS).default("aucune"),
+
+    /**
+     * Combien de fois la marque peut paraître dans le corps, en « mention discrète ».
+     * `undefined` rend le défaut du niveau (`BRAND_MENTIONS_DEFAUT`). Le plafond est le
+     * MÊME pour la consigne envoyée au modèle et pour le scan qui refuse le manuscrit :
+     * `plafondDeMentions()` est leur unique source (cf. `config.ts`).
+     */
+    brandMentions: z.number().int().min(0).max(BRAND_MENTIONS_MAX).optional(),
 
     /** Mode de couverture (ADR-3). `undefined` = « selon config » (docs/10 §1). */
     cover: z.enum(COVER_MODES).optional(),
