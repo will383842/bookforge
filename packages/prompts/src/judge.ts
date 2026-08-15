@@ -53,6 +53,21 @@ export interface PromptJudgeInput {
   identityCard: string;
   /** Exigences explicites à retrouver : public, nombre de mots, narration choisie. */
   requirements: readonly string[];
+  /**
+   * Les variables que le MOULE tranche, RÉSOLUES pour ce livre.
+   *
+   * Sans elles, le juge lit les gabarits avec leurs `{{marqueurs}}` intacts : il voit une
+   * spécialisation qui pose une règle ferme (« INTERDIT de terminer un chapitre sans bloc
+   * Action ») en face d'un gabarit qui la rend conditionnelle (« pose {{action}} SI la
+   * politique reçue le demande ») et conclut à une contradiction. C'est pourtant très
+   * exactement ce qu'une spécialisation doit FAIRE — résoudre le conditionnel pour ce
+   * livre-ci.
+   *
+   * Mesuré le 2026-08-15 : « Le Second » passe au moule `guide`, dont `requiresAction` vaut
+   * vrai. S2 spécialise donc juste, le juge refuse en bloc, et le run meurt à sa quatrième
+   * étape sur un conflit qui n'existe pas (D-115).
+   */
+  resolvedPolicies?: readonly { name: string; value: string }[];
 }
 
 /**
@@ -60,6 +75,34 @@ export interface PromptJudgeInput {
  * qu'il ne fait pas partie des 57 : ceux-ci écrivent le livre, celui-ci les inspecte.
  * L'ajouter au catalogue fausserait le référentiel, qui est LE compte unique du projet.
  */
+/**
+ * Le bloc qui dit au juge ce que valent RÉELLEMENT les variables tranchées par le moule.
+ *
+ * Il porte aussi la consigne de lecture qui va avec, et c'est elle qui compte : sans elle,
+ * donner les valeurs ne suffirait pas — le juge continuerait de comparer une spécialisation
+ * ferme à un gabarit conditionnel et d'y voir un désaccord.
+ */
+function politiquesResolues(
+  politiques: readonly { name: string; value: string }[] | undefined,
+): string[] {
+  if (politiques === undefined || politiques.length === 0) return [];
+  return [
+    "POLITIQUES DU LIVRE — ce que valent, POUR CE LIVRE, les variables que les gabarits",
+    "laissent conditionnelles. Les gabarits sont écrits pour les neuf moules ; la",
+    "spécialisation, elle, tranche pour celui-ci :",
+    ...politiques.map((politique) => `- {{${politique.name}}} = ${politique.value}`),
+    "",
+    "CE QUI N'EST DONC PAS UNE CONTRADICTION : une spécialisation qui transforme l'une de",
+    "ces variables en règle ferme (« INTERDIT de terminer un chapitre sans bloc Action »)",
+    "alors que son gabarit la formule au conditionnel (« pose la balise SI la politique",
+    "reçue le demande »). C'est le travail de la spécialisation, et les deux DISENT LA MÊME",
+    "CHOSE dès lors que la règle ferme s'accorde à la valeur ci-dessus. Ne signale un",
+    "conflit que si une spécialisation CONTREDIT une de ces valeurs — pas si elle la",
+    "précise. Ne raisonne jamais sur une politique hypothétique : elles sont toutes ici.",
+    "",
+  ];
+}
+
 export function buildJudgePrompt(input: PromptJudgeInput): string {
   const prompts = input.prompts
     .map((prompt) => `### ${prompt.key}\n${prompt.content}`)
@@ -74,6 +117,7 @@ export function buildJudgePrompt(input: PromptJudgeInput): string {
     "Exigences du livre qui DOIVENT se retrouver dans les prompts :",
     ...input.requirements.map((requirement) => `- ${requirement}`),
     "",
+    ...politiquesResolues(input.resolvedPolicies),
     "RÈGLES — cherche exactement trois choses, et rien d'autre :",
     "1. CONTRADICTIONS entre prompts (ex. la consigne de ton de E3 contredit celle de E1).",
     "2. OUBLIS : une exigence ci-dessus qu'aucun prompt ne porte.",

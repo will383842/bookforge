@@ -61,6 +61,32 @@ describe("construction du prompt du juge", () => {
     expect(prompt).toContain("E3-redacteur-chapitre");
   });
 
+  /**
+   * D-115. Le juge lit les gabarits avec leurs `{{marqueurs}}` intacts. Sans les valeurs
+   * réelles, il compare une spécialisation ferme (« INTERDIT de finir sans bloc Action »)
+   * à un gabarit conditionnel (« pose la balise SI la politique le demande ») et conclut à
+   * une contradiction — alors que résoudre le conditionnel EST le travail de la
+   * spécialisation. Le 2026-08-15, ce faux positif a tué le run à sa quatrième étape.
+   */
+  it("porte les politiques du moule RÉSOLUES, et dit qu'une règle ferme ne les contredit pas", () => {
+    const prompt = buildJudgePrompt({
+      ...ENTREE,
+      resolvedPolicies: [
+        { name: "actionPolicy", value: "Ce livre COMPORTE des pas d action." },
+        { name: "chapterEndingRule", value: "Le chapitre se termine par un aretenir PUIS un action." },
+      ],
+    });
+    expect(prompt).toContain("{{actionPolicy}}");
+    expect(prompt).toContain("Ce livre COMPORTE des pas d action.");
+    // La valeur seule ne suffit pas : c'est la consigne de lecture qui désamorce le faux
+    // positif. Sans elle, le juge redeviendrait libre d'y voir un désaccord.
+    expect(prompt).toMatch(/n'est donc pas une contradiction/i);
+  });
+
+  it("sans politiques fournies, n'invente aucun bloc — le prompt reste celui d'avant", () => {
+    expect(buildJudgePrompt(ENTREE)).not.toMatch(/POLITIQUES DU LIVRE/);
+  });
+
   it("demande explicitement de ne PAS inventer de reproche", () => {
     // Un juge qui cherche à tout prix à trouver quelque chose produit du bruit, et chaque
     // remarque coûte une recompilation.

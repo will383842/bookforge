@@ -1094,6 +1094,14 @@ async function jugerLesPrompts(
         `Profil de narration : ${ctx.narration?.name ?? "aucun profil imposé"}.`,
         `Marque Axion-IA : ${ctx.options.brand}.`,
       ],
+      // Les politiques tranchées par le moule, RÉSOLUES — et non laissées en marqueurs
+      // comme le reste (D-115). Le juge doit pouvoir vérifier qu'une spécialisation ferme
+      // s'ACCORDE à la politique du livre, au lieu de supposer qu'elle la contredit. Elles
+      // passent par `resolveVariables`, donc par la MÊME source que les prompts réels :
+      // recopier leur texte ici ferait juger le catalogue sur une politique inventée.
+      resolvedPolicies: Object.entries(
+        resolveVariables(["actionPolicy", "chapterEndingRule", "tensionPolicy"], ctx),
+      ).map(([name, value]) => ({ name, value })),
     },
     { runId, stepKey: ctx.step.key },
   );

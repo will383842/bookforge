@@ -5419,3 +5419,48 @@ l'a vu est le comptage des accolades de la réponse RÉELLE. Vérifier le produi
 statuts.
 
 Trois tests de non-régression sur `extractJson`, dont le cas réel réduit à sa forme minimale.
+
+## D-115 — Le juge des prompts raisonnait sur des politiques qu'il ne pouvait pas voir
+
+« Le Second » passe du moule `essai` au moule `guide` — pour que les pas d'action, interdits
+par le premier, redeviennent obligatoires. Le run meurt aussitôt, à sa quatrième étape, sur
+un refus BLOQUANT du juge des prompts :
+
+> Les blocs de fin de chapitre sont imposés de façon inconditionnelle par les spécialisations
+> de E3 (« INTERDIT : Terminer un chapitre sans bloc À retenir ni bloc Action ») […] alors
+> que les gabarits font dépendre ces balises de `{{chapterEndingRule}}` et de
+> `{{actionPolicy}}`. […] **Si la politique du moule n'autorise pas les pas d'action**, E3
+> pose des balises interdites pendant que E6 et E9 les refusent.
+
+Le raisonnement est impeccable et la conclusion est fausse, parce que la prémisse est
+invérifiable pour celui qui la pose. Le moule `guide` porte `requiresAction: true` : la
+politique de CE livre EXIGE les pas d'action. La spécialisation de S2 est donc juste, et
+c'est même précisément son métier — résoudre pour ce livre-ci un gabarit écrit pour les neuf
+moules.
+
+**La cause : le gel compile les prompts en laissant les variables en MARQUEURS** (« le gel a
+lieu au lancement, la bible et les chapitres n'existent pas encore » — et c'est correct). Le
+juge reçoit donc `{{actionPolicy}}` littéral. Il voit une spécialisation ferme en face d'un
+gabarit conditionnel, ne peut pas savoir laquelle des deux branches est active, et suppose la
+pire. Il a supposé une politique qui n'était pas celle du livre.
+
+**Décision : les politiques tranchées par le moule sont RÉSOLUES pour le juge**, et pour lui
+seul — `actionPolicy`, `chapterEndingRule`, `tensionPolicy`, via `resolveVariables`, donc via
+la même source que les prompts réels. Le prompt du juge porte désormais leurs valeurs et,
+surtout, la consigne de lecture qui va avec : une spécialisation qui transforme une de ces
+variables en règle ferme ne contredit rien tant qu'elle S'ACCORDE à la valeur donnée ; elle
+la précise. Le conflit ne se signale que sur un désaccord RÉEL, et le juge n'a plus le droit
+de raisonner sur une politique hypothétique — elles lui sont toutes fournies.
+
+Les autres variables restent des marqueurs : elles ne portent aucune décision structurelle,
+et les résoudre au gel remplacerait un faux positif par un prompt archivé qui n'a jamais été
+envoyé.
+
+**La leçon, cinquième du jour.** D-109, D-111, D-112, D-114, D-115 : à chaque fois un
+composant affirme quelque chose qu'il n'a pas les moyens de vérifier. Ici la victime est le
+CONTRÔLE lui-même — le garde-fou qui avait justement attrapé D-111 devient, faute de contexte,
+la cause de la panne. Un juge à qui l'on cache la moitié du dossier ne rend pas un jugement
+prudent : il rend un jugement faux.
+
+Deux tests de non-régression sur `buildJudgePrompt`, dont celui qui vérifie que la consigne
+de lecture accompagne les valeurs — les donner sans elle ne désamorcerait rien.
