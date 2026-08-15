@@ -675,6 +675,15 @@ function factsDigest(ctx: RunContext): string | undefined {
 const JUGES_DE_LA_TENSION = new Set(["J15-tension", "J17-fluidite", "J10-structure"]);
 
 /**
+ * Les juges dont un critère porte sur une décision prise par S6 (D-117).
+ *
+ * `strategie.ts` les nomme explicitement dans les commentaires du schéma :
+ * `forbiddenRepetitions` pour J5, `tensionDevices` pour J15, `storyRule` pour J6. Le
+ * schéma savait à qui il parlait ; le câblage ne l'a jamais suivi.
+ */
+const JUGES_QUI_DEPENDENT_DE_S6 = new Set(["J5-anti-redondance", "J6-ennui", "J15-tension"]);
+
+/**
  * LE MOULE RÉPERTOIRE, DIT AUX JUGES QUI LE PÉNALISENT SANS LE SAVOIR (D-116).
  *
  * `verdict.ts` pose en principe que le prompt d'un juge se construit UNIQUEMENT depuis sa
@@ -734,6 +743,51 @@ function contexteDuJuge(judgeKey: string, ctx: RunContext, coutures?: string): s
   if (judgeKey === "J3-exactitude") {
     const faits = factsDigest(ctx);
     if (faits !== undefined) blocs.push(faits);
+    // D-117 : les VERDICTS de R3, et pas seulement les faits bruts de R2. Un fait que le
+    // vérificateur croisé a marqué `refute` arrivait à J3 comme une entrée ordinaire de la
+    // base : le juge validait l'affirmation « puisqu'elle figure dans la FactBase », et
+    // l'erreur partait à l'impression.
+    const recoupement = ctx.outputs.get("R3");
+    if (recoupement !== undefined) {
+      blocs.push(
+        "VÉRIFICATION CROISÉE (R3) — le statut de chaque fait. Un fait marqué `refute` NE " +
+          "peut PAS servir d'appui : figurer dans la base ne vaut pas confirmation. Un fait " +
+          "`precaution` s'emploie avec sa réserve, jamais comme une certitude.\n" +
+          JSON.stringify(recoupement, null, 2),
+      );
+    }
+  }
+  // D-117 : J8 note « la fidélité au style guide du persona » — c'est le premier critère de
+  // sa grille — et ne recevait NI ce style guide NI les extraits d'étalonnage (`comparative`
+  // n'est pas déclaré pour lui). Il jugeait la fidélité à une voix qu'il n'avait jamais lue,
+  // donc à son idée d'un bon style.
+  if (judgeKey === "J8-voix-auteur") {
+    blocs.push(
+      "VOIX DE L'AUTEUR — c'est CE style guide que le texte doit servir, et non le bon goût " +
+        `général. Auteur : ${ctx.persona.penName}.\n` +
+        JSON.stringify(ctx.persona.styleGuide, null, 2) +
+        "\n\nEXTRAITS D'ÉTALONNAGE DE CET AUTEUR :\n" +
+        JSON.stringify(ctx.persona.sampleTexts, null, 2),
+    );
+  }
+  // D-117 : trois juges dont la grille dépend d'une décision prise par S6, et qui ne la
+  // recevaient jamais. Le schéma de S6 les nomme pourtant un par un : `forbiddenRepetitions`
+  // « porte à lui seul la frontière que J5 fait respecter », les boucles de `tensionDevices`
+  // sont celles que J15 cherche, et `storyRule.maxWordsWithoutStory` est le seuil de J6.
+  // Sans elle, J5 ne peut pas distinguer le mantra VOULU d'un tic de langage — et le faire
+  // corriger fait réécrire la phrase-pivot du livre.
+  if (JUGES_QUI_DEPENDENT_DE_S6.has(judgeKey)) {
+    const mecaniques = ctx.outputs.get("S6");
+    if (mecaniques !== undefined) {
+      blocs.push(
+        "MÉCANIQUES VOULUES DU LIVRE (S6) — ce que ce livre s'est engagé à faire. Le mantra " +
+          "central DOIT revenir d'une unité à l'autre : ce retour est la mécanique, pas une " +
+          "redondance. Seules les formulations listées dans `forbiddenRepetitions` sont " +
+          "interdites. `tensionDevices` dit où chaque boucle s'ouvre et se referme, et " +
+          "`storyRule.maxWordsWithoutStory` est le seuil de CE livre, pas un seuil général.\n" +
+          JSON.stringify(mecaniques, null, 2),
+      );
+    }
   }
   // J17 reçoit EN PLUS chaque couture (docs/08 §1) — la matière de sa spécialité.
   if (judgeKey === "J17-fluidite" && coutures !== undefined && coutures.length > 0) {

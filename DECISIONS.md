@@ -5522,3 +5522,45 @@ des juges qui avaient raison dans l'absolu et tort sur ce livre-ci. Un défaut q
 un run se corrige en une heure ; un défaut qui fait seulement baisser une note se paie à
 chaque livre, indéfiniment. Il n'a été trouvé ni par les tests ni par les juges, mais par une
 requête SQL sur les verdicts déjà rendus.
+
+## D-117 — Quatre juges notaient un critère dont ils n'avaient jamais reçu la pièce
+
+Suite directe de D-116, trouvée par le même audit parallèle. Le fil est le même, et il tient
+en une phrase : **`JudgeTarget` n'a qu'une porte d'entrée générique, `extraContext`, et elle
+n'était câblée que pour deux juges.** Chaque fois qu'une grille nomme une pièce du dossier,
+cette pièce n'avait aucun chemin pour arriver jusqu'au juge — et `computeScore` LÈVE si un
+critère n'est pas noté, donc le juge ne peut même pas s'abstenir. Il doit produire un chiffre.
+Un manque devient une note inventée, jamais une erreur visible.
+
+**J5, J6 et J15 ne recevaient pas S6.** Le schéma de S6 les nomme pourtant un par un, dans
+ses propres commentaires : `forbiddenRepetitions` « porte à lui seul la frontière que J5 fait
+respecter : sans cette liste, la répétition de l'idée et le tic de langage deviennent
+indiscernables » ; `tensionDevices` porte les boucles que J15 cherche ; `storyRule` fixe le
+seuil de J6. Le schéma savait à qui il parlait ; le câblage ne l'a jamais suivi. Conséquence
+la plus grave : le mantra central DOIT revenir d'une unité à l'autre — c'est la mécanique du
+livre — et J5, qui ignore cette liste, ne peut que le prendre pour une redondance. Le faire
+« corriger » envoie W1/W2 réécrire la phrase-pivot du livre.
+
+**J8 jugeait la fidélité au style guide sans le style guide.** Sa grille ouvre sur le critère
+`fidelite-style` — « le ton contredit le style guide » / « on reconnaît la voix du persona
+dans chaque page ». `comparative` n'est pas déclaré pour J8, donc aucun extrait d'étalonnage
+ne lui parvenait non plus. Il notait la fidélité à une voix qu'il n'avait jamais lue :
+c'est-à-dire son idée d'un bon style. Bloquant, et invisible.
+
+**J3 et W5 recevaient R2, jamais les verdicts de R3.** `factsDigest` ne lit que la FactBase
+brute. Un fait que le vérificateur croisé a marqué `refute` arrivait donc comme une entrée
+ordinaire, et le juge d'exactitude validait l'affirmation « puisqu'elle figure dans la base ».
+Silencieux, et il finit imprimé — le pire des trois.
+
+**Décision : `contexteDuJuge()` sert le dossier complet**, chacun avec sa consigne de lecture
+et non la seule donnée (leçon de D-115) : le statut R3 dit qu'un fait `refute` ne peut pas
+servir d'appui ; le bloc S6 dit que le retour du mantra EST la mécanique et que seules les
+formulations listées sont interdites ; le bloc J8 dit que c'est CE style guide qu'il faut
+servir, pas le bon goût général.
+
+**Ce qui reste ouvert et documenté** (constats du même audit, non traités ici) : J10 juge
+l'équilibre des chapitres sur un chapitre isolé et sans le contrat de longueur ; J2 doit
+appliquer une « liste noire compilée pour ce livre » qui n'existe nulle part dans le dépôt ;
+le tribunal des liminaires conclut « convergé » sans vérifier que toute la salve a parlé ; le
+rapport qualité est écrit avant les visuels, la couverture et le banc d'essai, et n'inclut ni
+J11 ni J16 ni J18 dans ses « juges bloquants » alors que deux d'entre eux le sont.
