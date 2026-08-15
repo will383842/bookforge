@@ -100,6 +100,17 @@ export interface UpDeps {
   ) => Promise<{ ok: boolean; detail?: string }>;
   fileExists: (path: string) => boolean;
   /**
+   * Quelqu'un écoute-t-il déjà sur ce port ? Injectable : un test n'ouvre pas de socket.
+   *
+   * Sert à ne PAS relancer un service déjà en vie. Le besoin est né d'une panne coûteuse
+   * (D-112) : `startDetached` lance inconditionnellement, si bien qu'un `up` sur une
+   * installation déjà démarrée créait un SECOND worker qui mourait aussitôt sur le port
+   * occupé — pendant que le premier, avec ses gabarits chargés en mémoire au démarrage,
+   * continuait de servir. `up` annonçait « démarré », et un prompt corrigé sur disque
+   * n'était jamais rechargé.
+   */
+  portEcoute?: (port: number) => Promise<boolean>;
+  /**
    * La sauvegarde quotidienne automatique (docs/18 §2). Injectable : aucun test ne doit
    * lancer un `pg_dump` ni écrire hors de son répertoire temporaire.
    */
@@ -128,6 +139,22 @@ export function realUpDeps(
         databaseUrl: databaseUrl(),
         repoRoot,
         ...(config ? { config } : {}),
+      });
+    },
+    async portEcoute(port) {
+      const { connect } = await import("node:net");
+      return new Promise<boolean>((resolve) => {
+        const socket = connect({ host: "127.0.0.1", port });
+        const conclure = (occupe: boolean): void => {
+          socket.destroy();
+          resolve(occupe);
+        };
+        socket.setTimeout(700);
+        socket.once("connect", () => conclure(true));
+        // Refus, délai dépassé, erreur : dans les trois cas personne ne répond. On ne
+        // distingue pas — la seule question posée est « faut-il lancer un service ? ».
+        socket.once("timeout", () => conclure(false));
+        socket.once("error", () => conclure(false));
       });
     },
     async openBrowser(url) {
@@ -369,6 +396,33 @@ export async function runUp(deps: UpDeps): Promise<{ steps: UpStepResult[]; ok: 
       label: "worker (pipeline + WebSocket)",
       status: "skipped",
       detail: "apps/worker pas encore présent (arrive au lot 3)",
+    });
+  } else if ((await deps.portEcoute?.(PORTS.websocket)) === true) {
+    /**
+     * UN WORKER TOURNE DÉJÀ — ET C'EST LUI QUI TRAVAILLE, PAS CELUI QU'ON ALLAIT LANCER.
+     *
+     * `up` lançait inconditionnellement. Le second worker mourait dans la seconde sur le
+     * port occupé, mais `startDetached` ne l'attend qu'une seconde et demie : `up`
+     * affichait « démarré — WebSocket sur le port 4781 », ce qui était vrai de l'ANCIEN
+     * processus et faux de celui qu'il venait de lancer.
+     *
+     * Le coût réel, mesuré le 2026-08-15 : un gabarit corrigé sur disque, `up` relancé,
+     * « seeds à jour » et « worker démarré » affichés — et le run suivant a exécuté
+     * l'ANCIENNE version de la règle, parce que le worker de 3 h 31 gardait son catalogue
+     * en mémoire. Trois heures de recherche jetées, sans une seule ligne rouge nulle part.
+     *
+     * D'où ce message, qui dit les deux choses qui comptent : le service tourne, et ses
+     * gabarits datent de SON démarrage — pas de votre dernière édition.
+     */
+    steps.push({
+      key: "worker",
+      label: "worker (pipeline + WebSocket)",
+      status: "skipped",
+      detail:
+        `déjà en cours sur le port ${PORTS.websocket} — RIEN n'a été relancé. Ses gabarits ` +
+        `datent de son propre démarrage : après avoir édité un prompt, arrêtez ce processus ` +
+        `(\`apps/worker/src/main.ts\`) puis relancez \`bookforge up\`, sinon la correction ` +
+        `ne sera pas chargée`,
     });
   } else {
     const lance = await deps.startDetached("worker", "pnpm", [

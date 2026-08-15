@@ -210,4 +210,32 @@ describe("bookforge up — enchaînement (docs/02 §5)", () => {
     expect(opened).toEqual(["http://localhost:4780"]);
     expect(steps.find((s) => s.key === "worker")?.detail).toContain("4781");
   });
+
+  /**
+   * D-112. Ce test tient la panne du 2026-08-15 : `up` relancé sur une installation déjà
+   * démarrée annonçait « worker démarré » alors que le processus qu'il venait de lancer
+   * mourait sur le port occupé, et que celui qui travaillait vraiment gardait en mémoire
+   * les gabarits chargés à SON démarrage. Un prompt corrigé n'était jamais rechargé, et
+   * rien nulle part ne le disait.
+   */
+  it("ne relance pas un worker déjà en écoute, et prévient que ses gabarits datent", async () => {
+    const started: string[] = [];
+    const { steps } = await runUp(
+      deps({
+        fileExists: () => true,
+        portEcoute: async (port) => port === 4781,
+        startDetached: async (label) => {
+          started.push(label);
+          return { ok: true };
+        },
+      }),
+    );
+    // Le studio, lui, doit toujours démarrer : la sonde ne répond que pour le worker.
+    expect(started).toEqual(["studio"]);
+    const worker = steps.find((s) => s.key === "worker");
+    expect(worker?.status).toBe("skipped");
+    expect(worker?.detail).toMatch(/déjà en cours/);
+    // La phrase doit nommer la CONSÉQUENCE, pas seulement l'état : c'est elle qui manquait.
+    expect(worker?.detail).toMatch(/gabarits/);
+  });
 });

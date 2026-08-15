@@ -5299,3 +5299,38 @@ démonstration que le contrôle de cohérence inter-prompts vaut ce qu'il coûte
 
 Persona créé dans la foulée pour ce livre : **Williams J.**, voix frontale, domaines
 d'analogies entreprise / sport de haut niveau / artisanat / armée / mécanique.
+
+## D-112 — `up` annonçait « worker démarré » sans jamais regarder s'il l'était déjà
+
+Suite immédiate de D-111, et la panne la plus coûteuse de la journée — parce qu'elle est
+SILENCIEUSE.
+
+Après avoir corrigé le gabarit R5 sur disque, `pnpm bookforge up` affiche « seeds du
+référentiel — à jour » puis « worker (pipeline + WebSocket) — démarré ». Le run relancé
+exécute R5… avec l'ANCIENNE règle 4. Vérification faite non pas sur le statut mais sur le
+produit : les trente analogies rendues étaient domestiques (voiture, jardin, école, météo),
+aucune ne venant des domaines de l'auteur. Puis sur le prompt réellement envoyé
+(`LlmCall.request`) : l'ancienne liste y était, la nouvelle règle absente.
+
+**La cause : `startDetached` lance INCONDITIONNELLEMENT.** Le worker charge son catalogue de
+gabarits en mémoire au démarrage (`loadTemplates()` dans `main.ts`, lecture disque unique).
+Celui qui tournait datait de 3 h 31 ; l'édition du gabarit datait de 6 h 42. `up` a bien
+lancé un second worker — qui est mort dans la seconde sur le port 4781 déjà pris. Mais
+`startDetached` ne l'observe qu'une seconde et demie, et surtout `up` affichait alors une
+phrase vraie de l'ANCIEN processus et fausse du nouveau. Aucune ligne rouge nulle part.
+
+Il n'existe par ailleurs aucune commande `down` : `pnpm bookforge down` sort en erreur avec
+l'aide générale. Rien, dans l'outil, ne permettait donc de recharger un prompt corrigé.
+
+**Décision : `up` sonde le port avant de lancer.** Si quelqu'un écoute déjà sur 4781,
+l'étape passe en `IGNORÉE` avec la phrase qui manquait — le service tourne, RIEN n'a été
+relancé, et **ses gabarits datent de son propre démarrage**. La conséquence est nommée, pas
+seulement l'état : c'est cette moitié-là qui a coûté un run.
+
+**Reste ouvert, et assumé comme tel :** pas de commande `bookforge down` / `restart`. La
+remédiation reste manuelle (tuer le processus `apps/worker/src/main.ts` puis `up`). Le
+message la nomme explicitement plutôt que de laisser l'utilisateur la deviner.
+
+**La leçon.** Même famille que D-109 et D-111, troisième forme : un composant affirme un
+succès qu'il n'a pas vérifié. Ici, le seul contrôle qui l'a vu est la lecture du prompt
+RÉELLEMENT ENVOYÉ au modèle. Vérifier le produit, jamais les statuts.
