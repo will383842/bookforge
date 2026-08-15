@@ -5781,3 +5781,46 @@ critère). Le motif est si régulier qu'il mérite un contrôle propre : **tout 
 règle nomme un référentiel doit déclarer la variable qui le porte.** À défaut d'un test, la
 question à se poser devant chaque règle est simple — « celui qui lit cette phrase a-t-il de
 quoi lui obéir ? »
+
+## D-124 — Aucune reprise d'étape n'apprenait de son échec
+
+Le défaut le plus coûteux de la journée, et il était sous mes yeux depuis des heures.
+
+**Il existait DEUX mécanismes de reprise, et un seul apprenait.**
+
+- La reprise de SCHÉMA, dans la passerelle, renvoie au modèle « la réponse précédente ne
+  respecte pas le schéma attendu — corrige EXACTEMENT ces points ». Elle marche : S6 a abouti
+  au deuxième essai grâce à elle (D-114).
+- La reprise d'ÉTAPE — `failStep` remet l'étape en `pending`, le moteur la rejoue —
+  recompilait le MÊME prompt, à l'identique. **Le modèle ne savait rien de son échec.**
+
+**La preuve, mesurée sur le prompt réellement envoyé :**
+
+```sql
+SELECT position('TROP COURT' in request::text) ...  →  0
+```
+
+Le message de refus, écrit avec soin pour être lu par le modèle, n'allait qu'en base.
+
+**Ce que ça a coûté, sur le seul chapitre 1 de « Le Second » :**
+
+- `{{/lexique}}` posé TROIS fois de suite — le modèle ne pouvait pas apprendre (D-121) ;
+- 1315, puis 1245, puis 1159 mots pour 1920 visés — ce n'était pas une dégradation, c'était
+  la DISPERSION de trois tirages indépendants. J'en avais tiré la conclusion inverse (D-122 :
+  « repartir de zéro sous reproche comprime ») ; elle était fausse, il n'y avait pas de
+  reproche du tout ;
+- deux heures passées à écrire de meilleurs messages de refus que personne ne lisait.
+
+**Décision : `rappelDeLEchec()` ajoute au prompt compilé, en fin comme la spécialisation S2,
+un bloc « TA TENTATIVE PRÉCÉDENTE A ÉTÉ REFUSÉE » portant l'erreur exacte** et la consigne de
+la traiter avant tout le reste. Cela vaut pour TOUTES les étapes LLM, pas seulement E3 :
+balises, structure, longueur, contraintes de moule.
+
+**Résultat immédiat, à la deuxième tentative : 1 706 mots** — dans la tolérance, chapitre
+accepté. Après six tentatives aveugles qui n'avaient jamais dépassé 1 557.
+
+**La leçon, et elle m'est adressée.** J'ai passé la journée à répéter qu'il faut vérifier le
+PRODUIT et non le statut. Je l'ai appliqué partout — sauf à mes propres messages d'erreur.
+J'ai écrit trois versions successives d'un texte destiné à un modèle sans jamais vérifier
+qu'il lui parvenait. Une requête `position(... in request)` — la même que celle qui avait
+démasqué D-112 le matin — l'aurait montré en dix secondes.

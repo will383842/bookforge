@@ -207,6 +207,50 @@ function figuresPlanifiees(ctx: RunContext): string[] {
     .filter((cle): cle is string => typeof cle === "string");
 }
 
+/**
+ * DIRE AU MODÈLE POURQUOI SON TOUR PRÉCÉDENT A ÉCHOUÉ (D-124).
+ *
+ * Il existait DEUX mécanismes de reprise, et un seul apprenait.
+ *
+ * - La reprise de SCHÉMA, dans la passerelle, renvoie au modèle « la réponse précédente ne
+ *   respecte pas le schéma — corrige EXACTEMENT ces points ». Elle marche : S6 a été rendu
+ *   au deuxième essai grâce à elle.
+ * - La reprise d'ÉTAPE — `failStep` remet l'étape en `pending`, le moteur la rejoue —
+ *   recompilait le MÊME prompt, à l'identique. Le modèle ne savait rien de son échec.
+ *
+ * Mesuré le 2026-08-15 sur `E3:chapitre:1`. Trois séries de trois tentatives, chacune
+ * aveugle : `{{/lexique}}` posé trois fois de suite ; puis 1315, 1245, 1159 mots pour 1920
+ * visés — une simple dispersion, pas une correction. Le message de refus était pourtant
+ * juste, précis, et écrit pour être lu par le modèle. Il n'allait qu'en base : `position
+ * ('TROP COURT' in request)` valait **0** sur le prompt réellement envoyé.
+ *
+ * Deux heures ont été passées à écrire de meilleurs messages de refus que personne ne lisait.
+ *
+ * Le bloc est ajouté À LA FIN du prompt compilé, comme la spécialisation S2 : le gabarit
+ * reste identifiable dans la trace archivée, et l'on voit ce qui a été ajouté à quoi.
+ */
+function rappelDeLEchec(
+  compiled: ReturnType<typeof compilePrompt>,
+  precedent: { error?: string | null; attempt?: number | null } | null | undefined,
+): ReturnType<typeof compilePrompt> {
+  const erreur = precedent?.error;
+  if (erreur === null || erreur === undefined || erreur === "") return compiled;
+  const bloc = [
+    "",
+    "",
+    "## TA TENTATIVE PRÉCÉDENTE A ÉTÉ REFUSÉE",
+    "",
+    "Ce n'est pas un avertissement général : c'est le contrôle mécanique qui a examiné ta",
+    "réponse précédente et l'a rejetée pour cette raison exacte.",
+    "",
+    erreur,
+    "",
+    "Traite ce point AVANT tout le reste. Rendre la même réponse la fera refuser à",
+    "l'identique — le contrôle est mécanique, il ne change pas d'avis.",
+  ].join("\n");
+  return { ...compiled, content: compiled.content + bloc };
+}
+
 /* ============================================================ spécialisation S2 */
 
 /**
@@ -659,7 +703,9 @@ export async function executeStep(
   const inputHash = computeInputHash(step.key, values);
   const existant = await prisma.stepState.findUnique({
     where: { runId_stepKey: { runId, stepKey: step.key } },
-    select: { status: true, inputHash: true, output: true },
+    // `error` et `attempt` : la reprise doit SAVOIR pourquoi le tour précédent a échoué
+    // (D-124). Sans eux, on renvoyait le même prompt à l'identique.
+    select: { status: true, inputHash: true, output: true, error: true, attempt: true },
   });
   if (
     existant?.status === "done" &&
@@ -682,7 +728,10 @@ export async function executeStep(
   if (prise === "taken") return dejaPrise(deps, step);
 
   // ------------------------------------------------- compilation + VÉRIF-PROMPTS
-  const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  const compiled = rappelDeLEchec(
+    specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2")),
+    existant,
+  );
   const issues = lintPrompt(template, compiled, {
     language: langueDeLint(step, template.key),
     knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
