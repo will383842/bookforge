@@ -25,6 +25,7 @@ variables:
   - chapterVisuals
   - wordsPerChapterTarget
   - chapterEndingRule
+  - glossary
   - forbidden
 selfChecks:
   - "La fin de chapitre suit EXACTEMENT la règle reçue en contexte, y compris sur la présence ou l'absence d'un encadré À retenir et d'un pas d'action ; aucune de ces deux balises n'est posée si la règle ne la demande pas, et l'encadré, quand il est demandé, est unique dans le chapitre."
@@ -83,6 +84,11 @@ placement est décidé :
 Longueur cible de CE chapitre : {{wordsPerChapterTarget}} mots. C'est la part du chapitre,
 arrêtée par le plan — jamais la longueur du livre entier.
 
+Glossaire du livre — la liste FERMÉE des termes qui auront une entrée au lexique. Un
+`{{lexique:…}}` posé sur un terme absent de cette liste crée un lien mort et fait ÉCHOUER la
+pièce :
+{{glossary}}
+
 Interdits du moule, non négociables :
 {{forbidden}}
 
@@ -99,8 +105,12 @@ RÈGLES
 3. Explique par l'analogie et l'exemple avant d'expliquer par le concept. Un lecteur de dix
    ans doit visualiser l'idée ; un expert doit la trouver juste.
 4. {{chapterEndingRule}}
-5. Marque d'un `{{lexique:terme}}` chaque terme technique à sa PREMIÈRE occurrence, une
-   seule fois.
+5. Marque d'un `{{lexique:terme}}` UNIQUEMENT les termes de la liste de glossaire reçue
+   ci-dessus, à leur PREMIÈRE occurrence, une seule fois chacun. **La liste est fermée.** Un
+   terme technique qui n'y figure pas s'explique dans la phrase, en mots ordinaires, et ne
+   reçoit AUCUNE balise : le lexique final est bâti sur cette liste, et une balise hors liste
+   pointerait vers une entrée qui n'existera jamais — le contrôle mécanique refuse alors le
+   chapitre entier (D-123). Tu n'ajoutes jamais un terme au glossaire : ce n'est pas ton rôle.
 6. Pose un `{{fig:<clé>}}` pour CHAQUE visuel arrêté par le plan pour ce chapitre, à
    l'endroit que son `placement` décrit — la clé recopiée à l'IDENTIQUE, une fois chacune.
    Tu n'en inventes AUCUNE autre : une clé hors du plan n'a pas d'image derrière elle et

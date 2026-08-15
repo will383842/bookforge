@@ -12,6 +12,7 @@ variables:
   - stories
   - facts
   - analogies
+  - glossary
   - forbidden
 selfChecks:
   - "Le texte s'ouvre sur du concret vécu : une scène, une personne, une question — jamais sur une définition."
@@ -50,6 +51,11 @@ Faits vérifiés utilisables. Tu ne peux avancer AUCUN chiffre absent de cette l
 Analogies disponibles :
 {{analogies}}
 
+Glossaire du livre — la liste FERMÉE des termes qui auront une entrée au lexique. Un
+`{{lexique:…}}` posé sur un terme absent de cette liste crée un lien mort et fait ÉCHOUER la
+pièce :
+{{glossary}}
+
 Interdits du moule, non négociables :
 {{forbidden}}
 
@@ -66,7 +72,7 @@ RÈGLES
 5. Un chiffre sans source dans FAITS est une faute : soit tu cites, soit tu n'avances pas le chiffre.
 6. Un lecteur de dix ans doit comprendre chaque phrase : douze mots en moyenne, jamais plus de vingt-cinq, une idée par phrase, l'analogie du quotidien avant le mot exact.
 7. Aucun superlatif non étayé, aucune promesse de résultat.
-8. Balises : n'emploie ici que `{{lexique:terme}}` si un terme technique apparaît vraiment pour la première fois. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. Ni `{{aretenir}}` ni `{{action}}` en ouverture : ils ferment le chapitre.
+8. Balises : n'emploie ici `{{lexique:terme}}` que pour un terme de la liste de glossaire reçue ci-dessus, et seulement s'il apparaît vraiment pour la première fois. La liste est FERMÉE : un terme qui n'y figure pas ne reçoit aucune balise, sous peine de faire échouer le chapitre (D-123). Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. Ni `{{aretenir}}` ni `{{action}}` en ouverture : ils ferment le chapitre.
 9. N'écris ni le titre du chapitre, ni son numéro : la page d'ouverture les compose à part.
 
 **DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LA PIÈCE ENTIÈRE.** Elles se ressemblent,

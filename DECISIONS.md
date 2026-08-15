@@ -5747,3 +5747,37 @@ sur un compte de mots qu'il estime mal.
 refuse sans rendre la réussite atteignable. Celui-ci mesurait juste, nommait juste, et
 poussait le modèle dans le mur : trois tentatives, trois textes plus courts. Un contrôle ne
 vaut que par ce qu'il rend possible ensuite.
+
+## D-123 — E2 et E3 posaient des balises de lexique sans connaître le glossaire
+
+Ce défaut avait été PRÉDIT le matin même par l'audit parallèle, classé CERTAIN. Il est tombé
+l'après-midi, mot pour mot :
+
+> Le terme « consigne écrite » est marqué `{{lexique:…}}` mais absent du glossaire : le lien
+> serait mort.
+
+**Deux règles s'ignoraient.** E3 disait : « Marque d'un `{{lexique:terme}}` **chaque terme
+technique** à sa première occurrence ». Le validateur mécanique, lui, n'accepte que les termes
+du glossaire du livre — lequel est bâti par A3 sous une règle restrictive : « un terme n'entre
+au glossaire que s'il sert dans au moins deux chapitres ». Le rédacteur obéissait donc à sa
+consigne et se faisait refuser par un contrôle qui appliquait l'autre.
+
+**La cause, exactement la signature de D-111 :** la variable `glossary` EXISTE en contexte,
+et cinq gabarits la reçoivent — U1, U5, I2, P1, W4. Les deux seuls qui POSENT ces balises,
+E2 et E3, ne la recevaient pas. Ils devaient deviner une liste fermée qu'on ne leur montrait
+pas.
+
+**Décision : E2 et E3 reçoivent `glossary`**, présenté comme ce qu'il est — une liste FERMÉE —
+et leur règle change de nature : ne marquer QUE les termes de cette liste, jamais « chaque
+terme technique ». Un terme hors liste s'explique dans la phrase, en mots ordinaires, sans
+balise. Il est dit explicitement qu'enrichir le glossaire n'est pas leur rôle : c'est celui
+d'A3, en amont.
+
+**La leçon, troisième variante du jour.** Un gabarit à qui l'on demande de respecter une
+contrainte sans lui donner la donnée qui la définit ne peut qu'échouer — et il échoue en
+ayant obéi. C'est D-111 (R5 ignorait `analogyDomains`), c'est D-115 (le juge des prompts
+ignorait les politiques du moule), c'est D-117 (quatre juges ignoraient la pièce de leur
+critère). Le motif est si régulier qu'il mérite un contrôle propre : **tout gabarit dont une
+règle nomme un référentiel doit déclarer la variable qui le porte.** À défaut d'un test, la
+question à se poser devant chaque règle est simple — « celui qui lit cette phrase a-t-il de
+quoi lui obéir ? »
