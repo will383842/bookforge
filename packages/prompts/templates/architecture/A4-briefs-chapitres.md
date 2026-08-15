@@ -121,6 +121,16 @@ RÈGLES
     les exclut. Un brief qui commande un pas d'action que le moule interdit fait écrire au
     rédacteur une balise qu'il n'a pas le droit de poser.
 
+11. **LE TEST DE TRANSPOSITION.** Avant d'écrire un brief, relis-le en remplaçant mentalement
+    le sujet du livre par un sujet voisin. S'il reste vrai mot pour mot, ce n'est pas un
+    chapitre de CE livre : c'est du conseil général, et le lecteur qui a payé pour ce titre
+    reçoit autre chose. L'`objective` doit NOMMER la propriété du sujet sur laquelle le
+    chapitre repose — celle qu'on ne trouverait pas ailleurs. Mesuré (D-118) : sur un livre
+    consacré à l'IA, trois briefs sur neuf ne contenaient pas un seul marqueur du sujet et
+    auraient marché à l'identique avec un stagiaire humain, alors que la base de faits était
+    à 100 % sur le sujet. Un brief générique produit un chapitre générique, et aucun juge
+    n'attrape ça : tous jugent la qualité, aucun ne juge l'APPARTENANCE au sujet.
+
 FORMAT DE SORTIE
 
 Un objet JSON, et rien d'autre :

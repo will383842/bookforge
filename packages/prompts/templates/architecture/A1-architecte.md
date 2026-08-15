@@ -114,6 +114,17 @@ RÈGLES
 8. Les titres sont des titres de TRAVAIL : cherche la justesse, pas l'accroche — la passe
    des titres internes les réécrira pour donner envie.
 9. Respecte les interdits du moule dans chaque promesse de chapitre.
+10. **LE TEST DE TRANSPOSITION — un chapitre qui marcherait sur un autre sujet n'appartient
+    pas à ce livre.** Pose-toi, pour chaque chapitre : si je remplaçais le sujet du livre par
+    un sujet voisin, ce chapitre resterait-il vrai mot pour mot ? S'il reste vrai, il ne dit
+    rien du sujet — c'est du conseil général déguisé en chapitre, et le lecteur qui a payé
+    pour CE titre reçoit autre chose. Chaque chapitre doit tourner sur une propriété
+    SPÉCIFIQUE de son sujet, une propriété que le lecteur ne trouverait pas ailleurs, et le
+    brief doit pouvoir la nommer en une phrase. Mesuré sur un livre réel (D-118) : trois
+    chapitres sur neuf d'un livre consacré à l'IA — écrire sa semaine sur une feuille,
+    rédiger une fiche de poste, ouvrir un fichier de consignes — auraient marché à
+    l'identique avec un stagiaire humain. Le socle documentaire était pourtant à 100 % sur le
+    sujet : la dérive n'est pas venue des faits, elle est venue de l'architecture.
 
 FORMAT DE SORTIE
 

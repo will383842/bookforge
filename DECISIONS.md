@@ -5564,3 +5564,56 @@ appliquer une « liste noire compilée pour ce livre » qui n'existe nulle part 
 le tribunal des liminaires conclut « convergé » sans vérifier que toute la salve a parlé ; le
 rapport qualité est écrit avant les visuels, la couverture et le banc d'essai, et n'inclut ni
 J11 ni J16 ni J18 dans ses « juges bloquants » alors que deux d'entre eux le sont.
+
+## D-118 — Trois chapitres sur neuf n'appartenaient pas au sujet du livre
+
+Will, devant le sommaire de « Le Second » : « donc est-ce bien lié à l'IA ce sommaire et ce
+livre ou pas ? » La question était juste, et la mesure lui a donné raison.
+
+**Le socle documentaire était irréprochable** : 26 faits en base, **100 % sur l'IA**, sourcés
+et datés (Ifop sur les artisans, baromètre BCG « AI at Work », analyse du CESE du 14 janvier
+2025). La dérive n'est donc pas venue de la recherche.
+
+**Elle est venue de l'architecture.** Comptage des marqueurs du sujet dans chaque brief
+(`objective` + `promise` + `transformation`) :
+
+```
+CH 1  L'entretien d'embauche               4
+CH 2  La semaine posée sur une feuille     0
+CH 3  La fiche de poste tient sur 8 lignes 0
+CH 4  La feuille scotchée près de la caisse 0
+CH 5  Écrire ce qu'il ne doit pas faire    1
+CH 6  Le premier travail rendu             1
+CH 7  La réponse qui a l'air juste         6
+CH 8  Corriger la fiche, pas la réponse    2
+CH 9  Le tiroir qu'on ne rouvre pas        1
+```
+
+Écrire sa semaine sur une feuille, rédiger une fiche de poste, ouvrir un fichier de
+consignes : ces trois chapitres auraient marché **à l'identique avec un stagiaire humain**.
+Ils n'exploitent aucune propriété qui distingue une IA — pas de mémoire d'une session à
+l'autre, plausible sans être exacte, jamais un « je ne sais pas », aucune responsabilité,
+disponible à trois heures du matin. À l'inverse, les chapitres 6 et 7 sont irréductiblement
+du sujet : repérer dans une sortie un tarif que personne n'a fourni, distinguer le plausible
+de l'exact.
+
+**Pourquoi aucun garde-fou ne l'a vu.** Les 17 juges notent la QUALITÉ — clarté, exactitude,
+tension, voix, structure. **Aucun ne juge l'APPARTENANCE au sujet.** Un chapitre générique
+bien écrit passe tous les juges. Le seul contrôle qui l'a attrapé est une question humaine
+devant le sommaire, et un comptage de vocabulaire.
+
+**Décision : le TEST DE TRANSPOSITION entre dans A1 (règle 10) et A4 (règle 11).** Formulé de
+façon GÉNÉRALE et non propre à l'IA, parce que le défaut l'est : « relis le brief en
+remplaçant mentalement le sujet du livre par un sujet voisin ; s'il reste vrai mot pour mot,
+ce n'est pas un chapitre de CE livre. » A4 doit en outre NOMMER dans l'`objective` la
+propriété du sujet sur laquelle le chapitre repose.
+
+Le public du livre passe au passage de `grand-public` à `dirigeants` : le registre avait glissé
+vers le commerçant et l'artisan (la caisse, les tarifs affichés), loin de la cible de Will.
+
+**La leçon.** Toutes les pannes précédentes de la journée étaient des défauts de MÉCANIQUE —
+un prompt qui contredit un autre, un contrôle sans dossier, un diagnostic faux. Celle-ci est
+un défaut de FOND : le pipeline a produit un livre cohérent, actionnable, bien construit, et
+à côté de son sujet sur un tiers de sa surface. Aucun test ne peut attraper ça. C'est
+exactement le genre de chose pour laquelle le point de contrôle du sommaire existe — et c'est
+la première fois qu'il sert vraiment.
