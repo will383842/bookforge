@@ -5464,3 +5464,61 @@ prudent : il rend un jugement faux.
 
 Deux tests de non-régression sur `buildJudgePrompt`, dont celui qui vérifie que la consigne
 de lecture accompagne les valeurs — les donner sans elle ne désamorcerait rien.
+
+## D-116 — Trois juges notaient l'inverse de ce que le moule impose, et personne ne l'avait vu
+
+Trouvé par un audit parallèle lancé pendant la génération de « Le Second », puis **confirmé
+sur les données du livre pilote** avant toute correction.
+
+Le moule `guide` porte `allowsCrossChapterTension: false` — c'est un RÉPERTOIRE : « le lecteur
+qui ouvre la méthode 7 sans avoir lu la 3 ne doit rien manquer ». `tensionPolicy`, `A4` et
+`E8` en tirent les consignes correctes : aucune boucle ouverte vers le chapitre suivant,
+aucune fin en tremplin, et une clôture sur « À retenir » puis pas d'action.
+
+Trois grilles de juges disent exactement le contraire :
+
+- **J15-tension**, critère « fins de chapitre en tremplin » : `[3, "Le chapitre se termine
+  par un résumé plat."]` … `[9, "La fin donne envie de commencer le suivant immédiatement."]`
+  — le livre CONFORME décroche l'ancre basse par construction ;
+- **J17-fluidite**, critère « promesse-tremplin » : 3/10 quand le chapitre suivant n'ouvre pas
+  sur la promesse du précédent, et son critère `rappels` sanctionne « l'amnésie totale » —
+  qui est précisément ce qu'un répertoire exige ;
+- **J10-structure**, critère « progression » : 3/10 si « l'ordre des chapitres pourrait être
+  permuté sans perte » — la définition même d'un répertoire.
+
+**LA PREUVE, mesurée sur le livre pilote (même moule `guide`) avant d'écrire une ligne de
+correctif :**
+
+```
+judgeKey       | verdicts | moyenne | mini | maxi | passes
+J15-tension    |       21 |    5.82 |  3.9 |  6.8 |      0
+J17-fluidite   |        1 |    6.50 |  6.5 |  6.5 |      0
+J10-structure  |       20 |    6.75 |  5.0 |  7.5 |      0
+```
+
+**42 verdicts, zéro passage.** Les 21 verdicts de J15 sont les 3 boucles maximales brûlées sur
+chacun des 7 chapitres : des passes de réécriture qui ne POUVAIENT pas aboutir, puisque W1
+n'a pas le droit d'ajouter les balises qui manqueraient. Le livre n'est sorti que parce que
+Will a arbitré à la main, chapitre par chapitre. Le coût était donc payé en quota, en temps
+et en arbitrages humains — sans que rien nulle part ne le nomme.
+
+**Décision : les juges reçoivent la politique du moule par `extraContext`.** On ne touche NI
+aux grilles (justes pour les cinq moules narratifs) NI au principe d'indépendance des juges
+que pose `verdict.ts` — on leur donne la seule information qui leur manquait, par le canal
+déjà prévu et déjà utilisé pour J3 et J17. Le bloc ne se contente pas d'énoncer la politique :
+il dit ce qui n'est PAS un défaut, puis ce qu'il faut juger à la place — la tension à
+l'INTÉRIEUR de l'unité. Sans cette seconde moitié, la grille resterait la seule consigne
+opératoire (leçon de D-115, apprise trois heures plus tôt).
+
+**Au passage, un D-113 latent supprimé.** La règle « J3 reçoit les faits » était recopiée à
+quatre endroits, celle de J17 à un cinquième. `contexteDuJuge()` les remplace tous les cinq.
+
+**Portée.** Cinq moules sur neuf ont `allowsCrossChapterTension: false`. Le défaut les
+concernait tous, depuis toujours.
+
+**Ce que cet incident dit du dispositif.** Sixième de la journée, et le plus coûteux parce
+qu'il ne plantait pas : il dégradait silencieusement chaque livre en le faisant refuser par
+des juges qui avaient raison dans l'absolu et tort sur ce livre-ci. Un défaut qui fait échouer
+un run se corrige en une heure ; un défaut qui fait seulement baisser une note se paie à
+chaque livre, indéfiniment. Il n'a été trouvé ni par les tests ni par les juges, mais par une
+requête SQL sur les verdicts déjà rendus.

@@ -488,7 +488,7 @@ export async function runChapterTribunal(
           text: texte,
           readingContract: readingContract(ctx),
           calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
-          extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
+          extraContext: contexteDuJuge(juge.key, ctx),
         },
         meta: { runId, stepKey: `${judgeNum(juge.key)}:chapitre:${chapterIndex}:boucle:${boucle}` },
         threshold: juge.threshold,
@@ -665,6 +665,85 @@ function pieceDuChapitre(ctx: RunContext, chapterIndex: number): PieceEcrite {
 function factsDigest(ctx: RunContext): string | undefined {
   const r2 = ctx.outputs.get("R2");
   return r2 === undefined ? undefined : JSON.stringify(r2, null, 2);
+}
+
+/**
+ * Les juges dont la GRILLE récompense la tension d'un chapitre à l'autre. Leurs ancres sont
+ * écrites pour un livre qui se lit dans l'ordre ; sur un moule RÉPERTOIRE, elles notent
+ * l'inverse de ce que le livre doit être.
+ */
+const JUGES_DE_LA_TENSION = new Set(["J15-tension", "J17-fluidite", "J10-structure"]);
+
+/**
+ * LE MOULE RÉPERTOIRE, DIT AUX JUGES QUI LE PÉNALISENT SANS LE SAVOIR (D-116).
+ *
+ * `verdict.ts` pose en principe que le prompt d'un juge se construit UNIQUEMENT depuis sa
+ * grille — c'est ce qui garantit son indépendance, et on n'y touche pas. Mais trois grilles
+ * récompensent explicitement ce qu'un moule répertoire INTERDIT :
+ *
+ * - J15, critère « fins de chapitre en tremplin » : 3/10 pour « se termine par un résumé
+ *   plat » — or `chapterEndingRule` PRESCRIT de finir sur un « À retenir » puis un pas
+ *   d'action. Le livre conforme décroche l'ancre basse par construction ;
+ * - J17, critère « promesse-tremplin » : 3/10 quand le chapitre suivant n'ouvre pas sur la
+ *   promesse du précédent — or A4 interdit à une fin de renvoyer au chapitre suivant ;
+ * - J10, critère « progression » : 3/10 si « l'ordre pourrait être permuté sans perte » —
+ *   or la permutabilité EST la définition d'un répertoire.
+ *
+ * MESURÉ sur le livre pilote, même moule `guide` : 42 verdicts rendus par ces trois juges,
+ * **zéro passage**. J15 tourne à 5,82 de moyenne pour un seuil de 7,5, et ses 21 verdicts
+ * sont les 3 boucles maximales brûlées sur chacun des 7 chapitres — des réécritures qui ne
+ * pouvaient pas aboutir, puis un arbitrage humain chapitre par chapitre. Le livre n'est
+ * sorti que parce que Will a tranché à la main.
+ *
+ * On ne change donc NI la grille (juste pour les moules narratifs) NI le principe
+ * d'indépendance : on donne au juge la seule information qui lui manquait, par le canal
+ * déjà prévu (`extraContext`, docs/08 §1). Et on ne se contente pas d'énoncer la politique :
+ * on dit comment noter avec — sans quoi la grille resterait sa seule consigne opératoire
+ * (leçon de D-115).
+ */
+function politiqueDuMoule(ctx: RunContext): string | undefined {
+  if (ctx.mold.structure.allowsCrossChapterTension) return undefined;
+  return [
+    `Ce livre est un RÉPERTOIRE (moule « ${ctx.mold.key} ») : chaque unité doit se suffire.`,
+    "Un lecteur qui ouvre la septième sans avoir lu la troisième ne doit rien manquer.",
+    "",
+    "CE QUI N'EST DONC PAS UN DÉFAUT, et que tu ne dois jamais sanctionner :",
+    "- une fin de chapitre qui ne renvoie pas au suivant et n'ouvre aucune boucle vers lui :",
+    "  le livre l'INTERDIT à ses rédacteurs ;",
+    "- une fin sur un encadré « À retenir » puis un pas d'action : c'est la clôture que le",
+    "  moule PRESCRIT, pas un résumé plat faute de mieux ;",
+    "- des chapitres dont l'ordre pourrait être permuté : c'est la définition d'un",
+    "  répertoire, et c'est ce que le lecteur vient y chercher.",
+    "",
+    "CE QUE TU JUGES À LA PLACE — la tension À L'INTÉRIEUR de l'unité : la question posée en",
+    "ouverture et refermée avant la fin, la promesse tenue dans la même unité, l'élan qui",
+    "porte d'une section à la suivante, l'ennui d'un passage qui s'étire. Un chapitre qui se",
+    "lit d'une traite mérite la note haute même s'il ne promet rien à celui qui suit.",
+  ].join("\n");
+}
+
+/**
+ * TOUT le contexte spécifique d'un juge, en UN seul endroit.
+ *
+ * La règle « J3 reçoit les faits » était recopiée à quatre endroits, celle de J17 à un
+ * cinquième. Quatre copies d'une même décision finissent par diverger — défaut D-113, ici à
+ * l'état latent. Une seule fonction, appelée par les cinq sites.
+ */
+function contexteDuJuge(judgeKey: string, ctx: RunContext, coutures?: string): string | undefined {
+  const blocs: string[] = [];
+  if (judgeKey === "J3-exactitude") {
+    const faits = factsDigest(ctx);
+    if (faits !== undefined) blocs.push(faits);
+  }
+  // J17 reçoit EN PLUS chaque couture (docs/08 §1) — la matière de sa spécialité.
+  if (judgeKey === "J17-fluidite" && coutures !== undefined && coutures.length > 0) {
+    blocs.push(coutures);
+  }
+  if (JUGES_DE_LA_TENSION.has(judgeKey)) {
+    const politique = politiqueDuMoule(ctx);
+    if (politique !== undefined) blocs.push(politique);
+  }
+  return blocs.length === 0 ? undefined : blocs.join("\n\n");
 }
 
 /**
@@ -1014,7 +1093,7 @@ export async function runPiecesTribunal(
           calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
           // J3 « croise avec la FactBase » (annexe D.1) : sans elle, il jugerait l'exactitude
           // de mémoire — précisément ce qu'il existe pour empêcher.
-          extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
+          extraContext: contexteDuJuge(juge.key, ctx),
         },
         meta: { runId, stepKey: `${judgeNum(juge.key)}:pieces:boucle:${boucle}` },
         threshold: juge.threshold,
@@ -1231,7 +1310,7 @@ export async function runRejudgeDiff(
           text: chapitre.content,
           readingContract: readingContract(ctx),
           calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
-          extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
+          extraContext: contexteDuJuge(juge.key, ctx),
         },
         meta: { runId, stepKey: `${judgeNum(juge.key)}:rediff:chapitre:${chapterIndex}:boucle:1` },
         threshold: juge.threshold,
@@ -1346,8 +1425,7 @@ export async function runDoubleJury(
         text: manuscritMelange,
         readingContract: readingContract(ctx),
         calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
-        // J17 reçoit EN PLUS chaque couture (docs/08 §1) — la matière de sa spécialité.
-        extraContext: juge.key === "J17-fluidite" ? coutures : undefined,
+        extraContext: contexteDuJuge(juge.key, ctx, coutures),
       },
       meta: { runId, stepKey: `${judgeNum(juge.key)}:jury2:boucle:1` },
       threshold: juge.threshold,
@@ -1758,7 +1836,7 @@ export async function runLocaleTribunal(
         text: manuscrit,
         readingContract: readingContract(ctx),
         calibrationExcerpts: undefined,
-        extraContext: juge.key === "J3-exactitude" ? factsDigest(ctx) : undefined,
+        extraContext: contexteDuJuge(juge.key, ctx),
       },
       meta: { runId, stepKey: `${judgeNum(juge.key)}:${locale}:boucle:1` },
       threshold: juge.threshold,
