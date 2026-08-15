@@ -164,11 +164,25 @@ function controlerStructure(ctx: RunContext, promptKey: string, output: unknown)
     const ecart = (reels - cible) / cible;
     if (Math.abs(ecart) > TOLERANCE_CHAPITRE) {
       const sens = ecart < 0 ? "TROP COURT" : "TROP LONG";
+      /**
+       * Le message donne une équivalence en CARACTÈRES et dit quoi faire du texte déjà
+       * écrit. Sa première version ordonnait « réécris le chapitre ENTIER à la bonne
+       * longueur » : les tentatives suivantes ont rendu 1315, puis 1245, puis 1159 mots —
+       * elle faisait RACCOURCIR. Repartir de zéro sous reproche produit un texte plus
+       * comprimé, pas plus long. Et un modèle se repère bien mieux en caractères qu'en
+       * mots : c'est ce qu'il écrit réellement.
+       */
+      const carsCible = Math.round(cible * 6.2);
       defauts.push(
         `Longueur : ${reels} mots comptés pour ${cible} visés — ${sens} de ` +
-          `${Math.abs(Math.round(ecart * 100))} %. Ne te fie pas à ton estimation : ce ` +
-          `compte est mécanique, balises exclues. Réécris le chapitre ENTIER à la bonne ` +
-          `longueur, en ${ecart < 0 ? "développant les passages que tu as expédiés" : "coupant ce qui délaye"}.`,
+          `${Math.abs(Math.round(ecart * 100))} %. Ce compte est MÉCANIQUE, balises exclues : ` +
+          `ne te fie pas à ton estimation, elle t'a déjà trompé. Repère-toi en caractères — ` +
+          `${cible} mots de français font environ ${carsCible} caractères de « content ». ` +
+          (ecart < 0
+            ? `GARDE tout ce que tu as écrit et AJOUTE : développe les exemples, déroule les ` +
+              `étapes que tu as résumées, donne la scène au lieu de la mentionner. Ne ` +
+              `recommence pas de zéro — chaque reprise partie de zéro a rendu plus court.`
+            : `Coupe ce qui délaye, sans retirer ni exemple ni étape.`),
       );
     }
   }

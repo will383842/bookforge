@@ -1,7 +1,17 @@
 ---
 key: E3-redacteur-chapitre
 phase: ecriture
-model: sonnet
+# sonnet -> opus le 2026-08-15 (D-122), sur MESURE et non par principe.
+# Six rédactions successives du chapitre 1 de « Le Second » : 1315, 1355, 1311, 1315, 1245,
+# 1159 mots pour 1920 visés — jamais plus de 68 % de la cible, et la série DESCEND quand on
+# lui reproche d'être court. Le modèle déclare par ailleurs 1897 mots là où le comptage
+# mécanique en trouve 1159 : il ne sait pas mesurer ce qu'il écrit, donc son auto-vérification
+# de longueur ne l'aide pas. Même famille que D-108, où sonnet a échoué 6 fois sur la
+# préservation des balises en traduction et où opus est passé au premier essai.
+# E3 est l'étape qui ÉCRIT le livre : neuf appels par livre, et un chapitre raté coûte trois
+# tentatives plus une boucle de Tribunal. L'écart de coût est très inférieur à l'écart de
+# reprises.
+model: opus
 outputSchema: chapterDraftSchema
 variables:
   - identityCard

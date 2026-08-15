@@ -5710,3 +5710,40 @@ gabarits et non les ambiguïtés à l'intérieur d'un seul. Il fallait qu'un mod
 pour qu'il apparaisse. C'est le troisième défaut du jour où l'écrit est exact mais
 insuffisant : dire la règle sans dire le piège revient à ne rien dire à celui qui va tomber
 dedans.
+
+## D-122 — E3 passe à opus, et le message de reprise cessait de faire raccourcir
+
+Le contrôle de longueur de D-119 a fait son travail : il a refusé le chapitre. Mais il a
+révélé que la cible était **inatteignable pour le modèle en place**, et créé une impasse à
+trois tentatives.
+
+Série mesurée sur le chapitre 1 de « Le Second », cible 1 920 mots :
+
+```
+sonnet, sans garde-fou   1315   1355   1311     (le pipeline gardait le dernier)
+sonnet, avec garde-fou   1315   1245   1159     (trois refus, run mort)
+opus,   avec garde-fou   1557                   (+34 % sur la meilleure de sonnet)
+```
+
+**Deux défauts distincts, empilés.**
+
+**1. Le modèle.** Sonnet n'a jamais dépassé 68 % de la cible, et il DÉCLARE 1 897 mots quand
+le comptage mécanique en trouve 1 159 : il ne sait pas mesurer ce qu'il écrit, donc
+l'auto-vérification de longueur inscrite dans le gabarit ne peut pas l'aider. C'est la même
+famille que D-108 — sonnet échouait six fois sur la préservation des balises en traduction,
+opus passait au premier essai. E3 est l'étape qui ÉCRIT le livre : neuf appels, et un
+chapitre raté coûte trois tentatives plus une boucle de Tribunal. L'écart de coût entre les
+deux modèles est très inférieur à l'écart de reprises. **E3 passe à opus.**
+
+**2. Le message de reprise faisait l'inverse de ce qu'il demandait.** Il disait « Réécris le
+chapitre ENTIER à la bonne longueur ». Les tentatives suivantes ont rendu 1315, puis 1245,
+puis 1159 : **il faisait raccourcir.** Repartir de zéro sous reproche produit un texte plus
+comprimé, pas plus long — le modèle resserre pour « mieux faire ». Le message dit désormais
+de GARDER ce qui est écrit et d'AJOUTER, en nommant quoi développer, et donne une
+équivalence en CARACTÈRES : un modèle se repère bien mieux sur ce qu'il écrit réellement que
+sur un compte de mots qu'il estime mal.
+
+**La leçon, qui vaut au-delà de ce cas.** Un garde-fou correct peut créer une impasse s'il
+refuse sans rendre la réussite atteignable. Celui-ci mesurait juste, nommait juste, et
+poussait le modèle dans le mur : trois tentatives, trois textes plus courts. Un contrôle ne
+vaut que par ce qu'il rend possible ensuite.
