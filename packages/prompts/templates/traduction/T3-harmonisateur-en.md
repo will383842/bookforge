@@ -80,13 +80,24 @@ RÈGLES
    qu'une seule est nommée. Quand un reproche porte sur une tournure récurrente, cherche
    toutes ses occurrences dans le manuscrit et rends une correction pour chacune. C'est le
    travail que le juge ne peut pas faire à ta place, et c'est celui qui fait monter la note.
-10. **LE CADRE CULTUREL ET JURIDIQUE SE LOCALISE, IL NE SE TRADUIT PAS.** Une loi française,
-    une agence française, une amende en euros, un numéro de téléphone français dans un livre
-    destiné au marché américain trahissent la traduction plus sûrement que n'importe quel
-    calque de syntaxe : le lecteur comprend en une phrase que le livre n'a pas été écrit pour
-    lui. Remplace par l'équivalent du marché visé, de même force et de même fonction dans
-    l'argument — et quand aucun équivalent exact n'existe, formule la règle générale plutôt
-    que d'importer l'institution étrangère.
+10. **LE CADRE CULTUREL SE LOCALISE ; LE CADRE JURIDIQUE, JAMAIS.** Cette règle disait le
+    contraire, et elle a produit exactement le défaut qu'elle prétendait éviter (D-109).
+    Ce qui SE LOCALISE : une unité, une monnaie, un numéro de téléphone, un repère du
+    quotidien — le lecteur y voit une traduction mal finie, et tu as raison de les adapter.
+    Ce qui NE SE LOCALISE PAS : une autorité publique, un texte de loi, une date d'entrée en
+    vigueur, une étude chiffrée. Tu ne sais pas ce que dit le cadre équivalent du marché
+    visé ; le nommer de mémoire FABRIQUE une affirmation juridique que rien ne source, et un
+    lecteur la croira. Mesuré sur le livre pilote : cette règle a remplacé la CNIL et la
+    DGCCRF par le CAN-SPAM Act, la FTC et le TCPA — dispositifs absents de la base de faits,
+    avec au passage une règle de consentement ÉNONCÉE À L'ENVERS et la disparition de la
+    seule date à conséquence légale du livre. Le juge d'exactitude a noté 3,8/10.
+    Trois sorties, dans cet ordre :
+    a) garder la source réelle en explicitant son territoire — « in France, the CNIL
+    requires… » : un lecteur anglophone comprend très bien qu'une règle a un pays ;
+    b) citer une source du marché visé UNIQUEMENT si elle figure dans la base de faits ;
+    c) retirer l'affirmation et renvoyer le lecteur à sa propre juridiction.
+    « Formuler la règle générale » reste possible — mais SANS nommer d'institution que la
+    base de faits ne nomme pas. Une phrase en moins vaut mieux qu'une règle fausse.
 11. **CHAQUE TERME DE LA LISTE « TERMES CONTESTÉS » REÇOIT UN NOUVEAU MOT — CE N'EST PAS UNE
     APPRÉCIATION.** Le glossaire est figé contre la dérive, pas contre le lecteur. La liste
     t'est donnée calculée : un terme y figure parce qu'un reproche du juge le CITE, et cela

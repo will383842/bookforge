@@ -5204,3 +5204,37 @@ anglaise — une règle de droit inventée, présentée à un lecteur qui la cro
 
 Le run s'est ensuite mis en `paused_quota` pendant la boucle de correction native (T3), la
 session Claude étant épuisée. Les neuf étapes acquises sont conservées : il reprendra seul.
+
+## D-109 — Une règle juste à un bout de la chaîne, fausse à l'autre
+
+Vérification faite sur le texte anglais APRÈS le cycle complet : les références américaines
+étaient REVENUES. CAN-SPAM et le TCPA au chapitre 1, la FTC au chapitre 2 — alors que la
+retraduction les avait bel et bien remplacées par la CNIL et la DGCCRF quelques heures plus
+tôt. Elles ont reparu à 19 h 20, pendant les passes de correction du juge natif.
+
+**La cause : `T3-harmonisateur-en` portait la règle INVERSE de celle que D-107 venait de poser
+dans T1 et T2.** En toutes lettres :
+
+> « 10. LE CADRE CULTUREL ET JURIDIQUE SE LOCALISE, IL NE SE TRADUIT PAS. Une loi française,
+> une agence française […] Remplace par l'équivalent du marché visé. »
+
+T1 et T2 traduisaient donc correctement, et T3 — qui repasse APRÈS, à chaque tour de
+correction — re-localisait ce qu'ils avaient bien fait. Le juge natif (T4) y poussait de son
+côté, en traitant les mentions françaises comme des « marques de traduction » à effacer.
+
+**Décision : la règle 10 est scindée.** Le cadre CULTUREL se localise (unité, monnaie, numéro
+de téléphone, repère du quotidien) ; le cadre JURIDIQUE, jamais (autorité, texte de loi, date
+d'entrée en vigueur, étude chiffrée) — mêmes trois sorties que D-107 : garder avec son
+territoire, citer une source du marché SI elle est dans la base de faits, ou retirer
+l'affirmation. Et T4 reçoit une règle 3 qui dit ce qui n'est PAS un reproche : une source
+française nommée avec son territoire est un FAIT, pas un défaut de style.
+
+**La leçon, plus large que ce bug.** Corriger un prompt ne corrige pas une CHAÎNE. T1, T2, T3
+et T4 se repassent le même texte, et il suffit qu'un maillon porte la règle contraire pour que
+tout le travail des autres soit défait — sans qu'aucun test ne s'en aperçoive, puisque chaque
+prompt est cohérent avec lui-même. Le seul contrôle qui l'a vu est une requête SQL sur le
+texte final. Vérifier le PRODUIT, jamais les statuts.
+
+**Arbitrage de Will (2026-08-15) : le texte anglais part en l'état.** Repasser T3 avec la règle
+corrigée coûterait un cycle de traduction complet ; il a jugé que le jeu n'en valait pas la
+chandelle pour cette édition. Les prompts sont corrigés pour les livres suivants.
