@@ -5011,8 +5011,9 @@ décalage dit « sous-niveau », pas « autre nature ». Renfoncement et atténu
 interligne resserré d'un quart.
 
 **3. L'ouverture de chapitre « tombait en avant ».** Arithmétique : blanc de tête (3 lignes)
-+ corps du numéro (3) + marges du titre (4 + 2) = douze interlignes avant le premier mot, sur
-une page qui en compte trente. Ce qui s'empile en tête manque au pied. Ramené à sept.
+
+- corps du numéro (3) + marges du titre (4 + 2) = douze interlignes avant le premier mot, sur
+  une page qui en compte trente. Ce qui s'empile en tête manque au pied. Ramené à sept.
 
 **4. La légende de figure ne se détachait pas.** Le juge proposait « gris 70 % OU petites
 capitales pour l'amorce ». Le gris est retenu : sans balise autour de l'amorce, les petites
@@ -5478,7 +5479,7 @@ aucune fin en tremplin, et une clôture sur « À retenir » puis pas d'action.
 Trois grilles de juges disent exactement le contraire :
 
 - **J15-tension**, critère « fins de chapitre en tremplin » : `[3, "Le chapitre se termine
-  par un résumé plat."]` … `[9, "La fin donne envie de commencer le suivant immédiatement."]`
+par un résumé plat."]` … `[9, "La fin donne envie de commencer le suivant immédiatement."]`
   — le livre CONFORME décroche l'ancre basse par construction ;
 - **J17-fluidite**, critère « promesse-tremplin » : 3/10 quand le chapitre suivant n'ouvre pas
   sur la promesse du précédent, et son critère `rappels` sanctionne « l'amnésie totale » —
@@ -5862,6 +5863,41 @@ façon.
 décider est celle employée ici : mesurer ce que les premiers jets obtiennent, pas choisir un
 nombre qui sonne exigeant.
 
+## D-126 — Will délègue l'arbitrage des neuf chapitres, sur leur meilleure version
+
+**Écrite après coup, le 2026-08-16.** Le numéro D-126 circule dans la base depuis le
+2026-08-16 02:12 : 47 commandes `arbitrate-verdict` le citent mot pour mot — « Arbitrage
+delegue par Will le 2026-08-15 : les 9 chapitres sont acceptes sur leur meilleure version
+(D-126) ». La décision a donc été APPLIQUÉE vingt fois sur les chapitres 1 et 2 sans jamais
+être ÉCRITE. C'est exactement ce que ce fichier existe pour empêcher : une trace qui renvoie
+à une section vide n'est pas une trace.
+
+**La décision.** L'arbitrage humain de docs/08 §2.3 — accepter le texte contre l'avis des
+juges bloquants — est délégué à l'avance pour les neuf chapitres de « Le Second ». Will l'a
+donné le 2026-08-15 ; il ne sera pas resollicité chapitre par chapitre.
+
+**Pourquoi elle est raisonnable, et pourquoi elle n'est pas un abaissement de seuil.**
+D-125 vient de mesurer que les premiers jets tournent autour de 7,1 et que le seuil de 7,0
+laisse passer la moitié des juges. Les chapitres 1 et 2 finissent leur troisième boucle à
+6,81 et 6,56 de moyenne : ils échouent DE PEU, et D-120 a établi que les boucles suivantes
+dégradent le texte plutôt qu'elles ne l'améliorent. Le choix réel n'est donc pas « meilleur
+texte contre texte accepté », c'est « texte accepté contre texte réécrit en pire ». Le seuil
+ne bouge pas d'un dixième — c'est le refus qui est surchargé, verdict par verdict, avec sa
+justification en base. Le Tribunal garde raison au dossier ; l'humain passe outre en le
+disant.
+
+**Portée, et elle est étroite.** Cette délégation vaut pour CE livre et pour ses chapitres.
+Elle ne couvre ni le double jury final, ni les points de contrôle (`approve-checkpoint`), ni
+un autre livre : chacun redemande une décision. Un blanc-seing qui déborderait de son livre
+rendrait le Tribunal décoratif partout.
+
+**La leçon, et c'est la deuxième fois de la journée.** D-124 a coûté deux heures parce que
+des messages d'erreur soigneusement écrits n'atteignaient jamais leur lecteur. Ici, une
+décision soigneusement appliquée n'atteignait jamais son journal. Le motif est le même :
+avoir fait le travail ne prouve pas qu'il est arrivé où il devait. Un numéro de décision
+cité quelque part et absent d'ici doit être traité comme un défaut, pas comme un détail de
+rédaction.
+
 ## D-127 — La typographie se normalise en code, pas par un modèle
 
 L'audit parallèle du matin avait chiffré `W6-polisseur-typographique` comme un échec CERTAIN
@@ -5927,3 +5963,60 @@ qui doit la respecter), et celle-ci. À chaque fois, la règle écrite était EX
 INSUFFISANTE — elle énonçait la contrainte sans donner de quoi la satisfaire, ni nommer la
 manière de s'y tromper. Une consigne qui est vraie mais qu'on peut suivre de travers n'est
 pas une consigne : c'est un test.
+
+## D-129 — Le verrou d'étape se rend tout seul ; on ne le force pas
+
+La production s'est arrêtée cette nuit à 04 h 50 sur un redémarrage de Docker : Postgres est
+reparti en `the database system is starting up`, BullMQ a perdu le bail du job
+`TRIBUNAL.chapitre.3` (`could not renew lock`, puis `Missing lock … moveToFinished`), le
+worker a rejoué le job, et l'étape était encore `running` en base — d'où la dernière ligne du
+journal, « étape déjà prise par un autre exécuteur ». Le processus est mort là-dessus.
+
+**Au réveil, l'étape portait donc un verrou que personne ne tenait** : `status = running`,
+`startedAt = 03:57:02`, soit 1 h 25 de détention par un exécuteur inexistant.
+
+**La tentation était d'écrire un `UPDATE … SET status = 'pending'`.** Elle était mauvaise, et
+la raison est déjà dans le dépôt : `recoverRun` (`apps/worker/src/run.ts`) fait exactement ce
+geste, mais sous un BAIL de 20 minutes, et le commentaire qui l'accompagne dit pourquoi le
+bail existe — sans lui, un second worker déclarait orphelines les étapes EN VOL, les remettait
+`pending`, et le quota repayait le même chapitre. Un `UPDATE` à la main, c'est précisément ce
+garde-fou contourné : il marche le jour où l'étape est morte, et il paie deux fois le jour où
+elle ne l'était pas. La règle vaut au-delà du cas — **quand un dépôt a déjà écrit la reprise,
+la reprise se déclenche, elle ne se réimplémente pas à la main.**
+
+Le démarrage du worker a fait le travail seul, et l'a dit :
+
+```
+reclaimed: ["TRIBUNAL:chapitre:3"]  étapes orphelines remises en attente (docs/06 §5)
+enqueued:  ["TRIBUNAL:chapitre:3"]  run repris au démarrage (progress 20,9 %)
+tribunal : reprise — rejeu des passes de la boucle coupée (boucle 2, refus 9)
+```
+
+Trois propriétés faisaient que rien n'était à réparer par ailleurs : le cadavre BullMQ est
+purgé à l'enfilage (`enfilerEnPurgeantLeCadavre`), le Tribunal reprend PAR JUGE et non par
+boucle — les 12 verdicts de la boucle 2 étaient déjà en base, aucun n'a été repayé —, et la
+tentative rendue par `ARBITRATION_REQUIRED` évite qu'un gel compte comme un échec.
+
+**Le seul vrai défaut trouvé au réveil n'était pas dans le code, il était dans le journal :**
+D-126 était cité par 47 commandes en base et absent de ce fichier. Il y est maintenant.
+
+## D-130 — `arbitrer-chapitre.ts` : la frappe est déléguée, pas le jugement
+
+Un chapitre gelé compte neuf à onze juges bloquants, et `poser-commande.ts` en traite UN par
+processus : dix démarrages `tsx`, dix connexions Prisma, une minute par chapitre, sept fois
+dans ce qui reste du livre. Le script pose les MÊMES lignes `CommandQueue`, validées par le
+MÊME `commandPayloadSchema` (D-102) : il n'ouvre aucune porte que le bouton du Studio n'ouvre
+pas.
+
+**Ce qui compte, c'est son PÉRIMÈTRE, et il a fallu le corriger avant de s'en servir.** La
+première version arbitrait tout refus non arbitré de la cible, toutes boucles confondues : sur
+`chapitre:3`, elle proposait 11 juges là où le Tribunal n'en gèle que 9 — J6 et J15 avaient
+refusé en boucle 1 puis ACCEPTÉ en boucle 2. Les arbitrer aurait posé une signature humaine
+contre un avis qui n'existait plus, et effacé du dossier le seul chiffre qui compte. Le script
+lit désormais la DERNIÈRE boucle et elle seule, exactement comme `derniereBoucle` dans
+`runChapterTribunal` — vérifié dans les deux sens : `chapitre:2`, déjà arbitré, rend 0 ;
+`chapitre:3` rend 9, le nombre que le worker venait d'écrire dans son journal.
+
+Deux refus délibérés : il ne tourne pas sans `note` — un arbitrage anonyme est illisible dans
+six mois — et il ne fait RIEN sans `--pour-de-vrai`. Il n'arbitre que les juges `blocking` :
+les autres ne gèlent rien, et les couvrir serait répondre à une question que personne ne pose.

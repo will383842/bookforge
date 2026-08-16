@@ -1,0 +1,154 @@
+/**
+ * ARBITRER EN UN SEUL PASSAGE TOUS LES REFUS BLOQUANTS D'UNE CIBLE DU TRIBUNAL.
+ *
+ * `poser-commande.ts arbitrate-verdict` traite UN juge à la fois, et un chapitre gelé en
+ * compte neuf ou dix : dix processus `tsx`, dix connexions Prisma, une minute d'attente à
+ * chaque chapitre, sept fois dans un livre. Ce script pose les MÊMES lignes `CommandQueue`,
+ * validées par le MÊME `commandPayloadSchema` (D-102) — il n'ouvre aucune porte que le
+ * bouton du Studio n'ouvre pas, il évite seulement de payer le démarrage dix fois.
+ *
+ * Il ne DÉCIDE rien : il applique une décision déjà prise, et refuse de tourner sans note
+ * qui la porte. L'arbitrage reste un acte humain (ADR-9, docs/08 §2.3) ; ce qui est
+ * délégué, c'est la frappe, pas le jugement.
+ *
+ * Le périmètre est EXACTEMENT celui du gel, tel que `runChapterTribunal` le calcule : les
+ * refus d'un juge BLOQUANT, non arbitrés, sur la DERNIÈRE boucle de la cible. Deux écarts
+ * seraient des signatures posées là où personne n'attend de réponse — un juge non bloquant
+ * ne gèle rien, et un juge qui a refusé en boucle 1 mais accepté en boucle 2 a déjà été
+ * convaincu par la réécriture.
+ *
+ * Usage :
+ *   pnpm tsx scripts/with-env.ts tsx scripts/arbitrer-chapitre.ts \
+ *     runId=<id> targetId=chapitre:3 note="…" [--pour-de-vrai]
+ *
+ * Sans `--pour-de-vrai`, il ne fait que LISTER ce qu'il poserait.
+ */
+
+import { commandPayloadSchema } from "@bookforge/shared";
+import { disconnectPrisma, getPrisma } from "@bookforge/db";
+
+function lireArguments(argv: string[]): Record<string, string> {
+  const paires: Record<string, string> = {};
+  for (const brut of argv) {
+    if (brut.startsWith("--")) continue;
+    const separateur = brut.indexOf("=");
+    if (separateur <= 0) {
+      throw new Error(`Argument « ${brut} » : la forme attendue est cle=valeur.`);
+    }
+    paires[brut.slice(0, separateur)] = brut.slice(separateur + 1);
+  }
+  return paires;
+}
+
+function exiger(paires: Record<string, string>, cle: string): string {
+  const valeur = paires[cle];
+  if (valeur === undefined || valeur.trim() === "") {
+    throw new Error(`Argument obligatoire manquant : ${cle}=…`);
+  }
+  return valeur;
+}
+
+async function principal(): Promise<void> {
+  const argv = process.argv.slice(2);
+  const paires = lireArguments(argv);
+  const pourDeVrai = argv.includes("--pour-de-vrai");
+
+  const runId = exiger(paires, "runId");
+  const targetId = exiger(paires, "targetId");
+  // La note est la TRACE de la décision humaine : sans elle, l'arbitrage devient anonyme
+  // dans un journal qui doit rester lisible dans six mois.
+  const note = exiger(paires, "note");
+
+  const prisma = getPrisma();
+  try {
+    const run = await prisma.pipelineRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { id: true, bookId: true, status: true, pausedReason: true },
+    });
+
+    // La DERNIÈRE boucle, et elle seule : c'est celle que le Tribunal relit pour décider du
+    // gel (`derniereBoucle` dans tribunal.ts). Un refus de boucle 1 réglé en boucle 2 n'a
+    // plus de portée, et l'arbitrer masquerait le seul chiffre qui compte.
+    const toutes = await prisma.verdict.findMany({
+      where: { runId, targetId },
+      select: {
+        id: true,
+        judgeKey: true,
+        loop: true,
+        score: true,
+        passed: true,
+        humanOverride: true,
+      },
+      orderBy: [{ loop: "desc" }, { judgeKey: "asc" }],
+    });
+    const derniereBoucle = toutes.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+    const refus = toutes.filter(
+      (verdict) => verdict.loop === derniereBoucle && !verdict.passed && !verdict.humanOverride,
+    );
+
+    // `blocking` vit sur la définition du juge, pas sur le verdict : c'est elle qui dit si
+    // un refus gèle le run. On ne lit que la langue du run en cours (fr) — un juge bloquant
+    // dans une langue et pas dans l'autre serait un défaut de seed, pas un cas à couvrir.
+    const definitions = await prisma.judgeDefinition.findMany({
+      where: { key: { in: [...new Set(refus.map((verdict) => verdict.judgeKey))] } },
+      select: { key: true, blocking: true },
+    });
+    const bloquant = new Map(definitions.map((juge) => [juge.key, juge.blocking]));
+
+    const aArbitrer = refus.filter((verdict) => bloquant.get(verdict.judgeKey) === true);
+    const parJuge = new Map<string, (typeof aArbitrer)[number]>();
+    for (const verdict of aArbitrer) {
+      // `arbitrateVerdicts` couvre TOUTES les boucles du juge sur la cible en un appel
+      // (commands.ts) : un verdict par juge suffit, et c'est le plus récent qu'on montre.
+      if (!parJuge.has(verdict.judgeKey)) parJuge.set(verdict.judgeKey, verdict);
+    }
+
+    process.stdout.write(
+      `\n  run ${run.id} — ${run.status}${run.pausedReason === null ? "" : ` (${run.pausedReason})`}\n` +
+        `  cible ${targetId}, boucle ${derniereBoucle} : ${refus.length} refus, ` +
+        `dont ${parJuge.size} juge(s) bloquant(s) à arbitrer\n\n`,
+    );
+    for (const [juge, verdict] of parJuge) {
+      process.stdout.write(
+        `    ${juge.padEnd(28)} boucle ${verdict.loop}  note ${verdict.score.toFixed(1)}  ${verdict.id}\n`,
+      );
+    }
+
+    if (parJuge.size === 0) {
+      process.stdout.write("\n  Rien à arbitrer sur cette cible.\n\n");
+      return;
+    }
+
+    if (!pourDeVrai) {
+      process.stdout.write(
+        "\n  RÉPÉTITION — ajouter `--pour-de-vrai` pour poser les commandes.\n\n",
+      );
+      return;
+    }
+
+    for (const [juge, verdict] of parJuge) {
+      const charge = commandPayloadSchema.parse({
+        command: "arbitrate-verdict",
+        bookId: run.bookId,
+        verdictId: verdict.id,
+        decision: "accept",
+        note,
+      });
+      const ligne = await prisma.commandQueue.create({
+        data: {
+          command: charge.command,
+          payload: charge as never,
+          status: "pending",
+          updatedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      process.stdout.write(`  posé  ${juge.padEnd(28)} ${ligne.id}\n`);
+    }
+    process.stdout.write(`\n  ${parJuge.size} commande(s) posée(s).\n\n`);
+  } finally {
+    await disconnectPrisma();
+  }
+}
+
+await principal();
