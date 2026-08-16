@@ -16,7 +16,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { appliquerEditions } from "./edits";
+import { appliquerEditions, exigerApplication } from "./edits";
 
 /** Une pièce telle que `upsertPiece` la stocke : typographie de D-127 déjà appliquée. */
 function pieceNormalisee(content: string) {
@@ -124,5 +124,58 @@ describe("D-131 — l'ancre retapée par le modèle retrouve le texte normalisé
 
     expect(resultat.applied).toBe(1);
     expect(resultat.updated[0]?.content).toBe("Le {{lexique:l'assistant}} rend sa note.");
+  });
+});
+
+describe("D-146 — un lot entièrement SANS EFFET n'est pas une passe qui a échoué", () => {
+  const piece = () => [
+    {
+      position: 5,
+      kind: "chapitre",
+      title: "Quatre revues, jamais la même",
+      content: "Le rapport de l’assistant. Premièrement : rien.",
+      wordCount: 8,
+      summary: "",
+    },
+  ];
+
+  it("W6 propose 23 corrections déjà faites par D-127 : la passe rend la main", () => {
+    // Le cas RÉEL qui a condamné la branche de « Le Second » : 23 éditions proposées, 23
+    // sans effet, zéro ancre absente. W6 n'a pas échoué — il a constaté que
+    // `normaliserTypographie()` avait déjà appliqué la part mécanique, ce qui est
+    // exactement ce que D-127 voulait.
+    const resultat = appliquerEditions(
+      piece(),
+      Array.from({ length: 23 }, () => ({
+        chapterId: "Quatre revues, jamais la même",
+        before: "l'assistant.",
+        after: "l’assistant.",
+      })),
+    );
+
+    expect(resultat.applied).toBe(0);
+    expect(resultat.rejected).toHaveLength(23);
+    expect(resultat.rejected.every((rejet) => rejet.kind === "sans-effet")).toBe(true);
+    expect(() => exigerApplication("W6 (typographie)", resultat)).not.toThrow();
+  });
+
+  it("mais UN seul vrai défaut au milieu des sans-effet fait toujours échouer", () => {
+    // La garantie qui compte : l'assouplissement ne couvre que le no-op. Une ancre citée de
+    // mémoire reste une passe qui a travaillé sur un manuscrit qu'elle a reconstruit.
+    const resultat = appliquerEditions(piece(), [
+      { chapterId: "Quatre revues, jamais la même", before: "l'assistant.", after: "l’assistant." },
+      {
+        chapterId: "Quatre revues, jamais la même",
+        before: "phrase absente",
+        after: "peu importe",
+      },
+    ]);
+
+    expect(resultat.applied).toBe(0);
+    expect(resultat.rejected.map((rejet) => rejet.kind).sort()).toEqual([
+      "ancre-absente",
+      "sans-effet",
+    ]);
+    expect(() => exigerApplication("W6 (typographie)", resultat)).toThrow(/1 en défaut/);
   });
 });

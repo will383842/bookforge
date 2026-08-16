@@ -36,12 +36,23 @@ export interface AnchoredEdit {
   after: string;
 }
 
+/**
+ * POURQUOI UNE ÉDITION A ÉTÉ REFUSÉE — en catégorie, pas seulement en français (D-146).
+ *
+ * `reason` reste la phrase lisible qui part dans les journaux et dans l'UI. Mais un appelant
+ * doit pouvoir DÉCIDER selon le motif, et décider en relisant une chaîne de caractères
+ * française est le genre de couplage qui casse au premier reformulage.
+ *
+ * La distinction qui compte : `sans-effet` n'est pas un défaut. Les trois autres le sont.
+ */
+export type EditRejectionKind = "piece-inconnue" | "ancre-absente" | "ancre-ambigue" | "sans-effet";
+
 export interface EditOutcome {
   /** Pièces réellement modifiées, avec leur nouveau contenu. */
   updated: { position: number; content: string }[];
   applied: number;
   /** Éditions refusées, avec le motif — jamais silencieuses. */
-  rejected: { chapterId: string; before: string; reason: string }[];
+  rejected: { chapterId: string; before: string; reason: string; kind: EditRejectionKind }[];
 }
 
 /**
@@ -99,6 +110,7 @@ export function appliquerEditions(
         chapterId: edit.chapterId,
         before: edit.before,
         reason: "aucune pièce du manuscrit ne porte cet identifiant",
+        kind: "piece-inconnue" as const,
       });
       continue;
     }
@@ -110,6 +122,7 @@ export function appliquerEditions(
         chapterId: edit.chapterId,
         before: edit.before,
         reason: "ancre introuvable dans le texte : le passage cité n'existe pas",
+        kind: "ancre-absente" as const,
       });
       continue;
     }
@@ -118,6 +131,7 @@ export function appliquerEditions(
         chapterId: edit.chapterId,
         before: edit.before,
         reason: `ancre ambiguë (${occurrences} occurrences) : le passage à corriger n'est pas désigné`,
+        kind: "ancre-ambigue" as const,
       });
       continue;
     }
@@ -131,6 +145,7 @@ export function appliquerEditions(
         chapterId: edit.chapterId,
         before: edit.before,
         reason: "l'édition ne change rien : `after` est identique à `before`",
+        kind: "sans-effet" as const,
       });
       continue;
     }
@@ -286,13 +301,29 @@ function normaliserEdition(brut: unknown): AnchoredEdit | undefined {
  * C'est le cas « la passe a tourné pour rien » : le modèle a cité des passages qui n'existent
  * pas, souvent parce qu'il a travaillé sur un manuscrit qu'il a reconstruit de mémoire. Le
  * taire donnerait un livre qu'on croit harmonisé.
+ *
+ * **SAUF quand tout ce qui a été refusé est SANS EFFET (D-146).** Depuis D-127, la part
+ * mécanique de la typographie est appliquée par `normaliserTypographie()` dans `upsertPiece`,
+ * c'est-à-dire AVANT que W6 ne voie le texte. W6 propose donc les corrections qu'il a
+ * apprises — apostrophe courbe, insécable devant `:` — et les retrouve déjà faites.
+ *
+ * Mesuré sur « Le Second » : **23 éditions proposées, 23 sans effet, zéro ancre absente.**
+ * La passe n'a pas échoué, elle a constaté que le normaliseur avait fait son travail. Trois
+ * tentatives plus tard, la branche était condamnée pour ça.
+ *
+ * La règle devient donc : on échoue s'il reste un refus qui dénonce un VRAI défaut — ancre
+ * absente, ancre ambiguë, pièce inconnue. Un lot entièrement sans effet est le résultat
+ * NORMAL de D-127, et c'est le motif exact de D-142 : ne rien avoir à faire n'est pas
+ * n'avoir rien fait.
  */
 export function exigerApplication(passe: string, resultat: EditOutcome): void {
-  if (resultat.applied > 0 || resultat.rejected.length === 0) return;
+  const defauts = resultat.rejected.filter((rejet) => rejet.kind !== "sans-effet");
+  if (resultat.applied > 0 || defauts.length === 0) return;
   throw new BookForgeError(
     "LLM_OUTPUT_INVALID",
-    `${passe} a proposé ${resultat.rejected.length} édition(s) et aucune n'a pu être appliquée : ` +
-      resultat.rejected
+    `${passe} a proposé ${resultat.rejected.length} édition(s) et aucune n'a pu être ` +
+      `appliquée, dont ${defauts.length} en défaut : ` +
+      defauts
         .slice(0, 3)
         .map((rejet) => `${rejet.chapterId} — ${rejet.reason}`)
         .join(" | "),

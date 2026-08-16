@@ -6773,3 +6773,35 @@ production d'assistant se vérifie avant de partir sous votre signature, et cite
 condamné pour ne l'avoir pas fait. Son propre kit de lancement s'apprêtait à publier deux
 phrases attribuées au livre et absentes du livre. Le contrôle manquant n'était pas dans le
 texte, il était dans l'outil qui le vend.
+
+## D-146 — D-127 a rendu W6 inutile, et personne ne l'a dit à W6
+
+W6 a proposé **23 éditions typographiques. Les 23 sont sans effet** — `after` identique à
+`before` — zéro ancre absente, zéro applicable. `exigerApplication` a donc fait échouer
+l'étape, trois fois, et condamné la branche.
+
+La cause est D-127, et elle était prévisible dès son écriture. D-127 a déplacé la part
+mécanique de la typographie dans `normaliserTypographie()`, appelée par `upsertPiece`,
+c'est-à-dire **avant que W6 ne voie le texte**. W6 propose donc consciencieusement les
+corrections qu'il a apprises — apostrophe courbe, insécable devant `:` — et les trouve déjà
+faites. Il a raison, le normaliseur a raison, et le contrôle qui les départage a tort.
+
+D-127 avait vu la moitié de la conséquence : « W6 reste en place pour ce qui demande de LIRE,
+et pour son rapport des défauts repérés sans être corrigés. » Ce qu'elle n'a pas vu, c'est que
+W6 continue aussi d'émettre les corrections mécaniques, et qu'un lot entièrement redondant
+ressemble, pour `exigerApplication`, à une passe qui a travaillé de mémoire.
+
+**Décision : `exigerApplication` ne compte plus les refus SANS EFFET parmi les défauts.** On
+échoue s'il reste une ancre absente, une ancre ambiguë ou une pièce inconnue — les trois cas
+qui dénoncent un modèle ayant reconstruit le manuscrit. Un lot entièrement sans effet est le
+résultat NORMAL de D-127.
+
+**Le motif du refus devient une CATÉGORIE, pas une phrase française.** `EditRejectionKind`
+(`piece-inconnue`, `ancre-absente`, `ancre-ambigue`, `sans-effet`) : décider en relisant une
+chaîne de caractères se serait cassé au premier reformulage du message, et ce message est
+lisible par des humains, donc destiné à être reformulé.
+
+C'est la troisième fois aujourd'hui — après D-136 et D-142 — qu'un contrôle refuse quelque
+chose qui ne compromet pas ce qu'il mesure. Les trois se ressemblent assez pour qu'on nomme la
+question à poser devant tout garde-fou : **qu'est-ce qui serait FAUX si je laissais passer ?**
+Si la réponse est « rien, seulement irrégulier », le garde-fou est mal placé.
