@@ -209,7 +209,7 @@ function appliquerPasseGlobale(passe: string): Persister {
     const editions = extraireEditions(output);
     if (editions.length === 0) return { type: "none" };
 
-    const resultat = appliquerEditions(pieces, editions);
+    const resultat = appliquerEditions(pieces, editions, { langue: locale });
     // Une passe qui ne place AUCUNE de ses éditions a travaillé sur un manuscrit qu'elle a
     // reconstruit de mémoire : le taire donnerait un livre qu'on croit harmonisé.
     exigerApplication(passe, resultat);
@@ -1025,7 +1025,7 @@ export async function appliquerHarmonisationEn({
     const renommages = await renommagesArbitres({ prisma, runId, locale, output });
     if (editions.length === 0 && renommages.length === 0) return { type: "none" };
 
-    const resultat = appliquerEditions(pieces, editions);
+    const resultat = appliquerEditions(pieces, editions, { langue: locale });
     // Une correction dont la cible est introuvable ou ambiguë est INAPPLICABLE :
     // docs/12 §1.4 impose la citation exacte précisément pour que cet échec soit
     // détectable, et `exigerApplication` lève avec le détail.

@@ -957,7 +957,9 @@ async function appliquerPasse(
   }
 
   const pieceCourante: PieceEcrite = { ...chapitre, content: texte };
-  const resultat = appliquerEditions([pieceCourante], editions);
+  const resultat = appliquerEditions([pieceCourante], editions, {
+    langue: ctx.step.locale ?? "fr",
+  });
   exigerApplication(`${pass} (boucle ${boucle})`, resultat);
   const nouveau = resultat.updated[0]?.content ?? texte;
 

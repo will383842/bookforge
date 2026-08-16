@@ -17,13 +17,15 @@
  * - **Ancre absente ⇒ l'édition est REFUSÉE, pas ignorée.** Le modèle a cité un passage qui
  *   n'existe pas : appliquer le reste en silence donnerait un manuscrit partiellement
  *   corrigé que personne ne saurait distinguer d'un manuscrit corrigé.
+ *   Avant de conclure à l'absence, l'ancre est NORMALISÉE comme l'est le texte stocké
+ *   (D-131) : le manuscrit porte la typographie de D-127, le modèle retape la sienne.
  * - **Ancre AMBIGUË (plusieurs occurrences) ⇒ refusée aussi.** Remplacer la première serait
  *   un choix arbitraire fait à la place de l'auteur.
  * - **Aucune édition appliquée alors que la passe en proposait ⇒ l'étape échoue.** C'est le
  *   cas « la passe a tourné pour rien », qui doit se voir.
  */
 
-import { BookForgeError } from "@bookforge/shared";
+import { BookForgeError, normaliserTypographie } from "@bookforge/shared";
 import type { PieceEcrite } from "./context";
 
 /** Une édition ancrée, dans la forme commune à W4, W6 et aux passes de réécriture. */
@@ -83,7 +85,9 @@ export function resoudrePiece(
 export function appliquerEditions(
   pieces: readonly PieceEcrite[],
   edits: readonly AnchoredEdit[],
+  options: { langue?: string } = {},
 ): EditOutcome {
+  const langue = options.langue ?? "fr";
   const contenus = new Map(pieces.map((piece) => [piece.position, piece.content]));
   const rejected: EditOutcome["rejected"] = [];
   let applied = 0;
@@ -100,7 +104,7 @@ export function appliquerEditions(
     }
 
     const courant = contenus.get(piece.position) ?? "";
-    const occurrences = compter(courant, edit.before);
+    const { ancre, pose, occurrences } = ancrer(courant, edit, langue);
     if (occurrences === 0) {
       rejected.push({
         chapterId: edit.chapterId,
@@ -119,8 +123,10 @@ export function appliquerEditions(
     }
     // Une édition qui ne change rien n'est pas un défaut du texte, mais elle ne doit pas être
     // comptée comme appliquée : sinon une passe entière de « corrections » identiques
-    // passerait pour du travail.
-    if (edit.after === edit.before) {
+    // passerait pour du travail. La comparaison porte sur les deux textes NORMALISÉS : une
+    // « correction » qui ne fait que courber une apostrophe est un no-op, puisque D-127
+    // l'a déjà faite.
+    if (pose === ancre) {
       rejected.push({
         chapterId: edit.chapterId,
         before: edit.before,
@@ -129,7 +135,7 @@ export function appliquerEditions(
       continue;
     }
 
-    contenus.set(piece.position, courant.replace(edit.before, edit.after));
+    contenus.set(piece.position, courant.replace(ancre, pose));
     applied += 1;
   }
 
@@ -138,6 +144,44 @@ export function appliquerEditions(
     .map((piece) => ({ position: piece.position, content: contenus.get(piece.position) ?? "" }));
 
   return { updated, applied, rejected };
+}
+
+/**
+ * Retrouve l'ancre dans le texte, en tolérant l'écart de TYPOGRAPHIE — et lui seul (D-131).
+ *
+ * Le manuscrit stocké porte la typographie française de D-127 : apostrophe courbe `’`,
+ * insécable `U+00A0` devant `:`, fine devant `;!?`. Un modèle à qui l'on demande de citer un
+ * passage le RETAPE, et il le retape avec son clavier — `'` et une espace ordinaire. L'ancre
+ * ne se retrouve alors jamais, et `exigerApplication` fait échouer la passe entière. Mesuré
+ * sur « Le Second », chapitre 5, W2 boucle 2 : deux éditions, deux divergences, l'une sur
+ * `l'export` contre `l’export`, l'autre sur `lundi :` contre `lundi :`.
+ *
+ * On NORMALISE donc l'ancre avant de conclure à son absence, au lieu de comparer de façon
+ * lâche. La différence compte : une comparaison qui « ignore la ponctuation » accepterait
+ * des ancres réellement fausses, et c'est exactement ce que l'édition ancrée existe pour
+ * empêcher. Ici, l'ancre reste vérifiée au caractère près — dans la même orthographe
+ * typographique que le texte, celle que D-127 impose des deux côtés.
+ *
+ * L'exact d'abord, le normalisé ensuite : une ancre déjà juste n'est jamais réécrite.
+ */
+function ancrer(
+  courant: string,
+  edit: AnchoredEdit,
+  langue: string,
+): { ancre: string; pose: string; occurrences: number } {
+  const exactes = compter(courant, edit.before);
+  if (exactes > 0) return { ancre: edit.before, pose: edit.after, occurrences: exactes };
+
+  const ancre = normaliserTypographie(edit.before, langue);
+  if (ancre === edit.before) return { ancre: edit.before, pose: edit.after, occurrences: 0 };
+  // `after` est normalisé AUSSI : sinon le remplacement réinjecterait des apostrophes droites
+  // dans un manuscrit normalisé, et `upsertPiece` les recourberait au tour suivant — un texte
+  // qui change deux fois pour une seule correction est un historique qui ment.
+  return {
+    ancre,
+    pose: normaliserTypographie(edit.after, langue),
+    occurrences: compter(courant, ancre),
+  };
 }
 
 /** Compte les occurrences d'une sous-chaîne, sans expression régulière (l'ancre est du texte). */

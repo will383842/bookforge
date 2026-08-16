@@ -6020,3 +6020,61 @@ lit désormais la DERNIÈRE boucle et elle seule, exactement comme `derniereBouc
 Deux refus délibérés : il ne tourne pas sans `note` — un arbitrage anonyme est illisible dans
 six mois — et il ne fait RIEN sans `--pour-de-vrai`. Il n'arbitre que les juges `blocking` :
 les autres ne gèlent rien, et les couvrir serait répondre à une question que personne ne pose.
+
+## D-131 — Une ancre est un identifiant : D-127 l'avait oublié, la boucle qualité en est morte
+
+Le run est passé `failed` à 06:42, sur le chapitre 5, avec ce message :
+
+> W2 (boucle 2) a proposé 2 édition(s) et aucune n'a pu être appliquée — ancre introuvable
+> dans le texte : le passage cité n'existe pas
+
+Les deux ancres étaient pourtant JUSTES. Comparées caractère par caractère au manuscrit :
+
+```
+ancre 0 — divergence au caractère 105
+   modèle : Premièrement : aucun chi
+   texte  : Premièrement<U+00A0>: aucun chi
+ancre 1 — divergence au caractère 98
+   modèle : vue du lundi : l'export
+   texte  : vue du lundi<U+00A0>: l<U+2019>export
+```
+
+**C'est D-127, ce matin même, qui a créé l'écart.** `normaliserTypographie()` posé dans
+`upsertPiece()` courbe les apostrophes et pose les insécables sur TOUT ce qui est stocké. Le
+modèle, lui, à qui l'on demande de citer un passage, le RETAPE — avec son clavier, `'` et une
+espace ordinaire. L'ancre ne se retrouvait plus jamais dès qu'elle contenait une apostrophe ou
+un deux-points, c'est-à-dire presque toujours : les apostrophes seules pesaient 68 % du volume
+de corrections mesuré par D-127.
+
+**D-127 avait vu la moitié du problème.** Sa deuxième prudence dit, mot pour mot : « Les
+balises sont des identifiants, pas du texte » — et elle protège soigneusement
+`{{lexique:l'assistant}}` de la normalisation. Le raisonnement était juste et s'arrêtait un
+cran trop tôt : **une ancre est un identifiant exactement au même titre**, et pour la même
+raison — elle doit se retrouver au caractère près dans un texte que quelqu'un d'autre a écrit.
+La différence est qu'une balise est produite PAR le pipeline, quand une ancre est produite
+CONTRE un texte que le pipeline a déjà réécrit.
+
+**Décision : l'ancre est normalisée comme le texte, dans `appliquerEditions()`** — l'exact
+d'abord, le normalisé seulement en second, pour qu'une ancre déjà juste ne soit jamais
+réécrite. `after` est normalisé aussi quand l'ancre l'a été : sans cela le remplacement
+réinjecterait des apostrophes droites que `upsertPiece` recourberait au tour suivant, et
+l'historique porterait deux versions pour une seule correction.
+
+**Ce que ce n'est PAS, et c'est le point qui compte.** Ce n'est pas une comparaison « à peu
+près », pas un `trim()`, pas un rapprochement flou. Une comparaison qui ignorerait la
+ponctuation accepterait des ancres réellement fausses — et l'édition ancrée n'existe que pour
+les refuser (docs/08 §2.1 : « ce qui rend une correction VÉRIFIABLE »). Après normalisation,
+l'ancre reste vérifiée au caractère près ; simplement, les deux côtés sont écrits dans la même
+orthographe typographique. Un test le verrouille explicitement : une ancre dont les MOTS
+diffèrent reste refusée.
+
+Cinq tests, dont les deux divergences réelles recopiées de la base. Trois échouent sur la
+version d'avant, deux passent des deux côtés — ce sont les garde-fous, et ils doivent passer
+des deux côtés.
+
+**La leçon.** D-127 a été écrite avec soin, testée à quatorze cas, et elle a cassé la
+production le jour même. Ce qu'elle a manqué n'est pas dans son périmètre — la normalisation
+est correcte — mais dans ce qui LIT le texte qu'elle modifie. Changer la représentation
+stockée d'une donnée casse tout ce qui la compare, et la liste de ces lecteurs ne se déduit
+pas du fichier qu'on modifie. La question à poser devant toute normalisation est : **qui
+d'autre compare cette chaîne à une chaîne venue d'ailleurs ?**
