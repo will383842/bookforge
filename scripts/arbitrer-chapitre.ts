@@ -145,7 +145,34 @@ async function principal(): Promise<void> {
       });
       process.stdout.write(`  posé  ${juge.padEnd(28)} ${ligne.id}\n`);
     }
-    process.stdout.write(`\n  ${parJuge.size} commande(s) posée(s).\n\n`);
+    /**
+     * UNE REPRISE POUR CLORE, PARCE QUE LES ARBITRAGES SE COURENT APRÈS.
+     *
+     * Chaque `arbitrate-verdict` qui trouve le run gelé le remet en marche et relance le
+     * Tribunal. Les commandes étant traitées à la file, celui-ci repart AVANT que les
+     * derniers juges soient arbitrés, retrouve un refus non levé, et re-gèle le run — sur
+     * le dernier juge de la liste. Observé deux fois sur trois : « Chapitre N : J8 refusent
+     * après 3 boucles » alors que J8 venait d'être arbitré une seconde plus tard.
+     *
+     * Ce n'est pas un défaut du moteur : il a raison de re-geler tant qu'un refus tient. Il
+     * manquait simplement un dernier réveil, une fois la liste épuisée. `resume-run` sur un
+     * run déjà `running` ne fait rien (commands.ts) — la commande est donc sûre dans les
+     * deux cas, et évite de terminer sur un gel qui n'a plus lieu d'être.
+     */
+    const reprise = commandPayloadSchema.parse({ command: "resume-run", runId });
+    const ligneReprise = await prisma.commandQueue.create({
+      data: {
+        command: reprise.command,
+        payload: reprise as never,
+        status: "pending",
+        updatedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    process.stdout.write(
+      `  posé  ${"resume-run (clôture)".padEnd(28)} ${ligneReprise.id}\n` +
+        `\n  ${parJuge.size} arbitrage(s) + 1 reprise posés.\n\n`,
+    );
   } finally {
     await disconnectPrisma();
   }

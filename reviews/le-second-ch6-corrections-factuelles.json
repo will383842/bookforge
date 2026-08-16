@@ -1,0 +1,20 @@
+{
+  "_": "D-134 — corrections factuelles du chapitre 6 de « Le Second ». Même régime que D-133 : chaque correction est fondée sur la vérification croisée R3 ou sur une charge J3 vérifiée en base, jamais sur une opinion. Le grief `majeur` de J3 (affirmation produit sans appui FactBase sur ce que l'outil « retient ou oublie ») n'est PAS traité ici : la restauration D-120 a retenu une version qui ne le contient plus — vérifié sur le texte courant.",
+  "producedBy": "correction-factuelle-D134",
+  "corrections": [
+    {
+      "raison": "f3 est `precaution` : le décompte « trois références » est contredit par les sources (Rudge a catalogué une vingtaine d'erreurs). Surtout, le chapitre 5 vient d'être corrigé en « une vingtaine » (D-133) : laisser « trois » ici ferait dire deux choses au même livre sur le même dossier, ce qui est pire que l'une ou l'autre version seule. L'attribution est conservée, elle était correcte.",
+      "preuve": [
+        "R3, note f3 : « le chiffre 'trois références' ne correspond pas à ce qui est largement rapporté ailleurs ; à reformuler avec prudence plutôt que d'affirmer 'trois' »",
+        "https://fortune.com/... — « catalogued roughly 20 errors, including ten references to a nonexistent book »"
+      ],
+      "before": "Selon le Journal du Geek, il contenait trois références universitaires inexistantes, une citation imaginaire tirée d'un jugement fédéral et des notes de bas de page fictives, repérées par un chercheur de l'université de Sydney. Le gouvernement australien a été partiellement remboursé après la découverte de ces erreurs, rapporte la même source.",
+      "after": "Selon la presse qui a rapporté l'affaire, il renvoyait à des travaux universitaires qui n'existent pas, citait un jugement fédéral au moyen d'une phrase jamais prononcée, et portait des notes de bas de page fabriquées — une vingtaine d'erreurs, relevées par un chercheur de l'université de Sydney. Le gouvernement australien a été partiellement remboursé après leur découverte."
+    },
+    {
+      "raison": "Charge J3 `important`, vérifiée et fondée, deux écarts en une phrase. « Le confirme » : l'étude est déclarative et corrélationnelle — les travailleurs s'auto-évaluent — elle rend la thèse plausible, elle ne l'établit pas. Et février 2025 est la date de l'article qui RELAIE l'étude, pas celle de l'étude, que la FactBase ne donne pas. Rattacher la date au relais dit exactement ce qu'on sait.",
+      "before": "Une étude de Microsoft et de l'université Carnegie Mellon le confirme, publiée en février 2025 et relayée par intelligence-artificielle.developpez.com.",
+      "after": "Une étude de Microsoft et de l'université Carnegie Mellon va dans ce sens, relayée en février 2025 par intelligence-artificielle.developpez.com."
+    }
+  ]
+}

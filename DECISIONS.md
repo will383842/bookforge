@@ -6193,3 +6193,49 @@ son arbitrage, avant `CHECKPOINT-FINAL`.**
 fausse dans un texte juste. Il avait le gros outil (refaire le chapitre) et le petit
 mécanisme (l'édition ancrée), mais aucun chemin entre les deux pour un humain. Quand un
 système n'offre que « tout refaire » ou « rien », ce qu'il obtient en pratique, c'est rien.
+
+## D-134 — Chapitre 6 corrigé, et ce que l'audit ne saura jamais dire
+
+Deux corrections, posées juste après l'arbitrage du chapitre 6 — au moment exact où son texte
+cesse de bouger. C'est le bon moment et il est étroit : les passes W réécrivent le chapitre à
+chaque boucle, et la restauration D-120 rétablit la meilleure version AU MOMENT de l'arbitrage.
+Corriger avant, c'était écrire dans un texte qui allait être remplacé.
+
+**La preuve que le moment compte** : le grief `majeur` de J3 sur ce chapitre — une affirmation
+sur ce que l'outil « retient ou oublie » selon les réglages et l'abonnement, sans le moindre
+appui dans la FactBase, avec un `notFound` explicite de R3 sur la page d'aide concernée — **a
+disparu tout seul**. La restauration a retenu une version qui ne le contient plus. Une
+correction préparée sur le texte que j'avais lu aurait échoué sur son ancre, ou pire, aurait
+réintroduit la phrase.
+
+Ce qui restait, et qui a été corrigé :
+
+1. **« trois références » → « une vingtaine d'erreurs »**, l'attribution conservée puisqu'elle
+   était correcte. Le motif ici n'est pas seulement f3 (`precaution`, décompte contredit par
+   les sources) : c'est que **le chapitre 5 venait d'être corrigé en « une vingtaine » (D-133)**.
+   Laisser « trois » au chapitre 6 aurait fait dire deux choses au même livre sur le même
+   dossier, à trente pages d'écart. Une incohérence interne est pire que l'une ou l'autre
+   version prise seule — elle se voit, et elle ne s'explique pas.
+2. **L'étude Microsoft / Carnegie Mellon ne « confirme » plus, elle « va dans ce sens »**, et
+   février 2025 est rendu au RELAIS qui porte cette date, pas à l'étude dont la FactBase ne
+   donne pas la date de publication. Deux écarts dans une phrase de douze mots.
+
+**Une limite de `auditer-faits-fragiles.ts`, à dire franchement.** Après correction, il signale
+TOUJOURS f2, f3 et f14. C'est correct et c'est voulu — il cherche des ancres, et « Deloitte »,
+« Sydney », « 251 000 » sont encore là, légitimement : seul le nombre de pages était réfuté,
+pas le montant ; le dossier Deloitte reste raconté, avec sa réserve désormais rendue. Le script
+signale, il ne juge pas.
+
+Mais un rapport qui affiche les mêmes trois lignes après qu'on l'a écouté finit par ne plus
+être lu, et c'est ainsi qu'on retombe dans D-132. **Ce qui protège ici n'est pas le rapport,
+c'est la trace** : chaque correction est dans `reviews/le-second-ch*-corrections-factuelles.json`
+avec sa raison et ses sources. Le bon usage de l'audit est donc : il désigne où regarder, le
+dossier dit ce qui a déjà été tranché. Lire l'un sans l'autre, c'est refaire le travail ou
+l'ignorer.
+
+**Et un défaut de mon propre outillage, corrigé au passage.** `arbitrer-chapitre.ts` laissait
+le run gelé deux fois sur trois. Chaque `arbitrate-verdict` qui trouve le run gelé le relance,
+et le Tribunal repart AVANT que les derniers juges de la file soient arbitrés : il retrouve un
+refus non levé et re-gèle, sur le dernier juge de la liste. Le moteur a raison ; il manquait un
+dernier réveil. Le script pose désormais un `resume-run` de clôture — sans effet sur un run
+déjà en marche, donc sûr dans les deux cas.
