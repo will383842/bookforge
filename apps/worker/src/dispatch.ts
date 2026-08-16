@@ -29,7 +29,7 @@ import {
 } from "@bookforge/db/backup";
 import type { Queue } from "bullmq";
 import { concludeRun, decide, type ScheduledStep } from "./scheduler";
-import { incrementerLesPausesQuota, loadRun, markRun, recoverRun, STEP_LEASE_MS } from "./run";
+import { bailDeLEtape, incrementerLesPausesQuota, loadRun, markRun, recoverRun } from "./run";
 import { rattraperLesCodesDeCampagne } from "./editions";
 import type { ExecutorDeps } from "./execute";
 import type { QueueName } from "./queues";
@@ -211,6 +211,12 @@ async function direCeQueLeBailRetient(
   if (tenues.length === 0) return;
 
   const maintenant = Date.now();
+  // Le bail n'est plus une constante du dépôt : il dépend de ce que l'étape FAIT (D-151).
+  // Annoncer « il reste 4 min » sur un `REJUGEMENT-DIFF` qui en a encore 200 serait la même
+  // faute que D-148 — un message affirmatif qui fait chercher au mauvais endroit.
+  const parCle = new Map(
+    (await loadRun(deps.prisma, runId)).plan.steps.map((step) => [step.key, step]),
+  );
   const detail = tenues.map((step) => ({
     step: step.stepKey,
     minutesRestantes:
@@ -218,7 +224,10 @@ async function direCeQueLeBailRetient(
         ? 0
         : Math.max(
             0,
-            Math.ceil((STEP_LEASE_MS - (maintenant - step.startedAt.getTime())) / 60_000),
+            Math.ceil(
+              (bailDeLEtape(parCle.get(step.stepKey)) - (maintenant - step.startedAt.getTime())) /
+                60_000,
+            ),
           ),
   }));
   deps.log.warn(

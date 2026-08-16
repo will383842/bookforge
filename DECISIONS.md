@@ -6993,3 +6993,79 @@ VISIBLE, pas la cause la plus grave. Devant un garde-fou qui vient de se déclen
 question utile n'est pas seulement « ce compteur est-il juste ? » mais **« qui d'autre écrit
 `failed`, et selon quelle règle ? »** — un chemin d'écriture qui contourne le geste nommé est
 un garde-fou qui n'existe pas.
+
+## D-151 — Le bail appartient à l'étape, pas au dépôt
+
+Après D-150, `REJUGEMENT-DIFF` est reparti et a tourné pour de bon. Deux heures plus tard, le
+run s'est gelé sur l'arbitrage attendu — mais l'étape portait en plus ceci :
+
+> Tentative 1/3 — Transition d'étape illégale : pending → pending (REJUGEMENT-DIFF).
+
+Une étape ne peut pas passer de `pending` à `pending`. Pour que l'exécuteur qui TERMINE trouve
+son étape déjà `pending`, il faut que quelqu'un l'ait remise en attente pendant qu'elle
+travaillait. Le journal le dit sans ambiguïté — et pas une fois : **18:30, 18:50, 19:57,
+21:30**. À chaque fois, exactement vingt minutes après le début.
+
+**Le battement de D-147 déclarait orpheline une étape parfaitement vivante, toutes les vingt
+minutes, et la remettait en file.** Un second exécuteur reprenait alors le même travail :
+`REJUGEMENT-DIFF` re-juge tous les chapitres modifiés, et cette salve se paie en quota. C'est
+précisément ce que le bail existe pour empêcher — docs/19 R1, « le quota payait deux fois le
+même chapitre ». Le garde-fou faisait exactement le mal qu'il devait prévenir.
+
+**La cause tient en une phrase de commentaire, écrite avec assurance et jamais revérifiée.**
+`STEP_LEASE_MS` valait vingt minutes « parce que la passerelle abandonne un appel à quinze
+(docs/05 §4) ». Ce raisonnement est juste pour une étape qui EST un appel. Il ne veut
+strictement rien dire pour une étape qui en ORCHESTRE des dizaines : `TRIBUNAL:chapitre:N`
+fait tourner jusqu'à trois boucles de dix juges, `DOUBLE-JURY` repasse six juges sur le
+manuscrit complet, `REJUGEMENT-DIFF` a mis **1 h 54** dans ce run. Le bail n'a jamais été
+calibré pour elles ; il n'avait simplement jamais eu l'occasion de leur nuire, parce qu'avant
+D-147 il ne s'appliquait qu'au démarrage.
+
+**Décision : le bail se calcule PAR ÉTAPE, et se lit dans le plan.** Trois profils, trois
+compromis :
+
+| Profil                             | Comment on le reconnaît                    | Bail   |
+| ---------------------------------- | ------------------------------------------ | ------ |
+| Un gabarit, un appel               | `mechanical: false`                        | 45 min |
+| Orchestre des salves de juges      | `mechanical` + file `llm`/`commands`       | 4 h    |
+| Travail local — rendu, fabrication | `mechanical` + file `render`/`fabrication` | 45 min |
+
+La distinction ne se devine PAS au `stepKey` : elle est déjà écrite dans le plan archivé, où
+chaque étape porte `mechanical` et `queue`. Reconnaître des préfixes aurait été le contrôle
+par chaîne de caractères que D-146 a proscrit — et aurait raté toute étape ajoutée ensuite.
+
+**Le second critère est le bon, et il mérite d'être nommé : le bail protège du QUOTA.** Une
+étape des files `render` et `fabrication` est mécanique elle aussi, mais elle ne parle à aucun
+modèle — elle rasterise un schéma, elle assemble un EPUB. La rejouer coûte du CPU local, et
+elle est idempotente. Lui accorder quatre heures ferait attendre une branche entière pour
+protéger quelque chose de gratuit : le compromis s'inverse, et le bail court redevient le bon.
+Sans cette seconde question, les quarante étapes `RENDU` de ce livre auraient hérité de quatre
+heures d'immobilité pour dix secondes de travail.
+
+**Les vingt minutes étaient déjà trop courtes AVANT même les orchestrateurs.** `W4` a mis
+**19 min 49 s** dans ce run — onze secondes sous le bail. Une étape à un seul appel, vivante,
+à onze secondes d'être déclarée morte et repayée. La passerelle relance jusqu'à trois fois un
+appel qu'elle abandonne à quinze minutes : le plafond réel n'a jamais été vingt minutes, il
+est de l'ordre de trois quarts d'heure. D'où 45.
+
+**Le prix, dit franchement.** Si le worker meurt au milieu d'un double jury, l'étape attendra
+jusqu'à quatre heures avant d'être reprise. C'est le bon côté du compromis : reprendre trop
+tôt une étape VIVANTE la fait exécuter deux fois, et une salve de juges se paie en quota, pas
+en patience. `retry-step` reste là pour forcer la reprise quand on SAIT que le porteur est
+mort. Trois tests tiennent les trois bords : deux heures d'orchestration ne sont pas touchées,
+cinq heures le sont, et une étape locale garde le bail court.
+
+**Ce que les tests de D-147 ne pouvaient pas voir.** Ils prouvaient que le bail est HONORÉ —
+reprendre au-delà, ne rien toucher en deçà — et ils passaient. Aucun ne demandait si le bail
+était de la bonne LONGUEUR, parce qu'ils fabriquaient eux-mêmes leur étape en la vieillissant
+du nombre de minutes qu'il fallait pour tomber du bon côté. Un test qui choisit sa propre
+donnée de calibration ne peut pas contredire la calibration. Ils prenaient en outre « la
+première étape venue », dont le profil dépendait de l'ordre de la base ; ils nomment désormais
+le profil qu'ils veulent, et échouent si le plan n'en contient aucun.
+
+**La leçon, et c'est la troisième fois en trois décisions que D-147 me la représente.** Un
+commentaire qui justifie une constante est une mesure PÉRIMÉE, pas une preuve. Celui-ci était
+juste le jour où il a été écrit, pour la seule population d'étapes qui existait alors. Devant
+une constante de temps, la question n'est pas « la justification est-elle bien argumentée ? »
+mais **« sur quelle population a-t-elle été mesurée, et qui est arrivé depuis ? »** — la
+réponse était dans la base, à une requête de distance, depuis des semaines.

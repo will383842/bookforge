@@ -24,6 +24,7 @@ import {
   createLogger,
   errorMessage,
   moldConfigSchema,
+  runPlanSchema,
 } from "@bookforge/shared";
 import { runSeeds, type PrismaClient } from "@bookforge/db";
 import {
@@ -117,6 +118,55 @@ function exige<T>(ctx: TestContext, valeur: T | undefined, quoi: string): T {
   if (socleErreur !== undefined) ctx.skip(socleErreur);
   if (valeur === undefined) ctx.skip(`${quoi} indisponible`);
   return valeur as T;
+}
+
+/**
+ * Choisit une étape du plan ARCHIVÉ par ce qu'elle FAIT, jamais par son nom.
+ *
+ * Depuis D-151 le bail dépend de `mechanical` et de `queue` : prendre « la première étape
+ * venue » rendrait le test non déterministe, puisque son bail dépendrait de laquelle sort.
+ * Les trois prédicats ci-dessous nomment les trois profils, et un plan qui n'en contiendrait
+ * aucun doit faire ÉCHOUER le test plutôt que le laisser passer sur rien.
+ */
+type ProfilDEtape = (step: { mechanical: boolean; queue: string }) => boolean;
+
+/** Un gabarit, un appel à la passerelle. */
+const unAppel: ProfilDEtape = (step) => !step.mechanical;
+/** Orchestre des salves de juges : c'est elle qui peut faire payer le quota deux fois. */
+const orchestrateur: ProfilDEtape = (step) =>
+  step.mechanical && step.queue !== "render" && step.queue !== "fabrication";
+/** Travail local — rendu, fabrication : aucun modèle, donc aucun quota à repayer. */
+const sansQuota: ProfilDEtape = (step) =>
+  step.mechanical && (step.queue === "render" || step.queue === "fabrication");
+
+async function etapeDuPlan(
+  client: PrismaClient,
+  runId: string,
+  profil: ProfilDEtape,
+): Promise<string> {
+  const run = await client.pipelineRun.findUniqueOrThrow({
+    where: { id: runId },
+    select: { plan: true },
+  });
+  const etape = runPlanSchema.parse(run.plan).steps.find((step) => profil(step));
+  if (etape === undefined) {
+    throw new Error("aucune étape du plan ne correspond au profil demandé");
+  }
+  return etape.key;
+}
+
+/** Vieillit le `startedAt` d'une étape : le bail se juge dessus, et lui seul. */
+async function tenirDepuis(
+  client: PrismaClient,
+  runId: string,
+  stepKey: string,
+  minutes: number,
+): Promise<void> {
+  await client.$executeRawUnsafe(
+    `UPDATE "StepState" SET status = 'running', "startedAt" = now() - interval '${String(minutes)} minutes' WHERE "runId" = $1 AND "stepKey" = $2`,
+    runId,
+    stepKey,
+  );
 }
 
 /** Un livre neuf par test : le verrou « un seul run actif » rend les tests dépendants sinon. */
@@ -455,28 +505,11 @@ describe("battementDuWorker — le rattrapage des codes de campagne (docs/15 §2
  * réellement en vol.
  */
 describe("battementDuWorker — reprise des étapes orphelines (D-147)", () => {
-  /** Vieillit le `startedAt` d'une étape : le bail se juge dessus, et lui seul. */
-  async function etapeTenueDepuis(
-    client: PrismaClient,
-    runId: string,
-    minutes: number,
-  ): Promise<string> {
-    const etape = await client.stepState.findFirstOrThrow({
-      where: { runId },
-      select: { stepKey: true },
-    });
-    await client.$executeRawUnsafe(
-      `UPDATE "StepState" SET status = 'running', "startedAt" = now() - interval '${minutes} minutes' WHERE "runId" = $1 AND "stepKey" = $2`,
-      runId,
-      etape.stepKey,
-    );
-    return etape.stepKey;
-  }
-
-  it("reprend une étape tenue au-delà du bail, sans qu'on redémarre quoi que ce soit", async (ctx) => {
+  it("reprend une étape tenue au-delà de SON bail, sans qu'on redémarre quoi que ce soit", async (ctx) => {
     const client = exige(ctx, prisma, "base de test");
     const runId = await livreAvecRun(client, "Orpheline reprise");
-    const stepKey = await etapeTenueDepuis(client, runId, 25);
+    const stepKey = await etapeDuPlan(client, runId, unAppel);
+    await tenirDepuis(client, runId, stepKey, 50);
 
     await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
 
@@ -491,7 +524,8 @@ describe("battementDuWorker — reprise des étapes orphelines (D-147)", () => {
   it("ne touche PAS à une étape dont le bail court encore — un appel en vol se paie une fois", async (ctx) => {
     const client = exige(ctx, prisma, "base de test");
     const runId = await livreAvecRun(client, "Etape en vol");
-    const stepKey = await etapeTenueDepuis(client, runId, 5);
+    const stepKey = await etapeDuPlan(client, runId, unAppel);
+    await tenirDepuis(client, runId, stepKey, 5);
 
     await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
 
@@ -500,6 +534,70 @@ describe("battementDuWorker — reprise des étapes orphelines (D-147)", () => {
       select: { status: true },
     });
     expect(etat.status, "une étape de 5 minutes est EN VOL, pas orpheline").toBe("running");
+  });
+});
+
+/**
+ * D-151 — LE BAIL APPARTIENT À L'ÉTAPE, PAS AU DÉPÔT.
+ *
+ * Un bail unique de vingt minutes déclarait orphelin, TOUTES LES VINGT MINUTES, un
+ * `REJUGEMENT-DIFF` parfaitement vivant qui met deux heures — et le remettait en file, donc
+ * en DOUBLE. Le bail existe précisément pour empêcher ça (docs/19 R1 : « le quota payait deux
+ * fois le même chapitre »). Mesuré sur « Le Second » le 2026-08-16 : quatre reprises, à
+ * 18:30, 18:50, 19:57 et 21:30.
+ *
+ * Une étape mécanique des files `llm`/`commands` ORCHESTRE des salves de juges ; une étape à
+ * gabarit fait UN appel ; une étape `render`/`fabrication` ne parle à aucun modèle. Trois
+ * profils, trois compromis — et le plan porte déjà de quoi les distinguer.
+ */
+describe("battementDuWorker — le bail dépend de ce que fait l'étape (D-151)", () => {
+  it("laisse travailler DEUX HEURES une étape qui orchestre des juges", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Orchestration longue");
+    const stepKey = await etapeDuPlan(client, runId, orchestrateur);
+    await tenirDepuis(client, runId, stepKey, 120);
+
+    await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey },
+      select: { status: true },
+    });
+    // Sans le correctif : `pending`, l'étape repart, et la salve de juges se paie deux fois.
+    expect(etat.status, "deux heures de salves ne sont pas une étape morte").toBe("running");
+  });
+
+  it("finit quand même par reprendre une orchestration tenue CINQ heures", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Orchestration morte");
+    const stepKey = await etapeDuPlan(client, runId, orchestrateur);
+    await tenirDepuis(client, runId, stepKey, 300);
+
+    await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey },
+      select: { status: true },
+    });
+    // Le bail allongé n'est pas un bail supprimé : un porteur mort finit par être remplacé.
+    expect(etat.status).toBe("pending");
+  });
+
+  it("garde le bail COURT sur une étape qui ne consomme aucun quota", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Rendu local");
+    const stepKey = await etapeDuPlan(client, runId, sansQuota);
+    await tenirDepuis(client, runId, stepKey, 50);
+
+    await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey },
+      select: { status: true },
+    });
+    // Rasteriser un schéma ou assembler un EPUB ne se paie pas en quota : le compromis
+    // s'inverse, et faire attendre quatre heures protégerait quelque chose de gratuit.
+    expect(etat.status, "une étape locale n'a pas besoin de quatre heures").toBe("pending");
   });
 });
 
@@ -516,27 +614,20 @@ describe("battementDuWorker — une reprise rend la tentative (D-149)", () => {
   it("trois reprises d'affilée ne consomment pas le budget d'échecs", async (ctx) => {
     const client = exige(ctx, prisma, "base de test");
     const runId = await livreAvecRun(client, "Budget de tentatives");
-    const etape = await client.stepState.findFirstOrThrow({
-      where: { runId },
-      select: { stepKey: true },
-    });
+    const stepKey = await etapeDuPlan(client, runId, unAppel);
 
     for (let tour = 0; tour < 3; tour += 1) {
       // Le cycle réel : l'étape est PRISE (attempt++), son porteur meurt, le bail expire.
       await client.stepState.update({
-        where: { runId_stepKey: { runId, stepKey: etape.stepKey } },
+        where: { runId_stepKey: { runId, stepKey } },
         data: { status: "running", attempt: { increment: 1 } },
       });
-      await client.$executeRawUnsafe(
-        `UPDATE "StepState" SET "startedAt" = now() - interval '25 minutes' WHERE "runId" = $1 AND "stepKey" = $2`,
-        runId,
-        etape.stepKey,
-      );
+      await tenirDepuis(client, runId, stepKey, 50);
       await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
     }
 
     const etat = await client.stepState.findFirstOrThrow({
-      where: { runId, stepKey: etape.stepKey },
+      where: { runId, stepKey },
       select: { status: true, attempt: true },
     });
     expect(etat.status).toBe("pending");

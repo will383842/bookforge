@@ -245,16 +245,86 @@ export async function loadRun(prisma: PrismaClient, runId: string): Promise<RunS
   };
 }
 
+/**
+ * Les étapes du plan archivé, et rien d'autre.
+ *
+ * `loadRun` ferait le même travail, mais il ramène en plus l'état des ~210 `StepState` et
+ * LÈVE sur un plan absent ou corrompu. Or le bail doit rester une décision robuste : un plan
+ * illisible ne doit pas empêcher de reprendre des orphelines, il doit seulement priver le
+ * calcul de son affinage. On rend donc une liste vide, et `bailDeLEtape` retombe sur le bail
+ * court — le comportement d'avant D-151, jamais une exception.
+ */
+async function lirePlan(prisma: PrismaClient, runId: string): Promise<readonly RunPlanStep[]> {
+  const run = await prisma.pipelineRun.findUnique({ where: { id: runId }, select: { plan: true } });
+  const plan = runPlanSchema.safeParse(run?.plan);
+  return plan.success ? plan.data.steps : [];
+}
+
 /* ==================================================================== reprise */
 
 /**
- * Durée au-delà de laquelle une étape `running` est considérée comme orpheline.
+ * Durée au-delà de laquelle une étape `running` à UN SEUL APPEL est considérée comme
+ * orpheline.
  *
- * Vingt minutes : la passerelle abandonne un appel à quinze (docs/05 §4), et il faut de la
- * marge pour la persistance qui suit. Plus court, on volerait une étape à un worker vivant ;
- * plus long, une machine éteinte laisserait le run figé d'autant.
+ * La passerelle abandonne un appel à quinze minutes (docs/05 §4) et le relance jusqu'à trois
+ * fois : le plafond réel d'une étape à un appel n'est donc pas quinze minutes, il est de
+ * l'ordre de trois quarts d'heure. Vingt minutes ont tenu tant que personne ne les a
+ * approchées — puis `W4` a mis **19 min 49 s** dans ce run, à onze secondes du bail. Une
+ * étape parfaitement vivante était à onze secondes d'être déclarée morte et REPAYÉE.
+ *
+ * Quarante-cinq minutes couvrent le pire cas mesurable au lieu du cas courant. Plus court, on
+ * vole une étape à un worker vivant ; plus long, une machine éteinte laisse le run figé
+ * d'autant — et c'est le premier des deux risques qui coûte du quota (D-151).
  */
-export const STEP_LEASE_MS = 20 * 60_000;
+export const STEP_LEASE_MS = 45 * 60_000;
+
+/**
+ * Le bail des étapes MÉCANIQUES, qui n'appellent pas : elles ORCHESTRENT des appels.
+ *
+ * `TRIBUNAL:chapitre:N` fait tourner jusqu'à trois boucles de dix juges ; `REJUGEMENT-DIFF`
+ * re-juge tous les chapitres modifiés ; `DOUBLE-JURY` repasse six juges sur le manuscrit
+ * complet. Mesuré sur « Le Second » : `REJUGEMENT-DIFF` a tourné **1 h 54**. Leur durée n'a
+ * aucun rapport avec le délai d'UN appel — la seule justification jamais écrite pour les
+ * vingt minutes du bail (« la passerelle abandonne à quinze ») ne les concerne tout
+ * simplement pas.
+ *
+ * Quatre heures. Le prix à payer est réel et il faut le dire : si le worker meurt au milieu
+ * d'un double jury, l'étape attendra jusqu'à quatre heures avant d'être reprise. C'est le
+ * bon côté du compromis — reprendre trop tôt une étape VIVANTE la fait exécuter deux fois,
+ * et une salve de juges se paie en quota, pas en patience. `retry-step` reste là pour forcer
+ * la reprise quand on SAIT que le porteur est mort.
+ */
+export const STEP_LEASE_ORCHESTRATION_MS = 4 * 60 * 60_000;
+
+/**
+ * Le bail d'une étape, selon ce qu'elle FAIT — pas selon son nom.
+ *
+ * La distinction ne se devine pas au `stepKey` : elle est déjà écrite dans le plan, où
+ * chaque étape porte `mechanical` et sa `queue`. Lire le plan plutôt que reconnaître des
+ * préfixes évite le contrôle par chaîne de caractères que D-146 a proscrit, et vaut
+ * automatiquement pour les étapes ajoutées plus tard.
+ *
+ * DEUX QUESTIONS, DANS CET ORDRE.
+ *
+ * 1. L'étape fait-elle UN appel ou en orchestre-t-elle plusieurs ? `mechanical: false`
+ *    signifie « un gabarit, un appel » : son plafond est celui de la passerelle et de ses
+ *    relances, pas plus.
+ * 2. Si elle orchestre, ce qu'elle orchestre coûte-t-il du QUOTA ? C'est la seule chose que
+ *    le bail protège — docs/19 R1 : « le quota payait deux fois le même chapitre ». Une
+ *    étape des files `render` et `fabrication` ne parle à aucun modèle : elle assemble un
+ *    EPUB, elle rasterise un schéma. La rejouer coûte du CPU local, et elle est idempotente.
+ *    Lui accorder quatre heures ferait attendre une branche entière pour protéger quelque
+ *    chose qui ne se paie pas — le compromis s'inverse, et le bail court redevient le bon.
+ *
+ * Restent les étapes mécaniques des files `llm` et `commands` : `TRIBUNAL:chapitre:N`,
+ * `REJUGEMENT-DIFF`, `DOUBLE-JURY`. Ce sont elles qui font tourner les salves de juges, et
+ * elles seules qui peuvent faire payer deux fois.
+ */
+export function bailDeLEtape(step: { mechanical?: boolean; queue?: string } | undefined): number {
+  if (step?.mechanical !== true) return STEP_LEASE_MS;
+  if (step.queue === "render" || step.queue === "fabrication") return STEP_LEASE_MS;
+  return STEP_LEASE_ORCHESTRATION_MS;
+}
 
 /**
  * Reprise au démarrage (docs/06 §5) : « au redémarrage : `running` → `pending`, le DAG
@@ -275,23 +345,31 @@ export async function recoverRun(
   options: { now?: Date; leaseMs?: number } = {},
 ): Promise<string[]> {
   const maintenant = options.now ?? new Date();
-  const bail = options.leaseMs ?? STEP_LEASE_MS;
 
   // BAIL. Une étape `running` n'est orpheline que si PERSONNE ne la tient — et rien en base
   // ne dit qui la tient. Sans borne de temps, un second worker démarré pendant que le premier
   // travaille déclarait orphelines les étapes EN VOL, les remettait `pending`, et l'appel
   // partait une seconde fois : le quota payait deux fois le même chapitre (docs/19 R1).
   //
-  // `startedAt` est la seule trace disponible, et elle suffit : au-delà du bail, soit le
-  // processus est mort, soit son étape dépasse toute durée d'appel plausible (la passerelle
-  // abandonne à 15 min, docs/05 §4). En deçà, on laisse travailler.
-  const orphelines = await prisma.stepState.findMany({
-    where: {
-      runId,
-      status: "running",
-      OR: [{ startedAt: null }, { startedAt: { lt: new Date(maintenant.getTime() - bail) } }],
-    },
-    select: { stepKey: true },
+  // `startedAt` est la seule trace disponible. LE BAIL EST PROPRE À CHAQUE ÉTAPE (D-151) :
+  // un bail unique de vingt minutes déclarait orphelin, toutes les vingt minutes, un
+  // `REJUGEMENT-DIFF` parfaitement vivant qui met deux heures — et le faisait repartir en
+  // double, ce que le bail existe précisément pour empêcher. On ne filtre donc plus en SQL
+  // sur une durée commune : on relit les `running` — il y en a une poignée — et chacune est
+  // jugée sur SON bail.
+  const enCours = await prisma.stepState.findMany({
+    where: { runId, status: "running" },
+    select: { stepKey: true, startedAt: true },
+  });
+  if (enCours.length === 0) return [];
+
+  const parCle = new Map((await lirePlan(prisma, runId)).map((step) => [step.key, step]));
+  const orphelines = enCours.filter((step) => {
+    // `startedAt` nul : prise par un processus qui n'a pas fini de l'écrire, ou état
+    // antérieur à la colonne. Rien ne dit qu'elle vit, et personne ne la réclamera.
+    if (step.startedAt === null) return true;
+    const bail = options.leaseMs ?? bailDeLEtape(parCle.get(step.stepKey));
+    return step.startedAt.getTime() < maintenant.getTime() - bail;
   });
   if (orphelines.length === 0) return [];
 
