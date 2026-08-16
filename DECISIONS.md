@@ -6843,3 +6843,37 @@ dedans huit heures plus tard, sur le même dépôt, en connaissant le mécanisme
 Documenter un piège n'y change rien : ce qui protège, c'est le code qui l'annule. La bonne
 question devant un constat n'est pas « est-ce clair ? » mais **« que se passe-t-il si je
 l'oublie ? »**
+
+## D-148 — Le message accusait le plan ; le plan était juste
+
+`retry-step Z5`, pour refaire les citations partageables avec la vérification de D-145. Z8 est
+parti dans la foulée et a échoué sur :
+
+> L'étape Z8 attend la sortie de Z5, qui n'a pas été produite : **il manque une arête dans le
+> plan (docs/06 §2)**.
+
+J'ai cru le message, j'ai ouvert le plan pour ajouter l'arête — **et le plan était juste** :
+`Z5 → Z3 → Z6 → Z8`. La dépendance existe, transitivement, et le DAG l'honore parfaitement
+dans un run normal.
+
+**La vraie cause est mon rejeu.** `retry-step` remet UNE étape en attente ; il ne touche pas à
+ses dépendantes, qui restent `done`. Les dépendances DIRECTES de Z8 — Z3, Z6, Z2, Z7 — étaient
+donc toutes satisfaites, et Z8 est reparti pendant que Z5, dont il dépend seulement par Z3,
+n'avait plus de sortie.
+
+**Décision : le message nomme les DEUX causes, et met la plus fréquente en premier.** Un
+message d'erreur qui n'énonce qu'une hypothèse fait chercher au mauvais endroit — et
+celui-ci le faisait avec l'autorité d'un numéro de document, ce qui rend le doute plus
+difficile. « Vérifier l'état de Z5 avant d'accuser le plan » aurait fait gagner un quart
+d'heure et évité une modification inutile du plan.
+
+**Ce que je ne change PAS, et pourquoi.** `retry-step` pourrait invalider en cascade toutes
+les dépendantes de l'étape rejouée. Ce serait un très gros marteau : sur `retry-step E3`, il
+emporterait le Tribunal, les passes W, les liminaires, tout l'aval. Le dépôt a déjà l'outil
+pour ça — les `update-*` de docs/15 §1, qui recalculent un plan réduit. `retry-step` est une
+pince, pas une masse ; la bonne correction était le message, pas l'outil.
+
+**La leçon.** Un message d'erreur est une hypothèse de diagnostic, pas un constat. Quand il ne
+propose qu'une cause, il est lu comme un constat — surtout s'il cite une spec. Ceux qui
+comptent doivent dire ce qu'ils SAVENT (« la sortie de Z5 est absente ») et proposer les
+causes en les distinguant de ce savoir.

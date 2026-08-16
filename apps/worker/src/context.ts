@@ -400,16 +400,31 @@ function fromStepAllege(stepKey: string): Resolver {
 
 /**
  * Sortie d'une étape déjà terminée. Absente ⇒ ERREUR : l'étape dépendait d'elle, donc le DAG
- * l'a forcément fait passer `done` avant. Une valeur manquante ici signale une arête oubliée
- * dans le plan, pas une donnée optionnelle.
+ * l'a forcément fait passer `done` avant. Une valeur manquante n'est jamais une donnée
+ * optionnelle.
+ *
+ * DEUX causes, et le message doit nommer les deux (D-148). L'ancienne version n'en donnait
+ * qu'une — « il manque une arête dans le plan » — et c'est la moins fréquente. La seconde est
+ * un `retry-step` : remettre une étape en attente ne remet PAS ses dépendantes, qui restent
+ * `done`. Si leurs autres dépendances sont satisfaites, elles repartent et cherchent une
+ * sortie qui n'existe plus.
+ *
+ * Vécu le 2026-08-16 : `retry-step Z5` pour refaire les citations, et Z8 est parti aussitôt —
+ * ses dépendances DIRECTES (Z3, Z6, Z2, Z7) étaient toutes `done`, et sa dépendance à Z5
+ * n'était que TRANSITIVE, par Z3. Le message m'a fait diagnostiquer une arête manquante ;
+ * j'ai vérifié le plan, il était juste. Un message qui ne nomme qu'une cause fait chercher au
+ * mauvais endroit — et celui-ci le faisait avec l'autorité d'un numéro de document.
  */
 function fromStep(stepKey: string): Resolver {
   return (ctx) => {
     if (!ctx.outputs.has(stepKey)) {
       throw new BookForgeError(
         "ILLEGAL_TRANSITION",
-        `L'étape ${ctx.step.key} attend la sortie de ${stepKey}, qui n'a pas été produite : ` +
-          `il manque une arête dans le plan (docs/06 §2).`,
+        `L'étape ${ctx.step.key} attend la sortie de ${stepKey}, qui n'a pas été produite. ` +
+          `Deux causes : ${stepKey} vient d'être remise en attente par un \`retry-step\` sans ` +
+          `que ${ctx.step.key} le soit — leur dépendance est alors peut-être TRANSITIVE, et ` +
+          `rien ne la protège — ou il manque une arête dans le plan (docs/06 §2). Vérifier ` +
+          `l'état de ${stepKey} avant d'accuser le plan.`,
         { step: ctx.step.key, missing: stepKey },
       );
     }
