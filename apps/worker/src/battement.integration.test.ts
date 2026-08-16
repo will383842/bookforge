@@ -40,7 +40,7 @@ import { battementDuWorker, compterLesPauses } from "./dispatch";
 import { launchRun, markRun } from "./run";
 import type { ExecutorDeps } from "./execute";
 import type { QueueName } from "./queues";
-import type { StepJobData } from "./main";
+import { reconcilierJobEchoue, type StepJobData } from "./main";
 
 /**
  * La sauvegarde quotidienne, neutralisée pour CE fichier — et pas par commodité.
@@ -542,5 +542,100 @@ describe("battementDuWorker — une reprise rend la tentative (D-149)", () => {
     expect(etat.status).toBe("pending");
     // Sans le correctif, `attempt` vaudrait 3 : le seuil d'échec, atteint sans un seul échec.
     expect(etat.attempt, "trois accidents d'hébergement ne sont pas trois échecs").toBe(0);
+  });
+});
+
+/**
+ * D-150 — UN JOB QUI STALLE N'EST PAS UNE ÉTAPE QUI A ÉCHOUÉ.
+ *
+ * Le réconciliateur (`main.ts`) marquait `failed` DIRECTEMENT tout job que BullMQ déclarait
+ * en échec, sans passer par `failStep` et donc sans consulter `STEP_FAILURE_THRESHOLD`. Or
+ * BullMQ émet aussi `failed` quand un job STALLE — le processus qui le tenait est mort. Le
+ * 2026-08-16, un job `REJUGEMENT-DIFF` resté `active` dans Redis a stallé trente secondes
+ * après un redémarrage : étape `failed` avec `attempt = 0`, run entier `failed` en 150 ms.
+ *
+ * Ce fichier n'avait AUCUN test sur le réconciliateur — c'est ce qui a permis au défaut de
+ * survivre à onze lots.
+ */
+describe("réconciliateur — un job en échec passe par le seuil (D-150)", () => {
+  it("un premier échec accorde un SURSIS au lieu de condamner la branche", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Sursis du réconciliateur");
+    const etape = await client.stepState.findFirstOrThrow({
+      where: { runId },
+      select: { stepKey: true },
+    });
+
+    const ecrit = await reconcilierJobEchoue(
+      { prisma: client, relancer: async () => {}, publier: async () => {} },
+      runId,
+      etape.stepKey,
+      "job stalled more than allowable limit",
+    );
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey: etape.stepKey },
+      select: { status: true, attempt: true },
+    });
+    // Sans le correctif : `failed` dès le premier événement, et tout l'aval bloqué.
+    expect(ecrit, "un stall n'est pas trois échecs").toBe("pending");
+    expect(etat.status).toBe("pending");
+    expect(etat.attempt, "la tentative est comptée — c'est le sursis, pas l'impunité").toBe(1);
+  });
+
+  it("condamne quand même la branche au TROISIÈME échec", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Seuil du réconciliateur");
+    const etape = await client.stepState.findFirstOrThrow({
+      where: { runId },
+      select: { stepKey: true },
+    });
+    const filet = { prisma: client, relancer: async () => {}, publier: async () => {} };
+
+    // Une erreur DÉTERMINISTE — contexte incomposable, plan illisible — échoue à chaque
+    // tour. Le seuil garde exactement son sens : trois échecs, puis la branche est morte.
+    const ecrits = [];
+    for (let tour = 0; tour < 3; tour += 1) {
+      ecrits.push(await reconcilierJobEchoue(filet, runId, etape.stepKey, "contexte incomposable"));
+    }
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey: etape.stepKey },
+      select: { status: true, attempt: true, error: true },
+    });
+    expect(ecrits).toEqual(["pending", "pending", "failed"]);
+    expect(etat.status).toBe("failed");
+    expect(etat.attempt).toBe(3);
+    expect(etat.error).toContain("contexte incomposable");
+  });
+
+  it("ne réécrit RIEN sur une étape déjà terminée — une relance a gagné la course", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Course du réconciliateur");
+    const etape = await client.stepState.findFirstOrThrow({
+      where: { runId },
+      select: { stepKey: true },
+    });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: etape.stepKey } },
+      data: { status: "done", attempt: 1 },
+    });
+
+    let relances = 0;
+    const ecrit = await reconcilierJobEchoue(
+      { prisma: client, relancer: async () => void (relances += 1), publier: async () => {} },
+      runId,
+      etape.stepKey,
+      "job stalled more than allowable limit",
+    );
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey: etape.stepKey },
+      select: { status: true, attempt: true },
+    });
+    expect(ecrit, "rien à réconcilier").toBeUndefined();
+    expect(etat.status).toBe("done");
+    expect(etat.attempt).toBe(1);
+    expect(relances, "on ne relance pas un run pour une étape déjà faite").toBe(0);
   });
 });

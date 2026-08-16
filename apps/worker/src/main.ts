@@ -14,13 +14,13 @@ import { createServer } from "node:http";
 import { Queue, Worker, type Job } from "bullmq";
 import IORedis from "ioredis";
 import { WebSocketServer, type WebSocket } from "ws";
-import { PORTS, createLogger, getRuntime, runProgress } from "@bookforge/shared";
-import { createPrismaClient } from "@bookforge/db";
+import { PORTS, createLogger, getRuntime, runProgress, type StepStatus } from "@bookforge/shared";
+import { createPrismaClient, type PrismaClient } from "@bookforge/db";
 import { createPrismaJournal } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
-import { loadRun, markStep, mettreEnPauseSiEnCours } from "./run";
+import { failStep, loadRun, mettreEnPauseSiEnCours } from "./run";
 import {
   battementDuWorker,
   dispatchRun,
@@ -134,6 +134,91 @@ export function startWebSocketServer(port: number = PORTS.websocket): {
         wss.close(() => server.close(() => resolve()));
       }),
   };
+}
+
+/** Ce dont le réconciliateur a besoin. Injecté pour qu'il soit éprouvable sans BullMQ. */
+export interface ReconciliationDeps {
+  prisma: PrismaClient;
+  /** Rend la main à `dispatchRun` : lui seul sait ce qui reste exécutable. */
+  relancer: (runId: string) => Promise<void>;
+  publier: (event: ProgressEvent) => Promise<void>;
+}
+
+/**
+ * LE RÉCONCILIATEUR — un job qui meurt hors du processeur ne doit pas laisser un run
+ * « running » pour l'éternité.
+ *
+ * Le processeur marque lui-même les étapes qu'il exécute. Mais une erreur levée AVANT
+ * l'exécution — un contexte incomposable (« A4 n'a produit aucun brief pour le chapitre 4 »,
+ * mesuré le 2026-08-09), un plan illisible — fait échouer le JOB sans que la base n'en sache
+ * rien : étape `pending`, run `running`, timeline muette, et rien ne viendra jamais. L'échec
+ * doit exister QUELQUE PART où l'on regarde : dans `StepState`, dans le statut du run, et sur
+ * le canal de progression.
+ *
+ * L'ÉCHEC PASSE PAR `failStep`, DONC PAR LE SEUIL (D-150). Ce filet marquait `failed`
+ * DIRECTEMENT, sans consulter `STEP_FAILURE_THRESHOLD` : un seul événement `failed` de BullMQ
+ * condamnait la branche, sans les trois tentatives de docs/06 §5. Or tout ce qui échoue ici
+ * n'est pas une étape qui a échoué. BullMQ émet aussi `failed` quand un job STALLE — « job
+ * stalled more than allowable limit » —, c'est-à-dire quand le processus qui le tenait est
+ * mort. C'est un accident d'hébergement, exactement la famille de D-149, et il ne mérite pas
+ * plus de condamner une branche qu'une coupure de courant.
+ *
+ * Vécu le 2026-08-16 : au redémarrage du worker, un job `REJUGEMENT-DIFF` resté `active` dans
+ * Redis a stallé trente secondes après le boot. L'étape est passée `failed` avec `attempt = 0`
+ * — un échec sans la moindre tentative — et le run entier a conclu `failed` en cent cinquante
+ * millisecondes.
+ *
+ * On ne RECONNAÎT PAS le stall à son message : la phrase est codée en dur dans un script Lua
+ * de BullMQ, elle n'est exportée nulle part, et D-146 a déjà tranché qu'un contrôle qui relit
+ * une chaîne de caractères casse au premier reformulage. On n'en a pas besoin : `failStep`
+ * traite les DEUX cas correctement. Un incident transitoire obtient son sursis ; une erreur
+ * déterministe — contexte incomposable, plan illisible — échoue trois fois de suite, en
+ * quelques millisecondes et sans le moindre appel LLM, puis condamne la branche comme avant.
+ *
+ * Rend le statut RÉELLEMENT écrit, ou `undefined` s'il n'y avait rien à réconcilier.
+ */
+export async function reconcilierJobEchoue(
+  deps: ReconciliationDeps,
+  runId: string,
+  stepKey: string,
+  raison: string,
+): Promise<StepStatus | undefined> {
+  const etat = await deps.prisma.stepState.findFirst({
+    where: { runId, stepKey },
+    select: { status: true },
+  });
+  // `done` : une relance a gagné la course, il n'y a rien à réconcilier. `failed` : le
+  // processeur a déjà marqué l'étape — on ne réécrit pas l'histoire, mais le run, lui, doit
+  // encore être conclu. Autrement (`pending`, `running`) : c'est le cas orphelin, l'étape
+  // porte enfin son échec. `failStep` porte le passage par `running` que ce filet faisait à
+  // la main : la machine à états n'a pas de `pending → failed`, et elle a raison.
+  if (etat === null || etat.status === "done") return undefined;
+  const ecrit =
+    etat.status === "failed"
+      ? ("failed" as StepStatus)
+      : await failStep(deps.prisma, runId, stepKey, raison);
+
+  // La CONCLUSION appartient à `dispatchRun` : lui seul sait si d'autres branches restent
+  // exécutables. Conclure ici en `failed` a fauché un run dont 42 étapes indépendantes
+  // (traduction, visuels, fabrication) pouvaient encore tourner — docs/06 §5 ne condamne que
+  // l'AVAL d'une étape morte, jamais ses voisines.
+  await deps.relancer(runId);
+
+  const apres = await loadRun(deps.prisma, runId);
+  // On publie ce qui a été ÉCRIT, pas ce qu'on croyait écrire. Annoncer `failed` sur un
+  // sursis afficherait une branche morte dans une timeline où l'étape repart — le genre
+  // d'écart entre l'écran et la base qui fait chercher au mauvais endroit.
+  await deps.publier(
+    buildProgressEvent({
+      runId,
+      stepKey,
+      stepStatus: ecrit,
+      runStatus: apres.status,
+      progress: runProgress(apres.plan.steps, apres.states),
+      message: raison,
+    }),
+  );
+  return ecrit;
 }
 
 /**
@@ -311,44 +396,19 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
     worker.on("failed", (job) => {
       void (async () => {
         if (job === undefined) return;
-        const { runId, stepKey } = job.data;
-        const raison = job.failedReason ?? "échec sans message";
-        const etat = await prisma.stepState.findFirst({
-          where: { runId, stepKey },
-          select: { status: true },
-        });
-        // `done` : une relance a gagné la course, il n'y a rien à réconcilier. `failed` :
-        // le processeur a déjà marqué l'étape — on ne réécrit pas l'histoire, mais le run,
-        // lui, doit encore être conclu. Autrement (`pending`, `running`) : c'est le cas
-        // orphelin, l'étape porte enfin son échec.
-        if (etat === null || etat.status === "done") return;
-        if (etat.status === "pending") {
-          // Le job A tourné — l'erreur a levé avant `claimStep` (contexte incomposable).
-          // La machine à états n'a pas de `pending → failed`, et elle a raison : on passe
-          // par `running`, qui est la vérité de ce qui vient d'arriver.
-          await markStep(prisma, runId, stepKey, "running");
-        }
-        if (etat.status !== "failed") {
-          await markStep(prisma, runId, stepKey, "failed", { error: raison });
-        }
-        // La CONCLUSION appartient à `dispatchRun` : lui seul sait si d'autres branches
-        // restent exécutables. Conclure ici en `failed` a fauché un run dont 42 étapes
-        // indépendantes (traduction, visuels, fabrication) pouvaient encore tourner —
-        // docs/06 §5 ne condamne que l'AVAL d'une étape morte, jamais ses voisines.
-        await dispatchRun(executeur, queues, runId);
-        const apres = await loadRun(prisma, runId);
-        await publisher.publish(
-          PROGRESS_CHANNEL,
-          JSON.stringify(
-            buildProgressEvent({
-              runId,
-              stepKey,
-              stepStatus: "failed",
-              runStatus: "failed",
-              progress: runProgress(apres.plan.steps, apres.states),
-              message: raison,
-            }),
-          ),
+        await reconcilierJobEchoue(
+          {
+            prisma,
+            relancer: async (runId) => {
+              await dispatchRun(executeur, queues, runId);
+            },
+            publier: async (event) => {
+              await publisher.publish(PROGRESS_CHANNEL, JSON.stringify(event));
+            },
+          },
+          job.data.runId,
+          job.data.stepKey,
+          job.failedReason ?? "échec sans message",
         );
       })().catch((cause) => {
         // Le réconciliateur ne doit jamais tuer le worker : c'est lui le filet.

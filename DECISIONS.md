@@ -6936,3 +6936,60 @@ terminait sur « que se passe-t-il si je l'oublie ? ». La vraie question, ici, 
 la rend pas plus fausse — elle expose au grand jour un défaut qui dormait dans sa rareté.
 Tout passage de « au démarrage » à « en continu » mérite qu'on relise la fonction en se
 demandant ce qu'elle coûte à chaque tour, pas seulement ce qu'elle répare.
+
+## D-150 — Le filet comptait les accidents comme des échecs, et il ne comptait pas jusqu'à trois
+
+Compteur de `REJUGEMENT-DIFF` remis à zéro par D-149, worker relancé, run reparti. **Trente
+secondes plus tard, l'étape était `failed` avec `attempt = 0` et le run entier `failed`** —
+`startedAt` 20:54:31.149, `endedAt` 20:54:31.304 : cent cinquante-cinq millisecondes. Aucun
+appel LLM, aucune tentative, aucune erreur de l'étape. Le motif en base :
+
+> job stalled more than allowable limit
+
+C'est un message de **BullMQ**, pas du pipeline. Un job qui « stalle », c'est un job dont le
+processus porteur est mort en le tenant : au redémarrage, un job `REJUGEMENT-DIFF` resté
+`active` dans Redis depuis les redémarrages de la veille a vu son verrou expirer, et BullMQ
+l'a déclaré en échec.
+
+**Le réconciliateur de `main.ts` a fait le reste, et c'est lui le vrai défaut.** Il marquait
+`failed` **directement**, par `markStep`, sans passer par `failStep` — donc **sans jamais
+consulter `STEP_FAILURE_THRESHOLD`**. Les trois tentatives de docs/06 §5 ne s'appliquaient
+pas à lui. Un seul événement `failed` de BullMQ, quelle qu'en soit la cause, condamnait la
+branche du premier coup. C'est le même défaut que D-149 — un accident d'hébergement compté
+comme un échec — mais un cran plus grave : D-149 usait le budget, celui-ci l'ignorait.
+
+**Décision : le réconciliateur passe par `failStep`.** Rien de plus. `failStep` est le geste
+nommé de « cette étape a échoué, compte-le », il porte le seuil, et il porte aussi le passage
+par `running` que ce filet faisait à la main. Un incident transitoire obtient son sursis ;
+une erreur déterministe — contexte incomposable, plan illisible — échoue trois fois de suite
+en quelques millisecondes, sans le moindre appel LLM, puis condamne la branche comme avant.
+Le coût de la robustesse est ici littéralement nul.
+
+**On ne reconnaît PAS le stall à son message, et c'est délibéré.** La tentation était de
+tester `failedReason === "job stalled more than allowable limit"`. Trois raisons de refuser :
+la phrase est codée en dur dans un script **Lua** de BullMQ (`moveStalledJobsToWait-9.lua`),
+elle n'est exportée par aucune constante, et D-146 a déjà tranché qu'un contrôle qui relit
+une chaîne de caractères casse au premier reformulage. Surtout : **on n'en a pas besoin.**
+Router tout le monde vers `failStep` traite correctement les deux cas d'un seul geste. Quand
+distinguer deux cas coûte un test fragile et que les traiter pareil est correct, il n'y a pas
+de distinction à faire.
+
+**Le filet n'avait AUCUN test — c'est ce qui lui a permis de traverser onze lots.** Sa logique
+vivait à l'intérieur d'un `worker.on("failed", …)`, donc inatteignable sans BullMQ. Extraite
+en `reconcilierJobEchoue(deps, runId, stepKey, raison)`, avec `relancer` et `publier` injectés,
+elle s'éprouve contre une vraie base sans file. Trois tests : le sursis au premier échec, la
+condamnation au troisième, et le silence sur une étape déjà `done` — la course qu'une relance
+a gagnée. Le premier échoue sans le correctif.
+
+**Il publiait aussi `runStatus: "failed"` en dur.** Sur un sursis, la timeline annonçait donc
+une branche morte pendant que la base remettait l'étape en attente. On publie désormais ce qui
+a été ÉCRIT, relu depuis la base. Un écran qui contredit la base fait chercher au mauvais
+endroit — c'est exactement la plainte de D-148, et la règle « l'état réel se lit en base » ne
+devrait pas être une compétence à acquérir pour lire son propre outil.
+
+**La leçon.** J'ai passé la soirée à rendre une tentative à une étape qui en avait perdu trois,
+et le vrai tueur ne comptait pas les tentatives du tout. Le compteur était le symptôme le plus
+VISIBLE, pas la cause la plus grave. Devant un garde-fou qui vient de se déclencher, la
+question utile n'est pas seulement « ce compteur est-il juste ? » mais **« qui d'autre écrit
+`failed`, et selon quelle règle ? »** — un chemin d'écriture qui contourne le geste nommé est
+un garde-fou qui n'existe pas.
