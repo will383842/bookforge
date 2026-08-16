@@ -6664,3 +6664,44 @@ la demande d'arbitrage était parfaitement bien formée. Un commentaire qui affi
 que le code ne tient pas ne se voit pas au relire : il se voit quand on va vérifier un chiffre
 qui détonne. C'est le troisième cas aujourd'hui après D-137 et D-142 — et dans les trois, la
 phrase qui mentait était une phrase que quelqu'un avait écrite pour rassurer.
+
+## D-144 — Les liminaires, arbitrées sur décision distincte, et les deux majeurs corrigés
+
+**Décision de Will, le 2026-08-16, et elle n'est PAS D-126.** La délégation du 15 août nommait
+« les neuf chapitres » ; les liminaires n'y étaient pas. Le gel du Tribunal des pièces a donc
+été porté à Will plutôt qu'arbitré d'office, et sa réponse est double : arbitrer les
+liminaires, ET corriger les deux griefs majeurs qui subsistaient.
+
+**Ce que les trois boucles ont vraiment fait**, et qui justifie a posteriori D-143 : 5,52 →
+5,65 → 5,88, un juge sur douze à chaque fois. La note reste basse — un point sous tous les
+chapitres. Mais le grief `majeur` de la boucle 1 a DISPARU : la conclusion envoyait le lecteur
+poser sa revue « dans trois mois » quand l'essentiel du livre parle de quatre semaines et de
+quatre productions comparées. Après réécriture, les deux disent « quatre semaines jour pour
+jour ». C'est exactement ce que l'arbitrage prématuré aurait enterré — on aurait fait signer
+un livre qui se contredisait sur son unique geste concret.
+
+**Les deux majeurs restants, tous deux dans « l'essentiel du livre ».** L'endroit compte : un
+résumé est ce qu'un lecteur pressé consulte pour vérifier ce qu'il a retenu, donc celui où une
+incohérence coûte le plus.
+
+1. **Quatre rubriques, deux jeux de noms.** Le résumé dit « l'objet, les pièces, le rendu
+   attendu, les limites » au §2 et « rôle, entrées disponibles, format de sortie, trois
+   interdits » au §4, sans pont. Le lecteur qui écrit sa page de mandat ne sait pas si
+   « l'objet » et « le rôle » sont la même rubrique. Aligné sur la seconde formulation — la
+   plus concrète, et celle qui reprend les trois interdits de la ligne rouge.
+2. **Mostafavi, sans source, à nouveau.** C'est le retour du défaut corrigé au chapitre 9 par
+   D-140 : le résumé mettait en cause nominativement une personne réelle, avec un montant et
+   une qualification juridictionnelle, sans date ni juridiction. Corrigé avec les données de
+   f5 et f6 (septembre 2025, cour d'appel de Californie, 21 citations sur 23), plus un renvoi
+   interne au chapitre — un résumé doit rendre au lecteur le moyen d'aller voir.
+
+**Ce que ce cas apprend sur la correction en général.** Un défaut corrigé dans un chapitre
+peut revenir dans le résumé qui le condense, parce que le résumé est produit par un AUTRE
+gabarit, à partir du chapitre d'AVANT correction. Le résumé de « Le Second » a été écrit
+pendant que je corrigeais les chapitres. Ce n'est pas une régression du pipeline : c'est une
+propriété de tout texte dérivé. **Corriger une source n'atteint jamais ce qui en a déjà été
+tiré** — il faut y repasser, et c'est vrai aussi de la couverture, du résumé commercial et de
+la quatrième de couverture, tous produits plus loin par les étapes Z.
+
+Bilan complet des corrections sur « Le Second » : **16 posées, 9 charges fondées écartées**,
+sur cinq chapitres et les liminaires.

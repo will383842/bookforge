@@ -1,0 +1,20 @@
+{
+  "_": "D-144 — les deux griefs `majeur` restés après les trois boucles du Tribunal des liminaires. Will a décidé le 2026-08-16 d'arbitrer les liminaires — décision distincte de D-126, qui ne nommait que les neuf chapitres — ET de corriger ces deux-là. Les deux sont dans « l'essentiel du livre » (position 12), c'est-à-dire le résumé : l'endroit où un lecteur pressé vérifie ce qu'il a retenu, donc celui où une incohérence coûte le plus.",
+  "producedBy": "correction-factuelle-D144",
+  "corrections": [
+    {
+      "raison": "Charge `majeur` de J4-coherence, fondée. Le résumé nomme les quatre rubriques du mandat de deux façons, à deux pages d'écart : « l'objet, les pièces, le rendu attendu, les limites » au §2, « rôle, entrées disponibles, format de sortie, trois interdits » au §4. Aucun pont entre les deux jeux de noms. Le lecteur qui écrit sa page de mandat ne sait pas si « l'objet » et « le rôle » sont la même rubrique. On aligne sur la seconde formulation — la plus concrète, et celle qui reprend les « trois interdits » de la ligne rouge du chapitre 3.",
+      "before": "- Le mandat porte quatre rubriques : l'objet, les pièces, le rendu attendu, les limites.",
+      "after": "- Le mandat porte quatre rubriques : le rôle, les entrées disponibles, le format de sortie, les trois interdits."
+    },
+    {
+      "raison": "Charge `majeur` de J3-exactitude, fondée, et c'est le retour du défaut corrigé au chapitre 9 par D-140 : « la seule affirmation vérifiable de tout le manuscrit cumule un nom propre identifiable, un montant en dollars et une qualification juridictionnelle, sans aucune trace de source ». Mettre en cause nominativement une personne réelle dans un résumé, sans date ni juridiction, alors que f5 les porte — confirmé par calmatters.org et eweek.com — n'est pas tenable. Le décompte exact vient de f6, également confirmé, et un renvoi interne rend au lecteur d'un résumé le moyen d'aller voir.",
+      "preuve": [
+        "f5, confirmé : « California's 2nd District Court of Appeal fined Los Angeles-area attorney Amir Mostafavi $10,000 » (calmatters.org, /2025/09/)",
+        "f6, confirmé : « 21 of the 23 citations in Mostafavi's opening brief were fabricated » (eweek.com, datamation.com)"
+      ],
+      "before": "- Un tribunal californien a condamné l'avocat Amir Mostafavi à payer 10 000 dollars pour un mémoire d'appel truffé de citations inventées :",
+      "after": "- En septembre 2025, la cour d'appel de Californie a condamné l'avocat Amir Mostafavi à 10 000 dollars pour un mémoire d'appel dont 21 des 23 citations juridiques étaient inventées (chapitre 3) :"
+    }
+  ]
+}
