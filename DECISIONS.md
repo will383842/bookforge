@@ -6332,3 +6332,45 @@ lui-même, écrit deux fois.
 qui compromet ce qu'il mesure, et cela seulement. Celui-ci mesurait une moyenne pondérée, et
 refusait une saisie qui ne la changeait pas. Entre « la règle est violée » et « le résultat est
 faux », il y a l'écart où les runs meurent pour rien.
+
+## D-137 — Le bail protège aussi contre moi, et il ne le disait pas
+
+En rechargeant le worker pour livrer D-136, j'ai créé la panne que D-129 décrit — vue de
+l'autre côté. Le worker tué moins de vingt minutes après avoir pris `TRIBUNAL:chapitre:7`,
+l'étape reste `running` en base, et `recoverRun` REFUSE de la reprendre : son bail a raison,
+rien en base ne distingue un processus mort d'un appel en cours de quinze minutes.
+
+Le démarrage a donc journalisé, en toutes lettres :
+
+```
+"enqueued":[], "blocked":[], "reclaimed":[], "msg":"run repris au démarrage"
+```
+
+Ce qui se lit « rien à faire », et signifie « une étape est tenue par un fantôme pour encore
+quinze minutes, et il ne se passera RIEN d'ici là ». Le run n'était ni en pause, ni en échec,
+ni bloqué : il avait l'air de travailler. C'est la panne que l'en-tête de `dispatch.ts` nomme
+lui-même comme la plus difficile à voir — « le run a l'air d'attendre ».
+
+**Décision : le démarrage NOMME ce que le bail retient.** Quand rien n'a été enfilé alors que
+des étapes sont `running`, un `log.warn` liste les étapes et les minutes restantes. On ne
+touche à rien : forcer serait exactement ce que D-129 interdit, et j'ai vérifié qu'aucun
+chemin documenté ne le permet — `retry-step` refuse explicitement une étape `running` (« la
+relancer paierait deux fois le même appel »), `resume-run` sur un run déjà `running` relance
+la file, qui n'enfile que du `pending`. Tous ont raison. Il manquait la phrase, pas le
+pouvoir.
+
+**Ce que ça change en pratique** : redémarrer le worker pour livrer un correctif coûte jusqu'à
+vingt minutes d'arrêt si une étape LLM était en vol. Ce n'est pas un défaut à corriger, c'est
+un prix à connaître avant de payer — et maintenant le journal l'annonce au lieu de le laisser
+découvrir.
+
+**Et un test rouge trouvé en passant, sans rapport et pourtant de la même famille.**
+`context-oral.test.ts` figeait le seuil des juges à 7,5. D-125 l'a descendu à 7,0 le
+2026-08-15 en mettant à jour le test qui verrouillait 7,5 — **un seul des deux**. La suite du
+worker est restée rouge une journée entière, et personne ne l'a vu parce que le gate s'arrête
+au premier échec statique, qui était le format. Corrigé, avec le commentaire complet des trois
+seuils successifs.
+
+C'est le même motif que D-132 sous un autre jour : un contrôle dont le résultat n'atteint
+personne ne contrôle rien. Là c'était un `refute` que le rédacteur n'a jamais opposé ; ici,
+un test rouge derrière un gate qui échouait plus tôt.

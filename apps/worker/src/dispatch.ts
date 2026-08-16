@@ -29,7 +29,7 @@ import {
 } from "@bookforge/db/backup";
 import type { Queue } from "bullmq";
 import { concludeRun, decide, type ScheduledStep } from "./scheduler";
-import { incrementerLesPausesQuota, loadRun, markRun, recoverRun } from "./run";
+import { incrementerLesPausesQuota, loadRun, markRun, recoverRun, STEP_LEASE_MS } from "./run";
 import { rattraperLesCodesDeCampagne } from "./editions";
 import type { ExecutorDeps } from "./execute";
 import type { QueueName } from "./queues";
@@ -176,7 +176,56 @@ export async function resumeRun(
   if (reclaimed.length > 0) {
     deps.log.info({ runId, reclaimed }, "étapes orphelines remises en attente (docs/06 §5)");
   }
-  return { ...(await dispatchRun(deps, queues, runId)), reclaimed };
+  const resultat = await dispatchRun(deps, queues, runId);
+  await direCeQueLeBailRetient(deps, runId, resultat);
+  return { ...resultat, reclaimed };
+}
+
+/**
+ * DIRE À VOIX HAUTE CE QUE LE BAIL RETIENT ENCORE (D-137).
+ *
+ * Un worker redémarré MOINS de 20 minutes après avoir été tué laisse ses étapes `running`
+ * intactes : le bail de `recoverRun` les protège, et il a raison — rien en base ne distingue
+ * un processus mort d'un appel en cours. Mais le démarrage journalise alors
+ * `reclaimed: [], enqueued: []`, ce qui se lit « rien à faire » là où il faudrait lire
+ * « une étape est tenue par un fantôme pour encore quinze minutes ».
+ *
+ * Le run repart tout seul au redémarrage suivant. En attendant, il ne se passe RIEN, et rien
+ * ne le dit — c'est la panne la plus désagréable qui soit, celle qui ressemble à du travail.
+ * Vécu le 2026-08-16 en rechargeant le worker pour un correctif : quinze minutes d'arrêt
+ * silencieux qu'aucune ligne de journal n'annonçait.
+ *
+ * On ne TOUCHE à rien — forcer serait exactement ce que D-129 interdit. On nomme.
+ */
+async function direCeQueLeBailRetient(
+  deps: ExecutorDeps,
+  runId: string,
+  resultat: DispatchResult,
+): Promise<void> {
+  if (resultat.enqueued.length > 0) return;
+
+  const tenues = await deps.prisma.stepState.findMany({
+    where: { runId, status: "running" },
+    select: { stepKey: true, startedAt: true },
+  });
+  if (tenues.length === 0) return;
+
+  const maintenant = Date.now();
+  const detail = tenues.map((step) => ({
+    step: step.stepKey,
+    minutesRestantes:
+      step.startedAt === null
+        ? 0
+        : Math.max(
+            0,
+            Math.ceil((STEP_LEASE_MS - (maintenant - step.startedAt.getTime())) / 60_000),
+          ),
+  }));
+  deps.log.warn(
+    { runId, tenues: detail },
+    "rien enfilé : des étapes restent `running` sous bail. Le run ne repartira qu'au " +
+      "redémarrage suivant l'expiration du bail (docs/06 §5, D-137).",
+  );
 }
 
 /**

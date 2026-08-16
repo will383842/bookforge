@@ -300,8 +300,11 @@ describe("U4 — le juge écoute ne prétend jamais avoir entendu", () => {
     // `minCharges` un attribut du juge, deux constantes séparées auraient divergé.
     const grille = JSON.parse(valeurs.rubric ?? "{}") as { minCharges: number };
     expect(valeurs.minCharges).toBe(String(grille.minCharges));
-    // 8,5 jusqu'à l'arbitrage de Will du 2026-08-12 (D-068).
-    expect(valeurs.threshold).toBe("7.5");
+    // 8,5 jusqu'à l'arbitrage de Will du 2026-08-12 (D-068), puis 7,5 jusqu'au second
+    // abaissement du 2026-08-15 (D-125) : 230 verdicts de chapitre, ZÉRO passage à 7,5.
+    // Ce test est le SECOND endroit qui fige le seuil ; D-125 n'avait mis à jour que le
+    // premier, et la suite est restée rouge une journée entière (D-137).
+    expect(valeurs.threshold).toBe("7");
   });
 
   it("REFUSE de servir une grille à un gabarit dont personne n'a écrit la grille", () => {
