@@ -1246,34 +1246,126 @@ export async function runPiecesTribunal(
   }
   const juges = await loadJudges(prisma, CHAPTER_JUDGES, ctx.mold, locale);
 
-  // Reprise et arbitrage : même mécanique que la boucle de chapitre.
+  /**
+   * REPRISE — et cette fois vraiment « comme la boucle de chapitre » (D-143).
+   *
+   * La version d'avant portait ce commentaire et ne portait pas le code. Elle demandait
+   * l'arbitrage dès qu'elle trouvait UN refus, **quelle que soit la boucle**. Conséquence
+   * mesurée le 2026-08-16 : le run s'est arrêté pendant les passes de la boucle 1 ; au
+   * redémarrage, la reprise a vu douze refus de boucle 1 et a gelé le run pour arbitrage —
+   * **les boucles 2 et 3 n'ont jamais eu lieu**. On allait demander à un humain de trancher
+   * sur des liminaires que le pipeline n'avait jamais laissées se corriger.
+   *
+   * C'est le défaut que le Tribunal des chapitres documente à l'identique (« 2026-08-11 —
+   * c'est arrivé, deux fois »), et il y était corrigé. Ici il ne l'était pas : le commentaire
+   * affirmait la parité, personne ne l'avait vérifiée.
+   *
+   * Deux règles reprises telles quelles :
+   *
+   * - **arbitrage SEULEMENT à `MAX_JUDGE_LOOPS`** — avant, on reprend et on réécrit ;
+   * - **idempotence par JUGE, pas par boucle** : une salve coupée en deux (pause quota,
+   *   plantage) se termine, elle ne se déclare pas close. Sans cela, un Tribunal amputé de
+   *   moitié conclurait en silence — précisément ce que la boucle de chapitre nomme.
+   */
   const dejaRendus = await prisma.verdict.findMany({
     where: { runId, targetType: "book", targetId },
+    orderBy: { loop: "asc" },
   });
   const derniereBoucle = dejaRendus.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
-  if (derniereBoucle > 0) {
-    const finals = dejaRendus.filter((verdict) => verdict.loop === derniereBoucle);
-    const refus = finals.filter((verdict) => {
-      const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
-      return (juge?.blocking ?? false) && !verdict.passed && !verdict.humanOverride;
-    });
-    if (refus.length === 0) return { converged: true, loops: derniereBoucle, failedJudges: [] };
-    await demanderArbitrage(
-      deps,
-      runId,
-      targetId,
-      refus.map((verdict) => verdict.judgeKey),
+  const boucleComplete = (boucle: number): boolean => {
+    const rendus = new Set(
+      dejaRendus.filter((verdict) => verdict.loop === boucle).map((verdict) => verdict.judgeKey),
     );
-    return {
-      converged: false,
-      loops: derniereBoucle,
-      failedJudges: refus.map((verdict) => verdict.judgeKey),
-    };
+    return juges.every((juge) => rendus.has(juge.key));
+  };
+  const refusDe = (boucle: number) =>
+    dejaRendus
+      .filter((verdict) => verdict.loop === boucle)
+      .filter((verdict) => {
+        const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
+        return (juge?.blocking ?? false) && !verdict.passed && !verdict.humanOverride;
+      });
+
+  if (derniereBoucle > 0 && boucleComplete(derniereBoucle)) {
+    const refus = refusDe(derniereBoucle);
+    if (refus.length === 0) return { converged: true, loops: derniereBoucle, failedJudges: [] };
+    if (derniereBoucle >= MAX_JUDGE_LOOPS) {
+      await demanderArbitrage(
+        deps,
+        runId,
+        targetId,
+        refus.map((verdict) => verdict.judgeKey),
+      );
+      return {
+        converged: false,
+        loops: derniereBoucle,
+        failedJudges: refus.map((verdict) => verdict.judgeKey),
+      };
+    }
   }
 
   const courantes = liminaires.map((piece) => ({ ...piece }));
 
-  for (let boucle = 1; boucle <= MAX_JUDGE_LOOPS; boucle += 1) {
+  /**
+   * Les passes de la boucle coupée, rejouées AVANT d'ouvrir la suivante.
+   *
+   * Les passes vivent à la fin d'une boucle : reprendre « à la boucle suivante » les
+   * sauterait, et la boucle n+1 rejugerait un texte inchangé. Les reproches sont en base
+   * (`Verdict.charges`) — on les rejoue. L'idempotence est celle du Tribunal des chapitres :
+   * une passe dont le journal porte déjà un appel `ok` pour cette boucle n'est pas repayée.
+   */
+  const premiereBoucle =
+    derniereBoucle > 0 && !boucleComplete(derniereBoucle) ? derniereBoucle : derniereBoucle + 1;
+  if (derniereBoucle > 0 && derniereBoucle < MAX_JUDGE_LOOPS && boucleComplete(derniereBoucle)) {
+    const refusAReecrire = refusDe(derniereBoucle);
+    if (refusAReecrire.length > 0) {
+      deps.log.info(
+        { runId, targetId, boucle: derniereBoucle, refus: refusAReecrire.length },
+        "liminaires : reprise — rejeu des passes de la boucle coupée (D-143)",
+      );
+      const verdictsEchec = refusAReecrire.map((verdict) => ({
+        judgeKey: verdict.judgeKey,
+        payload: { charges: verdict.charges },
+      }));
+      const passes = new Set<RewritePass>();
+      for (const verdict of refusAReecrire) {
+        const pass = passForJudge(verdict.judgeKey);
+        if (pass !== undefined) passes.add(pass);
+      }
+      for (const pass of passes) {
+        const verdictsDeLaPasse = verdictsEchec.filter((v) => passForJudge(v.judgeKey) === pass);
+        if (verdictsDeLaPasse.length === 0) continue;
+        for (const [index, piece] of courantes.entries()) {
+          const dejaAppliquee = await prisma.llmCall.findFirst({
+            where: {
+              runId,
+              stepKey: `${pass}:piece:${piece.kind}:boucle:${derniereBoucle}`,
+              outcome: "ok",
+            },
+            select: { id: true },
+          });
+          if (dejaAppliquee !== null) continue;
+          const pourLaPiece = verdictsCiblant(verdictsDeLaPasse, piece.content);
+          if (pourLaPiece.length === 0) continue;
+          courantes[index] = {
+            ...piece,
+            content: await appliquerPasse(
+              deps,
+              runId,
+              ctx,
+              { piece, cle: `piece:${piece.kind}`, ctx },
+              pass,
+              derniereBoucle,
+              piece.content,
+              pourLaPiece,
+            ),
+          };
+        }
+      }
+    }
+  }
+
+  for (let boucle = premiereBoucle; boucle <= MAX_JUDGE_LOOPS; boucle += 1) {
     const texte = assembler(courantes);
     const vues: VerdictView[] = [];
     const payloads = new Map<string, unknown>();

@@ -6627,3 +6627,40 @@ retouche » — est exactement ce qu'un humain doit trancher.
 
 5 tests sur `motifsDAbstention`, dont la sortie réelle qui a tué le run et le contournement par
 raison vide. 507 tests du worker et du tribunal verts.
+
+## D-143 — « Même mécanique que la boucle de chapitre », disait le commentaire
+
+J'allais demander à Will d'arbitrer les liminaires — 5,52 de moyenne, un seul juge sur douze
+qui passe, bien pire que tous les chapitres. J'ai d'abord voulu comprendre pourquoi le gel
+arrivait à la boucle 1 sur 3. Il n'aurait pas dû arriver du tout.
+
+La reprise du Tribunal des liminaires portait ce commentaire :
+
+```ts
+// Reprise et arbitrage : même mécanique que la boucle de chapitre.
+```
+
+**Elle ne l'était pas.** Elle demandait l'arbitrage dès qu'elle trouvait un refus, quelle que
+soit la boucle. Le Tribunal des chapitres, lui, ne le fait qu'à `MAX_JUDGE_LOOPS` et rejoue
+sinon les passes de la boucle coupée avant d'ouvrir la suivante — avec, en commentaire,
+l'incident qui l'a motivé : « 2026-08-11 — c'est arrivé, deux fois ».
+
+Le scénario s'est reproduit à l'identique sur les liminaires : le run s'arrête pendant les
+passes de la boucle 1 (D-142), je corrige, je relance — et la reprise voit douze refus, gèle,
+et demande un arbitrage humain. **Les boucles 2 et 3 n'ont jamais eu lieu.** J'allais faire
+signer à Will un texte que le pipeline n'avait jamais laissé se corriger.
+
+Il manquait aussi la seconde règle, celle que la boucle de chapitre nomme explicitement :
+**l'idempotence est par JUGE, pas par boucle.** Une salve coupée en deux se termine, elle ne
+se déclare pas close — sans quoi un Tribunal amputé de moitié conclut en silence.
+
+Les deux sont transposées : arbitrage seulement à la troisième boucle, rejeu des passes de la
+boucle coupée (sans repayer celles dont le journal porte déjà un appel `ok`), et départ de la
+boucle incomplète plutôt que de la suivante.
+
+**Ce qui m'a sauvé n'est pas une alerte, c'est une incohérence de chiffres.** Le gel disait
+« boucle 1 » là où le Tribunal en promet trois. Rien n'était en erreur, rien n'était rouge, et
+la demande d'arbitrage était parfaitement bien formée. Un commentaire qui affirme une parité
+que le code ne tient pas ne se voit pas au relire : il se voit quand on va vérifier un chiffre
+qui détonne. C'est le troisième cas aujourd'hui après D-137 et D-142 — et dans les trois, la
+phrase qui mentait était une phrase que quelqu'un avait écrite pour rassurer.
