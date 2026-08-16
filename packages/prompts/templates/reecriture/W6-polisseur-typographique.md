@@ -15,7 +15,11 @@ selfChecks:
   - "Ce que tu as repéré sans le corriger figure dans `untouched`, avec sa raison."
 minChars: 3000
 # Passe GLOBALE : le manuscrit assemblé entre en entier dans le prompt (docs/06 §3).
-maxChars: 122000
+# 122000 → 144000 le 2026-08-16 (D-141). Celle-ci PASSAIT — 119 564 mesurés sur
+# « Le Second » — mais avec 2 % de marge, ce qui n'est pas une marge : la passe W4 qui la
+# précède AJOUTE du texte au manuscrit, et le moindre livre plus long la ferait tomber.
+# Relevée par le même balayage que E8, E9, W4 et W5, avant qu'elle ne coûte un run.
+maxChars: 144000
 ---
 
 RÔLE : tu poses la typographie du livre — et rien d'autre : pas un mot ajouté, pas un mot

@@ -16,7 +16,12 @@ selfChecks:
   - "Ce que tu n'as pas su trancher est dans `unverifiable`, jamais classé « sourcé » par défaut."
 minChars: 2800
 # Passe GLOBALE : manuscrit complet + base de faits entière (docs/06 §3, borne 50 000 mots).
-maxChars: 147000
+# 147000 → 189000 le 2026-08-16 (D-141) : 156 743 mesurés sur « Le Second » (17 092 mots)
+# par `scripts/mesurer-prompt.ts`. Marge 20 %, taillée pour les 20 000 mots visés.
+# C'est le plus gros prompt du dépôt — manuscrit ET FactBase — donc le premier à retomber
+# quand un livre s'allonge. Même réserve que W4 : au-delà, c'est le découpage de la passe
+# qu'il faut revoir, pas le chiffre.
+maxChars: 189000
 ---
 
 RÔLE : tu es le dernier contrôle avant le jury — tu recroises chaque affirmation vérifiable du

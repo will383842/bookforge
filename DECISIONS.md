@@ -6548,3 +6548,42 @@ ce chiffre une troisième fois sans avoir répondu.**
 change RIEN à ce que le modèle lit : seul le `body` est compilé. C'est ce qui distingue ce
 changement du reformatage prettier que j'ai refusé ce matin, lequel aurait reflué 311 lignes du
 corps de E3 au milieu du livre. La borne se touche en cours de fabrication ; le texte, non.
+
+### D-141 bis — l'outil de mesure se trompait de 4 055 caractères, et le balayage a payé
+
+Deux suites, le jour même, et la première est une correction de ma propre mesure.
+
+**L'outil sous-estimait.** Sa première version additionnait le gabarit et les variables : elle
+annonçait 81 939 pour E8 là où le worker en compilait 85 990. Écart constant de ~4 055, retrouvé
+à l'identique sur E9 (72 186 annoncés, 76 241 réels). La cause est `specialiser()` — docs/07 §1,
+« un prompt n'est JAMAIS utilisé en gabarit brut » : la spécialisation S2 du livre est AJOUTÉE à
+la fin de chaque prompt, et elle ne se déduit ni du gabarit ni des variables.
+
+Un outil de mesure qui sous-estime de 4 000 caractères sert à poser des bornes trop basses :
+**c'est précisément le défaut qu'il existait pour empêcher.** Il compile désormais par le MÊME
+chemin que `executeStep`, spécialisation comprise, et rend au caractère près les chiffres que
+les messages d'erreur affichent. `rappelDeLEchec` reste hors du compte, délibérément : il
+n'existe qu'au rejeu, et une borne se fixe sur le prompt nominal.
+
+**Le balayage a évité trois arrêts de plus.** Plutôt que d'attendre la prochaine panne, j'ai
+mesuré toutes les passes globales restantes :
+
+```
+E9   76 241 / 72 000    dépassé            W6  119 564 / 122 000   passe — à 2 %
+W4  153 325 / 143 000   dépassé            Z1   28 331 /  49 000   large
+W5  156 743 / 147 000   dépassé
+```
+
+Toutes ces bornes avaient été calibrées sur le livre pilote, plus court. Elles sont recalibrées
+sur une règle unique — **mesuré sur « Le Second » + 20 %**, taillé pour les 20 000 mots visés —
+au lieu d'être relevées une par une au fil des pannes. W6 passait, à 2 % près : ce n'est pas une
+marge, et la passe W4 qui la précède AJOUTE du texte au manuscrit. Relevée aussi.
+
+**Un constat plus gênant, laissé ouvert.** Le commentaire de W4 dit depuis toujours : « 50 000
+mots — borne haute de docs/06 §3 — pèsent déjà ~330 000 caractères ». Sa borne était à 143 000.
+**Elle n'a jamais suivi ce que son propre commentaire annonçait**, et refusait en pratique tout
+livre de plus de ~20 000 mots. Le constat était écrit, il n'avait pas de chiffre ; il en a un
+maintenant. Porter un livre de 50 000 mots demanderait ~400 000 caractères de prompt sur W4 et
+W5 : ce n'est pas un réglage de gabarit, c'est le découpage de ces passes qu'il faudrait revoir.
+Décision de produit, hors d'une fabrication en cours — mais elle ne doit plus être découverte
+par une panne.

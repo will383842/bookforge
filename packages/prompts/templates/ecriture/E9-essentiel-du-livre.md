@@ -22,7 +22,11 @@ selfChecks:
   - "Les termes du glossaire sont employés exactement comme dans la bible, sans synonyme concurrent."
 minChars: 1300
 # 51000 → 72000 le 2026-08-11 : compilé RÉEL mesuré à 60325 — méthode D-057 (mesure + marge).
-maxChars: 72000
+# 72000 → 92000 le 2026-08-16 (D-141) : 76241 mesurés sur « Le Second » par
+# `scripts/mesurer-prompt.ts` — bible 17459, outline 14637, chapterSummaries 14073,
+# styleGuide 8035, identityCard 7273, gabarit 5015, spécialisation S2 4055.
+# Marge 20 %, taillée pour les 20 000 mots visés par ce livre.
+maxChars: 92000
 ---
 
 RÔLE : tu écris « L'ESSENTIEL DU LIVRE » — la synthèse qui condense tout l'ouvrage et se relit d'une traite, dans le budget de mots donné plus bas.

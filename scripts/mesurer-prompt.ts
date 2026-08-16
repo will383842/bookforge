@@ -21,8 +21,8 @@
 
 import { createLogger } from "@bookforge/shared";
 import { createPrismaClient } from "@bookforge/db";
-import { loadTemplates } from "@bookforge/prompts";
-import { buildContext } from "../apps/worker/src/execute";
+import { compilePrompt, loadTemplates } from "@bookforge/prompts";
+import { buildContext, specialiser } from "../apps/worker/src/execute";
 import { resolveVariables } from "../apps/worker/src/context";
 import type { ExecutorDeps } from "../apps/worker/src/execute";
 
@@ -71,10 +71,26 @@ async function principal(): Promise<void> {
       .sort((a, b) => b.taille - a.taille);
     const variables = lignes.reduce((total, l) => total + l.taille, 0);
 
-    // Le gabarit compte pour sa longueur MOINS les marqueurs qu'il perd en se remplissant :
-    // l'approximation est basse de quelques dizaines de caractères, ce qui est le bon sens
-    // pour une borne — mieux vaut annoncer un peu plus que la réalité.
-    const compile = template.body.length + variables;
+    /**
+     * ON COMPILE POUR DE VRAI, ET ON APPLIQUE S2.
+     *
+     * La première version de ce script additionnait `body.length` et la taille des variables.
+     * Elle annonçait 81 939 pour E8 là où le worker en compilait 85 990 : **4 055 de moins,
+     * systématiquement**. La cause est `specialiser()` — docs/07 §1, « un prompt n'est JAMAIS
+     * utilisé en gabarit brut » : la spécialisation S2 du livre est AJOUTÉE à la fin de chaque
+     * prompt, et elle ne se déduit ni du gabarit ni des variables.
+     *
+     * Un outil de mesure qui sous-estime de 4 000 caractères sert à poser des bornes trop
+     * basses — exactement le défaut qu'il existe pour empêcher. Il compile donc par le MÊME
+     * chemin que `executeStep`, spécialisation comprise.
+     *
+     * Reste hors du compte : `rappelDeLEchec` (D-124), qui n'existe qu'au REJEU et dont la
+     * taille dépend du message d'erreur. C'est voulu — une borne se fixe sur le prompt
+     * nominal, pas sur celui d'une reprise.
+     */
+    const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+    const compile = compiled.content.length;
+    const s2 = compile - (template.body.length + variables);
 
     process.stdout.write(`\n  ${cleGabarit} — étape ${stepKey}\n\n`);
     for (const l of lignes) {
@@ -86,7 +102,8 @@ async function principal(): Promise<void> {
     process.stdout.write(
       `\n  ${String(variables).padStart(7)}        total des variables\n` +
         `  ${String(template.body.length).padStart(7)}        gabarit\n` +
-        `  ${String(compile).padStart(7)}        COMPILÉ (approché)\n` +
+        `  ${String(s2).padStart(7)}        spécialisation S2 (ajoutée à la fin, docs/07 §1)\n` +
+        `  ${String(compile).padStart(7)}        COMPILÉ\n` +
         `  ${String(template.maxChars ?? 0).padStart(7)}        maxChars` +
         (template.maxChars !== undefined && compile > template.maxChars
           ? `  ← DÉPASSÉ de ${compile - template.maxChars}\n\n`
