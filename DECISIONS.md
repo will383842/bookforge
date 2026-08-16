@@ -7069,3 +7069,65 @@ juste le jour où il a été écrit, pour la seule population d'étapes qui exis
 une constante de temps, la question n'est pas « la justification est-elle bien argumentée ? »
 mais **« sur quelle population a-t-elle été mesurée, et qui est arrivé depuis ? »** — la
 réponse était dans la base, à une requête de distance, depuis des semaines.
+
+## D-152 — Une correction factuelle appliquée, puis défaite par une passe de réécriture
+
+`REJUGEMENT-DIFF` a gelé le run sur dix juges refusant le manuscrit final. La délégation
+d'arbitrage de D-126 couvre les chapitres ; elle ne couvre PAS la vérité des faits. J'ai donc
+relu les sept charges `majeur` de J3-exactitude en boucle 4 avant de signer. L'une d'elles :
+
+> « un rapport de 273 pages » — le chiffre est faux et la vérification croisée le marque
+> `refute` […] c'est la toute première donnée du chapitre, annoncée solennellement comme
+> « un chiffre », et elle ouvre un livre dont la thèse est qu'un chiffre non vérifié engage
+> la signature de celui qui le remet.
+
+**Ce chiffre avait DÉJÀ été corrigé.** D-133, le 2026-08-16, l'avait passé à 237 sur décision
+de Will, avec `scripts/corriger-chapitre.ts`, preuves à l'appui — le rapport primaire du DEWR
+(« The full report was 237 pages long ») et la dépêche AP. La correction est encore là, pour
+l'essentiel : sa reformulation complète du paragraphe — « En octobre 2025, la presse rapporte
+que… », « une vingtaine d'erreurs… » — figure mot pour mot dans le manuscrit actuel.
+
+**Seul le NOMBRE était revenu.** Une passe de réécriture postérieure a rejoué le paragraphe en
+conservant la phrase corrigée et en y restaurant `273`. Cette valeur ne vient de nulle part
+ailleurs que de la FactBase : `f2.claim` énonce littéralement « un rapport […] long de 273
+pages ». Le fait porte `status: "refute"` et une note qui dit « à corriger avant publication »
+— mais le TEXTE de la revendication, lui, reste offert aux passes comme n'importe quel autre
+matériau. Une passe qui relit la FactBase et réécrit une phrase récupère donc le chiffre faux
+sans rien enfreindre.
+
+**C'est le constat de D-132, revenu par une autre porte.** D-132 disait déjà que « rien dans
+la chaîne ne rendait ce verdict opposable ». On avait répondu par une correction manuelle,
+c'est-à-dire par un geste, pas par une règle — et le pipeline a défait le geste. Le statut
+`refute` n'interdit toujours rien à personne.
+
+**Mesuré avant de conclure, plutôt que supposé.** J'ai comparé les quatorze corrections
+factuelles du livre au texte courant : **douze ont survécu intactes**, deux ont vu leur
+paragraphe réécrit. Sur ces deux, une seule a perdu un FAIT — celle-ci. L'autre (chapitre 7)
+a été reformulée mais garde la réserve qu'elle apportait sur la mémoire. Le défaut est donc
+réel et étroit : il ne remet pas en cause la campagne de corrections, il montre qu'aucune
+d'elles n'est protégée.
+
+**Décision immédiate : la correction est réappliquée**, ancre réduite au strict nombre pour ne
+pas retoucher le reste du paragraphe, tracée dans
+`reviews/le-second-ch5-corrections-factuelles-bis.json`. Vérifié en base : `237` présent,
+`273` absent.
+
+**Ce que je ne fais PAS, et qui reste à faire.** Rendre le statut `refute` opposable dans la
+chaîne — que le contexte servi aux passes de réécriture masque, ou marque bruyamment, le texte
+des faits réfutés — est une correction de fond qui touche `buildContext` et le format de la
+FactBase. Elle ne se décide pas au milieu d'un run, et elle appartient à Will. Sans elle, la
+prochaine passe globale peut défaire la correction une troisième fois.
+
+**Les six autres charges `majeur` de J3 ne sont PAS des faits faux**, vérification faite : le
+chiffre Klarna des « 700 emplois » est `confirme` (f10), comme le retour d'agents humains
+(f11) et les deux tiers de demandes automatisées (f12). Elles portent sur l'attribution
+(« la presse » n'est pas une source), sur la portée d'une source étendue au-delà de ce qu'elle
+dit, ou sur une métaphore qui affirme un mécanisme. C'est du jugement éditorial, et la
+délégation le couvre. Le piège `f20` (rapport GAO 2024, `precaution`) reste armé mais AUCUN
+chapitre ne l'utilise — vérifié sur les treize pièces.
+
+**La leçon.** Une correction ponctuelle sur un artefact que le pipeline peut régénérer n'est
+pas une correction : c'est un pari sur le fait que plus rien ne repassera par là. La question
+à poser après toute réparation manuelle est **« qu'est-ce qui peut réécrire ça, et d'où
+tirera-t-il sa matière ? »** Ici la réponse était : les passes globales, depuis une FactBase
+qui conserve intact le texte des faits qu'elle a elle-même réfutés.

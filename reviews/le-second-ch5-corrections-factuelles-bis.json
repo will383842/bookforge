@@ -1,0 +1,16 @@
+{
+  "_": "D-152 — RÉAPPLICATION d'une correction factuelle que le pipeline avait défaite. La correction d'origine (le-second-ch5-corrections-factuelles.json, D-133, décidée par Will le 2026-08-16 sur le constat de D-132) a bien été appliquée : sa reformulation est TOUJOURS dans le chapitre — « En octobre 2025, la presse rapporte… », « une vingtaine d'erreurs… ». Seul le NOMBRE est revenu à sa valeur fausse. Une passe de réécriture postérieure a rejoué le paragraphe en conservant la nouvelle phrase et en restaurant 273, valeur qui figure telle quelle dans `f2.claim` de la FactBase R3 — un fait pourtant marqué `refute`. Vérifié le 2026-08-17 : 12 des 14 corrections factuelles du livre ont survécu, celle-ci est la seule dont un FAIT ait été défait.",
+  "producedBy": "correction-factuelle-D152",
+  "corrections": [
+    {
+      "raison": "f2 est `refute` par R3, dont la note dit littéralement « à corriger avant publication » : le rapport DEWR fait 237 pages, pas 273. La position aggrave la faute — c'est la toute première donnée du livre, annoncée par « Avant tout cela, un chiffre », dans un ouvrage dont la thèse est qu'un chiffre non vérifié engage la signature de celui qui le remet. L'ancre est réduite au strict nombre : le reste du paragraphe porte déjà la correction de D-133 et ne doit pas être retouché.",
+      "preuve": [
+        "https://www.dewr.gov.au/... — source primaire, ministère australien : « The full report was 237 pages long. »",
+        "https://www.usnews.com/... — dépêche AP : « a 237-page study »",
+        "R3, f2, status `refute`, note : « Le chiffre de pages est faux au regard du document primaire ; à corriger avant publication. »"
+      ],
+      "before": "un rapport de 273 pages",
+      "after": "un rapport de 237 pages"
+    }
+  ]
+}
