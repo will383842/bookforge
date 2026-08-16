@@ -1,0 +1,30 @@
+{
+  "_": "D-133 — corrections factuelles du chapitre 5 de « Le Second », décidées par Will le 2026-08-16 sur le constat de D-132. Chaque correction est fondée sur la vérification croisée R3 du livre, pas sur une opinion : les URL citées en `preuve` sont celles que R3 a lui-même retenues comme corroborations. Appliqué par scripts/corriger-chapitre.ts.",
+  "producedBy": "correction-factuelle-D133",
+  "corrections": [
+    {
+      "raison": "f2 est marqué `refute` par R3 (« à corriger avant publication ») : 237 pages, pas 273. La correction règle en même temps les trois autres griefs du même paragraphe — attribution absente, aveu de Deloitte élargi à tout le rapport, et décompte « trois références » que les sources contredisent (f3, `precaution`).",
+      "preuve": [
+        "https://www.dewr.gov.au/... — source primaire, ministère australien : « The full report was 237 pages long. »",
+        "https://www.usnews.com/... — « a 237-page study »",
+        "https://fortune.com/... — Chris Rudge « catalogued roughly 20 errors, including ten references to a nonexistent book »",
+        "https://www.techradar.com/... — l'annexe indique « Azure OpenAI GPT-4o based tool chain »"
+      ],
+      "before": "En 2025, Deloitte Australia remet au ministère du Travail un rapport de 273 pages, facturé environ 251 000 € {{lexique:mandat}}. Deloitte reconnaît l'avoir rédigé avec un assistant. Le rapport contenait trois références universitaires inexistantes, une citation imaginaire tirée d'un jugement fédéral, et des notes de bas de page fictives, repérées par un chercheur de l'université de Sydney.",
+      "after": "En octobre 2025, la presse rapporte que Deloitte Australia a remis au ministère du Travail australien un rapport de 237 pages, facturé environ 251 000 € {{lexique:mandat}}. Deloitte a reconnu, en annexe du rapport, avoir fait rédiger des parties du document par un assistant identifié — un modèle GPT-4o hébergé sur Azure. Le rapport renvoyait à des travaux universitaires qui n'existent pas, citait un jugement fédéral au moyen d'une phrase jamais prononcée, et portait des notes de bas de page fabriquées : une vingtaine d'erreurs, relevées par un chercheur de l'université de Sydney."
+    },
+    {
+      "raison": "f14 et f15 sont `precaution` : source unique, le témoignage du dirigeant lui-même, aucune couverture indépendante. Le texte les donnait pour un dispositif établi. « raconte au Blog du Modérateur » suffit à rendre le statut de témoignage sans affaiblir l'exemple, qui vaut ici comme modèle d'action et non comme preuve.",
+      "preuve": [
+        "R3, note f14 : « Seule source trouvée : l'article de blogdumoderateur.com (témoignage direct d'Alexis Jubert). Aucune couverture indépendante n'a été localisée. »"
+      ],
+      "before": "selon le Blog du Modérateur, Alexis Jubert, fondateur de Seiven, a intégré au règlement intérieur une charte qui interdit de partager des données sensibles avec les outils d'IA.",
+      "after": "Alexis Jubert, fondateur de Seiven, raconte au Blog du Modérateur avoir intégré au règlement intérieur une charte qui interdit de partager des données sensibles avec les outils d'IA."
+    },
+    {
+      "raison": "Grief mineur de J3, fondé : la phrase se lit comme un constat de terrain daté et quantifié (« l'an dernier », « beaucoup »), sans renvoyer à aucun fait de la FactBase ni à une scène annoncée comme composée — contrairement aux quatre lundis, que le texte prend soin de présenter comme un exemple construit. Un possessif la rend au lecteur et lève l'ambiguïté.",
+      "before": "L'atelier IA de l'an dernier a produit beaucoup de premiers rendus.",
+      "after": "Votre atelier IA de l'an dernier a produit beaucoup de premiers rendus."
+    }
+  ]
+}

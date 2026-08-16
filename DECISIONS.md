@@ -6134,3 +6134,62 @@ conséquence ne contrôle pas, il documente. R3 a coûté vingt-six vérificatio
 web par fait ; son seul `refute` s'est retrouvé en première ligne du chapitre. La question à
 poser de toute étape de vérification n'est pas « a-t-elle trouvé ? » mais **« que se
 passe-t-il, mécaniquement, quand elle trouve ? »**
+
+## D-133 — La correction factuelle du chapitre 5, et le chemin qui manquait pour la poser
+
+Will a tranché le 2026-08-16 sur le constat de D-132 : **le chapitre 5 est corrigé avant
+`CHECKPOINT-FINAL`**. Fait le jour même — différer une correction « due plus tard » est le
+meilleur moyen qu'elle n'arrive jamais.
+
+**Aucune commande du pipeline ne savait faire ça.** `update-chapter` réécrit le chapitre en
+entier et le renvoie aux juges : trois boucles repayées pour changer un nombre, et l'arbitrage
+déjà posé perdu. `retry-step` rejoue une étape, pas une phrase. Le mécanisme qui convenait
+existait pourtant — l'édition ancrée — mais il n'était accessible qu'à un gabarit.
+`scripts/corriger-chapitre.ts` lui ouvre la porte sans en inventer une autre : il emprunte
+`appliquerEditions` puis `upsertPiece`, donc l'ancre est vérifiée au caractère près, refusée si
+absente ou ambiguë, et la correction crée une NOUVELLE version attribuée
+(`correction-factuelle-D133`) au lieu d'écraser l'ancienne.
+
+**Il ne rédige rien.** Les corrections vivent dans
+`reviews/le-second-ch5-corrections-factuelles.json`, chacune avec sa raison et les URL que R3
+avait lui-même retenues comme corroborations. Un script qui écrirait la prose du livre
+mettrait hors du dossier la seule chose qui doit y rester : ce qu'on a changé, et pourquoi.
+Et il applique TOUT ou RIEN — une correction factuelle partielle est pire que pas de
+correction, puisqu'on croirait le chapitre corrigé alors qu'il porte encore ce qui a motivé la
+reprise.
+
+Trois corrections, toutes fondées sur R3 et non sur un avis :
+
+1. **237 pages, pas 273** — source primaire, le ministère australien lui-même : « The full
+   report was 237 pages long », recoupé par US News. Le même remplacement règle les trois
+   autres griefs du paragraphe : l'attribution (« En octobre 2025, la presse rapporte que… »),
+   l'aveu de Deloitte rendu à sa portée exacte (en annexe, sur des PARTIES du document, par un
+   GPT-4o hébergé sur Azure), et le décompte « trois références » remplacé par « une vingtaine
+   d'erreurs », ce que les sources rapportent réellement.
+2. **Seiven passe au témoignage** — « raconte au Blog du Modérateur » au lieu de « selon ». f14
+   et f15 sont `precaution` : une seule source, le dirigeant lui-même. L'exemple vaut comme
+   modèle d'action, pas comme preuve, et le texte le dit maintenant.
+3. **« Votre atelier IA »** — un possessif rend au lecteur une phrase qui se lisait comme un
+   constat de terrain daté et quantifié sans rien derrière.
+
+**Ce que la correction doit à D-131.** Les trois ancres ont été tapées avec des apostrophes
+droites et une espace ordinaire devant `:`, face à un manuscrit qui porte `’` et `U+00A0`.
+Elles se sont appliquées du premier coup. Sans le correctif d'il y a deux heures, cette
+correction aurait été impossible à poser autrement qu'en écrivant directement en base.
+
+**Ce que l'audit a trouvé dans la foulée, et qui reste à faire.**
+`auditer-faits-fragiles.ts`, repassé après coup, signale que le **chapitre 6** — écrit pendant
+que je corrigeais le 5 — reprend le dossier Deloitte et rejoue « trois références
+universitaires inexistantes ». Il l'attribue correctement au Journal du Geek, ce qui est
+mieux que ne faisait le chapitre 5, mais il **contredit désormais le chapitre 5 corrigé**, qui
+dit « une vingtaine ». Une incohérence interne au même livre est pire que l'une ou l'autre
+version prise seule.
+
+La correction est identique et attend une seule chose : que le Tribunal du chapitre 6 ait fini.
+Ses passes W vont le réécrire trois fois, et corriger maintenant serait écrasé. **À poser dès
+son arbitrage, avant `CHECKPOINT-FINAL`.**
+
+**La leçon.** Le pipeline savait tout faire sauf la chose la plus banale : changer une phrase
+fausse dans un texte juste. Il avait le gros outil (refaire le chapitre) et le petit
+mécanisme (l'édition ancrée), mais aucun chemin entre les deux pour un humain. Quand un
+système n'offre que « tout refaire » ou « rien », ce qu'il obtient en pratique, c'est rien.
