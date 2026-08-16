@@ -6734,3 +6734,42 @@ gabarit compilé. Mon outil compilait un contexte que le moteur n'aurait jamais 
 La leçon est symétrique de celle de D-141 : un outil de diagnostic qui simule une étape ne
 simule pas ses garde-fous, et ce qu'il signale n'est une panne qu'après vérification dans le
 code qui l'exécute vraiment.
+
+## D-145 — Une citation partageable est une citation, pas une phrase inspirée du livre
+
+Z5 extrait vingt « citations partageables » et en retient dix. Elles vont dans le kit KDP
+(`citations.md`) et dans le paquet web, sous le nom de l'auteur, sur des supports où personne
+ne les recoupera. **Rien ne vérifiait qu'elles existent.**
+
+Vérifiées à la main sur « Le Second », par simple recherche de sous-chaîne dans le manuscrit :
+**six des vingt ne s'y retrouvaient pas.** Le diagnostic les sépare en deux familles, et les
+deux comptent :
+
+- **Trois écarts de TYPOGRAPHIE**, c'est-à-dire D-131 dans un endroit où je ne l'avais pas
+  cherché : le modèle retape `votre second : il` et `demain ; ce que` avec des espaces
+  ordinaires, quand le manuscrit porte l'insécable et la fine que D-127 y a posées. Ce sont de
+  VRAIES citations, exactes au mot près.
+- **Trois RÉÉCRITURES.** « L'oral ne coûte pas cher. Il coûte à chaque fois. » — le livre dit
+  « L'oral n'est pas plus… ». « Ce que vous n'avez pas écrit, vous ne l'avez pas délégué. » —
+  le livre dit « Ce que vous ne remettez pas… ». Ce sont de belles phrases. Elles ne sont pas
+  dans le livre. **Deux d'entre elles étaient `selected`**, donc parmi les dix qui partent en
+  fabrication.
+
+**Le gabarit demandait déjà la bonne chose.** Son auto-vérification dit : « Aucune citation ne
+contient de balise du pivot ni de renvoi à un passage absent. » Vraie, et invérifiable — c'est
+exactement le motif de D-128 : une consigne qu'on peut suivre de travers n'est pas une
+consigne, c'est un test. En voici le contrôle mécanique, dans un persisteur pour Z5.
+
+**Il LÈVE, il ne filtre pas.** Retirer les citations fautives casserait en silence un compte
+contractuel — vingt candidates, dix retenues, exigé par le schéma, par la fabrication et par le
+juge buzz. La reprise d'étape renvoie l'erreur au modèle (D-124) avec la liste des citations
+introuvables : il en extrait de vraies au tour suivant.
+
+**Et il normalise la typographie des deux côtés** (D-131) : sans cela, il rejetterait trois
+citations parfaitement exactes et le contrôle deviendrait le défaut.
+
+**Ce que ce cas dit du livre lui-même.** « Le Second » enseigne, sur trois chapitres, qu'une
+production d'assistant se vérifie avant de partir sous votre signature, et cite un avocat
+condamné pour ne l'avoir pas fait. Son propre kit de lancement s'apprêtait à publier deux
+phrases attribuées au livre et absentes du livre. Le contrôle manquant n'était pas dans le
+texte, il était dans l'outil qui le vend.

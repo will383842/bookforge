@@ -15,7 +15,12 @@
  * tout ou lève. Un chapitre écrit sans sa version courante serait un chapitre invisible.
  */
 
-import { BookForgeError, chapterKindSchema, sourceRefSchema } from "@bookforge/shared";
+import {
+  BookForgeError,
+  chapterKindSchema,
+  normaliserTypographie,
+  sourceRefSchema,
+} from "@bookforge/shared";
 import type { PromptTemplate } from "@bookforge/prompts";
 import type { PrismaClient } from "@bookforge/db";
 import type { RunPlanStep } from "@bookforge/shared";
@@ -239,6 +244,58 @@ function appliquerPasseGlobale(passe: string): Persister {
 }
 
 const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
+  /* -------------------------------------------------------------- citations */
+
+  /**
+   * Z5 ne RANGE rien : il se fait VÉRIFIER (D-145).
+   *
+   * Une « citation partageable » est une phrase attribuée au livre. Elle part dans le kit KDP
+   * (`citations.md`) et dans le paquet web, sous le nom de l'auteur, sur des supports où
+   * personne ne la recoupera. Rien ne vérifiait qu'elle existe.
+   *
+   * Mesuré sur « Le Second » : sur 20 candidates, **6 ne se retrouvaient pas dans le
+   * manuscrit**. Trois par simple écart de typographie — le modèle retape `second : il` là où
+   * le livre porte une insécable, c'est exactement D-131. Les trois autres étaient
+   * RÉÉCRITES : « L'oral ne coûte pas cher. Il coûte à chaque fois. » quand le livre dit
+   * « L'oral n'est pas plus… ». **Deux d'entre elles étaient `selected`**, donc parmi les dix
+   * qui partent à la fabrication.
+   *
+   * L'auto-vérification du gabarit demandait déjà « aucun renvoi à un passage absent ». Elle
+   * était vraie et invérifiable : une consigne qu'on peut suivre de travers n'est pas une
+   * consigne, c'est un test (D-128). En voici le contrôle.
+   *
+   * On LÈVE plutôt qu'on ne filtre : le schéma exige 20 candidates et 10 retenues, un compte
+   * contractuel côté fabrication comme côté juge buzz. En retirer trois casserait ce contrat
+   * en silence. La reprise d'étape renvoie l'erreur au modèle (D-124) avec les citations
+   * fautives — il en extrait de vraies au tour suivant.
+   */
+  "Z5-citations-partageables": async ({ output, pieces, locale }) => {
+    const manuscrit = pieces.map((piece) => piece.content).join("\n\n");
+    const candidates = (output as { quotes?: { quote?: unknown }[] } | null)?.quotes ?? [];
+    const introuvables = candidates
+      .map((candidate) => (typeof candidate?.quote === "string" ? candidate.quote : ""))
+      .filter((texte) => texte.length > 0)
+      // La typographie des deux côtés, comme pour les ancres (D-131) : le manuscrit est
+      // normalisé par `upsertPiece`, la citation est retapée par le modèle. Comparer sans
+      // cela rejetterait des citations parfaitement exactes.
+      .filter(
+        (texte) =>
+          !manuscrit.includes(texte) && !manuscrit.includes(normaliserTypographie(texte, locale)),
+      );
+
+    if (introuvables.length > 0) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `${introuvables.length} citation(s) ne se retrouvent pas dans le manuscrit. Une ` +
+          `citation partageable se recopie MOT POUR MOT, elle ne se reformule pas — ` +
+          `celles-ci partiraient sur la couverture et les réseaux, attribuées au livre : ` +
+          introuvables.map((texte) => `« ${texte.slice(0, 120)} »`).join(" | "),
+        { introuvables },
+      );
+    }
+    return { type: "none" };
+  },
+
   /* -------------------------------------------------------------- stratégie */
 
   // La Carte d'Identité vit sur le livre : elle est réinjectée dans 46 gabarits sur 57, et
