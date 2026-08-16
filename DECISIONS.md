@@ -6374,3 +6374,41 @@ seuils successifs.
 C'est le même motif que D-132 sous un autre jour : un contrôle dont le résultat n'atteint
 personne ne contrôle rien. Là c'était un `refute` que le rédacteur n'a jamais opposé ; ici,
 un test rouge derrière un gate qui échouait plus tôt.
+
+## D-138 — Chapitre 8 corrigé, et la même règle appliquée trois fois de suite
+
+Charges de la boucle 2, la boucle RETENUE (D-135) — vérifié sur `producedBy` avant de lire
+quoi que ce soit. Aucun fait faux dans ce chapitre : de la sur-affirmation sur la mémoire,
+comme au chapitre 7, et la même règle a été appliquée pour trancher.
+
+**Corrigé — les deux endroits où le texte se contredit lui-même :**
+
+1. « Ce qui est conservé dépend de la configuration et du contrat souscrit : ne comptez **donc**
+   pas sur une progression… » Le « donc » transforme une incertitude documentée en certitude
+   opérationnelle. Si le comportement dépend de la configuration, il peut y avoir persistance
+   comme absence de persistance. La consigne pratique est bonne et reste ; c'est la déduction
+   qui tombe.
+2. « Un écart entre deux productions ne vient **jamais** d'un apprentissage. » Universelle,
+   négative, sans appui — R3 a classé la question en `notFound` explicite, et le hors-périmètre
+   du livre s'interdit toute garantie sur la mémoire. Rendue au registre du chapitre : « ne
+   cherchez pas un apprentissage : regardez le mandat, et le dossier d'entrées ».
+
+**Écarté, délibérément, et c'est aussi une décision :**
+
+- « Vous avez relu deux fois le même compte rendu du 12 mars… » — J3 y voit un fait asserté au
+  lecteur sans appui. C'est le procédé de scène composée que le livre emploie de bout en bout,
+  comme les quatre lundis du chapitre 5. Même raison qu'au chapitre 7 pour « quarante
+  secondes ».
+- « La FactBase fournit un appui plus solide et inutilisé (f8) » — c'est vrai, et ce n'est pas
+  un défaut : c'est une suggestion d'amélioration. Ajouter de la matière serait réécrire, pas
+  corriger.
+
+**La règle, maintenant qu'elle a servi trois fois, mérite d'être énoncée.** Un juge fondé ne
+donne pas un mandat de réécriture. On corrige quand le texte **se contredit lui-même** ou
+contredit une donnée vérifiée ; on laisse quand le juge exprime une préférence, si bien
+argumentée soit-elle — c'est exactement ce que D-126 délègue. Sans cette ligne, « J3 a raison »
+deviendrait une autorisation de réécrire le livre au fil des verdicts, et le seuil abaissé de
+D-125 n'aurait servi à rien : on aurait rétabli par la porte de la correction l'exigence que
+l'arbitrage venait de lever.
+
+Décompte sur les quatre chapitres corrigés : 9 corrections posées, 6 charges fondées écartées.

@@ -1,0 +1,17 @@
+{
+  "_": "D-138 — chapitre 8 de « Le Second ». Charges de la BOUCLE 2, la boucle retenue par la restauration D-120 (D-135). Même régime qu'au chapitre 7 : aucun fait faux, de la sur-affirmation sur la mémoire — et on ne corrige que là où le texte se contredit LUI-MÊME, pas là où un juge préférerait autre chose.",
+  "_non_retenu": "Deux charges `important` écartées, délibérément. (1) « Vous avez relu deux fois le même compte rendu du 12 mars… » : c'est le procédé de scène composée que le livre emploie de bout en bout, comme les quatre lundis du chapitre 5 — même raison qu'au chapitre 7 pour « quarante secondes ». (2) « la FactBase fournit un appui plus solide et inutilisé (f8) » : c'est une suggestion d'amélioration, pas un défaut. Ajouter de la matière serait réécrire, pas corriger.",
+  "producedBy": "correction-factuelle-D138",
+  "corrections": [
+    {
+      "raison": "Charge `important` fondée : le « donc » transforme une incertitude documentée en certitude opérationnelle. La première moitié de la phrase reprend correctement la réserve (« dépend de la configuration et du contrat »), la seconde en tire une conclusion qui ne s'en déduit pas — si le comportement dépend de la configuration, il peut y avoir persistance comme absence de persistance selon le cas. La consigne pratique est bonne et reste ; c'est la déduction qui tombe.",
+      "before": "Ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit : ne comptez donc pas sur une progression de votre second entre deux lundis.",
+      "after": "Ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit. Tant que vous ne l'avez pas vérifié sur votre propre installation, ne comptez pas sur une progression de votre second entre deux lundis."
+    },
+    {
+      "raison": "Charge `majeur` fondée. « Ne vient JAMAIS d'un apprentissage » est une affirmation technique universelle et négative sur le comportement du système, posée sans aucun appui : R3 a classé la question en `notFound` explicite (page d'aide Anthropic 11088861, « le risque de confusion entre fonctionnalités interdit d'attribuer une citation fiable »), et le hors-périmètre du livre s'interdit toute garantie sur la mémoire. La phrase suivante enchaîne sur le même mode assertif. Rendues toutes deux au registre du chapitre — le conseil pratique —, elles disent la même chose sans rien prétendre savoir du mécanisme.",
+      "before": "Tirez-en la conséquence, elle est directe. Un écart entre deux productions ne vient jamais d'un apprentissage. Il vient du mandat, ou il vient du dossier d'entrées que vous avez posé devant lui ce matin-là.",
+      "after": "Tirez-en la conséquence pratique. Devant un écart entre deux productions, ne cherchez pas un apprentissage : regardez le mandat, et le dossier d'entrées que vous avez posé devant lui ce matin-là."
+    }
+  ]
+}
