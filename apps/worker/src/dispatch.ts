@@ -377,6 +377,39 @@ export async function battementDuWorker(
   }
 
   /**
+   * LES ORPHELINES SE REPRENNENT AU BATTEMENT, PAS SEULEMENT AU DÉMARRAGE (D-147).
+   *
+   * `recoverRun` n'était appelée que par `resumeRun` — donc au boot du worker, ou sur une
+   * commande de reprise. Une étape devenue orpheline APRÈS le démarrage (worker arrêté pour
+   * livrer un correctif, conteneur redémarré, plantage isolé) n'avait aucun moyen d'être
+   * reprise autrement qu'en redémarrant encore. Et redémarrer en crée de nouvelles : au
+   * moment du boot, celles qu'on vient de tuer ont un `startedAt` de quelques secondes, leur
+   * bail court donc toujours, et `recoverRun` les épargne — à juste titre.
+   *
+   * Le piège s'est refermé le 2026-08-16 : `REJUGEMENT-DIFF` et `U1:chapitre:2` sont restées
+   * `running` indéfiniment pendant que le reste du run continuait, sans erreur nulle part.
+   * D-137 a nommé ce symptôme et s'est arrêtée à un avertissement au démarrage. **Un
+   * avertissement ne reprend rien.**
+   *
+   * Le bail existe pour trancher « mort ou en vol ? », et il tranche aussi bien à la minute
+   * trente qu'à la seconde zéro. Le consulter au battement rend la reprise automatique, et
+   * supprime du même coup la boucle qui fabriquait les orphelines suivantes.
+   *
+   * Aucun relâchement : c'est la MÊME fonction, avec le MÊME bail de 20 minutes, qui protège
+   * les étapes réellement en vol. On la consulte simplement plus souvent qu'une fois par
+   * démarrage.
+   */
+  for (const runId of await runningRunIds(deps)) {
+    const orphelines = await recoverRun(deps.prisma, runId, { now: maintenant });
+    if (orphelines.length === 0) continue;
+    deps.log.warn(
+      { runId, orphelines },
+      "battement : étapes orphelines reprises sans redémarrage (D-147)",
+    );
+    await dispatchRun(deps, queues, runId);
+  }
+
+  /**
    * Le rattrapage des codes de campagne (docs/15 §2 bis : « chaque `Edition` naît avec le
    * sien »).
    *

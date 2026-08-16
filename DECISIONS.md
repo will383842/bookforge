@@ -6805,3 +6805,41 @@ C'est la troisième fois aujourd'hui — après D-136 et D-142 — qu'un contrô
 chose qui ne compromet pas ce qu'il mesure. Les trois se ressemblent assez pour qu'on nomme la
 question à poser devant tout garde-fou : **qu'est-ce qui serait FAUX si je laissais passer ?**
 Si la réponse est « rien, seulement irrégulier », le garde-fou est mal placé.
+
+## D-147 — Un avertissement ne reprend rien
+
+D-137, ce matin, a constaté qu'un worker redémarré pendant qu'une étape tourne laisse cette
+étape `running` sous bail, et que le journal disait « rien à faire » là où il fallait lire
+« rien ne se passera pendant vingt minutes ». J'y ai ajouté un avertissement au démarrage et
+j'ai écrit que ce n'était « pas un défaut à corriger, un prix à connaître ».
+
+**C'était faux, et le piège s'est refermé sur moi cet après-midi.** En rechargeant le worker
+pour livrer D-145 et D-146, j'ai orphelinée `REJUGEMENT-DIFF` et `U1:chapitre:2`. Elles sont
+restées `running` **définitivement** — le reste du run avançait, aucune erreur nulle part,
+et rien n'allait jamais les reprendre.
+
+**Parce que le remède fabrique la maladie.** `recoverRun` n'était appelée que par
+`resumeRun`, donc au démarrage. Redémarrer pour reprendre des orphelines en crée de
+nouvelles : au moment du boot, celles qu'on vient de tuer ont un `startedAt` de quelques
+secondes, leur bail court, et `recoverRun` les épargne — à juste titre. La seule sortie
+était d'attendre vingt minutes puis de redémarrer une seconde fois, en espérant qu'aucune
+étape ne soit en vol à cet instant. Sur une file où les appels durent sept minutes, cet
+instant n'arrive pas.
+
+**Décision : `recoverRun` tourne au BATTEMENT, sur tous les runs `running`.** Le bail existe
+pour trancher « mort ou en vol ? », et il tranche aussi bien à la minute trente qu'à la
+seconde zéro. Ce n'est pas un relâchement : c'est la même fonction, le même bail de vingt
+minutes, consultée plus souvent qu'une fois par démarrage. Une étape reprise est réenfilée
+dans la foulée, sans quoi on aurait déplacé le blocage d'un cran.
+
+Deux tests d'intégration tiennent les deux bouts : reprendre au-delà du bail, ne RIEN toucher
+en deçà. Le second est le plus important — c'est lui qui interdit de payer deux fois un appel
+réellement en vol. Vérifié : le premier échoue sans le correctif, le second passe des deux
+côtés.
+
+**La leçon, et elle m'est adressée.** J'ai vu le défaut ce matin, je l'ai nommé avec précision,
+j'ai écrit trois paragraphes dessus — et j'ai livré un message de journal. Puis je suis tombé
+dedans huit heures plus tard, sur le même dépôt, en connaissant le mécanisme par cœur.
+Documenter un piège n'y change rien : ce qui protège, c'est le code qui l'annule. La bonne
+question devant un constat n'est pas « est-ce clair ? » mais **« que se passe-t-il si je
+l'oublie ? »**

@@ -440,3 +440,65 @@ describe("battementDuWorker — le rattrapage des codes de campagne (docs/15 §2
     ).toBe(premier);
   });
 });
+
+/**
+ * D-147 — LES ORPHELINES SE REPRENNENT SANS REDÉMARRAGE.
+ *
+ * `recoverRun` n'était appelée qu'au démarrage du worker. Une étape devenue orpheline APRÈS
+ * le boot restait `running` pour toujours : le seul remède était un redémarrage, qui crée
+ * de nouvelles orphelines — au moment du boot, celles qu'on vient de tuer ont un bail qui
+ * court encore. Vécu le 2026-08-16 sur « Le Second » : `REJUGEMENT-DIFF` et `U1:chapitre:2`
+ * bloquées pendant que le reste du run avançait, sans erreur nulle part.
+ *
+ * Ces deux tests tiennent les deux bouts : reprendre au-delà du bail, ne RIEN toucher en
+ * deçà. Le second est le plus important — c'est lui qui interdit de payer deux fois un appel
+ * réellement en vol.
+ */
+describe("battementDuWorker — reprise des étapes orphelines (D-147)", () => {
+  /** Vieillit le `startedAt` d'une étape : le bail se juge dessus, et lui seul. */
+  async function etapeTenueDepuis(
+    client: PrismaClient,
+    runId: string,
+    minutes: number,
+  ): Promise<string> {
+    const etape = await client.stepState.findFirstOrThrow({
+      where: { runId },
+      select: { stepKey: true },
+    });
+    await client.$executeRawUnsafe(
+      `UPDATE "StepState" SET status = 'running', "startedAt" = now() - interval '${minutes} minutes' WHERE "runId" = $1 AND "stepKey" = $2`,
+      runId,
+      etape.stepKey,
+    );
+    return etape.stepKey;
+  }
+
+  it("reprend une étape tenue au-delà du bail, sans qu'on redémarre quoi que ce soit", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Orpheline reprise");
+    const stepKey = await etapeTenueDepuis(client, runId, 25);
+
+    await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey },
+      select: { status: true, startedAt: true },
+    });
+    expect(etat.status, "l'étape orpheline devait repasser en attente").toBe("pending");
+    expect(etat.startedAt).toBeNull();
+  });
+
+  it("ne touche PAS à une étape dont le bail court encore — un appel en vol se paie une fois", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Etape en vol");
+    const stepKey = await etapeTenueDepuis(client, runId, 5);
+
+    await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey },
+      select: { status: true },
+    });
+    expect(etat.status, "une étape de 5 minutes est EN VOL, pas orpheline").toBe("running");
+  });
+});
