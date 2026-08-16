@@ -21,8 +21,16 @@ selfChecks:
 minChars: 1400
 # 49000 → 78000 le 2026-08-11 : compilé RÉEL mesuré à 63516 sur le premier livre
 # de production — les chapitres réécrits par les passes W pèsent plus que toute fixture.
+# 78000 → 92000 le 2026-08-16 (D-141) : 81939 mesurés sur « Le Second », 9 chapitres et
+# 16 405 mots. Ventilation par `scripts/mesurer-prompt.ts` — readingContract 16149,
+# chapterBoundaries 15794, outline 14637, chapterSummaries 14073, styleGuide 8035,
+# identityCard 7273. Ce sont les ENTRÉES qui grossissent avec le livre, jamais le gabarit
+# (5399, soit 7 % du prompt). Marge portée à ~12 % : un livre de 20 000 mots passe.
+# ⚠ Ne PAS relever ce chiffre une troisième fois sans répondre à la question que la mesure
+# pose : E8 place des points de tension aux COUTURES — a-t-il besoin du contrat de lecture
+# ENTIER (21 % du prompt), et du sommaire complet EN PLUS des résumés de chapitres ?
 # Méthode D-057 : mesure + marge, jamais un chiffre à vue.
-maxChars: 78000
+maxChars: 92000
 ---
 
 RÔLE : tu fais la passe « tenir en haleine » sur un livre déjà écrit. Tes outils — boucles ouvertes, fins en tremplin, promesses d'avance — se plient TOUS à la politique de tension du livre : dans un répertoire, la tension vit à l'intérieur de chaque unité, jamais entre elles.

@@ -6498,3 +6498,53 @@ fondées écartées.** Le rapport compte : une charge sur trois a été jugée f
 parce que fondée ne veut pas dire corrigible (D-138). Sans cette discipline, les 21 charges
 retenues auraient produit une réécriture du livre par les juges — exactement ce que
 l'abaissement du seuil de D-125 et la délégation de D-126 avaient écarté.
+
+## D-141 — On ne relève pas une borne qu'on n'a pas mesurée
+
+E8 a fait tomber le run juste après le dernier chapitre : prompt compilé de 85 990 caractères
+pour une borne à 78 000. Le réflexe — monter le chiffre — était déjà celui du 2026-08-11, qui
+l'avait porté de 49 000 à 78 000. Le refaire à vue, c'est s'engager à le refaire au livre
+suivant.
+
+**Or le dépôt n'avait aucun moyen de MESURER.** D-057 a pourtant posé la méthode en toutes
+lettres — « mesure + marge, jamais un chiffre à vue » — et chaque fois qu'un gabarit a dépassé
+sa borne, la mesure a été refaite à la main en instrumentant le worker, puis jetée. Une méthode
+sans outil est une intention. `scripts/mesurer-prompt.ts` la rend permanente : il compile le
+prompt d'une étape RÉELLE d'un run réel et ventile la place prise par chaque variable.
+
+Sur E8 / « Le Second » :
+
+```
+16149  21%  readingContract          5399  gabarit
+15794  21%  chapterBoundaries       76540  variables
+14637  19%  outline                 81939  COMPILÉ
+14073  18%  chapterSummaries        78000  maxChars → dépassé de 3939
+ 8035  10%  styleGuide
+ 7273  10%  identityCard
+```
+
+**Ce que la mesure apprend, et qu'aucune intuition ne donnait.** Le commentaire du gabarit
+soupçonnait `chapterBoundaries` — « 800 caractères de chaque côté, ~16 000 sur dix chapitres ».
+Il avait raison sur le chiffre et tort sur le coupable : `readingContract` pèse autant, et
+`outline` + `chapterSummaries` pèsent 28 710 à eux deux, pour une information qui se recouvre
+largement. Et surtout : **le gabarit fait 5 399 caractères, soit 7 % de son propre prompt.**
+
+**Décision : 92 000, mesuré, avec la marge de D-057** — 81 939 + ~12 %, de quoi porter un livre
+de 20 000 mots. Le choix se défend parce que la sortie de E8 est MÉCANIQUEMENT vérifiée : ce
+sont des éditions ancrées, refusées si l'ancre n'existe pas, et `exigerApplication` fait échouer
+la passe si aucune ne s'applique. Un prompt dilué produit donc un échec bruyant, pas une
+corruption silencieuse. C'est ce qui rend l'option « relever » moins risquée que « alléger les
+entrées », dont je ne pourrais pas vérifier l'effet sans relancer le livre.
+
+**Ce que je n'ai PAS fait, et qui est inscrit dans le gabarit pour la prochaine fois.** La vraie
+question que la mesure pose n'est pas « quelle borne ? » mais « pourquoi E8 reçoit-il tout
+ça ? ». Il place des points de tension aux COUTURES : a-t-il besoin du contrat de lecture
+ENTIER, et du sommaire complet EN PLUS des résumés de chapitres ? Y répondre demande de relancer
+E8 sur un livre pour comparer les sorties — c'est un travail de calibration, pas une décision à
+prendre au milieu d'une fabrication. L'avertissement est posé dans l'en-tête : **ne pas relever
+ce chiffre une troisième fois sans avoir répondu.**
+
+**Une précision qui a compté dans le choix du moment.** Modifier l'en-tête YAML d'un gabarit ne
+change RIEN à ce que le modèle lit : seul le `body` est compilé. C'est ce qui distingue ce
+changement du reformatage prettier que j'ai refusé ce matin, lequel aurait reflué 311 lignes du
+corps de E3 au milieu du livre. La borne se touche en cours de fabrication ; le texte, non.
