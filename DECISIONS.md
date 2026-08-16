@@ -6239,3 +6239,53 @@ et le Tribunal repart AVANT que les derniers juges de la file soient arbitrés :
 refus non levé et re-gèle, sur le dernier juge de la liste. Le moteur a raison ; il manquait un
 dernier réveil. Le script pose désormais un `resume-run` de clôture — sans effet sur un run
 déjà en marche, donc sûr dans les deux cas.
+
+## D-135 — Les juges jugent la boucle 3, le livre garde souvent la boucle 1
+
+**La découverte la plus utile de la journée pour la suite du travail, et elle a failli me faire
+corriger un texte qui n'existe pas.**
+
+J3 note le chapitre 7 à 6,0 en boucle 3 et porte quatre griefs sérieux : 23 citations
+juridiques converties en 23 décisions de justice distinctes (f6, `confirme`, dit CITATIONS) ;
+une personne réelle nommée et dite condamnée sans date ni juridiction, alors que f5 les porte ;
+une généralisation universelle sur le fonctionnement des modèles ; un mécanisme de persistance
+de session affirmé sans source. Tout est vrai, tout est vérifiable en base.
+
+**Et les quatre passages sont ABSENTS du livre.** La restauration D-120 — « rendre à l'arbitre
+la meilleure version, pas la dernière » — a retenu la boucle 1, c'est-à-dire le premier jet de
+E3. Les griefs de la boucle 3 visaient trois réécritures plus loin, un texte que personne ne
+lira jamais.
+
+**Ce qu'il faut en retenir, et qui vaut pour tous les chapitres à venir : lire les charges de
+la boucle RETENUE, pas de la dernière.** `ChapterVersion.producedBy` la nomme
+(`restauration-boucle-1`, `restauration-boucle-2`, ou une passe W si aucune restauration n'a
+eu lieu). Sur les six chapitres écrits à ce jour, trois sont des restaurations de boucle 1 ou 2
+— la moitié du livre. Appliquer les charges de la boucle 3 à ces textes-là, c'est corriger un
+brouillon abandonné, et c'est exactement ce que j'ai failli faire.
+
+Le signe qui a alerté : les trois ancres étaient introuvables. Un mécanisme qui refuse une
+ancre absente (docs/08 §2.1, et D-131 pour la typographie) a évité une correction fantôme —
+non pas parce qu'il a compris, mais parce qu'il vérifie. C'est le troisième service rendu par
+le même principe aujourd'hui.
+
+**Les vraies charges, celles de la boucle 1, et pourquoi je n'en corrige que deux sur six.**
+
+Ce chapitre ne contient AUCUN fait faux — c'est un cas différent des chapitres 5 et 6. J3 y
+reproche de la SUR-AFFIRMATION : un mécanisme technique énoncé comme un acquis alors que le
+hors-périmètre du livre s'interdit « toute garantie sur la mémoire, qui dépend de la
+configuration et du contrat ». Deux charges sont retenues parce que le texte s'y **contredit
+lui-même** :
+
+1. « La correction a tenu tout le temps qu'a duré la conversation. Elle s'est éteinte avec
+   elle » — affirmation sur le comportement du système, sans réserve, quand R3 porte un
+   `notFound` explicite sur la page d'aide concernée et que le chapitre énonce correctement la
+   réserve deux sections plus loin. Rendu à ce que le lecteur CONSTATE.
+2. « Ce que vous ne remettez pas n'a pas eu lieu » — placée deux lignes après la réserve, elle
+   l'annule : la réserve dit « on ne sait pas ce qui est conservé », la formule dit « rien
+   n'est conservé ». La consigne pratique est bonne et reste ; c'est l'absolu qui tombe.
+
+Les quatre autres (« quarante secondes », « un collaborateur repris cinq fois retient au
+sixième échange ») relèvent du registre de l'essai et de la scène annoncée comme composée.
+Les corriger sur la seule parole d'un juge serait un défaut à son tour : **D-126 délègue
+exactement ce genre de désaccord.** Une réserve fondée n'autorise pas à réécrire tout ce qu'un
+juge n'aime pas.

@@ -1,0 +1,17 @@
+{
+  "_": "D-135 — chapitre 7 de « Le Second ». Cas différent des chapitres 5 et 6 : AUCUN fait faux ici. Les charges de J3 portent sur de la sur-affirmation — un mécanisme technique énoncé comme un acquis alors que le hors-périmètre du livre s'interdit explicitement toute garantie sur la mémoire, « qui dépend de la configuration et du contrat ». Deux corrections seulement sur les six charges : celles où le texte se contredit lui-même. Les autres (« quarante secondes », « un collaborateur repris cinq fois ») relèvent du registre de l'essai et de la scène annoncée comme composée — les corriger sur la seule parole d'un juge serait un défaut à son tour, et D-126 délègue précisément ce genre de désaccord.",
+  "_avertissement": "Les charges utilisées sont celles de la BOUCLE 1, pas de la boucle 3 : la restauration D-120 a retenu la version de boucle 1, et les quatre griefs de la boucle 3 visaient un texte que le livre ne contient pas.",
+  "producedBy": "correction-factuelle-D135",
+  "corrections": [
+    {
+      "raison": "Charge `majeur` de J3 en boucle 1, fondée. « La correction a tenu tout le temps qu'a duré la conversation. Elle s'est éteinte avec elle » est une affirmation sur le COMPORTEMENT du système, posée sans réserve et sans appui — R3 porte un `notFound` explicite sur la page d'aide concernée, et le hors-périmètre du livre interdit « toute garantie sur la mémoire, qui dépend de la configuration et du contrat ». Le chapitre énonce d'ailleurs cette réserve correctement deux sections plus loin : il se contredit lui-même. La correction rend la phrase à ce que le lecteur CONSTATE, et renvoie le mécanisme à la réserve que le texte porte déjà.",
+      "before": "Ce n'est pas ce qui s'est passé. La correction a tenu tout le temps qu'a duré la conversation. Elle s'est éteinte avec elle.",
+      "after": "Ce n'est pas ce qui s'est passé. La correction a tenu le temps de la conversation ; au fil suivant, elle n'était plus là. Ce qui se conserve d'une session à l'autre dépend des réglages et du contrat souscrit : vous observez un résultat, pas un mécanisme."
+    },
+    {
+      "raison": "Charge `important` de J3, fondée, et c'est la même faute vue de l'autre bout. La phrase est placée deux lignes après la réserve correcte (« ce qui est conservé dépend de la configuration et du contrat ») et l'ANNULE : la réserve dit « on ne sait pas ce qui est conservé », la formule dit « rien n'est conservé ». Le lecteur repart avec la version absolue — exactement la garantie que le livre s'interdit. La consigne pratique, elle, est bonne et reste : agir comme si rien n'était retenu.",
+      "before": "Ce que vous ne remettez pas n'a pas eu lieu.",
+      "after": "Ce que vous ne remettez pas, mieux vaut le tenir pour perdu."
+    }
+  ]
+}
