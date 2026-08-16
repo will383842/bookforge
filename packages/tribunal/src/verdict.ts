@@ -93,10 +93,29 @@ export function buildJudgePrompt(judge: JudgeInfo, target: JudgeTarget): string 
     })
     .join("\n");
 
+  /**
+   * LA LISTE FERMÉE DES CLÉS, ET LE COMPTE EXACT (D-128).
+   *
+   * Le format de sortie disait « CHAQUE clé de critère de la grille DOIT apparaître » — vrai,
+   * et insuffisant : il ne disait pas COMBIEN DE FOIS, et ne montrait la liste nulle part
+   * ailleurs qu'au fil de la grille, noyée dans les ancres de notation. Le 2026-08-15,
+   * `J5-anti-redondance` a noté « exemples » DEUX fois sur le chapitre 3, deux tentatives de
+   * suite malgré la relance, et le run est mort : `computeScore` refuse à juste titre un
+   * critère compté deux fois, qui fausserait la moyenne pondérée.
+   *
+   * Même famille que D-121 (deux familles de balises listées comme une seule) et D-123 (une
+   * liste fermée jamais montrée à celui qui doit la respecter) : la règle était exacte, elle
+   * n'était pas suffisante.
+   */
+  const cles = rubric.criteria.map((criterion) => criterion.key);
+  const contrainteCles = en
+    ? `The criterion keys are EXACTLY these ${cles.length}: ${cles.join(", ")}. Each appears ONCE and only once in criterionScores — ${cles.length} entries, no more, no less. A criterion scored twice gets the whole verdict rejected.`
+    : `Les clés de critère sont EXACTEMENT celles-ci, au nombre de ${cles.length} : ${cles.join(", ")}. Chacune apparaît UNE FOIS et une seule dans criterionScores — ${cles.length} entrées, ni plus ni moins. Un critère noté deux fois fait rejeter le verdict entier.`;
+
   const blocs: string[] = [
     `# ${judge.name}`,
     `## MISSION\n${rubric.mission}`,
-    `## GRILLE — note chaque critère de 0 à 10, au dixième, en t'ancrant sur les exemples\n${criteres}`,
+    `## GRILLE — note chaque critère de 0 à 10, au dixième, en t'ancrant sur les exemples\n${criteres}\n\n${contrainteCles}`,
     en
       ? `## OBLIGATION DE CHARGE\nYou MUST produce at least ${rubric.minCharges} precise reproaches. Each reproach MUST include an EXACT quote copied verbatim from the target text — it will be checked mechanically by substring search, and a verdict with an unfindable quote is rejected. Locate each quote (chapter, paragraph).`
       : `## OBLIGATION DE CHARGE\nTu DOIS produire au moins ${rubric.minCharges} reproches précis. Chaque reproche DOIT contenir une citation EXACTE copiée verbatim du texte cible — elle sera vérifiée mécaniquement par recherche de sous-chaîne, et un verdict dont une citation est introuvable est rejeté. Localise chaque citation (chapitre, paragraphe).`,
@@ -123,8 +142,8 @@ export function buildJudgePrompt(judge: JudgeInfo, target: JudgeTarget): string 
   blocs.push(`## TEXTE CIBLE (manuscrit anonyme)\n${target.text}`);
   blocs.push(
     en
-      ? `## OUTPUT FORMAT\nReturn ONLY a JSON object: { "criterionScores": [{ "criterion": "<key>", "score": <0-10, one decimal>, "reason": "…" }], "charges": [{ "criterion": "<key>", "severity": "mineur"|"important"|"majeur", "quote": "<EXACT quote>", "location": "…", "explanation": "…", "suggestion": "…" }], "strengths": ["…"], "summary": "…" }. Every rubric criterion key MUST appear in criterionScores. Do NOT compute an overall score — it is computed mechanically.`
-      : `## FORMAT DE SORTIE\nRends UNIQUEMENT un objet JSON : { "criterionScores": [{ "criterion": "<clé>", "score": <0-10, un dixième>, "reason": "…" }], "charges": [{ "criterion": "<clé>", "severity": "mineur"|"important"|"majeur", "quote": "<citation EXACTE>", "location": "…", "explanation": "…", "suggestion": "…" }], "strengths": ["…"], "summary": "…" }. CHAQUE clé de critère de la grille DOIT apparaître dans criterionScores. Ne calcule PAS de note globale — elle est calculée mécaniquement.`,
+      ? `## OUTPUT FORMAT\nReturn ONLY a JSON object: { "criterionScores": [{ "criterion": "<key>", "score": <0-10, one decimal>, "reason": "…" }], "charges": [{ "criterion": "<key>", "severity": "mineur"|"important"|"majeur", "quote": "<EXACT quote>", "location": "…", "explanation": "…", "suggestion": "…" }], "strengths": ["…"], "summary": "…" }. Every rubric criterion key MUST appear in criterionScores, exactly once. Do NOT compute an overall score — it is computed mechanically.`
+      : `## FORMAT DE SORTIE\nRends UNIQUEMENT un objet JSON : { "criterionScores": [{ "criterion": "<clé>", "score": <0-10, un dixième>, "reason": "…" }], "charges": [{ "criterion": "<clé>", "severity": "mineur"|"important"|"majeur", "quote": "<citation EXACTE>", "location": "…", "explanation": "…", "suggestion": "…" }], "strengths": ["…"], "summary": "…" }. CHAQUE clé de critère de la grille DOIT apparaître dans criterionScores, exactement une fois. Ne calcule PAS de note globale — elle est calculée mécaniquement.`,
   );
 
   return blocs.join("\n\n");

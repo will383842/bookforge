@@ -5898,3 +5898,32 @@ sans risque sur les relectures et sur les restaurations de version de D-120.
 
 14 tests, dont l'idempotence, le respect des balises, et le refus de toucher à `12:30` ou à
 `https://` — le deux-points n'y sépare rien.
+
+## D-128 — La grille des juges ne disait pas COMBIEN DE FOIS noter chaque critère
+
+`J5-anti-redondance` note « exemples » deux fois sur le chapitre 3, deux tentatives de suite,
+et le run meurt. `computeScore` a raison de refuser : un critère compté deux fois fausse la
+moyenne pondérée, donc la note, donc le verdict.
+
+**Le mécanisme de relance du juge, lui, était SAIN** — contrairement à celui des étapes
+(D-124). Il renvoie l'erreur au modèle : « Critère noté deux fois : "exemples". Note CHAQUE
+critère de la grille, une seule fois. » Le modèle a donc échoué en connaissance de cause. Ce
+n'est pas la relance qu'il fallait corriger, c'est la consigne d'origine.
+
+**Ce que le prompt disait :** « CHAQUE clé de critère de la grille DOIT apparaître dans
+criterionScores ». Exact, et insuffisant sur deux points — il ne dit pas COMBIEN DE FOIS, et
+il ne montre la liste des clés nulle part ailleurs qu'au fil de la grille, noyée dans les
+ancres de notation, où chaque clé apparaît entre parenthèses après un libellé.
+
+**Décision : la grille porte désormais la liste FERMÉE des clés et le compte exact** — « Les
+clés de critère sont EXACTEMENT celles-ci, au nombre de 3 : idees, formules, exemples.
+Chacune apparaît UNE FOIS et une seule — 3 entrées, ni plus ni moins. Un critère noté deux
+fois fait rejeter le verdict entier. » Le format de sortie porte le rappel, en français comme
+en anglais.
+
+**Troisième occurrence du même motif en une journée**, et il vaut d'être nommé : D-121 (deux
+familles de balises listées comme une seule), D-123 (une liste fermée jamais montrée à celui
+qui doit la respecter), et celle-ci. À chaque fois, la règle écrite était EXACTE et
+INSUFFISANTE — elle énonçait la contrainte sans donner de quoi la satisfaire, ni nommer la
+manière de s'y tromper. Une consigne qui est vraie mais qu'on peut suivre de travers n'est
+pas une consigne : c'est un test.
