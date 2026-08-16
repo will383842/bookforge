@@ -6457,3 +6457,44 @@ préférence, et D-138 a posé qu'on ne la suit pas. La règle tient d'autant mi
 distingue ici deux cas que le même juge présente de la même façon.
 
 Décompte : 11 corrections posées, 7 charges fondées écartées, sur cinq chapitres.
+
+## D-140 — Le seul exemple juridique du livre disait le contraire de sa thèse
+
+Dernier chapitre, charges de la boucle 1 — la boucle retenue. Trois griefs, tous fondés, et le
+premier est le plus grave du livre après f2.
+
+Le texte disait :
+
+> un tribunal californien a condamné en septembre 2025 l'avocat Amir Mostafavi à 10 000 dollars
+> **pour un mémoire d'appel produit avec un assistant conversationnel**.
+
+f5 et f6 — tous deux CRITIQUES et CONFIRMÉS, corroborés par eweek.com, calmatters.org et
+datamation.com — disent autre chose : la sanction visait le dépôt d'un mémoire dont **21 des 23
+citations juridiques étaient inventées**.
+
+**L'écart n'est pas un détail de formulation : il inverse la démonstration.** Tout « Le Second »
+enseigne que l'outil n'est pas le problème, et que le contrôle de sortie manquant l'est. Sa
+seule pièce juridique laissait entendre qu'un tribunal a sanctionné le RECOURS à l'outil.
+Un lecteur attentif y aurait vu la réfutation du livre, au chapitre qui le referme. La
+correction rétablit le fait et nomme la distinction : « Ce n'est pas l'usage de l'outil qui a
+été sanctionné, c'est le dépôt sans vérification. »
+
+**Deuxième correction — une extrapolation juridique.** « Aucune revue de sortie conduite par un
+tiers ne déplace cette responsabilité d'un centimètre » transforme un principe énoncé par un
+tribunal californien à propos d'un avocat en règle générale opposable à tout dirigeant
+français. Rendue à ce qu'elle est réellement dans le chapitre : la règle que le livre
+PRESCRIT, pas un état du droit qu'il constate.
+
+**Troisième — et celle-ci revient à Will.** « Dans les accompagnements menés par Axion-IA,
+c'est la conversation qu'on repousse LE PLUS volontiers, et celle qui coûte LE PLUS cher. »
+Deux superlatifs empiriques sans donnée, sans périmètre, sans définition du coût — et le
+contrat de lecture range hors périmètre les promesses d'effet sur l'activité. J'ai retiré le
+classement et gardé l'observation. Mais c'est la maison de Will et sa pratique : s'il veut
+assumer le comparatif, la phrase est la sienne et il peut la rétablir. Ce n'est ni au juge ni à
+moi d'en décider à sa place, et c'est noté comme tel dans le dossier de corrections.
+
+**Bilan du travail de correction sur les neuf chapitres : 14 corrections posées, 7 charges
+fondées écartées.** Le rapport compte : une charge sur trois a été jugée fondée ET laissée,
+parce que fondée ne veut pas dire corrigible (D-138). Sans cette discipline, les 21 charges
+retenues auraient produit une réécriture du livre par les juges — exactement ce que
+l'abaissement du seuil de D-125 et la délégation de D-126 avaient écarté.

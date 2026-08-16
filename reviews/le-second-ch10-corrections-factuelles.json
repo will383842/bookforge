@@ -1,0 +1,26 @@
+{
+  "_": "D-140 — dernier chapitre (position 10, clé d'étape chapitre:9). Charges de la BOUCLE 1, la boucle retenue. Les trois charges non mineures sont fondées et toutes entrent dans le critère de D-138 : le texte contredit une donnée vérifiée, ou étend une source au-delà de ce qu'elle porte.",
+  "_a_soumettre_a_will": "La correction 2 touche une affirmation sur les accompagnements d'Axion-IA — la maison de Will. Je retire les deux superlatifs (« le plus volontiers », « coûte le plus cher ») parce que rien ne les mesure et que le contrat de lecture range hors périmètre les promesses d'effet sur l'activité. Mais Will connaît sa propre pratique : s'il veut assumer le comparatif, c'est SA phrase et son constat, et il peut la rétablir. Ce n'est pas au juge ni à moi d'en décider à sa place.",
+  "producedBy": "correction-factuelle-D140",
+  "corrections": [
+    {
+      "raison": "Charge `majeur`, et c'est la plus grave du livre après f2 — parce qu'elle inverse la thèse. « Condamné pour un mémoire d'appel PRODUIT AVEC un assistant » laisse entendre que le recours à l'outil a été sanctionné. f5 et f6, tous deux CRITIQUES et CONFIRMÉS, disent autre chose : la sanction visait le dépôt de 21 citations juridiques inventées sur 23. Or tout le livre enseigne que l'outil n'est pas le problème et que le contrôle de sortie manquant l'est — le seul exemple juridique du dossier disait donc exactement le contraire de ce que le chapitre veut démontrer.",
+      "preuve": [
+        "f6, confirmé : « 21 of the 23 citations in Mostafavi's opening brief were fabricated » (eweek.com, datamation.com)",
+        "f5, confirmé : « California's 2nd District Court of Appeal fined Los Angeles-area attorney Amir Mostafavi $10,000 » (calmatters.org)"
+      ],
+      "before": "un tribunal californien a condamné en septembre 2025 l'avocat Amir Mostafavi à 10 000 dollars pour un mémoire d'appel produit avec un assistant conversationnel.",
+      "after": "un tribunal californien a condamné en septembre 2025 l'avocat Amir Mostafavi à 10 000 dollars pour avoir déposé un mémoire d'appel dont 21 des 23 citations juridiques étaient inventées. Ce n'est pas l'usage de l'outil qui a été sanctionné, c'est le dépôt sans vérification."
+    },
+    {
+      "raison": "Charge `important` fondée : deux superlatifs empiriques — la conversation la plus repoussée, celle qui coûte le plus cher — avancés comme un constat de terrain sans donnée, sans périmètre (combien d'accompagnements, sur quelle période) et sans définition du coût. Le contrat de lecture range en outre hors périmètre les promesses d'effet sur l'activité. L'observation reste, au singulier et sans classement.",
+      "before": "Dans les accompagnements menés par Axion-IA, c'est la conversation qu'on repousse le plus volontiers, et celle qui coûte le plus cher quand elle arrive trop tard.",
+      "after": "Dans les accompagnements menés par Axion-IA, c'est une conversation qu'on repousse volontiers — et qui coûte cher quand elle arrive trop tard."
+    },
+    {
+      "raison": "Charge `important` fondée. f8 rapporte un principe énoncé par un tribunal CALIFORNIEN, à propos d'un avocat et de ce qu'il dépose devant une juridiction. « Aucune revue de sortie conduite par un tiers ne déplace cette responsabilité d'un centimètre » en fait une règle générale, sans juridiction ni cadre, opposable à tout dirigeant français. C'est une extrapolation juridique que la source ne porte pas, et le ton de certitude l'aggrave. Rendue à ce qu'elle est réellement dans le chapitre — la règle que le livre PRESCRIT, pas un état du droit qu'il constate.",
+      "before": "Aucune revue de sortie conduite par un tiers ne déplace cette responsabilité d'un centimètre.",
+      "after": "Prenez-en la règle pour vous : faire relire par un tiers ne déplace pas la responsabilité de celui qui signe."
+    }
+  ]
+}
