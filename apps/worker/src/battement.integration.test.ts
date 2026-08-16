@@ -502,3 +502,45 @@ describe("battementDuWorker — reprise des étapes orphelines (D-147)", () => {
     expect(etat.status, "une étape de 5 minutes est EN VOL, pas orpheline").toBe("running");
   });
 });
+
+/**
+ * D-149 — REPRENDRE UNE ORPHELINE NE CONSOMME PAS DE TENTATIVE.
+ *
+ * `claimStep` incrémente `attempt` à chaque PRISE. Une étape dont le porteur meurt a donc
+ * consommé une tentative sans rien avoir tenté. Tant que `recoverRun` ne tournait qu'au
+ * démarrage, c'était rare ; depuis D-147 elle tourne au battement, et trois reprises
+ * suffisaient à atteindre `STEP_FAILURE_THRESHOLD` — `decide()` déclarait alors la branche
+ * morte, avec tout l'aval `blocked`. Vécu sur `REJUGEMENT-DIFF` le 2026-08-16.
+ */
+describe("battementDuWorker — une reprise rend la tentative (D-149)", () => {
+  it("trois reprises d'affilée ne consomment pas le budget d'échecs", async (ctx) => {
+    const client = exige(ctx, prisma, "base de test");
+    const runId = await livreAvecRun(client, "Budget de tentatives");
+    const etape = await client.stepState.findFirstOrThrow({
+      where: { runId },
+      select: { stepKey: true },
+    });
+
+    for (let tour = 0; tour < 3; tour += 1) {
+      // Le cycle réel : l'étape est PRISE (attempt++), son porteur meurt, le bail expire.
+      await client.stepState.update({
+        where: { runId_stepKey: { runId, stepKey: etape.stepKey } },
+        data: { status: "running", attempt: { increment: 1 } },
+      });
+      await client.$executeRawUnsafe(
+        `UPDATE "StepState" SET "startedAt" = now() - interval '25 minutes' WHERE "runId" = $1 AND "stepKey" = $2`,
+        runId,
+        etape.stepKey,
+      );
+      await battementDuWorker(deps(), files(), new Date(), sansSauvegarde);
+    }
+
+    const etat = await client.stepState.findFirstOrThrow({
+      where: { runId, stepKey: etape.stepKey },
+      select: { status: true, attempt: true },
+    });
+    expect(etat.status).toBe("pending");
+    // Sans le correctif, `attempt` vaudrait 3 : le seuil d'échec, atteint sans un seul échec.
+    expect(etat.attempt, "trois accidents d'hébergement ne sont pas trois échecs").toBe(0);
+  });
+});

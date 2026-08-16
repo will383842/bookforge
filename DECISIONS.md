@@ -6877,3 +6877,62 @@ pince, pas une masse ; la bonne correction était le message, pas l'outil.
 propose qu'une cause, il est lu comme un constat — surtout s'il cite une spec. Ceux qui
 comptent doivent dire ce qu'ils SAVENT (« la sortie de Z5 est absente ») et proposer les
 causes en les distinguant de ce savoir.
+
+## D-149 — Une étape dont le porteur meurt n'a pas échoué
+
+`REJUGEMENT-DIFF` attendait, hier soir, avec `attempt = 3` — soit `STEP_FAILURE_THRESHOLD`,
+atteint **sans un seul échec**. Aucune erreur en base, aucun message, `error` à `NULL`.
+
+**La cause est D-147, et c'est le remède qui fabrique la maladie une seconde fois.**
+`claimStep` incrémente `attempt` à chaque **PRISE**, pas à chaque échec — c'est correct, une
+étape prise a bien commencé. Mais une étape dont le porteur meurt a consommé une tentative
+sans rien avoir tenté. Tant que `recoverRun` ne tournait qu'au démarrage, le cas restait rare
+et personne ne l'a vu. Depuis D-147, elle tourne **au battement** : trois reprises d'une étape
+longue suffisent à épuiser le budget. J'ai transformé, en douze heures, un blocage visible
+(D-147) en une condamnation silencieuse.
+
+**Décision : `recoverRun` REND la tentative que la reprise n'a pas dépensée.** Le geste
+existait déjà, nommé, pour exactement ce motif : `StepPatch.decrementAttempt` — « rend une
+tentative posée par `claimStep` — pause quota, course perdue ». Un porteur mort appartient à
+cette famille, au même titre qu'une fenêtre de quota fermée (`execute.ts`) ou qu'une
+non-convergence du Tribunal. Ce qui manquait n'était pas l'idée, c'était de reconnaître le
+troisième membre de la famille.
+
+**Ce que ça ne fait PAS : rendre une étape immortelle.** Un échec RÉEL passe par `failStep`,
+qui incrémente et qui, lui, compte. Le seuil garde exactement son sens — trois **échecs** — au
+lieu de compter trois accidents d'hébergement. Le test d'intégration tient les deux bouts :
+trois reprises d'affilée laissent `attempt` à zéro, et il échoue à `3` sans le correctif.
+Vérifié dans les deux sens.
+
+**La restitution voyage AVEC la remise en attente, dans la même écriture.** Ma première
+version décrémentait puis rattrapait les négatifs en seconde requête. Deux défauts : elle
+écrivait un compteur `-1`, fût-ce une milliseconde, et elle ouvrait une fenêtre où un worker
+reprend l'étape entre les deux écritures — la tentative rendue aurait alors été celle de la
+NOUVELLE prise. Le filtre `attempt > 0` tient lieu de plancher : on n'écrit pas un négatif
+qu'on corrigera, on ne l'écrit pas.
+
+**Le geste manquait là où le compteur est faux.** `decrementAttempt` passe par `markStep`,
+donc par une **transition** : il ne sait rendre une tentative qu'à une étape qui CHANGE
+d'état. Une étape déjà `pending` — reprise hier, jamais relancée depuis — n'a aucune
+transition à faire, et `pending → pending` est illégal à juste titre. Le correctif protège
+donc l'avenir sans réparer le passé. D'où `rendreTentative()` (`run.ts`), qui porte la même
+règle sans transition, et `scripts/rendre-tentative.ts`, qui l'expose. Le script **refuse**
+une étape `running` : une étape en vol appartient à son bail, et le forcer ferait repayer un
+chapitre en cours d'écriture.
+
+**Ce que le diagnostic de départ avait de faux, et pourquoi ça compte.** J'ai d'abord écrit
+que `decide()` déclarait la branche morte. `decide()` ne lit jamais `attempt` : `blockedSteps`
+ne propage que depuis `failed` et `skipped`. Une étape `pending` à 3 est toujours **prête** —
+elle serait repartie normalement. Ce que `attempt = 3` signifie, c'est **budget nul** :
+`claimStep` l'aurait portée à 4, et `failStep` (`tentatives = 4`, `4 < 3` faux) l'aurait
+marquée `failed` **au premier faux pas**, emportant alors `DOUBLE-JURY`, la fabrication et
+`CHECKPOINT-FINAL`. Même conclusion, un cran plus loin — mais la nuance change ce qu'on
+cherche : une bombe amorcée, pas une bombe déjà explosée. Vérifié en base avant de toucher
+quoi que ce soit, et c'est la seule raison pour laquelle je l'ai vue.
+
+**La leçon, et c'est la deuxième fois en deux décisions qu'elle m'est adressée.** D-147 se
+terminait sur « que se passe-t-il si je l'oublie ? ». La vraie question, ici, est en amont :
+**qu'est-ce que mon correctif rend soudain FRÉQUENT ?** Rendre une fonction plus fréquente ne
+la rend pas plus fausse — elle expose au grand jour un défaut qui dormait dans sa rareté.
+Tout passage de « au démarrage » à « en continu » mérite qu'on relise la fonction en se
+demandant ce qu'elle coûte à chaque tour, pas seulement ce qu'elle répare.

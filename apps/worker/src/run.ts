@@ -301,11 +301,78 @@ export async function recoverRun(
     orphelines.map((step) => ({ key: step.stepKey, status: "running" as StepStatus })),
   ).map((step) => step.key);
 
+  /**
+   * LA TENTATIVE EST RENDUE : UNE ORPHELINE N'A PAS ÉCHOUÉ (D-149).
+   *
+   * `claimStep` incrémente `attempt` à chaque PRISE. Une étape dont le porteur meurt a donc
+   * consommé une tentative sans avoir rien tenté — et la reprise en consomme une autre. Tant
+   * que `recoverRun` n'était appelée qu'au démarrage, cela restait rare. Depuis D-147, elle
+   * tourne au battement : une étape longue reprise trois fois atteint `STEP_FAILURE_THRESHOLD`
+   * sans avoir jamais échoué, et `decide()` déclare sa branche MORTE.
+   *
+   * C'est arrivé le 2026-08-16 sur `REJUGEMENT-DIFF` : trois reprises, compteur à 3, et
+   * l'étape s'est retrouvée SANS BUDGET — le premier faux pas de `failStep` l'aurait marquée
+   * `failed`, emportant `DOUBLE-JURY`, la fabrication et `CHECKPOINT-FINAL`. Mon propre
+   * correctif de D-147 avait armé une mort de branche silencieuse.
+   *
+   * Le geste existait déjà, nommé, pour le même motif : `StepPatch.decrementAttempt` — « rend
+   * une tentative posée par `claimStep` — pause quota, course perdue ». Un porteur mort
+   * appartient à cette famille. On rend donc la tentative, plancher à zéro.
+   *
+   * Ce que cela ne fait PAS : rendre une étape immortelle. Un échec réel passe par `failStep`,
+   * qui incrémente et qui, lui, compte. Le seuil garde exactement son sens — trois ÉCHECS —
+   * au lieu de compter trois accidents d'hébergement.
+   *
+   * DEUX ÉCRITURES, PAS UNE RESTITUTION SUIVIE D'UN RATTRAPAGE. La remise en attente et la
+   * restitution voyagent ENSEMBLE : les séparer laisserait une fenêtre où un worker reprend
+   * l'étape entre les deux (`claimStep`, `attempt++`) et où la tentative rendue serait celle
+   * de la NOUVELLE prise. Le filtre `attempt > 0` tient lieu de plancher — on n'écrit jamais
+   * de compteur négatif, fût-ce transitoirement, plutôt que de le corriger après coup.
+   */
+  await prisma.stepState.updateMany({
+    where: { runId, stepKey: { in: reprises }, status: "running", attempt: { gt: 0 } },
+    data: { status: "pending", startedAt: null, attempt: { decrement: 1 } },
+  });
+  // Les reprises dont le compteur est déjà à zéro : rien à rendre, seulement à remettre en
+  // attente. C'est le cas d'une étape orpheline AVANT toute prise — `startedAt` null.
   await prisma.stepState.updateMany({
     where: { runId, stepKey: { in: reprises }, status: "running" },
     data: { status: "pending", startedAt: null },
   });
   return reprises;
+}
+
+/**
+ * REND À UNE ÉTAPE DÉJÀ EN ATTENTE LES TENTATIVES QU'ELLE N'A PAS DÉPENSÉES (D-149).
+ *
+ * `StepPatch.decrementAttempt` porte ce geste depuis le lot 3, mais il passe par `markStep`,
+ * donc par une TRANSITION : il ne sait rendre une tentative qu'à une étape qui CHANGE d'état.
+ * Une étape déjà `pending` — reprise hier, jamais relancée depuis — n'a aucune transition à
+ * faire, et `pending → pending` est illégal à juste titre (transitions.ts). Le geste manquait
+ * donc exactement là où le compteur est faux : sur ce qui reste APRÈS la reprise.
+ *
+ * Sert à réparer un compteur faussé par des reprises d'orphelines antérieures au correctif —
+ * le cas de `REJUGEMENT-DIFF` le 2026-08-16. Ce n'est PAS un moyen d'accorder des tentatives
+ * supplémentaires : `attempt` ne descend jamais sous zéro, et un échec réel repasse par
+ * `failStep`, qui compte.
+ *
+ * Rend le nombre d'étapes effectivement créditées.
+ */
+export async function rendreTentative(
+  prisma: PrismaClient,
+  runId: string,
+  stepKeys: readonly string[],
+  combien = 1,
+): Promise<number> {
+  if (stepKeys.length === 0 || combien <= 0) return 0;
+  // `attempt > 0` EST le plancher : on ne corrige pas un négatif après coup, on ne l'écrit pas.
+  const { count } = await prisma.stepState.updateMany({
+    where: { runId, stepKey: { in: [...stepKeys] }, attempt: { gt: 0 } },
+    data: { attempt: { decrement: 1 } },
+  });
+  if (combien === 1) return count;
+  await rendreTentative(prisma, runId, stepKeys, combien - 1);
+  return count;
 }
 
 /* =================================================================== écriture */
