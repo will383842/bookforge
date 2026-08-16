@@ -212,14 +212,46 @@ export function computeScore(rubric: JudgeRubric, payload: VerdictPayload): numb
   let total = 0;
   let poids = 0;
 
+  /**
+   * UNE RÉPÉTITION N'EST PAS UN DÉSACCORD (D-136).
+   *
+   * D-128 a donné à la grille la liste fermée des clés et le compte exact. Le taux de doublons
+   * a chuté, il n'est pas tombé à zéro — et le refus coûte un run entier à chaque fois. Le
+   * verdict qui a tué le chapitre 8 dit pourquoi l'instruction ne peut pas suffire :
+   *
+   * ```
+   * formules = 4.2  « Plusieurs formulations reviennent mot pour mot… »
+   * formules = 4.2  « Doublon de saisie neutralisé : voir l'entrée unique ci-dessus. »
+   * ```
+   *
+   * Le modèle a COMPRIS la relance. Ne pouvant pas retirer ce qu'il avait déjà écrit — une
+   * sortie s'ajoute, elle ne se corrige pas —, il a annoté son doublon. Lui redire une
+   * troisième fois de ne pas se répéter ne changera rien à cette contrainte-là.
+   *
+   * On distingue donc les deux cas, et la raison de D-128 tient toujours pour le second :
+   *
+   * - **scores IDENTIQUES** ⇒ répétition pure. La moyenne pondérée est exactement la même
+   *   qu'avec une entrée unique ; l'ignorer ne perd rien et ne masque rien.
+   * - **scores DIFFÉRENTS** ⇒ le juge se contredit, et personne ne peut choisir à sa place.
+   *   Le verdict est refusé, avec les deux notes dans le message pour que la relance porte.
+   */
+  const notes = new Map<string, number>();
   for (const entree of payload.criterionScores) {
     const weight = attendus.get(entree.criterion);
     if (weight === undefined) {
       throw new Error(`Critère hors grille : « ${entree.criterion} ».`);
     }
-    if (vus.has(entree.criterion)) {
-      throw new Error(`Critère noté deux fois : « ${entree.criterion} ».`);
+    const deja = notes.get(entree.criterion);
+    if (deja !== undefined) {
+      if (deja !== entree.score) {
+        throw new Error(
+          `Critère noté deux fois avec des notes DIFFÉRENTES : « ${entree.criterion} » ` +
+            `(${deja} puis ${entree.score}). Ne le noter qu'une fois, sur la note retenue.`,
+        );
+      }
+      continue;
     }
+    notes.set(entree.criterion, entree.score);
     vus.add(entree.criterion);
     total += entree.score * weight;
     poids += weight;

@@ -6289,3 +6289,46 @@ sixième échange ») relèvent du registre de l'essai et de la scène annoncée
 Les corriger sur la seule parole d'un juge serait un défaut à son tour : **D-126 délègue
 exactement ce genre de désaccord.** Une réserve fondée n'autorise pas à réécrire tout ce qu'un
 juge n'aime pas.
+
+## D-136 — Une répétition n'est pas un désaccord
+
+D-128 a donné à la grille des juges la liste fermée des clés et le compte exact. Le taux de
+doublons a chuté ; il n'est pas tombé à zéro. Deuxième mort du run sur ce motif, chapitre 8 :
+
+> Le juge J5-anti-redondance n'a pas rendu de verdict exploitable (chapitre 7, boucle 1) :
+> Grille non couverte après relance : Critère noté deux fois : « formules ».
+
+**Le verdict fautif dit pourquoi aucune instruction ne suffira.** Ce que le modèle a rendu,
+APRÈS avoir reçu la relance qui lui reprochait le doublon :
+
+```
+formules = 4.2   « Plusieurs formulations reviennent mot pour mot… »
+formules = 4.2   « Doublon de saisie neutralisé : voir l'entrée unique ci-dessus. »
+```
+
+Il a compris. Il ne pouvait pas obéir : **une sortie s'ajoute, elle ne se corrige pas.** Ne
+pouvant retirer l'entrée déjà écrite, il l'a annotée. Le lui redire une troisième fois ne
+changera rien à cette contrainte-là — c'est de la génération, pas de l'édition.
+
+**Décision : le doublon se juge sur la NOTE, plus sur la clé.**
+
+- **Scores identiques** ⇒ répétition pure, ignorée. La moyenne pondérée est exactement celle
+  d'une entrée unique : rien n'est perdu, rien n'est masqué.
+- **Scores différents** ⇒ refus maintenu, et c'est toute la raison de D-128 qui tient là : le
+  juge se contredit, personne ne peut choisir à sa place. Le message porte désormais LES DEUX
+  notes (« 9 puis 3 »), pour que la relance sache quoi corriger — D-124.
+
+D-128 ne devient pas caduque : sa liste fermée fait baisser le volume de doublons, et le refus
+subsiste là où il arbitre réellement quelque chose. Ce qui change, c'est qu'un contrôle ne
+condamne plus un run pour une faute sans conséquence sur ce qu'il mesure.
+
+**Le test existant a dû être RÉÉCRIT, pas contourné.** Il dupliquait une entrée à note
+identique et attendait un refus : il verrouillait précisément le comportement qui a tué deux
+runs. Il vérifie maintenant les deux cas — la répétition rend 8,7 comme sans elle, la
+divergence lève. Un test qui protège un défaut n'est pas un test à préserver ; c'est le défaut
+lui-même, écrit deux fois.
+
+**La leçon, et c'est la deuxième fois aujourd'hui après D-132.** Un contrôle doit refuser ce
+qui compromet ce qu'il mesure, et cela seulement. Celui-ci mesurait une moyenne pondérée, et
+refusait une saisie qui ne la changeait pas. Entre « la règle est violée » et « le résultat est
+faux », il y a l'écart où les runs meurent pour rien.

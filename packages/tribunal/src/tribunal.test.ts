@@ -295,7 +295,7 @@ describe("la note finale est calculée, jamais lue (docs/08 §2)", () => {
     expect(computeScore(rubric(), payload())).toBe(8.7);
   });
 
-  it("refuse une grille incomplète, un critère inconnu, un critère noté deux fois", () => {
+  it("refuse une grille incomplète et un critère inconnu", () => {
     expect(() =>
       computeScore(rubric(), payload({ criterionScores: [payload().criterionScores[0]!] })),
     ).toThrow(/non notés/);
@@ -310,14 +310,34 @@ describe("la note finale est calculée, jamais lue (docs/08 §2)", () => {
         }),
       ),
     ).toThrow(/hors grille/);
-    expect(() =>
-      computeScore(
-        rubric(),
-        payload({
-          criterionScores: [...payload().criterionScores, payload().criterionScores[0]!],
-        }),
-      ),
-    ).toThrow(/deux fois/);
+  });
+
+  /**
+   * D-136 — le doublon se juge sur la NOTE, pas sur la clé.
+   *
+   * Ce test verrouillait auparavant le refus d'une simple RÉPÉTITION, et c'est ce refus qui a
+   * tué deux runs. Le modèle, à qui la relance apprend qu'il s'est répété, ne peut pas
+   * retirer ce qu'il a écrit — une sortie s'ajoute, elle ne se corrige pas. Il annote donc
+   * son doublon d'une entrée supplémentaire, à la MÊME note. La moyenne pondérée calculée
+   * là-dessus est exactement celle d'une entrée unique.
+   */
+  it("tolère un critère répété à la MÊME note, refuse deux notes qui divergent", () => {
+    const doublonIdentique = payload({
+      criterionScores: [...payload().criterionScores, payload().criterionScores[0]!],
+    });
+    // La note est celle du payload sans doublon : la répétition n'a rien changé.
+    expect(computeScore(rubric(), doublonIdentique)).toBe(8.7);
+
+    const doublonDivergent = payload({
+      criterionScores: [
+        ...payload().criterionScores,
+        { ...payload().criterionScores[0]!, score: 3 },
+      ],
+    });
+    // Le juge se contredit : personne ne peut choisir à sa place, et le message porte les
+    // DEUX notes pour que la relance sache quoi corriger.
+    expect(() => computeScore(rubric(), doublonDivergent)).toThrow(/notes DIFFÉRENTES/);
+    expect(() => computeScore(rubric(), doublonDivergent)).toThrow(/9 puis 3/);
   });
 });
 
