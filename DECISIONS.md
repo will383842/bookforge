@@ -6078,3 +6078,59 @@ est correcte — mais dans ce qui LIT le texte qu'elle modifie. Changer la repr�
 stockée d'une donnée casse tout ce qui la compare, et la liste de ces lecteurs ne se déduit
 pas du fichier qu'on modifie. La question à poser devant toute normalisation est : **qui
 d'autre compare cette chaîne à une chaîne venue d'ailleurs ?**
+
+## D-132 — R3 dit « à corriger avant publication », et personne ne l'écoute
+
+J3-exactitude note le chapitre 5 à **3,9** — la note la plus basse de tout le livre, quand les
+autres juges tournent entre 5 et 8. Le réflexe serait de la traiter comme les autres refus et
+de l'arbitrer sous D-126. Elle ne l'est pas : **J3 a raison, et la preuve est en base.**
+
+L'étape R3 (vérification croisée) a rendu, pour ce livre, 26 faits : 20 `confirme`,
+5 `precaution`, **1 `refute`**. Le seul fait réfuté est celui-ci :
+
+```
+f2  [refute]  « Le rapport de Deloitte …, long de 273 pages, a été facturé environ 251 000 € »
+    note: « Le chiffre de pages est faux au regard du document primaire ;
+            à corriger avant publication. »
+```
+
+E3 l'a écrit quand même — **en ouverture de chapitre, en position de preuve d'attaque**. Le
+livre enseigne au lecteur, deux pages plus loin, de n'accepter « aucun chiffre qui ne figure
+pas dans les pièces remises ».
+
+**Le défaut n'est pas le chiffre, c'est le chemin.** R3 a fait son travail : il a cherché, il a
+trouvé la contradiction, il a écrit l'instruction. Cette instruction est allée en base et n'a
+arrêté personne. C'est encore la signature de D-111, D-115, D-117, D-123 — une donnée existe en
+contexte et le consommateur ne s'en sert pas — mais dans sa variante la plus coûteuse : ici la
+donnée ne manquait pas au rédacteur, elle lui a été REMISE, avec son verdict, et rien dans la
+chaîne ne rendait le verdict opposable. Un `refute` qui n'interdit rien est un commentaire.
+
+Trois autres griefs de J3, tous vérifiés en base et tous fondés : f3 (`precaution` — le
+décompte « trois références universitaires » est contesté par les sources) est employé comme un
+constat clos ; f14/f15 (`precaution` — témoignage unique, non recoupé) sont présentés comme un
+dispositif établi ; et tout le bloc Deloitte est délivré **sans attribution**, alors que huit
+lignes plus bas le texte sait attribuer correctement au Blog du Modérateur.
+
+**Décision, en deux temps assumés.**
+
+1. **Le chapitre est arbitré maintenant**, pour ne pas bloquer six chapitres et neuf heures de
+   production sur une correction qui ne presse pas encore. Arbitrer ne publie RIEN : le double
+   jury et `CHECKPOINT-FINAL` — qui, lui, n'est pas couvert par D-126 — restent devant.
+   La note d'arbitrage porte la réserve en toutes lettres plutôt que la formule générique :
+   un arbitrage qui masque son motif ne vaut pas mieux qu'un refus qui ne dit pas le sien.
+2. **La correction est DUE avant `CHECKPOINT-FINAL`**, et elle est cadrée par R3 lui-même :
+   `237` au lieu de `273`, la réserve rendue à f3, f14 et f15, et l'attribution du bloc
+   Deloitte. Périmètre mesuré : le chapitre 5 SEUL — les chapitres 1 à 4 n'emploient aucun de
+   ces faits, vérifié par recherche sur les versions courantes.
+
+**Un piège reste armé pour les chapitres 6 à 9.** f20 — « un rapport du GAO de 2024 » — est
+`precaution` avec une note sans ambiguïté : les rapports GAO de 2024 identifiés portent sur
+tout autre chose, la référence telle qu'énoncée n'a pas été retrouvée. Aucun chapitre écrit ne
+l'utilise encore. C'est exactement la faute de D-109 (CAN-SPAM, TCPA, FTC inventés dans
+l'édition anglaise), et elle attend le premier chapitre qui parlera de recrutement.
+
+**La leçon, et elle vaut au-delà du livre.** Un contrôle qui produit un verdict sans porter de
+conséquence ne contrôle pas, il documente. R3 a coûté vingt-six vérifications et une recherche
+web par fait ; son seul `refute` s'est retrouvé en première ligne du chapitre. La question à
+poser de toute étape de vérification n'est pas « a-t-elle trouvé ? » mais **« que se
+passe-t-il, mécaniquement, quand elle trouve ? »**
