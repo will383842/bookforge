@@ -6705,3 +6705,32 @@ la quatrième de couverture, tous produits plus loin par les étapes Z.
 
 Bilan complet des corrections sur « Le Second » : **16 posées, 9 charges fondées écartées**,
 sur cinq chapitres et les liminaires.
+
+### D-141 ter — le balayage était incomplet, et la leçon porte sur les balayages
+
+Z5 est tombé sur la même borne, après E8, E9, W4 et W5 : 152 696 pour 135 000. Mon balayage
+« de toutes les passes globales » n'avait testé que E9, W4, W5, W6 et Z1 — **je les avais
+choisies à l'intuition**, exactement le geste que D-141 reproche à qui fixe une borne à vue.
+Un balayage qui échantillonne ne balaye pas.
+
+Refait depuis le PLAN, sur chaque gabarit encore à exécuter :
+
+```
+I2  23 772 /  44 000   ✓      Z3   42 323 /  58 000   ✓
+U1  40 632 /  60 000   ✓      Z5  152 696 / 135 000   ← dépassé
+Z6  33 428 /  48 000   ✓      I6, Z8 : dépendent de sorties non encore produites
+```
+
+Z5 passe à 184 000, même règle que les autres — mesuré + 20 %. C'est une passe GLOBALE : elle
+cherche des citations partageables, il lui faut le manuscrit entier.
+
+**Et une fausse alerte, que je note parce qu'elle m'a coûté dix minutes.** La mesure a échoué
+sur `I3:graphique:1` et `I4:illustration:1` avec « demande un visuel que le plan A5 n'a pas
+planifié ». A5 a planifié 20 visuels, tous de type `schema` ; le plan de run réserve pourtant
+20 créneaux de CHAQUE type. J'ai cru à 40 étapes condamnées. C'est déjà traité depuis D-028 :
+un créneau que A5 ne remplit pas se termine `done` avec `sansObjet: true`, sans appel ni
+gabarit compilé. Mon outil compilait un contexte que le moteur n'aurait jamais demandé.
+
+La leçon est symétrique de celle de D-141 : un outil de diagnostic qui simule une étape ne
+simule pas ses garde-fous, et ce qu'il signale n'est une panne qu'après vérification dans le
+code qui l'exécute vraiment.

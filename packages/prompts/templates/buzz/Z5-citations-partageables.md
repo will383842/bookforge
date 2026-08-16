@@ -15,7 +15,10 @@ selfChecks:
   - "Aucune citation ne contient de balise du pivot ni de renvoi à un passage absent."
   - "Aucune citation ne promet un résultat ni ne comporte de superlatif non étayé."
 minChars: 900
-maxChars: 135000
+# 135000 → 184000 le 2026-08-16 (D-141) : 152 696 mesurés sur « Le Second » (18 798 mots)
+# par `scripts/mesurer-prompt.ts`. Passe GLOBALE — Z5 cherche des citations partageables,
+# il lui faut donc le manuscrit entier. Marge 20 %, même règle que E8, E9, W4, W5 et W6.
+maxChars: 184000
 ---
 
 RÔLE : tu extrais du manuscrit les vingt phrases qu'un lecteur aurait envie de surligner, et
