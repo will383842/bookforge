@@ -1,0 +1,20 @@
+{
+  "_": "D-139 — chapitre en position 9 de « Le Second » (clé d'étape chapitre:8). Charges de la BOUCLE 2, la boucle retenue. C'est ici que f20 — le rapport GAO 2024 introuvable, signalé comme piège armé dès D-132 — est enfin entré dans le texte, exactement où je l'attendais : le chapitre sur le recrutement.",
+  "_non_retenu": "La charge `important` sur la mémoire (« Sauf si votre contrat prévoit qu'il garde une mémoire ») est écartée, contrairement aux chapitres 7 et 8. La différence est nette et c'est elle qui décide : ici la réserve EST présente, et répétée trois fois dans le même paragraphe (« sauf si votre contrat », « dépend de la configuration choisie », « sauf ce que le contrat garde »). Le texte ne se contredit pas ; J3 voudrait davantage de prudence, c'est une préférence — D-126 la délègue (règle énoncée en D-138).",
+  "producedBy": "correction-factuelle-D139",
+  "corrections": [
+    {
+      "raison": "Charge `majeur`, et c'est f20 qui frappe. « Dans la plupart des entreprises qui utilisent ces outils » est une affirmation quantifiée sur l'état des pratiques, sans source — et le fait qui la porterait est précisément celui que R3 a classé `precaution` faute d'avoir pu le localiser : les rapports GAO 2024 identifiés traitent de l'usage de l'IA par les agences fédérales, pas de l'audit des biais chez les employeurs privés. La quantification tombe ; le point demeure, rendu vérifiable par le lecteur chez lui — ce que le livre demande partout ailleurs.",
+      "preuve": [
+        "R3, note f20 : « les rapports GAO de 2024 identifiés portent sur l'usage de l'IA par les agences fédérales elles-mêmes, pas sur les pratiques d'audit des biais des entreprises privées »"
+      ],
+      "before": "Et la procédure qui l'attraperait — un audit des biais — reste, dans la plupart des entreprises qui utilisent ces outils, à écrire.",
+      "after": "Et la procédure qui l'attraperait — un audit des biais — n'existe, chez vous, que si quelqu'un l'a écrite. Vérifiez-le avant d'en avoir besoin."
+    },
+    {
+      "raison": "Charge `important` fondée : le texte contredit sa propre source. f18 est CONFIRMÉ (CNBC, MIT Technology Review) et décrit un apprentissage non intentionnel sur un corpus déséquilibré — mais aussi qu'Amazon a DÉTECTÉ le biais et renoncé à l'outil, ce que le texte dit lui-même deux phrases plus haut. « Toute seule », « un tri qui paraissait neutre » suggèrent un phénomène spontané et indétectable par nature : le paragraphe se réfute donc à trois lignes d'intervalle. La correction rend le fait exact — et sert mieux la thèse du livre, puisqu'un biais qu'on peut trouver en cherchant est un biais qui justifie un contrôle.",
+      "before": "Personne n'avait écrit cette règle. Elle s'est constituée toute seule, dans un tri qui paraissait neutre.",
+      "after": "Personne n'avait écrit cette règle : elle s'est formée dans la matière apprise. Rien ne la signalait à la surface du tri — il a fallu aller la chercher pour la voir, et c'est en la cherchant qu'Amazon l'a trouvée."
+    }
+  ]
+}

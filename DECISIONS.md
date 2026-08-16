@@ -6412,3 +6412,48 @@ D-125 n'aurait servi à rien : on aurait rétabli par la porte de la correction 
 l'arbitrage venait de lever.
 
 Décompte sur les quatre chapitres corrigés : 9 corrections posées, 6 charges fondées écartées.
+
+## D-139 — f20 est entré dans le livre, et mon audit ne l'a pas vu
+
+Le piège annoncé en D-132 s'est refermé exactement où je l'attendais — le chapitre sur le
+recrutement — et **`auditer-faits-fragiles.ts` est passé à côté**. C'est le fait marquant de
+cette correction, plus que la correction elle-même.
+
+Le texte disait :
+
+> Et la procédure qui l'attraperait — un audit des biais — reste, **dans la plupart des
+> entreprises qui utilisent ces outils**, à écrire.
+
+C'est f20 — « un rapport du GAO de 2024 » — dont R3 a écrit que les rapports identifiés
+portent sur l'usage de l'IA par les agences fédérales, pas sur l'audit des biais chez les
+employeurs privés. Mais le chapitre n'a repris ni « GAO », ni la date, ni aucun chiffre : il a
+gardé le CONTENU du fait et jeté ses identifiants. Or mon script cherche des ancres — nombres,
+noms propres, sigles. Il ne pouvait pas voir passer une affirmation quantifiée sans quantité.
+
+**La forme la plus dangereuse d'un fait fragile est celle qui a perdu sa source.** Une
+généralité non attribuée ne donne au lecteur aucun moyen de vérifier, et à l'audit aucun moyen
+de la relier. Le script attrape la citation, pas le blanchiment. C'est J3 qui l'a vue, parce
+qu'il lit le texte contre la FactBase entière au lieu de chercher des chaînes de caractères.
+Je n'améliore pas le script pour autant : lui faire comparer des SENS demanderait un modèle,
+c'est-à-dire refaire J3. Sa limite est notée, elle n'est pas un défaut à corriger — mais elle
+interdit de le lire comme une garantie.
+
+**Corrigé, deux charges :**
+
+1. La quantification tombe, le point demeure : « n'existe, chez vous, que si quelqu'un l'a
+   écrite. Vérifiez-le avant d'en avoir besoin. » Rendre au lecteur une vérification est ce que
+   le livre demande partout ailleurs.
+2. Amazon : « Elle s'est constituée toute seule, dans un tri qui paraissait neutre » contredit
+   f18, pourtant CONFIRMÉ — Amazon a DÉTECTÉ le biais et renoncé à l'outil, ce que le texte dit
+   lui-même deux phrases plus haut. Le paragraphe se réfutait à trois lignes d'intervalle.
+   La version exacte sert d'ailleurs mieux la thèse : un biais qu'on trouve en cherchant est un
+   biais qui justifie un contrôle.
+
+**Écarté, et la différence avec les chapitres 7 et 8 est nette.** J3 reproche encore la
+mémoire — mais ici la réserve EST présente, et répétée trois fois dans le même paragraphe
+(« sauf si votre contrat », « dépend de la configuration choisie », « sauf ce que le contrat
+garde »). Le texte ne se contredit pas ; le juge voudrait plus de prudence, c'est une
+préférence, et D-138 a posé qu'on ne la suit pas. La règle tient d'autant mieux qu'elle
+distingue ici deux cas que le même juge présente de la même façon.
+
+Décompte : 11 corrections posées, 7 charges fondées écartées, sur cinq chapitres.
