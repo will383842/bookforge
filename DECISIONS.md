@@ -6587,3 +6587,43 @@ maintenant. Porter un livre de 50 000 mots demanderait ~400 000 caractères de p
 W5 : ce n'est pas un réglage de gabarit, c'est le découpage de ces passes qu'il faudrait revoir.
 Décision de produit, hors d'une fabrication en cours — mais elle ne doit plus être découverte
 par une panne.
+
+## D-142 — Se taire et refuser en le disant ne sont pas la même chose
+
+La fabrication des liminaires est morte sur :
+
+> La passe W2 n'a proposé aucune édition alors que des juges refusent : rien ne changerait à
+> la boucle suivante.
+
+Voici ce que W2 avait rendu, dans son champ `unaddressed` :
+
+> « Corriger ce reproche exige d'insérer un chiffre d'inaction sourcé (heures perdues, coût
+> horaire, volume de reprises) qui n'existe nulle part dans le texte reçu. L'inventer
+> produirait une donnée fictive attribuée à une source elle aussi fictive […]. Un passage de
+> style ne peut pas fabriquer un chiffrage : cela relève d'une décision de contenu. »
+
+**Elle a fait exactement ce que ce dépôt exige partout ailleurs** — ne pas inventer un chiffre
+(D-109, D-132), et déclarer ce qu'on n'a pas corrigé plutôt que de le taire, ce pour quoi le
+champ `unaddressed` existe. Le contrôle l'a condamnée pour son obéissance.
+
+**Le garde-fou avait raison sur son motif et tort sur son critère.** Il comptait les éditions,
+donc il ne distinguait pas une passe MUETTE d'une passe qui a examiné le reproche et conclu
+qu'elle ne pouvait pas le traiter. Le critère devient : **une abstention motivée rend la main,
+une abstention muette échoue.** `motifsDAbstention` lit `unaddressed` (W1, W2) et `untouched`
+(W6) — les trois passes disent la même chose sous des noms différents — et refuse les raisons
+vides, sans quoi `unaddressed: [{reason: ""}]` désarmerait le contrôle en une ligne.
+
+**Assouplir sans reboucher aurait été pire que le défaut.** Le risque que l'ancien garde-fou
+couvrait de travers est réel : si les trois passes s'abstiennent, le texte ne bouge pas et la
+boucle suivante repaie quinze juges pour rendre le même verdict. J'avais écrit dans le
+commentaire que ce risque était traité « plus bas » — **il ne l'était pas, ce contrôle n'existait
+pas.** Écrire une garantie qu'on ne fournit pas est précisément le défaut de D-124 et de D-132.
+Il existe maintenant : la boucle des liminaires compare le texte assemblé AVANT et APRÈS ses
+passes, et va à l'arbitrage plutôt que d'en relancer une sur un bloc identique.
+
+Et c'est la bonne issue, pas un échec déguisé : le Tribunal a bien jugé, les passes ont bien
+répondu, et ce qu'elles disent — « ce reproche demande une décision de contenu, pas une
+retouche » — est exactement ce qu'un humain doit trancher.
+
+5 tests sur `motifsDAbstention`, dont la sortie réelle qui a tué le run et le contournement par
+raison vide. 507 tests du worker et du tribunal verts.

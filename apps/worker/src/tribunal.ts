@@ -946,14 +946,44 @@ async function appliquerPasse(
   // identifiant que `resoudrePiece` résout sans ambiguïté sur un manuscrit d'une pièce.
   const editions = extraireEditionsDePasse(result.data, chapitre.title);
   if (editions.length === 0) {
-    // Une passe déclenchée par des verdicts en échec et qui ne change RIEN n'a pas corrigé :
-    // la boucle suivante rejouerait les mêmes juges sur le même texte, et paierait pour
-    // constater le même refus.
-    throw new BookForgeError(
-      "LLM_OUTPUT_INVALID",
-      `La passe ${pass} n'a proposé aucune édition alors que des juges refusent : rien ne changerait à la boucle suivante.`,
-      { stepKey },
+    /**
+     * NE RIEN FAIRE N'EST PAS PAREIL QUE REFUSER EN LE DISANT (D-142).
+     *
+     * Le garde-fou d'origine était juste sur son motif — une passe qui ne change rien laisse
+     * la boucle suivante rejouer les mêmes juges sur le même texte — et faux sur son
+     * critère : il lisait le nombre d'éditions, donc il ne distinguait pas une passe muette
+     * d'une passe qui a EXAMINÉ le reproche et conclu qu'elle ne pouvait pas le traiter.
+     *
+     * Il a tué la fabrication des liminaires sur ceci, rendu par W2 dans `unaddressed` :
+     *
+     *   « Corriger ce reproche exige d'insérer un chiffre d'inaction sourcé qui n'existe
+     *     nulle part dans le texte reçu. L'inventer produirait une donnée fictive attribuée
+     *     à une source elle aussi fictive […]. Un passage de style ne peut pas fabriquer un
+     *     chiffrage : cela relève d'une décision de contenu. »
+     *
+     * C'est exactement ce que le dépôt demande partout ailleurs — ne pas inventer un chiffre,
+     * et dire ce qu'on n'a pas corrigé plutôt que de le taire (le champ `unaddressed` existe
+     * pour ça). La passe a obéi, et le contrôle l'a condamnée pour son obéissance.
+     *
+     * Le critère devient donc : une passe MUETTE échoue, une passe qui MOTIVE son abstention
+     * rend la main. Le risque de tourner en rond est traité là où il se pose — la boucle
+     * suivante, qui compare le texte assemblé avant/après les passes et va à l'arbitrage
+     * plutôt que d'en relancer une de plus sur un texte identique (« boucle stérile », plus bas).
+     */
+    const abstentions = motifsDAbstention(result.data);
+    if (abstentions.length === 0) {
+      throw new BookForgeError(
+        "LLM_OUTPUT_INVALID",
+        `La passe ${pass} n'a proposé aucune édition alors que des juges refusent, et n'a motivé ` +
+          `aucune abstention : rien ne changerait à la boucle suivante.`,
+        { stepKey },
+      );
+    }
+    deps.log.info(
+      { runId, stepKey, abstentions: abstentions.length, premier: abstentions[0] },
+      "passe : abstention MOTIVÉE, le texte est rendu inchangé (D-142)",
     );
+    return texte;
   }
 
   const pieceCourante: PieceEcrite = { ...chapitre, content: texte };
@@ -1061,6 +1091,30 @@ function passOutputSchema(deps: ExecutorDeps, promptKey: string) {
     });
   }
   return schema;
+}
+
+/**
+ * Les reproches que la passe a EXAMINÉS sans les traiter, avec leur raison (D-142).
+ *
+ * Les trois passes W déclarent cela sous des noms différents — `unaddressed` chez W1 et W2,
+ * `untouched` chez W6 — parce qu'elles ont été écrites à des lots différents. Comme pour les
+ * éditions, on lit les trois ici plutôt que de faire croire à un vocabulaire commun.
+ *
+ * Une entrée vide ne compte pas : un tableau de chaînes creuses serait un moyen trop facile
+ * de contourner le garde-fou, et l'abstention ne vaut que par sa RAISON.
+ */
+export function motifsDAbstention(output: unknown): string[] {
+  const source = output as { unaddressed?: unknown; untouched?: unknown } | null;
+  const brutes = [
+    ...(Array.isArray(source?.unaddressed) ? source.unaddressed : []),
+    ...(Array.isArray(source?.untouched) ? source.untouched : []),
+  ];
+  return brutes
+    .map((brut) => {
+      const entree = brut as { reason?: unknown };
+      return typeof entree?.reason === "string" ? entree.reason.trim() : "";
+    })
+    .filter((raison) => raison.length > 0);
 }
 
 /**
@@ -1311,6 +1365,32 @@ export async function runPiecesTribunal(
         );
         courantes[index] = { ...piece, content: reecrit };
       }
+    }
+
+    /**
+     * UNE BOUCLE QUI N'A RIEN CHANGÉ NE MÉRITE PAS LA SUIVANTE (D-142).
+     *
+     * C'est la contrepartie du garde-fou assoupli plus haut. Une passe a désormais le droit
+     * de s'abstenir en motivant son refus — ce qui est juste, et ce qui rouvre le risque que
+     * l'ancien garde-fou couvrait de travers : si les trois passes s'abstiennent, le texte
+     * est identique et la boucle suivante repaie quinze juges pour lire le même bloc et
+     * rendre le même verdict.
+     *
+     * Le risque est traité ICI, où il se mesure vraiment : on compare le texte assemblé
+     * AVANT et APRÈS les passes. Rien n'a bougé ⇒ on ne relance pas, on va à l'arbitrage
+     * avec les juges qui refusent. C'est la bonne issue et non un échec : le Tribunal a bien
+     * jugé, les passes ont bien répondu, et ce qu'elles disent — le reproche demande une
+     * décision de contenu, pas une retouche — est précisément ce qu'un humain doit trancher.
+     */
+    if (assembler(courantes) === texte) {
+      const refus = vues.filter((v) => v.blocking && !v.passed).map((v) => v.judgeKey);
+      deps.log.warn(
+        { runId, targetId, boucle, refus },
+        "boucle stérile : aucune passe n'a modifié le texte, arbitrage humain plutôt qu'une " +
+          "boucle de plus sur un bloc identique (D-142)",
+      );
+      await demanderArbitrage(deps, runId, targetId, refus);
+      return { converged: false, loops: boucle, failedJudges: refus };
     }
   }
 
