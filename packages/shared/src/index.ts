@@ -20,3 +20,4 @@ export * from "./pipeline/plan-partiel";
 export * from "./pipeline/promesse";
 export * from "./pivot/parser";
 export * from "./pivot/structure";
+export * from "./pivot/typographie";

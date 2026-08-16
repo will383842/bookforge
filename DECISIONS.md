@@ -5861,3 +5861,40 @@ façon.
 éditoriale. Il remonte quand l'étape d'écriture progresse — et la bonne méthode pour le
 décider est celle employée ici : mesurer ce que les premiers jets obtiennent, pas choisir un
 nombre qui sonne exigeant.
+
+## D-127 — La typographie se normalise en code, pas par un modèle
+
+L'audit parallèle du matin avait chiffré `W6-polisseur-typographique` comme un échec CERTAIN
+et bloquant. Le calcul, refait sur la prose réellement produite par E3 (fixtures du livre
+d'or) : 4 441 mots contenaient 338 occurrences corrigibles, dont **230 apostrophes droites** —
+68 % à elles seules. Rapporté aux 20 000 mots visés, cela fait ~1 500 corrections ancrées,
+~146 octets chacune, soit **~222 000 caractères de sortie en un seul appel**. La plus longue
+réponse jamais observée dans ce dépôt pèse 47 000. W6 se serait fait couper — et il referme le
+manuscrit (`manuscriptComplete` en dépend) : ni double jury, ni fabrication, ni traduction.
+
+**Mais le vrai constat n'est pas la taille : c'est que ce travail n'appelle aucun jugement.**
+Les règles 4 à 12 de W6 sont des substitutions de caractères — apostrophe courbe, points de
+suspension, espace fine insécable devant `;!?`, insécable pleine devant `:`, guillemets
+français avec leurs insécables. Un modèle est le mauvais outil : lent, cher, faillible, et
+ici condamné à tronquer.
+
+**Décision : `normaliserTypographie()` fait la part mécanique, et elle est posée dans
+`upsertPiece()`** — la fonction par où passe TOUTE pièce du livre, chapitres, liminaires,
+réécritures et traductions comprises. Un seul endroit, donc aucune pièce ne peut l'oublier.
+Elle est idempotente : repasser sur un texte déjà propre ne le change pas, ce qui la rend
+sans risque sur les relectures et sur les restaurations de version de D-120.
+
+**Deux prudences, et elles comptent plus que les règles appliquées.**
+
+- **Les balises sont des identifiants, pas du texte.** Le texte est découpé sur les `{{…}}` et
+  seuls les segments de prose sont réécrits : `{{lexique:l'assistant}}` et `{{fig:l'heure}}`
+  gardent leur apostrophe droite. La courber casserait le lien avec le glossaire et avec le
+  plan des visuels.
+- **Ce qui demande de LIRE n'est pas touché** : ni les tirets (incise ou trait d'union ?), ni
+  les nombres (séparateur de milliers ou référence légale ?), ni les capitales accentuées. Un
+  normaliseur qui devine est pire qu'un normaliseur incomplet — il introduit des fautes dans
+  un texte que le Tribunal a déjà jugé et que plus personne ne relira. W6 reste en place pour
+  exactement ces cas, et pour son rapport des défauts repérés sans être corrigés.
+
+14 tests, dont l'idempotence, le respect des balises, et le refus de toucher à `12:30` ou à
+`https://` — le deux-points n'y sépare rien.

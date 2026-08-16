@@ -266,8 +266,10 @@ describe("le seuil injecté dans les prompts (docs/08 §1)", () => {
       ],
     });
     const ctx = contexte({ step: etape("E8"), mold: indulgent });
-    // 8,5 jusqu'à l'arbitrage de Will du 2026-08-12 (D-068).
-    expect(resolveVariables(["threshold"], ctx).threshold).toBe("7.5");
+    // 8,5 jusqu'à l'arbitrage du 2026-08-12 (D-068), puis 7,5 jusqu'à celui du 2026-08-15
+    // (D-125). La chaîne rend « 7 » et non « 7.0 » : c'est la sérialisation d'un nombre en
+    // JavaScript, et c'est bien ce qui part dans le prompt.
+    expect(resolveVariables(["threshold"], ctx).threshold).toBe("7");
   });
 });
 

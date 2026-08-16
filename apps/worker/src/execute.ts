@@ -30,6 +30,7 @@ import {
   moldConfigSchema,
   needsRerun,
   countWords,
+  normaliserTypographie,
   parsePivot,
   wordsPerChapter,
   validateChapterStructure,
@@ -1481,6 +1482,22 @@ export async function upsertPiece(
   const { prisma } = deps;
   const { pivotWordCount } = await import("./context");
 
+  /**
+   * LA TYPOGRAPHIE EST NORMALISÉE ICI, À L'ÉCRITURE (D-127).
+   *
+   * Toute pièce du livre passe par cette fonction — chapitres, liminaires, réécritures,
+   * traductions. C'est donc le seul endroit où poser la normalisation pour qu'aucune ne
+   * l'oublie, et elle est IDEMPOTENTE : repasser sur un texte déjà propre ne le change pas,
+   * ce qui la rend sans risque sur les relectures et les restaurations de version.
+   *
+   * Ce que ça évite : `W6-polisseur-typographique` devait produire ~1 500 corrections
+   * ancrées pour ce livre (~222 000 caractères en un appel, contre 47 000 au maximum jamais
+   * observé ici) — dont 68 % de simples apostrophes droites. Il se serait fait couper, et il
+   * referme le manuscrit : sans lui, ni double jury, ni fabrication, ni traduction. W6 reste
+   * en place pour ce qui demande de LIRE ; il ne recevra plus que ça.
+   */
+  const contenu = normaliserTypographie(input.content, input.locale);
+
   const chapter = await prisma.chapter.upsert({
     where: {
       bookId_language_position: {
@@ -1516,8 +1533,8 @@ export async function upsertPiece(
     data: {
       chapterId: chapter.id,
       number: numero,
-      content: input.content,
-      wordCount: pivotWordCount(input.content),
+      content: contenu,
+      wordCount: pivotWordCount(contenu),
       producedBy: input.producedBy,
       summary: input.summary ?? null,
     },
