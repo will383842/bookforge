@@ -9,13 +9,28 @@
  * F.4 : « le texte généré par IA est le marqueur n° 1 de l'amateurisme »).
  */
 
-import type { CoverBlock, CoverDirection, CoverGeometry, RectMm } from "@bookforge/shared";
+import {
+  ASCENDANTE_EM,
+  DESCENDANTE_EM,
+  CORPS_PLANCHER_PT,
+  dosPeutPorterDuTexte,
+  epaisseurLigneMm,
+  type CoverBlock,
+  type CoverDirection,
+  type CoverGeometry,
+  type RectMm,
+} from "@bookforge/shared";
 import { z } from "zod";
 import { melangeHex } from "../color.js";
 import { CHARTE_AXION, choisirArchetype, type Archetype } from "./charte.js";
 
 /** 1 point typographique en millimètres — la seule conversion de corps du studio. */
 export const PT_TO_MM = 25.4 / 72;
+
+// La règle du dos et ses métriques vivent dans `@bookforge/shared` : le schéma d'I6 en a
+// besoin AUSSI, et deux implémentations d'une même règle sont exactement ce qui a produit
+// D-155. On les réexporte pour que `mise-en-page` et les invariants les prennent ici.
+export { CORPS_PLANCHER_PT, dosPeutPorterDuTexte, epaisseurLigneMm };
 
 function escapeXml(value: string): string {
   return value
@@ -408,8 +423,10 @@ function contenuPose(contenu: string, style: StyleDeCouche): string {
  * valeurs sont celles d'une serif de labeur ; elles servent à borner la bande d'encre
  * autour d'une ligne de base, pas à composer.
  */
-const ASCENDANTE = 0.78;
-const DESCENDANTE = 0.24;
+// Les métriques viennent de `@bookforge/shared` : le schéma d'I6 en a besoin pour savoir si
+// une ligne tient dans un dos, et deux jeux de valeurs auraient divergé (D-155, D-156).
+const ASCENDANTE = ASCENDANTE_EM;
+const DESCENDANTE = DESCENDANTE_EM;
 
 /**
  * LA DISPOSITION D'UNE COUCHE DE TEXTE — l'unique endroit où l'on décide OÙ les lignes

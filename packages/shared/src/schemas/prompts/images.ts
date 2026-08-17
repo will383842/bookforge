@@ -673,6 +673,52 @@ export function countBackCoverWords(copy: BackCoverCopy): number {
  */
 export const GEOMETRY_TOLERANCE_MM = 1e-6;
 
+/** Un point typographique en millimètres. */
+export const PT_TO_MM = 25.4 / 72;
+
+/**
+ * Le corps le plus petit qu'on accepte d'imprimer, en points.
+ *
+ * J11 a relevé des blocs « sous le plancher de 8 pt de la charte » à taille réelle
+ * (2026-08-11) : un texte de quatrième qui ne se lit pas en librairie ne sert à rien.
+ */
+export const CORPS_PLANCHER_PT = 9;
+
+/**
+ * Hauteur du jambage supérieur et profondeur du jambage inférieur, en part de corps — les
+ * valeurs d'une serif de labeur. Elles bornent la bande d'encre autour d'une ligne de base.
+ */
+export const ASCENDANTE_EM = 0.78;
+export const DESCENDANTE_EM = 0.24;
+
+/** L'épaisseur d'encre qu'occupe UNE ligne, corps compris. */
+export function epaisseurLigneMm(corpsPt: number): number {
+  return corpsPt * PT_TO_MM * (ASCENDANTE_EM + DESCENDANTE_EM);
+}
+
+/**
+ * LE DOS PEUT-IL PORTER UN TEXTE LISIBLE ? (D-156)
+ *
+ * `spineTextAllowed` répond à une AUTRE question — celle de KDP : « ce livre a-t-il plus de
+ * 79 pages ? ». Franchir ce seuil donne le DROIT d'écrire sur le dos, jamais la PLACE. Sur
+ * un livre de 92 pages, le dos fait 5,3 mm : les deux marges de sécurité KDP en prennent
+ * 3,18, et il reste 2,1 mm pour une ligne de 9 pt qui en demande 3,24. La bascule est à
+ * 113 pages.
+ *
+ * ELLE VIT DANS `shared`, ET C'EST LE POINT. Le schéma d'I6 et les invariants de fabrication
+ * appliquent la même règle en deux endroits : les laisser diverger est exactement ce qui a
+ * produit D-155, où la tolérance d'arrondi existait d'un côté et pas de l'autre. `visuals`
+ * importe donc celle-ci au lieu d'en tenir une copie.
+ */
+export function dosPeutPorterDuTexte(geometry: {
+  spineMm: number;
+  spineSafetyMm: number;
+  spineTextAllowed: boolean;
+}): boolean {
+  if (!geometry.spineTextAllowed) return false;
+  return geometry.spineMm - 2 * geometry.spineSafetyMm >= epaisseurLigneMm(CORPS_PLANCHER_PT);
+}
+
 /**
  * Vrai si deux rectangles se recouvrent VRAIMENT — se toucher bord à bord n'est pas un
  * recouvrement.
@@ -801,17 +847,23 @@ export const coverDirectionsSchema = z
       }
     }
 
-    // 3. INVARIANT 3 — texte de dos présent SI ET SEULEMENT SI le seuil KDP est atteint.
+    // 3. INVARIANT 3 — texte de dos présent SI ET SEULEMENT SI le dos peut le PORTER.
+    //    Pas « si le seuil KDP est atteint » : le seuil donne le droit, pas la place (D-156).
     const aDuTexteDeDos =
       Boolean(value.spineText?.trim()) ||
       blocks.some((block) => block.panel === "spine" && block.kind === "text");
-    if (aDuTexteDeDos !== geometry.spineTextAllowed) {
+    const dosPortant = dosPeutPorterDuTexte(geometry);
+    if (aDuTexteDeDos !== dosPortant) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["spineText"],
-        message: geometry.spineTextAllowed
+        message: dosPortant
           ? "Le dos est assez épais pour porter du texte, et il est muet."
-          : "Le dos est trop mince pour porter du texte : KDP refusera l'impression.",
+          : geometry.spineTextAllowed
+            ? `Le dos ne fait que ${(geometry.spineMm - 2 * geometry.spineSafetyMm).toFixed(2)} mm ` +
+              `entre ses marges de sécurité : aucune ligne au plancher de la charte n'y tient. ` +
+              `KDP l'autoriserait, la géométrie non — laissez ce dos muet.`
+            : "Le dos est trop mince pour porter du texte : KDP refusera l'impression.",
       });
     }
 

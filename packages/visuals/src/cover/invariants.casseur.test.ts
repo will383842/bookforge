@@ -14,7 +14,7 @@ import {
   type BackCoverCopy,
   type CoverBlock,
 } from "@bookforge/shared";
-import { composeCover } from "./compose.js";
+import { composeCover, dosPeutPorterDuTexte } from "./compose.js";
 import { expectedCoverGeometry } from "./geometry.js";
 import {
   checkBarcodeZone,
@@ -225,6 +225,9 @@ describe("invariant 3 — texte de dos à la frontière KDP (79/80 pages)", () =
     pageCount: 80,
     paper: "white",
   }).geometry;
+  const geoPage = (pageCount: number) =>
+    expectedCoverGeometry({ trimWidthIn: 6, trimHeightIn: 9, pageCount, paper: "white" }).geometry;
+  const geoEpais = geoPage(300);
   const blocDos = bloc({ layer: "spine.title", panel: "spine", content: "Titre du dos" });
 
   it("79 pages + texte de dos : violation — KDP refusera l'impression", () => {
@@ -234,15 +237,20 @@ describe("invariant 3 — texte de dos à la frontière KDP (79/80 pages)", () =
     expect(violations[0]?.message).toContain("mince");
   });
 
-  it("80 pages + texte de dos : conforme — le seuil est « dès 80 », pas 81", () => {
-    expect(geo80.spineTextAllowed).toBe(true);
-    expect(checkSpineText([blocDos], undefined, geo80)).toEqual([]);
+  it("80 pages : KDP autorise, mais le dos n'a PAS la place — un texte de dos est refusé", () => {
+    // Le seuil KDP est bien franchi ; c'est la géométrie qui refuse. 80 pages font un dos de
+    // 4,6 mm, dont 1,4 mm entre les marges de sécurité, pour une ligne qui en demande 3,24.
+    expect(geo80.spineTextAllowed, "KDP autorise dès 80 pages").toBe(true);
+    expect(dosPeutPorterDuTexte(geo80), "la place, elle, manque").toBe(false);
+    const violations = checkSpineText([blocDos], undefined, geo80);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("marges de sécurité");
   });
 
-  it("80 pages et dos MUET : violation aussi — le si-et-seulement-si joue dans les deux sens", () => {
-    const violations = checkSpineText([], undefined, geo80);
-    expect(violations).toHaveLength(1);
-    expect(violations[0]?.message).toContain("muet");
+  it("80 pages et dos MUET : CONFORME — on n'exige pas un texte qui ne tient pas (D-156)", () => {
+    // C'est l'inversion de D-156 : la règle exigeait ce texte, et l'invariant 2 le refusait
+    // ensuite. Entre 80 et 112 pages, aucun livre n'était fabricable.
+    expect(checkSpineText([], undefined, geo80)).toEqual([]);
   });
 
   it("un spineText fait d'ESPACES ne compte pas comme texte de dos (79 pages : conforme)", () => {
@@ -255,7 +263,19 @@ describe("invariant 3 — texte de dos à la frontière KDP (79/80 pages)", () =
   });
 
   it("le spineText hors blocs suffit à satisfaire un dos épais", () => {
-    expect(checkSpineText([], "Titre — Auteur", geo80)).toEqual([]);
+    expect(checkSpineText([], "Titre — Auteur", geoEpais)).toEqual([]);
+  });
+
+  it("112 → 113 pages : la SECONDE frontière, celle de la place", () => {
+    // Le dos gagne 0,057 mm par page. À 113 pages il atteint 3,28 mm utiles, la première
+    // valeur qui porte une ligne au plancher de la charte (3,2385 mm).
+    expect(dosPeutPorterDuTexte(geoPage(112)), "112 pages : encore trop mince").toBe(false);
+    expect(dosPeutPorterDuTexte(geoPage(113)), "113 pages : la place y est").toBe(true);
+    // Et le si-et-seulement-si joue de nouveau dans les deux sens, une fois la place acquise.
+    expect(checkSpineText([blocDos], undefined, geoPage(113))).toEqual([]);
+    const muet = checkSpineText([], undefined, geoPage(113));
+    expect(muet).toHaveLength(1);
+    expect(muet[0]?.message).toContain("muet");
   });
 });
 

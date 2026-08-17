@@ -24,7 +24,7 @@
 
 import type { CoverBlock, CoverGeometry, RectMm } from "@bookforge/shared";
 import type { Archetype } from "./charte.js";
-import { PT_TO_MM } from "./compose.js";
+import { CORPS_PLANCHER_PT, PT_TO_MM, dosPeutPorterDuTexte } from "./compose.js";
 
 /** Ce que le modèle fournit : du texte, rien que du texte. */
 export interface ContenusCouverture {
@@ -65,9 +65,11 @@ function corpsAjuste(texte: string, largeurMm: number, hauteurMm: number, max: n
   const parLargeur = ((largeurMm * 3) / (caracteres * 0.52)) * (72 / 25.4);
   // Hauteur : trois lignes à 1,2 d'interligne doivent tenir dans le bloc.
   const parHauteur = (hauteurMm / (3 * 1.2)) * (72 / 25.4);
-  // Plancher à 9 pt : J11 a relevé des blocs « sous le plancher de 8 pt de la charte » à
-  // taille réelle (2026-08-11). Un texte de 4e qui ne se lit pas en librairie ne sert à rien.
-  return Math.max(9, Math.min(max, Math.floor(Math.min(parLargeur, parHauteur))));
+  // Plancher de la charte (voir `CORPS_PLANCHER_PT`) : on préfère un débordement REFUSÉ,
+  // qui se voit et se dit, à un texte imprimé trop petit pour être lu. Là où le plancher
+  // est physiquement intenable — le dos d'un livre mince —, ce n'est pas le corps qu'on
+  // rabote : c'est le bloc qu'on ne pose pas (`dosPeutPorterDuTexte`, D-156).
+  return Math.max(CORPS_PLANCHER_PT, Math.min(max, Math.floor(Math.min(parLargeur, parHauteur))));
 }
 
 /** Le panneau utile (surface de sécurité) d'une face, en coordonnées du document déplié. */
@@ -286,7 +288,12 @@ export function disposerBlocs(
 
   /* ----------------------------------------------------------------------- dos */
 
-  if (geometry.spineTextAllowed) {
+  // `dosPeutPorterDuTexte` et non `spineTextAllowed` : KDP autorise le texte de dos dès 80
+  // pages, mais un dos de 5,3 mm n'offre que 2,1 mm entre ses marges de sécurité, où aucune
+  // ligne au plancher de la charte ne tient. On ne pose donc RIEN plutôt que de poser un bloc
+  // que l'invariant 2 refusera — ce refus, insatisfiable, a bloqué « Le Second » le
+  // 2026-08-17 (D-156). `checkSpineText` consulte la MÊME fonction et accepte le dos muet.
+  if (dosPeutPorterDuTexte(geometry)) {
     const dos: RectMm = {
       xMm: mm(geometry.bleedMm + geometry.pageWidthMm + geometry.spineSafetyMm),
       yMm: mm(geometry.bleedMm + geometry.safetyMm),

@@ -7260,3 +7260,56 @@ qu'à la fin ; c'est mineur et sans perte, mais il coûte un aller-retour et un 
 **La leçon.** Un comptage juste sur la mauvaise grandeur produit une correction qui a l'air
 mesurée, qui se vérifie, qui se commite — et qui ne change rien. Ce qui distingue les deux, ce
 n'est pas la rigueur du chiffre, c'est d'avoir lu le grief jusqu'au bout.
+
+## D-156 — Le seuil KDP donne le droit d'écrire sur le dos, jamais la place
+
+Le correctif de D-155 a fait son travail : le message de `COUVERTURE` a CHANGÉ. Le premier
+contrôle passait, le second refusait :
+
+> Le texte de la couche « spine.title » DÉBORDE de son bloc : 1 ligne(s) occupent **3.2** ×
+> 38.0 mm alors que le bloc mesure **2.1** × 151.1 mm.
+
+Cette fois, aucun femtomètre : un millimètre et un dixième, bien visible. Et la cause n'est
+pas la géométrie, c'est la TYPOGRAPHIE. `corpsAjuste` impose un plancher de 9 pt — J11 avait
+relevé des textes illisibles sous 8 pt, et le plancher est une bonne règle. Mais une ligne de
+9 pt occupe 3,24 mm d'épaisseur, et le dos de ce livre n'en offre que 2,1.
+
+**Deux conditions étaient confondues depuis l'origine.** `spineTextAllowed` répond à la
+question de KDP — « plus de 79 pages ? » — et le dépôt en tirait « donc il DOIT y avoir du
+texte sur le dos » (invariant 3, si-et-seulement-si). Or franchir 80 pages donne le DROIT
+d'écrire sur le dos ; l'épaisseur, elle, donne la PLACE. Sur « Le Second » : 92 pages, dos de
+5,3 mm, dont 3,18 mm mangés par les deux marges de sécurité KDP. Reste 2,1 mm.
+
+**Conséquence, et elle dépasse ce livre : aucun ouvrage entre 80 et 112 pages n'était
+fabricable.** L'invariant 3 exigeait un texte de dos que l'invariant 2 refusait ensuite. Deux
+contrôles du même fichier, chacun juste, et leur conjonction impossible à satisfaire. C'est le
+troisième contrôle insatisfiable de la nuit après D-155 — et cette fois il ne tenait pas à
+l'arithmétique flottante mais à une confusion de sens.
+
+**Décision de Will : dos muet quand la place manque.** `dosPeutPorterDuTexte(geometry)` porte
+les deux conditions ; la mise en page ne pose plus le bloc quand elle est fausse, et
+l'invariant 3 n'exige plus un texte que le dos ne peut pas porter. C'est ce que la marge de
+sécurité KDP dit déjà en creux : sur un livre mince, la coupe se décale, et un texte de dos
+part de travers. La bascule mesurée est à **113 pages** (dos 6,46 mm, utile 3,28 mm pour
+3,2385 mm demandés) ; les tests l'encadrent des deux côtés, comme ils encadraient déjà 79/80.
+
+**LA RÈGLE VIT DANS `shared`, ET C'EST LE CŒUR DE LA DÉCISION.** Elle est appliquée à DEUX
+endroits — le schéma qui valide la sortie d'I6, et les invariants de la fabrication. Les
+laisser diverger est très exactement ce qui a produit D-155 quelques heures plus tôt : la
+tolérance d'arrondi existait d'un côté et pas de l'autre, et personne ne l'a vu pendant cinq
+jours. J'ai donc déplacé la règle et ses métriques typographiques dans `@bookforge/shared`,
+la couche que les deux importent, et `visuals` la réexporte au lieu d'en tenir une copie.
+Corriger le défaut sans corriger sa CAUSE STRUCTURELLE aurait garanti son retour.
+
+**Ce que cela change pour le livre imprimé, dit franchement :** le dos de « Le Second » sera
+vierge. C'est une perte réelle en librairie — un livre couché sur une table ne se reconnaît
+plus. C'est aussi ce que l'imprimeur recommande à cette épaisseur, et Will a tranché en le
+sachant. Le jour où le livre passera 113 pages, le texte de dos reviendra tout seul.
+
+**La leçon.** Trois contrôles insatisfiables en une nuit (D-155, celui-ci, et l'idempotence de
+D-153), tous du même genre : un garde-fou qui exige quelque chose que le reste du dépôt ne
+peut pas produire. Le motif commun n'est pas la négligence, c'est que **chaque règle était
+juste isolément**. Le seuil KDP est juste. Le plancher de 9 pt est juste. La marge de sécurité
+est juste. Ce qui manquait, c'est quelqu'un pour demander si leur CONJONCTION laisse un état
+possible. La question à poser devant tout nouveau garde-fou n'est donc pas seulement « que
+refuse-t-il ? » mais **« que reste-t-il d'acceptable une fois qu'il refuse ? »**

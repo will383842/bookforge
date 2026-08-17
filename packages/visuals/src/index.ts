@@ -9,8 +9,11 @@ export {
   type Archetype,
 } from "./cover/charte.js";
 export {
+  CORPS_PLANCHER_PT,
   PT_TO_MM,
   composeCover,
+  dosPeutPorterDuTexte,
+  epaisseurLigneMm,
   generativeBackground,
   paveDeTexte,
   wrapText,

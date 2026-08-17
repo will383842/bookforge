@@ -625,11 +625,27 @@ describe("invariant 3 — texte de dos, seuil testé DE PART ET D'AUTRE (docs/16
     expect(checkSpineText(blocsValides, "Guide de test", geo79)[0]?.invariant).toBe(3);
   });
 
-  it("80 pages : le texte de dos est exigé — un dos muet est une violation", () => {
-    expect(geo80.spineTextAllowed).toBe(true);
+  it("80 pages : KDP autorise, la place manque — le dos se laisse MUET (D-156)", () => {
+    // Deux conditions, longtemps confondues : le DROIT d'écrire sur le dos (le seuil KDP,
+    // franchi ici) et la PLACE d'y écrire (1,4 mm utiles pour une ligne qui en demande 3,24).
+    expect(geo80.spineTextAllowed, "KDP autorise dès 80 pages").toBe(true);
     const sansDos = blocsValides.filter((block) => block.panel !== "spine");
-    expect(checkSpineText(sansDos, undefined, geo80)[0]?.invariant).toBe(3);
-    expect(checkSpineText(blocsValides, "Guide de test", geo80)).toEqual([]);
+    expect(checkSpineText(sansDos, undefined, geo80), "un dos muet n'est plus une faute").toEqual(
+      [],
+    );
+    expect(checkSpineText(blocsValides, "Guide de test", geo80)[0]?.invariant).toBe(3);
+  });
+
+  it("300 pages : le dos a la place, et le texte y redevient EXIGÉ", () => {
+    const geo300 = expectedCoverGeometry({
+      trimWidthIn: 6,
+      trimHeightIn: 9,
+      pageCount: 300,
+      paper: "white",
+    }).geometry;
+    const sansDos = blocsValides.filter((block) => block.panel !== "spine");
+    expect(checkSpineText(sansDos, undefined, geo300)[0]?.invariant).toBe(3);
+    expect(checkSpineText(blocsValides, "Guide de test", geo300)).toEqual([]);
   });
 });
 

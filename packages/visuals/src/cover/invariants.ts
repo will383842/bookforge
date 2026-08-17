@@ -27,7 +27,7 @@ import {
   type RectMm,
 } from "@bookforge/shared";
 import { CONTRAST_THRESHOLD, wcagContrastRatio } from "../color.js";
-import { paveDeTexte, type ComposedCover } from "./compose.js";
+import { dosPeutPorterDuTexte, paveDeTexte, type ComposedCover } from "./compose.js";
 
 export interface CoverInvariantViolation {
   /** Numéro docs/11 §4.4 — 1 à 7, plus le 8 ajouté ci-dessous. */
@@ -181,7 +181,20 @@ export function checkSafetyMargins(
   return violations;
 }
 
-/** Invariant 3 — texte de dos présent SI ET SEULEMENT SI le seuil KDP est atteint. */
+/**
+ * Invariant 3 — texte de dos présent SI ET SEULEMENT SI le dos peut le PORTER.
+ *
+ * La règle disait « si et seulement si le seuil KDP est atteint », et le seuil KDP ne parle
+ * que du nombre de pages. Deux conditions y sont confondues : le DROIT d'écrire sur le dos
+ * (plus de 79 pages) et la PLACE d'y écrire (l'épaisseur du dos, moins ses deux marges de
+ * sécurité). Entre 80 et ~112 pages, le droit existe et la place manque : le dos était alors
+ * sommé de porter un texte qu'aucune composition ne pouvait y faire tenir, et l'invariant 2
+ * refusait ensuite ce que l'invariant 3 avait exigé (D-156).
+ *
+ * `dosPeutPorterDuTexte` porte les deux conditions, et c'est la MÊME fonction que consulte
+ * `mise-en-page` pour décider de poser le bloc. Un dos muet n'est une faute que si le dos
+ * pouvait parler.
+ */
 export function checkSpineText(
   blocks: readonly CoverBlock[],
   spineText: string | undefined,
@@ -192,13 +205,18 @@ export function checkSpineText(
     blocks.some(
       (block) => block.panel === "spine" && block.kind === "text" && block.content?.trim(),
     );
-  if (aDuTexte === geometry.spineTextAllowed) return [];
+  const peutPorter = dosPeutPorterDuTexte(geometry);
+  if (aDuTexte === peutPorter) return [];
   return [
     {
       invariant: 3,
-      message: geometry.spineTextAllowed
+      message: peutPorter
         ? "Le dos est assez épais pour porter du texte, et il est muet."
-        : "Le dos est trop mince pour porter du texte : KDP refusera l'impression.",
+        : geometry.spineTextAllowed
+          ? `Le dos ne fait que ${(geometry.spineMm - 2 * geometry.spineSafetyMm).toFixed(2)} mm ` +
+            `entre ses marges de sécurité : aucune ligne au plancher de la charte n'y tient. ` +
+            `KDP l'autoriserait, la géométrie non — ce dos se laisse muet.`
+          : "Le dos est trop mince pour porter du texte : KDP refusera l'impression.",
     },
   ];
 }
