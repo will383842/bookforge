@@ -7334,7 +7334,7 @@ n'inventent jamais de diplômes, titres ou expériences vérifiables ») était 
 d'honnêteté commerciale. Avec un nom réel, **chaque phrase de la bio devient une affirmation
 sur une personne existante**, et la même règle devient une obligation de sourçage. La bio a
 donc été réécrite à partir de la seule fiche publique : `https://axion-ia.com/fr/equipe/williams`
-— fondateur et CEO d'Axion-IA, cabinet de conseil en IA pour TPE, PME et ETI françaises ;
+— fondateur et CEO d'Axion-IA, **agence** de conseil en IA pour TPE, PME et ETI françaises ;
 audit IA, formation, implémentation, conduite du changement ; les cinq domaines du
 `knowsAbout` de la fiche. Rien d'autre. Périmètre demandé par Will : le volet IA uniquement.
 
@@ -7346,8 +7346,33 @@ dépôt du site dit le contraire, en toutes lettres : `QUALIOPI_CERTIFICATION_OB
 Le texte a été retiré avant fabrication. La leçon n'est pas « vérifier », elle est plus
 précise : **une page publique lue par un résumé n'est pas une source ; le code qui produit la
 page en est une.** Qualiopi est un label d'État, l'afficher sans l'avoir engage juridiquement,
-et un livre imprimé ne se corrige pas. La certification part dans `omitted` avec sa raison, et
-y restera tant que le drapeau du dépôt vaudra `false`.
+et un livre imprimé ne se corrige pas. La certification part dans `omitted` avec sa raison.
+
+> **Correctif du 2026-08-17, même jour.** Le retrait était le bon geste ; **son motif était
+> faux**. Will a confirmé que **la certification Qualiopi est acquise**, et la production
+> porte bien `QUALIOPI_CERTIFICATION_OBTENUE="true"`. Le dépôt `axionia` **se contredit** :
+> `src/lib/vcard/index.ts` et `src/server/qualiopi/financements/estimation-certification.ts`
+> affirment que le certificat « n'a jamais été délivré » — et c'est **ce commentaire** qui a
+> tort, alors qu'il est écrit avec assez d'aplomb pour qu'un lecteur, humain ou modèle, le
+> prenne pour la vérité du dossier. C'est exactement ce qui s'est passé ici.
+>
+> La leçon ci-dessus survit, mais amputée de sa moitié rassurante : **le code n'est pas non
+> plus une source, dès lors qu'il se contredit.** Un dépôt qui dit les deux ne tranche rien —
+> il donne seulement l'illusion d'une vérification, et cette illusion est plus dangereuse
+> qu'une absence de source, parce qu'elle clôt l'enquête. Sur une mention réglementée, la
+> seule source est **la personne qui détient le certificat**.
+>
+> État : la certification reste **omise** de la bio, non parce qu'elle serait fausse, mais
+> parce qu'elle attend l'arbitrage de Will. Formulation de référence, si elle est reprise —
+> celle de la FAQ `/a-propos` : « Axion-IA est un organisme de formation certifié Qualiopi au
+> titre des actions de formation. »
+
+**« Agence », jamais « cabinet ».** Will a tranché le 2026-08-17 : Axion-IA est une **agence**.
+Le mot n'était pas stable dans le dépôt — l'accueil disait déjà « L'agence conseil IA N°1 en
+France » quand quatre autres surfaces disaient « cabinet », dont la bio du fondateur
+elle-même. La bio d'auteur de BookForge (`AuthorPersona.bio`) portait « cabinet » : corrigée
+en base, donc corrigée pour **toute édition future**, sans refabrication de l'intérieur — la
+bio n'est utilisée que dans `kit/`, elle n'est pas imprimée dans le livre.
 
 **Les superlatifs de la marque sont écartés, et c'est la décision qui mérite d'être écrite.**
 Le site porte « L'agence conseil IA N°1 en France » et « Top 1 % des experts IA ». Ce sont des
