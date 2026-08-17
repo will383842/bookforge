@@ -467,3 +467,66 @@ describe("invariant 6 — le contraste se mesure sur les pixels, pas sur la char
     expect(await checkContrastOnRender(sansTexte, [RESERVE], "#ffffff")).toEqual([]);
   });
 });
+
+/**
+ * D-155 — LE BLOC DE DOS QUE LE DÉPÔT POSE LUI-MÊME DOIT PASSER SON PROPRE CONTRÔLE.
+ *
+ * `COUVERTURE` a échoué trois fois sur « Le Second » le 2026-08-17, sur un bloc que
+ * `mise-en-page.ts` avait posé EXACTEMENT à la borne : bord gauche à 2,8 × 10⁻¹⁴ mm sous
+ * `foldBack + spineSafetyMm`. Vingt-huit femtomètres.
+ *
+ * La cause est celle de D-074 : `mise-en-page.ts` calcule `bleed + pageWidth + spineSafety`,
+ * l'invariant compare à `(bleed + pageWidth) + spineSafety`. Mêmes décimales, additionnées
+ * dans un autre ordre, deux doubles distincts. D-074 avait donné la tolérance au contrôle du
+ * schéma en écrivant que la pliure « n'a PAS mordu sur le format 6×9 du run — mais c'est une
+ * coïncidence de gabarit ». Les tests ci-dessus travaillent à 300 pages, où la coïncidence
+ * tient encore ; il manquait le gabarit où elle cesse.
+ *
+ * Ce test ne fabrique donc AUCUN rectangle à la main : il rejoue le calcul du dépôt.
+ */
+describe("D-155 — pliure de dos : la borne posée par le dépôt est atteignable", () => {
+  const mm = (v: number): number => Math.round(v * 100) / 100;
+  // 90 pages : l'estimation réelle de « Le Second » (18 736 mots), et le gabarit où les deux
+  // sommes cessent de tomber sur le même double.
+  const { geometry: geo90 } = expectedCoverGeometry({
+    trimWidthIn: 6,
+    trimHeightIn: 9,
+    pageCount: 90,
+    paper: "white",
+  });
+
+  /** Le bloc de dos EXACTEMENT tel que `mise-en-page.ts` le construit. */
+  const dosDuDepot = (): CoverBlock =>
+    bloc({
+      layer: "spine.title",
+      panel: "spine",
+      content: "Le Second",
+      // `poser()` choisit en production un corps qui TIENT dans la largeur du dos ; on le
+      // fixe ici, sans quoi le contrôle du pavé écrit refuserait pour une autre raison que
+      // celle qu'on éprouve — un dos de 1,97 mm ne porte pas du texte en corps 11.
+      fontSizePt: 5,
+      rect: {
+        xMm: mm(geo90.bleedMm + geo90.pageWidthMm + geo90.spineSafetyMm),
+        yMm: mm(geo90.bleedMm + geo90.safetyMm),
+        widthMm: mm(geo90.spineMm - 2 * geo90.spineSafetyMm),
+        heightMm: 80,
+      },
+    });
+
+  it("le dos que la mise en page pose est CONFORME — sinon aucune couverture n'est composable", () => {
+    expect(geo90.spineTextAllowed, "à 90 pages le dos porte du texte").toBe(true);
+    // Sans la tolérance : deux violations « pliure », et trois tentatives brûlées pour rien.
+    expect(checkSafetyMargins([dosDuDepot()], geo90)).toEqual([]);
+  });
+
+  it("la tolérance n'est pas une permission : un centième de millimètre dehors reste refusé", () => {
+    const dehors = dosDuDepot();
+    const trop = bloc({
+      ...dehors,
+      rect: { ...dehors.rect, xMm: dehors.rect.xMm - 0.01 },
+    });
+    const violations = checkSafetyMargins([trop], geo90);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.message).toContain("pliure");
+  });
+});

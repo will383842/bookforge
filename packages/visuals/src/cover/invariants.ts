@@ -15,6 +15,12 @@ import {
   BACK_COVER_WORD_BUDGET,
   countBackCoverWords,
   rectsOverlap,
+  // ALIASÉ EXPRÈS. Deux constantes de ce dépôt portent le nom `GEOMETRY_TOLERANCE_MM` et
+  // diffèrent d'un facteur cinq cent mille : celle-ci vaut 1 µm et absorbe l'arrondi binaire
+  // (D-074) ; celle de `./geometry.js` vaut 0,5 mm et sert à comparer la géométrie qu'I6
+  // recopie à la géométrie réelle. Importer l'une pour l'autre transformerait la tolérance
+  // en permission — le défaut que D-074 dit explicitement être pire que celui qu'il corrige.
+  GEOMETRY_TOLERANCE_MM as TOLERANCE_ARRONDI_MM,
   type BackCoverCopy,
   type CoverBlock,
   type CoverGeometry,
@@ -100,13 +106,33 @@ export function checkSafetyMargins(
   ): { coupe: boolean; pliure: boolean } => {
     const left = rect.xMm;
     const right = rect.xMm + rect.widthMm;
+    /**
+     * LA TOLÉRANCE D'UN MICRON, ICI AUSSI (D-155, et c'est le jumeau annoncé par D-074).
+     *
+     * D-074 a donné cette tolérance à `rectContains` et au contrôle de pliure du SCHÉMA
+     * (`packages/shared/.../images.ts`), en notant que la pliure « n'a PAS mordu sur le
+     * format 6×9 du run — mais c'est une coïncidence de gabarit ». Elle a mordu ici le
+     * 2026-08-17, sur le même format : `COUVERTURE` a échoué trois fois de suite parce que
+     * le bord gauche du bloc de dos manquait sa borne de **2,8 × 10⁻¹⁴ mm**.
+     *
+     * Le bloc n'est pas mal placé — il est placé EXACTEMENT sur la borne, et par le même
+     * calcul : `mise-en-page.ts` pose `x = bleed + pageWidth + spineSafety`, l'invariant
+     * compare à `foldBack + spineSafety`. Mêmes décimales, additionnées dans un autre ordre,
+     * donc deux doubles distincts. Aucune composition ne pouvait satisfaire ce contrôle, et
+     * le modèle n'avait aucun moyen de voir pourquoi — la dérive décrite par D-074.
+     *
+     * Le sens des signes est le même que dans `rectContains` : CLÉMENT d'un micron, un bloc
+     * qui affleure la borne y tient. La marge de sécurité KDP reste tenue au dixième de
+     * millimètre, mille fois plus grossier que cette tolérance.
+     */
+    const t = TOLERANCE_ARRONDI_MM;
     const loinDesPliures =
       panel === "back"
-        ? right <= foldBack - geometry.safetyMm
+        ? right <= foldBack - geometry.safetyMm + t
         : panel === "front"
-          ? left >= foldFront + geometry.safetyMm
-          : left >= foldBack + geometry.spineSafetyMm &&
-            right <= foldFront - geometry.spineSafetyMm;
+          ? left >= foldFront + geometry.safetyMm - t
+          : left >= foldBack + geometry.spineSafetyMm - t &&
+            right <= foldFront - geometry.spineSafetyMm + t;
     return { coupe: !rectContains(geometry.safeArea, rect), pliure: !loinDesPliures };
   };
 
