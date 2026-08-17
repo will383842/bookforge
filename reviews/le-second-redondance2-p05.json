@@ -1,0 +1,16 @@
+{
+  "_": "D-154 — voir le-second-redondance2-p01.json.",
+  "producedBy": "variation-redondance-D154",
+  "corrections": [
+    {
+      "raison": "Reprise 6/7 de l'atelier, en pique de fin de section, sur un point que les deux phrases précédentes ont déjà démontré (« Il vous dira ce que le second a compris, pas ce que vous vouliez »). La version courte garde le mordant sans rappeler l'anecdote.",
+      "before": "Votre atelier IA de l'an dernier a produit beaucoup de premiers rendus.",
+      "after": "Des premiers rendus, vous en avez déjà une pile."
+    },
+    {
+      "raison": "Réserve mémoire en point de liste, qui résume la phrase du corps située quelques paragraphes plus haut (« parce que rien ne garantit qu'une conversation retienne la précédente »). Un résumé n'a pas à répéter la justification du corps : il rappelle la consigne.",
+      "before": "Elle se rejoue en entrée à chaque session : ne comptez pas sur la session précédente pour la conserver, ce qui est retenu dépend du paramétrage et du contrat.",
+      "after": "Elle se rejoue en entrée à chaque session : ne comptez pas sur la précédente pour la conserver."
+    }
+  ]
+}

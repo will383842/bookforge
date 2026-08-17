@@ -7201,3 +7201,62 @@ acquis pour un gain nul.
 **La leçon.** Un garde-fou d'idempotence est un pari sur l'immuabilité de son entrée. Tant
 qu'il ne mesure pas cette entrée, il ne dit pas « c'est déjà fait » mais **« je refuse de
 regarder »** — et il le dit d'autant plus fort que la correction était justifiée.
+
+## D-154 — J'ai corrigé ce qui se compte, pas ce que le juge mesure
+
+D-153 a fait exactement ce qu'il annonçait : la réserve mémoire passait de 10 occurrences
+littérales à 0, le mantra de 6 à 2. Le double jury a rejugé le manuscrit corrigé.
+**J5-anti-redondance : 3,50. Au centième près, sa note d'avant.**
+
+Son nouveau verdict dit pourquoi, et il ne laisse aucune échappatoire :
+
+> « La formulation revient à l'identique, et **le moule syntaxique est décliné cinq fois de
+> plus** : "Un rendu bien formulé n'est pas un rendu vérifié" (ch.3), "Bien écrit ne veut pas
+> dire vérifié" (ch.5), "Un rendu impeccable n'est pas un rendu contrôlé" (ch.7)… »
+
+Ce sont MES variations. Il les compte comme des répétitions supplémentaires. Et sur la
+réserve mémoire : « L'idée que rien n'est garanti d'une session à l'autre est **resservie dans
+neuf endroits** ». Il n'a jamais parlé des phrases identiques — il parle des IDÉES qui
+reviennent sans progresser.
+
+**J'avais recommandé la mauvaise correction, et sur une base qui avait l'air solide.** J'ai
+vérifié les charges par comptage, le comptage était juste, et j'en ai conclu que ce qui se
+comptait était ce qui était reproché. Le chiffre exact m'a servi de preuve d'avoir compris.
+La question que je ne me suis pas posée : **ce que je sais mesurer est-il ce que l'autre
+mesure ?** Un grief se lit en entier avant d'être traduit en tâche.
+
+**Second passage, décidé par Will, plus court et sur les seuls défauts visibles d'un lecteur.**
+Le souvenir de « l'atelier IA de l'an dernier » servait **sept fois** de pique de fin de
+section, toujours avec la même charge, jamais raconté : ramené à **deux** — le Préambule, où
+il pose le hors-périmètre, et le chapitre 2, seul endroit où il devient une scène (« On a
+comparé des outils pendant une demi-journée. On n'a rien écrit du tout. »). La réserve mémoire
+comptait en réalité **dix-sept** occurrences, pas neuf : ramenée à quatorze en supprimant les
+doublons INTERNES à un même chapitre — dont un triplé où trois phrases consécutives disaient
+la même chose.
+
+**Pourquoi pas trois ou quatre, comme je l'avais annoncé : deux juges se contredisent.** J5
+veut que la réserve cesse de revenir. J3-exactitude interdit au livre d'affirmer quoi que ce
+soit sur la mémoire sans elle — c'était sa charge `majeur` sur le chapitre 1, et le
+hors-périmètre du livre l'exige. Descendre à trois laisserait sept chapitres parler du
+comportement du second sans garde-fou, c'est-à-dire recréer la faute que D-133 venait de
+corriger. **Ce conflit ne se résout pas par l'édition** : il se tranche. Ce qui reste — au plus
+une phrase dans le corps et un rappel en fin de chapitre — est le minimum défendable, et je
+l'ai dit à Will avec le vrai chiffre plutôt qu'avec celui que j'avais promis.
+
+**Décision de Will : arbitrer le double jury quoi que dise J5.** Elle lui revenait — le double
+jury est hors de la délégation D-126. Et elle est juste : un manuel pratique qui martèle ses
+règles est structurellement mal noté par un juge d'anti-redondance, et les six autres refus
+tiennent entre 5,3 et 6,8, soit le régime ordinaire de ce Tribunal, qui ne fait converger
+aucune cible. Les corrections sont posées AVANT l'arbitrage, pas à sa place.
+
+**Un défaut de course, découvert en arbitrant.** Chaque `arbitrate-verdict` relance le run.
+Sur un lot de sept, `DOUBLE-JURY` s'est donc réexécuté ENTRE l'arbitrage de J6 et celui de J7,
+a lu des verdicts dont le dernier n'était pas encore couvert, et a regelé le run sur
+« J7-originalite refusent » — alors que J7 portait déjà son override une seconde plus tard.
+Un simple `resume-run` a suffi. Le geste correct serait d'arbitrer en lot et de ne relancer
+qu'à la fin ; c'est mineur et sans perte, mais il coûte un aller-retour et un faux diagnostic
+à qui ne relit pas les horodatages.
+
+**La leçon.** Un comptage juste sur la mauvaise grandeur produit une correction qui a l'air
+mesurée, qui se vérifie, qui se commite — et qui ne change rien. Ce qui distingue les deux, ce
+n'est pas la rigueur du chiffre, c'est d'avoir lu le grief jusqu'au bout.

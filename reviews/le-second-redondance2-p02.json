@@ -1,0 +1,16 @@
+{
+  "_": "D-154 — voir le-second-redondance2-p01.json. Ce chapitre garde SA reprise de l'atelier (« On a comparé des outils pendant une demi-journée. On n'a rien écrit du tout. ») : c'est la seule du livre qui raconte la scène au lieu de l'invoquer. C'est l'autre, celle qui répète le hors-périmètre, qui part.",
+  "producedBy": "variation-redondance-D154",
+  "corrections": [
+    {
+      "raison": "Reprise 3/7 de l'atelier, en pique de fin de paragraphe sur le hors-périmètre — la troisième en trois pièces consécutives. Le paragraphe dit déjà ce qu'il exclut ; la pique n'ajoutait qu'un clin d'œil déjà fait deux fois.",
+      "before": "L'atelier IA de l'an dernier a couvert ce terrain, et vous voyez ce qu'il en reste.",
+      "after": "Ce terrain-là se couvre ailleurs. Ici, on ne quitte pas votre bureau."
+    },
+    {
+      "raison": "Réserve mémoire en point de liste, et surtout charge `majeur` de J3-exactitude : « ne garde rien par défaut » est une affirmation technique catégorique qu'aucun fait de la FactBase ne soutient — R3 porte un `notFound` explicite sur la page d'aide concernée. La reformulation cesse d'affirmer un mécanisme et dit la consigne, ce qui règle la charge de J3 en même temps que la répétition.",
+      "before": "Votre second ne garde rien d'une semaine sur l'autre par défaut — cela dépend de votre abonnement, pas de votre talent.",
+      "after": "Ne comptez pas sur ce qu'il garderait d'une semaine sur l'autre : cela dépend de votre abonnement, pas de votre talent."
+    }
+  ]
+}

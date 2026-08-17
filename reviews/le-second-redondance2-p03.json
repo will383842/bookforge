@@ -1,0 +1,16 @@
+{
+  "_": "D-154 — voir le-second-redondance2-p01.json. Ce chapitre portait la répétition la plus visible du livre : trois phrases d'affilée, dans le même paragraphe, disant la même chose sur la mémoire.",
+  "producedBy": "variation-redondance-D154",
+  "corrections": [
+    {
+      "raison": "Reprise 4/7 de l'atelier. Ici il sert à disqualifier la première des deux questions — mais la phrase suivante (« Il en reste un compte rendu, quelque part ») fait déjà tout le travail ironique sans avoir besoin du référent.",
+      "before": "L'atelier IA de l'an dernier a répondu à la première.",
+      "after": "La première a déjà reçu mille réponses."
+    },
+    {
+      "raison": "TRIPLÉ : « ne dispose que de la session en cours », puis « sa mémoire n'est pas un acquis », puis « rien ne vous garantit qu'une conversation retienne la précédente » — trois phrases consécutives pour une seule idée. On retire celle du milieu. Les deux qui restent suffisent, et la réserve est intégralement préservée : le constat d'abord, l'absence de garantie ensuite.",
+      "before": "Votre second, lui, ne dispose que de la session en cours. Sa mémoire n'est pas un acquis : elle se paramètre, et le contrat souscrit en fixe les limites. Rien ne vous garantit qu'une conversation retienne la précédente.",
+      "after": "Votre second, lui, ne dispose que de la session en cours. Rien ne vous garantit qu'une conversation retienne la précédente."
+    }
+  ]
+}

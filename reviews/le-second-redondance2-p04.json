@@ -1,0 +1,11 @@
+{
+  "_": "D-154 — voir le-second-redondance2-p01.json.",
+  "producedBy": "variation-redondance-D154",
+  "corrections": [
+    {
+      "raison": "Reprise 5/7 de l'atelier. Le contraste porté par la phrase — l'éphémère contre l'écrit — tient entièrement dans le paperboard et les post-it, qui sont concrets. Le référent récurrent ne faisait que les rattacher à une anecdote déjà servie quatre fois.",
+      "before": "L'atelier IA de l'an dernier a laissé un paperboard et trois post-it. Cinq lignes écrites de votre main tiendront plus longtemps.",
+      "after": "Un paperboard et trois post-it ne passent pas la semaine. Cinq lignes écrites de votre main tiendront plus longtemps."
+    }
+  ]
+}

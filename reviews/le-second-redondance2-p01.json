@@ -1,0 +1,11 @@
+{
+  "_": "D-154 — dernier passage sur la redondance, décidé par Will le 2026-08-17 après que le double jury a refusé une seconde fois. J5-anti-redondance ne visait pas les phrases identiques mais les IDÉES qui reviennent : varier la formulation (D-153) n'a pas bougé sa note d'un dixième. Deux cibles ici, les seules vraiment visibles pour un lecteur : le souvenir de « l'atelier IA de l'an dernier », qui sert SEPT fois de pique de fin de section sans jamais être raconté, et la réserve sur la mémoire, présente à dix-sept endroits. L'atelier est conservé au Préambule, où il pose le hors-périmètre, et au chapitre 2, seul endroit où il devient une scène (« On a comparé des outils pendant une demi-journée. On n'a rien écrit du tout. »).",
+  "producedBy": "variation-redondance-D154",
+  "corrections": [
+    {
+      "raison": "Reprise 2/7 de l'atelier, en appui du hors-périmètre — exactement ce que le Préambule vient de faire avec la même image. La phrase garde son contraste (diapositives contre page) sans le référent récurrent.",
+      "before": "L'atelier IA de l'an dernier avait couvert ces trois sujets en diapositives, sans une page de mandat.",
+      "after": "Ces trois sujets-là se traitent en réunion et en diapositives ; celui-ci se traite sur une page."
+    }
+  ]
+}

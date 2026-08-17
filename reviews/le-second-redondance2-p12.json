@@ -1,0 +1,11 @@
+{
+  "_": "D-154 — voir le-second-redondance2-p01.json. « L'essentiel du livre » énonçait la réserve mémoire DEUX fois, à onze lignes d'écart. On garde celle qui la pose comme règle et qui se signale déjà comme un rappel (« comme vu plus haut ») — c'est exactement la requalification que J5 réclame.",
+  "producedBy": "variation-redondance-D154",
+  "corrections": [
+    {
+      "raison": "Le point de ce paragraphe est le contraste entre l'oral qui marche avec un humain et le second qui ne dispose que de la session : la clause finale sur la configuration et le contrat le répétait, et elle est reprise telle quelle onze lignes plus bas.",
+      "before": "le second, lui, ne dispose de façon certaine que de la session en cours — ce qu'il conserve dépend de la configuration et du contrat souscrit.",
+      "after": "le second, lui, ne dispose de façon certaine que de la session en cours."
+    }
+  ]
+}
