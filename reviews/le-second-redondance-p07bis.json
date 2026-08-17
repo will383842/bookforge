@@ -1,0 +1,11 @@
+{
+  "_": "D-153 — dernière formule répétée relevée par J5 (charge `important`, critère `formules`) : « L'erreur relève du mode de fonctionnement et se traite par le contrôle, pas par le signalement » revient mot pour mot dans deux chapitres consécutifs, sur deux objets différents — une référence inventée d'un côté, un ton commercial de l'autre. Hors de l'énumération explicite de la décision de Will (réserve mémoire + mantra), mais même catégorie, même juge, même chapitre déjà ouvert : corriger les unes en laissant celle-ci serait incohérent. On garde la formule à sa première apparition (position 6, où elle conclut la démonstration sur le mode de fonctionnement) et on la décline à la seconde.",
+  "producedBy": "variation-redondance-D153",
+  "corrections": [
+    {
+      "raison": "Seconde occurrence, dans le chapitre du recadrage. La reprise littérale donnait « l'impression d'un paragraphe recopié plutôt que d'une règle rappelée » (J5). La déclinaison rattache la règle à l'objet du chapitre — le rendez-vous du lundi — au lieu de la resservir.",
+      "before": "Ce rendez-vous du lundi n'est pas un rapport d'incident adressé à un fournisseur. L'erreur relève du mode de fonctionnement et se traite par le contrôle, pas par le signalement.",
+      "after": "Ce rendez-vous du lundi n'est pas un rapport d'incident adressé à un fournisseur. Rien ici ne se signale : un écart tient au mode de fonctionnement, et cela se rattrape par le contrôle."
+    }
+  ]
+}

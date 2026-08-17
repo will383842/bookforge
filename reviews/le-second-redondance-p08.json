@@ -1,0 +1,11 @@
+{
+  "_": "D-153 — variation des formules répétées (voir le-second-redondance-p01.json). Second des deux chapitres où J5 relève que la réserve « perd son effet là où elle porte réellement un argument » : ici elle ouvre la section qui interdit de comparer le second à un nouveau venu, donc elle doit argumenter.",
+  "producedBy": "variation-redondance-D153",
+  "corrections": [
+    {
+      "raison": "Occurrence 8/10. Elle est en tête de section et fonde tout ce qui suit — l'absence de progression d'un lundi à l'autre. Sous sa forme de clause, elle se lisait comme une précaution juridique posée avant l'argument ; reformulée, elle EST l'argument.",
+      "before": "Ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Ce qui franchit la frontière d'une session se règle en amont et figure au contrat : hors de là, rien ne tient tout seul."
+    }
+  ]
+}

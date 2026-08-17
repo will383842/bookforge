@@ -1,0 +1,21 @@
+{
+  "_": "D-153 — variation des formules répétées (voir le-second-redondance-p01.json). Trois occurrences de la réserve mémoire dans CE seul chapitre, dont deux à quelques paragraphes d'écart. Le fond est préservé à chaque fois : la persistance se paramètre et se souscrit, elle n'est jamais acquise.",
+  "producedBy": "variation-redondance-D153",
+  "corrections": [
+    {
+      "raison": "Occurrence 2/10. Forme autonome, en fin de paragraphe : on la rend à la mémoire elle-même comme sujet, ce qui évite la tournure impersonnelle devenue une signature.",
+      "before": "Ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Sa mémoire n'est pas un acquis : elle se paramètre, et le contrat souscrit en fixe les limites."
+    },
+    {
+      "raison": "Occurrence 3/10. Ici la réserve JUSTIFIE une consigne (rejouer le mandat en entrée) : la subordonnée doit porter la raison, pas réciter la clause.",
+      "before": "Le mandat se rejoue en entrée à chaque session, parce que ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Le mandat se rejoue en entrée à chaque session, parce qu'aucune persistance ne vous est due : elle se règle en amont et se souscrit."
+    },
+    {
+      "raison": "Occurrence 4/10. Point de liste : la brièveté est ici une qualité, et la clause complète l'alourdissait sans rien ajouter à la consigne.",
+      "before": "Une explication donnée de vive voix est à refaire à chaque session, car ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Une explication donnée de vive voix est à refaire à chaque session : rien ne garantit qu'elle ait survécu à la précédente."
+    }
+  ]
+}

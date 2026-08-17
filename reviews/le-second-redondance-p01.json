@@ -1,0 +1,11 @@
+{
+  "_": "D-153 — variation des formules répétées, sur décision de Will le 2026-08-17 devant le refus du double jury. J5-anti-redondance note le manuscrit assemblé 3,50/7,0 et ses charges se VÉRIFIENT au comptage : la réserve sur la mémoire est copiée-collée à l'identique 10 fois dans 5 pièces. Le fond ne change dans aucune correction — ce qui persiste dépend de la configuration et du contrat, et le lecteur observe un résultat, pas un mécanisme. Seule la formulation varie, ce que le contrat de mécaniques exige.",
+  "producedBy": "variation-redondance-D153",
+  "corrections": [
+    {
+      "raison": "Occurrence 1/10 de la réserve mémoire. Première apparition du livre : elle doit poser l'idée, pas la clause. La reformulation la rend concrète — un réglage et un contrat — au lieu d'une périphrase administrative.",
+      "before": "Ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Ce qu'il retient d'une fois sur l'autre n'est pas une propriété de l'outil : cela se règle, et cela dépend de ce que vous avez souscrit."
+    }
+  ]
+}

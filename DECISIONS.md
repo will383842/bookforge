@@ -7131,3 +7131,73 @@ pas une correction : c'est un pari sur le fait que plus rien ne repassera par l�
 à poser après toute réparation manuelle est **« qu'est-ce qui peut réécrire ça, et d'où
 tirera-t-il sa matière ? »** Ici la réponse était : les passes globales, depuis une FactBase
 qui conserve intact le texte des faits qu'elle a elle-même réfutés.
+
+## D-153 — Varier une formule n'est pas la supprimer, et le dépôt ne sait pas rejuger
+
+Le double jury refuse le manuscrit assemblé. Sept juges sur neuf, mais un se détache :
+**J5-anti-redondance à 3,50 pour un seuil à 7,0**, quand les six autres tiennent entre 4,7 et
+6,8. C'est le signal que la mémoire du dépôt décrit pour J3 — un juge très en dessous des
+autres, dont les charges se vérifient. Elles se vérifient ici aussi, et cette fois au
+COMPTAGE, ce qui ne laisse aucune place à l'appréciation :
+
+| Ce que J5 reproche                                         | Ce que dit le comptage                                     |
+| ---------------------------------------------------------- | ---------------------------------------------------------- |
+| réserve mémoire « copiée-collée […] huit fois ou plus »    | **10 occurrences, 5 pièces**, dont 3 dans un même chapitre |
+| mantra « au moins cinq fois, au mot près »                 | **6 occurrences, 5 pièces**                                |
+| formule « se traite par le contrôle » reprise mot pour mot | 2 chapitres consécutifs                                    |
+
+Will a tranché : corriger la redondance, puis rejuger — plutôt qu'arbitrer, ou que publier en
+l'état. La décision lui revenait : le double jury est explicitement HORS de la délégation
+D-126.
+
+**Le fond ne bouge dans aucune des 15 corrections.** La réserve sur la mémoire est une
+exigence de prudence du livre — le hors-périmètre interdit toute garantie sur ce que le
+modèle retient. Chaque variante redit donc la même chose : la persistance se paramètre, elle
+figure au contrat, et le lecteur observe un résultat, pas un mécanisme. Ce qui change est la
+forme, et c'est précisément ce que le contrat de mécaniques exige : « que le mantra revienne
+mais que sa formulation change à chaque unité ».
+
+**Deux occurrences du mantra sont GARDÉES à l'identique, et c'est un choix.** Sa première
+apparition (position 2), où l'idée s'établit, et « L'essentiel du livre » (position 12), dont
+la fonction est de redire les maximes du livre dans leurs termes. Une récapitulation qui
+reformule ce qu'elle récapitule ne récapitule plus rien. Résultat mesuré : réserve mémoire
+**10 → 0**, mantra **6 → 2**, formule du contrôle **2 → 1**.
+
+**J'ai débordé d'une correction sur le périmètre énoncé, et je le dis.** La formule « se
+traite par le contrôle, pas par le signalement » n'était pas dans l'énumération de Will
+(réserve mémoire + mantra). Même juge, même catégorie `formules`, et le chapitre était déjà
+ouvert : corriger deux répétitions littérales en laissant la troisième aurait produit un
+manuscrit incohérent avec sa propre correction.
+
+**LE DÉPÔT NE SAIT PAS REJUGER UN MANUSCRIT CORRIGÉ.** C'est le vrai enseignement, et il
+bloque la suite. `runDoubleJury` porte une idempotence PAR JUGE — ajoutée pour de bonnes
+raisons, « la roue du 2026-08-11 » : chaque reprise rejugeait les neuf juges pour ≈ 18 min de
+quota. Elle relit tout verdict déjà rendu sur `targetId: "manuscrit", loop: 1`. Mais elle ne
+compare RIEN au texte : aucun hash, aucune date, aucun lien entre le verdict et la version
+jugée. Un manuscrit corrigé est donc rejugé sur les verdicts de la version d'AVANT, et le run
+regèle aussitôt sans qu'un seul juge ait relu une ligne.
+
+C'est la même famille que D-152, d'un cran plus haut : là, une correction pouvait être défaite
+par une passe ; ici, une correction ne peut même pas être ENTENDUE. Les deux disent la même
+chose — **la correction hors pipeline n'est pas un objet de première classe du dépôt.** Elle
+n'a ni protection en aval, ni moyen de se faire réévaluer en amont.
+
+**Ce qu'il faudrait, et qui appartient à Will.** Le geste juste est que le verdict porte
+l'empreinte du texte jugé — un `contentHash` sur `Verdict` — et que l'idempotence ne relise un
+verdict que si l'empreinte correspond encore. Alors une correction invaliderait d'elle-même
+les seuls verdicts qu'elle rend caducs, sans rien détruire, et le « rejuger » du langage
+courant existerait dans le produit. C'est une migration plus une règle : cela ne se décide pas
+au milieu d'un run.
+
+**En attendant, il n'existe aucun chemin produit.** Ni `retry-step` (l'idempotence
+court-circuite), ni `arbitrate-verdict` (c'est accepter, donc l'inverse de la décision prise).
+Les sept verdicts périmés ont été ARCHIVÉS dans
+`reviews/le-second-double-jury-verdicts-avant-D153.json` — 45 charges, rien de perdu — et
+leur suppression en base attend l'autorisation de Will. Les deux verdicts favorables
+(J14-transformation 8,0, J15-tension 7,8) sont conservés délibérément : les variations ne
+touchent ni la transformation ni la tension, et les relancer exposerait à perdre deux passages
+acquis pour un gain nul.
+
+**La leçon.** Un garde-fou d'idempotence est un pari sur l'immuabilité de son entrée. Tant
+qu'il ne mesure pas cette entrée, il ne dit pas « c'est déjà fait » mais **« je refuse de
+regarder »** — et il le dit d'autant plus fort que la correction était justifiée.

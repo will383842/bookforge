@@ -1,0 +1,21 @@
+{
+  "_": "D-153 — variation des formules répétées (voir le-second-redondance-p01.json). Deux reprises de la réserve mémoire et une du mantra dans le chapitre sur la page de mandat.",
+  "producedBy": "variation-redondance-D153",
+  "corrections": [
+    {
+      "raison": "Occurrence 9/10. Elle clôt l'énumération de ce que le second ne fait pas : la reprise de la clause y cassait le rythme d'une série de phrases courtes et parallèles.",
+      "before": "Il ne se souviendra pas non plus des explications que vous lui avez données de vive voix les semaines précédentes : ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Il ne se souviendra pas non plus des explications que vous lui avez données de vive voix les semaines précédentes : cette persistance-là se paramètre et se souscrit, elle ne va jamais de soi."
+    },
+    {
+      "raison": "Occurrence 10/10, en point de liste. Dernière apparition du livre : elle porte la conséquence pratique plutôt que la règle générale, déjà posée neuf fois.",
+      "before": "Le second ne demande jamais ce que la page a omis, et ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Le second ne demande jamais ce que la page a omis, et ce qu'il aurait pu retenir de la fois précédente ne lui est acquis ni par défaut ni par principe."
+    },
+    {
+      "raison": "Reprise du mantra dans le chapitre sur la page de mandat : la déclinaison le rapporte à la page, objet du chapitre.",
+      "before": "Une production bien formulée n'est pas une production vérifiée.",
+      "after": "Une page bien tournée n'est pas une page vérifiée."
+    }
+  ]
+}

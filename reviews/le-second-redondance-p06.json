@@ -1,0 +1,16 @@
+{
+  "_": "D-153 — variation des formules répétées (voir le-second-redondance-p01.json). Le mantra « une production bien formulée n'est pas une production vérifiée » revient 6 fois AU MOT PRÈS. Le contrat de mécaniques exige qu'il revienne mais que sa formulation change à chaque unité : on le laisse sous sa forme canonique à sa première apparition (position 2) et dans « L'essentiel du livre » (position 12), dont c'est précisément la fonction de redire les maximes ; on le décline partout ailleurs.",
+  "producedBy": "variation-redondance-D153",
+  "corrections": [
+    {
+      "raison": "Occurrence du mantra dans le chapitre qui lui est consacré — « Relire n'est pas contrôler ». Deux reprises littérales dans ce seul chapitre. Celle-ci, autonome, devient une formule courte qui frappe au lieu de citer.",
+      "before": "Une production bien formulée n'est pas une production vérifiée.",
+      "after": "Bien écrit ne veut pas dire vérifié."
+    },
+    {
+      "raison": "Seconde reprise du mantra dans le même chapitre, en point de liste, immédiatement suivie de son illustration. La déclinaison enchaîne sur l'exemple au lieu de répéter la maxime avant lui.",
+      "before": "Une production bien formulée n'est pas une production vérifiée : une référence inventée est rendue dans la même syntaxe impeccable qu'une référence exacte.",
+      "after": "La forme ne prouve rien : une référence inventée sort dans la même syntaxe impeccable qu'une référence exacte."
+    }
+  ]
+}

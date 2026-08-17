@@ -1,0 +1,474 @@
+[
+    {
+        "id": "cmswfov4x00277kq88n1w3nbg",
+        "loop": 1,
+        "runId": "cmsug0m9r00037k7o9vqpftad",
+        "score": 4.7,
+        "passed": false,
+        "charges": [
+            {
+                "quote": "En septembre 2025, la cour d’appel de Californie a condamné l’avocat Amir Mostafavi à 10 000 dollars pour un mémoire d’appel dont 21 des 23 citations juridiques étaient inventées",
+                "location": "« L'essentiel du livre », section 3 « Ce qui ne quitte jamais votre bureau », deuxième puce",
+                "severity": "majeur",
+                "criterion": "comprehension",
+                "suggestion": "Ajouter une image du quotidien AVANT le mot : « Un avocat doit prouver ce qu'il dit en montrant d'anciennes affaires, comme on cite la règle du jeu avant de discuter d'un but. Là, 21 preuves sur 23 n'existaient pas : elles avaient été inventées. » Puis seulement donner les mots exacts.",
+                "explanation": "Je ne comprends pas « cour d'appel », ni « mémoire d'appel », ni « citations juridiques ». Dans ma tête, un mémoire c'est ce qu'on a dans la tête, et une citation c'est une phrase de quelqu'un de célèbre. Je dois relire trois fois et je ne suis toujours pas sûr de ce qui s'est passé : est-ce que l'avocat a menti, ou est-ce que la machine a menti ? Rien avant la phrase ne m'explique ces mots."
+            },
+            {
+                "quote": "Selon intelligence-artificielle.developpez.com, plus de 200 économistes et chercheurs, dont 16 lauréats du prix Nobel, ont publié en juillet 2026 une déclaration commune avertissant que l’intelligence artificielle pourrait transformer l’économie à une vitesse et à une échelle dépassant celles des grandes transformations industrielles passées.",
+                "location": "Chapitre « Un mandat que vous êtes seul à lire… », section « Ce que la délégation déplace, et ce que ce livre ne traite pas », premier paragraphe de la citation",
+                "severity": "majeur",
+                "criterion": "phrases",
+                "suggestion": "Couper en trois phrases de moins de 15 mots : « En juillet 2026, plus de 200 chercheurs ont signé un même texte. Parmi eux, 16 ont reçu le prix Nobel. Ils préviennent : l'IA pourrait changer le travail plus vite que les machines à vapeur d'autrefois. »",
+                "explanation": "Cette phrase fait plus de 45 mots d'un seul souffle, sans un seul point pour respirer. Il y a une adresse de site au début, un nombre de gens, un prix, une date, puis une comparaison avec des choses que je n'ai jamais vues (« les grandes transformations industrielles passées »). Quand j'arrive à la fin, j'ai oublié qui parlait au début et je dois repartir du premier mot."
+            },
+            {
+                "quote": "Trois choses se transmettent à votre {{lexique:premier cercle}}.",
+                "location": "Chapitre « Un mandat que vous êtes seul à lire… », section « Ce qui part avec la page, ce qui reste dans votre bureau », première phrase",
+                "severity": "important",
+                "criterion": "concepts",
+                "suggestion": "Mettre l'image d'abord : « Les deux ou trois personnes qui travaillent tout près de vous, comme les copains assis à votre table en classe : c'est votre premier cercle. » Et n'introduire qu'un seul mot neuf par page, en rappelant les autres en une phrase simple au lieu de les empiler.",
+                "explanation": "Dans le paragraphe qui suit, on m'envoie d'un coup quatre mots neufs : mandat, revue de sortie, avenant, ligne rouge — plus « premier cercle » dans la phrase elle-même. Ça fait cinq idées nouvelles à tenir en même temps sur une demi-page, et aucune n'est présentée avec une image du quotidien AVANT le mot. Un « cercle », pour moi, c'est un rond qu'on dessine, pas un groupe de personnes."
+            },
+            {
+                "quote": "Alors la question reste ouverte : qu’est-ce qui, précisément, dans ces quatre dossiers identiques, va vous dire d’étendre, de maintenir, ou de retirer ce mandat.",
+                "location": "Chapitre « Une délégation sans date est un abandon », fin de la scène d'ouverture (jeudi 9 h)",
+                "severity": "important",
+                "criterion": "comprehension",
+                "suggestion": "Mettre un point d'interrogation et raccourcir : « Alors, que regarder dans ces quatre dossiers pour décider ? Étendre, maintenir, ou retirer ? »",
+                "explanation": "La phrase pose une question mais se termine par un point, pas par un point d'interrogation. Je la lis comme une phrase normale, je n'y comprends rien, et je dois revenir au début pour voir que c'était une question. Le même piège revient plusieurs fois dans le livre. En plus, il y a une virgule après « qu'est-ce qui » qui coupe la phrase en deux au mauvais endroit."
+            },
+            {
+                "quote": "Chaque lundi, depuis six ans, vous relisez la liste des ventes en cours, celles qui ne sont ni gagnées ni perdues. On appelle cela une revue de pipeline.",
+                "location": "Chapitre « Quatre revues, jamais la même », section d'ouverture, après l'exemple Deloitte",
+                "severity": "important",
+                "criterion": "comprehension",
+                "suggestion": "Donner l'image dès la toute première fois où le mot apparaît : « la liste des clients à qui vous êtes en train de vendre quelque chose, un peu comme la liste des devoirs commencés mais pas encore rendus ». Ensuite seulement, employer le mot court.",
+                "explanation": "C'est ici que le mot « pipeline » est enfin expliqué. Mais je l'ai déjà croisé bien avant, plusieurs fois, dans la conclusion et dans les autres chapitres, sans savoir ce que c'était. Pour moi un pipeline, c'est un gros tuyau de pétrole. Pendant tout ce temps j'ai cru qu'on parlait de tuyaux, et l'explication arrive trop tard."
+            },
+            {
+                "quote": "Il couvre votre travail personnel et celui de votre premier cercle. C’est tout, et c’était annoncé. Le déploiement à l’échelle de l’entreprise, avec ses règles d’usage et sa conduite du changement : dehors.",
+                "location": "Chapitre « Un mandat que vous êtes seul à lire… », section « Ce que la délégation déplace… », avant-dernière partie",
+                "severity": "mineur",
+                "criterion": "phrases",
+                "suggestion": "Remplacer par des mots de tous les jours : « Ce livre parle de vous et des deux ou trois personnes à côté de vous. Il ne dit pas comment faire changer toute l'entreprise. Ce sujet-là est pour un autre livre. »",
+                "explanation": "« Déploiement à l'échelle de l'entreprise », « règles d'usage », « conduite du changement » : trois expressions d'adulte collées l'une derrière l'autre, et aucune n'est expliquée. Le mot « dehors » tout seul après deux points, je le comprends, mais je ne sais pas ce qu'on met dehors. Je saute le passage."
+            }
+        ],
+        "judgeKey": "J1-enfant",
+        "language": "fr",
+        "targetId": "manuscrit",
+        "createdAt": "2026-08-16T23:26:27.49",
+        "updatedAt": "2026-08-16T23:26:27.49",
+        "targetType": "book",
+        "humanOverride": false
+    },
+    {
+        "id": "cmswg7bci002v7kq884dtcfqn",
+        "loop": 1,
+        "runId": "cmsug0m9r00037k7o9vqpftad",
+        "score": 6.7,
+        "passed": false,
+        "charges": [
+            {
+                "quote": "Une production bien formulée n’est pas une production vérifiée.",
+                "location": "Chapitre 5 (« Relire n'est pas contrôler », section « Ce que la deuxième passe aurait attrapé »), puis reprise à l'identique au chapitre 6 (« Ce qu'une ligne de plus ne règle pas »), au chapitre 8 (« Deux réserves », sous forme voisine), au chapitre 9 (« Ce qui part avec la page… ») et dans les encadrés à retenir.",
+                "severity": "important",
+                "criterion": "surlignabilite",
+                "suggestion": "Garder la phrase à l'identique une seule fois, à l'endroit où elle frappe le plus fort (le rapport Deloitte, chapitre 5). Ailleurs, la faire réapparaître en variation courte et située : « La référence inventée a la même police que la vraie », « Ce paragraphe est irréprochable et il est faux ». Pour la clause de mémoire, l'écrire en toutes lettres une fois dans l'introduction, puis y renvoyer d'un mot (« mémoire non garantie, voir introduction ») au lieu de la recopier.",
+                "explanation": "C'est la meilleure phrase-choc du livre, et elle est brûlée par la répétition. Une formule surlignable fonctionne parce que le lecteur la découvre : au cinquième passage, il la saute. Le manuscrit confond « fil rouge » et « refrain » — le fil rouge se rappelle par variation, le refrain s'use par identité. Même mécanique pour la clause « conservé d’une session à l’autre dépend de la configuration et du contrat souscrit », reprise mot pour mot dans presque tous les chapitres : ce qui devait être une précaution honnête devient un tic de langage juridique qui plombe le rythme à chaque apparition."
+            },
+            {
+                "quote": "Ce que vous n’avez pas écrit, vous ne l’avez pas délégué.",
+                "location": "Chapitre 2 (« Vous avez déjà écrit cette fiche de poste »), phrase de clôture avant l'encadré à retenir ; variante au chapitre 5, section « Trois critères qu'un tiers peut cocher sans vous ».",
+                "severity": "important",
+                "criterion": "promesse",
+                "suggestion": "Remonter la thèse dure en promesse : non pas « écrivez ce que vous attendez », mais « vous ne savez pas décrire ce que vous faites, et c'est pour cela que rien de ce que vous déléguez ne se ressemble ». La poser dès l'introduction, l'assumer comme accusation, et faire de l'écrit la conséquence plutôt que le sujet.",
+                "explanation": "C'est la thèse du livre en une phrase, et telle quelle elle est consensuelle : personne ne va soutenir le contraire dans un dîner de dirigeants. Le manuscrit possède pourtant une thèse qui divise vraiment — celle du chapitre 4, à savoir que le dirigeant est incapable de décrire sa propre revue du lundi et qu'il mène quatre tâches différentes en croyant en mener une seule. Cette idée-là froisse, se discute, se conteste ; c'est elle qui devrait être hissée en promesse de couverture. À la place, elle est traitée comme une étape technique au quatrième chapitre, et la promesse affichée reste « écrivez les choses », qui n'a jamais fait parler personne."
+            },
+            {
+                "quote": "En 2018, selon Reuters, Amazon a abandonné un outil de tri de CV qui pénalisait systématiquement les candidatures féminines.",
+                "location": "Chapitre 8 (« L'avenant tient en une ligne datée »), section « L'extension se confronte d'abord à ce qui est déjà écrit » ; le même cas est déjà raconté au chapitre 3, section « Quand la sortie touche une personne ».",
+                "severity": "important",
+                "criterion": "partage",
+                "suggestion": "Réduire chaque cas d'actualité à une seule occurrence dans tout le livre et l'écourter à trois lignes. Investir la place libérée dans deux ou trois scènes maison portées jusqu'au bout, avec une chute racontable — typiquement la note collée sous la note de comité du vendredi, qui est la meilleure histoire du manuscrit et tient en un paragraphe.",
+                "explanation": "Les quatre histoires que le lecteur aura envie de répéter le soir même — Amazon, Deloitte Australia, l'avocat Mostafavi, Klarna — sont toutes empruntées à l'actualité et déjà connues de la cible. Pire, deux d'entre elles sont racontées deux fois dans le livre (Amazon aux chapitres 3 et 8, Mostafavi aux chapitres 1, 3 et 9), ce qui donne au lecteur l'impression d'un stock d'anecdotes limité qu'on fait tourner. Les scènes réellement propres au manuscrit — le rendu à deux formats du vendredi, le bras droit qui se tait une minute puis relève deux points, les cinq reprises du ton commercial en une matinée — sont excellentes et sous-exploitées : elles restent des vignettes fonctionnelles à l'intérieur des chapitres, jamais l'histoire qu'on retient du livre."
+            },
+            {
+                "quote": "Trois issues, et une seule se choisit.",
+                "location": "Chapitre 7 (« Une délégation sans date est un abandon »), section « Le bilan : quatre dossiers, trois questions », juste après la figure etendre-maintenir-retirer.",
+                "severity": "mineur",
+                "criterion": "surlignabilite",
+                "suggestion": "Réserver le gabarit court aux phrases qui portent une idée et non un compte. Là où il ne s'agit que d'annoncer une liste, écrire l'annonce platement (« Étendre, maintenir, retirer ») et garder l'effet de frappe pour la ligne suivante.",
+                "explanation": "Type de phrase qui a la forme d'une formule surlignable — brève, binaire, rythmée — mais qui n'énonce qu'une consigne de procédure. Le livre en produit une par section (« Quatre décisions à prendre, et elles se prennent une fois », « Deux réserves, et elles comptent », « Deux nuances pour finir, et elles comptent », « Deux objections plus faciles se présentent maintenant »). Répété, ce gabarit annonce une révélation et livre une table des matières ; à la longue le lecteur cesse de croire aux vraies formules du livre, qui pâtissent du voisinage."
+            },
+            {
+                "quote": "L’atelier IA de l’an dernier a laissé un paperboard et trois post-it.",
+                "location": "Chapitre 3 (« Ce qui ne quitte jamais votre bureau »), section « Cinq lignes, pas une charte », avant-dernier paragraphe.",
+                "severity": "mineur",
+                "criterion": "promesse",
+                "suggestion": "Consacrer un développement d'une page, dans l'introduction ou le chapitre 1, à l'anatomie de cet atelier : ce qu'on y a promis, ce qu'on y a comparé, pourquoi il ne restait rien le lundi suivant. Puis y renvoyer d'un mot dans les chapitres. L'ennemi devient nommable par le lecteur quand il en parle à un pair.",
+                "explanation": "Voici l'ennemi commun du livre, et il n'apparaît qu'en incise, cinq ou six fois, toujours sur le mode du clin d'œil (« vous voyez ce qu'il en reste », « beaucoup de diapositives, aucune page de mandat »). Un ennemi commun se construit : il faut le nommer, décrire ce qu'il vend, dire pourquoi il échoue et pourquoi le lecteur y a cru. Ici il reste un souvenir gênant partagé entre l'auteur et le lecteur, jamais un adversaire désigné — ce qui prive le livre de l'énergie de camp qui fait circuler un titre."
+            }
+        ],
+        "judgeKey": "J13-buzz",
+        "language": "fr",
+        "targetId": "manuscrit",
+        "createdAt": "2026-08-16T23:40:48.306",
+        "updatedAt": "2026-08-16T23:40:48.306",
+        "targetType": "book",
+        "humanOverride": false
+    },
+    {
+        "id": "cmswg504u002s7kq8j8vpzkpy",
+        "loop": 1,
+        "runId": "cmsug0m9r00037k7o9vqpftad",
+        "score": 6.8,
+        "passed": false,
+        "charges": [
+            {
+                "quote": "Ce qui est conservé d’une session à l’autre dépend de la configuration et du contrat souscrit",
+                "location": "Chapitres 1 à 9 : formule reprise dans le corps du texte et dans les encadrés « À retenir » de presque chaque unité (notamment ch. 2 section « Ce que vos tâches ont de trop particulier », ch. 5 section « Trois critères qu'un tiers peut cocher sans vous », ch. 6 paragraphe d'ouverture, ch. 9 section « Jeudi 14 h, vous ne répondez pas »).",
+                "severity": "majeur",
+                "criterion": "rappels",
+                "suggestion": "Garder la formulation complète une seule fois, au chapitre 1, et la décliner ensuite en variantes courtes et concrètes (« il repart de la page que vous lui remettez, rien d'autre »), en la supprimant des encadrés quand elle figure déjà dans le corps du chapitre.",
+                "explanation": "Le rappel est nécessaire dans un répertoire, mais il est ici servi dans sa version longue et identique à chaque couture, parfois deux fois dans le même chapitre (corps + À retenir). En lecture continue, la phrase devient un tic : elle cesse d'informer dès la troisième occurrence et ralentit chaque relance de chapitre."
+            },
+            {
+                "quote": "un tribunal californien a condamné en septembre 2025 l’avocat Amir Mostafavi à 10 000 dollars pour avoir déposé un mémoire d’appel dont 21 des 23 citations juridiques étaient inventées",
+                "location": "Chapitre 9, section « Ce qui part avec la page, ce qui reste dans votre bureau », 6e paragraphe — après un premier traitement complet au chapitre 3 (section « Dix mille dollars, et le rappel du tribunal ») et une mention déjà détaillée au chapitre 1.",
+                "severity": "important",
+                "criterion": "rappels",
+                "suggestion": "Au chapitre 9, réduire à une incise d'une ligne (« le signataire reste responsable, on l'a vu avec l'affaire du mémoire aux 21 citations inventées ») et réserver le récit complet au seul chapitre 3.",
+                "explanation": "L'affaire est racontée trois fois dans le livre, dont deux fois avec les mêmes chiffres et la même source. Au chapitre 9, elle occupe un paragraphe entier au moment précis où le lecteur attend la fermeture du test de lecture silencieuse : l'énergie de la dernière unité retombe sur un fait déjà connu."
+            },
+            {
+                "quote": "En 2025, Deloitte Australia a remis un rapport au ministère du Travail australien.",
+                "location": "Chapitre 5, section « Ce que la deuxième passe aurait attrapé », 2e paragraphe — le chapitre 4 s'ouvrait déjà sur la même affaire (« un rapport de 237 pages, facturé environ 251 000 € »).",
+                "severity": "important",
+                "criterion": "energie",
+                "suggestion": "Au chapitre 5, remplacer le récit par l'exemple maison déjà présent dans le chapitre — la phrase « Un montant de reprise a été retenu comme base de travail » — et n'en garder de Deloitte que la nature de l'écart en une ligne.",
+                "explanation": "Deux chapitres consécutifs s'appuient sur la même affaire, avec les mêmes détails (travaux universitaires inexistants, jugement fédéral, notes de bas de page fabriquées, chercheur de Sydney, remboursement partiel). Sur la couture 4→5, le lecteur relit un paragraphe déjà lu quelques pages plus tôt : l'accélération promise par l'ouverture du chapitre 5 (deux verdicts contradictoires) s'interrompt net."
+            },
+            {
+                "quote": "C’est le même geste qu’au chapitre cinq, quand vous avez posé vos trois critères de",
+                "location": "Chapitre 9, section « Réparez sous ses yeux, pas après son départ », 2e paragraphe (« Premier point, le format »).",
+                "severity": "important",
+                "criterion": "transition",
+                "suggestion": "Remplacer les renvois numérotés par le contenu minimal qui les rend autonomes : « un critère qui ne se vérifie que par votre œil n'est pas écrit — c'est la règle des trois critères de standard de qualité ».",
+                "explanation": "Le livre se présente comme un répertoire dont chaque unité se suffit, mais la couture 8→9 s'appuie sur un renvoi numéroté qui suppose la lecture linéaire : le lecteur entré par le chapitre 9 tombe sur un « chapitre cinq » qu'il n'a pas lu et sur un geste dont il ne dispose pas. Le même effet se produit un peu plus loin avec « les trois passes que vous conduisez depuis le chapitre cinq » et « la page de mandat que vous avez écrite au chapitre quatre »."
+            },
+            {
+                "quote": "Ce qu’elles deviennent ensuite — une ligne de mandat — se joue au chapitre suivant.",
+                "location": "Chapitre 5, section « S'arrêter au constat », 2e paragraphe.",
+                "severity": "mineur",
+                "criterion": "promesse-tremplin",
+                "suggestion": "Écrire la destination en une phrase autonome — « ces deux lignes descendent au bas de la page de mandat, où elles seront rejouées en entrée » — sans nommer le chapitre suivant.",
+                "explanation": "L'unité produit deux lignes à l'impératif puis refuse de dire ce qu'on en fait, en renvoyant la réponse ailleurs. Dans un répertoire où l'ordre est permutable, cette dette n'est jamais soldée pour qui lit ce seul chapitre, et pour le lecteur continu elle affaiblit la fermeture d'un chapitre par ailleurs très tenu : la boucle ouverte (« que cherchez-vous avant d'ouvrir le document ») se referme, mais le chapitre se termine sur une promesse externe plutôt que sur son propre acquis."
+            },
+            {
+                "quote": "En 2018, selon Reuters, Amazon a abandonné un outil de tri de CV qui pénalisait systématiquement les candidatures féminines.",
+                "location": "Chapitre 8, section « L'extension se confronte d'abord à ce qui est déjà écrit », 4e paragraphe — l'affaire était déjà exposée au chapitre 3, section « Quand la sortie touche une personne ».",
+                "severity": "mineur",
+                "criterion": "energie",
+                "suggestion": "Au chapitre 8, condenser en une phrase adossée à la ligne rouge (« un tri de candidatures produit un résultat lisse dont rien ne signale ce qui s'est joué dedans — on l'a vu ») et enchaîner directement sur l'avenant refusé.",
+                "explanation": "Troisième anecdote dupliquée du livre, avec la même explication du mécanisme (dix ans de CV majoritairement masculins, biais invisible pièce par pièce). Elle arrive au moment le plus vif du chapitre 8 — l'extension qui bute sur la ligne rouge — et en casse la vitesse : le lecteur continu a déjà le mécanisme en tête et attend l'arbitrage, pas le rappel."
+            }
+        ],
+        "judgeKey": "J17-fluidite",
+        "language": "fr",
+        "targetId": "manuscrit",
+        "createdAt": "2026-08-16T23:39:00.462",
+        "updatedAt": "2026-08-16T23:39:00.462",
+        "targetType": "book",
+        "humanOverride": false
+    },
+    {
+        "id": "cmswfry53002a7kq8gzt08qo5",
+        "loop": 1,
+        "runId": "cmsug0m9r00037k7o9vqpftad",
+        "score": 5.6,
+        "passed": false,
+        "charges": [
+            {
+                "quote": "Le mandat écrit pour le tri des candidatures n’est pas le dernier.",
+                "location": "Conclusion, avant-dernier paragraphe",
+                "severity": "majeur",
+                "criterion": "contradictions",
+                "suggestion": "Remplacer l'exemple par une tâche qui a passé les deux filtres (la revue du pipeline, ou la synthèse des dossiers d'investissement du chapitre 8), et réserver le tri des candidatures à ce qui reste hors mandat.",
+                "explanation": "Le chapitre 8 consacre une section entière à démontrer l'inverse : confronté à la ligne rouge, le tri des candidatures « ne passe pas », il est déclaré hors mandat parce qu'il touche des personnes nommées, et le texte ferme explicitement la porte au contournement (« Ouvrir une seconde page ne blanchit rien »). Le chapitre 3 pose la même borne. La conclusion célèbre donc comme acquis un mandat que le livre a interdit d'écrire, ce qui annule la démonstration la plus engageante de l'ouvrage."
+            },
+            {
+                "quote": "Dernière règle de la période : pendant ces quatre semaines, ne changez pas le périmètre de la page.",
+                "location": "Chapitre 7 « Une délégation sans date est un abandon », section « Deux dates, une page », dernier paragraphe",
+                "severity": "important",
+                "criterion": "contradictions",
+                "suggestion": "Trancher explicitement au chapitre 8 : rappeler la règle du chapitre 7, puis dire qu'un avenant écrit en cours de période est licite mais remet le compteur à zéro et sacrifie la série de quatre productions comparables en cours.",
+                "explanation": "Le contrat de lecture pose que l'extension se décide à la date de revue, et le chapitre 7 l'énonce comme règle de la période. Or le chapitre 8 met en scène un avenant daté du 9 mars sur un mandat écrit le 19 février et à réviser le 19 mars, donc en pleine période d'essai, sans jamais signaler qu'il enfreint la règle du chapitre 7. La phrase « fait repartir le compteur de quatre semaines » atténue sans trancher : le lecteur ne sait pas s'il a le droit d'étendre avant l'échéance ou s'il doit attendre."
+            },
+            {
+                "quote": "Confiez alors une pièce de plus, une seule, et repartez pour quatre semaines.",
+                "location": "Chapitre 7, section « Le bilan : quatre dossiers, trois questions », issue « Étendre »",
+                "severity": "important",
+                "criterion": "contradictions",
+                "suggestion": "Harmoniser : au chapitre 7, formuler l'extension comme « une tâche de plus au même format et sur les mêmes pièces », ou préciser qu'ajouter une pièce d'entrée relève du second mandat au sens du chapitre 8.",
+                "explanation": "Le chapitre 8 pose un critère unique et sans nuance : « Même format de rendu et même dossier d’entrées : vous étendez. Sinon, vous ouvrez un second mandat. » Ajouter une pièce modifie le dossier d'entrées, donc l'issue « étendre » du chapitre 7 tombe, selon le chapitre 8, du côté du second mandat. Deux règles concurrentes sur le même geste, à un chapitre de distance."
+            },
+            {
+                "quote": "Entrez par un chapitre précis si vous cherchez une page : chacun rappelle en ouverture la page dont il part.",
+                "location": "Préambule, troisième paragraphe",
+                "severity": "important",
+                "criterion": "promesses",
+                "suggestion": "Ajouter en tête de chaque chapitre une ligne de rappel du document acquis (« Vous arrivez ici avec votre page de mandat et vos trois critères écrits »), avant la scène d'ouverture.",
+                "explanation": "Cette promesse d'usage n'est tenue par aucun des chapitres 5 à 9 : le chapitre 5 ouvre sur la double relecture du 12 mars, le chapitre 6 sur les cinq reprises de ton, le chapitre 7 sur les quatre dossiers de jeudi, le chapitre 8 sur l'ajout entre deux portes, le chapitre 9 sur la veille de départ. Aucun n'annonce en ouverture la page dont il part (mandat rédigé, ligne rouge, critères de standard). Le lecteur qui entre en cours de route, ce que le préambule autorise explicitement, ne trouve pas le rappel promis."
+            },
+            {
+                "quote": "Selon intelligence-artificielle.developpez.com, plus de 200 économistes et chercheurs, dont 16 lauréats du prix Nobel, ont publié en juillet 2026 une déclaration commune avertissant que l’intelligence artificielle pourrait transformer l’économie à une vitesse et à une échelle dépassant celles des grandes transformations industrielles passées.",
+                "location": "Chapitre 9, section « Ce que la délégation déplace, et ce que ce livre ne traite pas », deuxième paragraphe",
+                "severity": "important",
+                "criterion": "promesses",
+                "suggestion": "Supprimer la référence aux 200 économistes ou la réduire à une note de bas de page, et recentrer le passage sur la seule règle utile au lecteur : dire à son premier cercle quelles tâches nommées se déplacent.",
+                "explanation": "Le contrat de lecture borne l'ouvrage au travail personnel et au premier cercle, et exclut le déploiement à l'échelle de l'entreprise, la conduite du changement et tout effet mesuré sur l'activité. Cette digression macroéconomique, suivie de l'injonction à annoncer le déplacement des tâches à l'équipe, ouvre précisément le terrain de la conduite du changement, dans le paragraphe même où le livre s'apprête à le déclarer « dehors ». La borne est affaiblie par sa propre page."
+            },
+            {
+                "quote": "Que votre second s’appelle ChatGPT, Claude ou Axion-IA, cette règle-là ne change pas.",
+                "location": "Chapitre 1 « Le rendu était fidèle, pas tiède », section « Je donne trois phrases à mes équipes, et ça marche », avant-dernier paragraphe",
+                "severity": "mineur",
+                "criterion": "promesses",
+                "suggestion": "Écrire « quel que soit l'assistant que vous avez choisi » et retirer les noms de produits et de marques de la ligne, y compris celle de l'auteur.",
+                "explanation": "Le hors-scope interdit toute évaluation de fournisseur et toute recommandation d'abonnement. Nommer trois produits, dont le service de l'auteur, place une marque sur le même plan que les assistants du marché : la neutralité annoncée au chapitre 1 (« Ce qui suit ne compare aucune solution du marché ») s'en trouve entamée dans le même chapitre, et le procédé se répète au chapitre 2 (« un service comme Axion-IA ») et au chapitre 9."
+            },
+            {
+                "quote": "facturé environ 251 000 € {{lexique:mandat}}",
+                "location": "Chapitre 4 « Quatre revues, jamais la même », premier paragraphe de la scène d'ouverture",
+                "severity": "important",
+                "criterion": "terminologie",
+                "suggestion": "Retirer les deux balises orphelines et poser le renvoi {{lexique:mandat}} sur la première occurrence réelle du mot dans le chapitre, dans la section « La page de mandat, rédigée maintenant ».",
+                "explanation": "La balise de lexique est accolée à un montant en euros, où le mot « mandat » n'apparaît pas ; la même anomalie se répète trois lignes plus bas (« Rien ne dit ce que la commande stipulait {{lexique:mandat}} »). Le renvoi de lexique pointe donc vers un terme absent du texte porteur, ce qui produira dans le rendu final un lien orphelin sur un chiffre, et brouille l'ancrage du terme central du livre au moment précis où le chapitre va rédiger la page de mandat."
+            },
+            {
+                "quote": "En septembre 2025, la cour d’appel de Californie a condamné l’avocat Amir Mostafavi à 10 000 dollars pour un mémoire d’appel dont 21 des 23 citations juridiques étaient inventées (chapitre 3)",
+                "location": "« L'essentiel du livre », section 3 « Ce qui ne quitte jamais votre bureau », troisième puce",
+                "severity": "mineur",
+                "criterion": "terminologie",
+                "suggestion": "Uniformiser sur « un tribunal californien, selon droit.developpez.com » dans les trois occurrences et supprimer la mention « (chapitre 3) » du récapitulatif.",
+                "explanation": "Le chapitre 3 et le chapitre 9 désignent tous deux « un tribunal californien », en attribuant l'information à droit.developpez.com ; le récapitulatif transforme la juridiction en « cour d'appel de Californie » et laisse en outre un résidu de fabrication éditoriale, « (chapitre 3) », au milieu d'une puce de synthèse. Une même source citée trois fois doit produire la même désignation, sous peine d'affaiblir l'usage que le livre fait de ce cas."
+            }
+        ],
+        "judgeKey": "J4-coherence",
+        "language": "fr",
+        "targetId": "manuscrit",
+        "createdAt": "2026-08-16T23:28:51.351",
+        "updatedAt": "2026-08-16T23:28:51.351",
+        "targetType": "book",
+        "humanOverride": false
+    },
+    {
+        "id": "cmswg2qjm002p7kq8968x23aj",
+        "loop": 1,
+        "runId": "cmsug0m9r00037k7o9vqpftad",
+        "score": 3.5,
+        "passed": false,
+        "charges": [
+            {
+                "quote": "Une production bien formulée n’est pas une production vérifiée.",
+                "location": "Chapitre 5, section « Ce que la deuxième passe aurait attrapé » — et à l'identique dans l'essentiel (point 5), au chapitre 1 (section « La phrase, relue par un arrivant »), au chapitre 5 (encadré à retenir), au chapitre 6 (section « Ce qu'une ligne de plus ne règle pas ») et au chapitre 9 (section « Ce qui part avec la page »)",
+                "severity": "majeur",
+                "criterion": "formules",
+                "suggestion": "Ne garder la formulation d'origine qu'à un seul endroit (le chapitre 5, où elle est démontrée par le cas Deloitte) et la décliner ailleurs en l'ancrant sur la scène locale : au ch. 6 « les cinq corrections de lundi n'ont vérifié aucun chiffre » ; au ch. 9 « votre bras droit peut constater l'écart, pas attester le montant » ; au ch. 8 « un rendu au bon format n'a pas pour autant été recoupé ».",
+                "explanation": "La même phrase, au mot près, revient au moins cinq fois dans le manuscrit. Le contrat de mécaniques demande explicitement que le mantra revienne mais que sa formulation change à chaque unité ; ici la formule est collée telle quelle, ce qui la transforme en tic de manuscrit plutôt qu'en rappel travaillé. Le lecteur reconnaît la phrase avant de la lire et cesse de la lire."
+            },
+            {
+                "quote": "est conservé d’une session à l’autre dépend de la configuration et du contrat souscrit",
+                "location": "Formule reprise à l'identique dans l'introduction, l'essentiel (point 1), le chapitre 2 (« Ce que vos tâches ont de trop particulier »), le chapitre 5, le chapitre 6 (ouverture et encadré à retenir), le chapitre 7 (« Ce que votre second ne fait pas entre deux lundis »), le chapitre 9 (« Jeudi 14 h, vous ne répondez pas » et encadré à retenir)",
+                "severity": "majeur",
+                "criterion": "formules",
+                "suggestion": "Poser la formulation complète une seule fois, au chapitre 1, et la remplacer ensuite par des variantes situées et non redondantes : ch. 6 « rien ne vous garantit que le fil de lundi existe encore lundi prochain — vérifiez-le dans vos réglages » ; ch. 7 « ne pariez pas sur une progression entre deux lundis tant que vous n'avez pas ouvert vos paramètres » ; ch. 9 renvoyer d'un mot au chapitre 1 plutôt que reprendre la clause entière.",
+                "explanation": "La réserve sur la mémoire est une exigence de prudence du livre, mais elle est copiée-collée dans la même syntaxe huit fois ou plus. La prudence devient une clause de style, indistinguable d'une mention légale, et perd son effet là où elle porte réellement un argument (chapitres 6 et 7)."
+            },
+            {
+                "quote": "un mémoire d’appel dont 21 des 23 citations juridiques étaient inventées",
+                "location": "Essentiel, point 3 — repris quasi mot pour mot au chapitre 9, section « Ce qui part avec la page, ce qui reste dans votre bureau », et développé aux chapitres 1 (« Je donne trois phrases à mes équipes ») et 3 (« Dix mille dollars, et le rappel du tribunal »)",
+                "severity": "majeur",
+                "criterion": "exemples",
+                "suggestion": "Traiter le cas en entier une seule fois, au chapitre 3 où il porte la ligne rouge. Au chapitre 1, le remplacer par un manque interne à la scène du 12 mars (un montant non validé glissé dans le résumé). Au chapitre 9, ne le rappeler qu'en incise explicitement rétrospective — « le mémoire du chapitre trois » — sans redonner ni chiffres ni citation du tribunal.",
+                "explanation": "Le même cas Mostafavi illustre successivement trois points distincts — le second comble les trous par du plausible (ch. 1), l'exposition du signataire (ch. 3), la non-transmissibilité de la relecture (ch. 9) — sans jamais être requalifié comme rappel : chaque occurrence le réintroduit à neuf, avec les mêmes chiffres et la même phrase de tribunal. C'est exactement le repère « le même exemple illustre trois points différents »."
+            },
+            {
+                "quote": "citait un jugement fédéral au moyen d’une phrase jamais prononcée",
+                "location": "Chapitre 5, section « Ce que la deuxième passe aurait attrapé » — phrase identique au chapitre 4, ouverture (« Lundi 8 h 40 », rapport Deloitte de 237 pages)",
+                "severity": "important",
+                "criterion": "exemples",
+                "suggestion": "Garder le récit complet au chapitre 5, où il démontre la vérifiabilité des faits avancés, et réduire l'ouverture du chapitre 4 à une phrase sans détail (« un rapport public remis sans contrôle de sortie »), ou l'inverse — mais dans tous les cas, la seconde occurrence doit s'annoncer comme un rappel et n'ajouter qu'un angle neuf.",
+                "explanation": "Le rapport Deloitte est raconté deux fois à quelques pages d'écart, avec la même énumération d'erreurs (travaux inexistants, jugement fédéral, notes de bas de page fabriquées, vingtaine d'erreurs, chercheur de Sydney) et le même remboursement partiel. Aucun des deux passages ne signale au lecteur qu'il relit le même dossier, alors que le chapitre 4 sert le choix de la tâche et le chapitre 5 la deuxième passe."
+            },
+            {
+                "quote": "abandonné un outil de tri de CV qui pénalisait systématiquement les candidatures féminines",
+                "location": "Chapitre 8, section « L'extension se confronte d'abord à ce qui est déjà écrit » — même exemple et même leçon qu'au chapitre 3, section « Quand la sortie touche une personne »",
+                "severity": "important",
+                "criterion": "exemples",
+                "suggestion": "Au chapitre 8, supprimer le récit et n'en garder que la conséquence opérationnelle sur l'arbitrage — « la troisième ligne de votre ligne rouge, écrite au chapitre trois, arrête cet ajout » — pour que le chapitre porte sur l'avenant et non sur les biais, déjà traités.",
+                "explanation": "L'exemple Amazon est resservi avec la même conclusion, formulée deux fois presque à l'identique : « Regardez le mécanisme, pas l'entreprise » au chapitre 3, « Retenez le mécanisme, pas le procès » au chapitre 8. La reprise n'apporte pas de point neuf : dans les deux cas elle sert à interdire les sorties touchant une personne nommée."
+            },
+            {
+                "quote": "L’erreur relève du mode de fonctionnement et se traite par le contrôle, pas par le signalement.",
+                "location": "Chapitre 5, section « Ce que la deuxième passe aurait attrapé » — phrase identique au chapitre 6, section « Le lundi suivant, la vérification »",
+                "severity": "important",
+                "criterion": "formules",
+                "suggestion": "Conserver la phrase au chapitre 5 et, au chapitre 6, la reformuler depuis la scène : « Vous n'avez pas un fournisseur à alerter, vous avez une ligne à réécrire. »",
+                "explanation": "Formulation reprise mot pour mot dans deux chapitres consécutifs, sur deux objets différents (référence inventée d'un côté, ton commercial de l'autre). La répétition littérale donne l'impression d'un paragraphe recopié plutôt que d'une règle rappelée."
+            },
+            {
+                "quote": "un texte qui part sous votre signature se relit entièrement avant de partir",
+                "location": "Chapitre 7, section « Le verdict sur la revue du pipeline » — même idée reformulée quasi à l'identique au chapitre 5 (« ce qui porte votre signature se relit en entier »), au chapitre 6 (« vous les relisez entièrement, ligne à ligne, avant tout envoi »), au chapitre 8 (« Ce qui porte votre signature se relit entièrement, avant de partir ») et au chapitre 9",
+                "severity": "important",
+                "criterion": "idees",
+                "suggestion": "Faire avancer la règle à chaque retour au lieu de la répéter : au ch. 5 la relier aux trois passes (« la relecture intégrale s'ajoute aux passes, elle ne les remplace pas » — déjà présent, à garder seul) ; au ch. 7 la remplacer par un point neuf (« un mandat maintenu quatre fois ne change pas ce que vous signez ce jeudi-là ») ; au ch. 8 la supprimer purement, puisque le ch. 9 en fait sa démonstration de non-transmissibilité.",
+                "explanation": "La règle de relecture est posée une fois pour toutes dans le préambule et au chapitre 3 ; elle est ensuite réaffirmée en clôture de cinq chapitres sans jamais gagner un cran de précision (que relit-on exactement, dans quel ordre, en combien de temps). C'est une idée resservie en garde-fou, pas une reprise qui progresse."
+            },
+            {
+                "quote": "document accepté n’est pas un document lu avec la même attention de bout en bout",
+                "location": "Chapitre 4, section « Ce que vous lui posez sur le bureau » — repris tel quel au chapitre 5, section « Ce que la deuxième passe aurait attrapé »",
+                "severity": "important",
+                "criterion": "idees",
+                "suggestion": "Au chapitre 5, transformer la reprise en progression explicite : « C'est la raison pour laquelle vous avez découpé le dossier d'entrées au chapitre quatre ; la deuxième passe en est le contrôle en sortie. »",
+                "explanation": "L'idée du document long inégalement traité est posée au chapitre 4 pour justifier le découpage du dossier d'entrées, puis reprise à l'identique au chapitre 5 pour justifier la deuxième passe, sans que la seconde occurrence signale l'appui sur la première ni ajoute quoi que ce soit. Deux chapitres se partagent la même affirmation avec la même formulation."
+            },
+            {
+                "quote": "vous n’avez pas écrit, vous ne l’avez pas délégué",
+                "location": "Chute du chapitre 2 (« Ce que vous n'avez pas écrit, vous ne l'avez pas délégué. ») — reprise au chapitre 5, section « Trois critères qu'un tiers peut cocher sans vous »",
+                "severity": "mineur",
+                "criterion": "idees",
+                "suggestion": "Au chapitre 5, ancrer la variante sur le standard : « Un critère que vous n'avez pas posé, personne ne le cochera à votre place. »",
+                "explanation": "La déclinaison du mantra est reprise deux fois dans les mêmes termes. Le contrat impose que le retour du mantra serve une progression et change de formulation ; ici, la seconde occurrence n'apporte aucun angle propre au contrôle et se contente de recopier la variante du chapitre 2."
+            }
+        ],
+        "judgeKey": "J5-anti-redondance",
+        "language": "fr",
+        "targetId": "manuscrit",
+        "createdAt": "2026-08-16T23:37:14.721",
+        "updatedAt": "2026-08-16T23:37:14.721",
+        "targetType": "book",
+        "humanOverride": false
+    },
+    {
+        "id": "cmswfu12p002d7kq8fkil3y71",
+        "loop": 1,
+        "runId": "cmsug0m9r00037k7o9vqpftad",
+        "score": 6.3,
+        "passed": false,
+        "charges": [
+            {
+                "quote": "Contrôler mesure un écart à des critères écrits ; relire au jugement du jour ne mesure rien.",
+                "location": "Partie « L'essentiel du livre », section 5 « Relire n'est pas contrôler », première puce",
+                "severity": "majeur",
+                "criterion": "plages-arides",
+                "suggestion": "Soit déplacer ce bloc en fin d'ouvrage comme mémento, soit ancrer chaque section sur une demi-scène de trois lignes (« Mercredi 8 h 40, vous trouvez le compte rendu propre. Vendredi soir, le même texte vous arrête. »), de sorte qu'aucune section ne dépasse deux puces abstraites d'affilée.",
+                "explanation": "Cette section appartient à un bloc d'environ huit cents mots — les neuf sections de l'essentiel plus « Les gestes à poser » — qui ne contient aucune scène datée, aucun dialogue, aucun personnage : uniquement des règles énoncées à l'impératif ou au présent de vérité générale. C'est le registre d'exposé que le livre combat partout ailleurs, et il est placé en tête, là où le lecteur décide s'il continue. Pire, ce récapitulatif livre toutes les chutes à l'avance : quand la scène des deux relectures contradictoires arrive au chapitre 5, on connaît déjà le verdict, et la boucle ouverte ne peut plus se refermer sur rien."
+            },
+            {
+                "quote": "Ce qui est conservé d’une session à l’autre dépend de la configuration et du contrat souscrit.",
+                "location": "Formule répétée quasi verbatim dans au moins sept endroits : chapitre 2 (« Ce que vos tâches ont de trop particulier »), chapitre 4 (à-retenir), chapitre 6 (ouverture, section « Il a compris tout de suite », à-retenir), chapitre 7 (« Ce que votre second ne fait pas entre deux lundis »), chapitre 9 (« Jeudi 14 h, vous ne répondez pas », à-retenir), Introduction, Conclusion",
+                "severity": "majeur",
+                "criterion": "envie",
+                "suggestion": "Poser la clause une fois en toutes lettres au chapitre 1, puis la varier ensuite par la scène plutôt que par la formule : « Elle ne se souvient pas de vos cinq reprises de lundi dernier ; vérifiez sur votre propre installation ce qu'elle garde. » Réserver la formulation complète à un seul rappel, en fermeture.",
+                "explanation": "Ce n'est pas le mantra central du livre, qui a droit au retour : c'est une clause de prudence juridique, recopiée mot pour mot d'un chapitre à l'autre. À la troisième occurrence le lecteur la saute, à la cinquième il l'anticipe et son œil décroche du paragraphe entier. Le procédé abîme le passage où l'idée est vraiment utile — la démonstration du recadrage écrit au chapitre 6 — parce qu'on l'a déjà lue quatre fois avant d'y arriver."
+            },
+            {
+                "quote": "le signataire reste entièrement responsable du contenu qu’il signe, quel que soit l’outil utilisé pour le produire",
+                "location": "Chapitre 9, section « Ce qui part avec la page, ce qui reste dans votre bureau » ; formulation quasi identique au chapitre 3, section « Dix mille dollars, et le rappel du tribunal », et dans l'essentiel du livre, section 3, ainsi qu'au chapitre 1",
+                "severity": "important",
+                "criterion": "envie",
+                "suggestion": "Un exemple, un chapitre. Garder Mostafavi au chapitre 3 en récit complet, et n'y renvoyer ailleurs que par une incise de six mots (« comme le mémoire d'appel du chapitre 3 »). Trouver pour le chapitre 9 un cas propre à l'absence : un document parti sous une signature pendant une semaine de congés.",
+                "explanation": "L'affaire Mostafavi est racontée quatre fois avec les mêmes éléments — 10 000 dollars, 21 citations sur 23, la même phrase de principe. Un exemple qui revient sans apporter d'angle neuf cesse d'être une surprise et devient un bouchon : au chapitre 9, le lecteur qui a déjà lu le récit deux fois saute le paragraphe, et il saute avec lui la règle de non-transmission de la relecture qui s'y accroche. Même mécanisme pour Deloitte, raconté au chapitre 4 puis quasi mot pour mot au chapitre 5, et pour Amazon, raconté au chapitre 3 puis au chapitre 8."
+            },
+            {
+                "quote": "Ce déplacement est le seul qui compte.",
+                "location": "Conclusion, deuxième paragraphe",
+                "severity": "important",
+                "criterion": "plages-arides",
+                "suggestion": "Remplacer deux de ces paragraphes par une scène courte et datée du même dirigeant six semaines plus tard — le jeudi de la revue des mandats, deux pages sur la table, une décision prise et une refusée — et laisser le bilan se déduire de la scène.",
+                "explanation": "La conclusion enchaîne ensuite six paragraphes de bilan — « Vous ne jugez plus un rendu à l'instinct du jour », « Cette méthode ne s'arrête pas à la troisième tâche déléguée » — soit près de six cents mots sans une seule scène nouvelle. Le comité du 12 mars et le lundi matin y sont rappelés comme souvenirs, pas rejoués comme moments. C'est la place la plus coûteuse pour une plage aride : le lecteur qui a tenu neuf chapitres finit en apnée d'abstraction, alors que c'est là qu'il devrait avoir envie de poser le geste."
+            },
+            {
+                "quote": "plus de 200 économistes et chercheurs, dont 16 lauréats du prix Nobel",
+                "location": "Chapitre 9, section « Ce que la délégation déplace, et ce que ce livre ne traite pas », deuxième paragraphe",
+                "severity": "mineur",
+                "criterion": "envie",
+                "suggestion": "Couper la référence et garder uniquement sa conséquence pratique, qui est bonne et située : nommer à son premier cercle ce que la page déplace avant qu'ils le découvrent dans un rendu du lundi matin. Une phrase, pas de statistique.",
+                "explanation": "Cette déclaration macroéconomique arrive dans le dernier chapitre, juste après la scène forte du bras droit qui lit la page en silence, et le texte reconnaît lui-même qu'elle ne tranche rien : le lecteur passe de son bureau à l'économie mondiale, au conditionnel, pour revenir aussitôt à son bureau. L'énergie de la scène de lecture silencieuse retombe, et le paragraphe se lit comme une caution ajoutée après coup plutôt que comme une avancée. Même effet, plus tôt, avec l'étude Microsoft–Carnegie Mellon au chapitre 5, elle aussi assortie d'une mise en garde qui la désamorce."
+            }
+        ],
+        "judgeKey": "J6-ennui",
+        "language": "fr",
+        "targetId": "manuscrit",
+        "createdAt": "2026-08-16T23:30:28.465",
+        "updatedAt": "2026-08-16T23:30:28.465",
+        "targetType": "book",
+        "humanOverride": false
+    },
+    {
+        "id": "cmswfvtq5002g7kq87em3odv5",
+        "loop": 1,
+        "runId": "cmsug0m9r00037k7o9vqpftad",
+        "score": 6.2,
+        "passed": false,
+        "charges": [
+            {
+                "quote": "plus de 200 économistes et chercheurs, dont 16 lauréats du prix Nobel, ont publié en juillet 2026 une déclaration commune",
+                "location": "Chapitre 9, section « Ce que la délégation déplace, et ce que ce livre ne traite pas », deuxième paragraphe",
+                "severity": "majeur",
+                "criterion": "generalites",
+                "suggestion": "Supprimer la référence aux Nobel et garder uniquement la scène : nommer les trois tâches précises qui changent de mains (mise en forme du compte rendu, première version de la synthèse, relance des lignes de pipeline) et la phrase que le dirigeant dit à la personne concernée, mot pour mot.",
+                "explanation": "C'est le paragraphe le plus interchangeable du manuscrit : un appel à l'autorité macro-économique, au conditionnel, qui n'engage rien de la méthode et qu'on lit à l'identique dans tout ouvrage grand public sur l'IA. Il contredit en outre le périmètre revendiqué deux paragraphes plus bas (« votre travail personnel et celui de votre premier cercle ») et affaiblit le seul angle qui compte ici — ce que la page de mandat déplace concrètement dans la semaine du bras droit."
+            },
+            {
+                "quote": "Une demande exécutable nomme quatre choses : le destinataire, la longueur, l’usage prévu, les interdits.",
+                "location": "« L'essentiel du livre », section 1, deuxième puce (reprise en développement au chapitre 1, section « Cette personne bute sur quatre questions »)",
+                "severity": "important",
+                "criterion": "angle",
+                "suggestion": "Faire porter les quatre manques non sur la demande tapée mais sur les décisions non prises (à qui, pour quel usage, quoi exclure), et montrer explicitement qu'aucune reformulation ne les comble — par exemple en donnant une demande longue et parfaitement rédigée qui échoue quand même faute d'arbitrage écrit.",
+                "explanation": "L'angle promis est que le problème n'est pas la formulation mais l'absence de mandat écrit. Or la démonstration du chapitre 1 aboutit à une checklist de rédaction de consigne — destinataire, longueur, usage, interdits — qui est exactement le contenu de tous les guides de prompting, et que le hors-périmètre du livre déclare pourtant exclure. Le retournement contre-intuitif s'annule : on promet « ce n'est pas un problème de formulation » et on livre quatre cases de formulation."
+            },
+            {
+                "quote": "En 2018, selon Reuters, Amazon a abandonné un outil de tri de CV qui pénalisait systématiquement les candidatures féminines.",
+                "location": "Chapitre 8, section « L'extension se confronte d'abord à ce qui est déjà écrit » (l'affaire est déjà racontée au chapitre 3, section « Quand la sortie touche une personne »)",
+                "severity": "important",
+                "criterion": "generalites",
+                "suggestion": "Ne garder l'affaire qu'une seule fois, et à l'endroit où elle sert la ligne rouge (chapitre 3) ; au chapitre 8, la remplacer par ce que le dirigeant, lui, ne peut pas vérifier dans un tri de candidatures rendu par son second — une contre-vérification qu'il pourrait mener sur ses propres candidatures de la semaine.",
+                "explanation": "Le cas Amazon 2018 est l'exemple le plus rebattu du domaine, et il est ici servi deux fois, avec la même explication du mécanisme (« entraîné sur dix ans de CV en majorité masculins »). Le lecteur visé l'a déjà lu dix fois ; sa reprise à l'identique fait basculer deux sections entières dans le registre du livre IA générique, alors que la scène propre au manuscrit — l'ajout oral du jeudi et le rendu à deux formats — se suffisait pour arrêter l'extension par la ligne rouge."
+            },
+            {
+                "quote": "Une production bien formulée n’est pas une production vérifiée.",
+                "location": "Refrain répété : chapitre 5 (« Ce que la deuxième passe aurait attrapé » et {{aretenir}}), chapitre 6 (« Ce qu'une ligne de plus ne règle pas »), chapitre 8 (« Deux réserves »), chapitre 9 (« Ce qui part avec la page »)",
+                "severity": "important",
+                "criterion": "generalites",
+                "suggestion": "Ne la garder qu'au chapitre 5, où elle est démontrée par les références fabriquées ; ailleurs, décliner la conséquence spécifique au chapitre (ce qu'un avenant ne dispense pas de relire, ce qu'un recadrage écrit ne rattrape pas).",
+                "explanation": "La formule est juste et bien frappée la première fois ; à la cinquième, elle ne porte plus d'angle, elle tient lieu de démonstration. Chaque réapparition occupe la place d'un développement propre au chapitre concerné — notamment au chapitre 8, où la « seconde réserve » se réduit à ce rappel et n'apprend rien de neuf sur l'avenant."
+            },
+            {
+                "quote": "Prenez-la pour ce qu’elle est : une étude, pas une loi.",
+                "location": "Chapitre 5, section « Votre œil n'a pas de point d'appui »",
+                "severity": "mineur",
+                "criterion": "angle",
+                "suggestion": "Convertir l'observation en règle vérifiable dans les trois passes : par exemple imposer que la passe 2 s'applique en priorité aux rendus jugés bons au premier coup d'œil, et le dire comme une inversion de l'ordre spontané de relecture.",
+                "explanation": "L'appui sur l'étude Microsoft/Carnegie Mellon est amené avec toutes les précautions, puis abandonné sans conséquence opératoire : le lecteur ressort avec un avertissement moral (« plus vos rendus vous paraissent bons, moins vous les regardez ») qui n'est jamais converti en geste, alors que le chapitre entier vend l'inverse — un contrôle qui se coche. L'angle contre-intuitif du chapitre (le gabarit plutôt que l'œil) est mentionné à cet endroit, pas démontré."
+            },
+            {
+                "quote": "ce qui est conservé d’une session à l’autre dépend de la configuration et du contrat souscrit",
+                "location": "Formule reprise quasi mot pour mot dans les chapitres 1, 2, 3, 5, 6, 7 et 9",
+                "severity": "mineur",
+                "criterion": "generalites",
+                "suggestion": "Poser la clause une fois en introduction, puis la remplacer ailleurs par sa conséquence datée dans la scène concernée, et ajouter un geste unique : où regarder, dans son propre contrat ou ses réglages, pour trancher la question une bonne fois.",
+                "explanation": "La clause de prudence est nécessaire une fois, mais sa répétition à l'identique dans sept chapitres transforme un point de méthode en formule de service juridique. Elle occupe l'espace où le livre pourrait démontrer ce que le lecteur doit faire de cette incertitude : vérifier, sur sa propre installation, ce que son abonnement conserve — geste jamais décrit alors qu'il est deux fois recommandé."
+            }
+        ],
+        "judgeKey": "J7-originalite",
+        "language": "fr",
+        "targetId": "manuscrit",
+        "createdAt": "2026-08-16T23:31:52.253",
+        "updatedAt": "2026-08-16T23:31:52.253",
+        "targetType": "book",
+        "humanOverride": false
+    }
+]

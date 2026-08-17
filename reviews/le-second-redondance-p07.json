@@ -1,0 +1,26 @@
+{
+  "_": "D-153 — variation des formules répétées (voir le-second-redondance-p01.json). Chapitre le plus chargé : trois reprises de la réserve mémoire et une du mantra. C'est aussi l'un des deux chapitres où J5 note que la prudence « perd son effet là où elle porte réellement un argument » — les variations y rendent donc la réserve argumentative plutôt que déclarative.",
+  "producedBy": "variation-redondance-D153",
+  "corrections": [
+    {
+      "raison": "Occurrence 5/10. Elle conclut la scène des cinq corrections perdues : c'est l'endroit du livre où la réserve porte le plus, elle doit donc se lire comme un constat et non comme une mention légale.",
+      "before": "Ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit : vous observez un résultat, pas un mécanisme.",
+      "after": "Ce qu'il garde d'une session à l'autre se paramètre et se souscrit : ce que vous constatez est un résultat, pas un mécanisme."
+    },
+    {
+      "raison": "Occurrence 6/10, immédiatement après la métaphore du bureau vidé chaque soir. J3-exactitude reproche à cette métaphore d'affirmer un mécanisme que la phrase suivante contredit ; la variation raccroche la réserve à l'image au lieu de la juxtaposer, ce qui lève la contradiction en même temps que la répétition.",
+      "before": "session dure. Ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "session dure. Ce que la nuit emporte, en revanche, n'est pas une règle fixe : cela se paramètre et figure au contrat."
+    },
+    {
+      "raison": "Occurrence 7/10, en point de liste à retenir. Une liste doit trancher ; la clause complète y diluait la consigne.",
+      "before": "Une correction obtenue dans le fil vaut pour la session en cours, et ce qui est conservé d'une session à l'autre dépend de la configuration et du contrat souscrit.",
+      "after": "Une correction obtenue dans le fil vaut pour la session en cours ; au-delà, rien ne vous est garanti."
+    },
+    {
+      "raison": "Reprise du mantra dans un chapitre consacré au recadrage : la déclinaison le rattache au contrôle, qui est le sujet du chapitre, au lieu de citer la maxime telle quelle.",
+      "before": "Une production bien formulée n'est pas une production vérifiée.",
+      "after": "Un rendu impeccable n'est pas un rendu contrôlé."
+    }
+  ]
+}
