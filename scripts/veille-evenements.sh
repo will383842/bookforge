@@ -13,6 +13,9 @@ INTERVALLE="${2:-90}"
 
 precedent=""
 done_emis=-99
+dernier_done=-99
+tours_sans_rien=0
+alerte_posee=0
 
 while true; do
   # `|| true` : une base momentanement injoignable ne doit pas tuer la veille.
@@ -42,6 +45,30 @@ while true; do
     elif [ "$nb_done" -ge $((done_emis + 3)) ]; then
       echo "[$horloge] avance : done=$nb_done/$nb_total en_vol=$en_vol"
       done_emis="$nb_done"
+    fi
+
+    # ENLISEMENT — le silence n'est pas une preuve de bonne santé.
+    #
+    # Cette veille ne parle que sur CHANGEMENT. Un worker mort produit donc exactement le
+    # même silence qu'un worker qui travaille : run toujours `running` en base, aucune étape
+    # en vol, plus personne pour enfiler la suivante. C'est arrivé le 2026-08-17 — une
+    # commande Bash arrivée à son délai a emporté le worker, et rien ne l'a dit.
+    #
+    # La signature est nette et ne se confond avec rien : le run se dit ACTIF, RIEN n'est en
+    # vol, et le compteur ne bouge pas. Une étape longue — deux heures de salve de juges —
+    # ne déclenche pas l'alerte, puisqu'elle est, elle, en vol.
+    if [ "$statut" = "running" ] && [ "$en_vol" = "-" ] && [ "$nb_done" = "$dernier_done" ]; then
+      tours_sans_rien=$((tours_sans_rien + 1))
+    else
+      tours_sans_rien=0
+      alerte_posee=0
+    fi
+    dernier_done="$nb_done"
+
+    if [ "$tours_sans_rien" -ge 2 ] && [ "$alerte_posee" -eq 0 ]; then
+      echo "[$horloge] ⚠ ENLISEMENT : run=running, AUCUNE étape en vol, done=$nb_done/$nb_total figé." \
+        "Le worker est probablement mort — lire la fin de logs/worker.log, puis pnpm bookforge up."
+      alerte_posee=1
     fi
 
     # Terminal : le run a conclu, la veille n'a plus d'objet.
