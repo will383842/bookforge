@@ -328,8 +328,73 @@ export interface PrintPdfResult {
  * peut pas se dupliquer : il n'y a qu'un premier paragraphe dans la source, et c'est la
  * source qui le sait.
  */
+/**
+ * Longueur en dessous de laquelle un premier paragraphe est un CHAPÔ, pas un paragraphe.
+ *
+ * Une lettrine de trois lignes exige trois lignes de texte sous elle. La colonne fait
+ * environ 68 signes : il en faut donc ~200 pour que le renfoncement soit rempli.
+ * Le seuil est posé à 140 — franchement en dessous, pour ne requalifier que les cas nets.
+ */
+const SEUIL_CHAPO = 140;
+
+/** Le texte visible d'un fragment HTML, balises ôtées et entités approximées. */
+function texteVisible(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&[a-z]+;|&#\d+;/gi, "x")
+    .trim();
+}
+
+/**
+ * Marque le PREMIER paragraphe d'une pièce — celui qui porte la lettrine (D-104).
+ *
+ * Le thème visait `.corps > p:first-child`, et c'était faux pour une raison de fond :
+ * **Paged.js RECONSTRUIT les ancêtres dans chaque page**. Une pièce de dix pages produit
+ * dix `.corps`, et chacun a son `p:first-child`. La lettrine se posait donc sur le premier
+ * paragraphe de CHAQUE page — un « P » de trois lignes au milieu d'un chapitre, relevé
+ * page 14 par le juge de maquette.
+ *
+ * La garde `:not([data-split-from])` (D-092) ne réglait qu'une moitié du problème : elle
+ * écarte les paragraphes COUPÉS en deux, pas ceux qui commencent une page parce que la
+ * coupure est tombée pile entre deux paragraphes. Un attribut posé par le GÉNÉRATEUR ne
+ * peut pas se dupliquer : il n'y a qu'un premier paragraphe dans la source, et c'est la
+ * source qui le sait.
+ *
+ * ── LE CHAPÔ (2026-08-17) ────────────────────────────────────────────────────────────
+ *
+ * Huit chapitres du « Second » sur neuf ouvrent par une phrase de 48 à 83 signes : « Votre
+ * second ne vous a pas déçu. Il vous a obéi. » C'est un parti pris d'écriture, et il est
+ * bon. Il était typographiquement massacré.
+ *
+ * Une lettrine de trois lignes posée sur un paragraphe d'UNE ligne laisse deux lignes de
+ * renfoncement vides. Le paragraphe SUIVANT y remonte — avec son alinéa, puisque c'est un
+ * nouveau paragraphe. L'ouverture se lisait donc : une ligne courte, un blanc, puis un
+ * alinéa au milieu de nulle part. Sur la page la plus regardée de chaque chapitre.
+ *
+ * Un premier paragraphe court est requalifié en CHAPÔ : composé sans alinéa et sans
+ * lettrine, et c'est le paragraphe suivant — assez long, lui — qui reçoit la lettrine.
+ * C'est la grammaire classique du livre : une phrase d'attaque détachée, puis le récit qui
+ * commence. Le parti pris de l'auteur est servi au lieu d'être subi.
+ */
 export function marquerOuverture(corps: string): string {
-  return corps.replace(/<p(\s|>)/, `<p data-ouverture="1"$1`);
+  const paragraphes = [...corps.matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/g)];
+  const premier = paragraphes[0];
+  if (premier === undefined) return corps;
+
+  const court = texteVisible(premier[1] ?? "").length < SEUIL_CHAPO;
+  // Sans second paragraphe, on ne déplace rien : mieux vaut une lettrine imparfaite qu'un
+  // chapô orphelin qui laisserait le chapitre s'ouvrir sans aucune attaque composée.
+  if (!court || paragraphes.length < 2) {
+    return corps.replace(/<p(\s|>)/, `<p data-ouverture="1"$1`);
+  }
+
+  let vus = 0;
+  return corps.replace(/<p(\s|>)/g, (entier, suite: string) => {
+    vus += 1;
+    if (vus === 1) return `<p data-chapo="1"${suite}`;
+    if (vus === 2) return `<p data-ouverture="1"${suite}`;
+    return entier;
+  });
 }
 
 /**
@@ -602,7 +667,15 @@ export async function renderPrintPdf(
       interface Noeud {
         querySelector(s: string): Noeud | null;
         querySelectorAll(s: string): ArrayLike<Noeud>;
-        getBoundingClientRect(): { top: number; bottom: number; width: number };
+        getBoundingClientRect(): {
+          top: number;
+          bottom: number;
+          left: number;
+          right: number;
+          width: number;
+        };
+        /** Une par ligne composée — c'est ce qui permet de voir une ligne SEULE hors cadre. */
+        getClientRects(): ArrayLike<{ top: number; bottom: number; left: number; right: number }>;
         getAttribute(name: string): string | null;
         textContent: string | null;
       }
@@ -734,6 +807,47 @@ export async function renderPrintPdf(
         ] as (Noeud & { complete?: boolean; naturalWidth?: number })[]
       ).filter((image) => image.complete !== true || (image.naturalWidth ?? 0) === 0).length;
 
+      /**
+       * 8. TEXTE POUSSÉ HORS DE LA PAGE — LA PERTE SILENCIEUSE (2026-08-17).
+       *
+       * Paged.js ne COUPE pas ce qui déborde : il le laisse couler dans une seconde colonne
+       * hors feuille, que `.pagedjs_sheet { overflow: hidden }` masque. Le texte reste donc
+       * dans le DOM — invisible à TOUS les contrôles ci-dessus, qui lisent le DOM — et
+       * n'apparaît pas dans le PDF imprimé. Deux phrases du livre pilote ont disparu ainsi,
+       * et le rapport de fabrication était vert.
+       *
+       * Ce contrôle est le seul GÉOMÉTRIQUE de la série : il ne demande pas « le texte
+       * est-il là ? » mais « ce qui est composé tient-il dans la colonne imprimée ? ». On
+       * mesure ligne à ligne (`getClientRects`), parce qu'un paragraphe dont UNE ligne est
+       * partie garde une boîte englobante qui, elle, touche encore le cadre.
+       */
+      const texteHorsPage: number[] = [];
+      pagesDom.forEach((pageEl, index) => {
+        const zone = pageEl.querySelector(".pagedjs_page_content");
+        if (zone === null) return;
+        const cadre = zone.getBoundingClientRect();
+        for (const bloc of liste(
+          pageEl,
+          "section.piece .corps p, section.piece .corps li, section.piece .corps dt, section.piece .corps dd",
+        )) {
+          let dehors = false;
+          for (const rect of [
+            ...(bloc.getClientRects() as unknown as Iterable<{ left: number; top: number }>),
+          ]) {
+            // Une tolérance d'un pixel absorbe les arrondis de mise en page ; au-delà, la
+            // ligne est dans la colonne fantôme.
+            if (rect.left > cadre.right + 1 || rect.top > cadre.bottom + 1) {
+              dehors = true;
+              break;
+            }
+          }
+          if (dehors) {
+            texteHorsPage.push(index + 1);
+            break;
+          }
+        }
+      });
+
       return {
         total: pages.length,
         ouverturesPaires,
@@ -743,6 +857,7 @@ export async function renderPrintPdf(
         piecesPaginees,
         titresOrphelins,
         figuresCassees,
+        texteHorsPage,
       };
     };
 
@@ -887,6 +1002,23 @@ export async function renderPrintPdf(
           mesures.figuresCassees === 0
             ? "chaque image du document a des pixels"
             : `${String(mesures.figuresCassees)} figure(s) cassée(s) dans le rendu`,
+      },
+      {
+        /**
+         * LE SEUL CONTRÔLE GÉOMÉTRIQUE DE LA SÉRIE, et le seul qui puisse voir une perte.
+         *
+         * Tous les autres lisent le DOM paginé. Or la perte de texte de Paged.js laisse le
+         * texte DANS le DOM et le sort de la feuille : le rapport était vert pendant que le
+         * livre perdait des phrases. Celui-ci ne demande pas « le texte est-il là ? » mais
+         * « ce qui est composé tient-il dans la colonne imprimée ? ».
+         */
+        check: "aucun texte poussé hors de la page par la pagination (perte silencieuse)",
+        ok: mesures.texteHorsPage.length === 0,
+        detail:
+          mesures.texteHorsPage.length === 0
+            ? "chaque ligne composée tient dans la colonne imprimée"
+            : `du texte est composé HORS de la colonne imprimée — donc absent du PDF — en page ` +
+              `${mesures.texteHorsPage.join(", ")}. Le DOM est complet, le fichier ne l'est pas.`,
       },
       {
         check: "empagement : 60-70 signes par ligne (docs/13 §2 bis)",

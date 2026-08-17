@@ -56,18 +56,58 @@ describe("gutterIn — les paliers 150 / 400 au compte exact", () => {
  * vient maintenant de la SOURCE, où il n'y a qu'un premier paragraphe.
  */
 describe("marquerOuverture — un seul paragraphe porte la lettrine", () => {
+  /** Un premier paragraphe ASSEZ LONG porte la lettrine, et lui seul. */
+  const LONG =
+    "Ce premier paragraphe est délibérément assez long pour remplir les trois lignes de " +
+    "renfoncement qu'une lettrine réclame, sans quoi le paragraphe suivant y remonterait.";
+
   it("marque le PREMIER paragraphe, et lui seul", () => {
-    const corps = marquerOuverture("<p>Un.</p><p>Deux.</p><p>Trois.</p>");
-    expect(corps).toBe(`<p data-ouverture="1">Un.</p><p>Deux.</p><p>Trois.</p>`);
+    const corps = marquerOuverture(`<p>${LONG}</p><p>Deux.</p><p>Trois.</p>`);
+    expect(corps).toBe(`<p data-ouverture="1">${LONG}</p><p>Deux.</p><p>Trois.</p>`);
     expect([...corps.matchAll(/data-ouverture/g)]).toHaveLength(1);
   });
 
   it("préserve les attributs déjà posés sur ce paragraphe", () => {
     // Le rendu du pivot pose ses propres attributs ; les écraser perdrait une ancre ou
     // une référence de figure.
-    expect(marquerOuverture(`<p class="intro" id="a">Un.</p>`)).toBe(
-      `<p data-ouverture="1" class="intro" id="a">Un.</p>`,
+    expect(marquerOuverture(`<p class="intro" id="a">${LONG}</p>`)).toBe(
+      `<p data-ouverture="1" class="intro" id="a">${LONG}</p>`,
     );
+  });
+
+  /* ------------------------------------------------------- le chapô (2026-08-17) */
+
+  /**
+   * Huit chapitres du « Second » sur neuf ouvrent par une phrase de 48 à 83 signes.
+   * Une lettrine de trois lignes posée là laissait deux lignes de renfoncement vides, où le
+   * paragraphe SUIVANT remontait avec son alinéa : une ligne courte, un blanc, puis un
+   * alinéa au milieu de nulle part — sur la page la plus regardée de chaque chapitre.
+   */
+  it("un premier paragraphe COURT devient un chapô, et la lettrine passe au suivant", () => {
+    const corps = marquerOuverture(
+      `<p>Votre second ne vous a pas déçu. Il vous a obéi.</p><p>${LONG}</p><p>Trois.</p>`,
+    );
+    expect(corps).toBe(
+      `<p data-chapo="1">Votre second ne vous a pas déçu. Il vous a obéi.</p>` +
+        `<p data-ouverture="1">${LONG}</p><p>Trois.</p>`,
+    );
+    expect([...corps.matchAll(/data-ouverture="1"/g)]).toHaveLength(1);
+    expect([...corps.matchAll(/data-chapo="1"/g)]).toHaveLength(1);
+  });
+
+  it("un chapô SANS suite garde la lettrine — mieux vaut une lettrine imparfaite qu'un chapô orphelin", () => {
+    const corps = marquerOuverture("<p>Une seule phrase.</p>");
+    expect(corps).toBe(`<p data-ouverture="1">Une seule phrase.</p>`);
+    expect(corps).not.toContain("data-chapo");
+  });
+
+  it("mesure le texte VISIBLE, pas la longueur du HTML — les balises ne comptent pas", () => {
+    // Un paragraphe court alourdi de balises reste un chapô : c'est ce que LIT le lecteur
+    // qui décide, pas ce qu'écrit le générateur.
+    const corps = marquerOuverture(
+      `<p><em>Court.</em> <strong>Mais</strong> <em>balisé</em>.</p><p>${LONG}</p>`,
+    );
+    expect(corps).toContain("data-chapo");
   });
 
   it("ne confond pas `<p>` avec une balise qui COMMENCE par p", () => {

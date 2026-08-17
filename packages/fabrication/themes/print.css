@@ -30,6 +30,25 @@
   }
 }
 
+/*
+ * DESCENTE DE L'EN-TÊTE COURANT (2026-08-17) — refusé par KDP à 0,26 mm près.
+ *
+ * L'aperçu KDP a rejeté six pages du « Second » avec « ce texte est en dehors des marges » :
+ * 93, 95, 97, 99, 101, 103. Toutes recto, toutes dans le même chapitre.
+ *
+ * Mesuré sur la page rendue : l'en-tête se posait à **6,61 mm** du bord haut, pour un
+ * minimum KDP de **6,35 mm** (0,25 in). Il restait 0,26 mm — et c'est cette marge-là qui
+ * s'est révélée insuffisante, pour une raison qu'aucun contrôle générique n'aurait trouvée.
+ *
+ * LE CHAPITRE 8 S'INTITULE « **É**crivez l'avenant en une seule ligne ». C'est le SEUL
+ * titre du livre qui commence par une capitale accentuée, et l'accent de l'É monte au-dessus
+ * de la hauteur des capitales. Sur les versos, l'en-tête est « Le Second » — pas d'accent,
+ * donc pas d'erreur. D'où six pages recto d'un seul chapitre, et aucune autre.
+ *
+ * Le réglage ne dépend donc pas du titre : il dépend du DIACRITIQUE le plus haut que la
+ * langue puisse produire. On descend l'en-tête de 2 mm, ce qui porte la garde à ~2,3 mm —
+ * de quoi absorber un É, un Î, un À, ou n'importe quel titre à venir.
+ */
 /* Marges miroir : la gouttière (côté reliure) mange l'intérieur (§2 bis). */
 @page :left {
   margin-left: 0.5in;
@@ -41,6 +60,8 @@
     font-size: var(--corps-legende);
     font-variant: small-caps;
     letter-spacing: 0.06em;
+    padding-top: 6pt;
+    vertical-align: bottom;
   }
 }
 
@@ -53,6 +74,8 @@
     content: string(titre-chapitre);
     font-size: var(--corps-legende);
     font-style: italic;
+    padding-top: 6pt;
+    vertical-align: bottom;
   }
 }
 
@@ -253,6 +276,30 @@ section.piece[data-kind="chapitre"] .corps p[data-ouverture]:not([data-split-fro
   padding-right: 0.12em;
 }
 
+/*
+ * LE CHAPÔ : la phrase d'attaque courte qui ouvre huit chapitres sur neuf (2026-08-17).
+ *
+ * « Votre second ne vous a pas déçu. Il vous a obéi. » — 48 signes. Une lettrine de trois
+ * lignes posée là laissait deux lignes de renfoncement vides, dans lesquelles le paragraphe
+ * SUIVANT remontait avec son alinéa : une ligne courte, un blanc, puis un alinéa au milieu
+ * de nulle part. Sur la page la plus regardée de chaque chapitre.
+ *
+ * Le générateur requalifie donc ce premier paragraphe court en `data-chapo` et déplace la
+ * lettrine sur le suivant. Ici, on lui donne la composition qui va avec : pas d'alinéa —
+ * une attaque ne se renfonce pas —, un corps légèrement supérieur pour qu'elle se détache,
+ * et un blanc dessous qui la sépare du récit sans la couper de lui.
+ *
+ * `page-break-after: avoid` : un chapô séparé de sa suite serait pire que le défaut qu'on
+ * corrige.
+ */
+section.piece[data-kind="chapitre"] .corps p[data-chapo] {
+  text-indent: 0;
+  font-size: calc(1.09 * var(--corps));
+  line-height: calc(1.25 * var(--ligne));
+  margin-bottom: calc(0.75 * var(--ligne));
+  page-break-after: avoid;
+}
+
 h2 {
   font-size: var(--corps-h2);
   line-height: calc(1.5 * var(--ligne));
@@ -272,33 +319,67 @@ p {
   margin: 0;
   text-indent: 1.1em;
   text-align: justify;
-  /* Césure française, veuves et orphelines interdites (§2 bis). */
-  hyphens: auto;
+  /*
+   * PAS DE CÉSURE AUTOMATIQUE (2026-08-17). `hyphens: auto` était posé ici pour la
+   * discipline typographique française. Il coûtait DEUX défauts d'impression, et le
+   * second mangeait du texte.
+   *
+   * 1. Chromium césure la dernière ligne d'une page, et le reste du mot ouvre la page
+   *    suivante : « collab- / orateur » à cheval sur le saut. Paged.js ne sait pas
+   *    l'interdire — `hyphenate-limit-last` n'est pas reconnu, c'est mesuré plus bas.
+   * 2. Pire, et invisible : Paged.js tronque le paragraphe AU POINT DE CÉSURE, donc en
+   *    plein mot. Chromium recompose alors le texte retenu, qui occupe une ligne de PLUS
+   *    qu'à la mesure. Paged.js ne remesure jamais — son garde-fou `checkOverflowAfterResize`
+   *    compare à NaN et répond toujours « pas de débordement ». La ligne excédentaire coule
+   *    dans une seconde colonne hors feuille que `.pagedjs_sheet { overflow: hidden }`
+   *    masque : elle reste dans le DOM, et disparaît du PDF. Deux phrases du livre pilote
+   *    ont été perdues ainsi, sans qu'aucun contrôle ne bronche — ils lisent tous le DOM.
+   *
+   * MESURE, sur le Chromium de fabrication, 537 troncatures des paragraphes réels du livre :
+   *   hyphens:auto + text-wrap:pretty → 7/44 troncatures en plein mot débordent d'une ligne
+   *   hyphens:auto + text-wrap:wrap   → 3/73
+   *   hyphens:manual                  → 0 coupure en plein mot, 0 débordement sur 537
+   *
+   * `manual` ferme donc les deux défauts d'un seul geste. Le prix est un blanc inter-mot
+   * plus large sur un français justifié à ~68 signes la ligne. C'est un prix très inférieur
+   * à un livre qui perd des phrases.
+   *
+   * `hyphenate-limit-chars` a été retiré avec la césure : la propriété devient inerte, et
+   * elle n'a jamais tenu ce que son commentaire promettait — le PDF imprimait « finiss- /
+   * ez », deux signes après la coupe alors qu'elle en exigeait trois.
+   */
+  hyphens: manual;
+  /*
+   * LE FILET DE L'INSÉCABLE, indispensable dès que la césure automatique tombe.
+   *
+   * `hyphens: auto` rendait cassable N'IMPORTE quel mot, y compris un mot plus long que la
+   * colonne. En passant à `manual`, un tel mot devient un bloc insécable : Paged.js ne sait
+   * pas le couper, signale « Layout repeated at » et ABANDONNE tout le reste du document —
+   * défaut bien pire que celui qu'on corrigeait, et connu du dépôt (D-092). Mesuré : le
+   * test d'entrée pathologique tombe à la seconde qui suit le passage en `manual`.
+   *
+   * `overflow-wrap: break-word` ne coupe QUE ce qui ne tient pas sur une ligne à lui seul,
+   * et coupe SANS tiret. Il ne rétablit donc ni la césure de fin de page, ni la troncature
+   * en plein mot qui faisait perdre du texte : il ne s'applique jamais à un mot français
+   * ordinaire. C'est un filet contre l'abandon, pas un retour en arrière.
+   */
+  overflow-wrap: break-word;
   orphans: 2;
   widows: 2;
   /*
-   * DISCIPLINE DE CÉSURE (D-097). Le juge de maquette a relevé page 14 trois césures sur
-   * des lignes voisines et une césure en dernière ligne de page. `hyphens: auto` seul
-   * laisse le moteur couper partout, y compris sur deux lettres.
+   * `text-wrap: pretty` A ÉTÉ RETIRÉ, et ce n'est pas un choix de goût.
    *
-   * `hyphenate-limit-chars: 7 3 3` — ne couper qu'un mot d'au moins 7 signes, en laissant
-   * au moins 3 signes de chaque côté : c'est l'usage français, et cela supprime à lui seul
-   * la majorité des coupures laides.
+   * L'algorithme pèse le PARAGRAPHE ENTIER au lieu de couper ligne à ligne. Sur un
+   * paragraphe-fleuve — la fixture pathologique de `print.integration.test.ts` en compte
+   * plus de mille mots — combiné à `hyphens: manual`, Paged.js reboucle sur la même coupure,
+   * déclare « Layout repeated at » et ABANDONNE tout ce qui suit dans le document. Le PDF
+   * sort quand même : composé, ouvrable, amputé.
    *
-   * `text-wrap: pretty` — l'algorithme de composition de paragraphe de Chromium, qui pèse
-   * le paragraphe entier au lieu de couper ligne à ligne, et PÉNALISE les césures
-   * consécutives.
-   *
-   * CE QUE CE MOTEUR NE SAIT PAS FAIRE, et qu'il ne faut pas croire écrit ici : le juge
-   * demandait aussi « limiter à deux les césures consécutives » et « interdire la césure
-   * en dernière ligne d'une page ». `hyphenate-limit-lines` et `hyphenate-limit-last` sont
-   * les propriétés faites pour cela — MESURÉ sur le Chromium 151 de fabrication, aucune
-   * des deux n'est reconnue (`CSS.supports` répond non, y compris aux formes
-   * `-webkit-`). Les déclarer donnerait l'illusion de la règle sans la règle. `pretty`
-   * est ce que le moteur sait honorer ; le reste attend qu'il sache.
+   * L'audit l'avait mesuré comme « aggravant » de la perte de texte et proposait de le
+   * garder ; la fabrication réelle a tranché autrement — c'est la différence entre une
+   * mesure isolée et un livre entier qui pagine. Le gain de `pretty` portait sur la
+   * longueur des dernières lignes de paragraphe. Il ne vaut pas un livre tronqué.
    */
-  hyphenate-limit-chars: 7 3 3;
-  text-wrap: pretty;
 }
 
 h1 + p,
@@ -368,10 +449,18 @@ figure {
  * schéma dont la largeur intrinsèque tombe sous celle de la colonne se centrait en
  * flottant, et la page montrait une image qui n'était d'aplomb sur rien.
  *
- * Les schémas sont rastérisés à 3× (`svgToPngViaNavigateur`) : les agrandir jusqu'à la
- * colonne reste très au-dessus de la résolution d'impression. `max-height` garde la main
- * pour qu'une figure haute ne mange pas la page entière — d'où `object-fit: contain`, qui
- * préserve les proportions quand cette limite mord.
+ * LA COLONNE FAIT 4,95 in (6 − 0,5 de marge extérieure − 0,55 de gouttière), et c'est CE
+ * chiffre que `svgToPngViaNavigateur` prend pour cible : il calcule son facteur d'échelle
+ * pour que la figure atteigne 300 ppi une fois étirée ici.
+ *
+ * Le commentaire d'origine affirmait qu'un facteur 3 fixe restait « très au-dessus de la
+ * résolution d'impression ». C'était faux, et d'un ordre de grandeur sur les petits schémas :
+ * un SVG de 275 px rendu à 3× donne 825 px étalés sur 4,95 pouces, soit 167 ppi. Les figures
+ * du livre pilote sortaient entre 110 et 236 ppi, toutes sous la norme. Si cette largeur de
+ * colonne change, l'échelle de rendu doit changer avec elle.
+ *
+ * `max-height` garde la main pour qu'une figure haute ne mange pas la page entière — d'où
+ * `object-fit: contain`, qui préserve les proportions quand cette limite mord.
  */
 figure img {
   width: 100%;

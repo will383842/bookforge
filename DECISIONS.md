@@ -7313,3 +7313,158 @@ juste isolément**. Le seuil KDP est juste. Le plancher de 9 pt est juste. La ma
 est juste. Ce qui manquait, c'est quelqu'un pour demander si leur CONJONCTION laisse un état
 possible. La question à poser devant tout nouveau garde-fou n'est donc pas seulement « que
 refuse-t-il ? » mais **« que reste-t-il d'acceptable une fois qu'il refuse ? »**
+
+## D-157 — L'auteur du « Second » est une personne réelle, et ça change la règle de la bio
+
+Le 2026-08-17, Will a renommé l'auteur du livre : le persona fictif « Antoine Fabre » cède
+la place à **Williams Jullin**, son vrai nom. Le geste a l'air cosmétique. Il ne l'est pas.
+
+**Le nom vit à trois endroits, et n'en changer qu'un laisse le livre incohérent.**
+`AuthorPersona.penName` est la source de vérité — page de titre, `dc:creator`, kit KDP,
+JSON-LD, slug d'auteur en dérivent. `AuthorPersona.bio` se nomme elle-même dans son propre
+texte. Et la sortie de l'étape `Z7-page-auteur` porte `authorName`, `bioLong`, `bioShort` et
+ses `claims` : c'est ELLE que lisent la page « À propos de l'auteur » du livre et le nom posé
+sur la couverture, puisque `visuals.ts` relit Z7 AVANT le persona. Ne changer que le persona
+aurait produit un livre dont la couverture et la page auteur gardaient l'ancien nom, sans
+qu'aucun contrôle ne le dise — `kdp-kit.ts` alerte quand Z7 diffère du livre, mais l'alerte
+vit dans un fichier du kit que personne n'ouvre avant publication.
+
+**Ce que la réalité du nom change.** Tant que l'auteur était un persona, N.14 (« les bios
+n'inventent jamais de diplômes, titres ou expériences vérifiables ») était une précaution
+d'honnêteté commerciale. Avec un nom réel, **chaque phrase de la bio devient une affirmation
+sur une personne existante**, et la même règle devient une obligation de sourçage. La bio a
+donc été réécrite à partir de la seule fiche publique : `https://axion-ia.com/fr/equipe/williams`
+— fondateur et CEO d'Axion-IA, cabinet de conseil en IA pour TPE, PME et ETI françaises ;
+audit IA, formation, implémentation, conduite du changement ; les cinq domaines du
+`knowsAbout` de la fiche. Rien d'autre. Périmètre demandé par Will : le volet IA uniquement.
+
+**Une allégation de certification a failli être imprimée, et c'est l'incident de cette
+décision.** Une première rédaction affirmait « organisme de formation certifié Qualiopi au
+titre des actions de formation ». Elle venait d'une lecture RÉSUMÉE de la fiche en ligne. Le
+dépôt du site dit le contraire, en toutes lettres : `QUALIOPI_CERTIFICATION_OBTENUE = false`
+(`axionia/src/lib/vcard/index.ts`) — le dossier existe, la certification n'est pas obtenue.
+Le texte a été retiré avant fabrication. La leçon n'est pas « vérifier », elle est plus
+précise : **une page publique lue par un résumé n'est pas une source ; le code qui produit la
+page en est une.** Qualiopi est un label d'État, l'afficher sans l'avoir engage juridiquement,
+et un livre imprimé ne se corrige pas. La certification part dans `omitted` avec sa raison, et
+y restera tant que le drapeau du dépôt vaudra `false`.
+
+**Les superlatifs de la marque sont écartés, et c'est la décision qui mérite d'être écrite.**
+Le site porte « L'agence conseil IA N°1 en France » et « Top 1 % des experts IA ». Ce sont des
+revendications commerciales que la marque s'adresse à elle-même sur sa propre page d'accueil.
+Une page d'accueil peut les porter : elle n'engage qu'elle, et le lecteur sait lire une
+publicité. Un livre qui les reprend dans sa page « À propos de l'auteur » les fait changer de
+nature — elles deviennent une affirmation biographique, signée d'un nom réel, imprimée, et
+irrévocable une fois le broché en circulation. Elles partent donc dans `omitted`, avec la
+raison, plutôt que dans la bio. Le champ `omitted` existe exactement pour ça : rendre visible
+ce qu'on a refusé d'écrire, au lieu de le combler par une formulation vague.
+
+**Ce qui reste ouvert.** `web-package.ts` construit le `@id` de l'auteur en
+`{base}/auteurs/{slug}`, donc `https://axion-ia.com/auteurs/williams-jullin#person`. La fiche
+réelle du site est à `/fr/equipe/williams`. Le `@id` n'a pas à être une URL résolvable, mais
+docs/13 §3 ter lui donne un rôle précis — rapprocher le livre, Author Central et le site — et
+un identifiant qui ne pointe sur rien ne rapproche rien. Le segment `auteurs` est écrit en dur
+dans la fabrication : l'aligner demande une option, pas un correctif. Non tranché ici.
+
+## D-158 — Le livre déclarait un auteur que le site ne connaissait pas
+
+`buildJsonLdBook` dérivait le `@id` du nœud `Person` de l'auteur en `{site}/auteurs/{slug}`.
+La convention est raisonnable. Elle a un défaut : **le site ne l'applique pas.** Sa fiche
+fondateur est servie par `[locale]/equipe/[slug]`, en FR uniquement, et son propre JSON-LD
+déclare `https://axion-ia.com/fr/equipe/williams#person` — verrouillé de son côté par un
+test. Il n'existe aucune route `/auteurs/*` dans le dépôt du site.
+
+Le livre publiait donc `https://axion-ia.com/auteurs/williams-jullin#person` : **trois
+divergences** — le segment, le slug, et l'absence du préfixe de locale. Un `@id` n'est pas
+une URL de navigation, c'est le NOM que les moteurs et les modèles donnent à l'entité. Deux
+noms pour une personne ne décrivent pas mieux cette personne : ils la coupent en deux
+moitiés dont aucune ne fait autorité. Le livre ne renforçait pas la fiche de son auteur, il
+la concurrençait.
+
+**La page appartient à la PERSONNE, pas à la fabrication.** D'où `AuthorPersona.pageUrl` et
+`AuthorPersona.sameAs`, et non un réglage de `config.json` ou une variable d'environnement :
+un dépôt qui fabrique les livres de plusieurs auteurs n'a pas UNE page d'autorité, il en a
+une par auteur. `pageUrl` à `null` conserve exactement le comportement dérivé d'origine, donc
+aucun livre déjà publié ne change de sens.
+
+**Ce que le champ empêche, et qu'un commentaire n'aurait pas empêché.** La barre finale est
+ôtée à la source : `…/williams` et `…/williams/` sont la même page pour un humain et deux
+entités pour un moteur. Et `sameAs` est OMIS quand la liste est vide plutôt qu'émis à `[]` —
+un tableau vide affirme « cette personne n'a aucun profil public », l'absence n'affirme rien.
+
+**Le même défaut vivait dans le dépôt du site, en plus grand.** Corrigé dans la foulée :
+`buildPersonJsonLd` et `buildArticleJsonLd` avaient pour défauts `slug = "will"` et
+`authorName = "Williams"`, et posaient une `url` `/a-propos#will` — une ancre morte — SANS
+`@id`. Conséquence : chaque article sans auteur explicite fabriquait un `Person` anonyme de
+plus. Le volume éditorial du site, qui est son actif d'autorité le plus large, n'alimentait
+aucune entité. Quatre `reviewedBy` interpolaient en outre la locale, produisant
+`…/en/equipe/williams#person` — une entité sans page, puisque la fiche 404 hors FR. Tout
+converge désormais sur `FOUNDER_PERSON_ID`, une constante unique de `lib/brand.ts`, et cinq
+tests l'y tiennent — dont un qui vérifie qu'on n'attribue JAMAIS cet `@id` à un autre auteur :
+fusionner deux personnes est pire que n'en identifier aucune.
+
+**Ce qui reste, et qui n'est pas de mon ressort.** Le JSON-LD du livre pointe vers
+`{site}/livres/{slug}` comme page produit. **Cette route n'existe pas sur le site.** La créer
+n'aurait pas de sens aujourd'hui : le livre n'a ni ASIN ni fiche Amazon, et le paquet web le
+déclare lui-même `INCOMPLET` pour cette raison — la page aurait un bouton d'achat sans
+destination. Elle se construit APRÈS la publication, pas avant.
+
+## D-159 — Le livre perdait des phrases en silence ; il s'arrête désormais en criant
+
+`hyphens: auto` coûtait deux défauts d'impression, et le second mangeait du texte.
+
+**Le mécanisme, prouvé et non supposé.** Chromium césure le dernier mot d'une page. Paged.js
+tronque alors le paragraphe AU POINT DE CÉSURE — donc en plein mot. Chromium recompose le
+texte retenu, qui occupe UNE LIGNE DE PLUS qu'à la mesure. Paged.js ne remesure jamais : son
+unique garde post-layout, `checkOverflowAfterResize`, passe un `BreakToken` là où
+`findBreakToken` attend des `bounds` ; la comparaison se fait contre `NaN` et répond
+toujours « pas de débordement ». **Elle est morte.** La ligne excédentaire coule dans une
+seconde colonne hors feuille que `.pagedjs_sheet { overflow: hidden }` masque : elle reste
+dans le DOM, et n'est pas dans le PDF.
+
+**C'est pour cela qu'aucun contrôle ne voyait rien.** Les huit contrôles de `pdf.ts` lisaient
+tous le DOM paginé, où le texte perdu est PRÉSENT. Le rapport de fabrication était vert
+pendant que le livre imprimé perdait des phrases — deux, relevées par Will à la relecture :
+« vous ‖ endez jamais jusqu'au reste du tableau » et « en tenant le ‖ ifie trois affaires ».
+Le manuscrit, lui, était intact.
+
+**L'arbitrage, mesuré sur le manuscrit RÉEL, treize pièces :**
+
+| | pages | pièces | texte hors page | abandon |
+|---|---|---|---|---|
+| `hyphens: auto` | 96 | toutes | **OUI — pages 40 et 86** | non |
+| `hyphens: manual` | 98 | toutes | **non** | non |
+
+`manual` ferme la perte sans rien coûter au livre réel. Il coûte en revanche la faculté de
+couper un paragraphe de mille mots d'un seul tenant : sur cette entrée, Paged.js reboucle et
+abandonne. Neuf variantes ont été essayées avant de trancher — `overflow-wrap`, `word-break`,
+veuves et orphelines à 1, retrait de `text-wrap: pretty`, suppression de la lettrine, fer à
+gauche, sans alinéa : **toutes les variantes `manual` abandonnent, toutes les `auto`
+passent.** La cause n'est ni la lettrine, ni la justification, ni le rattrapage des veuves.
+
+**Le choix n'est donc pas « perdre du texte » contre « abandonner ».** Il est : perdre du
+texte EN SILENCE sur un livre réel, contre abandonner BRUYAMMENT sur une entrée qu'aucun
+livre écrit ne produit. Un paragraphe de mille mots d'un seul tenant n'existe pas dans un
+ouvrage. Une phrase avalée à la jonction de deux pages, si — elle était imprimée.
+
+Et l'abandon est **bloquant** (`check.blocking !== false`) : la fabrication s'arrête et le
+dit. Le pire cas du nouveau réglage est un échec visible ; le cas nominal de l'ancien était
+un livre amputé livré sans un mot.
+
+**LE VRAI CORRECTIF N'EST PAS LE RÉGLAGE, C'EST LE CONTRÔLE.** Un huitième contrôle a été
+ajouté à `pdf.ts`, et c'est le seul GÉOMÉTRIQUE de la série : il ne demande pas « le texte
+est-il là ? » mais « ce qui est composé tient-il dans la colonne imprimée ? ». Il mesure
+ligne à ligne (`getClientRects`) — un paragraphe dont UNE ligne est partie garde une boîte
+englobante qui touche encore le cadre. C'est lui qui a détecté les pages 40 et 86, et lui qui
+rendra impossible qu'une prochaine perte soit silencieuse. Le réglage se discute ; le
+contrôle, non.
+
+`hyphenate-limit-chars: 7 3 3` a été retiré avec la césure : la propriété devient inerte, et
+elle n'a jamais tenu ce que son commentaire promettait — le PDF imprimait « finiss‑/ez »,
+deux signes après la coupe alors qu'elle en exigeait trois.
+
+**Ce que ce dossier corrige aussi, et qui est plus large que lui.** D-092 avait nommé le
+chantier du gabarit de secours le 2026-08-09 sans le câbler ; sept figures sur vingt du
+« Second » en portaient encore la marque. La leçon se répète : un chantier nommé et non
+câblé n'est pas une dette, c'est un défaut qui attend. Il a été câblé le même jour que
+celui-ci.

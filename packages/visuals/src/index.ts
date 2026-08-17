@@ -86,10 +86,21 @@ export {
   type Rgb,
 } from "./color.js";
 export { verifyChartFacts } from "./facts.js";
-export { buildFallbackSvg, type FallbackInput } from "./fallback.js";
+export {
+  buildFallbackSvg,
+  libellesDepuisMermaid,
+  libellesDeSecours,
+  propositionsDuMessage,
+  replierEnLignes,
+  sansNumerotation,
+  type FallbackInput,
+} from "./fallback.js";
+export { fontFaceSchema, PILE_SANS } from "./typo-schema.js";
 export { mermaidThemeVariables, renderMermaidSvg } from "./mermaid.js";
 export {
   applyCharteToSvg,
+  echelleDeRendu,
+  largeurIntrinseque,
   svgToPng,
   svgToPngViaNavigateur,
   toEinkVariant,

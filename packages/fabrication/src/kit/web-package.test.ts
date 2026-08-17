@@ -179,6 +179,85 @@ describe("buildJsonLdBook — un `Book` lié à un `Person` STABLE (docs/13 §3 
     expect(impose.author["@id"]).toBe("https://axion-ia.com/auteurs/cv-2024#person");
   });
 
+  /**
+   * D-158. Le `@id` dérivé produisait `{site}/auteurs/{slug}` — une convention que le site
+   * n'applique pas : sa fiche fondateur vit sous `/fr/equipe/{slug}`. Le livre déclarait donc
+   * un `Person` dont l'URL ne résolvait sur rien, impossible à fusionner avec celui du site.
+   * Deux identifiants pour une personne ne s'additionnent pas, ils se divisent.
+   */
+  it("une page d'autorité déclarée l'emporte sur le slug dérivé (D-158)", () => {
+    const aligne = buildJsonLdBook(
+      webPackageInputSchema.parse(
+        entree({
+          author: {
+            name: "Williams Jullin",
+            pageUrl: "https://axion-ia.com/fr/equipe/williams",
+          },
+        }),
+      ),
+    );
+    expect(aligne.author["@id"]).toBe("https://axion-ia.com/fr/equipe/williams#person");
+    expect(aligne.author.url).toBe("https://axion-ia.com/fr/equipe/williams");
+    expect(aligne.author["@id"]).not.toContain("/auteurs/");
+  });
+
+  it("la page déclarée l'emporte MÊME quand un slug est fourni — sinon le réglage ne règle rien", () => {
+    const aligne = buildJsonLdBook(
+      webPackageInputSchema.parse(
+        entree({
+          author: {
+            name: "Williams Jullin",
+            slug: "williams-jullin",
+            pageUrl: "https://axion-ia.com/fr/equipe/williams",
+          },
+        }),
+      ),
+    );
+    expect(aligne.author["@id"]).toBe("https://axion-ia.com/fr/equipe/williams#person");
+  });
+
+  /**
+   * `…/williams` et `…/williams/` sont la même page pour un humain et DEUX entités pour un
+   * moteur. La barre finale est donc ôtée à la source, pas laissée à la vigilance de qui
+   * remplit le champ.
+   */
+  it("ôte la barre finale de la page déclarée — deux `@id` pour une page est le défaut qu'on corrige", () => {
+    const avecBarre = buildJsonLdBook(
+      webPackageInputSchema.parse(
+        entree({
+          author: { name: "Williams Jullin", pageUrl: "https://axion-ia.com/fr/equipe/williams/" },
+        }),
+      ),
+    );
+    expect(avecBarre.author["@id"]).toBe("https://axion-ia.com/fr/equipe/williams#person");
+  });
+
+  it("reprend les profils publics en `sameAs`, et les omet quand il n'y en a pas", () => {
+    const avecProfils = buildJsonLdBook(
+      webPackageInputSchema.parse(
+        entree({
+          author: {
+            name: "Williams Jullin",
+            pageUrl: "https://axion-ia.com/fr/equipe/williams",
+            sameAs: ["https://www.linkedin.com/in/williamsjullin/"],
+          },
+        }),
+      ),
+    );
+    expect(avecProfils.author.sameAs).toEqual(["https://www.linkedin.com/in/williamsjullin/"]);
+    // Un `sameAs: []` AFFIRMERAIT « aucun profil public ». L'absence n'affirme rien.
+    expect(jsonLd.author).not.toHaveProperty("sameAs");
+  });
+
+  it("`metadonnees.json` porte le MÊME `authorId` que le JSON-LD — sinon la page et le balisage divergent", () => {
+    const saisie = entree({
+      author: { name: "Williams Jullin", pageUrl: "https://axion-ia.com/fr/equipe/williams" },
+    });
+    expect(buildWebMetadata(saisie).authorId).toBe(
+      buildJsonLdBook(webPackageInputSchema.parse(saisie)).author["@id"],
+    );
+  });
+
   it("décrit le livre : édition, langue, date, éditeur, sous-titre", () => {
     expect(jsonLd.bookEdition).toBe("1.0");
     expect(jsonLd.inLanguage).toBe("fr");

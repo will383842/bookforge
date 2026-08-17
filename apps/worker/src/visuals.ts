@@ -34,6 +34,7 @@ import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
 import {
   applyCharteToSvg,
   buildFallbackSvg,
+  libellesDeSecours,
   compareCoverGeometry,
   composeCover,
   composeCouvertureComplete,
@@ -687,17 +688,24 @@ async function replierSurGabarit(
   visuel: PlannedVisual,
 ): Promise<void> {
   const charte = chargerCharte(ctx);
+  const asset = await deps.prisma.asset.findFirst({ where: { bookId: ctx.bookId, figKey } });
+  /**
+   * Les libellés viennent du DERNIER CODE RENDU, pas du titre et du message (D-092).
+   *
+   * L'ancienne composition empilait `[titre, message tronqué à 60 signes, « Voir le texte
+   * ci-contre »]` : le titre recopié dans l'image alors que la légende le porte déjà, une
+   * phrase coupée en plein mot, et un renvoi qui n'est pas une information. Trois boîtes,
+   * zéro sens — et le juge de maquette les acceptait d'office, puisque le gabarit est le
+   * filet et non un candidat. Sept figures du « Second » sont sorties comme ça.
+   *
+   * Le code refusé, lui, portait les vraies étapes. Un rendu jugé imparfait vaut mieux que
+   * son propre titre répété.
+   */
   const svg = buildFallbackSvg(
-    {
-      title: visuel.title,
-      message: visuel.singleMessage,
-      // Les libellés du gabarit : le message découpé en trois temps sobres.
-      labels: [visuel.title, visuel.singleMessage.slice(0, 60), "Voir le texte ci-contre"],
-    },
+    { labels: libellesDeSecours(asset?.sourceCode ?? null, visuel.singleMessage) },
     charte,
   );
   const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, figKey, svg);
-  const asset = await deps.prisma.asset.findFirst({ where: { bookId: ctx.bookId, figKey } });
   if (asset === null) return;
   await deps.prisma.asset.update({
     where: { id: asset.id },

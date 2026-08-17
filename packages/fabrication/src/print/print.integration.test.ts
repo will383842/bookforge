@@ -283,14 +283,33 @@ describe("complétude de la pagination — le PDF contient-il tout le livre ?", 
   }, 180_000);
 
   /**
-   * LE CAS QUI A COÛTÉ LE PDF DE RÉFÉRENCE, désormais BRUYANT.
+   * LE CAS PATHOLOGIQUE, ET L'ARBITRAGE QU'IL A IMPOSÉ (D-159, 2026-08-17).
    *
-   * Un paragraphe unique plus haut qu'une page : Paged.js reboucle sur la même coupure, déclare
-   * « Layout repeated », et abandonne tout ce qui suit. Le PDF sort quand même — composé,
-   * ouvrable, amputé. Ce test exige que les deux contrôles le disent, et que ce qui suit soit
-   * effectivement manquant : c'est la mesure de la gravité, pas seulement de la détection.
+   * Un paragraphe unique plus haut qu'une page : Paged.js reboucle, déclare « Layout
+   * repeated » et abandonne tout ce qui suit. Le PDF sort quand même — composé, ouvrable,
+   * amputé.
+   *
+   * **Ce test affirmait l'inverse jusqu'au 2026-08-17**, et il avait raison à sa date : avec
+   * `hyphens: auto`, le moteur savait couper ce paragraphe n'importe où et le paginait
+   * complet. Le passage à `hyphens: manual` lui retire cette faculté.
+   *
+   * POURQUOI ON A QUAND MÊME CHOISI `manual`. Mesuré sur le MANUSCRIT RÉEL du « Second »,
+   * treize pièces :
+   *   hyphens:auto   → 96 pages, aucune pièce manquante, mais du texte composé HORS de la
+   *                    colonne imprimée en pages 40 et 86 — donc absent du PDF, en silence.
+   *   hyphens:manual → 98 pages, aucune pièce manquante, aucun texte hors page, aucun abandon.
+   *
+   * L'arbitrage n'est donc pas « perdre du texte » contre « abandonner ». Il est : perdre du
+   * texte EN SILENCE sur un livre réel, contre abandonner BRUYAMMENT sur une entrée qu'aucun
+   * livre écrit ne produit. Un paragraphe de mille mots d'un seul tenant n'existe pas dans un
+   * ouvrage ; une phrase avalée à la jonction de deux pages, si — elle était dans le livre
+   * imprimé.
+   *
+   * Ce que le test exige désormais : que l'abandon soit DÉTECTÉ, NOMMÉ, et BLOQUANT. Un
+   * `blocking` non renseigné vaut bloquant (`check.blocking !== false`) : la fabrication
+   * s'arrête. Jamais un livre amputé livré sans que rien ne le dise.
    */
-  it("l entrée jadis pathologique pagine COMPLÈTE — l abandon du moteur est vaincu (D-092)", async () => {
+  it("l entrée pathologique fait abandonner le moteur — et l abandon est BRUYANT et BLOQUANT (D-159)", async () => {
     const pathologique: PrintInput = {
       ...livre,
       pieces: [
@@ -316,20 +335,61 @@ describe("complétude de la pagination — le PDF contient-il tout le livre ?", 
     const html = buildPrintHtml(pathologique, new Map());
     const { checks } = await renderPrintPdf(browser, html);
 
-    /*
-     * RENVERSÉ le 2026-08-13 (D-092) : les deux fixtures qui faisaient capituler le moteur
-     * — le paragraphe-fleuve, puis l'encadré insécable géant — paginent désormais
-     * COMPLÈTES. La garde de lettrine (:not([data-split-from])) a levé la cause réelle des
-     * abandons. Ce test est donc devenu l'anti-régression inverse : l'entrée jadis
-     * pathologique livre TOUT le livre. Le chemin ROUGE du contrôle d'abandon reste prouvé
-     * par son épreuve unitaire (« checkPaginationBreak nomme l'abandon du moteur »).
-     */
+    const rupture = checks.find((check) => check.check.includes("abandonné"));
+    // L'abandon a bien lieu — et il est VU. C'est cela qui est garanti, pas son absence.
+    expect(rupture, "le contrôle d'abandon doit exister").toBeDefined();
+    expect(rupture?.ok, "l'abandon doit être signalé, pas passé sous silence").toBe(false);
+    expect(rupture?.detail).toContain("ABANDONNÉ");
+
+    // Et il est BLOQUANT : `blocking` non renseigné vaut bloquant côté fabrication.
+    expect(rupture?.blocking).not.toBe(false);
+
+    // La gravité est mesurée, pas seulement la détection : ce qui suit manque vraiment.
+    const complet = checks.find((check) => check.check.includes("toutes les pièces"));
+    expect(complet?.ok, complet?.detail).toBe(false);
+    expect(complet?.detail).toContain(`${countPrintPieces(html)} déclarées`);
+  }, 180_000);
+
+  /**
+   * LE CONTRAT QUI COMPTE VRAIMENT : un livre de forme NORMALE — des paragraphes d'écrivain,
+   * pas un bloc de mille mots — pagine complet ET ne perd rien hors de la colonne.
+   *
+   * Ce test est le pendant du précédent. Sans lui, on aurait acté qu'une entrée pathologique
+   * échoue bruyamment sans jamais vérifier que le cas nominal, lui, passe.
+   */
+  it("un livre de forme normale pagine complet, sans un mot hors de la colonne (D-159)", async () => {
+    const normal: PrintInput = {
+      ...livre,
+      pieces: Array.from({ length: 4 }, (_, index) => ({
+        position: index,
+        kind: "chapitre",
+        title: `Chapitre ${index + 1}`,
+        content:
+          `## Un intertitre\n\n` +
+          Array.from(
+            { length: 9 },
+            (_, p) =>
+              `Voici le paragraphe ${p + 1} de ce chapitre, écrit comme on écrit un livre : ` +
+              `des phrases de longueur ordinaire, une ponctuation régulière, et des mots que ` +
+              `la langue française produit vraiment. Il tient sur quelques lignes et se coupe ` +
+              `sans difficulté à la fin d'une page.`,
+          ).join("\n\n"),
+      })),
+    };
+    const browser = await getRenderBrowser();
+    const html = buildPrintHtml(normal, new Map());
+    const { checks } = await renderPrintPdf(browser, html);
+
     const rupture = checks.find((check) => check.check.includes("abandonné"));
     expect(rupture?.ok, rupture?.detail).toBe(true);
 
     const complet = checks.find((check) => check.check.includes("toutes les pièces"));
     expect(complet?.ok, complet?.detail).toBe(true);
-    expect(complet?.detail).toContain(`${countPrintPieces(html)} déclarées`);
+
+    // LE contrôle né de cette session : rien ne doit être poussé hors de la page.
+    const horsPage = checks.find((check) => check.check.includes("hors de la page"));
+    expect(horsPage, "le contrôle de perte silencieuse doit exister").toBeDefined();
+    expect(horsPage?.ok, horsPage?.detail).toBe(true);
   }, 180_000);
 });
 

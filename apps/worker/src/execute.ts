@@ -515,6 +515,8 @@ export async function buildContext(
         bio: run.book.persona.bio,
         styleGuide: run.book.persona.styleGuide,
         sampleTexts: run.book.persona.sampleTexts,
+        pageUrl: run.book.persona.pageUrl,
+        sameAs: run.book.persona.sameAs,
       },
       narration:
         run.book.narration === null

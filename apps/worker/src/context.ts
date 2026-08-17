@@ -66,6 +66,10 @@ export interface RunContext {
     bio: string | null;
     styleGuide: unknown;
     sampleTexts: unknown;
+    /** Page d'autorité de l'auteur sur le site — gouverne le `@id` du `Person` (docs/13 §3 ter). */
+    pageUrl?: string | null;
+    /** Profils publics de la même personne, repris en `sameAs`. */
+    sameAs?: readonly string[];
   };
   narration: { name: string; mechanics: unknown } | null;
   /** Bible partagée de la série, quand le livre appartient à une série. */

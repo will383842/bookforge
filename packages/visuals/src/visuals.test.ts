@@ -140,18 +140,16 @@ describe("verifyChartFacts — les chiffres viennent EXCLUSIVEMENT de Fact (docs
 /* ========================================================== gabarit de secours */
 
 describe("buildFallbackSvg — jamais de trou dans le livre (docs/11 §1.4)", () => {
-  const entree = {
-    title: "La règle 3-2-1",
-    message: "Trois copies, deux supports, une copie hors site.",
-    labels: ["3 copies", "2 supports", "1 hors site"],
-  };
+  // Depuis D-092 (chantier n°1, câblé le 2026-08-17), le gabarit ne compose plus ni titre
+  // ni sous-titre : la légende du livre les porte déjà, et les répéter dans le dessin
+  // débordait du cadre. Il ne reçoit plus que ses libellés.
+  const entree = { labels: ["Trois copies", "Deux supports", "Une hors site"] };
 
-  it("rend un SVG contenant titre, message et chaque libellé", () => {
+  it("rend un SVG contenant chaque libellé, et rien d'autre à lire", () => {
     const svg = buildFallbackSvg(entree, charte);
     expect(svg).toContain("<svg");
-    expect(svg).toContain("La règle 3-2-1");
-    expect(svg).toContain("Trois copies, deux supports, une copie hors site.");
     for (const label of entree.labels) expect(svg).toContain(label);
+    expect(svg.toLowerCase()).not.toContain("ci-contre");
   });
 
   it("est DÉTERMINISTE — même entrée, même SVG au caractère près (golden files)", () => {
@@ -159,14 +157,14 @@ describe("buildFallbackSvg — jamais de trou dans le livre (docs/11 §1.4)", ()
   });
 
   it("échappe le XML — un libellé avec <, & ou guillemets ne casse pas le document", () => {
-    const svg = buildFallbackSvg({ ...entree, labels: ['Copie "locale" <rapide> & sûre'] }, charte);
+    const svg = buildFallbackSvg({ labels: ['Copie "locale" <rapide> & sûre'] }, charte);
     expect(svg).toContain("&quot;locale&quot; &lt;rapide&gt; &amp; sûre");
     expect(svg).not.toContain("<rapide>");
   });
 
   it("REFUSE plus de sept éléments — la borne de l'annexe 99 F.2, pas une troncature", () => {
     expect(() =>
-      buildFallbackSvg({ ...entree, labels: ["a", "b", "c", "d", "e", "f", "g", "h"] }, charte),
+      buildFallbackSvg({ labels: ["a", "b", "c", "d", "e", "f", "g", "h"] }, charte),
     ).toThrow();
   });
 
@@ -584,8 +582,31 @@ describe("applyCharteToSvg — marges et police", () => {
     expect(sortie).toContain(`font-family="Source Sans 3"`);
   });
 
-  it("laisse intact un SVG sans viewBox plutôt que d'inventer une géométrie", () => {
+  it("laisse la GÉOMÉTRIE intacte quand le SVG n'a pas de viewBox — on n'invente pas un cadre", () => {
     const svg = `<svg width="10" height="10" font-family="X"/>`;
-    expect(applyCharteToSvg(svg, charte)).toBe(svg);
+    const sortie = applyCharteToSvg(svg, charte);
+    expect(sortie).not.toContain("viewBox");
+    expect(sortie).toContain(`width="10" height="10"`);
+  });
+
+  /**
+   * La charte graphique et la police embarquée sont posées dans TOUS les cas — y compris
+   * sur un SVG sans viewBox. C'est la correction du 2026-08-17 : la police n'était réclamée
+   * que par son NOM, et une police réclamée par son nom sur une machine qui ne l'a pas est
+   * un vœu. Vingt schémas sont sortis en Times pour cette raison.
+   */
+  it("embarque la police et impose la charte des schémas", () => {
+    const sortie = applyCharteToSvg(`<svg viewBox="0 0 100 50"><g/></svg>`, charte);
+    expect(sortie).toContain("@font-face");
+    expect(sortie).toContain("font-weight:600!important");
+    expect(sortie).toContain("rx:14px!important");
+  });
+
+  it("n'embarque la police QU'UNE fois, même appliqué deux fois", () => {
+    const une = applyCharteToSvg(`<svg viewBox="0 0 100 50"><g/></svg>`, charte);
+    const deux = applyCharteToSvg(une, charte);
+    expect((deux.match(/@font-face/g) ?? []).length).toBe(
+      (une.match(/@font-face/g) ?? []).length,
+    );
   });
 });

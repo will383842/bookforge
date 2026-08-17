@@ -1545,9 +1545,14 @@ export async function runWebPackage(
         publishedDate: ctx.runDate.toISOString().slice(0, 10),
         publisher: EDITEUR,
       },
-      // UNE source pour le nom d'auteur — `AuthorPersona`, la même chaîne que la page de
-      // titre et Author Central (docs/13 §3 ter). Le slug du `Person` en dérive.
-      author: { name: ctx.persona.penName },
+      // UNE source pour l'identité d'auteur — `AuthorPersona` : la même chaîne que la page
+      // de titre et Author Central, ET la page d'autorité qui gouverne le `@id` du `Person`
+      // (docs/13 §3 ter). Sans `pageUrl`, le `@id` retombe sur le slug dérivé du nom.
+      author: {
+        name: ctx.persona.penName,
+        ...(ctx.persona.pageUrl == null ? {} : { pageUrl: ctx.persona.pageUrl }),
+        ...(ctx.persona.sameAs === undefined ? {} : { sameAs: [...ctx.persona.sameAs] }),
+      },
       publication: {
         ...(asin.success ? { asin: asin.data } : {}),
         ...(amazonUrl.success ? { amazonUrl: amazonUrl.data } : {}),

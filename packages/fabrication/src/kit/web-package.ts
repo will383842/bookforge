@@ -69,6 +69,13 @@ const jsonLdPersonSchema = z
     "@id": z.string().url(),
     name: z.string().min(1),
     url: z.string().url(),
+    /**
+     * Profils publics de la MÊME personne. C'est le second mécanisme de consolidation
+     * d'entité après le `@id`, et il ne vaut que RÉCIPROQUE : une page qui ne pointe pas en
+     * retour n'atteste de rien. Omis quand la liste est vide, plutôt qu'émis à `[]` — un
+     * tableau vide affirme « aucun profil », l'absence n'affirme rien.
+     */
+    sameAs: z.array(z.string().url()).min(1).optional(),
   })
   .strict();
 
@@ -212,6 +219,20 @@ export const webPackageInputSchema = z
          * est dérivé du nom — ce qui tient, puisque le nom lui-même ne doit jamais changer.
          */
         slug: z.string().min(1).optional(),
+        /**
+         * URL ABSOLUE de la page d'autorité de l'auteur sur le site, quand elle existe.
+         *
+         * Elle l'emporte sur le slug, et c'est le point de la chose. Le `@id` était dérivé
+         * en `{base}/auteurs/{slug}` — une convention que le site n'applique pas : sa fiche
+         * fondateur vit sous `/fr/equipe/{slug}`. Le livre déclarait donc un `Person` dont
+         * l'URL ne résolvait sur rien, impossible à fusionner avec celui du site. Deux
+         * identifiants pour une personne ne s'additionnent pas, ils se divisent.
+         *
+         * Absente, le comportement dérivé d'origine s'applique tel quel.
+         */
+        pageUrl: z.string().url().optional(),
+        /** Profils publics de la même personne, repris en `sameAs` (docs/13 §3 ter). */
+        sameAs: z.array(z.string().url()).default([]),
       })
       .strict(),
     /** Retour de publication (docs/15 §2 bis). Vide à la fabrication, et c'est normal. */
@@ -324,12 +345,29 @@ export function webIncompleteReasons(
   return raisons;
 }
 
+/**
+ * L'URL de la page d'autorité de l'auteur — LA source du `@id` de son nœud `Person`.
+ *
+ * Une page déclarée l'emporte sur toute dérivation : c'est la seule façon de faire porter au
+ * livre l'identifiant que le site porte DÉJÀ. À défaut, on retombe sur `{base}/auteurs/{slug}`,
+ * la convention d'origine, pour ne rien changer aux livres publiés sans page déclarée.
+ *
+ * L'URL déclarée est reprise telle quelle, sa barre finale ôtée : `…/williams` et
+ * `…/williams/` sont la même page pour un humain et deux entités pour un moteur.
+ */
+function urlDeLAuteur(
+  base: string,
+  author: { name: string; slug?: string | undefined; pageUrl?: string | undefined },
+): string {
+  if (author.pageUrl !== undefined) return author.pageUrl.replace(/\/+$/, "");
+  return `${base}/auteurs/${author.slug ?? webSlug(author.name)}`;
+}
+
 /** Le bloc JSON-LD `Book`, lié au `Person` auteur stable (docs/13 §3 bis et §3 ter). */
 export function buildJsonLdBook(input: WebPackageInputParsed): JsonLdBook {
   const base = input.siteBaseUrl.replace(/\/+$/, "");
   const bookSlug = input.book.slug ?? webSlug(input.book.title);
-  const authorSlug = input.author.slug ?? webSlug(input.author.name);
-  const authorUrl = `${base}/auteurs/${authorSlug}`;
+  const authorUrl = urlDeLAuteur(base, input.author);
   const bookUrl = `${base}/livres/${bookSlug}`;
   const description = input.longSummary ?? input.hook;
 
@@ -352,6 +390,7 @@ export function buildJsonLdBook(input: WebPackageInputParsed): JsonLdBook {
       "@id": `${authorUrl}#person`,
       name: input.author.name,
       url: authorUrl,
+      ...(input.author.sameAs.length === 0 ? {} : { sameAs: input.author.sameAs }),
     },
     publisher: { "@type": "Organization", name: input.book.publisher },
     ...(input.publication.printIsbn === undefined ? {} : { isbn: input.publication.printIsbn }),
@@ -381,14 +420,13 @@ export function buildWebMetadata(
 ): WebMetadata {
   const entree = webPackageInputSchema.parse(input);
   const base = entree.siteBaseUrl.replace(/\/+$/, "");
-  const authorSlug = entree.author.slug ?? webSlug(entree.author.name);
   const raisons = webIncompleteReasons(entree, missing);
 
   return webMetadataSchema.parse({
     title: entree.book.title,
     subtitle: entree.book.subtitle ?? null,
     author: entree.author.name,
-    authorId: `${base}/auteurs/${authorSlug}#person`,
+    authorId: `${urlDeLAuteur(base, entree.author)}#person`,
     language: entree.book.language,
     edition: entree.book.editionLabel,
     publishedDate: entree.book.publishedDate,

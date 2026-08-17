@@ -33,6 +33,20 @@ model AuthorPersona {
   penName     String   @unique
   bio         String // JAMAIS de diplômes/titres inventés (N.14)
   photoPath   String?
+  /// URL ABSOLUE de la page d'autorité de cet auteur sur le site (ex.
+  /// `https://axion-ia.com/fr/equipe/williams`). Elle gouverne le `@id` du nœud `Person`
+  /// du JSON-LD des livres — docs/13 §3 ter : c'est cet identifiant qui permet aux moteurs
+  /// et aux modèles de rapprocher tous les titres d'un même auteur, et sa page.
+  ///
+  /// Le champ existe parce que le `@id` était DÉRIVÉ du nom (`{site}/auteurs/{slug}`), une
+  /// convention que le site ne suit pas : sa fiche vit sous `/fr/equipe/{slug}`. Deux
+  /// identifiants pour une seule personne ne se rapprochent pas — ils se concurrencent, et
+  /// le livre déclarait une entité orpheline. `null` conserve l'ancien comportement dérivé.
+  pageUrl     String?
+  /// Profils publics de la MÊME personne, repris en `sameAs` du nœud `Person`. C'est le
+  /// second mécanisme de consolidation d'entité, et il n'a de valeur que réciproque : la
+  /// page pointée doit pointer en retour.
+  sameAs      String[] @default([])
   styleGuide  Json // ton, phrase, exemples, interdits — schéma zod StyleGuide
   sampleTexts Json // extraits d'étalonnage écrits pour ce persona
   voiceId     String? // voix TTS (V1.1)

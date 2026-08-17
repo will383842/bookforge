@@ -147,12 +147,19 @@ describe("renderMermaidSvg — le schéma I2 rendu tel quel", () => {
    * lisible pour un test qui ne regarde que la présence d'encre, illisible pour un lecteur.
    *
    * La preuve tient sans OCR : à lettres IDENTIQUES, un libellé espacé occupe plus de
-   * largeur qu'un libellé collé. Si les espaces disparaissent, les deux images ont la même
-   * largeur — et ce test tombe.
+   * largeur qu'un libellé collé. Si les espaces disparaissent, les deux images ont le même
+   * rapport de forme — et ce test tombe.
+   *
+   * ⚠️ LA MESURE PORTE SUR LE RAPPORT LARGEUR/HAUTEUR, PAS SUR LA LARGEUR (2026-08-17).
+   * Depuis que `svgToPngViaNavigateur` NORMALISE chaque figure à 300 ppi sur la colonne
+   * d'impression, toutes les captures sortent à la même largeur cible : comparer des
+   * largeurs absolues ne mesurait plus l'espacement, mais l'efficacité de la normalisation.
+   * Le rapport de forme, lui, est invariant par mise à l'échelle — c'est la grandeur que
+   * l'espacement change réellement, et la seule que la normalisation ne peut pas effacer.
    */
   it("préserve les ESPACES entre les mots — la rasterisation refait la mise en page", async () => {
     const browser = await getRenderBrowser();
-    const largeur = async (libelle: string): Promise<number> => {
+    const rapportDeForme = async (libelle: string): Promise<number> => {
       const spec = diagramSpecSchema.parse({
         figKey: "schema-espaces",
         diagramType: "flowchart",
@@ -167,16 +174,17 @@ describe("renderMermaidSvg — le schéma I2 rendu tel quel", () => {
         browser,
         await renderMermaidSvg(browser, spec, charte),
       );
-      return (await sharp(png).metadata()).width ?? 0;
+      const meta = await sharp(png).metadata();
+      return (meta.width ?? 0) / (meta.height ?? 1);
     };
 
     const [colle, espace] = await Promise.all([
-      largeur("Troiscopiesautotal"),
-      largeur("Trois copies au total"),
+      rapportDeForme("Troiscopiesautotal"),
+      rapportDeForme("Trois copies au total"),
     ]);
     expect(
       espace,
-      "un libellé espacé doit être plus large que le même libellé collé",
+      "un libellé espacé doit être plus large, à hauteur égale, que le même libellé collé",
     ).toBeGreaterThan(colle);
   }, 120_000);
 
