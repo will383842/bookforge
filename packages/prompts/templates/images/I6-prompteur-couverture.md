@@ -18,7 +18,7 @@ selfChecks:
   - "Aucun fond ne comporte de texte : le texte est toujours posé par-dessus."
   - "Aucun bloc visible n'entre dans la zone réservée au code-barres."
   - "Le panneau arrière tient en 150 mots au maximum et porte une accroche non vide."
-  - "Le dos porte du texte si et seulement si le nombre de pages l'autorise."
+  - "Le dos porte du texte si et seulement si `spineTextAllowed` est vrai ET `spineMm` vaut au moins 6,5 — sinon il reste muet."
   - "Aucune promesse de résultat, aucun superlatif non étayé sur la couverture."
   - "`front.title` porte le TITRE DE CE LIVRE et `front.author` le NOM DE PLUME de son auteur, tels qu'ils m'ont été donnés — jamais un titre inventé, raccourci ou emprunté à un exemple."
 minChars: 1500
@@ -110,8 +110,14 @@ RÈGLES
    — partout : yMm ≥ bleedMm + safetyMm, et yMm + heightMm ≤ heightMm(document) − bleedMm − safetyMm.
    Une seule inégalité violée fait rejeter la réponse ENTIÈRE : pose chaque nombre, fais
    chaque somme, compare — ne place jamais un bloc à l'estime.
-10. Le dos ne porte du texte que si le nombre de pages atteint le seuil autorisé par la
-    géométrie fournie. En dessous, le dos reste muet : l'imprimeur refuserait le fichier.
+10. LE DOS. Deux conditions, et il faut les DEUX. La géométrie doit porter
+    `spineTextAllowed: true` — c'est le seuil de pages de l'imprimeur — ET `spineMm` doit
+    valoir **au moins 6,5**. En dessous, le dos est trop mince pour qu'une ligne au corps
+    minimal tienne entre ses deux marges de sécurité : laisse alors `spineText` vide et ne
+    pose AUCUN bloc de panneau `spine`. Un dos muet n'est pas un oubli, c'est la seule
+    réponse acceptable à cette épaisseur — et une couverture qui en porte quand même est
+    rejetée en entier.
+    Compare `spineMm` au nombre 6,5 tel quel : ne recalcule rien, ne soustrais rien.
 11. Tout texte posé doit rester lisible sur le fond qui se trouve réellement sous lui, avec
     un contraste d'au moins 4,5:1. Un fond dégradé peut être conforme à la charte et rendre
     un bloc illisible sur un tiers de sa largeur : place le bloc ailleurs.
