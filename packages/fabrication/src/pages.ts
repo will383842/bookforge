@@ -18,8 +18,27 @@
 import { z } from "zod";
 import { KDP_SPECS, type PaperType } from "./kdp-specs.js";
 
-/** Mots de texte courant par page d'un 6×9 au thème print (mesuré, pas supposé). */
-export const WORDS_PER_PRINT_PAGE = 300;
+/**
+ * Mots de texte courant par page d'un 6×9 au thème print — MESURÉ SUR DEUX LIVRES (D-157).
+ *
+ * Valait 300, calibré sur le seul Livre d'Or : 5 263 mots, 12 pièces, 38 pages réelles. À
+ * cette taille le modèle colle à une page près — mais le terme « par mot » n'y pèse presque
+ * rien, l'essentiel du compte venant des ouvertures de pièces. Le premier VRAI livre l'a pris
+ * en défaut : « Le Second », 19 405 mots et 19 pièces, pagine **121 pages** quand l'estimation
+ * en annonçait **92**. Vingt-neuf pages d'écart, très au-delà de la tolérance de dos (±8), et
+ * la fabrication print a rejeté le full-wrap — à raison : le dos aurait été faux à
+ * l'impression.
+ *
+ * 215 est la valeur qui satisfait les DEUX mesures : « Le Second » à −3 pages, le Livre d'Or
+ * à +6, l'un et l'autre dans la tolérance. Ce n'est pas une moyenne de confort — c'est la
+ * plage où les deux points tiennent ensemble.
+ *
+ * Ce que cette constante reste : une estimation calibrée sur deux livres. Un troisième, d'une
+ * densité différente, peut la prendre en défaut à son tour. La vraie robustesse serait que la
+ * couverture apprenne le compte RÉEL mesuré par le PDF intérieur au lieu de le deviner — voir
+ * D-157 pour pourquoi le dépôt ne sait pas encore le faire.
+ */
+export const WORDS_PER_PRINT_PAGE = 215;
 
 /**
  * Coût moyen d'UNE ouverture de pièce. RECALIBRÉ pour l'imposition D-089 (option B,
