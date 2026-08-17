@@ -144,6 +144,23 @@ const SOCLE = 0.618;
 const FILET_MM = 0.9;
 
 /**
+ * Dosage du SOCLE sur le segment de palette — et l'écart qui le sépare du champ COMPTE.
+ *
+ * Il valait 0,8 quand le champ descend à 0,86 : six centièmes de segment, soit « une dizaine
+ * de points de clarté » que J11 a mesurés le 2026-08-17 sur la couverture de « Le Second ».
+ * Conséquence : « convertis en gris, ils forment un même voile, et le filet horizontal reste
+ * le seul indice de la séparation » — et le nom d'auteur, assis sur le socle, avait l'air
+ * échoué là plutôt que posé.
+ *
+ * À 0,58, le socle est franchement plus sombre que le champ : la bande devient une DÉCISION
+ * de composition, lisible en niveaux de gris comme sur une liseuse e-ink. Il reste sur le
+ * segment entre les deux couleurs de la direction, donc la garantie de l'invariant 6 tient
+ * telle quelle : la couleur de texte est choisie pour affronter les deux extrémités, et tout
+ * mélange intermédiaire contraste au moins autant que la pire des deux.
+ */
+const SOCLE_MELANGE = 0.58;
+
+/**
  * Fond génératif local (docs/11 §3, « galerie de fonds SVG génératifs locaux »).
  *
  * CE QU'IL A CESSÉ D'ÊTRE : un dégradé en diagonale plus un cercle à 18 % d'opacité — le
@@ -320,7 +337,7 @@ export function generativeBackground(
       const ySocle = mm(hauteur * SOCLE);
       return (
         champ +
-        `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${melangeHex(haut, bas, 0.8)}"/>` +
+        `<rect x="0" y="${ySocle}" width="${largeur}" height="${mm(hauteur - ySocle)}" fill="${melangeHex(haut, bas, SOCLE_MELANGE)}"/>` +
         texture +
         surTexture(0, ySocle, largeur, hauteur - ySocle) +
         // Le filet clair souligne le socle : une extrémité du segment, un éclat d'un
