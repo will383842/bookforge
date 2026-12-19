@@ -7524,6 +7524,117 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
+## D-164 — 3.2-a : sauvegarde d'un livre (archive unique, dépôt privé)
+
+**Quoi.** `packages/db/src/etat-livre.ts` (archive `.tar.gz` unique, liste blanche
+`base.sql.gz`, `assets.tar`, `exports.tar`, `manifest.json`, `livre.json`) et
+`packages/db/src/depot-sauvegardes.ts` (interface, version mémoire, version GitHub par `gh api` REST).
+**Écarts et choix.**
+
+- `sauvegarderLivre` reçoit en plus `depenseNanoUsd` et `options` (chemins, URL, exécuteur) : le
+  texte de la tâche ne les listait pas, ils sont nécessaires. Le manifeste porte l'empreinte du dump.
+- `createBackup` tourne dans un dossier jetable : sa rotation n'efface jamais les sauvegardes
+  ordinaires de l'utilisateur. Le `.tar.gz` est posé dans `<racine>/sauvegardes-livre/`.
+- `restaurerLivre` est exporté de `@bookforge/db` sous le nom `restaurerLivreDepuisSauvegarde`
+  (`restaurerLivre` existe déjà dans `corbeille.ts`). Deux lignes d'export au lieu d'une.
+- Limite de taille : 1 900 000 000 octets (lecture stricte de « 1,9 Go »).
+- Dépôt public ou visibilité illisible : refus, vérifié à chaque écriture.
+- Les marques d'ouverture (`ouverture-<passage>-<sauvegarde>.json`) sont des pièces de la Release,
+  jamais listées comme sauvegardes ni supprimées par la rotation. `fermer` et la provision de 6 $
+  restent à 3.2-b.
+- `choisirReprise` s'arrête aussi quand des archives existent mais sont toutes illisibles, même
+  pour un livre « neuf » : jamais de départ de zéro en silence.
+  **Impact.** Aucune migration. Aucun appel réseau dans les tests (`gh` simulé).
+  **Non couvert ici.** La marge d'argent après restauration (3.2-b) ; un secret dans une archive
+  déjà compressée à l'intérieur des assets n'est pas détectable.
+
+**Corrections après relecture (PR 20).**
+
+- Secrets : motifs longs (`gh[pousr]_` + 36 caractères, `github_pat_`, `sk-ant-` + 20) pour ne pas
+  refuser une image saine ; chevauchement de lecture de 128 caractères.
+- `supprimer` refuse toute archive `finale-*` (mémoire et GitHub). `DepotMemoire` refuse les doublons.
+- Panne réseau au téléchargement : 3 essais puis arrêt ; on ne recule sur la précédente que si
+  l'archive téléchargée est réellement invalide.
+- Restauration avec migration de plus dans le code : `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`
+  en tête de la même transaction (option `reinitialiserSchema` de `restoreBackup`). Test sur vrai
+  PostgreSQL : `etat-livre.integration.test.ts` (ignoré sans base, exécuté au contrôle complet).
+- La base ne contient que le livre annoncé, contrôlé avant la sauvegarde et après la restauration.
+- 404 : le dépôt est relu d'abord ; illisible = refus, jamais « aucune sauvegarde ».
+- Marque d'ouverture rejouable : « déjà présente » après relecture vaut succès.
+- Pièce d'empreinte fausse supprimée ; pièce non `uploaded` ignorée ; fin de dump contrôlée dès la
+  sauvegarde et à la vérification ; erreur de `stdin` écoutée ; `tar` avec nom relatif ; migrations
+  du manifeste lues dans `_prisma_migrations`.
+
+- Le contrôle complet (`gate.yml`) exige maintenant que `etat-livre.integration.test.ts` tourne sans être ignoré (ajout à la liste des exigences).
+
+## D-169 — Questionnaire 4a.1-A : refus des titres blancs, livre modèle réservé, nombre annoncé prudent
+
+**Quoi.** `questionnaireVersLivre` refuse un titre ou un sous-titre vide après rognage ou contenant un NUL (le texte accepté n'est jamais rogné). `livreModele` n'est admis que pour le style « D'après un livre » ; ailleurs la saisie est refusée. `targetWords` a les bornes des options. `nombreAnnonce` écarte aussi les quantités et mesures (millions, milliers, mètres, kilos, litres, degrés, lecteurs, pourcent…).
+**Pourquoi.** Un titre blanc ou NUL casse plus tard à l'écriture ; le titre et l'auteur d'un livre d'inspiration ne doivent pas entrer dans le bref d'un autre style ; un nombre annoncé faux fausse le sommaire.
+**Impact.** En cas de doute, `nombreAnnonce` rend `null`, jamais un nombre faux. Aucun schéma de base touché.
+
+## D-172 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
+**Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
+commandes (déclenchement de `livre.yml`), derrière les 29 règles de l'audit
+`CONSIGNE-3-8B.md`. Aucun écran branché.
+
+**Choix faits là où la consigne laissait la main** (tous les plus simples compatibles) :
+
+- `etat.json` est lu à la RACINE de la branche `lecture/<livre>` (`FICHIER_ETAT`). À confirmer
+  avec `livre.yml` (3.1/3.3) ; une seule constante à changer.
+- Pièce de Release : nom exact = dernier segment du `chemin` du fichier publié, dans la
+  Release `lecture-<livre>` ; sa clé d'accès est le `nom` du fichier publié. Le digest est
+  contrôlé après lecture complète en mémoire (200 Mo au plus) ; rien n'est donné au
+  navigateur avant la vérification.
+- L'empreinte des fichiers publiés est lue si l'état la porte (contrat 3.8a, branche
+  `claude/tache-3-8a-reprises`), tolérée absente sinon : aucune forme inventée.
+- `changer_reglages` ne passe pas par GitHub (pas de livre) : refusée par `envoyer`.
+- États généraux compatibles (règle 24), table dans `commandes.ts` : `accord` seulement à
+  « à toi de jouer » ; `arreter` en cours / à toi de jouer ; `reprendre` arrêté, crédits
+  épuisés, plafond atteint, en panne ; langues et publication à « terminé » ; le reste hors
+  « brouillon » et « ancien ».
+- Passage (`passage`) = `run_number` du passage trouvé par « vérifier » ; le déclenchement
+  ne rend pas d'identifiant (204).
+- Repli d'exécution : hors Windows (`LOCALAPPDATA` absent) le jeton n'existe pas : la source
+  répond « jeton absent » sans appel réseau (c'est le cas des tests Playwright).
+- `proxy.ts` utilise des imports relatifs (l'alias `@/` n'existe pas sous vitest).
+
+**Impact.** `dev`/`start`/serveur e2e n'écoutent plus que 127.0.0.1. Tout le Studio passe par
+le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 421, toute
+écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
+scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
+Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
+
+## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
+
+**Quoi.** (1) Liste des livres paginée (`Link rel="next"`, 100 par page, 10 pages au plus, sinon
+échec « Trop de livres » ; l'ETag ne vaut que pour une liste d'une page) et garde « ce livre
+existe déjà » aussi sur la branche exacte. (2) Doublon : seule la DERNIÈRE commande envoyée du
+livre compte, dans les 10 minutes. (3) Commande « incertaine » : tout NOUVEL identifiant
+identique est refusé sans limite de temps ; seule la porte `renvoyerCommande` (bouton explicite,
+jamais automatique) renvoie, avec le même identifiant, après une vérification fraîche des
+passages et, pour `lancer`, de la branche exacte. (4) Une trace « en_cours » relue sans envoi
+en vol dans le processus devient « incertaine ». (5) Même identifiant en double clic : le second
+reçoit la promesse du premier. (6) Un livre illisible est rendu dans `problemes` avec sa raison.
+(7) Source unique sur `globalThis` (`unique.ts`). (8) `refs.json` validé à la lecture. (9)(14)
+`testerConnexion` : une fois par 10 s, après avoir oublié la clé en mémoire. (10) Identifiant
+`cmd-<uuid>` exigé (côté source, `packages/shared` étant single-writer) ; le titre du passage doit
+contenir l'identifiant comme MOT entier. (15) « arrêter » : marge de 20 appels au-delà du budget
+horaire, hors plafond de commandes (10 arrêts par heure), et phrase « arrête le passage depuis
+GitHub » si rien ne part. (16) 15 s pour les en-têtes puis 30 s d'inactivité pour le corps ; un
+téléchargement de pièce à la fois. (17) `null`, `retry-after` et remise à zéro absurdes : codes
+fermés ; filet `protegee()`. (18) Débit compté sur les traces du disque. (19) `icacls` contrôlé.
+(20) `estDansDepot` compare les chemins réels.
+
+**Pourquoi.** Relecture de la PR 24 (CORRECTIONS-PR.md).
+
+**Impact / à faire.** Le workflow `livre.yml` (hors dépôt à ce stade) doit nommer ses passages
+avec l'identifiant de commande (`run-name: livre ${{ inputs.id }}` ou équivalent) : sinon
+« vérifier » ne retrouve rien et « renvoyer » ne se débloque qu'à la main. Le contrat de
+`fichiersPublies` porte désormais `empreinte` (3.8a) : `chemins.ts` l'utilise directement. Point
+21 : voir la description de la PR.
+
 ## 6.2a — corrections de relecture (modèles de schémas)
 
 - **Caractères** : « € » et « − » sont dans la police embarquée, leurs avances sont mesurées (table régénérée). « ≤ », « ≥ », « ≈ » n'y sont pas : erreur qui nomme le texte et le caractère, rien de remplacé en silence. « × » était déjà mesuré.
