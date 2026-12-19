@@ -7568,3 +7568,5 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
+
+- **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».

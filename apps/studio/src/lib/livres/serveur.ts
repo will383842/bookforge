@@ -3,6 +3,7 @@ import type { EtatLivre } from "@bookforge/shared";
 import { choisirSource, creerSourceDeTest, type SourceExemples } from "../source-exemples";
 import { identifiantCommande, source as sourceGithub } from "../source";
 import type { CodeErreur, SourceLivres } from "../source/types";
+import { origineLivre, type OrigineLivre } from "./origine";
 
 /**
  * Le choix de la source de la console, côté serveur seulement (cadre commun, point 4).
@@ -83,4 +84,16 @@ export async function lireTexte(
 ): Promise<string | null> {
   const r = await sourceConsole().lireTexte(id, { nature, cle });
   return r.ok ? r.valeur.texte : null;
+}
+
+/**
+ * L'origine EFFECTIVE d'un livre : un identifiant au format du contrat est un livre GitHub,
+ * sauf si aucune clé GitHub n'est enregistrée (la console n'est pas encore reliée) : la page
+ * reste alors celle des livres locaux, comme avant 3.8e. Voir DECISIONS.md.
+ */
+export async function origineEffective(id: string): Promise<OrigineLivre> {
+  const o = origineLivre(id);
+  if (o !== "github") return o;
+  const r = await sourceConsole().lireLivre(id);
+  return !r.ok && r.code === "jeton_absent" ? "ancien" : "github";
 }

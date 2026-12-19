@@ -6,7 +6,7 @@ import { Onglets } from "@/components/onglets";
 import { enteteLivre } from "@/lib/donnees";
 import { libelleLivre } from "@/lib/libelles";
 import { EnteteLivreConsole } from "@/lib/livres/entete-livre";
-import { origineLivre } from "@/lib/livres/origine";
+import { origineEffective } from "@/lib/livres/serveur";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ export default async function LayoutLivre({
 }): Promise<ReactNode> {
   const { id } = await params;
   // Un livre GitHub et un ancien livre ne se mélangent jamais : on choisit d'après l'origine.
-  const origine = origineLivre(id);
+  const origine = await origineEffective(id);
   if (origine === "invalide") notFound();
   if (origine === "github") return <EnteteLivreConsole id={id}>{children}</EnteteLivreConsole>;
   const livre = await enteteLivre(id);

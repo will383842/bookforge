@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerPieces, chargerQualite, etatDArchivage } from "@/lib/donnees";
 import { libellePiece } from "@/lib/libelles";
-import { origineLivre } from "@/lib/livres/origine";
+import { origineEffective } from "@/lib/livres/serveur";
 import { Archiver } from "./archiver";
 import { Diff } from "./diff";
 import { Editeur } from "./editeur";
@@ -33,7 +33,7 @@ export default async function OngletManuscrit({
 }): Promise<ReactNode> {
   const { id } = await params;
   // Un livre GitHub n'a pas de manuscrit dans la base locale : son accueil est le suivi.
-  if (origineLivre(id) === "github") redirect(`/livre/${id}/suivi` as Route);
+  if ((await origineEffective(id)) === "github") redirect(`/livre/${id}/suivi` as Route);
   const [pieces, qualite, livre] = await Promise.all([
     chargerPieces(id, "fr"),
     chargerQualite(id),
