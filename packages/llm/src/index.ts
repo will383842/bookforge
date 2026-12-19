@@ -7,6 +7,8 @@
 
 export * from "./types";
 export * from "./models";
+export * from "./garde";
+export * from "./tarifs";
 export * from "./queue";
 export * from "./quota";
 export * from "./retry";

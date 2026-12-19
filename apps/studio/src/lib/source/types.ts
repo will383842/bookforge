@@ -14,8 +14,22 @@ export type CodeErreur =
   | "trop_gros"
   | "depot_public";
 
+/** Un livre de la liste qui n'a pas pu être lu : jamais retiré en silence (PR 24, point 6). */
+export interface ProblemeLivre {
+  livre: string;
+  code: CodeErreur;
+  message: string;
+}
+
 export type Resultat<T> =
-  | { ok: true; valeur: T; lueLe: string; depuisCache: boolean; alerte?: CodeErreur }
+  | {
+      ok: true;
+      valeur: T;
+      lueLe: string;
+      depuisCache: boolean;
+      alerte?: CodeErreur;
+      problemes?: ProblemeLivre[];
+    }
   | { ok: false; code: CodeErreur; message: string; reessayerLe?: string };
 
 export interface Dependances {
@@ -35,16 +49,8 @@ export type ResultatEnvoi =
   | { statut: "envoyee" | "deja_envoyee" | "incertaine"; id: string; passage?: number }
   | { statut: "refusee"; raison: string };
 
-/** Un livre dont l'état n'a pas pu être lu : son identifiant et une raison en français. */
-export interface LivreNonLu {
-  livre: string;
-  raison: string;
-}
-
 export interface SourceLivres {
   listerLivres(): Promise<Resultat<EtatLivre[]>>;
-  /** Comme `listerLivres`, mais dit aussi quels livres n'ont pas pu être lus (jamais en silence). */
-  listerLivresEtNonLus(): Promise<Resultat<{ livres: EtatLivre[]; nonLus: LivreNonLu[] }>>;
   lireLivre(livre: string): Promise<Resultat<EtatLivre>>;
   lireTexte(
     livre: string,
@@ -56,6 +62,8 @@ export interface SourceLivres {
   ): Promise<Resultat<{ flux: ReadableStream; type: string; nom: string }>>;
   envoyer(commande: unknown): Promise<ResultatEnvoi>;
   verifierEnvoi(id: string): Promise<ResultatEnvoi>;
+  /** « Renvoyer » : seulement une commande « incertaine », après une vérification fraîche. */
+  renvoyer(commande: unknown): Promise<ResultatEnvoi>;
   testerConnexion(): Promise<Resultat<{ expireLe: string | null }>>;
 }
 

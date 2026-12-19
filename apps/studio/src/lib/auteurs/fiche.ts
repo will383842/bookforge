@@ -75,6 +75,11 @@ export const ficheSchema = saisieSchema
     creeLe: z.string().datetime(),
     modifieLe: z.string().datetime(),
     archive: z.boolean(),
+    /**
+     * Biographie reprise d'un ancien livre : tant que l'auteur ne l'a pas relue et validée,
+     * rien de cette fiche n'entre dans un texte imprimé ni dans l'aperçu.
+     */
+    aRelire: z.boolean().default(false),
   })
   .strict();
 export type FicheAuteur = z.infer<typeof ficheSchema>;

@@ -1,126 +1,91 @@
 import { describe, expect, it } from "vitest";
-import {
-  accordSommaire,
-  enCours,
-  termine,
-} from "../../../../../packages/shared/src/console/exemples";
+import { accordSommaire, termine } from "../../../../../packages/shared/src/console/exemples";
 import type { EtatLivre } from "../../../../../packages/shared/src/console/etat";
 import { cheminSur, encoderChemin, livreValide, resoudreCible } from "./chemins";
-import type { RefContenu } from "./types";
 
-describe("livreValide", () => {
-  it("accepte un identifiant de forme simple, refuse le reste", () => {
-    expect(livreValide("ex-termine")).toBe(true);
-    for (const x of ["", "ab", "../x", "a/b", "-abc", 12, null, "x".repeat(65)])
-      expect(livreValide(x)).toBe(false);
+describe("cheminSur (règle 18)", () => {
+  it("accepte un chemin simple et le découpe", () => {
+    expect(cheminSur("chapitres/01.md")).toEqual(["chapitres", "01.md"]);
   });
-});
-
-describe("cheminSur : chemin strict", () => {
-  it("découpe un chemin propre", () =>
-    expect(cheminSur("publie/livre.pdf")).toEqual(["publie", "livre.pdf"]));
   it.each([
-    ["vide", ""],
-    ["trop long", `${"a".repeat(150)}/${"b".repeat(150)}/c`],
-    ["remontée", "a/../b"],
-    ["antislash", "a\\b"],
-    ["pourcent", "a/%2e%2e/b"],
-    ["point final", "a/b."],
-    ["dossier .git", "a/.git/b"],
-    ["segment vide", "a//b"],
-    ["segment caché", "a/.cache"],
-    ["deux-points", "a:b"],
-  ])("refuse : %s", (_n, c) => expect(cheminSur(c)).toBeNull());
+    "",
+    "..\\x",
+    "%2e%2e/x",
+    "a?ref=main",
+    "a#b",
+    "C:x",
+    ".git/config",
+    "//hote/x",
+    "/abs",
+    "a//b",
+    "a/./b",
+    "a/../b",
+    "a\\b",
+    "a/b.",
+    ".caché",
+    "x".repeat(301),
+    `${"y".repeat(152)}/a`,
+  ])("refuse %j", (c) => {
+    expect(cheminSur(c)).toBeNull();
+  });
+  it("encode chaque segment", () => {
+    expect(encoderChemin(["a b", "é.md"])).toBe("a%20b/%C3%A9.md");
+  });
+  it("valide l'identifiant de livre", () => {
+    expect(livreValide("ex-termine")).toBe(true);
+    for (const v of ["../x", "a", "", 3, null, "a/b"]) expect(livreValide(v)).toBe(false);
+  });
 });
 
-describe("encoderChemin", () => {
-  it("encode chaque segment, jamais la barre", () =>
-    expect(encoderChemin(["a b", "c.md"])).toBe("a%20b/c.md"));
-});
-
-describe("resoudreCible : tout vient de l'état validé", () => {
-  const ref = (nature: string, cle: string): RefContenu => ({ nature, cle }) as RefContenu;
-
-  it("refuse une référence mal formée", () => {
-    for (const r of [
-      null,
-      "x",
-      ref("evil", "0"),
-      { nature: "chapitre", cle: 3 },
-      ref("chapitre", "x".repeat(101)),
-    ] as unknown[])
-      expect(resoudreCible(termine, r as RefContenu)).toBeNull();
+describe("resoudreCible : le chemin vient de l'état, jamais du navigateur", () => {
+  const e: EtatLivre = {
+    ...termine,
+    couverture: "couverture/face.png",
+    ficheAmazon: "amazon/fiche-fr.md",
+    demandeImage: "couverture/demande.md",
+    fichiersPublies: [
+      { nom: "Livre", chemin: "publie/livre.epub", empreinte: "9".repeat(64) } as never,
+    ],
+  };
+  it("chaque nature", () => {
+    expect(resoudreCible(e, { nature: "chapitre", cle: "1" })?.chemin).toBe("chapitres/01.md");
+    expect(resoudreCible(e, { nature: "schema", cle: "sch-001" })?.chemin).toBe(
+      "schemas/calendrier.svg",
+    );
+    expect(resoudreCible(e, { nature: "couverture", cle: "x" })?.chemin).toBe(
+      "couverture/face.png",
+    );
+    expect(resoudreCible(e, { nature: "fiche", cle: "amazon" })?.chemin).toBe("amazon/fiche-fr.md");
+    expect(resoudreCible(e, { nature: "fiche", cle: "en" })?.chemin).toBe("amazon/fiche-en.md");
+    expect(resoudreCible(e, { nature: "fiche", cle: "zz" })).toBeNull();
+    expect(resoudreCible(e, { nature: "demande_image", cle: "x" })?.chemin).toBe(
+      "couverture/demande.md",
+    );
+    const p = resoudreCible(e, { nature: "publie", cle: "Livre" });
+    expect(p).toMatchObject({ release: true, empreinte: "9".repeat(64) });
+    expect(resoudreCible(e, { nature: "publie", cle: "Inconnu" })).toBeNull();
   });
-
-  it("chapitre : chemin et empreinte de l'état ; inconnu = null", () => {
-    const c = enCours.chapitres.find((x) => x.chemin !== null)!;
-    const r = resoudreCible(enCours, ref("chapitre", String(c.numero)));
-    expect(r?.chemin).toBe(c.chemin);
-    expect(r?.empreinte).toBe(c.empreinte);
-    expect(r?.release).toBe(false);
-    expect(resoudreCible(enCours, ref("chapitre", "999"))).toBeNull();
+  it("partie d'un accord", () => {
+    const parties = accordSommaire.accordAttendu?.parties ?? [];
+    expect(parties.length).toBeGreaterThan(0);
+    const p0 = parties[0]!;
+    expect(resoudreCible(accordSommaire, { nature: "partie", cle: p0.cle })?.chemin).toBe(
+      p0.chemin,
+    );
+    expect(resoudreCible(accordSommaire, { nature: "partie", cle: "nope" })).toBeNull();
+    expect(resoudreCible(termine, { nature: "partie", cle: p0.cle })).toBeNull();
   });
-
-  it("partie de l'accord", () => {
-    const p = accordSommaire.accordAttendu?.parties[0];
-    if (p === undefined) throw new Error("exemple sans partie");
-    const r = resoudreCible(accordSommaire, ref("partie", p.cle));
-    expect(r?.chemin).toBe(p.chemin);
-    expect(resoudreCible(accordSommaire, ref("partie", "inconnue"))).toBeNull();
-    expect(resoudreCible(enCours, ref("partie", "x"))).toBeNull();
+  it("sans chemin, cle trop longue, nature ou référence invalide : refus", () => {
+    expect(
+      resoudreCible({ ...e, couverture: null }, { nature: "couverture", cle: "x" }),
+    ).toBeNull();
+    expect(resoudreCible(e, { nature: "chapitre", cle: "x".repeat(101) })).toBeNull();
+    expect(resoudreCible(e, { nature: "chapitre", cle: "99" })).toBeNull();
+    expect(resoudreCible(e, null as never)).toBeNull();
+    expect(resoudreCible(e, { nature: "chapitre", cle: 1 as never })).toBeNull();
   });
-
-  it("schéma", () => {
-    const e: EtatLivre = {
-      ...termine,
-      schemas: [
-        {
-          id: "sch-1",
-          nom: "Un schéma",
-          chemin: "schemas/un.svg",
-          etat: "pret",
-          empreinte: termine.fichiersPublies[0]?.empreinte ?? null,
-        },
-      ] as EtatLivre["schemas"],
-    };
-    expect(resoudreCible(e, ref("schema", "sch-1"))?.chemin).toBe("schemas/un.svg");
-    expect(resoudreCible(e, ref("schema", "autre"))).toBeNull();
-  });
-
-  it("couverture, demande d'image : chemin de l'état, nul = null", () => {
-    const e = {
-      ...termine,
-      couverture: "couverture/face.png",
-      demandeImage: "couverture/demande.md",
-    };
-    expect(resoudreCible(e, ref("couverture", "x"))?.chemin).toBe("couverture/face.png");
-    expect(resoudreCible(e, ref("demande_image", "x"))?.chemin).toBe("couverture/demande.md");
-    expect(resoudreCible({ ...e, couverture: null }, ref("couverture", "x"))).toBeNull();
-    expect(resoudreCible({ ...e, demandeImage: null }, ref("demande_image", "x"))).toBeNull();
-  });
-
-  it("fiche Amazon : celle du livre, ou celle d'une langue", () => {
-    const e = { ...termine, ficheAmazon: "amazon/fiche-fr.md" };
-    expect(resoudreCible(e, ref("fiche", "amazon"))?.chemin).toBe("amazon/fiche-fr.md");
-    expect(resoudreCible(e, ref("fiche", "en"))?.chemin).toBe("amazon/fiche-en.md");
-    expect(resoudreCible(e, ref("fiche", "xx"))).toBeNull();
-    expect(resoudreCible({ ...e, ficheAmazon: null }, ref("fiche", "amazon"))).toBeNull();
-  });
-
-  it("pièce publiée : Release, avec son empreinte ; inconnue = null", () => {
-    const f = termine.fichiersPublies[0]!;
-    const r = resoudreCible(termine, ref("publie", f.nom));
-    expect(r).toMatchObject({ release: true, chemin: f.chemin, empreinte: f.empreinte });
-    const sans = {
-      ...termine,
-      fichiersPublies: [{ nom: "A", chemin: "publie/a.pdf" }],
-    } as unknown as EtatLivre;
-    expect(resoudreCible(sans, ref("publie", "A"))?.empreinte).toBeNull();
-    expect(resoudreCible(termine, ref("publie", "inconnue"))).toBeNull();
-  });
-
-  it("chemin refusé dans l'état : jamais de lecture", () => {
-    const e = { ...termine, couverture: "../secret" };
-    expect(resoudreCible(e, ref("couverture", "x"))).toBeNull();
+  it("refuse un chemin d'état hostile même s'il passe le schéma", () => {
+    const h = { ...e, couverture: "a?x=1" };
+    expect(resoudreCible(h, { nature: "couverture", cle: "x" })).toBeNull();
   });
 });

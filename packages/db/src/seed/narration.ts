@@ -36,6 +36,16 @@ export const NARRATION_SEEDS: readonly NarrationSeed[] = [
         "Le tutoiement du lecteur",
       ],
       analysisSources: ["Analyses publiques du dialogue socratique en vulgarisation"],
+      recette: {
+        ouverture:
+          "Une courte scène où l'apprenant pose la question du chapitre à deux mentors en désaccord.",
+        moteur:
+          "Le désaccord entre les deux mentors : chacun a raison sur un aspect, et la réponse naît de ce désaccord.",
+        histoiresParChapitre: { min: 1, max: 2 },
+        placeDuPrincipe:
+          "Le principe est nommé dès la première réponse d'un mentor, avant le développement.",
+        fin: "L'apprenant redit la leçon avec ses mots, puis une action simple à faire.",
+      },
     }),
   },
   {
@@ -58,6 +68,15 @@ export const NARRATION_SEEDS: readonly NarrationSeed[] = [
         "La nuance placée trop tôt, qui désamorce l'argument",
       ],
       analysisSources: ["Analyses publiques de l'essai polémique argumenté"],
+      recette: {
+        ouverture: "Une affirmation qui contredit le sens commun, en une phrase courte.",
+        moteur:
+          "L'objection la plus forte, démontée pas à pas, puis la démonstration qui s'en déduit.",
+        histoiresParChapitre: { min: 0, max: 1 },
+        placeDuPrincipe:
+          "Le principe est posé dans la toute première phrase, la nuance vient en dernier.",
+        fin: "Une chute d'une seule phrase, puis une action à faire dès aujourd'hui.",
+      },
     }),
   },
   {
@@ -80,6 +99,14 @@ export const NARRATION_SEEDS: readonly NarrationSeed[] = [
         "L'accumulation sans révélation du fil conducteur",
       ],
       analysisSources: ["Analyses publiques du récit d'expérience en non-fiction grand public"],
+      recette: {
+        ouverture: "Une première histoire vécue, racontée avec une erreur du narrateur.",
+        moteur: "Trois histoires courtes qui se répondent, dont le point commun est dit à la fin.",
+        histoiresParChapitre: { min: 3, max: 5 },
+        placeDuPrincipe:
+          "Le principe est nommé après la troisième histoire, mais le sujet est annoncé tout de suite.",
+        fin: "Le point commun des histoires, puis un petit geste à essayer cette semaine.",
+      },
     }),
   },
   {
@@ -107,6 +134,43 @@ export const NARRATION_SEEDS: readonly NarrationSeed[] = [
         "Métaphore qui cache le sujet",
       ],
       analysisSources: ["Traits généraux de la non-fiction pratique grand public"],
+      recette: {
+        ouverture: "Une petite histoire ou un contraste entre deux façons de faire.",
+        moteur:
+          "La comparaison de deux personnages ou de deux choix, puis la règle simple qu'on en tire.",
+        histoiresParChapitre: { min: 1, max: 2 },
+        placeDuPrincipe: "La règle est nommée juste après l'histoire d'ouverture, en une phrase.",
+        fin: "Une action à faire dès aujourd'hui, seul ou en entreprise.",
+      },
+    }),
+  },
+  {
+    name: "Voix frontale qui démonte les idées reçues",
+    mechanics: narrationMechanicsSchema.parse({
+      structure:
+        "Une idée reçue posée sans détour, puis ce qu'elle coûte vraiment, puis la démonstration qui la remplace, puis un geste simple à faire.",
+      rhythm:
+        "Phrases courtes et directes, un paragraphe par idée. Une phrase plus longue seulement pour démontrer.",
+      readerRelation:
+        "Franc et respectueux : on dit les choses nettement, on ne se moque jamais du lecteur ni de ses habitudes.",
+      devices: [
+        "L'idée reçue citée telle qu'on l'entend, puis renversée",
+        "Un exemple concret avant chaque affirmation importante",
+        "Une question directe au lecteur",
+      ],
+      avoids: [
+        "La brutalité sans démonstration",
+        "Le mépris envers ceux qui pensent autrement",
+        "Toute promesse de résultat",
+      ],
+      analysisSources: ["Traits généraux de l'essai direct grand public"],
+      recette: {
+        ouverture: "Une idée reçue énoncée telle quelle, puis contredite en une phrase.",
+        moteur: "Ce que l'idée reçue coûte, puis la démonstration qui la remplace, pas à pas.",
+        histoiresParChapitre: { min: 1, max: 2 },
+        placeDuPrincipe: "Le principe est dit dès la deuxième phrase, la preuve vient ensuite.",
+        fin: "Un geste simple à faire dès aujourd'hui.",
+      },
     }),
   },
 ];

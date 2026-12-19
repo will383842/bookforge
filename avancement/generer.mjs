@@ -15,7 +15,7 @@ for (const f of toutes.filter((x) => x.pr && x.repo)) {
     const o = execFileSync('gh', ['pr', 'view', String(f.pr), '--repo', 'will383842/' + f.repo, '--json', 'state,mergedAt,isDraft'], { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] });
     cache[k] = JSON.parse(o);
   } catch { console.warn('PR', k, 'illisible : dernière valeur gardée'); }
-  if (cache[k]?.state === 'MERGED') f.statut = 'fait';
+  if (cache[k]?.state === 'MERGED' && !f.partiel) f.statut = 'fait';
 }
 writeFileSync(cf, JSON.stringify(cache, null, 2));
 const STAT = { attend: 'Attend ta réponse', fait: 'Fait', en_cours: 'En cours', en_audit: 'En relecture / CI', a_faire: 'À faire', bloque: 'Bloquée' };

@@ -15,6 +15,7 @@ import {
   definirPhoto,
   enregistrerAuteur,
   retirerPhoto,
+  validerRelecture,
   type ResultatEnregistrement,
 } from "@/lib/auteurs/service";
 import { identifiantValide } from "@/lib/depot-local";
@@ -112,5 +113,22 @@ export async function reprendreFiches(): Promise<BilanReprise> {
       message: "La reprise a échoué. Rien n'a été modifié ; tu peux réessayer.",
       reprises: 0,
     };
+  }
+}
+
+export async function validerBiographie(id: string): Promise<ResultatSimple> {
+  if (!identifiantValide(id)) return { ok: false, erreur: "Fiche introuvable." };
+  try {
+    const r = await validerRelecture(id);
+    if (!r.ok) return { ok: false, erreur: r.erreur };
+    revalidatePath("/auteurs");
+    return {
+      ok: true,
+      version: r.valeur.version,
+      photo: r.valeur.photo !== null,
+      archive: r.valeur.archive,
+    };
+  } catch {
+    return { ok: false, erreur: "La validation a échoué sur le disque. Réessaie." };
   }
 }

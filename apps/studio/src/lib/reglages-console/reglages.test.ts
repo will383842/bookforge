@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -129,5 +129,22 @@ describe("conflit et valeur rendue (3.8i points 3 et 6)", () => {
       expect(r.actuel.plafondCentimes).toBe(5000);
       expect(r.actuel.version).toBe(v + 1);
     } else throw new Error("conflit attendu");
+  });
+});
+
+describe("fichier de réglages illisible pour le moment", () => {
+  it("n'est jamais pris pour « valeurs de départ », ni écrasé", async () => {
+    const avant = process.env.BOOKFORGE_CONSOLE_DIR;
+    const autre = mkdtempSync(join(tmpdir(), "bf-reglages-illisible-"));
+    process.env.BOOKFORGE_CONSOLE_DIR = autre;
+    try {
+      // Un dossier à la place du fichier : la lecture échoue autrement que par « absent ».
+      mkdirSync(join(autre, "reglages", "console.json"), { recursive: true });
+      await expect(lireReglages()).rejects.toThrow();
+      await expect(enregistrerReglages(REGLAGES_PAR_DEFAUT, 0)).rejects.toThrow();
+    } finally {
+      process.env.BOOKFORGE_CONSOLE_DIR = avant;
+      rmSync(autre, { recursive: true, force: true });
+    }
   });
 });

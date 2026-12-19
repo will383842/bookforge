@@ -29,6 +29,10 @@ export interface Monde {
   dispatch: number;
   runs: unknown[];
   jeton: Jeton | null;
+  /** La clé « sur le disque » : relue après un oubli, comme le vrai lecteur. */
+  disque: Jeton | null;
+  /** Nombre de références rendues par page (GitHub : 100 par défaut). */
+  parPage: number;
   oublies: number;
   maintenant(): number;
   lireJeton(): Promise<Jeton | null>;
@@ -47,9 +51,14 @@ export function monde(livres: Array<{ livre: string; sha: string; etat: EtatLivr
     dispatch: 204,
     runs: [] as unknown[],
     jeton: new Jeton(TEMOIN) as Jeton | null,
+    disque: new Jeton(TEMOIN) as Jeton | null,
+    parPage: 100,
     oublies: 0,
     maintenant: () => m.t,
-    lireJeton: async () => m.jeton,
+    lireJeton: async () => {
+      m.jeton ??= m.disque;
+      return m.jeton;
+    },
     oublierJeton: () => {
       m.oublies++;
       m.jeton = null;
@@ -84,13 +93,29 @@ export function monde(livres: Array<{ livre: string; sha: string; etat: EtatLivr
       }
       if (chemin === "/git/matching-refs/heads/lecture/") {
         if (entetes["if-none-match"] === m.etag) return new Response(null, { status: 304 });
+        const page = Number(u.searchParams.get("page") ?? "1");
+        const tranche = m.refs.slice((page - 1) * m.parPage, page * m.parPage);
+        const entetesRep: Record<string, string> = {
+          etag: m.etag,
+          "x-ratelimit-remaining": "4000",
+        };
+        if (page * m.parPage < m.refs.length) {
+          entetesRep.link = `<https://api.github.com/repos/will383842/bookforge/git/matching-refs/heads/lecture/?per_page=100&page=${page + 1}>; rel="next"`;
+        }
         return Response.json(
-          m.refs.map((r: { livre: string; sha: string }) => ({
+          tranche.map((r: { livre: string; sha: string }) => ({
             ref: `refs/heads/lecture/${r.livre}`,
             object: { sha: r.sha },
           })),
-          { headers: { etag: m.etag, "x-ratelimit-remaining": "4000" } },
+          { headers: entetesRep },
         );
+      }
+      if (chemin.startsWith("/git/ref/heads/lecture/")) {
+        const nom = chemin.slice("/git/ref/heads/lecture/".length);
+        const r = m.refs.find((x: { livre: string; sha: string }) => x.livre === nom);
+        return r === undefined
+          ? new Response("{}", { status: 404 })
+          : Response.json({ ref: `refs/heads/lecture/${nom}`, object: { sha: r.sha } });
       }
       if (chemin.startsWith("/contents/")) {
         const v = m.contenus.get(

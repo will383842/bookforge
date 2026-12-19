@@ -1,8 +1,7 @@
 import "server-only";
 import type { EtatLivre } from "@bookforge/shared";
 import { source } from "../source";
-import type { LivreNonLu } from "../source";
-import { exemplesAutorises, livresExemples } from "../source/exemples";
+import { exemplesAutorises, livresExemples, type LivreNonLu } from "../source/exemples";
 
 export type ChargementLivres =
   | {
@@ -34,12 +33,12 @@ export async function chargerLivres(): Promise<ChargementLivres> {
     };
   }
   try {
-    const r = await source().listerLivresEtNonLus();
+    const r = await source().listerLivres();
     if (!r.ok) return { ok: false, message: r.message };
     return {
       ok: true,
-      livres: r.valeur.livres,
-      nonLus: r.valeur.nonLus,
+      livres: r.valeur,
+      nonLus: (r.problemes ?? []).map((p) => ({ livre: p.livre, raison: p.message })),
       lueLe: r.lueLe,
       depuisCache: r.depuisCache,
       horsLigne: r.alerte === "hors_ligne",

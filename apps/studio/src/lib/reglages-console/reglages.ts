@@ -55,6 +55,9 @@ export async function lireReglages(): Promise<LectureReglages> {
   const r = await lireJson(DOSSIER, ID, schemaDepot);
   if (r.etat === "ok") return { etat: "ok", valeur: r.valeur };
   if (r.etat === "abime") return { etat: "abime", valeur: REGLAGES_PAR_DEFAUT };
+  // Fichier présent mais illisible pour le moment : rendre les valeurs de départ ferait
+  // écraser les vrais réglages au prochain enregistrement. L'écran dit la panne.
+  if (r.etat === "illisible") throw new Error(r.raison);
   return { etat: "defaut", valeur: REGLAGES_PAR_DEFAUT };
 }
 

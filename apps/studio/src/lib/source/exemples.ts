@@ -5,7 +5,12 @@
  */
 import type { EtatLivre } from "@bookforge/shared";
 import { EXEMPLES } from "../../../../../packages/shared/src/console/exemples";
-import type { LivreNonLu } from "./types";
+
+/** Un livre dont l'état n'a pas pu être lu : son identifiant et une raison en français. */
+export interface LivreNonLu {
+  livre: string;
+  raison: string;
+}
 
 /** La source factice est choisie par l'environnement, refusée en production sauf test dédié. */
 export function exemplesAutorises(env: Record<string, string | undefined>): boolean {

@@ -71,7 +71,7 @@ export const SECTIONS: readonly SectionStudio[] = [
     href: "/auteurs",
     icone: Users,
     aide: "Les fiches auteur",
-    disponible: false,
+    disponible: true,
   },
   {
     cle: "depenses",
