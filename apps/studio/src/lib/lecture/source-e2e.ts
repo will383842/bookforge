@@ -172,6 +172,7 @@ export function creerSourceE2E(env: NodeJS.ProcessEnv = process.env): SourceLivr
       recues.set(c.id, envoi);
       return envoi;
     },
+    renvoyer: non,
     verifierEnvoi: async (id) =>
       recues.get(id) ?? { statut: "refusee", raison: "Aucune commande de ce nom." },
     testerConnexion: async () => ok({ expireLe: null }),

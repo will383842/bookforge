@@ -24,6 +24,7 @@ function fausse(
     ouvrirFichier: non,
     envoyer: non,
     verifierEnvoi: non,
+    renvoyer: non,
     testerConnexion: non,
   };
 }
