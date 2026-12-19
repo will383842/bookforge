@@ -75,7 +75,10 @@ describe("commande « lancer »", () => {
 
   it("style d'après un livre : le livre modèle voyage dans la commande", () => {
     const r = construireCommandeLancer(
-      livre({ styleCle: "d-apres-un-livre", styleModele: { titre: "Un livre", auteur: "Quelqu'un" } }),
+      livre({
+        styleCle: "d-apres-un-livre",
+        styleModele: { titre: "Un livre", auteur: "Quelqu'un" },
+      }),
     );
     expect(r.ok && r.commande.styleModele).toEqual({ titre: "Un livre", auteur: "Quelqu'un" });
   });
@@ -132,7 +135,16 @@ describe("récapitulatif", () => {
   it("liste chaque réponse avec l'écran où la modifier, et dit « aucune » pour des histoires vides", () => {
     const lignes = resumeReponses(livre({ histoires: [] }));
     expect(lignes.map((l) => l.ecran)).toEqual(
-      expect.arrayContaining(["titre", "sujet", "type", "style", "histoires", "axion", "longueur", "paiement"]),
+      expect.arrayContaining([
+        "titre",
+        "sujet",
+        "type",
+        "style",
+        "histoires",
+        "axion",
+        "longueur",
+        "paiement",
+      ]),
     );
     const h = lignes.find((l) => l.ecran === "histoires");
     expect(h?.valeur).toMatch(/n'inventera/);

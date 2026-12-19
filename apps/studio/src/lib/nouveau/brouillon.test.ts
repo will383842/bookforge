@@ -37,9 +37,9 @@ describe("brouillon", () => {
       "paiement",
       "recap",
     ]);
-    expect(JSON.stringify(brouillonVide("b-x1234567", "2026-12-19T10:00:00.000Z", "c-x1234567"))).not.toMatch(
-      /langue|locale/i,
-    );
+    expect(
+      JSON.stringify(brouillonVide("b-x1234567", "2026-12-19T10:00:00.000Z", "c-x1234567")),
+    ).not.toMatch(/langue|locale/i);
   });
 
   it("démarre avec les défauts : Axion-IA éteint, plafond 60 $, crédits API", () => {
@@ -86,7 +86,10 @@ describe("brouillon", () => {
       expect(erreursEcran({ ...complet(), titre: `  ${"a".repeat(200)}  ` }, "titre")).toEqual({});
     });
     it("nomme le dépassement du sujet et du lecteur", () => {
-      const e = erreursEcran({ ...complet(), sujet: "s".repeat(2100), lecteur: "l".repeat(2001) }, "sujet");
+      const e = erreursEcran(
+        { ...complet(), sujet: "s".repeat(2100), lecteur: "l".repeat(2001) },
+        "sujet",
+      );
       expect(e.sujet).toContain("100 de trop");
       expect(e.lecteur).toContain("1 de trop");
     });
@@ -109,7 +112,10 @@ describe("brouillon", () => {
       expect(e["histoires.1"]).toContain("3 de trop");
     });
     it("limite à 50 histoires", () => {
-      const e = erreursEcran({ ...complet(), histoires: Array.from({ length: 51 }, () => "x") }, "histoires");
+      const e = erreursEcran(
+        { ...complet(), histoires: Array.from({ length: 51 }, () => "x") },
+        "histoires",
+      );
       expect(e.histoires).toBeDefined();
     });
     it("Axion-IA allumé sans place : refusé ; éteint : rien à dire", () => {
@@ -120,12 +126,18 @@ describe("brouillon", () => {
     it("longueur dans les bornes du moteur ; format papier connu", () => {
       expect(erreursEcran({ ...complet(), longueur: 4000 }, "longueur").longueur).toBeDefined();
       expect(erreursEcran({ ...complet(), longueur: 60_000 }, "longueur").longueur).toBeDefined();
-      expect(erreursEcran({ ...complet(), formatPapier: "inconnu" }, "longueur").formatPapier).toBeDefined();
+      expect(
+        erreursEcran({ ...complet(), formatPapier: "inconnu" }, "longueur").formatPapier,
+      ).toBeDefined();
       expect(erreursEcran(complet(), "longueur")).toEqual({});
     });
     it("plafond : au moins 1 $, entier de centimes", () => {
-      expect(erreursEcran({ ...complet(), plafondCentimes: 50 }, "paiement").plafondCentimes).toBeDefined();
-      expect(erreursEcran({ ...complet(), plafondCentimes: 12.5 }, "paiement").plafondCentimes).toBeDefined();
+      expect(
+        erreursEcran({ ...complet(), plafondCentimes: 50 }, "paiement").plafondCentimes,
+      ).toBeDefined();
+      expect(
+        erreursEcran({ ...complet(), plafondCentimes: 12.5 }, "paiement").plafondCentimes,
+      ).toBeDefined();
       expect(erreursEcran(complet(), "paiement")).toEqual({});
     });
   });
