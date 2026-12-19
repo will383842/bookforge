@@ -92,9 +92,7 @@ export function resoudreCible(etat: EtatLivre, ref: RefContenu): Cible | null {
     case "publie": {
       const f = etat.fichiersPublies.find((x) => x.nom === ref.cle);
       chemin = f?.chemin ?? null;
-      // L'empreinte des fichiers publiés arrive avec le contrat de 3.8a (tolérée absente).
-      const e = (f as { empreinte?: string } | undefined)?.empreinte;
-      empreinte = typeof e === "string" ? e : null;
+      empreinte = f?.empreinte ?? null;
       release = true;
       break;
     }

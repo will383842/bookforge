@@ -1150,6 +1150,36 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
 
+### 3.8b — corrections PR 24 (19/12)
+
+Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` « télécharge » réparé
+(le contrat exige maintenant l'empreinte des fichiers publiés) ; test « raccourcis tes histoires »
+rétabli (message précis avant le refus générique du contrat). Dette : couverture branches du
+Studio à confirmer au contrôle complet ; livre.yml à nommer ses passages.
+
+## Tâche 2.4-a — corrections après relecture (PR 23)
+
+Fait : fusion de `lot-1-clarte` (2.1 en squash), D-161 renumérotée D-162 ; transaction de réserve
+avec `maxWait`/`timeout` ; montant nul = réserve ; plafond par langue (fr 60 $, autres 20 $) ;
+recherche web à 5 usages et pire cas réaliste ; arrêts d'argent jamais réveillés seuls ; solde à 0
+uniquement si rien n'a pu partir ; usage incomplet = réserve gardée ; relevé illisible = erreur.
+Décisions : voir D-162 bis. Dette : plafond de langue réglable par livre et modèles par livre (2.4-b) ;
+constantes de recherche web à mesurer au premier essai réel.
+
+## Tâche 6.3 — formats du livre et début allégé (branche claude/tache-6-3-formats)
+
+Fait : table `TRIM_FORMATS`, gouttière à 4 paliers (>700 = 0,875 po), boucle bornée, CSS par
+format, début allégé (rangement + contrôle « texte en 6 pages au plus »), géométrie de
+couverture par format, branchement dans `runPrintFabrication`. Tests : empreinte des anciens
+livres, bornes de gouttière, rendu réel des trois formats (taille, marges, gouttière mesurées).
+Décisions : D-6.3. Dette : marges et paliers à confirmer chez KDP ; ancien livre >700 pages garde 0,75 po.
+
+Corrections après relecture (PR 18) : couverture et dos branchés sur `Book.trimFormat`
+(`context.ts`, `visuals.ts`, via `RunContext.trimFormat`) ; message aux lecteurs gardé au
+début ; préface de plus de 350 mots rangée en fin de livre ; en-tête courant mesuré à
+l'encre (≥ 7,85 mm du bord haut) pour les trois formats ; `Object.hasOwn` sur la table ;
+rendu réel avec gouttière à 0,625 et 0,75 po. Non vérifié ici : epubcheck absent du poste.
+
 ## 3.3-a — conversions console ↔ moteur (branche claude/tache-3-3-conversions)
 
 Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests (108). Contient la branche `claude/tache-3-8a-reprises` (`commandesTraitees`, empreinte des fichiers publiés), remplie par `construireEtat`. Décision D-161. Dette : branchement en 3.3-b ; `indexDuChapitre` non appelé ici (numéros seulement).

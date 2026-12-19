@@ -7,7 +7,8 @@
  * ou `gh` : leurs droits sont plus larges.
  */
 import { execFile as execFileNode } from "node:child_process";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /** Variables d'environnement : un simple dictionnaire (évite l'ajout de `NODE_ENV` par Next). */
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -50,8 +51,27 @@ export function formeJetonValide(valeur: string): boolean {
  * dossier du dépôt lui-même.
  */
 export function estDansDepot(chemin: string, racineDepot: string): boolean {
-  const rel = relative(resolve(racineDepot), resolve(chemin));
+  const rel = relative(cheminReel(racineDepot), cheminReel(chemin));
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+/**
+ * Chemin RÉEL (liens et jonctions suivis). Un fichier qui n'existe pas encore est jugé par
+ * son plus proche dossier existant : on ne peut pas le cacher dans le dépôt par un lien.
+ */
+export function cheminReel(chemin: string): string {
+  let courant = resolve(chemin);
+  const reste: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync(courant), ...reste);
+    } catch {
+      const parent = dirname(courant);
+      if (parent === courant) return resolve(chemin);
+      reste.unshift(basename(courant));
+      courant = parent;
+    }
+  }
 }
 
 /** `%LOCALAPPDATA%\BookForge-Console` — `null` hors Windows ou variable absente. */
@@ -127,22 +147,26 @@ export function creerLecteurJeton(o: OptionsLecteur): LecteurJeton {
         SystemRoot: racineSysteme,
         BOOKFORGE_FICHIER_JETON: fichier,
       };
-      const brut = await new Promise<string | null>((fin) => {
+      // La promesse ne porte que `Jeton | null` : la clé en clair ne vit que dans ce rappel
+      // (en développement, React peut sérialiser une promesse et son contenu vers le navigateur).
+      const jeton = await new Promise<Jeton | null>((fin) => {
         try {
           exec(
             powershell,
             ["-NoProfile", "-NonInteractive", "-Command", SCRIPT_LECTURE],
             { env, timeout: 10_000, windowsHide: true, maxBuffer: 16_384 },
-            (erreur, stdout) => fin(erreur === null ? stdout : null),
+            (erreur, stdout) => {
+              if (erreur !== null) return fin(null);
+              const valeur = stdout.trim();
+              fin(formeJetonValide(valeur) ? new Jeton(valeur) : null);
+            },
           );
         } catch {
           fin(null);
         }
       });
-      if (brut === null) return null;
-      const valeur = brut.trim();
-      if (!formeJetonValide(valeur)) return null;
-      enMemoire = new Jeton(valeur);
+      if (jeton === null) return null;
+      enMemoire = jeton;
       return enMemoire;
     },
   };

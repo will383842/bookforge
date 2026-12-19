@@ -7537,6 +7537,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
 
 ## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+## D-172 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 **Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
 commandes (déclenchement de `livre.yml`), derrière les 29 règles de l'audit
@@ -7570,6 +7571,157 @@ scripts ; le test Playwright « sans violation » le détecte. Non traités ici 
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
 
 - **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
+## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
+
+**Quoi.** (1) Liste des livres paginée (`Link rel="next"`, 100 par page, 10 pages au plus, sinon
+échec « Trop de livres » ; l'ETag ne vaut que pour une liste d'une page) et garde « ce livre
+existe déjà » aussi sur la branche exacte. (2) Doublon : seule la DERNIÈRE commande envoyée du
+livre compte, dans les 10 minutes. (3) Commande « incertaine » : tout NOUVEL identifiant
+identique est refusé sans limite de temps ; seule la porte `renvoyerCommande` (bouton explicite,
+jamais automatique) renvoie, avec le même identifiant, après une vérification fraîche des
+passages et, pour `lancer`, de la branche exacte. (4) Une trace « en_cours » relue sans envoi
+en vol dans le processus devient « incertaine ». (5) Même identifiant en double clic : le second
+reçoit la promesse du premier. (6) Un livre illisible est rendu dans `problemes` avec sa raison.
+(7) Source unique sur `globalThis` (`unique.ts`). (8) `refs.json` validé à la lecture. (9)(14)
+`testerConnexion` : une fois par 10 s, après avoir oublié la clé en mémoire. (10) Identifiant
+`cmd-<uuid>` exigé (côté source, `packages/shared` étant single-writer) ; le titre du passage doit
+contenir l'identifiant comme MOT entier. (15) « arrêter » : marge de 20 appels au-delà du budget
+horaire, hors plafond de commandes (10 arrêts par heure), et phrase « arrête le passage depuis
+GitHub » si rien ne part. (16) 15 s pour les en-têtes puis 30 s d'inactivité pour le corps ; un
+téléchargement de pièce à la fois. (17) `null`, `retry-after` et remise à zéro absurdes : codes
+fermés ; filet `protegee()`. (18) Débit compté sur les traces du disque. (19) `icacls` contrôlé.
+(20) `estDansDepot` compare les chemins réels.
+
+**Pourquoi.** Relecture de la PR 24 (CORRECTIONS-PR.md).
+
+**Impact / à faire.** Le workflow `livre.yml` (hors dépôt à ce stade) doit nommer ses passages
+avec l'identifiant de commande (`run-name: livre ${{ inputs.id }}` ou équivalent) : sinon
+« vérifier » ne retrouve rien et « renvoyer » ne se débloque qu'à la main. Le contrat de
+`fichiersPublies` porte désormais `empreinte` (3.8a) : `chemins.ts` l'utilise directement. Point
+21 : voir la description de la PR.
+
+## 6.2a — corrections de relecture (modèles de schémas)
+
+- **Caractères** : « € » et « − » sont dans la police embarquée, leurs avances sont mesurées (table régénérée). « ≤ », « ≥ », « ≈ » n'y sont pas : erreur qui nomme le texte et le caractère, rien de remplacé en silence. « × » était déjà mesuré.
+- **NFC** à l'entrée du contrat (`texteDe`) et dans `normaliser` ; la longueur maximale se compte après normalisation.
+- **Liseuse** : corps 10,5 pt, titre 12,5 pt (impression inchangée : 8,5 / 10). Cas de longueur maximale dans le 5×8 en liseuse : refus nommé (`TexteTropLongError`), jamais de texte coupé.
+- **Hauteur maximale** = moitié de la ZONE DE TEXTE (`zoneTexteMm`, marges de `print.css`, gouttière 0,55 po), non de la page. Écart à surveiller en 6.3 : si les marges du thème changent, `format.ts` doit suivre.
+- **Message d'une phrase** : « M. », « Mme », « Dr. »… ne finissent pas la phrase.
+- **Doublons** : les identifiants que le dessin écrit lui-même (`num-<id>` des étapes, `<oui|non>-<n>` de l'arbre) comptent dans le contrôle.
+- **Mesure navigateur (6.2a)** : `text-rendering="geometricPrecision"` sur le SVG (plus d'arrondi des avances, même largeur sur tous les Chromium). La boîte d'un texte est arrondie à l'unité et un accent haut en ajoute une : en liseuse l'interligne gagne 1 mm, la pastille des étapes suit le corps, l'étiquette de l'arbre se pose au-dessus de son trait avec la place de sa boîte, et le bas des étapes garde 0,3 corps. Constats faits quand le gate complet a rougi (hinting du Chromium du serveur) ; aucun test assoupli.
+
+## D-162 — La garde d'argent : réserver avant chaque appel payant, solder après (tâche 2.4-a)
+
+**Quoi.** Chaque appel payant de l'API facturée (`ApiKeyTransport.#appelerGarde`, seul endroit où
+il part) réserve son coût MAXIMAL auprès d'une `GardeDepense`, puis la solde au coût réel. Montants
+en nano-dollars `bigint` (`packages/llm/src/tarifs.ts`), jamais de flottant. Un modèle sans prix est
+refusé, jamais compté à 0. Implémentation base : `apps/worker/src/garde-depense.ts` (verrou
+`SELECT … FOR UPDATE` sur le livre, plafond = `PipelineRun.maxCostUsd` du run courant, dépense =
+somme de `COALESCE(costUsd, reservedUsd)` sur les lignes `reservedUsd IS NOT NULL` de TOUS les runs
+du livre). Le refus passe par la voie « quota » (`kind` reste `quota_exhausted`, champ `motif`
+ajouté) : les dix appelants le mettent déjà en pause sans perdre de tentative.
+
+**Pourquoi.** Sans plafond appliqué avant l'appel, un livre peut dépenser sans limite ; les
+relances (`max_tokens` à 128 000, `pause_turn`, schéma) multiplient les appels d'un seul `send`.
+
+**Choix où les consignes laissaient une marge.**
+
+- `enveloppe` (option de `creerGardeDepense`) : plafond absolu en nano-dollars ; le plafond effectif
+  est le plus petit de l'enveloppe et du plafond du run.
+- Garde obligatoire seulement en mode `api-key` (le seul facturé à l'appel). En forfait : aucune
+  réserve, 0 $, rien à garder.
+- `main.ts` (hors liste des fichiers autorisés) reçoit UNE ligne : le worker sert plusieurs livres,
+  donc `creerGardeParRun` déduit le livre du run. Sans elle, `passerelleDuMode` refuse de démarrer
+  en `api-key`. Écart minimal et nécessaire.
+- Un appel sans `runId` est refusé en mode réel (`reserve_impossible`) : pas de dépense hors livre.
+- Langue d'une ligne de `depenseDuLivre` : colonne `language`, sinon déduite de l'étape (voir
+  « Corrections après relecture » ci-dessous : la garde écrit désormais la langue).
+- Les lignes `reservee`/`soldee` ne portent pas `outcome: "ok"` : les lecteurs de `tribunal.ts`
+  (idempotence par passe) ne les voient pas. Aucun changement nécessaire dans `tribunal.ts`.
+- Migration : aucune (colonnes de la 2.1 suffisantes).
+
+**Impact.** `LlmFailure.motif` (facultatif) ; `MotifGarde` ; `passerelleDuMode` accepte `garde` et
+`modeles`. Dette : `motif` `commande_en_attente` (arbitrage 5) sera ajouté par 3.3-b.
+
+### D-162 bis — Corrections après relecture de la garde d'argent (tâche 2.4-a)
+
+Règles tranchées par le pilote, appliquées dans l'ordre de `CORRECTIONS-PR.md` (PR 23).
+
+- **Plafond par langue.** La garde compare le plafond à la dépense de SA langue seulement. Français
+  = tout ce qui n'appartient pas à une autre langue : plafond du run (60 $ par défaut). Chaque autre
+  langue : `PLAFOND_LANGUE_DEFAUT_NANO` = 20 $. Une étape est rangée par `langueDeLEtape` : colonne
+  `language`, sinon clé `T1`–`T5`, `J18`, `TRIBUNAL` ou `FABRICATION` suivie d'un code de langue
+  (`T4:en:tour:1`, `J18:en`…), sinon français. La réserve écrit la langue de la ligne. **Dette 2.4-b :**
+  le plafond d'une langue n'est pas encore réglable par livre (console) ; `enveloppe` reste le seul
+  réglage.
+- **Recherche web.** `max_uses` 10 → 5 (`RECHERCHES_MAX`). Réserve d'entrée = (recherches + 1) × la
+  demande + cumul des résultats relus à chaque passage (R(R+1)/2 résultats × 15 000 jetons,
+  `JETONS_PAR_RESULTAT_RECHERCHE`) + R × 0,01 $. Constantes **« à mesurer au premier essai réel »** :
+  les 400 000 jetons forfaitaires disparaissent.
+- **Arrêt d'argent.** `plafond`, `plafond_absent`, `modele_sans_prix`, `echeance` : le motif voyage
+  dans l'erreur (`details.motifGarde`, `StepOutcome.motifGarde`, `JudgeOutcome.motifGarde`) et le run
+  passe en `paused_user` avec « Arrêt d'argent (motif) : … » ; le battement ne réveille que
+  `paused_quota`. `reserve_impossible` reste une attente réveillable (base en panne = passager).
+- **Solde à 0 seulement si rien n'a pu partir** : HTTP 4xx/529 avant tout évènement, `ENOTFOUND`,
+  `ECONNREFUSED`, `EAI_AGAIN`, annulation avant envoi. Toute autre panne garde la réserve. Réponse
+  reçue sans `usage` complet (entrée et sortie chiffrées) : réserve gardée, jamais 0.
+- **Montant illisible dans le relevé** : `BookForgeError` claire (dans `depenseDuLivre` et dans la
+  garde), jamais une ligne ignorée. Un montant mesuré nul (`null`) compte la réserve.
+- **Transaction de réserve** : `maxWait` 20 s, `timeout` 30 s (défauts Prisma : 2 s et 5 s).
+- **Modèles d'un livre neuf (point 9) — reporté à 2.4-b.** Le choix « nouveaux modèles pour un livre
+  créé maintenant, anciens pour un livre commencé » exige un marqueur par livre (colonne dans
+  `schema.prisma`, zone single-writer) ou la lecture du livre dans `gateway.ts` (`modelResolver` ne
+  reçoit que l'intention). `passerelleDuMode` accepte déjà `modeles: "nouveaux"` ; `main.ts` ne le
+  passe pas, donc TOUT part encore sur les anciens modèles. À faire en 2.4-b : marqueur par livre,
+  puis résolveur par `runId`.
+- **Conflit avec 2.1 dans `main.ts` (point 10)** : les deux sont gardés — l'avertissement du journal
+  (`createPrismaJournal(prisma, log.warn)`) ET `garde: creerGardeParRun(prisma)`.
+
+## D-6.3 — Formats du livre et début allégé (tâche 6.3)
+
+**Quoi.** Une table unique `TRIM_FORMATS` (`packages/fabrication/src/formats.ts`) : 5×8, 5,5×8,5,
+6×9 (clés `5x8`, `5.5x8.5`, `6x9` = valeur de `Book.trimFormat`). Page, marges, corps,
+interligne, hauteurs fixes, gouttière, couverture et dos en dérivent. Boucle gouttière/pages
+bornée à 4 passes, refus si le palier oscille. Début allégé pour les livres ayant un format :
+pas de faux-titre, pièces liminaires sans contenu utile déplacées à la fin, contrôle bloquant
+« texte en 6 pages au plus ».
+
+**Pourquoi / choix.**
+
+- Livre sans `trimFormat` = livre d'avant : le rendu historique ne change pas d'un octet (test
+  d'empreinte écrit AVANT le changement). Conséquence assumée : le thème `print.css` n'est pas
+  modifié ; le CSS du format est ajouté APRÈS lui et redéfinit page, marges, corps et les trois
+  hauteurs fixes (figure 5,5 po, copyright et page de titre 7,4 po). Cela remplace l'idée de
+  rendre ces hauteurs « relatives » dans `print.css`, qui aurait changé le rendu des anciens livres.
+- Le livre d'avant garde sa gouttière à 0,75 po au-delà de 700 pages (KDP exige 0,875). Non corrigé
+  pour respecter « ancien livre inchangé » ; un ancien livre de plus de 700 pages est improbable.
+  À trancher par Will.
+- Début allégé réservé au print (l'EPUB n'a pas de page légale ni de pagination) et déclenché
+  par la présence d'un format : « nouveau livre » = livre créé avec un `trimFormat`.
+- Dédicace gardée en tête dès un mot ; préface dès 40 mots ; tout autre liminaire (message aux
+  lecteurs, avertissement, résumé) passe à la fin. Seuils de bon sens, pas des règles Amazon.
+
+**Règles Amazon (documents du dossier, `fabrication.md` §4).** Confirmé : trois formats standard,
+gouttière 0,375 à 0,875 po, palier « plus de 700 pages = 0,875 po », corps ≥ 7 pt, traits ≥ 0,75 pt,
+300 DPI. **À confirmer** (non établi par les documents du dossier) : marges minimales par format
+(les nôtres sont des choix de composition), bornes 150/400/700 des paliers intermédiaires,
+nombre maximal de pages. Listé dans `A_CONFIRMER`.
+
+**Impact.** Aucune migration ni changement de contrat. Reste à brancher hors périmètre : la
+couverture (`visuals.ts`, interdit ici) peut appeler `expectedCoverGeometryForFormat`.
+
+### D-6.3 — corrections après relecture (PR 18)
+
+- **Couverture.** `RunContext.trimFormat` (lu dans `execute.ts`) alimente
+  `expectedCoverGeometryForFormat` aux deux appels (`context.ts`, `visuals.ts`). Format absent
+  = 6×9 comme avant.
+- **Début allégé.** Le message aux lecteurs (« page 5 ») reste en tête, même court. Aucun QR
+  n'est ajouté : ceux-ci sont retirés par décision de l'auteur, le code d'invitation existant
+  n'est pas touché. Une préface de plus de `PREFACE_MOTS_MAX` = 350 mots (≈ une page) passe en
+  fin de livre, intacte, au lieu de repousser le texte au-delà de la page 6.
+- **En-tête courant.** Mesuré sur les pixels (accent d'une capitale compris), jamais sur le
+  cadre du texte : au moins 6,35 + 1,5 mm du bord haut, trois formats. Mesuré : 9,5 à 10,6 mm.
+  Le contrôle est un test, pas un blocage de fabrication.
 
 ## D-163 — Les remarques de l'auteur ont un effet réel (3.5-a)
 

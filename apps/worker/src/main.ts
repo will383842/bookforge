@@ -20,7 +20,7 @@ import { createPrismaJournal } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
-import { failStep, loadRun, mettreEnPauseSiEnCours } from "./run";
+import { failStep, loadRun, mettreEnPauseSelonSortie, mettreEnPauseSiEnCours } from "./run";
 import {
   battementDuWorker,
   dispatchRun,
@@ -29,6 +29,7 @@ import {
   sauvegardeQuotidienneDuWorker,
 } from "./dispatch";
 import { startCommandConsumer } from "./commands";
+import { creerGardeParRun } from "./garde-depense";
 import { passerelleDuMode } from "./passerelle";
 import {
   DEFAULT_JOB_OPTIONS,
@@ -312,6 +313,8 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
           secretsDir: runtime.paths.secrets,
           // ADR-7 : chaque appel écrit sa ligne `LlmCall` AVANT de retourner (docs/05 §2).
           journal: createPrismaJournal(prisma, (message) => log.warn(message)),
+          // 2.4-a : en `api-key`, plafond et réserve avant chaque appel ; le livre se déduit du run.
+          garde: creerGardeParRun(prisma),
         })
       : { mode: "injectée" as const, gateway: options.gateway };
   log.info({ mode: choisie.mode }, "passerelle LLM choisie (docs/05 §1)");
@@ -371,12 +374,13 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
              * seconde transition — illégale — faisait échouer le job d'une étape qui avait
              * pourtant fait exactement ce qu'il fallait.
              */
-            await mettreEnPauseSiEnCours(
-              prisma,
-              runId,
-              outcome.status === "paused_quota" ? "paused_quota" : "paused_user",
-              outcome.message,
-            );
+            if (outcome.status === "paused_quota") {
+              // Quota : attente réveillable — SAUF arrêt d'argent (plafond, échéance…), qui
+              // reste arrêté avec son motif jusqu'à une reprise à la main.
+              await mettreEnPauseSelonSortie(prisma, runId, outcome);
+            } else {
+              await mettreEnPauseSiEnCours(prisma, runId, "paused_user", outcome.message);
+            }
           } else {
             // Ce que cette étape vient de débloquer part MAINTENANT. Sans ce dispatch, un run
             // s'arrêterait dès la première étape en ayant l'air d'attendre : la panne la plus
