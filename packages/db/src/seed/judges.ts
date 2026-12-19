@@ -1731,7 +1731,7 @@ const CLARTE_JUDGE_SPECS: readonly JudgeSpec[] = [
     fr: {
       name: "Juge d'Harmonie",
       mission:
-        "Vérifier que ce chapitre s'accorde avec le reste du livre, d'après la bible, les résumés et la fiche fournis : il reprend ce qui précède, prépare ce qui suit, ne répète pas un autre chapitre et ne contredit rien. Citer les phrases fautives.",
+        "Vérifier que ce chapitre s'accorde avec le reste du livre, d'après la bible, les résumés et la fiche fournis : il reprend ce qui précède, prépare ce qui suit, ne répète pas un autre chapitre et ne contredit rien. Citer les phrases fautives. Règle d'abstention : si la bible, les résumés, la fiche, les faits ou la recette fournis sont vides ou absents, tu n'as rien pour juger. N'attribue alors AUCUNE note favorable : mets 0 à chaque critère avec la raison « NON JUGÉ : contexte absent », ouvre le résumé par « NON JUGÉ » et ne cite que ce qui se vérifie dans le texte.",
       criteria: [
         {
           key: "suite",
@@ -1765,7 +1765,7 @@ const CLARTE_JUDGE_SPECS: readonly JudgeSpec[] = [
     en: {
       name: "Harmony Judge",
       mission:
-        "Check that this chapter fits the rest of the book, using the bible, summaries and chapter sheet provided: it picks up what came before, sets up what follows, does not repeat another chapter and contradicts nothing. Quote the faulty sentences.",
+        'Check that this chapter fits the rest of the book, using the bible, summaries and chapter sheet provided: it picks up what came before, sets up what follows, does not repeat another chapter and contradicts nothing. Quote the faulty sentences. Abstention rule: if the bible, summaries, chapter sheet, facts or recipe provided are empty or missing, you have nothing to judge against. Then give NO favourable score: put 0 on every criterion with the reason "NOT JUDGED: context missing", open the summary with "NOT JUDGED" and quote only what can be checked in the text.',
       criteria: [
         {
           key: "suite",
@@ -1804,7 +1804,7 @@ const CLARTE_JUDGE_SPECS: readonly JudgeSpec[] = [
     fr: {
       name: "Juge d'Exactitude des faits",
       mission:
-        "Comparer le texte aux faits utilisables et aux statuts d'histoires fournis : aucun fait faux ou réfuté, aucune histoire inventée présentée comme vraie, aucune promesse que le livre ne tient pas. Citer chaque phrase en cause.",
+        "Comparer le texte aux faits utilisables et aux statuts d'histoires fournis : aucun fait faux ou réfuté, aucune histoire inventée présentée comme vraie, aucune promesse que le livre ne tient pas. Citer chaque phrase en cause. Règle d'abstention : si la bible, les résumés, la fiche, les faits ou la recette fournis sont vides ou absents, tu n'as rien pour juger. N'attribue alors AUCUNE note favorable : mets 0 à chaque critère avec la raison « NON JUGÉ : contexte absent », ouvre le résumé par « NON JUGÉ » et ne cite que ce qui se vérifie dans le texte.",
       criteria: [
         {
           key: "faits",
@@ -1841,7 +1841,7 @@ const CLARTE_JUDGE_SPECS: readonly JudgeSpec[] = [
     en: {
       name: "Fact Accuracy Judge",
       mission:
-        "Compare the text to the usable facts and story statuses provided: no false or refuted fact, no invented story presented as true, no promise the book does not keep. Quote every sentence at fault.",
+        'Compare the text to the usable facts and story statuses provided: no false or refuted fact, no invented story presented as true, no promise the book does not keep. Quote every sentence at fault. Abstention rule: if the bible, summaries, chapter sheet, facts or recipe provided are empty or missing, you have nothing to judge against. Then give NO favourable score: put 0 on every criterion with the reason "NOT JUDGED: context missing", open the summary with "NOT JUDGED" and quote only what can be checked in the text.',
       criteria: [
         {
           key: "faits",
@@ -1880,7 +1880,7 @@ const CLARTE_JUDGE_SPECS: readonly JudgeSpec[] = [
     fr: {
       name: "Juge de Voix et de recette",
       mission:
-        "Comparer le ton du texte à la voix de l'auteur et à la recette de style fournies (sans nom d'inspiration) : le texte sonne-t-il comme cet auteur, suit-il la recette (ouverture, moteur, place du principe, fin), évite-t-il les tics de machine ? Citer les passages qui dérapent.",
+        "Comparer le ton du texte à la voix de l'auteur et à la recette de style fournies (sans nom d'inspiration) : le texte sonne-t-il comme cet auteur, suit-il la recette (ouverture, moteur, place du principe, fin), évite-t-il les tics de machine ? Citer les passages qui dérapent. Règle d'abstention : si la bible, les résumés, la fiche, les faits ou la recette fournis sont vides ou absents, tu n'as rien pour juger. N'attribue alors AUCUNE note favorable : mets 0 à chaque critère avec la raison « NON JUGÉ : contexte absent », ouvre le résumé par « NON JUGÉ » et ne cite que ce qui se vérifie dans le texte.",
       criteria: [
         {
           key: "voix",
@@ -1914,7 +1914,7 @@ const CLARTE_JUDGE_SPECS: readonly JudgeSpec[] = [
     en: {
       name: "Voice and Recipe Judge",
       mission:
-        "Compare the tone of the text to the author's voice and the style recipe provided (no inspiration names): does it sound like this author, follow the recipe (opening, engine, where the principle sits, ending), avoid machine tics? Quote the passages that slip.",
+        'Compare the tone of the text to the author\'s voice and the style recipe provided (no inspiration names): does it sound like this author, follow the recipe (opening, engine, where the principle sits, ending), avoid machine tics? Quote the passages that slip. Abstention rule: if the bible, summaries, chapter sheet, facts or recipe provided are empty or missing, you have nothing to judge against. Then give NO favourable score: put 0 on every criterion with the reason "NOT JUDGED: context missing", open the summary with "NOT JUDGED" and quote only what can be checked in the text.',
       criteria: [
         {
           key: "voix",

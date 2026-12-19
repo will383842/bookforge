@@ -304,6 +304,26 @@ describe("profils de narration et juges (plan de clarté)", () => {
     );
   });
 
+  it("D-171 : H-harmonie, X-exactitude et V-voix s'abstiennent quand leur contexte est vide", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    for (const cle of ["H-harmonie", "X-exactitude", "V-voix"]) {
+      for (const j of JUDGE_SEEDS.filter((x) => x.key === cle)) {
+        const marque = j.language === "fr" ? "NON JUGÉ" : "NOT JUDGED";
+        expect(j.rubric.mission, `${cle} ${j.language}`).toContain(marque);
+        expect(j.rubric.mission, `${cle} ${j.language}`).toMatch(
+          j.language === "fr" ? /vide|absent/ : /empty|missing/,
+        );
+      }
+    }
+  });
+
+  it("D-171 : les juges texte seul n'ont pas de règle d'abstention (ils n'ont aucun contexte à lire)", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    for (const j of JUDGE_SEEDS.filter((x) => x.key === "L12-clarte" || x.key === "L-lecteur")) {
+      expect(j.rubric.mission).not.toContain("NON JUGÉ");
+    }
+  });
+
   it("compte 56 définitions de juges : 28 clés × 2 langues (23 anciennes + 5 de clarté)", async () => {
     const { JUDGE_SEEDS } = await import("./seed");
     expect(JUDGE_SEEDS).toHaveLength(56);

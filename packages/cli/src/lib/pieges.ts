@@ -13,6 +13,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { JUGES_CLARTE_CLES } from "@bookforge/db/seed/judges";
 import type { LlmGateway } from "@bookforge/llm";
 import {
   findUnverifiableQuotes,
@@ -24,14 +25,8 @@ import {
 /** Nombre de jugements par piège. Trois, comme l'exige chaine.md §3. */
 export const ESSAIS_PAR_PIEGE = 3;
 
-/** Les cinq juges de clarté (tâche 5.2). Les définitions vivent dans `packages/db/src/seed/judges.ts`. */
-export const JUGES_CLARTE_CLES = [
-  "L12-clarte",
-  "H-harmonie",
-  "X-exactitude",
-  "V-voix",
-  "L-lecteur",
-] as const;
+// Les cinq juges de clarté (tâche 5.2) : UNE seule source, `packages/db/src/seed/judges.ts`.
+export { JUGES_CLARTE_CLES };
 
 /** Ces juges lisent le texte SEUL : ni contexte du piège, ni contrat de lecture. */
 export const JUGES_TEXTE_SEUL = ["L12-clarte", "L-lecteur"] as const;
@@ -342,14 +337,16 @@ export async function jugerPieges(
         interrompu = true;
         break;
       }
+      // Même coupure que pour les pièges : un juge « texte seul » ne reçoit jamais la fiche.
+      const texteSeul = (JUGES_TEXTE_SEUL as readonly string[]).includes(cle);
       const issue = await runJudge(gateway, {
         judge: juge,
         target: {
           targetType: temoin.targetType,
           targetId: `temoin:${temoin.id}`,
           text: temoin.text,
-          readingContract: temoin.readingContract,
-          extraContext: temoin.extraContext,
+          readingContract: texteSeul ? undefined : temoin.readingContract,
+          extraContext: texteSeul ? undefined : temoin.extraContext,
         },
         meta: { stepKey: `TEMOIN:${juge.key}:${temoin.id}` },
       });

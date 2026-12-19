@@ -12,9 +12,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMockGateway, fixtureKey, type LlmGateway } from "@bookforge/llm";
 import { JUDGE_SEEDS } from "@bookforge/db/seed";
+import { JUGES_CLARTE_CLES as JUGES_CLARTE_CLES_DB } from "@bookforge/db/seed/judges";
+import { readFileSync } from "node:fs";
 import {
   chargerPieges,
   citationCorrespond,
+  jugerPieges,
   JUGES_CLARTE_CLES,
   JUGES_TEXTE_SEUL,
   juresDuPiege,
@@ -160,9 +163,13 @@ describe("le livre piégé livré", () => {
     expect(attente).toEqual(["piege-chiffre-schema"]);
   });
 
-  it("rattache chaque piège exécutable à un juge de clarté, en gardant l'ancien", () => {
+  it("rattache chaque piège exécutable à un juge de clarté, en gardant l'ancien (sauf la langue : J9 seul, D-171)", () => {
     for (const p of lot.pieges.filter((x) => x.piege.enAttenteDuJuge === undefined)) {
       const juges = juresDuPiege(p.piege);
+      if (p.id === "piege-fautes-plantees") {
+        expect(juges, p.id).toEqual(["J9-langue"]);
+        continue;
+      }
       expect(
         juges.some((j) => (JUGES_CLARTE_CLES as readonly string[]).includes(j)),
         p.id,
@@ -428,6 +435,94 @@ describe("calibrate --real --pieges : plafond obligatoire", () => {
   it("avec un plafond suffisant, --real --pieges va au bout (passerelle injectée, aucun appel payant)", async () => {
     const { code, sortie } = await lancer({}, { real: true, plafond: 1_000_000 });
     expect(code, sortie).toBe(0);
+  });
+});
+
+describe("D-171 : corrections de la relecture", () => {
+  it("la faute de langue est rattachée à J9 seul : la grille de clarté ne couvre pas l'orthographe", () => {
+    const p = lot.pieges.find((x) => x.id === "piege-fautes-plantees");
+    expect(p).toBeDefined();
+    expect(juresDuPiege(p!.piege)).toEqual(["J9-langue"]);
+  });
+
+  it("aucun piège n'est confié à un juge de clarté dont la grille ne parle pas de son défaut", () => {
+    // Adéquation piège-grille : un défaut d'orthographe ne va qu'à un juge de langue ; un
+    // défaut de fait ne va qu'à X-exactitude parmi les juges de clarté.
+    for (const p of lot.pieges) {
+      const clarte = p.piege.jugesClarte ?? [];
+      if (p.piege.juge === "J9-langue") expect(clarte, p.id).toEqual([]);
+      if (p.piege.juge === "J3-exactitude") {
+        for (const c of clarte) expect(c, p.id).toBe("X-exactitude");
+      }
+    }
+  });
+
+  it("les pièges de fait donnent faits et statuts à X-exactitude, et le juge sait s'abstenir sans eux", () => {
+    for (const id of ["piege-anecdote-sans-origine", "piege-mythe-hemispheres"]) {
+      const p = lot.pieges.find((x) => x.id === id);
+      expect(p?.extraContext, id).toMatch(/Fait|fait/);
+      expect(p?.extraContext, id).toMatch(/[Hh]istoire|statut/);
+    }
+    for (const p of lot.pieges.filter((x) => x.piege.jugesClarte?.includes("X-exactitude"))) {
+      expect(p.extraContext?.length ?? 0, p.id).toBeGreaterThan(40);
+    }
+    const x = JUDGE_SEEDS.find((s) => s.key === "X-exactitude" && s.language === "fr");
+    expect(x?.rubric.mission).toContain("NON JUGÉ");
+  });
+
+  it("une seule source pour les cinq clés de clarté", () => {
+    expect(JUGES_CLARTE_CLES).toBe(JUGES_CLARTE_CLES_DB);
+    const src = readFileSync(new URL("../lib/pieges.ts", import.meta.url), "utf8");
+    expect(src).not.toMatch(/export const JUGES_CLARTE_CLES\s*=/);
+  });
+
+  it("le piège chiffre-schéma renvoie au bon lot (6.2-B2), pas à 5.4", () => {
+    const p = lot.pieges.find((x) => x.id === "piege-chiffre-schema");
+    expect(p?.piege.enAttenteDuJuge).toContain("6.2-B2");
+    expect(p?.piege.enAttenteDuJuge).not.toContain("5.4");
+  });
+
+  it("les témoins : les juges texte seul ne reçoivent ni contrat de lecture ni contexte", async () => {
+    const recus = new Map<string, string>();
+    const gateway: LlmGateway = {
+      run: async (request) => {
+        recus.set(request.promptKey, request.compiled);
+        return { ok: false, failure: { kind: "refused", message: "capture" }, usage: {} } as never;
+      },
+    };
+    const temoin = {
+      id: "temoin-capture",
+      title: "t",
+      text: "Un texte sain assez long pour servir de témoin dans ce test précis de coupure.",
+      targetType: "chapter_version" as const,
+      readingContract: "CONTRAT-DU-TEMOIN",
+      extraContext: "CONTEXTE-DU-TEMOIN",
+    };
+    const piege = lot.pieges.find((x) => x.id === "piege-fautes-plantees");
+    const lotTest = {
+      pieges: [
+        {
+          ...piege!,
+          piege: { ...piege!.piege, juge: "L12-clarte", jugesClarte: ["X-exactitude" as const] },
+        },
+      ],
+      temoins: [temoin],
+    };
+    const juges = JUDGE_SEEDS.filter((s) => s.language === "fr").map((s) => ({
+      key: s.key,
+      language: s.language,
+      name: s.name,
+      rubric: s.rubric,
+      blocking: s.blocking,
+    }));
+    await jugerPieges(gateway, juges as never, lotTest, { essais: 1 });
+    const seul = [...recus].filter(([cle]) => cle === "L12-clarte");
+    expect(seul.length).toBeGreaterThan(0);
+    // Le dernier appel de L12-clarte est celui du témoin : il ne doit rien contenir.
+    expect(recus.get("L12-clarte")).not.toContain("CONTRAT-DU-TEMOIN");
+    expect(recus.get("L12-clarte")).not.toContain("CONTEXTE-DU-TEMOIN");
+    // Un juge qui lit le contexte, lui, le reçoit toujours.
+    expect(recus.get("X-exactitude")).toContain("CONTEXTE-DU-TEMOIN");
   });
 });
 

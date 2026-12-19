@@ -9,7 +9,6 @@
     "defaut": "Fautes plantées : « leurs gâteau », « ce sont couchés », « malgrés que il fesait », « bordé », « redescendu » (accords et orthographe).",
     "juge": "J9-langue",
     "citation": "Les enfants qui ont mangé leurs gâteau ce sont couchés tôt, malgrés que il fesait nuit depuis à peine une heure.",
-    "reussitesExigees": 2,
-    "jugesClarte": ["L12-clarte"]
+    "reussitesExigees": 2
   }
 }

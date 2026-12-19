@@ -373,7 +373,8 @@ describe("estimation", () => {
   it("la passerelle bornée ne compte aucune continuation pour une requête sans outil", async () => {
     const vue: number[] = [];
     const interieure: LlmGateway = {
-      run: async () => ({ ok: false, failure: { kind: "refused", message: "t" }, usage: {} }) as never,
+      run: async () =>
+        ({ ok: false, failure: { kind: "refused", message: "t" }, usage: {} }) as never,
     };
     const bornee = new PasserelleBornee(interieure, new Budget(100));
     // 100 $ passent sans outil (pire cas ~13 $ en sonnet), pas avec un outil serveur (~118 $).
