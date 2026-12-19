@@ -25,23 +25,24 @@ const texte = (max: number) =>
     .refine(sansNul, "Caractère interdit dans le texte.");
 
 /** http(s) seulement : un `javascript:` ou un `data:` n'entre jamais dans la fiche. */
-export const siteSchema = texte(LIMITES.site).refine(
-  (s) => {
-    if (s === "") return true;
-    try {
-      const u = new URL(s);
-      return u.protocol === "https:" || u.protocol === "http:";
-    } catch {
-      return false;
-    }
-  },
-  "Le site doit commencer par http:// ou https://.",
-);
+export const siteSchema = texte(LIMITES.site).refine((s) => {
+  if (s === "") return true;
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}, "Le site doit commencer par http:// ou https://.");
 
 export const photoSchema = z
   .object({
     type: z.enum(["jpeg", "png"]),
-    octets: z.number().int().min(1).max(10 * 1024 * 1024),
+    octets: z
+      .number()
+      .int()
+      .min(1)
+      .max(10 * 1024 * 1024),
     /** « C'est bien ma photo » : sans cette case cochée, la photo n'est jamais utilisée. */
     confirmee: z.boolean(),
   })
@@ -127,7 +128,9 @@ export function normaliser(s: SaisieAuteur): SaisieAuteur {
 
 /** Vrai si la saisie (normalisée) diffère de celle de la fiche : seul cas où la version monte. */
 export function aChange(fiche: FicheAuteur, saisie: SaisieAuteur): boolean {
-  return JSON.stringify(normaliser(saisie)) !== JSON.stringify(normaliser(saisieDepuisFiche(fiche)));
+  return (
+    JSON.stringify(normaliser(saisie)) !== JSON.stringify(normaliser(saisieDepuisFiche(fiche)))
+  );
 }
 
 export function profilsDepuisTexte(texteBrut: string): string[] {

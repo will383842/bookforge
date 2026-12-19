@@ -122,9 +122,14 @@ export function enregistrerAuteur(
     const analyse = saisieSchema.safeParse(saisie);
     if (!analyse.success) return { ok: false, conflit: false, erreur: messageZod(analyse.error) };
     const actuelle = await lireAuteur(id);
-    if (actuelle === "absent") return { ok: false, conflit: false, erreur: "Cette fiche n'existe plus." };
+    if (actuelle === "absent")
+      return { ok: false, conflit: false, erreur: "Cette fiche n'existe plus." };
     if (actuelle === "abime") {
-      return { ok: false, conflit: false, erreur: "Cette fiche était illisible : elle a été mise de côté." };
+      return {
+        ok: false,
+        conflit: false,
+        erreur: "Cette fiche était illisible : elle a été mise de côté.",
+      };
     }
     if (!forcer && actuelle.version !== versionConnue) {
       return { ok: false, conflit: true, versionActuelle: actuelle.version };
@@ -147,13 +152,11 @@ export function archiverAuteur(id: string, archive: boolean): Promise<Resultat<F
   return modifier(id, (f) => ({ ...f, archive }));
 }
 
-function modifier(
-  id: string,
-  fn: (f: FicheAuteur) => FicheAuteur,
-): Promise<Resultat<FicheAuteur>> {
+function modifier(id: string, fn: (f: FicheAuteur) => FicheAuteur): Promise<Resultat<FicheAuteur>> {
   return sousVerrou(`auteur:${id}`, async (): Promise<Resultat<FicheAuteur>> => {
     const f = await lireAuteur(id);
-    if (f === "absent" || f === "abime") return { ok: false, erreur: "Cette fiche est introuvable." };
+    if (f === "absent" || f === "abime")
+      return { ok: false, erreur: "Cette fiche est introuvable." };
     const suite = { ...fn(f), version: f.version + 1, modifieLe: new Date().toISOString() };
     await ecrireJson(DOSSIER, id, ficheSchema, suite);
     return { ok: true, valeur: suite };
@@ -174,7 +177,8 @@ export async function definirPhoto(
   const v = verifierPhoto(octets);
   if (!v.ok) return { ok: false, erreur: v.erreur };
   const avant = await lireAuteur(id);
-  if (avant === "absent" || avant === "abime") return { ok: false, erreur: "Cette fiche est introuvable." };
+  if (avant === "absent" || avant === "abime")
+    return { ok: false, erreur: "Cette fiche est introuvable." };
   await ecrireOctets(DOSSIER_PHOTOS, id, extension(v.type), v.octets);
   const r = await modifier(id, (f) => ({
     ...f,

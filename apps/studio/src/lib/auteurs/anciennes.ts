@@ -44,7 +44,8 @@ export async function reprendreAnciennesFiches(): Promise<BilanReprise> {
   let ignorees = 0;
   for (const a of anciennes) {
     if (connus.has(a.penName.trim().toLocaleLowerCase("fr"))) continue;
-    const site = a.pageUrl !== null && saisieSchema.shape.site.safeParse(a.pageUrl).success ? a.pageUrl : "";
+    const site =
+      a.pageUrl !== null && saisieSchema.shape.site.safeParse(a.pageUrl).success ? a.pageUrl : "";
     const r = await creerAuteur({
       nom: a.penName,
       vrac: a.bio,
@@ -54,10 +55,15 @@ export async function reprendreAnciennesFiches(): Promise<BilanReprise> {
     if (r.ok) reprises++;
     else ignorees++;
   }
-  if (anciennes.length === 0) return { message: "Il n'y a aucune ancienne fiche à reprendre.", reprises: 0 };
+  if (anciennes.length === 0)
+    return { message: "Il n'y a aucune ancienne fiche à reprendre.", reprises: 0 };
   const parts = [`${reprises} fiche${reprises > 1 ? "s" : ""} reprise${reprises > 1 ? "s" : ""}`];
   const deja = anciennes.length - reprises - ignorees;
   if (deja > 0) parts.push(`${deja} déjà présente${deja > 1 ? "s" : ""}`);
-  if (ignorees > 0) parts.push(`${ignorees} non reprise${ignorees > 1 ? "s" : ""} (contenu refusé)`);
-  return { message: `${parts.join(", ")}. Relis chaque fiche : l'ancienne biographie est dans « Texte en vrac ».`, reprises };
+  if (ignorees > 0)
+    parts.push(`${ignorees} non reprise${ignorees > 1 ? "s" : ""} (contenu refusé)`);
+  return {
+    message: `${parts.join(", ")}. Relis chaque fiche : l'ancienne biographie est dans « Texte en vrac ».`,
+    reprises,
+  };
 }

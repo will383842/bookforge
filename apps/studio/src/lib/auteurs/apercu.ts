@@ -37,7 +37,9 @@ export function apercu(s: SaisieAuteur): Apercu {
   // Sans champ guidé, le texte en vrac tient lieu de matière (mêmes phrases, même ordre).
   const vrac = structure ? [] : phrases(s.vrac);
 
-  const dosPhrases = structure ? [...prendre(s.phrase, 1), ...prendre(s.parcours, 2)] : vrac.slice(0, 2);
+  const dosPhrases = structure
+    ? [...prendre(s.phrase, 1), ...prendre(s.parcours, 2)]
+    : vrac.slice(0, 2);
   const finPhrases = structure
     ? [
         ...prendre(s.phrase, 1),
@@ -64,9 +66,12 @@ export function apercu(s: SaisieAuteur): Apercu {
     return signature && nom !== "" ? `${corps}\n— ${nom}` : corps;
   };
 
-  const fin = finPhrases.length === 0 ? null : `${nom !== "" ? `${nom}\n\n` : ""}${finPhrases.join(" ")}${
-    s.site.trim() !== "" ? `\n\n${s.site.trim()}` : ""
-  }`;
+  const fin =
+    finPhrases.length === 0
+      ? null
+      : `${nom !== "" ? `${nom}\n\n` : ""}${finPhrases.join(" ")}${
+          s.site.trim() !== "" ? `\n\n${s.site.trim()}` : ""
+        }`;
   return {
     dos: avecNom(dosPhrases, true),
     fin,

@@ -60,7 +60,7 @@ const OPERATIONS_REELLES: OperationsDisque = {
  * Le dossier de la console. Ordre : `BOOKFORGE_CONSOLE_DIR` (tests), puis
  * `%LOCALAPPDATA%\BookForge\console`, puis le dossier de données de l'utilisateur.
  */
-export function dossierConsole(env: NodeJS.ProcessEnv = process.env): string {
+export function dossierConsole(env: Record<string, string | undefined> = process.env): string {
   const force = env.BOOKFORGE_CONSOLE_DIR;
   if (force !== undefined && force.trim() !== "") return resolve(force);
   const local = env.LOCALAPPDATA;

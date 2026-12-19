@@ -18,11 +18,14 @@ import {
 
 /* ------- octets de test fabriqués ici (aucune vraie photo) ------- */
 const u16 = (n: number): number[] => [(n >> 8) & 255, n & 255];
-function jpeg(opts: { exif?: number[]; commentaire?: boolean; sansImage?: boolean } = {}): Uint8Array {
+function jpeg(
+  opts: { exif?: number[]; commentaire?: boolean; sansImage?: boolean } = {},
+): Uint8Array {
   const parts: number[] = [0xff, 0xd8];
   parts.push(0xff, 0xe0, ...u16(16), 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0); // JFIF
   if (opts.exif !== undefined) parts.push(0xff, 0xe1, ...u16(opts.exif.length + 2), ...opts.exif);
-  if (opts.commentaire === true) parts.push(0xff, 0xfe, ...u16(8), 0x73, 0x65, 0x63, 0x72, 0x65, 0x74);
+  if (opts.commentaire === true)
+    parts.push(0xff, 0xfe, ...u16(8), 0x73, 0x65, 0x63, 0x72, 0x65, 0x74);
   parts.push(0xff, 0xc0, ...u16(11), 8, ...u16(4), ...u16(4), 1, 1, 0x11, 0); // SOF0 4x4
   if (opts.sansImage !== true) {
     parts.push(0xff, 0xda, ...u16(8), 1, 1, 0, 0, 63, 0, 1, 2, 3, 4);
@@ -33,16 +36,62 @@ function jpeg(opts: { exif?: number[]; commentaire?: boolean; sansImage?: boolea
 function exif(orientation: number): number[] {
   const tete = [0x45, 0x78, 0x69, 0x66, 0, 0];
   // TIFF petit-boutiste, IFD à l'offset 8, une entrée 0x0112
-  return [...tete, 0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0];
+  return [
+    ...tete,
+    0x49,
+    0x49,
+    42,
+    0,
+    8,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0x12,
+    0x01,
+    3,
+    0,
+    1,
+    0,
+    0,
+    0,
+    orientation,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ];
 }
 function chunk(nom: string, donnees: number[]): number[] {
   const l = donnees.length;
-  return [(l >>> 24) & 255, (l >> 16) & 255, (l >> 8) & 255, l & 255, ...[...nom].map((c) => c.charCodeAt(0)), ...donnees, 0, 0, 0, 0];
+  return [
+    (l >>> 24) & 255,
+    (l >> 16) & 255,
+    (l >> 8) & 255,
+    l & 255,
+    ...[...nom].map((c) => c.charCodeAt(0)),
+    ...donnees,
+    0,
+    0,
+    0,
+    0,
+  ];
 }
 function png(extra: number[] = []): Uint8Array {
   const ihdr = [0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0];
   return Uint8Array.from([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
     ...chunk("IHDR", ihdr),
     ...extra,
     ...chunk("IDAT", [1, 2, 3]),
@@ -73,7 +122,14 @@ describe("photo", () => {
     expect(verifierPhoto(r.octets).ok).toBe(true); // le résultat reste un JPEG valide
   });
   it("accepte un PNG et retire tEXt / eXIf", () => {
-    const r = verifierPhoto(png([...chunk("tEXt", [..."Auteur\0Moi"].map((c) => c.charCodeAt(0)))]));
+    const r = verifierPhoto(
+      png([
+        ...chunk(
+          "tEXt",
+          [..."Auteur\0Moi"].map((c) => c.charCodeAt(0)),
+        ),
+      ]),
+    );
     expect(r.ok).toBe(true);
     if (r.ok) expect(Buffer.from(r.octets).toString("latin1")).not.toContain("tEXt");
   });
@@ -89,7 +145,9 @@ describe("photo", () => {
     expect(verifierPhoto(png().subarray(0, 40)).ok).toBe(false);
   });
   it("refuse le SVG, même déguisé", () => {
-    const r = verifierPhoto(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'));
+    const r = verifierPhoto(
+      new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    );
     expect(r).toMatchObject({ ok: false });
     if (!r.ok) expect(r.erreur).toContain("SVG");
     expect(verifierPhoto(new TextEncoder().encode('<?xml version="1.0"?><svg/>')).ok).toBe(false);
@@ -135,7 +193,12 @@ describe("aperçu", () => {
     expect(a.dos).toContain("Une idée.");
   });
   it("découpe les phrases avec accents et guillemets", () => {
-    expect(phrases("Il a dit « oui ». Puis… rien ! Fin.")).toEqual(["Il a dit « oui ».", "Puis…", "rien !", "Fin."]);
+    expect(phrases("Il a dit « oui ». Puis… rien ! Fin.")).toEqual([
+      "Il a dit « oui ».",
+      "Puis…",
+      "rien !",
+      "Fin.",
+    ]);
   });
 });
 
@@ -168,9 +231,16 @@ describe("service : fiches, versions, archivage", () => {
     const perime = await enregistrerAuteur(f.id, 1, { ...s, parcours: "Écrit dans l'onglet B." });
     expect(perime).toEqual({ ok: false, conflit: true, versionActuelle: 2 });
     const surDisque = await lireAuteur(f.id);
-    expect(surDisque !== "absent" && surDisque !== "abime" && surDisque.parcours).toBe("Écrit dans l'onglet A.");
+    expect(surDisque !== "absent" && surDisque !== "abime" && surDisque.parcours).toBe(
+      "Écrit dans l'onglet A.",
+    );
     // geste explicite : forcer
-    const force = await enregistrerAuteur(f.id, 1, { ...s, parcours: "Écrit dans l'onglet B." }, true);
+    const force = await enregistrerAuteur(
+      f.id,
+      1,
+      { ...s, parcours: "Écrit dans l'onglet B." },
+      true,
+    );
     expect(force).toMatchObject({ ok: true });
     if (force.ok) expect(force.fiche.version).toBe(3);
   });
@@ -246,8 +316,15 @@ describe("service : photo", () => {
 describe("fiche", () => {
   it("aChange ignore les espaces de bord et les fins de ligne", () => {
     const f = ficheSchema.parse({
-      ...saisieVide(), nom: "A", schema: 1, id: "a1", photo: null, version: 1,
-      creeLe: new Date().toISOString(), modifieLe: new Date().toISOString(), archive: false,
+      ...saisieVide(),
+      nom: "A",
+      schema: 1,
+      id: "a1",
+      photo: null,
+      version: 1,
+      creeLe: new Date().toISOString(),
+      modifieLe: new Date().toISOString(),
+      archive: false,
     });
     expect(aChange(f, { ...saisieDepuisFiche(f), parcours: "  \r\n" })).toBe(false);
     expect(aChange(f, { ...saisieDepuisFiche(f), parcours: "x" })).toBe(true);

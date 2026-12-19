@@ -87,10 +87,15 @@ function nettoyerJpeg(o: Uint8Array): ResultatPhoto {
       }
       sof = true;
     }
-    if (marqueur === 0xe1 && corps.length > 6 && String.fromCharCode(...corps.subarray(0, 4)) === "Exif") {
+    if (
+      marqueur === 0xe1 &&
+      corps.length > 6 &&
+      String.fromCharCode(...corps.subarray(0, 4)) === "Exif"
+    ) {
       if (orientationTiff(corps.subarray(6)) !== 1) return refus(MSG_ROTATION);
     }
-    const aRetirer = (marqueur >= 0xe1 && marqueur <= 0xed) || marqueur === 0xef || marqueur === 0xfe;
+    const aRetirer =
+      (marqueur >= 0xe1 && marqueur <= 0xed) || marqueur === 0xef || marqueur === 0xfe;
     if (aRetirer) retire += segment.length;
     else sortie.push(segment);
     p += longueur;
@@ -179,6 +184,7 @@ export function verifierPhoto(octets: Uint8Array): ResultatPhoto {
   if (octets.length > TAILLE_MAX_PHOTO) return refus("La photo dépasse 10 Mo.");
   if (commencePar(octets, [0xff, 0xd8, 0xff])) return nettoyerJpeg(octets);
   if (commencePar(octets, SIGNATURE_PNG)) return nettoyerPng(octets);
-  if (ressembleASvg(octets)) return refus("Les images SVG ne sont pas acceptées : choisis un JPEG ou un PNG.");
+  if (ressembleASvg(octets))
+    return refus("Les images SVG ne sont pas acceptées : choisis un JPEG ou un PNG.");
   return refus("Ce fichier n'est ni un JPEG ni un PNG (le contenu ne correspond pas à son nom).");
 }
