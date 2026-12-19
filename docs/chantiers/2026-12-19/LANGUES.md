@@ -41,3 +41,7 @@
 - Proposées : anglais, allemand, espagnol, italien, néerlandais, portugais du Brésil. Norvégien : ebook seulement sur Amazon.
 - Coût non mesuré : 8 $ estimés avec l'ancien réglage ; plutôt 10 à 15 $ avec Opus partout, livre entier lu et juge de fidélité. Plafond proposé : 20 $ par langue.
 - La traduction par IA se déclare à Amazon au dépôt.
+
+## Constat du 19/12 au soir : pages absentes des éditions traduites
+
+`apps/worker/src/fabrication.ts` (l. 471-483) : dans une langue traduite, ni la page « Résumé » (`insideSummary` de T5) ni la page « À propos de l'auteur » (Z7) n'entrent dans le livre. À ajouter avec L5 : bio traduite depuis la bio française validée, sans fait nouveau.
