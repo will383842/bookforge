@@ -7556,3 +7556,32 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
+
+## D-161b — Corrections de la PR 24 (3.8b) après relecture
+
+**Quoi.** (1) Liste des livres paginée (`Link rel="next"`, 100 par page, 10 pages au plus, sinon
+échec « Trop de livres » ; l'ETag ne vaut que pour une liste d'une page) et garde « ce livre
+existe déjà » aussi sur la branche exacte. (2) Doublon : seule la DERNIÈRE commande envoyée du
+livre compte, dans les 10 minutes. (3) Commande « incertaine » : tout NOUVEL identifiant
+identique est refusé sans limite de temps ; seule la porte `renvoyerCommande` (bouton explicite,
+jamais automatique) renvoie, avec le même identifiant, après une vérification fraîche des
+passages et, pour `lancer`, de la branche exacte. (4) Une trace « en_cours » relue sans envoi
+en vol dans le processus devient « incertaine ». (5) Même identifiant en double clic : le second
+reçoit la promesse du premier. (6) Un livre illisible est rendu dans `problemes` avec sa raison.
+(7) Source unique sur `globalThis` (`unique.ts`). (8) `refs.json` validé à la lecture. (9)(14)
+`testerConnexion` : une fois par 10 s, après avoir oublié la clé en mémoire. (10) Identifiant
+`cmd-<uuid>` exigé (côté source, `packages/shared` étant single-writer) ; le titre du passage doit
+contenir l'identifiant comme MOT entier. (15) « arrêter » : marge de 20 appels au-delà du budget
+horaire, hors plafond de commandes (10 arrêts par heure), et phrase « arrête le passage depuis
+GitHub » si rien ne part. (16) 15 s pour les en-têtes puis 30 s d'inactivité pour le corps ; un
+téléchargement de pièce à la fois. (17) `null`, `retry-after` et remise à zéro absurdes : codes
+fermés ; filet `protegee()`. (18) Débit compté sur les traces du disque. (19) `icacls` contrôlé.
+(20) `estDansDepot` compare les chemins réels.
+
+**Pourquoi.** Relecture de la PR 24 (CORRECTIONS-PR.md).
+
+**Impact / à faire.** Le workflow `livre.yml` (hors dépôt à ce stade) doit nommer ses passages
+avec l'identifiant de commande (`run-name: livre ${{ inputs.id }}` ou équivalent) : sinon
+« vérifier » ne retrouve rien et « renvoyer » ne se débloque qu'à la main. Le contrat de
+`fichiersPublies` porte désormais `empreinte` (3.8a) : `chemins.ts` l'utilise directement. Point
+21 : voir la description de la PR.

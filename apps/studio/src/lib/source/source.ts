@@ -12,9 +12,11 @@ import {
   FICHIER_ETAT,
   INTERVALLE_REFS_MS,
   MAX_ETAT,
+  MAX_PAGES_REFS,
   MAX_IMAGE,
   MAX_PIECE,
   MAX_TEXTE,
+  PAR_PAGE_REFS,
   PREFIXE_BRANCHE,
   PROPRIETAIRE,
 } from "./constantes";
@@ -23,6 +25,7 @@ import {
   MESSAGES,
   type CodeErreur,
   type Dependances,
+  type ProblemeLivre,
   type RefContenu,
   type Resultat,
   type SourceLivres,
@@ -33,9 +36,25 @@ interface RefsMeta {
   etag: string | null;
   lueLe: string;
   refs: Array<{ livre: string; sha: string }>;
+  /** Nombre de pages lues : l'ETag ne vaut que pour une liste d'une seule page. */
+  pages: number;
 }
 
 const SHA = /^[0-9a-f]{40}$/;
+
+/** Forme du cache `refs.json` : tout ce qui n'y ressemble pas est ignoré (point 8). */
+function refsMetaValide(x: unknown): x is RefsMeta {
+  if (typeof x !== "object" || x === null) return false;
+  const o = x as Record<string, unknown>;
+  if (o.etag !== null && (typeof o.etag !== "string" || o.etag.length > 200)) return false;
+  if (typeof o.lueLe !== "string" || !Number.isFinite(Date.parse(o.lueLe))) return false;
+  if (!Number.isInteger(o.pages) || (o.pages as number) < 1) return false;
+  if (!Array.isArray(o.refs) || o.refs.length > MAX_PAGES_REFS * PAR_PAGE_REFS) return false;
+  return o.refs.every((r) => {
+    const e = r as { livre?: unknown; sha?: unknown } | null;
+    return e !== null && livreValide(e?.livre) && typeof e.sha === "string" && SHA.test(e.sha);
+  });
+}
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export function creerSource(d: Dependances & { oublierJeton?: () => void }): SourceLivres {
@@ -61,12 +80,13 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
 
   let refsMemoire: { meta: RefsMeta; a: number } | null = null;
 
-  /** GET /git/matching-refs/heads/lecture/ — les SHA de TOUS les livres en un appel (règle 16). */
-  function lireRefs(frais = false) {
-    return grouper(`refs:${frais}`, () => lireRefsReel(frais));
+  /** GET /git/matching-refs/heads/lecture/ — les SHA de TOUS les livres, page après page (règle 16). */
+  function lireRefs(frais = false, reserve = false) {
+    return grouper(`refs:${frais}:${reserve}`, () => lireRefsReel(frais, reserve));
   }
   async function lireRefsReel(
     frais: boolean,
+    reserve: boolean,
   ): Promise<
     | { ok: true; meta: RefsMeta; depuisCache: boolean; enLigne: boolean; alerte?: CodeErreur }
     | { ok: false; code: CodeErreur; message: string; reessayerLe?: string }
@@ -74,62 +94,84 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
     if (!frais && refsMemoire !== null && d.maintenant() - refsMemoire.a < INTERVALLE_REFS_MS) {
       return { ok: true, meta: refsMemoire.meta, depuisCache: true, enLigne: false };
     }
-    const connu = refsMemoire?.meta ?? (await cache.lireMeta<RefsMeta>("refs"));
-    const r: Appel = await client.lire({
-      chemin: `/git/matching-refs/heads/${PREFIXE_BRANCHE}`,
-      max: MAX_ETAT,
-      etag: connu?.etag ?? null,
-    });
-    if (!r.ok) {
-      if (r.code === "introuvable") {
+    const sur = refsMemoire?.meta ?? (await cache.lireMeta<unknown>("refs"));
+    const connu = refsMetaValide(sur) ? sur : null;
+    const refs: RefsMeta["refs"] = [];
+    let chemin: string | null =
+      `/git/matching-refs/heads/${PREFIXE_BRANCHE}?per_page=${PAR_PAGE_REFS}`;
+    let etagPage1: string | null = null;
+    let pages = 0;
+    while (chemin !== null) {
+      if (pages >= MAX_PAGES_REFS) {
         return {
           ok: false,
-          code: "introuvable",
-          message: "Dépôt inaccessible : vérifie la clé et le dépôt.",
+          code: "trop_gros",
+          message:
+            "Trop de livres sur GitHub : la liste serait incomplète, elle n'est pas affichée.",
         };
       }
-      if (connu !== null && (r.code === "hors_ligne" || r.code === "limite_atteinte")) {
-        return { ok: true, meta: connu, depuisCache: true, enLigne: false, alerte: r.code };
+      const r: Appel = await client.lire({
+        chemin,
+        max: MAX_ETAT,
+        reserve,
+        // L'ETag de la première page ne prouve rien sur les suivantes.
+        etag: pages === 0 && connu !== null && connu.pages === 1 ? connu.etag : null,
+      });
+      if (!r.ok) {
+        if (r.code === "introuvable") {
+          return {
+            ok: false,
+            code: "introuvable",
+            message: "Dépôt inaccessible : vérifie la clé et le dépôt.",
+          };
+        }
+        if (connu !== null && (r.code === "hors_ligne" || r.code === "limite_atteinte")) {
+          return { ok: true, meta: connu, depuisCache: true, enLigne: false, alerte: r.code };
+        }
+        return r;
       }
-      return r;
+      if (r.reponse.status === 304 && connu !== null && pages === 0) {
+        const meta = { ...connu, lueLe: iso() };
+        refsMemoire = { meta, a: d.maintenant() };
+        await cache.ecrireMeta("refs", meta);
+        return { ok: true, meta, depuisCache: true, enLigne: true };
+      }
+      let brut: unknown;
+      try {
+        brut = JSON.parse(decoder.decode(r.reponse.octets));
+      } catch {
+        return { ok: false, code: "reponse_invalide", message: MESSAGES.reponse_invalide };
+      }
+      if (!Array.isArray(brut))
+        return { ok: false, code: "reponse_invalide", message: MESSAGES.reponse_invalide };
+      for (const e of brut as unknown[]) {
+        const o = e as { ref?: unknown; object?: { sha?: unknown } } | null;
+        const ref = typeof o?.ref === "string" ? o.ref : "";
+        const sha = o?.object?.sha;
+        const livre = ref.startsWith(`refs/heads/${PREFIXE_BRANCHE}`)
+          ? ref.slice(`refs/heads/${PREFIXE_BRANCHE}`.length)
+          : "";
+        if (livreValide(livre) && typeof sha === "string" && SHA.test(sha))
+          refs.push({ livre, sha });
+      }
+      if (pages === 0) etagPage1 = r.reponse.etag;
+      pages++;
+      chemin = r.reponse.suivant;
     }
-    if (r.reponse.status === 304 && connu !== null) {
-      const meta = { ...connu, lueLe: iso() };
-      refsMemoire = { meta, a: d.maintenant() };
-      await cache.ecrireMeta("refs", meta);
-      return { ok: true, meta, depuisCache: true, enLigne: true };
-    }
-    let brut: unknown;
-    try {
-      brut = JSON.parse(decoder.decode(r.reponse.octets));
-    } catch {
-      return { ok: false, code: "reponse_invalide", message: MESSAGES.reponse_invalide };
-    }
-    if (!Array.isArray(brut))
-      return { ok: false, code: "reponse_invalide", message: MESSAGES.reponse_invalide };
-    const refs: RefsMeta["refs"] = [];
-    for (const e of brut as unknown[]) {
-      const o = e as { ref?: unknown; object?: { sha?: unknown } };
-      const ref = typeof o?.ref === "string" ? o.ref : "";
-      const sha = o?.object?.sha;
-      const livre = ref.startsWith(`refs/heads/${PREFIXE_BRANCHE}`)
-        ? ref.slice(`refs/heads/${PREFIXE_BRANCHE}`.length)
-        : "";
-      if (livreValide(livre) && typeof sha === "string" && SHA.test(sha)) refs.push({ livre, sha });
-    }
-    const meta: RefsMeta = { etag: r.reponse.etag, lueLe: iso(), refs };
+    const meta: RefsMeta = { etag: etagPage1, lueLe: iso(), refs, pages };
     refsMemoire = { meta, a: d.maintenant() };
     await cache.ecrireMeta("refs", meta);
     return { ok: true, meta, depuisCache: false, enLigne: true };
   }
 
   /** Lit et valide l'état d'un livre AU SHA donné (règle 17). */
-  function etatAuSha(livre: string, sha: string) {
-    return grouper(`etat:${livre}:${sha}`, () => etatAuShaReel(livre, sha));
+  function etatAuSha(livre: string, sha: string, reserve = false) {
+    return grouper(`etat:${livre}:${sha}:${reserve}`, () => etatAuShaReel(livre, sha, reserve));
   }
   async function etatAuShaReel(
     livre: string,
     sha: string,
+    reserve: boolean,
   ): Promise<
     | { ok: true; etat: EtatLivre; depuisCache: boolean; alerte?: CodeErreur }
     | { ok: false; code: CodeErreur; message: string; reessayerLe?: string }
@@ -143,6 +185,7 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
       chemin: `/contents/${FICHIER_ETAT}?ref=${sha}`,
       accept: "application/vnd.github.raw+json",
       max: MAX_ETAT,
+      reserve,
     });
     if (!r.ok) {
       if (r.code === "introuvable")
@@ -177,14 +220,14 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
     return { ok: true, etat: l.etat };
   }
 
-  async function lireLivreInterne(livre: string, frais = false) {
+  async function lireLivreInterne(livre: string, frais = false, reserve = false) {
     if (!livreValide(livre))
       return {
         ok: false as const,
         code: "introuvable" as const,
         message: "Livre absent du dépôt.",
       };
-    const refs = await lireRefs(frais);
+    const refs = await lireRefs(frais, reserve);
     if (!refs.ok) return refs;
     const ref = refs.meta.refs.find((x) => x.livre === livre);
     if (ref === undefined)
@@ -193,7 +236,7 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
         code: "introuvable" as const,
         message: "Livre absent du dépôt.",
       };
-    const e = await etatAuSha(livre, ref.sha);
+    const e = await etatAuSha(livre, ref.sha, reserve);
     if (!e.ok) return e;
     return {
       ok: true as const,
@@ -219,6 +262,31 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
     return { ok: true as const, octets: r.reponse.octets, depuisCache: false, aEcrire: chemin };
   }
 
+  let dernierTest: number | null = null;
+  let enVolTest: Promise<Resultat<{ expireLe: string | null }>> | null = null;
+  async function testerReel(): Promise<Resultat<{ expireLe: string | null }>> {
+    // La clé gardée en mémoire est oubliée d'abord : on teste vraiment la nouvelle.
+    d.oublierJeton?.();
+    client.reinitialiserRefus();
+    const r = await client.lire({ chemin: "", max: MAX_ETAT });
+    if (!r.ok) return ko(r.code, r.message, r.reessayerLe);
+    let depot: { private?: unknown; full_name?: unknown } | null;
+    try {
+      depot = JSON.parse(decoder.decode(r.reponse.octets)) as typeof depot;
+    } catch {
+      return ko("reponse_invalide");
+    }
+    if (typeof depot !== "object" || depot === null) return ko("reponse_invalide");
+    if (depot.private !== true || depot.full_name !== `${PROPRIETAIRE}/${DEPOT}`)
+      return ko("depot_public");
+    let expireLe: string | null = null;
+    if (r.reponse.expiration !== null) {
+      const t = Date.parse(r.reponse.expiration);
+      if (Number.isFinite(t)) expireLe = new Date(t).toISOString();
+    }
+    return { ok: true, valeur: { expireLe }, lueLe: iso(), depuisCache: false };
+  }
+
   const source: SourceLivres = {
     async listerLivres() {
       const refs = await lireRefs();
@@ -226,15 +294,17 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
       const etats: EtatLivre[] = [];
       let toutCache = refs.depuisCache;
       let alerte = refs.alerte;
+      const problemes: ProblemeLivre[] = [];
       for (const ref of refs.meta.refs) {
         const e = await etatAuSha(ref.livre, ref.sha);
         if (e.ok) {
           etats.push(e.etat);
           toutCache = toutCache && e.depuisCache;
-        } else if (e.code === "hors_ligne" || e.code === "limite_atteinte") {
-          alerte = e.code;
+        } else {
+          if (e.code === "hors_ligne" || e.code === "limite_atteinte") alerte = e.code;
+          // Un livre illisible ne masque pas les autres, mais il est TOUJOURS signalé.
+          problemes.push({ livre: ref.livre, code: e.code, message: e.message });
         }
-        // Un livre à l'état invalide est ignoré : il ne doit pas masquer les autres.
       }
       return {
         ok: true,
@@ -242,6 +312,7 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
         lueLe: refs.meta.lueLe,
         depuisCache: toutCache,
         ...(alerte ? { alerte } : {}),
+        ...(problemes.length > 0 ? { problemes } : {}),
       };
     },
 
@@ -303,12 +374,12 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
           return ko(rel.code, rel.code === "introuvable" ? "Pièce introuvable." : rel.message);
         let pieces: Array<{ id?: unknown; name?: unknown; size?: unknown; digest?: unknown }> = [];
         try {
-          const j = JSON.parse(decoder.decode(rel.reponse.octets)) as { assets?: unknown };
-          if (Array.isArray(j.assets)) pieces = j.assets as typeof pieces;
+          const j = JSON.parse(decoder.decode(rel.reponse.octets)) as { assets?: unknown } | null;
+          if (Array.isArray(j?.assets)) pieces = j.assets as typeof pieces;
         } catch {
           return ko("reponse_invalide");
         }
-        const p = pieces.find((x) => x.name === nom);
+        const p = pieces.find((x) => typeof x === "object" && x !== null && x.name === nom);
         if (p === undefined || typeof p.id !== "number")
           return ko("introuvable", "Pièce introuvable.");
         if (typeof p.size === "number" && p.size > MAX_PIECE) return ko("trop_gros");
@@ -360,24 +431,26 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
       };
     },
 
-    async testerConnexion() {
-      client.reinitialiserRefus();
-      const r = await client.lire({ chemin: "", max: MAX_ETAT });
-      if (!r.ok) return ko(r.code, r.message, r.reessayerLe);
-      let depot: { private?: unknown; full_name?: unknown };
-      try {
-        depot = JSON.parse(decoder.decode(r.reponse.octets)) as typeof depot;
-      } catch {
-        return ko("reponse_invalide");
+    testerConnexion() {
+      // Un seul appel par 10 s : un test déjà en vol est partagé, un test récent est refusé.
+      const t = d.maintenant();
+      if (dernierTest !== null && t - dernierTest < INTERVALLE_REFS_MS) {
+        return (
+          enVolTest ??
+          Promise.resolve(
+            ko<{ expireLe: string | null }>(
+              "limite_atteinte",
+              "Un test de connexion vient d'avoir lieu : attends quelques secondes.",
+              new Date(dernierTest + INTERVALLE_REFS_MS).toISOString(),
+            ),
+          )
+        );
       }
-      if (depot.private !== true || depot.full_name !== `${PROPRIETAIRE}/${DEPOT}`)
-        return ko("depot_public");
-      let expireLe: string | null = null;
-      if (r.reponse.expiration !== null) {
-        const t = Date.parse(r.reponse.expiration);
-        if (Number.isFinite(t)) expireLe = new Date(t).toISOString();
-      }
-      return { ok: true, valeur: { expireLe }, lueLe: iso(), depuisCache: false };
+      dernierTest = t;
+      enVolTest = testerReel().finally(() => {
+        enVolTest = null;
+      });
+      return enVolTest;
     },
 
     ...creerCommandes({
@@ -385,13 +458,46 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
       client,
       iso,
       lireLivre: lireLivreInterne,
-      refsFrais: async () => {
-        const r = await lireRefs(true);
+      refsFrais: async (reserve = false) => {
+        const r = await lireRefs(true, reserve);
         return r.ok
-          ? { ok: true as const, enLigne: r.enLigne, livres: r.meta.refs.map((x) => x.livre) }
+          ? {
+              ok: true as const,
+              enLigne: r.enLigne,
+              alerte: r.alerte,
+              livres: r.meta.refs.map((x) => x.livre),
+            }
           : r;
+      },
+      brancheExiste: async (livre: string) => {
+        const r = await client.lire({
+          chemin: `/git/ref/heads/${PREFIXE_BRANCHE}${encodeURIComponent(livre)}`,
+          max: MAX_ETAT,
+        });
+        if (r.ok) return { ok: true as const, existe: true };
+        if (r.code === "introuvable") return { ok: true as const, existe: false };
+        return { ok: false as const, code: r.code, message: r.message };
       },
     }),
   };
-  return source;
+  return protegee(source);
+}
+
+/**
+ * Filet de sécurité (point 17) : une réponse mal formée que personne n'a prévue ne doit JAMAIS
+ * sortir en exception — toujours un code fermé ou un refus.
+ */
+function protegee(s: SourceLivres): SourceLivres {
+  const ko = { ok: false, code: "reponse_invalide", message: MESSAGES.reponse_invalide } as const;
+  const refus = { statut: "refusee", raison: "Envoi impossible pour le moment." } as const;
+  return {
+    listerLivres: () => s.listerLivres().catch(() => ko),
+    lireLivre: (l) => s.lireLivre(l).catch(() => ko),
+    lireTexte: (l, r) => s.lireTexte(l, r).catch(() => ko),
+    ouvrirFichier: (l, r) => s.ouvrirFichier(l, r).catch(() => ko),
+    testerConnexion: () => s.testerConnexion().catch(() => ko),
+    envoyer: (c) => s.envoyer(c).catch(() => refus),
+    verifierEnvoi: (i) => s.verifierEnvoi(i).catch(() => refus),
+    renvoyer: (c) => s.renvoyer(c).catch(() => refus),
+  };
 }

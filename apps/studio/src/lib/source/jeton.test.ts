@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import {
@@ -166,5 +167,101 @@ describe("script PowerShell (règles 10 et 11)", () => {
     expect(texte).toContain("github_pat_");
     expect(texte).toContain("BookForge-Console");
     expect(texte).not.toMatch(/param\s*\(/i);
+  });
+});
+
+describe("la clé en clair ne voyage jamais dans une promesse (PR 24, point 13)", () => {
+  it("la promesse de lecture ne porte que `Jeton | null`, jamais la chaîne", async () => {
+    const valeurs: unknown[] = [];
+    const Original = globalThis.Promise;
+    class Espion<T> extends Original<T> {
+      constructor(ex: (res: (v: T | PromiseLike<T>) => void, rej: (r?: unknown) => void) => void) {
+        super((res, rej) =>
+          ex((v) => {
+            valeurs.push(v);
+            res(v);
+          }, rej),
+        );
+      }
+      static override get [Symbol.species]() {
+        return Original;
+      }
+    }
+    const l = creerLecteurJeton({
+      env: ENV,
+      racineDepot: "/depot",
+      existe: () => true,
+      execFile: (_f, _a, _o, cb) => cb(null, TEMOIN),
+    });
+    globalThis.Promise = Espion as unknown as PromiseConstructor;
+    let jeton;
+    try {
+      jeton = await l.lire();
+    } finally {
+      globalThis.Promise = Original;
+    }
+    expect(jeton?.reveler()).toBe(TEMOIN);
+    expect(valeurs.length).toBeGreaterThan(0);
+    expect(valeurs.some((v) => typeof v === "string")).toBe(false);
+    expect(valeurs.every((v) => v === null || v instanceof Jeton)).toBe(true);
+  });
+
+  it("échec du script : la promesse rend null", async () => {
+    const l = creerLecteurJeton({
+      env: ENV,
+      racineDepot: "/depot",
+      existe: () => true,
+      execFile: (_f, _a, _o, cb) => cb(null, "pas une clé"),
+    });
+    expect(await l.lire()).toBeNull();
+  });
+});
+
+describe("estDansDepot compare les chemins RÉELS (PR 24, point 20)", () => {
+  it("un lien qui mène au dépôt est dans le dépôt, même si le fichier n'existe pas encore", () => {
+    const base = mkdtempSync(join(tmpdir(), "bf-realpath-"));
+    try {
+      const depot = join(base, "depot");
+      const dehors = join(base, "dehors");
+      mkdirSync(depot);
+      mkdirSync(dehors);
+      symlinkSync(depot, join(dehors, "lien"), "junction");
+      expect(estDansDepot(join(dehors, "lien", "github.dpapi"), depot)).toBe(true);
+      expect(estDansDepot(join(dehors, "lien"), depot)).toBe(true);
+      expect(estDansDepot(join(dehors, "autre.dpapi"), depot)).toBe(false);
+      // la racine du dépôt désignée par un lien
+      symlinkSync(depot, join(dehors, "racine"), "junction");
+      expect(estDansDepot(join(depot, "x", "y"), join(dehors, "racine"))).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("un lien rangé DANS le dépôt mais qui sort est jugé selon sa vraie place", () => {
+    const base = mkdtempSync(join(tmpdir(), "bf-realpath-"));
+    try {
+      const depot = join(base, "depot");
+      const dehors = join(base, "dehors");
+      mkdirSync(depot);
+      mkdirSync(dehors);
+      symlinkSync(dehors, join(depot, "sortie"), "junction");
+      expect(estDansDepot(join(depot, "sortie", "github.dpapi"), depot)).toBe(false);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("script PowerShell : droits contrôlés (PR 24, point 19)", () => {
+  const texte = readFileSync(
+    new URL("../../../scripts/connexion-github.ps1", import.meta.url),
+  ).toString("latin1");
+  it("contrôle le code de sortie d'icacls, supprime le fichier chiffré et sort en erreur", () => {
+    const apres = texte.slice(texte.indexOf("icacls.exe"));
+    expect(apres).toContain("$LASTEXITCODE");
+    expect(apres).toContain("Remove-Item");
+    expect(apres).toMatch(/exit 1/);
+    // la suppression vient AVANT le message de succès
+    expect(apres.indexOf("Remove-Item")).toBeLessThan(apres.indexOf("Cle enregistree"));
   });
 });

@@ -47,7 +47,7 @@ describe("frontière client / serveur de lib/source", () => {
       .sort();
     expect(avec).toEqual(["actions.ts", "index.ts"]);
   });
-  it("actions.ts n'exporte que les quatre portes (et des types)", () => {
+  it("actions.ts n'exporte que les cinq portes (et des types)", () => {
     const src = readFileSync(join(racine, "lib", "source", "actions.ts"), "utf8");
     const valeurs = [
       ...src.matchAll(/^export\s+(?:async\s+)?(function|const|let|class)\s+(\w+)/gm),
@@ -55,6 +55,7 @@ describe("frontière client / serveur de lib/source", () => {
     expect(valeurs.sort()).toEqual([
       "actualiser",
       "envoyerCommande",
+      "renvoyerCommande",
       "testerConnexion",
       "verifierEnvoi",
     ]);
