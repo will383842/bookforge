@@ -1,6 +1,6 @@
 {
  "maj": "19/12/2026",
- "explication_pourcentage": "Le pourcentage compte l'effort estimé, pas le nombre de tâches : 1 point vaut environ 100 lignes de code, et une tâche sans code vaut au moins 1 point. Une tâche compte seulement quand elle est terminée, relue et enregistrée. Le total est passé de 162 à 218 points le 19/12 : console complète (+23), autres langues (+31), recettes de chapitre mieux estimées (+2).",
+ "explication_pourcentage": "Le pourcentage compte l'effort estimé, pas le nombre de tâches : 1 point vaut environ 100 lignes de code, et une tâche sans code vaut au moins 1 point. Une tâche compte seulement quand elle est terminée, relue et enregistrée. Le total est passé de 162 à 221 points le 19/12 : console complète (+23), autres langues (+31), page « Auteurs » (+3), recettes de chapitre mieux estimées (+2).",
  "lots": [
   {
    "id": "E1",
