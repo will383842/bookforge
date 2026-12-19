@@ -1,0 +1,169 @@
+/**
+ * LA SOURCE D'EXEMPLES (3.8e, cadre commun points 4 et 5).
+ *
+ * Une `SourceLivres` factice, construite sur les exemples partagés
+ * (`packages/shared/src/console/exemples`). Elle sert aux tests et aux captures : aucun
+ * réseau, aucun jeton, aucune écriture sur le disque. Une seule source factice pour toute la
+ * console : les autres tâches l'importent, elles n'en créent pas une seconde.
+ *
+ * Elle choisit par `BOOKFORGE_CONSOLE_SOURCE=exemples`, et REFUSE de servir en production
+ * sauf si `BOOKFORGE_E2E=1` : une console de production ne doit jamais montrer des livres
+ * inventés à la place des vrais.
+ *
+ * Ce module n'importe pas `server-only`, pour rester testable seul ; il n'a de toute façon
+ * aucun secret à protéger.
+ */
+import { empreintePerimee, lireCommande, type Commande, type EtatLivre } from "@bookforge/shared";
+// Les exemples ne sont pas réexportés par `@bookforge/shared` (zone single-writer) : import relatif.
+import { EXEMPLES } from "../../../../../packages/shared/src/console/exemples";
+import type { RefContenu, Resultat, ResultatEnvoi, SourceLivres } from "../source/types";
+import { texteDeCible } from "./textes";
+
+export { texteFictif } from "./textes";
+
+/** Plafond au-dessus duquel le moteur factice refuse un changement : sert à montrer un refus. */
+export const PLAFOND_MAXIMAL_FACTICE_CENTIMES = 50_000;
+
+export interface OptionsSourceExemples {
+  livres?: readonly EtatLivre[];
+  /** Livres dont la lecture échoue : la liste les signale, les autres restent. */
+  illisibles?: readonly { id: string; titre?: string }[];
+  maintenant?: () => Date;
+}
+
+/** La source factice, plus ce qui sert aux tests (jamais appelé par un écran). */
+export interface SourceExemples extends SourceLivres {
+  /** Livres que la lecture n'a pas pu lire (carte d'erreur). */
+  listerIllisibles(): readonly { id: string; titre?: string }[];
+  /** Les commandes acceptées, dans l'ordre. */
+  commandesRecues(): readonly Commande[];
+}
+
+const REFUS_PERIME = "Le texte a changé depuis ta lecture : relis-le puis recommence.";
+
+/** Mêmes règles que la vraie source (états compatibles), pour que les écrans soient éprouvés. */
+function incompatible(c: Commande, etat: EtatLivre): string | null {
+  const g = etat.etat;
+  switch (c.type) {
+    case "accord":
+      return g === "a_toi_de_jouer" ? null : "Le livre n'attend aucun accord pour le moment.";
+    case "arreter":
+      return g === "en_cours" || g === "a_toi_de_jouer" ? null : "Le livre n'est pas en cours.";
+    case "reprendre":
+      return ["arrete", "credits_epuises", "plafond_atteint", "en_panne"].includes(g)
+        ? null
+        : "Le livre n'est pas arrêté.";
+    case "ajouter_langues":
+    case "mettre_langue_a_jour":
+    case "declarer_publication":
+      return g === "termine" ? null : "Le livre français n'est pas terminé.";
+    default:
+      return g === "ancien" || g === "brouillon"
+        ? "Le livre n'est dans aucun état qui accepte cette demande."
+        : null;
+  }
+}
+
+export function creerSourceExemples(options: OptionsSourceExemples = {}): SourceExemples {
+  const livres = options.livres ?? EXEMPLES;
+  const illisibles = options.illisibles ?? [];
+  const maintenant = options.maintenant ?? (() => new Date());
+  const recues: Commande[] = [];
+  const identifiants = new Map<string, number>();
+
+  const ok = <T>(valeur: T): Resultat<T> => ({
+    ok: true,
+    valeur,
+    lueLe: maintenant().toISOString(),
+    depuisCache: false,
+  });
+  const introuvable = <T>(): Resultat<T> => ({
+    ok: false,
+    code: "introuvable",
+    message: "Introuvable sur GitHub.",
+  });
+  const trouver = (id: string): EtatLivre | undefined => livres.find((l) => l.id === id);
+
+  return {
+    async listerLivres() {
+      return ok([...livres]);
+    },
+    async lireLivre(livre) {
+      if (illisibles.some((i) => i.id === livre)) {
+        return {
+          ok: false,
+          code: "reponse_invalide",
+          message: "Réponse de GitHub illisible ou inattendue.",
+        };
+      }
+      const e = trouver(livre);
+      return e === undefined ? introuvable() : ok(e);
+    },
+    async lireTexte(livre, ref: RefContenu) {
+      const e = trouver(livre);
+      if (e === undefined) return introuvable();
+      const t = texteDeCible(e, ref.nature, ref.cle);
+      return t === null ? introuvable() : ok(t);
+    },
+    async ouvrirFichier() {
+      return introuvable();
+    },
+    async envoyer(brut: unknown): Promise<ResultatEnvoi> {
+      const commande = lireCommande(brut);
+      if (commande === null) return { statut: "refusee", raison: "Commande invalide." };
+      if (commande.type === "changer_reglages") {
+        return { statut: "refusee", raison: "Les réglages ne passent pas par GitHub." };
+      }
+      const dejaVue = identifiants.get(commande.id);
+      if (dejaVue !== undefined)
+        return { statut: "deja_envoyee", id: commande.id, passage: dejaVue };
+
+      if (commande.type === "lancer") {
+        if (trouver(commande.livre) !== undefined) {
+          return { statut: "refusee", raison: "Ce livre existe déjà : lancement refusé." };
+        }
+      } else {
+        const etat = trouver(commande.livre);
+        if (etat === undefined) return { statut: "refusee", raison: "Livre introuvable." };
+        if (empreintePerimee(commande, etat)) return { statut: "refusee", raison: REFUS_PERIME };
+        const raison = incompatible(commande, etat);
+        if (raison !== null) return { statut: "refusee", raison };
+        if (
+          commande.type === "changer_plafond" &&
+          commande.plafondCentimes > PLAFOND_MAXIMAL_FACTICE_CENTIMES
+        ) {
+          return { statut: "refusee", raison: "Le moteur refuse un plafond au-dessus de 500 $." };
+        }
+      }
+      recues.push(commande);
+      const passage = recues.length;
+      identifiants.set(commande.id, passage);
+      return { statut: "envoyee", id: commande.id, passage };
+    },
+    async verifierEnvoi(id: string): Promise<ResultatEnvoi> {
+      const passage = identifiants.get(id);
+      return passage === undefined
+        ? { statut: "refusee", raison: "Commande inconnue." }
+        : { statut: "envoyee", id, passage };
+    },
+    async testerConnexion() {
+      return ok({ expireLe: null });
+    },
+    listerIllisibles: () => illisibles,
+    commandesRecues: () => recues,
+  };
+}
+
+export type ChoixSource = "github" | "exemples";
+
+/**
+ * Quelle source servir ? Pure : l'environnement est passé en argument.
+ * `exemples` en production sans `BOOKFORGE_E2E=1` : erreur franche, jamais un repli silencieux.
+ */
+export function choisirSource(env: Record<string, string | undefined>): ChoixSource {
+  if (env.BOOKFORGE_CONSOLE_SOURCE !== "exemples") return "github";
+  if (env.NODE_ENV === "production" && env.BOOKFORGE_E2E !== "1") {
+    throw new Error("La source d'exemples est refusée en production.");
+  }
+  return "exemples";
+}
