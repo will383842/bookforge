@@ -101,3 +101,57 @@ describe("controlerImage : ce qui est refusé, avec une raison claire", () => {
     }
   });
 });
+
+describe("controlerImage : lecture du JPEG segment par segment", () => {
+  const sof = (l: number, h: number): number[] => [
+    0xff,
+    0xc0,
+    0,
+    17,
+    8,
+    h >> 8,
+    h & 255,
+    l >> 8,
+    l & 255,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ];
+  const entete = [0xff, 0xd8, 0xff, 0xe0];
+  it("saute un segment d'application avant le marqueur de taille", () => {
+    const app0 = [0xff, 0xe0, 0, 6, 1, 2, 3, 4];
+    const o = Buffer.from([0xff, 0xd8, ...app0, ...sof(3900, 2850)]);
+    expect(controlerImage(o, COTES)).toMatchObject({ accepte: true, largeurPx: 3900 });
+  });
+  it("ignore les octets de bourrage et les marqueurs sans longueur", () => {
+    const o = Buffer.from([0xff, 0xd8, 0xff, 0x01, 0x00, 0xff, 0xd0, ...sof(3900, 2850)]);
+    expect(controlerImage(o, COTES)).toMatchObject({ accepte: true, hauteurPx: 2850 });
+  });
+  it("un segment de longueur absurde rend l'image illisible", () => {
+    const o = Buffer.from([...entete, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(refus(controlerImage(o, COTES)).code).toBe("illisible");
+  });
+  it("un JPEG tronqué avant la taille est illisible", () => {
+    expect(refus(controlerImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 2]), COTES)).code).toBe(
+      "illisible",
+    );
+  });
+  it("ne prend pas un marqueur de table (C4) pour un marqueur de taille", () => {
+    const dht = [0xff, 0xc4, 0, 4, 0, 0];
+    const o = Buffer.from([0xff, 0xd8, ...dht, ...sof(3900, 2850)]);
+    expect(controlerImage(o, COTES)).toMatchObject({ accepte: true, largeurPx: 3900 });
+  });
+  it("une signature PNG trop courte n'est pas prise pour un PNG", () => {
+    expect(refus(controlerImage(Buffer.from([0x89, 0x50, 0x4e, 0x47]), COTES)).code).toBe("format");
+  });
+  it("deux octets seulement : format refusé", () => {
+    expect(refus(controlerImage(Buffer.from([0xff, 0xd8]), COTES)).code).toBe("format");
+  });
+});
