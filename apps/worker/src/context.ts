@@ -115,7 +115,7 @@ export interface RunContext {
  */
 export const ARCHITECTURE_PHILOSOPHIES: readonly string[] = Object.freeze([
   "Progression pédagogique : du problème vécu vers la maîtrise, chaque chapitre rendant le suivant possible.",
-  "Progression par objections : chaque chapitre lève la raison pour laquelle le lecteur n'a pas encore agi.",
+  "Progression par questions : chaque chapitre répond à la question que le lecteur se pose à ce moment-là, et lui apprend une chose qu'il peut faire aussitôt.",
   "Progression par cas : chaque chapitre part d'une situation concrète et en extrait la règle générale.",
 ]);
 
@@ -827,32 +827,10 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     buzz: ctx.mold.buzz,
   }),
   moldStructure: (ctx) => structureAlEchelle(ctx),
-  narration: (ctx) =>
-    ctx.narration ??
-    // Une absence doit être DITE, et dite de façon non interprétable. « Voix neutre du
-    // moule » tout court a conduit S2 à écrire une directive globale « pas de je, pas de
-    // personnage-auteur » — une interdiction que personne n'avait posée, et qui contredisait
-    // frontalement E0, dont le préambule s'écrit à la première personne. Le juge des prompts
-    // a refusé le livre pour cette contradiction, à raison. L'absence de profil de narration
-    // ne restreint NI la personne grammaticale NI le registre : elle dit seulement qu'aucun
-    // dispositif narratif particulier n'a été demandé.
-    "AUCUN profil de narration particulier n'a été choisi : le livre garde simplement la " +
-      "voix de l'auteur telle que le persona la définit. Cette absence n'interdit RIEN — " +
-      "ni la première personne, ni l'anecdote, ni aucun registre. N'en déduis aucune " +
-      "contrainte que le persona ne pose pas lui-même.",
-  narrationProfile: (ctx) =>
-    ctx.narration ??
-    // Une absence doit être DITE, et dite de façon non interprétable. « Voix neutre du
-    // moule » tout court a conduit S2 à écrire une directive globale « pas de je, pas de
-    // personnage-auteur » — une interdiction que personne n'avait posée, et qui contredisait
-    // frontalement E0, dont le préambule s'écrit à la première personne. Le juge des prompts
-    // a refusé le livre pour cette contradiction, à raison. L'absence de profil de narration
-    // ne restreint NI la personne grammaticale NI le registre : elle dit seulement qu'aucun
-    // dispositif narratif particulier n'a été demandé.
-    "AUCUN profil de narration particulier n'a été choisi : le livre garde simplement la " +
-      "voix de l'auteur telle que le persona la définit. Cette absence n'interdit RIEN — " +
-      "ni la première personne, ni l'anecdote, ni aucun registre. N'en déduis aucune " +
-      "contrainte que le persona ne pose pas lui-même.",
+  // Fuite des noms (plan de clarté 1.7) : ni `name`, ni `inspiredBy`, ni `analysisSources`
+  // ne partent dans une consigne. Les deux résolveurs passent par la MÊME fonction.
+  narration: (ctx) => narrationPourPrompt(ctx.narration) ?? ABSENCE_DE_PROFIL,
+  narrationProfile: (ctx) => narrationPourPrompt(ctx.narration) ?? ABSENCE_DE_PROFIL,
   /**
    * L'ouverture écrite par E2 POUR CE CHAPITRE — celle que E3 doit reprendre.
    *
@@ -973,6 +951,8 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   sliders: (ctx) => ctx.options.sliders,
   sourceUrl: (ctx) => sourcesARelire(ctx),
   stories: fromStep("R4"),
+  chapterStories: (ctx) => histoiresDuChapitre(ctx),
+  storyWordLimit: (ctx) => limiteHistoire(ctx),
   styleGuide: fromStep("E1"),
   targetChapters: (ctx) => ctx.plan.chapterCount,
   targetWords: (ctx) => ctx.options.targetWords,
@@ -1120,12 +1100,14 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     ctx.mold.structure.allowsCrossChapterTension
       ? "Ce livre se lit dans l ordre : une tension peut etre ouverte dans une unite et " +
         "resolue dans une AUTRE, plus loin. C est meme ce qui fait tourner la page — la " +
-        "boucle ouverte est un outil, sers-t en."
+        "boucle ouverte est un outil, sers-t en. " +
+        PHRASE_DE_REPERE
       : "Ce livre est un REPERTOIRE : chaque unite doit se suffire. Un lecteur qui ouvre la " +
         "septieme sans avoir lu la troisieme ne doit rien manquer. Toute tension que tu " +
         "ouvres se resout AVANT la fin de l unite ou tu l as ouverte. Aucun suspense " +
         "reporte, aucun renvoi a un chapitre ulterieur pour la reponse : ce serait tenir en " +
-        "otage un lecteur venu chercher une methode.",
+        "otage un lecteur venu chercher une methode. " +
+        PHRASE_DE_REPERE,
   /** Le budget PAR chapitre tel que le plan l a arrete — pas la fourchette du moule. */
   wordsPerChapterTarget: (ctx) =>
     wordsPerChapter(ctx.mold, ctx.options.targetWords, ctx.plan.chapterCount),
@@ -1463,6 +1445,109 @@ function briefDuChapitre(ctx: RunContext): unknown {
     );
   }
   return brief;
+}
+
+/**
+ * Les exigences que le juge des prompts doit RETROUVER dans les prompts (docs/07 §4). Elles
+ * viennent des options de lancement, pas d'une reformulation. Le profil de narration y est
+ * mentionné SANS son nom : « fourni à E1 » ou « aucun profil imposé » (plan de clarté 1.7).
+ */
+export function exigencesDuLivre(ctx: RunContext): string[] {
+  return [
+    `Public visé : ${ctx.options.audience}.`,
+    `Longueur visée : ${ctx.options.targetWords} mots, ${ctx.plan.chapterCount} chapitres.`,
+    `Moule éditorial : ${ctx.mold.key}.`,
+    `Profil de narration : ${narrationPourPrompt(ctx.narration) === null ? "aucun profil imposé" : "fourni à E1"}.`,
+    `Marque Axion-IA : ${ctx.options.brand}.`,
+  ];
+}
+
+/* ------------------------------- profil de narration, histoires du chapitre ---------- */
+
+/** Dite telle quelle aux deux branches de `tensionPolicy` (plan de clarté 1.4). */
+const PHRASE_DE_REPERE =
+  "Dans tous les cas, chaque ouverture redit en une phrase le sujet du livre et le rappel utile.";
+
+/**
+ * Une absence doit être DITE, et dite de façon non interprétable. « Voix neutre du moule »
+ * tout court a conduit S2 à écrire une directive globale « pas de je, pas de personnage-auteur »
+ * — une interdiction que personne n'avait posée, et qui contredisait frontalement E0, dont le
+ * préambule s'écrit à la première personne. Le juge des prompts a refusé le livre pour cette
+ * contradiction, à raison. L'absence de profil ne restreint NI la personne grammaticale NI le
+ * registre : elle dit seulement qu'aucun dispositif narratif particulier n'a été demandé.
+ */
+const ABSENCE_DE_PROFIL =
+  "AUCUN profil de narration particulier n'a été choisi : le livre garde simplement la " +
+  "voix de l'auteur telle que le persona la définit. Cette absence n'interdit RIEN — " +
+  "ni la première personne, ni l'anecdote, ni aucun registre. N'en déduis aucune " +
+  "contrainte que le persona ne pose pas lui-même.";
+
+/** Les seuls champs d'un profil de narration qui ont le droit de partir dans une consigne. */
+const CHAMPS_DE_NARRATION = ["structure", "rhythm", "readerRelation", "devices", "avoids"] as const;
+
+/**
+ * Ce qu'un profil de narration montre aux consignes : les procédés, JAMAIS le nom du profil,
+ * ni la référence d'inspiration, ni les sources d'analyse (plan de clarté 1.7 — le nom d'un
+ * auteur ou d'un livre ne doit plus fuir dans un prompt, ni dans le livre écrit).
+ *
+ * Liste blanche : un champ ajouté plus tard au JSON `mechanics` ne part pas par défaut.
+ */
+export function narrationPourPrompt(
+  narration: { name?: string; mechanics: unknown } | null,
+): Record<string, unknown> | null {
+  if (narration === null) return null;
+  const mecaniques = narration.mechanics;
+  if (typeof mecaniques !== "object" || mecaniques === null) return null;
+  const source = mecaniques as Record<string, unknown>;
+  const propre: Record<string, unknown> = {};
+  for (const champ of CHAMPS_DE_NARRATION) {
+    if (source[champ] !== undefined) propre[champ] = source[champ];
+  }
+  return Object.keys(propre).length === 0 ? null : propre;
+}
+
+/**
+ * Le seuil de J6, lu à UN seul endroit : `storyRule.maxWordsWithoutStory` de S6. E3 et le juge
+ * J6 (`tribunal.ts`) l'appellent tous deux, pour que le rédacteur écrive sous la limite sur
+ * laquelle il sera jugé.
+ */
+export function seuilHistoire(outputs: ReadonlyMap<string, unknown>): number | undefined {
+  const s6 = outputs.get("S6") as { storyRule?: { maxWordsWithoutStory?: unknown } } | undefined;
+  const mots = s6?.storyRule?.maxWordsWithoutStory;
+  return typeof mots === "number" && Number.isFinite(mots) && mots > 0 ? mots : undefined;
+}
+
+/** La phrase servie à E3 ET au juge J6 : un seul texte, un seul nombre. */
+export function phraseSeuilHistoire(seuil: number | undefined): string {
+  return seuil === undefined
+    ? "AUCUNE limite n'est disponible (S6 absent) : n'invente aucun seuil. Place une histoire, un exemple ou une surprise dès que le texte s'étire."
+    : `Au plus ${seuil} mots d'affilée sans histoire, exemple ou surprise (seuil de CE livre, fixé par S6).`;
+}
+
+function limiteHistoire(ctx: RunContext): string {
+  return phraseSeuilHistoire(seuilHistoire(ctx.outputs));
+}
+
+/**
+ * Les histoires de la réserve (R4) réservées à CE chapitre : celles dont l'identifiant (ou le
+ * titre exact) figure dans son brief A4. Jamais celles des autres chapitres.
+ */
+function histoiresDuChapitre(ctx: RunContext): string {
+  const brief = JSON.stringify(briefDuChapitre(ctx));
+  const reserve = (ctx.outputs.get("R4") as { stories?: unknown } | undefined)?.stories;
+  const liste = Array.isArray(reserve) ? (reserve as { id?: unknown; title?: unknown }[]) : [];
+  const cite = (valeur: unknown): boolean => {
+    if (typeof valeur !== "string" || valeur.length === 0) return false;
+    const motif = new RegExp(
+      `(?<![\\w-])${valeur.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`,
+      "i",
+    );
+    return motif.test(brief);
+  };
+  const retenues = liste.filter((histoire) => cite(histoire.id) || cite(histoire.title));
+  return retenues.length === 0
+    ? "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. Toute scène imaginée s'annonce (« Imaginez… »)."
+    : JSON.stringify(retenues, null, 2);
 }
 
 /* ------------------------------- le moule, À L'ÉCHELLE DE CE LIVRE ---------- */

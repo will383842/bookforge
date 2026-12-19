@@ -16,6 +16,7 @@ selfChecks:
   - "Aucun titre ne contient de jargon non expliqué ni de chiffre non présent dans le livre."
   - "Les titres se lisent ensemble comme une progression, sans deux formulations jumelles."
   - "Aucun titre ne promet un résultat que le chapitre ne démontre pas."
+  - "Chaque titre se comprend seul, lu dans le sommaire par un inconnu."
 minChars: 1200
 # 45000 → 68000 le 2026-08-11 : compilé RÉEL mesuré à 55542 sur le premier livre
 # de production — les chapitres réécrits par les passes W pèsent plus que toute fixture.
@@ -58,6 +59,7 @@ RÈGLES
 7. Aucun superlatif non étayé, aucune promesse de résultat, aucune formule tapageuse : le titre attire, il ne racole pas.
 8. Les titres de sections suivent les mêmes règles, en plus sobre : ils guident la lecture à l'intérieur du chapitre, ils ne relancent pas la vente.
 9. Ne touche ni au texte des chapitres, ni au titre du livre : tu ne rends que des titres.
+10. Chaque titre se comprend seul, lu dans le sommaire par un inconnu : il dit de quoi parle le chapitre ou ce qu'on y apprend à faire. La curiosité vient après la clarté. Aucun mot maison qui ne soit pas compris sans le livre.
 
 FORMAT DE SORTIE
 
@@ -73,3 +75,4 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 - Aucun titre ne promet ce que son chapitre ne démontre pas.
 - Lus à la suite, les titres progressent et aucun n'est bâti comme son voisin.
 - Aucun jargon nu, aucun chiffre sans source, aucun superlatif non étayé.
+- Chaque titre se comprend seul, lu dans le sommaire par un inconnu.

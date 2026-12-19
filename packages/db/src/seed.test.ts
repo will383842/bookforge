@@ -286,3 +286,41 @@ describe("gabarit sans fichier : placeholder explicite et absence déclarée", (
     expect(inconnus).toHaveLength(1);
   });
 });
+
+/* ------------------------------------------------------- plan de clarté 1.5 à 1.7 */
+
+describe("profils de narration et juges (plan de clarté)", () => {
+  it("seede 4 profils, dont « Williams Jullin », sans retirer les trois autres", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    const noms = NARRATION_SEEDS.map((profil) => profil.name);
+    expect(noms).toHaveLength(4);
+    expect(noms).toEqual(
+      expect.arrayContaining([
+        "Fable à deux mentors",
+        "Frontal provocateur",
+        "Anecdotes en rafale bienveillantes",
+        "Williams Jullin",
+      ]),
+    );
+  });
+
+  it("garde les 46 définitions de juges", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    expect(JUDGE_SEEDS).toHaveLength(46);
+  });
+
+  it("ne nomme aucun auteur ni livre d'inspiration dans les profils", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    for (const profil of NARRATION_SEEDS) {
+      expect(profil.inspiredBy, profil.name).toBeUndefined();
+    }
+  });
+
+  it("les juges portent la même règle de répétition que les gabarits", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    const j5 = JSON.stringify(JUDGE_SEEDS.filter((j) => j.key.startsWith("J5-")));
+    expect(j5).toContain("revient environ trois fois");
+    expect(j5).not.toContain("DOIT revenir");
+    expect(j5).not.toContain("MUST recur");
+  });
+});

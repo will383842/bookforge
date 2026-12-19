@@ -83,9 +83,15 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           label: "Compréhension immédiate",
           weight: 0.5,
           anchors: [
-            [3, "Plus de cinq phrases par page sont incompréhensibles sans relire."],
+            [
+              3,
+              "Plus de cinq phrases par page sont incompréhensibles sans relire, ou le sujet n'est dit que par métaphore.",
+            ],
             [6, "Une ou deux phrases par page demandent une relecture."],
-            [9, "Tout se comprend à la première lecture, y compris les passages techniques."],
+            [
+              9,
+              "Tout se comprend à la première lecture, y compris les passages techniques ; dès les 80 premiers mots, on peut dire de quoi parle le livre.",
+            ],
           ],
         },
         {
@@ -120,9 +126,15 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           label: "Immediate comprehension",
           weight: 0.5,
           anchors: [
-            [3, "More than five sentences per page cannot be followed without rereading."],
+            [
+              3,
+              "More than five sentences per page cannot be followed without rereading, or the subject is only given through a metaphor.",
+            ],
             [6, "One or two sentences per page require a second pass."],
-            [9, "Everything lands on first reading, technical passages included."],
+            [
+              9,
+              "Everything lands on first reading, technical passages included; within the first 80 words, one can say what the book is about.",
+            ],
           ],
         },
         {
@@ -180,7 +192,10 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           anchors: [
             [3, "Le même concept est désigné par trois mots différents."],
             [6, "Une dérive terminologique ponctuelle."],
-            [9, "Un concept = un mot, celui de la bible, partout."],
+            [
+              9,
+              "Un concept = un mot, celui de la bible, partout. Réexpliquer ce mot avec le mot courant n'est pas une dérive.",
+            ],
           ],
         },
       ],
@@ -356,7 +371,7 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     fr: {
       name: "Juge Anti-redondance",
       mission:
-        "Détecter idées, exemples et formules répétés à l'intérieur d'un chapitre et entre tous les couples de chapitres. Nuance : le mantra central DOIT revenir, ses formulations jamais.",
+        "Détecter idées, exemples et formules répétés à l'intérieur d'un chapitre et entre tous les couples de chapitres. La phrase clé du livre revient environ trois fois, au début, au milieu et à la fin, chaque fois dans une situation neuve. Un rappel d'une phrase est permis dans tout chapitre ; une histoire ou une explication entière répétée est une redite à corriger. Un rappel d'ouverture de deux phrases au plus n'est pas une redondance.",
       criteria: [
         {
           key: "idees",
@@ -373,7 +388,10 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           anchors: [
             [3, "La même formulation revient mot pour mot plus de deux fois."],
             [6, "Une formulation revient à l'identique une fois."],
-            [9, "Le mantra revient ; sa formulation change à chaque fois."],
+            [
+              9,
+              "La phrase clé revient environ trois fois, chaque fois dans une situation neuve ; un rappel d'une phrase est permis.",
+            ],
           ],
         },
         {
@@ -390,7 +408,7 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     en: {
       name: "Anti-Redundancy Judge",
       mission:
-        "Detect ideas, examples and phrasings repeated inside a chapter and across every pair of chapters. Caveat: the central mantra MUST recur; its wording never should.",
+        "Detect ideas, examples and phrasings repeated inside a chapter and across every pair of chapters. The key sentence of the book returns about three times, at the start, in the middle and at the end, each time in a new situation. A one-sentence reminder is allowed in any chapter; a whole story or explanation repeated is a redundancy to fix. An opening reminder of two sentences or fewer is not redundancy.",
       criteria: [
         {
           key: "ideas",
@@ -407,7 +425,10 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           anchors: [
             [3, "The same wording recurs verbatim more than twice."],
             [6, "One wording recurs verbatim once."],
-            [9, "The mantra recurs; its wording changes every time."],
+            [
+              9,
+              "The key sentence returns about three times, each in a new situation; a one-sentence reminder is allowed.",
+            ],
           ],
         },
         {
@@ -667,7 +688,10 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           anchors: [
             [3, "L'ordre des chapitres pourrait être permuté sans perte."],
             [6, "La progression existe mais n'est pas sensible à la lecture."],
-            [9, "Chaque chapitre suppose le précédent et prépare le suivant."],
+            [
+              9,
+              "Chaque chapitre se comprend seul, et rappelle en une phrase ce qu'il reprend du précédent.",
+            ],
           ],
         },
         {
@@ -701,7 +725,10 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           anchors: [
             [3, "Chapters could be reordered with no loss."],
             [6, "Progression exists but is not felt while reading."],
-            [9, "Each chapter assumes the previous one and sets up the next."],
+            [
+              9,
+              "Each chapter stands on its own, and recalls in one sentence what it takes from the previous one.",
+            ],
           ],
         },
         {
@@ -998,7 +1025,10 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           key: "fins-de-chapitre",
           label: "Fins de chapitre en tremplin",
           anchors: [
-            [3, "Le chapitre se termine par un résumé plat."],
+            [
+              3,
+              "Le chapitre se termine par un résumé plat. L'encadré à retenir est exigé et ne compte pas comme résumé plat.",
+            ],
             [6, "La fin annonce la suite sans donner envie."],
             [9, "La fin donne envie de commencer le suivant immédiatement."],
           ],
@@ -1023,7 +1053,10 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           key: "chapter-endings",
           label: "Chapter endings as springboards",
           anchors: [
-            [3, "The chapter ends on a flat summary."],
+            [
+              3,
+              "The chapter ends on a flat summary. The take-away box is required and does not count as a flat summary.",
+            ],
             [6, "The ending announces what follows without creating desire."],
             [9, "The ending makes you start the next chapter immediately."],
           ],

@@ -1,5 +1,5 @@
 /**
- * Les 3 profils de narration de démonstration (docs/03 §3, docs/10 §3).
+ * Les profils de narration de démonstration (docs/03 §3, docs/10 §3).
  *
  * N.7 / docs/10 §3 : « descriptions analytiques, zéro extrait protégé ». Ces profils
  * décrivent des MÉCANIQUES d'écriture ; aucun ne cite ni ne reproduit le texte d'un
@@ -80,6 +80,33 @@ export const NARRATION_SEEDS: readonly NarrationSeed[] = [
         "L'accumulation sans révélation du fil conducteur",
       ],
       analysisSources: ["Analyses publiques du récit d'expérience en non-fiction grand public"],
+    }),
+  },
+  {
+    name: "Williams Jullin",
+    mechanics: narrationMechanicsSchema.parse({
+      structure:
+        "Une petite histoire ou un contraste entre deux façons de faire, puis la règle simple qu'on en tire, puis l'action à faire.",
+      rhythm:
+        "Phrases courtes, parfois très courtes. Une phrase un peu plus longue pour expliquer. Un paragraphe, une idée.",
+      readerRelation:
+        "Parle au lecteur en « vous », avec chaleur et franchise : il se sent compris, puis poussé à agir. Jamais de mépris.",
+      devices: [
+        "Deux personnages ou deux choix comparés",
+        "Une règle numérotée, facile à retenir, illustrée par un cas",
+        "Le point de vue de l'autre personne avant le conseil",
+        "Ce que l'inaction coûte, dit simplement",
+        "Une question directe au lecteur",
+        "Le conseil se refait dès aujourd'hui, seul ou en entreprise",
+      ],
+      avoids: [
+        "Jargon non expliqué",
+        "Cynisme ou conseil pour tromper quelqu'un",
+        "Promesse d'argent ou de résultat",
+        "Provocation gratuite",
+        "Métaphore qui cache le sujet",
+      ],
+      analysisSources: ["Traits généraux de la non-fiction pratique grand public"],
     }),
   },
 ];

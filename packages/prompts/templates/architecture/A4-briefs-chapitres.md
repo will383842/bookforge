@@ -101,7 +101,7 @@ RÈGLES
    des faits imaginaires.
 5. L'histoire d'ouverture vient des histoires collectées, ou bien elle est déclarée comme
    composée dans son propre texte. On n'ouvre pas un chapitre sur une anecdote inventée
-   présentée comme vraie.
+   présentée comme vraie. Quand l'histoire vient de la réserve, recopie son identifiant entre crochets au début de `openingStory` : c'est ainsi que le rédacteur reçoit les histoires de CE chapitre, et pas celles des autres.
 6. Les visuels que tu prévois sont des INTENTIONS : type, message unique, clé proposée. Le
    plan des visuels tranchera ensuite — il peut en retirer, en ajouter, en renommer, et
    c'est lui qui fixe les clés définitives. N'en prévois donc pas pour décorer.
@@ -130,6 +130,7 @@ RÈGLES
     auraient marché à l'identique avec un stagiaire humain, alors que la base de faits était
     à 100 % sur le sujet. Un brief générique produit un chapitre générique, et aucun juge
     n'attrape ça : tous jugent la qualité, aucun ne juge l'APPARTENANCE au sujet.
+12. Test de la page ouverte au hasard : `objective` nomme le sujet du livre avec un mot courant et dit l'unique chose que le lecteur saura faire. Le titre de travail se comprend seul. Si le chapitre s'appuie sur un autre, prévois le rappel en une phrase.
 
 FORMAT DE SORTIE
 
