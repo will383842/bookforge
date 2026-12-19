@@ -58,6 +58,7 @@ export default function RootLayout({ children }: { children: ReactNode }): React
         <Raccourcis />
         {/* Lien d'évitement : première tabulation de la page. */}
         <a
+          id="lien-evitement"
           href="#contenu"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-fond-carte focus:px-4 focus:py-2 focus:text-encre"
         >

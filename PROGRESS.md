@@ -1134,6 +1134,15 @@ anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
+## 3.8e — Mes livres, Suivi, accords (branche claude/tache-3-8e-suivi)
+
+Fait : `lib/source-exemples/` (source factice partagée), `lib/livres/` (logique pure testée), Mes livres, Suivi (arrêter/reprendre/plafond avec confirmation), trois accords, tests Playwright des trois écrans (lancés avec un serveur d'exemples, sans base). Décisions : voir DECISIONS.md « 3.8e ». Dette : `commandesTraitees`, livre illisible côté vraie source, favicon, audit manuel de contraste.
+
+## 6.2-B1 — corrections PR 28
+
+- Fait : sortie {figKey, refus}, résumé du juge étiqueté, texte rendu octet pour octet si rien à retirer, légende/renvoi prudents (doute = rien retiré + signalé), consigne complétée (identifiants générés), tests resserrés ; fusion de lot-1-clarte et 6.2A.
+- Dette : rebase sur la PR 17 après sa fusion (pilote).
+
 ## PR 34 — corrections après relecture (D-171)
 
 Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus chiffré, aide à 100 $ ; fautes plantées → J9 seul ; faits et statuts dans deux pièges ; règle d'abstention H/X/V ; coupure texte seul pour les témoins ; source unique des clés de clarté ; renvoi 6.2-B2. Dette : « non jugé » mécanique côté tribunal (voir D-171).
@@ -1191,3 +1200,7 @@ Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests
 ### Corrections PR 21 (3.3-a)
 
 Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.
+
+## 3.8e — corrections PR 25 (routine)
+
+Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.

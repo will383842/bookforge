@@ -19,7 +19,7 @@ import {
   type TonBadge,
 } from "@/components/ui";
 import { CloudOff } from "lucide-react";
-import { envoyerCommande, verifierEnvoi } from "@/lib/source/actions";
+import { envoyerLaCommande, verifierLaCommande } from "@/lib/livres/actions";
 import { estEmpreintePerimee } from "@/lib/lecture/issue";
 import {
   Intentions,
@@ -158,7 +158,7 @@ export function VueLangues({
     occupe.current = true;
     setEnvoi({ etat: "envoi" });
     try {
-      const res = await envoyerCommande(r.commande);
+      const res = await envoyerLaCommande(r.commande);
       if (res.statut === "refusee") {
         setEnvoi({ etat: "refuse", raison: res.raison });
         intentions.oublier(cle);
@@ -193,7 +193,7 @@ export function VueLangues({
     occupe.current = true;
     setEnvoiMaj({ etat: "envoi" });
     try {
-      const res = await envoyerCommande(r.commande);
+      const res = await envoyerLaCommande(r.commande);
       if (res.statut === "refusee") intentions.oublier(cle);
       setEnvoiMaj(
         res.statut === "refusee"
@@ -211,7 +211,7 @@ export function VueLangues({
   }
 
   async function revérifier(id: string, pour: "ajout" | "maj"): Promise<void> {
-    const res = await verifierEnvoi(id).catch(() => null);
+    const res = await verifierLaCommande(id).catch(() => null);
     const suite: Envoi =
       res === null || res.statut === "refusee"
         ? { etat: "attente", id, incertaine: true }

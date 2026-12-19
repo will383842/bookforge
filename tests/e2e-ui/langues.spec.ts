@@ -1,14 +1,71 @@
 /**
- * Onglet Langues (tâche 3.8j). Les livres viennent de la source factice construite sur les
- * exemples partagés (`BOOKFORGE_CONSOLE_SOURCE=exemples`, livrée par la tâche 3.8e dans
- * `lib/source-exemples/`) : ce fichier suppose cette source et la coque de livre de 3.8e
- * (la coque actuelle cherche le livre en base locale). Il ne peut donc passer qu'une fois
- * 3.8e intégrée ; voir PROGRESS / compte rendu de la tâche.
- *
- * Chaque parcours vérifie aussi l'absence d'erreur dans la console du navigateur.
+ * Onglet Langues (tâche 3.8j), de bout en bout, avec la source d'exemples (serveur dédié,
+ * comme `suivi.spec.ts`). Chaque parcours vérifie aussi l'absence d'erreur dans la console
+ * du navigateur.
  */
 
+import { spawn, type ChildProcess } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const PORT = process.env.BOOKFORGE_E2E_LANGUES ?? "4799";
+const URL_SERVEUR = `http://127.0.0.1:${PORT}`;
+
+let serveur: ChildProcess | undefined;
+
+test.beforeAll(async () => {
+  serveur = spawn(
+    "pnpm",
+    [
+      "--filter",
+      "@bookforge/studio",
+      "exec",
+      "next",
+      "start",
+      "--port",
+      PORT,
+      "--hostname",
+      "127.0.0.1",
+    ],
+    {
+      cwd: RACINE,
+      stdio: "ignore",
+      // Groupe de processus propre : on arrête pnpm ET le serveur Next qu'il a lancé.
+      detached: true,
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        BOOKFORGE_CONSOLE_SOURCE: "exemples",
+        BOOKFORGE_E2E: "1",
+        DATABASE_URL: "postgresql://x:x@127.0.0.1:1/x",
+        REDIS_URL: "redis://127.0.0.1:1",
+      },
+    },
+  );
+  const fin = Date.now() + 90_000;
+  for (;;) {
+    try {
+      if ((await fetch(URL_SERVEUR)).status > 0) break;
+    } catch {
+      // le serveur démarre encore
+    }
+    if (Date.now() > fin) throw new Error("Le serveur d'exemples n'a pas démarré.");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+});
+test.afterAll(() => {
+  if (serveur?.pid !== undefined) {
+    try {
+      process.kill(-serveur.pid);
+    } catch {
+      serveur.kill();
+    }
+  }
+});
+
+test.use({ baseURL: URL_SERVEUR });
 
 const TERMINE = "/livre/ex-termine/langues";
 const EN_COURS = "/livre/ex-en-cours/langues";
@@ -78,6 +135,10 @@ test.describe("langues", () => {
     await expect(page.getByTestId("etat-reponse-envoyee")).toContainText(
       "En attente de prise en compte",
     );
+    // L'issue vient de l'état relu : « acceptée » seulement après vérification.
+    await expect(page.getByTestId("demande-acceptee")).toHaveCount(0);
+    await page.getByTestId("verifier-envoi").click();
+    await expect(page.getByTestId("demande-acceptee")).toContainText("Acceptée");
     expect(erreurs).toEqual([]);
   });
 

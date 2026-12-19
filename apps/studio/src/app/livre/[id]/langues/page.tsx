@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BandeauErreur, EtatVide } from "@/components/ui";
-import { source } from "@/lib/source";
+import { sourceConsole } from "@/lib/livres/serveur";
 import { MESSAGES } from "@/lib/source/types";
 import { livreValide } from "@/lib/source/chemins";
 import { VueLangues } from "./vue-langues";
@@ -26,7 +26,7 @@ export default async function OngletLangues({
       />
     );
   }
-  const r = await source().lireLivre(id);
+  const r = await sourceConsole().lireLivre(id);
   if (!r.ok) {
     return r.code === "introuvable" ? (
       <EtatVide
