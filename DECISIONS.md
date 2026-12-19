@@ -7525,6 +7525,7 @@ créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine t
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
 ## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
 ## 3.8e — Mes livres, Suivi, accords (écarts et choix)
 
 - **Source choisie dans `lib/livres/serveur.ts`, pas dans `lib/source/index.ts`.** `BOOKFORGE_CONSOLE_SOURCE=exemples` (refusée en production sauf `BOOKFORGE_E2E=1`) est lue par `choisirSource` (`lib/source-exemples/`). `index.ts` et `actions.ts` de 3.8b ne sont pas dans la liste de 3.8e : les écrans passent par `lib/livres/actions.ts`, qui appelle `envoyerCommande` en production et la source factice seulement en mode exemples.
