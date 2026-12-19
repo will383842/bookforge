@@ -230,6 +230,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       real: values.real === true,
       locale: lang,
       pieges: values.pieges === true,
+      ...(typeof values.plafond === "string" ? { plafond: Number(values.plafond) } : {}),
     });
   }
 

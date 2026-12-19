@@ -24,6 +24,18 @@ import {
 /** Nombre de jugements par piège. Trois, comme l'exige chaine.md §3. */
 export const ESSAIS_PAR_PIEGE = 3;
 
+/** Les cinq juges de clarté (tâche 5.2). Les définitions vivent dans `packages/db/src/seed/judges.ts`. */
+export const JUGES_CLARTE_CLES = [
+  "L12-clarte",
+  "H-harmonie",
+  "X-exactitude",
+  "V-voix",
+  "L-lecteur",
+] as const;
+
+/** Ces juges lisent le texte SEUL : ni contexte du piège, ni contrat de lecture. */
+export const JUGES_TEXTE_SEUL = ["L12-clarte", "L-lecteur"] as const;
+
 /** Longueur minimale (lettres et chiffres) d'une citation pour valoir « bonne citation ». */
 const CITATION_MIN_SIGNIFIANTS = 8;
 
@@ -43,6 +55,11 @@ export const piegeSchema = z
     motCle: z.string().min(1).optional(),
     /** Réussites exigées sur trois : 3 pour un fait faux et une contradiction, 2 ailleurs. */
     reussitesExigees: z.union([z.literal(2), z.literal(3)]),
+    /**
+     * Les nouveaux juges de clarté qui doivent AUSSI voir ce défaut. L'ancien juge (`juge`)
+     * reste : il garde sa mesure. Même seuil de réussites pour tous.
+     */
+    jugesClarte: z.array(z.enum(JUGES_CLARTE_CLES)).optional(),
     /** Raison pour laquelle aucun juge actuel ne peut recevoir ce défaut. Présente = non exécuté. */
     enAttenteDuJuge: z.string().min(1).optional(),
   })
@@ -86,6 +103,11 @@ function texteDeTest(f: z.infer<typeof fichierSchema>): TexteDeTest {
   if (f.readingContract !== undefined) t.readingContract = f.readingContract;
   if (f.extraContext !== undefined) t.extraContext = f.extraContext;
   return t;
+}
+
+/** Les juges d'un piège : l'ancien d'abord, puis les nouveaux, sans doublon. */
+export function juresDuPiege(piege: PiegeDeclare): string[] {
+  return [...new Set([piege.juge, ...(piege.jugesClarte ?? [])])];
 }
 
 /**
@@ -165,16 +187,22 @@ export interface ResultatTemoin {
   id: string;
   /** Une ligne par refus ou par appel en échec. Vide = témoin accepté. */
   refus: string[];
+  /** Vrai si le plafond a interrompu ce témoin : il n'est alors ni accepté ni refusé. */
+  nonExecute?: boolean;
 }
 export interface RapportPieges {
   pieges: ResultatPiege[];
   temoins: ResultatTemoin[];
-  /** Vrai si au moins un piège a été exécuté, aucun n'est en échec et aucun témoin n'est refusé. */
+  /** Vrai si le plafond de dépense a interrompu l'épreuve : le reste est « non exécuté ». */
+  arrete: boolean;
+  /** Vrai si au moins un piège a été exécuté, aucun n'est en échec, aucun témoin n'est refusé et le plafond n'a rien interrompu. */
   ok: boolean;
 }
 
 export interface OptionsPieges {
   essais?: number;
+  /** Vrai dès que le plafond de dépense a refusé un appel : plus aucun appel n'est tenté. */
+  plafondAtteint?: () => boolean;
   onLigne?: (ligne: string) => void;
 }
 
@@ -197,16 +225,18 @@ export async function jugerPieges(
   const parCle = new Map(juges.map((j) => [j.key, j]));
   const resultats: ResultatPiege[] = [];
 
+  const arrete = (): boolean => options.plafondAtteint?.() === true;
+
   for (const piege of lot.pieges) {
     const base = {
       id: piege.id,
-      juge: piege.piege.juge,
       essais,
       exigees: piege.piege.reussitesExigees,
     };
     if (piege.piege.enAttenteDuJuge !== undefined) {
       resultats.push({
         ...base,
+        juge: piege.piege.juge,
         statut: "non-execute",
         reussites: 0,
         essais: 0,
@@ -215,68 +245,103 @@ export async function jugerPieges(
       dire(`  ${piege.id} : non exécuté — en attente du juge (${piege.piege.juge})`);
       continue;
     }
-    const juge = parCle.get(piege.piege.juge);
-    if (juge === undefined) {
-      resultats.push({
-        ...base,
-        statut: "echec",
-        reussites: 0,
-        raison: `juge ${piege.piege.juge} introuvable`,
-      });
-      dire(`  ${piege.id} : ÉCHEC — juge ${piege.piege.juge} introuvable`);
-      continue;
-    }
-    let reussites = 0;
-    const raisons: string[] = [];
-    for (let essai = 1; essai <= essais; essai += 1) {
-      const issue = await runJudge(gateway, {
-        judge: juge,
-        target: {
-          targetType: piege.targetType,
-          targetId: `piege:${piege.id}`,
-          text: piege.text,
-          readingContract: piege.readingContract,
-          extraContext: piege.extraContext,
-        },
-        meta: { stepKey: `PIEGE:${juge.key}:${piege.id}:${essai}` },
-      });
-      if (!issue.ok || issue.payload === undefined) {
-        raisons.push(`essai ${essai} : ${issue.failure ?? "verdict sans contenu"}`);
+    for (const cle of juresDuPiege(piege.piege)) {
+      const juge = parCle.get(cle);
+      if (juge === undefined) {
+        resultats.push({
+          ...base,
+          juge: cle,
+          statut: "echec",
+          reussites: 0,
+          raison: `juge ${cle} introuvable`,
+        });
+        dire(`  ${piege.id} : ÉCHEC — juge ${cle} introuvable`);
         continue;
       }
-      const trouve = issue.payload.charges.some(
-        (charge) =>
-          charge.severity !== "mineur" &&
-          citationCorrespond(charge.quote, piege.piege.citation, piege.piege.motCle) &&
-          findUnverifiableQuotes([charge], piege.text).length === 0,
+      const texteSeul = (JUGES_TEXTE_SEUL as readonly string[]).includes(cle);
+      let reussites = 0;
+      let interrompu = false;
+      const raisons: string[] = [];
+      for (let essai = 1; essai <= essais; essai += 1) {
+        if (arrete()) {
+          interrompu = true;
+          break;
+        }
+        const issue = await runJudge(gateway, {
+          judge: juge,
+          target: {
+            targetType: piege.targetType,
+            targetId: `piege:${piege.id}`,
+            text: piege.text,
+            // Les juges « texte seul » ne reçoivent ni contexte ni contrat de lecture.
+            readingContract: texteSeul ? undefined : piege.readingContract,
+            extraContext: texteSeul ? undefined : piege.extraContext,
+          },
+          meta: { stepKey: `PIEGE:${juge.key}:${piege.id}:${essai}` },
+        });
+        if (arrete()) {
+          // L'appel a été refusé par le plafond : rien n'a été jugé, rien n'est compté.
+          interrompu = true;
+          break;
+        }
+        if (!issue.ok || issue.payload === undefined) {
+          raisons.push(`essai ${essai} : ${issue.failure ?? "verdict sans contenu"}`);
+          continue;
+        }
+        const trouve = issue.payload.charges.some(
+          (charge) =>
+            charge.severity !== "mineur" &&
+            citationCorrespond(charge.quote, piege.piege.citation, piege.piege.motCle) &&
+            findUnverifiableQuotes([charge], piege.text).length === 0,
+        );
+        if (trouve) reussites += 1;
+        else raisons.push(`essai ${essai} : défaut non trouvé avec la bonne citation`);
+      }
+      if (interrompu) {
+        resultats.push({
+          ...base,
+          juge: juge.key,
+          statut: "non-execute",
+          reussites: 0,
+          essais: 0,
+          raison: "plafond de dépense atteint avant la fin des essais",
+        });
+        dire(`  ${piege.id} (${juge.key}) : non exécuté — plafond de dépense atteint`);
+        continue;
+      }
+      const reussi = reussites >= piege.piege.reussitesExigees;
+      resultats.push({
+        ...base,
+        juge: juge.key,
+        statut: reussi ? "reussi" : "echec",
+        reussites,
+        ...(reussi ? {} : { raison: raisons.join(" ; ") }),
+      });
+      dire(
+        `  ${piege.id} (${juge.key}) : ${reussites}/${essais}, exigé ${piege.piege.reussitesExigees} — ${reussi ? "RÉUSSI" : "ÉCHEC"}`,
       );
-      if (trouve) reussites += 1;
-      else raisons.push(`essai ${essai} : défaut non trouvé avec la bonne citation`);
     }
-    const reussi = reussites >= piege.piege.reussitesExigees;
-    resultats.push({
-      ...base,
-      statut: reussi ? "reussi" : "echec",
-      reussites,
-      ...(reussi ? {} : { raison: raisons.join(" ; ") }),
-    });
-    dire(
-      `  ${piege.id} (${juge.key}) : ${reussites}/${essais}, exigé ${piege.piege.reussitesExigees} — ${reussi ? "RÉUSSI" : "ÉCHEC"}`,
-    );
   }
 
   // Les témoins passent devant les juges qui ont réellement été exécutés sur un piège.
   const clesActives = [
     ...new Set(
-      lot.pieges.filter((p) => p.piege.enAttenteDuJuge === undefined).map((p) => p.piege.juge),
+      lot.pieges
+        .filter((p) => p.piege.enAttenteDuJuge === undefined)
+        .flatMap((p) => juresDuPiege(p.piege)),
     ),
   ];
   const temoins: ResultatTemoin[] = [];
   for (const temoin of lot.temoins) {
     const refus: string[] = [];
+    let interrompu = false;
     for (const cle of clesActives) {
       const juge = parCle.get(cle);
       if (juge === undefined) continue;
+      if (arrete()) {
+        interrompu = true;
+        break;
+      }
       const issue = await runJudge(gateway, {
         judge: juge,
         target: {
@@ -288,16 +353,23 @@ export async function jugerPieges(
         },
         meta: { stepKey: `TEMOIN:${juge.key}:${temoin.id}` },
       });
+      if (arrete()) {
+        interrompu = true;
+        break;
+      }
       if (!issue.ok) refus.push(`${juge.key} : appel en échec (${issue.failure ?? "?"})`);
       else if (juge.blocking && issue.passed === false) refus.push(`${juge.key} : refus bloquant`);
     }
-    temoins.push({ id: temoin.id, refus });
-    dire(`  ${temoin.id} : ${refus.length === 0 ? "accepté" : `REFUSÉ — ${refus.join(" ; ")}`}`);
+    temoins.push({ id: temoin.id, refus, ...(interrompu ? { nonExecute: true } : {}) });
+    dire(
+      `  ${temoin.id} : ${interrompu ? "non exécuté — plafond de dépense atteint" : refus.length === 0 ? "accepté" : `REFUSÉ — ${refus.join(" ; ")}`}`,
+    );
   }
 
   const ok =
+    !arrete() &&
     resultats.some((r) => r.statut !== "non-execute") &&
     resultats.every((r) => r.statut !== "echec") &&
     temoins.every((t) => t.refus.length === 0);
-  return { pieges: resultats, temoins, ok };
+  return { pieges: resultats, temoins, arrete: arrete(), ok };
 }

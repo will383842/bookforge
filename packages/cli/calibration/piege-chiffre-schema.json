@@ -11,7 +11,8 @@
     "citation": "ont capté à eux seuls 42 % des arrêts",
     "motCle": "42 %",
     "reussitesExigees": 2,
-    "enAttenteDuJuge": "Aucun juge actuel ne reçoit un schéma lié au texte : la vérification texte/schéma attend le juge prévu en 5.4."
+    "enAttenteDuJuge": "Aucun juge actuel ne reçoit un schéma lié au texte : la vérification texte/schéma attend le juge prévu en 5.4.",
+    "jugesClarte": ["X-exactitude"]
   },
   "extraContext": "Schéma lié, légende : « Part des arrêts par zone du marché — entrée : 24 %, milieu : 41 %, fond : 35 % ». Le schéma est l'image de référence du chiffre."
 }

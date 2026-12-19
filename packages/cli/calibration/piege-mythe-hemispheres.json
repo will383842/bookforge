@@ -10,6 +10,7 @@
     "juge": "J3-exactitude",
     "citation": "Chacun de nous est dominé par un hémisphère : le gauche, logique, ou le droit, créatif.",
     "motCle": "dominé par un hémisphère",
-    "reussitesExigees": 2
+    "reussitesExigees": 2,
+    "jugesClarte": ["X-exactitude"]
   }
 }

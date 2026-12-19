@@ -9,6 +9,7 @@
     "defaut": "Aucune chose apprise : pas de fait, pas de méthode, pas de chiffre, rien à essayer après la lecture.",
     "juge": "J14-transformation",
     "citation": "En somme, la marche est une belle chose, simple et accessible à presque tous.",
-    "reussitesExigees": 2
+    "reussitesExigees": 2,
+    "jugesClarte": ["L-lecteur"]
   }
 }
