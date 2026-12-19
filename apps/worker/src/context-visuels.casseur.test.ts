@@ -323,3 +323,29 @@ describe("pageCount et coverGeometry — l'estimation injectée aux prompts", ()
     expect(epais.spineMm).toBeGreaterThan(mince.spineMm);
   });
 });
+
+describe("coverGeometry suit le format du livre (tâche 6.3)", () => {
+  const geo = (trimFormat?: string | null) =>
+    JSON.parse(
+      resolveVariables(["coverGeometry"], contexte({ trimFormat })).coverGeometry ?? "null",
+    ) as {
+      pageWidthMm: number;
+      heightMm: number;
+      bleedMm: number;
+      widthMm: number;
+      spineMm: number;
+    };
+
+  it("un livre en 5×8 reçoit une couverture et un dos en 5×8", () => {
+    const g = geo("5x8");
+    expect(g.pageWidthMm).toBeCloseTo(5 * 25.4, 1);
+    expect(g.heightMm).toBeCloseTo(8 * 25.4 + 2 * g.bleedMm, 1);
+    expect(g.widthMm).toBeLessThan(geo(null).widthMm);
+  });
+
+  it("un ancien livre (sans format) reste en 6×9, inchangé", () => {
+    const ancien = geo(null);
+    expect(ancien.heightMm).toBeCloseTo(9 * 25.4 + 2 * ancien.bleedMm, 1);
+    expect(geo(undefined)).toEqual(ancien);
+  });
+});

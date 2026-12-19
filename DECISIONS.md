@@ -7523,3 +7523,160 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## 6.2a — corrections de relecture (modèles de schémas)
+
+- **Caractères** : « € » et « − » sont dans la police embarquée, leurs avances sont mesurées (table régénérée). « ≤ », « ≥ », « ≈ » n'y sont pas : erreur qui nomme le texte et le caractère, rien de remplacé en silence. « × » était déjà mesuré.
+- **NFC** à l'entrée du contrat (`texteDe`) et dans `normaliser` ; la longueur maximale se compte après normalisation.
+- **Liseuse** : corps 10,5 pt, titre 12,5 pt (impression inchangée : 8,5 / 10). Cas de longueur maximale dans le 5×8 en liseuse : refus nommé (`TexteTropLongError`), jamais de texte coupé.
+- **Hauteur maximale** = moitié de la ZONE DE TEXTE (`zoneTexteMm`, marges de `print.css`, gouttière 0,55 po), non de la page. Écart à surveiller en 6.3 : si les marges du thème changent, `format.ts` doit suivre.
+- **Message d'une phrase** : « M. », « Mme », « Dr. »… ne finissent pas la phrase.
+- **Doublons** : les identifiants que le dessin écrit lui-même (`num-<id>` des étapes, `<oui|non>-<n>` de l'arbre) comptent dans le contrôle.
+- **Mesure navigateur (6.2a)** : `text-rendering="geometricPrecision"` sur le SVG (plus d'arrondi des avances, même largeur sur tous les Chromium). La boîte d'un texte est arrondie à l'unité et un accent haut en ajoute une : en liseuse l'interligne gagne 1 mm, la pastille des étapes suit le corps, l'étiquette de l'arbre se pose au-dessus de son trait avec la place de sa boîte, et le bas des étapes garde 0,3 corps. Constats faits quand le gate complet a rougi (hinting du Chromium du serveur) ; aucun test assoupli.
+## D-162 — La garde d'argent : réserver avant chaque appel payant, solder après (tâche 2.4-a)
+
+**Quoi.** Chaque appel payant de l'API facturée (`ApiKeyTransport.#appelerGarde`, seul endroit où
+il part) réserve son coût MAXIMAL auprès d'une `GardeDepense`, puis la solde au coût réel. Montants
+en nano-dollars `bigint` (`packages/llm/src/tarifs.ts`), jamais de flottant. Un modèle sans prix est
+refusé, jamais compté à 0. Implémentation base : `apps/worker/src/garde-depense.ts` (verrou
+`SELECT … FOR UPDATE` sur le livre, plafond = `PipelineRun.maxCostUsd` du run courant, dépense =
+somme de `COALESCE(costUsd, reservedUsd)` sur les lignes `reservedUsd IS NOT NULL` de TOUS les runs
+du livre). Le refus passe par la voie « quota » (`kind` reste `quota_exhausted`, champ `motif`
+ajouté) : les dix appelants le mettent déjà en pause sans perdre de tentative.
+
+**Pourquoi.** Sans plafond appliqué avant l'appel, un livre peut dépenser sans limite ; les
+relances (`max_tokens` à 128 000, `pause_turn`, schéma) multiplient les appels d'un seul `send`.
+
+**Choix où les consignes laissaient une marge.**
+
+- `enveloppe` (option de `creerGardeDepense`) : plafond absolu en nano-dollars ; le plafond effectif
+  est le plus petit de l'enveloppe et du plafond du run.
+- Garde obligatoire seulement en mode `api-key` (le seul facturé à l'appel). En forfait : aucune
+  réserve, 0 $, rien à garder.
+- `main.ts` (hors liste des fichiers autorisés) reçoit UNE ligne : le worker sert plusieurs livres,
+  donc `creerGardeParRun` déduit le livre du run. Sans elle, `passerelleDuMode` refuse de démarrer
+  en `api-key`. Écart minimal et nécessaire.
+- Un appel sans `runId` est refusé en mode réel (`reserve_impossible`) : pas de dépense hors livre.
+- Langue d'une ligne de `depenseDuLivre` : colonne `language`, sinon déduite de l'étape (voir
+  « Corrections après relecture » ci-dessous : la garde écrit désormais la langue).
+- Les lignes `reservee`/`soldee` ne portent pas `outcome: "ok"` : les lecteurs de `tribunal.ts`
+  (idempotence par passe) ne les voient pas. Aucun changement nécessaire dans `tribunal.ts`.
+- Migration : aucune (colonnes de la 2.1 suffisantes).
+
+**Impact.** `LlmFailure.motif` (facultatif) ; `MotifGarde` ; `passerelleDuMode` accepte `garde` et
+`modeles`. Dette : `motif` `commande_en_attente` (arbitrage 5) sera ajouté par 3.3-b.
+
+### D-162 bis — Corrections après relecture de la garde d'argent (tâche 2.4-a)
+
+Règles tranchées par le pilote, appliquées dans l'ordre de `CORRECTIONS-PR.md` (PR 23).
+
+- **Plafond par langue.** La garde compare le plafond à la dépense de SA langue seulement. Français
+  = tout ce qui n'appartient pas à une autre langue : plafond du run (60 $ par défaut). Chaque autre
+  langue : `PLAFOND_LANGUE_DEFAUT_NANO` = 20 $. Une étape est rangée par `langueDeLEtape` : colonne
+  `language`, sinon clé `T1`–`T5`, `J18`, `TRIBUNAL` ou `FABRICATION` suivie d'un code de langue
+  (`T4:en:tour:1`, `J18:en`…), sinon français. La réserve écrit la langue de la ligne. **Dette 2.4-b :**
+  le plafond d'une langue n'est pas encore réglable par livre (console) ; `enveloppe` reste le seul
+  réglage.
+- **Recherche web.** `max_uses` 10 → 5 (`RECHERCHES_MAX`). Réserve d'entrée = (recherches + 1) × la
+  demande + cumul des résultats relus à chaque passage (R(R+1)/2 résultats × 15 000 jetons,
+  `JETONS_PAR_RESULTAT_RECHERCHE`) + R × 0,01 $. Constantes **« à mesurer au premier essai réel »** :
+  les 400 000 jetons forfaitaires disparaissent.
+- **Arrêt d'argent.** `plafond`, `plafond_absent`, `modele_sans_prix`, `echeance` : le motif voyage
+  dans l'erreur (`details.motifGarde`, `StepOutcome.motifGarde`, `JudgeOutcome.motifGarde`) et le run
+  passe en `paused_user` avec « Arrêt d'argent (motif) : … » ; le battement ne réveille que
+  `paused_quota`. `reserve_impossible` reste une attente réveillable (base en panne = passager).
+- **Solde à 0 seulement si rien n'a pu partir** : HTTP 4xx/529 avant tout évènement, `ENOTFOUND`,
+  `ECONNREFUSED`, `EAI_AGAIN`, annulation avant envoi. Toute autre panne garde la réserve. Réponse
+  reçue sans `usage` complet (entrée et sortie chiffrées) : réserve gardée, jamais 0.
+- **Montant illisible dans le relevé** : `BookForgeError` claire (dans `depenseDuLivre` et dans la
+  garde), jamais une ligne ignorée. Un montant mesuré nul (`null`) compte la réserve.
+- **Transaction de réserve** : `maxWait` 20 s, `timeout` 30 s (défauts Prisma : 2 s et 5 s).
+- **Modèles d'un livre neuf (point 9) — reporté à 2.4-b.** Le choix « nouveaux modèles pour un livre
+  créé maintenant, anciens pour un livre commencé » exige un marqueur par livre (colonne dans
+  `schema.prisma`, zone single-writer) ou la lecture du livre dans `gateway.ts` (`modelResolver` ne
+  reçoit que l'intention). `passerelleDuMode` accepte déjà `modeles: "nouveaux"` ; `main.ts` ne le
+  passe pas, donc TOUT part encore sur les anciens modèles. À faire en 2.4-b : marqueur par livre,
+  puis résolveur par `runId`.
+- **Conflit avec 2.1 dans `main.ts` (point 10)** : les deux sont gardés — l'avertissement du journal
+  (`createPrismaJournal(prisma, log.warn)`) ET `garde: creerGardeParRun(prisma)`.
+## D-6.3 — Formats du livre et début allégé (tâche 6.3)
+
+**Quoi.** Une table unique `TRIM_FORMATS` (`packages/fabrication/src/formats.ts`) : 5×8, 5,5×8,5,
+6×9 (clés `5x8`, `5.5x8.5`, `6x9` = valeur de `Book.trimFormat`). Page, marges, corps,
+interligne, hauteurs fixes, gouttière, couverture et dos en dérivent. Boucle gouttière/pages
+bornée à 4 passes, refus si le palier oscille. Début allégé pour les livres ayant un format :
+pas de faux-titre, pièces liminaires sans contenu utile déplacées à la fin, contrôle bloquant
+« texte en 6 pages au plus ».
+
+**Pourquoi / choix.**
+
+- Livre sans `trimFormat` = livre d'avant : le rendu historique ne change pas d'un octet (test
+  d'empreinte écrit AVANT le changement). Conséquence assumée : le thème `print.css` n'est pas
+  modifié ; le CSS du format est ajouté APRÈS lui et redéfinit page, marges, corps et les trois
+  hauteurs fixes (figure 5,5 po, copyright et page de titre 7,4 po). Cela remplace l'idée de
+  rendre ces hauteurs « relatives » dans `print.css`, qui aurait changé le rendu des anciens livres.
+- Le livre d'avant garde sa gouttière à 0,75 po au-delà de 700 pages (KDP exige 0,875). Non corrigé
+  pour respecter « ancien livre inchangé » ; un ancien livre de plus de 700 pages est improbable.
+  À trancher par Will.
+- Début allégé réservé au print (l'EPUB n'a pas de page légale ni de pagination) et déclenché
+  par la présence d'un format : « nouveau livre » = livre créé avec un `trimFormat`.
+- Dédicace gardée en tête dès un mot ; préface dès 40 mots ; tout autre liminaire (message aux
+  lecteurs, avertissement, résumé) passe à la fin. Seuils de bon sens, pas des règles Amazon.
+
+**Règles Amazon (documents du dossier, `fabrication.md` §4).** Confirmé : trois formats standard,
+gouttière 0,375 à 0,875 po, palier « plus de 700 pages = 0,875 po », corps ≥ 7 pt, traits ≥ 0,75 pt,
+300 DPI. **À confirmer** (non établi par les documents du dossier) : marges minimales par format
+(les nôtres sont des choix de composition), bornes 150/400/700 des paliers intermédiaires,
+nombre maximal de pages. Listé dans `A_CONFIRMER`.
+
+**Impact.** Aucune migration ni changement de contrat. Reste à brancher hors périmètre : la
+couverture (`visuals.ts`, interdit ici) peut appeler `expectedCoverGeometryForFormat`.
+
+### D-6.3 — corrections après relecture (PR 18)
+
+- **Couverture.** `RunContext.trimFormat` (lu dans `execute.ts`) alimente
+  `expectedCoverGeometryForFormat` aux deux appels (`context.ts`, `visuals.ts`). Format absent
+  = 6×9 comme avant.
+- **Début allégé.** Le message aux lecteurs (« page 5 ») reste en tête, même court. Aucun QR
+  n'est ajouté : ceux-ci sont retirés par décision de l'auteur, le code d'invitation existant
+  n'est pas touché. Une préface de plus de `PREFACE_MOTS_MAX` = 350 mots (≈ une page) passe en
+  fin de livre, intacte, au lieu de repousser le texte au-delà de la page 6.
+- **En-tête courant.** Mesuré sur les pixels (accent d'une capitale compris), jamais sur le
+  cadre du texte : au moins 6,35 + 1,5 mm du bord haut, trois formats. Mesuré : 9,5 à 10,6 mm.
+  Le contrôle est un test, pas un blocage de fabrication.
+## D-163 — Les remarques de l'auteur ont un effet réel (3.5-a)
+
+- **Quoi.** `runScopeSchema.remarques` (50 au plus, `texte` 1 à **5 000** : arbitrage du pilote, jamais de troncature). `buildContext` charge les remarques de tous les runs du livre ; `remarquesPour` les route (promesse → S5 et A1 ; sommaire → A1-A4 ; chapitre N → E2/E3 du chapitre N, les cinq dernières par cible). Le bloc « REMARQUES DE L'AUTEUR… » est ajouté à la fin de la demande (E-étapes et passe de réécriture) et entre dans `computeInputHash` seulement s'il y a des remarques. `update-chapter` part de E2 pour un chapitre qui porte une remarque.
+- **Pourquoi.** Avant, `scope.reason` était archivé mais aucun gabarit ne le lisait (`RESERVE_CONSIGNE`).
+- **Impact.** Sans remarque, demande et empreinte sont identiques à avant. `RESERVE_CONSIGNE` retirée de `regenerateChapter` et `refuserCheckpoint` (effet prouvé par `remarques.integration.test.ts`), conservée pour `start-run` (autres `kind`, effet non prouvé). Une note de plus de 5 000 caractères est refusée, pas tronquée.
+- **Écart.** Point 8 des consignes (refus d'un nom d'inspiration) non fait : `controleInspiration` n'existe pas sur cette branche. À reprendre quand il sera disponible.
+- **Corrections après relecture (PR 22).** (1) `refuserCheckpoint` et `regenerateChapter` contrôlent la note, le nombre de chapitres et la taille du bloc AVANT d'annuler un run ou d'écrire quoi que ce soit (`controlerRemarques`). (2) Une remarque vise 50 chapitres au plus : le schéma ne porte qu'un chapitre par remarque, donc au-delà la commande est refusée avant écriture, avec une phrase claire (rien n'est perdu en silence). (3) `collecterRemarques` avertit (journal `warn`) pour tout périmètre illisible ; elle ne lit que les runs `update-chapter`. (4) Identifiant de remarque `<commande>:<chapitre>` tiré de la ligne de file : une commande rejouée après un arrêt brutal retrouve son run (pas de second run). Limite connue : sans note, aucune remarque n'est écrite, donc un rejeu d'un refus SANS note peut encore relancer un run. (6) Le contrôle de langue porte sur la demande sans le bloc de remarques ; la taille du bloc (`LIMITE_BLOC_REMARQUES` = 15 000 signes par chapitre, constante à régler sur du mesuré) est contrôlée dès la commande. (8) La réserve de `start-run` ne dit « archivée seulement » que hors `update-chapter` avec chapitres visés. (9) Neutralisation `{{ }}` répétée jusqu'à stabilité.
+- **À faire en 3.5-b (retrait d'une remarque).** Aujourd'hui une remarque est ajoutée, jamais retirée : elle reste lue sur tous les runs `update-chapter` du livre. Retirer exige : une commande de retrait (identifiant de remarque), une trace du retrait lue par `collecterRemarques` (sinon la remarque revient à la collecte suivante), l'invalidation de l'empreinte des étapes concernées (elles sont rejouées sans la remarque), et un écran qui liste les remarques gardées. Rien de cela n'est fait ici.
+## D-166 — Fiches auteur : corrections de la relecture de la PR 19 (3.8m)
+
+**Quoi.** (1) Une fiche abîmée reste signalée à chaque chargement : le fichier mis de côté
+(`<id>.json.abime-…`) est relu à chaque listage tant qu'aucun `.json` valide ne le remplace.
+(2) Une erreur de lecture passagère (`illisible`) est distincte d'une fiche abîmée : rien n'est
+déplacé, aucune écriture par-dessus. (3) JPEG : on s'arrête au premier marqueur de fin réel
+(`FF00` et `FFD0`–`FFD7` appartiennent aux données) ; tout ce qui suit est écarté. Photos
+limitées à 40 millions de pixels. (4) Champ `aRelire` (défaut `false`, donc les anciennes
+fiches restent lisibles) : une biographie reprise d'un ancien livre n'alimente ni l'aperçu ni
+aucun texte imprimé avant validation explicite (« J'ai relu, c'est bon »). (5) L'enregistrement
+automatique est un module sans React (`autosauvegarde.ts`) : la frappe faite pendant un envoi
+est renvoyée ensuite ; `beforeunload` prévient s'il reste de la saisie. (6) Reprise : un seul
+auteur par nom, valeurs écartées dites. (7) Photo et fiche écrites sous le même verrou, avec
+remise de l'ancienne photo si la fiche échoue. (8) « M. », « Dr. »… ne coupent plus les phrases.
+
+**Impact.** `LectureJson` gagne l'état `illisible` ; `lireAuteur` rend aussi `"illisible"`.
+Aucun test existant affaibli (seules des gardes de type de tests ont été adaptées).
+## D-167 — Conversions console ↔ moteur : fonctions pures dans `scripts/lib/livre-github` (3.3-a)
+
+**Quoi.** Quatre fonctions pures, sans base ni réseau : `briefDepuisLancer` (commande `lancer` vers bref 2.1, jamais de troncature : refus nommant le champ ou l'histoire fautive, sans recopier le texte), `versCommandeMoteur` (accord, refaire un chapitre, arrêter, reprendre, changer le plafond ; le reste répond « Cette action n'est pas encore disponible. »), `construireEtat` (données brutes vers `etat.json`, validé par `etatLivreSchema`), `resumeAvantLancement` (avec `empreinteDemande`, 12 caractères).
+
+**Choix.** (1) La biographie n'est pas dans la commande `lancer` : elle vient d'un `contexte` (fiche d'auteur). (2) Le bref exige une promesse que la commande n'a pas : on reprend le sujet et on le signale. (3) Dépense : total arrondi vers le haut ; chaque répartition arrondie vers le bas, le reste va à la plus grosse ligne, donc somme exacte ; ventilation absente ou éloignée du total de plus d'un centime = erreur, jamais un reste caché. (4) `causePanne` n'est jamais le texte brut de l'erreur : une phrase choisie par famille (saturation, crédits, réseau, sinon générique). (5) L'empreinte de la demande ignore l'identifiant et l'ordre des clés, et normalise l'Unicode (NFC). (6) Les chapitres sont désignés par leur numéro, jamais par `Chapter.position`.
+
+**Écart.** `vitest.config.ts` : ajout de `scripts/lib/**/*.test.ts` à `include`, sinon les tests de cette tâche ne tournaient pas.
+
+**Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
+
+**Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.

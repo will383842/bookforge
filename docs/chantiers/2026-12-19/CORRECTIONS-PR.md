@@ -475,3 +475,216 @@ Commande utile en CI : lire le rapport coverage/ (lcov) et trier par branches no
 - Point 9 : rétablir les deux égalités exactes.
 - `lib/lecture/issue.ts` garde son chemin et sa signature : la PR 29 le reprend à l'identique.
 - Autres points : à faire. Seuil de 87 % jamais baissé.
+
+## PR 32 · 3.8h Amazon (`claude/tache-3-8h-amazon`)
+
+Commit relu : 7fa6b13589a51a5be5741c07c9e1a4ff08510704 (base de comparaison : PR 16 = claude/tache-3-8c-coque-console, 826b3aef). Lecture seule, rien lancé.
+
+**Verdict : CORRECTIONS DEMANDÉES (ne pas fusionner en l'état).** Les 5 premiers points sont bloquants. Aucun calcul d'argent dans la PR (pas de prix, redevance, TVA, impression, arrondi) : le « Prix conseillé » est du texte copié tel quel, donc rien à recouper ; la grille 50 % / 60 % (docs/chantiers/2026-12-19/fabrication.md) n'est pas utilisée ici. Fichiers de la PR : ses 4 commits propres ne touchent que `amazon/**`, `lib/amazon-console/**`, `amazon.spec.ts` et `navigation(.test).ts` (valeur `disponible`). Les autres fichiers du diff viennent de la fusion de 3.8b et d'une vieille 3.8c.
+
+**Points, du plus grave au moins grave**
+
+1. **L'écran est inatteignable pour un livre GitHub et n'est jamais testé de bout en bout.** `apps/studio/src/app/livre/[id]/layout.tsx:25-26` appelle `enteteLivre(id)` (base locale) et fait `notFound()` pour tout identifiant non cuid ; or `page.tsx` ne sert que les livres GitHub. `tests/e2e-ui/amazon.spec.ts:9-15` l'avoue : seuls les cas « ancien livre » sont joués. Scénario : onglet Amazon `disponible: true` (`navigation.ts:150`), clic sur un vrai livre GitHub = 404. Copie au caractère près, lien refusé, état vide, polling : zéro preuve Playwright (la consigne exige un fichier Playwright par écran qui vérifie ces preuves). Correction : attendre 3.8e (layout + `lib/source-exemples/`) avant de passer l'onglet à `true`, ou le laisser `false`. Tests : copie (valeur affichée = presse-papiers), `javascript:`, `http:`, `amazon.fr.evil.com` refusés, fiche absente = état vide, sans erreur console.
+
+2. **Le lien « publié » accepte n'importe quelle page Amazon.** `lib/amazon-console/lien.ts:49-51` ne contrôle que le nom d'hôte. `https://www.amazon.fr/`, `/gp/cart`, `/ap/signin` ou le livre d'un autre passent et partent en `declarer_publication` (`commande.ts:22-29`). Scénario : Will colle la page d'accueil, le moteur note « publié » alors que rien n'est en vente. Correction : exiger un chemin produit (`/dp/<ASIN>` ou `/gp/product/<ASIN>`, ASIN de 10 caractères) et le dire dans le message. Test : `https://www.amazon.fr/` refusé, `https://www.amazon.fr/dp/B0XXXXXXXX` accepté. La liste de 15 domaines (`lien.ts:8-24`) n'a aucune source dans docs/ : à signaler « non sourcé ».
+
+3. **Le résultat d'une commande est perdu au rechargement, et le formulaire reste verrouillé après un refus du moteur.** `publie.tsx:37` : `useRef(idCommande)` garde le premier identifiant ; `page.tsx:155` en crée un nouveau à chaque affichage. Après F5 : le formulaire est vide et actif, `statutCommande(..., id.current)` cherche un identifiant inconnu, donc ni « en attente » ni « acceptée » ni « refusée » ne s'affichent plus, et rien ne dit qu'un lien a déjà été envoyé. Will peut renvoyer : nouvel identifiant, donc deuxième commande (la déduplication de `source/commandes.ts` ne joue que sur le même identifiant ou le même contenu dans une fenêtre courte). Inversement, `publie.tsx:45,112,129` : la phase reste `envoyee` même quand `traitee.statut === "refusee"` ; champ et bouton restent désactivés, il faut recharger sans qu'aucun texte le dise. Correction : si une commande traitée `declarer_publication` existe dans `commandesTraitees`, l'afficher (statut + date) et ne proposer le formulaire qu'après refus, avec un NOUVEL identifiant remis à zéro explicitement après un refus. Tests : refus moteur puis nouvel essai avec identifiant différent ; rechargement après envoi.
+
+4. **Identifiant d'intention possiblement partagé entre langues (À VÉRIFIER).** `publie.tsx:37-41` : l'identifiant, le lien saisi et la phase sont des états locaux sans `key={langue}` (`page.tsx:287`). Si Next ne remonte pas la page au changement de `?langue=` (je n'ai pas pu le vérifier sans lancer), l'envoi de la fiche anglaise réutilise l'identifiant de la française ; `source/commandes.ts` (règle « déjà connue : on rend le résultat connu, sans rien renvoyer », ~l.150) répond alors comme si c'était envoyé alors que la déclaration anglaise n'est jamais partie, et le champ reste désactivé. Correction : `key={`${livre}-${langue}`}` sur `FormulairePublie`. Test Playwright : envoyer en `fr`, passer en `en`, vérifier champ vide, actif, identifiant différent.
+
+5. **Donnée en cache montrée sans désactiver ni copie ni envoi.** `page.tsx:160-168` affiche seulement un bandeau quand `depuisCache`. `BoutonCopier` (`champ-copiable.tsx:46-60`), les téléchargements (`page.tsx:259`) et `FormulairePublie` restent actifs : Will peut copier dans KDP une fiche périmée alors que le moteur en a écrit une nouvelle, et déclarer une publication contre un état ancien. Les statuts de commande lus dans `commandesTraitees` du cache peuvent aussi être périmés. De plus, le bandeau n'existe que dans l'état `pret` (`sans_fiche` / `fiche_illisible` venant du cache n'en ont pas). Correction : boutons Copier et Enregistrer désactivés (avec une phrase) tant que `depuisCache`, ou au minimum la date à côté de chaque Copier. Test : source factice en cache, boutons `disabled`.
+
+6. **« Catégories : il en manque » faux d'après docs/.** `fiche.ts:78-84` fixe `attendu: 3` ; `vue.ts:32-34` affiche en gras rouge « il en manque N » pour 1 ou 2 catégories. docs/chantiers/2026-12-19/fabrication.md (ligne « Titre, catégories ») dit « 3 catégories **maximum** ». Pour les mots-clés (7), docs/13 et checklist.ts disent bien 7. Correction : pour les catégories, « 2 catégories sur 3 au plus », alerte seulement au-dessus de 3. Test dans `vue.test.ts`.
+
+7. **Découpage des catégories et mots-clés sur la virgule.** `fiche.ts:114` : sur une ligne unique, sépare aussi sur `,` et `;`. Une catégorie KDP contient souvent une virgule (« Santé, forme et diététique ») : elle est coupée en deux, les compteurs sont faux (« 4 catégories sur 3 : 1 de trop ») et les boutons Copier copient des morceaux. Le format réel écrit par le moteur n'est défini nulle part dans le dépôt (aucun producteur de `fiche-fr.md` trouvé ; seule la maquette `donnees.js:53` donne « a · b · c ») : le format de la fiche est donc deviné. Correction : ne séparer que sur `·`, `|`, saut de ligne ; ajouter une section du format dans CONSIGNES ou dans `etat.ts`. Test : catégorie avec virgule gardée entière.
+
+8. **Une ligne `## ` dans un champ coupe le texte en silence.** `fiche.ts:122-123` : toute ligne commençant par `## ` ouvre une section. Une description contenant un intertitre Markdown voit sa fin déplacée dans une carte « autre-1 » : le champ Description copié est tronqué sans alerte (la consigne : « Aucun texte coupé en silence »). Correction : signaler les sections « autre » inattendues par un avertissement visible, ou lire le format `##` seulement pour les noms connus. Test : description contenant `## Extrait` reste intégrale.
+
+9. **Texte de KDP Select affiché comme un fait, non sourcé.** `declarations.ts:28` : « 90 jours », « Kindle Unlimited », « Kobo ou Google Play ». fabrication.md classe KDP Select « Supposé, non vérifié » ; seul docs/99 annexe l. 421 cite « 90 jours ». Épreuve papier : « Obligation non établie » (même fichier) mais le texte (`declarations.ts:34-36`) la présente comme étape à faire. Correction : ajouter « à vérifier sur la page d'aide d'Amazon » ou retirer le chiffre. Incertain : je n'ai pas relu la page KDP.
+
+10. **Déclaration IA : l'écran ne prépare rien alors que docs/ dit « Outil prépare, Will coche ».** `declarations.ts:21` renvoie Will au formulaire sans rappeler que texte, images et traduction du livre sont générés par BookForge (fabrication.md : obligatoire « même retouchés »). Risque : Will répond « non » par défaut. Correction : une ligne « Ce livre est écrit par l'IA : réponds oui pour le texte, … » (à valider par Will). Faible.
+
+11. **Empreinte des fichiers toujours « non mesuré » avec la branche telle quelle.** Le contrat de cette branche (`packages/shared/src/console/etat.ts:221`, version 3.8b) a `fichierSchema = {nom, chemin}` strict : pas d'empreinte, donc `fichiers.ts:31` donne toujours `null` ; la consigne 2 (« avec empreinte ») n'est pas tenue. Sur `origin/lot-1-clarte` le champ existe et est obligatoire ; de même `commandesTraitees` est absent du contrat de la branche (grep vide), d'où le cast `page.tsx:154` `(etat as { commandesTraitees?: unknown })`, qui masquera un renommage futur. Correction : rebaser sur lot-1-clarte, supprimer le cast, rendre `empreinte` non nulle dans `fichiers.ts`.
+
+12. **Pas de suite après 30 relances.** `publie.tsx:46-57` : 30 × 20 s = 10 min, puis plus rien, aucun texte « actualise la page » : « Envoyé. En attente de prise en compte. » reste affiché indéfiniment.
+
+13. **Deux onglets.** Deux onglets ouverts sur le même livre ont chacun leur identifiant ; chacun n'affiche que le statut de sa propre commande (voir 3). Aucun test. Faible.
+
+14. **Titre non rapproché du livre.** La fiche n'est pas comparée à `etat.titre` : docs/ dit « titre identique à la couverture ». Le titre n'est jamais réécrit (bon), mais un écart reste invisible. Faible, suggestion.
+
+15. **Branche en retard sur la PR 16.** Le diff 3 points `826b3ae...7fa6b13` montre que la branche n'a pas les 3 derniers commits de 3.8c (`global-error.tsx`, menu mobile, `charte.test.ts`) ; fusion dans lot-1-clarte = conflits (`charte.test.ts`, `coque-menu.tsx`, `frontiere-erreur.tsx`, `globals.css`, `coque.spec.ts`). À rebaser avant relecture finale.
+
+**Couverture (seuil 87 %) : non mesurée, branches probablement non couvertes**
+Aucun test lancé. `vitest.config.ts` ne mesure que `apps/studio/src/lib/**/*.ts` ; les `.tsx` (publie, page, coches, copier) ne comptent donc pas, et la seule garde est Playwright (voir 1). Branches de `lib/amazon-console` sans test visible dans les noms de tests : `etat-commande.ts:22` (`le` non texte), `:15` (liste absente), `charger.ts:69` (langue inconnue → `fr`), `fiche.ts:164` (cas `lues.length === 0` seul), `vue.ts:29` (singulier « catégorie »), `lien.ts:49` (point final dans l'hôte), `fichiers.ts:27` (chemin avec `\\`). Incertain : à confirmer par `vitest --coverage`.
+
+**Vérifié correct (pour mémoire)**
+Pas de bleu ; tutoiement ; `text-sm` = 14 px ; pas de `dangerouslySetInnerHTML` ; le texte du livre s'affiche en `whitespace-pre-wrap` ; copie sans modification hors retours Windows et lignes vides en tête/queue ; limites : seuls titre et sous-titre (200, `kdp-kit.ts:97-111`) sont donnés comme confirmés, les autres « à confirmer » ; dépassement dit « Amazon coupera la fin », cohérent avec `kdp-kit.ts:94` ; rien n'est coché d'avance ; aucune phrase « publié » avant `acceptee` ; `javascript:`, `http:`, `user@`, port et faux domaines refusés (`lien.ts:43-51`) ; aucun appel direct à GitHub.
+
+**Arbitrage du pilote.** Les points 3 à 13 et 15 sont à faire, avec les précisions ci-dessous ; seuil de 87 % jamais baissé.
+
+- Ordre : fusionner d'abord `origin/lot-1-clarte`, puis `origin/claude/tache-3-8c-coque-console` (PR 16), puis `origin/claude/tache-3-8e-suivi` (PR 25) si elle contient la mise en page des livres GitHub. Retirer le cast et lire `commandesTraitees` et l'empreinte du contrat commun (points 11 et 15).
+- Point 1 : l'onglet reste `false` tant qu'un livre GitHub donne une page introuvable. S'il s'ouvre après la fusion de la PR 25, il passe à `true`. Dans les deux cas, un fichier Playwright à serveur dédié et source factice joue la copie, les liens refusés, la fiche absente et le changement de langue. Aucun test sauté.
+- Point 2 : exiger un chemin produit avec un identifiant de 10 caractères, y compris `/<titre>/dp/<identifiant>`. La console ne peut pas savoir si le livre est celui de Will : le dire dans le texte d'aide.
+- Point 3 : le dernier `declarer_publication` de cette langue est affiché après rechargement, avec son état. Nouvel essai seulement après un refus, avec un nouvel identifiant.
+- Point 5 : donnée en cache = copie, téléchargement et envoi désactivés, avec la raison écrite.
+- Point 6 : les catégories sont « 3 au plus », les mots-clés restent 7.
+- Point 7 : séparer sur `·`, `|` et le saut de ligne. Écrire le format de la fiche en commentaire en tête de `fiche.ts` : le moteur s'y alignera.
+- Point 9 : garder l'explication, retirer le chiffre de 90 jours, écrire « à vérifier sur la page d'aide d'Amazon ». L'épreuve papier est un conseil, pas une obligation.
+- Point 10 : une ligne de rappel, « Ce livre a été écrit avec une IA : indique-le pour le texte, et pour les images ou la traduction si c'est le cas ». Rien n'est coché d'avance.
+- Point 14 : avertissement visible si le titre de la fiche diffère de celui du livre. Le titre n'est jamais modifié.
+
+## PR 25 · 3.8e suivi (`claude/tache-3-8e-suivi`)
+
+Commit relu : d843a1cec983da289dc34982a0d76b83fc15fffa (branche claude/tache-3-8e-suivi, base lot-1-clarte). Lecture seule, rien lancé.
+
+**Verdict : À CORRIGER avant fusion** (points 1 à 3 bloquants).
+
+Note : la branche est plus ancienne que `lot-1-clarte`. Le contrat `commandesTraitees` (etat.ts, MAX_COMMANDES_TRAITEES = 200) y existe mais pas dans la branche. Après rebase, la non-lecture ci-dessous reste entière.
+
+### 1. Action jamais suivie jusqu'à son issue (`commandesTraitees` non lue) : bloquant
+- `apps/studio/src/lib/livres/utiliser-envoi.ts:31-39` : `en_attente` est terminal, aucune revérification. `lib/livres/actions.ts:18` (`verifierLaCommande`) n'est appelée nulle part. `git grep commandesTraitees apps/studio` : aucun résultat.
+- Scénario : Will clique « Arrêter » ou fixe un plafond que le moteur refuse. L'écran reste sur « réponse envoyée » (`formulaire-accord.tsx:40`), boutons désactivés (`actions-suivi.tsx:77,91,129-134`), jusqu'à ce qu'il quitte la page. Le refus n'est jamais montré.
+- `suivi/page.tsx:106` : `livreEnCours={e.etat === "en_cours"}`, et `accord/page.tsx:97` : `livreEnCours={false}`. Après « Reprendre » (livre arrêté) ou un accord, aucun rafraîchissement automatique.
+- Correction : lire `commandesTraitees` de l'état actualisé, rapprocher par identifiant de commande, passer `en_attente` vers acceptée ou refusée (avec la raison), et activer l'actualisation tant qu'une commande est en attente.
+- Test : source factice qui refuse (puis accepte) la commande après coup ; vérifier « refusée + raison » ou « prise en compte » à l'écran, et boutons de nouveau actifs.
+
+### 2. Identifiant d'intention jamais remis à zéro : bloquant
+- `utiliser-envoi.ts:18` : `useRef(identifiant)` fixe pour la vie du composant.
+- Scénario : plafond 60 $ envoyé (`envoyee`), puis Will saisit 80 $ sans quitter la page. Même id, contenu différent : le serveur répond `deja_envoyee` (`lib/source/commandes.ts:150-151`) et le nouveau plafond est ignoré en silence. Idem après `incertaine` : `envoi.ts:48` dit « Tu peux réessayer » mais un contenu modifié avec le même id est avalé.
+- `formulaire-accord.tsx:301` : `ids.parties[p.cle] ?? ids.revoir` peut faire partager un id entre deux commandes.
+- Correction : nouvel identifiant à chaque nouvelle intention (contenu différent ou issue obtenue) ; conserver le même seulement pour un nouvel essai strictement identique après `incertaine`.
+- Test : envoyer, attendre l'issue, modifier le contenu, renvoyer : la source reçoit deux commandes aux ids distincts.
+
+### 3. Remarque effacée trop tôt, jamais effacée ailleurs
+- `formulaire-accord.tsx:187-189` : `effacerRemarque` dès `en_attente`, avant l'acceptation. Si le moteur refuse (empreinte périmée côté moteur), la saisie locale est perdue.
+- `RevoirPartie` (l.115-118) ne l'efface jamais : une remarque obsolète peut revenir.
+- Correction : effacer à l'issue « acceptée » seulement (dépend du point 1).
+- Test : refus après attente, rechargement : la remarque est encore là ; acceptation : elle disparaît.
+
+### 4. Donnée en cache : date affichée mais boutons actifs
+- `actualisation-ecran.tsx:70` affiche « Donnée ancienne… », mais `ActionsSuivi` ne reçoit ni `horsLigne` ni `depuisCache` (`suivi/page.tsx:83-96`) ; `formulaire-accord` laisse « Oui, continue » actif sur un texte du cache.
+- Scénario : hors ligne, Will accorde sur un sommaire vieux de plusieurs heures. Le moteur recontrôle l'empreinte, mais l'écran ne l'a pas prévenu.
+- Correction : désactiver les actions (ou avertir clairement) si `depuisCache`.
+- Test : e2e source en cache : boutons désactivés, date visible.
+
+### 5. Livre illisible ignoré en silence en production
+- `lib/livres/serveur.ts:51` : `"listerIllisibles" in s` n'existe que sur la source d'exemples. La vraie source n'en expose pas.
+- Scénario : tous les livres du dépôt ont un `etat.json` invalide : `mes-livres.tsx:102` affiche « Aucun livre pour l'instant ».
+- Correction : faire remonter les états invalides depuis la source GitHub et les afficher.
+- Test : source GitHub simulée avec un état invalide : une ligne « livre illisible ».
+
+### 6. Message trompeur à la lecture échouée
+- `suivi/page.tsx:72` et `mes-livres.tsx:54` passent `lueLe={new Date().toISOString()}` : « Dernière lecture <maintenant> » alors que la lecture a échoué.
+- Correction : passer la vraie date de dernière lecture réussie, ou rien.
+
+### 7. Origine du livre
+- `suivi/page.tsx:47`, `accord/page.tsx:41` : `origineLivre` = « invalide » est traité comme « Ancien livre » (message faux). Un livre GitHub dont l'id ressemble à un cuid (`^c[a-z0-9]{24}$`) serait pris pour un ancien livre. Incertain en pratique (les ids console passent par `identifiantSchema`).
+
+### 8. Deux onglets
+- Chaque onglet génère ses ids ; l'onglet 2 reste sur « reçue » alors que le moteur refuse (empreinte périmée). Conséquence du point 1, pas de défaut distinct.
+
+### 9. Périmètre et tests
+- Hors liste autorisée : DECISIONS, PROGRESS, `navigation(.test).ts` (seule `disponible` change, toléré) ; `lib/source/{chemins,types-fichier}.test.ts` (déjà dans 3-8b).
+- Ports e2e : `mes-livres.spec.ts` (4795, PR25) et `couverture.spec.ts` (4795, PR35) : collision si les deux sont fusionnées et exécutées en parallèle. Non vérifié : `workers` / `fullyParallel` de `playwright.config.ts`.
+- Les specs de PR25 n'ont pas de skip lié à des variables (ports par défaut).
+- Le test e2e « plafond : refus du moteur affiché » (`suivi.spec.ts:162-175`) passe parce que la source factice refuse en synchrone ; il ne couvre PAS le refus tardif (point 1).
+
+### 10. Texte
+- Rien à signaler dans les fichiers propres de PR25 (`text-sm` = 14 px, pas de bleu ni de vouvoiement). Les `text-xs` et « vous » viennent de `ancienne-bibliotheque.tsx` (code antérieur déplacé).
+
+### 11. Couverture 87 % (non vérifié)
+Seuil `vitest.config.ts:181` : branches 87 (inchangé, ne pas le baisser). Je n'ai pas lancé la mesure. Branches probablement non couvertes, par lecture seulement : `actualisation.ts` (hors ligne), `envoi.ts` (`incertaine`), `accords.ts` (livre fini avec défauts). Les `.tsx` ne sont pas comptés (le calcul porte sur `apps/studio/src/lib/**/*.ts`).
+
+**Arbitrage du pilote.** Tous les points sont à faire, avec les précisions ci-dessous ; seuil de 87 % jamais baissé.
+
+- Ordre : fusionner d'abord `origin/lot-1-clarte`, puis `origin/claude/tache-3-8c-coque-console` (PR 16).
+- Point 1 : reprendre à l'identique `apps/studio/src/lib/lecture/issue.ts` et son test depuis `origin/claude/tache-3-8f-lire` ; ne pas écrire une deuxième logique. L'actualisation reste active tant qu'une commande est en attente, avec une borne ; après la borne, l'écran propose d'actualiser.
+- Point 2 : même identifiant seulement pour un nouvel essai strictement identique après « incertaine ». Contenu changé ou issue obtenue = nouvel identifiant. Jamais un identifiant partagé entre deux commandes.
+- Point 3 : effacer la remarque gardée seulement à l'issue « acceptée », y compris dans `RevoirPartie`.
+- Point 4 : donnée en cache = actions désactivées, avec la raison écrite.
+- Point 5 : ne pas modifier `lib/source/`. La fonction qui rend aussi les livres non lus arrive avec la PR 31. Ici, retirer la détection `"listerIllisibles" in s` si elle ne sert qu'aux exemples, ou la garder typée et le dire dans la PR. Le branchement réel se fera après la PR 31.
+- Point 7 : origine invalide = message d'erreur propre, jamais « Ancien livre ».
+- Point 9 : les ports 4795 à 4797 restent à cette PR. Ajouter un test du refus tardif du moteur, pas seulement du refus immédiat.
+
+## PR 35 · 3.8g schémas et couverture (`claude/tache-3-8g-schemas-couverture`)
+
+Commit relu : 9b102baca0673de48cbeb0efc09c6042923c1da7 (branche claude/tache-3-8g-schemas-couverture, base lot-1-clarte). Lecture seule, rien lancé.
+
+**Verdict : À CORRIGER avant fusion** (points 1 à 3 bloquants).
+
+Note : branche plus ancienne que `lot-1-clarte` : `commandesTraitees` existe dans le contrat mais pas dans la branche.
+
+### 1. Dépendance cachée à la PR 25 : bloquant
+- Le `layout.tsx` de `livre/[id]` dans cette PR est l'ancien : `enteteLivre(id)` en base, puis `notFound()` si null. La lecture des livres de la console (`EnteteLivreConsole`, `origineLivre`) vient de la PR 25.
+- Les specs de cette PR (`schemas.spec.ts`, `couverture.spec.ts`) attendent un statut 200 (« le gabarit de livre doit savoir lire un livre de la console ») avec `DATABASE_URL` injoignable.
+- Scénario : PR 35 fusionnée avant la PR 25 : 404 sur tous ses écrans, e2e rouge. Aucune mention dans DECISIONS.
+- Correction : fusionner la PR 25 d'abord (rebaser), ou le dire dans DECISIONS et la description.
+- Test : e2e sur main après fusion de la seule PR 35 (ordre inverse).
+
+### 2. Envoi « À refaire » : `incertaine` présentée comme reçue
+- `schemas/actions.ts:42-45` : si `envoyerCommande` rend `incertaine`, `verifierEnvoi` est appelé et tout statut non `refusee` devient `attente`. L'écran dit « Réponse envoyée… en attente de prise en compte » alors que l'envoi est incertain.
+- Correction : conserver l'état `incertaine` (message « pas sûr que ce soit parti, tu peux réessayer ») avec le même identifiant pour le même contenu.
+- Test : source dont `envoyer` rend `incertaine` et `verifierEnvoi` ne confirme pas : l'écran affiche l'incertitude et propose de réessayer.
+
+### 3. Aucun suivi jusqu'à l'issue
+- `schemas/grille.tsx:189-195` : après `attente`, le formulaire est remplacé définitivement par `ReponseEnvoyee`. Aucune lecture de `commandesTraitees`, aucune actualisation. Un refus du moteur n'est jamais montré ; `a_refaire` n'apparaît qu'au rechargement manuel.
+- Même défaut que PR 25 point 1.
+- Test : commande refusée après coup : « refusée + raison » visible ; acceptée : schéma marqué « à refaire ».
+
+### 4. Saisie perdue
+- `grille.tsx:233-237` : sur empreinte périmée, « Recharger le schéma » est un `<a href="">` : navigation complète, la remarque saisie est perdue, contre la règle 8 (« texte saisi gardé »). Pas de sauvegarde locale non plus à la fermeture de la page.
+- Correction : garder la remarque en stockage local (comme `lib/livres/remarque.ts` en PR 25) et la restaurer.
+- Test : saisir, empreinte périmée, recharger : la remarque est restaurée.
+
+### 5. Vue « face » à partir de l'image gardée : mauvais côté probable (à confirmer au rendu)
+- `couverture/vues-couverture.tsx:56-62` : conteneur `aspect-[3/4] overflow-hidden`, image `h-full w-[200%] max-w-none object-cover object-right`. L'image part du bord gauche du conteneur et `object-position` n'agit qu'à l'intérieur de sa propre boîte : la partie visible est la moitié gauche (4e de couverture) alors que l'alt et la légende disent « moitié droite ».
+- Branche `image-face-approx` non couverte par l'e2e (l'exemple a une couverture GitHub).
+- Incertain : non rendu. Correction possible : décaler avec `-translate-x-1/2` ou `object-position` sur une boîte à largeur de conteneur ; test visuel Playwright avec une image de moitiés distinctes.
+
+### 6. Vues non rafraîchies après dépôt
+- `couverture/depot-actions.ts` : `deposerImage` n'appelle ni `revalidatePath` ni `router.refresh` ; `BlocVues` reçoit `imageGardee` au rendu serveur. Après dépôt, l'onglet peut rester sur « Pas encore d'image ».
+- Le test e2e fait `page.reload()` (`couverture.spec.ts` vers l.139), ce qui masque le défaut. À confirmer au navigateur.
+- Test : déposer puis vérifier l'onglet SANS rechargement.
+
+### 7. Priorité contradictoire entre vues
+- `vues-couverture.tsx:47-54` : `urlFace` (image GitHub) l'emporte sur l'image déposée localement ; la vue dépliée montre l'image déposée. Les deux se contredisent après un dépôt.
+
+### 8. Test e2e non probant
+- `schemas.spec.ts`, test « À refaire » : accepte n'importe laquelle des issues « En attente de prise en compte | Le texte a changé | injoignable | Aucune clé | refusée | n'a pas abouti ». Il ne prouve ni qu'une commande est construite, ni qu'un double clic n'en envoie qu'une, ni son contenu.
+- Correction : contrôler `commandesRecues()` de la source d'exemples (une seule commande, bon type, bonne empreinte).
+
+### 9. Contrôle d'image superficiel (`lib/couverture-console/controle-image.ts`)
+- PNG à en-tête valide et corps quelconque accepté (le test « 12 Mo acceptés » utilise `faussePng`). Pas de limite de pixels (20 000 x 20 000 en 12 Mo : risque mémoire à l'affichage, incertain). Longueur de l'IHDR non vérifiée.
+- L'écran dit « conformes » alors que seul le ratio est contrôlé (cotes lues sur la demande par expression régulière).
+
+### 10. Écriture disque sans garde
+- `depot-actions.ts:37` lit tout le fichier (`arrayBuffer`) avant de contrôler `fichier.size`.
+- `deposerImage` écrit pour n'importe quel identifiant valide, même si le livre n'existe pas ou si sa lecture a échoué (cotes nulles, « non fait » mais image gardée).
+
+### 11. Cache et erreurs d'image
+- `schemas/page.tsx` : seul `horsLigne` désactive les actions ; `depuisCache` est daté mais les boutons restent actifs (faible : la source relit en ligne avant d'envoyer).
+- Aucun `onError` sur les `<img>` de schémas et de couverture : image illisible = icône brisée sans message « lecture impossible ».
+
+### 12. Deux onglets (incertain)
+- Deux onglets envoient deux « refaire » de même empreinte avec des remarques différentes : contenu différent, donc aucun doublon détecté, le moteur pourrait refaire deux fois.
+
+### 13. Périmètre, tests, texte
+- Hors liste : `package.json` (`dev` et `start` avec `--hostname`, script `connexion:github`) et `navigation(.test).ts`, hérités de 3-8b et 3-8c : faible.
+- Pas de skip dans `couverture.spec.ts` et `schemas.spec.ts`. Port 4795 partagé avec `mes-livres.spec.ts` (PR 25) : collision possible en parallèle (non vérifié).
+- Mode exemples : `demanderRefaire` charge l'état d'exemples mais envoie par le vrai `envoyerCommande` ; livre « ex-… » refusé en ligne, risque faible (incertain).
+- Texte : `text-sm` (14 px), pas de bleu ni de vouvoiement dans les fichiers propres ; `text-xs` et « vous » viennent de l'ancien écran conservé (`importer.tsx`, `import-actions.ts`, `vues.tsx`).
+
+### 14. Couverture 87 % (non vérifié)
+Seuil `vitest.config.ts:181` : branches 87, ne pas le baisser. Je n'ai rien mesuré. Branches probablement non couvertes, par lecture : `controle-image.ts` (`illisible`, `trop_grande`, JPEG `taille<2` et marqueurs RST, `lireJpeg` null), `depot-actions.ts` (échec de `garderImage`, livre non lisible), `schemas/actions.ts` (`incertaine` et `verifierEnvoi`). Les `.tsx` sont exclus du calcul.
+
+**Arbitrage du pilote.** Tous les points sont à faire, avec les précisions ci-dessous ; seuil de 87 % jamais baissé.
+
+- Ordre : fusionner d'abord `origin/lot-1-clarte`, puis `origin/claude/tache-3-8c-coque-console` (PR 16), puis `origin/claude/tache-3-8e-suivi` (PR 25). Cette PR sera fusionnée après la PR 25 : l'écrire dans la description. Pas de test « dans l'ordre inverse ».
+- Points 2 et 3 : se servir de `lib/lecture/issue.ts`, repris à l'identique de `origin/claude/tache-3-8f-lire`. « Incertaine » reste affichée comme incertaine.
+- Point 4 : garder la remarque avec `lib/livres/remarque.ts` de la PR 25, effacée seulement à l'issue « acceptée ».
+- Points 5 à 7 : test Playwright avec une image à deux moitiés de couleurs distinctes, la bonne moitié visible, et les vues à jour après dépôt SANS recharger la page. L'image déposée en dernier l'emporte dans toutes les vues ; l'écran dit laquelle est montrée.
+- Point 8 : contrôler la commande reçue par la source factice (nombre, type, empreinte). Une seule issue acceptée par test.
+- Point 9 : limite de pixels explicite et longueur de l'en-tête vérifiée, sans nouvelle dépendance. L'écran dit « proportions conformes », pas « conformes ».
+- Point 10 : contrôler la taille avant de lire le fichier, et refuser le dépôt pour un livre inconnu ou illisible.
+- Point 12 : laissé au moteur ; le noter dans la PR.
+- Point 13 : prendre le port 4800 à la place de 4795, et 4801 à la place de 4794 (déjà pris par la PR 36).
