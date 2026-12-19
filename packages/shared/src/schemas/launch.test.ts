@@ -34,7 +34,7 @@ describe("le parcours minimal de docs/10 §1", () => {
       targetWords: TARGET_WORDS_DEFAULT,
       audience: "grand-public",
       sliders: { technicite: 50, ton: 50, densite: 50, humour: 30 },
-      locales: ["fr", "en"],
+      locales: ["fr"],
       formats: ["ebook", "print"],
       brand: "aucune",
       checkpointToc: false,
