@@ -351,6 +351,37 @@ describe("profils de narration et juges (plan de clarté)", () => {
     }
   });
 
+  it("chaque profil porte une recette de style valide (4a.3-A)", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    const { narrationMechanicsSchema } = await import("@bookforge/shared");
+    for (const profil of NARRATION_SEEDS) {
+      const parsed = narrationMechanicsSchema.parse(profil.mechanics);
+      const recette = parsed.recette;
+      expect(recette, profil.name).toBeDefined();
+      if (recette === undefined) continue;
+      for (const champ of ["ouverture", "moteur", "placeDuPrincipe", "fin"] as const) {
+        expect(recette[champ].length, `${profil.name} ${champ}`).toBeGreaterThan(10);
+      }
+      expect(recette.histoiresParChapitre.min, profil.name).toBeGreaterThanOrEqual(0);
+      expect(recette.histoiresParChapitre.max, profil.name).toBeGreaterThanOrEqual(
+        recette.histoiresParChapitre.min,
+      );
+    }
+  });
+
+  it("aucun nom d'inspiration dans une recette (analysisSources sert de liste de noms)", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    for (const profil of NARRATION_SEEDS) {
+      const recette = JSON.stringify(
+        (profil.mechanics as { recette?: unknown }).recette ?? "",
+      ).toLowerCase();
+      const sources = (profil.mechanics as { analysisSources: string[] }).analysisSources;
+      for (const source of sources) {
+        expect(recette, `${profil.name} cite « ${source} »`).not.toContain(source.toLowerCase());
+      }
+    }
+  });
+
   it("Williams Jullin : l'inaction est dite sans peur ni urgence artificielle", async () => {
     const { NARRATION_SEEDS } = await import("./seed");
     const profil = NARRATION_SEEDS.find((p) => p.name === "Williams Jullin");
