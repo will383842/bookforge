@@ -29,8 +29,8 @@ datasource db {
 // ===================== RÉFÉRENTIELS =====================
 
 model AuthorPersona {
-  id          String   @id @default(cuid())
-  penName     String   @unique
+  id          String    @id @default(cuid())
+  penName     String    @unique
   bio         String // JAMAIS de diplômes/titres inventés (N.14)
   photoPath   String?
   /// URL ABSOLUE de la page d'autorité de cet auteur sur le site (ex.
@@ -46,13 +46,13 @@ model AuthorPersona {
   /// Profils publics de la MÊME personne, repris en `sameAs` du nœud `Person`. C'est le
   /// second mécanisme de consolidation d'entité, et il n'a de valeur que réciproque : la
   /// page pointée doit pointer en retour.
-  sameAs      String[] @default([])
+  sameAs      String[]  @default([])
   styleGuide  Json // ton, phrase, exemples, interdits — schéma zod StyleGuide
   sampleTexts Json // extraits d'étalonnage écrits pour ce persona
   voiceId     String? // voix TTS (V1.1)
   books       Book[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 }
 
@@ -110,28 +110,28 @@ model JudgeDefinition {
 // ===================== LIVRE ET ÉDITIONS =====================
 
 model Book {
-  id                   String            @id @default(cuid())
-  title                String
-  subtitle             String?
-  personaId            String
-  persona              AuthorPersona     @relation(fields: [personaId], references: [id])
-  moldId               String
-  mold                 Mold              @relation(fields: [moldId], references: [id])
-  narrationId          String?
-  narration            NarrationProfile? @relation(fields: [narrationId], references: [id])
-  audience             String // dirigeants|grand-public|debutants|experts|tous
-  sliders              Json // technicité, ton, densité, humour (0-100)
+  id            String            @id @default(cuid())
+  title         String
+  subtitle      String?
+  personaId     String
+  persona       AuthorPersona     @relation(fields: [personaId], references: [id])
+  moldId        String
+  mold          Mold              @relation(fields: [moldId], references: [id])
+  narrationId   String?
+  narration     NarrationProfile? @relation(fields: [narrationId], references: [id])
+  audience      String // dirigeants|grand-public|debutants|experts|tous
+  sliders       Json // technicité, ton, densité, humour (0-100)
   // Toggle marque à 3 niveaux (docs/10 §1). Valeurs : aucune|mention-discrete|livre-de-marque
   // (source de vérité : BRAND_LEVELS de packages/shared/src/config.ts). `null` = jamais
   // tranché, ce qui n'est PAS « aucune » : « aucune » est un engagement de non-présence
   // vérifié mécaniquement par l'étape CONTROLE-MARQUE, `null` ne dit rien à personne.
-  brand                String?
+  brand         String?
   // Plafond de mentions de la marque dans le corps, quand `brand` vaut `mention-discrete`.
   // `null` = non tranché, donc le défaut du niveau (BRAND_MENTIONS_DEFAUT). Le nombre vit
   // ici et non en dur dans le code parce qu'il était écrit à DEUX endroits qui ne se
   // parlaient pas — la consigne au modèle et le scan mécanique (cf. `plafondDeMentions`).
-  brandMentions        Int?
-  targetWords          Int               @default(25000)
+  brandMentions Int?
+  targetWords   Int               @default(25000)
 
   // --- Reste du formulaire de lancement (docs/10 §1, « champs contractuels ») ---
   // Ces réglages décident de BRANCHES du plan de run (docs/06 §2) : les langues déclenchent
@@ -139,14 +139,25 @@ model Book {
   // humaine. Les laisser hors de la base obligeait à les redemander à chaque relance d'un
   // run — c'est-à-dire à replanifier autre chose que ce qui avait été lancé.
   // Source de vérité des valeurs : OUTPUT_FORMATS / COVER_MODES de packages/shared.
-  locales              String[]          @default(["fr", "en"])
-  formats              String[]          @default(["ebook", "print"])
+  // Défaut `["fr"]` pour les livres NOUVEAUX seulement (tâche 2.1) : les autres langues se
+  // demandent ensuite, une par une (LANGUES.md). Les livres existants gardent leur valeur.
+  locales              String[]         @default(["fr"])
+  formats              String[]         @default(["ebook", "print"])
   /// Nombre de chapitres FORCÉ en mode avancé ; `null` = auto, l'architecte calcule.
   forcedChapters       Int?
   /// CHECKPOINT-1 (sommaire + bible) — désactivé par défaut (docs/10 §1, docs/19).
-  checkpointToc        Boolean           @default(false)
+  checkpointToc        Boolean          @default(false)
   /// ia|import|svg (ADR-3) ; `null` = « selon config » globale.
   coverMode            String?
+  /// Le bref de lancement (sujet, lecteur, promesse, style, histoires vraies, mode, auteur),
+  /// copié au lancement — schéma `launchBriefSchema`. `null` = livre lancé avant le bref.
+  launchBrief          Json?
+  /// Essai à blanc avant le livre entier (tâche 1.5). Éteint par défaut.
+  checkpointTrial      Boolean          @default(false)
+  /// Format papier choisi (ex. « 6x9 ») ; `null` = selon config.
+  trimFormat           String?
+  /// Type de livre à l'écran de lancement ; `null` = ancien livre, sans type.
+  bookType             String?
   status               String // draft|generating|paused|awaiting_review|ready|published|archived
   identityCard         Json? // Carte d'Identité du Livre (S1)
   bible                Json? // bible du livre / bible narrative (A3) — schéma BookBible
@@ -157,12 +168,12 @@ model Book {
   promptSet            CompiledPrompt[]
   runs                 PipelineRun[]
   seriesId             String?
-  series               Series?           @relation(fields: [seriesId], references: [id])
+  series               Series?          @relation(fields: [seriesId], references: [id])
   updateReminderMonths Int? // rappel "mise à jour disponible" (doc 15 §3)
   glossary             GlossaryEntry[]
   artifacts            BookArtifact[]
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
   deletedAt            DateTime? // suppression douce + purge explicite (docs/18 §4)
 
   @@index([status])
@@ -179,17 +190,24 @@ model Series {
 }
 
 model Edition {
-  id            String        @id @default(cuid())
-  bookId        String
-  book          Book          @relation(fields: [bookId], references: [id])
-  language      String // fr | en
-  versionLabel  String // "1.0", "1.1"…
-  status        String // building|awaiting_review|ready|published|superseded
-  changelog     String? // ce qui change vs l'édition précédente
-  publishedAt   DateTime?
-  exports       Export[]
-  qualityReport Json? // rapport complet du Tribunal pour CETTE édition
-  kdpKit        Json? // description, mots-clés, catégories, prix, déclaration IA
+  id                 String    @id @default(cuid())
+  bookId             String
+  book               Book      @relation(fields: [bookId], references: [id])
+  language           String // fr | en
+  versionLabel       String // "1.0", "1.1"…
+  status             String // building|awaiting_review|ready|published|superseded
+  changelog          String? // ce qui change vs l'édition précédente
+  /// Pour une édition traduite : l'édition FRANÇAISE dont elle est tirée. Sans suppression
+  /// en cascade : supprimer la source ne doit jamais emporter ses traductions.
+  sourceEditionId    String?
+  /// Empreinte du français traduit : une traduction dont l'empreinte diffère est périmée.
+  sourceFingerprint  String?
+  sourceEdition      Edition?  @relation("editionSource", fields: [sourceEditionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  translatedEditions Edition[] @relation("editionSource")
+  publishedAt        DateTime?
+  exports            Export[]
+  qualityReport      Json? // rapport complet du Tribunal pour CETTE édition
+  kdpKit             Json? // description, mots-clés, catégories, prix, déclaration IA
 
   // --- Retour de publication : rempli APRÈS la mise en ligne, jamais avant (docs/15 §2 bis) ---
   // `campaignCode` : code du QR de la page 5 et de la page Axion-IA (docs/09 §6 et §6 bis).
@@ -204,15 +222,16 @@ model Edition {
   printIsbn      String? // ISBN broché (KDP gratuit ou AFNIL) — distinct de l'ASIN ebook
   webPublishedAt DateTime? // mise en ligne de la page sur axion-ia.com (docs/13 §3 bis)
 
-  covers        CoverDesign[]
-  runs          PipelineRun[]
-  snapshots     PromptSnapshot[]
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  deletedAt     DateTime?
+  covers    CoverDesign[]
+  runs      PipelineRun[]
+  snapshots PromptSnapshot[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  deletedAt DateTime?
 
   @@unique([bookId, language, versionLabel])
   @@index([bookId, status])
+  @@index([sourceEditionId])
 }
 
 // ===================== MANUSCRIT =====================
@@ -317,6 +336,8 @@ model PipelineRun {
   status       String // running|paused_quota|paused_user|failed|completed|cancelled
   pausedReason String?
   costTokens   Json? // compteurs par étape
+  /// Plafond de dépense du run en dollars ; `null` = pas de plafond par livre.
+  maxCostUsd   Decimal?        @db.Decimal(12, 2)
   steps        StepState[]
   verdicts     Verdict[]
   snapshot     PromptSnapshot?
@@ -368,6 +389,18 @@ model LlmCall {
   response     String
   durationMs   Int
   approxTokens Int?
+  /// Les champs ci-dessous : NUL = « non mesuré », jamais 0 (tâche 2.1).
+  mode         String? // api|forfait
+  compte       String? // A|B|C — jamais la clé
+  language     String?
+  inputTokens  Int?
+  outputTokens Int?
+  cacheWriteTokens Int?
+  cacheReadTokens  Int?
+  /// Argent : Decimal, jamais un flottant. `costUsd` = la mesure ; `reservedUsd` = la
+  /// réserve posée avant l'appel (calcul à la tâche 2.4).
+  costUsd      Decimal? @db.Decimal(18, 9)
+  reservedUsd  Decimal? @db.Decimal(18, 9)
   outcome      String // ok|schema_retry|error|quota_paused
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -441,6 +474,7 @@ model Asset {
   book            Book          @relation(fields: [bookId], references: [id])
   chapterPosition Int?
   figKey          String? // correspond à {{fig:...}} dans le pivot
+  language        String? // nul = commun à toutes les langues
   type            String // schema|chart|illustration|cover_bg|cover_final|aplus
   source          String // mermaid|chartjs|openai|upload|svg_template
   sourceCode      String? // code mermaid / spec chart.js / prompt image

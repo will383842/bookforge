@@ -34,9 +34,10 @@ import {
   type RunPlan,
   type RunPlanStep,
   plafondDeMentions,
+  type Remarque,
 } from "@bookforge/shared";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
-import { expectedCoverGeometry } from "@bookforge/visuals";
+import { expectedCoverGeometryForFormat } from "@bookforge/visuals";
 
 /* ================================================================= le contexte */
 
@@ -57,6 +58,8 @@ export interface RunContext {
   bookId: string;
   plan: RunPlan;
   options: LaunchOptions;
+  /** `Book.trimFormat` : absent = livre d'avant = 6×9 (tâche 6.3). */
+  trimFormat?: string | null;
   mold: MoldConfig;
   /** Date de LANCEMENT du run — jamais `new Date()` : deux étapes du même run doivent
    *  déclarer la même date, sinon la fraîcheur des faits change en cours de route. */
@@ -102,6 +105,11 @@ export interface RunContext {
    * cours de construction — deux manuscrits, deux champs, jamais confondus.
    */
   piecesSource: readonly PieceEcrite[];
+  /**
+   * Remarques de l'auteur de TOUS les runs du livre, des plus anciennes aux plus récentes
+   * (3.5-a). Vide pour un livre sans remarque — et alors rien ne change nulle part.
+   */
+  remarques?: readonly Remarque[];
   /**
    * Journal facultatif pour les défauts de correspondance. Jamais de texte du livre dedans :
    * des compteurs et des clés d'étape seulement.
@@ -1399,8 +1407,9 @@ function titreRetenu(ctx: RunContext): unknown {
  * (`coverGeometrySchema`).
  */
 function geometrieCouvertureEstimee(ctx: RunContext): unknown {
-  const { geometry } = expectedCoverGeometry({
-    ...DEFAULT_TRIM,
+  const { geometry } = expectedCoverGeometryForFormat({
+    trimFormat: ctx.trimFormat,
+    paper: DEFAULT_TRIM.paper,
     pageCount: pagesEstimees(ctx),
   });
   // Exactement les champs de `coverGeometrySchema`, rien de plus : I6 ÉCHO cette

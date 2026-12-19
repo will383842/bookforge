@@ -40,19 +40,19 @@
     "state": "MERGED"
   },
   "bookforge#11": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:25:33Z",
+    "state": "MERGED"
   },
   "bookforge#12": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:29:23Z",
+    "state": "MERGED"
   },
   "bookforge#23": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:59:17Z",
+    "state": "MERGED"
   },
   "bookforge#20": {
     "isDraft": true,
@@ -60,14 +60,14 @@
     "state": "OPEN"
   },
   "bookforge#21": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:51:58Z",
+    "state": "MERGED"
   },
   "bookforge#22": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:55:55Z",
+    "state": "MERGED"
   },
   "bookforge#24": {
     "isDraft": true,
@@ -100,9 +100,9 @@
     "state": "OPEN"
   },
   "bookforge#19": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:53:48Z",
+    "state": "MERGED"
   },
   "bookforge#30": {
     "isDraft": true,
@@ -115,9 +115,9 @@
     "state": "OPEN"
   },
   "bookforge#26": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T23:00:55Z",
+    "state": "MERGED"
   },
   "bookforge#28": {
     "isDraft": true,
@@ -125,13 +125,43 @@
     "state": "OPEN"
   },
   "bookforge#18": {
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:58:33Z",
+    "state": "MERGED"
+  },
+  "bookforge#15": {
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:45:32Z",
+    "state": "MERGED"
+  },
+  "bookforge#36": {
     "isDraft": true,
     "mergedAt": null,
     "state": "OPEN"
   },
-  "bookforge#15": {
+  "bookforge#33": {
     "isDraft": true,
     "mergedAt": null,
     "state": "OPEN"
+  },
+  "bookforge#35": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#37": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#34": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#13": {
+    "isDraft": false,
+    "mergedAt": "2026-12-19T22:50:35Z",
+    "state": "MERGED"
   }
 }
