@@ -6,7 +6,10 @@ import { Bouton, Carte } from "@/components/ui";
 import { POIDS_MAX_OCTETS, type Cotes } from "@/lib/couverture-console/controle-image";
 import { deposerImage, type ResultatDepot } from "./depot-actions";
 
-const mo = (o: number): string => `${(o / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
+const mo = (o: number): string => {
+  const v = o / 1024 / 1024;
+  return `${Number.isInteger(v) ? v : v.toFixed(1).replace(".", ",")} Mo`;
+};
 
 /** Bloc 2 : dépôt de l'image. Contrôlée, puis gardée sur ce PC (pas envoyée au livre). */
 export function BlocDepot({ livre, cotes }: { livre: string; cotes: Cotes | null }): ReactNode {

@@ -59,7 +59,7 @@ export default async function OngletSchemas({
           explication="Les schémas apparaissent ici dès que le moteur les a dessinés."
         />
       ) : (
-        <GrilleSchemas etat={etat} fiches={fiches} actionsActives={!lecture.horsLigne} />
+        <GrilleSchemas livre={etat.id} fiches={fiches} actionsActives={!lecture.horsLigne} />
       )}
     </div>
   );

@@ -48,6 +48,8 @@ export function commandeRefaire(
   schemaId: string,
   remarque: string,
   idCommande: string,
+  /** L'empreinte AFFICHÉE à l'écran (règle 8) ; à défaut, celle de l'état lu. */
+  empreinteAffichee?: string,
 ): ResultatCommande {
   const fiche = fichesSchemas(etat).find((f) => f.id === schemaId);
   if (fiche === undefined) return { ok: false, raison: "Ce schéma n'existe plus dans le livre." };
@@ -71,13 +73,8 @@ export function commandeRefaire(
     type: "refaire_schema",
     schema: schemaId,
     remarque: texte,
-    empreinte: fiche.empreinte,
+    empreinte: empreinteAffichee ?? fiche.empreinte,
   });
   if (!r.success) return { ok: false, raison: "La demande n'est pas valide : recharge la page." };
   return { ok: true, commande: r.data };
-}
-
-/** Le texte du refus de la source quand le texte lu n'est plus le bon (`lib/source/commandes.ts`). */
-export function estEmpreintePerimee(raison: string): boolean {
-  return /a changé depuis ta lecture/.test(raison);
 }

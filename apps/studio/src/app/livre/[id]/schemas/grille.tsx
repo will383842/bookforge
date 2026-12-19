@@ -3,14 +3,9 @@
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Maximize2 } from "lucide-react";
-import type { EtatLivre } from "@bookforge/shared";
-import { envoyerCommande, verifierEnvoi } from "@/lib/source/actions";
-import type { ResultatEnvoi } from "@/lib/source/types";
-import {
-  commandeRefaire,
-  estEmpreintePerimee,
-  type FicheSchema,
-} from "@/lib/couverture-console/schemas";
+import { estEmpreintePerimee } from "@/lib/couverture-console/refus";
+import type { FicheSchema } from "@/lib/couverture-console/schemas";
+import { demanderRefaire } from "./actions";
 import { Badge, Bouton, Carte, EmpreintePerimee, ReponseEnvoyee } from "@/components/ui";
 
 /** Une fiche et son adresse d'image, calculées côté serveur. */
@@ -23,11 +18,11 @@ export interface FicheAffichee extends FicheSchema {
 const FILTRE_NB = "grayscale(1) contrast(1.15)";
 
 export function GrilleSchemas({
-  etat,
+  livre,
   fiches,
   actionsActives,
 }: {
-  etat: EtatLivre;
+  livre: string;
   fiches: readonly FicheAffichee[];
   /** Faux hors ligne : on lit, on ne répond pas. */
   actionsActives: boolean;
@@ -56,7 +51,7 @@ export function GrilleSchemas({
         {fiches.map((f) => (
           <li key={f.id}>
             <CarteSchema
-              etat={etat}
+              livre={livre}
               fiche={f}
               noirBlanc={noirBlanc}
               actionsActives={actionsActives}
@@ -71,13 +66,13 @@ export function GrilleSchemas({
 }
 
 function CarteSchema({
-  etat,
+  livre,
   fiche,
   noirBlanc,
   actionsActives,
   onAgrandir,
 }: {
-  etat: EtatLivre;
+  livre: string;
   fiche: FicheAffichee;
   noirBlanc: boolean;
   actionsActives: boolean;
@@ -124,7 +119,9 @@ function CarteSchema({
           Une nouvelle version est demandée. Le moteur la prépare.
         </p>
       )}
-      {fiche.peutRefaire && <FormulaireRefaire etat={etat} fiche={fiche} actif={actionsActives} />}
+      {fiche.peutRefaire && (
+        <FormulaireRefaire livre={livre} fiche={fiche} actif={actionsActives} />
+      )}
     </Carte>
   );
 }
@@ -136,11 +133,11 @@ type Envoi =
   | { phase: "erreur"; raison: string; perimee: boolean };
 
 function FormulaireRefaire({
-  etat,
+  livre,
   fiche,
   actif,
 }: {
-  etat: EtatLivre;
+  livre: string;
   fiche: FicheAffichee;
   actif: boolean;
 }): ReactNode {
@@ -153,16 +150,25 @@ function FormulaireRefaire({
 
   async function envoyer(): Promise<void> {
     if (enCours.current) return;
-    const c = commandeRefaire(etat, fiche.id, remarque, fiche.idCommande);
-    if (!c.ok) {
-      setEnvoi({ phase: "erreur", raison: c.raison, perimee: false });
+    if (remarque.trim() === "") {
+      setEnvoi({
+        phase: "erreur",
+        raison: "Écris une remarque : dis ce qui ne va pas dans ce schéma.",
+        perimee: false,
+      });
       return;
     }
+    if (fiche.empreinte === null) return;
     enCours.current = true;
     setEnvoi({ phase: "envoi" });
     try {
-      let r: ResultatEnvoi = await envoyerCommande(c.commande);
-      if (r.statut === "incertaine") r = await verifierEnvoi(r.id);
+      const r = await demanderRefaire({
+        livre,
+        schema: fiche.id,
+        remarque,
+        idCommande: fiche.idCommande,
+        empreinte: fiche.empreinte,
+      });
       if (r.statut === "refusee") {
         setEnvoi({ phase: "erreur", raison: r.raison, perimee: estEmpreintePerimee(r.raison) });
       } else {

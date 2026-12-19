@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commandeSchema, lireCommande, type EtatLivre } from "@bookforge/shared";
 import { termine } from "../../../../../packages/shared/src/console/exemples";
-import {
-  commandeRefaire,
-  estEmpreintePerimee,
-  fichesSchemas,
-  MESSAGE_SCHEMA_NON_PRET,
-} from "./schemas";
+import { commandeRefaire, fichesSchemas, MESSAGE_SCHEMA_NON_PRET } from "./schemas";
 
 const avec = (etat: EtatLivre["schemas"][number]["etat"], empreinte: string | null): EtatLivre => ({
   ...termine,
@@ -93,11 +88,14 @@ describe("commandeRefaire", () => {
   });
 });
 
-describe("estEmpreintePerimee", () => {
-  it("reconnaît le refus de la source, pas les autres", () => {
-    expect(
-      estEmpreintePerimee("Le texte a changé depuis ta lecture : relis-le puis recommence."),
-    ).toBe(true);
-    expect(estEmpreintePerimee("Commande invalide.")).toBe(false);
+describe("empreinte affichée", () => {
+  it("la commande porte l'empreinte montrée à l'écran, pas une autre", () => {
+    const etat = avec("pret", "b".repeat(64));
+    const r = commandeRefaire(etat, "sch-001", "ok", ID, "c".repeat(64));
+    expect(r.ok && lireCommande(r.commande)).toMatchObject({ empreinte: "c".repeat(64) });
+  });
+  it("une empreinte affichée mal formée est refusée par le contrat", () => {
+    const etat = avec("pret", "b".repeat(64));
+    expect(commandeRefaire(etat, "sch-001", "ok", ID, "zz").ok).toBe(false);
   });
 });
