@@ -109,3 +109,19 @@ Branche : `claude/tache-3-8a-reprises`. Fichiers autorisés : `packages/shared/s
 5. `commandes.ts` : une valeur par défaut n'est écrite qu'à un seul endroit. Une adresse de publication qui porte un identifiant, un mot de passe ou un jeton dans sa requête est refusée.
 
 Un test par règle, rouge avant la correction. Les exemples existants restent valides.
+
+Ajouts demandés par l'audit de sécurité (`CONSIGNE-3-8B.md`, point F), dans la même branche :
+
+6. `etat.json` : ajouter `commandesTraitees` (identifiant de la commande, résultat, raison en cas de refus, date), liste bornée aux 200 dernières, identifiants uniques. Sans elle, la console ne peut pas prouver qu'une commande a été prise en compte.
+7. `fichiersPublies` : ajouter l'empreinte SHA-256 de chaque fichier.
+8. `lancer` : la commande entière, une fois écrite en JSON, ne dépasse pas 60 000 caractères. Au-delà, refus avec une phrase simple : « raccourcis tes histoires ».
+
+## Sécurité locale : ports et suivi en direct
+
+Branche : `claude/tache-securite-locale`, depuis `origin/lot-1-clarte`. Fichiers autorisés : `docker-compose.yml`, `apps/worker/src/main.ts`, le module du serveur WebSocket s'il est séparé, et leurs tests.
+
+1. `docker-compose.yml` : Postgres et Redis n'écoutent que sur `127.0.0.1` (préfixe `127.0.0.1:` devant chaque port publié). Les numéros de port ne changent pas.
+2. Serveur WebSocket du worker : écoute sur `127.0.0.1` seulement. Une connexion dont l'`Origin` est présent et différent de `http://127.0.0.1:<port de la console>` ou `http://localhost:<port de la console>` est refusée. Le port vient de la configuration existante ; les tests Playwright utilisent un autre port que 4780, ils doivent continuer de passer.
+3. Vérifier que rien d'autre ne dépend d'une écoute sur toutes les interfaces (`gate.yml`, `pnpm bookforge up`, `doctor`). Le dire dans la PR.
+
+Tests : origine étrangère refusée, origine de la console acceptée, adresse d'écoute vérifiée.
