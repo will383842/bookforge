@@ -8,17 +8,23 @@
  */
 import type { BRIEF_ORIGINES } from "@bookforge/shared";
 import {
+  MOLD_KEYS,
   commandeSchema,
   launchBriefSchema,
   type Commande,
   type LaunchBrief,
 } from "@bookforge/shared";
-import { PLAFOND_DEFAUT_CENTIMES, centimesVersUsd } from "./commun";
+import { PLAFOND_DEFAUT_CENTIMES, centimesVersUsd, normaliser } from "./commun";
 
 /** Limites du bref 2.1 (`launch-brief.ts`), plus petites que celles de la commande. */
 const MAX_HISTOIRE = 2000;
 const MAX_HISTOIRES = 30;
 const MAX_SUJET_LECTEUR = 500;
+const MAX_AUTEUR = 120;
+const MAX_STYLE = 80;
+const MAX_BIOGRAPHIE = 4000;
+/** Formats papier connus (docs/04 `trimFormat`). */
+const FORMATS_PAPIER: readonly string[] = ["5x8", "5.5x8.5", "6x9"];
 
 const MODE_DEPUIS_PAIEMENT = { credits_api: "api", forfait_max: "forfait" } as const;
 const ORIGINE_AUTEUR: (typeof BRIEF_ORIGINES)[number] = "auteur";
@@ -60,7 +66,8 @@ export function lireLancer(
     return { ok: false, erreurs: ["Ce n'est pas une demande de lancement."] };
   }
   const avecDefaut = { ...brut, plafondCentimes: brut.plafondCentimes ?? PLAFOND_DEFAUT_CENTIMES };
-  const lue = commandeSchema.safeParse(avecDefaut);
+  // Texte normalisé UNE seule fois, ici : le bref, les options et l'empreinte partent du même texte.
+  const lue = commandeSchema.safeParse(normaliser(avecDefaut));
   if (!lue.success) {
     // Le chemin du champ suffit : le message de zod peut citer une valeur.
     const champs = [...new Set(lue.error.issues.map((i) => i.path.join(".") || "demande"))];
@@ -79,11 +86,39 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
   const lue = lireLancer(inconnu);
   if (!lue.ok) return lue;
   const c = lue.commande;
+  const bioTexte = contexte.biographie.texte.normalize("NFC");
   const erreurs: string[] = [];
   const avis: string[] = [];
 
   if (c.plafondCentimes === 0) {
     erreurs.push("Le plafond de dépense ne peut pas être de 0 $ : choisis un montant.");
+  }
+  if (c.titre.includes("\u0000")) {
+    erreurs.push("Le titre contient un caractère nul (NUL) : retire-le.");
+  }
+  if (c.sousTitre?.includes("\u0000")) {
+    erreurs.push("Le sous-titre contient un caractère nul (NUL) : retire-le.");
+  }
+  if (!(MOLD_KEYS as readonly string[]).includes(c.typeLivre)) {
+    erreurs.push("Le type de livre n'est pas dans la liste : choisis-en un.");
+  }
+  if (!FORMATS_PAPIER.includes(c.formatPapier)) {
+    erreurs.push(`Le format papier n'est pas dans la liste (${FORMATS_PAPIER.join(", ")}).`);
+  }
+  if (c.auteur.length > MAX_AUTEUR) {
+    erreurs.push(
+      `Le nom d'auteur est trop long (${c.auteur.length} caractères, ${MAX_AUTEUR} au plus) : raccourcis-le.`,
+    );
+  }
+  if (c.style.length > MAX_STYLE) {
+    erreurs.push(
+      `Le style est trop long (${c.style.length} caractères, ${MAX_STYLE} au plus) : choisis-en un autre.`,
+    );
+  }
+  if (bioTexte.length > MAX_BIOGRAPHIE) {
+    erreurs.push(
+      `La biographie de la fiche est trop longue (${bioTexte.length} caractères, 4 000 au plus) : raccourcis-la dans la fiche d'auteur.`,
+    );
   }
   if (c.sujet.length > MAX_SUJET_LECTEUR) {
     erreurs.push(
@@ -128,7 +163,7 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
     mode: MODE_DEPUIS_PAIEMENT[c.paiement],
     nomAuteur: c.auteur,
     biographie: {
-      texte: contexte.biographie.texte,
+      texte: bioTexte,
       versionFiche: String(contexte.biographie.versionFiche),
     },
   };

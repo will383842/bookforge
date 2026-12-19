@@ -148,7 +148,11 @@ function repartir<K extends string>(
  */
 export function phraseDePanne(brut: string | null | undefined): string {
   const t = (brut ?? "").toLowerCase();
-  if (/rate.?limit|(?:status|code|http|erreur|error)\D{0,12}\b(?:429|529)\b|\b(?:429|529)\s*(?:too many|overloaded|rate)|overloaded|too many requests/.test(t)) {
+  if (
+    /rate.?limit|(?:status|code|http|erreur|error)\D{0,12}\b(?:429|529)\b|\b(?:429|529)\s*(?:too many|overloaded|rate)|overloaded|too many requests/.test(
+      t,
+    )
+  ) {
     return "Le service d'écriture est saturé en ce moment. Reprends dans quelques minutes.";
   }
   if (/credit|balance|billing|quota|insufficient/.test(t)) {

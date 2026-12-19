@@ -286,13 +286,12 @@ describe("construireEtat : dépense en centimes", () => {
 });
 
 describe("construireEtat : cause de panne", () => {
-  it.each([
-    "Le chapitre 429 sur 500 est introuvable",
-    "Impossible de lire 4290 mots",
-    "page 529",
-  ])("un nombre 429 ou 529 isolé ne veut pas dire « saturé » : %s", (brut) => {
-    expect(phraseDePanne(brut)).not.toMatch(/saturé/);
-  });
+  it.each(["Le chapitre 429 sur 500 est introuvable", "Impossible de lire 4290 mots", "page 529"])(
+    "un nombre 429 ou 529 isolé ne veut pas dire « saturé » : %s",
+    (brut) => {
+      expect(phraseDePanne(brut)).not.toMatch(/saturé/);
+    },
+  );
 
   const dangereux = [
     "Error: ENOENT: no such file or directory, open '/home/runner/work/livre/etat.json'\n    at Object.openSync (node:fs:573:18)",

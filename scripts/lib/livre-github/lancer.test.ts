@@ -16,7 +16,7 @@ const lancer = (surcharge: Record<string, unknown> = {}) => ({
   auteur: "Camille Exemple",
   sujet: "Retrouver un sommeil réparateur sans médicament",
   lecteur: "Des adultes fatigués, curieux, sans connaissance médicale",
-  typeLivre: "guide-pratique",
+  typeLivre: "guide",
   style: "conversation",
   histoires: ["Une nuit de février où tout a changé."],
   longueurVisee: 40000,
@@ -27,6 +27,101 @@ const lancer = (surcharge: Record<string, unknown> = {}) => ({
 });
 
 const erreurs = (r: ReturnType<typeof briefDepuisLancer>) => (r.ok ? [] : r.erreurs);
+
+describe("briefDepuisLancer : refus nommés (point 3 à 5)", () => {
+  it("auteur de plus de 120 caractères : refus nommant l'auteur", () => {
+    const r = briefDepuisLancer(lancer({ auteur: "a".repeat(121) }), ctx);
+    expect(r.ok).toBe(false);
+    expect(erreurs(r).join(" ")).toMatch(/auteur.*120/i);
+    expect(erreurs(r).join(" ")).not.toMatch(/invalide \(champs/);
+  });
+
+  it("auteur de 120 caractères : accepté", () => {
+    expect(briefDepuisLancer(lancer({ auteur: "a".repeat(120) }), ctx).ok).toBe(true);
+  });
+
+  it("style de plus de 80 caractères : refus nommant le style", () => {
+    const r = briefDepuisLancer(lancer({ style: "s".repeat(81) }), ctx);
+    expect(r.ok).toBe(false);
+    expect(erreurs(r).join(" ")).toMatch(/style.*80/i);
+  });
+
+  it("biographie de plus de 4 000 caractères : refus nommant la biographie", () => {
+    const r = briefDepuisLancer(lancer(), {
+      biographie: { texte: "b".repeat(4001), versionFiche: 1 },
+    });
+    expect(r.ok).toBe(false);
+    expect(erreurs(r).join(" ")).toMatch(/biographie.*4 000/i);
+  });
+
+  it("biographie de 4 000 caractères : acceptée", () => {
+    const r = briefDepuisLancer(lancer(), {
+      biographie: { texte: "b".repeat(4000), versionFiche: 1 },
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("les refus ne recopient pas le texte de l'auteur", () => {
+    const r = briefDepuisLancer(lancer({ auteur: "Z".repeat(121) }), ctx);
+    expect(erreurs(r).join(" ")).not.toMatch(/ZZZZ/);
+  });
+
+  it.each(["titre", "sousTitre"])("%s avec un caractère NUL : refus nommé", (champ) => {
+    const r = briefDepuisLancer(lancer({ [champ]: "Dormir\u0000mieux" }), ctx);
+    expect(r.ok).toBe(false);
+    expect(erreurs(r).join(" ")).toMatch(/NUL/);
+    expect(erreurs(r).join(" ")).toMatch(champ === "titre" ? /titre/i : /sous-titre/i);
+  });
+
+  it("type de livre hors liste : refus", () => {
+    const r = briefDepuisLancer(lancer({ typeLivre: "roman-inconnu" }), ctx);
+    expect(r.ok).toBe(false);
+    expect(erreurs(r).join(" ")).toMatch(/type de livre/i);
+  });
+
+  it("format hors liste : refus", () => {
+    const r = briefDepuisLancer(lancer({ formatPapier: "13x13" }), ctx);
+    expect(r.ok).toBe(false);
+    expect(erreurs(r).join(" ")).toMatch(/format/i);
+  });
+
+  it.each(["5x8", "5.5x8.5", "6x9"])("format %s : accepté", (formatPapier) => {
+    expect(briefDepuisLancer(lancer({ formatPapier }), ctx).ok).toBe(true);
+  });
+
+  it.each([
+    "essai",
+    "guide",
+    "marque",
+    "technique",
+    "prompts",
+    "skills",
+    "automatisations",
+    "workbook",
+    "fiction",
+  ])("type de livre %s : accepté", (typeLivre) => {
+    expect(briefDepuisLancer(lancer({ typeLivre }), ctx).ok).toBe(true);
+  });
+
+  it("texte normalisé une seule fois : le bref garde la forme NFC que l'empreinte a vue", () => {
+    const decompose = "Cafe\u0301 du matin";
+    const compose = "Caf\u00e9 du matin";
+    const r = briefDepuisLancer(lancer({ sujet: decompose, histoires: [decompose] }), ctx);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.brief.sujet).toBe(compose);
+    expect(r.brief.histoires[0]?.texte).toBe(compose);
+    expect(r.options.titre).toBe("Dormir mieux, pas plus");
+    const decomposeTitre = briefDepuisLancer(lancer({ titre: "E\u0301te" }), ctx);
+    if (decomposeTitre.ok) expect(decomposeTitre.options.titre).toBe("\u00c9te");
+  });
+
+  it("la longueur se mesure sur le texte normalisé", () => {
+    // 500 « é » décomposés = 1 000 unités, mais 500 caractères une fois normalisés.
+    const r = briefDepuisLancer(lancer({ sujet: "e\u0301".repeat(500) }), ctx);
+    expect(r.ok).toBe(true);
+  });
+});
 
 describe("briefDepuisLancer : chaque ligne du tableau d'écarts", () => {
   it("produit un bref valide pour le schéma 2.1", () => {

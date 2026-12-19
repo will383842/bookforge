@@ -1137,3 +1137,6 @@ plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 ## 3.3-a — conversions console ↔ moteur (branche claude/tache-3-3-conversions)
 
 Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests (108). Contient la branche `claude/tache-3-8a-reprises` (`commandesTraitees`, empreinte des fichiers publiés), remplie par `construireEtat`. Décision D-161. Dette : branchement en 3.3-b ; `indexDuChapitre` non appelé ici (numéros seulement).
+
+### Corrections PR 21 (3.3-a)
+Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.

@@ -7532,4 +7532,6 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 
 **Écart.** `vitest.config.ts` : ajout de `scripts/lib/**/*.test.ts` à `include`, sinon les tests de cette tâche ne tournaient pas.
 
+**Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
+
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
