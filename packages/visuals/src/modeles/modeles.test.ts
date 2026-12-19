@@ -235,6 +235,12 @@ describe("dessiner : sortie", () => {
       expect(svg).toContain("data:font/woff2;base64,");
     }
   });
+  it("demande un rendu géométrique : pas d'arrondi des avances, donc la même largeur partout", () => {
+    for (const x of d) {
+      const svg = dessiner(x, { largeurMm: 100, hauteurMaxMm: 100, mode: "ebook" });
+      expect(svg).toMatch(/<svg [^>]*text-rendering="geometricPrecision"/);
+    }
+  });
   it("est déterministe, octet pour octet", () => {
     for (const x of d) {
       const o = { largeurMm: 100, hauteurMaxMm: 100, mode: "imprime" } as const;
