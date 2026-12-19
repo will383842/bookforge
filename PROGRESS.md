@@ -1135,4 +1135,5 @@ paires identiques) — vérifié à l'œil : plus une troncature, plus un titre 
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
 ## PR 34 — corrections après relecture (D-171)
+
 Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus chiffré, aide à 100 $ ; fautes plantées → J9 seul ; faits et statuts dans deux pièges ; règle d'abstention H/X/V ; coupure texte seul pour les témoins ; source unique des clés de clarté ; renvoi 6.2-B2. Dette : « non jugé » mécanique côté tribunal (voir D-171).
