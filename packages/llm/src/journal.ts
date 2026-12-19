@@ -106,7 +106,8 @@ const entier = (v: number | undefined): number | null =>
 
 /**
  * Montant : absent = `null` (non mesuré). Présent mais invalide, négatif ou trop grand =
- * montant NUL ET avertissement explicite : une dépense n'est jamais effacée en silence.
+ * `null` (non mesuré, jamais 0 : un zéro passerait pour un appel gratuit) ET avertissement
+ * explicite : une dépense n'est jamais effacée en silence.
  */
 function montant(
   champ: string,
@@ -117,9 +118,9 @@ function montant(
   const arrondi = arrondirMontantUsd(v);
   if (arrondi !== null) return arrondi;
   avertir?.(
-    `Journal : montant « ${champ} » invalide, négatif ou trop grand — enregistré à 0, à vérifier.`,
+    `Journal : montant « ${champ} » invalide, négatif ou trop grand — enregistré comme non mesuré, à vérifier.`,
   );
-  return "0";
+  return null;
 }
 
 /**

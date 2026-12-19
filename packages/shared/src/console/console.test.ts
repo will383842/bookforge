@@ -6,6 +6,7 @@ import {
   lireEtatJson,
   empreintePerimee,
   lireCommande,
+  raisonRefusMiseAJourLangue,
   ETATS_GENERAUX,
   ACCORDS,
   type EtatLivre,
@@ -149,7 +150,60 @@ describe("règles croisées refusées", () => {
     e.langues[1]!.etat = "pas_commencee";
     refuse(e, "langues.1.avancement", "avancement 0");
     e.langues[1]!.avancement = 0;
+    e.langues[1]!.empreinteFrancaisTraduit = null;
+    e.langues[1]!.depenseCentimes = 0;
+    e.depense.parLangue.find((x) => x.langue === "fr")!.centimes += 400;
+    e.depense.parLangue.find((x) => x.langue === "no")!.centimes = 0;
     accepte(e);
+  });
+  it("« pas commencée » : empreinte et dépense nulles", () => {
+    const e = clone(termine);
+    e.langues[1]!.etat = "pas_commencee";
+    e.langues[1]!.avancement = 0;
+    refuse(e, "langues.1.empreinteFrancaisTraduit", "aucune empreinte");
+    refuse(e, "langues.1.depenseCentimes", "dépense nulle");
+  });
+  it("« prête » exige un avancement de 100", () => {
+    const e = clone(termine);
+    e.langues[0]!.avancement = 99;
+    refuse(e, "langues.0.avancement", "avancement 100");
+  });
+  it("cause de panne : retour chariot et caractères de contrôle refusés", () => {
+    for (const c of ["a\rb", "a\nb", "a\u0007b", "a\u0000b", "a\tb"]) {
+      const e = clone(EXEMPLES.find((x) => x.etat === "en_panne")!);
+      e.causePanne = c;
+      refuse(e, "causePanne", "caractère de contrôle");
+    }
+  });
+  it("accord attendu non nul seulement si « à toi de jouer »", () => {
+    const e = clone(EXEMPLES.find((x) => x.etat === "en_cours")!);
+    e.accordAttendu = clone(accordSommaire.accordAttendu!);
+    refuse(e, "accordAttendu", "n'est attendu que si");
+  });
+  it("commandes traitées : doublon et refus sans raison refusés, 201 refusées", () => {
+    const c = (id: string, resultat: "acceptee" | "refusee", raison: string | null) => ({
+      id,
+      resultat,
+      raison,
+      le: "2026-01-12T16:30:00Z",
+    });
+    const e = clone(termine);
+    e.commandesTraitees = [c("cmd-001", "acceptee", null)];
+    accepte(e);
+    e.commandesTraitees = [c("cmd-001", "acceptee", null), c("cmd-001", "acceptee", null)];
+    refuse(e, "commandesTraitees.1.id", "en double");
+    e.commandesTraitees = [c("cmd-002", "refusee", null)];
+    refuse(e, "commandesTraitees.0.raison", "raison");
+    e.commandesTraitees = Array.from({ length: 201 }, (_, i) =>
+      c(`cmd-${i + 100}`, "acceptee", null),
+    );
+    expect(etatLivreSchema.safeParse(e).success).toBe(false);
+  });
+  it("fichier publié : empreinte SHA-256 obligatoire", () => {
+    const e = clone(termine);
+    expect(e.fichiersPublies[0]!.empreinte).toMatch(/^[0-9a-f]{64}$/);
+    (e.fichiersPublies[0] as { empreinte?: string }).empreinte = "abc";
+    expect(etatLivreSchema.safeParse(e).success).toBe(false);
   });
   it("avancement hors de 0 à 100", () => {
     const e = clone(termine);
@@ -628,5 +682,74 @@ describe("commandes", () => {
       empreinte: "",
     };
     expect(commandeSchema.safeParse(sans).success).toBe(false);
+  });
+  it("mise à jour de langue : refusée si en cours ou déjà à jour, avec raison", () => {
+    const maj = (langue: string) =>
+      parse({ ...entete, type: "mettre_langue_a_jour", langue, empreinte: termine.empreinteLivre });
+    if (maj("no").type !== "mettre_langue_a_jour") throw new Error("type");
+    expect(empreintePerimee(maj("no"), termine)).toBe(true); // en cours
+    expect(raisonRefusMiseAJourLangue(maj("no") as never, termine)).toMatch(/en cours/);
+    expect(empreintePerimee(maj("en"), termine)).toBe(true); // prête, même empreinte
+    expect(raisonRefusMiseAJourLangue(maj("en") as never, termine)).toMatch(/déjà à jour/);
+    expect(raisonRefusMiseAJourLangue(maj("de") as never, termine)).toBeNull();
+  });
+});
+
+describe("commandes : défauts, publication, taille de lancer", () => {
+  const lancer = (extra: object = {}) => ({
+    version: 1,
+    id: "cmd-lancer-1",
+    livre: "ex-livre-001",
+    type: "lancer",
+    titre: "Titre",
+    sousTitre: null,
+    auteur: "Camille",
+    sujet: "Un sujet",
+    lecteur: "Un lecteur",
+    typeLivre: "guide",
+    style: "simple",
+    histoires: [],
+    longueurVisee: 40000,
+    formatPapier: "5x8",
+    paiement: "credits_api",
+    plafondCentimes: 1000,
+    ...extra,
+  });
+  it("valeurs par défaut de lancer", () => {
+    const c = commandeSchema.parse(lancer());
+    expect(c).toMatchObject({ styleModele: null, mentionAxionIa: false });
+  });
+  it("lancer : plus de 60 000 caractères refusé, « raccourcis tes histoires »", () => {
+    const grosses = Array.from({ length: 13 }, () => "x".repeat(5000));
+    const r = commandeSchema.safeParse(lancer({ histoires: grosses }));
+    expect(r.success).toBe(false);
+    if (!r.success)
+      expect(r.error.issues.some((i) => i.message === "raccourcis tes histoires")).toBe(true);
+    expect(commandeSchema.safeParse(lancer({ histoires: grosses.slice(0, 10) })).success).toBe(
+      true,
+    );
+  });
+  it("publication : identifiant, mot de passe ou jeton dans la requête refusés", () => {
+    const pub = (lien: string) => ({
+      version: 1,
+      id: "cmd-pub-001",
+      livre: "ex-livre-001",
+      type: "declarer_publication",
+      lien,
+    });
+    const ok = "https://www.amazon.fr/dp/B000000000?tag=abc&language=fr_FR";
+    expect(commandeSchema.safeParse(pub(ok)).success).toBe(true);
+    for (const q of [
+      "token=abc",
+      "access_token=abc",
+      "password=x",
+      "user_id=3",
+      "api_key=zz",
+      "sid=1",
+      "secret=1",
+    ]) {
+      expect(commandeSchema.safeParse(pub(`https://exemple.fr/livre?${q}`)).success, q).toBe(false);
+    }
+    expect(commandeSchema.safeParse(pub("https://u:p@exemple.fr/livre")).success).toBe(false);
   });
 });

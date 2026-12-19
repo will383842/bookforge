@@ -218,7 +218,25 @@ const langueSchema = z
   })
   .strict();
 
-const fichierSchema = z.object({ nom: texteCourt, chemin: cheminRelatifSchema }).strict();
+/** Fichier publié : son empreinte SHA-256 prouve ce qui a été remis (tâche 3.8b, point F). */
+const fichierSchema = z
+  .object({ nom: texteCourt, chemin: cheminRelatifSchema, empreinte: empreinteSchema })
+  .strict();
+
+export const RESULTATS_COMMANDE = ["acceptee", "refusee"] as const;
+/** Nombre maximal de commandes traitées gardées dans `etat.json`. */
+export const MAX_COMMANDES_TRAITEES = 200;
+
+/** Trace d'une commande prise en compte : sans elle, la console ne peut rien prouver. */
+const commandeTraiteeSchema = z
+  .object({
+    id: identifiantSchema,
+    resultat: z.enum(RESULTATS_COMMANDE),
+    /** Raison en français, obligatoire en cas de refus, absente sinon. */
+    raison: uneLigne(300).nullable(),
+    le: dateIsoSchema,
+  })
+  .strict();
 
 const nouvelleSchema = z.object({ texte: uneLigne(200), le: dateIsoSchema }).strict();
 
@@ -254,12 +272,17 @@ const base = z
     ficheAmazon: cheminRelatifSchema.nullable(),
     demandeImage: cheminRelatifSchema.nullable(),
     fichiersPublies: z.array(fichierSchema).max(100),
+    /** Les 200 dernières commandes prises en compte (identifiants uniques). */
+    commandesTraitees: z.array(commandeTraiteeSchema).max(MAX_COMMANDES_TRAITEES).default([]),
     causePanne: z
       .string()
       .trim()
       .min(1)
       .max(300)
-      .refine((c) => !c.includes("\n"), "une seule ligne, sans détail interne")
+      .refine(
+        (c) => !/[\u0000-\u001f\u007f]/.test(c),
+        "une seule ligne, sans caractère de contrôle",
+      )
       .nullable(),
     langues: z.array(langueSchema).max(50),
   })
@@ -272,6 +295,18 @@ export const etatLivreSchema = base.superRefine((e, ctx) => {
   if (e.etat === "a_toi_de_jouer" && e.accordAttendu === null) {
     refuser(["accordAttendu"], "« à toi de jouer » exige un accord attendu");
   }
+  if (e.etat !== "a_toi_de_jouer" && e.accordAttendu !== null) {
+    refuser(["accordAttendu"], "un accord n'est attendu que si l'état est « à toi de jouer »");
+  }
+  const traitees = new Set<string>();
+  e.commandesTraitees.forEach((c, i) => {
+    if (traitees.has(c.id))
+      refuser(["commandesTraitees", i, "id"], `commande traitée en double : ${c.id}`);
+    traitees.add(c.id);
+    if (c.resultat === "refusee" && c.raison === null) {
+      refuser(["commandesTraitees", i, "raison"], "un refus exige une raison");
+    }
+  });
   if (e.etat === "en_panne" && e.causePanne === null) {
     refuser(["causePanne"], "une panne exige une cause en français");
   }
@@ -360,6 +395,13 @@ export const etatLivreSchema = base.superRefine((e, ctx) => {
     }
     if (l.etat === "pas_commencee") {
       if (l.avancement !== 0) refuser(["langues", i, "avancement"], "pas commencée = avancement 0");
+      if (l.empreinteFrancaisTraduit !== null)
+        refuser(
+          ["langues", i, "empreinteFrancaisTraduit"],
+          "pas commencée = aucune empreinte de français traduit",
+        );
+      if (l.depenseCentimes !== 0)
+        refuser(["langues", i, "depenseCentimes"], "pas commencée = dépense nulle");
       return;
     }
     if (e.empreinteLivre === null) {
@@ -368,6 +410,9 @@ export const etatLivreSchema = base.superRefine((e, ctx) => {
         "une langue ne commence qu'une fois le livre français terminé (empreinteLivre nulle)",
       );
       return;
+    }
+    if (l.etat === "prete" && l.avancement !== 100) {
+      refuser(["langues", i, "avancement"], "prête = avancement 100");
     }
     const src = l.empreinteFrancaisTraduit;
     if (src === null) {
