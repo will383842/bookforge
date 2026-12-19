@@ -6,12 +6,20 @@
  * sans mesure, le pire cas reste et la dépense est affichée « estimée ».
  *
  * Pire cas d'un appel : la passerelle fait au plus deux passages de schéma (l'appel, puis une
- * relance), chacun avec au plus trois tentatives réseau — six envois, chacun pouvant lire toute
- * la consigne et écrire jusqu'au maximum de sortie demandé. Les tarifs sont approximatifs et
- * prudents (plutôt hauts), décision portée par la PR 11.
+ * relance), chacun avec au plus trois tentatives réseau — six envois. Un envoi par clé API peut
+ * lui-même enchaîner : un premier passage à 16 000 jetons de sortie, coupé (`max_tokens`), puis
+ * une relance directement au plafond du modèle (128 000), chaque passage pouvant continuer
+ * jusqu'à 5 fois (`pause_turn`). Chaque continuation renvoie la consigne ET tout ce qui a déjà
+ * été écrit. Les tarifs sont approximatifs et prudents (plutôt hauts), décision portée par la PR 11.
  */
 
-import type { LlmGateway, LlmRequest, LlmResult, LlmUsage } from "@bookforge/llm";
+import {
+  MAX_PAUSE_TURN,
+  type LlmGateway,
+  type LlmRequest,
+  type LlmResult,
+  type LlmUsage,
+} from "@bookforge/llm";
 
 export type Intention = "sonnet" | "opus";
 
@@ -21,8 +29,12 @@ const TARIFS: Record<Intention, readonly [number, number]> = {
   opus: [15, 75],
 };
 
-/** Maximum de jetons de sortie réellement demandé à la passerelle par envoi (défaut API). */
-export const SORTIE_MAX_JETONS = 16_000;
+/** Jetons de sortie demandés au premier passage d'un envoi par clé API (défaut du transport). */
+export const SORTIE_PREMIER_PASSAGE_JETONS = 16_000;
+/** Jetons de sortie de la relance après coupure : le plafond des modèles actuels. */
+export const SORTIE_RELANCE_JETONS = 128_000;
+/** Continuations (`pause_turn`) permises par passage, en plus de l'appel initial. */
+export const CONTINUATIONS_MAX = MAX_PAUSE_TURN;
 /** Passages de schéma (appel + relance) × tentatives réseau par passage. */
 export const ENVOIS_PIRE_CAS = 2 * 3;
 /** Marge de caractères pour la relance de schéma, qui ajoute la correction à la consigne. */
@@ -38,23 +50,46 @@ export function coutJetons(intention: Intention, entree: number, sortie: number)
   return (entree * tarifEntree + sortie * tarifSortie) / 1_000_000;
 }
 
-/** Coût d'UN envoi au pire : toute la consigne en entrée, le maximum de sortie. */
+/**
+ * Coût d'UN envoi au pire : le premier passage (16 000 jetons) puis la relance (128 000), chacun
+ * avec ses continuations. À chaque appel, l'entrée est la consigne plus tout ce que les appels
+ * précédents du même passage ont écrit ; la sortie est au maximum du passage.
+ */
 export function coutEnvoiPireCas(
   intention: Intention,
   caracteresConsigne: number,
-  sortieMax: number = SORTIE_MAX_JETONS,
+  passages: readonly number[] = [SORTIE_PREMIER_PASSAGE_JETONS, SORTIE_RELANCE_JETONS],
+  avecOutilServeur = true,
 ): number {
-  const entree = Math.ceil((caracteresConsigne + MARGE_RELANCE_CARACTERES) / CARACTERES_PAR_JETON);
-  return coutJetons(intention, entree, sortieMax);
+  // `pause_turn` n'existe qu'avec un outil serveur (D-171) : sans outil, un seul appel par passage.
+  const continuations = avecOutilServeur ? CONTINUATIONS_MAX : 0;
+  const consigne = Math.ceil(
+    (caracteresConsigne + MARGE_RELANCE_CARACTERES) / CARACTERES_PAR_JETON,
+  );
+  let total = 0;
+  for (const sortieMax of passages) {
+    for (let appel = 0; appel <= continuations; appel += 1) {
+      total += coutJetons(intention, consigne + appel * sortieMax, sortieMax);
+    }
+  }
+  return total;
 }
 
 /** Pire cas d'un appel de passerelle : six envois au pire. */
 export function pireCasAppel(
   intention: Intention,
   caracteresConsigne: number,
-  sortieMax: number = SORTIE_MAX_JETONS,
+  avecOutilServeur = true,
 ): number {
-  return ENVOIS_PIRE_CAS * coutEnvoiPireCas(intention, caracteresConsigne, sortieMax);
+  return (
+    ENVOIS_PIRE_CAS *
+    coutEnvoiPireCas(
+      intention,
+      caracteresConsigne,
+      [SORTIE_PREMIER_PASSAGE_JETONS, SORTIE_RELANCE_JETONS],
+      avecOutilServeur,
+    )
+  );
 }
 
 /**
@@ -153,7 +188,11 @@ export class PasserelleBornee implements LlmGateway {
 
   async run<T = unknown>(request: LlmRequest): Promise<LlmResult<T>> {
     const intention: Intention = request.model === "opus" ? "opus" : "sonnet";
-    const pireCas = pireCasAppel(intention, request.compiled.length);
+    const pireCas = pireCasAppel(
+      intention,
+      request.compiled.length,
+      (request.tools?.length ?? 0) > 0,
+    );
     const reservation = this.#arret === undefined ? this.budget.reserver(pireCas) : undefined;
     if (reservation === undefined) {
       this.#arret ??= {
@@ -165,7 +204,7 @@ export class PasserelleBornee implements LlmGateway {
         ok: false,
         failure: {
           kind: "refused",
-          message: `Plafond de dépense : appel non lancé (${request.promptKey}).`,
+          message: `Plafond de dépense : appel non lancé (${request.promptKey}) ; il faut au moins ${pireCas.toFixed(2).replace(".", ",")} $ pour un appel de ce type.`,
         },
         usage: {
           durationMs: 0,

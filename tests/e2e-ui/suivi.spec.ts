@@ -229,3 +229,79 @@ test("capture à 1 280 px", async ({ page }) => {
   await page.goto("/livre/ex-en-cours/suivi");
   await page.screenshot({ path: "test-results/suivi-1280.png", fullPage: true });
 });
+
+test("refus tardif du moteur : « en attente » puis « refusée » avec sa raison, boutons de nouveau actifs", async ({
+  page,
+}) => {
+  const erreurs: string[] = [];
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await page.clock.install();
+  await page.goto("/livre/ex-plafond-atteint/suivi");
+  await page.getByTestId("bouton-reprendre").click();
+  await page.getByRole("button", { name: "Oui, reprendre" }).click();
+  await expect(page.getByTestId("retour-en_attente")).toContainText(
+    "En attente de prise en compte",
+  );
+  await expect(page.getByTestId("bouton-reprendre")).toBeDisabled();
+  // Le moteur répond après coup : l'écran le montre sans que Will recharge la page.
+  // Chaque lecture attend une vraie réponse du serveur : on avance l'horloge par pas.
+  await expect(async () => {
+    await page.clock.runFor(25_000);
+    await expect(page.getByTestId("retour-refusee")).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 30_000 });
+  await expect(page.getByTestId("retour-refusee")).toContainText(
+    "Le moteur n'a pas pu prendre cette demande en compte",
+  );
+  await expect(page.getByTestId("retour-en_attente")).toHaveCount(0);
+  await expect(page.getByTestId("bouton-reprendre")).toBeEnabled();
+  expect(erreurs).toEqual([]);
+});
+
+test("commande acceptée après coup : « prise en compte », sans recharger", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/livre/ex-arrete/suivi");
+  await page.getByTestId("bouton-reprendre").click();
+  await page.getByRole("button", { name: "Oui, reprendre" }).click();
+  await expect(page.getByTestId("retour-en_attente")).toBeVisible();
+  await expect(async () => {
+    await page.clock.runFor(25_000);
+    await expect(page.getByTestId("retour-en_attente")).toHaveCount(0, { timeout: 1_500 });
+  }).toPass({ timeout: 30_000 });
+});
+
+test("plafond 60 $ puis 80 $ sans quitter la page : deux commandes, deux identifiants", async ({
+  page,
+}) => {
+  const corps: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST") corps.push(r.postData() ?? "");
+  });
+  await page.clock.install();
+  await page.goto("/livre/ex-en-cours/suivi");
+  for (const v of ["60", "80"]) {
+    await page.getByTestId("champ-plafond").fill(v);
+    await page.getByTestId("bouton-changer-plafond").click();
+    await page.getByRole("button", { name: "Oui, changer" }).click();
+    await expect(page.getByTestId("retour-en_attente")).toBeVisible();
+    await expect(async () => {
+      await page.clock.runFor(25_000);
+      await expect(page.getByTestId("retour-en_attente")).toHaveCount(0, { timeout: 1_500 });
+    }).toPass({ timeout: 30_000 });
+  }
+  const ids = corps.join("\n").match(/cmd-[0-9a-f-]{36}/g) ?? [];
+  expect(new Set(ids).size).toBeGreaterThanOrEqual(2);
+});
+
+test("origine invalide : message propre, jamais « Ancien livre »", async ({ page }) => {
+  await page.goto("/livre/Pas%20Valide/suivi");
+  await expect(page.getByText("Ancien livre")).toHaveCount(0);
+});
+
+test("donnée du cache : gestes désactivés, raison et date écrites", async ({ page }) => {
+  await page.goto("/livre/ex-credits-epuises/suivi");
+  await expect(page.getByTestId("derniere-lecture")).toContainText("Donnée ancienne");
+  await expect(page.getByTestId("actions-gelees")).toContainText("dernière lecture gardée");
+  await expect(page.getByTestId("bouton-reprendre")).toBeDisabled();
+  await expect(page.getByTestId("champ-plafond")).toBeVisible();
+  await expect(page.getByTestId("bouton-changer-plafond")).toBeDisabled();
+});

@@ -53,7 +53,8 @@ import {
   type PromptFinding,
   type PromptTemplate,
 } from "@bookforge/prompts";
-import type { LlmGateway, LlmTool } from "@bookforge/llm";
+import type { LlmGateway, LlmTool, MotifGarde } from "@bookforge/llm";
+import { motifDeLErreur } from "./arret-argent";
 import type { PrismaClient } from "@bookforge/db";
 import {
   budgetDOuverture,
@@ -434,6 +435,7 @@ export async function buildContext(
           forcedChapters: true,
           checkpointToc: true,
           coverMode: true,
+          trimFormat: true,
           title: true,
           subtitle: true,
           mold: true,
@@ -524,6 +526,7 @@ export async function buildContext(
       bookId: run.book.id,
       plan,
       options,
+      trimFormat: run.book.trimFormat,
       mold,
       runDate: run.createdAt,
       persona: {
@@ -605,6 +608,8 @@ export interface StepOutcome {
   /** Vrai si l'étape a été REJOUÉE depuis son artefact au lieu d'être repayée. */
   reused: boolean;
   message?: string;
+  /** Motif de la garde d'argent quand le quota vient d'elle (arrêt d'argent, jamais réveillé seul). */
+  motifGarde?: MotifGarde;
 }
 
 /**
@@ -659,7 +664,13 @@ export async function executeStep(
           error: null,
           decrementAttempt: true,
         });
-        return { status: "paused_quota", reused: false, message: error.message };
+        const motifGarde = motifDeLErreur(error);
+        return {
+          status: "paused_quota",
+          reused: false,
+          message: error.message,
+          ...(motifGarde === undefined ? {} : { motifGarde }),
+        };
       }
       if (isBookForgeError(error) && error.code === "ARBITRATION_REQUIRED") {
         // Non-convergence du Tribunal (docs/08 §2.3) : ce n'est NI un échec ni un travail.
@@ -826,6 +837,7 @@ export async function executeStep(
         status: "paused_quota",
         reused: false,
         message: result.failure.message,
+        ...(result.failure.motif === undefined ? {} : { motifGarde: result.failure.motif }),
       };
     }
     // Échec de l'appel : trois tentatives avant de condamner la branche (docs/06 §5). La

@@ -11,7 +11,7 @@ import {
   peutContinuer,
   type DecisionDefaut,
 } from "@/lib/livres/accords";
-import { libelleEnvoi, type EtatEnvoi } from "@/lib/livres/envoi";
+import { libelleEnvoi, peutAgir, peutRecommencer, type EtatEnvoi } from "@/lib/livres/envoi";
 import { cleRemarque, effacerRemarque, garderRemarque, lireRemarque } from "@/lib/livres/remarque";
 import { useEnvoi } from "@/lib/livres/utiliser-envoi";
 
@@ -20,6 +20,9 @@ import { useEnvoi } from "@/lib/livres/utiliser-envoi";
  * celle de l'écran (passée par la page), jamais relue ailleurs. Les identifiants de commande
  * viennent du serveur, un par intention, et ne changent pas à un double clic.
  */
+
+const RAISON_CACHE =
+  "Ce texte vient de la dernière lecture gardée : tu ne peux pas répondre dessus. Reviens en ligne puis actualise.";
 
 export interface PartieAffichee {
   cle: string;
@@ -102,11 +105,14 @@ function RevoirPartie({
   partie,
   identifiant,
   onRelire,
+  gele,
 }: {
   etat: EtatLivre;
   partie: PartieAffichee;
   identifiant: string;
   onRelire: () => void;
+  /** Donnée venue du cache : on n'envoie rien. */
+  gele: boolean;
 }): ReactNode {
   const envoi = useEnvoi(identifiant);
   const cle = cleRemarque(etat.id, partie.cle, partie.empreinte);
@@ -116,7 +122,15 @@ function RevoirPartie({
     const gardee = lireRemarque(stockage(), cle);
     if (gardee !== null) setRemarque(gardee);
   }, [cle]);
-  const occupe = envoi.etat.phase === "envoi" || envoi.etat.phase === "en_attente";
+  const occupe = !peutAgir(envoi.etat, gele);
+
+  // La copie locale ne part qu'avec l'issue « acceptée » : un refus du moteur la garde.
+  useEffect(() => {
+    if (envoi.etat.phase === "acceptee") {
+      effacerRemarque(stockage(), cle);
+      setRemarque("");
+    }
+  }, [envoi.etat.phase, cle]);
 
   return (
     <div className="space-y-2 rounded-xl border border-bord-doux bg-fond-carte p-4">
@@ -159,6 +173,7 @@ export function FormulaireAccord({
   accord,
   parties,
   lisible,
+  depuisCache = false,
   ids,
 }: {
   etat: EtatLivre;
@@ -166,6 +181,8 @@ export function FormulaireAccord({
   parties: PartieAffichee[];
   /** Faux si un texte à lire n'a pas pu être lu : on ne répond pas sans avoir lu. */
   lisible: boolean;
+  /** Texte venu du cache : réponses désactivées, avec la raison écrite. */
+  depuisCache?: boolean;
   ids: { continuer: string; revoir: string; parties: Record<string, string> };
 }): ReactNode {
   const routeur = useRouter();
@@ -183,9 +200,13 @@ export function FormulaireAccord({
     if (gardee !== null) setRemarque(gardee);
   }, [cleGlobale]);
 
-  // Une réponse prise en compte (envoyée) n'a plus besoin de la copie locale.
+  // Une réponse PRISE EN COMPTE (acceptée par le moteur) n'a plus besoin de la copie locale.
+  // Envoyée ou refusée : la remarque reste.
   useEffect(() => {
-    if (revoir.etat.phase === "en_attente") effacerRemarque(stockage(), cleGlobale);
+    if (revoir.etat.phase === "acceptee") {
+      effacerRemarque(stockage(), cleGlobale);
+      setRemarque("");
+    }
   }, [revoir.etat.phase, cleGlobale]);
 
   const ok = peutContinuer(etat, decisions);
@@ -194,8 +215,8 @@ export function FormulaireAccord({
       decisions[d.id] === undefined ||
       (decisions[d.id]!.action === "accepter" && (decisions[d.id]!.raison ?? "").trim() === ""),
   ).length;
-  const occupeC = continuer.etat.phase === "envoi" || continuer.etat.phase === "en_attente";
-  const occupeR = revoir.etat.phase === "envoi" || revoir.etat.phase === "en_attente";
+  const occupeC = !peutRecommencer(continuer.etat);
+  const occupeR = !peutAgir(revoir.etat, depuisCache);
   const relire = (): void => routeur.refresh();
 
   return (
@@ -293,15 +314,21 @@ export function FormulaireAccord({
           <p className="text-base text-encre-douce">
             Tu peux refuser la promesse sans refuser le sommaire, et l'inverse.
           </p>
-          {parties.map((p) => (
-            <RevoirPartie
-              key={p.cle}
-              etat={etat}
-              partie={p}
-              identifiant={ids.parties[p.cle] ?? ids.revoir}
-              onRelire={relire}
-            />
-          ))}
+          {parties.map((p) => {
+            const identifiantPartie = ids.parties[p.cle];
+            // Jamais un identifiant partagé entre deux commandes : sans le sien, pas de bouton.
+            if (identifiantPartie === undefined) return null;
+            return (
+              <RevoirPartie
+                key={p.cle}
+                etat={etat}
+                partie={p}
+                identifiant={identifiantPartie}
+                onRelire={relire}
+                gele={depuisCache}
+              />
+            );
+          })}
         </section>
       )}
 
@@ -315,7 +342,7 @@ export function FormulaireAccord({
         </p>
         <Bouton
           data-testid="oui-continue"
-          disabled={occupeC || !ok || !lisible}
+          disabled={occupeC || !ok || !lisible || depuisCache}
           aria-describedby="aide-continuer"
           onClick={() => {
             const r = construireAccord({
@@ -331,11 +358,13 @@ export function FormulaireAccord({
           Oui, continue
         </Bouton>
         <p id="aide-continuer" className="text-base text-encre-douce" data-testid="aide-continuer">
-          {!lisible
-            ? "Un texte n'a pas pu être lu : tu ne peux pas répondre sans l'avoir lu."
-            : ok
-              ? ""
-              : `Il reste ${manquants} défaut${manquants > 1 ? "s" : ""} sans décision complète.`}
+          {depuisCache
+            ? RAISON_CACHE
+            : !lisible
+              ? "Un texte n'a pas pu être lu : tu ne peux pas répondre sans l'avoir lu."
+              : ok
+                ? ""
+                : `Il reste ${manquants} défaut${manquants > 1 ? "s" : ""} sans décision complète.`}
         </p>
         <Retour e={continuer.etat} onRelire={relire} />
 

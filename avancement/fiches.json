@@ -1,5 +1,5 @@
 {
- "maj": "19/12/2026",
+ "maj": "2026-12-20",
  "explication_pourcentage": "Le pourcentage compte l'effort estimé, pas le nombre de tâches : 1 point vaut environ 100 lignes de code, et une tâche sans code vaut au moins 1 point. Une tâche compte seulement quand elle est terminée, relue et enregistrée. Le total est passé de 162 à 221 points le 19/12 : console complète (+23), autres langues (+31), page « Auteurs » (+3), recettes de chapitre mieux estimées (+2).",
  "lots": [
   {
@@ -154,16 +154,17 @@
     {
      "id": "2.4",
      "titre": "Dépense réelle et plafond par livre",
-     "statut": "en_audit",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 23,
+     "pr": 38,
      "poids": 5,
      "dep": "2.1, 2.3",
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Montant réservé avant chaque appel, alerte, arrêt au plafond.",
      "pourquoi": "Aucun dépassement surprise.",
      "date_fait": null,
-     "date_prevue": "2026-12-21"
+     "date_prevue": "2026-12-21",
+     "partiel": true
     }
    ]
   },
@@ -188,7 +189,7 @@
     {
      "id": "3.2",
      "titre": "Sauvegarde et restauration",
-     "statut": "en_audit",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": 20,
      "poids": 2,
@@ -197,7 +198,8 @@
      "concretement": "Sauvegarde toutes les 20 minutes et à chaque pause. Le livre final est gardé.",
      "pourquoi": "Ne jamais repayer un livre perdu.",
      "date_fait": null,
-     "date_prevue": "2026-12-23"
+     "date_prevue": "2026-12-23",
+     "partiel": true
     },
     {
      "id": "3.3",
@@ -211,7 +213,8 @@
      "concretement": "Questions en français, résumé à confirmer avant de dépenser, e-mail quand le livre t'attend.",
      "pourquoi": "C'est ton écran de travail.",
      "date_fait": null,
-     "date_prevue": "2026-12-23"
+     "date_prevue": "2026-12-23",
+     "partiel": true
     },
     {
      "id": "3.4",
@@ -230,7 +233,7 @@
     {
      "id": "3.5",
      "titre": "Réponses aujourd'hui sans effet",
-     "statut": "en_audit",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": 22,
      "poids": 4,
@@ -239,7 +242,8 @@
      "concretement": "Tes notes arrivent au rédacteur. Refuser le sommaire refait le sommaire.",
      "pourquoi": "L'écran et le moteur doivent dire la même chose.",
      "date_fait": null,
-     "date_prevue": "2026-12-22"
+     "date_prevue": "2026-12-22",
+     "partiel": true
     },
     {
      "id": "3.6",
@@ -300,7 +304,7 @@
     {
      "id": "3.8b",
      "titre": "Console : lien avec GitHub",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 24,
      "poids": 3,
@@ -308,7 +312,7 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "La console lit l'état des livres sur GitHub et envoie tes réponses. La clé reste sur ton PC.",
      "pourquoi": "Les nouveaux livres s'écrivent sur GitHub, plus sur ton PC.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-23"
     },
     {
@@ -454,7 +458,7 @@
     {
      "id": "3.8m",
      "titre": "Console : page « Auteurs », biographie et photo",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 19,
      "poids": 3,
@@ -462,7 +466,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Une fiche par auteur, que tu modifies quand tu veux. Elle sert au dos du livre, au début, à la fin, sur Amazon et dans chaque langue.",
      "pourquoi": "Le lecteur veut savoir qui écrit et pourquoi lui faire confiance.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-28"
     }
    ]
@@ -483,7 +487,8 @@
      "concretement": "Titre jamais changé, alerte s'il est déjà pris, sous-titre facultatif, type, lecteur, style.",
      "pourquoi": "Chaque question sert vraiment au livre.",
      "date_fait": null,
-     "date_prevue": "2026-12-24"
+     "date_prevue": "2026-12-24",
+     "partiel": true
     },
     {
      "id": "4a.2",
@@ -497,7 +502,8 @@
      "concretement": "Chaque histoire est sourcée, racontée par toi ou annoncée comme inventée. Les faits faux sont retirés avant d'écrire.",
      "pourquoi": "Captiver sans mentir.",
      "date_fait": null,
-     "date_prevue": "2026-12-25"
+     "date_prevue": "2026-12-25",
+     "partiel": true
     },
     {
      "id": "4a.3",
@@ -511,7 +517,8 @@
      "concretement": "Comment le chapitre s'ouvre, avance et finit.",
      "pourquoi": "Un style ne se limite pas au ton.",
      "date_fait": null,
-     "date_prevue": "2026-12-24"
+     "date_prevue": "2026-12-24",
+     "partiel": true
     },
     {
      "id": "4a.4",
@@ -525,7 +532,8 @@
      "concretement": "Ce qu'il apprend, reprend, prépare, et ses histoires réservées.",
      "pourquoi": "Trois équipes écrivent sans se contredire.",
      "date_fait": null,
-     "date_prevue": "2026-12-23"
+     "date_prevue": "2026-12-23",
+     "partiel": true
     },
     {
      "id": "4a.5",
@@ -635,7 +643,8 @@
      "concretement": "Clarté, harmonie, vérité, style. Chaque avis est lié à la version exacte du texte.",
      "pourquoi": "Moins de juges, mais fiables.",
      "date_fait": null,
-     "date_prevue": "2026-12-24"
+     "date_prevue": "2026-12-24",
+     "partiel": true
     },
     {
      "id": "5.3",
@@ -739,12 +748,13 @@
      "concretement": "Mêmes mots et chiffres que le passage, lisibles sur papier et téléphone, retirés proprement si besoin.",
      "pourquoi": "Un schéma doit aider à comprendre.",
      "date_fait": null,
-     "date_prevue": "2026-12-26"
+     "date_prevue": "2026-12-26",
+     "partiel": true
     },
     {
      "id": "6.3",
      "titre": "Formats du livre et début allégé",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 18,
      "poids": 5,
@@ -752,7 +762,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Ton format habituel d'abord. L'extrait gratuit entre vite dans le sujet.",
      "pourquoi": "Donner envie dès les premières pages.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-23"
     },
     {
@@ -808,6 +818,34 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Page sur Axion-IA.com avec le lien Amazon, correction d'une faute sans tout refaire.",
      "pourquoi": "Le travail continue après la publication.",
+     "date_fait": null,
+     "date_prevue": "2026-12-27"
+    },
+    {
+     "id": "6.8",
+     "titre": "Format poche (11 × 18 cm)",
+     "statut": "en_cours",
+     "repo": "bookforge",
+     "pr": null,
+     "poids": 2,
+     "dep": "6.3",
+     "qui": "Sonnet (cloud), relu par Opus",
+     "concretement": "Un quatrième format, plus petit, avec marges, dos et schémas adaptés.",
+     "pourquoi": "Demande de Will : pouvoir choisir des dimensions plus petites.",
+     "date_fait": null,
+     "date_prevue": "2026-12-21"
+    },
+    {
+     "id": "6.9",
+     "titre": "Changer la taille d'un livre déjà écrit",
+     "statut": "a_faire",
+     "repo": "bookforge",
+     "pr": null,
+     "poids": 2,
+     "dep": "6.8, 3.3, 3.8d, 3.8e",
+     "qui": "Sonnet (cloud), relu par Opus",
+     "concretement": "Un bouton refait la mise en page dans une autre taille, sans toucher au texte.",
+     "pourquoi": "La taille peut se décider après l'écriture.",
      "date_fait": null,
      "date_prevue": "2026-12-27"
     }

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { FenetreConfirmation } from "@/components/ui-interactif";
 import { formaterDollars } from "@/components/etats";
-import { libelleEnvoi, type EtatEnvoi } from "@/lib/livres/envoi";
+import { libelleEnvoi, peutAgir, type EtatEnvoi } from "@/lib/livres/envoi";
 import { dollarsVersCentimes } from "@/lib/livres/montants";
 import { useEnvoi } from "@/lib/livres/utiliser-envoi";
 
@@ -40,6 +40,7 @@ export function ActionsSuivi({
   peutPlafond,
   totalCentimes,
   plafondCentimes,
+  depuisCache = false,
   ids,
 }: {
   livre: string;
@@ -48,6 +49,8 @@ export function ActionsSuivi({
   peutPlafond: boolean;
   totalCentimes: number;
   plafondCentimes: number;
+  /** Donnée venue du cache : les gestes sont désactivés, la raison écrite. */
+  depuisCache?: boolean;
   ids: { arreter: string; reprendre: string; plafond: string };
 }): ReactNode {
   const arret = useEnvoi(ids.arreter);
@@ -69,12 +72,18 @@ export function ActionsSuivi({
 
   return (
     <section aria-label="Actions sur le livre" className="space-y-5" data-testid="actions-suivi">
+      {depuisCache && (
+        <p role="status" data-testid="actions-gelees" className="text-base text-encre-douce">
+          Ces gestes sont désactivés : l'écran montre la dernière lecture gardée, pas l'état actuel
+          du livre. Reviens en ligne puis actualise.
+        </p>
+      )}
       {peutArreter && (
         <div className="space-y-2">
           <button
             type="button"
             data-testid="bouton-arreter"
-            disabled={arret.etat.phase === "envoi" || arret.etat.phase === "en_attente"}
+            disabled={!peutAgir(arret.etat, depuisCache)}
             onClick={() => setConfirme("arreter")}
             className={`${BOUTON} border-2 border-danger bg-danger-doux text-danger hover:bg-danger hover:text-white`}
           >
@@ -88,7 +97,7 @@ export function ActionsSuivi({
           <button
             type="button"
             data-testid="bouton-reprendre"
-            disabled={reprise.etat.phase === "envoi" || reprise.etat.phase === "en_attente"}
+            disabled={!peutAgir(reprise.etat, depuisCache)}
             onClick={() => setConfirme("reprendre")}
             className={`${BOUTON} bg-accent text-white hover:bg-accent-fort`}
           >
@@ -127,10 +136,7 @@ export function ActionsSuivi({
               type="submit"
               data-testid="bouton-changer-plafond"
               disabled={
-                centimes === null ||
-                erreurPlafond !== null ||
-                plafond.etat.phase === "envoi" ||
-                plafond.etat.phase === "en_attente"
+                centimes === null || erreurPlafond !== null || !peutAgir(plafond.etat, depuisCache)
               }
               className={`${BOUTON} border-2 border-encre bg-fond-carte text-encre hover:bg-encre hover:text-fond-carte`}
             >

@@ -50,11 +50,7 @@ export function MesLivres({
           <h2 className="text-xl font-bold text-danger">Je n'arrive pas à lire tes livres</h2>
           <p>{lecture.message}</p>
           <p className="text-encre-douce">Rien n'est perdu. Tu peux réessayer avec Actualiser.</p>
-          <ActualisationDoucePage
-            lueLe={new Date().toISOString()}
-            livreEnCours={false}
-            depuisCache={false}
-          />
+          <ActualisationDoucePage lueLe={null} livreEnCours={false} depuisCache={false} />
         </section>
       ) : (
         <Liste lecture={lecture} filtre={filtre} langues={langues} />

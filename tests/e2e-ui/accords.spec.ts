@@ -220,3 +220,12 @@ test("capture à 1 280 px", async ({ page }) => {
   await page.goto("/livre/ex-accord-sommaire/accord");
   await page.screenshot({ path: "test-results/accord-1280.png", fullPage: true });
 });
+
+test("remarque gardée après l’envoi, tant que le moteur n’a pas accepté", async ({ page }) => {
+  await page.goto("/livre/ex-accord-sommaire/accord");
+  await page.getByTestId("remarque-globale").fill("Reprends la promesse.");
+  await page.getByTestId("a-revoir").click();
+  await expect(page.getByTestId("remarque-globale")).toHaveValue("Reprends la promesse.");
+  await page.reload();
+  await expect(page.getByTestId("remarque-globale")).toHaveValue("Reprends la promesse.");
+});
