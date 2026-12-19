@@ -7556,3 +7556,16 @@ nombre maximal de pages. Listé dans `A_CONFIRMER`.
 
 **Impact.** Aucune migration ni changement de contrat. Reste à brancher hors périmètre : la
 couverture (`visuals.ts`, interdit ici) peut appeler `expectedCoverGeometryForFormat`.
+
+### D-6.3 — corrections après relecture (PR 18)
+
+- **Couverture.** `RunContext.trimFormat` (lu dans `execute.ts`) alimente
+  `expectedCoverGeometryForFormat` aux deux appels (`context.ts`, `visuals.ts`). Format absent
+  = 6×9 comme avant.
+- **Début allégé.** Le message aux lecteurs (« page 5 ») reste en tête, même court. Aucun QR
+  n'est ajouté : ceux-ci sont retirés par décision de l'auteur, le code d'invitation existant
+  n'est pas touché. Une préface de plus de `PREFACE_MOTS_MAX` = 350 mots (≈ une page) passe en
+  fin de livre, intacte, au lieu de repousser le texte au-delà de la page 6.
+- **En-tête courant.** Mesuré sur les pixels (accent d'une capitale compris), jamais sur le
+  cadre du texte : au moins 6,35 + 1,5 mm du bord haut, trois formats. Mesuré : 9,5 à 10,6 mm.
+  Le contrôle est un test, pas un blocage de fabrication.

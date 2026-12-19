@@ -350,6 +350,12 @@ export interface PrintPdfResult {
    * formats lisent — la taille réelle et la gouttière, pas la valeur déclarée.
    */
   geometrie: PageGeometrie[];
+  /**
+   * L'ENCRE de l'en-tête courant, mesurée sur des pixels (accents compris) : distance, en
+   * mm, entre le bord haut de la page et le premier pixel d'encre. Au plus 4 recto et
+   * 4 verso portant un en-tête ; vide s'il n'y en a pas.
+   */
+  enTetes: { page: number; hautMm: number }[];
 }
 
 /**
@@ -1159,10 +1165,70 @@ export async function renderPrintPdf(
       }
     }
 
-    return { pdf, pageCount: mesures.total, checks, apercus, geometrie };
+    const enTetes = await mesurerEnTetes(page);
+
+    return { pdf, pageCount: mesures.total, checks, apercus, geometrie, enTetes };
   } finally {
     await page.close();
   }
+}
+
+/** Minimum KDP entre le bord de la page et tout texte : 0,25 po (6,35 mm). */
+export const MARGE_MIN_KDP_MM = 6.35;
+/** Garde exigée au-dessus de ce minimum pour l'en-tête courant (accent d'une capitale compris). */
+export const GARDE_EN_TETE_MM = 1.5;
+
+/**
+ * Mesure l'ENCRE de l'en-tête courant sur la page paginée : capture de la page, puis
+ * premier pixel non blanc dans la bande haute. C'est la seule mesure qui voit l'accent
+ * d'une capitale (« É ») — le cadre du texte, lui, ne le contient pas.
+ */
+async function mesurerEnTetes(
+  page: Awaited<ReturnType<Browser["newPage"]>>,
+): Promise<{ page: number; hautMm: number }[]> {
+  const candidates = await page.evaluate<{ index: number }[]>(`(() => {
+    const pages = [...document.querySelectorAll(".pagedjs_page")];
+    const sortie = [];
+    let recto = 0, verso = 0;
+    pages.forEach((p, index) => {
+      const marge = p.querySelector(".pagedjs_margin-top-center");
+      const m = marge && marge.querySelector(".pagedjs_margin-content");
+      if (!m) return;
+      const contenu = getComputedStyle(m, "::after").content;
+      if (contenu === "none" || contenu === "normal" || contenu === '""') return;
+      if (getComputedStyle(marge).visibility === "hidden") return;
+      const estRecto = (index + 1) % 2 === 1;
+      if (estRecto ? recto >= 4 : verso >= 4) return;
+      if (estRecto) recto += 1; else verso += 1;
+      sortie.push({ index });
+    });
+    return sortie;
+  })()`);
+  const mesures: { page: number; hautMm: number }[] = [];
+  const elements = await page.$$(".pagedjs_page");
+  for (const { index } of candidates) {
+    const element = elements[index];
+    if (element === undefined) continue;
+    const png = (await element.screenshot({ type: "png" })) as Buffer;
+    const hautPx = await page.evaluate<number>(`(async () => {
+      const img = new Image();
+      img.src = "data:image/png;base64,${png.toString("base64")}";
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const bande = Math.min(img.height, Math.round(img.height * 0.2));
+      const d = ctx.getImageData(0, 0, img.width, bande).data;
+      for (let y = 0; y < bande; y++) for (let x = 0; x < img.width; x++) {
+        const o = (y * img.width + x) * 4;
+        if (d[o + 3] > 0 && (d[o] < 200 || d[o + 1] < 200 || d[o + 2] < 200)) return y;
+      }
+      return -1;
+    })()`);
+    if (hautPx >= 0) mesures.push({ page: index + 1, hautMm: (hautPx / 96) * 25.4 });
+  }
+  return mesures;
 }
 
 /**

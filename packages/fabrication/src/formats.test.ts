@@ -29,6 +29,12 @@ describe("table des formats", () => {
     expect(() => formatDuLivre("x".repeat(500))).toThrow(/« x{40} »/);
   });
 
+  it("les noms hérités de l'objet (constructor, toString, __proto__) ne sont pas des formats", () => {
+    for (const nom of ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf"]) {
+      expect(() => formatDuLivre(nom), nom).toThrow(FormatInconnuError);
+    }
+  });
+
   it("le 6×9 garde le corps, l'interligne et les marges de l'ancien rendu", () => {
     expect(TRIM_FORMATS["6x9"]).toMatchObject({
       corpsPt: 10.5,

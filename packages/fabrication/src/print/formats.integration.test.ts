@@ -7,7 +7,13 @@ import { afterAll, describe, expect, it } from "vitest";
 import { closeRenderBrowser, getRenderBrowser } from "@bookforge/visuals";
 import { ordonnerDebutAllege } from "../debut-allege.js";
 import { TRIM_FORMATS, TRIM_FORMAT_IDS, gouttiereIn } from "../formats.js";
-import { buildPrintHtml, renderPrintPdf, type PrintInput } from "./pdf.js";
+import {
+  GARDE_EN_TETE_MM,
+  MARGE_MIN_KDP_MM,
+  buildPrintHtml,
+  renderPrintPdf,
+  type PrintInput,
+} from "./pdf.js";
 
 afterAll(async () => {
   await closeRenderBrowser();
@@ -165,4 +171,64 @@ describe("début allégé : une préface de trois pages ne bloque plus la fabric
     const mesure = checks.find((c) => c.check.includes("début allégé"));
     expect(mesure?.ok, mesure?.detail).toBe(true);
   }, 240_000);
+});
+
+describe.each(TRIM_FORMAT_IDS)(
+  "en-tête courant au format %s : garde de 1,5 mm sur le minimum KDP",
+  (id) => {
+    it("l'encre de l'en-tête (accent de « É » compris) reste à 1,5 mm au moins au-dessus de 6,35 mm", async () => {
+      const browser = await getRenderBrowser();
+      // Titres de chapitre ET titre du livre à capitale accentuée : le pire cas connu (D-… « Écrivez »).
+      const livre: PrintInput = {
+        ...LIVRE,
+        title: "Écrire sans peur",
+        pieces: LIVRE.pieces.map((p, i) =>
+          p.kind === "chapitre" ? { ...p, title: `Écrivez l'avenant ${String(i)}` } : p,
+        ),
+      };
+      const html = buildPrintHtml(livre, new Map(), {
+        format: TRIM_FORMATS[id],
+        pageCountOverride: 120,
+      });
+      const { enTetes } = await renderPrintPdf(browser, html);
+      expect(enTetes.length, "aucun en-tête mesuré : le test ne prouverait rien").toBeGreaterThan(
+        2,
+      );
+      expect(
+        enTetes.some((e) => e.page % 2 === 1) && enTetes.some((e) => e.page % 2 === 0),
+        "recto ET verso mesurés",
+      ).toBe(true);
+      for (const e of enTetes) {
+        expect(e.hautMm, `page ${String(e.page)}`).toBeGreaterThanOrEqual(
+          MARGE_MIN_KDP_MM + GARDE_EN_TETE_MM,
+        );
+      }
+    }, 240_000);
+  },
+);
+
+describe.each(TRIM_FORMAT_IDS)("gouttière au-delà de 150 pages, format %s (rendu réel)", (id) => {
+  const format = TRIM_FORMATS[id];
+
+  it.each([
+    [200, 0.625],
+    [450, 0.75],
+  ])(
+    "composé pour %i pages : gouttière mesurée de %f po sur chaque page",
+    async (pages, attendue) => {
+      expect(gouttiereIn(pages)).toBe(attendue);
+      const browser = await getRenderBrowser();
+      const html = buildPrintHtml(LIVRE, new Map(), { format, pageCountOverride: pages });
+      const { geometrie } = await renderPrintPdf(browser, html);
+      expect(geometrie.length).toBeGreaterThan(4);
+      for (const g of geometrie) {
+        const interieur = g.page % 2 === 1 ? g.gaucheIn : g.droiteIn;
+        expect(interieur, `gouttière page ${String(g.page)}`).toBeGreaterThan(
+          attendue - TOLERANCE_IN,
+        );
+        expect(interieur, `gouttière page ${String(g.page)}`).toBeLessThan(attendue + TOLERANCE_IN);
+      }
+    },
+    240_000,
+  );
 });

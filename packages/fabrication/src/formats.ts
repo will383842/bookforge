@@ -84,11 +84,11 @@ export const A_CONFIRMER: readonly string[] = [
 /** Valeur absente = livre d'avant la tâche 6.3 : le rendu historique s'applique, rien ne change. */
 export function formatDuLivre(valeur: string | null | undefined): TrimFormat | undefined {
   if (valeur === null || valeur === undefined) return undefined;
-  const format = (TRIM_FORMATS as Record<string, TrimFormat | undefined>)[valeur];
-  if (format === undefined) {
+  // `Object.hasOwn` : « constructor » ou « __proto__ » ne sont pas des formats.
+  if (!Object.hasOwn(TRIM_FORMATS, valeur)) {
     throw new FormatInconnuError(valeur);
   }
-  return format;
+  return (TRIM_FORMATS as Record<string, TrimFormat>)[valeur] as TrimFormat;
 }
 
 export class FormatInconnuError extends Error {

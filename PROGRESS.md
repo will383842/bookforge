@@ -1140,5 +1140,10 @@ Fait : table `TRIM_FORMATS`, gouttière à 4 paliers (>700 = 0,875 po), boucle b
 format, début allégé (rangement + contrôle « texte en 6 pages au plus »), géométrie de
 couverture par format, branchement dans `runPrintFabrication`. Tests : empreinte des anciens
 livres, bornes de gouttière, rendu réel des trois formats (taille, marges, gouttière mesurées).
-Décisions : D-6.3. Dette : marges et paliers à confirmer chez KDP ; couverture à brancher dans
-`visuals.ts` ; ancien livre >700 pages garde 0,75 po.
+Décisions : D-6.3. Dette : marges et paliers à confirmer chez KDP ; ancien livre >700 pages garde 0,75 po.
+
+Corrections après relecture (PR 18) : couverture et dos branchés sur `Book.trimFormat`
+(`context.ts`, `visuals.ts`, via `RunContext.trimFormat`) ; message aux lecteurs gardé au
+début ; préface de plus de 350 mots rangée en fin de livre ; en-tête courant mesuré à
+l'encre (≥ 7,85 mm du bord haut) pour les trois formats ; `Object.hasOwn` sur la table ;
+rendu réel avec gouttière à 0,625 et 0,75 po. Non vérifié ici : epubcheck absent du poste.

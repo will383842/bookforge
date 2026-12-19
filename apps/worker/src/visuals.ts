@@ -42,7 +42,7 @@ import {
   exportEbookJpg,
   exportFullWrapPdf,
   exportFullWrapPng,
-  expectedCoverGeometry,
+  type expectedCoverGeometry,
   expectedCoverGeometryForFormat,
   fondImporteEnSvg,
   getRenderBrowser,
