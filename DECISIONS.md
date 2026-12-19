@@ -7530,6 +7530,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 `base.sql.gz`, `assets.tar`, `exports.tar`, `manifest.json`, `livre.json`) et
 `packages/db/src/depot-sauvegardes.ts` (interface, version mémoire, version GitHub par `gh api` REST).
 **Écarts et choix.**
+
 - `sauvegarderLivre` reçoit en plus `depenseNanoUsd` et `options` (chemins, URL, exécuteur) : le
   texte de la tâche ne les listait pas, ils sont nécessaires. Le manifeste porte l'empreinte du dump.
 - `createBackup` tourne dans un dossier jetable : sa rotation n'efface jamais les sauvegardes
@@ -7543,6 +7544,6 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
   restent à 3.2-b.
 - `choisirReprise` s'arrête aussi quand des archives existent mais sont toutes illisibles, même
   pour un livre « neuf » : jamais de départ de zéro en silence.
-**Impact.** Aucune migration. Aucun appel réseau dans les tests (`gh` simulé).
-**Non couvert ici.** La marge d'argent après restauration (3.2-b) ; un secret dans une archive
-déjà compressée à l'intérieur des assets n'est pas détectable.
+  **Impact.** Aucune migration. Aucun appel réseau dans les tests (`gh` simulé).
+  **Non couvert ici.** La marge d'argent après restauration (3.2-b) ; un secret dans une archive
+  déjà compressée à l'intérieur des assets n'est pas détectable.
