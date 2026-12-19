@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { EXEMPLES, type EtatLivre } from "@bookforge/shared";
+import { calculerDepenses } from "./agregat";
+
+const somme = (xs: { centimes: number }[]): number => xs.reduce((s, x) => s + x.centimes, 0);
+
+describe("calculerDepenses", () => {
+  it("le total est égal à la somme des livres, des langues et des comptes (12 exemples)", () => {
+    const r = calculerDepenses(EXEMPLES, []);
+    expect(r.totalCentimes).toBe(EXEMPLES.reduce((s, e) => s + e.depense.totalCentimes, 0));
+    expect(somme(r.parLivre)).toBe(r.totalCentimes);
+    expect(somme(r.parLangue)).toBe(r.totalCentimes);
+    expect(somme(r.parCompte)).toBe(r.totalCentimes);
+    expect(Number.isInteger(r.totalCentimes)).toBe(true);
+  });
+
+  it("la répartition par mois n'existe pas dans l'état : « non mesuré », jamais 0", () => {
+    const r = calculerDepenses(EXEMPLES, []);
+    expect(r.parMois).toEqual({ mesure: false });
+  });
+
+  it("un livre illisible est signalé manquant : le total n'est plus présenté comme complet", () => {
+    const r = calculerDepenses(EXEMPLES, ["livre-casse"]);
+    expect(r.complet).toBe(false);
+    expect(r.manquants).toEqual(["livre-casse"]);
+    expect(r.totalCentimes).toBe(calculerDepenses(EXEMPLES, []).totalCentimes);
+  });
+
+  it("sans livre : total 0 mesuré et complet, listes vides", () => {
+    const r = calculerDepenses([], []);
+    expect(r).toMatchObject({ totalCentimes: 0, complet: true, parLivre: [], parLangue: [] });
+  });
+
+  it("additionne une même langue sur plusieurs livres", () => {
+    const termine = EXEMPLES.find((e) => e.depense.parLangue.length > 1) as EtatLivre;
+    const r = calculerDepenses([termine, termine], []);
+    const fr = termine.depense.parLangue.find((l) => l.langue === "fr");
+    expect(r.parLangue.find((l) => l.langue === "fr")?.centimes).toBe((fr?.centimes ?? 0) * 2);
+  });
+
+  it("une valeur non entière dans un état est refusée : le livre est compté manquant", () => {
+    const faux = {
+      ...EXEMPLES[0],
+      id: "ex-faux",
+      depense: { ...EXEMPLES[0]!.depense, totalCentimes: 10.5 },
+    } as EtatLivre;
+    const r = calculerDepenses([faux], []);
+    expect(r.manquants).toContain("ex-faux");
+    expect(r.totalCentimes).toBe(0);
+    expect(r.complet).toBe(false);
+  });
+
+  it("trie les livres du plus cher au moins cher", () => {
+    const r = calculerDepenses(EXEMPLES, []);
+    const c = r.parLivre.map((l) => l.centimes);
+    expect(c).toEqual([...c].sort((a, b) => b - a));
+  });
+});
