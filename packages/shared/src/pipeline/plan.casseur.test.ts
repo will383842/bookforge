@@ -51,7 +51,12 @@ function mold(overrides: Partial<MoldConfig> = {}): MoldConfig {
 }
 
 function options(overrides: Record<string, unknown> = {}) {
-  return launchOptionsSchema.parse({ title: "Livre du casseur", ...overrides });
+  // Défaut de langue `["fr"]` (tâche 2.1) : ces tests décrivent le plan bilingue.
+  return launchOptionsSchema.parse({
+    title: "Livre du casseur",
+    locales: ["fr", "en"],
+    ...overrides,
+  });
 }
 
 const cles = (steps: readonly { key: string }[]): string[] => steps.map((step) => step.key);

@@ -89,7 +89,7 @@ export async function loadClaudeMaxGateway(): Promise<LlmGateway> {
   let journal: LlmJournal | undefined;
   try {
     const { createPrismaClient } = await import("@bookforge/db");
-    journal = createPrismaJournal(createPrismaClient());
+    journal = createPrismaJournal(createPrismaClient(), (message) => console.warn(message));
   } catch {
     journal = undefined;
   }
