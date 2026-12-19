@@ -9,6 +9,7 @@
  */
 
 import { BookForgeError } from "@bookforge/shared";
+import type { MotifGarde } from "./garde";
 import type { LlmJournal } from "./journal";
 import { noopJournal, tolerantJournal } from "./journal";
 import { getSharedQueue, type LlmQueue } from "./queue";
@@ -550,6 +551,12 @@ export class Gateway implements LlmGateway {
   }
 
   #classify(error: unknown, message: string): LlmFailure {
+    // Refus de la garde d'argent : pause « quota » sans heure de reprise (c'est un plafond à
+    // relever, pas une fenêtre qui se rouvre) et sans avancer la progression 15 → 30 → 60.
+    const motifGarde = (error as { motifGarde?: unknown } | null)?.motifGarde;
+    if (typeof motifGarde === "string" && isQuotaExhausted(error)) {
+      return { kind: "quota_exhausted", message, motif: motifGarde as MotifGarde };
+    }
     if (isQuotaExhausted(error)) {
       const now = this.#now();
       // L'heure annoncée par le service prime sur la progression aveugle (docs/05 §3).

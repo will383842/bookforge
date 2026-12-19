@@ -7524,6 +7524,72 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
+## D-162 — La garde d'argent : réserver avant chaque appel payant, solder après (tâche 2.4-a)
+
+**Quoi.** Chaque appel payant de l'API facturée (`ApiKeyTransport.#appelerGarde`, seul endroit où
+il part) réserve son coût MAXIMAL auprès d'une `GardeDepense`, puis la solde au coût réel. Montants
+en nano-dollars `bigint` (`packages/llm/src/tarifs.ts`), jamais de flottant. Un modèle sans prix est
+refusé, jamais compté à 0. Implémentation base : `apps/worker/src/garde-depense.ts` (verrou
+`SELECT … FOR UPDATE` sur le livre, plafond = `PipelineRun.maxCostUsd` du run courant, dépense =
+somme de `COALESCE(costUsd, reservedUsd)` sur les lignes `reservedUsd IS NOT NULL` de TOUS les runs
+du livre). Le refus passe par la voie « quota » (`kind` reste `quota_exhausted`, champ `motif`
+ajouté) : les dix appelants le mettent déjà en pause sans perdre de tentative.
+
+**Pourquoi.** Sans plafond appliqué avant l'appel, un livre peut dépenser sans limite ; les
+relances (`max_tokens` à 128 000, `pause_turn`, schéma) multiplient les appels d'un seul `send`.
+
+**Choix où les consignes laissaient une marge.**
+
+- `enveloppe` (option de `creerGardeDepense`) : plafond absolu en nano-dollars ; le plafond effectif
+  est le plus petit de l'enveloppe et du plafond du run.
+- Garde obligatoire seulement en mode `api-key` (le seul facturé à l'appel). En forfait : aucune
+  réserve, 0 $, rien à garder.
+- `main.ts` (hors liste des fichiers autorisés) reçoit UNE ligne : le worker sert plusieurs livres,
+  donc `creerGardeParRun` déduit le livre du run. Sans elle, `passerelleDuMode` refuse de démarrer
+  en `api-key`. Écart minimal et nécessaire.
+- Un appel sans `runId` est refusé en mode réel (`reserve_impossible`) : pas de dépense hors livre.
+- Langue d'une ligne de `depenseDuLivre` : colonne `language`, sinon déduite de l'étape (voir
+  « Corrections après relecture » ci-dessous : la garde écrit désormais la langue).
+- Les lignes `reservee`/`soldee` ne portent pas `outcome: "ok"` : les lecteurs de `tribunal.ts`
+  (idempotence par passe) ne les voient pas. Aucun changement nécessaire dans `tribunal.ts`.
+- Migration : aucune (colonnes de la 2.1 suffisantes).
+
+**Impact.** `LlmFailure.motif` (facultatif) ; `MotifGarde` ; `passerelleDuMode` accepte `garde` et
+`modeles`. Dette : `motif` `commande_en_attente` (arbitrage 5) sera ajouté par 3.3-b.
+
+### D-162 bis — Corrections après relecture de la garde d'argent (tâche 2.4-a)
+
+Règles tranchées par le pilote, appliquées dans l'ordre de `CORRECTIONS-PR.md` (PR 23).
+
+- **Plafond par langue.** La garde compare le plafond à la dépense de SA langue seulement. Français
+  = tout ce qui n'appartient pas à une autre langue : plafond du run (60 $ par défaut). Chaque autre
+  langue : `PLAFOND_LANGUE_DEFAUT_NANO` = 20 $. Une étape est rangée par `langueDeLEtape` : colonne
+  `language`, sinon clé `T1`–`T5`, `J18`, `TRIBUNAL` ou `FABRICATION` suivie d'un code de langue
+  (`T4:en:tour:1`, `J18:en`…), sinon français. La réserve écrit la langue de la ligne. **Dette 2.4-b :**
+  le plafond d'une langue n'est pas encore réglable par livre (console) ; `enveloppe` reste le seul
+  réglage.
+- **Recherche web.** `max_uses` 10 → 5 (`RECHERCHES_MAX`). Réserve d'entrée = (recherches + 1) × la
+  demande + cumul des résultats relus à chaque passage (R(R+1)/2 résultats × 15 000 jetons,
+  `JETONS_PAR_RESULTAT_RECHERCHE`) + R × 0,01 $. Constantes **« à mesurer au premier essai réel »** :
+  les 400 000 jetons forfaitaires disparaissent.
+- **Arrêt d'argent.** `plafond`, `plafond_absent`, `modele_sans_prix`, `echeance` : le motif voyage
+  dans l'erreur (`details.motifGarde`, `StepOutcome.motifGarde`, `JudgeOutcome.motifGarde`) et le run
+  passe en `paused_user` avec « Arrêt d'argent (motif) : … » ; le battement ne réveille que
+  `paused_quota`. `reserve_impossible` reste une attente réveillable (base en panne = passager).
+- **Solde à 0 seulement si rien n'a pu partir** : HTTP 4xx/529 avant tout évènement, `ENOTFOUND`,
+  `ECONNREFUSED`, `EAI_AGAIN`, annulation avant envoi. Toute autre panne garde la réserve. Réponse
+  reçue sans `usage` complet (entrée et sortie chiffrées) : réserve gardée, jamais 0.
+- **Montant illisible dans le relevé** : `BookForgeError` claire (dans `depenseDuLivre` et dans la
+  garde), jamais une ligne ignorée. Un montant mesuré nul (`null`) compte la réserve.
+- **Transaction de réserve** : `maxWait` 20 s, `timeout` 30 s (défauts Prisma : 2 s et 5 s).
+- **Modèles d'un livre neuf (point 9) — reporté à 2.4-b.** Le choix « nouveaux modèles pour un livre
+  créé maintenant, anciens pour un livre commencé » exige un marqueur par livre (colonne dans
+  `schema.prisma`, zone single-writer) ou la lecture du livre dans `gateway.ts` (`modelResolver` ne
+  reçoit que l'intention). `passerelleDuMode` accepte déjà `modeles: "nouveaux"` ; `main.ts` ne le
+  passe pas, donc TOUT part encore sur les anciens modèles. À faire en 2.4-b : marqueur par livre,
+  puis résolveur par `runId`.
+- **Conflit avec 2.1 dans `main.ts` (point 10)** : les deux sont gardés — l'avertissement du journal
+  (`createPrismaJournal(prisma, log.warn)`) ET `garde: creerGardeParRun(prisma)`.
 ## D-6.3 — Formats du livre et début allégé (tâche 6.3)
 
 **Quoi.** Une table unique `TRIM_FORMATS` (`packages/fabrication/src/formats.ts`) : 5×8, 5,5×8,5,

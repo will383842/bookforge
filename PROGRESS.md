@@ -1134,6 +1134,14 @@ anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
+## Tâche 2.4-a — corrections après relecture (PR 23)
+
+Fait : fusion de `lot-1-clarte` (2.1 en squash), D-161 renumérotée D-162 ; transaction de réserve
+avec `maxWait`/`timeout` ; montant nul = réserve ; plafond par langue (fr 60 $, autres 20 $) ;
+recherche web à 5 usages et pire cas réaliste ; arrêts d'argent jamais réveillés seuls ; solde à 0
+uniquement si rien n'a pu partir ; usage incomplet = réserve gardée ; relevé illisible = erreur.
+Décisions : voir D-162 bis. Dette : plafond de langue réglable par livre et modèles par livre (2.4-b) ;
+constantes de recherche web à mesurer au premier essai réel.
 ## Tâche 6.3 — formats du livre et début allégé (branche claude/tache-6-3-formats)
 
 Fait : table `TRIM_FORMATS`, gouttière à 4 paliers (>700 = 0,875 po), boucle bornée, CSS par
