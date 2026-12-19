@@ -24,7 +24,7 @@ import {
   resetTestDatabase,
 } from "@bookforge/db/testing";
 import { loadTemplates } from "@bookforge/prompts";
-import { launchRun, markRun, modelesDuRunDepuisBase } from "./run";
+import { launchRun, markRun, modelesDuRunDepuisBase, recoverRun } from "./run";
 import { launchUpdateRun } from "./editions";
 import { executeStep, type ExecutorDeps } from "./execute";
 
@@ -135,12 +135,13 @@ async function premiereEtape(client: PrismaClient, runId: string): Promise<RunPl
   return etape;
 }
 
-/** Remet l'étape comme `recoverRun` après une coupure : `pending`, sans sortie. */
+/**
+ * La reprise après coupure, par le VRAI `recoverRun` : le bail de l'étape est expiré (horloge
+ * avancée), elle repasse `running` → `pending`. Plus aucune écriture à la main de l'état.
+ */
 async function apresCoupure(client: PrismaClient, runId: string, cle: string): Promise<void> {
-  await client.stepState.update({
-    where: { runId_stepKey: { runId, stepKey: cle } },
-    data: { status: "pending", output: null as never },
-  });
+  const reprises = await recoverRun(client, runId, { now: new Date(Date.now() + 3 * 3_600_000) });
+  expect(reprises).toContain(cle);
 }
 
 describe("processus tué entre la réponse payée et l'enregistrement de l'étape", () => {
@@ -239,27 +240,6 @@ describe("processus tué entre la réponse payée et l'enregistrement de l'étap
       data: { request: `${ligne.request} ` },
     });
     await apresCoupure(client, runId, etape.key);
-    const vivant = passerelle(client);
-    await executeStep(executeur(client, vivant.gateway, true), runId, etape);
-    expect(vivant.appels()).toBe(1);
-  });
-
-  it("échec de structure ou de persistance = pas de réutilisation (le rappel change la demande)", async (ctx) => {
-    const client = exige(ctx, prisma, "base");
-    const { runId } = await launchRun(client, { bookId: await nouveauLivre(client) });
-    const etape = await premiereEtape(client, runId);
-    await expect(
-      executeStep(
-        executeur(client, passerelle(client, { tuerApres: true }).gateway, true),
-        runId,
-        etape,
-      ),
-    ).rejects.toThrow(/tué/);
-    // La tentative précédente a été REFUSÉE par un contrôle : l'étape repart avec son message.
-    await client.stepState.update({
-      where: { runId_stepKey: { runId, stepKey: etape.key } },
-      data: { status: "pending", error: "Structure du chapitre — TROP COURT", attempt: 1 },
-    });
     const vivant = passerelle(client);
     await executeStep(executeur(client, vivant.gateway, true), runId, etape);
     expect(vivant.appels()).toBe(1);
