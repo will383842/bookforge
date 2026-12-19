@@ -7524,7 +7524,7 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
-## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+## D-172 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 **Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
 commandes (déclenchement de `livre.yml`), derrière les 29 règles de l'audit
@@ -7557,7 +7557,7 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
 
-## D-161b — Corrections de la PR 24 (3.8b) après relecture
+## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
 
 **Quoi.** (1) Liste des livres paginée (`Link rel="next"`, 100 par page, 10 pages au plus, sinon
 échec « Trop de livres » ; l'ETag ne vaut que pour une liste d'une page) et garde « ce livre
