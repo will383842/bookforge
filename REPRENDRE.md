@@ -14,6 +14,7 @@
 - #9 (3.8a, contrat de la console) : relue, dix corrections en routine cloud sur la même branche.
 - En routines cloud : 2.1 (réglages en base ; relecture Sonnet puis Opus) et 1.5 (outil d'essai). Consignes : `CONSIGNES-VAGUE-3.md`.
 - Ensuite : 2.4, puis les tâches qui dépendent de 2.1 et 3.8a. Écrans 3.8b à 3.8m : seulement après l'accord de Will sur la maquette.
+- 6.1 : planche des quatre schémas prête (`maquette/schemas.html`), attend l’accord de Will avant 6.2.
 - À faire avant tout livre lancé sur ce PC : relancer le seed (profil « Williams Jullin » ajouté par #6).
 
 ## Décisions de Will

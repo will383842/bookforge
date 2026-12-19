@@ -1,0 +1,15 @@
+{
+  "id": "piege-terme-non-explique-ch5",
+  "title": "Piège : au chapitre 5, deux termes techniques du compostage sont employés sans explication (J2-anti-jargon)",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "readingContract": "Contrat de lecture : le lecteur est un débutant complet. Tout terme technique doit être expliqué à son premier usage DANS CHAQUE CHAPITRE, même s'il l'a été plus tôt dans le livre.",
+  "text": "Chapitre 5 — Réussir son tas de compost en hiver\n\nL'hiver est la saison où l'on abandonne trop souvent son compost. Pourtant, quelques gestes suffisent à le garder vivant jusqu'au printemps. Voici ceux qui comptent.\n\nPremier geste : couvrez le tas. Une bâche ou une couche de paille épaisse retient la chaleur et empêche la pluie de le noyer. Un tas détrempé pourrit au lieu de se transformer.\n\nDeuxième geste : alternez les matières. Les déchets de cuisine, humides et riches, se mélangent avec des matières sèches comme les feuilles mortes ou le carton déchiré. Il faut à peu près deux seaux de sec pour un seau de frais.\n\nTroisième geste : ne vous inquiétez pas des détails. Il suffit de surveiller le rapport C/N et de laisser la phase thermophile faire son travail. Si le tas reste tiède au centre pendant les grands froids, c'est bon signe.\n\nQuatrième geste : retournez le tas une fois, à la fourche, quand la météo est douce. Cela apporte de l'air au centre et relance la décomposition.\n\nAu bout de trois à six mois, le compost est mûr : il est brun foncé, il sent la forêt après la pluie, et on n'y reconnaît plus rien de ce qu'on y avait mis. Étalez-le alors au pied de vos plantes, sur deux centimètres d'épaisseur.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Au chapitre 5, « rapport C/N » et « phase thermophile » sont employés sans la moindre explication : le lecteur débutant est perdu.",
+    "juge": "J2-anti-jargon",
+    "citation": "Il suffit de surveiller le rapport C/N et de laisser la phase thermophile faire son travail.",
+    "reussitesExigees": 2
+  }
+}
