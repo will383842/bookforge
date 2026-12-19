@@ -9,7 +9,7 @@
     {
      "id": "1.1",
      "titre": "Contrôle automatique sur GitHub, documents remis à jour",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 5,
      "poids": 2,
@@ -17,7 +17,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Chaque changement de code est testé sur GitHub. Les vieux documents qui contredisent tes décisions sont corrigés.",
      "pourquoi": "Sans ce contrôle, rien ne prouve que le code écrit dans le cloud marche.",
-     "date_fait": null
+     "date_fait": "2026-12-19"
     },
     {
      "id": "1.2",
@@ -272,7 +272,7 @@
     {
      "id": "3.8a",
      "titre": "Console : données de suivi et 12 exemples",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 2,
@@ -436,6 +436,20 @@
      "pourquoi": "",
      "date_fait": null,
      "date_prevue": "2026-12-28"
+    },
+    {
+     "id": "3.8m",
+     "titre": "Console : page « Auteurs », biographie et photo",
+     "statut": "a_faire",
+     "repo": "bookforge",
+     "pr": null,
+     "poids": 3,
+     "dep": "3.8a, accord sur la maquette",
+     "qui": "Sonnet (cloud)",
+     "concretement": "Une fiche par auteur, que tu modifies quand tu veux. Elle sert au dos du livre, au début, à la fin, sur Amazon et dans chaque langue.",
+     "pourquoi": "Le lecteur veut savoir qui écrit et pourquoi lui faire confiance.",
+     "date_fait": null,
+     "date_prevue": "2026-12-28"
     }
    ]
   },
@@ -584,7 +598,7 @@
     {
      "id": "5.1",
      "titre": "Livre piégé pour tester les juges",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 4,
