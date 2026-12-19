@@ -1,0 +1,13 @@
+# Décisions de la tâche 3.8d (à reporter dans `DECISIONS.md` par l'orchestrateur)
+
+`DECISIONS.md` et `PROGRESS.md` ne sont pas dans la liste des fichiers autorisés de la tâche : ces notes vivent ici pour ne pas créer de conflit avec les tâches parallèles.
+
+1. **Registres des types et des styles.** Le registre partagé (tâches 4a.1 et 4a.3) n'existe pas. `registres.ts` porte les six types et les cinq styles de `CORRECTIONS.md`. Chaque type est relié à un moule de `MOLD_KEYS` et les bornes de longueur sont gardées par un test contre `@bookforge/shared`. À remplacer, dans ce seul fichier, quand le registre existera.
+2. **Place d'Axion-IA.com.** L'écran la fait choisir (consigne 5), mais `commandeSchema` n'a qu'un booléen `mentionAxionIa`. La place est gardée dans le brouillon et montrée au récapitulatif avec la mention « la place n'est pas encore transmise au moteur ». Il faut un champ dans le contrat (`packages/shared`, zone à écrivain unique).
+3. **Titre au caractère près.** Le brouillon garde le titre tel quel. Seule la commande, par `commandeSchema`, retire les espaces au début et à la fin.
+4. **Estimation du coût.** Aucun estimateur n'existe. Repère de `moteur.md` : 35 à 70 $ pour 25 000 mots, marqué supposé, mis à l'échelle de la longueur. Affiché « estimation ». Le plafond reste le garde-fou.
+5. **Lancement non branché.** `lancementBranche()` renvoie `false` : ni `lib/source/actions.ts` (3.8b) ni `livre.yml` n'existent sur cette branche. Aucun bouton « Lancer le livre ». La commande `lancer` est déjà construite et validée (`construireCommandeLancer`, testée) : le branchement ajoutera seulement l'appel à `envoyerCommande` et passera le drapeau à `true`.
+6. **Identifiant de commande.** Créé une seule fois avec le brouillon (`idCommande`) et impossible à changer par l'enregistrement : double clic et nouvel essai ne font qu'une commande.
+7. **Format papier par défaut.** 5,5 × 8,5 pouces, proposé parmi trois formats. Le format habituel de Will est encore à confirmer (PLAN.md, « avant le premier vrai livre »).
+8. **Adresse de l'ancien formulaire.** `/nouveau` devient l'assistant ; l'ancien formulaire est à `/nouveau/ancien` (fichiers `formulaire.tsx` et `actions.ts` inchangés). Les tests `parcours.spec.ts` et `exigences-ux.spec.ts` ouvrent encore `/nouveau` pour l'ancien formulaire : ils ne sont pas dans la liste des fichiers autorisés et doivent viser `/nouveau/ancien` (à faire par l'orchestrateur ou 3.8k).
+9. **Contrôle de version des brouillons.** Comme les fiches auteur : un enregistrement venu d'un onglet qui connaît une version plus ancienne est refusé, le texte saisi reste, et « Garder mon texte » l'enregistre par-dessus.
