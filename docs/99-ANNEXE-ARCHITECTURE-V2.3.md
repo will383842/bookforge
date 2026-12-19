@@ -414,10 +414,10 @@ Limite KDP par compte (les mises à jour ne comptent pas). Impact direct sur vot
 
 ## K.3 Prix, redevances et poids du fichier (décisif pour un livre illustré)
 
-- **70 % de redevances** : prix entre 2,99 et 9,99 $ (marchés éligibles dont France/US/UK/DE), MOINS **0,15 $ par Mo de fichier**. Un ebook illustré mal optimisé de 20 Mo perd 3 $ par vente — plus que la marge de beaucoup de livres.
+- **70 % de redevances** : prix entre 2,99 et 12,99 $ (2,69 à 12,99 € en France et en Allemagne, 1,77 à 12,99 £ au Royaume-Uni ; barème KDP en vigueur depuis le 07/07/2026), MOINS **0,15 $ par Mo de fichier**. Un ebook illustré mal optimisé de 20 Mo perd 3 $ par vente — plus que la marge de beaucoup de livres.
 - **35 %** : hors fourchette de prix, sans frais de livraison.
 - **Intégration dans l'outil** : module d'optimisation du poids en fin de fabrication — compression des images ebook à 150 DPI (300 DPI réservé au print), conversion WebP/JPEG optimisée, **budget de poids cible < 5 Mo par livre**, affichage du coût de livraison et de la redevance nette par prix dans la console. Le calculateur de prix du Kit KDP (Z6) utilise ces chiffres réels.
-- **Broché** : 60 % moins coût d'impression (~2,75 $ pour 200 pages N&B 6×9"). Nos intérieurs print restent en noir et blanc de haute qualité (la couleur ferait presque tripler le coût d'impression) — les schémas de la charte sont donc TESTÉS en N&B par J11, pour l'e-ink ET pour le print. **Relié (hardcover)** disponible sur KDP également — option activable par livre.
+- **Broché** : 50 % du prix hors taxe sous 9,99 $ ou € (7,99 £), 60 % à partir de ce seuil, moins coût d'impression (~2,75 $ pour 200 pages N&B 6×9"). Nos intérieurs print restent en noir et blanc de haute qualité (la couleur ferait presque tripler le coût d'impression) — les schémas de la charte sont donc TESTÉS en N&B par J11, pour l'e-ink ET pour le print. **Relié (hardcover)** disponible sur KDP également — option activable par livre.
 - **KDP Select / Kindle Unlimited** : exclusivité ebook Amazon 90 jours contre visibilité KU (rémunération ~0,004-0,005 $/page lue). Décision STRATÉGIQUE par livre, proposée avec analyse dans le Kit de lancement — attention : Select est incompatible avec la vente de l'ebook sur Kobo/Google Play (l'audio n'est pas concerné).
 
 ## K.4 Le tour complet des formats Kindle (vérifié)

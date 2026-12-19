@@ -14,8 +14,8 @@ import { noopJournal, tolerantJournal } from "./journal";
 import { getSharedQueue, type LlmQueue } from "./queue";
 import { isQuotaExhausted, parseResetHint, quotaRetryAt } from "./quota";
 import { resolveModel, type ResolvedModel } from "./models";
-import { DEFAULT_TIMEOUT_MS, isTransient, withRetry, withTimeout } from "./retry";
-import type { LlmFailure, LlmGateway, LlmRequest, LlmResult, LlmUsage } from "./types";
+import { DEFAULT_TIMEOUT_MS, estPassagere, isTransient, withRetry, withTimeout } from "./retry";
+import type { LlmFailure, LlmGateway, LlmRequest, LlmResult, LlmTokens, LlmUsage } from "./types";
 
 /** Ce qu'une passerelle concrète doit savoir faire : rendre du texte, ou lever. */
 export interface LlmTransport {
@@ -26,7 +26,53 @@ export interface LlmTransport {
     model: string;
     /** Consigne de correction, présente uniquement à la relance de schéma. */
     correction?: string;
-  }): Promise<{ text: string; approxTokens?: number }>;
+    /** Annulé au dépassement du délai : un transport qui le respecte coupe vraiment l'appel. */
+    signal?: AbortSignal;
+  }): Promise<{
+    text: string;
+    approxTokens?: number;
+    /** Jetons séparés, quand le transport les connaît (API facturée). */
+    tokens?: LlmTokens;
+    /**
+     * Raison d'arrêt rendue par le service. Quand elle est connue, la troncature n'est PLUS
+     * devinée sur un JSON non refermé : le transport a déjà tranché.
+     */
+    stopReason?: string;
+  }>;
+  /** Vrai si un délai dépassé se réessaie (borné par `retry.ts`). Absent : pas de relance. */
+  readonly retryOnTimeout?: boolean;
+}
+
+/** Les jetons que porte une erreur levée par un transport (refus, vide, coupé). */
+function tokensDeLErreur(error: unknown): LlmTokens | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const brut = (error as { usage?: unknown }).usage;
+  if (typeof brut !== "object" || brut === null) return undefined;
+  const t = brut as Partial<LlmTokens>;
+  if (typeof t.inputTokens !== "number" || typeof t.outputTokens !== "number") return undefined;
+  return {
+    inputTokens: t.inputTokens,
+    outputTokens: t.outputTokens,
+    cacheCreationTokens: t.cacheCreationTokens ?? 0,
+    cacheReadTokens: t.cacheReadTokens ?? 0,
+    model: t.model,
+    compte: t.compte,
+    ...(t.sortieEstimee ? { sortieEstimee: true as const } : {}),
+  };
+}
+
+function additionner(a: LlmTokens | undefined, b: LlmTokens | undefined): LlmTokens | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    cacheCreationTokens: a.cacheCreationTokens + b.cacheCreationTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+    model: b.model ?? a.model,
+    compte: b.compte ?? a.compte,
+    ...(a.sortieEstimee || b.sortieEstimee ? { sortieEstimee: true as const } : {}),
+  };
 }
 
 export interface GatewayOptions {
@@ -92,7 +138,16 @@ function firstBalanced(text: string, open: string, close: string): string | unde
   return undefined;
 }
 
-export function extractJson(text: string): unknown {
+export interface ExtractJsonOptions {
+  /**
+   * Nomme « COUPÉE » une réponse dont le JSON ne se referme pas (défaut : oui). À désactiver
+   * quand le transport connaît le `stop_reason` : la coupure est alors décidée par lui, et un
+   * JSON invalide en fin de tour normale n'est pas une réponse coupée.
+   */
+  devinerCoupure?: boolean;
+}
+
+export function extractJson(text: string, options: ExtractJsonOptions = {}): unknown {
   // `String(text ?? "")` : la garantie annoncée est « ne lève qu'une BookForgeError ».
   // Un appelant qui passerait `undefined` obtenait un `TypeError` sur `.trim()`.
   const trimmed = String(text ?? "").trim();
@@ -154,7 +209,7 @@ export function extractJson(text: string): unknown {
    * illisible l'invite à le réécrire pareil, lui dire qu'il a été coupé l'invite à le
    * raccourcir. C'est la différence entre trois tentatives perdues et une qui aboutit.
    */
-  if (balanced === undefined && trimmed.includes(open)) {
+  if (options.devinerCoupure !== false && balanced === undefined && trimmed.includes(open)) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
       `La réponse a été COUPÉE avant la fin : le « ${open} » ouvrant n'est jamais refermé ` +
@@ -252,49 +307,63 @@ export class Gateway implements LlmGateway {
     let networkRetries = 0;
     let lastText = "";
     let approxTokens: number | undefined;
+    let tokens: LlmTokens | undefined;
     let correction: string | undefined;
 
     // Deux passages au maximum : l'appel, puis UNE relance citant l'erreur de validation
     // (docs/05 §2). Pas de boucle — docs/05 §4 interdit de « boucler stupidement ».
     for (let pass = 0; pass < 2; pass += 1) {
-      let sent: { text: string; approxTokens?: number };
+      let sent: Awaited<ReturnType<LlmTransport["send"]>>;
       try {
         const attempt = await withRetry(
           () =>
             withTimeout(
-              this.#transport.send({ request, model: resolved.id, correction }),
+              (signal) => this.#transport.send({ request, model: resolved.id, correction, signal }),
               delaiDeLAppel(this.#timeoutMs, request),
               request.promptKey,
             ),
           {
             sleep: this.#sleep,
             // Un quota n'est PAS transitoire : le réessayer immédiatement martèlerait le
-            // service alors que la fenêtre est fermée (ADR-10).
-            isRetryable: (error) => !isQuotaExhausted(error) && isTransient(error),
+            // service alors que la fenêtre est fermée (ADR-10). Un délai dépassé ne se
+            // réessaie que pour les transports qui le demandent (API facturée).
+            isRetryable: (error) =>
+              !isQuotaExhausted(error) &&
+              (isTransient(error) ||
+                (this.#transport.retryOnTimeout === true &&
+                  !(error as { enFlux?: unknown }).enFlux &&
+                  /abandonné après/.test(String(error)))),
           },
         );
         sent = attempt.value;
         networkRetries += attempt.attempts - 1;
       } catch (error) {
+        // Un refus, une réponse vide ou coupée ont été PAYÉS : leurs jetons remontent.
+        const payes = tokensDeLErreur(error);
+        tokens = additionner(tokens, payes);
+        if (payes) approxTokens = (approxTokens ?? 0) + payes.inputTokens + payes.outputTokens;
         return this.#fail<T>(request, resolved, started, error, {
           schemaRetries,
           networkRetries,
           responseText: lastText,
           approxTokens,
+          tokens,
         });
       }
 
       lastText = sent.text;
+      tokens = additionner(tokens, sent.tokens);
       // On ADDITIONNE : une relance de schéma est un SECOND appel réellement payé. Écraser
       // le compte ne rapporterait que le dernier, et le modèle de coût-temps du wizard
       // (docs/05 §3, docs/19 R1 « affichage honnête ») sous-évaluerait précisément les
       // appels ratés, qui sont les plus chers.
       if (sent.approxTokens !== undefined) approxTokens = (approxTokens ?? 0) + sent.approxTokens;
 
-      const parsed = this.#validate(request, sent.text);
+      const parsed = this.#validate(request, sent.text, sent.stopReason === undefined);
       if (parsed.ok) {
         this.#quotaStreak = 0;
         const usage = this.#usage(started, resolved, {
+          tokens,
           approxTokens,
           schemaRetries,
           networkRetries,
@@ -323,17 +392,18 @@ export class Gateway implements LlmGateway {
       resolved,
       started,
       new BookForgeError("LLM_OUTPUT_INVALID", correction ?? "Sortie non conforme au schéma."),
-      { schemaRetries, networkRetries, responseText: lastText, approxTokens },
+      { schemaRetries, networkRetries, responseText: lastText, approxTokens, tokens },
     );
   }
 
   #validate(
     request: LlmRequest,
     text: string,
+    devinerCoupure = true,
   ): { ok: true; data: unknown } | { ok: false; correction: string } {
     let payload: unknown;
     try {
-      payload = extractJson(text);
+      payload = extractJson(text, { devinerCoupure });
     } catch (error) {
       return {
         ok: false,
@@ -427,11 +497,17 @@ export class Gateway implements LlmGateway {
   #usage(
     started: number,
     resolved: { id: string; fellBack: boolean },
-    counts: { approxTokens?: number; schemaRetries: number; networkRetries: number },
+    counts: {
+      approxTokens?: number;
+      schemaRetries: number;
+      networkRetries: number;
+      tokens?: LlmTokens;
+    },
   ): LlmUsage {
     return {
       durationMs: this.#now().getTime() - started,
       approxTokens: counts.approxTokens,
+      ...(counts.tokens ? counts.tokens : {}),
       resolvedModel: resolved.id,
       fellBack: resolved.fellBack,
       schemaRetries: counts.schemaRetries,
@@ -449,6 +525,7 @@ export class Gateway implements LlmGateway {
       networkRetries: number;
       responseText: string;
       approxTokens?: number;
+      tokens?: LlmTokens;
     },
   ): Promise<LlmResult<T>> {
     const message = error instanceof Error ? error.message : String(error);
@@ -480,11 +557,15 @@ export class Gateway implements LlmGateway {
       this.#quotaStreak += 1;
       return { kind: "quota_exhausted", message, retryAt };
     }
+    // Refus du modèle : définitif, ce n'est pas un défaut de schéma.
+    if ((error as { refus?: unknown } | null)?.refus === true) return { kind: "refused", message };
     if (error instanceof BookForgeError && error.code === "LLM_OUTPUT_INVALID") {
       return { kind: "schema_error", message };
     }
     if (/abandonné après/.test(message)) return { kind: "timeout", message };
-    if (isTransient(error)) return { kind: "network_error", message };
+    // `estPassagere` et non `isTransient` : une coupure en plein flux n'est pas renvoyée, mais
+    // c'est une panne de réseau, pas un refus du modèle.
+    if (estPassagere(error)) return { kind: "network_error", message };
     return { kind: "refused", message };
   }
 }

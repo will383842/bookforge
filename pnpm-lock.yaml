@@ -253,6 +253,9 @@ importers:
 
   packages/llm:
     dependencies:
+      '@anthropic-ai/sdk':
+        specifier: 0.116.0
+        version: 0.116.0(zod@3.25.76)
       '@bookforge/shared':
         specifier: workspace:*
         version: link:../shared
