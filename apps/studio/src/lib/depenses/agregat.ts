@@ -8,11 +8,54 @@
  */
 import type { EtatLivre } from "@bookforge/shared";
 
+export interface LigneLangue {
+  code: string;
+  nom: string;
+  centimes: number;
+  /** Nul = « non mesuré » : jamais un montant inventé. */
+  plafondCentimes: number | null;
+}
+
 export interface LigneLivre {
   id: string;
   titre: string;
   centimes: number;
+  /** Plafond de TOUT le livre (somme des langues, voir `plafondFrancais`). */
   plafondCentimes: number;
+  langues: LigneLangue[];
+}
+
+/**
+ * `depense.plafondCentimes` est le total de TOUTES les langues (arbitrage du pilote). Le
+ * plafond du français est ce total moins la somme des plafonds des autres langues. Négatif :
+ * nul (« non mesuré »).
+ */
+export function plafondFrancais(e: EtatLivre): number | null {
+  const autres = e.langues.reduce((s, l) => s + l.plafondCentimes, 0);
+  const reste = e.depense.plafondCentimes - autres;
+  return reste >= 0 ? reste : null;
+}
+
+/** Une ligne par langue : le français d'abord, puis les langues du livre dans leur ordre. */
+export function lignesLangues(e: EtatLivre): LigneLangue[] {
+  const fr = e.depense.parLangue.find((l) => l.langue === "fr");
+  const lignes: LigneLangue[] = [
+    {
+      code: "fr",
+      nom: "Français",
+      centimes: fr?.centimes ?? 0,
+      plafondCentimes: plafondFrancais(e),
+    },
+  ];
+  for (const l of e.langues) {
+    lignes.push({
+      code: l.code,
+      nom: l.nom.charAt(0).toLocaleUpperCase("fr-FR") + l.nom.slice(1),
+      centimes: l.depenseCentimes,
+      plafondCentimes: l.plafondCentimes,
+    });
+  }
+  return lignes;
 }
 
 export interface ResumeDepenses {
@@ -58,6 +101,7 @@ export function calculerDepenses(
       titre: e.titre,
       centimes: e.depense.totalCentimes,
       plafondCentimes: e.depense.plafondCentimes,
+      langues: lignesLangues(e),
     });
     for (const l of e.depense.parLangue)
       langues.set(l.langue, (langues.get(l.langue) ?? 0) + l.centimes);

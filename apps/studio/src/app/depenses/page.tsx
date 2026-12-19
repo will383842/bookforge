@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { Wallet } from "lucide-react";
 import { Badge, BandeauErreur, Carte, EtatVide, formaterDollars } from "@/components/ui";
-import { calculerDepenses } from "@/lib/depenses/agregat";
-import { quand } from "@/lib/depenses/format";
 import { chargerLivres } from "@/lib/depenses/livres";
+import { phraseDonneeAncienne, preparerVue } from "@/lib/depenses/vue";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +25,8 @@ export default async function Depenses(): Promise<ReactNode> {
       />
     );
   }
-  const r = calculerDepenses(c.livres, []);
+  const { resume: r, raisons, vide } = preparerVue(c);
+  const ancienne = phraseDonneeAncienne(c);
   const noms = new Map<string, string>([["fr", "Français"]]);
   for (const l of c.livres) for (const x of l.langues) noms.set(x.code, x.nom);
   const nom = (code: string): string => {
@@ -44,14 +44,13 @@ export default async function Depenses(): Promise<ReactNode> {
         </p>
       </div>
 
-      {(c.depuisCache || c.horsLigne) && (
+      {ancienne !== null && (
         <div
           role="status"
           data-testid="donnee-ancienne"
           className="rounded-[var(--radius-carte)] border border-bord bg-fond-doux px-5 py-3 text-sm"
         >
-          {c.horsLigne ? "Pas d'internet. " : ""}Ces chiffres viennent de la dernière lecture,{" "}
-          {quand(c.lueLe)}.
+          {ancienne}
         </div>
       )}
 
@@ -67,12 +66,20 @@ export default async function Depenses(): Promise<ReactNode> {
           </p>
           <p className="text-sm text-encre-douce">
             Le vrai total est plus élevé que celui affiché. Livre{r.manquants.length > 1 ? "s" : ""}{" "}
-            illisible{r.manquants.length > 1 ? "s" : ""} : {r.manquants.join(", ")}.
+            illisible{r.manquants.length > 1 ? "s" : ""}.
           </p>
+          <ul className="mt-2 list-disc pl-5 text-sm" data-testid="livres-manquants">
+            {r.manquants.map((id) => (
+              <li key={id}>
+                <span className="break-words">{id}</span>
+                {raisons.has(id) ? ` : ${raisons.get(id)}` : " : un montant n'est pas lisible."}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
-      {r.parLivre.length === 0 && r.complet ? (
+      {vide ? (
         <EtatVide
           icone={Wallet}
           titre="Aucune dépense pour l'instant"
@@ -108,17 +115,33 @@ export default async function Depenses(): Promise<ReactNode> {
               data-testid="par-livre"
             >
               {r.parLivre.map((l) => (
-                <li
-                  key={l.id}
-                  className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-3"
-                >
-                  <span className="min-w-0 break-words font-medium">{l.titre}</span>
-                  <span className="text-sm">
-                    {formaterDollars(l.centimes)}{" "}
-                    <span className="text-encre-douce">
-                      sur {formaterDollars(l.plafondCentimes)}
+                <li key={l.id} className="px-5 py-3" data-testid={`livre-${l.id}`}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="min-w-0 break-words font-medium">{l.titre}</span>
+                    <span className="text-sm">
+                      {formaterDollars(l.centimes)}{" "}
+                      <span className="text-encre-douce">
+                        sur {formaterDollars(l.plafondCentimes)}
+                      </span>
                     </span>
-                  </span>
+                  </div>
+                  <ul className="mt-1 space-y-0.5 text-sm text-encre-douce">
+                    {l.langues.map((x) => (
+                      <li
+                        key={x.code}
+                        className="flex flex-wrap justify-between gap-2"
+                        data-testid={`plafond-${l.id}-${x.code}`}
+                      >
+                        <span>{x.nom}</span>
+                        <span>
+                          {formaterDollars(x.centimes)}{" "}
+                          {x.plafondCentimes === null
+                            ? "(plafond non mesuré)"
+                            : `sur ${formaterDollars(x.plafondCentimes)}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>

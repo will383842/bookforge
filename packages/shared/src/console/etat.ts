@@ -182,6 +182,10 @@ const schemaFigureSchema = z
 const depenseSchema = z
   .object({
     totalCentimes: centimesSchema,
+    /**
+     * Plafond de TOUT le livre, toutes langues confondues (arbitrage du pilote, 3.8i). Le plafond
+     * du français = ce total moins la somme des `langues[].plafondCentimes` ; négatif = « non mesuré ».
+     */
     plafondCentimes: centimesSchema,
     parEtape: z
       .array(z.object({ etape: z.enum(ETAPES), centimes: centimesSchema }).strict())

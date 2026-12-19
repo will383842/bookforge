@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exemplesAutorises } from "./mode";
+import { exemplesAutorises } from "./exemples";
 
 describe("exemplesAutorises", () => {
   it("faux par défaut", () => expect(exemplesAutorises({})).toBe(false));
@@ -17,4 +17,19 @@ describe("exemplesAutorises", () => {
         BOOKFORGE_E2E: "1",
       }),
     ).toBe(true));
+});
+
+import { EXEMPLES } from "../../../../../packages/shared/src/console/exemples";
+import { livresExemples } from "./exemples";
+
+describe("livresExemples", () => {
+  it("rend tous les exemples, aucun livre illisible par défaut", () => {
+    const r = livresExemples({});
+    expect(r.livres).toHaveLength(EXEMPLES.length);
+    expect(r.nonLus).toEqual([]);
+  });
+  it("déclare illisibles les identifiants demandés, et ignore les formes douteuses", () => {
+    const r = livresExemples({ BOOKFORGE_EXEMPLES_NON_LUS: "ex-casse, ../etc,ex-b" });
+    expect(r.nonLus.map((x) => x.livre)).toEqual(["ex-casse", "ex-b"]);
+  });
 });
