@@ -7534,6 +7534,7 @@ pas de faux-titre, pièces liminaires sans contenu utile déplacées à la fin, 
 « texte en 6 pages au plus ».
 
 **Pourquoi / choix.**
+
 - Livre sans `trimFormat` = livre d'avant : le rendu historique ne change pas d'un octet (test
   d'empreinte écrit AVANT le changement). Conséquence assumée : le thème `print.css` n'est pas
   modifié ; le CSS du format est ajouté APRÈS lui et redéfinit page, marges, corps et les trois
