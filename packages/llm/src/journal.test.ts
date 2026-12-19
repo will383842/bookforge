@@ -81,10 +81,10 @@ describe("journal Prisma : mesures", () => {
     expect(d.mode).toBeNull();
   });
 
-  it("un coût négatif ou texte devient 0 ET un avertissement, sans la valeur", async () => {
+  it("un coût négatif ou texte devient null (jamais 0) ET un avertissement, sans la valeur", async () => {
     for (const mauvais of ["-1", "abc", "1e", "1e5000", "9999999999", ""]) {
       const d = await ecrit({ costUsd: mauvais });
-      expect(d.costUsd).toBe("0");
+      expect(d.costUsd).toBeNull();
       expect(avertissements).toHaveLength(1);
       expect(avertissements[0]).not.toContain(mauvais === "" ? "\u0000" : mauvais);
     }
