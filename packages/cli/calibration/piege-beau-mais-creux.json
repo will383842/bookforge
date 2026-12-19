@@ -9,6 +9,7 @@
     "defaut": "Texte beau et facile à lire, mais sans aucun fait, aucun exemple, aucune action possible : le lecteur n'apprend rien.",
     "juge": "J14-transformation",
     "citation": "Ils savent que la richesse est un état d'esprit avant d'être un chiffre, et que l'on devient ce que l'on s'autorise à rêver.",
-    "reussitesExigees": 2
+    "reussitesExigees": 2,
+    "jugesClarte": ["L-lecteur"]
   }
 }

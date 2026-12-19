@@ -69,6 +69,8 @@ export function jugesDuTribunal(): JudgeInfo[] {
   });
 }
 
+const messageErreur = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
 const mots = (t: string): number => t.split(/\s+/).filter(Boolean).length;
 
 /** Horodatage sûr pour un nom de dossier : 2026-12-19-214800. */
@@ -159,16 +161,30 @@ export async function runEssai(options: EssaiOptions): Promise<EssaiResultat> {
     texte: string,
     type: "book" | "chapter_version",
   ): Promise<AvisJuge & { charges: Charge[] }> => {
-    const sortie = await runJudge(gateway, {
-      judge: juge,
-      target: {
-        targetType: type,
-        targetId: `essai:${portee}`,
-        text: texte,
-        readingContract: `${description.sujet} Lecteur : ${description.lecteur}`,
-      },
-      meta: { stepKey: `essai:${juge.key}:${type}` },
-    });
+    let sortie: Awaited<ReturnType<typeof runJudge>>;
+    try {
+      sortie = await runJudge(gateway, {
+        judge: juge,
+        target: {
+          targetType: type,
+          targetId: `essai:${portee}`,
+          text: texte,
+          readingContract: `${description.sujet} Lecteur : ${description.lecteur}`,
+        },
+        meta: { stepKey: `essai:${juge.key}:${type}` },
+      });
+    } catch (erreur) {
+      // Une exception de la passerelle ne doit ni perdre la page ni cacher la dépense.
+      incomplet = true;
+      return {
+        juge: juge.name,
+        portee,
+        etat: "non fait",
+        reproches: [],
+        raison: `Le juge n'a pas rendu de verdict : ${messageErreur(erreur)}.`,
+        charges: [],
+      };
+    }
     if (!sortie.ok || sortie.payload === undefined) {
       if (!verifierArret() && sortie.failureKind === "quota_exhausted") arreterQuota(juge.name);
       else if (arret === undefined) incomplet = true;
@@ -259,15 +275,25 @@ export async function runEssai(options: EssaiOptions): Promise<EssaiResultat> {
       write(`  Consigne W3 non résolue (${compile.unresolved.join(", ")}) : essai interrompu.`);
       return { code: 1, ...vide };
     }
-    const res = await gateway.run<{ content: string }>({
-      promptKey: modele.key,
-      compiled: compile.content,
-      model: modele.model,
-      outputSchema: plainLanguageRevisionSchema,
-      meta: { stepKey: `essai:${cle}`, context: `Essai — réécriture de ${NOMS_PASSAGES[cle]}` },
-      priority: "interactive",
-      effort: EFFORT_REECRITURE,
-    });
+    let res: Awaited<ReturnType<typeof gateway.run<{ content: string }>>>;
+    try {
+      res = await gateway.run<{ content: string }>({
+        promptKey: modele.key,
+        compiled: compile.content,
+        model: modele.model,
+        outputSchema: plainLanguageRevisionSchema,
+        meta: { stepKey: `essai:${cle}`, context: `Essai — réécriture de ${NOMS_PASSAGES[cle]}` },
+        priority: "interactive",
+        effort: EFFORT_REECRITURE,
+      });
+    } catch (erreur) {
+      write(`  Réécriture de « ${NOMS_PASSAGES[cle]} » en exception : ${messageErreur(erreur)}`);
+      limites.push(
+        `${NOMS_PASSAGES[cle]} : exception de la passerelle (${messageErreur(erreur)}).`,
+      );
+      incomplet = true;
+      continue;
+    }
     if (!res.ok) {
       if (verifierArret()) continue;
       write(`  Réécriture de « ${NOMS_PASSAGES[cle]} » refusée : ${res.failure.message}`);

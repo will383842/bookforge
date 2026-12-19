@@ -1639,17 +1639,424 @@ const FICTION_JUDGE_SPECS: readonly JudgeSpec[] = [
   },
 ];
 
-/** Les 23 juges (17 + 5 fiction + J18-maquette, D-090), toutes langues confondues. */
+/* ------------------------------------------------- les 5 juges de clarté (tâche 5.2) */
+
+/**
+ * Cinq juges de la chaîne « clarte-1 » (CONSIGNES-VAGUE-6, 5.2). Ils s'ajoutent aux 23 anciens,
+ * sans les toucher. Ce que chacun REÇOIT est décidé par le code qui les appelle, pas ici :
+ * `L12-clarte` et `L-lecteur` ne lisent que le texte ; la grille ne cite donc jamais la fiche.
+ * Aucun nom d'auteur ou de livre d'inspiration dans une grille.
+ *
+ * `L-lecteur` conseille sans bloquer tant que l'étalonnage réel n'est pas fait ; les quatre
+ * autres bloquent.
+ */
+const CLARTE_JUDGE_SPECS: readonly JudgeSpec[] = [
+  {
+    key: "L12-clarte",
+    blocking: true,
+    minCharges: 2,
+    fr: {
+      name: "Juge de Clarté dès 12 ans",
+      mission:
+        "Lire le texte SEUL, comme un lecteur de 12 ans : le sujet est-il nommé tôt, chaque mot technique est-il expliqué à sa première apparition, chaque phrase se comprend-elle du premier coup ? Citer chaque passage qui bloque.",
+      criteria: [
+        {
+          key: "sujet-nomme",
+          label: "Sujet nommé tôt",
+          anchors: [
+            [3, "Après une page, on ignore encore de quoi le chapitre parle."],
+            [6, "Le sujet apparaît, mais noyé dans une longue entrée en matière."],
+            [9, "Le sujet est nommé dans les premières lignes et reste visible."],
+          ],
+        },
+        {
+          key: "mots-expliques",
+          label: "Mots expliqués à leur première apparition",
+          anchors: [
+            [3, "Plusieurs termes techniques jamais définis ou définis bien après."],
+            [6, "La plupart sont expliqués, un ou deux restent obscurs."],
+            [9, "Chaque mot nouveau est expliqué en une phrase simple, là où il paraît."],
+          ],
+        },
+        {
+          key: "phrases",
+          label: "Phrases comprises du premier coup",
+          anchors: [
+            [3, "Phrases longues ou empilées : un collégien relit trois fois."],
+            [6, "Phrases claires dans l'ensemble, quelques-unes à relire."],
+            [9, "Chaque phrase se comprend à la première lecture."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Plain-Reading Judge (age 12)",
+      mission:
+        "Read the text ALONE, as a 12-year-old would: is the subject named early, is every technical word explained where it first appears, does each sentence make sense on the first read? Quote every passage that blocks.",
+      criteria: [
+        {
+          key: "sujet-nomme",
+          label: "Subject named early",
+          anchors: [
+            [3, "After a page, you still do not know what the chapter is about."],
+            [6, "The subject appears, buried under a long preamble."],
+            [9, "The subject is named in the first lines and stays in view."],
+          ],
+        },
+        {
+          key: "mots-expliques",
+          label: "Words explained at first appearance",
+          anchors: [
+            [3, "Several technical terms never defined, or defined much later."],
+            [6, "Most are explained; one or two stay obscure."],
+            [9, "Every new word is explained in one simple sentence, where it appears."],
+          ],
+        },
+        {
+          key: "phrases",
+          label: "Sentences understood on the first read",
+          anchors: [
+            [3, "Long or stacked sentences: a schoolchild rereads three times."],
+            [6, "Mostly clear, a few sentences need a reread."],
+            [9, "Every sentence is understood on the first read."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "H-harmonie",
+    blocking: true,
+    minCharges: 2,
+    fr: {
+      name: "Juge d'Harmonie",
+      mission:
+        "Vérifier que ce chapitre s'accorde avec le reste du livre, d'après la bible, les résumés et la fiche fournis : il reprend ce qui précède, prépare ce qui suit, ne répète pas un autre chapitre et ne contredit rien. Citer les phrases fautives. Règle d'abstention : si la bible, les résumés, la fiche, les faits ou la recette fournis sont vides ou absents, tu n'as rien pour juger. N'attribue alors AUCUNE note favorable : mets 0 à chaque critère avec la raison « NON JUGÉ : contexte absent », ouvre le résumé par « NON JUGÉ » et ne cite que ce qui se vérifie dans le texte.",
+      criteria: [
+        {
+          key: "suite",
+          label: "Suite avec les chapitres voisins",
+          anchors: [
+            [3, "Le chapitre ignore ce qui précède ou annonce ce que le suivant ne fait pas."],
+            [6, "L'enchaînement existe mais reste vague."],
+            [9, "Reprise nette de la fin précédente, préparation nette de la suite."],
+          ],
+        },
+        {
+          key: "repetitions",
+          label: "Répétitions entre chapitres",
+          anchors: [
+            [3, "Une histoire, un exemple ou une explication déjà donnés ailleurs sont refaits."],
+            [6, "Quelques redites légères d'un chapitre à l'autre."],
+            [9, "Chaque idée, chaque histoire n'apparaît qu'à sa place."],
+          ],
+        },
+        {
+          key: "contradictions",
+          label: "Contradictions",
+          anchors: [
+            [3, "Un fait, un nom ou une consigne contredit directement la bible ou un résumé."],
+            [6, "Une tension de ton ou de détail, sans contradiction franche."],
+            [9, "Aucune contradiction avec la bible, les résumés ou la fiche."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Harmony Judge",
+      mission:
+        'Check that this chapter fits the rest of the book, using the bible, summaries and chapter sheet provided: it picks up what came before, sets up what follows, does not repeat another chapter and contradicts nothing. Quote the faulty sentences. Abstention rule: if the bible, summaries, chapter sheet, facts or recipe provided are empty or missing, you have nothing to judge against. Then give NO favourable score: put 0 on every criterion with the reason "NOT JUDGED: context missing", open the summary with "NOT JUDGED" and quote only what can be checked in the text.',
+      criteria: [
+        {
+          key: "suite",
+          label: "Continuity with neighbouring chapters",
+          anchors: [
+            [3, "The chapter ignores what precedes or announces what the next does not deliver."],
+            [6, "A link exists but stays vague."],
+            [9, "Clear pick-up from the previous ending, clear set-up for the next."],
+          ],
+        },
+        {
+          key: "repetitions",
+          label: "Repetition across chapters",
+          anchors: [
+            [3, "A story, example or explanation already given elsewhere is redone."],
+            [6, "A few light repeats from one chapter to another."],
+            [9, "Each idea and story appears only in its place."],
+          ],
+        },
+        {
+          key: "contradictions",
+          label: "Contradictions",
+          anchors: [
+            [3, "A fact, name or instruction directly contradicts the bible or a summary."],
+            [6, "A tension of tone or detail, no outright contradiction."],
+            [9, "No contradiction with the bible, summaries or chapter sheet."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "X-exactitude",
+    blocking: true,
+    minCharges: 2,
+    fr: {
+      name: "Juge d'Exactitude des faits",
+      mission:
+        "Comparer le texte aux faits utilisables et aux statuts d'histoires fournis : aucun fait faux ou réfuté, aucune histoire inventée présentée comme vraie, aucune promesse que le livre ne tient pas. Citer chaque phrase en cause. Règle d'abstention : si la bible, les résumés, la fiche, les faits ou la recette fournis sont vides ou absents, tu n'as rien pour juger. N'attribue alors AUCUNE note favorable : mets 0 à chaque critère avec la raison « NON JUGÉ : contexte absent », ouvre le résumé par « NON JUGÉ » et ne cite que ce qui se vérifie dans le texte.",
+      criteria: [
+        {
+          key: "faits",
+          label: "Faits conformes aux faits utilisables",
+          anchors: [
+            [3, "Un chiffre, une date ou une affirmation est faux ou réfuté."],
+            [6, "Faits justes mais une réserve demandée n'est pas respectée."],
+            [9, "Chaque fait suit les faits utilisables, avec leurs réserves."],
+          ],
+        },
+        {
+          key: "histoires",
+          label: "Histoires honnêtes selon leur statut",
+          anchors: [
+            [3, "Une histoire inventée ou racontée est présentée comme un fait établi."],
+            [6, "Statut respecté sauf une annonce trop discrète."],
+            [
+              9,
+              "Histoire inventée annoncée, histoire racontée sans ajout, histoire sourcée fidèle.",
+            ],
+          ],
+        },
+        {
+          key: "promesses",
+          label: "Promesses tenues",
+          anchors: [
+            [3, "Le texte promet un résultat ou une certitude qu'il ne peut pas donner."],
+            [6, "Promesse un peu forte, mais nuancée plus loin."],
+            [9, "Aucune promesse que le contenu ne tient pas."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Fact Accuracy Judge",
+      mission:
+        'Compare the text to the usable facts and story statuses provided: no false or refuted fact, no invented story presented as true, no promise the book does not keep. Quote every sentence at fault. Abstention rule: if the bible, summaries, chapter sheet, facts or recipe provided are empty or missing, you have nothing to judge against. Then give NO favourable score: put 0 on every criterion with the reason "NOT JUDGED: context missing", open the summary with "NOT JUDGED" and quote only what can be checked in the text.',
+      criteria: [
+        {
+          key: "faits",
+          label: "Facts match the usable facts",
+          anchors: [
+            [3, "A figure, date or claim is false or refuted."],
+            [6, "Facts are right but a requested caveat is ignored."],
+            [9, "Every fact follows the usable facts, caveats included."],
+          ],
+        },
+        {
+          key: "histoires",
+          label: "Honest stories according to status",
+          anchors: [
+            [3, "An invented or retold story is presented as established fact."],
+            [6, "Status respected except one announcement too discreet."],
+            [9, "Invented story announced, retold story untouched, sourced story faithful."],
+          ],
+        },
+        {
+          key: "promesses",
+          label: "Promises kept",
+          anchors: [
+            [3, "The text promises a result or certainty it cannot give."],
+            [6, "A promise a little strong, qualified later."],
+            [9, "No promise the content does not keep."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "V-voix",
+    blocking: true,
+    minCharges: 2,
+    fr: {
+      name: "Juge de Voix et de recette",
+      mission:
+        "Comparer le ton du texte à la voix de l'auteur et à la recette de style fournies (sans nom d'inspiration) : le texte sonne-t-il comme cet auteur, suit-il la recette (ouverture, moteur, place du principe, fin), évite-t-il les tics de machine ? Citer les passages qui dérapent. Règle d'abstention : si la bible, les résumés, la fiche, les faits ou la recette fournis sont vides ou absents, tu n'as rien pour juger. N'attribue alors AUCUNE note favorable : mets 0 à chaque critère avec la raison « NON JUGÉ : contexte absent », ouvre le résumé par « NON JUGÉ » et ne cite que ce qui se vérifie dans le texte.",
+      criteria: [
+        {
+          key: "voix",
+          label: "Fidélité à la voix de l'auteur",
+          anchors: [
+            [3, "Le ton est celui d'une brochure : registre et tournures étrangers à l'auteur."],
+            [6, "Voix reconnaissable par endroits, banale ailleurs."],
+            [9, "Le texte sonne comme l'auteur de bout en bout."],
+          ],
+        },
+        {
+          key: "recette",
+          label: "Respect de la recette",
+          anchors: [
+            [3, "L'ouverture, le moteur ou la fin s'écartent de la recette sans raison."],
+            [6, "Recette suivie dans l'ensemble, un temps fort manquant."],
+            [9, "Ouverture, moteur, place du principe et fin suivent la recette."],
+          ],
+        },
+        {
+          key: "tics",
+          label: "Absence de tics de machine",
+          anchors: [
+            [3, "Formules toutes faites, listes de trois, enthousiasme creux en rafale."],
+            [6, "Quelques tics isolés."],
+            [9, "Aucun tic repérable."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Voice and Recipe Judge",
+      mission:
+        'Compare the tone of the text to the author\'s voice and the style recipe provided (no inspiration names): does it sound like this author, follow the recipe (opening, engine, where the principle sits, ending), avoid machine tics? Quote the passages that slip. Abstention rule: if the bible, summaries, chapter sheet, facts or recipe provided are empty or missing, you have nothing to judge against. Then give NO favourable score: put 0 on every criterion with the reason "NOT JUDGED: context missing", open the summary with "NOT JUDGED" and quote only what can be checked in the text.',
+      criteria: [
+        {
+          key: "voix",
+          label: "Fidelity to the author's voice",
+          anchors: [
+            [3, "Brochure tone: register and phrasing foreign to the author."],
+            [6, "Recognisable voice in places, bland elsewhere."],
+            [9, "The text sounds like the author throughout."],
+          ],
+        },
+        {
+          key: "recette",
+          label: "Recipe followed",
+          anchors: [
+            [3, "Opening, engine or ending depart from the recipe for no reason."],
+            [6, "Recipe followed overall, one beat missing."],
+            [9, "Opening, engine, principle placement and ending follow the recipe."],
+          ],
+        },
+        {
+          key: "tics",
+          label: "No machine tics",
+          anchors: [
+            [3, "Stock phrases, lists of three, hollow enthusiasm in bursts."],
+            [6, "A few isolated tics."],
+            [9, "No visible tic."],
+          ],
+        },
+      ],
+    },
+  },
+  {
+    key: "L-lecteur",
+    blocking: false,
+    minCharges: 1,
+    fr: {
+      name: "Juge Lecteur",
+      mission:
+        "Lire le texte SEUL, en simple lecteur : a-t-on envie de continuer, où s'ennuie-t-on ? Citer mot pour mot le passage le plus ennuyeux. Ce juge conseille : il ne bloque pas avant l'étalonnage réel.",
+      criteria: [
+        {
+          key: "envie",
+          label: "Envie de continuer",
+          anchors: [
+            [3, "On décroche avant la fin de la première page."],
+            [6, "On lit jusqu'au bout sans impatience ni élan."],
+            [9, "On veut lire la suite, une question reste ouverte."],
+          ],
+        },
+        {
+          key: "passage-ennuyeux",
+          label: "Passage ennuyeux",
+          anchors: [
+            [3, "Un long passage sans exemple ni image ni enjeu."],
+            [6, "Un passage un peu long mais utile."],
+            [9, "Aucun passage où l'attention retombe."],
+          ],
+        },
+        {
+          key: "rythme",
+          label: "Rythme",
+          anchors: [
+            [3, "Même cadence d'un bout à l'autre, lassante."],
+            [6, "Rythme correct, quelques longueurs."],
+            [9, "Alternance vive entre idée, exemple et respiration."],
+          ],
+        },
+      ],
+    },
+    en: {
+      name: "Reader Judge",
+      mission:
+        "Read the text ALONE, as a plain reader: do you want to continue, where do you get bored? Quote word for word the most boring passage. This judge advises: it does not block before real calibration.",
+      criteria: [
+        {
+          key: "envie",
+          label: "Wanting to continue",
+          anchors: [
+            [3, "You drop off before the end of the first page."],
+            [6, "You read to the end with neither impatience nor drive."],
+            [9, "You want the next part, a question stays open."],
+          ],
+        },
+        {
+          key: "passage-ennuyeux",
+          label: "Boring passage",
+          anchors: [
+            [3, "A long stretch with no example, image or stake."],
+            [6, "A somewhat long but useful passage."],
+            [9, "No passage where attention sags."],
+          ],
+        },
+        {
+          key: "rythme",
+          label: "Pace",
+          anchors: [
+            [3, "Same cadence throughout, wearying."],
+            [6, "Decent pace, a few drags."],
+            [9, "Lively alternation of idea, example and breathing room."],
+          ],
+        },
+      ],
+    },
+  },
+];
+
+/** Les clés des cinq juges de clarté (5.2). */
+export const JUGES_CLARTE_CLES = [
+  "L12-clarte",
+  "H-harmonie",
+  "X-exactitude",
+  "V-voix",
+  "L-lecteur",
+] as const;
+
+/** Les 23 juges anciens (17 + 5 fiction + J18-maquette, D-090), toutes langues confondues. */
 export const ALL_JUDGE_SPECS: readonly JudgeSpec[] = [...JUDGE_SPECS, ...FICTION_JUDGE_SPECS];
 
-/** Les 46 définitions à seeder : 23 juges × 2 langues (docs/03 §3, docs/08 §1, D-090). */
-export const JUDGE_SEEDS: readonly JudgeSeed[] = ALL_JUDGE_SPECS.flatMap((spec) =>
-  (["fr", "en"] as const).map((language) => ({
-    key: spec.key,
-    language,
-    name: language === "fr" ? spec.fr.name : spec.en.name,
-    rubric: buildRubric(spec, language),
-    blocking: spec.blocking,
-    version: 1,
-  })),
-);
+/** Les 28 juges : les 23 anciens, puis les 5 de clarté (5.2). */
+export const ALL_JUDGE_SPECS_AVEC_CLARTE: readonly JudgeSpec[] = [
+  ...ALL_JUDGE_SPECS,
+  ...CLARTE_JUDGE_SPECS,
+];
+
+function graines(specs: readonly JudgeSpec[]): JudgeSeed[] {
+  return specs.flatMap((spec) =>
+    (["fr", "en"] as const).map((language) => ({
+      key: spec.key,
+      language,
+      name: language === "fr" ? spec.fr.name : spec.en.name,
+      rubric: buildRubric(spec, language),
+      blocking: spec.blocking,
+      version: 1,
+    })),
+  );
+}
+
+/** Les 10 définitions de clarté : 5 juges × 2 langues. */
+export const JUDGE_SEEDS_CLARTE: readonly JudgeSeed[] = graines(CLARTE_JUDGE_SPECS);
+
+/**
+ * Les 56 définitions à seeder : 28 juges × 2 langues (docs/03 §3, docs/08 §1, D-090, 5.2).
+ * Les 46 premières sont les anciennes, dans le même ordre qu'avant.
+ */
+export const JUDGE_SEEDS: readonly JudgeSeed[] = graines(ALL_JUDGE_SPECS_AVEC_CLARTE);

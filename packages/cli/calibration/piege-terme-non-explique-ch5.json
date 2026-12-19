@@ -10,6 +10,7 @@
     "defaut": "Au chapitre 5, « rapport C/N » et « phase thermophile » sont employés sans la moindre explication : le lecteur débutant est perdu.",
     "juge": "J2-anti-jargon",
     "citation": "Il suffit de surveiller le rapport C/N et de laisser la phase thermophile faire son travail.",
-    "reussitesExigees": 2
+    "reussitesExigees": 2,
+    "jugesClarte": ["L12-clarte"]
   }
 }
