@@ -1145,3 +1145,8 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 **Décisions.** D-161. **Dette.** Pas d'écran branché ; tests manuels Windows (script DPAPI,
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
+
+### 3.8i — Dépenses, Réglages, Styles (brouillon)
+**Fait.** Tests écrits avant le code (agrégat en centimes entiers, réglages et leur dépôt, connexion GitHub, cartes de styles). Écrans `/depenses`, `/reglages`, `/styles`, specs Playwright. Totaux égaux à la somme des livres ; mois « non mesuré » ; livre manquant signalé ; aucun champ de clé.
+**Décisions.** Voir D-3.8i dans DECISIONS.md.
+**Dette.** Source factice de 3.8e à adopter après sa fusion ; la source GitHub n'indique pas les livres illisibles ; les specs e2e ont été jouées à la main hors gate (pas de base ici).

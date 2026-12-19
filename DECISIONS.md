@@ -7556,3 +7556,11 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
+
+## D-3.8i — Dépenses, Réglages, Styles de la console
+
+**Quoi.** (1) Les cartes de styles vivent dans `apps/studio/src/lib/reglages-console/styles.ts` : il n'existe pas encore de registre partagé de styles (il viendra de la tâche 4a.3). Les noms ne servent qu'à l'écran de Will ; descriptions et exemples ne les citent pas, et chaque exemple est écrit pour l'outil (test automatique). (2) Les formats de papier proposés dans Réglages sont quatre formats d'impression courants, listés dans `constantes.ts`, en attendant une liste unique côté moteur. (3) Les dépenses lisent la source par `SourceLivres.listerLivres()` ; la source actuelle ignore sans le dire un livre à l'état invalide : l'agrégat sait signaler des livres manquants (`manquants`), mais ne peut en détecter que ceux dont un montant n'est pas un entier, tant que 3.8b ne les remonte pas. (4) La source factice des tests est lue ici par `lib/depenses/mode.ts` + `livres.ts` (mêmes règles que celle de 3.8e : variable `BOOKFORGE_CONSOLE_SOURCE=exemples`, refusée en production sans `BOOKFORGE_E2E=1`), car `lib/source-exemples/` n'est pas encore fusionnée. (5) L'ancien écran Réglages (lecture seule, base Postgres) est déplacé sans changement sous `/reglages/avances`. (6) `navigation.test.ts` et `coque.spec.ts` supposaient Styles et Dépenses absents du menu : une ligne mise à jour dans chacun, rien d'affaibli.
+
+**Pourquoi.** Ne pas bloquer sur des tâches voisines, ne rien inventer de partagé.
+
+**Impact.** À reprendre une fois 3.8e fusionnée : remplacer `livres.ts` par la source d'exemples commune. Le détail par mois reste « non mesuré » tant que `etat.json` ne le donne pas.
