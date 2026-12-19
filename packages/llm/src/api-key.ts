@@ -18,14 +18,18 @@ import { imageMediaType, SYSTEM_PROMPT } from "./claude-max";
 import { BasculeCles, type CleAnthropic } from "./cles-anthropic";
 import type { LlmJournal } from "./journal";
 import { plafondSortie } from "./models";
-import { marquerFluxCommence, suivreJetonsPayes } from "./retry";
+import { ErreurGarde, erreurMotif, type GardeDepense } from "./garde";
+import { marquerFluxCommence, statutHttp, suivreJetonsPayes } from "./retry";
+import { RECHERCHES_MAX, coutMaximal, coutReel } from "./tarifs";
 import type { LlmQueue } from "./queue";
-import type { LlmGateway, LlmRequest, LlmTokens } from "./types";
+import type { LlmGateway, LlmMeta, LlmRequest, LlmTokens } from "./types";
 
 /** Message final du SDK (forme minimale : le repli ne doit pas imposer ses types). */
 export interface ApiMessage {
   content: { type: string; text?: string }[];
   usage?: {
+    /** Recherches web faites par le service : 0,01 $ chacune. */
+    server_tool_use?: { web_search_requests?: number } | null;
     input_tokens?: number;
     output_tokens?: number;
     cache_creation_input_tokens?: number | null;
@@ -70,6 +74,18 @@ export interface ApiKeyOptions {
   availableModels?: readonly string[];
   timeoutMs?: number;
   maxTokens?: number;
+  /**
+   * Garde d'argent : réserve avant CHAQUE appel payant, solde après. Obligatoire en mode réel
+   * (`passerelleDuMode`) ; facultative ici pour que les tests de transport n'aient pas de base.
+   */
+  garde?: GardeDepense;
+}
+
+/** Ce que l'appelant fournit à la conversation : la meta, la clé de prompt et l'effort. */
+interface ContexteAppel {
+  meta: LlmMeta;
+  promptKey: string;
+  effort: "low" | "medium" | "high";
 }
 
 /** Continuations `pause_turn` autorisées après l'appel initial. */
@@ -225,6 +241,8 @@ export class ApiKeyTransport implements LlmTransport {
   readonly #fournisseurs: ReadonlyMap<string, MessagesClient>;
   readonly #bascule: BasculeCles;
   readonly #maxTokens: number;
+  readonly #garde?: GardeDepense;
+  readonly #log: (message: string) => void;
 
   constructor(options: {
     cles: readonly CleAnthropic[];
@@ -233,7 +251,10 @@ export class ApiKeyTransport implements LlmTransport {
     now?: () => Date;
     log?: (message: string) => void;
     maxTokens?: number;
+    garde?: GardeDepense;
   }) {
+    this.#garde = options.garde;
+    this.#log = options.log ?? (() => undefined);
     const clients = new Map<string, MessagesClient>();
     for (const cle of options.cles) clients.set(cle.compte, options.creerClient(cle));
     this.#fournisseurs = clients;
@@ -278,13 +299,17 @@ export class ApiKeyTransport implements LlmTransport {
       { role: "user", content: content.length === 1 ? prompt : content },
     ];
     const outils = request.tools?.includes("web_search")
-      ? [{ type: "web_search_20260209", name: "web_search" }]
+      ? [{ type: "web_search_20260209", name: "web_search", max_uses: RECHERCHES_MAX }]
       : undefined;
 
     // Toute la conversation (relance `max_tokens`, continuations `pause_turn`) reste sur UNE
     // clé : la bascule ne rejoue que si la clé échoue pour une raison de compte.
     return this.#bascule.executer((cle) =>
-      this.#conversation(cle, input.model, amorce, outils, input.signal, request.promptKey),
+      this.#conversation(cle, input.model, amorce, outils, input.signal, {
+        meta: request.meta,
+        promptKey: request.promptKey,
+        effort: request.effort ?? "high",
+      }),
     );
   }
 
@@ -299,7 +324,7 @@ export class ApiKeyTransport implements LlmTransport {
     amorce: Record<string, unknown>[],
     outils: unknown[] | undefined,
     signal: AbortSignal | undefined,
-    promptKey: string,
+    contexte: ContexteAppel,
   ): Promise<ResultatConversation> {
     const suivi: Suivi = {
       jetons: { ...ZERO, model, compte: cle.compte } as LlmTokens,
@@ -308,7 +333,7 @@ export class ApiKeyTransport implements LlmTransport {
     // Si le délai tombe, l'erreur d'abandon (créée par `withTimeout`) va chercher ce total.
     suivreJetonsPayes(signal, () => totalPaye(suivi));
     try {
-      return await this.#conversationBrute(cle, model, amorce, outils, signal, promptKey, suivi);
+      return await this.#conversationBrute(cle, model, amorce, outils, signal, contexte, suivi);
     } catch (erreur) {
       const paye = totalPaye(suivi);
       if (paye && typeof erreur === "object" && erreur !== null) {
@@ -327,9 +352,10 @@ export class ApiKeyTransport implements LlmTransport {
     amorce: Record<string, unknown>[],
     outils: unknown[] | undefined,
     signal: AbortSignal | undefined,
-    promptKey: string,
+    contexte: ContexteAppel,
     suivi: Suivi,
   ): Promise<ResultatConversation> {
+    const { promptKey } = contexte;
     const client = this.#fournisseurs.get(cle.compte);
     if (!client) throw new Error(`Compte ${cle.compte} : aucun client configuré.`);
 
@@ -347,12 +373,12 @@ export class ApiKeyTransport implements LlmTransport {
         system: SYSTEM_PROMPT,
         messages,
         thinking: { type: "adaptive" },
-        output_config: { effort: "high" },
+        output_config: { effort: contexte.effort },
       };
       if (outils) body.tools = outils;
       if (container) body.container = container;
 
-      const message = await this.#appeler(client, body, signal, suivi);
+      const message = await this.#appelerGarde(cle.compte, client, body, signal, suivi, contexte);
       jetons = somme(jetons, jetonsDe(message, cle.compte, model));
       // L'appel est fini : son usage final remplace celui du flux (jamais compté deux fois).
       suivi.jetons = jetons;
@@ -432,6 +458,87 @@ export class ApiKeyTransport implements LlmTransport {
         tokens: jetons,
         stopReason: arret,
       };
+    }
+  }
+
+  /**
+   * LE SEUL ENDROIT où part un appel payant : la garde l'entoure. Un seul `send` peut en faire
+   * plusieurs (relance `max_tokens`, `pause_turn`) : chacun réserve et solde pour son compte.
+   *
+   * Solde :
+   * - réponse reçue, quelle que soit sa fin (refus, vide, coupée) : coût réel ;
+   * - HTTP 4xx ou 529 reçu avant tout évènement : 0 ;
+   * - tout autre cas (réseau, 5xx, délai, flux entamé) : PAS soldé, la réserve reste comptée.
+   */
+  async #appelerGarde(
+    compte: string,
+    client: MessagesClient,
+    body: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+    suivi: Suivi,
+    contexte: ContexteAppel,
+  ): Promise<ApiMessage> {
+    const garde = this.#garde;
+    if (garde === undefined) return this.#appeler(client, body, signal, suivi);
+
+    const model = String(body["model"]);
+    const montantMax = coutMaximal(body, model);
+    let id: string;
+    try {
+      id = await garde.reserver({
+        ...(contexte.meta.runId === undefined ? {} : { runId: contexte.meta.runId }),
+        ...(contexte.meta.stepKey === undefined ? {} : { stepKey: contexte.meta.stepKey }),
+        promptKey: contexte.promptKey,
+        compte,
+        model,
+        montantMax,
+      });
+    } catch (erreur) {
+      // Toute panne de la garde = pas d'appel. Un refus typé passe tel quel ; le reste devient
+      // « réserve impossible » (sans détail interne).
+      throw erreur instanceof ErreurGarde ? erreur : erreurMotif("reserve_impossible");
+    }
+
+    const debut = Date.now();
+    let message: ApiMessage;
+    try {
+      message = await this.#appeler(client, body, signal, suivi);
+    } catch (erreur) {
+      const statut = statutHttp(erreur);
+      const enFlux = (erreur as { enFlux?: unknown } | null)?.enFlux === true;
+      if (!enFlux && statut !== undefined && ((statut >= 400 && statut < 500) || statut === 529)) {
+        await this.#solder(garde, id, {
+          cout: 0n,
+          jetons: { ...ZERO, model, compte } as LlmTokens,
+          recherchesWeb: 0,
+          dureeMs: Date.now() - debut,
+        });
+      }
+      throw erreur;
+    }
+    const jetons = jetonsDe(message, compte, model);
+    const recherchesWeb = message.usage?.server_tool_use?.web_search_requests ?? 0;
+    await this.#solder(garde, id, {
+      cout: coutReel({ ...jetons, recherchesWeb }, model),
+      jetons,
+      recherchesWeb,
+      dureeMs: Date.now() - debut,
+    });
+    return message;
+  }
+
+  /** Un solde qui échoue ne perd pas la réponse : la réserve reste comptée, on avertit. */
+  async #solder(
+    garde: GardeDepense,
+    id: string,
+    solde: Parameters<GardeDepense["solder"]>[1],
+  ): Promise<void> {
+    try {
+      await garde.solder(id, solde);
+    } catch {
+      this.#log(
+        "Garde d'argent : le solde d'un appel n'a pas pu être enregistré ; la réserve reste comptée.",
+      );
     }
   }
 
@@ -526,6 +633,7 @@ export function createApiKeyGateway(options: ApiKeyOptions): LlmGateway {
       now: options.now,
       log: log ? (m) => log(m) : undefined,
       maxTokens: options.maxTokens,
+      garde: options.garde,
     }),
     journal: options.journal,
     queue: options.queue,
