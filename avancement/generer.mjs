@@ -44,8 +44,12 @@ const evolutionHtml = historique.map((h, i) => {
 }).join('');
 const pctLance = Math.round((1000 * (PF + PA + PC)) / P) / 10;
 const restant = P - PF;
-const finPrevue = restant <= 0 ? 'terminé' : 'À mesurer';
-const prsSuivies = toutes.filter((f) => f.pr && f.repo).map((f) => cache[f.repo + '#' + f.pr]).filter(Boolean);
+const dateMax = (fs) => fs.filter((f) => f.statut !== 'fait').map((f) => f.date_prevue).filter(Boolean).sort().pop();
+const jour = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : 'à mesurer');
+const finPrevue = restant <= 0 ? 'terminé' : jour(dateMax(toutes));
+const finCode = jour(dateMax(data.lots.filter((l) => !['E8', 'L'].includes(l.id)).flatMap((l) => l.fiches)));
+const premierLivre = jour(toutes.find((f) => f.id === '8.1')?.date_prevue);
+const prsSuivies = [...new Set(toutes.filter((f) => f.pr && f.repo).map((f) => f.repo + '#' + f.pr))].map((k) => cache[k]).filter(Boolean);
 const prFus = prsSuivies.filter((c) => c.state === 'MERGED').length;
 const prOuv = prsSuivies.filter((c) => c.state === 'OPEN').length;
 const parJour = {};
@@ -68,7 +72,7 @@ const fr = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 const dateDe = (f) => {
   const c = f.pr && f.repo ? cache[f.repo + '#' + f.pr] : null;
   if (f.statut === 'fait') { const j = (c && c.mergedAt) || f.date_fait; return j ? `<b class="ok">Terminée le ${fr(j)}</b>` : ''; }
-  return f.date_prevue ? `<b class="cours">Prévue le ${fr(f.date_prevue)}</b> <span class="leg">(estimation)</span>` : '<span class="leg">Date : après l’étape 1</span>';
+  return f.date_prevue ? `<b class="cours">Prévue le ${fr(f.date_prevue)}</b> <span class="leg">(estimation)</span>` : '<span class="leg">Date à estimer</span>';
 };
 const finLot = (l) => { const ds = l.fiches.filter((f) => f.statut !== 'fait').map((f) => f.date_prevue).filter(Boolean).sort(); return ds.length ? fr(ds[ds.length - 1]) : (l.fiches.every((f) => f.statut === 'fait') ? 'terminé' : 'à mesurer'); };
 const carte = (f) => `<div class="fiche ${CLS[f.statut]}-b"><div class="tete"><b>${esc(f.id)}</b> ${esc(f.titre)} <span class="etat ${CLS[f.statut]}">${STAT[f.statut]}</span> · ${dateDe(f)}</div>
@@ -91,13 +95,14 @@ const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta h
 <div class="grille">
 <div class="carte"><div class="leg">Terminé : fusionné dans le code (selon l'effort)</div><div class="gros">${pct} %</div><div class="leg">${PF} points sur ${P}</div></div>
 <div class="carte"><div class="leg">Code écrit : terminé + en relecture ou en attente du contrôle GitHub</div><div class="gros">${pctEcrit} %</div><div class="leg">${PF + PA} points sur ${P} · ${pctLance} % en comptant ce qui est en cours d'écriture</div></div>
-<div class="carte"><div class="leg">Fin prévue (estimation)</div><div class="gros">${finPrevue}</div><div class="leg">après l'étape 1</div></div>
+<div class="carte"><div class="leg">Fin prévue (estimation)</div><div class="gros">${finPrevue}</div><div class="leg">tout, autres langues et épreuve papier comprises</div><div class="leg">Outil prêt en français : <b>${finCode}</b><br>Premier vrai livre : <b>${premierLivre}</b></div></div>
 <div class="carte"><div class="leg">Fiches faites</div><div class="gros">${F} / ${T}</div></div>
 <div class="carte"><div class="leg">En cours</div><div class="gros">${n('en_audit') + n('en_cours')}</div><div class="leg">auteur, relecture, correction</div></div>
 <div class="carte"><div class="leg">PR fusionnées / ouvertes</div><div class="gros">${prFus} / ${prOuv}</div><div class="leg">sur ${prsSuivies.length} PR suivies</div></div></div>
-<div class="carte" style="margin-top:12px"><b>Comment lire ce pourcentage ?</b><p>${esc(data.explication_pourcentage)}</p></div>
-<h2>Évolution dans le temps</h2><div class="carte tab"><table><tr><th>Relevé</th><th class="num">Fiches faites / total</th><th class="num">Effort fait / total</th><th>Avancement</th><th class="num">%</th><th>Pourquoi le total change</th></tr>${evolutionHtml}</table><p class="leg" style="padding:6px">Le pourcentage peut baisser quand du travail est découvert et ajouté au total : regardez aussi la colonne « fiches faites », qui ne fait que monter.</p></div>
 <h2>Par version (étape par étape)</h2><div class="carte tab"><table><tr><th>Version / étape</th><th class="num">Points</th><th>Avancement</th><th class="num">%</th><th class="num">Fin prévue</th></tr>${data.lots.map(lot).join('')}</table><p class="leg" style="padding:6px">${esc(data.note_dates || '')}</p></div>
+<div class="carte" style="margin-top:12px"><b>Comment lire ce pourcentage ?</b><p>${esc(data.explication_pourcentage)}</p></div>
+<div class="carte" style="margin-top:12px"><b>D'où viennent les dates ?</b>${ul(data.explication_dates ?? [])}</div>
+<h2>Évolution dans le temps</h2><div class="carte tab"><table><tr><th>Relevé</th><th class="num">Fiches faites / total</th><th class="num">Effort fait / total</th><th>Avancement</th><th class="num">%</th><th>Pourquoi le total change</th></tr>${evolutionHtml}</table><p class="leg" style="padding:6px">Le pourcentage peut baisser quand du travail est découvert et ajouté au total : regardez aussi la colonne « fiches faites », qui ne fait que monter.</p></div>
 <h2>Vitesse : PR fusionnées par jour</h2><div class="carte tab"><table><tr><th>Jour</th><th class="num">PR fusionnées</th></tr>${vitesseHtml || '<tr><td colspan="2">Aucune encore.</td></tr>'}</table></div>
 <h2>Chaque fiche en détail</h2>${det}
 <h2>Ce que j'attends de Williams</h2><div class="carte alerte">${ul(data.attendu_williams)}</div>
