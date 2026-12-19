@@ -10,11 +10,11 @@
 ## État au 19/12/2026, 23 h 05
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette de la console et quatre schémas tenus pour validés.
-- Fusionnées : #5, #8, #2, #3, #4, #7, #6, #10 (5.1), #9 (3.8a ; contrôle complet 50544888277 encore en cours après la fusion : corriger s'il rougit).
-- Sept routines cloud lancées à 23 h 03 (consignes : `CONSIGNES-VAGUE-4.md`) : correction 1.5 (#11), correction 2.1 (#12), 3.8c, 3.8m, 6.2 partie A, 6.3, L1.
+- Fusionnées : #5, #8, #2, #3, #4, #7, #6, #10 (5.1), #9 (3.8a, contrôle complet vert après la fusion).
+- Dix routines cloud lancées entre 23 h 03 et 23 h 06 (consignes : `CONSIGNES-VAGUE-4.md`, `CONSIGNE-3-8B.md`) : correction 1.5 (#11), correction 2.1 (#12), 3.8a reprises, 3.8b, 3.8c, 3.8m, 6.2 partie A, 6.3, L1, sécurité locale.
 - 6.3 et L1 partent de la branche 2.1 : fusionner #12 d'abord.
 - #12 : relue par Sonnet, audit Opus « à corriger » (montants, langue par défaut, contrôle complet). Revérifier les corrections avant la fusion.
-- En conception Opus : 2.4, 3.1, 3.2, 3.3, 3.5 ; audit sécurité préalable 3.8b.
+- En conception Opus : 2.4, 3.1, 3.2, 3.3, 3.5 ; puis 4a, 5.2 et 6.2 partie B. Obligations de sécurité de `livre.yml` : fin de `CONSIGNE-3-8B.md`.
 - Ensuite : écrans 3.8d à 3.8l, puis étapes 4a, 4b, 5, 6, 7 et langues selon `dep` dans `fiches.json`.
 - À faire avant tout livre lancé sur ce PC : relancer le seed (profil « Williams Jullin » ajouté par #6).
 
