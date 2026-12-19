@@ -115,3 +115,4 @@ export {
   type CompressionResult,
   type WeightReport,
 } from "./weight.js";
+export * from "./modeles/index.js";
