@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { getPaths, DEFAULT_JUDGE_THRESHOLD, errorMessage, BookForgeError } from "@bookforge/shared";
 import { compilePrompt } from "@bookforge/prompts";
 import { resolveVariables, type RunContext } from "./context";
+import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 
 export interface ApercuMaquette {
@@ -105,9 +106,7 @@ export async function jugerMaquette(
   });
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {
-      throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint pendant ${stepKey}.`, {
-        stepKey,
-      });
+      throw erreurQuota(`Quota atteint pendant ${stepKey}.`, { stepKey }, result.failure);
     }
     deps.log.warn(
       { runId, locale, cause: result.failure.message },
