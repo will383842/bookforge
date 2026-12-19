@@ -26,6 +26,7 @@ fichier partagé pendant que d'autres branches écrivent) :
    `langues.ts` et `console/commandes.ts`. Repli : import relatif de ces deux fichiers purs.
 
 Non fait ou non branché :
+
 - Lecture du résultat d'une commande (« acceptée » ou « refusée avec la raison ») : le contrat
   partagé n'a pas de `commandesTraitees`. L'écran dit « En attente de prise en compte », propose
   « Vérifier et actualiser » (`verifierEnvoi`, puis relecture de l'état) et n'affiche jamais « c'est
