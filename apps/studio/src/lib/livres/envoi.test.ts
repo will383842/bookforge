@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import {
+  appliquerResultat,
+  commencerEnvoi,
+  etatInitial,
+  libelleEnvoi,
+  type EtatEnvoi,
+} from "./envoi";
+
+describe("machine d'envoi d'une commande", () => {
+  it("démarre une fois : le second clic ne crée rien", () => {
+    const e1 = commencerEnvoi(etatInitial);
+    expect(e1).not.toBeNull();
+    expect(commencerEnvoi(e1 as EtatEnvoi)).toBeNull();
+  });
+  it("une commande envoyée est « en attente de prise en compte », jamais « faite »", () => {
+    const e = appliquerResultat({ phase: "envoi" }, { statut: "envoyee", id: "cmd-1", passage: 4 });
+    expect(e).toEqual({ phase: "en_attente", id: "cmd-1" });
+    expect(libelleEnvoi(e)).toMatch(/En attente de prise en compte/);
+    expect(libelleEnvoi(e)).not.toMatch(/c'est fait/i);
+  });
+  it("déjà envoyée : même attente, sans nouvelle commande", () => {
+    expect(
+      appliquerResultat({ phase: "envoi" }, { statut: "deja_envoyee", id: "cmd-1" }).phase,
+    ).toBe("en_attente");
+  });
+  it("incertaine : on peut réessayer, avec le MÊME identifiant côté appelant", () => {
+    const e = appliquerResultat({ phase: "envoi" }, { statut: "incertaine", id: "cmd-1" });
+    expect(e.phase).toBe("incertaine");
+    expect(commencerEnvoi(e)).not.toBeNull();
+  });
+  it("refusée : la raison du moteur est gardée et affichée telle quelle", () => {
+    const e = appliquerResultat(
+      { phase: "envoi" },
+      { statut: "refusee", raison: "Le moteur refuse un plafond au-dessus de 500 $." },
+    );
+    expect(e).toEqual({
+      phase: "refusee",
+      raison: "Le moteur refuse un plafond au-dessus de 500 $.",
+    });
+    expect(libelleEnvoi(e)).toContain("500 $");
+  });
+  it("après un refus ou une attente confirmée, on peut recommencer ; pas pendant l'attente", () => {
+    expect(commencerEnvoi({ phase: "refusee", raison: "x" })).not.toBeNull();
+    expect(commencerEnvoi({ phase: "en_attente", id: "cmd-1" })).toBeNull();
+  });
+  it("une raison de refus de l'empreinte périmée est reconnue", () => {
+    const e = appliquerResultat(
+      { phase: "envoi" },
+      {
+        statut: "refusee",
+        raison: "Le texte a changé depuis ta lecture : relis-le puis recommence.",
+      },
+    );
+    expect(e.phase === "refusee" && e.perimee).toBe(true);
+  });
+});
