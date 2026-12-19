@@ -167,7 +167,10 @@ export function FormulaireNouveauLivre({
     <form action={action} className="space-y-8" data-testid="wizard">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 className="font-edition text-3xl font-semibold tracking-tight">Nouveau livre</h1>
-        <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="Progression du wizard">
+        <ol
+          className="flex flex-wrap items-center gap-2 text-sm"
+          aria-label="Progression du wizard"
+        >
           {["Titre", "Choix", "Récapitulatif"].map((nom, index) => (
             <li key={nom}>
               <Badge ton={etape === index + 1 ? "accent" : "neutre"}>
