@@ -39,6 +39,11 @@ export function decrireConnexion(r: ResultatTest | null, maintenant: number): De
       ton: "danger",
       texte: `La clé a expiré le ${dateFr(r.expireLe)}. Fais-en une nouvelle.`,
     };
+  if (jours < 1)
+    return {
+      ton: "alerte",
+      texte: `Connexion bonne, mais la clé expire aujourd'hui (le ${dateFr(r.expireLe)}).`,
+    };
   if (jours < 14) {
     return {
       ton: "alerte",

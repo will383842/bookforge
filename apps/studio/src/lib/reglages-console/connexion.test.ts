@@ -14,6 +14,11 @@ describe("decrireConnexion", () => {
     expect(d.ton).toBe("alerte");
     expect(d.texte).toMatch(/6 jours/);
   });
+  it("expire dans moins d'un jour : « expire aujourd'hui », jamais « dans 0 jour »", () => {
+    const d = decrireConnexion({ ok: true, expireLe: "2026-12-19T20:00:00Z" }, MAINTENANT);
+    expect(d.texte).toMatch(/expire aujourd'hui/);
+    expect(d.texte).not.toMatch(/0 jour/);
+  });
   it("déjà expirée : refus", () => {
     expect(decrireConnexion({ ok: true, expireLe: "2026-12-01T00:00:00Z" }, MAINTENANT).ton).toBe(
       "danger",

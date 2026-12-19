@@ -44,9 +44,9 @@ describe("phraseDonneeAncienne", () => {
     expect(phraseDonneeAncienne({ ...base, livres: [], nonLus: [] })).toBeNull();
   });
   it("coupure : « Pas d'internet »", () => {
-    expect(
-      phraseDonneeAncienne({ ...base, horsLigne: true, livres: [], nonLus: [] }),
-    ).toContain("Pas d'internet");
+    expect(phraseDonneeAncienne({ ...base, horsLigne: true, livres: [], nonLus: [] })).toContain(
+      "Pas d'internet",
+    );
   });
   it("limite atteinte : on le dit, sans parler d'internet", () => {
     const p = phraseDonneeAncienne({ ...base, limiteAtteinte: true, livres: [], nonLus: [] });

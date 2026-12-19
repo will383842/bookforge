@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Badge, BandeauErreur } from "@/components/ui";
 import { listerAuteurs } from "@/lib/auteurs/service";
+import { optionsAuteurs } from "@/lib/reglages-console/auteurs";
 import { lireReglages } from "@/lib/reglages-console/reglages";
 import { FormulaireReglages } from "./formulaire";
 import { CarteConnexion } from "./connexion";
@@ -30,12 +31,20 @@ export default async function Reglages(): Promise<ReactNode> {
       />
     );
   }
+  const choix = optionsAuteurs(auteurs.fiches, lecture.valeur.auteurId);
   return (
     <div className="space-y-8">
       <div className="space-y-2">
         <h1 className="font-edition text-3xl font-semibold tracking-tight">Réglages</h1>
         <p className="max-w-prose text-encre-douce">
-          Ce qui sert de départ à chaque nouveau livre. Tout est gardé sur ce PC.
+          Ce qui doit servir de départ à chaque nouveau livre. Tout est gardé sur ce PC.
+        </p>
+        <p
+          className="max-w-prose rounded-[var(--radius-carte)] border border-bord bg-fond-doux px-4 py-2 text-sm"
+          data-testid="pas-branche"
+        >
+          <Badge ton="neutre">pas encore branché</Badge> Le nouveau livre ne lit pas encore ces
+          réglages : les enregistrer n'a, pour l'instant, aucun effet sur un livre.
         </p>
       </div>
       {lecture.etat === "abime" && (
@@ -49,7 +58,8 @@ export default async function Reglages(): Promise<ReactNode> {
       )}
       <FormulaireReglages
         reglages={lecture.valeur}
-        auteurs={auteurs.fiches.filter((f) => !f.archive).map((f) => ({ id: f.id, nom: f.nom }))}
+        auteurs={choix.options}
+        avertissementAuteur={choix.avertissement}
       />
       <CarteConnexion />
       <p className="text-sm text-encre-douce">

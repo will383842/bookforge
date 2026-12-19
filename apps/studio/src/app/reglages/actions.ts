@@ -1,6 +1,8 @@
 "use server";
 import "server-only";
+import { revalidatePath } from "next/cache";
 import { listerAuteurs } from "@/lib/auteurs/service";
+import { centimesDepuisTexte } from "@/lib/reglages-console/plafond";
 import {
   enregistrerReglages,
   PAIEMENTS,
@@ -9,19 +11,16 @@ import {
 } from "@/lib/reglages-console/reglages";
 
 export type RetourEnregistrement =
-  | { ok: true; version: number }
-  | { ok: false; code: "conflit" | "invalide" | "erreur"; message: string };
+  | { ok: true; valeur: Reglages }
+  | { ok: false; code: "conflit"; message: string; actuel: Reglages }
+  | { ok: false; code: "invalide" | "erreur"; message: string };
 
 /** Enregistre les réglages. Le plafond arrive en dollars entiers ou à virgule ; converti en centimes ici. */
 export async function enregistrer(formulaire: FormData): Promise<RetourEnregistrement> {
   try {
     const versionConnue = Number(formulaire.get("version"));
-    const brut = String(formulaire.get("plafond") ?? "")
-      .replace(",", ".")
-      .trim();
-    const dollars = Number(brut);
-    const centimes = Math.round(dollars * 100);
-    if (brut === "" || !Number.isFinite(dollars) || Math.abs(dollars * 100 - centimes) > 1e-6) {
+    const centimes = centimesDepuisTexte(String(formulaire.get("plafond") ?? ""));
+    if (centimes === null) {
       return {
         ok: false,
         code: "invalide",
@@ -58,14 +57,13 @@ export async function enregistrer(formulaire: FormData): Promise<RetourEnregistr
       },
       versionConnue,
     );
-    return r.ok
-      ? { ok: true, version: r.valeur.version }
-      : { ok: false, code: r.code, message: r.message };
+    if (r.ok) revalidatePath("/reglages");
+    return r;
   } catch {
     return {
       ok: false,
       code: "erreur",
-      message: "L'enregistrement a échoué. Ce que tu as saisi est gardé : réessaie.",
+      message: "L'enregistrement a échoué. Pas enregistré. Ton texte est toujours là : réessaie.",
     };
   }
 }

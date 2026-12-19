@@ -37,6 +37,14 @@ describe("schéma des réglages", () => {
       reglagesSchema.safeParse({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: 6000 }).success,
     ).toBe(true);
   });
+  it("papier : les clés de la PR 18, 5x8, 5.5x8.5 et 6x9, et rien d'autre", () => {
+    expect([...PAPIERS]).toEqual(["5x8", "5.5x8.5", "6x9"]);
+  });
+  it("un ancien fichier (libellé en cm) est relu avec la clé la plus proche, sans être mis de côté", () => {
+    const vieux = { ...REGLAGES_PAR_DEFAUT, papier: "15,24 x 22,86 cm" };
+    const r = reglagesSchema.safeParse(vieux);
+    expect(r.success && r.data.papier).toBe("6x9");
+  });
   it("papier pris dans la liste, paiement dans deux choix", () => {
     expect(PAPIERS.length).toBeGreaterThan(1);
     expect(reglagesSchema.safeParse({ ...REGLAGES_PAR_DEFAUT, papier: "A0" }).success).toBe(false);
@@ -86,7 +94,8 @@ describe("cas limites", () => {
       [{ emailAlerte: "pas une adresse" }, /e-mail/i],
       [{ papier: "A0" as never }, /papier/i],
       [{ paiement: "cheque" as never }, /paiement/i],
-      [{ auteurNom: "x".repeat(300) }, /réglages/i],
+      [{ auteurNom: "x".repeat(300) }, /nom saisi.*300.*200/i],
+      [{ emailAlerte: `${"a".repeat(250)}@x.fr` }, /e-mail.*255.*200/i],
     ];
     for (const [changement, motif] of cas) {
       const r = await enregistrerReglages({ ...base, ...changement }, v);
@@ -105,5 +114,20 @@ describe("cas limites", () => {
     expect(r.etat).toBe("abime");
     expect(r.valeur).toEqual(REGLAGES_PAR_DEFAUT);
     expect(readdirSync(join(dossier, "reglages")).some((f) => f.includes("abime"))).toBe(true);
+  });
+});
+
+describe("conflit et valeur rendue (3.8i points 3 et 6)", () => {
+  it("le conflit dit la vérité et rend la version actuelle, sans promettre que la saisie reste après rechargement", async () => {
+    const v = (await lireReglages()).valeur.version;
+    await enregistrerReglages({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: 5000 }, v);
+    const r = await enregistrerReglages({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: 9000 }, v);
+    expect(r.ok).toBe(false);
+    if (!r.ok && r.code === "conflit") {
+      expect(r.message).not.toMatch(/recharge/i);
+      expect(r.message).toMatch(/ailleurs/i);
+      expect(r.actuel.plafondCentimes).toBe(5000);
+      expect(r.actuel.version).toBe(v + 1);
+    } else throw new Error("conflit attendu");
   });
 });
