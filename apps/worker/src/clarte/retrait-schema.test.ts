@@ -167,7 +167,7 @@ describe("retirerSchema", () => {
   });
 
   it("renvoi présent deux fois près de la balise : ambigu, rien n'est retiré, signalé", () => {
-    const t = "Voir le schéma.\n\nVoir le schéma.\n\n{{fig:x}}\n\nFin.";
+    const t = "Voir le schéma.\n\n{{fig:x}}\n\nVoir le schéma.\n\nFin.";
     const d = retirerSchemaDetaille(t, "x", "Voir le schéma.");
     expect(d.texte.match(/Voir le schéma\./g)).toHaveLength(2);
     expect(d.renvoiIntrouvable).toBe(true);

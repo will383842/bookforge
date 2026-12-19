@@ -11,7 +11,6 @@ import {
   figKeySchema,
   LIMITES_MODELE,
   schemaModeleSchema,
-  textesDuModele,
   type SchemaModele,
 } from "@bookforge/shared";
 import {
@@ -27,6 +26,19 @@ export const schemaVisuelSchema = z
   .object({ figKey: figKeySchema, schema: schemaModeleSchema })
   .strict();
 export type SchemaVisuel = z.infer<typeof schemaVisuelSchema>;
+
+/** Longueur maximale de la raison d'un refus : une phrase courte. */
+export const REFUS_MAX = 200;
+
+/** Le modèle juge qu'un schéma n'aiderait pas : il le dit, en une raison courte. */
+export const refusSchemaSchema = z
+  .object({ figKey: figKeySchema, refus: z.string().trim().min(1).max(REFUS_MAX) })
+  .strict();
+export type RefusSchema = z.infer<typeof refusSchemaSchema>;
+
+/** Sortie attendue du modèle : un schéma OU un refus, jamais autre chose. */
+export const sortieSchemaSchema = z.union([schemaVisuelSchema, refusSchemaSchema]);
+export type SortieSchema = z.infer<typeof sortieSchemaSchema>;
 
 export interface EntreeConsigne {
   figKey: string;
@@ -71,9 +83,17 @@ export function consigneDuSchema(e: EntreeConsigne): string {
       `détail d'étape ${L.etapeDetail} ; question ${L.question} ; issue ${L.issue} ; ` +
       `réponse ${L.libelleReponse} ; case ${L.caseAcocher}.`,
     "Chaque texte porte un identifiant unique (minuscules, chiffres, - et _). Le message tient en une seule phrase.",
+    "Le dessin écrit lui-même d'autres identifiants, dans le même espace que les tiens : num-<id> pour " +
+      "chaque étape (<id> étant l'identifiant du titre de l'étape), et <id de oui>-<n> et <id de non>-<n> " +
+      "pour chaque question d'un arbre. Aucun de tes identifiants ne doit être égal à l'un d'eux : " +
+      "une collision rend le schéma invalide.",
+    "",
+    "## Sortie",
+    `Réponds par {"figKey":"${e.figKey}","schema":{…}} avec le schéma choisi.`,
     "",
     "## Refus",
-    "Si aucun de ces modèles n'aide le lecteur à comprendre ce passage, refuse : ne dessine rien plutôt qu'un schéma décoratif.",
+    "Si aucun de ces modèles n'aide le lecteur à comprendre ce passage, refuse : ne dessine rien plutôt qu'un schéma décoratif. " +
+      `Réponds alors {"figKey":"${e.figKey}","refus":"raison courte"} (${REFUS_MAX} caractères au plus), sans schéma.`,
   ];
   if (e.aRaccourcir !== undefined && e.aRaccourcir.trim() !== "") {
     lignes.push("", "## À corriger", e.aRaccourcir.trim());
@@ -152,8 +172,49 @@ export interface EntreeContexteJuge {
 
 function resume(s: SchemaVisuel): string {
   const d: SchemaModele = s.schema;
-  const textes = textesDuModele(d).map((t) => `- ${t.texte}`);
-  return [`### ${s.figKey} (modèle ${d.modele})`, ...textes].join("\n");
+  const lignes = [
+    `### ${s.figKey} (modèle ${d.modele})`,
+    `Titre : ${d.titre.texte}`,
+    `Message : ${d.message.texte}`,
+    `Texte alternatif : ${d.altText.texte}`,
+    `Légende : ${d.legende.texte}`,
+  ];
+  switch (d.modele) {
+    case "comparaison":
+      d.colonnes.forEach((c, i) => lignes.push(`Colonne ${i + 1} : ${c.texte}`));
+      d.lignes.forEach((l, i) =>
+        l.cellules.forEach((c, j) =>
+          lignes.push(`Ligne ${i + 1}, colonne « ${d.colonnes[j]?.texte ?? j + 1} » : ${c.texte}`),
+        ),
+      );
+      break;
+    case "etapes":
+      d.etapes.forEach((e, i) =>
+        lignes.push(
+          `Étape ${i + 1} : ${e.titre.texte}${e.detail === undefined ? "" : ` — ${e.detail.texte}`}`,
+        ),
+      );
+      break;
+    case "arbre": {
+      const [continuer, autre] =
+        d.reponseQuiContinue === "oui"
+          ? [d.libelleOui, d.libelleNon]
+          : [d.libelleNon, d.libelleOui];
+      lignes.push(
+        `Réponses : « ${d.libelleOui.texte} » / « ${d.libelleNon.texte} » ; « ${continuer.texte} » mène à la question suivante.`,
+      );
+      d.questions.forEach((q, i) => {
+        lignes.push(`Question ${i + 1} : ${q.question.texte}`);
+        lignes.push(`Question ${i + 1}, si « ${autre.texte} » : ${q.issue.texte}`);
+      });
+      lignes.push(`Après la dernière question, si « ${continuer.texte} » : ${d.issueFinale.texte}`);
+      break;
+    }
+    case "liste":
+      d.cases.forEach((c, i) => lignes.push(`Case ${i + 1} : ${c.texte}`));
+      break;
+  }
+  return lignes.join("\n");
 }
 
 /** Ce que voit le juge d'un schéma : le passage, le schéma, et les autres schémas du livre. */
