@@ -270,6 +270,20 @@
      "date_prevue": "2026-12-24"
     },
     {
+     "id": "3.9",
+     "titre": "Sécurité : rien d'ouvert sur le réseau",
+     "statut": "fait",
+     "repo": "bookforge",
+     "pr": 13,
+     "poids": 1,
+     "dep": "1.1",
+     "qui": "Sonnet (cloud), relu par Opus",
+     "concretement": "Base de données et suivi en direct joignables depuis ton PC seulement.",
+     "pourquoi": "Personne d'autre sur ton réseau ne peut y toucher.",
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-20"
+    },
+    {
      "id": "3.8a",
      "titre": "Console : données de suivi et 12 exemples",
      "statut": "fait",
