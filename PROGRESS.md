@@ -1137,3 +1137,15 @@ plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 ## 3.8e — Mes livres, Suivi, accords (branche claude/tache-3-8e-suivi)
 
 Fait : `lib/source-exemples/` (source factice partagée), `lib/livres/` (logique pure testée), Mes livres, Suivi (arrêter/reprendre/plafond avec confirmation), trois accords, tests Playwright des trois écrans (lancés avec un serveur d'exemples, sans base). Décisions : voir DECISIONS.md « 3.8e ». Dette : `commandesTraitees`, livre illisible côté vraie source, favicon, audit manuel de contraste.
+
+## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
+
+**Fait.** Étape 1 : `--hostname 127.0.0.1` (dev, start, serveur e2e), `proxy.ts` sans matcher
+(Host 421, Origin 403, Sec-Fetch-Site 403, en-têtes, CSP à nonce), `proxyClientMaxBodySize`
+48 Mo, en-têtes de `/fichier`. Étape 2 : classe `Jeton`, lecture DPAPI par PowerShell, script
+`connexion-github.ps1` (ASCII). Étapes 3-5 : client GitHub, cache, chemins stricts, source,
+route `/lecture`, commandes idempotentes, actions serveur (4 exports). Étape 6 : test
+Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/studio`.
+**Décisions.** D-161. **Dette.** Pas d'écran branché ; tests manuels Windows (script DPAPI,
+console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
+à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
