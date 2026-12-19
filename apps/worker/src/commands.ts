@@ -41,6 +41,7 @@ import {
   type Remarque,
   type RunKind,
   type RunPlan,
+  runScopeSchema,
   type RunStatus,
   type StepStatus,
 } from "@bookforge/shared";
@@ -55,6 +56,7 @@ import {
   supersederLesPrecedentes,
 } from "./editions";
 import { arbitrateVerdicts } from "./tribunal";
+import { LIMITE_BLOC_REMARQUES, collecterRemarques, tailleMaxBloc } from "./remarques";
 
 /* ================================================================== le contrat */
 
@@ -67,6 +69,12 @@ export interface CommandDeps {
    * traînerait Redis et la passerelle derrière elle.
    */
   relancer?: (runId: string) => Promise<void>;
+  /**
+   * Identifiant de la ligne de file en cours d'exécution. Il sert à dériver des identifiants
+   * STABLES (remarques) : une commande reprise après un arrêt brutal doit retrouver ce qu'elle
+   * avait déjà écrit au lieu de le refaire.
+   */
+  commandId?: string;
 }
 
 /**
@@ -291,7 +299,7 @@ export async function executerCommande(
     };
   }
 
-  return HANDLERS[payload.command](deps, payload);
+  return HANDLERS[payload.command]({ ...deps, commandId: row.id }, payload);
 }
 
 /**
@@ -631,9 +639,13 @@ async function reserveDeTraductionDesynchronisee(
 
 /**
  * Remarques de l'auteur dérivées d'une note libre (3.5-a). Une note de plus de 5 000
- * caractères n'est JAMAIS tronquée : la commande la refuse (`texteTropLong`).
+ * caractères n'est JAMAIS tronquée : la commande la refuse (`texteTropLong`). L'identifiant
+ * dérive de la COMMANDE (`<commande>:<chapitre>`) : rejouée après un arrêt brutal, elle
+ * retrouve ses remarques au lieu d'en créer d'autres.
  */
 const LIMITE_REMARQUE = 5000;
+/** `PipelineRun.scope.remarques` porte 50 remarques au plus (une par chapitre visé). */
+const LIMITE_CHAPITRES_PAR_REMARQUE = 50;
 function remarquesDeChapitres(
   note: string | undefined,
   chapitres: readonly number[],
@@ -655,12 +667,83 @@ const REFUS_NOTE_TROP_LONGUE: CommandOutcome = {
     "La remarque dépasse 5 000 caractères : elle n'est pas tronquée, raccourcis-la puis renvoie-la.",
 };
 
-/** `scope.reason` est archivé et lisible, mais aucun gabarit ne le lit encore. */
+/**
+ * Tout ce qu'une remarque peut refuser, vu AVANT la moindre écriture (ni run annulé, ni run
+ * lancé, ni édition basculée) : longueur de la note, nombre de chapitres, taille du bloc que
+ * recevrait chaque chapitre une fois les remarques déjà gardées ajoutées.
+ */
+async function controlerRemarques(
+  deps: CommandDeps,
+  bookId: string,
+  note: string | undefined,
+  positions: readonly number[],
+  commandId: string,
+): Promise<{ refus: CommandOutcome } | { remarques: Remarque[] }> {
+  if ((note?.length ?? 0) > LIMITE_REMARQUE) return { refus: REFUS_NOTE_TROP_LONGUE };
+  const remarques = remarquesDeChapitres(note, positions, commandId);
+  if (remarques.length > LIMITE_CHAPITRES_PAR_REMARQUE) {
+    return {
+      refus: {
+        status: "failed",
+        message:
+          `Ta remarque vise ${positions.length} chapitres : au plus ${LIMITE_CHAPITRES_PAR_REMARQUE} ` +
+          `par remarque, pour qu'aucune ne soit perdue en silence. Vise moins de chapitres ` +
+          `(ou renvoie-la en deux fois), puis recommence.`,
+      },
+    };
+  }
+  if (remarques.length > 0) {
+    const anciens = await deps.prisma.pipelineRun.findMany({
+      where: { bookId },
+      select: { kind: true, createdAt: true, scope: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const gardees = collecterRemarques(anciens, (m) => deps.log.warn({ bookId }, m));
+    if (tailleMaxBloc([...gardees, ...remarques], positions) > LIMITE_BLOC_REMARQUES) {
+      return {
+        refus: {
+          status: "failed",
+          message:
+            `Avec les remarques déjà gardées, celles-ci dépasseraient ${LIMITE_BLOC_REMARQUES} ` +
+            `caractères pour un même chapitre : raccourcis ta note, puis renvoie-la.`,
+        },
+      };
+    }
+  }
+  return { remarques };
+}
+
+/** Le run qu'une exécution précédente de CETTE commande a déjà lancé, s'il existe. */
+async function reprisePourCommande(
+  deps: CommandDeps,
+  bookId: string,
+): Promise<{ runId: string } | undefined> {
+  if (deps.commandId === undefined) return undefined;
+  const runs = await deps.prisma.pipelineRun.findMany({
+    where: { bookId, kind: "update-chapter" },
+    select: { id: true, scope: true },
+  });
+  for (const run of runs) {
+    const lu = runScopeSchema.safeParse(run.scope);
+    if (
+      lu.success &&
+      (lu.data.remarques ?? []).some((r) => r.id.startsWith(`${deps.commandId}:`))
+    ) {
+      return { runId: run.id };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Seul un run `update-chapter` qui vise des chapitres transforme `scope.reason` en remarque
+ * (`collecterRemarques`) : pour tout autre kind, la consigne est archivée et journalisée, rien
+ * de plus. La réserve ne le dit que dans ce cas.
+ */
 const RESERVE_CONSIGNE =
   "la consigne est archivée dans le périmètre du run (`PipelineRun.scope.reason`) et " +
-  "journalisée, mais elle n'est pas encore injectée dans les gabarits de réécriture : W1-W3 " +
-  "ne sont pilotés que par les verdicts des juges (docs/08 §2.1). La réécriture aura lieu, " +
-  "la consigne ne la dirige pas encore.";
+  "journalisée, mais ce type de mise à jour ne la transmet pas aux gabarits : seule une " +
+  "reprise de chapitres (update-chapter) la lit comme remarque. La mise à jour aura lieu sans elle.";
 
 /* =================================================================== les neuf */
 
@@ -744,7 +827,10 @@ const startRun: CommandHandler = async (deps, payload) => {
   const echecEnfilage = await enfilerLeRunLance(deps, lance.runId);
   if (echecEnfilage !== undefined) return echecEnfilage;
   const reserves = [
-    ...(payload.scope?.reason === undefined ? [] : [RESERVE_CONSIGNE]),
+    ...(payload.scope?.reason === undefined ||
+    (kind === "update-chapter" && (payload.scope.chapterPositions?.length ?? 0) > 0)
+      ? []
+      : [RESERVE_CONSIGNE]),
     ...(traduction === undefined ? [] : [traduction.reserve]),
   ];
   return {
@@ -1024,14 +1110,28 @@ const regenerateChapter: CommandHandler = async (deps, payload) => {
     };
   }
 
+  const dejaLance = await reprisePourCommande(deps, bookId);
+  if (dejaLance !== undefined) {
+    return {
+      status: "done",
+      message: `Cette commande a déjà lancé la réécriture (run ${dejaLance.runId}) : rien n'est relancé.`,
+      details: { runId: dejaLance.runId },
+    };
+  }
   const refus = await refuserSiRunActif(deps.prisma, bookId);
   if (refus !== undefined) return refus;
 
-  const traduction = await reserveDeTraductionDesynchronisee(deps.prisma, bookId, "update-chapter");
-
   const index = indexDuChapitre(payload.chapterPosition);
-  if ((payload.note?.length ?? 0) > LIMITE_REMARQUE) return REFUS_NOTE_TROP_LONGUE;
-  const remarques = remarquesDeChapitres(payload.note, [index], randomUUID());
+  const controle = await controlerRemarques(
+    deps,
+    bookId,
+    payload.note,
+    [index],
+    deps.commandId ?? randomUUID(),
+  );
+  if ("refus" in controle) return controle.refus;
+  const { remarques } = controle;
+  const traduction = await reserveDeTraductionDesynchronisee(deps.prisma, bookId, "update-chapter");
   const lance = await launchUpdateRun(deps.prisma, {
     bookId,
     kind: "update-chapter",
@@ -1221,6 +1321,14 @@ async function refuserCheckpoint(
   payload: CommandPayload,
   edition: { id: string; bookId: string; versionLabel: string },
 ): Promise<CommandOutcome> {
+  const dejaLance = await reprisePourCommande(deps, edition.bookId);
+  if (dejaLance !== undefined) {
+    return {
+      status: "done",
+      message: `Ce refus a déjà lancé la reprise (run ${dejaLance.runId}) : rien n'est relancé.`,
+      details: { runId: dejaLance.runId },
+    };
+  }
   // Les cibles sont des identifiants de `Chapter` (le Studio les coche depuis la liste des
   // pièces). Sans cible, docs/14 §2 dit que la consigne porte sur l'ensemble — ce qui, pour
   // un run partiel, veut dire tous les CHAPITRES : les pièces liminaires sont réécrites par
@@ -1255,6 +1363,19 @@ async function refuserCheckpoint(
     };
   }
 
+  // Tout ce qui peut refuser est contrôlé AVANT d'annuler le run actif : un refus de note ne
+  // doit jamais laisser un livre sans run, ni une édition basculée, ni rien d'écrit.
+  const positions = chapitres.map((chapitre) => indexDuChapitre(chapitre.position));
+  const controle = await controlerRemarques(
+    deps,
+    edition.bookId,
+    payload.note,
+    positions,
+    deps.commandId ?? randomUUID(),
+  );
+  if ("refus" in controle) return controle.refus;
+  const { remarques } = controle;
+
   const actif = await runActif(deps.prisma, edition.bookId);
   if (actif !== null) {
     // Le run refusé s'arrête : son produit n'est pas accepté, et il tient le verrou « un seul
@@ -1273,9 +1394,6 @@ async function refuserCheckpoint(
     "update-chapter",
   );
 
-  const positions = chapitres.map((chapitre) => indexDuChapitre(chapitre.position));
-  if ((payload.note?.length ?? 0) > LIMITE_REMARQUE) return REFUS_NOTE_TROP_LONGUE;
-  const remarques = remarquesDeChapitres(payload.note, positions, randomUUID());
   const lance = await launchUpdateRun(deps.prisma, {
     bookId: edition.bookId,
     kind: "update-chapter",
