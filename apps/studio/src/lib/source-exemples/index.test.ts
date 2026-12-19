@@ -136,6 +136,16 @@ describe("texte qui change au premier envoi", () => {
   });
 });
 
+describe("renvoi", () => {
+  it("ne crée pas une seconde commande pour un identifiant connu", async () => {
+    const s = creerSourceExemples();
+    const cmd = { version: 1, id: "cmd-r-1", livre: "ex-en-cours", type: "arreter" };
+    await s.envoyer(cmd);
+    expect((await s.renvoyer(cmd)).statut).toBe("deja_envoyee");
+    expect(s.commandesRecues()).toHaveLength(1);
+  });
+});
+
 describe("choix de la source", () => {
   it("github par défaut", () => {
     expect(choisirSource({})).toBe("github");
@@ -191,13 +201,6 @@ describe("source d'exemples : traces des commandes (commandesTraitees)", () => {
     // Une fois traitée, la trace reste, sans doublon.
     const r = await s.lireLivre("ex-en-cours");
     expect(r.ok && r.valeur.commandesTraitees.filter((t) => t.id === id).length).toBe(1);
-  });
-});
-
-describe("source d'exemples : renvoyer", () => {
-  it("refuse : elle n'a jamais de commande incertaine", async () => {
-    const r = await creerSourceDeTest().renvoyer({});
-    expect(r.statut).toBe("refusee");
   });
 });
 
