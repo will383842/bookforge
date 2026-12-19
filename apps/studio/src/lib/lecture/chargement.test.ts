@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { enCours, termine, type EtatLivre } from "@bookforge/shared";
+import type { RefContenu, Resultat, SourceLivres } from "../source/types";
+import { chargerChapitre } from "./chargement";
+
+const LUE = "2026-01-12T16:30:00.000Z";
+
+function fausse(
+  etat: Resultat<EtatLivre>,
+  texte: Resultat<{ texte: string; empreinte: string }>,
+  appels: RefContenu[] = [],
+): SourceLivres {
+  const non = async () => {
+    throw new Error("non utilisé");
+  };
+  return {
+    listerLivres: non,
+    lireLivre: async () => etat,
+    lireTexte: async (_l, ref) => {
+      appels.push(ref);
+      return texte;
+    },
+    ouvrirFichier: non,
+    envoyer: non,
+    verifierEnvoi: non,
+    testerConnexion: non,
+  };
+}
+const ok = <T,>(valeur: T, depuisCache = false): Resultat<T> => ({ ok: true, valeur, lueLe: LUE, depuisCache });
+
+describe("chargerChapitre", () => {
+  it("rend le texte, son empreinte et la navigation", async () => {
+    const appels: RefContenu[] = [];
+    const r = await chargerChapitre(
+      fausse(ok(termine), ok({ texte: "## Titre\n\nTexte.", empreinte: "b".repeat(64) }), appels),
+      "ex-termine",
+      1,
+    );
+    expect(r.statut).toBe("ok");
+    if (r.statut !== "ok") return;
+    expect(r.empreinte).toBe("b".repeat(64));
+    expect(r.navigation.courant?.numero).toBe(1);
+    expect(appels).toEqual([{ nature: "chapitre", cle: "1" }]);
+  });
+  it("chapitre non écrit : état vide, sans lire de texte", async () => {
+    const appels: RefContenu[] = [];
+    const nonEcrit = enCours.chapitres.find((c) => c.chemin === null)?.numero ?? 0;
+    const r = await chargerChapitre(
+      fausse(ok(enCours), ok({ texte: "x", empreinte: "b".repeat(64) }), appels),
+      enCours.id,
+      nonEcrit,
+    );
+    expect(r.statut).toBe("non_ecrit");
+    expect(appels).toEqual([]);
+  });
+  it("livre illisible : message français de la source, jamais brut", async () => {
+    const r = await chargerChapitre(
+      fausse(
+        { ok: false, code: "reponse_invalide", message: "Réponse de GitHub illisible ou inattendue." },
+        ok({ texte: "", empreinte: "b".repeat(64) }),
+      ),
+      "ex-termine",
+      1,
+    );
+    expect(r).toMatchObject({ statut: "illisible", message: "Réponse de GitHub illisible ou inattendue." });
+  });
+  it("hors ligne sans copie : état hors ligne", async () => {
+    const r = await chargerChapitre(
+      fausse({ ok: false, code: "hors_ligne", message: "GitHub est injoignable." }, ok({ texte: "", empreinte: "b".repeat(64) })),
+      "ex-termine",
+      1,
+    );
+    expect(r.statut).toBe("hors_ligne");
+  });
+  it("donnée ancienne : garde la date de lecture", async () => {
+    const r = await chargerChapitre(
+      fausse(ok(termine, true), ok({ texte: "T", empreinte: "b".repeat(64) }, true)),
+      "ex-termine",
+      1,
+    );
+    expect(r).toMatchObject({ statut: "ok", depuisCache: true, lueLe: LUE });
+  });
+  it("texte illisible : état illisible, chapitre nommé", async () => {
+    const r = await chargerChapitre(
+      fausse(ok(termine), { ok: false, code: "introuvable", message: "Introuvable sur GitHub." }),
+      "ex-termine",
+      1,
+    );
+    expect(r.statut).toBe("illisible");
+  });
+});
