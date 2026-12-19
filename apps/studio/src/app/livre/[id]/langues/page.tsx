@@ -53,6 +53,7 @@ export default async function OngletLangues({
       etat={r.valeur}
       lueLe={r.lueLe}
       ancienne={r.depuisCache || r.alerte === "hors_ligne"}
+      horsLigne={r.alerte === "hors_ligne"}
     />
   );
 }

@@ -4,6 +4,7 @@ import { EXEMPLES } from "../../../../../packages/shared/src/console/exemples";
 import {
   PLAFOND_DEFAUT_CENTIMES,
   codeCanonique,
+  courte,
   languesProposees,
   ligneLangue,
   parserDollars,
@@ -257,5 +258,61 @@ describe("preparerMiseAJour", () => {
   it("refuse une langue qui n'est pas « à mettre à jour »", () => {
     expect(preparerMiseAJour(termine, "en", ID).ok).toBe(false);
     expect(preparerMiseAJour(termine, "sv", ID).ok).toBe(false);
+  });
+});
+
+describe("couverture des branches (3.8j, relecture PR 29)", () => {
+  it("languesProposees : code déjà présent sous un alias, et langue non prête", () => {
+    const p = languesProposees(termine, new Set(["it"]));
+    expect(p.find((x) => x.code === "nb")?.statut).toBe("deja_presente");
+    expect(p.find((x) => x.code === "it")?.statut).toBe("pas_prete");
+  });
+  it("codeCanonique : code inconnu mais bien formé (a-preparer) → minuscules", () => {
+    expect(codeCanonique("QQ")).toBe("qq");
+  });
+  it("preparerAjout : langue à préparer (statut non « trouvée »)", () => {
+    const r = preparerAjout(termine, [choix("qq")], ID);
+    expect(r.ok).toBe(false);
+  });
+  it("preparerAjout : plafond vide, au-dessus du maximum, doublon, langue non prête", () => {
+    expect(preparerAjout(termine, [choix("it", { plafondTexte: "" })], ID).ok).toBe(false);
+    expect(preparerAjout(termine, [choix("it", { plafondTexte: "1001" })], ID).ok).toBe(false);
+    expect(preparerAjout(termine, [choix("it"), choix("it")], ID).ok).toBe(false);
+    expect(preparerAjout(termine, [choix("it")], ID, new Set(["it"])).ok).toBe(false);
+  });
+  it("preparerAjout : livre non terminé et aucune langue : message d'ensemble", () => {
+    const r = preparerAjout(enCours, [choix("it")], ID);
+    expect(r.ok).toBe(false);
+    const vide = preparerAjout(termine, [], ID);
+    expect(vide.ok).toBe(false);
+    if (!vide.ok) expect(vide.erreurs[0]?.message).toBe("Choisis au moins une langue.");
+  });
+  it("preparerAjout : titre vide, trop long, non validé", () => {
+    expect(preparerAjout(termine, [choix("it", { titre: "  " })], ID).ok).toBe(false);
+    expect(preparerAjout(termine, [choix("it", { titre: "x".repeat(201) })], ID).ok).toBe(false);
+    expect(preparerAjout(termine, [choix("it", { titreValide: false })], ID).ok).toBe(false);
+  });
+  it("preparerMiseAJour : langue absente ou pas à mettre à jour", () => {
+    expect(preparerMiseAJour(termine, "zz", ID).ok).toBe(false);
+    expect(preparerMiseAJour(termine, "en", ID).ok).toBe(false);
+    expect(preparerMiseAJour(enCours, "de", ID).ok).toBe(false);
+  });
+  it("ligneLangue : mise à jour avec empreintes ou prix inconnus → « non mesuré »", () => {
+    const base = termine.langues.find((l) => l.etat === "a_mettre_a_jour");
+    expect(base).toBeDefined();
+    if (base === undefined) return;
+    const l = ligneLangue(
+      { ...termine, empreinteLivre: null },
+      { ...base, estimationMiseAJourCentimes: null, empreinteFrancaisTraduit: null },
+    );
+    expect(l.miseAJour?.prix).toBe("non mesuré");
+    expect(l.miseAJour?.empreinteTraduite).toBe("non mesuré");
+    expect(l.miseAJour?.empreinteActuelle).toBe("non mesuré");
+    expect(l.miseAJour?.possible).toBe(false);
+  });
+  it("courte : valeurs limites", () => {
+    expect(courte("")).toBe("");
+    expect(courte("abc")).toBe("abc");
+    expect(courte("0123456789")).toBe("01234567");
   });
 });

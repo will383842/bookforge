@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Languages, Lock, Plus } from "lucide-react";
 import type { EtatLivre } from "@bookforge/shared";
@@ -10,15 +10,23 @@ import {
   Bouton,
   Carte,
   EmpreintePerimee,
+  AppelAAgir,
   EtatVide,
   FenetreConfirmation,
-  HorsLigne,
   Progression,
   ReponseEnvoyee,
   formaterDollars,
   type TonBadge,
 } from "@/components/ui";
+import { CloudOff } from "lucide-react";
 import { envoyerCommande, verifierEnvoi } from "@/lib/source/actions";
+import { estEmpreintePerimee } from "@/lib/lecture/issue";
+import {
+  Intentions,
+  messageDonneeAncienne,
+  resoudreEnvoi,
+  type EnvoiLangue as Envoi,
+} from "@/lib/langues-console/suivi";
 import {
   PLAFOND_DEFAUT_CENTIMES,
   TITRE_MAX,
@@ -41,17 +49,6 @@ const TON: Record<LigneLangue["ton"], TonBadge> = {
   alerte: "alerte",
 };
 
-/** Une seule commande par intention : le même identifiant sert aux nouveaux essais. */
-function identifiantNeuf(): string {
-  return `cmd-${crypto.randomUUID()}`;
-}
-
-type Envoi =
-  | { etat: "repos" }
-  | { etat: "envoi" }
-  | { etat: "attente"; id: string; incertaine: boolean }
-  | { etat: "refuse"; raison: string };
-
 const CHAMP =
   "min-h-11 w-full rounded-xl border-2 border-bord-doux bg-fond px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2";
 
@@ -59,10 +56,13 @@ export function VueLangues({
   etat,
   lueLe,
   ancienne,
+  horsLigne,
 }: {
   etat: EtatLivre;
   lueLe: string;
   ancienne: boolean;
+  /** Le réseau de l'utilisateur est coupé (sinon, une donnée ancienne vient d'un GitHub injoignable). */
+  horsLigne: boolean;
 }): ReactNode {
   const router = useRouter();
   const v = verrou(etat);
@@ -74,19 +74,37 @@ export function VueLangues({
   const [envoi, setEnvoi] = useState<Envoi>({ etat: "repos" });
   const [maj, setMaj] = useState<string | null>(null);
   const [envoiMaj, setEnvoiMaj] = useState<Envoi>({ etat: "repos" });
-  // Identifiant de l'intention en cours + ce qu'elle contenait : un nouvel essai identique le réutilise.
-  const intention = useRef<{ cle: string; id: string } | null>(null);
+  // Un identifiant par intention (ensemble de langues, ou mise à jour d'une langue), oublié
+  // dès que l'issue est connue : une nouvelle demande identique reçoit un nouvel identifiant.
+  const [intentions] = useState(() => new Intentions());
+  const cleAjout = useRef<string | null>(null);
+  const cleMaj = useRef<string | null>(null);
   const occupe = useRef(false);
   const idErreurs = useId();
 
   const actionsPossibles = v.ouvert && !ancienne;
   const proposees = languesProposees(etat);
-  const heure = new Date(lueLe).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const vieux = messageDonneeAncienne(lueLe, { depuisCache: ancienne, horsLigne });
   const total = totalPlafonds(choix);
 
+  // Règle 7 : l'issue vient de `commandesTraitees` (état relu après « Vérifier et actualiser »).
+  useEffect(() => {
+    const a = resoudreEnvoi(envoi, etat);
+    if (a.definitive) {
+      setEnvoi(a.envoi);
+      if (cleAjout.current !== null) intentions.oublier(cleAjout.current);
+      cleAjout.current = null;
+    }
+    const m = resoudreEnvoi(envoiMaj, etat);
+    if (m.definitive) {
+      setEnvoiMaj(m.envoi);
+      if (cleMaj.current !== null) intentions.oublier(cleMaj.current);
+      cleMaj.current = null;
+    }
+  }, [etat, envoi, envoiMaj, intentions]);
+
   function idPour(cle: string): string {
-    if (intention.current?.cle !== cle) intention.current = { cle, id: identifiantNeuf() };
-    return intention.current.id;
+    return intentions.idPour(cle);
   }
 
   function basculer(code: string, coche: boolean): void {
@@ -132,15 +150,19 @@ export function VueLangues({
       setErreurs(brouillon.erreurs);
       return;
     }
-    const id = idPour(JSON.stringify(brouillon.commande.langues));
+    const cle = `ajout:${JSON.stringify(brouillon.commande.langues)}`;
+    cleAjout.current = cle;
+    const id = idPour(cle);
     const r = preparerAjout(etat, choix, id);
     if (!r.ok) return;
     occupe.current = true;
     setEnvoi({ etat: "envoi" });
     try {
       const res = await envoyerCommande(r.commande);
-      if (res.statut === "refusee") setEnvoi({ etat: "refuse", raison: res.raison });
-      else {
+      if (res.statut === "refusee") {
+        setEnvoi({ etat: "refuse", raison: res.raison });
+        intentions.oublier(cle);
+      } else {
         setEnvoi({ etat: "attente", id: res.id, incertaine: res.statut === "incertaine" });
         setChoix([]);
         setOuvert(false);
@@ -163,13 +185,16 @@ export function VueLangues({
       setEnvoiMaj({ etat: "refuse", raison: brouillon.message });
       return;
     }
-    const id = idPour(`maj:${code}:${brouillon.commande.empreinte}`);
+    const cle = `maj:${code}:${brouillon.commande.empreinte}`;
+    cleMaj.current = cle;
+    const id = idPour(cle);
     const r = preparerMiseAJour(etat, code, id);
     if (!r.ok) return;
     occupe.current = true;
     setEnvoiMaj({ etat: "envoi" });
     try {
       const res = await envoyerCommande(r.commande);
+      if (res.statut === "refusee") intentions.oublier(cle);
       setEnvoiMaj(
         res.statut === "refusee"
           ? { etat: "refuse", raison: res.raison }
@@ -208,7 +233,17 @@ export function VueLangues({
         </p>
       </div>
 
-      {ancienne && <HorsLigne derniereMiseAJour={`à ${heure}`} />}
+      {ancienne && (
+        <AppelAAgir
+          titre={vieux.titre}
+          ton="calme"
+          icone={CloudOff}
+          role="status"
+          testid="etat-hors-ligne"
+        >
+          <p>Dernière mise à jour {vieux.derniere}. Tu peux lire, pas répondre.</p>
+        </AppelAAgir>
+      )}
 
       {!v.ouvert && (
         <Carte data-testid="langues-verrou" className="flex items-start gap-3">
@@ -296,9 +331,14 @@ export function VueLangues({
       {envoiMaj.etat === "refuse" && (
         <Refus raison={envoiMaj.raison} onRecharger={() => router.refresh()} />
       )}
+      {envoiMaj.etat === "acceptee" && <Acceptee />}
 
       {envoi.etat === "attente" && (
         <Attente envoi={envoi} onVerifier={() => void revérifier(envoi.id, "ajout")} />
+      )}
+      {envoi.etat === "acceptee" && <Acceptee />}
+      {envoi.etat === "refuse" && !ouvert && (
+        <Refus raison={envoi.raison} onRecharger={() => router.refresh()} />
       )}
 
       {actionsPossibles && !ouvert && (
@@ -448,7 +488,7 @@ export function VueLangues({
           </div>
 
           {envoi.etat === "refuse" &&
-            (/relis/i.test(envoi.raison) ? (
+            (estEmpreintePerimee(envoi.raison) ? (
               <EmpreintePerimee
                 action={
                   <Bouton onClick={() => router.refresh()}>Relire la dernière version</Bouton>
@@ -463,7 +503,7 @@ export function VueLangues({
           <div className="flex flex-wrap gap-3">
             <Bouton
               onClick={verifier}
-              disabled={choix.length === 0 || envoi.etat === "envoi"}
+              disabled={envoi.etat === "envoi"}
               data-testid="lancer-langues"
             >
               Lancer
@@ -531,8 +571,16 @@ function Attente({
   );
 }
 
+function Acceptee(): ReactNode {
+  return (
+    <p role="status" className="text-base font-bold" data-testid="demande-acceptee">
+      Acceptée : le moteur a pris ta demande en compte. La langue apparaît ici dès qu'elle démarre.
+    </p>
+  );
+}
+
 function Refus({ raison, onRecharger }: { raison: string; onRecharger: () => void }): ReactNode {
-  return /relis/i.test(raison) ? (
+  return estEmpreintePerimee(raison) ? (
     <EmpreintePerimee action={<Bouton onClick={onRecharger}>Relire la dernière version</Bouton>} />
   ) : (
     <p role="alert" className="text-base text-danger" data-testid="refus-maj">
