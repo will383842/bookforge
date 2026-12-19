@@ -13,6 +13,9 @@ export default tseslint.config(
       "**/generated/**",
       "**/*.d.ts",
       "docs/**",
+      // Scripts de couverture hors dépôt applicatif (déjà exclus de prettier) : chemins
+      // absolus voulus, propres à la machine de Will.
+      "_cover/**",
     ],
   },
   ...tseslint.configs.recommended,

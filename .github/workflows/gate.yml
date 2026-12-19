@@ -1,0 +1,153 @@
+# Contrôle automatique : le code est écrit dans le cloud, GitHub prouve seul qu'il marche.
+# - PR en brouillon : passage léger (statique + build worker), sans base ni navigateur.
+# - PR prête ou lancement manuel : passage complet (Postgres, Redis, Playwright, pnpm gate).
+name: gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Valeurs PUBLIQUES, identiques à .env.example. Aucun secret, aucune clé d'API.
+  DATABASE_URL: postgresql://bookforge:bookforge@localhost:5433/bookforge?schema=public
+  TEST_DATABASE_URL: postgresql://bookforge:bookforge@localhost:5433/bookforge_test?schema=public
+  REDIS_URL: redis://localhost:6380
+  GATE_RAPPORTS: ${{ github.workspace }}/rapports-gate
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Passage complet sauf PR en brouillon.
+      COMPLET: ${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false) && 'oui' || 'non' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+
+      - name: Générer le client Prisma
+        run: pnpm --filter @bookforge/db run generate
+
+      - name: Dossier des rapports
+        run: mkdir -p "$GATE_RAPPORTS"
+
+      # ---------- Passage léger (brouillon) ----------
+      - name: Passage léger (brouillon)
+        if: env.COMPLET == 'non'
+        run: pnpm gate prettier eslint typecheck typecheck-studio build-worker
+
+      # ---------- Passage complet ----------
+      - name: Démarrer Postgres et Redis (docker-compose.yml du dépôt)
+        if: env.COMPLET == 'oui'
+        run: docker compose up -d --wait
+
+      - name: Garde — Postgres et Redis répondent
+        if: env.COMPLET == 'oui'
+        run: |
+          set -e
+          docker compose exec -T postgres pg_isready -U bookforge -d bookforge \
+            || { echo "::error::Postgres ne répond pas : le gate ne prouverait rien."; exit 1; }
+          rep="$(docker compose exec -T redis redis-cli ping | tr -d '\r')"
+          [ "$rep" = "PONG" ] \
+            || { echo "::error::Redis ne répond pas (réponse : '$rep') : le gate ne prouverait rien."; exit 1; }
+          echo "Postgres et Redis répondent."
+
+      - name: Installer les outils (epubcheck, etc.)
+        if: env.COMPLET == 'oui'
+        run: node scripts/install-tools.mjs
+
+      - name: Installer Chromium pour Playwright
+        if: env.COMPLET == 'oui'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Gate complet
+        if: env.COMPLET == 'oui'
+        run: pnpm gate
+
+      - name: Garde — les tests d'intégration ont tourné, sans test ignoré
+        if: env.COMPLET == 'oui'
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from "node:fs";
+          import { join } from "node:path";
+          const dossier = process.env.GATE_RAPPORTS;
+          const exigences = [
+            ["vitest.json", "packages/db/src/restore.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/commands.integration.test.ts"],
+            ["livre-dor.json", "tests/livre-dor/livre-dor.test.ts"],
+          ];
+          let erreurs = 0;
+          const rapports = new Map();
+          for (const [rapport, fichier] of exigences) {
+            if (!rapports.has(rapport)) {
+              try {
+                rapports.set(rapport, JSON.parse(readFileSync(join(dossier, rapport), "utf8")));
+              } catch (e) {
+                console.log(`::error::Rapport ${rapport} illisible ou absent (${e.message}).`);
+                erreurs += 1;
+                rapports.set(rapport, null);
+              }
+            }
+            const r = rapports.get(rapport);
+            if (r === null) continue;
+            const suite = r.testResults.find((t) => t.name.replaceAll("\\", "/").endsWith(`/${fichier}`));
+            if (!suite) {
+              console.log(`::error::${fichier} n'a PAS été exécuté.`);
+              erreurs += 1;
+              continue;
+            }
+            const tests = suite.assertionResults;
+            const passes = tests.filter((t) => t.status === "passed").length;
+            const autres = tests.filter((t) => t.status !== "passed");
+            if (passes === 0 || autres.length > 0) {
+              console.log(
+                `::error::${fichier} : ${passes} test(s) réussi(s), ${autres.length} ignoré(s)/échoué(s)/à faire` +
+                  ` (${autres.map((t) => `${t.status}: ${t.fullName}`).join(" | ")}).`,
+              );
+              erreurs += 1;
+              continue;
+            }
+            console.log(`OK ${fichier} : ${passes} tests exécutés, aucun ignoré.`);
+          }
+          if (erreurs > 0) process.exit(1);
+          JS
+
+      # ---------- Rapports en cas d'échec ----------
+      - name: Envoyer les rapports (échec seulement)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-gate
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            rapports-gate/
+            coverage/
+            test-results/
+            playwright-report/
+            !**/.env
+            !**/.env.*
