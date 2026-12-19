@@ -9,6 +9,9 @@
 import { execFile as execFileNode } from "node:child_process";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
+/** Variables d'environnement : un simple dictionnaire (évite l'ajout de `NODE_ENV` par Next). */
+export type Env = Readonly<Record<string, string | undefined>>;
+
 const MASQUE = "[masqué]";
 const PREFIXE = "github_pat_";
 
@@ -52,7 +55,7 @@ export function estDansDepot(chemin: string, racineDepot: string): boolean {
 }
 
 /** `%LOCALAPPDATA%\BookForge-Console` — `null` hors Windows ou variable absente. */
-export function dossierConsole(env: NodeJS.ProcessEnv): string | null {
+export function dossierConsole(env: Env): string | null {
   const base = env.LOCALAPPDATA;
   if (base === undefined || base.trim() === "" || !isAbsolute(base)) return null;
   return join(base, "BookForge-Console");
@@ -70,12 +73,12 @@ export const SCRIPT_LECTURE =
 export type ExecFile = (
   fichier: string,
   args: readonly string[],
-  options: { env: NodeJS.ProcessEnv; timeout: number; windowsHide: boolean; maxBuffer: number },
+  options: { env: Env; timeout: number; windowsHide: boolean; maxBuffer: number },
   rappel: (erreur: Error | null, stdout: string) => void,
 ) => void;
 
 export interface OptionsLecteur {
-  env: NodeJS.ProcessEnv;
+  env: Env;
   racineDepot: string;
   existe: (chemin: string) => boolean;
   execFile?: ExecFile;
@@ -115,7 +118,7 @@ export function creerLecteurJeton(o: OptionsLecteur): LecteurJeton {
         "powershell.exe",
       );
       // Environnement MINIMAL : ni jeton hérité, ni `PSModulePath` (module piégé).
-      const env: NodeJS.ProcessEnv = {
+      const env: Env = {
         SystemRoot: racineSysteme,
         BOOKFORGE_FICHIER_JETON: fichier,
       };
