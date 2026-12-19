@@ -121,7 +121,11 @@ function repartir<K extends string>(
     return [];
   }
   const sommeNano = lignes.reduce((s, [, usd]) => s + nano(usd), 0);
-  if (Math.abs(sommeNano - totalNano) > NANO_PAR_CENTIME) {
+  // Chaque ligne est arrondie au nano : l'écart d'arrondi possible est d'un nano par ligne.
+  if (sommeNano - totalNano > lignes.length) {
+    throw new Error(`La ventilation « ${nom} » dépasse le total dépensé.`);
+  }
+  if (totalNano - sommeNano > NANO_PAR_CENTIME) {
     throw new Error(`La ventilation « ${nom} » ne correspond pas au total dépensé.`);
   }
   const bas = lignes.map(
@@ -144,7 +148,7 @@ function repartir<K extends string>(
  */
 export function phraseDePanne(brut: string | null | undefined): string {
   const t = (brut ?? "").toLowerCase();
-  if (/rate.?limit|\b429\b|overloaded|\b529\b|too many requests/.test(t)) {
+  if (/rate.?limit|(?:status|code|http|erreur|error)\D{0,12}\b(?:429|529)\b|\b(?:429|529)\s*(?:too many|overloaded|rate)|overloaded|too many requests/.test(t)) {
     return "Le service d'écriture est saturé en ce moment. Reprends dans quelques minutes.";
   }
   if (/credit|balance|billing|quota|insufficient/.test(t)) {

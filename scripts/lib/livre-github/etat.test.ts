@@ -182,6 +182,42 @@ describe("construireEtat : dépense en centimes", () => {
     ).toThrow(/ventilation/i);
   });
 
+  describe("répartition qui dépasse le total", () => {
+    const avec = (parEtape: Record<string, number>, totalUsd: number) =>
+      base({
+        depense: {
+          totalUsd,
+          plafondCentimes: 6000,
+          parEtape: parEtape as Partial<Record<NomEtape, number>>,
+          parLangue: { fr: totalUsd },
+          parCompte: { A: totalUsd },
+        },
+      });
+
+    it("somme égale au total : acceptée (à la limite)", () => {
+      const e = construireEtat(avec({ ecriture: 0.6, relecture: 0.4 }, 1));
+      expect(e.depense.parEtape.reduce((s, x) => s + x.centimes, 0)).toBe(100);
+    });
+
+    it("somme plus grande d'un dixième de centime : refusée, message « dépasse »", () => {
+      expect(() => construireEtat(avec({ ecriture: 0.6, relecture: 0.4001 }, 1))).toThrow(
+        /dépasse/,
+      );
+    });
+
+    it("somme plus grande de moins d'un centime : refusée aussi", () => {
+      expect(() => construireEtat(avec({ ecriture: 0.6, relecture: 0.4049 }, 1))).toThrow(
+        /dépasse/,
+      );
+    });
+
+    it("somme plus petite de plus d'un centime : « ne correspond pas »", () => {
+      expect(() => construireEtat(avec({ ecriture: 0.6, relecture: 0.38 }, 1))).toThrow(
+        /ne correspond pas/,
+      );
+    });
+  });
+
   it("la dépense d'une langue égale sa ligne du détail", () => {
     const e = construireEtat(
       base({
@@ -250,6 +286,14 @@ describe("construireEtat : dépense en centimes", () => {
 });
 
 describe("construireEtat : cause de panne", () => {
+  it.each([
+    "Le chapitre 429 sur 500 est introuvable",
+    "Impossible de lire 4290 mots",
+    "page 529",
+  ])("un nombre 429 ou 529 isolé ne veut pas dire « saturé » : %s", (brut) => {
+    expect(phraseDePanne(brut)).not.toMatch(/saturé/);
+  });
+
   const dangereux = [
     "Error: ENOENT: no such file or directory, open '/home/runner/work/livre/etat.json'\n    at Object.openSync (node:fs:573:18)",
     "401 invalid x-api-key sk-ant-api03-AbCdEf0123456789",
@@ -267,6 +311,8 @@ describe("construireEtat : cause de panne", () => {
 
   it("reconnaît les familles simples", () => {
     expect(phraseDePanne("429 rate limit exceeded")).toMatch(/saturé|trop de demandes/i);
+    expect(phraseDePanne("HTTP 429")).toMatch(/saturé/);
+    expect(phraseDePanne("status code 529")).toMatch(/saturé/);
     expect(phraseDePanne("credit balance is too low")).toMatch(/crédit/i);
     expect(phraseDePanne("getaddrinfo ENOTFOUND api.example.com")).toMatch(/connexion|réseau/i);
   });
