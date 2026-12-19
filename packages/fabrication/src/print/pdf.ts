@@ -17,6 +17,8 @@ import { z } from "zod";
 import { estimatePageCount } from "../pages.js";
 import { escapeXml, pivotToXhtml, type FigureRef } from "../epub/xhtml.js";
 import { themesRoot } from "../epub/builder.js";
+import { cssDuFormat, gouttiereIn, type TrimFormat } from "../formats.js";
+import { KINDS_TEXTE, PAGES_MAX_AVANT_TEXTE } from "../debut-allege.js";
 
 const require = createRequire(import.meta.url);
 // La carte `exports` de pagedjs ne publie pas `dist/` : on résout le point d'entrée
@@ -90,6 +92,17 @@ export function buildPrintHtml(
      * second compose avec la vraie valeur (casseur lot 6, B10).
      */
     pageCountOverride?: number;
+    /**
+     * Le format choisi pour le livre (`Book.trimFormat`, tâche 6.3). Absent = livre d'avant :
+     * le rendu historique 6×9, strictement inchangé.
+     */
+    format?: TrimFormat;
+    /**
+     * Début allégé (nouveaux livres) : pas de faux-titre, et le premier texte est repéré
+     * pour que la pagination mesure le nombre de pages qui le précèdent. L'ORDRE des pièces
+     * est décidé par l'appelant (`ordonnerDebutAllege`).
+     */
+    debutAllege?: boolean;
   } = {},
 ): string {
   const livre = printInputSchema.parse(input);
@@ -138,9 +151,11 @@ export function buildPrintHtml(
    * la convention d'imprimerie n'est pas tenue. Il porte le titre SEUL : ni sous-titre, ni
    * auteur, ni éditeur, sinon ce serait une seconde page de titre.
    */
-  sections.push(
-    `<section class="piece faux-titre belle-page"><h1 class="titre-livre">${escapeXml(livre.title)}</h1></section>`,
-  );
+  if (options.debutAllege !== true) {
+    sections.push(
+      `<section class="piece faux-titre belle-page"><h1 class="titre-livre">${escapeXml(livre.title)}</h1></section>`,
+    );
+  }
   sections.push(
     `<section class="piece page-de-titre belle-page"><h1 class="sr">${escapeXml(livre.title)}</h1>` +
       `<p class="titre-compose">${escapeXml(livre.title)}</p>` +
@@ -207,6 +222,10 @@ export function buildPrintHtml(
   );
 
   let numeroChapitre = 0;
+  const indexPremierTexte =
+    options.debutAllege === true
+      ? piecesOrdonnees.findIndex((piece) => KINDS_TEXTE.has(piece.kind))
+      : -1;
   for (const [index, piece] of piecesOrdonnees.entries()) {
     // Le print ne clique pas : les termes du lexique se rendent en emphase, toujours.
     const rendu = pivotToXhtml(piece.content, refs, { lexiqueFile: null });
@@ -217,7 +236,7 @@ export function buildPrintHtml(
         ? `<p class="numero-chapitre" aria-hidden="true">${String(++numeroChapitre)}</p>`
         : "";
     sections.push(
-      `<section class="piece${piece.kind === "chapitre" ? " belle-page" : ""}" id="piece-${index}" data-kind="${escapeXml(piece.kind)}">` +
+      `<section class="piece${piece.kind === "chapitre" ? " belle-page" : ""}" id="piece-${index}" data-kind="${escapeXml(piece.kind)}"${index === indexPremierTexte ? ' data-premier-texte="1"' : ""}>` +
         `${numero}<h1>${escapeXml(piece.title)}</h1><div class="corps">${marquerOuverture(rendu.body)}</div></section>`,
     );
   }
@@ -286,15 +305,29 @@ export function buildPrintHtml(
       // + faux-titre/page de titre + copyright, composés par ce générateur.
       livre.pieces.length + 2,
     );
+  const reglages =
+    options.format === undefined
+      ? `:root { --gouttiere: ${gutterIn(pages)}in; }`
+      : cssDuFormat(options.format, gouttiereIn(pages));
   return (
     `<!DOCTYPE html><html lang="${escapeXml(livre.language)}"><head><meta charset="utf-8"/>` +
     `<title>${escapeXml(livre.title)}</title>` +
-    `<style>${fontFaces}\n${css}\n:root { --gouttiere: ${gutterIn(pages)}in; }</style>` +
+    `<style>${fontFaces}\n${css}\n${reglages}</style>` +
     `</head><body>${sections.join("\n")}</body></html>`
   );
 }
 
 /* ------------------------------------------------------------------- le PDF */
+
+export interface PageGeometrie {
+  page: number;
+  largeurIn: number;
+  hauteurIn: number;
+  gaucheIn: number;
+  droiteIn: number;
+  hautIn: number;
+  basIn: number;
+}
 
 export interface PrintPdfResult {
   pdf: Buffer;
@@ -311,6 +344,12 @@ export interface PrintPdfResult {
    * le livre.
    */
   checks: { check: string; ok: boolean; detail: string; blocking?: boolean }[];
+  /**
+   * La géométrie MESURÉE de chaque page paginée, en pouces (96 px = 1 po) : taille de la
+   * feuille et distances entre ses bords et la zone de texte. C'est ce que les tests de
+   * formats lisent — la taille réelle et la gouttière, pas la valeur déclarée.
+   */
+  geometrie: PageGeometrie[];
 }
 
 /**
@@ -1069,6 +1108,32 @@ export async function renderPrintPdf(
      * page qui suit l'ouverture (texte courant), une page à figure. Une page absente est
      * simplement omise — un livre sans figure n'a pas d'aperçu de figure.
      */
+    const geometrie = await page.evaluate<PageGeometrie[]>(`(() => {
+      const pages = [...document.querySelectorAll(".pagedjs_page")];
+      return pages.map((p, i) => {
+        const f = p.getBoundingClientRect();
+        const c = (p.querySelector(".pagedjs_page_content") || p).getBoundingClientRect();
+        const po = (v) => Math.round((v / 96) * 1000) / 1000;
+        return { page: i + 1, largeurIn: po(f.width), hauteurIn: po(f.height),
+          gaucheIn: po(c.left - f.left), droiteIn: po(f.right - c.right),
+          hautIn: po(c.top - f.top), basIn: po(f.bottom - c.bottom) };
+      });
+    })()`);
+    // Le début allégé promet un texte atteint en 6 pages au plus : MESURÉ, bloquant.
+    const pagePremierTexte = await page.evaluate<number>(`(() => {
+      const pages = [...document.querySelectorAll(".pagedjs_page")];
+      return pages.findIndex((p) => p.querySelector('section.piece[data-premier-texte] > h1')) + 1;
+    })()`);
+    if (html.includes('data-premier-texte="1"')) {
+      checks.push({
+        check: `le texte commence en ${String(PAGES_MAX_AVANT_TEXTE)} pages au plus (début allégé)`,
+        ok: pagePremierTexte >= 1 && pagePremierTexte <= PAGES_MAX_AVANT_TEXTE,
+        detail:
+          pagePremierTexte >= 1
+            ? `le premier texte s'ouvre en page ${String(pagePremierTexte)}`
+            : "le premier texte n'a été trouvé dans aucune page paginée",
+      });
+    }
     const apercus: { role: string; png: Buffer }[] = [];
     const CIBLES: readonly [string, string][] = [
       ["ouverture", '.pagedjs_page:has(section.piece[data-kind="chapitre"] .numero-chapitre)'],
@@ -1094,7 +1159,7 @@ export async function renderPrintPdf(
       }
     }
 
-    return { pdf, pageCount: mesures.total, checks, apercus };
+    return { pdf, pageCount: mesures.total, checks, apercus, geometrie };
   } finally {
     await page.close();
   }
