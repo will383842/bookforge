@@ -16,7 +16,18 @@ const KINDS_GARDABLES: Readonly<Record<string, number>> = {
   dedicace: 1,
   /** Une préface qui ne dit presque rien n'a pas sa place devant le texte. */
   preface: 40,
+  /**
+   * Le mot de l'auteur aux lecteurs (« page 5 ») reste au début, même court : c'est lui qui
+   * porte l'invitation de la page 5 quand elle existe.
+   */
+  "message-aux-lecteurs": 1,
 };
+
+/**
+ * Au-delà, une préface n'est plus un seuil mais un chapitre : elle passe en fin de livre
+ * (intacte) plutôt que de repousser le texte au-delà de la page 6. ~350 mots = une page.
+ */
+export const PREFACE_MOTS_MAX = 350;
 
 export interface PieceRangeable {
   kind: string;
@@ -30,7 +41,10 @@ export function motsDe(texte: string): number {
 /** Une pièce de tête a-t-elle un contenu utile ? Faux pour tout kind non listé. */
 export function contenuUtile(piece: PieceRangeable): boolean {
   const seuil = KINDS_GARDABLES[piece.kind];
-  return seuil !== undefined && motsDe(piece.content) >= seuil;
+  if (seuil === undefined) return false;
+  const mots = motsDe(piece.content);
+  if (piece.kind === "preface" && mots > PREFACE_MOTS_MAX) return false;
+  return mots >= seuil;
 }
 
 /**

@@ -10,7 +10,7 @@ import {
   hauteurUtileIn,
   stabiliserGouttiere,
 } from "./formats.js";
-import { contenuUtile, ordonnerDebutAllege } from "./debut-allege.js";
+import { PREFACE_MOTS_MAX, contenuUtile, ordonnerDebutAllege } from "./debut-allege.js";
 
 describe("table des formats", () => {
   it("trois formats : 5×8, 5,5×8,5, 6×9", () => {
@@ -124,14 +124,38 @@ describe("début allégé : rangement des pièces", () => {
       p("conclusion"),
       p("bio-auteur"),
     ]);
+    // Le message aux lecteurs (page 5) reste au début ; le reste du liminaire part à la fin.
     expect(sortie.map((x) => x.kind)).toEqual([
+      "message-aux-lecteurs",
       "chapitre",
       "conclusion",
       "bio-auteur",
-      "message-aux-lecteurs",
       "avertissement",
       "resume",
     ]);
+  });
+
+  it("le message aux lecteurs reste en tête, même court, après une dédicace", () => {
+    const sortie = ordonnerDebutAllege([
+      p("dedicace", "À Léa"),
+      p("message-aux-lecteurs", "Merci."),
+      p("chapitre"),
+    ]);
+    expect(sortie.map((x) => x.kind)).toEqual(["dedicace", "message-aux-lecteurs", "chapitre"]);
+  });
+
+  it("une préface de trois pages passe en fin de livre au lieu de bloquer", () => {
+    const longue = "mot ".repeat(1_200);
+    const sortie = ordonnerDebutAllege([
+      p("preface", longue),
+      p("chapitre"),
+      p("conclusion"),
+      p("bio-auteur"),
+    ]);
+    expect(sortie.map((x) => x.kind)).toEqual(["chapitre", "conclusion", "bio-auteur", "preface"]);
+    // À la limite : 350 mots restent en tête, 351 partent.
+    expect(contenuUtile(p("preface", "mot ".repeat(PREFACE_MOTS_MAX)))).toBe(true);
+    expect(contenuUtile(p("preface", "mot ".repeat(PREFACE_MOTS_MAX + 1)))).toBe(false);
   });
 
   it("une dédicace et une préface utiles restent en tête, une préface creuse part", () => {

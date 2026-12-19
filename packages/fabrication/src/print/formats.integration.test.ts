@@ -5,6 +5,7 @@
 
 import { afterAll, describe, expect, it } from "vitest";
 import { closeRenderBrowser, getRenderBrowser } from "@bookforge/visuals";
+import { ordonnerDebutAllege } from "../debut-allege.js";
 import { TRIM_FORMATS, TRIM_FORMAT_IDS, gouttiereIn } from "../formats.js";
 import { buildPrintHtml, renderPrintPdf, type PrintInput } from "./pdf.js";
 
@@ -142,5 +143,26 @@ describe("début allégé : le contrôle rougit quand le texte arrive trop tard"
     const { checks } = await renderPrintPdf(browser, html);
     const mesure = checks.find((c) => c.check.includes("début allégé"));
     expect(mesure?.ok).toBe(false);
+  }, 240_000);
+});
+
+describe("début allégé : une préface de trois pages ne bloque plus la fabrication", () => {
+  it("rangée par le début allégé, elle finit le livre et le texte s'ouvre en 6 pages au plus", async () => {
+    const browser = await getRenderBrowser();
+    // ~1 000 mots : trois pages en 6×9. Trop longue pour rester devant le texte.
+    const longue = paragraphes("Une préface qui n'en finit pas, phrase après phrase. ", 120);
+    const rangees = ordonnerDebutAllege([
+      { position: 0, kind: "preface", title: "Préface", content: longue },
+      ...LIVRE.pieces,
+    ]).map((p, i) => ({ ...p, position: i }));
+    expect(rangees[rangees.length - 1]?.kind).toBe("preface");
+    const html = buildPrintHtml({ ...LIVRE, pieces: rangees }, new Map(), {
+      format: TRIM_FORMATS["6x9"],
+      debutAllege: true,
+      pageCountOverride: 120,
+    });
+    const { checks } = await renderPrintPdf(browser, html);
+    const mesure = checks.find((c) => c.check.includes("début allégé"));
+    expect(mesure?.ok, mesure?.detail).toBe(true);
   }, 240_000);
 });

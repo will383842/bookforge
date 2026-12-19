@@ -56,6 +56,7 @@ export {
 export {
   KINDS_TEXTE,
   PAGES_MAX_AVANT_TEXTE,
+  PREFACE_MOTS_MAX,
   contenuUtile,
   ordonnerDebutAllege,
   type PieceRangeable,
