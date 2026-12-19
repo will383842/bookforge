@@ -58,7 +58,7 @@ Suite PR 24, après l'audit de sécurité :
 7. Photo et fiche modifiées sous le même verrou. Une erreur de lecture passagère ne vaut pas « fiche abîmée ».
 8. Aperçu : ne pas couper après « M. » ou « Dr. ».
 
-## PR 21 · 3.3-a conversions (`claude/tache-3-3a-conversions`)
+## PR 21 · 3.3-a conversions (`claude/tache-3-3-conversions`)
 
 1. `refaire_chapitre` : refuser un livre ancien, en brouillon ou en cours d'écriture ; accepter un livre terminé ou en pause. Un test par état.
 2. Répartition de la dépense : refuser dès que la somme dépasse le total, avec le bon message ; test à la limite.
