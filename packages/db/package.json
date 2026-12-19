@@ -20,7 +20,7 @@
     "migrate:deploy": "node --import tsx ../../scripts/with-env.ts prisma migrate deploy",
     "migrate:reset": "node --import tsx ../../scripts/with-env.ts prisma migrate reset --force",
     "seed": "node --import tsx ../../scripts/with-env.ts tsx src/seed-cli.ts",
-    "studio": "node --import tsx ../../scripts/with-env.ts prisma studio",
+    "studio": "node --import tsx ../../scripts/with-env.ts prisma studio --hostname 127.0.0.1",
     "validate": "node --import tsx ../../scripts/with-env.ts prisma validate",
     "format": "node --import tsx ../../scripts/with-env.ts prisma format"
   },
