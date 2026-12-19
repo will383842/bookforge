@@ -289,10 +289,10 @@ describe("sauvegarde → destruction → restauration (docs/18 §2, docs/16 §1)
     expect(afterRestore).toEqual(before);
   });
 
-  it("rend le référentiel seedé intégralement (9 / 46 / 4 / 1 / gabarits)", (ctx) => {
+  it("rend le référentiel seedé intégralement (9 / 56 / 4 / 1 / gabarits)", (ctx) => {
     const afterRestore = captured(ctx, countsAfterRestore, "comptes après restauration");
     expect(afterRestore.Mold).toBe(9);
-    expect(afterRestore.JudgeDefinition).toBe(46);
+    expect(afterRestore.JudgeDefinition).toBe(56);
     expect(afterRestore.NarrationProfile).toBe(4);
     expect(afterRestore.AuthorPersona).toBe(1);
     // Pas `57` en dur : le seed écrit « 57 + somme des gabarits déclarés par les moules
