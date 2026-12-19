@@ -30,7 +30,10 @@ test("UX 1 — lancer un livre depuis zéro tient en 4 clics et une saisie de ti
     await locator.click();
   };
 
-  await cliquer(page.getByTestId("lien-nouveau-livre")); // 1
+  // 1 — le lien de l'accueil mène à l'assistant (3.8d) ; l'ancien formulaire, que ce test
+  // parcourt, est à /nouveau/ancien : on y va directement, le clic reste compté.
+  clics += 1;
+  await page.goto("/nouveau/ancien");
   await page.getByTestId("champ-titre").fill("Un livre né d'un titre collé");
   await cliquer(page.getByTestId("bouton-suivant")); // 2 — vers les choix
   await cliquer(page.getByTestId("bouton-suivant")); // 3 — vers le récapitulatif
@@ -48,7 +51,7 @@ test("UX 1 — lancer un livre depuis zéro tient en 4 clics et une saisie de ti
   // mais le fait qu'AUCUN autre champ ne soit obligatoire : c'est cela qui permet de
   // traverser le wizard sans rien décider. Un champ requis ajouté au deuxième écran
   // casserait le parcours en quatre clics sans qu'aucun compteur ne s'en aperçoive.
-  await page.goto("/nouveau");
+  await page.goto("/nouveau/ancien");
   const requis = await page
     .locator("[required]")
     .evaluateAll((champs) => champs.map((champ) => champ.getAttribute("name")));
@@ -79,7 +82,7 @@ test("UX 2 — aucune opération longue sans indicateur de progression honnête"
   // Le bouton qui déclenche une écriture ANNONCE qu'il travaille. On l'observe au moment
   // où il travaille, pas au repos : l'assertion précédente vérifiait le libellé « Générer »,
   // c'est-à-dire l'inverse de ce que l'exigence demande.
-  await page.goto("/nouveau");
+  await page.goto("/nouveau/ancien");
   await page.getByTestId("champ-titre").fill("Indicateur honnête");
   await page.getByTestId("bouton-suivant").click();
   await page.getByTestId("bouton-suivant").click();
@@ -125,7 +128,7 @@ test("UX 3 — fermer l'app pendant une génération est sans conséquence", asy
 test("UX 4 — un état d'erreur donne une cause en français et un geste de réparation", async ({
   page,
 }) => {
-  await page.goto("/nouveau");
+  await page.goto("/nouveau/ancien");
 
   // L'erreur provoquée est celle que le formulaire peut réellement produire : un titre
   // vide au moment de l'envoi. Le champ est requis côté client — on lève la contrainte du
@@ -197,6 +200,8 @@ test("UX 6 — l'interface se parcourt entièrement au clavier", async ({ page }
   await nouveau.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/nouveau$/);
+  // L'ancien formulaire (anciens livres) est à /nouveau/ancien depuis 3.8d.
+  await page.goto("/nouveau/ancien");
   await expect(page.getByTestId("champ-titre")).toBeFocused();
 });
 
