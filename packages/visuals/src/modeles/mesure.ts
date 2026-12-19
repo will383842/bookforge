@@ -27,9 +27,12 @@ export class TexteTropLongError extends Error {
   }
 }
 
-/** Les espaces insécables fines n'existent pas dans la police : on les ramène à l'insécable. */
+/**
+ * NFC (un accent = un seul signe), puis les espaces insécables fines, absentes de la police,
+ * sont ramenées à l'insécable.
+ */
 export function normaliser(texte: string): string {
-  return texte.replace(/[\u202f\u2009]/g, "\u00a0");
+  return texte.normalize("NFC").replace(/[\u202f\u2009]/g, "\u00a0");
 }
 
 function avance(code: number, graisse: Graisse, idTexte: string): number {
@@ -37,7 +40,8 @@ function avance(code: number, graisse: Graisse, idTexte: string): number {
   if (v === undefined) {
     throw new Error(
       `Le texte « ${idTexte} » contient un caractère que la police des schémas ne sait pas ` +
-        `dessiner (U+${code.toString(16).toUpperCase().padStart(4, "0")}).`,
+        `dessiner : « ${String.fromCodePoint(code)} » (U+${code.toString(16).toUpperCase().padStart(4, "0")}). ` +
+        `Remplace-le par des mots.`,
     );
   }
   return v;

@@ -29,9 +29,12 @@ const optionsSchema = z
   .strict();
 export type OptionsDessin = z.input<typeof optionsSchema>;
 
-/** Corps du texte courant, en points. Plancher imprimé : 8 pt. */
+/** Corps du texte courant, en points. Plancher imprimé : 8 pt ; liseuse : 10,5 pt. */
 export const CORPS_PT = 8.5;
 export const CORPS_MIN_PT = 8;
+export const CORPS_LISEUSE_PT = 10.5;
+export const TITRE_PT = 10;
+export const TITRE_LISEUSE_PT = 12.5;
 const PT = 25.4 / 72;
 
 interface Palette {
@@ -379,8 +382,9 @@ function liste(c: Contexte, d: Extract<SchemaModele, { modele: "liste" }>): numb
 export function dessiner(donnees: unknown, options: OptionsDessin): string {
   const d = schemaModeleSchema.parse(donnees);
   const o = optionsSchema.parse(options);
-  const fs = CORPS_PT * PT;
-  const fsTitre = 10 * PT;
+  const liseuse = o.mode === "ebook";
+  const fs = (liseuse ? CORPS_LISEUSE_PT : CORPS_PT) * PT;
+  const fsTitre = (liseuse ? TITRE_LISEUSE_PT : TITRE_PT) * PT;
   const c: Contexte = {
     W: o.largeurMm,
     pal: PALETTES[o.mode],
