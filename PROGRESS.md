@@ -1147,3 +1147,10 @@ Corrections après relecture (PR 18) : couverture et dos branchés sur `Book.tri
 début ; préface de plus de 350 mots rangée en fin de livre ; en-tête courant mesuré à
 l'encre (≥ 7,85 mm du bord haut) pour les trois formats ; `Object.hasOwn` sur la table ;
 rendu réel avec gouttière à 0,625 et 0,75 po. Non vérifié ici : epubcheck absent du poste.
+## 3.3-a — conversions console ↔ moteur (branche claude/tache-3-3-conversions)
+
+Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests (108). Contient la branche `claude/tache-3-8a-reprises` (`commandesTraitees`, empreinte des fichiers publiés), remplie par `construireEtat`. Décision D-161. Dette : branchement en 3.3-b ; `indexDuChapitre` non appelé ici (numéros seulement).
+
+### Corrections PR 21 (3.3-a)
+
+Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.

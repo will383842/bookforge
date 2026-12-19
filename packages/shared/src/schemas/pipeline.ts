@@ -68,6 +68,35 @@ export type StepStatus = z.output<typeof stepStatusSchema>;
 export const ACTIVE_RUN_STATUSES = ["running", "paused_quota", "paused_user"] as const;
 
 /**
+ * Une REMARQUE de l'auteur sur la version précédente (3.5-a). Elle vit dans `scope` (JSON) :
+ * pas de migration. `chapitre` (numéro de chapitre, pas `Chapter.position`) est obligatoire
+ * si et seulement si la cible est « chapitre ». 5 000 caractères : c'est le contrat de la
+ * console, et on ne tronque jamais.
+ */
+export const remarqueSchema = z
+  .object({
+    id: z.string().min(1).max(100),
+    cible: z.enum(["promesse", "sommaire", "chapitre"]),
+    chapitre: z.number().int().min(1).optional(),
+    texte: z.string().min(1).max(5000),
+    le: z.string().datetime(),
+  })
+  .strict()
+  .superRefine((remarque, ctx) => {
+    const estChapitre = remarque.cible === "chapitre";
+    if (estChapitre !== (remarque.chapitre !== undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["chapitre"],
+        message: estChapitre
+          ? "Une remarque sur un chapitre doit nommer ce chapitre."
+          : "Seule une remarque sur un chapitre porte un numéro de chapitre.",
+      });
+    }
+  });
+export type Remarque = z.output<typeof remarqueSchema>;
+
+/**
  * `PipelineRun.scope` — « périmètre pour les updates » (docs/04). Un run partiel ne
  * régénère que ce qui est désigné ici (docs/15).
  */
@@ -105,6 +134,8 @@ export const runScopeSchema = z
     locales: z.array(localeSchema).default([]),
     /** Motif humain de la mise à jour — figure dans le changelog de l'édition. */
     reason: z.string().optional(),
+    /** Remarques de l'auteur de CE run (3.5-a) — 50 au plus. */
+    remarques: z.array(remarqueSchema).max(50).optional(),
   })
   .strict();
 export type RunScope = z.output<typeof runScopeSchema>;

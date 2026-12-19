@@ -34,6 +34,7 @@ import {
   type RunPlan,
   type RunPlanStep,
   plafondDeMentions,
+  type Remarque,
 } from "@bookforge/shared";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
 import { expectedCoverGeometryForFormat } from "@bookforge/visuals";
@@ -104,6 +105,11 @@ export interface RunContext {
    * cours de construction — deux manuscrits, deux champs, jamais confondus.
    */
   piecesSource: readonly PieceEcrite[];
+  /**
+   * Remarques de l'auteur de TOUS les runs du livre, des plus anciennes aux plus récentes
+   * (3.5-a). Vide pour un livre sans remarque — et alors rien ne change nulle part.
+   */
+  remarques?: readonly Remarque[];
   /**
    * Journal facultatif pour les défauts de correspondance. Jamais de texte du livre dedans :
    * des compteurs et des clés d'étape seulement.
