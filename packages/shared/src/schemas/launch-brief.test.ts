@@ -134,9 +134,9 @@ describe("launchBriefSchema", () => {
       nomsChanges: false,
     };
     expect(launchBriefSchema.safeParse({ ...valide, histoires: [histoire] }).success).toBe(true);
-    expect(refus({ ...valide, histoires: [{ ...histoire, accordPublication: "oui" }] })?.champ).toBe(
-      "histoires.0.accordPublication",
-    );
+    expect(
+      refus({ ...valide, histoires: [{ ...histoire, accordPublication: "oui" }] })?.champ,
+    ).toBe("histoires.0.accordPublication");
     expect(refus({ ...valide, faits: [{ ...histoire }] })?.message).toMatch(/accordPublication/);
   });
 });
