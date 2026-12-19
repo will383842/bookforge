@@ -25,14 +25,27 @@ fichier partagé pendant que d'autres branches écrivent) :
    d'un composant client ; `packages/shared` (zone single-writer) n'a pas de sous-chemin pour
    `langues.ts` et `console/commandes.ts`. Repli : import relatif de ces deux fichiers purs.
 
+Corrections de la relecture (PR 29) :
+
+- **Issue d'une commande** : lue dans `commandesTraitees` avec `lib/lecture/issue.ts` repris à
+  l'identique de 8f (aucune seconde logique). L'écran dit « Acceptée » ou « refusée avec la
+  raison » ; la logique est dans `suivi.ts` (pur, testé). Le module de 8f n'a pas été modifié.
+- **Identifiant** : un par intention, oublié dès que l'issue est connue (`Intentions`).
+- **« Pas encore prête »** : le registre L1 (`packages/shared/src/langues.ts`) ne porte aucun
+  drapeau « moteur prêt » ; la branche reste donc inatteignable dans l'écran réel, et le dit ici.
+- **Donnée ancienne** : date et heure complètes ; « GitHub injoignable » quand elle vient du
+  cache, « Pas d'internet » seulement si le réseau de l'utilisateur est coupé.
+- `apps/studio/package.json` : l'écart avec `lot-1-clarte` (`--hostname 127.0.0.1`, script
+  `connexion:github`) vient de la PR 24 (écoute locale) : gardé volontairement.
+- `shared-pur.ts` : l'import relatif reste une dette acceptée (pas de sous-chemin client-safe
+  dans `packages/shared`, zone single-writer).
+
 Non fait ou non branché :
 
-- Lecture du résultat d'une commande (« acceptée » ou « refusée avec la raison ») : le contrat
-  partagé n'a pas de `commandesTraitees`. L'écran dit « En attente de prise en compte », propose
-  « Vérifier et actualiser » (`verifierEnvoi`, puis relecture de l'état) et n'affiche jamais « c'est
-  fait » : la langue n'apparaît dans la liste que quand l'état publié la contient.
+- **e2e** : `tests/e2e-ui/langues.spec.ts` suppose la source factice et la coque de livre de
+  3.8e, absentes de cette branche (la source du livre est volontairement figée sur GitHub,
+  sans réglage d'environnement). Ses cinq parcours restent rouges au contrôle complet, aucun
+  n'est sauté ni affaibli ; ils passeront après intégration de 3.8e. Aucun parcours e2e n'a
+  encore été écrit pour l'issue acceptée/refusée ni pour le hors ligne.
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
-- Source factice et coque de livre : livrées par 3.8e, absentes ; la coque actuelle
-  (`app/livre/[id]/layout.tsx`) cherche le livre en base locale. `tests/e2e-ui/langues.spec.ts`
-  suppose les deux et n'a pas pu être exécuté.
