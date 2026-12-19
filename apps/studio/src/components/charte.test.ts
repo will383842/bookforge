@@ -4,9 +4,10 @@
  * petites fonctions pures des composants communs.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ANCIENS_ECRANS, ONGLETS_CONSOLE, SECTIONS } from "../lib/navigation";
 import { formaterDollars, libelleEtatGeneral, teinteCouverture, type EtatGeneral } from "./etats";
 
 const RACINE = join(import.meta.dirname, "..");
@@ -23,7 +24,11 @@ function fichiers(dossier: string): string[] {
   return sortie;
 }
 
-const SOURCES = [join(RACINE, "app", "globals.css"), ...fichiers(join(RACINE, "components"))];
+const SOURCES = [
+  join(RACINE, "app", "globals.css"),
+  ...fichiers(join(RACINE, "components")),
+  ...fichiers(join(RACINE, "app")),
+];
 
 function teinteHex(hex: string): number | null {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
@@ -206,5 +211,81 @@ describe("petites fonctions des composants communs", () => {
     const libelles = etats.map(libelleEtatGeneral);
     expect(new Set(libelles).size).toBe(etats.length);
     expect(libelleEtatGeneral("a_toi_de_jouer")).toBe("À toi de jouer");
+  });
+});
+
+describe("la coque : défauts corrigés après relecture", () => {
+  const css = readFileSync(join(RACINE, "app", "globals.css"), "utf8");
+  const lire = (...chemin: string[]): string => readFileSync(join(RACINE, ...chemin), "utf8");
+
+  it("scanne aussi app/ (écrans)", () => {
+    expect(SOURCES.some((f) => f.includes(`${join(RACINE, "app")}/livre`))).toBe(true);
+  });
+
+  it("colore les radios et curseurs natifs avec l'accent, jamais le bleu système", () => {
+    expect(css).toMatch(/html\s*\{[^}]*accent-color:\s*var\(--color-accent\)/s);
+  });
+
+  it("le texte courant et les titres sortent droits : Fraunces italique est réservée à l'accent", () => {
+    const edition = /--font-edition:([^;]*);/.exec(css)?.[1] ?? "";
+    expect(edition).not.toContain("police-accent");
+    expect(edition).not.toMatch(/fraunces/i);
+    expect(css).toMatch(/\.accent-italique\s*\{[^}]*font-family:\s*var\(--font-accent\)/s);
+    expect(css).toMatch(/--font-accent:[^;]*police-accent/);
+  });
+
+  it("le bandeau mobile porte data-menu : son focus est visible sur fond mocha", () => {
+    const menu = lire("components", "coque-menu.tsx");
+    const entete = /<header\b[^>]*>/s.exec(menu)?.[0] ?? "";
+    expect(entete).toContain("data-menu");
+  });
+
+  it("n'empêche plus le défilement horizontal par un masquage", () => {
+    expect(css).not.toMatch(/overflow-x:\s*(?:clip|hidden)/);
+    expect(css).toMatch(/pre\s*,?[^{]*\{[^}]*overflow-x:\s*auto/s);
+    expect(css).toMatch(/table[^{]*\{[^}]*overflow-x:\s*auto/s);
+  });
+
+  it("le filet d'erreur ne parle pas de base de données pour tout échec", () => {
+    const frontiere = lire("components", "frontiere-erreur.tsx");
+    expect(frontiere).not.toMatch(/base de données/i);
+  });
+
+  it("error.tsx et global-error.tsx existent, en français, avec Réessayer", () => {
+    for (const nom of ["error.tsx", "global-error.tsx"]) {
+      const chemin = join(RACINE, "app", nom);
+      expect(existsSync(chemin), nom).toBe(true);
+      const texte = readFileSync(chemin, "utf8");
+      expect(texte).toContain('"use client"');
+      expect(texte).not.toMatch(/base de données/i);
+      expect(texte).toMatch(/reset|reessayer|Réessayer/);
+    }
+  });
+
+  it("chaque lien du menu et des onglets mène à une page qui existe", () => {
+    const existe = (href: string): boolean => {
+      const segments = href.split("/").filter(Boolean);
+      const dossier = join(RACINE, "app", ...segments);
+      return existsSync(join(dossier, "page.tsx"));
+    };
+    const liens = [
+      ...SECTIONS.filter((s) => s.disponible).map((s) => s.href),
+      ...ANCIENS_ECRANS.map((e) => e.href),
+    ];
+    for (const href of liens) expect(href).toMatch(/^\/[a-z-]*$/);
+    for (const href of liens) expect(existe(href), href).toBe(true);
+    for (const onglet of ONGLETS_CONSOLE.filter((o) => o.disponible)) {
+      const page = join(RACINE, "app", "livre", "[id]", onglet.segment, "page.tsx");
+      expect(existsSync(page), onglet.segment).toBe(true);
+    }
+  });
+
+  it("les ancres internes de la coque ont leur cible", () => {
+    const layout = lire("app", "layout.tsx");
+    expect(layout).toContain('href="#contenu"');
+    expect(layout).toContain('id="contenu"');
+    const systeme = lire("components", "barre-systeme.tsx");
+    expect(systeme).toContain("href={`#${ANCRE_ALERTES}`}");
+    expect(systeme).toContain("id={ANCRE_ALERTES}");
   });
 });
