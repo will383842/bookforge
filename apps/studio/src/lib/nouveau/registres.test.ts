@@ -25,6 +25,10 @@ describe("registres de l'assistant", () => {
     expect(BORNES_LONGUEUR).toEqual({ min: TARGET_WORDS_MIN, max: TARGET_WORDS_MAX });
   });
 
+  it("les clés de papier sont celles de la PR 18 (formats du moteur) : 5x8, 5.5x8.5, 6x9", () => {
+    expect(FORMATS_PAPIER.map((f) => f.cle)).toEqual(["5x8", "5.5x8.5", "6x9"]);
+  });
+
   it("n'a aucun doublon de format papier ni de place", () => {
     expect(new Set(FORMATS_PAPIER.map((f) => f.cle)).size).toBe(FORMATS_PAPIER.length);
     expect(new Set(PLACES_AXION.map((p) => p.cle)).size).toBe(PLACES_AXION.length);
