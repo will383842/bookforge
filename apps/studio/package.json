@@ -7,6 +7,7 @@
     "dev": "next dev --port 4780 --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start --port 4780 --hostname 127.0.0.1",
+    "connexion:github": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/connexion-github.ps1",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
