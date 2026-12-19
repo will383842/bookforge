@@ -962,23 +962,27 @@ export function Assistant({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-bord-doux pt-4">
-        {b.etape > 0 ? (
-          <Bouton variante="secondaire" onClick={() => aller(b.etape - 1)}>
-            Retour
-          </Bouton>
-        ) : (
-          <span />
-        )}
+      <div className="space-y-3 border-t border-bord-doux pt-4">
+        {/* Les boutons d'abord, le statut APRÈS : un statut qui change de longueur ne doit
+            jamais déplacer « Continuer » entre le moment où l'on appuie et celui où l'on lâche. */}
+        <div className="flex items-center justify-between gap-3">
+          {b.etape > 0 ? (
+            <Bouton variante="secondaire" onClick={() => aller(b.etape - 1)}>
+              Retour
+            </Bouton>
+          ) : (
+            <span />
+          )}
+          {cle !== "recap" ? <Bouton type="submit">Continuer</Bouton> : <span />}
+        </div>
         <p
           role="status"
           data-testid="statut-sauvegarde"
           data-statut={statut}
-          className={`text-sm ${statut === "erreur" || statut === "conflit" ? "font-medium text-danger" : "text-encre-douce"}`}
+          className={`min-h-6 text-sm ${statut === "erreur" || statut === "conflit" ? "font-medium text-danger" : "text-encre-douce"}`}
         >
           {TEXTES_STATUT[statut]}
         </p>
-        {cle !== "recap" ? <Bouton type="submit">Continuer</Bouton> : <span />}
       </div>
 
       <p className="text-sm">

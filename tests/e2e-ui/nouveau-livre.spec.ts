@@ -500,9 +500,10 @@ test("après « Continuer » en erreur, le focus va au premier champ fautif, dé
   const titre = page.getByLabel("Titre du livre");
   await expect(titre).toBeFocused();
   await expect(titre).toHaveAttribute("aria-invalid", "true");
-  const id = await titre.getAttribute("aria-describedby");
-  expect(id).toMatch(/erreur/);
-  await expect(page.locator(`[id="${id?.split(" ").at(-1) ?? ""}"]`)).toContainText("titre");
+  const ids = ((await titre.getAttribute("aria-describedby")) ?? "").split(" ");
+  const idErreur = ids.find((i) => i.endsWith("-erreur"));
+  expect(idErreur).toBeDefined();
+  await expect(page.locator(`[id="${idErreur ?? ""}"]`)).toContainText("titre");
 });
 
 test("supprimer une histoire non vide demande confirmation ; annuler laisse le texte", async ({
