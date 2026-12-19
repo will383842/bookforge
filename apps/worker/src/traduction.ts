@@ -18,6 +18,7 @@
 import { BookForgeError, PROMPT_OUTPUT_SCHEMAS } from "@bookforge/shared";
 import { compilePrompt } from "@bookforge/prompts";
 import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
+import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 import { appliquerHarmonisationEn, enregistrerVerdictNatif } from "./persist";
 import { mettreEnPauseSiEnCours } from "./run";
@@ -228,10 +229,10 @@ async function appelerGabarit(
   });
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {
-      throw new BookForgeError(
-        "LLM_QUOTA_REACHED",
+      throw erreurQuota(
         `Quota atteint pendant ${stepKey} : ${result.failure.message}`,
         { stepKey, promptKey },
+        result.failure,
       );
     }
     throw new BookForgeError(
