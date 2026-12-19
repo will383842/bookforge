@@ -6,8 +6,7 @@
  * pas le texte de l'auteur (les messages finissent dans des journaux).
  * Les schémas partagés ne sont pas modifiés.
  */
-import type {
-  BRIEF_ORIGINES} from "@bookforge/shared";
+import type { BRIEF_ORIGINES } from "@bookforge/shared";
 import {
   commandeSchema,
   launchBriefSchema,
