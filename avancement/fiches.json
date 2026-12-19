@@ -936,7 +936,7 @@
      "poids": 4,
      "dep": "L1, 8.1",
      "qui": "Sonnet (cloud)",
-     "concretement": "Le texte est réécrit comme par un auteur du pays, pas traduit mot à mot.",
+     "concretement": "Claude, avec son modèle le plus fort, lit tout le livre puis réécrit chaque chapitre comme un auteur du pays.",
      "pourquoi": "",
      "date_fait": null,
      "date_prevue": "2027-01-02"
@@ -950,7 +950,7 @@
      "poids": 4,
      "dep": "5.2, L5",
      "qui": "Sonnet (cloud), relu par Opus",
-     "concretement": "Un relecteur natif simulé et une retraduction en français pour comparer.",
+     "concretement": "Un relecteur natif cherche ce qui sonne étranger, un autre compare au français. Retraduction des passages clés.",
      "pourquoi": "",
      "date_fait": null,
      "date_prevue": "2027-01-03"
@@ -1029,7 +1029,9 @@
   "Outil sur GitHub, dépôt privé, sans serveur.",
   "Écriture des livres avec les crédits API par défaut, bascule automatique A, puis B, puis C ; codage dans le cloud avec le forfait Max.",
   "Trois équipes d'écriture en parallèle et trois accords.",
-  "Couverture à la fin : fond blanc et image ChatGPT."
+  "Couverture à la fin : fond blanc et image ChatGPT.",
+  "Console existante gardée, menu à gauche, bien complète.",
+  "Langues à la demande, une fois le livre français terminé ; traduction de niveau natif, qui comprend tout le contexte."
  ],
  "explication_dates": [
   "Ce sont des estimations, pas des promesses. Elles partent de la première soirée : 6 lots de code écrits en parallèle, puis presque tous à corriger après relecture.",

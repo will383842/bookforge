@@ -53,6 +53,13 @@
 
 Les étapes 2, 3 et une partie des 5 et 6 avancent pendant que tu lis l'essai.
 
+## Plusieurs langues, quand tu le demandes
+- Le livre français est d'abord terminé. Ensuite tu ajoutes une langue, le jour même ou des mois plus tard. Aucune ne part seule, et le français n'est jamais modifié.
+- **Claude traduit, avec son modèle le plus fort** à toutes les étapes, pas un traducteur phrase par phrase. Il lit tout le livre avant d'écrire, puis réécrit chaque chapitre comme un auteur du pays.
+- **Deux contrôles séparés** : un relecteur natif cherche ce qui sonne étranger, un autre compare au français (oubli, contresens, chiffre changé). Puis lecture du livre entier.
+- **Le premier livre de chaque langue est lu par un vrai natif** avant la vente.
+- Environ 10 à 15 $ par langue, à mesurer. Plafond proposé : 20 $.
+
 ## Interface et moteur en harmonie
 - Chaque question du formulaire est réellement utilisée par le moteur.
 - Chaque pause affiche un message et une réponse possible.
