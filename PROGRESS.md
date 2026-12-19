@@ -1133,3 +1133,12 @@ de Paged.js — les fixtures pathologiques paginent complètes, test renversé e
 anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,5 mesuré sur
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
+
+## Tâche 6.3 — formats du livre et début allégé (branche claude/tache-6-3-formats)
+
+Fait : table `TRIM_FORMATS`, gouttière à 4 paliers (>700 = 0,875 po), boucle bornée, CSS par
+format, début allégé (rangement + contrôle « texte en 6 pages au plus »), géométrie de
+couverture par format, branchement dans `runPrintFabrication`. Tests : empreinte des anciens
+livres, bornes de gouttière, rendu réel des trois formats (taille, marges, gouttière mesurées).
+Décisions : D-6.3. Dette : marges et paliers à confirmer chez KDP ; couverture à brancher dans
+`visuals.ts` ; ancien livre >700 pages garde 0,75 po.

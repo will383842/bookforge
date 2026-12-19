@@ -7523,3 +7523,35 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## D-6.3 — Formats du livre et début allégé (tâche 6.3)
+
+**Quoi.** Une table unique `TRIM_FORMATS` (`packages/fabrication/src/formats.ts`) : 5×8, 5,5×8,5,
+6×9 (clés `5x8`, `5.5x8.5`, `6x9` = valeur de `Book.trimFormat`). Page, marges, corps,
+interligne, hauteurs fixes, gouttière, couverture et dos en dérivent. Boucle gouttière/pages
+bornée à 4 passes, refus si le palier oscille. Début allégé pour les livres ayant un format :
+pas de faux-titre, pièces liminaires sans contenu utile déplacées à la fin, contrôle bloquant
+« texte en 6 pages au plus ».
+
+**Pourquoi / choix.**
+- Livre sans `trimFormat` = livre d'avant : le rendu historique ne change pas d'un octet (test
+  d'empreinte écrit AVANT le changement). Conséquence assumée : le thème `print.css` n'est pas
+  modifié ; le CSS du format est ajouté APRÈS lui et redéfinit page, marges, corps et les trois
+  hauteurs fixes (figure 5,5 po, copyright et page de titre 7,4 po). Cela remplace l'idée de
+  rendre ces hauteurs « relatives » dans `print.css`, qui aurait changé le rendu des anciens livres.
+- Le livre d'avant garde sa gouttière à 0,75 po au-delà de 700 pages (KDP exige 0,875). Non corrigé
+  pour respecter « ancien livre inchangé » ; un ancien livre de plus de 700 pages est improbable.
+  À trancher par Will.
+- Début allégé réservé au print (l'EPUB n'a pas de page légale ni de pagination) et déclenché
+  par la présence d'un format : « nouveau livre » = livre créé avec un `trimFormat`.
+- Dédicace gardée en tête dès un mot ; préface dès 40 mots ; tout autre liminaire (message aux
+  lecteurs, avertissement, résumé) passe à la fin. Seuils de bon sens, pas des règles Amazon.
+
+**Règles Amazon (documents du dossier, `fabrication.md` §4).** Confirmé : trois formats standard,
+gouttière 0,375 à 0,875 po, palier « plus de 700 pages = 0,875 po », corps ≥ 7 pt, traits ≥ 0,75 pt,
+300 DPI. **À confirmer** (non établi par les documents du dossier) : marges minimales par format
+(les nôtres sont des choix de composition), bornes 150/400/700 des paliers intermédiaires,
+nombre maximal de pages. Listé dans `A_CONFIRMER`.
+
+**Impact.** Aucune migration ni changement de contrat. Reste à brancher hors périmètre : la
+couverture (`visuals.ts`, interdit ici) peut appeler `expectedCoverGeometryForFormat`.
