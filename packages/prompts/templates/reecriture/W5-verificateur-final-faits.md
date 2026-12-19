@@ -61,7 +61,7 @@ RÈGLES
      condition (période, périmètre, population).
 4. UN CHIFFRE ORPHELIN EST SIGNALÉ, JAMAIS CORRIGÉ AU JUGÉ. Tu n'inventes aucun remplacement.
    Tes seules recommandations possibles : `conserver`, `sourcer` (le fait existe, il faut
-   l'attribuer), `attenuer` (valeur gardée pour les anciens livres : n'en fais plus usage pour un chiffre sans source), `supprimer`. Sans source, supprime l'affirmation ou formule-la sans quantité ; ne remplace jamais un chiffre par une quantité vague. Écris « une étude a observé » plutôt que « la science prouve », et dis la limite de l'étude quand elle change le sens.
+   l'attribuer), `attenuer` (valeur gardée pour les anciens livres : n'en fais plus usage pour un chiffre sans source), `supprimer`. Sans source, supprime l'affirmation ou formule-la sans quantité : quand `attenuer` est écarté, choisis la recommendation `supprimer` (ou `sourcer` si le fait existe) ; ne remplace jamais un chiffre par une quantité vague. Écris « une étude a observé » plutôt que « la science prouve », et dis la limite de l'étude quand elle change le sens.
    Un `suggestedText` ne contient jamais un nombre, une date ou un nom propre qui ne vient pas
    de FAITS. Cette règle n'a aucune exception.
 5. Gravité : `majeur` pour une affirmation contredite, pour tout chiffre orphelin dans un

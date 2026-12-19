@@ -403,6 +403,83 @@ describe("E3 et E2 reçoivent les histoires de LEUR chapitre", () => {
     expect(resolveVariables(["chapterStories"], ctx).chapterStories).toContain("AUCUNE histoire");
   });
 
+  it("un ancien run sans identifiant : la réserve entière, avec la consigne, et un journal sans texte", () => {
+    const evenements: { evenement: string; details: Record<string, unknown> }[] = [];
+    const ctx = contexteDeChapitre(2, {
+      journal: (evenement, details) => evenements.push({ evenement, details }),
+    });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "Un",
+          brief: { objective: "o", openingStory: "Une scène du lundi matin, sans repère." },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("hist-2");
+    expect(texte).toContain("hist-3");
+    expect(texte).toContain("n'utiliser que celle que décrit le brief, sinon aucune");
+    expect(texte).not.toContain("AUCUNE histoire");
+    expect(evenements).toHaveLength(1);
+    expect(JSON.stringify(evenements)).not.toContain("lundi matin");
+    expect(JSON.stringify(evenements)).not.toContain("Nadia");
+  });
+
+  it("le titre est reconnu malgré guillemets, casse et accents, dans openingStory seulement", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "Le jeudi de Paul",
+          brief: { objective: "Le jeudi de Paul", openingStory: "« LE LUNDI DE NADIA »" },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("hist-2");
+    expect(texte).not.toContain("hist-3");
+    ctx.outputs.set("R4", { stories: [histoire("hist-9", "Élève à l'écoute")] });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "x",
+          brief: { objective: "o", openingStory: "eleve a l'ecoute" },
+        },
+      ],
+    });
+    expect(resolveVariables(["chapterStories"], ctx).chapterStories).toContain("hist-9");
+  });
+
+  it("un titre ambigu (deux histoires) ne choisit pas : réserve entière et consigne", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.set("R4", {
+      stories: [histoire("a-1", "Le lundi"), histoire("a-2", "Le lundi de Nadia")],
+    });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "x",
+          brief: { objective: "o", openingStory: "Le lundi de Nadia, à la maison." },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("a-1");
+    expect(texte).toContain("a-2");
+    expect(texte).toContain("sinon aucune");
+  });
+
+  it("R4 absent lève l'erreur de fromStep", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.delete("R4");
+    expect(() => resolveVariables(["chapterStories"], ctx)).toThrow(/R4/);
+  });
+
   it("la limite fournie à E3 est égale à celle fournie à J6", () => {
     const ctx = contexteDeChapitre(2);
     const limiteE3 = resolveVariables(["storyWordLimit"], ctx).storyWordLimit;
@@ -424,6 +501,21 @@ describe("E3 et E2 reçoivent les histoires de LEUR chapitre", () => {
     const pourJ5 = contexteDuJuge("J5-anti-redondance", contexteDeChapitre(2)) ?? "";
     expect(pourJ5).not.toContain("DOIT revenir d'une unité à l'autre");
     expect(pourJ5).toContain("revient environ trois fois");
+  });
+});
+
+describe("les rédacteurs ne reçoivent que les analogies retenues", () => {
+  it("rejected (images signature, noms d'auteurs) ne part jamais", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.set("R5", {
+      analogies: [{ concept: "c", analogy: "La boîte à chaussures", mapping: "m", limit: "l" }],
+      rejected: [{ concept: "c", analogy: "IMAGE-SIGNATURE-TEMOIN de AUTEUR-TEMOIN", reason: "r" }],
+      sources: [],
+    });
+    const texte = JSON.stringify(resolveVariables(["analogies"], ctx).analogies);
+    expect(texte).toContain("La boîte à chaussures");
+    expect(texte).not.toContain("IMAGE-SIGNATURE-TEMOIN");
+    expect(texte).not.toContain("AUTEUR-TEMOIN");
   });
 });
 
@@ -460,13 +552,18 @@ describe("aucun nom de profil ni source d'inspiration ne part dans une consigne"
     expect(narration).not.toContain(SOURCE);
     expect(narrationProfile).not.toContain(SOURCE);
     for (const gabarit of loadTemplates()) {
+      // Une valeur DISTINCTE par variable : si un autre résolveur laissait fuir le nom du
+      // profil, il serait vu ici (une valeur « x » partout ne montrerait rien).
       const values = Object.fromEntries(
-        gabarit.variables.map((v) => [
-          v,
-          v === "narration" || v === "narrationProfile"
-            ? (resolveVariables([v], ctx)[v] ?? "")
-            : "x",
-        ]),
+        gabarit.variables.map((v) => {
+          try {
+            const resolue = resolveVariables([v], ctx)[v];
+            if (typeof resolue === "string") return [v, resolue];
+          } catch {
+            // variable qui exige une étape absente du contexte d'essai : valeur factice
+          }
+          return [v, `VALEUR-FACTICE-${v}`];
+        }),
       );
       const { content } = compilePrompt(gabarit, { values });
       expect(content, gabarit.key).not.toContain(NOM);

@@ -192,3 +192,53 @@ describe("taille : chaque consigne modifiée reste sous son maxChars", () => {
     if (t.maxChars !== undefined) expect(compile.content.length).toBeLessThan(t.maxChars * 0.7);
   });
 });
+
+describe("corrections après relecture", () => {
+  const ABSENTE = "si la limite est absente, n'invente aucun seuil et n'en parle pas dans le texte";
+  it("E2 et E3 : limite absente = on n'en parle pas dans le texte", () => {
+    for (const code of ["E2", "E3"]) {
+      expect(corps(code), code).toContain(ABSENTE);
+      expect(corps(code), code).not.toContain("si la limite est absente, dis-le");
+      expect(corps(code), code).not.toContain("si la limite est absente, dis le");
+    }
+  });
+  it("S6 : forbiddenRepetitions et anglesByUnit visent les reformulations, pas la phrase clé", () => {
+    const t = tout("S6");
+    expect(t).toContain("visent les reformulations, pas la phrase clé elle-même");
+  });
+  it("E2 : l'auto-vérification admet la question, l'exemple est neutre", () => {
+    const t = tout("E2");
+    expect(t).not.toContain("on voit quelqu'un, quelque part, en train de faire quelque chose");
+    expect(t).not.toContain("ChatGPT");
+    expect(gabarit("E2").selfChecks.join("\n")).toContain(
+      "une question que le lecteur se pose déjà",
+    );
+  });
+  it("E2 et E5 : trois mots maison pour TOUT le livre, repris de A3, sans en créer", () => {
+    for (const code of ["E2", "E5"]) {
+      const t = corps(code);
+      expect(t, code).toContain("Trois mots maison au plus dans tout le livre");
+      expect(t, code).toContain("ils viennent de A3");
+      expect(t, code).toContain("n'en crée aucun");
+    }
+  });
+  it("E5 : une histoire réservée à un chapitre n'est pas reprise, et la vérité", () => {
+    const t = corps("E5");
+    expect(t).toContain("Ne reprends aucune histoire déjà réservée à un chapitre");
+    expect(t).toContain(VERITE);
+  });
+  it("W5 règle 4 : nomme la recommendation à choisir quand attenuer est écarté", () => {
+    expect(corps("W5")).toContain("choisis la recommendation `supprimer`");
+  });
+  it("A4 : l'identifiant recopié et une histoire pour un seul chapitre", () => {
+    const t = tout("A4");
+    expect(t).toContain("l'identifiant de l'histoire est recopié");
+    expect(t).toContain("une histoire n'est réservée qu'à un seul chapitre");
+  });
+  it("tribunal : « Seuil d'histoire »", () => {
+    const racine = resolve(__dirname, "../../..");
+    const tribunal = readFileSync(resolve(racine, "apps/worker/src/tribunal.ts"), "utf8");
+    expect(tribunal).not.toContain("Seuil de histoire");
+    expect(tribunal).toContain("Seuil d'histoire");
+  });
+});

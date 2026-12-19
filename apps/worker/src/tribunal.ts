@@ -815,7 +815,7 @@ export function contexteDuJuge(
           "chapitre ; une histoire ou une explication entière répétée est une redite à corriger. " +
           "Seules les formulations listées dans `forbiddenRepetitions` sont " +
           "interdites. `tensionDevices` dit où chaque boucle s'ouvre et se referme.\n" +
-          `Seuil de histoire de CE livre, le même que celui donné au rédacteur : ${phraseSeuilHistoire(seuilHistoire(ctx.outputs))}\n` +
+          `Seuil d'histoire de CE livre, le même que celui donné au rédacteur : ${phraseSeuilHistoire(seuilHistoire(ctx.outputs))}\n` +
           JSON.stringify(mecaniques, null, 2),
       );
     }

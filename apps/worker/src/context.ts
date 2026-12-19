@@ -102,6 +102,11 @@ export interface RunContext {
    * cours de construction — deux manuscrits, deux champs, jamais confondus.
    */
   piecesSource: readonly PieceEcrite[];
+  /**
+   * Journal facultatif pour les défauts de correspondance. Jamais de texte du livre dedans :
+   * des compteurs et des clés d'étape seulement.
+   */
+  journal?: (evenement: string, details: Record<string, unknown>) => void;
 }
 
 /**
@@ -555,7 +560,8 @@ const EN_ATTENTE: Readonly<Record<string, string>> = Object.freeze({
  * relise contre la liste des en-têtes.
  */
 const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
-  analogies: fromStep("R5"),
+  // Seule la liste retenue : `rejected` peut contenir des images signature d'auteurs et leurs noms.
+  analogies: (ctx) => (fromStep("R5")(ctx) as { analogies?: unknown } | null)?.analogies ?? [],
   artDirection: fromStep("I1"),
   /* --- gabarits de moule (docs/10 §4) : la fiche mère du chapitre et ses reprises ---
      `artifactCard`, `skillCard`, `ideaCard` et `exerciseStatement` désignent la MÊME chose
@@ -1528,26 +1534,59 @@ function limiteHistoire(ctx: RunContext): string {
   return phraseSeuilHistoire(seuilHistoire(ctx.outputs));
 }
 
+/** Minuscules, sans accents ni guillemets ni ponctuation : « Élève à l'écoute » = « eleve a l ecoute ». */
+function normaliser(texte: string): string {
+  return texte
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/** `motif` figure dans `texte` comme suite de mots entiers (les deux sont déjà normalisés). */
+function contientMots(texte: string, motif: string): boolean {
+  return motif.length > 0 && ` ${texte} `.includes(` ${motif} `);
+}
+
+const CONSIGNE_RESERVE_ENTIERE =
+  "Le brief de ce chapitre ne désigne aucune histoire de la réserve de façon sûre : voici la " +
+  "réserve entière ; n'utiliser que celle que décrit le brief, sinon aucune. Une histoire " +
+  "n'est jamais prise pour un autre chapitre. Toute scène imaginée s'annonce (« Imaginez… »).";
+
 /**
- * Les histoires de la réserve (R4) réservées à CE chapitre : celles dont l'identifiant (ou le
- * titre exact) figure dans son brief A4. Jamais celles des autres chapitres.
+ * Les histoires de la réserve (R4) réservées à CE chapitre, lues dans `openingStory` du brief
+ * A4 et nulle part ailleurs : l'identifiant d'abord, le titre ensuite (guillemets, casse et
+ * accents tolérés). Un titre qui désigne plusieurs histoires est ambigu, donc non choisi.
+ *
+ * Un `openingStory` qui ne désigne rien (ancien run sans identifiant, titre ambigu) ne vaut
+ * pas « aucune histoire » : le rédacteur reçoit la réserve entière et la consigne de ne
+ * prendre que celle que décrit le brief. Le défaut est journalisé, sans texte du livre.
  */
 function histoiresDuChapitre(ctx: RunContext): string {
-  const brief = JSON.stringify(briefDuChapitre(ctx));
-  const reserve = (ctx.outputs.get("R4") as { stories?: unknown } | undefined)?.stories;
+  const brief = briefDuChapitre(ctx) as { brief?: { openingStory?: unknown } } | null;
+  const reserve = (fromStep("R4")(ctx) as { stories?: unknown } | undefined)?.stories;
   const liste = Array.isArray(reserve) ? (reserve as { id?: unknown; title?: unknown }[]) : [];
-  const cite = (valeur: unknown): boolean => {
-    if (typeof valeur !== "string" || valeur.length === 0) return false;
-    const motif = new RegExp(
-      `(?<![\\w-])${valeur.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`,
-      "i",
-    );
-    return motif.test(brief);
-  };
-  const retenues = liste.filter((histoire) => cite(histoire.id) || cite(histoire.title));
-  return retenues.length === 0
-    ? "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. Toute scène imaginée s'annonce (« Imaginez… »)."
-    : JSON.stringify(retenues, null, 2);
+  const ouverture = brief?.brief?.openingStory;
+  if (typeof ouverture !== "string" || ouverture.trim().length === 0) {
+    return "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. Toute scène imaginée s'annonce (« Imaginez… »).";
+  }
+  const texte = normaliser(ouverture);
+  const parId = liste.filter(
+    (h) => typeof h.id === "string" && contientMots(texte, normaliser(h.id)),
+  );
+  const parTitre = liste.filter(
+    (h) => typeof h.title === "string" && contientMots(texte, normaliser(h.title)),
+  );
+  const retenues = parId.length > 0 ? parId : parTitre.length === 1 ? parTitre : [];
+  if (retenues.length > 0) return JSON.stringify(retenues, null, 2);
+  ctx.journal?.("histoire-chapitre-sans-correspondance", {
+    step: ctx.step.key,
+    chapterIndex: ctx.step.chapterIndex ?? null,
+    titresCorrespondants: parTitre.length,
+    tailleReserve: liste.length,
+  });
+  return `${CONSIGNE_RESERVE_ENTIERE}\n${JSON.stringify(liste, null, 2)}`;
 }
 
 /* ------------------------------- le moule, À L'ÉCHELLE DE CE LIVRE ---------- */

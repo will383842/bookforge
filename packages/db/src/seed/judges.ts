@@ -371,13 +371,16 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     fr: {
       name: "Juge Anti-redondance",
       mission:
-        "Détecter idées, exemples et formules répétés à l'intérieur d'un chapitre et entre tous les couples de chapitres. La phrase clé du livre revient environ trois fois, au début, au milieu et à la fin, chaque fois dans une situation neuve. Un rappel d'une phrase est permis dans tout chapitre ; une histoire ou une explication entière répétée est une redite à corriger. Un rappel d'ouverture de deux phrases au plus n'est pas une redondance.",
+        "Détecter idées, exemples et formules répétés à l'intérieur d'un chapitre et entre tous les couples de chapitres. La phrase clé du livre revient environ trois fois, au début, au milieu et à la fin, chaque fois dans une situation neuve. Un rappel d'une phrase est permis dans tout chapitre ; une histoire ou une explication entière répétée est une redite à corriger. Un rappel d'ouverture de deux phrases au plus n'est pas une redondance. De même, la phrase clé voulue n'est pas une redite, et la courte réexplication d'un mot maison n'est pas une redite.",
       criteria: [
         {
           key: "idees",
           label: "Idées recyclées",
           anchors: [
-            [3, "Trois idées sont resservies sans apport nouveau."],
+            [
+              3,
+              "Trois idées sont resservies sans apport nouveau (la phrase clé voulue et la courte réexplication d'un mot maison ne comptent pas).",
+            ],
             [6, "Une idée réapparaît sans progression."],
             [9, "Chaque reprise sert une progression explicite."],
           ],
@@ -386,8 +389,14 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           key: "formules",
           label: "Formules répétées",
           anchors: [
-            [3, "La même formulation revient mot pour mot plus de deux fois."],
-            [6, "Une formulation revient à l'identique une fois."],
+            [
+              3,
+              "Une même formulation ordinaire (hors phrase clé voulue et réexplication d'un mot maison) revient mot pour mot plus de deux fois.",
+            ],
+            [
+              6,
+              "Une formulation ordinaire, qui n'est ni la phrase clé voulue ni la courte réexplication d'un mot maison, revient à l'identique une fois.",
+            ],
             [
               9,
               "La phrase clé revient environ trois fois, chaque fois dans une situation neuve ; un rappel d'une phrase est permis.",
@@ -408,13 +417,16 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     en: {
       name: "Anti-Redundancy Judge",
       mission:
-        "Detect ideas, examples and phrasings repeated inside a chapter and across every pair of chapters. The key sentence of the book returns about three times, at the start, in the middle and at the end, each time in a new situation. A one-sentence reminder is allowed in any chapter; a whole story or explanation repeated is a redundancy to fix. An opening reminder of two sentences or fewer is not redundancy.",
+        "Detect ideas, examples and phrasings repeated inside a chapter and across every pair of chapters. The key sentence of the book returns about three times, at the start, in the middle and at the end, each time in a new situation. A one-sentence reminder is allowed in any chapter; a whole story or explanation repeated is a redundancy to fix. An opening reminder of two sentences or fewer is not redundancy. Likewise, the intended key sentence is not redundancy, and a short re-explanation of a house word is not redundancy.",
       criteria: [
         {
           key: "ideas",
           label: "Recycled ideas",
           anchors: [
-            [3, "Three ideas are served again with nothing new."],
+            [
+              3,
+              "Three ideas are served again with nothing new (the intended key sentence and a short re-explanation of a house word do not count).",
+            ],
             [6, "One idea reappears without progression."],
             [9, "Every restatement serves an explicit progression."],
           ],
@@ -423,8 +435,14 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           key: "phrasings",
           label: "Repeated phrasings",
           anchors: [
-            [3, "The same wording recurs verbatim more than twice."],
-            [6, "One wording recurs verbatim once."],
+            [
+              3,
+              "The same ordinary wording (apart from the intended key sentence and a house-word re-explanation) recurs verbatim more than twice.",
+            ],
+            [
+              6,
+              "An ordinary wording, neither the intended key sentence nor a short re-explanation of a house word, recurs verbatim once.",
+            ],
             [
               9,
               "The key sentence returns about three times, each in a new situation; a one-sentence reminder is allowed.",
@@ -450,7 +468,7 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     fr: {
       name: "Juge Ennui",
       mission:
-        "Noter chaque page sur « ai-je envie de tourner la page ? ». Signaler tout passage de plus de 600 mots sans histoire, exemple ni surprise.",
+        "Noter chaque page sur « ai-je envie de tourner la page ? ». Signaler tout passage qui dépasse le seuil de mots sans histoire, exemple ni surprise reçu de S6 avec la grille ; ne jamais en inventer un autre.",
       criteria: [
         {
           key: "envie",
@@ -467,9 +485,12 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           label: "Plages sans concret",
           weight: 0.4,
           anchors: [
-            [3, "Plus de 1 000 mots d'affilée sans histoire ni exemple."],
-            [6, "Une plage de 600 à 800 mots sans concret."],
-            [9, "Jamais plus de 400 mots sans histoire, exemple ou surprise."],
+            [
+              3,
+              "Le seuil reçu de S6 est dépassé de plus de moitié, d'affilée, sans histoire ni exemple.",
+            ],
+            [6, "Une plage dépasse un peu le seuil reçu de S6 sans concret."],
+            [9, "Jamais au-delà du seuil reçu de S6 sans histoire, exemple ou surprise."],
           ],
         },
       ],
@@ -477,7 +498,7 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     en: {
       name: "Boredom Judge",
       mission:
-        "Score every page on “do I want to turn it?”. Flag any stretch over 600 words with no story, example or surprise.",
+        "Score every page on “do I want to turn it?”. Flag any stretch that goes past the word threshold with no story, example or surprise received from S6 with the rubric; never invent another one.",
       criteria: [
         {
           key: "pull",
@@ -494,9 +515,15 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
           label: "Stretches without concreteness",
           weight: 0.4,
           anchors: [
-            [3, "Over 1,000 consecutive words with no story or example."],
-            [6, "One 600-to-800-word stretch with nothing concrete."],
-            [9, "Never more than 400 words without story, example or surprise."],
+            [
+              3,
+              "A consecutive stretch exceeds the threshold received from S6 by more than half, with no story or example.",
+            ],
+            [
+              6,
+              "One stretch slightly exceeds the threshold received from S6 with nothing concrete.",
+            ],
+            [9, "Never beyond the threshold received from S6 without story, example or surprise."],
           ],
         },
       ],

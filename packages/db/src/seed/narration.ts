@@ -95,7 +95,7 @@ export const NARRATION_SEEDS: readonly NarrationSeed[] = [
         "Deux personnages ou deux choix comparés",
         "Une règle numérotée, facile à retenir, illustrée par un cas",
         "Le point de vue de l'autre personne avant le conseil",
-        "Ce que l'inaction coûte, dit simplement",
+        "Ce que l'inaction coûte, dit sans peur ni urgence artificielle",
         "Une question directe au lecteur",
         "Le conseil se refait dès aujourd'hui, seul ou en entreprise",
       ],

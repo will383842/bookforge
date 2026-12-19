@@ -323,4 +323,39 @@ describe("profils de narration et juges (plan de clarté)", () => {
     expect(j5).not.toContain("DOIT revenir");
     expect(j5).not.toContain("MUST recur");
   });
+
+  it("J5 : la phrase clé voulue et la réexplication d'un mot maison ne sont pas des redites", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    for (const j of JUDGE_SEEDS.filter((x) => x.key.startsWith("J5-"))) {
+      const texte = JSON.stringify(j.rubric);
+      if (j.language === "fr") {
+        expect(texte, j.key).toContain(
+          "la courte réexplication d'un mot maison n'est pas une redite",
+        );
+        expect(texte, j.key).toContain("la phrase clé voulue n'est pas une redite");
+      } else {
+        expect(texte, j.key).toContain("a short re-explanation of a house word is not redundancy");
+        expect(texte, j.key).toContain("the intended key sentence is not redundancy");
+      }
+    }
+  });
+
+  it("J6 : aucun nombre de mots écrit en dur, tout renvoie au seuil reçu de S6", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    for (const j of JUDGE_SEEDS.filter((x) => x.key.startsWith("J6-"))) {
+      const texte = JSON.stringify(j.rubric);
+      expect(texte, `${j.key} ${j.language}`).not.toMatch(/\b(600|400|800|1[ ,]?000)\b/);
+      expect(texte, `${j.key} ${j.language}`).toContain(
+        j.language === "fr" ? "seuil" : "threshold",
+      );
+    }
+  });
+
+  it("Williams Jullin : l'inaction est dite sans peur ni urgence artificielle", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    const profil = NARRATION_SEEDS.find((p) => p.name === "Williams Jullin");
+    const texte = JSON.stringify(profil);
+    expect(texte).not.toContain("Ce que l'inaction coûte, dit simplement");
+    expect(texte).toContain("Ce que l'inaction coûte, dit sans peur ni urgence artificielle");
+  });
 });

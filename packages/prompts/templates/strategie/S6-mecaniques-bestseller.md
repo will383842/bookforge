@@ -105,6 +105,7 @@ AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
 - Un ou deux concepts-signatures, chacun nommé en trois mots au plus et compris sans explication.
 - Aucun nom de concept n'est celui d'un autre auteur du corpus d'étalonnage.
+- `forbiddenRepetitions` et `anglesByUnit` visent les reformulations, pas la phrase clé elle-même : celle-ci peut revenir telle quelle environ trois fois.
 - `anglesByUnit` couvre toutes les unités annoncées, chacune avec un angle distinct : trois retours du mantra suffisent, les autres unités le rappellent en une phrase au plus.
 - `forbiddenRepetitions` liste au moins trois formulations du mantra à ne jamais réemployer.
 - Chaque `minutesToFirstResult` vaut dix ou moins, et l'action n'exige aucun achat.

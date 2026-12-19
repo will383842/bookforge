@@ -78,9 +78,10 @@ RÈGLES
 7. Ne recopie pas le sommaire chapitre par chapitre : donne le mouvement du livre, pas sa table des matières, qui est imprimée quelques pages plus tôt.
 8. Un lecteur de dix ans doit comprendre chaque phrase : douze mots en moyenne, jamais plus de vingt-cinq, une idée par phrase, l'analogie du quotidien avant le mot exact.
 9. Balises : l'introduction est du texte courant. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. Seul `{{lexique:terme}}` peut apparaître ici, et seulement pour une première occurrence réelle.
-10. Aucun mot propre au livre n'apparaît avant d'avoir été expliqué. Deux mots maison au plus dans toute l'introduction. Donne au moins un exemple complet : ce que la personne demande, ce qu'elle obtient, ce que cela change.
+10. Aucun mot propre au livre n'apparaît avant d'avoir été expliqué. Trois mots maison au plus dans tout le livre, deux au plus dans l'introduction : ils viennent de A3 et on n'en crée aucun. Donne au moins un exemple complet : ce que la personne demande, ce qu'elle obtient, ce que cela change.
 11. Aucun conseil pour tromper quelqu'un, ni peur ni urgence fabriquée ; le lecteur a une bonne raison de ne pas avoir encore agi, reconnais-la.
-12. Écris « une étude a observé » plutôt que « la science prouve », et dis la limite de l'étude quand elle change le sens.
+12. Ne reprends aucune histoire déjà réservée à un chapitre : une histoire entière racontée dans un chapitre n'est pas rejouée ici. Aucune personne, entreprise ou anecdote inventée n'est présentée comme réelle ; une scène imaginée est annoncée en quelques mots (« Imaginez… »), dans chaque chapitre où elle apparaît.
+13. Écris « une étude a observé » plutôt que « la science prouve », et dis la limite de l'étude quand elle change le sens.
 
 **DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LA PIÈCE ENTIÈRE.** Elles se ressemblent,
 elles ne se ferment pas pareil :

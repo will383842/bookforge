@@ -530,6 +530,7 @@ export async function buildContext(
               mechanics: narrationPourPrompt({ mechanics: run.book.narration.mechanics }),
             },
       sharedBible: run.book.series?.sharedBible ?? null,
+      journal: (evenement, details) => deps.log.warn({ step: step.key, ...details }, evenement),
       outputs,
       pieces,
       glossary: run.book.glossary.map((entry) => entry.term),
