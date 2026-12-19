@@ -56,6 +56,13 @@ export const LONG_FORMAT_THRESHOLD = 40_000;
  */
 export const MAX_QUALITY_LOOPS_DEFAULT = 3;
 
+/**
+ * Chaîne d'écriture (tâche 4a.1) : `"clarte-1"` ou absente. AUCUN défaut, et c'est voulu :
+ * un livre existant relu depuis la base doit garder exactement ses consignes, son plan et
+ * ses empreintes ; seul un nouveau livre créé par le questionnaire reçoit la valeur.
+ */
+export const CHAINE_CLARTE_1 = "clarte-1" as const;
+
 export const runCapsSchema = z
   .object({
     /**
@@ -162,6 +169,8 @@ export const launchOptionsSchema = z
     checkpointToc: z.boolean().default(false),
 
     caps: runCapsSchema.default({}),
+
+    chaine: z.literal(CHAINE_CLARTE_1).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
