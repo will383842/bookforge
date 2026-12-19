@@ -15,6 +15,9 @@
 
 export const TAILLE_MAX_PHOTO = 10 * 1024 * 1024;
 const DIMENSION_MAX = 20000;
+/** Au plus 40 millions de pixels : au-delà, le décodage consommerait trop de mémoire. */
+export const PIXELS_MAX = 40_000_000;
+const MSG_PIXELS = "Cette photo est trop grande : elle dépasse 40 millions de pixels.";
 
 export type ResultatPhoto =
   | { ok: true; type: "jpeg" | "png"; octets: Uint8Array; metadonneesRetirees: number }
@@ -85,6 +88,7 @@ function nettoyerJpeg(o: Uint8Array): ResultatPhoto {
       if (h < 1 || l < 1 || h > DIMENSION_MAX || l > DIMENSION_MAX) {
         return refus("Les dimensions de cette photo sont hors limites.");
       }
+      if (h * l > PIXELS_MAX) return refus(MSG_PIXELS);
       sof = true;
     }
     if (
@@ -100,17 +104,26 @@ function nettoyerJpeg(o: Uint8Array): ResultatPhoto {
     else sortie.push(segment);
     p += longueur;
     if (marqueur === 0xda) {
-      // Début des données d'image : elles courent jusqu'au marqueur de fin (EOI).
+      // Données d'image : elles courent jusqu'au prochain VRAI marqueur. `FF 00` (octet
+      // d'échappement), `FF D0`–`FF D7` (reprise) et `FF FF` (remplissage) en font partie.
       sos = true;
       let q = p;
-      let fin = -1;
-      while (q < o.length - 1) {
-        if (o[q] === 0xff && o[q + 1] === 0xd9) fin = q;
+      while (q < o.length) {
+        if (o[q] === 0xff) {
+          const suivant = o[q + 1];
+          if (suivant === undefined) break;
+          if (suivant === 0x00 || (suivant >= 0xd0 && suivant <= 0xd7) || suivant === 0xff) {
+            q += suivant === 0xff ? 1 : 2;
+            continue;
+          }
+          break;
+        }
         q++;
       }
-      if (fin < 0) return refus("Ce fichier JPEG est tronqué : la fin de l'image manque.");
-      sortie.push(o.subarray(p, fin), Uint8Array.of(0xff, 0xd9));
-      return sof ? finJpeg(sortie, retire) : refus("Ce fichier JPEG est abîmé.");
+      if (q + 1 >= o.length)
+        return refus("Ce fichier JPEG est tronqué : la fin de l'image manque.");
+      sortie.push(o.subarray(p, q));
+      p = q; // le marqueur trouvé (autre passe, tables ou fin) est traité par la boucle
     }
   }
   return refus("Ce fichier JPEG est incomplet.");
@@ -150,6 +163,7 @@ function nettoyerPng(o: Uint8Array): ResultatPhoto {
       if (l < 1 || h < 1 || l > DIMENSION_MAX || h > DIMENSION_MAX) {
         return refus("Les dimensions de cette photo sont hors limites.");
       }
+      if (l * h > PIXELS_MAX) return refus(MSG_PIXELS);
       premier = false;
     }
     const bloc = o.subarray(p, p + 12 + longueur);

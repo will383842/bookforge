@@ -63,11 +63,26 @@ export default async function Auteurs({
             {liste.abimes.length === 1
               ? "Une fiche était illisible"
               : `${liste.abimes.length} fiches étaient illisibles`}
-            , elle a été mise de côté sans être effacée.
+            , elle a été mise de côté sans être effacée. Ce message reste là tant qu'elle n'est pas
+            réparée.
           </p>
           <p className="text-sm text-encre-douce">
             Les autres fiches ne sont pas touchées. Si tu veux la récupérer, le fichier est dans le
             dossier des auteurs, avec « abime » dans son nom.
+          </p>
+        </div>
+      )}
+
+      {liste.illisiblesPourLeMoment.length > 0 && (
+        <div role="alert" className="rounded-[var(--radius-carte)] border border-bord px-5 py-4">
+          <p className="font-medium">
+            {liste.illisiblesPourLeMoment.length === 1
+              ? "Une fiche n'a pas pu être lue cette fois-ci"
+              : `${liste.illisiblesPourLeMoment.length} fiches n'ont pas pu être lues cette fois-ci`}
+            .
+          </p>
+          <p className="text-sm text-encre-douce">
+            Rien n'a été déplacé ni effacé. Recharge la page dans un instant.
           </p>
         </div>
       )}
