@@ -150,7 +150,7 @@ function Liste({
                 const c = resumerCarte(livre);
                 return (
                   <li key={c.id} data-testid={`carte-${c.id}`}>
-                    <Carte padding="serre" survol="oui" className="flex h-full gap-4">
+                    <Carte padding="serre" survol="oui" className="relative flex h-full gap-4">
                       <div className="w-20 shrink-0">
                         <VignetteCouverture titre={c.titre} />
                       </div>
