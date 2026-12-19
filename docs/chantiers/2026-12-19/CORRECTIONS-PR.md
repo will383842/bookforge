@@ -688,3 +688,26 @@ Seuil `vitest.config.ts:181` : branches 87, ne pas le baisser. Je n'ai rien mesu
 - Point 10 : contrôler la taille avant de lire le fichier, et refuser le dépôt pour un livre inconnu ou illisible.
 - Point 12 : laissé au moteur ; le noter dans la PR.
 - Point 13 : prendre le port 4800 à la place de 4795, et 4801 à la place de 4794 (déjà pris par la PR 36).
+
+## PR 38
+
+Branche : `claude/tache-2-4b-reponse-reutilisee` (2.4-b). Audit « argent » du 20/12. Verdict : À CORRIGER.
+
+1. **Bloquant.** `execute.ts:429-458` et `875-884`, `commands.ts:962` (`resume-run`) et `1049` (`retry-step`) : une réponse refusée ensuite par `controlerStructure` ou par la persistance reste journalisée `ok`. « Reprendre » efface l'erreur : la demande redevient identique, les trois réponses refusées sont relues et le livre reste coincé sans aucun appel. Même effet après une pause de quota ou de plafond (`execute.ts:923`) : une tentative perdue.
+   Correction : au refus, marquer la ligne de journal utilisée (`outcome: "refusee"`, sans migration) AVANT `failStep`. Ne pas compter sur le message d'erreur.
+   Tests d'intégration avec un E3 trop court : trois refus puis `resume-run`, la passerelle est rappelée ; même test avec `retry-step` ; refus, pause plafond, reprise : la première réponse n'est pas relue.
+2. `commands.ts:1048-1049` : `retry-step` sur une étape `done` rend l'ancienne réponse, car l'étape est déjà repassée `pending`. Correction : `retry-step` neutralise les lignes `ok` de l'étape (même marquage). Test : étape `done`, `retry-step`, un appel.
+3. `passerelle.ts`, branche `claude-max` : `modelesDuRun` n'est pas transmis, donc deux modèles possibles dans un même livre. Correction : le transmettre. Test : `claude-max` et livre « nouveaux », modèle demandé vérifié.
+4. Le câblage des nouveaux modèles n'est pas prouvé : retirer `modelesDuRun` dans `api-key.ts:689` ou `passerelle.ts:179` laisserait les tests verts. Test : `passerelleDuMode("api-key")` avec un faux client et vérification du `model` envoyé ; prouver qu'il rougit sans le câblage.
+5. `reponseDejaPayee` refait une validation stricte : une clé en trop, acceptée par la passerelle, fait repayer. Correction : partager la validation de la passerelle. Test : clé en trop, coupure, aucun appel.
+6. Le test « échec de structure ou de persistance » écrit `error` à la main, et `apresCoupure` remplace `recoverRun`. Passer par les vrais chemins (`failStep`, commande de reprise, `recoverRun`).
+7. `commands.ts:801` : `maxCostUsd` n'est pas transmis aux mises à jour, et un ancien livre sans plafond ne peut pas en recevoir.
+8. `garde-depense.ts` (hérité de 2.4-a) : `J1:en:boucle:1` est compté en français. Le plafond de l'anglais ne couvre pas ces juges.
+
+**Arbitrage du pilote.**
+
+- Points 1 à 6 et 8 : à faire dans cette PR.
+- Point 5, réponse acceptée après une relance de schéma : non réutilisée, limite écrite dans D-173.
+- Point 7 : reporté à 3.3-b, à écrire dans D-173.
+- Point 8 : reconnaître la langue dans TOUTES les clés de juges et d'étapes existantes. Un test parcourt les vraies clés produites par `tribunal.ts` et par le plan, en français et en anglais, et échoue si une clé d'une langue traduite est comptée en français.
+- Ne pas modifier le reste de `commands.ts` ni de `execute.ts` : 3.5-b les reprend juste après.

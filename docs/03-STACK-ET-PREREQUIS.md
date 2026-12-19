@@ -30,7 +30,7 @@
 
 1. Vérification des prérequis (doctor).
 2. `docker compose up -d` (postgres + redis avec volumes persistants locaux).
-3. `pnpm install` ; `prisma migrate deploy` ; `prisma db seed` (seeds : 9 moules, grilles des juges — 44 définitions : (17 juges + 5 juges fiction) × 2 langues —, 3 profils de narration de démonstration, 1 persona d'exemple, gabarits des 57 prompts).
+3. `pnpm install` ; `prisma migrate deploy` ; `prisma db seed` (seeds : 9 moules, grilles des juges — 44 définitions : (17 juges + 5 juges fiction) × 2 langues —, 5 profils de narration de démonstration, 1 persona d'exemple, gabarits des 57 prompts).
 4. Téléchargement/contrôle des binaires (epubcheck, ghostscript, mmdc, navigateur Playwright).
 5. `pnpm bookforge up` → l'UI s'ouvre, l'écran d'accueil affiche l'état système.
 

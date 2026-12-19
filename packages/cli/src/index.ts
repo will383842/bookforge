@@ -77,7 +77,7 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     name: "calibrate",
     summary:
-      "étalonne les juges sur des livres exemples (--lang fr|en ; --pieges ; --real consomme du quota)",
+      "étalonne les juges sur des livres exemples (--lang fr|en ; --pieges ; --real --pieges --plafond 100 : plafond en dollars obligatoire, un appel de juge réserve environ 66 $ au pire)",
   },
   {
     name: "essai",
@@ -230,6 +230,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       real: values.real === true,
       locale: lang,
       pieges: values.pieges === true,
+      ...(typeof values.plafond === "string" ? { plafond: Number(values.plafond) } : {}),
     });
   }
 
