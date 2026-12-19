@@ -126,7 +126,7 @@ const enTetesPuis =
 
 /** La forme RÉELLE d'un flux interrompu : départ, texte, et jamais de `message_delta`. */
 const texteReellementCoupe =
-  (caracteres: number, fin: "coupure" | "surcharge"): Reponse =>
+  (caracteres: number, fin: "coupure" | "surcharge" | "fin"): Reponse =>
   (requete, reponse) => {
     reponse.writeHead(200, { "content-type": "text/event-stream" });
     reponse.write(
@@ -156,7 +156,8 @@ const texteReellementCoupe =
       reponse.end(
         evenement("error", { error: { type: "overloaded_error", message: "Overloaded" } }),
       );
-    } else setTimeout(() => requete.socket.destroy(), 50);
+    } else if (fin === "fin") reponse.end();
+    else setTimeout(() => requete.socket.destroy(), 50);
   };
 
 const requete = (): LlmRequest => ({
@@ -229,7 +230,7 @@ describe("vrai SDK contre faux serveur local", () => {
     },
   );
 
-  it.each(["coupure", "surcharge"] as const)(
+  it.each(["coupure", "surcharge", "fin"] as const)(
     "%s en plein texte, sans message_delta : la sortie reçue est estimée, jamais comptée 1",
     async (fin) => {
       comportements = { [CLE_A]: [texteReellementCoupe(3_000, fin)] };
@@ -242,6 +243,15 @@ describe("vrai SDK contre faux serveur local", () => {
       expect(vus).toHaveLength(1);
     },
   );
+
+  it("coupure avant tout caractère visible (réflexion non transmise) : marquée estimée", async () => {
+    comportements = { [CLE_A]: [texteReellementCoupe(0, "coupure")] };
+    const { gateway } = await monter();
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(false);
+    expect(r.usage).toMatchObject({ inputTokens: 20_000, outputTokens: 1, sortieEstimee: true });
+    expect(vus).toHaveLength(1);
+  });
 
   it("crédit épuisé (400) sur A : bascule sur B", async () => {
     comportements = {

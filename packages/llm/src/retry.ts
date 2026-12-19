@@ -94,6 +94,8 @@ const MESSAGES_CONNEXION_SDK = [
   /^terminated$/,
   /^Premature close$/,
   /^request ended without sending any chunks/,
+  // Flux fermé proprement en plein texte, sans `message_stop` : c'est bien le réseau, pas un refus.
+  /^stream ended without producing a Message/,
 ];
 
 /** Message de l'erreur puis de chaque cause (profondeur bornée). */

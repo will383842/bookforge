@@ -124,6 +124,8 @@ interface Suivi {
    * `output_tokens: 1` du départ, et des milliers de jetons payés disparaîtraient.
    */
   caracteres?: number;
+  /** Vrai quand `message_delta` a donné le compte de sortie du flux en cours. */
+  sortieConnue?: boolean;
 }
 
 /**
@@ -137,7 +139,9 @@ function totalPaye(suivi: Suivi): LlmTokens | undefined {
   if (suivi.termines === 0 && suivi.encours === undefined && caracteres === 0) return undefined;
   const e = suivi.encours ?? {};
   // Limite connue : une réflexion que le service ne transmet pas dans le flux reste invisible,
-  // donc sous-comptée. L'estimation est marquée pour ne pas passer pour un chiffre exact.
+  // donc sous-comptée. Tout flux coupé avant son compte de sortie est marqué « estimé », même
+  // sans aucun caractère reçu, pour ne pas passer pour un chiffre exact.
+  const fluxOuvert = suivi.encours !== undefined || caracteres > 0;
   const sortie = Math.max(e.outputTokens ?? 0, Math.ceil(caracteres / CARACTERES_PAR_JETON));
   return {
     ...suivi.jetons,
@@ -145,7 +149,7 @@ function totalPaye(suivi: Suivi): LlmTokens | undefined {
     outputTokens: suivi.jetons.outputTokens + sortie,
     cacheCreationTokens: suivi.jetons.cacheCreationTokens + (e.cacheCreationTokens ?? 0),
     cacheReadTokens: suivi.jetons.cacheReadTokens + (e.cacheReadTokens ?? 0),
-    ...(caracteres > 0 ? { sortieEstimee: true as const } : {}),
+    ...(fluxOuvert && !suivi.sortieConnue ? { sortieEstimee: true as const } : {}),
   };
 }
 
@@ -183,7 +187,10 @@ function suivreEvenement(suivi: Suivi, evenement: unknown): void {
   // Les valeurs d'un `message_delta` sont CUMULÉES : elles remplacent, elles ne s'ajoutent pas.
   const courant = suivi.encours ?? {};
   // Le service a donné le vrai compte de sortie : l'estimation n'a plus lieu d'être.
-  if (e.type === "message_delta" && lu("output_tokens") !== undefined) suivi.caracteres = 0;
+  if (e.type === "message_delta" && lu("output_tokens") !== undefined) {
+    suivi.caracteres = 0;
+    suivi.sortieConnue = true;
+  }
   suivi.encours = {
     inputTokens: lu("input_tokens") ?? courant.inputTokens,
     outputTokens: lu("output_tokens") ?? courant.outputTokens,
@@ -351,6 +358,7 @@ export class ApiKeyTransport implements LlmTransport {
       suivi.jetons = jetons;
       suivi.encours = undefined;
       suivi.caracteres = 0;
+      suivi.sortieConnue = false;
       suivi.termines += 1;
       const arret = message.stop_reason ?? "";
 
