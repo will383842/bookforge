@@ -60,7 +60,9 @@ export async function traiterDepot(
   const lecture = await deps.lireLivre(livre.data);
   if (lecture.statut === "introuvable") return refus("Ce livre n'existe pas : recharge la page.");
   if (lecture.statut === "illisible") {
-    return refus("Le livre n'est pas lisible pour le moment : l'image n'est pas gardée. Réessaie plus tard.");
+    return refus(
+      "Le livre n'est pas lisible pour le moment : l'image n'est pas gardée. Réessaie plus tard.",
+    );
   }
 
   // La taille annoncée est contrôlée AVANT de lire le fichier en mémoire.

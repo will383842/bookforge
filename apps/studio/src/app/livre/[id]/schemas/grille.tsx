@@ -1,11 +1,20 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Maximize2 } from "lucide-react";
-import { estEmpreintePerimee } from "@/lib/couverture-console/refus";
+import {
+  delaiSuivi,
+  MAX_VERIFICATIONS,
+  phaseApresEnvoi,
+  phaseApresSuivi,
+  type PhaseRefaire,
+  type RetourSuivi,
+} from "@/lib/couverture-console/suivi-refaire";
+import { cleRemarque, effacerRemarque, garderRemarque, lireRemarque } from "@/lib/livres/remarque";
 import type { FicheSchema } from "@/lib/couverture-console/schemas";
-import { demanderRefaire } from "./actions";
+import { demanderRefaire, suivreCommande } from "./actions";
 import { Badge, Bouton, Carte, EmpreintePerimee, ReponseEnvoyee } from "@/components/ui";
 
 /** Une fiche et son adresse d'image, calculées côté serveur. */
@@ -78,6 +87,7 @@ function CarteSchema({
   actionsActives: boolean;
   onAgrandir: () => void;
 }): ReactNode {
+  const [illisible, setIllisible] = useState(false);
   return (
     <Carte className="flex h-full flex-col gap-3" data-testid={`schema-${fiche.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -88,7 +98,15 @@ function CarteSchema({
           {fiche.libelle}
         </Badge>
       </div>
-      {fiche.url !== null && fiche.aImage ? (
+      {fiche.url !== null && fiche.aImage && illisible ? (
+        <p
+          role="alert"
+          data-testid={`illisible-${fiche.id}`}
+          className="rounded-lg border border-danger p-4 text-sm text-danger"
+        >
+          Lecture impossible : ce schéma ne s'affiche pas. Réessaie dans un instant.
+        </p>
+      ) : fiche.url !== null && fiche.aImage ? (
         <button
           type="button"
           onClick={onAgrandir}
@@ -102,6 +120,7 @@ function CarteSchema({
             alt={`Schéma « ${fiche.nom} »`}
             loading="lazy"
             data-testid={`image-${fiche.id}`}
+            onError={() => setIllisible(true)}
             className="h-44 w-full object-contain"
             style={noirBlanc ? { filter: FILTRE_NB } : undefined}
           />
@@ -126,11 +145,17 @@ function CarteSchema({
   );
 }
 
-type Envoi =
-  | { phase: "repos" }
-  | { phase: "envoi" }
-  | { phase: "attente"; id: string }
-  | { phase: "erreur"; raison: string; perimee: boolean };
+/** Une remarque écrite n'est jamais perdue : clé stable par livre et schéma (voir DECISIONS.md). */
+const cleSaisie = (livre: string, schema: string): string =>
+  cleRemarque(livre, `schema-${schema}`, "0");
+
+function stockage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 function FormulaireRefaire({
   livre,
@@ -141,12 +166,80 @@ function FormulaireRefaire({
   fiche: FicheAffichee;
   actif: boolean;
 }): ReactNode {
+  const router = useRouter();
+  const [rechargement, demarrerRechargement] = useTransition();
   const [ouvert, setOuvert] = useState(false);
   const [remarque, setRemarque] = useState("");
-  const [envoi, setEnvoi] = useState<Envoi>({ phase: "repos" });
+  const [envoi, setEnvoi] = useState<PhaseRefaire>({ phase: "repos" });
+  const [abandon, setAbandon] = useState(false);
   const idChamp = useId();
   // Un seul envoi à la fois, même sur double clic (le rendu n'a pas encore bloqué le bouton).
   const enCours = useRef(false);
+  const cle = cleSaisie(livre, fiche.id);
+
+  // Remarque gardée localement : restaurée à l'ouverture de la page (règle 8).
+  useEffect(() => {
+    const gardee = lireRemarque(stockage(), cle);
+    if (gardee !== null && gardee !== "") {
+      setRemarque(gardee);
+      setOuvert(true);
+    }
+  }, [cle]);
+
+  function saisir(texte: string): void {
+    setRemarque(texte);
+    if (texte === "") effacerRemarque(stockage(), cle);
+    else garderRemarque(stockage(), cle, texte);
+  }
+
+  // Suivi jusqu'à l'issue : la commande envoyée n'est pas un résultat (règle 7).
+  const idAttente = envoi.phase === "attente" ? envoi.id : null;
+  useEffect(() => {
+    if (idAttente === null) return;
+    let annule = false;
+    let essai = 0;
+    let minuterie: ReturnType<typeof setTimeout> | undefined;
+    const planifier = (): void => {
+      minuterie = setTimeout(() => void lire(), delaiSuivi(essai));
+    };
+    const lire = async (): Promise<void> => {
+      if (annule) return;
+      if (document.hidden) {
+        planifier(); // onglet caché : on ne lit pas, on repasse plus tard
+        return;
+      }
+      essai += 1;
+      let suivi: RetourSuivi;
+      try {
+        suivi = await suivreCommande({ livre, id: idAttente });
+      } catch {
+        suivi = { statut: "inconnue" };
+      }
+      if (annule) return;
+      const suivante = phaseApresSuivi({ phase: "attente", id: idAttente }, suivi);
+      if (suivante.phase === "acceptee") {
+        effacerRemarque(stockage(), cle);
+        setRemarque("");
+        setEnvoi(suivante);
+        demarrerRechargement(() => router.refresh());
+        return;
+      }
+      if (suivante.phase === "refusee_moteur") {
+        setEnvoi(suivante);
+        return;
+      }
+      if (essai >= MAX_VERIFICATIONS) {
+        setAbandon(true);
+        return;
+      }
+      planifier();
+    };
+    planifier();
+    return () => {
+      annule = true;
+      if (minuterie !== undefined) clearTimeout(minuterie);
+    };
+  }, [idAttente, livre, cle, router]);
 
   async function envoyer(): Promise<void> {
     if (enCours.current) return;
@@ -169,18 +262,11 @@ function FormulaireRefaire({
         idCommande: fiche.idCommande,
         empreinte: fiche.empreinte,
       });
-      if (r.statut === "refusee") {
-        setEnvoi({ phase: "erreur", raison: r.raison, perimee: estEmpreintePerimee(r.raison) });
-      } else {
-        // « Envoyée » n'est PAS « faite » : on attend que le moteur la prenne en compte.
-        setEnvoi({ phase: "attente", id: r.id });
-      }
+      // « Envoyée » n'est PAS « faite » ; « incertaine » reste incertaine.
+      setEnvoi(phaseApresEnvoi(r));
     } catch {
-      setEnvoi({
-        phase: "erreur",
-        raison: "L'envoi n'a pas abouti. Ta remarque est gardée : réessaie dans un instant.",
-        perimee: false,
-      });
+      // Réponse perdue : on ne sait pas si la commande est partie. Même identifiant au réessai.
+      setEnvoi({ phase: "incertaine", id: fiche.idCommande });
     } finally {
       enCours.current = false;
     }
@@ -188,8 +274,46 @@ function FormulaireRefaire({
 
   if (envoi.phase === "attente") {
     return (
-      <div data-testid={`attente-${fiche.id}`}>
+      <div data-testid={`attente-${fiche.id}`} className="space-y-2">
         <ReponseEnvoyee />
+        {abandon && (
+          <p className="text-sm text-encre-douce" data-testid={`attente-longue-${fiche.id}`}>
+            Le moteur n'a pas encore répondu. Tu peux fermer la page : reviens plus tard.
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (envoi.phase === "acceptee") {
+    return (
+      <p
+        role="status"
+        data-testid={`acceptee-${fiche.id}`}
+        className="text-sm font-bold text-succes"
+      >
+        Le moteur a pris ta demande en compte : ce schéma va être refait.
+      </p>
+    );
+  }
+  if (envoi.phase === "refusee_moteur") {
+    return (
+      <div className="space-y-2" role="alert" data-testid={`refusee-${fiche.id}`}>
+        <p className="text-sm text-danger">Le moteur a refusé ta demande : {envoi.raison}</p>
+        <p className="text-sm text-encre-douce">Ta remarque est gardée.</p>
+        <Bouton
+          variante="secondaire"
+          taille="petit"
+          disabled={rechargement}
+          data-testid={`nouvelle-demande-${fiche.id}`}
+          onClick={() => {
+            setEnvoi({ phase: "repos" });
+            setOuvert(true);
+            // Nouvelle intention : un nouvel identifiant de commande arrive avec la page relue.
+            demarrerRechargement(() => router.refresh());
+          }}
+        >
+          Faire une nouvelle demande
+        </Bouton>
       </div>
     );
   }
@@ -223,17 +347,33 @@ function FormulaireRefaire({
         required
         rows={4}
         value={remarque}
-        onChange={(e) => setRemarque(e.target.value)}
+        onChange={(e) => saisir(e.target.value)}
         data-testid={`remarque-${fiche.id}`}
         className="w-full rounded-lg border-2 border-bord bg-fond-carte p-3 text-base"
       />
+      {envoi.phase === "incertaine" && (
+        <p role="alert" data-testid={`incertaine-${fiche.id}`} className="text-sm text-alerte">
+          Je ne suis pas sûr que ta demande soit partie. Tu peux réessayer : rien ne sera envoyé
+          deux fois.
+        </p>
+      )}
       {envoi.phase === "erreur" &&
         (envoi.perimee ? (
           <EmpreintePerimee
             action={
-              <a href="" className="font-bold underline">
+              <Bouton
+                variante="secondaire"
+                taille="petit"
+                disabled={rechargement}
+                data-testid={`recharger-${fiche.id}`}
+                onClick={() => {
+                  // La page est relue sans navigation : la remarque saisie reste à l'écran et en mémoire locale.
+                  setEnvoi({ phase: "repos" });
+                  demarrerRechargement(() => router.refresh());
+                }}
+              >
                 Recharger le schéma
-              </a>
+              </Bouton>
             }
           />
         ) : (
@@ -245,10 +385,14 @@ function FormulaireRefaire({
         <Bouton
           type="submit"
           taille="petit"
-          disabled={envoi.phase === "envoi" || !actif}
+          disabled={envoi.phase === "envoi" || !actif || rechargement}
           data-testid={`envoyer-${fiche.id}`}
         >
-          {envoi.phase === "envoi" ? "Envoi…" : "Envoyer la demande"}
+          {envoi.phase === "envoi"
+            ? "Envoi…"
+            : envoi.phase === "incertaine"
+              ? "Réessayer l'envoi"
+              : "Envoyer la demande"}
         </Bouton>
         <Bouton variante="discret" taille="petit" onClick={() => setOuvert(false)}>
           Annuler
@@ -269,6 +413,8 @@ function Agrandissement({
 }): ReactNode {
   const dialogue = useRef<HTMLDialogElement>(null);
   const idTitre = useId();
+  const [illisibleGrand, setIllisibleGrand] = useState(false);
+  useEffect(() => setIllisibleGrand(false), [fiche]);
   useEffect(() => {
     const element = dialogue.current;
     if (element === null) return;
@@ -294,10 +440,16 @@ function Agrandissement({
           Fermer
         </Bouton>
       </div>
-      {fiche?.url != null && (
+      {fiche?.url != null && illisibleGrand && (
+        <p role="alert" className="mt-4 text-danger">
+          Lecture impossible : ce schéma ne s'affiche pas.
+        </p>
+      )}
+      {fiche?.url != null && !illisibleGrand && (
         <img
           src={fiche.url}
           alt={`Schéma « ${fiche.nom} », en grand`}
+          onError={() => setIllisibleGrand(true)}
           className="mt-4 max-h-[75vh] w-full rounded-lg bg-white object-contain"
           style={noirBlanc ? { filter: FILTRE_NB } : undefined}
         />

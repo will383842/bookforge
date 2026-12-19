@@ -82,6 +82,12 @@ function lireJpeg(o: Uint8Array): Cotes | null {
   return null;
 }
 
+/** Les cotes d'une image déjà contrôlée (PNG ou JPEG), ou `null` si elles sont illisibles. */
+export function lireCotesImage(octets: Uint8Array): Cotes | null {
+  const estPng = octets.length >= 8 && octets[0] === 0x89 && octets[1] === 0x50;
+  return estPng ? lirePng(octets) : lireJpeg(octets);
+}
+
 export function controlerImage(octets: Uint8Array, attendues: Cotes | null): VerdictImage {
   if (octets.length === 0) return refuser("vide", "Le fichier est vide. Choisis une image.");
   if (octets.length > POIDS_MAX_OCTETS) {

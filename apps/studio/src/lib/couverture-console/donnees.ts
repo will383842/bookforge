@@ -1,6 +1,8 @@
 import "server-only";
 import { identifiantSchema, type EtatLivre } from "@bookforge/shared";
 import { source } from "../source";
+import { sourceConsole } from "../livres/serveur";
+import { fusionnerIssuesDeTest } from "./issues-test";
 import type { CodeErreur } from "../source/types";
 import { lireCotesDemande } from "./cotes-demande";
 import type { Cotes } from "./controle-image";
@@ -29,22 +31,16 @@ export async function chargerEtat(id: string): Promise<LectureLivre> {
   if (!identifiantSchema.safeParse(id).success) {
     return { statut: "erreur", code: "identifiant", message: "Ce livre n'existe pas." };
   }
-  if (modeExemples()) {
-    // Chemin relatif : le module partagé n'exporte pas ses exemples par le baril.
-    const { EXEMPLES } = await import("../../../../../packages/shared/src/console/exemples");
-    const etat = EXEMPLES.find((e) => e.id === id);
-    return etat === undefined
-      ? { statut: "erreur", code: "introuvable", message: "Ce livre n'existe pas." }
-      : { statut: "ok", etat, lueLe: null, depuisCache: false, horsLigne: false };
-  }
-  const r = await source().lireLivre(id);
-  if (!r.ok) return { statut: "erreur", code: r.code, message: r.message };
+  // Mode exemples : l'UNIQUE source factice de la console (`lib/source-exemples/`, 3.8e), pour
+  // que les commandes reçues soient celles que le test relit. Aucune seconde source.
+  const lue = modeExemples() ? await sourceConsole().lireLivre(id) : await source().lireLivre(id);
+  if (!lue.ok) return { statut: "erreur", code: lue.code, message: lue.message };
   return {
     statut: "ok",
-    etat: r.valeur,
-    lueLe: r.lueLe,
-    depuisCache: r.depuisCache,
-    horsLigne: r.alerte === "hors_ligne",
+    etat: modeExemples() ? fusionnerIssuesDeTest(lue.valeur) : lue.valeur,
+    lueLe: modeExemples() ? null : lue.lueLe,
+    depuisCache: lue.depuisCache,
+    horsLigne: lue.alerte === "hors_ligne",
   };
 }
 

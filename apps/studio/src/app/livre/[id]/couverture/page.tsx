@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { createHash } from "node:crypto";
 import { BookImage } from "lucide-react";
 import { chargerDemande, chargerEtat, urlCouverture } from "@/lib/couverture-console/donnees";
+import { lireCotesImage } from "@/lib/couverture-console/controle-image";
 import { lireImageGardee } from "@/lib/couverture-console/depot-image";
 import { BandeauErreur, Bouton, EtatVide, HorsLigne } from "@/components/ui";
 import { OngletCouvertureAncien } from "./page-ancienne";
@@ -65,7 +67,16 @@ export default async function OngletCouverture({
       <BlocVues
         livre={etat.id}
         urlFace={etat.couverture === null ? null : urlCouverture(etat.id)}
-        imageGardee={gardee === null ? null : { format: gardee.format }}
+        imageGardee={
+          gardee === null
+            ? null
+            : {
+                format: gardee.format,
+                version: createHash("sha1").update(gardee.octets).digest("hex").slice(0, 12),
+                largeurPx: lireCotesImage(gardee.octets)?.largeurPx ?? 0,
+                hauteurPx: lireCotesImage(gardee.octets)?.hauteurPx ?? 0,
+              }
+        }
       />
     </div>
   );

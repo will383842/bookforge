@@ -5,13 +5,18 @@ vi.mock("server-only", () => ({}));
 const lireLivre = vi.fn();
 const lireTexte = vi.fn();
 vi.mock("../source", () => ({ source: () => ({ lireLivre, lireTexte }) }));
+const lireLivreExemples = vi.fn();
+vi.mock("../livres/serveur", () => ({ sourceConsole: () => ({ lireLivre: lireLivreExemples }) }));
 
+import { oublierIssuesDeTest, poserIssueDeTest } from "./issues-test";
 import { chargerDemande, chargerEtat, urlCouverture, urlSchema } from "./donnees";
 
 afterEach(() => {
   vi.unstubAllEnvs();
   lireLivre.mockReset();
   lireTexte.mockReset();
+  lireLivreExemples.mockReset();
+  oublierIssuesDeTest();
 });
 
 describe("chargerEtat", () => {
@@ -51,15 +56,48 @@ describe("chargerEtat", () => {
       message: "Aucune clé.",
     });
   });
-  it("mode exemples : sert les exemples partagés sans appeler la source", async () => {
+  it("mode exemples : passe par l'unique source factice, jamais par GitHub", async () => {
     vi.stubEnv("BOOKFORGE_CONSOLE_SOURCE", "exemples");
     vi.stubEnv("NODE_ENV", "test");
-    expect(await chargerEtat("ex-termine")).toMatchObject({ statut: "ok", horsLigne: false });
+    lireLivreExemples.mockResolvedValueOnce({
+      ok: true,
+      valeur: termine,
+      lueLe: "x",
+      depuisCache: false,
+    });
+    expect(await chargerEtat("ex-termine")).toMatchObject({
+      statut: "ok",
+      horsLigne: false,
+      lueLe: null,
+    });
+    lireLivreExemples.mockResolvedValueOnce({
+      ok: false,
+      code: "introuvable",
+      message: "Introuvable.",
+    });
     expect(await chargerEtat("ex-inconnu")).toMatchObject({
       statut: "erreur",
       code: "introuvable",
     });
     expect(lireLivre).not.toHaveBeenCalled();
+  });
+  it("mode exemples : les issues posées par le test sont visibles dans l'état", async () => {
+    vi.stubEnv("BOOKFORGE_CONSOLE_SOURCE", "exemples");
+    vi.stubEnv("NODE_ENV", "test");
+    lireLivreExemples.mockResolvedValue({
+      ok: true,
+      valeur: termine,
+      lueLe: "x",
+      depuisCache: false,
+    });
+    poserIssueDeTest("ex-termine", {
+      id: "cmd-z",
+      resultat: "acceptee",
+      raison: null,
+      le: "2026-12-19T10:00:00.000Z",
+    });
+    const r = await chargerEtat("ex-termine");
+    expect(r.statut === "ok" && r.etat.commandesTraitees.some((c) => c.id === "cmd-z")).toBe(true);
   });
 });
 

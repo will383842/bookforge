@@ -15,7 +15,9 @@ function dependances(surcharge: Partial<DependancesDepot> = {}): DependancesDepo
 
 /** Un fichier dont on peut compter les lectures (`arrayBuffer`) et fixer la taille annoncée. */
 function fichier(octets: Uint8Array, tailleAnnoncee = octets.length) {
-  const lire = vi.fn(async () => octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength));
+  const lire = vi.fn(async () =>
+    octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength),
+  );
   return { lire, valeur: { size: tailleAnnoncee, arrayBuffer: lire } };
 }
 
@@ -32,7 +34,10 @@ describe("dépôt d'une image : gardes avant l'écriture", () => {
   it("un livre inconnu : refusé, rien n'est écrit", async () => {
     const d = dependances({ lireLivre: vi.fn(async () => ({ statut: "introuvable" as const })) });
     const r = await traiterDepot("ex-inconnu", fichier(faussePng(3900, 2850)).valeur, d);
-    expect(r).toMatchObject({ etat: "refusee", raison: expect.stringMatching(/livre.*(introuvable|existe)/i) });
+    expect(r).toMatchObject({
+      etat: "refusee",
+      raison: expect.stringMatching(/livre.*(introuvable|existe)/i),
+    });
     expect(d.garder).not.toHaveBeenCalled();
   });
 
@@ -73,13 +78,19 @@ describe("dépôt d'une image : gardes avant l'écriture", () => {
   });
 
   it("livre lisible sans cotes de demande : gardée, proportions « non fait »", async () => {
-    const d = dependances({ lireLivre: vi.fn(async () => ({ statut: "ok" as const, cotes: null })) });
+    const d = dependances({
+      lireLivre: vi.fn(async () => ({ statut: "ok" as const, cotes: null })),
+    });
     const r = await traiterDepot("ex-termine", fichier(faussePng(3900, 2850)).valeur, d);
     expect(r).toMatchObject({ etat: "gardee", proportions: "non fait" });
   });
 
   it("l'écriture échoue : phrase claire, pas d'erreur brute", async () => {
-    const d = dependances({ garder: vi.fn(async () => { throw new Error("EACCES /home/x"); }) });
+    const d = dependances({
+      garder: vi.fn(async () => {
+        throw new Error("EACCES /home/x");
+      }),
+    });
     const r = await traiterDepot("ex-termine", fichier(faussePng(3900, 2850)).valeur, d);
     expect(r).toMatchObject({ etat: "refusee" });
     expect(JSON.stringify(r)).not.toMatch(/EACCES|\/home/);
