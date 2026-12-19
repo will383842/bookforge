@@ -35,10 +35,10 @@ export function controlerFiches(
       continue;
     }
     if (estRien(fiche.reprend) && n !== 1) {
-      defauts.push(`Chapitre ${n} : « reprend » ne peut dire « rien » qu'au chapitre 1.`);
+      defauts.push(`Chapitre ${n} : \`reprend\` ne peut dire « rien » qu'au chapitre 1.`);
     }
     if (estRien(fiche.prepare) && n !== dernier) {
-      defauts.push(`Chapitre ${n} : « prépare » ne peut dire « rien » qu'au dernier chapitre.`);
+      defauts.push(`Chapitre ${n} : \`prepare\` ne peut dire « rien » qu'au dernier chapitre.`);
     }
     for (const id of fiche.histoiresReservees) {
       if (!connues.has(id)) {

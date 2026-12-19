@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chapterBriefsSchema, type ChapterBriefsPlan } from "@bookforge/shared";
 import { describe, expect, it } from "vitest";
 
@@ -62,8 +63,8 @@ describe("controlerFiches (4a.4-A)", () => {
       clarte({ reprend: "Rien", prepare: "rien" }),
     ]);
     const d = controlerFiches(s, { histoiresConnues: connues });
-    expect(d.some((x) => /chapitre 1/i.test(x) && /prepare|prépare/i.test(x))).toBe(true);
-    expect(d.some((x) => /chapitre 2/i.test(x) && /reprend/i.test(x))).toBe(true);
+    expect(d.some((x) => /chapitre 1/i.test(x) && /`prepare`/.test(x))).toBe(true);
+    expect(d.some((x) => /chapitre 2/i.test(x) && /`reprend`/.test(x))).toBe(true);
     expect(d).toHaveLength(2);
   });
 
@@ -92,5 +93,23 @@ describe("controlerFiches (4a.4-A)", () => {
     expect(
       controlerFiches(s, { histoiresConnues: connues, nombreHistoires: { min: 1, max: 2 } }),
     ).toEqual([]);
+  });
+
+  it("la vraie fixture A4 (sans fiche de clarté) reste valide et ne reçoit que « fiche absente »", () => {
+    const brut = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../../packages/llm/fixtures/livre-dor/A4-briefs-chapitres.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as unknown;
+    const r = chapterBriefsSchema.safeParse(brut);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    const d = controlerFiches(r.data, { histoiresConnues: [] });
+    expect(d.length).toBe(r.data.briefs.length);
+    for (const x of d) expect(x).toMatch(/fiche de clarté est absente/);
   });
 });
