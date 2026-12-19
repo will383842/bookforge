@@ -17,12 +17,17 @@
  * la plus coûteuse : l'utilisateur attend devant une page qui ne répondra jamais.
  */
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { createPaths } from "@bookforge/shared";
 import { runUp, type UpDeps } from "./up";
 import { repoRoot } from "../lib/repo";
+
+/** `runUp` crée VRAIMENT ses dossiers : une racine jetable, jamais `/donnees` (interdit sous Linux). */
+const RACINE = mkdtempSync(join(tmpdir(), "bookforge-up-"));
+afterAll(() => rmSync(RACINE, { recursive: true, force: true }));
 
 interface Trace {
   lancements: { label: string; command: string; args: readonly string[] }[];
@@ -38,7 +43,7 @@ function deps(
   const trace: Trace = { lancements: [], commandes: [] };
   const upDeps: UpDeps = {
     repoRoot: "/depot",
-    paths: createPaths("/donnees"),
+    paths: createPaths(RACINE),
     fileExists: overrides.existe ?? (() => true),
     exec: async (command, args) => {
       trace.commandes.push(`${command} ${args.join(" ")}`);

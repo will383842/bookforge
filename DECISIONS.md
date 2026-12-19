@@ -7494,7 +7494,7 @@ chantier du gabarit de secours le 2026-08-09 sans le câbler ; sept figures sur 
 câblé n'est pas une dette, c'est un défaut qui attend. Il a été câblé le même jour que
 celui-ci.
 
-## D-160 — GitHub contrôle le code seul ; bascule des comptes A, B, C ; Studio gelé
+## D-160 — GitHub contrôle le code seul ; bascule des comptes A, B, C ; Studio conservé
 
 **Quoi.** Le code est écrit dans le cloud (forfait Max, routines) : ce que personne ne
 regarde doit être prouvé par une machine. `.github/workflows/gate.yml` lance `pnpm gate` sur
@@ -7511,11 +7511,14 @@ Après : échec si `restore.integration.test.ts`, `commands.integration.test.ts`
 l'épuisement. Le forfait Max sert au codage, pas à écrire les livres. Les mentions
 antérieures du compte unique sont remplacées.
 
-**Studio gelé.** Aucune évolution du Studio dans cette vague ; il reste vérifié (typage,
-tests) mais ne reçoit pas de fonctionnalité.
+**Studio conservé.** Le Studio reste la console de l'outil, menu à gauche, et sera complété
+(décision de Will du 2026-12-19, qui remplace le gel d'abord prévu). Aucun second écran.
 
 **Deux tours de correction au plus** par tâche : relecture, une correction, une seconde
 relecture ; ensuite on décrit ce qui reste dans la PR au lieu de boucler.
 
 **Impact.** `_cover/` rejoint les exclusions d'eslint (déjà exclu de prettier) : ce sont des
-scripts de la machine de Will, aux chemins absolus voulus. Aucun test ni seuil modifié.
+scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié. Deux fichiers
+de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
+créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
+lieu de `/donnees`). Leurs assertions sont inchangées.
