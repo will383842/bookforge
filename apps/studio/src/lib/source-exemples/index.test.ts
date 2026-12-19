@@ -165,3 +165,17 @@ describe("fiche Amazon fictive (3.8h)", () => {
     expect(de.ok).toBe(false);
   });
 });
+
+describe("renvoi (source factice)", () => {
+  it("n'a jamais de commande incertaine : tout renvoi est refusé, rien n'est enregistré", async () => {
+    const src = creerSourceExemples();
+    const r = await src.renvoyer({
+      version: 1,
+      id: "cmd-0099",
+      livre: "ex-en-cours",
+      type: "arreter",
+    });
+    expect(r.statut).toBe("refusee");
+    expect(src.commandesRecues()).toHaveLength(0);
+  });
+});
