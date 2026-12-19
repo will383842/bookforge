@@ -240,6 +240,20 @@ describe("le broché n'a AUCUN chiffre d'argent dans le kit", () => {
     expect(readme).toMatch(/3[.,]15/);
     expect(readme).toMatch(/6[.,]30/);
     expect(readme).toContain("prix hors taxe à saisir dans KDP");
+    expect(readme).toContain("augmente nettement votre part");
+  });
+
+  it.each([420, 500])("%i pages : aucun conseil de seuil, 9,98 € y est refusé", (pages) => {
+    const manifeste = writeKdpKit(
+      dossier,
+      entree({
+        printPageCount: pages,
+        artifacts: [{ role: "print-pdf", sourcePath: join(RACINE_SOURCES, "absent.pdf") }],
+      }),
+    );
+    const readme = readFileSync(join(manifeste.dir, "README.md"), "utf8");
+    expect(readme).toContain("Prix plancher");
+    expect(readme).not.toContain("augmente nettement votre part");
   });
 
   it("SANS intérieur de broché, le kit ne parle pas de prix plancher", () => {

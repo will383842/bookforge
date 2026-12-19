@@ -15,7 +15,8 @@ import { BookForgeError, KDP_MARKETPLACE_CURRENCY, KDP_MIN_LIST_PRICE } from "@b
  * Vérifiée le 2026-08-05 contre les pages KDP « Pricing » (frais de livraison par
  * marché, formule 70 %) et « Print cost » (paliers d'impression N&B). Le repère
  * « ~2,75 $ pour 200 pages » de K.3 datait d'un barème antérieur : la table réelle
- * fait foi (1,00 $ + 0,012 $/page sur com).
+ * fait foi (1,00 $ + 0,012 $/page sur com). `verifiedAt` date cette lecture ; les taux papier
+ * et la fourchette 70 %, lus le 2026-12-19, portent leur date et leur source sur place.
  */
 export const KDP_PRICING = {
   verifiedAt: "2026-08-05",
@@ -106,10 +107,10 @@ const marketplaceSchema = z.enum(
  * Arrondi COMMERCIAL au centime : le demi-centime monte, toujours. `Math.round(v*100)`
  * seul héritait du bruit flottant (0,35 × 6,30 = 2,204999… descendait à 2,20 quand
  * 0,35 × 4,30 = 1,505 montait à 1,51 — ±1 centime au hasard du flottant, casseur lot 6
- * B2). On arrondit donc d'abord au millième, puis au centime. Pas de `toFixed(3)` : il lit
- * le bruit flottant (0,145 rendait 0,14 au lieu de 0,15).
+ * B2). Un millionième de centime absorbe ce bruit. Pas de passage par le millième : deux
+ * arrondis de suite font monter 0,5145 à 0,52 (0,35 × 1,47), alors que le montant est 0,51.
  */
-const centimes = (valeur: number): number => Math.round(Math.round(valeur * 1000) / 10) / 100;
+const centimes = (valeur: number): number => Math.round(valeur * 100 + 1e-6) / 100;
 
 const ebookInputSchema = z
   .object({

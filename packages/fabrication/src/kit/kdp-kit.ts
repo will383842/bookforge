@@ -324,14 +324,17 @@ function prixPlancherBroche(entree: KdpKitInputParsed): string {
   // Même règle que `printRoyalty` : minimum par morceaux (50 % sous le seuil, 60 % dès lui).
   const plancher = prixMinimumBroche(impression, devise);
   const seuil = KDP_PRICING.printRates[devise as keyof typeof KDP_PRICING.printRates].seuil;
+  // Le conseil n'a de sens que si un prix sous le seuil est permis.
+  const conseilSeuil =
+    plancher < seuil
+      ? ` Passer de ${(seuil - 0.01).toFixed(2)} à ${seuil.toFixed(2)} ${devise} augmente nettement votre part.`
+      : "";
   return (
     `- **Prix plancher** : l'impression de ${entree.printPageCount} pages coûte ` +
     `${impression.toFixed(2)} ${devise} ; KDP verse 50 % du prix hors taxe sous ${seuil.toFixed(2)} ${devise}, 60 % dès ` +
     `${seuil.toFixed(2)} ${devise}, moins l'impression. Sous **${plancher.toFixed(2)} ${devise}** ` +
     `(prix hors taxe à saisir dans KDP), le prix est refusé ou ne vous laisse rien ` +
-    `(annexe 99 K.3). Passer de ${(seuil - 0.01).toFixed(2)} à ${seuil.toFixed(2)} ${devise} ` +
-    `augmente nettement votre part
-`
+    `(annexe 99 K.3).${conseilSeuil}\n`
   );
 }
 

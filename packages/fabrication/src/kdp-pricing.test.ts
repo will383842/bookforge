@@ -201,6 +201,8 @@ describe("arrondi au centime : le demi-centime monte, sans bruit flottant", () =
     );
   });
   it.each([
+    [1.47, 0.51],
+    [2.87, 1],
     [2.9, 1.02],
     [4.3, 1.51],
     [6.3, 2.21],
@@ -208,6 +210,18 @@ describe("arrondi au centime : le demi-centime monte, sans bruit flottant", () =
     expect(
       ebookRoyalty({ listPrice: prix, marketplace: "com", fileSizeBytes: 0, plan: 35 }).royalty,
     ).toBe(attendu);
+  });
+});
+
+describe("arrondi de la livraison", () => {
+  it("39 Ko sur fr (0,00457 €) : 0, pas 0,01", () => {
+    const r = ebookRoyalty({
+      listPrice: 6.99,
+      marketplace: "fr",
+      fileSizeBytes: 39 * 1024,
+      plan: 70,
+    });
+    expect(r.deliveryCost).toBe(0);
   });
 });
 
