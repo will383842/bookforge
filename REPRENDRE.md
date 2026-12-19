@@ -10,7 +10,7 @@
 ## État au 19/12/2026
 
 - Fait : deux contrôles du plan, mise en forme du dépôt.
-- En cours : 1.1, 1.3 avec 1.4, 1.6, 2.2, 2.3, 3.6 (routines cloud).
+- À relire (PR en brouillon) : #5 (1.1), #4 (2.2), #3 (3.6), #2 (1.6). En cours : 1.3 avec 1.4, 2.3 (routines cloud).
 - Ensuite : fusionner 1.1 d'abord, puis les autres ; lancer 1.5 et 2.1 après 1.3 et 1.4.
 
 ## Décisions de Will
@@ -20,6 +20,7 @@
 - Trois accords : sommaire, début du livre, livre fini.
 - Image de couverture créée par Will dans ChatGPT, à la fin, fond blanc.
 - Dépôt privé, sans serveur.
+- Console existante `apps/studio` gardée et simplifiée, menu à gauche ; bouton Axion-IA.com par livre, éteint par défaut. Maquette : `docs/chantiers/2026-12-19/maquette/ecran.html`.
 
 ## Pièges
 
@@ -30,4 +31,5 @@
 
 ## Attendu de Will
 
+- Son avis sur la maquette de la console (tâche 3.8).
 - Avant l'essai 1.7 : accord pour mettre des extraits du « Second » et une clé API dans le dépôt privé.

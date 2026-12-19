@@ -63,7 +63,10 @@ describe("runnersDuBanc — le périmètre réellement disponible (docs/10 §5)"
   });
 
   it("une clé déposée rend son connecteur disponible", async () => {
-    writeFileSync(join(racine, "secrets", "openai.key"), "sk-de-test\n", { flag: "w" });
+    writeFileSync(join(racine, "secrets", "openai.key"), "sk-de-test\n", {
+      flag: "w",
+      mode: 0o600,
+    });
     const runners = await runnersDuBanc(passerelle);
     const chatgpt = runners.find((runner) => runner.targetModel === "chatgpt");
     expect(chatgpt?.available).toBe(true);
@@ -73,7 +76,7 @@ describe("runnersDuBanc — le périmètre réellement disponible (docs/10 §5)"
   it("un fichier de clé VIDE ne rend pas le connecteur disponible", async () => {
     // Une clé vide se présenterait comme une clé valable, et le livre imprimerait
     // « testé sur ChatGPT » pour des appels qui n'ont jamais pu partir.
-    writeFileSync(join(racine, "secrets", "gemini.key"), "   \n", { flag: "w" });
+    writeFileSync(join(racine, "secrets", "gemini.key"), "   \n", { flag: "w", mode: 0o600 });
     const runners = await runnersDuBanc(passerelle);
     expect(runners.find((runner) => runner.targetModel === "gemini")?.available).toBe(false);
   });

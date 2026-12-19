@@ -100,7 +100,7 @@ Attendre la fin de l'étude de marché avant de choisir la mécanique du livre.
 
 ## R13 · étape 3
 
-Geler l'ancien Studio : il ne sert plus qu'à relire les anciens livres.
+ANNULÉ le 19/12/2026 au soir par Will (voir `CORRECTIONS.md`) : la console existante est gardée et simplifiée. Ancien texte : geler l'ancien Studio.
 
 - Détail : Le noter dans la documentation et à l'écran du Studio. Aucune nouvelle fonction dans apps/studio.
 - Pourquoi : Le plan n'en dit rien. Deux façons de piloter un même livre finiraient par se contredire.
