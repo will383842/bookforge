@@ -26,6 +26,14 @@ import {
   type SecretFileInfo,
 } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
+import {
+  MODEL_BY_INTENT,
+  MODEL_BY_INTENT_NOUVEAUX_LIVRES,
+  VARIABLES_CLES,
+  decimalVersNano,
+  formaterDollars,
+  prixDuModele,
+} from "@bookforge/llm";
 import { execCommand, extractMajor, type ExecFn } from "../lib/exec";
 
 export type CheckStatus = "ok" | "warn" | "fail" | "skip";
@@ -107,6 +115,11 @@ export interface DoctorDeps {
    * le diagnostic.
    */
   javaCommand: () => string;
+  /**
+   * Dernier plafond de dépense posé sur un run (dollars, texte décimal), `undefined` si aucun.
+   * Facultatif : sans base, le doctor dit « inconnu » plutôt que d'échouer.
+   */
+  dernierPlafond?: () => Promise<string | undefined>;
   /** Horloge injectable pour la durée mesurée. */
   now: () => number;
 }
@@ -287,6 +300,25 @@ export function realDoctorDeps(paths: BookForgePaths, config: BookForgeConfig): 
       }
     },
     javaCommand: () => javaBinary(),
+    dernierPlafond: async () => {
+      const url = process.env.DATABASE_URL?.trim();
+      if (!url) return undefined;
+      let client: PrismaClient | undefined;
+      try {
+        const db = await import("@bookforge/db");
+        client = db.createPrismaClient({ url });
+        const run = await client.pipelineRun.findFirst({
+          where: { maxCostUsd: { not: null } },
+          orderBy: { createdAt: "desc" },
+          select: { maxCostUsd: true },
+        });
+        return run?.maxCostUsd?.toString();
+      } catch {
+        return undefined;
+      } finally {
+        if (client) await client.$disconnect().catch(() => undefined);
+      }
+    },
     now: () => Date.now(),
   };
 }
@@ -613,6 +645,63 @@ export async function checkLlmSdk(deps: DoctorDeps): Promise<CheckResult> {
   };
 }
 
+/**
+ * LA GARDE D'ARGENT (2.4-a). N'appelle JAMAIS le service : elle regarde quels comptes ont une clé
+ * (leurs lettres, jamais leur valeur), que chaque modèle utilisé a un prix connu, et le dernier
+ * plafond posé. Un modèle sans prix est refusé à l'appel : mieux vaut le voir ici.
+ */
+export async function checkGardeDepense(deps: DoctorDeps): Promise<CheckResult> {
+  const base = { key: "garde-depense", label: "garde d'argent", category: "claude" as const };
+  if (deps.config.llm.mode !== "api-key") {
+    return {
+      ...base,
+      required: false,
+      status: "skip",
+      detail: `mode \`${deps.config.llm.mode}\` — rien ne se paie à l'appel, aucune garde nécessaire`,
+    };
+  }
+  const comptes: string[] = [];
+  for (const { compte, variable } of VARIABLES_CLES) {
+    if ((deps.env[variable] ?? "").trim() !== "") comptes.push(compte);
+  }
+  if (comptes.length === 0) {
+    const secret = (await deps.secretFiles()).find((i) => i.name === "anthropic" && !i.empty);
+    if (secret !== undefined) comptes.push("A");
+  }
+  if (comptes.length === 0) {
+    return {
+      ...base,
+      required: true,
+      status: "fail",
+      detail: "aucune clé Anthropic (comptes A, B, C)",
+      fix: "Poser ANTHROPIC_API_KEY (et _2, _3) ou le secret « anthropic ».",
+    };
+  }
+  const sansPrix = [
+    ...Object.values(MODEL_BY_INTENT),
+    ...Object.values(MODEL_BY_INTENT_NOUVEAUX_LIVRES),
+  ].filter((modele) => prixDuModele(modele) === undefined);
+  if (sansPrix.length > 0) {
+    return {
+      ...base,
+      required: true,
+      status: "fail",
+      detail: `modèle sans prix connu : ${sansPrix.join(", ")} — aucun appel ne partirait`,
+      fix: "Ajouter son prix dans packages/llm/src/tarifs.ts.",
+    };
+  }
+  let plafond = "dernier plafond inconnu (aucun livre lancé ou base injoignable)";
+  const lu = await deps.dernierPlafond?.();
+  const nano = lu === undefined ? null : decimalVersNano(lu);
+  if (nano !== null) plafond = `dernier plafond posé : ${formaterDollars(nano)}`;
+  return {
+    ...base,
+    required: true,
+    status: "ok",
+    detail: `clés présentes : ${comptes.join(", ")} ; prix connus pour tous les modèles ; ${plafond}`,
+  };
+}
+
 async function checkClaudeSession(deps: DoctorDeps): Promise<CheckResult> {
   const mode = deps.config.llm.mode;
   if (mode === "mock") {
@@ -928,6 +1017,7 @@ export async function runDoctor(
   );
   await safely("claude", "session Claude Max", "claude", true, () => checkClaudeSession(deps));
   await safely("llm-sdk", "SDK de la passerelle LLM", "claude", true, () => checkLlmSdk(deps));
+  await safely("garde-depense", "garde d'argent", "claude", true, () => checkGardeDepense(deps));
   await safely("disque", `espace libre ≥ ${REQUIREMENTS.freeDiskGbMin} Go`, "disque", true, () =>
     checkDisk(deps),
   );

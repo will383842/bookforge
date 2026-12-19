@@ -34,9 +34,33 @@ export {
   coverPageCountMismatch,
   gutterIn,
   renderPrintPdf,
+  type PageGeometrie,
   type PrintInput,
   type PrintPdfResult,
 } from "./print/pdf.js";
+export {
+  A_CONFIRMER,
+  FormatInconnuError,
+  GouttiereInstableError,
+  PASSES_GOUTTIERE_MAX,
+  TRIM_FORMATS,
+  TRIM_FORMAT_IDS,
+  cssDuFormat,
+  formatDuLivre,
+  gouttiereIn,
+  hauteurUtileIn,
+  stabiliserGouttiere,
+  type TrimFormat,
+  type TrimFormatId,
+} from "./formats.js";
+export {
+  KINDS_TEXTE,
+  PAGES_MAX_AVANT_TEXTE,
+  PREFACE_MOTS_MAX,
+  contenuUtile,
+  ordonnerDebutAllege,
+  type PieceRangeable,
+} from "./debut-allege.js";
 export {
   KDP_PRICING,
   ebookRoyalty,

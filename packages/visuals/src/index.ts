@@ -33,6 +33,7 @@ export {
   IN_TO_MM,
   compareCoverGeometry,
   expectedCoverGeometry,
+  expectedCoverGeometryForFormat,
   type CoverBookSpec,
 } from "./cover/geometry.js";
 export {
@@ -114,3 +115,4 @@ export {
   type CompressionResult,
   type WeightReport,
 } from "./weight.js";
+export * from "./modeles/index.js";
