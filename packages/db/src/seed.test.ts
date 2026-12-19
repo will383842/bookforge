@@ -287,26 +287,113 @@ describe("gabarit sans fichier : placeholder explicite et absence déclarée", (
   });
 });
 
+/** Noms d'auteurs et de livres d'inspiration : jamais dans une recette (4a.3-A). */
+const NOMS_INTERDITS = [
+  "Hormozi",
+  "Kiyosaki",
+  "Carnegie",
+  "Père riche",
+  "Comment se faire des amis",
+  "autoroute du millionnaire",
+  "DeMarco",
+];
+
+function normaliser(texte: string): string {
+  return texte.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/** Rend les noms interdits trouvés (normalisés) dans le texte. */
+function nomsInterditsDansTexte(
+  texte: string,
+  interdits: readonly string[] = NOMS_INTERDITS,
+): string[] {
+  const t = normaliser(texte);
+  return interdits.map(normaliser).filter((n) => n.length > 0 && t.includes(n));
+}
+
 /* ------------------------------------------------------- plan de clarté 1.5 à 1.7 */
 
 describe("profils de narration et juges (plan de clarté)", () => {
-  it("seede 4 profils, dont « Williams Jullin », sans retirer les trois autres", async () => {
+  it("seede 5 profils, dont « Williams Jullin » et la voix frontale neutre, sans retirer les autres", async () => {
     const { NARRATION_SEEDS } = await import("./seed");
     const noms = NARRATION_SEEDS.map((profil) => profil.name);
-    expect(noms).toHaveLength(4);
+    expect(noms).toHaveLength(5);
     expect(noms).toEqual(
       expect.arrayContaining([
         "Fable à deux mentors",
         "Frontal provocateur",
         "Anecdotes en rafale bienveillantes",
         "Williams Jullin",
+        "Voix frontale qui démonte les idées reçues",
       ]),
     );
   });
 
-  it("garde les 46 définitions de juges", async () => {
+  it("D-171 : H-harmonie, X-exactitude et V-voix s'abstiennent quand leur contexte est vide", async () => {
     const { JUDGE_SEEDS } = await import("./seed");
-    expect(JUDGE_SEEDS).toHaveLength(46);
+    for (const cle of ["H-harmonie", "X-exactitude", "V-voix"]) {
+      for (const j of JUDGE_SEEDS.filter((x) => x.key === cle)) {
+        const marque = j.language === "fr" ? "NON JUGÉ" : "NOT JUDGED";
+        expect(j.rubric.mission, `${cle} ${j.language}`).toContain(marque);
+        expect(j.rubric.mission, `${cle} ${j.language}`).toMatch(
+          j.language === "fr" ? /vide|absent/ : /empty|missing/,
+        );
+      }
+    }
+  });
+
+  it("D-171 : les juges texte seul n'ont pas de règle d'abstention (ils n'ont aucun contexte à lire)", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    for (const j of JUDGE_SEEDS.filter((x) => x.key === "L12-clarte" || x.key === "L-lecteur")) {
+      expect(j.rubric.mission).not.toContain("NON JUGÉ");
+    }
+  });
+
+  it("compte 56 définitions de juges : 28 clés × 2 langues (23 anciennes + 5 de clarté)", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    expect(JUDGE_SEEDS).toHaveLength(56);
+    expect(new Set(JUDGE_SEEDS.map((j) => j.key)).size).toBe(28);
+  });
+
+  it("garde les 23 juges anciens, intacts, dans leur ordre", async () => {
+    const { JUDGE_SEEDS, JUDGE_SEEDS_CLARTE } = await import("./seed/judges");
+    const anciens = JUDGE_SEEDS.filter((j) => !JUDGE_SEEDS_CLARTE.some((n) => n.key === j.key));
+    expect(anciens).toHaveLength(46);
+    expect(new Set(anciens.map((j) => j.key)).size).toBe(23);
+    expect(anciens.some((j) => j.key.startsWith("J1-"))).toBe(true);
+  });
+
+  it("ajoute les cinq juges de clarté en français ET en anglais, grilles ancrées valides", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    const { judgeRubricSchema } = await import("@bookforge/shared");
+    for (const cle of ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix", "L-lecteur"]) {
+      for (const langue of ["fr", "en"]) {
+        const j = JUDGE_SEEDS.find((x) => x.key === cle && x.language === langue);
+        expect(j, `${cle}/${langue}`).toBeDefined();
+        const rubrique = judgeRubricSchema.parse(j?.rubric);
+        for (const critere of rubrique.criteria) {
+          expect(critere.anchors.length, `${cle}/${critere.key}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  it("L-lecteur conseille sans bloquer ; les quatre autres bloquent", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    for (const j of JUDGE_SEEDS.filter((x) => x.key === "L-lecteur"))
+      expect(j.blocking).toBe(false);
+    for (const cle of ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix"]) {
+      for (const j of JUDGE_SEEDS.filter((x) => x.key === cle)) expect(j.blocking, cle).toBe(true);
+    }
+  });
+
+  it("L12-clarte lit le texte seul : sa grille ne parle ni de fiche ni de bible", async () => {
+    const { JUDGE_SEEDS_CLARTE } = await import("./seed/judges");
+    for (const j of JUDGE_SEEDS_CLARTE.filter(
+      (x) => x.key === "L12-clarte" || x.key === "L-lecteur",
+    )) {
+      expect(JSON.stringify(j.rubric).toLowerCase(), j.language).not.toMatch(/fiche|bible|brief/);
+    }
   });
 
   it("ne nomme aucun auteur ni livre d'inspiration dans les profils", async () => {
@@ -348,6 +435,67 @@ describe("profils de narration et juges (plan de clarté)", () => {
       expect(texte, `${j.key} ${j.language}`).toContain(
         j.language === "fr" ? "seuil" : "threshold",
       );
+    }
+  });
+
+  it("chaque profil porte une recette de style valide (4a.3-A)", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    const { narrationMechanicsSchema } = await import("@bookforge/shared");
+    for (const profil of NARRATION_SEEDS) {
+      const parsed = narrationMechanicsSchema.parse(profil.mechanics);
+      const recette = parsed.recette;
+      expect(recette, profil.name).toBeDefined();
+      if (recette === undefined) continue;
+      for (const champ of ["ouverture", "moteur", "placeDuPrincipe", "fin"] as const) {
+        expect(recette[champ].length, `${profil.name} ${champ}`).toBeGreaterThan(10);
+      }
+      expect(recette.histoiresParChapitre.min, profil.name).toBeGreaterThanOrEqual(0);
+      expect(recette.histoiresParChapitre.max, profil.name).toBeGreaterThanOrEqual(
+        recette.histoiresParChapitre.min,
+      );
+    }
+  });
+
+  it("le contrôle des noms interdits attrape un nom d'auteur ou de livre (insensible à la casse et aux accents)", () => {
+    expect(nomsInterditsDansTexte("dans l'esprit d'Alex HORMOZI")).toContain("hormozi");
+    expect(nomsInterditsDansTexte("comme « Père riche, père pauvre »")).toContain("pere riche");
+    expect(nomsInterditsDansTexte("L'Autoroute du Millionnaire")).toContain(
+      "autoroute du millionnaire",
+    );
+    expect(nomsInterditsDansTexte("Une histoire puis une règle simple.")).toEqual([]);
+  });
+
+  it("aucun nom d'auteur ni de livre dans une recette, ni le nom ou la source du profil", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    for (const profil of NARRATION_SEEDS) {
+      const mecaniques = profil.mechanics as { recette?: unknown; inspiredBy?: string };
+      const recette = JSON.stringify(mecaniques.recette ?? "");
+      const interdits = [
+        ...NOMS_INTERDITS,
+        ...(mecaniques.inspiredBy !== undefined ? [mecaniques.inspiredBy] : []),
+        ...(profil.name === "Williams Jullin" ? [] : [profil.name]),
+      ];
+      expect(nomsInterditsDansTexte(recette, interdits), profil.name).toEqual([]);
+    }
+  });
+
+  it("la voix frontale neutre ne porte ni titre ni auteur d'inspiration", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    const profil = NARRATION_SEEDS.find(
+      (p) => p.name === "Voix frontale qui démonte les idées reçues",
+    );
+    expect(profil).toBeDefined();
+    const texte = JSON.stringify(profil);
+    expect(nomsInterditsDansTexte(texte)).toEqual([]);
+    expect(normaliser(texte)).not.toMatch(/autoroute|millionnaire|route/);
+  });
+
+  it("une recette ne demande jamais plus de 6 histoires par chapitre", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    for (const profil of NARRATION_SEEDS) {
+      const r = (profil.mechanics as { recette: { histoiresParChapitre: { max: number } } })
+        .recette;
+      expect(r.histoiresParChapitre.max, profil.name).toBeLessThanOrEqual(6);
     }
   });
 

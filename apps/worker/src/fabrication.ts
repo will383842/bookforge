@@ -34,10 +34,16 @@ import {
   EPUB_WEIGHT_BUDGET_BYTES,
   buildEpub,
   buildExportChecklist,
+  FormatInconnuError,
+  GouttiereInstableError,
   buildPrintHtml,
   coverPageCountMismatch,
   estimatePageCount,
+  formatDuLivre,
   gutterIn,
+  ordonnerDebutAllege,
+  stabiliserGouttiere,
+  type TrimFormat,
   loadTheme,
   renderPrintPdf,
   royaltyGrid,
@@ -782,11 +788,42 @@ export async function runEbookFabrication(
   return { format: "ebook", filePath, sizeBytes: epub.byteLength, epubcheckOk: verdict.ok, checks };
 }
 
+/**
+ * Les réglages d'impression d'un livre selon `Book.trimFormat` (tâche 6.3).
+ *
+ * Valeur absente = livre d'avant : ni format, ni début allégé, le rendu historique. Valeur
+ * connue = format de la table partagée ET début allégé (nouveaux livres). Valeur inconnue =
+ * refus clair, jamais un repli silencieux sur le 6×9.
+ */
+export function reglagesImpression(trimFormat: string | null | undefined): {
+  format?: TrimFormat;
+  debutAllege: boolean;
+} {
+  try {
+    const format = formatDuLivre(trimFormat);
+    return format === undefined ? { debutAllege: false } : { format, debutAllege: true };
+  } catch (erreur) {
+    if (erreur instanceof FormatInconnuError) {
+      throw new BookForgeError("FABRICATION_INVALID", erreur.message, {
+        trimFormat: String(trimFormat).slice(0, 40),
+      });
+    }
+    throw erreur;
+  }
+}
+
+/** Positions renumérotées en séquence : elles ordonnent les sections du print, rien d'autre. */
+function renumeroter<T extends { position: number }>(pieces: T[]): T[] {
+  return pieces.map((piece, index) => ({ ...piece, position: index }));
+}
+
 /** L'entrée du print, factorisée : la deuxième passe gouttière la reconstruit à l'identique. */
 function entreesPrint(
   ctx: RunContext,
   glossaire: { term: string; definition: string }[],
+  debutAllege = false,
 ): Parameters<typeof buildPrintHtml>[0] {
+  const assemblees = assemblerPieces(ctx, { copyrightInclus: false });
   return {
     title: ctx.options.title,
     ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
@@ -798,7 +835,7 @@ function entreesPrint(
     // Sans le copyright : `buildPrintHtml` compose déjà faux-titre, page de titre et
     // page de copyright — les autres liminaires (message, avertissement, résumé, bio,
     // avis) entrent ici comme pièces.
-    pieces: assemblerPieces(ctx, { copyrightInclus: false }),
+    pieces: debutAllege ? renumeroter(ordonnerDebutAllege(assemblees)) : assemblees,
     glossary: glossaire,
   };
 }
@@ -844,33 +881,73 @@ export async function runPrintFabrication(
     select: { term: true, definition: true },
   });
 
-  const html = buildPrintHtml(entreesPrint(ctx, glossaire), figures);
-
+  const livreRow = await prisma.book.findUniqueOrThrow({
+    where: { id: ctx.bookId },
+    select: { trimFormat: true },
+  });
+  const { format, debutAllege } = reglagesImpression(livreRow.trimFormat);
   const browser = await getRenderBrowser();
-  let { pdf, pageCount, checks, apercus } = await renderPrintPdf(browser, html);
+  let pdf: Buffer;
+  let pageCount: number;
+  let checks: Awaited<ReturnType<typeof renderPrintPdf>>["checks"];
+  let apercus: Awaited<ReturnType<typeof renderPrintPdf>>["apercus"];
 
-  // La GOUTTIÈRE dépend du palier de pages, et la première passe la calcule sur une
-  // ESTIMATION par mots : si le compte réel change de palier (150/400), le livre serait
-  // relié avec la marge du mauvais palier (casseur lot 6, B10). Deuxième passe avec le
-  // compte MESURÉ — une seule : la gouttière ne change pas le palier en retour d'un
-  // palier entier.
-  if (
-    gutterIn(pageCount) !==
-    gutterIn(
-      estimatePageCount(
-        motsAssembles(ctx),
-        assemblerPieces(ctx, { copyrightInclus: false }).length + 2,
-      ),
-    )
-  ) {
-    deps.log.info(
-      { pageCountReel: pageCount },
-      "gouttière recomposée sur le compte de pages réel (changement de palier)",
+  if (format === undefined) {
+    // LIVRE D'AVANT (pas de format choisi) : le chemin historique, strictement inchangé.
+    const html = buildPrintHtml(entreesPrint(ctx, glossaire), figures);
+    ({ pdf, pageCount, checks, apercus } = await renderPrintPdf(browser, html));
+
+    // La GOUTTIÈRE dépend du palier de pages, et la première passe la calcule sur une
+    // ESTIMATION par mots : si le compte réel change de palier (150/400), le livre serait
+    // relié avec la marge du mauvais palier (casseur lot 6, B10). Deuxième passe avec le
+    // compte MESURÉ — une seule : la gouttière ne change pas le palier en retour d'un
+    // palier entier.
+    if (
+      gutterIn(pageCount) !==
+      gutterIn(
+        estimatePageCount(
+          motsAssembles(ctx),
+          assemblerPieces(ctx, { copyrightInclus: false }).length + 2,
+        ),
+      )
+    ) {
+      deps.log.info(
+        { pageCountReel: pageCount },
+        "gouttière recomposée sur le compte de pages réel (changement de palier)",
+      );
+      ({ pdf, pageCount, checks, apercus } = await renderPrintPdf(
+        browser,
+        buildPrintHtml(entreesPrint(ctx, glossaire), figures, { pageCountOverride: pageCount }),
+      ));
+    }
+  } else {
+    // NOUVEAU LIVRE : format de la table partagée, début allégé, et boucle BORNÉE entre
+    // gouttière et nombre de pages — refus si elle ne se stabilise pas.
+    const estimation = estimatePageCount(
+      motsAssembles(ctx),
+      assemblerPieces(ctx, { copyrightInclus: false }).length + 2,
     );
-    ({ pdf, pageCount, checks, apercus } = await renderPrintPdf(
-      browser,
-      buildPrintHtml(entreesPrint(ctx, glossaire), figures, { pageCountOverride: pageCount }),
-    ));
+    try {
+      const { resultat, passes } = await stabiliserGouttiere(estimation, (pagesSuppose) =>
+        renderPrintPdf(
+          browser,
+          buildPrintHtml(entreesPrint(ctx, glossaire, debutAllege), figures, {
+            format,
+            debutAllege,
+            pageCountOverride: pagesSuppose,
+          }),
+        ),
+      );
+      if (passes > 1) {
+        deps.log.info({ passes, pageCountReel: resultat.pageCount }, "gouttière stabilisée");
+      }
+      ({ pdf, pageCount, checks, apercus } = resultat);
+    } catch (erreur) {
+      if (erreur instanceof GouttiereInstableError) {
+        throw new BookForgeError("FABRICATION_INVALID", erreur.message, { trimFormat: format.id });
+      }
+      throw erreur;
+    }
   }
 
   // L'ORDRE IMPOSÉ (docs/13 §2) : le pageCount RÉEL vient de sortir — un full-wrap

@@ -422,6 +422,38 @@ describe("start-run (docs/06 §2, docs/15 §1)", () => {
     expect(nouvelle.webPublishedAt).toBeNull();
   });
 
+  it("start-run : la réserve sur la consigne dit la vérité selon le kind (PR 22 §8)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    // update-chapter + chapitres visés : la consigne dirige la réécriture, aucune réserve.
+    const dirige = await livre(client, "consigne qui dirige");
+    await edition10(client, dirige);
+    await chapitres(client, dirige);
+    await poser(client, {
+      command: "start-run",
+      bookId: dirige,
+      runKind: "update-chapter",
+      scope: { chapterPositions: [2], reason: "Plus concret." },
+    });
+    const a = await traiterProchaineCommande(deps());
+    expect(a?.outcome.reserves?.join(" ") ?? "").not.toMatch(/ne la dirige pas|pas encore/i);
+
+    // Un autre kind : la consigne est archivée seulement, et la phrase le dit sans se tromper.
+    const archivee = await livre(client, "consigne archivée");
+    await edition10(client, archivee);
+    await chapitres(client, archivee);
+    await poser(client, {
+      command: "start-run",
+      bookId: archivee,
+      runKind: "refresh-facts",
+      scope: { chapterPositions: [2], reason: "Vérifier les prix." },
+    });
+    const b = await traiterProchaineCommande(deps());
+    const reserve = b?.outcome.reserves?.join(" ") ?? "";
+    expect(reserve).toMatch(/archivée/);
+    expect(reserve).toMatch(/update-chapter/);
+    expect(reserve).not.toMatch(/W1-W3/);
+  });
+
   it("le plan d'une mise à jour est PARTIEL — c'est la promesse chiffrée de docs/15 §2", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const bookId = await livre(client, "plan partiel");
@@ -774,13 +806,23 @@ describe("regenerate-chapter — la réécriture ciblée (docs/15 §1)", () => {
     });
     const traitee = await traiterProchaineCommande(deps());
 
-    // La consigne libre n'atteint pas encore les gabarits : la commande le DIT.
-    expect(traitee?.outcome.status).toBe("partial");
-    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/consigne/i);
+    // La consigne atteint les gabarits (3.5-a) : plus de réserve, et la remarque est dans le scope.
+    expect(traitee?.outcome.status).toBe("done");
+    expect(traitee?.outcome.reserves?.join(" ") ?? "").not.toMatch(/consigne/i);
 
     const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
     expect(run.kind).toBe("update-chapter");
-    expect(run.scope).toMatchObject({ chapterPositions: [2] });
+    expect(run.scope).toMatchObject({
+      chapterPositions: [2],
+      reason: "Le passage sur les prix est faux depuis janvier.",
+      remarques: [
+        {
+          cible: "chapitre",
+          chapitre: 2,
+          texte: "Le passage sur les prix est faux depuis janvier.",
+        },
+      ],
+    });
     const cles = (
       await client.stepState.findMany({ where: { runId: run.id }, select: { stepKey: true } })
     ).map((etat) => etat.stepKey);
@@ -1024,6 +1066,96 @@ describe("approve-checkpoint — l'écran le plus important (docs/14 §2, ADR-9)
     expect(traitee?.outcome.message).toMatch(/pas celui qui a été demandé/i);
     // Rien n'a bougé : ni run annulé, ni édition créée.
     expect(await client.edition.count({ where: { bookId } })).toBe(1);
+  });
+
+  it("une note de 6 000 signes est refusée AVANT d'annuler le run actif : rien n'est écrit (PR 22 §1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "note trop longue");
+    const ids = await chapitres(client, bookId);
+    const { runId, editionId } = await runAuCheckpoint(client, bookId);
+
+    await poser(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "x".repeat(6000),
+      targets: [ids[0] ?? ""],
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/5 000 caractères/);
+    // Le run actif N'EST PAS annulé : l'auteur peut raccourcir sa note et renvoyer.
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+    expect((await client.edition.findUniqueOrThrow({ where: { id: editionId } })).status).not.toBe(
+      "superseded",
+    );
+    expect(await client.pipelineRun.count({ where: { bookId, kind: "update-chapter" } })).toBe(0);
+    expect(await client.edition.count({ where: { bookId } })).toBe(1);
+  });
+
+  it("une remarque visant plus de 50 chapitres est refusée avant toute écriture, avec une phrase claire (PR 22 §2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "cinquante et un chapitres");
+    await client.chapter.createMany({
+      data: Array.from({ length: 51 }, (_, i) => ({
+        bookId,
+        language: "fr",
+        position: positionDuChapitre(i + 1),
+        kind: "chapitre",
+        title: `Chapitre ${i + 1}`,
+      })),
+    });
+    const { runId, editionId } = await runAuCheckpoint(client, bookId);
+
+    await poser(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Tout est trop long.",
+    });
+    const traitee = await traiterProchaineCommande(deps());
+
+    expect(traitee?.outcome.status).toBe("failed");
+    expect(traitee?.outcome.message).toMatch(/51 chapitres/);
+    expect(traitee?.outcome.message).toMatch(/50/);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+    expect(await client.pipelineRun.count({ where: { bookId, kind: "update-chapter" } })).toBe(0);
+  });
+
+  it("une commande rejouée après un arrêt brutal ne crée ni second run ni remarque en double (PR 22 §4)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "commande rejouée");
+    const ids = await chapitres(client, bookId);
+    const { editionId } = await runAuCheckpoint(client, bookId);
+
+    const ligne = await poser(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Plus concret.",
+      targets: [ids[1] ?? ""],
+    });
+    await traiterProchaineCommande(deps());
+    // Arrêt brutal : la ligne était `processing` quand le processus est mort, elle est reprise.
+    await client.commandQueue.update({
+      where: { id: ligne },
+      data: { status: "pending", startedAt: null },
+    });
+    const rejouee = await traiterProchaineCommande(deps());
+
+    expect(rejouee?.outcome.status).not.toBe("failed");
+    const runs = await client.pipelineRun.findMany({ where: { bookId, kind: "update-chapter" } });
+    expect(runs).toHaveLength(1);
+    const remarques = (runs[0]?.scope as { remarques?: { id: string }[] }).remarques ?? [];
+    expect(remarques.map((r) => r.id)).toEqual([`${ligne}:2`]);
   });
 });
 

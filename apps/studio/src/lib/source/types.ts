@@ -14,8 +14,22 @@ export type CodeErreur =
   | "trop_gros"
   | "depot_public";
 
+/** Un livre de la liste qui n'a pas pu être lu : jamais retiré en silence (PR 24, point 6). */
+export interface ProblemeLivre {
+  livre: string;
+  code: CodeErreur;
+  message: string;
+}
+
 export type Resultat<T> =
-  | { ok: true; valeur: T; lueLe: string; depuisCache: boolean; alerte?: CodeErreur }
+  | {
+      ok: true;
+      valeur: T;
+      lueLe: string;
+      depuisCache: boolean;
+      alerte?: CodeErreur;
+      problemes?: ProblemeLivre[];
+    }
   | { ok: false; code: CodeErreur; message: string; reessayerLe?: string };
 
 export interface Dependances {
@@ -48,6 +62,8 @@ export interface SourceLivres {
   ): Promise<Resultat<{ flux: ReadableStream; type: string; nom: string }>>;
   envoyer(commande: unknown): Promise<ResultatEnvoi>;
   verifierEnvoi(id: string): Promise<ResultatEnvoi>;
+  /** « Renvoyer » : seulement une commande « incertaine », après une vérification fraîche. */
+  renvoyer(commande: unknown): Promise<ResultatEnvoi>;
   testerConnexion(): Promise<Resultat<{ expireLe: string | null }>>;
 }
 

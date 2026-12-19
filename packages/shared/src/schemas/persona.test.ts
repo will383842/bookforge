@@ -345,3 +345,37 @@ describe("narrationMechanicsSchema — `NarrationProfile.mechanics` (docs/04)", 
     ).toBe(false);
   });
 });
+
+describe("narrationMechanicsSchema : recette (4a.3-A)", () => {
+  const base = { structure: "abc", rhythm: "abc", readerRelation: "abc" };
+  const recette = {
+    ouverture: "Une scène courte qui pose la question.",
+    moteur: "Un contraste entre deux choix.",
+    histoiresParChapitre: { min: 1, max: 2 },
+    placeDuPrincipe: "Nommé dans les premières lignes.",
+    fin: "Une action à faire dès aujourd'hui.",
+  };
+
+  it("reste facultative : un ancien profil sans recette passe", () => {
+    expect(narrationMechanicsSchema.parse(base).recette).toBeUndefined();
+  });
+
+  it("accepte une recette complète", () => {
+    expect(narrationMechanicsSchema.parse({ ...base, recette }).recette).toEqual(recette);
+  });
+
+  it("refuse une recette incomplète, une clé inconnue ou min > max", () => {
+    expect(
+      narrationMechanicsSchema.safeParse({ ...base, recette: { ouverture: "x" } }).success,
+    ).toBe(false);
+    expect(
+      narrationMechanicsSchema.safeParse({ ...base, recette: { ...recette, extra: 1 } }).success,
+    ).toBe(false);
+    expect(
+      narrationMechanicsSchema.safeParse({
+        ...base,
+        recette: { ...recette, histoiresParChapitre: { min: 3, max: 1 } },
+      }).success,
+    ).toBe(false);
+  });
+});
