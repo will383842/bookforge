@@ -29,6 +29,12 @@ const config: NextConfig = {
      * garde-fou qui parle reste `TAILLE_MAX_OCTETS`.
      */
     serverActions: { bodySizeLimit: "48mb" },
+    /**
+     * Depuis l'ajout de `proxy.ts` (3.8b), Next met en mémoire le corps des requêtes pour
+     * le proxy et le TRONQUE à 10 Mo : une image importée de 12 Mo arriverait coupée. Même
+     * valeur que le plafond des Server Actions.
+     */
+    proxyClientMaxBodySize: "48mb",
   },
   eslint: {
     // Le lint du dépôt est central (`pnpm gate`, eslint flat config) : la passe intégrée
