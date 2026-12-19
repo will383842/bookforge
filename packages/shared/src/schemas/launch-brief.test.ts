@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { launchBriefSchema } from "./launch-brief";
+
+const valide = {
+  version: 1,
+  sujet: "Apprendre à dormir mieux",
+  lecteur: "Une personne de 12 ans ou plus",
+  promesse: "Dormir plus tôt dès la semaine prochaine",
+  style: { cle: "histoires-et-lecons" },
+  histoires: [{ texte: "Un soir, la lumière est restée allumée.", origine: "auteur" }],
+  faits: [{ texte: "Le sommeil d'un adulte dure environ 8 heures.", origine: "document" }],
+  mode: "api",
+  nomAuteur: "Camille Exemple",
+  biographie: { texte: "Une bio inventée.", versionFiche: "2026-12-19" },
+};
+
+function refus(valeur: unknown): { champ: string; message: string } | undefined {
+  const r = launchBriefSchema.safeParse(valeur);
+  if (r.success) return undefined;
+  const i = r.error.issues[0]!;
+  return { champ: i.path.join("."), message: i.message };
+}
+
+describe("launchBriefSchema", () => {
+  it("accepte un bref valide, y compris le livre modèle", () => {
+    expect(launchBriefSchema.safeParse(valide).success).toBe(true);
+    const avecModele = { ...valide, style: { cle: "x", livreModele: { titre: "T", auteur: "A" } } };
+    expect(launchBriefSchema.safeParse(avecModele).success).toBe(true);
+  });
+
+  it("refuse une version inconnue ou absente", () => {
+    expect(refus({ ...valide, version: 2 })?.champ).toBe("version");
+    const { version: _v, ...sans } = valide;
+    expect(refus(sans)?.champ).toBe("version");
+  });
+
+  it("refuse un champ inconnu, y compris des comptes", () => {
+    expect(refus({ ...valide, comptes: ["A", "B"] })?.message).toMatch(/comptes/);
+  });
+
+  it("refuse un mode inconnu", () => {
+    expect(refus({ ...valide, mode: "gratuit" })?.champ).toBe("mode");
+  });
+
+  it("refuse un texte trop long", () => {
+    expect(refus({ ...valide, sujet: "a".repeat(501) })?.champ).toBe("sujet");
+    const long = { texte: "a".repeat(2001), origine: "auteur" };
+    expect(refus({ ...valide, histoires: [long] })?.champ).toBe("histoires.0.texte");
+    expect(refus({ ...valide, histoires: Array(31).fill(valide.histoires[0]) })?.champ).toBe(
+      "histoires",
+    );
+  });
+
+  it("refuse une histoire ou un fait sans origine", () => {
+    expect(refus({ ...valide, faits: [{ texte: "Un fait." }] })?.champ).toBe("faits.0.origine");
+    expect(refus({ ...valide, histoires: [{ texte: "x", origine: " " }] })?.champ).toBe(
+      "histoires.0.origine",
+    );
+  });
+
+  it("exige la version de la fiche avec la biographie copiée", () => {
+    expect(refus({ ...valide, biographie: { texte: "bio" } })?.champ).toBe(
+      "biographie.versionFiche",
+    );
+  });
+});

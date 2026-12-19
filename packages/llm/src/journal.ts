@@ -23,8 +23,33 @@ export interface LlmCallRecord {
   response: string;
   durationMs: number;
   approxTokens?: number;
+  /** Mode d'appel (`api` ou `forfait`). Absent = non mesuré. */
+  mode?: string;
+  /** Compte facturé : `A`, `B` ou `C`. Jamais la clé, ni un extrait de clé. */
+  compte?: string;
+  language?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheTokens?: number;
+  /** Coût en dollars, en CHAÎNE décimale exacte (« 0.000123 ») : jamais un flottant. */
+  costUsd?: string;
   outcome: LlmOutcome;
 }
+
+const MODES_CONNUS = new Set(["api", "forfait"]);
+const COMPTES_CONNUS = new Set(["A", "B", "C"]);
+const LANGUE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+const MONTANT = /^\d{1,6}(\.\d{1,6})?$/;
+
+/**
+ * Nul veut dire « non mesuré », jamais 0 : une valeur absente ou invalide devient `null`.
+ * Le compte et le mode sont une liste FERMÉE — une clé collée là par erreur ne part pas en
+ * base, elle devient `null`.
+ */
+const dans = (v: string | undefined, permis: Set<string>): string | null =>
+  v !== undefined && permis.has(v) ? v : null;
+const entier = (v: number | undefined): number | null =>
+  v !== undefined && Number.isInteger(v) && v >= 0 ? v : null;
 
 /**
  * Écriture d'une ligne de journal. Injectable : la passerelle ne dépend pas d'un client
@@ -58,6 +83,15 @@ export function createPrismaJournal(client: LlmCallWriter): LlmJournal {
         response: record.response,
         durationMs: record.durationMs,
         approxTokens: record.approxTokens ?? null,
+        mode: dans(record.mode, MODES_CONNUS),
+        compte: dans(record.compte, COMPTES_CONNUS),
+        language:
+          record.language !== undefined && LANGUE.test(record.language) ? record.language : null,
+        inputTokens: entier(record.inputTokens),
+        outputTokens: entier(record.outputTokens),
+        cacheTokens: entier(record.cacheTokens),
+        costUsd:
+          record.costUsd !== undefined && MONTANT.test(record.costUsd) ? record.costUsd : null,
         outcome: record.outcome,
       },
     });
