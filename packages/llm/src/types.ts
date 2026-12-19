@@ -73,6 +73,11 @@ export interface LlmTokens {
   model?: string;
   /** Compte facturé : « A », « B » ou « C » (jamais la clé). */
   compte?: string;
+  /**
+   * Vrai si la sortie (ou une partie) est ESTIMÉE au nombre de caractères reçus : flux coupé
+   * avant que le service ne donne son compte. Absent = chiffres du service.
+   */
+  sortieEstimee?: true;
 }
 
 /** Consommation mesurée d'un appel — alimente le modèle de coût du wizard (docs/05 §3). */

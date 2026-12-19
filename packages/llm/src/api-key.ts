@@ -118,24 +118,60 @@ interface Suivi {
   termines: number;
   /** Usage cumulé du flux en cours (`message_start`, `message_delta`) ; vidé à la fin de l'appel. */
   encours?: Partial<Record<keyof LlmTokens, number>>;
+  /**
+   * Caractères reçus dans le flux en cours, tant que le service n'a pas donné le compte de
+   * sortie. `message_delta` n'arrive qu'à la FIN d'un flux : coupé avant, il ne reste que le
+   * `output_tokens: 1` du départ, et des milliers de jetons payés disparaîtraient.
+   */
+  caracteres?: number;
 }
 
+/**
+ * Caractères par jeton pour ESTIMER une sortie interrompue. Volontairement bas : mieux vaut
+ * compter un peu trop qu'oublier de l'argent.
+ */
+const CARACTERES_PAR_JETON = 3;
+
 function totalPaye(suivi: Suivi): LlmTokens | undefined {
-  if (suivi.termines === 0 && suivi.encours === undefined) return undefined;
+  const caracteres = suivi.caracteres ?? 0;
+  if (suivi.termines === 0 && suivi.encours === undefined && caracteres === 0) return undefined;
   const e = suivi.encours ?? {};
+  // Limite connue : une réflexion que le service ne transmet pas dans le flux reste invisible,
+  // donc sous-comptée. L'estimation est marquée pour ne pas passer pour un chiffre exact.
+  const sortie = Math.max(e.outputTokens ?? 0, Math.ceil(caracteres / CARACTERES_PAR_JETON));
   return {
     ...suivi.jetons,
     inputTokens: suivi.jetons.inputTokens + (e.inputTokens ?? 0),
-    outputTokens: suivi.jetons.outputTokens + (e.outputTokens ?? 0),
+    outputTokens: suivi.jetons.outputTokens + sortie,
     cacheCreationTokens: suivi.jetons.cacheCreationTokens + (e.cacheCreationTokens ?? 0),
     cacheReadTokens: suivi.jetons.cacheReadTokens + (e.cacheReadTokens ?? 0),
+    ...(caracteres > 0 ? { sortieEstimee: true as const } : {}),
   };
 }
 
-/** Met à jour l'usage du flux en cours depuis un évènement `message_start` / `message_delta`. */
+/** Taille du texte porté par un `content_block_delta` (texte, réflexion, JSON d'outil). */
+function tailleDelta(delta: unknown): number {
+  if (typeof delta !== "object" || delta === null) return 0;
+  const d = delta as Record<string, unknown>;
+  return [d.text, d.thinking, d.partial_json].reduce<number>(
+    (total, valeur) => total + (typeof valeur === "string" ? valeur.length : 0),
+    0,
+  );
+}
+
+/** Met à jour l'usage du flux en cours depuis un évènement du flux. */
 function suivreEvenement(suivi: Suivi, evenement: unknown): void {
   if (typeof evenement !== "object" || evenement === null) return;
-  const e = evenement as { type?: unknown; message?: { usage?: unknown }; usage?: unknown };
+  const e = evenement as {
+    type?: unknown;
+    message?: { usage?: unknown };
+    usage?: unknown;
+    delta?: unknown;
+  };
+  if (e.type === "content_block_delta") {
+    suivi.caracteres = (suivi.caracteres ?? 0) + tailleDelta(e.delta);
+    return;
+  }
   let usage: unknown;
   if (e.type === "message_start") usage = e.message?.usage;
   else if (e.type === "message_delta") usage = e.usage;
@@ -146,6 +182,8 @@ function suivreEvenement(suivi: Suivi, evenement: unknown): void {
     typeof u[nom] === "number" ? (u[nom] as number) : undefined;
   // Les valeurs d'un `message_delta` sont CUMULÉES : elles remplacent, elles ne s'ajoutent pas.
   const courant = suivi.encours ?? {};
+  // Le service a donné le vrai compte de sortie : l'estimation n'a plus lieu d'être.
+  if (e.type === "message_delta" && lu("output_tokens") !== undefined) suivi.caracteres = 0;
   suivi.encours = {
     inputTokens: lu("input_tokens") ?? courant.inputTokens,
     outputTokens: lu("output_tokens") ?? courant.outputTokens,
@@ -312,6 +350,7 @@ export class ApiKeyTransport implements LlmTransport {
       // L'appel est fini : son usage final remplace celui du flux (jamais compté deux fois).
       suivi.jetons = jetons;
       suivi.encours = undefined;
+      suivi.caracteres = 0;
       suivi.termines += 1;
       const arret = message.stop_reason ?? "";
 

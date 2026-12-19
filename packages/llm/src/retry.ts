@@ -63,6 +63,14 @@ export function isTransient(error: unknown): boolean {
   if (typeof error === "object" && error !== null && (error as { enFlux?: unknown }).enFlux) {
     return false;
   }
+  return estPassagere(error);
+}
+
+/**
+ * Nature de la panne (réseau, surcharge, délai), SANS regarder si le flux avait commencé.
+ * Sert à NOMMER l'échec ; pour décider d'un nouvel envoi, c'est `isTransient` qu'il faut.
+ */
+export function estPassagere(error: unknown): boolean {
   // Le statut structuré prime sur le texte : 429, 5xx et 529 (surcharge) se réessaient ;
   // tout autre statut connu (400, 401, 402, 403, 404, 413…) est tranché ailleurs.
   const statut = statutHttp(error);
@@ -78,7 +86,15 @@ export function isTransient(error: unknown): boolean {
   return TRANSIENT_SIGNATURES.some((signature) => lower.includes(signature));
 }
 
-const MESSAGES_CONNEXION_SDK = [/^Connection error\./, /^Request timed out\./];
+const MESSAGES_CONNEXION_SDK = [
+  /^Connection error\./,
+  /^Request timed out\./,
+  // En-têtes 200 reçus, puis coupure AVANT le premier évènement : le SDK rend l'un de ces textes.
+  // Après le premier évènement, `enFlux` interdit déjà tout nouvel envoi.
+  /^terminated$/,
+  /^Premature close$/,
+  /^request ended without sending any chunks/,
+];
 
 /** Message de l'erreur puis de chaque cause (profondeur bornée). */
 function messagesChaine(error: unknown): string[] {

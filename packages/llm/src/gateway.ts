@@ -14,7 +14,7 @@ import { noopJournal, tolerantJournal } from "./journal";
 import { getSharedQueue, type LlmQueue } from "./queue";
 import { isQuotaExhausted, parseResetHint, quotaRetryAt } from "./quota";
 import { resolveModel, type ResolvedModel } from "./models";
-import { DEFAULT_TIMEOUT_MS, isTransient, withRetry, withTimeout } from "./retry";
+import { DEFAULT_TIMEOUT_MS, estPassagere, isTransient, withRetry, withTimeout } from "./retry";
 import type { LlmFailure, LlmGateway, LlmRequest, LlmResult, LlmTokens, LlmUsage } from "./types";
 
 /** Ce qu'une passerelle concrète doit savoir faire : rendre du texte, ou lever. */
@@ -57,6 +57,7 @@ function tokensDeLErreur(error: unknown): LlmTokens | undefined {
     cacheReadTokens: t.cacheReadTokens ?? 0,
     model: t.model,
     compte: t.compte,
+    ...(t.sortieEstimee ? { sortieEstimee: true as const } : {}),
   };
 }
 
@@ -70,6 +71,7 @@ function additionner(a: LlmTokens | undefined, b: LlmTokens | undefined): LlmTok
     cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
     model: b.model ?? a.model,
     compte: b.compte ?? a.compte,
+    ...(a.sortieEstimee || b.sortieEstimee ? { sortieEstimee: true as const } : {}),
   };
 }
 
@@ -561,7 +563,9 @@ export class Gateway implements LlmGateway {
       return { kind: "schema_error", message };
     }
     if (/abandonné après/.test(message)) return { kind: "timeout", message };
-    if (isTransient(error)) return { kind: "network_error", message };
+    // `estPassagere` et non `isTransient` : une coupure en plein flux n'est pas renvoyée, mais
+    // c'est une panne de réseau, pas un refus du modèle.
+    if (estPassagere(error)) return { kind: "network_error", message };
     return { kind: "refused", message };
   }
 }

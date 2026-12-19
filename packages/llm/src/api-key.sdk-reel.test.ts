@@ -114,6 +114,51 @@ const coupure: Reponse = (requete) => {
   requete.socket.destroy();
 };
 
+/** En-têtes 200 partis, puis coupure (ou fin propre) avant le premier évènement. */
+const enTetesPuis =
+  (fin: "coupure" | "fin"): Reponse =>
+  (requete, reponse) => {
+    reponse.writeHead(200, { "content-type": "text/event-stream" });
+    reponse.flushHeaders();
+    if (fin === "fin") reponse.end();
+    else setTimeout(() => requete.socket.destroy(), 30);
+  };
+
+/** La forme RÉELLE d'un flux interrompu : départ, texte, et jamais de `message_delta`. */
+const texteReellementCoupe =
+  (caracteres: number, fin: "coupure" | "surcharge"): Reponse =>
+  (requete, reponse) => {
+    reponse.writeHead(200, { "content-type": "text/event-stream" });
+    reponse.write(
+      evenement("message_start", {
+        message: {
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model: "claude-sonnet-5-5",
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 20_000, output_tokens: 1 },
+        },
+      }),
+    );
+    reponse.write(
+      evenement("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+    );
+    reponse.write(
+      evenement("content_block_delta", {
+        index: 0,
+        delta: { type: "text_delta", text: "a".repeat(caracteres) },
+      }),
+    );
+    if (fin === "surcharge") {
+      reponse.end(
+        evenement("error", { error: { type: "overloaded_error", message: "Overloaded" } }),
+      );
+    } else setTimeout(() => requete.socket.destroy(), 50);
+  };
+
 const requete = (): LlmRequest => ({
   promptKey: "E3-sdk-reel",
   compiled: "Écris.",
@@ -148,6 +193,8 @@ describe("vrai SDK contre faux serveur local", () => {
     const r = await gateway.run(requete());
     expect(r.ok).toBe(true);
     expect(r.usage).toMatchObject({ inputTokens: 120, outputTokens: 33, compte: "A" });
+    // Flux allé au bout : le compte du service, pas une estimation.
+    expect(r.usage.sortieEstimee).toBeUndefined();
     // `authToken: null` : le jeton d'authentification de l'environnement ne part pas.
     expect(vus[0]!.autorisation).toBeUndefined();
   });
@@ -169,6 +216,32 @@ describe("vrai SDK contre faux serveur local", () => {
     if (!r.ok) expect(r.failure.kind).toBe("network_error");
     expect(vus).toHaveLength(3);
   });
+
+  it.each(["coupure", "fin"] as const)(
+    "en-têtes reçus puis %s avant le premier évènement : réessayé sur la même clé",
+    async (fin) => {
+      comportements = { [CLE_A]: [enTetesPuis(fin), succes('{"ok":true}')] };
+      const { gateway, dormir } = await monter();
+      const r = await gateway.run(requete());
+      expect(r.ok).toBe(true);
+      expect(vus.map((v) => v.cle)).toEqual([CLE_A, CLE_A]);
+      expect(dormir).toHaveLength(1);
+    },
+  );
+
+  it.each(["coupure", "surcharge"] as const)(
+    "%s en plein texte, sans message_delta : la sortie reçue est estimée, jamais comptée 1",
+    async (fin) => {
+      comportements = { [CLE_A]: [texteReellementCoupe(3_000, fin)] };
+      const { gateway } = await monter();
+      const r = await gateway.run(requete());
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.failure.kind).toBe("network_error");
+      expect(r.usage).toMatchObject({ inputTokens: 20_000, outputTokens: 1_000, compte: "A" });
+      expect(r.usage.sortieEstimee).toBe(true);
+      expect(vus).toHaveLength(1);
+    },
+  );
 
   it("crédit épuisé (400) sur A : bascule sur B", async () => {
     comportements = {
