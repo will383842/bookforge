@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import type { NextRequest } from "next/server";
 import { getPaths } from "@bookforge/shared";
 import { resoudreFichierServi } from "@/lib/fichier-servi";
+import { enteteSecuriteFichier } from "@/lib/source/fichier-entetes";
 
 /**
  * LE SERVICE DES FICHIERS PRODUITS (docs/02 §4, docs/14 §1-2).
@@ -42,6 +43,8 @@ export async function GET(requete: NextRequest): Promise<Response> {
         // cache longue durée, sinon une couverture régénérée continuerait de s'afficher
         // dans son ancienne version.
         "Cache-Control": "no-store",
+        // 3.8b, règle 23 : `nosniff`, et pour un SVG une CSP sans script ni ressource.
+        ...enteteSecuriteFichier(resolution.contentType),
       },
     });
   } catch {

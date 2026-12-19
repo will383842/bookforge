@@ -99,7 +99,9 @@ jobs:
             ["vitest.json", "packages/db/src/restore.integration.test.ts"],
             ["vitest.json", "apps/worker/src/commands.integration.test.ts"],
             ["vitest.json", "packages/db/src/etat-livre.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/remarques.integration.test.ts"],
             ["vitest.json", "packages/db/src/reglages-livre.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/garde-depense.integration.test.ts"],
             ["livre-dor.json", "tests/livre-dor/livre-dor.test.ts"],
           ];
           let erreurs = 0;

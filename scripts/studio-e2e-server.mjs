@@ -44,4 +44,5 @@ if (process.env.BOOKFORGE_E2E_SKIP_BUILD !== "1") {
   await lancerNext(["build"]);
 }
 
-await lancerNext(["start", "--port", PORT]);
+// Même hôte que `pnpm start` : la console n'écoute jamais le réseau local (3.8b, règle 1).
+await lancerNext(["start", "--hostname", "127.0.0.1", "--port", PORT]);

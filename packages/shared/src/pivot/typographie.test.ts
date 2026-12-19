@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { codesLanguesConnues } from "../langues";
 import { compterCorrections, normaliserTypographie } from "./typographie";
 
 const FINE = " ";
@@ -87,5 +88,35 @@ describe("compterCorrections", () => {
   it("compte quelque chose dès qu'une substitution a eu lieu", () => {
     const avant = "l'un et l'autre";
     expect(compterCorrections(avant, normaliserTypographie(avant, "fr"))).toBeGreaterThan(0);
+  });
+});
+
+describe("normaliserTypographie — variantes régionales et langues inconnues", () => {
+  const brut = "l'assistant dit : « oui »...";
+  const attendu = normaliserTypographie(brut, "fr");
+
+  it.each(["fr-FR", "fr-CA", "fr-BE"])("%s est normalisé comme fr", (code) => {
+    expect(normaliserTypographie(brut, code)).toBe(attendu);
+    expect(attendu).not.toBe(brut);
+  });
+
+  it("ignore la casse du code régional", () => {
+    expect(normaliserTypographie(brut, "FR-ca")).toBe(attendu);
+    expect(normaliserTypographie(brut, "Fr")).toBe(attendu);
+  });
+
+  it("laisse intact une langue inconnue, avec ou sans région", () => {
+    expect(normaliserTypographie(brut, "xx")).toBe(brut);
+    expect(normaliserTypographie(brut, "xx-YY")).toBe(brut);
+    expect(normaliserTypographie(brut, "pas un code")).toBe(brut);
+  });
+});
+
+describe("normaliserTypographie — idempotence sur chaque langue du registre", () => {
+  const echantillon =
+    "L'assistant dit : « bonjour »... Vraiment ? Oui! \"Citation\" et 'autre' ; 12:30 {{fig:a-b}} l'« essai »";
+  it.each(codesLanguesConnues())("%s : deux passes = une passe", (code) => {
+    const une = normaliserTypographie(echantillon, code);
+    expect(normaliserTypographie(une, code)).toBe(une);
   });
 });

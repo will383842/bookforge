@@ -35,7 +35,9 @@ import {
   creerClientAnthropic,
   lireClesAnthropic,
   verifierEnvironnementForfait,
+  resolveModelNouveauLivre,
   type CleAnthropic,
+  type GardeDepense,
   type LlmGateway,
   type LlmJournal,
 } from "@bookforge/llm";
@@ -68,6 +70,17 @@ export interface PasserelleOptions {
   journal: LlmJournal;
   /** Environnement lu pour les clés et pour le garde-fou du mode forfait (défaut : `process.env`). */
   env?: Readonly<Record<string, string | undefined>>;
+  /**
+   * La GARDE D'ARGENT (tâche 2.4-a). OBLIGATOIRE en mode `api-key`, le seul où chaque appel est
+   * facturé : sans elle, un livre pourrait dépenser sans plafond. Absente = `CONFIG_INVALID`.
+   * En forfait (`claude-max`) rien ne se paie à l'appel : aucune réserve, 0 $.
+   */
+  garde?: GardeDepense;
+  /**
+   * Modèles : `anciens` (défaut, un livre déjà lancé garde les siens) ou `nouveaux` (Opus 5.5 et
+   * Sonnet 5.5, pour un livre neuf). Sans ce choix, un livre neuf partirait sur les anciens.
+   */
+  modeles?: "anciens" | "nouveaux";
   /** Chargeur de module injectable : aucun test ne dépend d'un SDK installé. */
   charger?: (specifier: string) => Promise<Record<string, unknown>>;
 }
@@ -131,6 +144,15 @@ export async function passerelleDuMode(
   }
 
   // `api-key` (ADR-8 : le repli facturé à l'appel, choisi explicitement).
+  // AVANT toute lecture de clé : sans garde d'argent, rien ne part.
+  if (options.garde === undefined) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      "Mode « api-key » : la garde d'argent est obligatoire (plafond et réserve avant chaque " +
+        "appel facturé). Aucun appel n'est possible sans elle.",
+      { mode },
+    );
+  }
   const cles = clesAnthropic(env, options.secretsDir);
   let sdk: Record<string, unknown>;
   try {
@@ -146,6 +168,8 @@ export async function passerelleDuMode(
       cles,
       creerClient: (cle) => creerClientAnthropic(sdk, cle),
       journal: options.journal,
+      garde: options.garde,
+      ...(options.modeles === "nouveaux" ? { modelResolver: resolveModelNouveauLivre } : {}),
       // La bascule se voit : le journal ne cite que A, B ou C, jamais une clé.
       log: (message) => console.warn(`[bookforge] clés Anthropic — ${message}`),
     }),
