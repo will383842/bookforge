@@ -70,6 +70,11 @@ model Book {
   audience      String            // dirigeants|grand-public|debutants|experts|tous
   sliders       Json              // technicité, ton, densité, humour (0-100)
   brand         String?           // toggle marque 3 niveaux (doc 10 §1) : null/"aucune" | "mention" | "marque" — le commentaire 2 états d'origine était périmé depuis la v1.2
+  locales       String[] @default(["fr"])   // français seul pour un livre NEUF ; fr+en = choix explicite (tâche 2.1)
+  launchBrief   Json?             // bref de lancement copié au départ (schéma LaunchBrief) — tâche 2.1
+  checkpointTrial Boolean @default(false)
+  trimFormat    String?           // 5x8 | 5.5x8.5 | 6x9 ; nul = anciens livres, rendu inchangé
+  bookType      String?
   targetWords   Int     @default(25000)
   status        String            // draft|generating|paused|awaiting_review|ready|published|archived
   identityCard  Json?             // Carte d'Identité du Livre (S1)
@@ -98,7 +103,9 @@ model Edition {                // le cœur du système de mises à jour (doc 15)
   id            String  @id @default(cuid())
   bookId        String
   book          Book    @relation(fields: [bookId], references: [id])
-  language      String            // fr | en
+  language      String            // code BCP 47 (fr, en, de…)
+  sourceEditionId String?         // édition française dont celle-ci est tirée ; SANS cascade
+  sourceFingerprint String?       // empreinte du français traduit : différente = traduction périmée
   versionLabel  String            // "1.0", "1.1"…
   status        String            // building|awaiting_review|ready|published|superseded
   changelog     String?           // ce qui change vs l'édition précédente
@@ -216,6 +223,15 @@ model LlmCall {                 // traçabilité totale (ADR-7)
   response      String
   durationMs    Int
   approxTokens  Int?
+  mode          String?           // api|forfait — NUL = non mesuré, jamais 0
+  compte        String?           // A|B|C — jamais la clé
+  language      String?           // code BCP 47 strict
+  inputTokens   Int?
+  outputTokens  Int?
+  cacheWriteTokens Int?
+  cacheReadTokens  Int?
+  costUsd       Decimal? @db.Decimal(18,9)   // la MESURE, arrondie vers le haut à 9 décimales
+  reservedUsd   Decimal? @db.Decimal(18,9)   // la RÉSERVE posée avant l'appel (tâche 2.4)
   outcome       String            // ok|schema_retry|error|quota_paused
 }
 

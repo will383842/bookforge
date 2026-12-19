@@ -908,3 +908,55 @@ describe("appEventDataSchema — `AppEvent.data` (docs/18 §3, docs/06 §6)", ()
     }
   });
 });
+
+describe("runScopeSchema — remarques de l'auteur (3.5-a)", () => {
+  const remarque = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id: "r1",
+    cible: "promesse",
+    texte: "Plus de promesse concrète.",
+    le: "2026-12-19T10:00:00.000Z",
+    ...extra,
+  });
+
+  it("accepte une remarque sur la promesse et sur le sommaire, sans chapitre", () => {
+    expect(accepte(runScopeSchema, { remarques: [remarque()] })).toBe(true);
+    expect(accepte(runScopeSchema, { remarques: [remarque({ cible: "sommaire" })] })).toBe(true);
+  });
+
+  it("exige `chapitre` si et seulement si la cible est « chapitre »", () => {
+    expect(rejette(runScopeSchema, { remarques: [remarque({ cible: "chapitre" })] })).toBe(true);
+    expect(
+      accepte(runScopeSchema, { remarques: [remarque({ cible: "chapitre", chapitre: 3 })] }),
+    ).toBe(true);
+    expect(rejette(runScopeSchema, { remarques: [remarque({ chapitre: 3 })] })).toBe(true);
+    expect(
+      rejette(runScopeSchema, { remarques: [remarque({ cible: "chapitre", chapitre: 0 })] }),
+    ).toBe(true);
+  });
+
+  it("borne le texte à 5 000 caractères (arbitrage du pilote), sans troncature", () => {
+    expect(accepte(runScopeSchema, { remarques: [remarque({ texte: "x".repeat(5000) })] })).toBe(
+      true,
+    );
+    expect(rejette(runScopeSchema, { remarques: [remarque({ texte: "x".repeat(5001) })] })).toBe(
+      true,
+    );
+    expect(rejette(runScopeSchema, { remarques: [remarque({ texte: "" })] })).toBe(true);
+  });
+
+  it("refuse une cible inconnue, une date invalide, une clé inconnue et plus de 50 remarques", () => {
+    expect(rejette(runScopeSchema, { remarques: [remarque({ cible: "titre" })] })).toBe(true);
+    expect(rejette(runScopeSchema, { remarques: [remarque({ le: "hier" })] })).toBe(true);
+    expect(rejette(runScopeSchema, { remarques: [remarque({ titre: "autre" })] })).toBe(true);
+    expect(
+      rejette(runScopeSchema, { remarques: Array.from({ length: 51 }, () => remarque()) }),
+    ).toBe(true);
+    expect(
+      accepte(runScopeSchema, { remarques: Array.from({ length: 50 }, () => remarque()) }),
+    ).toBe(true);
+  });
+
+  it("un scope sans remarques reste valide et n'en invente pas", () => {
+    expect(runScopeSchema.parse({}).remarques).toBeUndefined();
+  });
+});
