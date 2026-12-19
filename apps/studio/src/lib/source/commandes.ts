@@ -135,10 +135,30 @@ export function creerCommandes(o: DepsCommandes) {
           ...(t.passage === undefined ? {} : { passage: t.passage }),
         };
 
+  function estLancerTropLong(brut: unknown): boolean {
+    try {
+      return (
+        typeof brut === "object" &&
+        brut !== null &&
+        (brut as { type?: unknown }).type === "lancer" &&
+        JSON.stringify(brut).length > MAX_COMMANDE_CARACTERES
+      );
+    } catch {
+      return false;
+    }
+  }
+
   async function envoyer(brut: unknown): Promise<ResultatEnvoi> {
     // 1. lireCommande
     const commande = lireCommande(brut);
-    if (commande === null) return refus("Commande invalide.");
+    if (commande === null) {
+      // Le schéma partagé refuse aussi une commande « lancer » trop longue : on garde la phrase précise.
+      return refus(
+        estLancerTropLong(brut)
+          ? "Commande trop longue : raccourcis tes histoires."
+          : "Commande invalide.",
+      );
+    }
     if (commande.type === "changer_reglages") {
       return refus("Les réglages ne passent pas par GitHub.");
     }

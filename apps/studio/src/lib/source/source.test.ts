@@ -374,7 +374,7 @@ describe("pièces de Release (règle 20)", () => {
     const { etat: base } = etatAvecTextes();
     const etat: EtatLivre = {
       ...termine,
-      fichiersPublies: [{ nom: "Livre", chemin: "publie/livre.pdf" } as never],
+      fichiersPublies: [{ nom: "Livre", chemin: "publie/livre.pdf", empreinte: sha256(PIECE) }],
     };
     void base;
     const m = monde([{ livre: etat.id, sha: SHA_A, etat }]);
