@@ -8,6 +8,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -82,7 +83,7 @@ export async function demarrerServeurDedie(
 }
 
 /** Aucune erreur dans la console du navigateur ni de réponse en échec (hors icône d'onglet). */
-export function surveillerErreurs(page: import("@playwright/test").Page): string[] {
+export function surveillerErreurs(page: Page): string[] {
   const erreurs: string[] = [];
   page.on(
     "console",
