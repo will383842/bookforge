@@ -7579,6 +7579,7 @@ Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat
 - **Écart.** Point 8 des consignes (refus d'un nom d'inspiration) non fait : `controleInspiration` n'existe pas sur cette branche. À reprendre quand il sera disponible.
 - **Corrections après relecture (PR 22).** (1) `refuserCheckpoint` et `regenerateChapter` contrôlent la note, le nombre de chapitres et la taille du bloc AVANT d'annuler un run ou d'écrire quoi que ce soit (`controlerRemarques`). (2) Une remarque vise 50 chapitres au plus : le schéma ne porte qu'un chapitre par remarque, donc au-delà la commande est refusée avant écriture, avec une phrase claire (rien n'est perdu en silence). (3) `collecterRemarques` avertit (journal `warn`) pour tout périmètre illisible ; elle ne lit que les runs `update-chapter`. (4) Identifiant de remarque `<commande>:<chapitre>` tiré de la ligne de file : une commande rejouée après un arrêt brutal retrouve son run (pas de second run). Limite connue : sans note, aucune remarque n'est écrite, donc un rejeu d'un refus SANS note peut encore relancer un run. (6) Le contrôle de langue porte sur la demande sans le bloc de remarques ; la taille du bloc (`LIMITE_BLOC_REMARQUES` = 15 000 signes par chapitre, constante à régler sur du mesuré) est contrôlée dès la commande. (8) La réserve de `start-run` ne dit « archivée seulement » que hors `update-chapter` avec chapitres visés. (9) Neutralisation `{{ }}` répétée jusqu'à stabilité.
 - **À faire en 3.5-b (retrait d'une remarque).** Aujourd'hui une remarque est ajoutée, jamais retirée : elle reste lue sur tous les runs `update-chapter` du livre. Retirer exige : une commande de retrait (identifiant de remarque), une trace du retrait lue par `collecterRemarques` (sinon la remarque revient à la collecte suivante), l'invalidation de l'empreinte des étapes concernées (elles sont rejouées sans la remarque), et un écran qui liste les remarques gardées. Rien de cela n'est fait ici.
+
 ## D-166 — Fiches auteur : corrections de la relecture de la PR 19 (3.8m)
 
 **Quoi.** (1) Une fiche abîmée reste signalée à chaque chargement : le fichier mis de côté
@@ -7596,6 +7597,7 @@ remise de l'ancienne photo si la fiche échoue. (8) « M. », « Dr. »… ne co
 
 **Impact.** `LectureJson` gagne l'état `illisible` ; `lireAuteur` rend aussi `"illisible"`.
 Aucun test existant affaibli (seules des gardes de type de tests ont été adaptées).
+
 ## D-167 — Conversions console ↔ moteur : fonctions pures dans `scripts/lib/livre-github` (3.3-a)
 
 **Quoi.** Quatre fonctions pures, sans base ni réseau : `briefDepuisLancer` (commande `lancer` vers bref 2.1, jamais de troncature : refus nommant le champ ou l'histoire fautive, sans recopier le texte), `versCommandeMoteur` (accord, refaire un chapitre, arrêter, reprendre, changer le plafond ; le reste répond « Cette action n'est pas encore disponible. »), `construireEtat` (données brutes vers `etat.json`, validé par `etatLivreSchema`), `resumeAvantLancement` (avec `empreinteDemande`, 12 caractères).
