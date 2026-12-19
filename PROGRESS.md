@@ -1196,3 +1196,7 @@ Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests
 ### Corrections PR 21 (3.3-a)
 
 Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.
+
+## 6.8 — format poche, côté moteur (branche claude/tache-6-8-format-poche)
+
+Fait : clé `4.33x7.09`, test des minimums KDP pour tous les formats, `A_CONFIRMER` réduit, géométrie de couverture testée, `zoneTexteDuFormat`, lancer.ts. Décision D-174. Dette : `zoneTexteMm` à retirer ; poche de plus de 700 pages = colonne de 49 signes ; pages maximales d'une taille personnalisée non publiées.

@@ -352,6 +352,31 @@ describe("dessiner : texte trop long", () => {
   });
 });
 
+describe("poche 11 × 18 cm : les quatre modèles restent lisibles ou sont refusés", () => {
+  // Zone la plus étroite du poche : livre de 700 pages (gouttière 0,75 po), tirée de formats.ts.
+  const zone = zoneTexteDuFormat(TRIM_FORMATS["4.33x7.09"], 700);
+  for (const jeu of jeux()) {
+    for (const mode of ["imprime", "ebook"] as const) {
+      it(`${jeu.nom} · poche · ${mode} : 0 problème, ou refus nommé avec consigne de raccourcir`, async () => {
+        for (const x of jeu.d) {
+          let svg: string;
+          try {
+            svg = dessiner(x, { largeurMm: zone.largeurMm, hauteurMaxMm: zone.hauteurMaxMm, mode });
+          } catch (e) {
+            // Jamais rétréci sous le minimum : le schéma trop chargé est refusé, texte à raccourcir.
+            expect(e).toBeInstanceOf(TexteTropLongError);
+            expect((e as TexteTropLongError).caracteresARetirer).toBeGreaterThan(0);
+            expect((e as Error).message).toMatch(/raccourc|retir/i);
+            continue;
+          }
+          const r = await controlerSchema(svg);
+          expect(r.problemes, `${x.modele}`).toEqual([]);
+        }
+      }, 60_000);
+    }
+  }
+});
+
 describe("controlerSchema : mesure dans le navigateur", () => {
   for (const jeu of jeux()) {
     for (const f of FORMATS) {
