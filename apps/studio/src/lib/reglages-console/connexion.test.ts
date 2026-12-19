@@ -40,3 +40,16 @@ describe("decrireConnexion", () => {
     expect(COMMANDE_CONNEXION).not.toMatch(/ghp_|github_pat_|sk-/);
   });
 });
+
+describe("cas limites de la date", () => {
+  it("date illisible : le dit", () => {
+    expect(decrireConnexion({ ok: true, expireLe: "pas une date" }, MAINTENANT).texte).toMatch(
+      /illisible/,
+    );
+  });
+  it("un seul jour : singulier", () => {
+    expect(
+      decrireConnexion({ ok: true, expireLe: "2026-12-20T12:00:01Z" }, MAINTENANT).texte,
+    ).toMatch(/dans 1 jour /);
+  });
+});

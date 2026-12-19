@@ -8,6 +8,7 @@ import {
   enregistrerReglages,
   lireReglages,
   reglagesSchema,
+  type Reglages,
 } from "./reglages";
 
 let dossier = "";
@@ -74,5 +75,35 @@ describe("dépôt des réglages", () => {
     const r = await enregistrerReglages({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: 7.5 }, 1);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.message).toMatch(/plafond/i);
+  });
+});
+
+describe("cas limites", () => {
+  it("phrases françaises pour chaque champ refusé", async () => {
+    const v = (await lireReglages()).valeur.version;
+    const base = { ...REGLAGES_PAR_DEFAUT };
+    const cas: [Partial<Reglages>, RegExp][] = [
+      [{ emailAlerte: "pas une adresse" }, /e-mail/i],
+      [{ papier: "A0" as never }, /papier/i],
+      [{ paiement: "cheque" as never }, /paiement/i],
+      [{ auteurNom: "x".repeat(300) }, /réglages/i],
+    ];
+    for (const [changement, motif] of cas) {
+      const r = await enregistrerReglages({ ...base, ...changement }, v);
+      expect(r.ok).toBe(false);
+      if (!r.ok) {
+        expect(r.code).toBe("invalide");
+        expect(r.message).toMatch(motif);
+      }
+    }
+  });
+
+  it("fichier illisible : valeurs par défaut affichées, fichier mis de côté, rien d'effacé", async () => {
+    const { writeFileSync, readdirSync } = await import("node:fs");
+    writeFileSync(join(dossier, "reglages", "console.json"), "{pas du json");
+    const r = await lireReglages();
+    expect(r.etat).toBe("abime");
+    expect(r.valeur).toEqual(REGLAGES_PAR_DEFAUT);
+    expect(readdirSync(join(dossier, "reglages")).some((f) => f.includes("abime"))).toBe(true);
   });
 });
