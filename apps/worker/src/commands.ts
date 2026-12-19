@@ -29,6 +29,7 @@
  * Redis ni passerelle.
  */
 
+import { randomUUID } from "node:crypto";
 import {
   ACTIVE_RUN_STATUSES,
   appEventDataSchema,
@@ -37,6 +38,7 @@ import {
   isBookForgeError,
   type CommandName,
   type CommandPayload,
+  type Remarque,
   type RunKind,
   type RunPlan,
   type RunStatus,
@@ -627,6 +629,32 @@ async function reserveDeTraductionDesynchronisee(
   };
 }
 
+/**
+ * Remarques de l'auteur dérivées d'une note libre (3.5-a). Une note de plus de 5 000
+ * caractères n'est JAMAIS tronquée : la commande la refuse (`texteTropLong`).
+ */
+const LIMITE_REMARQUE = 5000;
+function remarquesDeChapitres(
+  note: string | undefined,
+  chapitres: readonly number[],
+  commandId: string,
+): Remarque[] {
+  if (note === undefined || note.trim() === "") return [];
+  const le = new Date().toISOString();
+  return chapitres.map((chapitre) => ({
+    id: `${commandId}:${chapitre}`,
+    cible: "chapitre" as const,
+    chapitre,
+    texte: note,
+    le,
+  }));
+}
+const REFUS_NOTE_TROP_LONGUE: CommandOutcome = {
+  status: "failed",
+  message:
+    "La remarque dépasse 5 000 caractères : elle n'est pas tronquée, raccourcis-la puis renvoie-la.",
+};
+
 /** `scope.reason` est archivé et lisible, mais aucun gabarit ne le lit encore. */
 const RESERVE_CONSIGNE =
   "la consigne est archivée dans le périmètre du run (`PipelineRun.scope.reason`) et " +
@@ -1002,19 +1030,22 @@ const regenerateChapter: CommandHandler = async (deps, payload) => {
   const traduction = await reserveDeTraductionDesynchronisee(deps.prisma, bookId, "update-chapter");
 
   const index = indexDuChapitre(payload.chapterPosition);
+  if ((payload.note?.length ?? 0) > LIMITE_REMARQUE) return REFUS_NOTE_TROP_LONGUE;
+  const remarques = remarquesDeChapitres(payload.note, [index], randomUUID());
   const lance = await launchUpdateRun(deps.prisma, {
     bookId,
     kind: "update-chapter",
     scope: {
       chapterPositions: [index],
+      // `reason` reste pour le journal des versions ; l'EFFET passe par `remarques` (3.5-a).
       ...(payload.note === undefined ? {} : { reason: payload.note }),
+      ...(remarques.length === 0 ? {} : { remarques }),
     },
   });
   await deps.relancer?.(lance.runId);
-  const reserves = [
-    ...(payload.note === undefined ? [] : [RESERVE_CONSIGNE]),
-    ...(traduction === undefined ? [] : [traduction.reserve]),
-  ];
+  // La réserve « la consigne ne dirige pas » est RETIRÉE ici : la remarque part dans E2, E3
+  // et la passe de réécriture du chapitre visé (remarques.test.ts, execute, tribunal).
+  const reserves = [...(traduction === undefined ? [] : [traduction.reserve])];
   return {
     status: reserves.length === 0 ? "done" : "partial",
     message:
@@ -1243,12 +1274,15 @@ async function refuserCheckpoint(
   );
 
   const positions = chapitres.map((chapitre) => indexDuChapitre(chapitre.position));
+  if ((payload.note?.length ?? 0) > LIMITE_REMARQUE) return REFUS_NOTE_TROP_LONGUE;
+  const remarques = remarquesDeChapitres(payload.note, positions, randomUUID());
   const lance = await launchUpdateRun(deps.prisma, {
     bookId: edition.bookId,
     kind: "update-chapter",
     scope: {
       chapterPositions: positions,
       ...(payload.note === undefined ? {} : { reason: payload.note }),
+      ...(remarques.length === 0 ? {} : { remarques }),
     },
   });
   // L'édition REFUSÉE bascule ici, tout de suite, et c'est la seule autre bascule immédiate
@@ -1267,7 +1301,7 @@ async function refuserCheckpoint(
     message:
       `Point de contrôle refusé : ${positions.length} chapitre(s) repris dans l'édition ` +
       `${lance.versionLabel}. L'édition ${edition.versionLabel} est conservée en « superseded » (docs/15 §2).`,
-    reserves: [RESERVE_CONSIGNE, ...(traduction === undefined ? [] : [traduction.reserve])],
+    reserves: [...(traduction === undefined ? [] : [traduction.reserve])],
     details: {
       runId: lance.runId,
       chapitres: positions.length,

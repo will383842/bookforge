@@ -24,13 +24,10 @@ const A1 = new Set(["A1", "A1a", "A1b", "A1c"]);
 
 /** `{{`, `}}` et caractères de contrôle (sauf tabulation et fins de ligne) hors du texte. */
 function neutraliser(texte: string): string {
-  return (
-    texte
-      // eslint-disable-next-line no-control-regex -- c'est précisément le but
-      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-      .replace(/\{\{/g, "{ {")
-      .replace(/\}\}/g, "} }")
-  );
+  return texte
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .replace(/\{\{/g, "{ {")
+    .replace(/\}\}/g, "} }");
 }
 
 /** Les remarques (texte seul) qui concernent cette étape : les cinq dernières par cible. */

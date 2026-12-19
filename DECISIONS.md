@@ -7523,3 +7523,10 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## D-161 — Les remarques de l'auteur ont un effet réel (3.5-a)
+
+- **Quoi.** `runScopeSchema.remarques` (50 au plus, `texte` 1 à **5 000** : arbitrage du pilote, jamais de troncature). `buildContext` charge les remarques de tous les runs du livre ; `remarquesPour` les route (promesse → S5 et A1 ; sommaire → A1-A4 ; chapitre N → E2/E3 du chapitre N, les cinq dernières par cible). Le bloc « REMARQUES DE L'AUTEUR… » est ajouté à la fin de la demande (E-étapes et passe de réécriture) et entre dans `computeInputHash` seulement s'il y a des remarques. `update-chapter` part de E2 pour un chapitre qui porte une remarque.
+- **Pourquoi.** Avant, `scope.reason` était archivé mais aucun gabarit ne le lisait (`RESERVE_CONSIGNE`).
+- **Impact.** Sans remarque, demande et empreinte sont identiques à avant. `RESERVE_CONSIGNE` retirée de `regenerateChapter` et `refuserCheckpoint` (effet prouvé par `remarques.integration.test.ts`), conservée pour `start-run` (autres `kind`, effet non prouvé). Une note de plus de 5 000 caractères est refusée, pas tronquée.
+- **Écart.** Point 8 des consignes (refus d'un nom d'inspiration) non fait : `controleInspiration` n'existe pas sur cette branche. À reprendre quand il sera disponible.

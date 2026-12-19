@@ -774,13 +774,23 @@ describe("regenerate-chapter — la réécriture ciblée (docs/15 §1)", () => {
     });
     const traitee = await traiterProchaineCommande(deps());
 
-    // La consigne libre n'atteint pas encore les gabarits : la commande le DIT.
-    expect(traitee?.outcome.status).toBe("partial");
-    expect(traitee?.outcome.reserves?.join(" ")).toMatch(/consigne/i);
+    // La consigne atteint les gabarits (3.5-a) : plus de réserve, et la remarque est dans le scope.
+    expect(traitee?.outcome.status).toBe("done");
+    expect(traitee?.outcome.reserves?.join(" ") ?? "").not.toMatch(/consigne/i);
 
     const run = await client.pipelineRun.findFirstOrThrow({ where: { bookId } });
     expect(run.kind).toBe("update-chapter");
-    expect(run.scope).toMatchObject({ chapterPositions: [2] });
+    expect(run.scope).toMatchObject({
+      chapterPositions: [2],
+      reason: "Le passage sur les prix est faux depuis janvier.",
+      remarques: [
+        {
+          cible: "chapitre",
+          chapitre: 2,
+          texte: "Le passage sur les prix est faux depuis janvier.",
+        },
+      ],
+    });
     const cles = (
       await client.stepState.findMany({ where: { runId: run.id }, select: { stepKey: true } })
     ).map((etat) => etat.stepKey);

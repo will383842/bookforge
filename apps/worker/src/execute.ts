@@ -20,6 +20,12 @@
  */
 
 import {
+  collecterRemarques,
+  empreinteRemarques,
+  remarquesPour,
+  texteAvecRemarques,
+} from "./remarques";
+import {
   BookForgeError,
   PHRASE_ARBITRAGE as PHRASE_ARBITRAGE_LOCAL,
   PHRASE_VALIDATION_HUMAINE,
@@ -457,6 +463,14 @@ export async function buildContext(
     genereTout ? undefined : { bookId: run.book.id },
   );
 
+  // Remarques de l'auteur : TOUS les runs du livre (une deuxième reprise garde la première).
+  const runsDuLivre = await prisma.pipelineRun.findMany({
+    where: { bookId: run.book.id },
+    select: { createdAt: true, scope: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const remarques = collecterRemarques(runsDuLivre);
+
   const chapters = await prisma.chapter.findMany({
     where: { bookId: run.book.id, language: step.locale ?? "fr" },
     orderBy: { position: "asc" },
@@ -546,6 +560,7 @@ export async function buildContext(
         language: entry.language,
       })),
       piecesSource,
+      remarques,
     },
   };
 }
@@ -711,7 +726,11 @@ export async function executeStep(
 
   // ------------------------------------------------------------- idempotence
   const values = resolveVariables(template.variables, ctx);
-  const inputHash = computeInputHash(step.key, values);
+  const remarquesDeLEtape = remarquesPour(step.key, ctx.remarques ?? []);
+  const inputHash = computeInputHash(step.key, {
+    ...values,
+    ...empreinteRemarques(remarquesDeLEtape),
+  });
   const existant = await prisma.stepState.findUnique({
     where: { runId_stepKey: { runId, stepKey: step.key } },
     // `error` et `attempt` : la reprise doit SAVOIR pourquoi le tour précédent a échoué
@@ -739,10 +758,16 @@ export async function executeStep(
   if (prise === "taken") return dejaPrise(deps, step);
 
   // ------------------------------------------------- compilation + VÉRIF-PROMPTS
-  const compiled = rappelDeLEchec(
+  const sansRemarques = rappelDeLEchec(
     specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2")),
     existant,
   );
+  // Remarques de l'auteur (3.5-a) : bloc ajouté à la FIN de la demande, lint de longueur
+  // compris — il porte donc sur la demande complète.
+  const compiled = {
+    ...sansRemarques,
+    content: texteAvecRemarques(sansRemarques.content, remarquesDeLEtape),
+  };
   const issues = lintPrompt(template, compiled, {
     language: langueDeLint(step, template.key),
     knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
