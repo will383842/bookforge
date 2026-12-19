@@ -2,6 +2,21 @@
  * Contrat `etat.json` (tâche 3.8a) : le moteur l'écrit, les écrans le lisent.
  * Un seul format, versionné (`version: 1` obligatoire). Voir docs/chantiers/2026-12-19/CONSOLE.md § 2 et 3.
  * Les montants sont des centimes ENTIERS de dollar, jamais des flottants.
+ *
+ * Ce fichier décrit UN livre. Ce qui vient d'un catalogue de langues (nombre de lecteurs,
+ * prix indicatif, durée) n'y entre PAS : c'est la même chose pour tous les livres, l'écran
+ * le lit dans le registre des langues (`packages/shared/src/langues.ts`), jamais ici.
+ * Aucune adresse e-mail et aucune clé ne passent par ce contrat.
+ *
+ * Correspondance entre les 7 étapes du contrat et les 7 lignes « Où en est le livre » de la maquette :
+ *   1 Questionnaire            = cadrage
+ *   2 Sommaire                 = plan
+ *   3 Début du livre           = ecriture (introduction et chapitre 1, jusqu'à l'accord « debut »)
+ *   4 Chapitres                = ecriture (les chapitres suivants ; même étape du contrat que la 3)
+ *   5 Relecture du livre       = relecture
+ *   6 Schémas et couverture    = schemas puis couverture (la ligne est « faite » quand les deux le sont)
+ *   7 Prêt pour Amazon         = fabrication
+ * Les lignes 3 et 4 se distinguent par l'accord attendu et l'état des chapitres, pas par une étape de plus.
  */
 import { z } from "zod";
 
@@ -40,6 +55,9 @@ export const ETATS_CHAPITRE = [
   "pret",
   "a_revoir",
 ] as const;
+export const GRAVITES_DEFAUT = ["bloquant", "important", "mineur"] as const;
+export const DECISIONS_DEFAUT = ["en_attente", "accepte", "corrige"] as const;
+export const ETATS_SCHEMA = ["en_preparation", "pret", "a_refaire"] as const;
 export const ACCORDS = ["sommaire", "debut", "livre_fini"] as const;
 export type NomAccord = (typeof ACCORDS)[number];
 export const ETATS_LANGUE = [
@@ -71,7 +89,10 @@ export const cheminRelatifSchema = z
   .string()
   .min(1)
   .max(300)
-  .refine((c) => !c.includes("\0"), "octet nul interdit")
+  .refine(
+    (c) => !/[\u0000-\u001f\u007f]/.test(c),
+    "retour à la ligne et caractère de contrôle interdits",
+  )
   .refine(
     (c) => !c.startsWith("/") && !c.startsWith("\\") && !/^[A-Za-z]:/.test(c),
     "chemin absolu interdit",
@@ -79,6 +100,13 @@ export const cheminRelatifSchema = z
   .refine((c) => !c.split(/[\\/]/).includes(".."), "« .. » interdit dans un chemin");
 
 const texteCourt = z.string().trim().min(1).max(200);
+const uneLigne = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((c) => !/[\r\n]/.test(c), "une seule ligne");
 
 const etapeSchema = z.object({ nom: z.enum(ETAPES), etat: z.enum(ETATS_ETAPE) }).strict();
 
@@ -101,10 +129,56 @@ const chapitreSchema = z
   })
   .strict();
 
-const accordAttenduSchema = z
-  .object({ accord: z.enum(ACCORDS), empreinte: empreinteSchema })
+/** Clé d'une partie à lire : minuscules, chiffres, tiret bas. */
+export const clePartieSchema = z.string().regex(/^[a-z][a-z0-9_]{1,31}$/, "clé de partie invalide");
+
+/** Une partie d'un accord (ex. promesse, sommaire) : permet de refuser l'une sans refuser l'autre. */
+const partieSchema = z
+  .object({
+    cle: clePartieSchema,
+    titre: texteCourt,
+    chemin: cheminRelatifSchema,
+    empreinte: empreinteSchema,
+  })
   .strict();
 
+const accordAttenduSchema = z
+  .object({
+    accord: z.enum(ACCORDS),
+    empreinte: empreinteSchema,
+    parties: z.array(partieSchema).max(20),
+  })
+  .strict();
+
+/** Un défaut relevé à la lecture du livre fini. Accepté = raison obligatoire. */
+const defautSchema = z
+  .object({
+    id: identifiantSchema,
+    gravite: z.enum(GRAVITES_DEFAUT),
+    chapitre: z.number().int().min(0).max(999).nullable(),
+    phrase: uneLigne(300),
+    extrait: z.string().trim().min(1).max(1000).optional(),
+    decision: z.enum(DECISIONS_DEFAUT),
+    raison: z.string().trim().min(1).max(2000).optional(),
+  })
+  .strict();
+
+/** Un schéma : état et empreinte permettent de refuser une demande « refaire » devenue fausse. */
+const schemaFigureSchema = z
+  .object({
+    id: identifiantSchema,
+    nom: texteCourt,
+    chemin: cheminRelatifSchema,
+    etat: z.enum(ETATS_SCHEMA),
+    empreinte: empreinteSchema.nullable(),
+  })
+  .strict();
+
+/**
+ * Règles de la dépense (vérifiées plus bas) : pas de doublon par étape, par langue ni par compte ;
+ * chaque détail somme au total ; le détail par langue contient toujours `fr` ; la dépense de
+ * chaque langue de `langues[]` est égale à sa ligne du détail par langue.
+ */
 const depenseSchema = z
   .object({
     totalCentimes: centimesSchema,
@@ -127,13 +201,26 @@ const langueSchema = z
     nom: texteCourt,
     etat: z.enum(ETATS_LANGUE),
     titreTraduit: z.string().trim().min(1).max(200).nullable(),
+    /**
+     * Empreinte du français SOURCE qui a été traduit. Nulle = jamais traduit.
+     * « en cours » : non nulle ; « à lire » et « prête » : non nulle et égale à `empreinteLivre` ;
+     * « à mettre à jour » : non nulle et différente de `empreinteLivre`.
+     */
     empreinteFrancaisTraduit: empreinteSchema.nullable(),
+    /** Avancement de la traduction, de 0 à 100 (0 tant que « pas commencée »). */
+    avancement: z.number().int().min(0).max(100),
     depenseCentimes: centimesSchema,
     plafondCentimes: centimesSchema,
+    /** Prix d'une mise à jour, en centimes ; nul si non mesuré (jamais 0 par défaut). */
+    estimationMiseAJourCentimes: centimesSchema.nullable(),
+    /** Fiche Amazon de cette langue, nulle tant qu'elle n'existe pas. */
+    ficheAmazon: cheminRelatifSchema.nullable(),
   })
   .strict();
 
 const fichierSchema = z.object({ nom: texteCourt, chemin: cheminRelatifSchema }).strict();
+
+const nouvelleSchema = z.object({ texte: uneLigne(200), le: dateIsoSchema }).strict();
 
 const base = z
   .object({
@@ -149,15 +236,23 @@ const base = z
     longueurVisee: z.number().int().positive().max(2_000_000),
     formatPapier: texteCourt,
     etat: z.enum(ETATS_GENERAUX),
+    /** Phrase d'état en français simple, affichée sur la carte (« Rien à faire »). */
+    phraseEtat: uneLigne(300),
+    /** Dernière nouvelle du suivi, avec sa date ; nulle si rien n'est encore arrivé. */
+    derniereNouvelle: nouvelleSchema.nullable(),
     etapes: z.array(etapeSchema).length(7),
     controles: z.array(controleSchema).max(100).default([]),
     chapitres: z.array(chapitreSchema).max(200),
     accordAttendu: accordAttenduSchema.nullable(),
+    defauts: z.array(defautSchema).max(200),
     /** Empreinte du livre français actuel, `null` tant qu'il n'est pas terminé. */
     empreinteLivre: empreinteSchema.nullable(),
     depense: depenseSchema,
-    schemas: z.array(fichierSchema).max(200),
+    schemas: z.array(schemaFigureSchema).max(200),
     couverture: cheminRelatifSchema.nullable(),
+    /** Fiche Amazon à copier, et demande d'image à copier pour la couverture. */
+    ficheAmazon: cheminRelatifSchema.nullable(),
+    demandeImage: cheminRelatifSchema.nullable(),
     fichiersPublies: z.array(fichierSchema).max(100),
     causePanne: z
       .string()
@@ -180,6 +275,12 @@ export const etatLivreSchema = base.superRefine((e, ctx) => {
   if (e.etat === "en_panne" && e.causePanne === null) {
     refuser(["causePanne"], "une panne exige une cause en français");
   }
+  if (e.etat === "termine" && e.empreinteLivre === null) {
+    refuser(["empreinteLivre"], "« terminé » exige l'empreinte du livre français");
+  }
+  if (Date.parse(e.misAJourLe) < Date.parse(e.creeLe)) {
+    refuser(["misAJourLe"], "la mise à jour ne peut pas précéder la création");
+  }
   if (new Set(e.etapes.map((x) => x.nom)).size !== e.etapes.length) {
     refuser(["etapes"], "chaque étape doit apparaître une seule fois");
   }
@@ -191,6 +292,36 @@ export const etatLivreSchema = base.superRefine((e, ctx) => {
     numeros.add(c.numero);
   });
 
+  if (e.accordAttendu) {
+    const cles = new Set<string>();
+    e.accordAttendu.parties.forEach((p, i) => {
+      if (cles.has(p.cle))
+        refuser(["accordAttendu", "parties", i, "cle"], `partie en double : ${p.cle}`);
+      cles.add(p.cle);
+    });
+  }
+
+  const idsDefauts = new Set<string>();
+  e.defauts.forEach((d, i) => {
+    if (idsDefauts.has(d.id)) refuser(["defauts", i, "id"], `défaut en double : ${d.id}`);
+    idsDefauts.add(d.id);
+    if (d.chapitre !== null && !numeros.has(d.chapitre)) {
+      refuser(["defauts", i, "chapitre"], `chapitre inconnu : ${d.chapitre}`);
+    }
+    if (d.decision === "accepte" && d.raison === undefined) {
+      refuser(["defauts", i, "raison"], "un défaut accepté exige une raison");
+    }
+  });
+
+  const idsSchemas = new Set<string>();
+  e.schemas.forEach((s, i) => {
+    if (idsSchemas.has(s.id)) refuser(["schemas", i, "id"], `schéma en double : ${s.id}`);
+    idsSchemas.add(s.id);
+    if (s.etat !== "en_preparation" && s.empreinte === null) {
+      refuser(["schemas", i, "empreinte"], "un schéma prêt ou à refaire exige une empreinte");
+    }
+  });
+
   const total = e.depense.totalCentimes;
   for (const detail of ["parEtape", "parLangue", "parCompte"] as const) {
     const somme = e.depense[detail].reduce((s, x) => s + x.centimes, 0);
@@ -198,21 +329,61 @@ export const etatLivreSchema = base.superRefine((e, ctx) => {
       refuser(["depense", detail], `la somme du détail (${somme}) diffère du total (${total})`);
     }
   }
+  const cleDetail = { parEtape: "etape", parLangue: "langue", parCompte: "compte" } as const;
+  for (const detail of ["parEtape", "parLangue", "parCompte"] as const) {
+    const vus = new Set<string>();
+    (e.depense[detail] as { centimes: number }[]).forEach((x, i) => {
+      const cle = String((x as unknown as Record<string, unknown>)[cleDetail[detail]]);
+      if (vus.has(cle)) refuser(["depense", detail, i], `doublon dans le détail : ${cle}`);
+      vus.add(cle);
+    });
+  }
+  if (!e.depense.parLangue.some((x) => x.langue === "fr")) {
+    refuser(["depense", "parLangue"], "le détail par langue contient toujours « fr »");
+  }
 
   const codes = new Set<string>();
   e.langues.forEach((l, i) => {
     if (codes.has(l.code)) refuser(["langues", i, "code"], `langue en double : ${l.code}`);
     codes.add(l.code);
-    if (l.etat !== "pas_commencee" && e.etat !== "termine") {
-      refuser(["langues", i, "etat"], "une langue ne commence qu'après la fin du livre français");
+    const ligne = e.depense.parLangue.find((x) => x.langue === l.code);
+    if (ligne === undefined) {
+      refuser(
+        ["langues", i, "depenseCentimes"],
+        "langue absente du détail de la dépense par langue",
+      );
+    } else if (ligne.centimes !== l.depenseCentimes) {
+      refuser(
+        ["langues", i, "depenseCentimes"],
+        `la dépense de la langue (${l.depenseCentimes}) diffère de sa ligne du détail (${ligne.centimes})`,
+      );
     }
-    if (
-      l.etat === "prete" &&
-      (l.empreinteFrancaisTraduit === null || l.empreinteFrancaisTraduit !== e.empreinteLivre)
-    ) {
+    if (l.etat === "pas_commencee") {
+      if (l.avancement !== 0) refuser(["langues", i, "avancement"], "pas commencée = avancement 0");
+      return;
+    }
+    if (e.empreinteLivre === null) {
       refuser(
         ["langues", i, "etat"],
-        "« prête » exige que le français traduit soit le français actuel",
+        "une langue ne commence qu'une fois le livre français terminé (empreinteLivre nulle)",
+      );
+      return;
+    }
+    const src = l.empreinteFrancaisTraduit;
+    if (src === null) {
+      refuser(
+        ["langues", i, "empreinteFrancaisTraduit"],
+        `« ${l.etat} » exige une empreinte source`,
+      );
+    } else if ((l.etat === "a_lire" || l.etat === "prete") && src !== e.empreinteLivre) {
+      refuser(
+        ["langues", i, "empreinteFrancaisTraduit"],
+        `« ${l.etat} » exige que le français traduit soit le français actuel`,
+      );
+    } else if (l.etat === "a_mettre_a_jour" && src === e.empreinteLivre) {
+      refuser(
+        ["langues", i, "empreinteFrancaisTraduit"],
+        "« à mettre à jour » exige une empreinte source différente de l'actuelle",
       );
     }
   });

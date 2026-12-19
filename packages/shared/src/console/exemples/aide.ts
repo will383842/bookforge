@@ -28,8 +28,7 @@ export function depense(
     totalCentimes: total,
     plafondCentimes: plafond,
     parEtape: detailEtape,
-    parLangue:
-      parLangue.length > 0 ? parLangue : total > 0 ? [{ langue: "fr", centimes: total }] : [],
+    parLangue: parLangue.length > 0 ? parLangue : [{ langue: "fr", centimes: total }],
     parCompte: total > 0 ? [{ compte: "A", centimes: total }] : [],
   };
 }
@@ -50,6 +49,11 @@ export const commun = {
   couverture: null,
   fichiersPublies: [],
   causePanne: null,
+  phraseEtat: "Rien à faire pour toi.",
+  derniereNouvelle: null,
+  ficheAmazon: null,
+  demandeImage: null,
+  defauts: [],
   langues: [],
   accordAttendu: null,
   empreinteLivre: null,

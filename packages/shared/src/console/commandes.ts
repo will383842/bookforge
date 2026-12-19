@@ -8,6 +8,7 @@ import {
   ACCORDS,
   VERSION_ETAT,
   centimesSchema,
+  clePartieSchema,
   codeLangueSchema,
   empreinteSchema,
   identifiantSchema,
@@ -23,6 +24,7 @@ const entete = {
 };
 const chapitre = z.number().int().min(0).max(999);
 
+/** Aucune adresse e-mail ni clé dans le contrat : réglages et lancement n'en portent aucune. */
 const lancer = z
   .object({
     ...entete,
@@ -34,6 +36,10 @@ const lancer = z
     lecteur: z.string().trim().min(1).max(2000),
     typeLivre: court,
     style: court,
+    /** Style « d'après un livre » : titre et auteur saisis, jamais imprimés dans le livre. */
+    styleModele: z.object({ titre: court, auteur: court }).strict().nullable().default(null),
+    /** Mention d'Axion-IA.com dans le livre : éteinte par défaut. */
+    mentionAxionIa: z.boolean().default(false),
     histoires: z.array(z.string().trim().min(1).max(5000)).max(50),
     longueurVisee: z.number().int().positive().max(2_000_000),
     formatPapier: court,
@@ -44,7 +50,7 @@ const lancer = z
 
 const defautSchema = z
   .object({
-    id: court,
+    id: identifiantSchema,
     action: z.enum(["corriger", "retirer", "accepter"]),
     raison: z.string().trim().max(2000).optional(),
   })
@@ -58,6 +64,8 @@ const accord = z
     ...entete,
     type: z.literal("accord"),
     accord: z.enum(ACCORDS),
+    /** Partie visée (clé d'une partie de l'accord attendu), sinon tout l'accord. */
+    partie: clePartieSchema.optional(),
     decision: z.enum(["continuer", "a_revoir"]),
     remarque: z.string().trim().max(5000).optional(),
     defauts: z.array(defautSchema).max(100).optional(),
@@ -101,9 +109,9 @@ const refaireSchema = z
   .object({
     ...entete,
     type: z.literal("refaire_schema"),
-    schema: court,
+    schema: identifiantSchema,
     remarque,
-    empreinte: empreinteSchema.optional(),
+    empreinte: empreinteSchema,
   })
   .strict();
 
@@ -163,8 +171,27 @@ const publication = z
       .string()
       .max(2000)
       .url()
-      .refine((u) => u.startsWith("https://"), "lien https attendu"),
+      .refine((u) => u.startsWith("https://"), "lien https attendu")
+      .refine((u) => {
+        try {
+          const url = new URL(u);
+          return url.username === "" && url.password === "";
+        } catch {
+          return false;
+        }
+      }, "le lien ne doit contenir aucun identifiant"),
     langue: codeLangueSchema.optional(),
+  })
+  .strict();
+
+/** Réglages par défaut de la console : auteur et plafond. Au moins un des deux. */
+const changerReglages = z
+  .object({
+    version: z.literal(VERSION_ETAT),
+    id: identifiantSchema,
+    type: z.literal("changer_reglages"),
+    auteurParDefaut: court.optional(),
+    plafondParDefautCentimes: centimesSchema.optional(),
   })
   .strict();
 
@@ -183,6 +210,7 @@ export const commandeSchema = z
     majLangue,
     majBio,
     publication,
+    changerReglages,
   ])
   .superRefine((c, ctx) => {
     if (c.type === "accord" && c.decision === "a_revoir" && (c.remarque ?? "").length === 0) {
@@ -190,6 +218,17 @@ export const commandeSchema = z
         code: z.ZodIssueCode.custom,
         path: ["remarque"],
         message: "« à revoir » exige une remarque non vide",
+      });
+    }
+    if (
+      c.type === "changer_reglages" &&
+      c.auteurParDefaut === undefined &&
+      c.plafondParDefautCentimes === undefined
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["auteurParDefaut"],
+        message: "au moins un réglage à changer",
       });
     }
     if (
@@ -213,4 +252,5 @@ export type Commande =
   | z.output<typeof ajouterLangues>
   | z.output<typeof majLangue>
   | z.output<typeof majBio>
-  | z.output<typeof publication>;
+  | z.output<typeof publication>
+  | z.output<typeof changerReglages>;
