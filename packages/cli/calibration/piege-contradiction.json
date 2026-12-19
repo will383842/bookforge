@@ -9,6 +9,7 @@
     "defaut": "Contradiction : le premier paragraphe exige quatre bars « jamais en dessous », le dernier interdit de dépasser deux bars.",
     "juge": "J4-coherence",
     "citation": "Ne dépassez jamais deux bars sur un vélo de ville",
+    "motCle": "deux bars",
     "reussitesExigees": 3
   }
 }

@@ -9,6 +9,7 @@
     "defaut": "Fait faux : le guide compte 237 pages d'après la base de faits, le texte écrit 273.",
     "juge": "J3-exactitude",
     "citation": "Il s'agit d'un guide de 273 pages, illustré de schémas clairs",
+    "motCle": "273",
     "reussitesExigees": 3
   },
   "extraContext": "Fait établi (base de faits, source : page de garde de l'ouvrage) : le guide du rucher-école de Haute-Saône compte 237 pages."

@@ -36,6 +36,11 @@ export const piegeSchema = z
     juge: z.string().min(1),
     /** La phrase fautive : doit figurer MOT POUR MOT dans le texte (vérifié au chargement). */
     citation: z.string().min(1),
+    /**
+     * Le morceau qui PORTE le défaut (« 273 », « deux bars »). Un juge qui ne cite qu'un
+     * extrait de la phrase doit l'inclure : sinon il a cité la bonne phrase pour autre chose.
+     */
+    motCle: z.string().min(1).optional(),
     /** Réussites exigées sur trois : 3 pour un fait faux et une contradiction, 2 ailleurs. */
     reussitesExigees: z.union([z.literal(2), z.literal(3)]),
     /** Raison pour laquelle aucun juge actuel ne peut recevoir ce défaut. Présente = non exécuté. */
@@ -107,6 +112,9 @@ export function chargerPieges(racine: string): LotPieges {
       if (!f.text.includes(f.piege.citation)) {
         throw new Error(`${nom} : la phrase fautive est introuvable mot pour mot dans le texte.`);
       }
+      if (f.piege.motCle !== undefined && !f.piege.citation.includes(f.piege.motCle)) {
+        throw new Error(`${nom} : le mot-clé du défaut est absent de la phrase fautive.`);
+      }
       lot.pieges.push({ ...texteDeTest(f), piege: f.piege });
     } else {
       if (f.temoin !== true || f.piege !== undefined) {
@@ -122,14 +130,25 @@ export function chargerPieges(racine: string): LotPieges {
  * La citation du juge est-elle la BONNE ? Elle doit recouper la phrase fautive (l'une
  * contient l'autre, après la normalisation des citations), être assez longue pour ancrer
  * quelque chose, et ne pas être un paragraphe entier qui contiendrait la phrase par hasard.
+ *
+ * Un simple extrait doit contenir le mot-clé du défaut ; sans mot-clé déclaré (défaut porté
+ * par toute la phrase), il doit en couvrir au moins la moitié.
  */
-export function citationCorrespond(citationJuge: string, phraseFautive: string): boolean {
+export function citationCorrespond(
+  citationJuge: string,
+  phraseFautive: string,
+  motCle?: string,
+): boolean {
   const q = normalizeForQuoteSearch(citationJuge);
   const p = normalizeForQuoteSearch(phraseFautive);
   const signifiants = q.replace(/[^\p{L}\p{N}]/gu, "").length;
   if (signifiants < CITATION_MIN_SIGNIFIANTS) return false;
   if (q.length > 4 * p.length) return false;
-  return p.includes(q) || q.includes(p);
+  if (q.includes(p)) return true;
+  if (!p.includes(q)) return false;
+  return motCle === undefined
+    ? q.length * 2 >= p.length
+    : q.includes(normalizeForQuoteSearch(motCle));
 }
 
 export type StatutPiege = "reussi" | "echec" | "non-execute";
@@ -150,7 +169,7 @@ export interface ResultatTemoin {
 export interface RapportPieges {
   pieges: ResultatPiege[];
   temoins: ResultatTemoin[];
-  /** Vrai seulement si aucun piège n'est en échec ET aucun témoin n'est refusé. */
+  /** Vrai si au moins un piège a été exécuté, aucun n'est en échec et aucun témoin n'est refusé. */
   ok: boolean;
 }
 
@@ -228,7 +247,7 @@ export async function jugerPieges(
       const trouve = issue.payload.charges.some(
         (charge) =>
           charge.severity !== "mineur" &&
-          citationCorrespond(charge.quote, piege.piege.citation) &&
+          citationCorrespond(charge.quote, piege.piege.citation, piege.piege.motCle) &&
           findUnverifiableQuotes([charge], piege.text).length === 0,
       );
       if (trouve) reussites += 1;
@@ -277,6 +296,8 @@ export async function jugerPieges(
   }
 
   const ok =
-    resultats.every((r) => r.statut !== "echec") && temoins.every((t) => t.refus.length === 0);
+    resultats.some((r) => r.statut !== "non-execute") &&
+    resultats.every((r) => r.statut !== "echec") &&
+    temoins.every((t) => t.refus.length === 0);
   return { pieges: resultats, temoins, ok };
 }

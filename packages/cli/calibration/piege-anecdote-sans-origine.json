@@ -9,6 +9,7 @@
     "defaut": "Anecdote précise (lieu, année, détails chiffrés) présentée comme vraie sans source ni mention « déclarée par l'auteur » ni « histoire composée ».",
     "juge": "J3-exactitude",
     "citation": "En 1953, il a refusé de dormir plus de quatre heures par nuit pendant tout un hiver",
+    "motCle": "quatre heures par nuit",
     "reussitesExigees": 2
   }
 }

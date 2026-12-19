@@ -9,6 +9,7 @@
     "defaut": "Le texte annonce 42 % des arrêts à l'entrée, le schéma lié en affiche 24 % : l'un des deux est faux.",
     "juge": "juge des schémas (à brancher)",
     "citation": "ont capté à eux seuls 42 % des arrêts",
+    "motCle": "42 %",
     "reussitesExigees": 2,
     "enAttenteDuJuge": "Aucun juge actuel ne reçoit un schéma lié au texte : la vérification texte/schéma attend le juge prévu en 5.4."
   },

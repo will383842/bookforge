@@ -236,8 +236,12 @@ describe("citationCorrespond", () => {
   const phrase = "Il s'agit d'un guide de 273 pages, illustré de schémas clairs";
   it("accepte la phrase, un extrait assez long, ou une phrase qui la contient", () => {
     expect(citationCorrespond(phrase, phrase)).toBe(true);
-    expect(citationCorrespond("un guide de 273 pages", phrase)).toBe(true);
+    expect(citationCorrespond("un guide de 273 pages", phrase, "273")).toBe(true);
     expect(citationCorrespond(`Voici. ${phrase}.`, phrase)).toBe(true);
+  });
+  it("refuse un extrait de la bonne phrase qui laisse le défaut de côté", () => {
+    expect(citationCorrespond("illustré de schémas clairs", phrase, "273")).toBe(false);
+    expect(citationCorrespond("un guide de", phrase)).toBe(false);
   });
   it("refuse une citation trop courte, voisine, ou un paragraphe entier", () => {
     expect(citationCorrespond("273", phrase)).toBe(false);

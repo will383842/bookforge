@@ -51,7 +51,7 @@ texte est un choix, pas un réflexe.
 
 Douze textes où UN défaut a été posé exprès, plus deux témoins sains. Ils servent à
 prouver qu'un juge **voit** un défaut avant de lui confier un vrai livre
-(`chaine.md` § 3). Lancement : `runCalibrate({ pieges: true })` (voir « Limites » plus bas).
+(`chaine.md` § 3). Lancement : `pnpm bookforge calibrate --pieges` (voir « Limites » plus bas).
 
 **Ces textes sont écrits par une IA, inventés pour le test : ils ne remplacent pas de
 vrais lecteurs** (un enfant d'environ 12 ans, puis des adultes). Un juge qui réussit ici
@@ -89,7 +89,5 @@ Règles de l'épreuve :
 
 ### Limites
 
-- Le drapeau `--pieges` n'est pas encore branché dans `packages/cli/src/index.ts` (hors du
-  périmètre de la tâche 5.1) : il faut une ligne là-bas pour l'exposer en ligne de commande.
 - En mode simulé, la passerelle MOCK par défaut ne trouve aucun défaut : seul un faux juge
   injecté (les tests) ou `--real` prouve quelque chose. Aucun essai réel n'a été fait.
