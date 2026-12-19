@@ -235,10 +235,10 @@ describe("le broché n'a AUCUN chiffre d'argent dans le kit", () => {
     );
     const readme = readFileSync(join(manifeste.dir, "README.md"), "utf8");
     expect(readme).toContain("Le broché");
-    // À la main, barème eu : 0,75 + 200 × 0,012 = 3,15 € d'impression ; plancher = 3,15 / 0,6
-    // = 5,25 €. Les deux nombres doivent être écrits, pas seulement le second.
+    // À la main, barème eu : 0,75 + 200 × 0,012 = 3,15 € d'impression ; plancher à 50 % (sous 9,99 €) = 3,15 / 0,5
+    // = 6,30 €. Les deux nombres doivent être écrits, pas seulement le second.
     expect(readme).toMatch(/3[.,]15/);
-    expect(readme).toMatch(/5[.,]25/);
+    expect(readme).toMatch(/6[.,]30/);
   });
 
   it("SANS intérieur de broché, le kit ne parle pas de prix plancher", () => {

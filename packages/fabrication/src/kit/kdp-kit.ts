@@ -32,7 +32,13 @@ import {
   shareableQuotesSchema,
   type KdpKit,
 } from "@bookforge/shared";
-import { KDP_PRICING, ebookRoyalty, printingCost, type Marketplace } from "../kdp-pricing.js";
+import {
+  KDP_PRICING,
+  ebookRoyalty,
+  printingCost,
+  prixMinimumBroche,
+  type Marketplace,
+} from "../kdp-pricing.js";
 import { exportChecklistSchema, renderChecklistMarkdown } from "./checklist.js";
 import { cheminDansDossier, estNomDeSortieSur, purgerFichiersGeres } from "./dossier.js";
 
@@ -292,7 +298,7 @@ export function verifyPrices(kit: KdpKit, epubSizeBytes: number): VerifiedPrice[
  *
  * `printingCost` et `printRoyalty` savaient le calculer depuis le lot 6 et n'étaient
  * appelés par AUCUN module de production : le kit envoyait fixer un prix de broché sans dire
- * lequel est viable. Sous le plancher (impression ÷ 0,60), KDP refuse le prix — ou l'accepte
+ * lequel est viable. Sous le plancher (impression ÷ taux papier, 50 % ou 60 % selon le prix), KDP refuse le prix — ou l'accepte
  * à marge nulle, ce qui est pire parce que ça ne se voit qu'au premier relevé.
  *
  * Les DEUX nombres sont écrits, pas seulement le plancher : un utilisateur qui voit d'où
@@ -315,12 +321,12 @@ function prixPlancherBroche(entree: KdpKitInputParsed): string {
     return "";
   }
   const devise = KDP_MARKETPLACE_CURRENCY[marche];
-  // Le prochain centime AU-DESSUS du point mort, jamais un arrondi au plus proche qui peut
-  // retomber dessous — même règle que `printRoyalty`.
-  const plancher = Math.ceil((impression / KDP_PRICING.rates.print - 1e-9) * 100) / 100;
+  // Même règle que `printRoyalty` : minimum par morceaux (50 % sous le seuil, 60 % dès lui).
+  const plancher = prixMinimumBroche(impression, devise);
+  const seuil = KDP_PRICING.printRates[devise as keyof typeof KDP_PRICING.printRates].seuil;
   return (
     `- **Prix plancher** : l'impression de ${entree.printPageCount} pages coûte ` +
-    `${impression.toFixed(2)} ${devise} ; KDP verse 60 % du prix moins l'impression, donc ` +
+    `${impression.toFixed(2)} ${devise} ; KDP verse 50 % du prix hors taxe sous ${seuil.toFixed(2)} ${devise} et 60 % à partir de ce seuil, moins l'impression, donc ` +
     `tout prix sous **${plancher.toFixed(2)} ${devise}** est refusé ou vous laisse une marge ` +
     `nulle (annexe 99 K.3)
 `

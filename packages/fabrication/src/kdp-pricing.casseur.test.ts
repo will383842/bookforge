@@ -176,8 +176,11 @@ describe("printRoyalty — le prix minimum viable EXACT", () => {
     );
   });
 
-  it("200 pages com : 5,67 $ est réellement viable (3,402 ≥ 3,40) et rend 0,00 — tient", () => {
-    expect(printRoyalty({ listPrice: 5.67, marketplace: "com", pageCount: 200 }).royalty).toBe(0);
+  it("200 pages com : 5,67 $ n'est PLUS viable (50 % sous 9,99 : 2,835 < 3,40) ; le minimum est 6,80 $ et rend 0,00", () => {
+    expect(() =>
+      printRoyalty({ listPrice: 5.67, marketplace: "com", pageCount: 200 }),
+    ).toThrowError(/négative.*6\.8/s);
+    expect(printRoyalty({ listPrice: 6.8, marketplace: "com", pageCount: 200 }).royalty).toBe(0);
   });
 });
 

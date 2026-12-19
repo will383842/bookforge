@@ -10,6 +10,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  prixMinimumBroche,
+  tauxPapier,
   KDP_PRICING,
   ebookRoyalty,
   printRoyalty,
@@ -163,5 +165,54 @@ describe("royaltyGrid — la grille du kit KDP (docs/13 §3)", () => {
     // 2,99 € avec 15 Mo : 70 % → 0,7 × (2,99 − 1,80) = 0,83 € ; 35 % → 1,05 €.
     const grille = royaltyGrid({ fileSizeBytes: 15 * MB, listPrices: { fr: 2.99 } });
     expect(grille[0]?.recommendedPlan).toBe(35);
+  });
+});
+
+describe("taux papier : 50 % sous le seuil, 60 % dès le seuil (KDP G201834330, 2026-12-19)", () => {
+  it.each([
+    ["USD", 9.98, 0.5],
+    ["USD", 9.99, 0.6],
+    ["EUR", 9.98, 0.5],
+    ["EUR", 9.99, 0.6],
+  ])("%s à %s : taux %s", (devise, prix, taux) => {
+    expect(tauxPapier(prix, devise)).toBe(taux);
+  });
+
+  it("devise sans taux vérifié : refus", () => {
+    expect(() => tauxPapier(10, "JPY")).toThrow();
+  });
+
+  it("printRoyalty applique le taux du prix : 9,98 € (200 p.) = 0,5 × 9,98 − 3,15 ; 9,99 € = 0,6 × 9,99 − 3,15", () => {
+    expect(printRoyalty({ listPrice: 9.98, marketplace: "fr", pageCount: 200 }).royalty).toBe(1.84);
+    expect(printRoyalty({ listPrice: 9.99, marketplace: "fr", pageCount: 200 }).royalty).toBe(2.84);
+  });
+});
+
+describe("prixMinimumBroche — minimum par morceaux", () => {
+  it("devise sans taux vérifié : refus", () => {
+    expect(() => prixMinimumBroche(3, "JPY")).toThrow();
+  });
+  it("impression 5,79 € : minimum 9,99 € (le seuil), redevance 0,20 à 9,99", () => {
+    expect(prixMinimumBroche(5.79, "EUR")).toBe(9.99);
+    expect(0.6 * 9.99 - 5.79).toBeCloseTo(0.204, 6);
+  });
+  it("impression 3,40 $ : minimum 6,80 $, et non 5,67", () => {
+    expect(prixMinimumBroche(3.4, "USD")).toBe(6.8);
+  });
+  it("impression élevée 7,00 : minimum 11,67", () => {
+    expect(prixMinimumBroche(7, "USD")).toBe(11.67);
+  });
+  it("propriété : redevance ≥ 0 au minimum, < 0 un centime dessous (sauf si le minimum est le seuil : ≤ 0)", () => {
+    for (let imp = 1.0; imp <= 12; imp = Math.round((imp + 0.07) * 100) / 100) {
+      for (const devise of ["USD", "EUR"]) {
+        const min = prixMinimumBroche(imp, devise);
+        const seuil = 9.99;
+        const brute = (p: number) => tauxPapier(p, devise) * p - imp;
+        expect(brute(min)).toBeGreaterThanOrEqual(-1e-9);
+        const dessous = Math.round((min - 0.01) * 100) / 100;
+        if (min === seuil) expect(brute(dessous)).toBeLessThanOrEqual(1e-9);
+        else expect(brute(dessous)).toBeLessThan(0);
+      }
+    }
   });
 });

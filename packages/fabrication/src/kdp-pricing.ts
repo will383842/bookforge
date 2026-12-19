@@ -21,7 +21,17 @@ export const KDP_PRICING = {
   verifiedAt: "2026-08-05",
   source: "https://kdp.amazon.com/en_US/help/topic/G200634500 (+ G201834340)",
   /** Redevance ebook : 70 % = 0,70 × (prix − livraison) ; 35 % = 0,35 × prix. */
-  rates: { plan70: 0.7, plan35: 0.35, print: 0.6 },
+  rates: { plan70: 0.7, plan35: 0.35 },
+  /**
+   * Taux papier PAR DEVISE : 50 % sous le seuil, 60 % à partir du seuil (prix de vente
+   * hors taxe). Source : https://kdp.amazon.com/en_US/help/topic/G201834330, lue le
+   * 2026-12-19. Seules les devises des places de marché gérées par le module figurent ici.
+   */
+  printRates: {
+    USD: { seuil: 9.99, tauxSous: 0.5, tauxDes: 0.6 },
+    EUR: { seuil: 9.99, tauxSous: 0.5, tauxDes: 0.6 },
+    GBP: { seuil: 7.99, tauxSous: 0.5, tauxDes: 0.6 },
+  },
   /**
    * Les devises viennent de `@bookforge/shared` et ne sont plus recopiées ici : c'est le
    * schéma qui valide `KdpPrice.currency`, et deux tables de devises ont déjà laissé passer
@@ -51,6 +61,45 @@ export const KDP_PRICING = {
 } as const;
 
 export type Marketplace = keyof typeof KDP_PRICING.marketplaces;
+
+type DevisePapier = keyof typeof KDP_PRICING.printRates;
+
+/** La SEULE source du taux papier : 50 % sous le seuil de la devise, 60 % à partir de lui. */
+export function tauxPapier(prix: number, devise: string): number {
+  const bareme = (
+    KDP_PRICING.printRates as Record<string, (typeof KDP_PRICING.printRates)[DevisePapier]>
+  )[devise];
+  if (bareme === undefined) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Aucun taux papier vérifié pour la devise ${devise} : calcul de redevance refusé.`,
+      { devise },
+    );
+  }
+  return prix >= bareme.seuil ? bareme.tauxDes : bareme.tauxSous;
+}
+
+/**
+ * Prix minimum viable d'un broché, au centime, par morceaux (le taux saute au seuil) :
+ * m50 = plafond(impression / 0,5) ; si m50 < seuil c'est le minimum, sinon le plus grand de
+ * (seuil, plafond(impression / 0,6)). Le − 1e-9 protège des erreurs d'arrondi flottant.
+ */
+export function prixMinimumBroche(impression: number, devise: string): number {
+  const bareme = (
+    KDP_PRICING.printRates as Record<string, (typeof KDP_PRICING.printRates)[DevisePapier]>
+  )[devise];
+  if (bareme === undefined) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Aucun taux papier vérifié pour la devise ${devise} : prix minimum refusé.`,
+      { devise },
+    );
+  }
+  const plafond = (v: number): number => Math.ceil((v - 1e-9) * 100) / 100;
+  const m50 = plafond(impression / bareme.tauxSous);
+  if (m50 < bareme.seuil) return m50;
+  return Math.max(bareme.seuil, plafond(impression / bareme.tauxDes));
+}
 
 const marketplaceSchema = z.enum(
   Object.keys(KDP_PRICING.marketplaces) as [Marketplace, ...Marketplace[]],
@@ -199,18 +248,19 @@ export interface PrintRoyalty {
   royalty: number;
 }
 
-/** Redevance broché : 60 % × prix − impression. Une redevance négative est REFUSÉE. */
+/** Redevance broché : taux papier (50 % ou 60 %, voir `tauxPapier`) × prix − impression. Négative = REFUSÉE. */
 export function printRoyalty(input: z.input<typeof printInputSchema>): PrintRoyalty {
   const { listPrice, marketplace, pageCount } = printInputSchema.parse(input);
   const impression = printingCost(pageCount, marketplace);
   // La garde s'applique à la valeur BRUTE, avant tout arrondi : 3,83 $ donnait une
   // redevance vraie de −0,002 que l'arrondi ramenait à −0, et « −0 < 0 » est faux —
   // l'outil validait un prix que KDP refuse (casseur lot 6, B3).
-  const brute = KDP_PRICING.rates.print * listPrice - impression;
+  const devise = KDP_PRICING.marketplaces[marketplace].currency;
+  const brute = tauxPapier(listPrice, devise) * listPrice - impression;
   if (brute < -1e-9) {
     // Le minimum viable est le PROCHAIN centime au-dessus du point mort, jamais un
     // arrondi au plus proche qui peut retomber dessous.
-    const minimum = Math.ceil((impression / KDP_PRICING.rates.print - 1e-9) * 100) / 100;
+    const minimum = prixMinimumBroche(impression, devise);
     throw new Error(
       `Redevance négative (${brute.toFixed(4)}) : le prix ${listPrice} ne couvre pas ` +
         `l'impression (${impression}). KDP refuse un tel prix — le minimum viable est ${minimum}.`,
@@ -219,7 +269,7 @@ export function printRoyalty(input: z.input<typeof printInputSchema>): PrintRoya
   const royalty = centimes(Math.max(0, brute));
   return {
     marketplace,
-    currency: KDP_PRICING.marketplaces[marketplace].currency,
+    currency: devise,
     listPrice,
     printingCost: impression,
     royalty,
