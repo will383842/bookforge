@@ -1,193 +1,99 @@
 import type { ReactNode } from "react";
-import {
-  AUDIENCES,
-  BRAND_LEVELS,
-  BRAND_MENTIONS_DEFAUT,
-  BRAND_MENTIONS_MAX,
-  COVER_MODES,
-  LONG_FORMAT_THRESHOLD,
-  MAX_QUALITY_LOOPS_DEFAULT,
-  SHORT_FORMAT_THRESHOLD,
-  TARGET_WORDS_MAX,
-  TARGET_WORDS_MIN,
-  getRuntime,
-  launchOptionsSchema,
-} from "@bookforge/shared";
-import { BandeauErreur } from "@/components/ui";
-import { Reparer } from "@/components/reparer";
-import { FormulaireNouveauLivre, type MouleChoisissable, type Reglages } from "./formulaire";
-import { prisma } from "@/lib/donnees";
-
-/** Libellés et aides des cinq publics de l'annexe 99 L.2bis. */
-const AIDE_AUDIENCE: Record<string, { libelle: string; aide: string }> = {
-  dirigeants: { libelle: "Dirigeants", aide: "Décident, délèguent, lisent peu et vite." },
-  "grand-public": { libelle: "Grand public", aide: "Aucun prérequis supposé." },
-  debutants: { libelle: "Débutants", aide: "Découvrent le sujet, veulent des pas à pas." },
-  experts: { libelle: "Experts", aide: "En vivent — la banalité leur fera fermer le livre." },
-  tous: { libelle: "Tous publics", aide: "Le texte ménage les deux extrêmes." },
-};
-
-const AIDE_MARQUE: Record<string, { libelle: string; aide: string }> = {
-  aucune: { libelle: "Aucune", aide: "Zéro référence à la marque — vérifié mécaniquement." },
-  "mention-discrete": {
-    libelle: "Mention discrète",
-    aide: "Bio, page dédiée, deux références au plus.",
-  },
-  "livre-de-marque": { libelle: "Livre de marque", aide: "La méthode maison en fil rouge." },
-};
-
-const AIDE_COUVERTURE: Record<string, { libelle: string; aide: string }> = {
-  ia: { libelle: "Fond généré", aide: "une image d'arrière-plan produite pour ce livre" },
-  import: { libelle: "Image importée", aide: "vous fournirez le fond vous-même" },
-  svg: { libelle: "Gabarit typographique", aide: "composition vectorielle, sans image" },
-};
-
-function choix(
-  valeurs: readonly string[],
-  aides: Record<string, { libelle: string; aide: string }>,
-): { valeur: string; libelle: string; aide: string }[] {
-  return valeurs.map((valeur) => ({
-    valeur,
-    libelle: aides[valeur]?.libelle ?? valeur,
-    aide: aides[valeur]?.aide ?? "",
-  }));
-}
-
-/**
- * Le référentiel et les DÉFAUTS — le schéma d'abord, la CONFIGURATION DE L'UTILISATEUR
- * ensuite.
- *
- * Les défauts du schéma ne sont pas recopiés : ils sont obtenus en demandant à
- * `launchOptionsSchema` ce qu'il fait d'un formulaire vide. C'est la seule façon d'être
- * certain que l'écran pré-sélectionne exactement ce que le pipeline appliquerait — la
- * version précédente les avait recopiés à la main, et deux avaient déjà divergé.
- *
- * Puis `config.json` a le dernier mot : la section `defaults` de docs/02 §4 existe pour
- * régler CE formulaire, et personne ne la lisait — `bookforge config set
- * defaults.wordCount 5000` se validait, s'écrivait, s'affichait dans Réglages… et le
- * wizard proposait toujours la constante du schéma. Un réglage que rien ne lit n'est pas
- * un réglage : c'est un fichier. (Trouvé par l'audit du 2026-08-09 : le livre de test
- * réglé à 5 000 mots est parti à 25 000.)
- */
-function reglagesDuWizard(defauts_config: {
-  moldSlug: string;
-  audienceSlug: string;
-  wordCount: number;
-  locales: readonly string[];
-  formats: readonly string[];
-  brandLevel: string;
-}): Reglages {
-  const defauts = launchOptionsSchema.parse({ title: "—" });
-  return {
-    audiences: choix(AUDIENCES, AIDE_AUDIENCE),
-    marques: choix(BRAND_LEVELS, AIDE_MARQUE),
-    couvertures: choix(COVER_MODES, AIDE_COUVERTURE),
-    motsMin: TARGET_WORDS_MIN,
-    motsMax: TARGET_WORDS_MAX,
-    motsDefaut: bornerLesMots(defauts_config.wordCount),
-    seuilCourt: SHORT_FORMAT_THRESHOLD,
-    seuilLong: LONG_FORMAT_THRESHOLD,
-    bouclesDefaut: MAX_QUALITY_LOOPS_DEFAULT,
-    mouleDefaut: defauts_config.moldSlug || defauts.mold,
-    audienceDefaut: defauts_config.audienceSlug || defauts.audience,
-    marqueDefaut: defauts_config.brandLevel || defauts.brand,
-    mentionsDefaut: BRAND_MENTIONS_DEFAUT,
-    mentionsMax: BRAND_MENTIONS_MAX,
-    localesDefaut:
-      defauts_config.locales.length > 0 ? [...defauts_config.locales] : [...defauts.locales],
-    formatsDefaut:
-      defauts_config.formats.length > 0 ? [...defauts_config.formats] : [...defauts.formats],
-  };
-}
-
-/**
- * La valeur configurée, RAMENÉE dans les bornes du curseur. Un `wordCount` hors bornes
- * placerait le curseur sur une valeur qu'il ne sait pas représenter : l'écran afficherait
- * un chiffre et enverrait l'autre.
- */
-function bornerLesMots(mots: number): number {
-  return Math.min(TARGET_WORDS_MAX, Math.max(TARGET_WORDS_MIN, mots));
-}
+import Link from "next/link";
+import { BandeauErreur, EtatVide } from "@/components/ui";
+import { listerBrouillons, type ListeBrouillons as Liste } from "@/lib/nouveau/depot";
+import { BoutonCommencer, ListeBrouillons } from "./liste";
 
 export const dynamic = "force-dynamic";
 
 /**
- * NOUVEAU LIVRE — le wizard (docs/14 §2, « 3 étapes, 60 secondes »).
- *
- * Exigence UX 1 : « lancer un livre depuis zéro : ≤ 4 clics + saisie du titre ». Le
- * compte tenu ici : Bibliothèque → « Nouveau livre » (1), saisie du titre, « Suivant »
- * (2), « Suivant » (3) puisque tous les choix ont un défaut pré-sélectionné, puis
- * « Générer » (4). Aucun champ obligatoire hors le titre.
+ * NOUVEAU LIVRE (tâche 3.8d) : tes brouillons, et le bouton pour en commencer un. Rien ne
+ * demande la base de données : les brouillons vivent dans le dossier de la console.
  */
-export default async function NouveauLivre(): Promise<ReactNode> {
-  let moules: MouleChoisissable[];
-  let personas: { id: string; penName: string }[];
-  let narrations: { id: string; name: string }[];
+export default async function NouveauLivre({
+  searchParams,
+}: {
+  searchParams: Promise<{ probleme?: string }>;
+}): Promise<ReactNode> {
+  const { probleme } = await searchParams;
+  let liste: Liste;
   try {
-    const db = prisma();
-    const [lignesMoules, lignesPersonas, lignesNarrations] = await Promise.all([
-      // `Mold` porte sa description DANS sa config (docs/10 §4) : la sortir ici évite
-      // que chaque écran aille la repêcher à sa façon.
-      db.mold.findMany({
-        orderBy: { name: "asc" },
-        select: { key: true, name: true, config: true },
-      }),
-      db.authorPersona.findMany({
-        where: { deletedAt: null },
-        orderBy: { penName: "asc" },
-        select: { id: true, penName: true },
-      }),
-      db.narrationProfile.findMany({
-        orderBy: { name: "asc" },
-        select: { id: true, name: true },
-      }),
-    ]);
-    moules = lignesMoules.map((moule) => ({
-      key: moule.key,
-      name: moule.name,
-      description:
-        typeof (moule.config as { description?: unknown } | null)?.description === "string"
-          ? (moule.config as { description: string }).description
-          : null,
-    }));
-    personas = lignesPersonas;
-    narrations = lignesNarrations;
+    liste = await listerBrouillons();
   } catch {
     return (
       <BandeauErreur
-        cause="Impossible de lire le référentiel des moules et des personas."
-        reparation="La base de données ne répond pas : `bookforge up` relance les services."
-        action={<Reparer commande="bookforge up" libelle="Copier la commande de réparation" />}
-      />
-    );
-  }
-
-  if (moules.length === 0 || personas.length === 0) {
-    return (
-      <BandeauErreur
-        cause="Le référentiel est vide : aucun moule ou aucun persona."
-        reparation="Les seeds n'ont pas encore tourné. `pnpm --filter @bookforge/db seed` les installe."
+        cause="Les brouillons ne peuvent pas être lus."
+        reparation="Le dossier de la console n'est pas accessible. Vérifie qu'il existe et que tu peux y écrire, puis réessaie."
         action={
-          <Reparer
-            commande="pnpm --filter @bookforge/db seed"
-            libelle="Copier la commande d'installation"
-          />
+          <Link
+            href="/nouveau"
+            className="inline-flex min-h-11 items-center rounded-full border-2 border-encre px-4 font-bold"
+          >
+            Réessayer
+          </Link>
         }
       />
     );
   }
 
-  // `reload: true` : le wizard doit lire le `config.json` d'AUJOURD'HUI — un réglage posé
-  // par `bookforge config set` pendant que le studio tourne s'applique au prochain écran,
-  // pas au prochain redémarrage.
-  const { config } = getRuntime({ reload: true });
-
   return (
-    <FormulaireNouveauLivre
-      moules={moules}
-      personas={personas}
-      narrations={narrations}
-      reglages={reglagesDuWizard(config.defaults)}
-    />
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <h1 className="font-edition text-3xl font-semibold tracking-tight">
+          Nouveau <i>livre</i>
+        </h1>
+        <p className="max-w-prose text-encre-douce">
+          Neuf questions, une par écran. Tes réponses sont gardées au fur et à mesure : tu peux
+          fermer et reprendre plus tard.
+        </p>
+      </div>
+
+      {probleme === "1" && (
+        <p role="status" className="text-danger">
+          Le brouillon n'a pas pu être créé sur ce PC. Réessaie.
+        </p>
+      )}
+
+      <BoutonCommencer />
+
+      {liste.abimes.length > 0 && (
+        <div className="rounded-[var(--radius-carte)] border border-danger/40 bg-danger-doux px-5 py-4">
+          <p className="font-medium text-danger">
+            {liste.abimes.length === 1
+              ? "Un brouillon était illisible"
+              : `${liste.abimes.length} brouillons étaient illisibles`}
+            , il a été mis de côté sans être effacé.
+          </p>
+        </div>
+      )}
+
+      <section aria-labelledby="titre-brouillons" className="space-y-3">
+        <h2 id="titre-brouillons" className="text-xl font-bold">
+          Tes brouillons
+        </h2>
+        {liste.brouillons.length === 0 ? (
+          <EtatVide
+            titre="Aucun brouillon"
+            explication="Quand tu commenceras un livre, il apparaîtra ici jusqu'à son lancement."
+          />
+        ) : (
+          <ListeBrouillons
+            brouillons={liste.brouillons.map((b) => ({
+              id: b.id,
+              titre: b.titre,
+              etape: b.etape,
+              modifieLe: b.modifieLe,
+            }))}
+          />
+        )}
+      </section>
+
+      <p className="text-sm text-encre-douce">
+        Un livre déjà commencé avant cette console ?{" "}
+        <Link href="/nouveau/ancien" className="underline">
+          Ancien formulaire (anciens livres)
+        </Link>
+      </p>
+    </div>
   );
 }

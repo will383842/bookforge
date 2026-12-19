@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listerIdentifiants } from "../depot-local";
+import type { Brouillon } from "./brouillon";
 import {
   creerBrouillon,
   enregistrerReponses,
@@ -10,6 +11,12 @@ import {
   listerBrouillons,
   supprimerBrouillon,
 } from "./depot";
+
+/** Le brouillon lu, ou une erreur claire si le fichier manque ou est abîmé. */
+function lu(r: Awaited<ReturnType<typeof lireBrouillon>>): Brouillon {
+  if (typeof r === "string") throw new Error(`brouillon ${r}`);
+  return r;
+}
 
 let dossier: string;
 beforeEach(async () => {
@@ -35,8 +42,8 @@ describe("dépôt des brouillons", () => {
     const r = await enregistrerReponses(b.id, b.version, { titre: "Le prix du silence", etape: 1 });
     expect(r.ok).toBe(true);
     const relu = await lireBrouillon(b.id);
-    expect(relu && relu !== "abime" && relu.titre).toBe("Le prix du silence");
-    expect(relu && relu !== "abime" && relu.etape).toBe(1);
+    expect(lu(relu).titre).toBe("Le prix du silence");
+    expect(lu(relu).etape).toBe(1);
   });
 
   it("garde le titre au caractère près, y compris texte trop long", async () => {
@@ -44,7 +51,7 @@ describe("dépôt des brouillons", () => {
     const titre = "É".repeat(260) + " « 7 » ";
     await enregistrerReponses(b.id, b.version, { titre });
     const relu = await lireBrouillon(b.id);
-    expect(relu && relu !== "abime" && relu.titre).toBe(titre);
+    expect(lu(relu).titre).toBe(titre);
   });
 
   it("ne change jamais l'identifiant de commande, même si on essaie", async () => {
@@ -52,7 +59,7 @@ describe("dépôt des brouillons", () => {
     const r = await enregistrerReponses(b.id, b.version, { idCommande: "c-autre0001" } as never);
     expect(r.ok).toBe(false);
     const relu = await lireBrouillon(b.id);
-    expect(relu && relu !== "abime" && relu.idCommande).toBe(b.idCommande);
+    expect(lu(relu).idCommande).toBe(b.idCommande);
   });
 
   it("monte la version à chaque enregistrement et refuse une version périmée sans rien perdre", async () => {
@@ -63,7 +70,7 @@ describe("dépôt des brouillons", () => {
     expect(perime.ok).toBe(false);
     expect(!perime.ok && perime.conflit).toBe(true);
     const relu = await lireBrouillon(b.id);
-    expect(relu && relu !== "abime" && relu.sujet).toBe("Premier");
+    expect(lu(relu).sujet).toBe("Premier");
   });
 
   it("refuse un champ inconnu et une valeur du mauvais type", async () => {

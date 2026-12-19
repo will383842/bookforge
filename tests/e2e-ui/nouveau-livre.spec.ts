@@ -26,7 +26,17 @@ test.beforeAll(async () => {
   dossier = mkdtempSync(join(tmpdir(), "nouveau-e2e-"));
   serveur = spawn(
     "pnpm",
-    ["--filter", "@bookforge/studio", "exec", "next", "start", "--port", PORT, "--hostname", "127.0.0.1"],
+    [
+      "--filter",
+      "@bookforge/studio",
+      "exec",
+      "next",
+      "start",
+      "--port",
+      PORT,
+      "--hostname",
+      "127.0.0.1",
+    ],
     {
       cwd: RACINE,
       stdio: "ignore",
@@ -114,7 +124,7 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await expect(page.getByLabel("Titre du livre")).toHaveValue(titre);
   // Auteur obligatoire.
   await continuer(page);
-  await expect(page.getByRole("alert")).toContainText("auteur");
+  await expect(page.getByTestId("erreur")).toContainText("auteur");
   await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
   await expect(page.getByRole("link", { name: "Compléter la fiche" })).toHaveAttribute(
     "href",
@@ -130,7 +140,7 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await expect(page.getByRole("radio", { name: /Changer sa façon de voir/ })).toBeVisible();
   await expect(page.getByRole("radio")).toHaveCount(6);
   await continuer(page);
-  await expect(page.getByRole("alert")).toContainText("type");
+  await expect(page.getByTestId("erreur")).toContainText("type");
   await page.getByRole("radio", { name: /Guide pratique/ }).check();
   await continuer(page);
 
@@ -140,7 +150,7 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
     "ni l'auteur ni le livre ne seront cités",
   );
   await continuer(page);
-  await expect(page.getByRole("alert").first()).toContainText("livre");
+  await expect(page.getByTestId("erreur").first()).toContainText("livre");
   await page.getByLabel("Titre du livre modèle").fill("Un livre que j'aime");
   await page.getByLabel("Auteur du livre modèle").fill("Quelqu'un d'autre");
   await continuer(page);
@@ -158,7 +168,7 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await expect(page.getByRole("radio")).toHaveCount(0);
   await axion.check();
   await continuer(page);
-  await expect(page.getByRole("alert")).toContainText("où parler");
+  await expect(page.getByTestId("erreur")).toContainText("où parler");
   await page.getByRole("radio", { name: /À la fin/ }).check();
   await continuer(page);
 
@@ -178,7 +188,8 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await expect(recap).toContainText("75,50 $");
   await expect(page.getByTestId("estimation")).toContainText("estimation");
   await expect(page.getByTestId("estimation")).toContainText("42 $");
-  if (CAPTURES) await page.screenshot({ path: join(CAPTURES, "nouveau-9-1280.png"), fullPage: true });
+  if (CAPTURES)
+    await page.screenshot({ path: join(CAPTURES, "nouveau-9-1280.png"), fullPage: true });
 
   // Le lancement n'est pas branché : aucun bouton Lancer, la phrase honnête à la place.
   await expect(page.getByRole("button", { name: /Lancer/ })).toHaveCount(0);
@@ -249,7 +260,10 @@ test("fermeture au milieu puis reprise ; plusieurs brouillons ; suppression conf
   await expect(liste.first()).toContainText("Brouillon B");
 
   // Reprise du brouillon A : au bon écran, avec le texte.
-  await liste.filter({ hasText: "Brouillon A" }).getByRole("link", { name: /Reprendre/ }).click();
+  await liste
+    .filter({ hasText: "Brouillon A" })
+    .getByRole("link", { name: /Reprendre/ })
+    .click();
   await expect(neuve.getByRole("heading", { level: 1, name: /De quoi parle/ })).toBeVisible();
   await expect(neuve.getByLabel("De quoi parle le livre ?")).toHaveValue(
     "Sujet gardé après fermeture.",
@@ -274,14 +288,14 @@ test("un texte trop long est nommé avec son dépassement, et rien n'est coupé"
   await page.getByLabel("Titre du livre").fill("T".repeat(230));
   await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
   await continuer(page);
-  await expect(page.getByRole("alert")).toContainText("30 de trop (maximum 200)");
+  await expect(page.getByTestId("erreur")).toContainText("30 de trop (maximum 200)");
   await expect(page.getByLabel("Titre du livre")).toHaveValue("T".repeat(230));
   await page.getByLabel("Titre du livre").fill("Titre correct");
   await continuer(page);
   await page.getByLabel("De quoi parle le livre ?").fill("s".repeat(2050));
   await page.getByLabel("Pour qui est ce livre ?").fill("Un lecteur.");
   await continuer(page);
-  await expect(page.getByRole("alert")).toContainText("50 de trop (maximum 2000)");
+  await expect(page.getByTestId("erreur")).toContainText("50 de trop (maximum 2000)");
   expect(erreurs).toEqual([]);
 });
 
@@ -297,7 +311,8 @@ test("sur un téléphone de 390 px : aucun défilement horizontal, capture du r�
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(ecart).toBeLessThanOrEqual(0);
-  if (CAPTURES) await page.screenshot({ path: join(CAPTURES, "nouveau-9-390.png"), fullPage: true });
+  if (CAPTURES)
+    await page.screenshot({ path: join(CAPTURES, "nouveau-9-390.png"), fullPage: true });
   await page.goto(`${URL_BASE}/nouveau`);
   const ecartListe = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
