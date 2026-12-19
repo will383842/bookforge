@@ -214,7 +214,7 @@ const termineBase: EtatLivre = {
     },
   ],
   couverture: "couverture/face.png",
-  fichiersPublies: [{ nom: "Livre numérique", chemin: "publie/livre.epub" }],
+  fichiersPublies: [{ nom: "Livre numérique", chemin: "publie/livre.epub", empreinte: emp("e") }],
   controles: [
     { nom: "lisibilité", resultat: "reussi" },
     { nom: "faits vérifiés", resultat: "reussi" },
