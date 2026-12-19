@@ -1,5 +1,12 @@
 /** Construit la commande « déclarer la publication », validée par le schéma partagé. */
-import { commandeSchema, type Commande } from "@bookforge/shared";
+/*
+ * Import par le fichier, pas par `@bookforge/shared` : ce module est aussi chargé par le
+ * navigateur, et l'index du paquet tire des modules Node (fichiers, journal).
+ */
+import {
+  commandeSchema,
+  type Commande,
+} from "../../../../../packages/shared/src/console/commandes";
 import { validerLienAmazon } from "./lien";
 
 export type ResultatDeclaration = { ok: true; commande: Commande } | { ok: false; raison: string };
