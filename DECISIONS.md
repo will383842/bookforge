@@ -7531,6 +7531,7 @@ commandes (déclenchement de `livre.yml`), derrière les 29 règles de l'audit
 `CONSIGNE-3-8B.md`. Aucun écran branché.
 
 **Choix faits là où la consigne laissait la main** (tous les plus simples compatibles) :
+
 - `etat.json` est lu à la RACINE de la branche `lecture/<livre>` (`FICHIER_ETAT`). À confirmer
   avec `livre.yml` (3.1/3.3) ; une seule constante à changer.
 - Pièce de Release : nom exact = dernier segment du `chemin` du fichier publié, dans la
