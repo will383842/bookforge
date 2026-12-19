@@ -82,13 +82,14 @@ describe("les onglets d'un livre", () => {
       { cle: "couverture", libelle: "Couverture" },
     ];
     const { nouveaux, anciens: gardes } = ongletsVisibles(anciens);
-    expect(nouveaux).toEqual([]); // « couverture » est déjà un ancien onglet : pas de doublon
+    // « couverture » est déjà un ancien onglet : pas de doublon ; « schémas » est neuf (3.8g).
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["schemas"]);
     expect(gardes).toEqual(anciens);
   });
 
   it("affiche un onglet neuf disponible qui n'existait pas avant", () => {
     const { nouveaux } = ongletsVisibles([{ cle: "", libelle: "Manuscrit" }]);
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["couverture"]);
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["schemas", "couverture"]);
   });
 });
 

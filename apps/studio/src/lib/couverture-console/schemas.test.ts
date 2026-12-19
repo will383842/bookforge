@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { commandeSchema, lireCommande, type EtatLivre } from "@bookforge/shared";
 import { termine } from "../../../../../packages/shared/src/console/exemples";
-import { commandeRefaire, fichesSchemas, MESSAGE_SCHEMA_NON_PRET } from "./schemas";
+import {
+  commandeRefaire,
+  estEmpreintePerimee,
+  fichesSchemas,
+  MESSAGE_SCHEMA_NON_PRET,
+} from "./schemas";
 
 const avec = (etat: EtatLivre["schemas"][number]["etat"], empreinte: string | null): EtatLivre => ({
   ...termine,
@@ -85,5 +90,14 @@ describe("commandeRefaire", () => {
   });
   it("refuse un identifiant de commande invalide", () => {
     expect(commandeRefaire(etat, "sch-001", "ok", "x").ok).toBe(false);
+  });
+});
+
+describe("estEmpreintePerimee", () => {
+  it("reconnaît le refus de la source, pas les autres", () => {
+    expect(
+      estEmpreintePerimee("Le texte a changé depuis ta lecture : relis-le puis recommence."),
+    ).toBe(true);
+    expect(estEmpreintePerimee("Commande invalide.")).toBe(false);
   });
 });

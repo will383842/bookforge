@@ -76,3 +76,8 @@ export function commandeRefaire(
   if (!r.success) return { ok: false, raison: "La demande n'est pas valide : recharge la page." };
   return { ok: true, commande: r.data };
 }
+
+/** Le texte du refus de la source quand le texte lu n'est plus le bon (`lib/source/commandes.ts`). */
+export function estEmpreintePerimee(raison: string): boolean {
+  return /a changé depuis ta lecture/.test(raison);
+}
