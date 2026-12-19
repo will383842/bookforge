@@ -43,10 +43,13 @@
   --color-danger: #8c1d5e;
   --color-danger-doux: #f6dcea;
 
-  /* Manrope pour l'interface, Fraunces italique pour l'accent. Servies par l'application
-     (next/font/local) : aucun appel à un service externe à l'ouverture. */
+  /* Manrope pour l'interface, Fraunces italique pour le seul accent. Servies par
+     l'application (next/font/local) : aucun appel à un service externe à l'ouverture.
+     Le texte du manuscrit et les titres (`font-edition`) sont en serif DROIT du système :
+     Fraunces n'est chargée qu'en italique 400 et les mettrait tous en italique. */
   --font-ui: var(--police-ui), ui-sans-serif, system-ui, sans-serif;
-  --font-edition: var(--police-accent), ui-serif, Georgia, serif;
+  --font-edition: ui-serif, Georgia, "Times New Roman", serif;
+  --font-accent: var(--police-accent), ui-serif, Georgia, serif;
 
   /* Aucun texte sous 14 px : les anciens écrans qui disaient text-xs suivent. */
   --text-xs: 0.875rem;
@@ -58,6 +61,8 @@
 html {
   /* La charte est claire : le menu mocha porte le contraste, pas un thème sombre. */
   color-scheme: light;
+  /* Radios, cases et curseurs natifs : la brique, jamais le bleu du système. */
+  accent-color: var(--color-accent);
 }
 
 body {
@@ -68,7 +73,7 @@ body {
 
 /* Accent éditorial : un mot en Fraunces italique dans un titre. */
 .accent-italique {
-  font-family: var(--font-edition);
+  font-family: var(--font-accent);
   font-style: italic;
   font-weight: 400;
   color: var(--color-accent);
@@ -79,10 +84,17 @@ body {
   outline-color: var(--color-menu-encre);
 }
 
-/* Aucun défilement horizontal de la page, jamais. */
-html,
-body {
-  overflow-x: clip;
+/* Aucun défilement horizontal de la page, et RIEN n'est masqué : ce qui est large défile
+ * dans son propre conteneur (tableaux, blocs de texte préformaté). Masquer le débordement
+ * de la page resterait un défaut, seulement invisible aux tests. */
+pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 /* Le focus clavier est VISIBLE partout : docs/14 §3.6 exige une navigation clavier
