@@ -133,7 +133,7 @@ describe("coutMaximal", () => {
   });
   it("un tour assistant renvoyé (pause_turn) compte au poids de son JSON", () => {
     const bloc = [{ type: "web_search_tool_result", content: "x" }];
-    const octets = BigInt(Buffer.byteLength(JSON.stringify(bloc), "utf8"));
+    const octets = BigInt(Buffer.byteLength(JSON.stringify(bloc[0]), "utf8"));
     const body = { max_tokens: 0, messages: [{ role: "assistant", content: bloc }] };
     expect(coutMaximal(body, "claude-sonnet-5-5")).toBe(((octets + 1n) / 2n) * 2_000n);
   });
