@@ -6,14 +6,9 @@
 import { z } from "zod";
 import { ecrireJson, lireJson, sousVerrou } from "../depot-local";
 
-export const PAPIERS = [
-  "12,7 x 20,32 cm",
-  "13,34 x 20,32 cm",
-  "13,97 x 21,59 cm",
-  "15,24 x 22,86 cm",
-] as const;
+import { PAIEMENTS, PAPIERS } from "./constantes";
 
-export const PAIEMENTS = ["credits_api", "forfait_max"] as const;
+export { PAIEMENTS, PAPIERS };
 
 export const reglagesSchema = z
   .object({

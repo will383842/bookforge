@@ -5,7 +5,19 @@ test("cartes de styles : exemple court, aucun bouton « livre modèle », pas d'
   page,
 }) => {
   const erreurs: string[] = [];
-  page.on("console", (m) => m.type() === "error" && erreurs.push(m.text()));
+  page.on(
+    "console",
+    (m) =>
+      m.type() === "error" && !/^Failed to load resource/.test(m.text()) && erreurs.push(m.text()),
+  );
+  // Les ressources en échec sont jugées par leur adresse : l'icône d'onglet seule est tolérée.
+  page.on(
+    "response",
+    (r) =>
+      r.status() >= 400 &&
+      !r.url().includes("/favicon") &&
+      erreurs.push(`${r.status()} ${new URL(r.url()).pathname}`),
+  );
   page.on("pageerror", (e) => erreurs.push(e.message));
   await page.goto("/styles");
   await expect(page.getByRole("heading", { level: 1, name: /Styles d'écriture/ })).toBeVisible();

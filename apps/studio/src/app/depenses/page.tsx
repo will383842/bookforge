@@ -29,7 +29,10 @@ export default async function Depenses(): Promise<ReactNode> {
   const r = calculerDepenses(c.livres, []);
   const noms = new Map<string, string>([["fr", "Français"]]);
   for (const l of c.livres) for (const x of l.langues) noms.set(x.code, x.nom);
-  const nom = (code: string): string => noms.get(code) ?? code;
+  const nom = (code: string): string => {
+    const n = noms.get(code) ?? code;
+    return n.charAt(0).toLocaleUpperCase("fr-FR") + n.slice(1);
+  };
 
   return (
     <div className="space-y-8">

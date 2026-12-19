@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { formaterDollars } from "@/components/ui";
-import { PAPIERS, type Reglages } from "@/lib/reglages-console/reglages";
+import { PAPIERS } from "@/lib/reglages-console/constantes";
+import type { Reglages } from "@/lib/reglages-console/reglages";
 import { enregistrer, type RetourEnregistrement } from "./actions";
 
 const champ = "w-full rounded-lg border border-bord bg-fond-carte px-3 py-2 text-base";
