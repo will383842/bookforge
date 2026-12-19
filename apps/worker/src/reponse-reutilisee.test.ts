@@ -97,6 +97,18 @@ describe("reponseDejaPayee", () => {
     }
   });
 
+  it("une clé en trop, que la passerelle accepte en la retirant, est réutilisée aussi", async () => {
+    // La passerelle (`#validate`) retire les clés inconnues quand c'est leur SEUL défaut : la
+    // réponse a été acceptée et payée. Une validation plus stricte ici ferait repayer (2.4-b, point 5).
+    const { prisma } = faux([ligne({ response: JSON.stringify({ titre: "Payé", bavard: 1 }) })]);
+    expect(await reponseDejaPayee(prisma, demande)).toEqual({ titre: "Payé" });
+  });
+
+  it("une clé en trop AVEC un champ manquant reste refusée, comme à la passerelle", async () => {
+    const { prisma } = faux([ligne({ response: JSON.stringify({ titre: "", bavard: 1 }) })]);
+    expect(await reponseDejaPayee(prisma, demande)).toBeUndefined();
+  });
+
   it("prend la plus récente, et demande l'ordre à la base", async () => {
     const { prisma, requetes } = faux([
       ligne({

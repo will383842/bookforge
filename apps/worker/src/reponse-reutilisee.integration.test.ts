@@ -88,9 +88,12 @@ async function nouveauLivre(client: PrismaClient): Promise<string> {
 /** La passerelle simulée, qui journalise comme la vraie ; `tuerApres` simule la mort du programme. */
 function passerelle(
   client: PrismaClient,
-  options: { tuerApres?: boolean } = {},
+  options: { tuerApres?: boolean; fixtures?: Record<string, unknown> } = {},
 ): { gateway: LlmGateway; appels: () => number } {
-  const interne = createMockGateway({ journal: createPrismaJournal(client, () => {}) });
+  const interne = createMockGateway({
+    journal: createPrismaJournal(client, () => {}),
+    ...(options.fixtures === undefined ? {} : { fixtures: options.fixtures }),
+  });
   let appels = 0;
   const gateway: LlmGateway = {
     async run<T>(request: LlmRequest): Promise<LlmResult<T>> {
@@ -166,6 +169,39 @@ describe("processus tué entre la réponse payée et l'enregistrement de l'étap
     });
     expect(etat.status).toBe("done");
     expect(etat.output).not.toBeNull();
+  });
+
+  it("une clé en trop acceptée par la passerelle : coupure, reprise, aucun appel", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId } = await launchRun(client, { bookId: await nouveauLivre(client) });
+    const etape = await premiereEtape(client, runId);
+    // La vraie fixture de l'étape, avec une clé que son schéma ne connaît pas.
+    const sain = createMockGateway({ loadFromDisk: true });
+    const demande = {
+      promptKey: etape.promptKey ?? "",
+      compiled: "x",
+      model: "sonnet" as const,
+      outputSchema: { safeParse: () => ({ success: true }) } as never,
+      meta: { runId, stepKey: etape.key, context: "t" },
+    };
+    const brut = await sain.transport.send({ request: demande as never, model: "m" });
+    const fixture = { ...(JSON.parse(brut.text) as Record<string, unknown>), cleEnTrop: "bavard" };
+
+    const mort = passerelle(client, {
+      tuerApres: true,
+      fixtures: { [etape.promptKey ?? ""]: fixture },
+    });
+    await expect(executeStep(executeur(client, mort.gateway, true), runId, etape)).rejects.toThrow(
+      /tué/,
+    );
+    const ligne = await client.llmCall.findFirstOrThrow({ where: { runId, stepKey: etape.key } });
+    expect(ligne.response).toContain("cleEnTrop");
+
+    await apresCoupure(client, runId, etape.key);
+    const vivant = passerelle(client);
+    const sortie = await executeStep(executeur(client, vivant.gateway, true), runId, etape);
+    expect(sortie.status).toBe("done");
+    expect(vivant.appels()).toBe(0);
   });
 
   it("sans l'option (mode simulé, défaut), la reprise rappelle la passerelle", async (ctx) => {

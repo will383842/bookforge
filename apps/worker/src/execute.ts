@@ -54,8 +54,9 @@ import {
   type PromptTemplate,
 } from "@bookforge/prompts";
 import {
-  extractJson,
+  validerReponse,
   type LlmGateway,
+  type LlmRequest,
   type LlmResult,
   type LlmTool,
   type MotifGarde,
@@ -431,7 +432,9 @@ export async function reponseDejaPayee(
     stepKey: string;
     promptKey: string;
     compiled: string;
-    outputSchema: { safeParse(valeur: unknown): { success: boolean; data?: unknown } };
+    outputSchema: LlmRequest["outputSchema"];
+    /** Outils de l'appel : la passerelle exige des sources quand il y a recherche web. */
+    tools?: LlmTool[] | undefined;
   },
 ): Promise<unknown> {
   if (demande.runId === undefined) return undefined;
@@ -448,10 +451,15 @@ export async function reponseDejaPayee(
       select: { response: true },
     });
     if (ligne === null) return undefined;
-    const lu = demande.outputSchema.safeParse(
-      extractJson(ligne.response, { devinerCoupure: false }),
+    // LA validation de la passerelle (`validerReponse`), pas une copie plus stricte : une clé en
+    // trop qu'elle accepte en la retirant ne doit pas faire repayer (2.4-b, point 5). Une
+    // réponse coupée n'est jamais devinée.
+    const lu = validerReponse(
+      { outputSchema: demande.outputSchema, tools: demande.tools },
+      ligne.response,
+      false,
     );
-    return lu.success ? lu.data : undefined;
+    return lu.ok ? lu.data : undefined;
   } catch {
     return undefined;
   }
@@ -880,6 +888,7 @@ export async function executeStep(
           promptKey: template.key,
           compiled: compiled.content,
           outputSchema,
+          tools: toolsFor(template.key),
         })
       : undefined;
   if (dejaPayee !== undefined) {
