@@ -274,6 +274,8 @@ export interface JudgeOutcome {
   /** Nature de l'échec de PASSERELLE, quand il y en a un — `quota_exhausted` doit mettre le
    *  run en pause, pas condamner l'étape (docs/06 §5). */
   failureKind?: string;
+  /** Motif de la garde d'argent quand l'échec vient d'elle (arrêt d'argent, jamais réveillé seul). */
+  motifGarde?: string;
   payload?: VerdictPayload;
   score?: number;
   passed?: boolean;
@@ -326,6 +328,7 @@ export async function runJudge(gateway: LlmGateway, input: RunJudgeInput): Promi
       return {
         ok: false,
         failureKind: result.failure.kind,
+        ...(result.failure.motif === undefined ? {} : { motifGarde: result.failure.motif }),
         failure: `${result.failure.kind} — ${result.failure.message}`,
       };
     }

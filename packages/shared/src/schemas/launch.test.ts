@@ -234,3 +234,16 @@ describe("le toggle de marque et le mode de couverture", () => {
     expect(launchOptionsSchema.safeParse({ ...minimal, cover: "photo" }).success).toBe(false);
   });
 });
+
+describe("launchOptionsSchema : option `chaine`", () => {
+  it("est absente par défaut : aucun défaut, l'ancienne chaîne reste l'ancienne chaîne", () => {
+    const r = launchOptionsSchema.parse(minimal);
+    expect("chaine" in r).toBe(false);
+  });
+
+  it("accepte seulement `clarte-1`", () => {
+    expect(launchOptionsSchema.parse({ ...minimal, chaine: "clarte-1" }).chaine).toBe("clarte-1");
+    expect(launchOptionsSchema.safeParse({ ...minimal, chaine: "clarte-2" }).success).toBe(false);
+    expect(launchOptionsSchema.safeParse({ ...minimal, chaine: null }).success).toBe(false);
+  });
+});

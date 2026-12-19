@@ -13,6 +13,7 @@
  * fine est dans `Verdict` et dans le journal, pas dans des étapes créées à la volée.
  */
 
+import { remarquesPour, texteAvecRemarques } from "./remarques";
 import {
   BookForgeError,
   PHRASE_ARBITRAGE,
@@ -56,6 +57,7 @@ import {
   type RunContext,
 } from "./context";
 import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
+import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, upsertPiece, type ExecutorDeps } from "./execute";
 import { markRun } from "./run";
 
@@ -231,7 +233,7 @@ export function buildShuffledManuscript(pieces: readonly PieceEcrite[]): string 
 }
 
 function exigerVerdict(
-  outcome: { ok: boolean; failureKind?: string; failure?: string },
+  outcome: { ok: boolean; failureKind?: string; failure?: string; motifGarde?: string },
   quoi: string,
 ): void {
   if (outcome.ok) return;
@@ -242,7 +244,7 @@ function exigerVerdict(
     // déjà passés de cette boucle sont rejoués — le mock et l'idempotence par verdict
     // rendent ce rejeu sans double paiement réel côté fixtures ; côté production, c'est le
     // prix d'une salve interrompue, borné à une boucle.
-    throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint pendant ${quoi}.`, { quoi });
+    throw erreurQuota(`Quota atteint pendant ${quoi}.`, { quoi }, { motif: outcome.motifGarde });
   }
   throw new BookForgeError(
     "LLM_OUTPUT_INVALID",
@@ -907,7 +909,17 @@ async function appliquerPasse(
     ),
   };
 
-  const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  const sansRemarques = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  // Remarques de l'auteur sur CE chapitre (3.5-a) : la passe ne défait pas ce qu'elles ont
+  // demandé. Les juges, eux, ne les reçoivent pas.
+  const compiled = {
+    ...sansRemarques,
+    content: texteAvecRemarques(
+      sansRemarques.content,
+      remarquesPour(`E3:${cible.cle}`, ctx.remarques ?? cible.ctx.remarques ?? []),
+      "passe",
+    ),
+  };
   const stepKey = `${pass}:${cible.cle}:boucle:${Math.max(1, boucle)}`;
   // Avant de payer : le 2026-08-12, trois prompts W1 hors borne ont brûlé 75 minutes de
   // délai pour rendre des réponses vides, faute que ce chemin lise le garde-fou.
@@ -942,12 +954,12 @@ async function appliquerPasse(
      * chapitre. Pour une ressource qui revenait toute seule.
      */
     if (result.failure.kind === "quota_exhausted") {
-      throw new BookForgeError(
-        "LLM_QUOTA_REACHED",
+      throw erreurQuota(
         // Le `kind` de la passerelle reste NOMMÉ : il part dans `StepState.error` et dans
         // l'écran Journal, et c'est lui qui relie une pause à l'appel qui l'a causée (ADR-7).
         `Quota atteint pendant la passe ${pass} (${stepKey}) : ${result.failure.message}`,
         { stepKey, promptKey },
+        result.failure,
       );
     }
     throw new BookForgeError(
