@@ -231,9 +231,7 @@ describe("service : fiches, versions, archivage", () => {
     const perime = await enregistrerAuteur(f.id, 1, { ...s, parcours: "Écrit dans l'onglet B." });
     expect(perime).toEqual({ ok: false, conflit: true, versionActuelle: 2 });
     const surDisque = await lireAuteur(f.id);
-    expect(surDisque !== "absent" && surDisque !== "abime" && surDisque.parcours).toBe(
-      "Écrit dans l'onglet A.",
-    );
+    expect(typeof surDisque !== "string" && surDisque.parcours).toBe("Écrit dans l'onglet A.");
     // geste explicite : forcer
     const force = await enregistrerAuteur(
       f.id,
@@ -257,11 +255,11 @@ describe("service : fiches, versions, archivage", () => {
     const f = await nouvelle();
     await archiverAuteur(f.id, true);
     const lu = await lireAuteur(f.id);
-    expect(lu !== "absent" && lu !== "abime" && lu.archive).toBe(true);
+    expect(typeof lu !== "string" && lu.archive).toBe(true);
     expect((await listerAuteurs()).fiches).toHaveLength(1);
     await archiverAuteur(f.id, false);
     const lu2 = await lireAuteur(f.id);
-    expect(lu2 !== "absent" && lu2 !== "abime" && lu2.archive).toBe(false);
+    expect(typeof lu2 !== "string" && lu2.archive).toBe(false);
   });
   it("chemin « .. » : traité comme une fiche inexistante, rien n'est lu hors du dossier", async () => {
     expect(await lireAuteur("..")).toBe("absent");

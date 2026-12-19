@@ -7523,3 +7523,21 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## D-166 — Fiches auteur : corrections de la relecture de la PR 19 (3.8m)
+
+**Quoi.** (1) Une fiche abîmée reste signalée à chaque chargement : le fichier mis de côté
+(`<id>.json.abime-…`) est relu à chaque listage tant qu'aucun `.json` valide ne le remplace.
+(2) Une erreur de lecture passagère (`illisible`) est distincte d'une fiche abîmée : rien n'est
+déplacé, aucune écriture par-dessus. (3) JPEG : on s'arrête au premier marqueur de fin réel
+(`FF00` et `FFD0`–`FFD7` appartiennent aux données) ; tout ce qui suit est écarté. Photos
+limitées à 40 millions de pixels. (4) Champ `aRelire` (défaut `false`, donc les anciennes
+fiches restent lisibles) : une biographie reprise d'un ancien livre n'alimente ni l'aperçu ni
+aucun texte imprimé avant validation explicite (« J'ai relu, c'est bon »). (5) L'enregistrement
+automatique est un module sans React (`autosauvegarde.ts`) : la frappe faite pendant un envoi
+est renvoyée ensuite ; `beforeunload` prévient s'il reste de la saisie. (6) Reprise : un seul
+auteur par nom, valeurs écartées dites. (7) Photo et fiche écrites sous le même verrou, avec
+remise de l'ancienne photo si la fiche échoue. (8) « M. », « Dr. »… ne coupent plus les phrases.
+
+**Impact.** `LectureJson` gagne l'état `illisible` ; `lireAuteur` rend aussi `"illisible"`.
+Aucun test existant affaibli (seules des gardes de type de tests ont été adaptées).

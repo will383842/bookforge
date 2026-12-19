@@ -22,7 +22,7 @@ import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import type { ZodType } from "zod";
+import type { ZodType, ZodTypeDef } from "zod";
 
 if (typeof window !== "undefined") {
   throw new Error("depot-local est réservé au serveur.");
@@ -129,7 +129,7 @@ async function mettreDeCote(chemin: string): Promise<string | null> {
 export async function lireJson<T>(
   sousDossier: string,
   id: string,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
 ): Promise<LectureJson<T>> {
   const chemin = cheminDe(sousDossier, id, ".json");
   let texte: string;
@@ -163,7 +163,7 @@ export async function lireJson<T>(
 export async function ecrireJson<T>(
   sousDossier: string,
   id: string,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
   valeur: unknown,
   operations: OperationsDisque = OPERATIONS_REELLES,
 ): Promise<{ misDeCote: string | null }> {
