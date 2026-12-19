@@ -1,1 +1,32 @@
-{}
+{
+  "bookforge#5": {
+    "isDraft": false,
+    "mergedAt": "2026-12-19T20:27:35Z",
+    "state": "MERGED"
+  },
+  "bookforge#6": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#2": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#4": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#7": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#3": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  }
+}

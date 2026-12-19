@@ -18,6 +18,17 @@ const BUDGET_MS = 10 * 60 * 1000;
 const has = (...segments) => existsSync(join(REPO_ROOT, ...segments));
 
 /**
+ * Rapports JSON de vitest, pour la garde de GitHub (.github/workflows/gate.yml).
+ * Sans `GATE_RAPPORTS` (usage local), rien ne change. Avec, vitest écrit aussi un rapport
+ * JSON dans ce dossier, EN PLUS du reporter `dot` : la garde y vérifie que les fichiers
+ * d'intégration ont réellement tourné, sans test ignoré.
+ */
+const rapportJson = (nom) =>
+  process.env.GATE_RAPPORTS
+    ? ["--reporter=json", `--outputFile.json=${join(process.env.GATE_RAPPORTS, nom)}`]
+    : [];
+
+/**
  * LES GROUPES — la seule façon honnête de tenir le budget.
  *
  * Le gate a franchi les 600 s au lot 9 (610,4 s), et docs/16 §3 les fixe en plafond. La
@@ -97,7 +108,7 @@ const STEPS = [
     // `--coverage` dès le lot 0 : le rapport est produit à chaque gate, ce qui rend la
     // couverture visible en continu. Les SEUILS bloquants sont armés au lot 10
     // (DECISIONS D-007), sur les cibles de docs/16 §2.
-    args: ["exec", "vitest", "run", "--reporter=dot", "--coverage"],
+    args: ["exec", "vitest", "run", "--reporter=dot", ...rapportJson("vitest.json"), "--coverage"],
     available: () => true,
   },
   {
@@ -117,7 +128,14 @@ const STEPS = [
      */
     label: "Livre d'Or (e2e maître, mock)",
     command: "pnpm",
-    args: ["exec", "vitest", "run", "--config", "vitest.livre-dor.config.ts"],
+    args: [
+      "exec",
+      "vitest",
+      "run",
+      "--config",
+      "vitest.livre-dor.config.ts",
+      ...rapportJson("livre-dor.json"),
+    ],
     available: () => has("vitest.livre-dor.config.ts"),
     unavailableReason: "le Livre d'Or arrive au lot 3",
   },
