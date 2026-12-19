@@ -147,6 +147,8 @@ export async function passerelleDuMode(
       cles,
       creerClient: (cle) => creerClientAnthropic(sdk, cle),
       journal: options.journal,
+      // La bascule se voit : le journal ne cite que A, B ou C, jamais une clé.
+      log: (message) => console.warn(`[bookforge] clés Anthropic — ${message}`),
     }),
   };
 }

@@ -330,6 +330,67 @@ describe("annulation réelle sur délai dépassé", () => {
     }
   });
 
+  it("délai dépassé APRÈS le début du flux : aucun renvoi automatique", async () => {
+    const sdk = fauxSdk({ A: [{ pendre: true }] });
+    // Variante : le flux démarre puis se fige.
+    const creerClient = (cle: CleAnthropic): MessagesClient => ({
+      messages: {
+        stream(body: Record<string, unknown>, options?: { signal?: AbortSignal }) {
+          sdk.appels.push({ cle: cle.compte, body, signal: options?.signal });
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: "message_start" };
+              await new Promise<void>((_, rejet) => {
+                options?.signal?.addEventListener("abort", () => rejet(new Error("aborted")));
+              });
+            },
+            finalMessage: () => Promise.reject(new Error("jamais")),
+          };
+        },
+      },
+    });
+    const gateway = createApiKeyGateway({
+      cles: CLES,
+      creerClient,
+      timeoutMs: 20,
+      sleep: () => Promise.resolve(),
+    });
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(false);
+    expect(sdk.appels).toHaveLength(1);
+  });
+
+  it("erreur après un appel déjà payé (pause_turn puis 402) : pas de bascule, jetons remontés", async () => {
+    const pause: Message = {
+      content: [{ type: "server_tool_use" }],
+      stop_reason: "pause_turn",
+      usage: { input_tokens: 10, output_tokens: 1 },
+    };
+    const { gateway, sdk } = monter({
+      A: [{ message: pause }, { erreur: erreurHttp(402, "payment") }],
+      B: [OK],
+    });
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(false);
+    expect(sdk.appels.map((a) => a.cle)).toEqual(["A", "A"]);
+    expect(r.usage.inputTokens).toBe(10);
+  });
+
+  it("APIConnectionError du SDK (« Connection error. ») est réessayée sur la même clé", async () => {
+    const connexion = Object.assign(new Error("Connection error."), {
+      name: "APIConnectionError",
+    });
+    const { gateway, sdk } = monter({ A: [{ erreur: connexion }, OK] });
+    expect((await gateway.run(requete())).ok).toBe(true);
+    expect(sdk.appels.map((a) => a.cle)).toEqual(["A", "A"]);
+  });
+
+  it("408 est réessayé comme un délai dépassé", async () => {
+    const { gateway, sdk } = monter({ A: [{ erreur: erreurHttp(408, "timeout") }, OK] });
+    expect((await gateway.run(requete())).ok).toBe(true);
+    expect(sdk.appels).toHaveLength(2);
+  });
+
   it("le client du SDK est monté avec maxRetries: 0 (une seule couche : retry.ts)", () => {
     const vus: { apiKey: string; maxRetries: number }[] = [];
     class FauxAnthropic {

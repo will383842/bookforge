@@ -328,7 +328,9 @@ export class Gateway implements LlmGateway {
             isRetryable: (error) =>
               !isQuotaExhausted(error) &&
               (isTransient(error) ||
-                (this.#transport.retryOnTimeout === true && /abandonné après/.test(String(error)))),
+                (this.#transport.retryOnTimeout === true &&
+                  !(error as { enFlux?: unknown }).enFlux &&
+                  /abandonné après/.test(String(error)))),
           },
         );
         sent = attempt.value;

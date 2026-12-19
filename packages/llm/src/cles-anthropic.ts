@@ -118,7 +118,7 @@ export function classerErreur(error: unknown): Classement {
     return { categorie: "cle_refusee", motif: `clé refusée (HTTP ${statut})` };
   }
   if (statut !== undefined) {
-    if (statut === 429 || statut >= 500) {
+    if (statut === 408 || statut === 429 || statut >= 500) {
       return { categorie: "transitoire", motif: `erreur passagère (HTTP ${statut})` };
     }
     return { categorie: "definitive", motif: `requête refusée (HTTP ${statut})` };

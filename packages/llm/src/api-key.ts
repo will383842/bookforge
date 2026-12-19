@@ -18,6 +18,7 @@ import { imageMediaType, SYSTEM_PROMPT } from "./claude-max";
 import { BasculeCles, assainir, type CleAnthropic } from "./cles-anthropic";
 import type { LlmJournal } from "./journal";
 import { plafondSortie } from "./models";
+import { marquerFluxCommence } from "./retry";
 import type { LlmQueue } from "./queue";
 import type { LlmGateway, LlmRequest, LlmTokens } from "./types";
 
@@ -71,6 +72,13 @@ export interface ApiKeyOptions {
 
 /** Continuations `pause_turn` autorisées après l'appel initial. */
 export const MAX_PAUSE_TURN = 5;
+
+interface ResultatConversation {
+  text: string;
+  approxTokens?: number;
+  tokens: LlmTokens;
+  stopReason: string;
+}
 
 const ZERO: LlmTokens = {
   inputTokens: 0,
@@ -178,6 +186,11 @@ export class ApiKeyTransport implements LlmTransport {
     );
   }
 
+  /**
+   * Garde-fou d'argent : si des appels de la conversation ont déjà ABOUTI (donc été payés), une
+   * erreur ultérieure porte leurs jetons et est marquée `enFlux` — ni bascule, ni renvoi
+   * automatique qui repaierait le travail déjà fait.
+   */
   async #conversation(
     cle: CleAnthropic,
     model: string,
@@ -185,7 +198,29 @@ export class ApiKeyTransport implements LlmTransport {
     outils: unknown[] | undefined,
     signal: AbortSignal | undefined,
     promptKey: string,
-  ): Promise<{ text: string; approxTokens?: number; tokens: LlmTokens; stopReason: string }> {
+  ): Promise<ResultatConversation> {
+    const suivi = { jetons: { ...ZERO, model, compte: cle.compte } as LlmTokens, termines: 0 };
+    try {
+      return await this.#conversationBrute(cle, model, amorce, outils, signal, promptKey, suivi);
+    } catch (erreur) {
+      if (suivi.termines > 0 && typeof erreur === "object" && erreur !== null) {
+        const e = erreur as { usage?: LlmTokens; enFlux?: boolean };
+        e.usage ??= suivi.jetons;
+        e.enFlux = true;
+      }
+      throw erreur;
+    }
+  }
+
+  async #conversationBrute(
+    cle: CleAnthropic,
+    model: string,
+    amorce: Record<string, unknown>[],
+    outils: unknown[] | undefined,
+    signal: AbortSignal | undefined,
+    promptKey: string,
+    suivi: { jetons: LlmTokens; termines: number },
+  ): Promise<ResultatConversation> {
     const client = this.#fournisseurs.get(cle.compte);
     if (!client) throw new Error(`Compte ${cle.compte} : aucun client configuré.`);
 
@@ -193,7 +228,7 @@ export class ApiKeyTransport implements LlmTransport {
     let maxTokens = this.#maxTokens;
     let relanceMaxTokens = false;
     let continuations = 0;
-    let jetons: LlmTokens = { ...ZERO, model, compte: cle.compte };
+    let jetons: LlmTokens = suivi.jetons;
 
     for (;;) {
       const body: Record<string, unknown> = {
@@ -208,6 +243,8 @@ export class ApiKeyTransport implements LlmTransport {
 
       const message = await this.#appeler(client, body, signal);
       jetons = somme(jetons, jetonsDe(message, cle.compte, model));
+      suivi.jetons = jetons;
+      suivi.termines += 1;
       const arret = message.stop_reason ?? "";
 
       if (arret === "refusal") {
@@ -294,6 +331,7 @@ export class ApiKeyTransport implements LlmTransport {
       for await (const _evenement of stream) {
         void _evenement;
         flux = true;
+        marquerFluxCommence(signal);
       }
       return await stream.finalMessage();
     } catch (erreur) {

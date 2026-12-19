@@ -64,10 +64,22 @@ export function isTransient(error: unknown): boolean {
   // Le statut structuré prime sur le texte : 429, 5xx et 529 (surcharge) se réessaient ;
   // tout autre statut connu (400, 401, 402, 403, 404, 413…) est tranché ailleurs.
   const statut = statutHttp(error);
-  if (statut !== undefined) return statut === 429 || statut >= 500;
+  if (statut !== undefined) return statut === 408 || statut === 429 || statut >= 500;
+  // SDK Anthropic : `APIConnectionError` dit seulement « Connection error. » (la vraie cause,
+  // « fetch failed », est dans `cause`) ; `APIConnectionTimeoutError` dit « Request timed out. ».
+  if (error instanceof Error && /^APIConnection(Timeout)?Error$/.test(error.name)) return true;
   const text = error instanceof Error ? error.message : String(error ?? "");
   const lower = text.toLowerCase();
   return TRANSIENT_SIGNATURES.some((signature) => lower.includes(signature));
+}
+
+/**
+ * Signaux dont l'appel a DÉJÀ commencé à recevoir sa réponse (flux ouvert). Un délai dépassé
+ * sur un tel appel est marqué `enFlux` : une partie est facturée, on ne renvoie pas.
+ */
+const FLUX_COMMENCE = new WeakSet<AbortSignal>();
+export function marquerFluxCommence(signal: AbortSignal | undefined): void {
+  if (signal) FLUX_COMMENCE.add(signal);
 }
 
 /** Plafond de l'attente demandée par un `retry-after` : au-delà, on ne bloque pas le worker. */
@@ -157,7 +169,11 @@ export async function withTimeout<T>(
       promise,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          reject(new Error(`Appel « ${label} » abandonné après ${Math.round(ms / 1000)} s.`));
+          const erreur = new Error(
+            `Appel « ${label} » abandonné après ${Math.round(ms / 1000)} s.`,
+          ) as Error & { enFlux?: boolean };
+          if (FLUX_COMMENCE.has(controller.signal)) erreur.enFlux = true;
+          reject(erreur);
           controller.abort();
         }, ms);
       }),
