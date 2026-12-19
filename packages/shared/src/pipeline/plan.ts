@@ -348,7 +348,8 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   const apresPrompts = ["PROMPT-SNAPSHOT"];
   push(llm("S3", "S3-etude-de-marche", apresPrompts));
   push(llm("S4", "S4-positionnement-buzz", apresPrompts));
-  push(llm("S6", "S6-mecaniques-bestseller", apresPrompts));
+  // S6 écrit la phrase clé : elle doit connaître l'étude de marché (S3). S4 reste en parallèle.
+  push(llm("S6", "S6-mecaniques-bestseller", [...apresPrompts, "S3"]));
   push(llm("S5", "S5-contrat-de-lecture", ["S3", "S4", "S6"]));
 
   /* ------------------------------------------------------------- recherche */

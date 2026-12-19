@@ -526,3 +526,46 @@ describe("sous-plan jusqu'au manuscrit complet (gate du lot 3, docs/17)", () => 
     expect(() => subPlanThrough(plan.steps, ["ETAPE-IMAGINAIRE"])).toThrow(BookForgeError);
   });
 });
+
+/* ------------------------------------------------- ordre S3 → S6 (tâche 3.6) */
+
+describe("mécaniques du livre après l'étude de marché", () => {
+  const plan = buildRunPlan({ options: options(), mold: mold() });
+  const etape = (cle: string) => plan.steps.find((s) => s.key === cle);
+
+  it("S6 attend S3 et garde ses dépendances d'avant", () => {
+    expect(etape("S6")?.dependsOn).toContain("S3");
+    expect(etape("S6")?.dependsOn).toContain("PROMPT-SNAPSHOT");
+  });
+
+  it("S4 ne dépend pas de S3", () => {
+    expect(etape("S4")?.dependsOn).not.toContain("S3");
+  });
+
+  it("S5 attend toujours S3, S4 et S6", () => {
+    expect(etape("S5")?.dependsOn).toEqual(expect.arrayContaining(["S3", "S4", "S6"]));
+  });
+
+  it("le plan reste sans cycle et valide", () => {
+    expect(() => validatePlan(plan.steps)).not.toThrow();
+  });
+
+  it("garde les mêmes clés et le même nombre d'étapes qu'avant", () => {
+    expect(plan.steps.length).toBe(new Set(cles(plan.steps)).size);
+    for (const cle of ["S1", "S2", "S3", "S4", "S5", "S6", "R1"]) {
+      expect(etape(cle), cle).toBeDefined();
+    }
+    expect(rang(plan.steps, "S3")).toBeLessThan(rang(plan.steps, "S6"));
+  });
+
+  it("un plan archivé de l'ancienne forme (S6 sans S3) se relit sans erreur", () => {
+    const ancien = {
+      ...plan,
+      steps: plan.steps.map((s) =>
+        s.key === "S6" ? { ...s, dependsOn: s.dependsOn.filter((d) => d !== "S3") } : s,
+      ),
+    };
+    expect(() => validatePlan(ancien.steps)).not.toThrow();
+    expect(ancien.steps.find((s) => s.key === "S6")?.dependsOn).not.toContain("S3");
+  });
+});

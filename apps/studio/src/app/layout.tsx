@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import { BandeauSysteme, SanteCompacte } from "@/components/barre-systeme";
 import { BarreLaterale } from "@/components/barre-laterale";
+import { TEXTE_BANDEAU_GELE } from "@/lib/bandeau-gele";
 import { Raccourcis } from "@/components/raccourcis";
 import "./globals.css";
 
@@ -57,6 +58,13 @@ export default function RootLayout({ children }: { children: ReactNode }): React
     <html lang="fr" className={`${inter.variable} ${serif.variable}`}>
       <body className="min-h-screen">
         <Raccourcis />
+        <div
+          role="note"
+          data-testid="bandeau-studio-gele"
+          className="border-b border-bord bg-fond-carte px-6 py-2 text-center text-sm font-medium text-encre"
+        >
+          {TEXTE_BANDEAU_GELE}
+        </div>
         {/* Lien d'évitement : première tabulation de la page (docs/14 §3.6). */}
         <a
           href="#contenu"
