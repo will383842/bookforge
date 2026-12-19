@@ -49,11 +49,24 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
     ...(reessayerLe === undefined ? {} : { reessayerLe }),
   });
 
+  /** Lectures identiques simultanées regroupées (règle 28), au-delà du client. */
+  const enVol = new Map<string, Promise<unknown>>();
+  function grouper<T>(cle: string, f: () => Promise<T>): Promise<T> {
+    const deja = enVol.get(cle);
+    if (deja !== undefined) return deja as Promise<T>;
+    const p = f().finally(() => enVol.delete(cle));
+    enVol.set(cle, p);
+    return p;
+  }
+
   let refsMemoire: { meta: RefsMeta; a: number } | null = null;
 
   /** GET /git/matching-refs/heads/lecture/ — les SHA de TOUS les livres en un appel (règle 16). */
-  async function lireRefs(
-    frais = false,
+  function lireRefs(frais = false) {
+    return grouper(`refs:${frais}`, () => lireRefsReel(frais));
+  }
+  async function lireRefsReel(
+    frais: boolean,
   ): Promise<
     | { ok: true; meta: RefsMeta; depuisCache: boolean; enLigne: boolean; alerte?: CodeErreur }
     | { ok: false; code: CodeErreur; message: string; reessayerLe?: string }
@@ -111,7 +124,10 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
   }
 
   /** Lit et valide l'état d'un livre AU SHA donné (règle 17). */
-  async function etatAuSha(
+  function etatAuSha(livre: string, sha: string) {
+    return grouper(`etat:${livre}:${sha}`, () => etatAuShaReel(livre, sha));
+  }
+  async function etatAuShaReel(
     livre: string,
     sha: string,
   ): Promise<

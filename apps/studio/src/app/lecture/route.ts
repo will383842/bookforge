@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
-import { NATURES, livreValide } from "@/lib/source/chemins";
-import { source } from "@/lib/source/index";
-import { CSP_SVG } from "@/lib/source/requete";
-import type { RefContenu } from "@/lib/source/types";
-import { MESSAGE_TYPE_INCONNU } from "@/lib/source/types-fichier";
+import { NATURES, livreValide } from "../../lib/source/chemins";
+import { source } from "../../lib/source/index";
+import { CSP_SVG } from "../../lib/source/requete";
+import type { RefContenu } from "../../lib/source/types";
+import { MESSAGE_TYPE_INCONNU } from "../../lib/source/types-fichier";
 
 /**
  * `/lecture` (3.8b, règle 22) : sert un fichier d'un livre lu sur GitHub. Le navigateur
