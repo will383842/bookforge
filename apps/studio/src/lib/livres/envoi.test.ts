@@ -55,3 +55,19 @@ describe("machine d'envoi d'une commande", () => {
     expect(e.phase === "refusee" && e.perimee).toBe(true);
   });
 });
+
+import { libelleEnvoi as libelle2, peutRecommencer } from "./envoi";
+
+describe("phases ajoutées par le suivi", () => {
+  it("acceptée : dit « prise en compte », boutons de nouveau actifs", () => {
+    const e: EtatEnvoi = { phase: "acceptee", id: "cmd-1" };
+    expect(libelle2(e)).toMatch(/prise en compte/i);
+    expect(commencerEnvoi(e)).not.toBeNull();
+    expect(peutRecommencer(e)).toBe(true);
+  });
+  it("attente longue : propose d'actualiser, ne renvoie pas", () => {
+    const e: EtatEnvoi = { phase: "attente_longue", id: "cmd-1" };
+    expect(libelle2(e)).toMatch(/actualis/i);
+    expect(commencerEnvoi(e)).toBeNull();
+  });
+});
