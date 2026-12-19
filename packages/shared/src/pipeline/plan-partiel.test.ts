@@ -528,3 +528,36 @@ describe("etapesCibles — ce qu'un kind demande de RELANCER", () => {
     for (const cible of ciblees) expect(connues.has(cible)).toBe(true);
   });
 });
+
+describe("update-chapter et remarques (3.5-a)", () => {
+  const remarque = {
+    id: "r1",
+    cible: "chapitre" as const,
+    chapitre: 2,
+    texte: "Ouvre sur une scène.",
+    le: "2026-12-19T10:00:00.000Z",
+  };
+
+  it("sans remarque : le plan part de E3 comme avant", () => {
+    const plan = planDe("update-chapter", { chapterPositions: [2] });
+    const cles = plan.steps.map((e) => e.key);
+    expect(cles).toContain("E3:chapitre:2");
+    expect(cles).not.toContain("E2:chapitre:2");
+  });
+
+  it("avec une remarque : le plan part de E2 (sinon l'ouverture ne change pas)", () => {
+    const plan = planDe("update-chapter", { chapterPositions: [2], remarques: [remarque] });
+    const cles = plan.steps.map((e) => e.key);
+    expect(cles).toContain("E2:chapitre:2");
+    expect(cles).toContain("E3:chapitre:2");
+    expect(cles).not.toContain("E2:chapitre:3");
+  });
+
+  it("une remarque sur un AUTRE chapitre ne déplace pas le départ", () => {
+    const plan = planDe("update-chapter", {
+      chapterPositions: [3],
+      remarques: [remarque],
+    });
+    expect(plan.steps.map((e) => e.key)).not.toContain("E2:chapitre:3");
+  });
+});
