@@ -154,7 +154,7 @@
     {
      "id": "2.4",
      "titre": "Dépense réelle et plafond par livre",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 5,
@@ -188,7 +188,7 @@
     {
      "id": "3.2",
      "titre": "Sauvegarde et restauration",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 2,
@@ -202,7 +202,7 @@
     {
      "id": "3.3",
      "titre": "Formulaire, suivi et alerte par e-mail",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 5,
@@ -230,7 +230,7 @@
     {
      "id": "3.5",
      "titre": "Réponses aujourd'hui sans effet",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 4,
@@ -286,7 +286,7 @@
     {
      "id": "3.8b",
      "titre": "Console : lien avec GitHub",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 3,
