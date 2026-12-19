@@ -6,13 +6,8 @@
  * `@bookforge/shared`, jamais recopié.
  */
 
-import {
-  LANGUES,
-  chercherLangue,
-  commandeSchema,
-  type Commande,
-  type EtatLivre,
-} from "@bookforge/shared";
+import type { Commande, EtatLivre } from "@bookforge/shared";
+import { LANGUES, chercherLangue, commandeSchema } from "./shared-pur";
 import { formaterDollars } from "../../components/etats";
 
 export const PLAFOND_DEFAUT_CENTIMES = 2000;
