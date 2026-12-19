@@ -3,7 +3,6 @@
  * AUCUNE vraie Release : la version GitHub tourne sur un `gh` simulé qui enregistre ses appels.
  */
 
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +33,6 @@ function fichier(nom: string, contenu = nom): string {
   writeFileSync(chemin, contenu);
   return chemin;
 }
-const sha = (chemin: string) => createHash("sha256").update(readFileSync(chemin)).digest("hex");
 
 /** Ordre croissant garanti : chaque dépôt a une date plus récente. */
 let horloge = 0;
@@ -162,7 +160,10 @@ describe("deposerAvecRotation", () => {
 describe("choisirReprise", () => {
   async function peupler(depot: DepotMemoire, noms: string[]) {
     for (const n of noms)
-      await depot.deposer({ livre: LIVRE, fichier: fichier(n, n.includes("abimee") ? "BAD" : "OK") });
+      await depot.deposer({
+        livre: LIVRE,
+        fichier: fichier(n, n.includes("abimee") ? "BAD" : "OK"),
+      });
   }
   const verifier = async (chemin: string) => {
     if (readFileSync(chemin, "utf8") === "BAD") throw new Error("archive illisible");
@@ -172,7 +173,13 @@ describe("choisirReprise", () => {
   it("prend la plus récente valide", async () => {
     const depot = new DepotMemoire({ now: maintenant });
     await peupler(depot, ["sauvegarde-a.tar.gz", "sauvegarde-b.tar.gz"]);
-    const r = await choisirReprise({ depot, livre: LIVRE, dossierTemporaire: dir, verifier, dejaCommence: true });
+    const r = await choisirReprise({
+      depot,
+      livre: LIVRE,
+      dossierTemporaire: dir,
+      verifier,
+      dejaCommence: true,
+    });
     expect(r?.nom).toBe("sauvegarde-b.tar.gz");
     expect(r?.avertissements).toEqual([]);
   });
@@ -180,7 +187,13 @@ describe("choisirReprise", () => {
   it("dernière archive abîmée : utilise la précédente, avec un avertissement", async () => {
     const depot = new DepotMemoire({ now: maintenant });
     await peupler(depot, ["sauvegarde-a.tar.gz", "sauvegarde-b-abimee.tar.gz"]);
-    const r = await choisirReprise({ depot, livre: LIVRE, dossierTemporaire: dir, verifier, dejaCommence: true });
+    const r = await choisirReprise({
+      depot,
+      livre: LIVRE,
+      dossierTemporaire: dir,
+      verifier,
+      dejaCommence: true,
+    });
     expect(r?.nom).toBe("sauvegarde-a.tar.gz");
     expect(r?.avertissements.join(" ")).toMatch(/sauvegarde-b-abimee/);
   });
@@ -203,7 +216,13 @@ describe("choisirReprise", () => {
   it("livre tout neuf sans sauvegarde : renvoie null", async () => {
     const depot = new DepotMemoire({ now: maintenant });
     expect(
-      await choisirReprise({ depot, livre: LIVRE, dossierTemporaire: dir, verifier, dejaCommence: false }),
+      await choisirReprise({
+        depot,
+        livre: LIVRE,
+        dossierTemporaire: dir,
+        verifier,
+        dejaCommence: false,
+      }),
     ).toBeNull();
   });
 
@@ -211,7 +230,13 @@ describe("choisirReprise", () => {
     const depot = new DepotMemoire({ now: maintenant });
     await peupler(depot, ["sauvegarde-a-abimee.tar.gz"]);
     await expect(
-      choisirReprise({ depot, livre: LIVRE, dossierTemporaire: dir, verifier, dejaCommence: false }),
+      choisirReprise({
+        depot,
+        livre: LIVRE,
+        dossierTemporaire: dir,
+        verifier,
+        dejaCommence: false,
+      }),
     ).rejects.toThrow();
   });
 });
@@ -244,7 +269,12 @@ describe("DepotGitHub (gh simulé)", () => {
       }
       if (ligne.includes("uploads.github.com")) {
         const nom = /name=([^ &]+)/.exec(ligne)?.[1] ?? "?";
-        etat.assets.push({ id: etat.assets.length + 1, name: nom, size: 1, created_at: "2026-12-19T10:00:00Z" });
+        etat.assets.push({
+          id: etat.assets.length + 1,
+          name: nom,
+          size: 1,
+          created_at: "2026-12-19T10:00:00Z",
+        });
         return ok(JSON.stringify({ id: etat.assets.length }));
       }
       if (ligne.includes("repos/o/r/releases/42/assets")) return ok(JSON.stringify(etat.assets));
@@ -306,7 +336,12 @@ describe("DepotGitHub (gh simulé)", () => {
       release: true,
       assets: [
         { id: 1, name: "sauvegarde-a.tar.gz", size: 5, created_at: "2026-12-19T10:00:00Z" },
-        { id: 2, name: "ouverture-3-sauvegarde-a.json", size: 1, created_at: "2026-12-19T10:01:00Z" },
+        {
+          id: 2,
+          name: "ouverture-3-sauvegarde-a.json",
+          size: 1,
+          created_at: "2026-12-19T10:01:00Z",
+        },
         { id: 3, name: "finale-z.tar.gz", size: 5, created_at: "2026-12-19T10:02:00Z" },
       ],
     };
@@ -316,7 +351,9 @@ describe("DepotGitHub (gh simulé)", () => {
     expect(liste[0]?.finale).toBe(true);
     await depot.telecharger(LIVRE, "sauvegarde-a.tar.gz", join(dir, "dl"));
     await depot.supprimer(LIVRE, "sauvegarde-a.tar.gz");
-    expect(appels.some((a) => a.join(" ").includes("-X DELETE repos/o/r/releases/assets/1"))).toBe(true);
+    expect(appels.some((a) => a.join(" ").includes("-X DELETE repos/o/r/releases/assets/1"))).toBe(
+      true,
+    );
   });
 
   it("marquerOuverture envoie une petite pièce `ouverture-…` et refuse un dépôt public", async () => {
@@ -332,7 +369,12 @@ describe("DepotGitHub (gh simulé)", () => {
   });
 
   it("refuse un nom de dépôt mal formé", () => {
-    expect(() => new DepotGitHub({ depot: "pas un depot", exec: async () => ({ ok: true, stdout: "", stderr: "" }) })).toThrow();
+    expect(
+      () =>
+        new DepotGitHub({
+          depot: "pas un depot",
+          exec: async () => ({ ok: true, stdout: "", stderr: "" }),
+        }),
+    ).toThrow();
   });
 });
-

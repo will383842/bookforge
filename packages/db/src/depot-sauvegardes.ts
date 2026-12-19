@@ -1,0 +1,438 @@
+/**
+ * 3.2-a — où vont les sauvegardes d'un livre : une Release GitHub « prerelease » par livre,
+ * étiquette `livre-<id>`, dans un dépôt PRIVÉ.
+ *
+ * Trois règles que rien ne contourne :
+ *   - jamais d'envoi vers un dépôt public (ni dans le doute : visibilité illisible = refus) ;
+ *   - la rotation envoie, retélécharge, vérifie l'empreinte, ET SEULEMENT ENSUITE supprime ;
+ *   - les `finale-*` ne sont jamais supprimés, et on ne repart jamais de zéro en silence.
+ *
+ * `DepotMemoire` sert aux tests ; `DepotGitHub` parle à `gh api` (REST) par un exécuteur
+ * injectable : les tests ne créent ni ne suppriment aucune vraie Release.
+ */
+
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { BookForgeError } from "@bookforge/shared";
+import type { RunCommand } from "./backup";
+import { executer, identifiantLivreSchema } from "./etat-livre";
+
+export const MESSAGE_DEPOT_PUBLIC =
+  "Ce dépôt est public : la sauvegarde du livre n'est pas envoyée.";
+/** GitHub plafonne un fichier de Release à 2 Gio : on s'arrête avant, avec une marge. */
+export const TAILLE_MAX_OCTETS = 1_900_000_000;
+/** Nombre de sauvegardes ordinaires conservées (hors `finale-*`). */
+export const SAUVEGARDES_GARDEES = 3;
+
+const NOM_ARCHIVE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.tar\.gz$/;
+const NOM_SAUVEGARDE = /^(sauvegarde|finale)-[A-Za-z0-9._-]+\.tar\.gz$/;
+
+export interface SauvegardeListee {
+  nom: string;
+  tailleOctets: number;
+  creeLe: Date;
+  /** Les `finale-*` ne sont jamais supprimés. */
+  finale: boolean;
+}
+
+export interface SauvegardeDeposee {
+  nom: string;
+  tailleOctets: number;
+  /** SHA-256 du fichier local envoyé. */
+  sha256: string;
+}
+
+export interface DepotSauvegardes {
+  deposer(params: { livre: string; fichier: string; nom?: string }): Promise<SauvegardeDeposee>;
+  /** Les sauvegardes (jamais les marques d'ouverture), la plus récente en premier. */
+  lister(livre: string): Promise<SauvegardeListee[]>;
+  telecharger(livre: string, nom: string, destination: string): Promise<void>;
+  supprimer(livre: string, nom: string): Promise<void>;
+  /** Note qu'un passage s'ouvre au-dessus de `sauvegarde`, AVANT son premier appel payant. */
+  marquerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void>;
+}
+
+function refus(message: string, details: Record<string, unknown> = {}): never {
+  throw new BookForgeError("CONFIG_INVALID", message, details);
+}
+
+function verifierLivre(livre: string): void {
+  if (!identifiantLivreSchema.safeParse(livre).success)
+    refus(`Identifiant de livre invalide : « ${livre} ».`);
+}
+
+function verifierNom(nom: string): void {
+  if (!NOM_ARCHIVE.test(nom)) refus(`Nom de fichier de sauvegarde invalide : « ${nom} ».`, { nom });
+}
+
+async function verifierTaille(fichier: string): Promise<number> {
+  const { size } = await stat(fichier);
+  if (size > TAILLE_MAX_OCTETS) {
+    refus(
+      `La sauvegarde pèse ${(size / 1e9).toFixed(2)} Go : au-delà de 1,9 Go, GitHub la refuse. Rien n'est envoyé.`,
+      { size },
+    );
+  }
+  return size;
+}
+
+export async function sha256Fichier(chemin: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const morceau of createReadStream(chemin)) hash.update(morceau as Buffer);
+  return hash.digest("hex");
+}
+
+function marqueOuverture(sauvegarde: string, passage: number): string {
+  if (!NOM_SAUVEGARDE.test(sauvegarde)) refus(`Nom de sauvegarde invalide : « ${sauvegarde} ».`);
+  if (!Number.isInteger(passage) || passage < 0) refus(`Numéro de passage invalide : ${passage}.`);
+  return `ouverture-${passage}-${sauvegarde.replace(/\.tar\.gz$/, "")}.json`;
+}
+
+const plusRecentD = (a: SauvegardeListee, b: SauvegardeListee) =>
+  b.creeLe.getTime() - a.creeLe.getTime() || (a.nom < b.nom ? 1 : -1);
+
+/* ------------------------------------------------------------------- mémoire */
+
+export class DepotMemoire implements DepotSauvegardes {
+  /** Pannes à provoquer dans les tests. */
+  readonly pannes = { deposer: false, corrompreTelechargement: false };
+  private readonly fichiers = new Map<string, Map<string, { donnees: Buffer; creeLe: Date }>>();
+  private readonly marques = new Map<string, { sauvegarde: string; passage: number }[]>();
+  private readonly prive: boolean;
+  private readonly now: () => Date;
+
+  constructor(options: { prive?: boolean; now?: () => Date } = {}) {
+    this.prive = options.prive ?? true;
+    this.now = options.now ?? (() => new Date());
+  }
+
+  private exigerPrive(): void {
+    if (!this.prive) refus(MESSAGE_DEPOT_PUBLIC);
+  }
+  private du(livre: string) {
+    verifierLivre(livre);
+    let m = this.fichiers.get(livre);
+    if (!m) this.fichiers.set(livre, (m = new Map()));
+    return m;
+  }
+
+  async deposer(params: {
+    livre: string;
+    fichier: string;
+    nom?: string;
+  }): Promise<SauvegardeDeposee> {
+    this.exigerPrive();
+    const nom = params.nom ?? basename(params.fichier);
+    verifierNom(nom);
+    const tailleOctets = await verifierTaille(params.fichier);
+    if (this.pannes.deposer) refus("Envoi interrompu (panne simulée).");
+    const donnees = await readFile(params.fichier);
+    this.du(params.livre).set(nom, { donnees, creeLe: this.now() });
+    return { nom, tailleOctets, sha256: createHash("sha256").update(donnees).digest("hex") };
+  }
+
+  async lister(livre: string): Promise<SauvegardeListee[]> {
+    return [...this.du(livre)]
+      .map(([nom, v]) => ({
+        nom,
+        tailleOctets: v.donnees.length,
+        creeLe: v.creeLe,
+        finale: nom.startsWith("finale-"),
+      }))
+      .sort(plusRecentD);
+  }
+
+  async telecharger(livre: string, nom: string, destination: string): Promise<void> {
+    const v = this.du(livre).get(nom);
+    if (!v) refus(`Sauvegarde introuvable : ${nom}.`);
+    const donnees = this.pannes.corrompreTelechargement
+      ? Buffer.concat([v.donnees, Buffer.from("!")])
+      : v.donnees;
+    await writeFile(destination, donnees);
+  }
+
+  async supprimer(livre: string, nom: string): Promise<void> {
+    this.exigerPrive();
+    this.du(livre).delete(nom);
+  }
+
+  async marquerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void> {
+    this.exigerPrive();
+    verifierLivre(livre);
+    marqueOuverture(sauvegarde, passage);
+    const l = this.marques.get(livre) ?? [];
+    l.push({ sauvegarde, passage });
+    this.marques.set(livre, l);
+  }
+
+  /** Marques d'ouverture enregistrées (tests). */
+  ouvertures(livre: string): { sauvegarde: string; passage: number }[] {
+    return [...(this.marques.get(livre) ?? [])];
+  }
+}
+
+/* --------------------------------------------------------------------- rotation */
+
+export async function deposerAvecRotation(params: {
+  depot: DepotSauvegardes;
+  livre: string;
+  fichier: string;
+  dossierTemporaire?: string;
+  garder?: number;
+}): Promise<{ nom: string; supprimees: string[] }> {
+  const { depot, livre } = params;
+  const garder = params.garder ?? SAUVEGARDES_GARDEES;
+  const localSha = await sha256Fichier(params.fichier);
+  const deposee = await depot.deposer({ livre, fichier: params.fichier });
+
+  // Retéléchargement : on ne supprime rien sur la foi d'un envoi qu'on n'a pas relu.
+  const scratch = await mkdtemp(join(params.dossierTemporaire ?? tmpdir(), "bookforge-rotation-"));
+  try {
+    const relu = join(scratch, deposee.nom);
+    await depot.telecharger(livre, deposee.nom, relu);
+    if ((await sha256Fichier(relu)) !== localSha) {
+      refus(
+        `L'empreinte de ${deposee.nom} après retéléchargement ne correspond pas : aucune ancienne sauvegarde n'est supprimée.`,
+      );
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+
+  const ordinaires = (await depot.lister(livre)).filter((s) => !s.finale);
+  const supprimees: string[] = [];
+  for (const ancienne of ordinaires.slice(garder)) {
+    await depot.supprimer(livre, ancienne.nom);
+    supprimees.push(ancienne.nom);
+  }
+  return { nom: deposee.nom, supprimees };
+}
+
+/* ----------------------------------------------------------------------- reprise */
+
+export interface Reprise<T> {
+  nom: string;
+  fichier: string;
+  verifie: T;
+  avertissements: string[];
+}
+
+/**
+ * La plus récente sauvegarde VALIDE, sinon la précédente, avec un avertissement.
+ * Aucune valide alors que le livre a commencé (ou que des archives existent) : arrêt.
+ * `null` seulement pour un livre tout neuf sans aucune archive.
+ */
+export async function choisirReprise<T>(params: {
+  depot: DepotSauvegardes;
+  livre: string;
+  dossierTemporaire: string;
+  verifier: (fichier: string) => Promise<T>;
+  dejaCommence: boolean;
+}): Promise<Reprise<T> | null> {
+  const liste = await params.depot.lister(params.livre);
+  const avertissements: string[] = [];
+  for (const candidate of liste) {
+    const fichier = join(params.dossierTemporaire, candidate.nom);
+    try {
+      await params.depot.telecharger(params.livre, candidate.nom, fichier);
+      const verifie = await params.verifier(fichier);
+      return { nom: candidate.nom, fichier, verifie, avertissements };
+    } catch (erreur) {
+      await rm(fichier, { force: true });
+      const cause = erreur instanceof Error ? erreur.message.slice(0, 200) : String(erreur);
+      avertissements.push(
+        `La sauvegarde ${candidate.nom} est inutilisable (${cause}) : la précédente est tentée.`,
+      );
+    }
+  }
+  if (liste.length === 0 && !params.dejaCommence) return null;
+  throw new BookForgeError(
+    "CONFIG_INVALID",
+    liste.length === 0
+      ? "Arrêt : le livre a déjà commencé mais aucune sauvegarde n'existe. Il ne repart pas de zéro en silence."
+      : `Arrêt : aucune sauvegarde valide parmi ${liste.length}. Le livre ne repart pas de zéro en silence. ${avertissements.join(" ")}`,
+    { livre: params.livre, avertissements },
+  );
+}
+
+/* ------------------------------------------------------------------------ GitHub */
+
+export interface OptionsDepotGitHub {
+  /** `proprietaire/depot`. */
+  depot: string;
+  exec?: RunCommand;
+}
+
+export class DepotGitHub implements DepotSauvegardes {
+  private readonly depot: string;
+  private readonly exec: RunCommand;
+
+  constructor(options: OptionsDepotGitHub) {
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(options.depot)) {
+      refus(`Nom de dépôt invalide : « ${options.depot} ».`);
+    }
+    this.depot = options.depot;
+    this.exec = options.exec ?? executer;
+  }
+
+  private async gh(args: string[], opt: { stdoutFile?: string } = {}): Promise<string> {
+    const r = await this.exec("gh", args, opt);
+    if (!r.ok) refus(`gh a échoué : ${r.stderr.trim().slice(-300)}`, { args: args.slice(0, 4) });
+    return r.stdout;
+  }
+
+  /** Visibilité lue À CHAQUE écriture ; illisible = refus. */
+  private async exigerPrive(): Promise<void> {
+    const r = await this.exec("gh", ["api", `repos/${this.depot}`], {});
+    let prive: unknown;
+    try {
+      prive = (JSON.parse(r.stdout) as { private?: unknown }).private;
+    } catch {
+      prive = undefined;
+    }
+    if (!r.ok || prive === undefined) {
+      refus("La visibilité du dépôt est illisible : la sauvegarde du livre n'est pas envoyée.");
+    }
+    if (prive !== true) refus(MESSAGE_DEPOT_PUBLIC);
+  }
+
+  private tag(livre: string): string {
+    verifierLivre(livre);
+    return `livre-${livre}`;
+  }
+
+  /** Identifiant de la Release du livre ; la crée si `creer`. */
+  private async release(livre: string, creer: boolean): Promise<number | undefined> {
+    const tag = this.tag(livre);
+    const lu = await this.exec("gh", ["api", `repos/${this.depot}/releases/tags/${tag}`], {});
+    if (lu.ok) return (JSON.parse(lu.stdout) as { id: number }).id;
+    if (!/404|Not Found/i.test(lu.stderr))
+      refus(`Lecture de la Release impossible : ${lu.stderr.trim().slice(-300)}`);
+    if (!creer) return undefined;
+    const cree = await this.gh([
+      "api",
+      "-X",
+      "POST",
+      `repos/${this.depot}/releases`,
+      "-f",
+      `tag_name=${tag}`,
+      "-f",
+      `name=Sauvegardes du livre ${livre}`,
+      "-f",
+      "body=Sauvegardes automatiques. Ne pas publier.",
+      "-F",
+      "prerelease=true",
+      "-F",
+      "draft=false",
+    ]);
+    return (JSON.parse(cree) as { id: number }).id;
+  }
+
+  private async assets(
+    id: number,
+  ): Promise<{ id: number; name: string; size: number; created_at: string }[]> {
+    const tout: { id: number; name: string; size: number; created_at: string }[] = [];
+    for (let page = 1; page < 50; page += 1) {
+      const lot = JSON.parse(
+        await this.gh([
+          "api",
+          `repos/${this.depot}/releases/${id}/assets?per_page=100&page=${page}`,
+        ]),
+      ) as typeof tout;
+      tout.push(...lot);
+      if (lot.length < 100) break;
+    }
+    return tout;
+  }
+
+  private async televerser(livre: string, fichier: string, nom: string): Promise<void> {
+    const id = await this.release(livre, true);
+    await this.gh([
+      "api",
+      "-X",
+      "POST",
+      `https://uploads.github.com/repos/${this.depot}/releases/${id}/assets?name=${encodeURIComponent(nom)}`,
+      "-H",
+      "Content-Type: application/octet-stream",
+      "--input",
+      fichier,
+    ]);
+  }
+
+  async deposer(params: {
+    livre: string;
+    fichier: string;
+    nom?: string;
+  }): Promise<SauvegardeDeposee> {
+    const nom = params.nom ?? basename(params.fichier);
+    verifierNom(nom);
+    const tailleOctets = await verifierTaille(params.fichier);
+    await this.exigerPrive();
+    await this.televerser(params.livre, params.fichier, nom);
+    return { nom, tailleOctets, sha256: await sha256Fichier(params.fichier) };
+  }
+
+  async lister(livre: string): Promise<SauvegardeListee[]> {
+    const id = await this.release(livre, false);
+    if (id === undefined) return [];
+    return (await this.assets(id))
+      .filter((a) => NOM_SAUVEGARDE.test(a.name))
+      .map((a) => ({
+        nom: a.name,
+        tailleOctets: a.size,
+        creeLe: new Date(a.created_at),
+        finale: a.name.startsWith("finale-"),
+      }))
+      .sort(plusRecentD);
+  }
+
+  private async retrouver(livre: string, nom: string): Promise<number> {
+    const id = await this.release(livre, false);
+    const asset =
+      id === undefined ? undefined : (await this.assets(id)).find((a) => a.name === nom);
+    if (!asset) refus(`Sauvegarde introuvable : ${nom}.`);
+    return asset.id;
+  }
+
+  async telecharger(livre: string, nom: string, destination: string): Promise<void> {
+    verifierNom(nom);
+    const assetId = await this.retrouver(livre, nom);
+    try {
+      await this.gh(
+        [
+          "api",
+          "-H",
+          "Accept: application/octet-stream",
+          `repos/${this.depot}/releases/assets/${assetId}`,
+        ],
+        { stdoutFile: destination },
+      );
+    } catch (erreur) {
+      await rm(destination, { force: true });
+      throw erreur;
+    }
+  }
+
+  async supprimer(livre: string, nom: string): Promise<void> {
+    verifierNom(nom);
+    await this.exigerPrive();
+    const assetId = await this.retrouver(livre, nom);
+    await this.gh(["api", "-X", "DELETE", `repos/${this.depot}/releases/assets/${assetId}`]);
+  }
+
+  async marquerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void> {
+    const nom = marqueOuverture(sauvegarde, passage);
+    await this.exigerPrive();
+    const scratch = await mkdtemp(join(tmpdir(), "bookforge-ouverture-"));
+    try {
+      const fichier = join(scratch, nom);
+      await writeFile(fichier, `${JSON.stringify({ version: 1, livre, sauvegarde, passage })}\n`);
+      await this.televerser(livre, fichier, nom);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+}

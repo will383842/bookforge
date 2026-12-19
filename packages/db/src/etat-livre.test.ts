@@ -197,7 +197,10 @@ describe("sauvegarderLivre", () => {
     const { exec } = execDouble();
     const piege: RunCommand = async (commande, args, opt) => {
       if (args.includes("pg_dump")) {
-        await writeFile(opt.stdoutFile ?? "", `INSERT INTO t VALUES ('${"sk-ant-"}${"y".repeat(30)}');`);
+        await writeFile(
+          opt.stdoutFile ?? "",
+          `INSERT INTO t VALUES ('${"sk-ant-"}${"y".repeat(30)}');`,
+        );
         return { ok: true, stdout: "", stderr: "" };
       }
       return exec(commande, args, opt);
@@ -237,7 +240,9 @@ describe("verifierArchiveLivre", () => {
     await exec("tar", ["-xzf", fichier, "-C", tmp], {});
     writeFileSync(join(tmp, ".env"), "A=1");
     await exec("tar", ["-czf", fichier, "-C", tmp, "."], {});
-    await expect(verifierArchiveLivre(fichier, { exec })).rejects.toThrow(/liste blanche|hors|inattendu/i);
+    await expect(verifierArchiveLivre(fichier, { exec })).rejects.toThrow(
+      /liste blanche|hors|inattendu/i,
+    );
   });
 
   it("refuse une archive dont le dump a été altéré", async () => {
@@ -262,7 +267,9 @@ describe("verifierArchiveLivre", () => {
     const { fichier, manifeste } = await sauver(exec);
     const tmp = mkdtempSync(join(dir, "emp-"));
     await exec("tar", ["-xzf", fichier, "-C", tmp], {});
-    const sha = createHash("sha256").update(readFileSync(join(tmp, "base.sql.gz"))).digest("hex");
+    const sha = createHash("sha256")
+      .update(readFileSync(join(tmp, "base.sql.gz")))
+      .digest("hex");
     expect(manifeste.sha256).toBe(sha);
   });
 });

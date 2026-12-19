@@ -7523,3 +7523,26 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## D-161 — 3.2-a : sauvegarde d'un livre (archive unique, dépôt privé)
+
+**Quoi.** `packages/db/src/etat-livre.ts` (archive `.tar.gz` unique, liste blanche
+`base.sql.gz`, `assets.tar`, `exports.tar`, `manifest.json`, `livre.json`) et
+`packages/db/src/depot-sauvegardes.ts` (interface, version mémoire, version GitHub par `gh api` REST).
+**Écarts et choix.**
+- `sauvegarderLivre` reçoit en plus `depenseNanoUsd` et `options` (chemins, URL, exécuteur) : le
+  texte de la tâche ne les listait pas, ils sont nécessaires. Le manifeste porte l'empreinte du dump.
+- `createBackup` tourne dans un dossier jetable : sa rotation n'efface jamais les sauvegardes
+  ordinaires de l'utilisateur. Le `.tar.gz` est posé dans `<racine>/sauvegardes-livre/`.
+- `restaurerLivre` est exporté de `@bookforge/db` sous le nom `restaurerLivreDepuisSauvegarde`
+  (`restaurerLivre` existe déjà dans `corbeille.ts`). Deux lignes d'export au lieu d'une.
+- Limite de taille : 1 900 000 000 octets (lecture stricte de « 1,9 Go »).
+- Dépôt public ou visibilité illisible : refus, vérifié à chaque écriture.
+- Les marques d'ouverture (`ouverture-<passage>-<sauvegarde>.json`) sont des pièces de la Release,
+  jamais listées comme sauvegardes ni supprimées par la rotation. `fermer` et la provision de 6 $
+  restent à 3.2-b.
+- `choisirReprise` s'arrête aussi quand des archives existent mais sont toutes illisibles, même
+  pour un livre « neuf » : jamais de départ de zéro en silence.
+**Impact.** Aucune migration. Aucun appel réseau dans les tests (`gh` simulé).
+**Non couvert ici.** La marge d'argent après restauration (3.2-b) ; un secret dans une archive
+déjà compressée à l'intérieur des assets n'est pas détectable.
