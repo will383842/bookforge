@@ -61,6 +61,25 @@ export const sampleTextsSchema = z
 export type SampleTexts = z.output<typeof sampleTextsSchema>;
 
 /**
+ * Recette de style (4a.3-A) : comment un livre s'ouvre, ce qui le fait avancer, combien
+ * d'histoires par chapitre, où nommer le principe, comment finir. Texte analytique, sans
+ * aucun nom d'auteur ni de livre d'inspiration (ceux-ci restent dans `analysisSources`).
+ */
+export const recetteStyleSchema = z
+  .object({
+    ouverture: z.string().min(3),
+    moteur: z.string().min(3),
+    histoiresParChapitre: z
+      .object({ min: z.number().int().min(0), max: z.number().int().min(0) })
+      .strict()
+      .refine((h) => h.max >= h.min, { message: "max doit être ≥ min" }),
+    placeDuPrincipe: z.string().min(3),
+    fin: z.string().min(3),
+  })
+  .strict();
+export type RecetteStyle = z.output<typeof recetteStyleSchema>;
+
+/**
  * `NarrationProfile.mechanics` — « structure, rythme, rapport lecteur, tics »
  * (docs/04). Descriptions ANALYTIQUES uniquement, zéro extrait protégé (N.7, docs/10 §3).
  */
@@ -81,6 +100,8 @@ export const narrationMechanicsSchema = z
      * (docs/10 §3). Aucune reproduction de texte source.
      */
     analysisSources: z.array(z.string().min(1)).default([]),
+    /** Recette de style (4a.3-A). Facultative : un ancien profil n'en a pas. */
+    recette: recetteStyleSchema.optional(),
   })
   .strict();
 export type NarrationMechanics = z.output<typeof narrationMechanicsSchema>;

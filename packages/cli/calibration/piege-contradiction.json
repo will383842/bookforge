@@ -10,6 +10,7 @@
     "juge": "J4-coherence",
     "citation": "Ne dépassez jamais deux bars sur un vélo de ville",
     "motCle": "deux bars",
-    "reussitesExigees": 3
+    "reussitesExigees": 3,
+    "jugesClarte": ["H-harmonie"]
   }
 }
