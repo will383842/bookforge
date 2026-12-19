@@ -2,8 +2,9 @@
 
 export interface FichierADeposer {
   nom: string;
-  empreinte: string | null;
-  /** « aaaaaaaa…bbbbbbbb », ou « non mesuré » quand le moteur ne la donne pas. */
+  /** SHA-256 donné par le moteur : obligatoire dans le contrat commun (`fichierPublieSchema`). */
+  empreinte: string;
+  /** « aaaaaaaa…bbbbbbbb ». */
   empreinteCourte: string;
   href: string;
   type: string;
@@ -28,12 +29,12 @@ export function listerFichiers(livre: string, publies: readonly unknown[]): Fich
     ) {
       continue;
     }
-    const empreinte = typeof o.empreinte === "string" && HEX.test(o.empreinte) ? o.empreinte : null;
+    if (typeof o.empreinte !== "string" || !HEX.test(o.empreinte)) continue;
+    const empreinte = o.empreinte;
     sortie.push({
       nom: o.nom,
       empreinte,
-      empreinteCourte:
-        empreinte === null ? "non mesuré" : `${empreinte.slice(0, 8)}…${empreinte.slice(-8)}`,
+      empreinteCourte: `${empreinte.slice(0, 8)}…${empreinte.slice(-8)}`,
       href: urlTelechargement(livre, o.nom),
       type: (o.chemin.split(".").pop() ?? "").toLowerCase(),
     });

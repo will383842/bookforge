@@ -18,21 +18,21 @@ export const DECLARATIONS: readonly Declaration[] = [
     cle: "ia",
     titre: "Déclaration sur l'intelligence artificielle",
     explication:
-      "Amazon demande si le texte, les images ou la traduction ont été créés avec une IA. Réponds toi-même dans le formulaire d'Amazon, avec honnêteté : c'est toi qui engages ton compte. BookForge ne répond jamais à ta place.",
+      "Amazon demande si le texte, les images ou la traduction ont été créés avec une IA. Ce livre a été écrit avec une IA : indique-le pour le texte, et pour les images ou la traduction si c'est le cas. Réponds toi-même dans le formulaire d'Amazon, avec honnêteté : c'est toi qui engages ton compte. BookForge ne répond jamais à ta place.",
     coche: "J'ai lu la question d'Amazon et j'y ai répondu moi-même",
   },
   {
     cle: "exclusivite",
     titre: "Exclusivité Kindle (KDP Select)",
     explication:
-      "Si tu acceptes, ton livre numérique reste en vente chez Amazon seulement, pendant 90 jours. En échange, il peut entrer dans Kindle Unlimited. Tu ne pourras pas le vendre en même temps chez Kobo ou Google Play. C'est un choix à faire pour chaque livre.",
+      "Si tu acceptes, ton livre numérique reste en vente chez Amazon seulement pendant une durée fixée par Amazon, et peut en échange entrer dans Kindle Unlimited. Les conditions exactes (durée, autres boutiques) sont à vérifier sur la page d'aide d'Amazon avant de choisir. C'est un choix à faire pour chaque livre.",
     coche: "J'ai choisi, pour ce livre, d'accepter ou non l'exclusivité",
   },
   {
     cle: "epreuve",
     titre: "Épreuve papier",
     explication:
-      "Avant de mettre le livre papier en vente, commande un exemplaire d'épreuve chez Amazon. Feuillette-le : marges, images, couverture. Ce qui est imprimé peut différer de l'écran.",
+      "Conseil : commande un exemplaire d'épreuve chez Amazon avant de vendre le livre papier, puis feuillette-le (marges, images, couverture). Ce qui est imprimé peut différer de l'écran. Ce n'est pas une obligation.",
     coche: "J'ai reçu et vérifié l'épreuve papier, ou je n'imprime pas ce livre",
   },
 ];

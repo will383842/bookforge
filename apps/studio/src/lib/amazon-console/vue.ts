@@ -28,6 +28,11 @@ export function phraseElements(c: ChampFiche): Phrase | null {
   const n = c.elements.length;
   const nom = c.cle === "mots-cles" ? ["mot-clé", "mots-clés"] : ["catégorie", "catégories"];
   const mot = pluriel(n, nom[0]!, nom[1]!);
+  if (c.cle === "categories") {
+    // docs/chantiers/2026-12-19/fabrication.md : « 3 catégories maximum ».
+    if (n <= c.attendu) return { texte: `${n} ${mot} sur ${c.attendu} au plus`, ton: "normal" };
+    return { texte: `${n} ${mot} sur ${c.attendu} au plus : ${n - c.attendu} de trop`, ton: "alerte" };
+  }
   if (n === c.attendu) return { texte: `${n} ${mot} sur ${c.attendu}`, ton: "normal" };
   if (n < c.attendu) {
     return { texte: `${n} ${mot} sur ${c.attendu} : il en manque ${c.attendu - n}`, ton: "alerte" };
@@ -44,4 +49,15 @@ export function phraseStatut(s: StatutCommande): string {
     case "refusee":
       return `Refusée : ${s.raison}`;
   }
+}
+
+/** Le titre de la fiche doit être celui du livre (couverture). Jamais réécrit, seulement signalé. */
+export function avertissementTitre(champs: readonly ChampFiche[], titreLivre: string): Phrase | null {
+  const t = champs.find((c) => c.cle === "titre");
+  if (t === undefined) return null;
+  if (t.valeur.normalize("NFC").trim() === titreLivre.normalize("NFC").trim()) return null;
+  return {
+    texte: `Le titre de la fiche (« ${t.valeur} ») n'est pas celui du livre (« ${titreLivre} »). Il doit être identique à celui de la couverture.`,
+    ton: "alerte",
+  };
 }

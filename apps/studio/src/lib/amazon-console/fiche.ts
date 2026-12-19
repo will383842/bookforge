@@ -1,9 +1,17 @@
 /**
  * Lecture de la fiche Amazon d'un livre (fichier Markdown écrit par le moteur).
  *
- * Format lu : une section `## Nom du champ`, puis le texte du champ jusqu'à la section
- * suivante. Les noms reconnus (« Titre », « 7 mots-clés », « 3 catégories »…) sortent dans
- * l'ordre du formulaire d'Amazon, quel que soit l'ordre du fichier. Le texte est rendu AU
+ * FORMAT DE LA FICHE (le moteur s'y aligne ; il n'était défini nulle part avant) :
+ *   - un fichier Markdown, une section par champ : `## Nom du champ`, puis le texte du champ
+ *     jusqu'à la section suivante ;
+ *   - noms reconnus : Titre, Sous-titre, Auteur, Description, Mots-clés (ou « 7 mots-clés »),
+ *     Catégories (ou « 3 catégories »), Prix conseillé ; casse et accents sans importance ;
+ *   - seuls ces noms ouvrent une section : toute autre ligne `## …` reste DANS le texte du
+ *     champ en cours (rien n'est coupé) et déclenche un avertissement visible ;
+ *   - mots-clés et catégories : une ligne par élément (puces `-` ou `*` permises), ou une
+ *     seule ligne séparée par `·` ou `|`. La virgule et le point-virgule NE séparent PAS :
+ *     une catégorie d'Amazon en contient souvent (« Santé, forme et diététique »).
+ * Les champs sortent dans l'ordre du formulaire d'Amazon, quel que soit l'ordre du fichier. Le texte est rendu AU
  * CARACTÈRE PRÈS : seuls les retours à la ligne Windows sont ramenés à `\n`, et les lignes
  * vides au début et à la fin du champ sont retirées.
  *
@@ -31,6 +39,8 @@ export interface FicheLue {
   champs: ChampFiche[];
   /** Noms (en français) des champs du formulaire absents de la fiche. */
   manquants: string[];
+  /** Phrases à montrer : ce qui, dans la fiche, n'est pas au format attendu. */
+  avertissements: string[];
 }
 
 interface Modele {
@@ -111,26 +121,48 @@ function decouperElements(valeur: string): string[] {
   const brut =
     lignes.length > 1
       ? lignes.map((l) => l.replace(/^[-*•]\s+/, ""))
-      : (lignes[0] ?? "").split(/\s+[·•|]\s+|\s*;\s*|\s*,\s*/);
+      : (lignes[0] ?? "").split(/\s*[·•|]\s*/);
   return brut.map((x) => x.trim()).filter((x) => x !== "");
 }
 
-function sections(texte: string): { nom: string; corps: string }[] {
+const NOMS_CONNUS = new Set(MODELES.flatMap((m) => m.alias));
+
+interface Section {
+  nom: string;
+  corps: string;
+  /** Lignes `## …` inconnues restées dans le texte de cette section. */
+  inconnues: string[];
+}
+
+function sections(texte: string): { sections: Section[]; avant: string[] } {
   const lignes = texte.replace(/\r\n?/g, "\n").split("\n");
-  const sortie: { nom: string; lignes: string[] }[] = [];
+  const sortie: { nom: string; lignes: string[]; inconnues: string[] }[] = [];
+  const avant: string[] = [];
   for (const ligne of lignes) {
     const m = /^##\s+(.+?)\s*#*\s*$/.exec(ligne);
-    if (m !== null && !ligne.startsWith("###")) sortie.push({ nom: m[1]!, lignes: [] });
-    else if (sortie.length > 0) sortie[sortie.length - 1]!.lignes.push(ligne);
+    const titre = m !== null && !ligne.startsWith("###") ? m[1]! : null;
+    if (titre !== null && NOMS_CONNUS.has(sansAccents(titre))) {
+      sortie.push({ nom: titre, lignes: [], inconnues: [] });
+    } else if (sortie.length > 0) {
+      const courante = sortie[sortie.length - 1]!;
+      courante.lignes.push(ligne);
+      if (titre !== null) courante.inconnues.push(titre);
+    } else if (titre !== null) {
+      avant.push(titre);
+    }
   }
-  return sortie.map((s) => ({
-    nom: s.nom,
-    corps: s.lignes.join("\n").replace(/^\n+/, "").replace(/\n+$/, ""),
-  }));
+  return {
+    avant,
+    sections: sortie.map((s) => ({
+      nom: s.nom,
+      inconnues: s.inconnues,
+      corps: s.lignes.join("\n").replace(/^\n+/, "").replace(/\n+$/, ""),
+    })),
+  };
 }
 
 export function analyserFiche(texte: string): FicheLue {
-  const lues = sections(texte);
+  const { sections: lues, avant } = sections(texte);
   const pris = new Set<number>();
   const champs: ChampFiche[] = [];
   const manquants: string[] = [];
@@ -161,13 +193,20 @@ export function analyserFiche(texte: string): FicheLue {
     champs.push(construire(m.cle, m.nom, lues[i]!.corps, m));
   }
   // Un livre sans aucune section reconnue n'a pas de fiche : pas de liste de « manquants ».
-  if (champs.length === 0 && lues.length === 0) return { champs: [], manquants: [] };
+  if (champs.length === 0) return { champs: [], manquants: [], avertissements: [] };
 
-  let n = 0;
-  lues.forEach((s, idx) => {
-    if (pris.has(idx)) return;
-    n += 1;
-    champs.push(construire(`autre-${n}`, s.nom, s.corps, null));
+  const avertissements: string[] = [];
+  for (const nom of avant) {
+    avertissements.push(
+      `La section « ${nom} » n'est pas un champ connu et n'est pas copiable : elle est ignorée.`,
+    );
+  }
+  lues.forEach((s) => {
+    for (const nom of s.inconnues) {
+      avertissements.push(
+        `Le champ « ${s.nom} » contient une ligne « ## ${nom} » : elle est gardée dans le texte copié. Vérifie qu'elle en fait bien partie.`,
+      );
+    }
   });
-  return { champs, manquants };
+  return { champs, manquants, avertissements };
 }

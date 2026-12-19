@@ -20,19 +20,25 @@ export interface LangueFiche {
   nom: string;
 }
 
+/** D'où vient ce qui est affiché : `depuisCache` = GitHub était injoignable, `lueLe` = la plus ancienne lecture. */
+export interface Fraicheur {
+  depuisCache: boolean;
+  lueLe: string;
+}
+
 export type ChargementAmazon =
   | { type: "ancien" }
   | { type: "illisible"; code: CodeErreur; message: string }
   | { type: "pas_termine"; etat: EtatLivre }
-  | { type: "sans_fiche"; etat: EtatLivre; langue: string; langues: LangueFiche[] }
-  | {
+  | ({ type: "sans_fiche"; etat: EtatLivre; langue: string; langues: LangueFiche[] } & Fraicheur)
+  | ({
       type: "fiche_illisible";
       etat: EtatLivre;
       langue: string;
       langues: LangueFiche[];
       code: CodeErreur;
       message: string;
-    }
+    } & Fraicheur)
   | {
       type: "pret";
       etat: EtatLivre;
@@ -71,7 +77,8 @@ export async function chargerAmazon(
     langue === "fr"
       ? etat.ficheAmazon
       : (etat.langues.find((l) => l.code === langue)?.ficheAmazon ?? null);
-  if (chemin === null) return { type: "sans_fiche", etat, langue, langues };
+  const fraicheurLivre: Fraicheur = { depuisCache: livre.depuisCache, lueLe: livre.lueLe };
+  if (chemin === null) return { type: "sans_fiche", etat, langue, langues, ...fraicheurLivre };
 
   const texte = await src.lireTexte(id, {
     nature: "fiche",
@@ -85,17 +92,31 @@ export async function chargerAmazon(
       langues,
       code: texte.code,
       message: texte.message,
+      ...fraicheurLivre,
     };
   }
   const fiche = analyserFiche(texte.valeur.texte);
-  if (fiche.champs.length === 0) return { type: "sans_fiche", etat, langue, langues };
+  // La plus ancienne des deux lectures : c'est elle qui dit l'âge de ce qu'on voit.
+  const fraicheur: Fraicheur =
+    !livre.depuisCache && !texte.depuisCache
+      ? { depuisCache: false, lueLe: texte.lueLe }
+      : {
+          depuisCache: true,
+          lueLe:
+            [livre, texte]
+              .filter((r) => r.depuisCache)
+              .map((r) => r.lueLe)
+              .sort()[0] ?? texte.lueLe,
+        };
+  if (fiche.champs.length === 0) {
+    return { type: "sans_fiche", etat, langue, langues, ...fraicheur };
+  }
   return {
     type: "pret",
     etat,
     langue,
     langues,
     fiche,
-    lueLe: texte.lueLe,
-    depuisCache: texte.depuisCache,
+    ...fraicheur,
   };
 }
