@@ -5,7 +5,7 @@
     "state": "MERGED"
   },
   "bookforge#6": {
-    "isDraft": true,
+    "isDraft": false,
     "mergedAt": null,
     "state": "OPEN"
   },
@@ -15,17 +15,27 @@
     "state": "OPEN"
   },
   "bookforge#4": {
-    "isDraft": true,
+    "isDraft": false,
     "mergedAt": null,
     "state": "OPEN"
   },
   "bookforge#7": {
-    "isDraft": true,
+    "isDraft": false,
     "mergedAt": null,
     "state": "OPEN"
   },
   "bookforge#3": {
     "isDraft": false,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#9": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#10": {
+    "isDraft": true,
     "mergedAt": null,
     "state": "OPEN"
   }
