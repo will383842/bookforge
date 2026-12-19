@@ -1554,6 +1554,20 @@ const CONSIGNE_RESERVE_ENTIERE =
   "réserve entière ; n'utiliser que celle que décrit le brief, sinon aucune. Une histoire " +
   "n'est jamais prise pour un autre chapitre. Toute scène imaginée s'annonce (« Imaginez… »).";
 
+const AUCUNE_HISTOIRE_RESERVEE =
+  "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. " +
+  "Toute scène imaginée s'annonce (« Imaginez… »).";
+
+/** Les `openingStory` de TOUS les briefs du livre, quelle que soit la forme de la sortie A4. */
+function ouverturesDuLivre(ctx: RunContext): string[] {
+  const a4 = fromStep("A4")(ctx) as { briefs?: unknown; chapters?: unknown } | unknown[] | null;
+  const liste = Array.isArray(a4) ? a4 : (a4?.briefs ?? a4?.chapters);
+  if (!Array.isArray(liste)) return [];
+  return (liste as ({ brief?: { openingStory?: unknown } } | null)[])
+    .map((entree) => entree?.brief?.openingStory)
+    .filter((ouverture): ouverture is string => typeof ouverture === "string");
+}
+
 /**
  * Les histoires de la réserve (R4) réservées à CE chapitre, lues dans `openingStory` du brief
  * A4 et nulle part ailleurs : l'identifiant d'abord, le titre ensuite (guillemets, casse et
@@ -1562,6 +1576,10 @@ const CONSIGNE_RESERVE_ENTIERE =
  * Un `openingStory` qui ne désigne rien (ancien run sans identifiant, titre ambigu) ne vaut
  * pas « aucune histoire » : le rédacteur reçoit la réserve entière et la consigne de ne
  * prendre que celle que décrit le brief. Le défaut est journalisé, sans texte du livre.
+ *
+ * Sauf si un autre brief du livre cite un identifiant de R4 : A4 connaît alors la règle, et une
+ * ouverture sans identifiant est une scène composée (règle 5 d'A4). Livrer la réserve entière
+ * donnerait au chapitre l'histoire d'un autre.
  */
 function histoiresDuChapitre(ctx: RunContext): string {
   const brief = briefDuChapitre(ctx) as { brief?: { openingStory?: unknown } } | null;
@@ -1569,17 +1587,22 @@ function histoiresDuChapitre(ctx: RunContext): string {
   const liste = Array.isArray(reserve) ? (reserve as { id?: unknown; title?: unknown }[]) : [];
   const ouverture = brief?.brief?.openingStory;
   if (typeof ouverture !== "string" || ouverture.trim().length === 0) {
-    return "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. Toute scène imaginée s'annonce (« Imaginez… »).";
+    return AUCUNE_HISTOIRE_RESERVEE;
   }
   const texte = normaliser(ouverture);
-  const parId = liste.filter(
-    (h) => typeof h.id === "string" && contientMots(texte, normaliser(h.id)),
-  );
+  const citees = (ouvertureNormalisee: string) =>
+    liste.filter(
+      (h) => typeof h.id === "string" && contientMots(ouvertureNormalisee, normaliser(h.id)),
+    );
+  const parId = citees(texte);
   const parTitre = liste.filter(
     (h) => typeof h.title === "string" && contientMots(texte, normaliser(h.title)),
   );
   const retenues = parId.length > 0 ? parId : parTitre.length === 1 ? parTitre : [];
   if (retenues.length > 0) return JSON.stringify(retenues, null, 2);
+  if (ouverturesDuLivre(ctx).some((autre) => citees(normaliser(autre)).length > 0)) {
+    return AUCUNE_HISTOIRE_RESERVEE;
+  }
   ctx.journal?.("histoire-chapitre-sans-correspondance", {
     step: ctx.step.key,
     chapterIndex: ctx.step.chapterIndex ?? null,

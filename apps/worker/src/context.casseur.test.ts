@@ -403,6 +403,30 @@ describe("E3 et E2 reçoivent les histoires de LEUR chapitre", () => {
     expect(resolveVariables(["chapterStories"], ctx).chapterStories).toContain("AUCUNE histoire");
   });
 
+  it("une scène composée, quand un autre chapitre cite sa réserve : aucune histoire, journal vide", () => {
+    const evenements: string[] = [];
+    const ctx = contexteDeChapitre(2, { journal: (evenement) => evenements.push(evenement) });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "Un",
+          brief: { objective: "o", openingStory: "Scène composée : Imaginez un lundi matin." },
+        },
+        {
+          position: 3,
+          workingTitle: "Deux",
+          brief: { objective: "o", openingStory: "[hist-3] Paul." },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("AUCUNE histoire");
+    expect(texte).not.toContain("hist-");
+    expect(texte).not.toContain("Le jeudi de Paul");
+    expect(evenements).toEqual([]);
+  });
+
   it("un ancien run sans identifiant : la réserve entière, avec la consigne, et un journal sans texte", () => {
     const evenements: { evenement: string; details: Record<string, unknown> }[] = [];
     const ctx = contexteDeChapitre(2, {
@@ -495,6 +519,7 @@ describe("E3 et E2 reçoivent les histoires de LEUR chapitre", () => {
     const limite = resolveVariables(["storyWordLimit"], ctx).storyWordLimit;
     expect(limite).toContain("S6 absent");
     expect(limite).not.toMatch(/\b\d{3}\b/);
+    expect(contexteDuJuge("J6-ennui", ctx)).toContain(limite);
   });
 
   it("le juge ne dit plus que le mantra doit revenir d'une unité à l'autre", () => {

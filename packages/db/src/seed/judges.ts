@@ -468,7 +468,7 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     fr: {
       name: "Juge Ennui",
       mission:
-        "Noter chaque page sur « ai-je envie de tourner la page ? ». Signaler tout passage qui dépasse le seuil de mots sans histoire, exemple ni surprise reçu de S6 avec la grille ; ne jamais en inventer un autre.",
+        "Noter chaque page sur « ai-je envie de tourner la page ? ». Signaler tout passage qui dépasse le seuil de mots sans histoire, exemple ni surprise reçu de S6 avec la grille ; ne jamais en inventer un autre. Sans seuil reçu, juger l'envie de lire, sans compter les mots.",
       criteria: [
         {
           key: "envie",
@@ -498,7 +498,7 @@ const JUDGE_SPECS: readonly JudgeSpec[] = [
     en: {
       name: "Boredom Judge",
       mission:
-        "Score every page on “do I want to turn it?”. Flag any stretch that goes past the word threshold with no story, example or surprise received from S6 with the rubric; never invent another one.",
+        "Score every page on “do I want to turn it?”. Flag any stretch that goes past the word threshold with no story, example or surprise received from S6 with the rubric; never invent another one. If no threshold is received, judge the desire to read on, without counting words.",
       criteria: [
         {
           key: "pull",

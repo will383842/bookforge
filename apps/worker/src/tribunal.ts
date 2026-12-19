@@ -818,6 +818,9 @@ export function contexteDuJuge(
           `Seuil d'histoire de CE livre, le même que celui donné au rédacteur : ${phraseSeuilHistoire(seuilHistoire(ctx.outputs))}\n` +
           JSON.stringify(mecaniques, null, 2),
       );
+    } else if (judgeKey === "J6-ennui") {
+      // Sa grille renvoie au seuil de S6 : sans S6, on le lui dit plutôt que de le laisser deviner.
+      blocs.push(`Seuil d'histoire de CE livre : ${phraseSeuilHistoire(undefined)}`);
     }
   }
   // J17 reçoit EN PLUS chaque couture (docs/08 §1) — la matière de sa spécialité.
