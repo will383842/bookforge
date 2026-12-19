@@ -18,7 +18,7 @@ import { imageMediaType, SYSTEM_PROMPT } from "./claude-max";
 import { BasculeCles, type CleAnthropic } from "./cles-anthropic";
 import type { LlmJournal } from "./journal";
 import { plafondSortie } from "./models";
-import { ErreurGarde, erreurMotif, type GardeDepense } from "./garde";
+import { ErreurGarde, erreurMotif, type GardeDepense, type SoldeAppel } from "./garde";
 import { marquerFluxCommence, statutHttp, suivreJetonsPayes } from "./retry";
 import { RECHERCHES_MAX, coutMaximal, coutReel } from "./tarifs";
 import type { LlmQueue } from "./queue";
@@ -234,6 +234,30 @@ function erreurPayee(message: string, details: Record<string, unknown>, jetons: 
   return Object.assign(new BookForgeError("LLM_OUTPUT_INVALID", message, details), {
     usage: jetons,
   });
+}
+
+/** Codes réseau qui prouvent que la requête n'est JAMAIS partie (donc rien à payer). */
+const CODES_RIEN_PARTI: ReadonlySet<string> = new Set(["ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN"]);
+
+/** Cherche le code réseau le long de la chaîne `cause` (le SDK enveloppe l'erreur système). */
+function rienNePeutPartir(erreur: unknown): boolean {
+  let courant: unknown = erreur;
+  for (let i = 0; i < 5 && typeof courant === "object" && courant !== null; i += 1) {
+    const code = (courant as { code?: unknown }).code;
+    if (typeof code === "string" && CODES_RIEN_PARTI.has(code)) return true;
+    courant = (courant as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/** Entrée et sortie chiffrées ; les champs de cache absents valent 0 sans ambiguïté. */
+function usageComplet(usage: ApiMessage["usage"]): boolean {
+  return (
+    usage !== undefined &&
+    usage !== null &&
+    typeof usage.input_tokens === "number" &&
+    typeof usage.output_tokens === "number"
+  );
 }
 
 export class ApiKeyTransport implements LlmTransport {
@@ -502,21 +526,40 @@ export class ApiKeyTransport implements LlmTransport {
     }
 
     const debut = Date.now();
+    const rien = (): SoldeAppel => ({
+      cout: 0n,
+      jetons: { ...ZERO, model, compte } as LlmTokens,
+      recherchesWeb: 0,
+      dureeMs: Date.now() - debut,
+    });
+    // Annulé avant l'envoi : rien ne part, la réserve est rendue.
+    if (signal?.aborted === true) {
+      await this.#solder(garde, id, rien());
+      throw signal.reason instanceof Error
+        ? signal.reason
+        : Object.assign(new Error("Appel annulé avant l'envoi."), { name: "AbortError" });
+    }
     let message: ApiMessage;
     try {
       message = await this.#appeler(client, body, signal, suivi);
     } catch (erreur) {
       const statut = statutHttp(erreur);
       const enFlux = (erreur as { enFlux?: unknown } | null)?.enFlux === true;
-      if (!enFlux && statut !== undefined && ((statut >= 400 && statut < 500) || statut === 529)) {
-        await this.#solder(garde, id, {
-          cout: 0n,
-          jetons: { ...ZERO, model, compte } as LlmTokens,
-          recherchesWeb: 0,
-          dureeMs: Date.now() - debut,
-        });
+      const rienPartiAvecStatut =
+        statut !== undefined && ((statut >= 400 && statut < 500) || statut === 529);
+      // Adresse introuvable, connexion refusée : la requête n'a jamais quitté la machine.
+      if (!enFlux && (rienPartiAvecStatut || rienNePeutPartir(erreur))) {
+        await this.#solder(garde, id, rien());
       }
       throw erreur;
+    }
+    // Sans `usage` complet (entrée ET sortie chiffrées), le vrai coût est INCONNU : solder à 0
+    // effacerait de l'argent peut-être dépensé. La réserve reste comptée.
+    if (!usageComplet(message.usage)) {
+      this.#log(
+        "Garde d'argent : la réponse n'a pas d'usage complet ; la réserve de l'appel reste comptée.",
+      );
+      return message;
     }
     const jetons = jetonsDe(message, compte, model);
     const recherchesWeb = message.usage?.server_tool_use?.web_search_requests ?? 0;

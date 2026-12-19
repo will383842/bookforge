@@ -15,9 +15,16 @@ export const NANO_PAR_DOLLAR = 1_000_000_000n;
 export const PRIX_RECHERCHE_WEB_NANO = 10_000_000n;
 /** Jetons comptés par image jointe dans la réserve. */
 export const JETONS_PAR_IMAGE = 5_000n;
-/** Avec l'outil de recherche : 10 recherches au plus, et 400 000 jetons d'entrée en plus. */
-export const RECHERCHES_MAX = 10;
-export const JETONS_ENTREE_RECHERCHE = 400_000n;
+/**
+ * Recherche web : 5 usages au plus par appel (`max_uses`).
+ * À MESURER AU PREMIER ESSAI RÉEL : cette valeur est un choix prudent, pas une mesure.
+ */
+export const RECHERCHES_MAX = 5;
+/**
+ * Jetons comptés pour UN résultat de recherche relu au passage suivant.
+ * À MESURER AU PREMIER ESSAI RÉEL : estimation haute, à resserrer avec les `usage` observés.
+ */
+export const JETONS_PAR_RESULTAT_RECHERCHE = 15_000n;
 
 /** Nano-dollars PAR JETON. */
 export interface PrixModele {
@@ -122,8 +129,12 @@ function peserBloc(bloc: unknown, acc: { octets: bigint; images: bigint }): void
 
 /**
  * Le PLUS qu'un appel puisse coûter : entrée estimée à ⌈octets UTF-8 ÷ 2⌉ (système et messages),
- * 5 000 jetons par image, plus `max_tokens` de sortie. Avec `web_search` : 10 recherches et
- * 400 000 jetons d'entrée en plus.
+ * 5 000 jetons par image, plus `max_tokens` de sortie.
+ *
+ * Avec `web_search` (R = `RECHERCHES_MAX`), le service peut refaire un passage après chaque
+ * résultat : la demande est payée R + 1 fois, et le passage k relit les k résultats déjà reçus
+ * (15 000 jetons chacun) : 0 + 1 + … + R = R(R+1)/2 résultats relus au total. S'y ajoutent R
+ * recherches à 0,01 $.
  */
 export function coutMaximal(body: Record<string, unknown>, model: string): bigint {
   const p = prixOuRefus(model);
@@ -135,15 +146,18 @@ export function coutMaximal(body: Record<string, unknown>, model: string): bigin
       peser((message as { content?: unknown }).content, acc);
     }
   }
-  let entree = (acc.octets + 1n) / 2n + acc.images * JETONS_PAR_IMAGE;
-  let recherches = 0n;
-  const outils = Array.isArray(body["tools"]) ? body["tools"] : [];
-  if (outils.some((o) => (o as { name?: unknown } | null)?.name === "web_search")) {
-    recherches = BigInt(RECHERCHES_MAX);
-    entree += JETONS_ENTREE_RECHERCHE;
-  }
+  const entree = (acc.octets + 1n) / 2n + acc.images * JETONS_PAR_IMAGE;
   const sortie = BigInt(typeof body["max_tokens"] === "number" ? body["max_tokens"] : 0);
-  return entree * p.entree + sortie * p.sortie + recherches * PRIX_RECHERCHE_WEB_NANO;
+  const demande = entree * p.entree + sortie * p.sortie;
+  const outils = Array.isArray(body["tools"]) ? body["tools"] : [];
+  if (!outils.some((o) => (o as { name?: unknown } | null)?.name === "web_search")) return demande;
+  const r = BigInt(RECHERCHES_MAX);
+  const resultatsRelus = (r * (r + 1n)) / 2n;
+  return (
+    (r + 1n) * demande +
+    resultatsRelus * JETONS_PAR_RESULTAT_RECHERCHE * p.entree +
+    r * PRIX_RECHERCHE_WEB_NANO
+  );
 }
 
 /** Nano-dollars → décimal texte exact à 9 décimales utiles (« 2.9 », « 0.000000001 »). */

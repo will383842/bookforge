@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createApiKeyGateway, type MessagesClient } from "./api-key";
+import { ApiKeyTransport, createApiKeyGateway, type MessagesClient } from "./api-key";
 import type { CleAnthropic } from "./cles-anthropic";
 import {
   ErreurGarde,
@@ -165,12 +165,12 @@ describe("garde d'argent : réserve avant, solde après", () => {
     expect(efforts).toEqual(["high", "low"]);
   });
 
-  it("la recherche web est bornée à 10 usages", async () => {
+  it("la recherche web est bornée à 5 usages", async () => {
     const sdk = fauxSdk({ A: [{ message: msg('{"ok":true}') }] });
     const g = fausseGarde(GRAND);
     await passerelle(sdk, g.garde).run(requete({ tools: ["web_search"] }));
     const outils = sdk.appels[0]!.body["tools"] as { max_uses?: number }[];
-    expect(outils[0]!.max_uses).toBe(10);
+    expect(outils[0]!.max_uses).toBe(5);
   });
 
   it("trois recherches = 0,03 $ de plus", async () => {
@@ -356,5 +356,114 @@ describe("garde d'argent : solde selon la fin de l'appel", () => {
     expect(g.reservations.map((x) => x.compte)).toEqual(["A", "B"]);
     expect(g.soldes).toHaveLength(2);
     expect(g.soldes[0]!.solde.cout).toBe(0n);
+  });
+});
+
+describe("garde d'argent : rien n'a pu partir, ou réponse sans usage complet", () => {
+  const codeReseau = (code: string): Error =>
+    Object.assign(new Error("Connection error."), {
+      cause: Object.assign(new Error(code), { code }),
+    });
+
+  it("adresse introuvable ou connexion refusée : la réserve est soldée à 0", async () => {
+    for (const code of ["ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN"]) {
+      const sdk = fauxSdk({ A: [{ erreur: codeReseau(code) }] });
+      const g = fausseGarde(GRAND);
+      await passerelle(sdk, g.garde).run(requete());
+      expect(g.reservations.length).toBeGreaterThan(0);
+      expect(g.soldes.length, code).toBe(g.reservations.length);
+      expect(g.soldes.every((s) => s.solde.cout === 0n)).toBe(true);
+    }
+  });
+
+  it("les autres pannes réseau (coupure, délai) gardent la réserve", async () => {
+    for (const code of ["ECONNRESET", "ETIMEDOUT", "EPIPE"]) {
+      const sdk = fauxSdk({ A: [{ erreur: codeReseau(code) }] });
+      const g = fausseGarde(GRAND);
+      await passerelle(sdk, g.garde).run(requete());
+      expect(g.reservations.length).toBeGreaterThan(0);
+      expect(g.soldes, code).toHaveLength(0);
+    }
+  });
+
+  it("coupure en plein flux après adresse introuvable simulée : réserve gardée (le flux avait commencé)", async () => {
+    const sdk = fauxSdk({ A: [{ fluxPuisErreur: codeReseau("ECONNREFUSED") }] });
+    const g = fausseGarde(GRAND);
+    await passerelle(sdk, g.garde).run(requete());
+    expect(g.soldes).toHaveLength(0);
+  });
+
+  it("annulation AVANT l'envoi : le client n'est pas appelé, réserve soldée à 0", async () => {
+    const sdk = fauxSdk({ A: [{ message: msg('{"ok":true}') }] });
+    const g = fausseGarde(GRAND);
+    const controleur = new AbortController();
+    controleur.abort();
+    const transport = new ApiKeyTransport({
+      cles: CLES,
+      creerClient: sdk.creerClient,
+      garde: g.garde,
+    });
+    await expect(
+      transport.send({ request: requete(), model: MODELE, signal: controleur.signal }),
+    ).rejects.toBeDefined();
+    expect(sdk.appels).toHaveLength(0);
+    expect(g.reservations).toHaveLength(1);
+    expect(g.soldes).toHaveLength(1);
+    expect(g.soldes[0]!.solde.cout).toBe(0n);
+  });
+
+  it("réponse reçue SANS usage : la réserve est gardée, jamais soldée à 0", async () => {
+    const sdk = fauxSdk({
+      A: [
+        { message: { content: [{ type: "text", text: '{"ok":true}' }], stop_reason: "end_turn" } },
+      ],
+    });
+    const g = fausseGarde(GRAND);
+    const logs: string[] = [];
+    const r = await passerelle(sdk, g.garde, { log: (m) => logs.push(m) }).run(requete());
+    expect(r.ok).toBe(true);
+    expect(g.reservations).toHaveLength(1);
+    expect(g.soldes).toHaveLength(0);
+    expect(logs.join(" ")).toMatch(/usage/i);
+  });
+
+  it("usage incomplet (sortie absente ou non numérique) : réserve gardée", async () => {
+    for (const usage of [
+      { input_tokens: 10 },
+      { output_tokens: 5 },
+      { input_tokens: "10", output_tokens: 5 },
+    ]) {
+      const sdk = fauxSdk({
+        A: [
+          {
+            message: {
+              content: [{ type: "text", text: '{"ok":true}' }],
+              stop_reason: "end_turn",
+              usage,
+            },
+          },
+        ],
+      });
+      const g = fausseGarde(GRAND);
+      await passerelle(sdk, g.garde).run(requete());
+      expect(g.soldes, JSON.stringify(usage)).toHaveLength(0);
+    }
+  });
+
+  it("usage complet avec champs de cache absents : soldé normalement", async () => {
+    const sdk = fauxSdk({
+      A: [
+        {
+          message: {
+            content: [{ type: "text", text: '{"ok":true}' }],
+            stop_reason: "end_turn",
+            usage: { input_tokens: 10, output_tokens: 5 },
+          },
+        },
+      ],
+    });
+    const g = fausseGarde(GRAND);
+    await passerelle(sdk, g.garde).run(requete());
+    expect(g.soldes).toHaveLength(1);
   });
 });

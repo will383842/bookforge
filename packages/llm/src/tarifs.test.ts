@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ErreurGarde } from "./garde";
 import {
   NANO_PAR_DOLLAR,
+  JETONS_PAR_RESULTAT_RECHERCHE,
   PRIX_RECHERCHE_WEB_NANO,
+  RECHERCHES_MAX,
   coutMaximal,
   coutReel,
   prixDuModele,
@@ -123,13 +125,35 @@ describe("coutMaximal", () => {
     };
     expect(coutMaximal(body, "claude-sonnet-5-5")).toBe((2n + 5_000n) * 2_000n + 10n * 10_000n);
   });
-  it("avec web_search : + 10 recherches et 400 000 jetons d'entrée", () => {
-    const body = {
-      max_tokens: 0,
-      messages: [{ role: "user", content: "" }],
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 10 }],
+  it("recherche web : 5 usages au plus (constante nommée)", () => {
+    expect(RECHERCHES_MAX).toBe(5);
+    expect(JETONS_PAR_RESULTAT_RECHERCHE).toBe(15_000n);
+  });
+  it("avec web_search : pire cas = (recherches + 1) × la demande + cumul des résultats à chaque passage", () => {
+    const sans = {
+      max_tokens: 1_000,
+      system: "abc",
+      messages: [{ role: "user", content: "é" }],
     };
-    expect(coutMaximal(body, "claude-sonnet-5-5")).toBe(10n * 10_000_000n + 400_000n * 2_000n);
+    const avec = {
+      ...sans,
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: RECHERCHES_MAX }],
+    };
+    const demande = coutMaximal(sans, "claude-sonnet-5-5");
+    const n = BigInt(RECHERCHES_MAX);
+    // Passage k (0..n) relit les k résultats déjà reçus : 0 + 1 + … + n = n(n+1)/2 résultats.
+    const cumul = (n * (n + 1n)) / 2n;
+    const attendu =
+      (n + 1n) * demande +
+      cumul * JETONS_PAR_RESULTAT_RECHERCHE * 2_000n +
+      n * PRIX_RECHERCHE_WEB_NANO;
+    expect(coutMaximal(avec, "claude-sonnet-5-5")).toBe(attendu);
+    // Garde-fou chiffré : 5 recherches ⇒ 15 × 15 000 = 225 000 jetons de résultats relus.
+    expect(cumul * JETONS_PAR_RESULTAT_RECHERCHE).toBe(225_000n);
+  });
+  it("sans outil de recherche : aucune majoration", () => {
+    const body = { max_tokens: 10, messages: [{ role: "user", content: "abcd" }] };
+    expect(coutMaximal(body, "claude-sonnet-5-5")).toBe(2n * 2_000n + 10n * 10_000n);
   });
   it("un tour assistant renvoyé (pause_turn) compte au poids de son JSON", () => {
     const bloc = [{ type: "web_search_tool_result", content: "x" }];
