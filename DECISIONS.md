@@ -7537,6 +7537,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
 
 ## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
 ## D-172 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 **Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
@@ -7571,6 +7572,7 @@ scripts ; le test Playwright « sans violation » le détecte. Non traités ici 
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
 
 - **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
+
 ## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
 
 **Quoi.** (1) Liste des livres paginée (`Link rel="next"`, 100 par page, 10 pages au plus, sinon

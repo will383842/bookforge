@@ -135,6 +135,16 @@ describe("texte qui change au premier envoi", () => {
   });
 });
 
+describe("renvoi", () => {
+  it("ne crée pas une seconde commande pour un identifiant connu", async () => {
+    const s = creerSourceExemples();
+    const cmd = { version: 1, id: "cmd-r-1", livre: "ex-en-cours", type: "arreter" };
+    await s.envoyer(cmd);
+    expect((await s.renvoyer(cmd)).statut).toBe("deja_envoyee");
+    expect(s.commandesRecues()).toHaveLength(1);
+  });
+});
+
 describe("choix de la source", () => {
   it("github par défaut", () => {
     expect(choisirSource({})).toBe("github");

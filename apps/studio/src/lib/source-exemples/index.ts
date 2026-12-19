@@ -174,6 +174,10 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
         ? { statut: "refusee", raison: "Commande inconnue." }
         : { statut: "envoyee", id, passage };
     },
+    async renvoyer(brut: unknown): Promise<ResultatEnvoi> {
+      // La source factice ne perd jamais un envoi : un renvoi reconnaît l'identifiant, ou envoie.
+      return this.envoyer(brut);
+    },
     async testerConnexion() {
       return ok({ expireLe: null });
     },
