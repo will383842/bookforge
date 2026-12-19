@@ -61,7 +61,7 @@ Trois bugs distincts, tous corrigés à la racine :
    vingt schémas en Times. Police désormais EMBARQUÉE en base64 dans chaque SVG
    (`packages/visuals/src/typo-schema.ts`, `packages/visuals/fonts/`, licence OFL).
 2. **7 gabarits de secours sur 20.** Le gabarit empilait `[titre, message tronqué à 60
-   signes, « Voir le texte ci-contre »]` — chantier n°1 de D-092, nommé le 9 août, jamais
+signes, « Voir le texte ci-contre »]` — chantier n°1 de D-092, nommé le 9 août, jamais
    câblé. Réécrit : pas de titre, retour à la ligne, jamais de troncature, pastilles
    numérotées, hauteur auto. Et il reprend les VRAIS libellés du dernier code mermaid,
    récupéré dans la trace `LlmCall` (ADR-7). **20/20 sont maintenant de vrais schémas.**
@@ -148,15 +148,16 @@ Ne pas livrer en l'état — l'abandon est un défaut plus grave que celui qu'on
 
 **La maquette fournie ne peut PAS servir de full-wrap.** Mesuré, pas supposé :
 
-| | Maquette | KDP exige (6×9, 121 p.) |
-|---|---|---|
-| 4e | 43,7 % | 48,9 % |
-| **dos** | **5,23 %** | **2,18 %** |
-| 1re | 51,1 % | 48,9 % |
-| résolution | 119 ppi | 300 ppi |
-| ratio | 1,4156 | 1,3538 |
+|            | Maquette   | KDP exige (6×9, 121 p.) |
+| ---------- | ---------- | ----------------------- |
+| 4e         | 43,7 %     | 48,9 %                  |
+| **dos**    | **5,23 %** | **2,18 %**              |
+| 1re        | 51,1 %     | 48,9 %                  |
+| résolution | 119 ppi    | 300 ppi                 |
+| ratio      | 1,4156     | 1,3538                  |
 
 **Le dos est 2,40 × trop large.** Deux impasses :
+
 - garder l'image telle quelle → les pliures de l'imprimeur ne tombent pas sur le dos ;
   elles mordent dans l'illustration d'un côté, dans le cadre de la 4e de l'autre ;
 - comprimer aux bonnes proportions → le texte du dos est écrasé à 42 % de sa largeur.
@@ -169,6 +170,7 @@ absorbés par un recadrage centré. Elle est donc utilisable.
 « L'employé qui ne dort jamais » → « L'employé **IA** qui ne dort jamais ». Le texte
 d'origine est pixellisé : impossible d'insérer « IA » localement, toute la ligne se décale.
 Cinq essais, dans l'ordre :
+
 1. prélèvement d'une bande fine étirée → traînées verticales visibles ;
 2. bandeau semi-opaque (85 %) → l'ancien texte transparaît en fantôme ;
 3. prélèvement répété en miroir → recopie le « L' » d'un bout à l'autre ;
@@ -195,6 +197,7 @@ autour du bandeau. Le fond de capture doit être le décor lui-même.
 `_cover/composer-wrap.mjs` compose la 4e (cadre à double filet, photo, blocs de texte,
 zone code-barres réservée) et le dos (titre + nom en vertical, monogramme WJ) aux cotes
 exactes. Deux défauts restants :
+
 - la texture de fond était PRÉLEVÉE dans la maquette et contenait du texte : le panneau
   s'est retrouvé pavé de fragments de phrases. Remplacement par un bruit fractal SVG
   (`feTurbulence`) engagé mais **non abouti** — le filtre appliqué à 1838 × 2775 fait
@@ -218,10 +221,10 @@ rattrapage des veuves, ni `overflow-wrap`, ni `word-break` n'y changent quoi que
 
 Puis l'expérience que je n'avais pas faite — le MANUSCRIT RÉEL, 13 pièces :
 
-| | pages | pièces | texte hors page | abandon |
-|---|---|---|---|---|
-| `hyphens: auto` | 96 | toutes | **OUI — pages 40 et 86** | non |
-| `hyphens: manual` | 98 | toutes | **non** | non |
+|                   | pages | pièces | texte hors page          | abandon |
+| ----------------- | ----- | ------ | ------------------------ | ------- |
+| `hyphens: auto`   | 96    | toutes | **OUI — pages 40 et 86** | non     |
+| `hyphens: manual` | 98    | toutes | **non**                  | non     |
 
 Le contrôle géométrique a détecté la perte exactement là où elle se produit sur le vrai
 livre. `manual` la ferme sans rien casser. L'abandon n'existe que sur la fixture synthétique.
@@ -265,12 +268,14 @@ Will a fourni le fond aux cotes exactes : **3759 × 2775 px, 300 ppi**, sans auc
 avec la photo d'auteur en place et la zone code-barres réservée en blanc.
 
 **Vérifié sur le fichier, pas supposé** :
+
 - frontière dos / 1re de couverture à **x = 1921** — exactement là où KDP l'attend ;
 - zone code-barres à **2,00 × 1,20 in** (x 3,8767→5,8733 ; y 7,6767→8,8733) — la spec.
 
 ### Ce qui a été composé
 
 Tout le texte, en vectoriel, rasterisé à 300 ppi (`_cover/composer.mjs`) :
+
 - **1re** : « Le Second » (Playfair Display), filets ornementaux à points, sous-titre
   « L'employé **IA** qui ne dort jamais » (Cormorant Garamond), « WILLIAMS JULLIN » ;
 - **dos** : titre et nom en vertical, monogramme WJ. Largeur 0,2792 in = 7,09 mm à
@@ -280,13 +285,13 @@ Tout le texte, en vectoriel, rasterisé à 300 ppi (`_cover/composer.mjs`) :
 
 ### Contrôles PASSÉS, mesurés automatiquement
 
-| | mesuré | exigé |
-|---|---|---|
-| marge gauche | 130 px | ≥ 112 |
-| marge droite | 181 px | ≥ 112 |
-| marge haute | 130 px | ≥ 112 |
-| marge basse | 125 px | ≥ 112 |
-| pixels dans la zone code-barres | **0** | 0 |
+|                                 | mesuré | exigé |
+| ------------------------------- | ------ | ----- |
+| marge gauche                    | 130 px | ≥ 112 |
+| marge droite                    | 181 px | ≥ 112 |
+| marge haute                     | 130 px | ≥ 112 |
+| marge basse                     | 125 px | ≥ 112 |
+| pixels dans la zone code-barres | **0**  | 0     |
 
 ### Livrables
 

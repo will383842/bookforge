@@ -31,12 +31,7 @@ import { slidersSchema } from "./book";
  * un livre configuré d'un côté et fabriqué de l'autre ; le duplicata est le défaut, pas
  * l'import transversal.
  */
-import {
-  BRAND_LEVELS,
-  BRAND_MENTIONS_MAX,
-  COVER_MODES,
-  OUTPUT_FORMATS,
-} from "../config";
+import { BRAND_LEVELS, BRAND_MENTIONS_MAX, COVER_MODES, OUTPUT_FORMATS } from "../config";
 
 /**
  * Bornes du nombre de mots (docs/06 §3, docs/10 §1 : « slider + saisie 5 000-50 000 »).

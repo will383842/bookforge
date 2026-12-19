@@ -605,8 +605,6 @@ describe("applyCharteToSvg — marges et police", () => {
   it("n'embarque la police QU'UNE fois, même appliqué deux fois", () => {
     const une = applyCharteToSvg(`<svg viewBox="0 0 100 50"><g/></svg>`, charte);
     const deux = applyCharteToSvg(une, charte);
-    expect((deux.match(/@font-face/g) ?? []).length).toBe(
-      (une.match(/@font-face/g) ?? []).length,
-    );
+    expect((deux.match(/@font-face/g) ?? []).length).toBe((une.match(/@font-face/g) ?? []).length);
   });
 });

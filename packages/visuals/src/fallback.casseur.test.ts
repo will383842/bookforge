@@ -79,7 +79,11 @@ describe("buildFallbackSvg — déterminisme et bornes", () => {
   it("la boîte GRANDIT avec son contenu — sinon replier ne servirait à rien", () => {
     const court = buildFallbackSvg({ labels: ["Court"] }, charte);
     const long = buildFallbackSvg(
-      { labels: ["Un libellé nettement plus long qui occupera forcément plusieurs lignes une fois replié dans la largeur utile"] },
+      {
+        labels: [
+          "Un libellé nettement plus long qui occupera forcément plusieurs lignes une fois replié dans la largeur utile",
+        ],
+      },
       charte,
     );
     const hauteurDe = (svg: string) => Number(/viewBox="0 0 \d+ ([\d.]+)"/.exec(svg)?.[1]);
@@ -87,7 +91,10 @@ describe("buildFallbackSvg — déterminisme et bornes", () => {
   });
 
   it("la pastille porte le rang, et le rang n'est PAS écrit deux fois", () => {
-    const svg = buildFallbackSvg({ labels: ["1. Courrier vers l'extérieur", "2. Chiffre"] }, charte);
+    const svg = buildFallbackSvg(
+      { labels: ["1. Courrier vers l'extérieur", "2. Chiffre"] },
+      charte,
+    );
     const textes = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
     expect(textes).toEqual(["1", "Courrier vers l&apos;extérieur", "2", "Chiffre"]);
   });

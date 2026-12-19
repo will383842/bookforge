@@ -133,6 +133,7 @@ RÈGLES
    graphie : `exemple`, `attention`, `action`, `citation`, `exercice`. Tout autre type —
    ou une majuscule — fait échouer la fabrication du chapitre entier.
    Toute autre balise fait échouer la fabrication.
+
 8. Pas de superlatif non étayé, pas de promesse de résultat, aucune formule creuse.
 
 FORMAT DE SORTIE

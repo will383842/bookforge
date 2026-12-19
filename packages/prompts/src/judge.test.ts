@@ -73,7 +73,10 @@ describe("construction du prompt du juge", () => {
       ...ENTREE,
       resolvedPolicies: [
         { name: "actionPolicy", value: "Ce livre COMPORTE des pas d action." },
-        { name: "chapterEndingRule", value: "Le chapitre se termine par un aretenir PUIS un action." },
+        {
+          name: "chapterEndingRule",
+          value: "Le chapitre se termine par un aretenir PUIS un action.",
+        },
       ],
     });
     expect(prompt).toContain("{{actionPolicy}}");

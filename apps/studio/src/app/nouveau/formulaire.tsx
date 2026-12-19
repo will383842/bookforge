@@ -270,8 +270,8 @@ export function FormulaireNouveauLivre({
                 className="w-full accent-accent"
               />
               <span className="block text-sm text-doux">
-                Nombre maximal d'apparitions d'Axion-IA dans le corps du livre. Le manuscrit
-                est scanné mécaniquement : au-delà, il est refusé.
+                Nombre maximal d'apparitions d'Axion-IA dans le corps du livre. Le manuscrit est
+                scanné mécaniquement : au-delà, il est refusé.
               </span>
             </label>
           </Carte>

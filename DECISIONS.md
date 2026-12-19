@@ -7455,10 +7455,10 @@ Le manuscrit, lui, était intact.
 
 **L'arbitrage, mesuré sur le manuscrit RÉEL, treize pièces :**
 
-| | pages | pièces | texte hors page | abandon |
-|---|---|---|---|---|
-| `hyphens: auto` | 96 | toutes | **OUI — pages 40 et 86** | non |
-| `hyphens: manual` | 98 | toutes | **non** | non |
+|                   | pages | pièces | texte hors page          | abandon |
+| ----------------- | ----- | ------ | ------------------------ | ------- |
+| `hyphens: auto`   | 96    | toutes | **OUI — pages 40 et 86** | non     |
+| `hyphens: manual` | 98    | toutes | **non**                  | non     |
 
 `manual` ferme la perte sans rien coûter au livre réel. Il coûte en revanche la faculté de
 couper un paragraphe de mille mots d'un seul tenant : sur cette entrée, Paged.js reboucle et

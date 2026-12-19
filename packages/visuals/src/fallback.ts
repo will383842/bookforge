@@ -127,7 +127,8 @@ export function sansNumerotation(label: string): string {
 export function libellesDepuisMermaid(code: string): string[] {
   const libelles: string[] = [];
   const vus = new Set<string>();
-  const motif = /(?:^|[\s;])[A-Za-z_][\w-]*\s*(\[\[|\[|\(\(|\(|\{)\s*(.+?)\s*(?:\]\]|\]|\)\)|\)|\})/g;
+  const motif =
+    /(?:^|[\s;])[A-Za-z_][\w-]*\s*(\[\[|\[|\(\(|\(|\{)\s*(.+?)\s*(?:\]\]|\]|\)\)|\)|\})/g;
   for (const trouve of code.matchAll(motif)) {
     const brut = (trouve[2] ?? "")
       .replace(/<br\s*\/?>/gi, " ")
@@ -210,8 +211,7 @@ export function buildFallbackSvg(input: FallbackInput, charte: ArtDirection): st
       );
     }
     // Le texte est centré VERTICALEMENT dans sa boîte, ligne à ligne.
-    const premiereLigne =
-      y + rendu.hauteur / 2 - ((rendu.lignes.length - 1) * LIGNE_HAUTEUR) / 2;
+    const premiereLigne = y + rendu.hauteur / 2 - ((rendu.lignes.length - 1) * LIGNE_HAUTEUR) / 2;
     for (const [i, ligne] of rendu.lignes.entries()) {
       blocs.push(
         `<text x="${xTexte}" y="${premiereLigne + i * LIGNE_HAUTEUR}" ` +

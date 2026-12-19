@@ -43,15 +43,8 @@ const evolutionHtml = historique.map((h, i) => {
   return `<tr><td>${esc(h.le)}</td><td class="num">${h.fait} / ${h.total}</td><td class="num">${h.pf} / ${h.p}</td><td class="barre"><div class="b cours" style="width:${Math.max(pc, 3)}%"></div></td><td class="num">${pc} %</td><td>${esc(note)}</td></tr>`;
 }).join('');
 const pctLance = Math.round((1000 * (PF + PA + PC)) / P) / 10;
-// Fin prévue : estimation à partir de la vitesse moyenne depuis le 8 novembre (recalculée à chaque relevé, pas une promesse).
-const jours = Math.max((Date.now() - Date.parse('2026-11-08T08:00:00Z')) / 864e5, 1);
-const vitesse = PF / jours;
 const restant = P - PF;
-const dateMaxFiches = toutes.filter((f) => f.statut !== 'fait').map((f) => f.date_prevue).filter(Boolean).sort().pop();
-const finVitesse = restant <= 0 ? null : new Date(Date.now() + (restant / Math.max(vitesse, 0.5)) * 864e5);
-const finMax = finVitesse && dateMaxFiches && new Date(dateMaxFiches + 'T12:00:00Z') > finVitesse ? new Date(dateMaxFiches + 'T12:00:00Z') : finVitesse;
 const finPrevue = restant <= 0 ? 'terminé' : 'À mesurer';
-const _ancienneFinPrevue = restant <= 0 ? 'terminé' : new Date(Date.now() + (restant / Math.max(vitesse, 0.5)) * 864e5).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' });
 const prsSuivies = toutes.filter((f) => f.pr && f.repo).map((f) => cache[f.repo + '#' + f.pr]).filter(Boolean);
 const prFus = prsSuivies.filter((c) => c.state === 'MERGED').length;
 const prOuv = prsSuivies.filter((c) => c.state === 'OPEN').length;
