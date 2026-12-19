@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownToLine, FileX2, ShoppingCart } from "lucide-react";
-import { AppelAAgir, Badge, Bouton, Carte, EtatVide, HorsLigne } from "@/components/ui";
+import { AppelAAgir, Badge, Carte, EtatVide, HorsLigne } from "@/components/ui";
 import { source, identifiantCommande } from "@/lib/source";
 import { chargerAmazon } from "@/lib/amazon-console/charger";
 import { listerFichiers } from "@/lib/amazon-console/fichiers";
@@ -11,6 +11,10 @@ import { DeclarationsCoches } from "./declarations-coches";
 import { FormulairePublie } from "./publie";
 
 export const dynamic = "force-dynamic";
+
+/** Un lien qui a l'allure d'un bouton : un seul élément focalisable, pas un bouton dans un lien. */
+const LIEN_BOUTON =
+  "inline-flex min-h-11 items-center rounded-full border-2 border-encre bg-fond-carte px-4 font-bold text-encre hover:bg-encre hover:text-fond-carte";
 
 function dateFr(iso: string): string {
   const d = new Date(iso);
@@ -58,11 +62,11 @@ export default async function PageAmazon({
         explication="Ses fichiers et sa publication se trouvent dans « Exports » et « Éditions »."
         action={
           <div className="flex flex-wrap gap-3">
-            <Link href={`/livre/${id}/exports`}>
-              <Bouton variante="secondaire">Voir les exports</Bouton>
+            <Link href={`/livre/${id}/exports`} className={LIEN_BOUTON}>
+              Voir les exports
             </Link>
-            <Link href={`/livre/${id}/editions`}>
-              <Bouton variante="secondaire">Voir les éditions</Bouton>
+            <Link href={`/livre/${id}/editions`} className={LIEN_BOUTON}>
+              Voir les éditions
             </Link>
           </div>
         }

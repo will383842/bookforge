@@ -47,7 +47,7 @@ test.describe("amazon — ancien livre", () => {
     );
     // Pas de formulaire ni de bouton factice : rien à copier pour un ancien livre.
     await expect(page.getByTestId("bloc-publie")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Copier/ })).toHaveCount(0);
+    await expect(page.locator('[data-testid^="copier-"]')).toHaveCount(0);
     expect(erreurs, "erreurs dans la console du navigateur").toEqual([]);
   });
 
