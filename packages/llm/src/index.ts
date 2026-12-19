@@ -16,6 +16,7 @@ export * from "./fixtures";
 export * from "./mock";
 export * from "./claude-max";
 export * from "./api-key";
+export * from "./cles-anthropic";
 export * from "./record";
 export * from "./secrets";
 export * from "./third-party";
