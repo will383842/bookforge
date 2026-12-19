@@ -7747,3 +7747,46 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 **Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
 
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
+
+## D-173 — Réponse déjà payée réutilisée, modèles par livre, plafond toujours posé (tâche 2.4-b)
+
+**Quoi.**
+
+1. **Réutilisation.** `ExecutorDeps.reutiliserReponses` (faux par défaut ; `main.ts` l'active en
+   `api-key` et `claude-max`, jamais en simulé ni en passerelle injectée). Avant l'appel,
+   `reponseDejaPayee` cherche dans `LlmCall` la dernière ligne du même `runId`, `stepKey`,
+   `promptKey`, `outcome: "ok"` et `request` STRICTEMENT égale (égalité de texte côté base). Elle
+   n'est utilisée que si sa réponse passe encore le schéma de sortie. Toute panne de lecture =
+   on repaie. `language` (`step.locale`) est transmis à l'appel et écrit dans la ligne de journal.
+2. **Échec de structure ou de persistance : rien à ajouter.** `rappelDeLEchec` ajoute le message
+   du refus à la demande, donc la demande diffère de la ligne journalisée (test).
+3. **Modèles par livre, sans migration.** Marqueur `PipelineRun.costTokens.modeles`
+   (`"nouveaux"`/`"anciens"`), posé au lancement : livre sans aucun run = `nouveaux` ; sinon la
+   valeur du PREMIER run du livre, `anciens` s'il n'en porte pas. Les mises à jour héritent donc du
+   début de leur livre, et une étape reprise relit le même run. La passerelle lit le marqueur avant
+   chaque appel (`GatewayOptions.modelesDuRun`, mémorisé par run) ; panne de lecture = anciens.
+4. **Plafond.** `launchRun` et `launchUpdateRun` posent toujours `maxCostUsd` : valeur choisie
+   (`input.maxCostUsd`, jamais écrasée), sinon celle du dernier run du livre, sinon 60,00 $.
+   Nul, négatif ou illisible = refus, aucun run créé. `plafond_absent` ne peut plus venir d'un
+   lancement du moteur.
+
+**Pourquoi `costTokens` et non `scope`.** `scope` a un schéma strict lu par `remarques.ts`,
+`editions.ts` et `commands.ts` : une clé inconnue ferait ignorer tout le périmètre (remarques
+comprises) ou le refuserait. `costTokens` est un JSON libre dont les lecteurs
+(`compterLesPauses`, `incrementerLesPausesQuota`) conservent ou ignorent les clés inconnues (test).
+`costTokensSchema` (strict) n'est appliqué à aucune ligne lue ; il n'a pas été modifié
+(`packages/shared` hors périmètre).
+
+**Écarts de périmètre (minimes, nécessaires).** `packages/llm/src/types.ts` (`LlmMeta.language`
+facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gateway.ts`.
+
+**Limites.**
+
+- Ne couvre pas les passes W ni les juges : ils ont leur propre reprise juge par juge
+  (`tribunal.ts`, `runJudgeLoop`).
+- Une étape déjà `done` rejouée volontairement (entrée changée) ne relit jamais l'ancienne
+  réponse : seule une étape laissée inachevée par une coupure le fait. Deux refus successifs
+  identiques sans remarque produiraient la même demande ; les remarques de 3.5 changent la demande.
+- Un livre créé hors `launchRun` (insertion directe en base) n'a pas de run : son premier
+  lancement est `nouveaux`.
+- Non vérifié ici : un appel réel (aucun appel payant fait).

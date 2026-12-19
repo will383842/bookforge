@@ -14,7 +14,7 @@ import type { LlmJournal } from "./journal";
 import { noopJournal, tolerantJournal } from "./journal";
 import { getSharedQueue, type LlmQueue } from "./queue";
 import { isQuotaExhausted, parseResetHint, quotaRetryAt } from "./quota";
-import { resolveModel, type ResolvedModel } from "./models";
+import { resolveModel, resolveModelNouveauLivre, type ResolvedModel } from "./models";
 import { DEFAULT_TIMEOUT_MS, estPassagere, isTransient, withRetry, withTimeout } from "./retry";
 import type { LlmFailure, LlmGateway, LlmRequest, LlmResult, LlmTokens, LlmUsage } from "./types";
 
@@ -93,6 +93,14 @@ export interface GatewayOptions {
    * délais, retries, sortie structurée, journal) qui est mutualisée, jamais les noms.
    */
   modelResolver?: (intent: LlmRequest["model"], available?: readonly string[]) => ResolvedModel;
+  /**
+   * Génération de modèles d'un RUN (2.4-b) : « nouveaux » (Opus 5.5, Sonnet 5.5) pour un livre
+   * créé après le changement, « anciens » pour un livre déjà commencé. Lue avant chaque appel,
+   * donc une étape reprise garde le modèle du début de son livre. Absent, sans run, ou en
+   * panne : anciens modèles (le comportement d'avant). Prioritaire sur `modelResolver`
+   * seulement quand il rend « nouveaux ».
+   */
+  modelesDuRun?: (runId: string | undefined) => Promise<"anciens" | "nouveaux">;
   timeoutMs?: number;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
@@ -268,6 +276,7 @@ export class Gateway implements LlmGateway {
   readonly #journal: LlmJournal;
   readonly #available?: readonly string[];
   readonly #resolveModel: NonNullable<GatewayOptions["modelResolver"]>;
+  readonly #modelesDuRun: GatewayOptions["modelesDuRun"];
   readonly #timeoutMs: number;
   readonly #now: () => Date;
   readonly #sleep?: (ms: number) => Promise<void>;
@@ -291,6 +300,7 @@ export class Gateway implements LlmGateway {
     this.#journal = tolerantJournal(options.journal ?? noopJournal);
     this.#available = options.availableModels;
     this.#resolveModel = options.modelResolver ?? resolveModel;
+    this.#modelesDuRun = options.modelesDuRun;
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#now = options.now ?? (() => new Date());
     this.#sleep = options.sleep;
@@ -302,7 +312,19 @@ export class Gateway implements LlmGateway {
 
   async #execute<T>(request: LlmRequest): Promise<LlmResult<T>> {
     const started = this.#now().getTime();
-    const resolved = this.#resolveModel(request.model, this.#available);
+    // Choix par livre (2.4-b). Une panne de lecture ne coûte jamais l'appel : anciens modèles.
+    let generation: "anciens" | "nouveaux" = "anciens";
+    if (this.#modelesDuRun !== undefined && request.meta.runId !== undefined) {
+      try {
+        generation = await this.#modelesDuRun(request.meta.runId);
+      } catch {
+        generation = "anciens";
+      }
+    }
+    const resolved =
+      generation === "nouveaux"
+        ? resolveModelNouveauLivre(request.model, this.#available)
+        : this.#resolveModel(request.model, this.#available);
 
     let schemaRetries = 0;
     let networkRetries = 0;
@@ -372,6 +394,7 @@ export class Gateway implements LlmGateway {
         await this.#journal({
           runId: request.meta.runId,
           stepKey: request.meta.stepKey,
+          ...(request.meta.language === undefined ? {} : { language: request.meta.language }),
           promptKey: request.promptKey,
           model: resolved.id,
           request: request.compiled,
@@ -536,6 +559,7 @@ export class Gateway implements LlmGateway {
     await this.#journal({
       runId: request.meta.runId,
       stepKey: request.meta.stepKey,
+      ...(request.meta.language === undefined ? {} : { language: request.meta.language }),
       promptKey: request.promptKey,
       model: resolved.id,
       request: request.compiled,

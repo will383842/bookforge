@@ -53,7 +53,13 @@ import {
   type PromptFinding,
   type PromptTemplate,
 } from "@bookforge/prompts";
-import type { LlmGateway, LlmTool, MotifGarde } from "@bookforge/llm";
+import {
+  extractJson,
+  type LlmGateway,
+  type LlmResult,
+  type LlmTool,
+  type MotifGarde,
+} from "@bookforge/llm";
 import { motifDeLErreur } from "./arret-argent";
 import type { PrismaClient } from "@bookforge/db";
 import {
@@ -400,6 +406,55 @@ export interface ExecutorDeps {
   /** Les 57 gabarits + ceux des moules, chargés une fois par processus. */
   templates: ReadonlyMap<string, PromptTemplate>;
   log: ReturnType<typeof createLogger>;
+  /**
+   * Réutiliser une réponse DÉJÀ PAYÉE (2.4-b) : si le programme s'est arrêté entre la réponse
+   * du modèle et l'enregistrement de l'étape, la reprise relit la réponse du journal au lieu de
+   * la repayer. Faux par défaut : le mode simulé ne change pas. `main.ts` l'active en mode réel.
+   */
+  reutiliserReponses?: boolean;
+}
+
+/**
+ * La réponse déjà payée de CETTE demande, ou `undefined` (2.4-b).
+ *
+ * Quatre garde-fous, tous prouvés par `reponse-reutilisee.test.ts` :
+ *  - même run, même étape, même gabarit, `outcome: "ok"` ;
+ *  - demande STRICTEMENT identique (égalité de texte côté base) — un caractère de différence,
+ *    ou le bloc de rappel d'un échec (`rappelDeLEchec`), et c'est un nouvel appel ;
+ *  - la réponse passe encore le schéma de sortie (sinon : appel) ;
+ *  - toute panne de lecture = pas de réutilisation (on repaie plutôt que de se tromper).
+ */
+export async function reponseDejaPayee(
+  prisma: PrismaClient,
+  demande: {
+    runId: string | undefined;
+    stepKey: string;
+    promptKey: string;
+    compiled: string;
+    outputSchema: { safeParse(valeur: unknown): { success: boolean; data?: unknown } };
+  },
+): Promise<unknown> {
+  if (demande.runId === undefined) return undefined;
+  try {
+    const ligne = await prisma.llmCall.findFirst({
+      where: {
+        runId: demande.runId,
+        stepKey: demande.stepKey,
+        promptKey: demande.promptKey,
+        outcome: "ok",
+        request: demande.compiled,
+      },
+      orderBy: { createdAt: "desc" },
+      select: { response: true },
+    });
+    if (ligne === null) return undefined;
+    const lu = demande.outputSchema.safeParse(
+      extractJson(ligne.response, { devinerCoupure: false }),
+    );
+    return lu.success ? lu.data : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -815,15 +870,48 @@ export async function executeStep(
   }
 
   // ------------------------------------------------------------------- appel
-  const result = await deps.gateway.run({
-    promptKey: template.key,
-    compiled: compiled.content,
-    model: template.model,
-    outputSchema,
-    tools: toolsFor(template.key),
-    meta: { runId, stepKey: step.key, context: `run ${runId} — étape ${step.key}` },
-    priority: "background",
-  });
+  // 2.4-b : une étape rejouée volontairement (`done` → repart) veut une réponse neuve ; seule
+  // une étape que la coupure a laissée inachevée relit la réponse déjà payée.
+  const dejaPayee =
+    deps.reutiliserReponses === true && existant?.status !== "done"
+      ? await reponseDejaPayee(prisma, {
+          runId,
+          stepKey: step.key,
+          promptKey: template.key,
+          compiled: compiled.content,
+          outputSchema,
+        })
+      : undefined;
+  if (dejaPayee !== undefined) {
+    log.info({ step: step.key }, "réponse déjà payée relue dans le journal : aucun appel");
+  }
+  const result: LlmResult<unknown> =
+    dejaPayee !== undefined
+      ? {
+          ok: true,
+          data: dejaPayee,
+          usage: {
+            durationMs: 0,
+            resolvedModel: "reponse-reutilisee",
+            fellBack: false,
+            schemaRetries: 0,
+            networkRetries: 0,
+          },
+        }
+      : await deps.gateway.run({
+          promptKey: template.key,
+          compiled: compiled.content,
+          model: template.model,
+          outputSchema,
+          tools: toolsFor(template.key),
+          meta: {
+            runId,
+            stepKey: step.key,
+            context: `run ${runId} — étape ${step.key}`,
+            ...(step.locale === undefined ? {} : { language: step.locale }),
+          },
+          priority: "background",
+        });
 
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {

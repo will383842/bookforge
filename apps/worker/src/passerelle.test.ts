@@ -129,6 +129,24 @@ describe("passerelleDuMode — la garde d'argent (2.4-a)", () => {
     }
   });
 
+  it("`api-key` accepte le choix de modèles par run (2.4-b)", async () => {
+    const lus: (string | undefined)[] = [];
+    const p = await passerelleDuMode(config("api-key"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env,
+      charger,
+      garde,
+      modelesDuRun: async (runId) => {
+        lus.push(runId);
+        return "nouveaux";
+      },
+    });
+    expect(p.mode).toBe("api-key");
+    // Construire la passerelle ne lit rien : le choix se fait à chaque appel, par run.
+    expect(lus).toEqual([]);
+  });
+
   it("en forfait, aucune garde n'est exigée : rien ne se réserve", async () => {
     const p = await passerelleDuMode(config("claude-max"), {
       secretsDir: "/inexistant",

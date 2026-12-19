@@ -28,6 +28,8 @@ export interface LlmAttachment {
 export interface LlmMeta {
   runId?: string;
   stepKey?: string;
+  /** Langue de l'étape (`fr`, `en`…), écrite dans la ligne de journal (2.4-b). */
+  language?: string;
   /** Contexte humain, écrit dans le journal : à quoi servait cet appel. */
   context: string;
 }
