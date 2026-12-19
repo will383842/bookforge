@@ -17,7 +17,16 @@ describe("cartes de styles", () => {
   it("aucun exemple ne cite le nom du style ni un titre de livre protégé", () => {
     for (const s of STYLES) {
       const texte = `${s.description} ${s.exemple}`.toLowerCase();
-      for (const interdit of ["hormozi", "père riche", "se faire des amis", "autoroute du millionnaire", "kiyosaki", "carnegie", "fastlane", "demarco"]) {
+      for (const interdit of [
+        "hormozi",
+        "père riche",
+        "se faire des amis",
+        "autoroute du millionnaire",
+        "kiyosaki",
+        "carnegie",
+        "fastlane",
+        "demarco",
+      ]) {
         expect(texte).not.toContain(interdit);
       }
     }

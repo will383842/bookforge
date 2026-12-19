@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EXEMPLES, type EtatLivre } from "@bookforge/shared";
+import type { EtatLivre } from "@bookforge/shared";
+import { EXEMPLES } from "../../../../../packages/shared/src/console/exemples";
 import { calculerDepenses } from "./agregat";
 
 const somme = (xs: { centimes: number }[]): number => xs.reduce((s, x) => s + x.centimes, 0);

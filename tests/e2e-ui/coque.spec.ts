@@ -35,7 +35,7 @@ test.describe("menu de la console", () => {
     await expect(menu.getByTestId("lien-nouveau")).toHaveText("Nouveau livre");
     await expect(menu.getByTestId("lien-reglages")).toHaveText("Réglages");
     // Pages pas encore livrées : absentes du menu, pas grisées.
-    for (const cle of ["styles", "auteurs", "depenses"]) {
+    for (const cle of ["auteurs"]) {
       await expect(menu.getByTestId(`lien-${cle}`)).toHaveCount(0);
     }
     await expect(menu.getByTestId("lien-reglages")).toHaveAttribute("aria-current", "page");

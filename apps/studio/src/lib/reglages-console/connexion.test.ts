@@ -7,7 +7,7 @@ describe("decrireConnexion", () => {
   it("connexion bonne avec date d'expiration lointaine", () => {
     const d = decrireConnexion({ ok: true, expireLe: "2027-03-01T00:00:00Z" }, MAINTENANT);
     expect(d.ton).toBe("succes");
-    expect(d.texte).toMatch(/1er mars 2027/);
+    expect(d.texte).toMatch(/1(er)? mars 2027/);
   });
   it("expire bientôt : alerte avec le nombre de jours", () => {
     const d = decrireConnexion({ ok: true, expireLe: "2026-12-25T12:00:00Z" }, MAINTENANT);

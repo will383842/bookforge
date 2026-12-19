@@ -63,7 +63,7 @@ export const SECTIONS: readonly SectionStudio[] = [
     href: "/styles",
     icone: PenLine,
     aide: "Les styles d'écriture",
-    disponible: false,
+    disponible: true,
   },
   {
     cle: "auteurs",
@@ -79,7 +79,7 @@ export const SECTIONS: readonly SectionStudio[] = [
     href: "/depenses",
     icone: Wallet,
     aide: "Ce que chaque livre a coûté",
-    disponible: false,
+    disponible: true,
   },
   {
     cle: "reglages",

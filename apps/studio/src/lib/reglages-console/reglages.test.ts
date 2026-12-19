@@ -32,9 +32,9 @@ describe("schéma des réglages", () => {
         reglagesSchema.safeParse({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: mauvais }).success,
       ).toBe(false);
     }
-    expect(reglagesSchema.safeParse({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: 6000 }).success).toBe(
-      true,
-    );
+    expect(
+      reglagesSchema.safeParse({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: 6000 }).success,
+    ).toBe(true);
   });
   it("papier pris dans la liste, paiement dans deux choix", () => {
     expect(PAPIERS.length).toBeGreaterThan(1);
