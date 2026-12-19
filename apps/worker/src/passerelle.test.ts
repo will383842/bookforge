@@ -22,6 +22,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { defaultConfig, type BookForgeConfig } from "@bookforge/shared";
 import { passerelleDuMode } from "./passerelle";
 
@@ -155,5 +156,144 @@ describe("passerelleDuMode — la garde d'argent (2.4-a)", () => {
       charger: async () => ({ query: () => ({}) }),
     });
     expect(p.mode).toBe("claude-max");
+  });
+});
+
+/* ====================================== le modèle ENVOYÉ, pas seulement la construction (2.4-b) */
+
+describe("passerelleDuMode — les modèles par livre arrivent jusqu'à l'appel", () => {
+  const requete = (runId?: string) => ({
+    promptKey: "E3-redacteur-chapitre",
+    compiled: "Rédige le chapitre 1.",
+    model: "sonnet" as const,
+    outputSchema: z.object({ ok: z.boolean() }),
+    meta: { context: "test", ...(runId === undefined ? {} : { runId }) },
+  });
+
+  /** Faux SDK de l'agent : note le modèle demandé à chaque appel. */
+  function fauxAgent() {
+    const modeles: unknown[] = [];
+    const query = (input: { options?: Record<string, unknown> }) => {
+      modeles.push(input.options?.["model"]);
+      return (async function* () {
+        yield { type: "result", subtype: "success", result: '{"ok":true}' };
+      })();
+    };
+    return { query, modeles };
+  }
+
+  /** Faux SDK de l'API : note le `model` du corps envoyé à chaque appel. */
+  function fauxApi() {
+    const modeles: unknown[] = [];
+    class Anthropic {
+      messages = {
+        stream: (body: Record<string, unknown>) => {
+          modeles.push(body["model"]);
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: "message_stop" };
+            },
+            finalMessage: async () => ({
+              content: [{ type: "text", text: '{"ok":true}' }],
+              stop_reason: "end_turn",
+              usage: { input_tokens: 1, output_tokens: 1 },
+            }),
+          };
+        },
+      };
+    }
+    return { charger: async () => ({ default: Anthropic }), modeles };
+  }
+
+  const garde = { dernierRefus: null, reserver: async () => "r", solder: async () => {} };
+  const env = { ANTHROPIC_API_KEY: "sk-ant-api03-FAUSSE-aaaaaaaaaaaaaaaa" };
+
+  it("`claude-max`, livre neuf (modelesDuRun) : le modèle DEMANDÉ est le nouveau", async () => {
+    const { query, modeles } = fauxAgent();
+    const lus: (string | undefined)[] = [];
+    const p = await passerelleDuMode(config("claude-max"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env: {},
+      charger: async () => ({ query }),
+      modelesDuRun: async (runId) => {
+        lus.push(runId);
+        return "nouveaux";
+      },
+    });
+    const sortie = await p.gateway.run(requete("run-1"));
+    expect(sortie.ok).toBe(true);
+    expect(modeles).toEqual(["claude-sonnet-5-5"]);
+    expect(lus).toEqual(["run-1"]);
+  });
+
+  it("`claude-max`, livre commencé : l'ancien modèle, comme avant", async () => {
+    const { query, modeles } = fauxAgent();
+    const p = await passerelleDuMode(config("claude-max"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env: {},
+      charger: async () => ({ query }),
+      modelesDuRun: async () => "anciens",
+    });
+    await p.gateway.run(requete("run-2"));
+    expect(modeles).toEqual(["claude-sonnet-5"]);
+  });
+
+  it("`claude-max` avec `modeles: nouveaux` (sans choix par run) : le nouveau modèle", async () => {
+    const { query, modeles } = fauxAgent();
+    const p = await passerelleDuMode(config("claude-max"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env: {},
+      charger: async () => ({ query }),
+      modeles: "nouveaux",
+    });
+    await p.gateway.run(requete());
+    expect(modeles).toEqual(["claude-sonnet-5-5"]);
+  });
+
+  it("`api-key`, livre neuf : le `model` du corps envoyé est le nouveau", async () => {
+    const { charger, modeles } = fauxApi();
+    const p = await passerelleDuMode(config("api-key"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env,
+      charger,
+      garde,
+      modelesDuRun: async () => "nouveaux",
+    });
+    const sortie = await p.gateway.run(requete("run-3"));
+    expect(sortie.ok).toBe(true);
+    expect(modeles).toEqual(["claude-sonnet-5-5"]);
+  });
+
+  it("`api-key` avec `modeles: nouveaux` (sans choix par run) : le nouveau modèle", async () => {
+    const { charger, modeles } = fauxApi();
+    const p = await passerelleDuMode(config("api-key"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env,
+      charger,
+      garde,
+      modeles: "nouveaux",
+    });
+    await p.gateway.run(requete());
+    expect(modeles).toEqual(["claude-sonnet-5-5"]);
+  });
+
+  it("`api-key`, livre commencé : l'ancien modèle ; sans run, l'ancien aussi", async () => {
+    const { charger, modeles } = fauxApi();
+    const p = await passerelleDuMode(config("api-key"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env,
+      charger,
+      garde,
+      modelesDuRun: async () => "anciens",
+    });
+    await p.gateway.run(requete("run-4"));
+    await p.gateway.run(requete());
+    expect(modeles).toEqual(["claude-sonnet-5", "claude-sonnet-5"]);
   });
 });

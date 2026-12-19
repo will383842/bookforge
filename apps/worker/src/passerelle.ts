@@ -145,7 +145,15 @@ export async function passerelleDuMode(
     // Aucun secret n'est lu ici — c'est la session ouverte de l'utilisateur qui autorise.
     return {
       mode,
-      gateway: createClaudeMaxGateway({ query: query as never, journal: options.journal, env }),
+      gateway: createClaudeMaxGateway({
+        query: query as never,
+        journal: options.journal,
+        env,
+        // Même choix de modèles que `api-key` : deux modèles dans un même livre changeraient
+        // sa voix en cours de route (2.4-b).
+        ...(options.modeles === "nouveaux" ? { modelResolver: resolveModelNouveauLivre } : {}),
+        ...(options.modelesDuRun === undefined ? {} : { modelesDuRun: options.modelesDuRun }),
+      }),
     };
   }
 
