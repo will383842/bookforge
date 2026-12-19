@@ -167,8 +167,8 @@ describe("kdpPriceSchema — ARGENT : prix et redevance nette par marché (annex
     });
   });
 
-  it("valide le palier 35 % (hors fourchette 2,99-9,99) sans aucun champ optionnel", () => {
-    // 19,99 € à 35 % : au-dessus de 9,99 $ la règle des 70 % ne s'applique plus (K.3).
+  it("valide le palier 35 % (hors fourchette 2,99-12,99) sans aucun champ optionnel", () => {
+    // 19,99 € à 35 % : au-dessus de 12,99 $ la règle des 70 % ne s'applique plus (K.3).
     const resultat = kdpPriceSchema.parse({
       marketplace: "de",
       listPrice: 19.99,
@@ -287,6 +287,13 @@ describe("kdpPriceSchema — ARGENT : prix et redevance nette par marché (annex
     expect(
       kdpPriceSchema.safeParse(prixFrance({ listPrice: 49.99, netRoyalty: 34.99 })).success,
     ).toBe(false);
+    // Bornes exactes (KDP G200634560, fourchette élargie le 2026-07-07).
+    const a70 = (listPrice: number, netRoyalty: number): boolean =>
+      kdpPriceSchema.safeParse(prixFrance({ listPrice, netRoyalty, deliveryCost: 0 })).success;
+    expect(a70(12.99, 9.09)).toBe(true);
+    expect(a70(13, 9.1)).toBe(false);
+    expect(a70(1.77, 1.24)).toBe(true);
+    expect(a70(1.76, 1.23)).toBe(false);
     // 0,99 € est au-dessus du plancher d'Amazon mais sous la fourchette des 70 %.
     expect(
       kdpPriceSchema.safeParse(prixFrance({ listPrice: 0.99, netRoyalty: 0.69 })).success,

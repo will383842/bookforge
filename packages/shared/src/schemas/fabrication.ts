@@ -48,7 +48,7 @@ export const KDP_MIN_LIST_PRICE = 0.99;
 
 /**
  * Prix d'un marché avec sa redevance nette. La règle des 70 % n'est valable QUE dans la
- * fourchette 2,99–9,99 $, et le coût de livraison de 0,15 $/Mo s'en déduit (K.3) : un
+ * fourchette d'Amazon (2,99–12,99 $), et le coût de livraison de 0,15 $/Mo s'en déduit (K.3) : un
  * ebook illustré de 20 Mo perd 3 $ par vente. Ces trois nombres doivent rester visibles.
  *
  * `.finite()` est OBLIGATOIRE ici, et c'est une zone argent (docs/17 §2). `z.number()`,
@@ -95,11 +95,11 @@ export const kdpPriceSchema = z
     /**
      * LES 70 % N'EXISTENT QUE DANS LA FOURCHETTE. Hors bande, Amazon applique 35 % : un kit
      * qui annonçait 70 % sur un livre à 49,99 € promettait 34,99 € et en versait 17,50.
-     * La borne haute est commune à tous les marchés (9,99) ; la borne basse varie, et on
-     * retient la plus PERMISSIVE (1,99) pour que ce schéma refuse ce qui est faux partout
+     * La borne haute est commune à tous les marchés (12,99) ; la borne basse varie, et on
+     * retient la plus PERMISSIVE (1,77 £) pour que ce schéma refuse ce qui est faux partout
      * sans usurper le rôle de `ebookRoyalty`, qui connaît la fourchette exacte du marché.
      */
-    if (prix.royaltyRate === 0.7 && (prix.listPrice < 1.99 || prix.listPrice > 9.99)) {
+    if (prix.royaltyRate === 0.7 && (prix.listPrice < 1.77 || prix.listPrice > 12.99)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["royaltyRate"],
