@@ -183,7 +183,7 @@ describe("seeds idempotents sur une vraie base (docs/04 §3, docs/16 §1)", () =
     // quelqu'un le « corrigerait » à la main — le code nouveau que docs/10 §4 interdit.
     const disque = resolvePromptTemplates();
     expect(first.molds).toBe(9);
-    expect(first.judges).toBe(46);
+    expect(first.judges).toBe(56);
     expect(first.narrationProfiles).toBe(4);
     expect(first.personas).toBe(1);
     expect(first.promptTemplates).toBe(expectedPromptTemplateCount());
@@ -224,17 +224,17 @@ describe("seeds idempotents sur une vraie base (docs/04 §3, docs/16 §1)", () =
     expect([...keys].sort()).toEqual([...MOLD_KEYS].sort());
   });
 
-  it("seede 46 définitions de juges : 23 clés × 2 langues (docs/08 §1)", async (ctx) => {
+  it("seede 56 définitions de juges : 28 clés × 2 langues (docs/08 §1, 5.2)", async (ctx) => {
     const prisma = db(ctx);
     const counts = captured(ctx, countsAfterSecond, "comptes après le second passage");
-    expect(counts.judges).toBe(46);
+    expect(counts.judges).toBe(56);
 
     const judges = await prisma.judgeDefinition.findMany({
       select: { key: true, language: true },
     });
-    expect(new Set(judges.map((judge) => judge.key)).size).toBe(23);
-    expect(judges.filter((judge) => judge.language === "fr")).toHaveLength(23);
-    expect(judges.filter((judge) => judge.language === "en")).toHaveLength(23);
+    expect(new Set(judges.map((judge) => judge.key)).size).toBe(28);
+    expect(judges.filter((judge) => judge.language === "fr")).toHaveLength(28);
+    expect(judges.filter((judge) => judge.language === "en")).toHaveLength(28);
   });
 
   it("seede 4 profils de narration et 1 persona d'exemple (docs/03 §3)", (ctx) => {
@@ -304,7 +304,7 @@ describe("seeds idempotents sur une vraie base (docs/04 §3, docs/16 §1)", () =
     const judges = await prisma.judgeDefinition.findMany({
       select: { key: true, language: true, rubric: true },
     });
-    expect(judges.length).toBe(46);
+    expect(judges.length).toBe(56);
 
     for (const judge of judges) {
       const parsed = judgeRubricSchema.safeParse(judge.rubric);

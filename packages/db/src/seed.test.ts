@@ -304,9 +304,51 @@ describe("profils de narration et juges (plan de clarté)", () => {
     );
   });
 
-  it("garde les 46 définitions de juges", async () => {
+  it("compte 56 définitions de juges : 28 clés × 2 langues (23 anciennes + 5 de clarté)", async () => {
     const { JUDGE_SEEDS } = await import("./seed");
-    expect(JUDGE_SEEDS).toHaveLength(46);
+    expect(JUDGE_SEEDS).toHaveLength(56);
+    expect(new Set(JUDGE_SEEDS.map((j) => j.key)).size).toBe(28);
+  });
+
+  it("garde les 23 juges anciens, intacts, dans leur ordre", async () => {
+    const { JUDGE_SEEDS, JUDGE_SEEDS_CLARTE } = await import("./seed/judges");
+    const anciens = JUDGE_SEEDS.filter((j) => !JUDGE_SEEDS_CLARTE.some((n) => n.key === j.key));
+    expect(anciens).toHaveLength(46);
+    expect(new Set(anciens.map((j) => j.key)).size).toBe(23);
+    expect(anciens.some((j) => j.key.startsWith("J1-"))).toBe(true);
+  });
+
+  it("ajoute les cinq juges de clarté en français ET en anglais, grilles ancrées valides", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    const { judgeRubricSchema } = await import("@bookforge/shared");
+    for (const cle of ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix", "L-lecteur"]) {
+      for (const langue of ["fr", "en"]) {
+        const j = JUDGE_SEEDS.find((x) => x.key === cle && x.language === langue);
+        expect(j, `${cle}/${langue}`).toBeDefined();
+        const rubrique = judgeRubricSchema.parse(j?.rubric);
+        for (const critere of rubrique.criteria) {
+          expect(critere.anchors.length, `${cle}/${critere.key}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  it("L-lecteur conseille sans bloquer ; les quatre autres bloquent", async () => {
+    const { JUDGE_SEEDS } = await import("./seed");
+    for (const j of JUDGE_SEEDS.filter((x) => x.key === "L-lecteur"))
+      expect(j.blocking).toBe(false);
+    for (const cle of ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix"]) {
+      for (const j of JUDGE_SEEDS.filter((x) => x.key === cle)) expect(j.blocking, cle).toBe(true);
+    }
+  });
+
+  it("L12-clarte lit le texte seul : sa grille ne parle ni de fiche ni de bible", async () => {
+    const { JUDGE_SEEDS_CLARTE } = await import("./seed/judges");
+    for (const j of JUDGE_SEEDS_CLARTE.filter(
+      (x) => x.key === "L12-clarte" || x.key === "L-lecteur",
+    )) {
+      expect(JSON.stringify(j.rubric).toLowerCase(), j.language).not.toMatch(/fiche|bible|brief/);
+    }
   });
 
   it("ne nomme aucun auteur ni livre d'inspiration dans les profils", async () => {
