@@ -35,8 +35,16 @@ export type ResultatEnvoi =
   | { statut: "envoyee" | "deja_envoyee" | "incertaine"; id: string; passage?: number }
   | { statut: "refusee"; raison: string };
 
+/** Un livre dont l'état n'a pas pu être lu : son identifiant et une raison en français. */
+export interface LivreNonLu {
+  livre: string;
+  raison: string;
+}
+
 export interface SourceLivres {
   listerLivres(): Promise<Resultat<EtatLivre[]>>;
+  /** Comme `listerLivres`, mais dit aussi quels livres n'ont pas pu être lus (jamais en silence). */
+  listerLivresEtNonLus(): Promise<Resultat<{ livres: EtatLivre[]; nonLus: LivreNonLu[] }>>;
   lireLivre(livre: string): Promise<Resultat<EtatLivre>>;
   lireTexte(
     livre: string,

@@ -23,6 +23,7 @@ import {
   MESSAGES,
   type CodeErreur,
   type Dependances,
+  type LivreNonLu,
   type RefContenu,
   type Resultat,
   type SourceLivres,
@@ -239,6 +240,32 @@ export function creerSource(d: Dependances & { oublierJeton?: () => void }): Sou
       return {
         ok: true,
         valeur: etats,
+        lueLe: refs.meta.lueLe,
+        depuisCache: toutCache,
+        ...(alerte ? { alerte } : {}),
+      };
+    },
+
+    async listerLivresEtNonLus() {
+      const refs = await lireRefs();
+      if (!refs.ok) return ko(refs.code, refs.message, refs.reessayerLe);
+      const livres: EtatLivre[] = [];
+      const nonLus: LivreNonLu[] = [];
+      let toutCache = refs.depuisCache;
+      let alerte = refs.alerte;
+      for (const ref of refs.meta.refs) {
+        const e = await etatAuSha(ref.livre, ref.sha);
+        if (e.ok) {
+          livres.push(e.etat);
+          toutCache = toutCache && e.depuisCache;
+        } else {
+          if (e.code === "hors_ligne" || e.code === "limite_atteinte") alerte = e.code;
+          nonLus.push({ livre: ref.livre, raison: e.message });
+        }
+      }
+      return {
+        ok: true,
+        valeur: { livres, nonLus },
         lueLe: refs.meta.lueLe,
         depuisCache: toutCache,
         ...(alerte ? { alerte } : {}),

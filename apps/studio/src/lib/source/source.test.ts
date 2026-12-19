@@ -488,3 +488,38 @@ describe("testerConnexion (règle 15)", () => {
     expect(!p.ok && p.code).toBe("depot_public");
   });
 });
+
+describe("livres non lus (3.8i point 1)", () => {
+  it("rend les livres lus ET la liste de ceux qu'on n'a pas pu lire, avec une raison", async () => {
+    const { etat, m, s } = prepare();
+    m.refs = [
+      { livre: etat.id, sha: SHA_A },
+      { livre: "ex-casse", sha: SHA_B },
+    ];
+    m.contenus.set(`${SHA_B}:etat.json`, "pas du json");
+    const r = await s.listerLivresEtNonLus();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.valeur.livres.map((l) => l.id)).toEqual([etat.id]);
+    expect(r.valeur.nonLus).toHaveLength(1);
+    expect(r.valeur.nonLus[0]?.livre).toBe("ex-casse");
+    expect(r.valeur.nonLus[0]?.raison).not.toBe("");
+  });
+  it("tous illisibles : aucun livre, mais tous listés (jamais « aucune dépense »)", async () => {
+    const { etat, m, s } = prepare();
+    m.contenus.set(`${SHA_A}:etat.json`, "pas du json");
+    const r = await s.listerLivresEtNonLus();
+    expect(r.ok && r.valeur.livres).toEqual([]);
+    expect(r.ok && r.valeur.nonLus.map((x) => x.livre)).toEqual([etat.id]);
+  });
+  it("listerLivres garde sa signature et son comportement (liste seule)", async () => {
+    const { etat, m, s } = prepare();
+    m.refs = [
+      { livre: etat.id, sha: SHA_A },
+      { livre: "ex-casse", sha: SHA_B },
+    ];
+    m.contenus.set(`${SHA_B}:etat.json`, "pas du json");
+    const r = await s.listerLivres();
+    expect(r.ok && r.valeur.map((l) => l.id)).toEqual([etat.id]);
+  });
+});
