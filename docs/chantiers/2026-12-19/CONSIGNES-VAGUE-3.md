@@ -36,3 +36,20 @@ But : voir si BookForge écrit clairement, avant d'écrire un livre entier.
 6. Exemple fourni : textes originaux et inventés. AUCUN extrait du « Second ».
 
 Tests attendus, en simulé : essai complet ; originaux intacts ; `--reel` sans plafond refusé ; plafond atteint au deuxième passage, premier gardé ; nom d'inspiration présent = échec signalé ; balise HTML dans un texte neutralisée.
+
+## Correction de la tâche 3.8a : contrat de suivi de la console
+
+Travaille sur la branche EXISTANTE `claude/tache-3-8a-contrat-console` (PR 9, en brouillon) : fusionne d'abord `origin/lot-1-clarte` dedans, puis pousse sur cette même branche. N'ouvre pas de nouvelle PR. À lire : tâche 3.8a de `CONSIGNES-VAGUE-2.md`, `CONSOLE.md` (§ 2 et 3), `LANGUES.md`, `maquette/donnees.js` et `maquette/ecrans.js`. Fichiers autorisés : `packages/shared/src/console/**`.
+
+1. **Bloquant.** Une langue peut être en cours alors que l'état général est « terminé », « à toi de jouer », « arrêté », « crédits épuisés », « plafond atteint » ou « en panne », dès que le livre français est fini (`empreinteLivre` non nulle). La règle croisée devient : langue commencée SANS `empreinteLivre` = refusée. Ajoute un exemple « norvégien en cours, crédits épuisés » et un test par état.
+2. « Terminé » exige `empreinteLivre` non nulle.
+3. Ajoute `defauts[]` : identifiant unique, gravité, chapitre ou nul, phrase en français simple, extrait facultatif, décision (en attente, accepté, corrigé) et raison. `accordAttendu` porte aussi la liste des parties à lire (clé, titre, chemin relatif, empreinte), pour refuser la promesse sans refuser le sommaire. Une commande d'accord peut viser une partie.
+4. « À mettre à jour » exige une empreinte source différente de l'actuelle ; « à lire » et « prête » exigent une empreinte source non nulle et égale ; « en cours » exige une empreinte source non nulle.
+5. `empreintePerimee` : langue absente ou pas encore traduite = périmée pour une mise à jour ; chaque schéma a un identifiant, un état (en préparation, prêt, à refaire) et une empreinte ; refaire un schéma absent ou changé = périmée ; même règle pour un défaut absent ou déjà décidé.
+6. Dépenses : aucun doublon dans le détail par étape, langue et compte ; le détail par langue contient toujours `fr` ; `langues[].depenseCentimes` est égal à la ligne de la même langue. Écris ces règles en commentaire court dans le schéma.
+7. Données visibles dans la maquette et absentes : phrase d'état en français, dernière nouvelle avec sa date, avancement de 0 à 100 d'une langue, estimation en centimes d'une mise à jour de langue (nulle si non mesurée), chemin de la fiche Amazon et de la demande d'image. Écris la correspondance entre les étapes du contrat et les sept étapes de la maquette. Ce qui vient d'un catalogue de langues (lecteurs, prix indicatif, durée) ne va PAS dans l'état d'un livre : dis-le en commentaire.
+8. `lancer` : mention d'Axion-IA.com (booléen, éteint par défaut) et style « d'après un livre » (titre et auteur saisis, jamais imprimés). Nouvelle commande de réglages : auteur par défaut et plafond par défaut. Aucune adresse e-mail ni clé dans le contrat.
+9. Chemins : refuse retours à la ligne et caractères de contrôle. `misAJourLe` ne précède pas `creeLe`. Le livre exemple au stade du sommaire n'a aucun chapitre « prêt ».
+10. Tests : chaque refus vérifie le CHAMP et la raison, pas seulement l'échec. Ajoute les cas manquants : `lireCommande`, `lireEtatJson` valide, accepter un défaut sans raison, lien de publication en `http` ou contenant un identifiant, plus de vingt langues demandées.
+
+Vérifie avec `pnpm vitest run packages/shared/src/console`, `pnpm typecheck`, eslint et prettier. Laisse la PR en brouillon et mets sa description à jour.
