@@ -312,7 +312,7 @@ async function runPieges(
   let budget: Budget;
   try {
     if (options.real && options.plafond === undefined) {
-      write("  Refus : un vrai appel exige un plafond en dollars (--real --pieges --plafond 5).");
+      write("  Refus : un vrai appel exige un plafond en dollars (--real --pieges --plafond 100).");
       write("  Rien n'a été lancé, rien n'a été dépensé.");
       return 1;
     }
@@ -358,6 +358,7 @@ async function runPieges(
     if (rapport.arrete && bornee !== undefined) {
       write(
         `  ARRÊT : plafond de ${budget.plafond?.toFixed(2)} $ atteint (dépense ${budget.estimee ? "estimée" : "mesurée"} ${budget.depense.toFixed(4)} $). ` +
+          `Il faut au moins ${(bornee.arret?.pireCas ?? 0).toFixed(2).replace(".", ",")} $ de plafond pour lancer l'appel suivant. ` +
           "Ce qui n'a pas été jugé est « non exécuté » : ce n'est PAS un succès, et le code de sortie est 1.",
       );
     } else if (bornee !== undefined) {

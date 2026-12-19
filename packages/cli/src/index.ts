@@ -77,7 +77,7 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     name: "calibrate",
     summary:
-      "étalonne les juges sur des livres exemples (--lang fr|en ; --pieges ; --real consomme du quota)",
+      "étalonne les juges sur des livres exemples (--lang fr|en ; --pieges ; --real --pieges --plafond 100 : plafond en dollars obligatoire, un appel de juge réserve environ 66 $ au pire)",
   },
   {
     name: "essai",

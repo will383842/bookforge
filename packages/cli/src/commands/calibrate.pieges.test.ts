@@ -376,13 +376,31 @@ describe("calibrate --real --pieges : plafond obligatoire", () => {
   });
 
   it("plafond atteint : « non exécuté », jamais « réussi », code 1", async () => {
-    // 5 $ : sous le pire cas réel d'un seul appel, donc aucun appel ne part.
-    const { code, sortie } = await lancer({}, { real: true, plafond: 5 });
+    // 1 $ : sous le pire cas réel d'un seul appel de juge, donc aucun appel ne part.
+    const { code, sortie } = await lancer({}, { real: true, plafond: 1 });
     expect(code, sortie).toBe(1);
     expect(sortie).toContain("plafond");
     expect(sortie).not.toContain("RÉUSSI");
     expect(sortie).toMatch(/0 piège\(s\) réussi\(s\)/);
     expect(sortie).toContain("non exécuté");
+  });
+
+  it("D-171 : un plafond réaliste (100 $) juge au moins un piège quand les appels sont mesurés", async () => {
+    const interieure = faussePasserelle({});
+    const mesure: LlmGateway = {
+      run: async (request) => {
+        const res = await interieure.run(request);
+        // Un vrai appel de juge : quelques milliers de jetons en entrée, quelques centaines en sortie.
+        return { ...res, usage: { ...res.usage, inputTokens: 4_000, outputTokens: 600 } } as never;
+      },
+    };
+    const { sortie } = await lancer({}, { real: true, plafond: 100, gateway: mesure });
+    expect(sortie).toMatch(/[1-9]\d* piège\(s\) réussi\(s\)/);
+  });
+
+  it("le refus de plafond dit le minimum nécessaire pour un appel", async () => {
+    const { sortie } = await lancer({}, { real: true, plafond: 1 });
+    expect(sortie).toMatch(/au moins \d+(,\d+)? \$/);
   });
 
   it("plafond atteint en cours de route : les pièges déjà jugés restent, le reste est « non exécuté »", async () => {
@@ -392,15 +410,15 @@ describe("calibrate --real --pieges : plafond obligatoire", () => {
       run: async (request) => {
         n += 1;
         const res = await interieure.run(request);
-        // Chaque appel est mesuré à 1 M de jetons de sortie en sonnet (15 $).
+        // Chaque appel est mesuré à 1 M de jetons de sortie en opus (75 $).
         return {
           ...res,
           usage: { ...res.usage, inputTokens: 10, outputTokens: 1_000_000 },
         } as never;
       },
     };
-    // Un appel coûte 120 à 590 $ au pire et 15 à 75 $ mesurés : 700 $ laisse passer quelques appels, pas tous.
-    const { code, sortie } = await lancer({}, { real: true, plafond: 700, gateway: mesure });
+    // Un appel de juge (opus) coûte ~66 $ au pire et 75 $ mesurés ici : 150 $ laisse passer deux appels, pas tous.
+    const { code, sortie } = await lancer({}, { real: true, plafond: 150, gateway: mesure });
     expect(n).toBeGreaterThan(0);
     expect(code, sortie).toBe(1);
     expect(sortie).toContain("non exécuté");

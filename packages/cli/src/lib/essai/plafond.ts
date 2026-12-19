@@ -59,13 +59,16 @@ export function coutEnvoiPireCas(
   intention: Intention,
   caracteresConsigne: number,
   passages: readonly number[] = [SORTIE_PREMIER_PASSAGE_JETONS, SORTIE_RELANCE_JETONS],
+  avecOutilServeur = true,
 ): number {
+  // `pause_turn` n'existe qu'avec un outil serveur (D-171) : sans outil, un seul appel par passage.
+  const continuations = avecOutilServeur ? CONTINUATIONS_MAX : 0;
   const consigne = Math.ceil(
     (caracteresConsigne + MARGE_RELANCE_CARACTERES) / CARACTERES_PAR_JETON,
   );
   let total = 0;
   for (const sortieMax of passages) {
-    for (let appel = 0; appel <= CONTINUATIONS_MAX; appel += 1) {
+    for (let appel = 0; appel <= continuations; appel += 1) {
       total += coutJetons(intention, consigne + appel * sortieMax, sortieMax);
     }
   }
@@ -73,8 +76,20 @@ export function coutEnvoiPireCas(
 }
 
 /** Pire cas d'un appel de passerelle : six envois au pire. */
-export function pireCasAppel(intention: Intention, caracteresConsigne: number): number {
-  return ENVOIS_PIRE_CAS * coutEnvoiPireCas(intention, caracteresConsigne);
+export function pireCasAppel(
+  intention: Intention,
+  caracteresConsigne: number,
+  avecOutilServeur = true,
+): number {
+  return (
+    ENVOIS_PIRE_CAS *
+    coutEnvoiPireCas(
+      intention,
+      caracteresConsigne,
+      [SORTIE_PREMIER_PASSAGE_JETONS, SORTIE_RELANCE_JETONS],
+      avecOutilServeur,
+    )
+  );
 }
 
 /**
@@ -173,7 +188,11 @@ export class PasserelleBornee implements LlmGateway {
 
   async run<T = unknown>(request: LlmRequest): Promise<LlmResult<T>> {
     const intention: Intention = request.model === "opus" ? "opus" : "sonnet";
-    const pireCas = pireCasAppel(intention, request.compiled.length);
+    const pireCas = pireCasAppel(
+      intention,
+      request.compiled.length,
+      (request.tools?.length ?? 0) > 0,
+    );
     const reservation = this.#arret === undefined ? this.budget.reserver(pireCas) : undefined;
     if (reservation === undefined) {
       this.#arret ??= {
@@ -185,7 +204,7 @@ export class PasserelleBornee implements LlmGateway {
         ok: false,
         failure: {
           kind: "refused",
-          message: `Plafond de dépense : appel non lancé (${request.promptKey}).`,
+          message: `Plafond de dépense : appel non lancé (${request.promptKey}) ; il faut au moins ${pireCas.toFixed(2).replace(".", ",")} $ pour un appel de ce type.`,
         },
         usage: {
           durationMs: 0,

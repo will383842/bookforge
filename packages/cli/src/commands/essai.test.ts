@@ -22,6 +22,7 @@ import { creerPasserelleSimulee } from "../lib/essai/simule";
 import { contientMotsEntiers, controleInspiration } from "../lib/essai/controles";
 import {
   Budget,
+  PasserelleBornee,
   CONTINUATIONS_MAX,
   SORTIE_RELANCE_JETONS,
   coutEnvoiPireCas,
@@ -133,7 +134,7 @@ describe("garde-fous de dépense", () => {
         } as never;
       },
     };
-    const r = await runEssai({ dossier, reel: false, plafond: 650, gateway, write });
+    const r = await runEssai({ dossier, reel: false, plafond: 80, gateway, write });
     expect(appels).toBe(1);
     expect(r.arrete).toBe(true);
     expect(r.depense).toBeCloseTo(75.015, 3);
@@ -355,6 +356,35 @@ describe("estimation", () => {
     expect(coutEnvoiPireCas("sonnet", 0)).toBeGreaterThan(sortieSeule);
     // L'ancien calcul (un seul appel à 16 000 jetons) valait ~0,24 $ : très en dessous.
     expect(pireCasAppel("sonnet", 1000)).toBeGreaterThan(6 * sortieSeule);
+  });
+  it("D-171 : sans outil serveur, aucune continuation ; la relance à 128 000 reste comptée", () => {
+    // Avec outil serveur : calcul inchangé (6 continuations par passage au pire).
+    const avecOutil = coutEnvoiPireCas("sonnet", 1000, undefined, true);
+    expect(avecOutil).toBe(coutEnvoiPireCas("sonnet", 1000));
+    // Un juge n'a aucun outil : un seul appel par passage, 16 000 puis 128 000 de sortie.
+    const sansOutil = coutEnvoiPireCas("sonnet", 1000, undefined, false);
+    const sortieSeule = ((16_000 + SORTIE_RELANCE_JETONS) * 15) / 1_000_000;
+    expect(sansOutil).toBeGreaterThan(sortieSeule);
+    expect(sansOutil).toBeLessThan(sortieSeule + 1);
+    expect(sansOutil).toBeLessThan(avecOutil / 5);
+    expect(pireCasAppel("sonnet", 1000, false)).toBe(6 * sansOutil);
+    expect(pireCasAppel("sonnet", 1000)).toBe(pireCasAppel("sonnet", 1000, true));
+  });
+  it("la passerelle bornée ne compte aucune continuation pour une requête sans outil", async () => {
+    const vue: number[] = [];
+    const interieure: LlmGateway = {
+      run: async () => ({ ok: false, failure: { kind: "refused", message: "t" }, usage: {} }) as never,
+    };
+    const bornee = new PasserelleBornee(interieure, new Budget(100));
+    // 100 $ passent sans outil (pire cas ~13 $ en sonnet), pas avec un outil serveur (~118 $).
+    const base = { promptKey: "x", compiled: "abc", model: "sonnet", meta: { context: "t" } };
+    await bornee.run({ ...base, outputSchema: {} } as never);
+    vue.push(bornee.appels);
+    const avec = new PasserelleBornee(interieure, new Budget(100));
+    await avec.run({ ...base, outputSchema: {}, tools: [{ type: "web_search" }] } as never);
+    expect(vue).toEqual([1]);
+    expect(avec.appels).toBe(0);
+    expect(avec.arret).toBeDefined();
   });
   it("un plafond de 2 $ refuse tout appel : le pire cas réel dépasse largement", async () => {
     const r = await runEssai({ dossier, reel: false, plafond: 2, write });
