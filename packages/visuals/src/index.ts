@@ -33,6 +33,7 @@ export {
   IN_TO_MM,
   compareCoverGeometry,
   expectedCoverGeometry,
+  expectedCoverGeometryForFormat,
   type CoverBookSpec,
 } from "./cover/geometry.js";
 export {

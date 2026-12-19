@@ -434,6 +434,7 @@ export async function buildContext(
           forcedChapters: true,
           checkpointToc: true,
           coverMode: true,
+          trimFormat: true,
           title: true,
           subtitle: true,
           mold: true,
@@ -524,6 +525,7 @@ export async function buildContext(
       bookId: run.book.id,
       plan,
       options,
+      trimFormat: run.book.trimFormat,
       mold,
       runDate: run.createdAt,
       persona: {

@@ -9,7 +9,9 @@
 
 import {
   KDP_SPECS,
+  TRIM_FORMATS,
   barcodeZone,
+  formatDuLivre,
   fullWrapDimensions,
   type FullWrapDimensions,
   type PaperType,
@@ -59,6 +61,26 @@ export function expectedCoverGeometry(spec: CoverBookSpec): {
     spineTextAllowed: wrap.spineTextAllowed,
   };
   return { geometry, wrap };
+}
+
+/**
+ * La géométrie de couverture ATTENDUE pour un livre selon son `Book.trimFormat` (tâche 6.3).
+ * Page, dos et full-wrap dérivent de la MÊME table que l'intérieur (`TRIM_FORMATS`) : la
+ * couverture ne peut pas être composée pour un format et l'intérieur pour un autre.
+ * Format absent (livre d'avant) = 6×9, comme avant ; format inconnu = refus clair.
+ */
+export function expectedCoverGeometryForFormat(spec: {
+  trimFormat: string | null | undefined;
+  pageCount: number;
+  paper: PaperType;
+}): ReturnType<typeof expectedCoverGeometry> {
+  const format = formatDuLivre(spec.trimFormat) ?? TRIM_FORMATS["6x9"];
+  return expectedCoverGeometry({
+    trimWidthIn: format.widthIn,
+    trimHeightIn: format.heightIn,
+    pageCount: spec.pageCount,
+    paper: spec.paper,
+  });
 }
 
 /** Tolérance de comparaison entre géométrie échoée par I6 et géométrie réelle. */
