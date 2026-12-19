@@ -82,13 +82,18 @@ describe("les onglets d'un livre", () => {
       { cle: "couverture", libelle: "Couverture" },
     ];
     const { nouveaux, anciens: gardes } = ongletsVisibles(anciens);
-    expect(nouveaux).toEqual([]); // « couverture » est déjà un ancien onglet : pas de doublon
+    // « couverture » est déjà un ancien onglet : pas de doublon ; les autres onglets disponibles restent.
+    expect(nouveaux.map((onglet) => onglet.cle)).not.toContain("couverture");
+    expect(nouveaux.every((onglet) => onglet.disponible)).toBe(true);
     expect(gardes).toEqual(anciens);
   });
 
   it("affiche un onglet neuf disponible qui n'existait pas avant", () => {
     const { nouveaux } = ongletsVisibles([{ cle: "", libelle: "Manuscrit" }]);
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["couverture"]);
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(
+      ONGLETS_CONSOLE.filter((onglet) => onglet.disponible).map((onglet) => onglet.cle),
+    );
+    expect(nouveaux.map((onglet) => onglet.cle)).toContain("couverture");
   });
 });
 

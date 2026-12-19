@@ -1,0 +1,470 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Bloc } from "@/lib/lecture/blocs";
+import { evaluerSelection, MAX_PASSAGE } from "@/lib/lecture/passage";
+import {
+  preparerCommentaire,
+  preparerRefaire,
+  preparerRemplacement,
+  type Preparation,
+} from "@/lib/lecture/commandes";
+import { estEmpreintePerimee } from "@/lib/lecture/issue";
+import type { LigneDeDiff } from "@/lib/diff";
+import { Bouton, EmpreintePerimee, ReponseEnvoyee } from "@/components/ui";
+import { FenetreConfirmation } from "@/components/ui-interactif";
+import { envoyerCommande, verifierEnvoi } from "@/lib/source/actions";
+import { lireIssue, nouvelleIntention } from "./actions";
+import { TexteLivre, type SchemaConnu } from "./texte-livre";
+
+type Mode = "commenter" | "remplacer" | "refaire";
+
+type Envoi =
+  | { phase: "libre" }
+  | { phase: "envoi" }
+  | { phase: "attente"; id: string }
+  | { phase: "acceptee" }
+  | { phase: "refusee"; raison: string }
+  | { phase: "perimee" };
+
+const CHAMP =
+  "w-full rounded-[var(--radius-carte)] border-2 border-bord-doux bg-fond-carte p-3 text-base text-encre focus-visible:outline-2";
+
+/** Relecture douce : une lecture toutes les 30 s au plus, seulement si l'onglet est visible. */
+const INTERVALLE_ISSUE_MS = 30_000;
+
+export function Lecteur({
+  livre,
+  numero,
+  empreinte,
+  texte,
+  blocs,
+  schemas,
+  comparaison,
+}: {
+  livre: string;
+  numero: number;
+  empreinte: string;
+  texte: string;
+  blocs: Bloc[];
+  schemas: SchemaConnu[];
+  /** Deux versions disponibles : sinon absent. */
+  comparaison: LigneDeDiff[] | null;
+}): ReactNode {
+  const router = useRouter();
+  const article = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState("");
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [commentaire, setCommentaire] = useState("");
+  const [apres, setApres] = useState("");
+  const [remarque, setRemarque] = useState("");
+  const [envoi, setEnvoi] = useState<Envoi>({ phase: "libre" });
+  const [confirmer, setConfirmer] = useState(false);
+  const [message, setMessage] = useState("");
+  const [enLigne, setEnLigne] = useState(true);
+  // Une intention = un identifiant, gardé jusqu'à la fin de l'intention (double clic, nouvel essai).
+  const ids = useRef<Partial<Record<Mode, Promise<string>>>>({});
+  const verrou = useRef(false);
+
+  // Le chapitre change : on repart de zéro (le texte saisi n'appartient qu'à ce chapitre).
+  useEffect(() => {
+    setSelection("");
+    setMode(null);
+    setCommentaire("");
+    setApres("");
+    setRemarque("");
+    setEnvoi({ phase: "libre" });
+    setMessage("");
+    ids.current = {};
+  }, [livre, numero]);
+
+  useEffect(() => {
+    setEnLigne(navigator.onLine);
+    const hors = (): void => setEnLigne(false);
+    const en = (): void => setEnLigne(true);
+    window.addEventListener("offline", hors);
+    window.addEventListener("online", en);
+    return () => {
+      window.removeEventListener("offline", hors);
+      window.removeEventListener("online", en);
+    };
+  }, []);
+
+  // Sélection à la souris, au toucher ou au clavier (Maj + flèches avec la navigation au curseur).
+  useEffect(() => {
+    const lire = (): void => {
+      const s = window.getSelection();
+      const zone = article.current;
+      if (s === null || zone === null || s.isCollapsed || s.rangeCount === 0) return;
+      const range = s.getRangeAt(0);
+      if (!zone.contains(range.commonAncestorContainer)) return;
+      setSelection(s.toString());
+    };
+    document.addEventListener("selectionchange", lire);
+    return () => document.removeEventListener("selectionchange", lire);
+  }, []);
+
+  // « En attente de prise en compte » puis lecture de l'état : acceptée, ou refusée avec sa raison.
+  const id = envoi.phase === "attente" ? envoi.id : null;
+  useEffect(() => {
+    if (id === null) return;
+    let arret = false;
+    const demander = async (): Promise<void> => {
+      if (document.visibilityState === "hidden") return;
+      const r = await lireIssue(livre, id).catch(() => null);
+      if (arret || r === null) return;
+      if (r.statut === "acceptee") setEnvoi({ phase: "acceptee" });
+      else if (r.statut === "refusee") {
+        setEnvoi(
+          estEmpreintePerimee(r.raison)
+            ? { phase: "perimee" }
+            : { phase: "refusee", raison: r.raison },
+        );
+      }
+    };
+    const t = window.setInterval(() => void demander(), INTERVALLE_ISSUE_MS);
+    void demander();
+    return () => {
+      arret = true;
+      window.clearInterval(t);
+    };
+  }, [id, livre]);
+
+  const evaluation = evaluerSelection(texte, selection);
+
+  const choisirBloc = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter") return;
+    const cible = (e.target as HTMLElement).closest("[data-passage]");
+    if (cible === null) return;
+    e.preventDefault();
+    const s = window.getSelection();
+    if (s === null) return;
+    const r = document.createRange();
+    r.selectNodeContents(cible);
+    s.removeAllRanges();
+    s.addRange(r);
+    setSelection(s.toString());
+  }, []);
+
+  function ouvrir(m: Mode): void {
+    setMode(m);
+    setEnvoi({ phase: "libre" });
+    setMessage("");
+    ids.current[m] ??= nouvelleIntention();
+  }
+
+  function oublierIntention(m: Mode): void {
+    delete ids.current[m];
+  }
+
+  async function lancer(m: Mode): Promise<void> {
+    if (verrou.current) return; // double clic : une seule commande
+    const promesseId = (ids.current[m] ??= nouvelleIntention());
+    verrou.current = true;
+    setEnvoi({ phase: "envoi" });
+    try {
+      const cmdId = await promesseId;
+      const entree = { id: cmdId, livre, numero, empreinte };
+      let prep: Preparation;
+      if (m === "commenter")
+        prep = preparerCommentaire({ ...entree, texte, selection, commentaire });
+      else if (m === "remplacer")
+        prep = preparerRemplacement({ ...entree, texte, avant: selection, apres });
+      else prep = preparerRefaire({ ...entree, remarque });
+      if (!prep.ok) {
+        setEnvoi({ phase: "libre" });
+        setMessage(prep.raison);
+        return;
+      }
+      setMessage("");
+      let r = await envoyerCommande(prep.commande).catch(() => null);
+      if (r === null) r = await verifierEnvoi(cmdId).catch(() => null);
+      if (r === null) {
+        setEnvoi({
+          phase: "refusee",
+          raison: "L'envoi n'a pas pu partir. Ton texte est gardé : réessaie.",
+        });
+        return;
+      }
+      if (r.statut === "refusee") {
+        oublierIntention(m);
+        setEnvoi(
+          estEmpreintePerimee(r.raison)
+            ? { phase: "perimee" }
+            : { phase: "refusee", raison: r.raison },
+        );
+        return;
+      }
+      // « envoyée », « déjà envoyée » ou « incertaine » : jamais un résultat, seulement une attente.
+      setEnvoi({ phase: "attente", id: r.id });
+      if (r.statut !== "incertaine") {
+        // La demande est partie : on vide les champs, l'identifiant ne servira plus.
+        setCommentaire("");
+        setApres("");
+        setRemarque("");
+        oublierIntention(m);
+      }
+    } finally {
+      verrou.current = false;
+    }
+  }
+
+  const occupe = envoi.phase === "envoi" || envoi.phase === "attente";
+  const actionsPossibles = enLigne && !occupe;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div
+        ref={article}
+        onKeyDown={choisirBloc}
+        data-testid="texte-chapitre"
+        className="mx-auto w-full max-w-[42rem] space-y-5 text-encre"
+      >
+        <TexteLivre blocs={blocs} livre={livre} schemas={schemas} />
+      </div>
+
+      <aside aria-label="Commentaires" className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+        {!enLigne && (
+          <p role="status" data-testid="lecture-hors-ligne" className="font-bold">
+            Pas d&apos;internet. Tu peux lire, pas répondre.
+          </p>
+        )}
+        <p className="text-sm text-encre-douce">
+          Sélectionne un passage avec la souris. Au clavier : va sur un paragraphe avec Tab, puis
+          appuie sur Entrée.
+        </p>
+
+        <section aria-label="Passage choisi" data-testid="passage-choisi" className="space-y-2">
+          {evaluation.statut === "vide" ? (
+            <p className="text-sm text-encre-douce">Aucun passage choisi.</p>
+          ) : (
+            <>
+              <p className="text-sm font-bold">Passage choisi</p>
+              <blockquote className="max-h-40 overflow-auto border-l-4 border-or pl-3 text-sm">
+                {selection.length > MAX_PASSAGE ? `${selection.slice(0, 200)}…` : selection}
+              </blockquote>
+              {evaluation.statut === "repete" && (
+                <p
+                  role="alert"
+                  data-testid="passage-repete"
+                  className="text-sm font-bold text-alerte"
+                >
+                  Ce passage apparaît {evaluation.nombre} fois dans le chapitre. Élargis ta
+                  sélection pour qu&apos;il soit unique.
+                </p>
+              )}
+              {evaluation.statut === "trop_long" && (
+                <p role="alert" className="text-sm font-bold text-alerte">
+                  Le passage est trop long : {evaluation.depasse} caractère
+                  {evaluation.depasse > 1 ? "s" : ""} de trop.
+                </p>
+              )}
+              {evaluation.statut === "absent" && (
+                <p role="alert" className="text-sm font-bold text-alerte">
+                  Ce passage n&apos;est pas dans le chapitre affiché. Sélectionne-le à nouveau.
+                </p>
+              )}
+              <button type="button" onClick={() => setSelection("")} className="text-sm underline">
+                Effacer la sélection
+              </button>
+            </>
+          )}
+        </section>
+
+        <div className="flex flex-wrap gap-2">
+          <Bouton
+            taille="petit"
+            disabled={evaluation.statut !== "ok" || !actionsPossibles}
+            onClick={() => ouvrir("commenter")}
+            data-testid="commenter-passage"
+          >
+            Commenter ce passage
+          </Bouton>
+          <Bouton
+            taille="petit"
+            variante="secondaire"
+            disabled={evaluation.statut !== "ok" || !actionsPossibles}
+            onClick={() => ouvrir("remplacer")}
+            data-testid="remplacer-phrase"
+          >
+            Remplacer la phrase
+          </Bouton>
+          <Bouton
+            taille="petit"
+            variante="secondaire"
+            disabled={!actionsPossibles}
+            onClick={() => ouvrir("refaire")}
+            data-testid="refaire-chapitre"
+          >
+            Refaire ce chapitre
+          </Bouton>
+        </div>
+
+        {mode === "commenter" && (
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void lancer("commenter");
+            }}
+          >
+            <label htmlFor="champ-commentaire" className="block font-bold">
+              Ta remarque sur ce passage
+            </label>
+            <textarea
+              id="champ-commentaire"
+              className={CHAMP}
+              rows={4}
+              value={commentaire}
+              onChange={(e) => setCommentaire(e.target.value)}
+            />
+            <Bouton type="submit" taille="petit" disabled={!actionsPossibles} data-testid="envoyer">
+              Envoyer la remarque
+            </Bouton>
+          </form>
+        )}
+
+        {mode === "remplacer" && (
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void lancer("remplacer");
+            }}
+          >
+            <p className="font-bold">Avant</p>
+            <p
+              data-testid="phrase-avant"
+              className="rounded border border-bord-doux bg-danger-doux p-2 text-sm"
+            >
+              {selection}
+            </p>
+            <label htmlFor="champ-apres" className="block font-bold">
+              Après
+            </label>
+            <textarea
+              id="champ-apres"
+              className={CHAMP}
+              rows={3}
+              value={apres}
+              onChange={(e) => setApres(e.target.value)}
+            />
+            {apres.trim() !== "" && (
+              <p
+                data-testid="phrase-apres"
+                className="rounded border border-bord-doux bg-succes-doux p-2 text-sm"
+              >
+                {apres}
+              </p>
+            )}
+            <Bouton type="submit" taille="petit" disabled={!actionsPossibles} data-testid="envoyer">
+              Proposer ce remplacement
+            </Bouton>
+          </form>
+        )}
+
+        {mode === "refaire" && (
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (remarque.trim() === "") setMessage("Explique ce qui ne va pas avant d'envoyer.");
+              else {
+                setMessage("");
+                setConfirmer(true);
+              }
+            }}
+          >
+            <label htmlFor="champ-remarque" className="block font-bold">
+              Ce qui ne va pas dans ce chapitre
+            </label>
+            <textarea
+              id="champ-remarque"
+              className={CHAMP}
+              rows={4}
+              value={remarque}
+              onChange={(e) => setRemarque(e.target.value)}
+            />
+            <Bouton type="submit" taille="petit" disabled={!actionsPossibles} data-testid="envoyer">
+              Demander de refaire le chapitre
+            </Bouton>
+          </form>
+        )}
+
+        {message !== "" && (
+          <p
+            role="alert"
+            data-testid="message-formulaire"
+            className="text-sm font-bold text-danger"
+          >
+            {message}
+          </p>
+        )}
+
+        {envoi.phase === "envoi" && <p role="status">Envoi en cours…</p>}
+        {envoi.phase === "attente" && <ReponseEnvoyee />}
+        {envoi.phase === "acceptee" && (
+          <p role="status" data-testid="demande-acceptee" className="font-bold text-succes">
+            Le moteur a pris ta demande en compte.
+          </p>
+        )}
+        {envoi.phase === "refusee" && (
+          <p role="alert" data-testid="demande-refusee" className="font-bold text-danger">
+            {envoi.raison}
+          </p>
+        )}
+        {envoi.phase === "perimee" && (
+          <EmpreintePerimee
+            action={
+              <Bouton taille="petit" onClick={() => router.refresh()}>
+                Relire ce chapitre
+              </Bouton>
+            }
+          />
+        )}
+
+        {comparaison !== null && (
+          <details data-testid="comparaison" className="text-sm">
+            <summary className="cursor-pointer font-bold">
+              Comparer avec la version d&apos;avant
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {comparaison.map((l, i) => (
+                <li
+                  key={i}
+                  className={
+                    l.type === "ajout"
+                      ? "bg-succes-doux p-1"
+                      : l.type === "retrait"
+                        ? "bg-danger-doux p-1 line-through"
+                        : "p-1"
+                  }
+                >
+                  <span className="sr-only">
+                    {l.type === "ajout" ? "Ajouté : " : l.type === "retrait" ? "Retiré : " : ""}
+                  </span>
+                  {l.texte}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </aside>
+
+      <FenetreConfirmation
+        ouverte={confirmer}
+        titre="Refaire ce chapitre ?"
+        libelleConfirmer="Oui, refaire"
+        onAnnuler={() => setConfirmer(false)}
+        onConfirmer={() => {
+          setConfirmer(false);
+          void lancer("refaire");
+        }}
+      >
+        <p>Le moteur réécrira tout le chapitre avec ta remarque. Cela consomme du quota.</p>
+      </FenetreConfirmation>
+    </div>
+  );
+}
