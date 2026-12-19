@@ -85,6 +85,7 @@ RÈGLES
    résultat (« ce livre fera de vous… »). Décris, ne vends pas.
 9. Le ton attendu se formule en consignes exécutables (« phrases courtes, tutoiement,
    humour sec en fin de section »), pas en adjectifs.
+10. Le champ `subject` est une phrase entière en mots ordinaires, qu'un enfant de douze ans comprend. Elle nomme l'objet réel du livre par son mot courant, même si le titre est une image. Écris « apprendre à confier des tâches à un assistant IA comme ChatGPT », pas « le second ».
 
 FORMAT DE SORTIE
 

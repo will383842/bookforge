@@ -200,6 +200,8 @@ model Edition {
   /// Pour une édition traduite : l'édition FRANÇAISE dont elle est tirée. Sans suppression
   /// en cascade : supprimer la source ne doit jamais emporter ses traductions.
   sourceEditionId    String?
+  /// Empreinte du français traduit : une traduction dont l'empreinte diffère est périmée.
+  sourceFingerprint  String?
   sourceEdition      Edition?  @relation("editionSource", fields: [sourceEditionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   translatedEditions Edition[] @relation("editionSource")
   publishedAt        DateTime?
@@ -393,9 +395,12 @@ model LlmCall {
   language     String?
   inputTokens  Int?
   outputTokens Int?
-  cacheTokens  Int?
-  /// Argent : Decimal, jamais un flottant.
-  costUsd      Decimal? @db.Decimal(12, 6)
+  cacheWriteTokens Int?
+  cacheReadTokens  Int?
+  /// Argent : Decimal, jamais un flottant. `costUsd` = la mesure ; `reservedUsd` = la
+  /// réserve posée avant l'appel (calcul à la tâche 2.4).
+  costUsd      Decimal? @db.Decimal(18, 9)
+  reservedUsd  Decimal? @db.Decimal(18, 9)
   outcome      String // ok|schema_retry|error|quota_paused
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

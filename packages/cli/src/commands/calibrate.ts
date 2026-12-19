@@ -27,6 +27,7 @@ import {
 import { createMockGateway, type LlmGateway } from "@bookforge/llm";
 import { calibrateJudges, type CalibrationSample, type JudgeInfo } from "@bookforge/tribunal";
 import { JUDGE_SEEDS } from "@bookforge/db/seed";
+import { chargerPieges, jugerPieges, piegeSchema } from "../lib/pieges";
 
 /** Un fichier du corpus : texte + notes humaines par juge. */
 const sampleFileSchema = z
@@ -52,6 +53,9 @@ const sampleFileSchema = z
     extraContext: z.string().optional(),
     text: z.string().min(50),
     humanScores: z.record(z.number().min(0).max(10)),
+    /** Fichiers du livre piégé (`piege-*`, `temoin-*`) : jugés par `--pieges`, pas par l'étalonnage. */
+    piege: piegeSchema.optional(),
+    temoin: z.literal(true).optional(),
   })
   .strict();
 
@@ -74,6 +78,8 @@ export function loadCorpus(
     // Le corpus est filtré PAR LANGUE : les juges anglais se mesurent sur des textes
     // anglais, ou ne se mesurent pas.
     if (sample.language !== locale) continue;
+    // Le livre piégé a sa propre épreuve (`pieges`) : il ne change pas l'étalonnage existant.
+    if (sample.piege !== undefined || sample.temoin !== undefined) continue;
     samples.push(sample);
   }
   return samples;
@@ -94,6 +100,14 @@ export interface CalibrateOptions {
    * relit au moment d'écrire le rapport.
    */
   persistTo?: string;
+  /**
+   * Épreuve du livre piégé : chaque piège est jugé trois fois, les témoins sains aussi sont
+   * jugés. Remplace l'étalonnage (rien n'est archivé). Code 1 au moindre échec. Sans cette
+   * option, la commande se comporte exactement comme avant.
+   */
+  pieges?: boolean;
+  /** Dossier du livre piégé — par défaut le corpus d'étalonnage. */
+  racinePieges?: string;
 }
 
 /**
@@ -111,12 +125,47 @@ export function defaultCalibrationFile(locale: "fr" | "en" = "fr"): string {
 }
 
 /**
+ * La passerelle de la commande : celle qu'on injecte, sinon la vraie (`--real`), sinon le MOCK.
+ * Rend `null` si le SDK réel est inutilisable (la raison est déjà écrite).
+ */
+async function construirePasserelle(
+  options: CalibrateOptions,
+  write: (line: string) => void,
+): Promise<LlmGateway | null> {
+  let gateway = options.gateway;
+  if (gateway === undefined) {
+    if (options.real) {
+      // Le chemin réel réutilise la passerelle Claude Max (ADR-2), branchée EXACTEMENT comme
+      // `smoke --real` : SDK importé dynamiquement, jamais requis pour le reste de la CLI.
+      const { createClaudeMaxGateway } = await import("@bookforge/llm");
+      const sdk = (await import("@anthropic-ai/claude-agent-sdk")) as unknown as {
+        query: unknown;
+      };
+      if (typeof sdk.query !== "function") {
+        write("  Le Claude Agent SDK n'expose pas `query` : version incompatible.");
+        return null;
+      }
+      gateway = createClaudeMaxGateway({
+        query: sdk.query as Parameters<typeof createClaudeMaxGateway>[0]["query"],
+      });
+      write("  Mode RÉEL : chaque note consomme du quota Claude Max.");
+    } else {
+      gateway = createMockGateway();
+      write("  Mode MOCK (ADR-8) : aucun quota consommé. Utilisez --real pour un étalonnage réel.");
+    }
+  }
+  return gateway;
+}
+
+/**
  * La commande. Rend un code de sortie : 0 si l'étalonnage a tourné, 1 si rien n'a pu être
  * mesuré — un étalonnage vide n'est pas un étalonnage réussi.
  */
 export async function runCalibrate(options: CalibrateOptions): Promise<number> {
   const write = options.write ?? ((line: string) => process.stdout.write(`${line}\n`));
   const locale = options.locale ?? "fr";
+
+  if (options.pieges === true) return runPieges(options, write);
 
   const corpus = options.corpus ?? loadCorpus(calibrationRoot(), locale);
   if (corpus.length === 0) {
@@ -140,28 +189,8 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
     blocking: seed.blocking,
   }));
 
-  let gateway = options.gateway;
-  if (gateway === undefined) {
-    if (options.real) {
-      // Le chemin réel réutilise la passerelle Claude Max (ADR-2), branchée EXACTEMENT comme
-      // `smoke --real` : SDK importé dynamiquement, jamais requis pour le reste de la CLI.
-      const { createClaudeMaxGateway } = await import("@bookforge/llm");
-      const sdk = (await import("@anthropic-ai/claude-agent-sdk")) as unknown as {
-        query: unknown;
-      };
-      if (typeof sdk.query !== "function") {
-        write("  Le Claude Agent SDK n'expose pas `query` : version incompatible.");
-        return 1;
-      }
-      gateway = createClaudeMaxGateway({
-        query: sdk.query as Parameters<typeof createClaudeMaxGateway>[0]["query"],
-      });
-      write("  Mode RÉEL : chaque note consomme du quota Claude Max.");
-    } else {
-      gateway = createMockGateway();
-      write("  Mode MOCK (ADR-8) : aucun quota consommé. Utilisez --real pour un étalonnage réel.");
-    }
-  }
+  const gateway = await construirePasserelle(options, write);
+  if (gateway === null) return 1;
 
   try {
     // Une ligne PAR COUPLE mesuré. Un étalonnage réel dure plus d'une heure ; sans cela,
@@ -247,6 +276,60 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
     return 0;
   } catch (error) {
     write(`  Étalonnage interrompu : ${errorMessage(error)}`);
+    return 1;
+  }
+}
+
+/** Les juges français des SEEDS — la même source que la base (voir `runCalibrate`). */
+function jugesFrancais(): JudgeInfo[] {
+  return JUDGE_SEEDS.filter((seed) => seed.language === "fr").map((seed) => ({
+    key: seed.key,
+    language: seed.language,
+    name: seed.name,
+    rubric: judgeRubricSchema.parse(seed.rubric),
+    blocking: seed.blocking,
+  }));
+}
+
+/** L'épreuve du livre piégé. 0 seulement si aucun piège n'échoue et aucun témoin n'est refusé. */
+async function runPieges(
+  options: CalibrateOptions,
+  write: (line: string) => void,
+): Promise<number> {
+  try {
+    const lot = chargerPieges(options.racinePieges ?? calibrationRoot());
+    if (lot.pieges.length === 0 || lot.temoins.length === 0) {
+      write("  Livre piégé incomplet : il faut au moins un piège et un témoin sain.");
+      return 1;
+    }
+    const gateway = await construirePasserelle(options, write);
+    if (gateway === null) return 1;
+    write("");
+    write("  LIVRE PIÉGÉ — chaque défaut doit être trouvé AVEC la bonne citation");
+    const rapport = await jugerPieges(gateway, jugesFrancais(), lot, { onLigne: write });
+    const echecs = rapport.pieges.filter((r) => r.statut === "echec");
+    const nonExecutes = rapport.pieges.filter((r) => r.statut === "non-execute");
+    const refuses = rapport.temoins.filter((t) => t.refus.length > 0);
+    write("");
+    write(
+      `  ${rapport.pieges.filter((r) => r.statut === "reussi").length} piège(s) réussi(s), ` +
+        `${echecs.length} en échec, ${nonExecutes.length} non exécuté(s) (en attente du juge), ` +
+        `${refuses.length} témoin(s) refusé(s).`,
+    );
+    for (const e of echecs) {
+      write(
+        `    ÉCHEC ${e.id} : ${e.reussites}/${e.essais}, exigé ${e.exigees}. ${e.raison ?? ""}`,
+      );
+    }
+    if (nonExecutes.length > 0) {
+      write(
+        "  Les défauts non exécutés ne sont PAS prouvés : ils ne comptent jamais comme réussis.",
+      );
+    }
+    write("  Textes écrits par une IA : ils ne remplacent pas de vrais lecteurs.");
+    return rapport.ok ? 0 : 1;
+  } catch (error) {
+    write(`  Livre piégé interrompu : ${errorMessage(error)}`);
     return 1;
   }
 }
