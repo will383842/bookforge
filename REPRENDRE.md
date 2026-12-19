@@ -9,10 +9,10 @@
 
 ## État au 19/12/2026
 
-- Fait : deux contrôles du plan, mise en forme du dépôt.
-- Fusionnée : #5 (1.1). Prêtes, contrôle complet en cours : #2 (1.6), #3 (3.6), #4 (2.2, audit argent en cours). #6 (1.3 et 1.4) : corrigée, relecture ciblée en cours ; relancer le seed après fusion. #7 (2.3) : correction en routine cloud, puis nouvel audit Opus.
-- Ensuite : fusionner, puis lancer 1.5 et 2.1 (avec les champs de langue) ; 3.8a et 5.1 peuvent partir.
-- À faire : ajouter les tâches console 3.8a à 3.8l au plan, refaire la maquette et la montrer à Will avant tout code de la console (sauf 3.8a).
+- Fusionnée : #5 (1.1). #8 (Livre d'Or, réponse T5) : contrôle complet en cours, à fusionner EN PREMIER.
+- Après #8 : mettre #2 (1.6), #3 (3.6), #4 (2.2, vérifiée, bonne), #6 (1.3 et 1.4, relue), #7 (2.3, dernier audit Opus en cours) à jour avec `lot-1-clarte`, une passe complète chacune, fusion. Relancer le seed après #6.
+- En routines cloud : 3.8a (contrat de la console) et 5.1 (livre piégé). Consignes : `CONSIGNES-VAGUE-2.md`.
+- Ensuite : 1.5 et 2.1 après #6. Maquette de la console à refaire d'après `CONSOLE.md` et `AUTEUR.md`, à montrer à Will avant tout écran.
 
 ## Décisions de Will
 
@@ -24,6 +24,8 @@
 - Console existante `apps/studio` gardée et simplifiée, menu à gauche ; bouton Axion-IA.com par livre, éteint par défaut. Maquette : `docs/chantiers/2026-12-19/maquette/ecran.html`.
 - Langues : à la demande, une fois le livre français terminé ; traduction « vraiment exceptionnelle, de type natif », qui comprend tout le contexte. Conception : `docs/chantiers/2026-12-19/LANGUES.md`.
 - Console bien complète, pas seulement simplifiée.
+- Nom d'auteur au choix pour chaque livre ; biographie saisie et modifiable dans la console, page « Auteurs ».
+- Comptes API A, B, puis C pour les livres : la note « C réservé » du journal ne concerne pas BookForge.
 
 ## Pièges
 

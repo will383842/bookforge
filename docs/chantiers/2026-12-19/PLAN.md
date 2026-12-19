@@ -17,7 +17,7 @@
 - **Ordre de priorité** : clarté, puis vérité, puis type de livre, puis style.
 
 ## L'ordre pour chaque livre
-1. Questionnaire : ton titre, jamais changé, le type de livre, le sujet, le lecteur, tes histoires vraies, le style, parler ou non d'Axion-IA.com, le format. Résumé à confirmer avant toute dépense.
+1. Questionnaire : ton titre, jamais changé, le nom d'auteur, le type de livre, le sujet, le lecteur, tes histoires vraies, le style, parler ou non d'Axion-IA.com, le format. Résumé à confirmer avant toute dépense.
 2. Stratégie, vraies questions des lecteurs, recherches, sommaire. Les faits faux sont retirés avant d'écrire. **Ton accord n° 1** : promesse et sommaire, chacun refusable séparément.
 3. Introduction et chapitre 1, lus par les lecteurs. **Ton accord n° 2.**
 4. Trois équipes écrivent trois chapitres à la fois, à partir du même dossier. Contrôle, correction, puis vérification des passages entre chapitres avant les trois suivants.
@@ -59,6 +59,14 @@ Les étapes 2, 3 et une partie des 5 et 6 avancent pendant que tu lis l'essai.
 - **Deux contrôles séparés** : un relecteur natif cherche ce qui sonne étranger, un autre compare au français (oubli, contresens, chiffre changé). Puis lecture du livre entier.
 - **Le premier livre de chaque langue est lu par un vrai natif** avant la vente.
 - Environ 10 à 15 $ par langue, à mesurer. Plafond proposé : 20 $.
+
+## L'auteur du livre
+- Le nom d'auteur est choisi à la première question, pour chaque livre : Williams Jullin, un autre nom de plume, ou un nouveau.
+- **Une fiche par auteur**, remplie une seule fois et réutilisée : nom, photo, parcours vrai, site. Le style d'écriture se choisit à part.
+- **La fiche se remplit dans la console, page « Auteurs » du menu à gauche.** Tu la modifies ou l'étoffes quand tu veux. Les nouveaux livres prennent la dernière version ; un livre fini ne change que si tu cliques sur « Mettre à jour la biographie ».
+- BookForge en tire quatre textes adaptés au sujet : trois lignes au dos du livre, une page « À propos de l'auteur » à la fin, un court « Pourquoi j'ai écrit ce livre » au début, et le texte de la page auteur d'Amazon.
+- Uniquement des faits fournis par toi : aucun diplôme, client ou chiffre inventé, même pour un nom de plume. Tu valides ces textes avec le livre fini.
+- Ces pages suivent le livre dans chaque langue.
 
 ## Interface et moteur en harmonie
 - Chaque question du formulaire est réellement utilisée par le moteur.

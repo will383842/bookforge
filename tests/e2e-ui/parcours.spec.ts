@@ -221,7 +221,10 @@ test("parcours — trancher un désaccord avec un juge, depuis l'écran Qualité
   await ouvrir.click();
   await expect(recale).toContainText("Passer outre publie le texte tel quel");
   await recale.getByTestId(/^arbitrage-accepter-/).click();
-  await expect(page.getByRole("status")).toContainText("vous passez outre ce juge");
+  // Le bandeau « problèmes du système » porte aussi role="status" : on vise LE message d’arbitrage.
+  await expect(page.getByRole("status").filter({ hasText: "Arbitrage enregistré" })).toContainText(
+    "vous passez outre ce juge",
+  );
 
   const prisma = clientDeScene();
   try {
