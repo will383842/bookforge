@@ -34,11 +34,14 @@ export function BoutonCopier({
   texte,
   nom,
   testid,
+  desactive = false,
 }: {
   texte: string;
   /** Ce qui est copié, pour le nom accessible : « Copier : Titre ». */
   nom: string;
   testid?: string;
+  /** Donnée ancienne : la copie est refusée (la raison est écrite plus haut sur la page). */
+  desactive?: boolean;
 }): ReactNode {
   const [etat, setEtat] = useState<"repos" | "copie" | "echec">("repos");
   return (
@@ -49,6 +52,7 @@ export function BoutonCopier({
         icone={etat === "copie" ? Check : Copy}
         aria-label={`Copier : ${nom}`}
         data-testid={testid}
+        disabled={desactive}
         onClick={() => {
           void copier(texte).then((ok) => {
             setEtat(ok ? "copie" : "echec");

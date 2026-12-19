@@ -31,7 +31,10 @@ export function phraseElements(c: ChampFiche): Phrase | null {
   if (c.cle === "categories") {
     // docs/chantiers/2026-12-19/fabrication.md : « 3 catégories maximum ».
     if (n <= c.attendu) return { texte: `${n} ${mot} sur ${c.attendu} au plus`, ton: "normal" };
-    return { texte: `${n} ${mot} sur ${c.attendu} au plus : ${n - c.attendu} de trop`, ton: "alerte" };
+    return {
+      texte: `${n} ${mot} sur ${c.attendu} au plus : ${n - c.attendu} de trop`,
+      ton: "alerte",
+    };
   }
   if (n === c.attendu) return { texte: `${n} ${mot} sur ${c.attendu}`, ton: "normal" };
   if (n < c.attendu) {
@@ -52,7 +55,10 @@ export function phraseStatut(s: StatutCommande): string {
 }
 
 /** Le titre de la fiche doit être celui du livre (couverture). Jamais réécrit, seulement signalé. */
-export function avertissementTitre(champs: readonly ChampFiche[], titreLivre: string): Phrase | null {
+export function avertissementTitre(
+  champs: readonly ChampFiche[],
+  titreLivre: string,
+): Phrase | null {
   const t = champs.find((c) => c.cle === "titre");
   if (t === undefined) return null;
   if (t.valeur.normalize("NFC").trim() === titreLivre.normalize("NFC").trim()) return null;

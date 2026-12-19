@@ -136,8 +136,7 @@ describe("chargerAmazon", () => {
 
   it("livre lu depuis le cache : même sans fiche, la donnée ancienne est signalée avec sa date", async () => {
     const s: SourceAmazon = {
-      lireLivre: async () =>
-        ok(termine, { depuisCache: true, lueLe: "2026-01-09T08:00:00Z" }),
+      lireLivre: async () => ok(termine, { depuisCache: true, lueLe: "2026-01-09T08:00:00Z" }),
       lireTexte: async () => ko("introuvable"),
     };
     const r = await chargerAmazon(s, "ex-termine", undefined);

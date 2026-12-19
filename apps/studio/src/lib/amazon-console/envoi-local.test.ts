@@ -14,7 +14,11 @@ function faux(initial: Record<string, string> = {}): Stockage & {
     removeItem: (k) => void m.delete(k),
   };
 }
-const envoi = { id: "cmd-abc", lien: "https://www.amazon.fr/dp/B0ABCDEFGH", le: "2026-01-02T10:00:00Z" };
+const envoi = {
+  id: "cmd-abc",
+  lien: "https://www.amazon.fr/dp/B0ABCDEFGH",
+  le: "2026-01-02T10:00:00Z",
+};
 
 describe("dernier envoi « C'est publié »", () => {
   it("se relit après rechargement, par livre et par langue", () => {

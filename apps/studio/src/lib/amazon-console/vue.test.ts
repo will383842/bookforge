@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyserFiche } from "./fiche";
-import {
-  avertissementTitre,
-  phraseElements,
-  phraseLimite,
-  phraseStatut,
-} from "./vue";
+import { avertissementTitre, phraseElements, phraseLimite, phraseStatut } from "./vue";
 
 const f = (t: string) => analyserFiche(t).champs;
 

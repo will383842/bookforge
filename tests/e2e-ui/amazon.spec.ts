@@ -6,13 +6,8 @@
  * livre GitHub, aucune erreur dans la console du navigateur, 390 px sans défilement
  * horizontal, clavier.
  *
- * Ce qu'il ne prouve PAS encore : la fiche d'un livre GitHub. `app/livre/[id]/layout.tsx`
- * (tâche 3.8e) lit encore la base locale et refuse un identifiant GitHub, et la source
- * factice `lib/source-exemples/` (3.8e) n'est pas livrée. Tant que ce n'est pas branché,
- * la copie au caractère près, le contrôle du lien, la limite « à confirmer » et les états
- * vides sont prouvés par les tests de logique (`lib/amazon-console/*.test.ts`) ; le test
- * de parcours de la fiche est à ajouter à ce fichier dès que 3.8e est fusionnée
- * (voir la description de la PR 3.8h).
+ * La fiche d'un livre GitHub (copie, liens refusés, envoi, rechargement, langues, états
+ * vides) est jouée dans `amazon-github.spec.ts`, sur un serveur dédié et la source d'exemples.
  */
 
 import { expect, test, type Page } from "@playwright/test";

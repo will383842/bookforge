@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownToLine, FileX2, ShoppingCart } from "lucide-react";
 import { AppelAAgir, Badge, Carte, EtatVide, HorsLigne } from "@/components/ui";
-import { source, identifiantCommande } from "@/lib/source";
+import { nouvelIdentifiant, sourceConsole } from "@/lib/livres/serveur";
 import { chargerAmazon } from "@/lib/amazon-console/charger";
 import { listerFichiers } from "@/lib/amazon-console/fichiers";
-import { phraseElements, phraseLimite } from "@/lib/amazon-console/vue";
+import { avertissementTitre, phraseElements, phraseLimite } from "@/lib/amazon-console/vue";
 import { BoutonCopier } from "./champ-copiable";
 import { DeclarationsCoches } from "./declarations-coches";
 import { FormulairePublie } from "./publie";
@@ -23,6 +23,7 @@ function dateFr(iso: string): string {
     timeZone: "Europe/Paris",
     day: "numeric",
     month: "long",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -52,7 +53,7 @@ export default async function PageAmazon({
   const { id } = await params;
   const brut = (await searchParams).langue;
   const langueDemandee = typeof brut === "string" ? brut : undefined;
-  const c = await chargerAmazon(source(), id, langueDemandee);
+  const c = await chargerAmazon(sourceConsole(), id, langueDemandee);
 
   if (c.type === "ancien") {
     return (
@@ -93,6 +94,10 @@ export default async function PageAmazon({
   }
 
   const { etat, langue, langues } = c;
+  // Donnée du cache : GitHub est injoignable, ce qui s'affiche peut être périmé.
+  const raisonCache = c.depuisCache
+    ? "Copie, téléchargement et envoi sont désactivés tant que la donnée n'est pas à jour."
+    : null;
   const selecteur =
     langues.length > 1 ? (
       <nav aria-label="Langue de la fiche" className="flex flex-wrap gap-2">
@@ -122,6 +127,15 @@ export default async function PageAmazon({
         formulaire d'Amazon et qui cliques sur « Publier ».
       </p>
       {selecteur}
+      {c.depuisCache && (
+        <p
+          role="status"
+          className="rounded-2xl border-2 border-alerte bg-alerte-doux px-4 py-3 font-medium text-alerte"
+          data-testid="donnee-ancienne"
+        >
+          GitHub est injoignable : ce que tu vois date du {dateFr(c.lueLe)}. {raisonCache}
+        </p>
+      )}
     </header>
   );
 
@@ -151,22 +165,12 @@ export default async function PageAmazon({
   }
 
   const fichiers = listerFichiers(id, etat.fichiersPublies);
-  const traitees = (etat as { commandesTraitees?: unknown }).commandesTraitees ?? [];
-  const idCommande = identifiantCommande();
+  const idCommande = nouvelIdentifiant();
+  const alerteTitre = avertissementTitre(c.fiche.champs, etat.titre);
 
   return (
     <div className="space-y-8">
       {tete}
-      {c.depuisCache && (
-        <p
-          role="status"
-          className="rounded-2xl border-2 border-alerte bg-alerte-doux px-4 py-3 font-medium text-alerte"
-          data-testid="donnee-ancienne"
-        >
-          Donnée ancienne : lue le {dateFr(c.lueLe)}. Elle sera mise à jour dès que possible.
-        </p>
-      )}
-
       <section aria-labelledby="t-fiche" className="space-y-4">
         <div id="t-fiche">
           <Titre n={1}>La fiche à copier</Titre>
@@ -175,6 +179,21 @@ export default async function PageAmazon({
           Les champs suivent l'ordre du formulaire d'Amazon. Chaque texte est copié tel quel, sans
           rien changer.
         </p>
+        {alerteTitre !== null && (
+          <p role="alert" className="font-bold text-danger" data-testid="titre-different">
+            {alerteTitre.texte}
+          </p>
+        )}
+        {c.fiche.avertissements.map((a) => (
+          <p
+            key={a}
+            role="status"
+            className="font-medium text-alerte"
+            data-testid="avertissement-fiche"
+          >
+            {a}
+          </p>
+        ))}
         {c.fiche.manquants.length > 0 && (
           <p role="status" className="font-medium text-alerte" data-testid="champs-manquants">
             Pas encore dans la fiche : {c.fiche.manquants.join(", ")}.
@@ -193,6 +212,7 @@ export default async function PageAmazon({
                       texte={champ.valeur}
                       nom={champ.nom}
                       testid={`copier-${champ.cle}`}
+                      desactive={raisonCache !== null}
                     />
                   </div>
                   {/* Texte du livre : toujours du texte, jamais du HTML. */}
@@ -219,7 +239,11 @@ export default async function PageAmazon({
                         {champ.elements.map((e, i) => (
                           <li key={i} className="flex flex-wrap items-center justify-between gap-3">
                             <span className="break-words">{e}</span>
-                            <BoutonCopier texte={e} nom={`${champ.nom} ${i + 1}`} />
+                            <BoutonCopier
+                              texte={e}
+                              nom={`${champ.nom} ${i + 1}`}
+                              desactive={raisonCache !== null}
+                            />
                           </li>
                         ))}
                       </ul>
@@ -256,15 +280,28 @@ export default async function PageAmazon({
                       </span>
                     </p>
                   </div>
-                  <a
-                    href={f.href}
-                    download
-                    aria-label={`Télécharger : ${f.nom}`}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-encre bg-fond-carte px-4 text-sm font-bold text-encre hover:bg-encre hover:text-fond-carte"
-                  >
-                    <ArrowDownToLine aria-hidden className="size-4" />
-                    Télécharger
-                  </a>
+                  {raisonCache === null ? (
+                    <a
+                      href={f.href}
+                      download
+                      aria-label={`Télécharger : ${f.nom}`}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-encre bg-fond-carte px-4 text-sm font-bold text-encre hover:bg-encre hover:text-fond-carte"
+                    >
+                      <ArrowDownToLine aria-hidden className="size-4" />
+                      Télécharger
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      aria-label={`Télécharger : ${f.nom} (désactivé : donnée ancienne)`}
+                      data-testid={`telecharger-desactive`}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-bord-doux px-4 text-sm font-bold text-encre-douce opacity-60"
+                    >
+                      <ArrowDownToLine aria-hidden className="size-4" />
+                      Télécharger
+                    </button>
+                  )}
                 </Carte>
               </li>
             ))}
@@ -284,7 +321,14 @@ export default async function PageAmazon({
           <Titre n={4}>C'est publié ?</Titre>
         </div>
         <Badge ton="neutre">Seul toi peux publier, sur le site d'Amazon</Badge>
-        <FormulairePublie livre={id} langue={langue} idCommande={idCommande} traitees={traitees} />
+        <FormulairePublie
+          key={`${id}-${langue}`}
+          livre={id}
+          langue={langue}
+          idCommande={idCommande}
+          traitees={etat.commandesTraitees}
+          desactive={raisonCache}
+        />
       </section>
     </div>
   );

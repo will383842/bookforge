@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { choisirAffichage } from "./intention";
 
-const envoi = { id: "cmd-1", lien: "https://www.amazon.fr/dp/B0ABCDEFGH", le: "2026-01-02T10:00:00Z" };
+const envoi = {
+  id: "cmd-1",
+  lien: "https://www.amazon.fr/dp/B0ABCDEFGH",
+  le: "2026-01-02T10:00:00Z",
+};
 const traitees = (resultat: "acceptee" | "refusee") => ({
   commandesTraitees: [
-    { id: "cmd-1", resultat, raison: resultat === "refusee" ? "Pas prêt." : null, le: "2026-01-03T09:00:00Z" },
+    {
+      id: "cmd-1",
+      resultat,
+      raison: resultat === "refusee" ? "Pas prêt." : null,
+      le: "2026-01-03T09:00:00Z",
+    },
   ],
 });
 

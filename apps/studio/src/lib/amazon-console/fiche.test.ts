@@ -147,7 +147,10 @@ describe("analyserFiche", () => {
     const { champs } = analyserFiche(
       "## Catégories\nSanté, forme et diététique · Cuisine, aliments et vins\n",
     );
-    expect(champs[0]!.elements).toEqual(["Santé, forme et diététique", "Cuisine, aliments et vins"]);
+    expect(champs[0]!.elements).toEqual([
+      "Santé, forme et diététique",
+      "Cuisine, aliments et vins",
+    ]);
   });
 
   it("les mots-clés se séparent sur « · », « | » et le saut de ligne, pas sur la virgule ni le point-virgule", () => {

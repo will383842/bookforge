@@ -7570,3 +7570,24 @@ scripts ; le test Playwright « sans violation » le détecte. Non traités ici 
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
 
 - **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
+
+## 3.8h Amazon : corrections après relecture (PR 32)
+
+- **Onglet Amazon `disponible: true` maintenu** : après la refusion de 3.8e (layout qui choisit
+  d'après l'origine, source d'exemples), un livre GitHub ne donne plus de page introuvable.
+  Preuve de bout en bout : `tests/e2e-ui/amazon-github.spec.ts` (serveur dédié, source factice).
+- **Lien « publié »** : chemin produit exigé (`/dp/<10>`, `/gp/product/<10>`, `/<titre>/dp/<10>`).
+  La console ne peut pas savoir si c'est le livre de Will (dit dans l'aide). La liste de 15
+  domaines Amazon reste **non sourcée dans docs/**.
+- **Dernier envoi gardé dans le navigateur** (`envoi-local.ts`, par livre et par langue) : les
+  `commandesTraitees` du moteur ne portent pas le type de la commande, donc l'identifiant de
+  l'intention doit être retenu côté navigateur. Limite : un autre navigateur ou un stockage vidé
+  ne retrouve pas l'envoi ; la déduplication du moteur reste la seconde garde.
+- **Format de la fiche** écrit en tête de `fiche.ts` : seuls les noms de champs connus ouvrent
+  une section ; une autre ligne `## …` reste dans le texte et lève un avertissement. Séparateurs
+  d'éléments : `·`, `|`, saut de ligne (jamais la virgule). Catégories : 3 au plus.
+- **KDP Select** : plus de chiffre « 90 jours » (non sourcé). **Épreuve papier** : conseil.
+- `lib/source-exemples/textes.ts` (3.8e) : ajout d'une fiche Amazon fictive (nature `fiche`),
+  seul écart hors dossier Amazon, nécessaire à la preuve de bout en bout.
+- Dette : la couverture « donnée du cache, boutons désactivés » est prouvée par la logique
+  (`charger.test.ts`) mais pas encore par Playwright (la source d'exemples ne simule pas le cache).
