@@ -11,11 +11,12 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPaths, type BookForgePaths } from "@bookforge/shared";
 import type { RunCommand } from "./backup";
 import {
+  executer,
   manifesteLivreSchema,
   restaurerLivre,
   sauvegarderLivre,
@@ -26,7 +27,8 @@ const DATABASE_URL = "postgresql://bookforge:motdepasse@localhost:5433/bookforge
 const COMMIT = "a".repeat(40);
 const LIVRE = "clivre0001";
 const NOW = new Date("2026-12-19T10:15:00.000Z");
-const DUMP_SQL = '-- BookForge\nDROP TABLE IF EXISTS "Book";\n';
+const FIN_DUMP = "-- PostgreSQL database dump complete\n";
+const DUMP_SQL = `-- BookForge\nDROP TABLE IF EXISTS "Book";\n${FIN_DUMP}`;
 
 let dir: string;
 let paths: BookForgePaths;
@@ -50,8 +52,15 @@ function migrations(noms: string[]): void {
 }
 
 /** `tar` réel, `docker` doublé. Garde la trace des appels à `psql`. */
-function execDouble(): { exec: RunCommand; psql: string[][] } {
+function execDouble(): {
+  exec: RunCommand;
+  psql: string[][];
+  entrees: string[];
+  tar: { args: string[]; cwd?: string }[];
+} {
   const psql: string[][] = [];
+  const entrees: string[] = [];
+  const tar: { args: string[]; cwd?: string }[] = [];
   const exec: RunCommand = (command, args, options) =>
     new Promise((resolve) => {
       if (command === "docker") {
@@ -62,21 +71,27 @@ function execDouble(): { exec: RunCommand; psql: string[][] } {
           return;
         }
         psql.push([...args]);
+        entrees.push(options.input ?? "");
         resolve({ ok: true, stdout: "", stderr: "" });
         return;
       }
+      if (command === "tar") tar.push({ args: [...args], cwd: options.cwd });
       execFile(command, [...args], { cwd: options.cwd }, (error, stdout, stderr) =>
         resolve({ ok: error === null, stdout, stderr }),
       );
     });
-  return { exec, psql };
+  return { exec, psql, entrees, tar };
 }
 
 function options(exec: RunCommand) {
   return { paths, databaseUrl: DATABASE_URL, repoRoot, now: NOW, exec };
 }
 
-function sauver(exec: RunCommand, extra: { finale?: boolean } = {}) {
+function sauver(
+  exec: RunCommand,
+  extra: { finale?: boolean } = {},
+  extra2: Partial<Parameters<typeof sauvegarderLivre>[0]> = {},
+) {
   return sauvegarderLivre({
     livre: LIVRE,
     commit: COMMIT,
@@ -84,6 +99,9 @@ function sauver(exec: RunCommand, extra: { finale?: boolean } = {}) {
     finale: extra.finale ?? false,
     depenseNanoUsd: "1234567890",
     options: options(exec),
+    livresDansBase: async () => [LIVRE],
+    migrationsAppliquees: async () => ["20260101_init", "20260201_ajout"],
+    ...extra2,
   });
 }
 
@@ -233,6 +251,33 @@ describe("sauvegarderLivre", () => {
     await expect(sauver(piege)).rejects.toThrow(/secret|clé/i);
   });
 
+  it("refuse de sauvegarder si la base contient un autre livre que celui annoncé", async () => {
+    const { exec, tar } = execDouble();
+    await expect(
+      sauver(exec, {}, { livresDansBase: async () => [LIVRE, "cautre0002"] }),
+    ).rejects.toThrow(/seul livre|autre livre|annoncé/i);
+    await expect(sauver(exec, {}, { livresDansBase: async () => [] })).rejects.toThrow(/livre/i);
+    expect(tar).toEqual([]);
+  });
+
+  it("refuse un dump tronqué (fin de dump absente) dès la sauvegarde", async () => {
+    const { exec } = execDouble();
+    const tronque: RunCommand = async (commande, args, opt) => {
+      if (args.includes("pg_dump")) {
+        await writeFile(opt.stdoutFile ?? "", '-- BookForge\nCREATE TABLE "Book" (id text');
+        return { ok: true, stdout: "", stderr: "" };
+      }
+      return exec(commande, args, opt);
+    };
+    await expect(sauver(tronque)).rejects.toThrow(/tronqu|incomplet/i);
+  });
+
+  it("le manifeste du livre porte les migrations lues DANS LA BASE, pas celles du code", async () => {
+    migrations(["20260101_init", "20260201_ajout", "20260301_neuve"]);
+    const { manifeste } = await sauver(execDouble().exec);
+    expect(manifeste.migrations).toEqual(["20260101_init", "20260201_ajout"]);
+  });
+
   it("une erreur de secret ne laisse aucun fichier .tar.gz", async () => {
     ecrireAsset(".env", "A=1");
     await expect(sauver(execDouble().exec)).rejects.toThrow();
@@ -249,6 +294,8 @@ describe("sauvegarderLivre", () => {
         finale: false,
         depenseNanoUsd: "0",
         options: options(execDouble().exec),
+        livresDansBase: async () => ["../evasion"],
+        migrationsAppliquees: async () => [],
       }),
     ).rejects.toThrow(/livre/i);
   });
@@ -322,6 +369,7 @@ describe("restaurerLivre", () => {
         livre: LIVRE,
         options: options(exec),
         livresPresents: async () => 0,
+        livresApres: async () => [LIVRE],
         migrer: async () => {
           appels.push("migrer");
         },
@@ -369,6 +417,7 @@ describe("restaurerLivre", () => {
       livre: LIVRE,
       options: { ...base, exec: surveille },
       livresPresents: async () => 0,
+      livresApres: async () => [LIVRE],
       migrer: async () => {
         ordre.push("migrer");
       },
@@ -394,11 +443,72 @@ describe("restaurerLivre", () => {
     expect(psql).toEqual([]);
   });
 
+  it("la base ne doit contenir que le livre annoncé APRÈS la restauration", async () => {
+    const { exec, fichier } = await archive();
+    const { promesse } = restaurer(fichier, exec, {
+      livresApres: async () => [LIVRE, "cautre0002"],
+    });
+    await expect(promesse).rejects.toThrow(/livre/i);
+    const { promesse: p2 } = restaurer(fichier, exec, { livresApres: async () => [] });
+    await expect(p2).rejects.toThrow(/livre/i);
+  });
+
+  it("schéma plus ancien que le code : la restauration repart d'un schéma vide, dans la MÊME transaction", async () => {
+    const { exec, entrees, fichier } = await archive();
+    migrations(["20260101_init", "20260201_ajout", "20260301_neuve"]);
+    await restaurer(fichier, exec).promesse;
+    expect(entrees).toHaveLength(1);
+    expect(entrees[0]).toMatch(/DROP SCHEMA public CASCADE;\s*CREATE SCHEMA public;/);
+    expect(entrees[0]?.indexOf("DROP SCHEMA")).toBeLessThan(
+      entrees[0]?.indexOf("DROP TABLE") ?? -1,
+    );
+  });
+
+  it("schéma identique : aucun schéma vidé", async () => {
+    const { exec, entrees, fichier } = await archive();
+    await restaurer(fichier, exec).promesse;
+    expect(entrees[0]).not.toMatch(/DROP SCHEMA/);
+  });
+
+  it("dump tronqué dans l'archive : refus avant toute écriture en base", async () => {
+    const { exec, psql } = execDouble();
+    const tronque: RunCommand = async (commande, args, opt) => {
+      if (args.includes("pg_dump")) {
+        await writeFile(opt.stdoutFile ?? "", "-- BookForge\nCREATE TABLE x (");
+        return { ok: true, stdout: "", stderr: "" };
+      }
+      return exec(commande, args, opt);
+    };
+    await expect(sauver(tronque)).rejects.toThrow();
+    expect(psql).toEqual([]);
+  });
+
+  it("`tar` reçoit un NOM RELATIF et un dossier de travail (jamais un chemin absolu avec lettre de lecteur)", async () => {
+    const { exec, tar, fichier } = await archive();
+    tar.length = 0;
+    await restaurer(fichier, exec).promesse;
+    const lecture = tar.filter((t) => t.args[0] === "-tzf" || t.args[0] === "-xzf");
+    expect(lecture.length).toBeGreaterThanOrEqual(2);
+    for (const appel of lecture) {
+      expect(appel.args[1]).toBe(basename(fichier));
+      expect(appel.cwd).toBe(dirname(fichier));
+    }
+  });
+
   it("n'écrit rien dans le dossier de sauvegardes de l'utilisateur", async () => {
     const { exec, fichier } = await archive();
     const { promesse } = restaurer(fichier, exec);
     await promesse;
     const { readdirSync } = await import("node:fs");
     expect(readdirSync(paths.backups)).toEqual([]);
+  });
+});
+
+describe("executer (exécuteur par défaut)", () => {
+  it("une erreur d'écriture sur stdin (processus qui ne lit pas) ne plante pas le processus", async () => {
+    const r = await executer(process.execPath, ["-e", "process.exit(0)"], {
+      input: "x".repeat(20_000_000),
+    });
+    expect(typeof r.ok).toBe("boolean");
   });
 });
