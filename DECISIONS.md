@@ -7529,6 +7529,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 **Quoi.** `questionnaireVersLivre` refuse un titre ou un sous-titre vide après rognage ou contenant un NUL (le texte accepté n'est jamais rogné). `livreModele` n'est admis que pour le style « D'après un livre » ; ailleurs la saisie est refusée. `targetWords` a les bornes des options. `nombreAnnonce` écarte aussi les quantités et mesures (millions, milliers, mètres, kilos, litres, degrés, lecteurs, pourcent…).
 **Pourquoi.** Un titre blanc ou NUL casse plus tard à l'écriture ; le titre et l'auteur d'un livre d'inspiration ne doivent pas entrer dans le bref d'un autre style ; un nombre annoncé faux fausse le sommaire.
 **Impact.** En cas de doute, `nombreAnnonce` rend `null`, jamais un nombre faux. Aucun schéma de base touché.
+
 ## D-172 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 **Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
