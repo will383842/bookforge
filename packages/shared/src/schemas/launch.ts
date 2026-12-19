@@ -128,10 +128,11 @@ export const launchOptionsSchema = z
     sliders: slidersSchema.default({ technicite: 50, ton: 50, densite: 50, humour: 30 }),
 
     /**
-     * Langues demandées (docs/10 §1 : « FR / FR+EN », défaut FR+EN — « déclenche doc 12 »).
-     * `.min(1)` : un livre sans aucune langue n'est pas un livre.
+     * Langues demandées. Défaut `["fr"]` (tâche 2.1, LANGUES.md) : les autres langues se
+     * demandent ensuite, une par une. Une demande explicite de plusieurs langues reste
+     * acceptée et le plan ne change pas. `.min(1)` : un livre sans langue n'est pas un livre.
      */
-    locales: z.array(localeSchema).min(1).default(["fr", "en"]),
+    locales: z.array(localeSchema).min(1).default(["fr"]),
 
     /** Formats de fabrication (docs/10 §1, défaut ebook+print). */
     formats: z.array(z.enum(OUTPUT_FORMATS)).min(1).default(["ebook", "print"]),
