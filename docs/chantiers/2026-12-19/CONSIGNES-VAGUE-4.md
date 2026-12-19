@@ -97,3 +97,15 @@ Branche existante : `claude/tache-2-1-reglages-base`, à mettre à jour avec `or
 5. Bref : caractère NUL refusé avec un message clair ; biographie vide refusée ; `origine` limitée à `BRIEF_ORIGINES`, précision libre dans un champ séparé et facultatif.
 6. Test : supprimer un livre qui a une édition traduite reliée à sa source. La base `_ancien` créée par le test est supprimée à la fin. Le nouveau test de base figure dans la garde de `gate.yml`.
 7. Quand le contrôle léger est vert, lance le contrôle complet à la main (`gh workflow run gate.yml --ref claude/tache-2-1-reglages-base`) et corrige jusqu'au vert, en gardant la PR en brouillon.
+
+## Reprises de la tâche 3.8a : contrat de la console
+
+Branche : `claude/tache-3-8a-reprises`. Fichiers autorisés : `packages/shared/src/console/**` seulement.
+
+1. Argent : `mettre_langue_a_jour` est refusée avec une raison claire si la langue est « en cours », ou déjà à jour pour la même empreinte du français (`lire.ts`, vers les lignes 79-88).
+2. Langue « pas commencée » : empreinte et dépense nulles. Langue « prête » : avancement à 100 (`etat.ts`, vers 361-364).
+3. `causePanne` refuse aussi le retour chariot et les autres caractères de contrôle (`etat.ts`, vers 257-263).
+4. `accordAttendu` n'est non nul que si l'état est « à toi de jouer », et l'inverse (`etat.ts`, vers 272).
+5. `commandes.ts` : une valeur par défaut n'est écrite qu'à un seul endroit. Une adresse de publication qui porte un identifiant, un mot de passe ou un jeton dans sa requête est refusée.
+
+Un test par règle, rouge avant la correction. Les exemples existants restent valides.
