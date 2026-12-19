@@ -1161,3 +1161,10 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 3.8g — corrections de la PR 35
 
 Fait : fusions (lot-1-clarte, PR 16, PR 25), suivi jusqu'à l'issue, incertaine gardée, remarque gardée, vues à jour sans rechargement, moitié droite exacte, contrôle d'image (en-tête, pixels), dépôt gardé, e2e resserrés (commande reçue contrôlée). Voir D-169. Dette : aucune connue ; contrôle complet à lire dans la CI.
+
+### 3.8b — corrections PR 24 (19/12)
+
+Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` « télécharge » réparé
+(le contrat exige maintenant l'empreinte des fichiers publiés) ; test « raccourcis tes histoires »
+rétabli (message précis avant le refus générique du contrat). Dette : couverture branches du
+Studio à confirmer au contrôle complet ; livre.yml à nommer ses passages.
