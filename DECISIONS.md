@@ -7564,3 +7564,5 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - Pièce d'empreinte fausse supprimée ; pièce non `uploaded` ignorée ; fin de dump contrôlée dès la
   sauvegarde et à la vérification ; erreur de `stdin` écoutée ; `tar` avec nom relatif ; migrations
   du manifeste lues dans `_prisma_migrations`.
+
+- Le contrôle complet (`gate.yml`) exige maintenant que `etat-livre.integration.test.ts` tourne sans être ignoré (ajout à la liste des exigences).
