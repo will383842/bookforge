@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { schemaModeleSchema } from "@bookforge/shared";
+import { LIMITES_MODELE, schemaModeleSchema } from "@bookforge/shared";
 import { fermerControle } from "@bookforge/visuals";
 import {
   consigneDuSchema,
   contexteDuJugeSchema,
   rendreSchema,
   schemaVisuelSchema,
+  sortieSchemaSchema,
 } from "./schemas.js";
 
 const t = (id: string, texte: string) => ({ id, texte });
@@ -61,6 +62,16 @@ const modeles = {
   liste: schemaModeleSchema.parse(brut.liste),
 };
 
+const NOMS_INSPIRATION = [
+  "Père riche père pauvre",
+  "L'autoroute du millionnaire",
+  "Comment se faire des amis",
+  "Le Second",
+  "Kiyosaki",
+  "Carnegie",
+  "DeMarco",
+];
+
 const FORMAT = { largeurMm: 110, hauteurMaxMm: 110, mode: "imprime" } as const;
 
 afterAll(async () => {
@@ -84,6 +95,37 @@ describe("schemaVisuelSchema", () => {
   });
 });
 
+describe("sortieSchemaSchema (schéma ou refus)", () => {
+  it("accepte un schéma", () => {
+    expect(
+      sortieSchemaSchema.safeParse({ figKey: "schema-etapes", schema: modeles.etapes }).success,
+    ).toBe(true);
+  });
+  it("accepte un refus avec une raison courte", () => {
+    const r = sortieSchemaSchema.safeParse({
+      figKey: "schema-etapes",
+      refus: "Le passage est un récit : un schéma n'aiderait pas.",
+    });
+    expect(r.success).toBe(true);
+  });
+  it("rejette une sortie ni schéma ni refus", () => {
+    expect(sortieSchemaSchema.safeParse({ figKey: "schema-etapes" }).success).toBe(false);
+    expect(sortieSchemaSchema.safeParse({}).success).toBe(false);
+  });
+  it("rejette un refus vide, trop long, sans clé valide, ou mêlé à un schéma", () => {
+    expect(sortieSchemaSchema.safeParse({ figKey: "a", refus: "  " }).success).toBe(false);
+    expect(sortieSchemaSchema.safeParse({ figKey: "a", refus: "x".repeat(201) }).success).toBe(
+      false,
+    );
+    expect(sortieSchemaSchema.safeParse({ figKey: "Pas Valide", refus: "non" }).success).toBe(
+      false,
+    );
+    expect(
+      sortieSchemaSchema.safeParse({ figKey: "a", refus: "non", schema: modeles.etapes }).success,
+    ).toBe(false);
+  });
+});
+
 describe("consigneDuSchema", () => {
   const base = {
     figKey: "schema-etapes",
@@ -102,15 +144,51 @@ describe("consigneDuSchema", () => {
     expect(consigne).toContain("rendez-vous");
     expect(consigne).toContain("schema-etapes");
   });
-  it("autorise le refus quand le schéma n'aide pas", () => {
+  it("autorise le refus et dit exactement quelle sortie le porte", () => {
     expect(consigne).toMatch(/refuse/i);
+    expect(consigne).toContain('{"figKey":"schema-etapes","refus":');
   });
-  it("donne les limites chiffrées des modèles", () => {
-    expect(consigne).toContain("70");
-    expect(consigne).toContain("160");
+  it("donne chaque limite avec son nom", () => {
+    const L = LIMITES_MODELE;
+    const attendu: Array<[string, number]> = [
+      ["titre", L.titre],
+      ["message", L.message],
+      ["texte alternatif", L.altText],
+      ["légende", L.legende],
+      ["en-tête de colonne", L.enTeteColonne],
+      ["cellule", L.cellule],
+      ["titre d'étape", L.etapeTitre],
+      ["détail d'étape", L.etapeDetail],
+      ["question", L.question],
+      ["issue", L.issue],
+      ["réponse", L.libelleReponse],
+      ["case", L.caseAcocher],
+    ];
+    for (const [nom, valeur] of attendu) {
+      expect(consigne, nom).toContain(`${nom} ${valeur}`);
+    }
   });
-  it("est déterministe et ne cite aucun nom d'inspiration", () => {
+  it("dit que les identifiants générés partagent l'espace des identifiants", () => {
+    expect(consigne).toContain("num-<id>");
+    expect(consigne).toMatch(/<id de oui>-<n>/);
+    expect(consigne).toMatch(/même espace/);
+  });
+  it("est déterministe", () => {
     expect(consigneDuSchema(base)).toBe(consigne);
+  });
+  it("ne cite aucun nom d'inspiration (consigne et contexte du juge)", () => {
+    const tout = [
+      consigne,
+      consigneDuSchema({ ...base, aRaccourcir: "Raccourcis." }),
+      contexteDuJugeSchema({
+        passage: "P.",
+        schema: { figKey: "a", schema: modeles.liste },
+        autres: [],
+      }),
+    ]
+      .join("\n")
+      .toLowerCase();
+    for (const nom of NOMS_INSPIRATION) expect(tout, nom).not.toContain(nom.toLowerCase());
   });
   it("ajoute la consigne de raccourcir quand elle est demandée", () => {
     expect(consigneDuSchema({ ...base, aRaccourcir: "Le texte « e0 » ne tient pas." })).toContain(
@@ -184,6 +262,46 @@ describe("contexteDuJugeSchema", () => {
     expect(ctx).toContain("Pense à l'autre");
     expect(ctx).toContain("schema-liste");
     expect(ctx).toContain("Les dates sont justes.");
+  });
+  it("étiquette les rôles : titre, message, texte alternatif, légende", () => {
+    expect(ctx).toContain("Titre : Préparer un rendez-vous");
+    expect(ctx).toContain("Message : Une seule idée à retenir.");
+    expect(ctx).toContain("Texte alternatif : Description de la figure.");
+    expect(ctx).toContain("Légende : Figure 1.");
+  });
+  it("comparaison : les colonnes, et chaque cellule rattachée à sa colonne", () => {
+    const c = contexteDuJugeSchema({
+      passage: "P.",
+      schema: { figKey: "cmp", schema: modeles.comparaison },
+      autres: [],
+    });
+    expect(c).toContain("Colonne 1 : Seul");
+    expect(c).toContain("Colonne 2 : Avec l'IA");
+    expect(c).toContain("Ligne 1, colonne « Seul » : Page blanche");
+    expect(c).toContain("Ligne 1, colonne « Avec l'IA » : Premier essai");
+    expect(c).toContain("Ligne 2, colonne « Avec l'IA » : Des formules");
+  });
+  it("étapes : l'ordre est numéroté, le détail suit son titre", () => {
+    const i1 = ctx.indexOf("Étape 1 : Écris ton but — En une phrase.");
+    const i2 = ctx.indexOf("Étape 2 : Pense à l'autre — Ses craintes.");
+    const i3 = ctx.indexOf("Étape 3 : Prépare — Trois questions.");
+    expect(i1).toBeGreaterThan(-1);
+    expect(i2).toBeGreaterThan(i1);
+    expect(i3).toBeGreaterThan(i2);
+  });
+  it("arbre : réponses, questions, issues et issue finale gardent leur place", () => {
+    const c = contexteDuJugeSchema({
+      passage: "P.",
+      schema: { figKey: "arb", schema: modeles.arbre },
+      autres: [],
+    });
+    expect(c).toContain("Question 1 : Erreur grave ?");
+    expect(c).toContain("Question 1, si « Oui » : Garde la main.");
+    expect(c).toContain("Après la dernière question, si « Non » : Confie-la");
+  });
+  it("liste : cases numérotées", () => {
+    expect(ctx).toContain("Case 1 : Les dates sont justes.");
+    expect(ctx).toContain("Case 3 : Rien de privé.");
   });
   it("sans autre schéma : le dit", () => {
     const c = contexteDuJugeSchema({

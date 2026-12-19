@@ -90,6 +90,94 @@ describe("retirerSchema", () => {
     expect(retirerSchema(t, "x")).toContain("Figure 9");
   });
 
+  it("rien à retirer : le texte ressort octet pour octet", () => {
+    const t = "\n\nUn paragraphe avec espaces en fin   \n\n\n\nAutre.\t\n";
+    const d = retirerSchemaDetaille(t, "absente");
+    expect(d.texte).toBe(t);
+    expect(d.balisePresente).toBe(false);
+    expect(retirerSchema(t, "absente", "Phrase introuvable.")).toBe(t);
+  });
+
+  it("balise absente et renvoi demandé mais absent : octet pour octet aussi", () => {
+    const t = "A.  \n\n\n\nB.";
+    expect(retirerSchemaDetaille(t, "x", "Voir x.").texte).toBe(t);
+  });
+
+  it("légende au format attendu (tiret long) collée sous la balise : retirée", () => {
+    const d = retirerSchemaDetaille("A.\n\n{{fig:x}}\nFigure 1 — Les étapes.\n\nB.", "x");
+    expect(d.texte).toBe("A.\n\nB.");
+    expect(d.legendeIncertaine).toBe(false);
+  });
+
+  it("ligne « Figure 3 : … » sous la balise : doute, rien n'est retiré de la ligne, signalé", () => {
+    const d = retirerSchemaDetaille("A.\n\n{{fig:x}}\nFigure 3 : voici le principe.\n\nB.", "x");
+    expect(d.texte).toContain("Figure 3 : voici le principe.");
+    expect(d.texte).not.toContain("{{fig:x}}");
+    expect(d.legendeIncertaine).toBe(true);
+  });
+
+  it("ligne vide entre la balise et une légende : légende gardée, signalée", () => {
+    const d = retirerSchemaDetaille("A.\n\n{{fig:x}}\n\n*Figure 1 — Les étapes.*\n\nB.", "x");
+    expect(d.texte).toContain("Figure 1 — Les étapes.");
+    expect(d.legendeIncertaine).toBe(true);
+  });
+
+  it("balise en milieu de ligne suivie d'une légende : légende gardée, signalée", () => {
+    const d = retirerSchemaDetaille("Voici {{fig:x}} ok.\n*Figure 1 — Les étapes.*\nB.", "x");
+    expect(d.texte).toBe("Voici ok.\n*Figure 1 — Les étapes.*\nB.");
+    expect(d.legendeIncertaine).toBe(true);
+  });
+
+  it("pas de légende du tout : rien à signaler", () => {
+    expect(retirerSchemaDetaille("A.\n\n{{fig:x}}\n\nB.", "x").legendeIncertaine).toBe(false);
+  });
+
+  it("renvoi contenu dans un mot plus long : pas retiré, signalé", () => {
+    const t = "Voir le schéma 1.5 en annexe.\n\n{{fig:x}}\n\nFin.";
+    const d = retirerSchemaDetaille(t, "x", "Voir le schéma 1");
+    expect(d.texte).toContain("Voir le schéma 1.5 en annexe.");
+    expect(d.renvoiIntrouvable).toBe(true);
+  });
+
+  it("renvoi précédé d'un mot collé : pas retiré", () => {
+    const t = "Revoir le schéma.\n\n{{fig:x}}\n\nFin.";
+    const d = retirerSchemaDetaille(t, "x", "Voir le schéma.");
+    expect(d.texte).toContain("Revoir le schéma.");
+    expect(d.renvoiIntrouvable).toBe(true);
+  });
+
+  it("renvoi éloigné de la balise : pas retiré, signalé", () => {
+    const t = [
+      "Voir le schéma.",
+      "",
+      "Un.",
+      "",
+      "Deux.",
+      "",
+      "Trois.",
+      "",
+      "{{fig:x}}",
+      "",
+      "Fin.",
+    ].join("\n");
+    const d = retirerSchemaDetaille(t, "x", "Voir le schéma.");
+    expect(d.texte).toContain("Voir le schéma.");
+    expect(d.renvoiIntrouvable).toBe(true);
+    expect(d.texte).not.toContain("{{fig:x}}");
+  });
+
+  it("renvoi présent deux fois près de la balise : ambigu, rien n'est retiré, signalé", () => {
+    const t = "Voir le schéma.\n\nVoir le schéma.\n\n{{fig:x}}\n\nFin.";
+    const d = retirerSchemaDetaille(t, "x", "Voir le schéma.");
+    expect(d.texte.match(/Voir le schéma\./g)).toHaveLength(2);
+    expect(d.renvoiIntrouvable).toBe(true);
+  });
+
+  it("balise déjà partie : le renvoi n'est pas touché (rejeu)", () => {
+    const t = "Voir le schéma.\n\nFin.";
+    expect(retirerSchemaDetaille(t, "x", "Voir le schéma.").texte).toBe(t);
+  });
+
   it("refuse une clé invalide", () => {
     expect(() => retirerSchema("x", "Pas Valide")).toThrow();
   });
