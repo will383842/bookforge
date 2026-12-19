@@ -109,9 +109,9 @@ export async function composerLesQrDuLivre(options: ComposerQrOptions): Promise<
  */
 export function invitationPage5(url: string, en: boolean): string {
   return en
-    ? `\n\nIf you'd like to keep going: the Axion-IA newsletter shares one concrete idea a ` +
+    ? `\n\nIf you'd like to keep going: the Axion-IA.com newsletter shares one concrete idea a ` +
         `month on deploying AI at work. Scan the code, or go to ${url}.`
-    : `\n\nSi vous voulez continuer : la lettre d'information Axion-IA partage une idée ` +
+    : `\n\nSi vous voulez continuer : la lettre d'information d'Axion-IA.com partage une idée ` +
         `concrète par mois sur le déploiement de l'IA au travail. Scannez le code, ou ` +
         `rendez-vous sur ${url}.`;
 }
@@ -131,33 +131,29 @@ export function pageAxionIa(options: {
   preuve?: string;
 }): { title: string; content: string } {
   const { en } = options;
-  const preuve =
-    options.preuve ??
-    (en
-      ? "In recent engagements, teams trained this way cut their first-draft time by a third."
-      : "Sur les accompagnements récents, les équipes formées ainsi divisent par trois le " +
-        "temps de leurs premiers jets.");
+  // Aucune preuve inventée : sans preuve fournie (ou vide), le paragraphe n'existe pas.
+  const preuve = options.preuve?.trim() ? options.preuve : undefined;
 
   const corps = en
     ? [
-        `Axion-IA deploys AI inside companies, trains the teams who will use it, audits ` +
+        `Axion-IA.com deploys AI inside companies, trains the teams who will use it, audits ` +
           `what is already in place, and coaches executives one to one.`,
         `For whom: leaders and teams of small and mid-sized companies.`,
-        preuve,
+        ...(preuve === undefined ? [] : [preuve]),
         `To talk it through, scan the code below and book a call. If you would rather ` +
           `write: axion-ia.com`,
       ]
     : [
-        `Axion-IA déploie l'IA dans les entreprises, forme les équipes qui vont s'en servir, ` +
+        `Axion-IA.com déploie l'IA dans les entreprises, forme les équipes qui vont s'en servir, ` +
           `audite l'existant et accompagne les dirigeants en coaching individuel.`,
         `Pour qui : dirigeants et équipes de TPE et PME.`,
-        preuve,
+        ...(preuve === undefined ? [] : [preuve]),
         `Pour en parler, scannez le code ci-dessous et réservez un appel. Si vous préférez ` +
           `écrire : axion-ia.com`,
       ];
 
   return {
-    title: en ? "About Axion-IA" : "À propos d'Axion-IA",
+    title: en ? "About Axion-IA.com" : "À propos d'Axion-IA.com",
     content: corps.join("\n\n"),
   };
 }

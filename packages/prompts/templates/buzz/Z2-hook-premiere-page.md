@@ -66,6 +66,7 @@ RÈGLES
 6. Respecte la voix de l'auteur : cette page ouvre le livre, elle ne peut pas sonner
    différemment du reste.
 7. N'utilise que les balises autorisées du pivot, et seulement si elles servent réellement.
+8. Dans les quatre-vingts premiers mots, le sujet du livre est nommé avec un mot courant. Si la page reçue contient cette phrase de repère, conserve son sens.
 
 FORMAT DE SORTIE
 

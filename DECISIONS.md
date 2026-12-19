@@ -2010,7 +2010,8 @@ Aucun des deux ne change une décision ; les taire changeait la lisibilité du d
 `printingCost` et `printRoyalty` savaient calculer le coût d'impression et le point mort
 depuis le lot 6. **Aucun module de production ne les appelait.** Le kit contenait pourtant
 `interieur-print.pdf` et une étape « Le broché » qui envoie fixer un prix — sans dire lequel
-est viable. Sous le plancher (impression ÷ 0,60), KDP refuse le prix, ou l'accepte à marge
+est viable. Sous le plancher (impression ÷ 0,60 à l'époque ; depuis le 2026-12-19, 50 % sous
+9,99 $ ou €, 60 % dès ce seuil), KDP refuse le prix, ou l'accepte à marge
 nulle : le second cas est le pire, parce qu'il ne se voit qu'au premier relevé.
 
 C'était la position exacte qu'occupait `rearmerLesPausesQuota` pendant six lots — écrit,

@@ -19,28 +19,33 @@
  *   nommant le geste. Retomber discrètement sur la simulation reconduirait exactement le
  *   défaut qu'on corrige, en le rendant plus difficile à voir.
  *
- * ÉTAT RÉEL, à dire sans détour : les deux SDK ne sont PAS installés dans ce dépôt, et le
- * mode réel n'a jamais été exécuté (BLOCKED B-002). Ce module rend le chemin ATTEIGNABLE et
- * l'échec EXPLICITE ; il ne peut pas prouver qu'un appel facturé aboutit. C'est un des
- * points du retour à l'humain de docs/17 §6.
+ * ÉTAT RÉEL, à dire sans détour : le SDK de l'API est installé (dépendance de `packages/llm`),
+ * celui de l'agent (mode forfait) ne l'est pas, et le mode réel n'a jamais été exécuté contre
+ * le vrai service (BLOCKED B-002). Ce module rend le chemin ATTEIGNABLE et l'échec EXPLICITE ;
+ * il ne peut pas prouver qu'un appel facturé aboutit. C'est un des points du retour à
+ * l'humain de docs/17 §6.
  */
 
 import { BookForgeError, type BookForgeConfig, type LlmMode } from "@bookforge/shared";
 import {
+  chargerSdkAnthropic,
   createApiKeyGateway,
   createClaudeMaxGateway,
   createMockGateway,
+  creerClientAnthropic,
+  lireClesAnthropic,
+  verifierEnvironnementForfait,
+  type CleAnthropic,
   type LlmGateway,
   type LlmJournal,
 } from "@bookforge/llm";
 import { loadSecrets } from "@bookforge/shared";
 
 /**
- * Les deux SDK sont chargés par un spécificateur VARIABLE, et c'est délibéré : ils ne
- * figurent pas dans les dépendances du dépôt, et un `import` littéral échouerait à la
- * compilation sur une machine qui ne les a pas — c'est-à-dire sur toutes, aujourd'hui.
- * L'absence doit se voir à l'exécution, avec un message qui dit quoi installer, et non
- * empêcher le typage de tout le monorepo.
+ * `@anthropic-ai/sdk` est une dépendance de `@bookforge/llm` (version figée) : seul ce paquet
+ * sait le résoudre, par `chargerSdkAnthropic`. Le SDK de l'agent (mode forfait) reste, lui,
+ * chargé par un spécificateur VARIABLE : il n'est pas dans les dépendances du dépôt, et son
+ * absence doit se voir à l'exécution, avec un message qui dit quoi installer.
  */
 const SDK_CLAUDE_MAX = "@anthropic-ai/claude-agent-sdk";
 const SDK_API_KEY = "@anthropic-ai/sdk";
@@ -61,6 +66,8 @@ export interface PasserelleOptions {
    * Le paramètre est requis pour que l'oubli devienne une erreur de compilation.
    */
   journal: LlmJournal;
+  /** Environnement lu pour les clés et pour le garde-fou du mode forfait (défaut : `process.env`). */
+  env?: Readonly<Record<string, string | undefined>>;
   /** Chargeur de module injectable : aucun test ne dépend d'un SDK installé. */
   charger?: (specifier: string) => Promise<Record<string, unknown>>;
 }
@@ -88,9 +95,14 @@ export async function passerelleDuMode(
   options: PasserelleOptions,
 ): Promise<PasserelleChoisie> {
   const mode = config.llm.mode;
+  const env = options.env ?? process.env;
+  // SDK de l'API : résolu par `@bookforge/llm`. SDK de l'agent : spécificateur variable.
   const charger =
     options.charger ??
-    ((specifier: string) => import(specifier) as Promise<Record<string, unknown>>);
+    ((specifier: string) =>
+      specifier === SDK_API_KEY
+        ? chargerSdkAnthropic()
+        : (import(specifier) as Promise<Record<string, unknown>>));
 
   if (mode === "mock") {
     // Le mock journalise AUSSI : c'est la seule façon que le journal soit exercé par le
@@ -100,6 +112,8 @@ export async function passerelleDuMode(
   }
 
   if (mode === "claude-max") {
+    // AVANT toute chose : une clé d'API dans l'environnement ferait FACTURER l'appel.
+    verifierEnvironnementForfait(env);
     let sdk: Record<string, unknown>;
     try {
       sdk = await charger(SDK_CLAUDE_MAX);
@@ -112,38 +126,60 @@ export async function passerelleDuMode(
     // Aucun secret n'est lu ici — c'est la session ouverte de l'utilisateur qui autorise.
     return {
       mode,
-      gateway: createClaudeMaxGateway({ query: query as never, journal: options.journal }),
+      gateway: createClaudeMaxGateway({ query: query as never, journal: options.journal, env }),
     };
   }
 
   // `api-key` (ADR-8 : le repli facturé à l'appel, choisi explicitement).
-  const clef = cleAnthropic(options.secretsDir);
+  const cles = clesAnthropic(env, options.secretsDir);
   let sdk: Record<string, unknown>;
   try {
     sdk = await charger(SDK_API_KEY);
   } catch (cause) {
     throw sdkAbsent(mode, SDK_API_KEY, cause);
   }
-  const Anthropic = sdk["default"] ?? sdk["Anthropic"];
-  if (typeof Anthropic !== "function") throw sdkAbsent(mode, SDK_API_KEY, undefined);
-  const client = new (Anthropic as new (o: { apiKey: string }) => unknown)({ apiKey: clef });
+  // Valide tout de suite que le SDK expose bien un client (échec explicite, pas à l'appel).
+  creerClientAnthropic(sdk, cles[0]!);
   return {
     mode,
-    gateway: createApiKeyGateway({ client: client as never, journal: options.journal }),
+    gateway: createApiKeyGateway({
+      cles,
+      creerClient: (cle) => creerClientAnthropic(sdk, cle),
+      journal: options.journal,
+      // La bascule se voit : le journal ne cite que A, B ou C, jamais une clé.
+      log: (message) => console.warn(`[bookforge] clés Anthropic — ${message}`),
+    }),
   };
 }
 
 /**
- * La clé Anthropic, lue au même endroit et avec les mêmes règles que toutes les autres
- * (docs/18 §1) : permissions refusées si elle est lisible au-delà de son propriétaire,
- * valeur détourée, fichier vide = clé ABSENTE.
+ * Les clés A, B, C : `ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY_2`, `ANTHROPIC_API_KEY_3`.
  *
- * L'absence LÈVE ici, contrairement aux clés tierces du banc d'essai : celles-là rendent un
- * connecteur indisponible, celle-ci est la seule façon d'écrire quoi que ce soit dans le
- * mode demandé.
+ * Le secret « anthropic » (docs/18 §1, lecture historique) tient lieu de clé A SEULEMENT si la
+ * variable est absente. Ses règles sont inchangées : permissions trop ouvertes = refus. Son
+ * ABSENCE ne bloque que s'il n'existe aucune autre clé ; l'erreur dit alors où déposer le fichier.
  */
-function cleAnthropic(secretsDir: string): string {
-  // `loadSecrets` porte le refus des permissions trop ouvertes et accepte un dossier
-  // absent ; `require` porte le message qui dit exactement où déposer le fichier.
-  return loadSecrets(secretsDir).require("anthropic");
+function clesAnthropic(
+  env: Readonly<Record<string, string | undefined>>,
+  secretsDir: string,
+): [CleAnthropic, ...CleAnthropic[]] {
+  let secretA: string | undefined;
+  if ((env["ANTHROPIC_API_KEY"] ?? "").trim() === "") {
+    const secrets = loadSecrets(secretsDir);
+    secretA = secrets.get("anthropic");
+    if (secretA === undefined && lireClesAnthropic(env).length === 0) {
+      // Aucune clé nulle part : `require` porte le message qui dit où déposer le fichier.
+      secretA = secrets.require("anthropic");
+    }
+  }
+  const cles = lireClesAnthropic(env, secretA);
+  const [premiere, ...suite] = cles;
+  if (!premiere) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      "Mode « api-key » : aucune clé Anthropic (ANTHROPIC_API_KEY, ANTHROPIC_API_KEY_2, " +
+        "ANTHROPIC_API_KEY_3, ou le secret « anthropic »).",
+    );
+  }
+  return [premiere, ...suite];
 }

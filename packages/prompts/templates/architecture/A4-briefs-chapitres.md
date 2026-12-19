@@ -24,6 +24,7 @@ selfChecks:
   - "La SOMME des mots cibles des briefs tombe à 10 % près de chapterBodyWords, et le total annoncé est cette somme exacte."
   - "Chaque brief reste dans la fourchette de mots par chapitre du moule."
   - "Chaque fait mobilisé existe dans l'inventaire ; aucun identifiant inventé."
+  - "Quand l'histoire d'ouverture vient de la réserve, l'identifiant de l'histoire est recopié entre crochets, et une histoire n'est réservée qu'à un seul chapitre."
   - "Chaque brief dit ce que le lecteur SAIT FAIRE à la fin du chapitre."
   - "Chaque transition suit la politique de tension du livre : elle nomme le chapitre suivant si le livre se lit dans l'ordre, elle referme l'unité sans renvoi si le livre est un répertoire."
   - "Aucun brief ne commande un pas d'action que la politique reçue en contexte exclut."
@@ -101,7 +102,7 @@ RÈGLES
    des faits imaginaires.
 5. L'histoire d'ouverture vient des histoires collectées, ou bien elle est déclarée comme
    composée dans son propre texte. On n'ouvre pas un chapitre sur une anecdote inventée
-   présentée comme vraie.
+   présentée comme vraie. Quand l'histoire vient de la réserve, recopie son identifiant entre crochets au début de `openingStory` (une histoire n'est réservée qu'à un seul chapitre) : c'est ainsi que le rédacteur reçoit les histoires de CE chapitre, et pas celles des autres.
 6. Les visuels que tu prévois sont des INTENTIONS : type, message unique, clé proposée. Le
    plan des visuels tranchera ensuite — il peut en retirer, en ajouter, en renommer, et
    c'est lui qui fixe les clés définitives. N'en prévois donc pas pour décorer.
@@ -130,6 +131,7 @@ RÈGLES
     auraient marché à l'identique avec un stagiaire humain, alors que la base de faits était
     à 100 % sur le sujet. Un brief générique produit un chapitre générique, et aucun juge
     n'attrape ça : tous jugent la qualité, aucun ne juge l'APPARTENANCE au sujet.
+12. Test de la page ouverte au hasard : `objective` nomme le sujet du livre avec un mot courant et dit l'unique chose que le lecteur saura faire. Le titre de travail se comprend seul. Si le chapitre s'appuie sur un autre, prévois le rappel en une phrase.
 
 FORMAT DE SORTIE
 

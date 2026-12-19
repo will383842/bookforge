@@ -219,7 +219,7 @@ describe("le broché n'a AUCUN chiffre d'argent dans le kit", () => {
      * `printingCost` et `printRoyalty` savaient le calculer depuis le lot 6 ; aucun module
      * de production ne les appelait. Le kit contenait `interieur-print.pdf` et une étape
      * « Le broché » qui envoie fixer un prix — sans dire lequel est viable. Sous le plancher
-     * (impression ÷ 0,60), KDP refuse le prix, ou l'accepte à marge nulle.
+     * (50 % sous le seuil, 60 % dès lui), KDP refuse le prix, ou l'accepte à marge nulle.
      *
      * Le `pageCount` vient du PDF RÉELLEMENT paginé, jamais d'une estimation : c'est lui qui
      * décide du coût d'impression, donc du plancher. Une estimation par le nombre de mots se
@@ -235,10 +235,25 @@ describe("le broché n'a AUCUN chiffre d'argent dans le kit", () => {
     );
     const readme = readFileSync(join(manifeste.dir, "README.md"), "utf8");
     expect(readme).toContain("Le broché");
-    // À la main, barème eu : 0,75 + 200 × 0,012 = 3,15 € d'impression ; plancher = 3,15 / 0,6
-    // = 5,25 €. Les deux nombres doivent être écrits, pas seulement le second.
+    // À la main, barème eu : 0,75 + 200 × 0,012 = 3,15 € d'impression ; plancher à 50 % (sous 9,99 €) = 3,15 / 0,5
+    // = 6,30 €. Les deux nombres doivent être écrits, pas seulement le second.
     expect(readme).toMatch(/3[.,]15/);
-    expect(readme).toMatch(/5[.,]25/);
+    expect(readme).toMatch(/6[.,]30/);
+    expect(readme).toContain("prix hors taxe à saisir dans KDP");
+    expect(readme).toContain("augmente nettement votre part");
+  });
+
+  it.each([420, 500])("%i pages : aucun conseil de seuil, 9,98 € y est refusé", (pages) => {
+    const manifeste = writeKdpKit(
+      dossier,
+      entree({
+        printPageCount: pages,
+        artifacts: [{ role: "print-pdf", sourcePath: join(RACINE_SOURCES, "absent.pdf") }],
+      }),
+    );
+    const readme = readFileSync(join(manifeste.dir, "README.md"), "utf8");
+    expect(readme).toContain("Prix plancher");
+    expect(readme).not.toContain("augmente nettement votre part");
   });
 
   it("SANS intérieur de broché, le kit ne parle pas de prix plancher", () => {

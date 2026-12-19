@@ -106,7 +106,33 @@ export function imageMediaType(path: string): string {
   }
 }
 
+/**
+ * Mode forfait : REFUSE de démarrer si `ANTHROPIC_API_KEY` est présente dans l'environnement
+ * du processus. Le SDK de l'agent préfère une clé d'API à la session de l'abonnement quand
+ * elle existe : l'appel serait alors FACTURÉ, alors que ce mode est choisi pour ne rien
+ * facturer (ADR-2). Le message ne cite jamais la valeur de la clé. Vide ou blanche = absente.
+ */
+export function verifierEnvironnementForfait(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): void {
+  // Les DEUX variables font passer l'appel à la facturation : le SDK préfère une clé d'API, et
+  // un jeton d'authentification (`ANTHROPIC_AUTH_TOKEN`, passerelle ou API) à la session.
+  for (const variable of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const) {
+    if ((env[variable] ?? "").trim() === "") continue;
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Mode forfait (claude-max) refusé : la variable ${variable} est présente dans ` +
+        "l'environnement de ce processus, et l'appel serait alors FACTURÉ à l'API au lieu de " +
+        `passer par l'abonnement. Retirer ${variable} de l'environnement (ou lancer le ` +
+        "worker sans elle), ou choisir explicitement le mode « api-key » si la facturation est voulue.",
+      { variable },
+    );
+  }
+}
+
 export interface ClaudeMaxOptions {
+  /** Environnement vérifié au démarrage (défaut : `process.env`). Injectable pour les tests. */
+  env?: Readonly<Record<string, string | undefined>>;
   /** `query` du Claude Agent SDK. Injectable pour les tests. */
   query: AgentSdkQuery;
   journal?: LlmJournal;
@@ -287,6 +313,7 @@ async function* streamOf(
 }
 
 export function createClaudeMaxGateway(options: ClaudeMaxOptions): LlmGateway {
+  verifierEnvironnementForfait(options.env ?? process.env);
   const base = new ClaudeMaxTransport({ query: options.query, cwd: options.cwd });
   // Mode RECORD (docs/05 §5) : il n'a de sens qu'ici, sur des réponses RÉELLES.
   const transport =

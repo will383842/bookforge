@@ -1,6 +1,6 @@
 {
  "maj": "19/12/2026",
- "explication_pourcentage": "Le pourcentage compte l'effort estimé, pas le nombre de tâches : 1 point vaut environ 100 lignes de code, et une tâche sans code vaut au moins 1 point. Une tâche compte seulement quand elle est terminée, relue et enregistrée. Le total est passé de 162 à 218 points le 19/12 : console complète (+23), autres langues (+31), recettes de chapitre mieux estimées (+2).",
+ "explication_pourcentage": "Le pourcentage compte l'effort estimé, pas le nombre de tâches : 1 point vaut environ 100 lignes de code, et une tâche sans code vaut au moins 1 point. Une tâche compte seulement quand elle est terminée, relue et enregistrée. Le total est passé de 162 à 221 points le 19/12 : console complète (+23), autres langues (+31), page « Auteurs » (+3), recettes de chapitre mieux estimées (+2).",
  "lots": [
   {
    "id": "E1",
@@ -274,7 +274,7 @@
      "titre": "Console : données de suivi et 12 exemples",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 9,
      "poids": 2,
      "dep": "1.1",
      "qui": "Sonnet (cloud)",
@@ -600,7 +600,7 @@
      "titre": "Livre piégé pour tester les juges",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 10,
      "poids": 4,
      "dep": "1.1",
      "qui": "Sonnet (cloud)",
@@ -1029,7 +1029,7 @@
   }
  ],
  "attendu_williams": [
-  "Rien tout de suite : les premières tâches sont en codage.",
+  "Ton avis sur la maquette de la console : elle te convient, ou tu veux changer quelque chose ?",
   "Étape 1 : lire l'essai. Trouver, si possible, un enfant d'environ 12 ans et un adulte qui ne connaît pas le projet.",
   "Avant l'essai (étape 1) : accord pour mettre des extraits du « Second » et une clé API dans le dépôt privé. Tu saisis les clés toi-même.",
   "Étape 4 : tes histoires vraies et, si possible, trois textes écrits par toi.",

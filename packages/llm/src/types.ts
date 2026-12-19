@@ -59,10 +59,31 @@ export interface LlmRequest {
 export const LLM_PRIORITIES = ["interactive", "background"] as const;
 export type LlmPriority = (typeof LLM_PRIORITIES)[number];
 
+/**
+ * Jetons d'un appel, SÉPARÉS (transport API facturée). L'écriture en base et le plafond de
+ * dépense sont l'affaire d'une autre tâche : ici on ne fait que les remonter, y compris quand
+ * l'appel finit en refus, en réponse vide ou en réponse coupée — ces appels sont payés aussi.
+ */
+export interface LlmTokens {
+  inputTokens: number;
+  outputTokens: number;
+  cacheCreationTokens: number;
+  cacheReadTokens: number;
+  /** Modèle renvoyé par le service pour cet appel. */
+  model?: string;
+  /** Compte facturé : « A », « B » ou « C » (jamais la clé). */
+  compte?: string;
+  /**
+   * Vrai si la sortie (ou une partie) est ESTIMÉE au nombre de caractères reçus : flux coupé
+   * avant que le service ne donne son compte. Absent = chiffres du service.
+   */
+  sortieEstimee?: true;
+}
+
 /** Consommation mesurée d'un appel — alimente le modèle de coût du wizard (docs/05 §3). */
-export interface LlmUsage {
+export interface LlmUsage extends Partial<LlmTokens> {
   durationMs: number;
-  /** Approximation : le SDK ne rend pas toujours un compte exact. */
+  /** Total historique (entrée + sortie) — conservé tel quel pour ne rien casser. Approximation : le SDK ne rend pas toujours un compte exact. */
   approxTokens?: number;
   /** Modèle RÉELLEMENT utilisé, repli compris (docs/05 §3). */
   resolvedModel: string;
