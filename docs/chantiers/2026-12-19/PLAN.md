@@ -6,7 +6,7 @@
 - **Coder BookForge** : dans le cloud, avec ton forfait Max. Les tests tournent sur GitHub.
 - **Écrire les livres** : sur GitHub, dépôt privé, sans serveur à toi. Crédits API par défaut, passage au forfait Max possible entre deux étapes sans rien refaire.
 - **Ton PC** : Chrome seulement. Ni Docker ni travail lourd, donc mémoire épargnée. Les crédits API seuls ne suffisaient pas : il faut déplacer tout l'outil.
-- **Ton écran** : une page moderne et simple dans Chrome, ouverte depuis ton PC, sans serveur. Une question à la fois, puis le suivi de chaque livre (étape, dépense, textes à lire) avec deux boutons, « Oui, continue » et « À revoir ». L'écriture reste sur GitHub. Le formulaire GitHub est construit d'abord et reste en secours. Rien n'est codé pour cette page avant ton accord sur la maquette.
+- **Ton écran** : la console BookForge qui existe déjà (apps/studio), avec son menu à gauche, rendue plus simple. Elle s'ouvre dans Chrome depuis ton PC, sans serveur. On garde son menu, ses couleurs et ce qui sert, on ne refait pas un second écran à côté. Une question à la fois, puis le suivi de chaque livre (étape, dépense, textes à lire) avec deux boutons, « Oui, continue » et « À revoir ». L'écriture reste sur GitHub. Le formulaire GitHub est construit d'abord et reste en secours. Rien n'est codé pour cet écran avant ton accord sur la maquette.
 - **Parler d'Axion-IA.com** : un interrupteur pour chaque livre, éteint par défaut. Éteint : aucune page, aucune mention. Allumé : une page à la fin, ou citée aussi dans les chapitres.
 
 ## L'équipe : 11 postes, aucun à ajouter

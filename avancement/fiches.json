@@ -228,14 +228,14 @@
         },
         {
           "id": "3.6",
-          "titre": "Étude de marché avant le plan du livre, ancien écran gelé",
+          "titre": "Étude de marché avant le plan du livre",
           "statut": "en_cours",
           "repo": "bookforge",
           "pr": null,
           "poids": 1,
           "dep": "1.1",
           "qui": "Sonnet (cloud)",
-          "concretement": "Bon ordre des étapes. L'ancien Studio sert seulement à relire.",
+          "concretement": "Bon ordre des étapes.",
           "pourquoi": "Pas de travail en double.",
           "date_fait": null
         },
@@ -254,14 +254,14 @@
         },
         {
           "id": "3.8",
-          "titre": "Écran moderne et simple",
+          "titre": "Console existante simplifiée, menu à gauche",
           "statut": "a_faire",
           "repo": "bookforge",
           "pr": null,
           "poids": 5,
           "dep": "3.3",
           "qui": "Sonnet (cloud), relu par Opus",
-          "concretement": "Une page dans Chrome : une question à la fois, un interrupteur pour parler ou non d'Axion-IA.com, et le suivi de chaque livre.",
+          "concretement": "La console déjà faite, avec son menu à gauche : une question à la fois, un interrupteur pour parler ou non d'Axion-IA.com, et le suivi de chaque livre.",
           "pourquoi": "Will veut un écran moderne, facile à comprendre et à utiliser (19/12/2026).",
           "date_fait": null
         }
