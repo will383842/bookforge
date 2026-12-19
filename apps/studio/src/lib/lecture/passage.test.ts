@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { evaluerSelection, MAX_PASSAGE } from "./passage";
 
-const TEXTE = "Le sol doit rester humide. Arrose le soir. « C’est l’été\u00a0! » dit-il. Arrose le soir.";
+const TEXTE =
+  "Le sol doit rester humide. Arrose le soir. « C’est l’été\u00a0! » dit-il. Arrose le soir.";
 
 describe("evaluerSelection", () => {
   it("accepte un passage unique et le rend à l'identique", () => {

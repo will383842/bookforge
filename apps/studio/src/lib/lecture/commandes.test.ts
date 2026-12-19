@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { commandeSchema, empreintePerimee, termine } from "@bookforge/shared";
+import { commandeSchema, empreintePerimee } from "@bookforge/shared";
+import { termine } from "../../../../../packages/shared/src/console/exemples";
 import { preparerCommentaire, preparerRefaire, preparerRemplacement } from "./commandes";
 
 const EMP = "a".repeat(64);
@@ -26,7 +27,12 @@ describe("preparerCommentaire", () => {
     });
   });
   it("refuse un commentaire vide et dit pourquoi", () => {
-    const r = preparerCommentaire({ ...base, texte: TEXTE, selection: "Arrose le soir.", commentaire: "  " });
+    const r = preparerCommentaire({
+      ...base,
+      texte: TEXTE,
+      selection: "Arrose le soir.",
+      commentaire: "  ",
+    });
     expect(r).toEqual({ ok: false, raison: "Écris ta remarque avant d'envoyer." });
   });
   it("refuse un passage répété en demandant d'élargir", () => {
@@ -50,7 +56,13 @@ describe("preparerCommentaire", () => {
     if (!r.ok) expect(r.raison).toContain("3 caractères de trop");
   });
   it("refuse sans empreinte : chapitre pas lu", () => {
-    const r = preparerCommentaire({ ...base, empreinte: null, texte: TEXTE, selection: "Arrose le soir.", commentaire: "x" });
+    const r = preparerCommentaire({
+      ...base,
+      empreinte: null,
+      texte: TEXTE,
+      selection: "Arrose le soir.",
+      commentaire: "x",
+    });
     expect(r.ok).toBe(false);
   });
   it("la commande est refusée comme périmée si l'empreinte du chapitre a changé", () => {
@@ -74,13 +86,22 @@ describe("preparerRefaire", () => {
   });
   it("produit refaire_chapitre", () => {
     const r = preparerRefaire({ ...base, remarque: "Plus court." });
-    expect(r.ok && r.commande).toMatchObject({ type: "refaire_chapitre", chapitre: 1, empreinte: EMP });
+    expect(r.ok && r.commande).toMatchObject({
+      type: "refaire_chapitre",
+      chapitre: 1,
+      empreinte: EMP,
+    });
   });
 });
 
 describe("preparerRemplacement", () => {
   it("garde avant et après tels quels", () => {
-    const r = preparerRemplacement({ ...base, texte: TEXTE, avant: "Arrose le soir.", apres: "Arrose à la fraîche." });
+    const r = preparerRemplacement({
+      ...base,
+      texte: TEXTE,
+      avant: "Arrose le soir.",
+      apres: "Arrose à la fraîche.",
+    });
     expect(r.ok && r.commande).toMatchObject({
       type: "remplacer_phrase",
       avant: "Arrose le soir.",
@@ -88,10 +109,21 @@ describe("preparerRemplacement", () => {
     });
   });
   it("refuse un après identique à l'avant ou vide", () => {
-    expect(preparerRemplacement({ ...base, texte: TEXTE, avant: "Arrose le soir.", apres: "Arrose le soir." }).ok).toBe(false);
-    expect(preparerRemplacement({ ...base, texte: TEXTE, avant: "Arrose le soir.", apres: " " }).ok).toBe(false);
+    expect(
+      preparerRemplacement({
+        ...base,
+        texte: TEXTE,
+        avant: "Arrose le soir.",
+        apres: "Arrose le soir.",
+      }).ok,
+    ).toBe(false);
+    expect(
+      preparerRemplacement({ ...base, texte: TEXTE, avant: "Arrose le soir.", apres: " " }).ok,
+    ).toBe(false);
   });
   it("refuse un avant absent du chapitre", () => {
-    expect(preparerRemplacement({ ...base, texte: TEXTE, avant: "Inconnu.", apres: "x" }).ok).toBe(false);
+    expect(preparerRemplacement({ ...base, texte: TEXTE, avant: "Inconnu.", apres: "x" }).ok).toBe(
+      false,
+    );
   });
 });

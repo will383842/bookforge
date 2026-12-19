@@ -1,0 +1,76 @@
+/**
+ * Le chargement d'un chapitre : tout passe par `SourceLivres` (règle 4), côté serveur. Chaque
+ * issue a son état : texte lu, chapitre pas encore écrit, livre illisible, hors ligne.
+ * Les messages viennent de la source (phrases françaises fermées), jamais d'une erreur brute.
+ */
+import type { EtatLivre } from "@bookforge/shared";
+import type { SourceLivres } from "../source/types";
+import { construireBlocs, texteBrut, type Bloc } from "./blocs";
+import { navigationLecture, type NavigationLecture } from "./chapitres";
+
+export type ChapitreCharge =
+  | {
+      statut: "ok";
+      etat: EtatLivre;
+      navigation: NavigationLecture;
+      blocs: Bloc[];
+      simplifie: boolean;
+      texte: string;
+      empreinte: string;
+      lueLe: string;
+      depuisCache: boolean;
+    }
+  | {
+      statut: "non_ecrit";
+      etat: EtatLivre;
+      navigation: NavigationLecture;
+      lueLe: string;
+      depuisCache: boolean;
+    }
+  | {
+      statut: "sans_chapitre";
+      etat: EtatLivre;
+      navigation: NavigationLecture;
+      lueLe: string;
+      depuisCache: boolean;
+    }
+  | { statut: "hors_ligne"; message: string }
+  | { statut: "illisible"; message: string };
+
+export async function chargerChapitre(
+  source: SourceLivres,
+  livre: string,
+  numero: number | null,
+): Promise<ChapitreCharge> {
+  const r = await source.lireLivre(livre);
+  if (!r.ok) {
+    return r.code === "hors_ligne"
+      ? { statut: "hors_ligne", message: r.message }
+      : { statut: "illisible", message: r.message };
+  }
+  const etat = r.valeur;
+  const navigation = navigationLecture(etat, numero);
+  const commun = { etat, navigation, lueLe: r.lueLe, depuisCache: r.depuisCache };
+  const courant = navigation.courant;
+  if (courant === null) return { statut: "sans_chapitre", ...commun };
+  if (!courant.lisible) return { statut: "non_ecrit", ...commun };
+
+  const t = await source.lireTexte(livre, { nature: "chapitre", cle: String(courant.numero) });
+  if (!t.ok) {
+    return t.code === "hors_ligne"
+      ? { statut: "hors_ligne", message: t.message }
+      : { statut: "illisible", message: t.message };
+  }
+  const { blocs, simplifie } = construireBlocs(t.valeur.texte);
+  return {
+    statut: "ok",
+    ...commun,
+    blocs,
+    simplifie,
+    texte: texteBrut(blocs),
+    empreinte: t.valeur.empreinte,
+    // La date la plus ancienne des deux lectures : la page ne ment pas sur la fraîcheur.
+    lueLe: t.lueLe < r.lueLe ? t.lueLe : r.lueLe,
+    depuisCache: r.depuisCache || t.depuisCache,
+  };
+}

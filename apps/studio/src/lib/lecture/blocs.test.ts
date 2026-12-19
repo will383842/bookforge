@@ -9,7 +9,9 @@ const premier = (b: Bloc[]): Bloc => {
 
 describe("construireBlocs", () => {
   it("rend un titre, des paragraphes et une liste", () => {
-    const { blocs } = construireBlocs("## Le sol\n\nUn premier paragraphe.\n\n- bêche\n- arrosoir\n");
+    const { blocs } = construireBlocs(
+      "## Le sol\n\nUn premier paragraphe.\n\n- bêche\n- arrosoir\n",
+    );
     expect(blocs.map((b) => b.type)).toEqual(["titre", "paragraphe", "liste"]);
   });
 

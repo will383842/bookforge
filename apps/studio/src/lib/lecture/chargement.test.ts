@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { enCours, termine, type EtatLivre } from "@bookforge/shared";
+import type { EtatLivre } from "@bookforge/shared";
+import { enCours, termine } from "../../../../../packages/shared/src/console/exemples";
 import type { RefContenu, Resultat, SourceLivres } from "../source/types";
 import { chargerChapitre } from "./chargement";
 
@@ -26,7 +27,12 @@ function fausse(
     testerConnexion: non,
   };
 }
-const ok = <T,>(valeur: T, depuisCache = false): Resultat<T> => ({ ok: true, valeur, lueLe: LUE, depuisCache });
+const ok = <T>(valeur: T, depuisCache = false): Resultat<T> => ({
+  ok: true,
+  valeur,
+  lueLe: LUE,
+  depuisCache,
+});
 
 describe("chargerChapitre", () => {
   it("rend le texte, son empreinte et la navigation", async () => {
@@ -56,17 +62,27 @@ describe("chargerChapitre", () => {
   it("livre illisible : message français de la source, jamais brut", async () => {
     const r = await chargerChapitre(
       fausse(
-        { ok: false, code: "reponse_invalide", message: "Réponse de GitHub illisible ou inattendue." },
+        {
+          ok: false,
+          code: "reponse_invalide",
+          message: "Réponse de GitHub illisible ou inattendue.",
+        },
         ok({ texte: "", empreinte: "b".repeat(64) }),
       ),
       "ex-termine",
       1,
     );
-    expect(r).toMatchObject({ statut: "illisible", message: "Réponse de GitHub illisible ou inattendue." });
+    expect(r).toMatchObject({
+      statut: "illisible",
+      message: "Réponse de GitHub illisible ou inattendue.",
+    });
   });
   it("hors ligne sans copie : état hors ligne", async () => {
     const r = await chargerChapitre(
-      fausse({ ok: false, code: "hors_ligne", message: "GitHub est injoignable." }, ok({ texte: "", empreinte: "b".repeat(64) })),
+      fausse(
+        { ok: false, code: "hors_ligne", message: "GitHub est injoignable." },
+        ok({ texte: "", empreinte: "b".repeat(64) }),
+      ),
       "ex-termine",
       1,
     );

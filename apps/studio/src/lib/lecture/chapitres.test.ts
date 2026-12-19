@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { enCours, termine, type EtatLivre } from "@bookforge/shared";
+import type { EtatLivre } from "@bookforge/shared";
+import { enCours, termine } from "../../../../../packages/shared/src/console/exemples";
 import { navigationLecture } from "./chapitres";
 
 describe("navigationLecture", () => {
