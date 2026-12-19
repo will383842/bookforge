@@ -20,6 +20,22 @@ export const MODEL_BY_INTENT: Readonly<Record<ModelIntent, string>> = Object.fre
 });
 
 /**
+ * Modèles des livres NEUFS : Opus 5.5 et Sonnet 5.5.
+ *
+ * Le code actuel ne permet PAS de distinguer un livre neuf d'un livre déjà lancé au moment de
+ * résoudre un modèle : `resolveModel` ne reçoit que l'intention, et un changement silencieux
+ * du défaut ferait écrire la fin d'un livre par un autre modèle que son début. Le défaut
+ * reste donc `MODEL_BY_INTENT` (ancien), et le choix devient EXPLICITE : l'appelant qui sait
+ * qu'un livre est neuf passe `resolveModelNouveauLivre` en `modelResolver` de la passerelle.
+ */
+export const MODEL_BY_INTENT_NOUVEAUX_LIVRES: Readonly<Record<ModelIntent, string>> = Object.freeze(
+  {
+    opus: "claude-opus-5-5",
+    sonnet: "claude-sonnet-5-5",
+  },
+);
+
+/**
  * Ordre de repli si le plan ne donne pas accès au modèle demandé (docs/05 §3 : « repli
  * DÉCLARÉ et loggé vers le meilleur disponible »). Un repli silencieux serait pire que
  * l'échec : le livre serait écrit par un autre modèle que celui qu'annonce le journal, et
@@ -30,6 +46,28 @@ export const FALLBACK_ORDER: Readonly<Record<ModelIntent, readonly string[]>> = 
   sonnet: Object.freeze(["claude-sonnet-5", "claude-opus-5"]),
 });
 
+export const FALLBACK_ORDER_NOUVEAUX_LIVRES: Readonly<Record<ModelIntent, readonly string[]>> =
+  Object.freeze({
+    opus: Object.freeze(["claude-opus-5-5", "claude-sonnet-5-5"]),
+    sonnet: Object.freeze(["claude-sonnet-5-5", "claude-opus-5-5"]),
+  });
+
+/**
+ * Plafond de jetons de SORTIE par modèle, pour relancer une réponse coupée (`max_tokens`) avec
+ * une limite plus haute SEULEMENT si le modèle le permet. Modèle inconnu : `undefined`, donc
+ * pas de relance — on ne devine pas une limite qu'on ne connaît pas.
+ */
+export const PLAFOND_SORTIE_PAR_MODELE: Readonly<Record<string, number>> = Object.freeze({
+  "claude-opus-5": 64_000,
+  "claude-sonnet-5": 64_000,
+  "claude-opus-5-5": 64_000,
+  "claude-sonnet-5-5": 64_000,
+});
+
+export function plafondSortie(model: string): number | undefined {
+  return PLAFOND_SORTIE_PAR_MODELE[model];
+}
+
 export interface ResolvedModel {
   /** Identifiant réellement demandé au service. */
   id: string;
@@ -37,22 +75,45 @@ export interface ResolvedModel {
   fellBack: boolean;
 }
 
-/**
- * Choisit le modèle pour une intention. `available` non fourni = tout est disponible
- * (cas nominal : c'est le service qui tranche, pas nous).
- */
-export function resolveModel(intent: ModelIntent, available?: readonly string[]): ResolvedModel {
-  // `MODEL_BY_INTENT` est un Record total sur `ModelIntent` : l'accès ne peut pas être
+function resoudre(
+  table: Readonly<Record<ModelIntent, string>>,
+  repli: Readonly<Record<ModelIntent, readonly string[]>>,
+  intent: ModelIntent,
+  available?: readonly string[],
+): ResolvedModel {
+  // Les tables sont des Record totaux sur `ModelIntent` : l'accès ne peut pas être
   // indéfini, mais `noUncheckedIndexedAccess` (tsconfig.base) l'ignore par construction.
-  const nominal = MODEL_BY_INTENT[intent] ?? MODEL_BY_INTENT.sonnet;
+  const nominal = table[intent] ?? table.sonnet;
   if (!available || available.length === 0) return { id: nominal, fellBack: false };
   if (available.includes(nominal)) return { id: nominal, fellBack: false };
 
-  for (const candidate of FALLBACK_ORDER[intent] ?? []) {
+  for (const candidate of repli[intent] ?? []) {
     if (available.includes(candidate)) return { id: candidate, fellBack: true };
   }
   // Aucun modèle connu : on demande quand même le nominal plutôt que d'inventer un nom.
   // Le service refusera avec un message exploitable, ce qui vaut mieux qu'un identifiant
   // fabriqué par nos soins.
   return { id: nominal, fellBack: false };
+}
+
+/**
+ * Choisit le modèle pour une intention. `available` non fourni = tout est disponible
+ * (cas nominal : c'est le service qui tranche, pas nous). Défaut : ANCIENS modèles, voir
+ * `MODEL_BY_INTENT_NOUVEAUX_LIVRES`.
+ */
+export function resolveModel(intent: ModelIntent, available?: readonly string[]): ResolvedModel {
+  return resoudre(MODEL_BY_INTENT, FALLBACK_ORDER, intent, available);
+}
+
+/** Même contrat, modèles des livres neufs (opus-5-5, sonnet-5-5). À passer explicitement. */
+export function resolveModelNouveauLivre(
+  intent: ModelIntent,
+  available?: readonly string[],
+): ResolvedModel {
+  return resoudre(
+    MODEL_BY_INTENT_NOUVEAUX_LIVRES,
+    FALLBACK_ORDER_NOUVEAUX_LIVRES,
+    intent,
+    available,
+  );
 }

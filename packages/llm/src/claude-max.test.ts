@@ -7,9 +7,14 @@
  * le typage sans que rien ne la contredise — et la production ne rendrait jamais un mot.
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { ClaudeMaxTransport, imageMediaType } from "./claude-max";
+import {
+  ClaudeMaxTransport,
+  createClaudeMaxGateway,
+  imageMediaType,
+  verifierEnvironnementForfait,
+} from "./claude-max";
 import type { AgentSdkMessage, AgentSdkUserMessage } from "./claude-max";
 import type { LlmRequest } from "./types";
 
@@ -257,5 +262,42 @@ describe("maxTurns — un plafond, jamais un objectif", () => {
     expect(Number(avec.vu.options?.maxTurns ?? 0)).toBeGreaterThan(
       Number(sans.vu.options?.maxTurns ?? 0),
     );
+  });
+});
+
+describe("mode forfait : refuse de démarrer si une clé d'API est présente", () => {
+  // L'environnement du processus de test ne doit pas dicter le résultat.
+  beforeEach(() => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const query = () => (async function* () {})();
+
+  it("lève un message clair si ANTHROPIC_API_KEY est présente", () => {
+    expect(() =>
+      verifierEnvironnementForfait({ ANTHROPIC_API_KEY: "sk-ant-FAUSSE-forfait-1234" }),
+    ).toThrow(/ANTHROPIC_API_KEY.*factur/is);
+  });
+
+  it("le message ne contient jamais la valeur de la clé", () => {
+    try {
+      verifierEnvironnementForfait({ ANTHROPIC_API_KEY: "sk-ant-FAUSSE-forfait-1234" });
+      expect.unreachable();
+    } catch (erreur) {
+      expect(String((erreur as Error).message)).not.toContain("FAUSSE-forfait-1234");
+    }
+  });
+
+  it("refuse aussi à la création de la passerelle", () => {
+    expect(() =>
+      createClaudeMaxGateway({ query, env: { ANTHROPIC_API_KEY: "sk-ant-FAUSSE-forfait-1234" } }),
+    ).toThrow(/ANTHROPIC_API_KEY/);
+  });
+
+  it("démarre quand la variable est absente ou vide", () => {
+    expect(() => createClaudeMaxGateway({ query, env: {} })).not.toThrow();
+    expect(() => createClaudeMaxGateway({ query, env: { ANTHROPIC_API_KEY: "  " } })).not.toThrow();
   });
 });

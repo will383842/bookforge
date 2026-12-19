@@ -42,10 +42,55 @@ const TRANSIENT_SIGNATURES = [
   "internal server error",
 ];
 
+/**
+ * Statut HTTP d'une erreur structurée (SDK Anthropic : `status`), lu aussi sur `statut` et
+ * sur la cause. `undefined` si l'erreur n'en porte pas.
+ */
+export function statutHttp(error: unknown, profondeur = 0): number | undefined {
+  if (typeof error !== "object" || error === null || profondeur > 3) return undefined;
+  const brut = error as { status?: unknown; statut?: unknown; cause?: unknown };
+  for (const valeur of [brut.status, brut.statut]) {
+    if (typeof valeur === "number" && Number.isInteger(valeur)) return valeur;
+  }
+  return statutHttp(brut.cause, profondeur + 1);
+}
+
 export function isTransient(error: unknown): boolean {
+  // Une erreur survenue APRÈS le début du flux n'est jamais renvoyée automatiquement : le
+  // modèle a déjà produit (et facturé) une partie de la réponse.
+  if (typeof error === "object" && error !== null && (error as { enFlux?: unknown }).enFlux) {
+    return false;
+  }
+  // Le statut structuré prime sur le texte : 429, 5xx et 529 (surcharge) se réessaient ;
+  // tout autre statut connu (400, 401, 402, 403, 404, 413…) est tranché ailleurs.
+  const statut = statutHttp(error);
+  if (statut !== undefined) return statut === 429 || statut >= 500;
   const text = error instanceof Error ? error.message : String(error ?? "");
   const lower = text.toLowerCase();
   return TRANSIENT_SIGNATURES.some((signature) => lower.includes(signature));
+}
+
+/** Plafond de l'attente demandée par un `retry-after` : au-delà, on ne bloque pas le worker. */
+export const MAX_RETRY_AFTER_MS = 120_000;
+
+/**
+ * Attente demandée par le service (en-tête `retry-after`, en secondes), plafonnée.
+ * `headers` peut être un objet simple ou un `Headers` (SDK). `undefined` si absent ou illisible.
+ */
+export function retryAfterMs(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const headers = (error as { headers?: unknown }).headers;
+  let brut: unknown;
+  if (headers && typeof (headers as { get?: unknown }).get === "function") {
+    brut = (headers as { get(name: string): unknown }).get("retry-after");
+  } else if (headers && typeof headers === "object") {
+    const table = headers as Record<string, unknown>;
+    brut = table["retry-after"] ?? table["Retry-After"];
+  }
+  if (typeof brut !== "string" && typeof brut !== "number") return undefined;
+  const secondes = Number(brut);
+  if (!Number.isFinite(secondes) || secondes < 0) return undefined;
+  return Math.min(Math.round(secondes * 1_000), MAX_RETRY_AFTER_MS);
 }
 
 export interface RetryOptions {
@@ -80,7 +125,11 @@ export async function withRetry<T>(
       if (!isRetryable(error)) throw error;
       // Pas de sommeil après la DERNIÈRE tentative : il retarderait l'échec sans rien
       // tenter, et le run resterait « en cours » pour rien.
-      if (attempt < max) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
+      // `retry-after`, quand le service en donne un, est un MINIMUM : réessayer plus tôt
+      // ferait échouer l'essai suivant pour rien.
+      if (attempt < max) {
+        await sleep(Math.max(BASE_DELAY_MS * 2 ** (attempt - 1), retryAfterMs(error) ?? 0));
+      }
     }
   }
   throw lastError;
@@ -90,17 +139,27 @@ export async function withRetry<T>(
  * Borne un appel dans le temps. Le minuteur est TOUJOURS nettoyé : un `setTimeout` pendu
  * retient la boucle d'événements, le worker ne rendrait jamais la main et `pnpm gate`
  * resterait suspendu à la fin des tests.
+ *
+ * `work` peut être une fonction recevant un `AbortSignal` : au dépassement du délai, le
+ * signal est ANNULÉ, ce qui coupe réellement la requête en cours. Une promesse nue reste
+ * acceptée (autres transports) : dans ce cas rien ne peut être annulé, seule l'attente l'est.
  */
-export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+export async function withTimeout<T>(
+  work: Promise<T> | ((signal: AbortSignal) => Promise<T>),
+  ms: number,
+  label: string,
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
+  const controller = new AbortController();
   try {
+    const promise = typeof work === "function" ? work(controller.signal) : work;
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`Appel « ${label} » abandonné après ${Math.round(ms / 1000)} s.`)),
-          ms,
-        );
+        timer = setTimeout(() => {
+          reject(new Error(`Appel « ${label} » abandonné après ${Math.round(ms / 1000)} s.`));
+          controller.abort();
+        }, ms);
       }),
     ]);
   } finally {

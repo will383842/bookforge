@@ -248,3 +248,19 @@ describe("l'heure de reprise ANNONCÉE dans le format réel de Claude Code", () 
     );
   });
 });
+
+describe("un 429 STRUCTURÉ de l'API n'est pas un quota d'abonnement", () => {
+  it("429 avec statut = limitation de débit, à réessayer sur la même clé", () => {
+    const erreur = Object.assign(new Error("429 rate_limit_error: slow down"), { status: 429 });
+    expect(isQuotaExhausted(erreur)).toBe(false);
+  });
+
+  it("le texte seul garde son sens pour Claude Max (aucun statut structuré)", () => {
+    expect(isQuotaExhausted(new Error("429 Too Many Requests"))).toBe(true);
+  });
+
+  it("toutesEpuisees est toujours un quota", () => {
+    const erreur = Object.assign(new Error("clés indisponibles"), { toutesEpuisees: true });
+    expect(isQuotaExhausted(erreur)).toBe(true);
+  });
+});

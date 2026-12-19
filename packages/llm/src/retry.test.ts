@@ -5,7 +5,14 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { MAX_NETWORK_ATTEMPTS, withRetry, withTimeout } from "./retry";
+import {
+  MAX_NETWORK_ATTEMPTS,
+  MAX_RETRY_AFTER_MS,
+  isTransient,
+  retryAfterMs,
+  withRetry,
+  withTimeout,
+} from "./retry";
 
 /** Sommeil instantané : les tests ne dorment pas, ils vérifient les délais DEMANDÉS. */
 function fakeSleep(): { sleep: (ms: number) => Promise<void>; delays: number[] } {
@@ -103,5 +110,78 @@ describe("délai par appel (docs/05 §4)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("annulation réelle du délai (signal)", () => {
+  it("transmet un AbortSignal et l'annule au dépassement du délai", async () => {
+    let signal: AbortSignal | undefined;
+    const course = withTimeout(
+      (s) => {
+        signal = s;
+        return new Promise<string>(() => {
+          /* ne se résout jamais */
+        });
+      },
+      20,
+      "E3",
+    );
+    await expect(course).rejects.toThrow(/abandonné après/);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("n'annule pas un appel qui réussit", async () => {
+    let signal: AbortSignal | undefined;
+    await withTimeout(
+      (s) => {
+        signal = s;
+        return Promise.resolve(1);
+      },
+      1_000,
+      "ok",
+    );
+    expect(signal?.aborted).toBe(false);
+  });
+});
+
+describe("erreurs structurées et retry-after", () => {
+  it("reconnaît 429, 5xx et 529 par le STATUT, pas seulement par le texte", () => {
+    for (const status of [429, 500, 502, 503, 504, 529]) {
+      expect(isTransient(Object.assign(new Error("x"), { status })), String(status)).toBe(true);
+    }
+    for (const status of [400, 401, 402, 403, 404, 413]) {
+      expect(isTransient(Object.assign(new Error("x"), { status })), String(status)).toBe(false);
+    }
+  });
+
+  it("une erreur marquée enFlux n'est jamais transitoire (pas de renvoi automatique)", () => {
+    expect(isTransient(Object.assign(new Error("ECONNRESET"), { enFlux: true }))).toBe(false);
+  });
+
+  it("lit retry-after en secondes, objet simple ou Headers, avec un plafond", () => {
+    expect(retryAfterMs(Object.assign(new Error("x"), { headers: { "retry-after": "7" } }))).toBe(
+      7_000,
+    );
+    const h = new Headers({ "retry-after": "3" });
+    expect(retryAfterMs(Object.assign(new Error("x"), { headers: h }))).toBe(3_000);
+    expect(
+      retryAfterMs(Object.assign(new Error("x"), { headers: { "retry-after": "99999" } })),
+    ).toBe(MAX_RETRY_AFTER_MS);
+    expect(retryAfterMs(new Error("x"))).toBeUndefined();
+    expect(
+      retryAfterMs(Object.assign(new Error("x"), { headers: { "retry-after": "abc" } })),
+    ).toBeUndefined();
+  });
+
+  it("withRetry attend au moins retry-after quand l'erreur le donne", async () => {
+    const { sleep, delays } = fakeSleep();
+    const fn = vi
+      .fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error("x"), { status: 429, headers: { "retry-after": "5" } }),
+      )
+      .mockResolvedValue("ok");
+    await withRetry(fn, { sleep });
+    expect(delays).toEqual([5_000]);
   });
 });

@@ -7,6 +7,8 @@
  * planifier seul la reprise (15 → 30 → 60 min). Aucune intervention humaine.
  */
 
+import { statutHttp } from "./retry";
+
 /** Progression de reprise, en minutes (docs/05 §3). */
 export const QUOTA_BACKOFF_MINUTES = [15, 30, 60] as const;
 
@@ -65,6 +67,14 @@ function messageOf(error: unknown): string {
 
 /** Vrai si l'erreur dit « limite d'abonnement atteinte ». Ne lève jamais. */
 export function isQuotaExhausted(error: unknown): boolean {
+  if (typeof error === "object" && error !== null) {
+    // Toutes les clés d'API sont écartées (`cles-anthropic.ts`) : c'est un quota, par la
+    // voie déjà utilisée pour Claude Max — le livre passe en pause, sans perdre de tentative.
+    if ((error as { toutesEpuisees?: unknown }).toutesEpuisees === true) return true;
+    // Un 429 STRUCTURÉ (SDK de l'API) est une limitation de débit : on attend et on réessaie
+    // la même clé. Le prendre pour un quota mettait le livre en pause d'un quart d'heure.
+    if (statutHttp(error) === 429) return false;
+  }
   const text = messageOf(error).toLowerCase();
   if (!text) return false;
   if (QUOTA_STATUS.test(text)) return true;
