@@ -7585,6 +7585,7 @@ avec l'identifiant de commande (`run-name: livre ${{ inputs.id }}` ou équivalen
 « vérifier » ne retrouve rien et « renvoyer » ne se débloque qu'à la main. Le contrat de
 `fichiersPublies` porte désormais `empreinte` (3.8a) : `chemins.ts` l'utilise directement. Point
 21 : voir la description de la PR.
+
 ## 6.2a — corrections de relecture (modèles de schémas)
 
 - **Caractères** : « € » et « − » sont dans la police embarquée, leurs avances sont mesurées (table régénérée). « ≤ », « ≥ », « ≈ » n'y sont pas : erreur qui nomme le texte et le caractère, rien de remplacé en silence. « × » était déjà mesuré.

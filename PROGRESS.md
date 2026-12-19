@@ -1152,6 +1152,7 @@ Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` 
 (le contrat exige maintenant l'empreinte des fichiers publiés) ; test « raccourcis tes histoires »
 rétabli (message précis avant le refus générique du contrat). Dette : couverture branches du
 Studio à confirmer au contrôle complet ; livre.yml à nommer ses passages.
+
 ## Tâche 2.4-a — corrections après relecture (PR 23)
 
 Fait : fusion de `lot-1-clarte` (2.1 en squash), D-161 renumérotée D-162 ; transaction de réserve
