@@ -1138,6 +1138,15 @@ plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
 Fait : `lib/source-exemples/` (source factice partagée), `lib/livres/` (logique pure testée), Mes livres, Suivi (arrêter/reprendre/plafond avec confirmation), trois accords, tests Playwright des trois écrans (lancés avec un serveur d'exemples, sans base). Décisions : voir DECISIONS.md « 3.8e ». Dette : `commandesTraitees`, livre illisible côté vraie source, favicon, audit manuel de contraste.
 
+## 6.2-B1 — corrections PR 28
+
+- Fait : sortie {figKey, refus}, résumé du juge étiqueté, texte rendu octet pour octet si rien à retirer, légende/renvoi prudents (doute = rien retiré + signalé), consigne complétée (identifiants générés), tests resserrés ; fusion de lot-1-clarte et 6.2A.
+- Dette : rebase sur la PR 17 après sa fusion (pilote).
+
+## PR 34 — corrections après relecture (D-171)
+
+Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus chiffré, aide à 100 $ ; fautes plantées → J9 seul ; faits et statuts dans deux pièges ; règle d'abstention H/X/V ; coupure texte seul pour les témoins ; source unique des clés de clarté ; renvoi 6.2-B2. Dette : « non jugé » mécanique côté tribunal (voir D-171).
+
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
 Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).

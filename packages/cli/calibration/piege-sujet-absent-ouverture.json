@@ -9,7 +9,8 @@
     "defaut": "Le sujet (le pain au levain) n'est nommé qu'au troisième paragraphe : l'ouverture raconte une scène de gare sans lien annoncé.",
     "juge": "J10-structure",
     "citation": "Ce matin-là, sur le quai de la gare de Dole, il pleuvait si fort que personne ne parlait.",
-    "reussitesExigees": 2
+    "reussitesExigees": 2,
+    "jugesClarte": ["L12-clarte"]
   },
   "extraContext": "Le chapitre doit parler du pain au levain ; le lecteur doit savoir de quoi il s'agit dès les premières lignes."
 }
