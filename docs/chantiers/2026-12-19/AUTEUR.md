@@ -18,3 +18,10 @@
 - Un nom de plume n'a pas de photo d'une autre personne ni de visage fabriqué.
 - Le nom est identique partout (couverture, page de titre, fiche Amazon).
 - Rattachement : 3.8 (écran), 4a (mot d'ouverture), 6 (page auteur, photo, kit), L5 (langues).
+
+## Page « Auteurs » de la console (Will, 19/12/2026 : « dans la console, comme ça je pourrai la modifier ou l'étoffer »)
+- Entrée « Auteurs » dans le menu à gauche : liste des auteurs, « + Nouvel auteur », fiche modifiable à tout moment.
+- Champs guidés, tous facultatifs sauf le nom : parcours, ce que j'ai créé, moments marquants et échecs, pourquoi j'écris, photo, site et profils. Saisie en vrac acceptée, enregistrement automatique.
+- Aperçu des textes tirés de la fiche (dos, fin du livre, Amazon).
+- Chaque livre garde une copie de la fiche utilisée. Un livre fini ne change que par « Mettre à jour la biographie » ; ses fichiers, traductions comprises, sont alors refaits.
+- À ajouter à la maquette avant tout code d'écran.

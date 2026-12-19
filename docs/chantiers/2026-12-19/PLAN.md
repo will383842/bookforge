@@ -63,6 +63,7 @@ Les étapes 2, 3 et une partie des 5 et 6 avancent pendant que tu lis l'essai.
 ## L'auteur du livre
 - Le nom d'auteur est choisi à la première question, pour chaque livre : Williams Jullin, un autre nom de plume, ou un nouveau.
 - **Une fiche par auteur**, remplie une seule fois et réutilisée : nom, photo, parcours vrai, site. Le style d'écriture se choisit à part.
+- **La fiche se remplit dans la console, page « Auteurs » du menu à gauche.** Tu la modifies ou l'étoffes quand tu veux. Les nouveaux livres prennent la dernière version ; un livre fini ne change que si tu cliques sur « Mettre à jour la biographie ».
 - BookForge en tire quatre textes adaptés au sujet : trois lignes au dos du livre, une page « À propos de l'auteur » à la fin, un court « Pourquoi j'ai écrit ce livre » au début, et le texte de la page auteur d'Amazon.
 - Uniquement des faits fournis par toi : aucun diplôme, client ou chiffre inventé, même pour un nom de plume. Tu valides ces textes avec le livre fini.
 - Ces pages suivent le livre dans chaque langue.
