@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Badge, Bouton } from "@/components/ui";
 import { Onglets } from "@/components/onglets";
 import { enteteLivre } from "@/lib/donnees";
+import { estAncienLivre } from "@/lib/lecture/issue";
 import { libelleLivre } from "@/lib/libelles";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,15 @@ export default async function LayoutLivre({
   params: Promise<{ id: string }>;
 }): Promise<ReactNode> {
   const { id } = await params;
+  // Un livre GitHub (identifiant qui n'est pas un cuid) n'est pas dans la base locale : ses
+  // écrans lisent la source. Seul un ancien livre inconnu de la base est un 404.
+  if (!estAncienLivre(id)) {
+    return (
+      <div className="space-y-6">
+        <div className="pt-2">{children}</div>
+      </div>
+    );
+  }
   const livre = await enteteLivre(id);
   if (livre === null) notFound();
 

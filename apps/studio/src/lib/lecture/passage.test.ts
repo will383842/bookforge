@@ -38,7 +38,7 @@ describe("evaluerSelection", () => {
 
 describe("message de la sélection traversant du balisage", () => {
   it("existe et propose une phrase plus courte ou le bloc entier", async () => {
-    const { raisonSelection } = await import("./commandes");
+    const { raisonSelection } = await import("./passage");
     const m = raisonSelection({ statut: "balisage" }, "un passage");
     expect(m).toMatch(/mise en forme/);
     expect(m).toMatch(/plus courte/);

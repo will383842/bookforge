@@ -4,7 +4,7 @@
  * `commandeSchema` : ce qui part est exactement ce que le contrat accepte. Aucun envoi ici.
  */
 import { commandeSchema, type Commande } from "@bookforge/shared";
-import { evaluerSelection, type Analyse } from "./passage";
+import { evaluerSelection, raisonSelection, type Analyse } from "./passage";
 
 export type Preparation = { ok: true; commande: Commande } | { ok: false; raison: string };
 
@@ -32,26 +32,6 @@ function verifierTexte(valeur: string, max: number, vide: string, nom: string): 
 function valider(c: unknown): Preparation {
   const r = commandeSchema.safeParse(c);
   return r.success ? { ok: true, commande: r.data } : refus("Cette demande n'est pas valide.");
-}
-
-export function raisonSelection(
-  e: ReturnType<typeof evaluerSelection>,
-  nomChamp: string,
-): string | null {
-  switch (e.statut) {
-    case "ok":
-      return null;
-    case "vide":
-      return `Sélectionne d'abord ${nomChamp} dans le texte.`;
-    case "trop_long":
-      return `Le passage est trop long : ${trop(e.depasse)}. Sélectionne un passage plus court.`;
-    case "absent":
-      return "Ce passage n'est pas dans le chapitre affiché. Sélectionne-le à nouveau.";
-    case "balisage":
-      return "Ta sélection traverse de la mise en forme (gras, lien, terme du lexique). Choisis une phrase plus courte sans mise en forme, ou sélectionne le paragraphe entier.";
-    case "repete":
-      return `Ce passage apparaît ${e.nombre} fois dans le chapitre. Élargis ta sélection pour qu'il soit unique.`;
-  }
 }
 
 export function preparerCommentaire(

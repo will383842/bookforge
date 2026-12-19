@@ -1173,3 +1173,7 @@ Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests
 ### Corrections PR 21 (3.3-a)
 
 Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.
+
+## 3.8f — corrections de la PR 33
+
+Fait : points 1 à 9 (sélection contre la source, bouton « donnée ancienne » coupé, lien au clavier, verrou seulement pendant l'envoi, sondage lisible, comparaison retirée, e2e sur serveur dédié sans test sauté, texte relu côté serveur, listes d'onglets exactes). Dette : comparaison avant/après (source sans version précédente), `issue.ts` inchangé pour la PR 29.

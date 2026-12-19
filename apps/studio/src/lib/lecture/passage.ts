@@ -66,3 +66,26 @@ export function evaluerSelection(source: string, selection: string, analyse?: An
     ? { statut: "balisage" }
     : { statut: "absent" };
 }
+
+const trop = (n: number): string => `${n} caractère${n > 1 ? "s" : ""} de trop`;
+
+/** La phrase française qui dit à Will pourquoi sa sélection ne convient pas (`null` si elle convient). */
+export function raisonSelection(
+  e: ReturnType<typeof evaluerSelection>,
+  nomChamp: string,
+): string | null {
+  switch (e.statut) {
+    case "ok":
+      return null;
+    case "vide":
+      return `Sélectionne d'abord ${nomChamp} dans le texte.`;
+    case "trop_long":
+      return `Le passage est trop long : ${trop(e.depasse)}. Sélectionne un passage plus court.`;
+    case "absent":
+      return "Ce passage n'est pas dans le chapitre affiché. Sélectionne-le à nouveau.";
+    case "balisage":
+      return "Ta sélection traverse de la mise en forme (gras, lien, terme du lexique). Choisis une phrase plus courte sans mise en forme, ou sélectionne le paragraphe entier.";
+    case "repete":
+      return `Ce passage apparaît ${e.nombre} fois dans le chapitre. Élargis ta sélection pour qu'il soit unique.`;
+  }
+}
