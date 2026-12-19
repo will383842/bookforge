@@ -1,0 +1,146 @@
+/**
+ * TARIFS de l'API Anthropic, en NANO-DOLLARS (`bigint`), jamais un flottant.
+ *
+ * Prix officiels au 19/12/2026, par million de jetons. 1 $ le million = 1 000 nano-dollars le
+ * jeton : le calcul est un produit d'entiers, exact. Un modèle sans prix est REFUSÉ
+ * (`modele_sans_prix`), jamais compté à 0 : un appel dont on ignore le prix ne part pas.
+ */
+
+import { erreurMotif } from "./garde";
+import type { LlmTokens } from "./types";
+
+export const NANO_PAR_DOLLAR = 1_000_000_000n;
+/** Une recherche web : 0,01 $. */
+export const PRIX_RECHERCHE_WEB_NANO = 10_000_000n;
+/** Jetons comptés par image jointe dans la réserve. */
+export const JETONS_PAR_IMAGE = 5_000n;
+/** Avec l'outil de recherche : 10 recherches au plus, et 400 000 jetons d'entrée en plus. */
+export const RECHERCHES_MAX = 10;
+export const JETONS_ENTREE_RECHERCHE = 400_000n;
+
+/** Nano-dollars PAR JETON. */
+export interface PrixModele {
+  entree: bigint;
+  ecriture5min: bigint;
+  ecriture1h: bigint;
+  lecture: bigint;
+  sortie: bigint;
+}
+
+/** Prix en dollars par million de jetons → nano-dollars par jeton (×1 000), en centièmes. */
+function prix(
+  entree: number,
+  e5: number,
+  e1h: number,
+  lecture: number,
+  sortie: number,
+): PrixModele {
+  // Les centièmes de dollar évitent tout flottant : 6,25 $ = 625 centièmes = 6 250 nano/jeton.
+  const n = (centiemes: number): bigint => BigInt(Math.round(centiemes * 100)) * 10n;
+  return {
+    entree: n(entree),
+    ecriture5min: n(e5),
+    ecriture1h: n(e1h),
+    lecture: n(lecture),
+    sortie: n(sortie),
+  };
+}
+
+const OPUS_ANCIEN = prix(5, 6.25, 10, 0.5, 25);
+const SONNET_45_46 = prix(3, 3.75, 6, 0.3, 15);
+
+export const TARIFS: Readonly<Record<string, PrixModele>> = Object.freeze({
+  "claude-opus-5-5": prix(4, 5, 8, 0.2, 20),
+  "claude-sonnet-5-5": prix(2, 2.5, 4, 0.1, 10),
+  "claude-opus-5": OPUS_ANCIEN,
+  "claude-opus-4-5": OPUS_ANCIEN,
+  "claude-opus-4-6": OPUS_ANCIEN,
+  "claude-opus-4-7": OPUS_ANCIEN,
+  "claude-opus-4-8": OPUS_ANCIEN,
+  "claude-sonnet-5": prix(2, 2.5, 4, 0.2, 10),
+  "claude-sonnet-4-5": SONNET_45_46,
+  "claude-sonnet-4-6": SONNET_45_46,
+});
+
+export function prixDuModele(model: string): PrixModele | undefined {
+  return Object.hasOwn(TARIFS, model) ? TARIFS[model] : undefined;
+}
+
+function prixOuRefus(model: string): PrixModele {
+  const p = prixDuModele(model);
+  if (p === undefined) throw erreurMotif("modele_sans_prix");
+  return p;
+}
+
+export type UsageFacturable = Pick<
+  LlmTokens,
+  "inputTokens" | "outputTokens" | "cacheCreationTokens" | "cacheReadTokens"
+> & { recherchesWeb?: number };
+
+/**
+ * Coût RÉEL d'un appel. L'écriture de cache dont la durée est inconnue est comptée au tarif
+ * 1 h (le plus cher) : mieux vaut compter un peu trop qu'oublier de l'argent.
+ */
+export function coutReel(usage: UsageFacturable, model: string): bigint {
+  const p = prixOuRefus(model);
+  return (
+    BigInt(usage.inputTokens) * p.entree +
+    BigInt(usage.outputTokens) * p.sortie +
+    BigInt(usage.cacheCreationTokens) * p.ecriture1h +
+    BigInt(usage.cacheReadTokens) * p.lecture +
+    BigInt(usage.recherchesWeb ?? 0) * PRIX_RECHERCHE_WEB_NANO
+  );
+}
+
+/** Octets UTF-8 d'un contenu, et nombre d'images (dont les données ne comptent pas en octets). */
+function peser(valeur: unknown, acc: { octets: bigint; images: bigint }): void {
+  if (typeof valeur === "string") {
+    acc.octets += BigInt(Buffer.byteLength(valeur, "utf8"));
+    return;
+  }
+  if (Array.isArray(valeur)) {
+    for (const bloc of valeur) peserBloc(bloc, acc);
+    return;
+  }
+  if (valeur !== undefined && valeur !== null) peserBloc(valeur, acc);
+}
+
+function peserBloc(bloc: unknown, acc: { octets: bigint; images: bigint }): void {
+  if (typeof bloc === "string") return peser(bloc, acc);
+  if (typeof bloc !== "object" || bloc === null) return;
+  const b = bloc as { type?: unknown; text?: unknown };
+  if (b.type === "image") {
+    acc.images += 1n;
+  } else if (b.type === "text" && typeof b.text === "string") {
+    peser(b.text, acc);
+  } else {
+    // Tour assistant renvoyé (outils, résultats de recherche) : on pèse son JSON.
+    acc.octets += BigInt(Buffer.byteLength(JSON.stringify(bloc), "utf8"));
+  }
+}
+
+/**
+ * Le PLUS qu'un appel puisse coûter : entrée estimée à ⌈octets UTF-8 ÷ 2⌉ (système et messages),
+ * 5 000 jetons par image, plus `max_tokens` de sortie. Avec `web_search` : 10 recherches et
+ * 400 000 jetons d'entrée en plus.
+ */
+export function coutMaximal(body: Record<string, unknown>, model: string): bigint {
+  const p = prixOuRefus(model);
+  const acc = { octets: 0n, images: 0n };
+  peser(body["system"], acc);
+  const messages = Array.isArray(body["messages"]) ? body["messages"] : [];
+  for (const message of messages) {
+    if (typeof message === "object" && message !== null) {
+      peser((message as { content?: unknown }).content, acc);
+    }
+  }
+  let entree = (acc.octets + 1n) / 2n + acc.images * JETONS_PAR_IMAGE;
+  let recherches = 0n;
+  const outils = Array.isArray(body["tools"]) ? body["tools"] : [];
+  if (outils.some((o) => (o as { name?: unknown } | null)?.name === "web_search")) {
+    recherches = BigInt(RECHERCHES_MAX);
+    entree += JETONS_ENTREE_RECHERCHE;
+  }
+  const sortie = BigInt(typeof body["max_tokens"] === "number" ? body["max_tokens"] : 0);
+  return entree * p.entree + sortie * p.sortie + recherches * PRIX_RECHERCHE_WEB_NANO;
+}
