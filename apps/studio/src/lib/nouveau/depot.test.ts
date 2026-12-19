@@ -1,0 +1,108 @@
+import { mkdtemp, rm, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { listerIdentifiants } from "../depot-local";
+import {
+  creerBrouillon,
+  enregistrerReponses,
+  lireBrouillon,
+  listerBrouillons,
+  supprimerBrouillon,
+} from "./depot";
+
+let dossier: string;
+beforeEach(async () => {
+  dossier = await mkdtemp(join(tmpdir(), "nouveau-"));
+  process.env.BOOKFORGE_CONSOLE_DIR = dossier;
+});
+afterEach(async () => {
+  delete process.env.BOOKFORGE_CONSOLE_DIR;
+  await rm(dossier, { recursive: true, force: true });
+});
+
+describe("dépôt des brouillons", () => {
+  it("crée un brouillon vide avec un identifiant de commande déjà fixé", async () => {
+    const b = await creerBrouillon();
+    expect(b.id).toMatch(/^b-/);
+    expect(b.idCommande).toMatch(/^c-/);
+    expect(b.etape).toBe(0);
+    expect(await lireBrouillon(b.id)).toEqual(b);
+  });
+
+  it("garde chaque réponse sur le disque et la retrouve après « fermeture »", async () => {
+    const b = await creerBrouillon();
+    const r = await enregistrerReponses(b.id, b.version, { titre: "Le prix du silence", etape: 1 });
+    expect(r.ok).toBe(true);
+    const relu = await lireBrouillon(b.id);
+    expect(relu && relu !== "abime" && relu.titre).toBe("Le prix du silence");
+    expect(relu && relu !== "abime" && relu.etape).toBe(1);
+  });
+
+  it("garde le titre au caractère près, y compris texte trop long", async () => {
+    const b = await creerBrouillon();
+    const titre = "É".repeat(260) + " « 7 » ";
+    await enregistrerReponses(b.id, b.version, { titre });
+    const relu = await lireBrouillon(b.id);
+    expect(relu && relu !== "abime" && relu.titre).toBe(titre);
+  });
+
+  it("ne change jamais l'identifiant de commande, même si on essaie", async () => {
+    const b = await creerBrouillon();
+    const r = await enregistrerReponses(b.id, b.version, { idCommande: "c-autre0001" } as never);
+    expect(r.ok).toBe(false);
+    const relu = await lireBrouillon(b.id);
+    expect(relu && relu !== "abime" && relu.idCommande).toBe(b.idCommande);
+  });
+
+  it("monte la version à chaque enregistrement et refuse une version périmée sans rien perdre", async () => {
+    const b = await creerBrouillon();
+    const a = await enregistrerReponses(b.id, b.version, { sujet: "Premier" });
+    expect(a.ok && a.brouillon.version).toBe(b.version + 1);
+    const perime = await enregistrerReponses(b.id, b.version, { sujet: "Second onglet" });
+    expect(perime.ok).toBe(false);
+    expect(!perime.ok && perime.conflit).toBe(true);
+    const relu = await lireBrouillon(b.id);
+    expect(relu && relu !== "abime" && relu.sujet).toBe("Premier");
+  });
+
+  it("refuse un champ inconnu et une valeur du mauvais type", async () => {
+    const b = await creerBrouillon();
+    expect((await enregistrerReponses(b.id, b.version, { evil: 1 } as never)).ok).toBe(false);
+    expect((await enregistrerReponses(b.id, b.version, { longueur: "x" } as never)).ok).toBe(false);
+  });
+
+  it("refuse un identifiant douteux sans toucher au disque", async () => {
+    expect(await lireBrouillon("../x")).toBe("absent");
+    const r = await enregistrerReponses("../x", 1, { titre: "a" });
+    expect(r.ok).toBe(false);
+  });
+
+  it("garde plusieurs brouillons, du plus récent au plus ancien", async () => {
+    const a = await creerBrouillon();
+    await new Promise((r) => setTimeout(r, 5));
+    const b = await creerBrouillon();
+    await enregistrerReponses(a.id, a.version, { titre: "Ancien mais retouché" });
+    const { brouillons } = await listerBrouillons();
+    expect(brouillons.map((x) => x.id)).toEqual([a.id, b.id]);
+  });
+
+  it("signale un brouillon illisible sans le perdre ni cacher les autres", async () => {
+    const b = await creerBrouillon();
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(join(dossier, "brouillons", "b-casse0001.json"), "{pas du json");
+    const { brouillons, abimes } = await listerBrouillons();
+    expect(brouillons.map((x) => x.id)).toEqual([b.id]);
+    expect(abimes).toHaveLength(1);
+    const fichiers = await readdir(join(dossier, "brouillons"));
+    expect(fichiers.some((f) => f.includes("abime"))).toBe(true);
+  });
+
+  it("supprime un brouillon, et seulement celui-là", async () => {
+    const a = await creerBrouillon();
+    const b = await creerBrouillon();
+    expect(await supprimerBrouillon(a.id)).toBe(true);
+    expect(await lireBrouillon(a.id)).toBe("absent");
+    expect(await listerIdentifiants("brouillons")).toEqual([b.id]);
+  });
+});
