@@ -10,7 +10,7 @@
     "state": "OPEN"
   },
   "bookforge#2": {
-    "isDraft": true,
+    "isDraft": false,
     "mergedAt": null,
     "state": "OPEN"
   },
@@ -25,7 +25,7 @@
     "state": "OPEN"
   },
   "bookforge#3": {
-    "isDraft": true,
+    "isDraft": false,
     "mergedAt": null,
     "state": "OPEN"
   }

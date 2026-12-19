@@ -1140,7 +1140,7 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
     expect(opf).toContain('properties="cover-image"');
   });
 
-  it("le kit KDP EN est HONNÊTE : livrable + déclaration + prix, métadonnées buzz absentes et DITES", async (ctx) => {
+  it("le kit KDP EN est HONNÊTE : livrable + déclaration + prix, métadonnées PENSÉES en anglais (D-106)", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const id = exige(ctx, runId, "run");
     const { existsSync, readFileSync } = await import("node:fs");
@@ -1155,7 +1155,14 @@ describe("le Livre d'Or EN est COMPLET, balises préservées, EPUB EN valide (ga
     expect(existsSync(join(dossier, "interieur-print.pdf"))).toBe(true);
     expect(existsSync(join(dossier, "couverture-ebook.jpg"))).toBe(true);
     const metadonnees = readFileSync(join(dossier, "metadonnees.md"), "utf8");
-    expect(metadonnees).toContain("Bureau du Buzz EN non exécuté");
+    // Depuis T5 (D-106), le kit EN porte SA description et SES mots-clés : ni le manque d'avant
+    // (D-031), ni un remplissage en français. Le repli sans T5 garde son propre test
+    // (`fabrication-traduction.casseur.test.ts`).
+    expect(metadonnees).not.toContain("Bureau du Buzz EN non exécuté");
+    expect(metadonnees).toContain("Back Up Your Files");
+    expect(metadonnees).toContain("A backup you have never restored is only a guess.");
+    expect(metadonnees).toContain("how to save family photos");
+    expect(metadonnees).not.toContain("Une sauvegarde jamais restaurée");
     expect(metadonnees).toContain("co.uk");
     // Les marchés anglophones SEULEMENT : un prix en euros n'a aucun sens sur une fiche
     // anglaise, et le kit EN n'en affiche pas (docs/12 §1.5).
