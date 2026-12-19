@@ -1147,6 +1147,7 @@ console injoignable depuis un autre appareil) à faire ; l'hôte des URL signée
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
 
 ### 3.8b — corrections PR 24 (19/12)
+
 Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` « télécharge » réparé
 (le contrat exige maintenant l'empreinte des fichiers publiés) ; test « raccourcis tes histoires »
 rétabli (message précis avant le refus générique du contrat). Dette : couverture branches du
