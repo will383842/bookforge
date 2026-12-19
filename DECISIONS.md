@@ -7524,6 +7524,20 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
+## D-168 — Cinquième profil de narration, neutre (4a.3-A)
+
+**Quoi.** Ajout du profil « Voix frontale qui démonte les idées reçues » : le style franc de la
+maquette « L'autoroute du millionnaire » n'avait aucun profil, donc aucune recette en 4a.3-B.
+La garde de `seed.ts` passe de 4 à 5 profils ; docs/03 et les comptes de
+`seed.integration.test.ts` suivent.
+
+**Pourquoi.** Arbitrage du pilote. Le texte est neutre : ni le titre, ni l'auteur, ni aucun nom
+d'inspiration. Un test de noms interdits (insensible à la casse et aux accents) le garantit pour
+toutes les recettes.
+
+**Impact.** `narrationPourPrompt` rend le même objet qu'avant (liste blanche) : la recette ne part
+dans aucune consigne avant 4a.3-B, un test du worker le prouve.
+
 ## D-171 — Corrections de la relecture de la PR 34 (juges de clarté, plafond, pièges)
 
 **Quoi.** (1) `checkSeedInvariants` attend 56 définitions de juges (28 clés × 2 langues), message compris ; aucune autre ligne de `seed.ts` touchée. (2) Le pire cas d'un appel ne compte les continuations `pause_turn` que si la requête porte un outil serveur ; un juge n'en a aucun, donc un seul appel par passage, mais la relance à 128 000 jetons reste comptée (jamais sous-estimer). `packages/llm` inchangé. Le refus de plafond dit le minimum nécessaire ; l'aide et l'exemple donnent `--plafond 100` (un appel de juge, en opus, réserve environ 66 $ au pire). (3) Le piège des fautes plantées est rattaché à J9-langue seul : la grille de L12-clarte ne couvre pas l'orthographe. (4) Les pièges `anecdote-sans-origine` et `mythe-hemispheres` fournissent faits et statuts d'histoires. (5) H-harmonie, X-exactitude et V-voix portent une règle d'abstention dans leur mission (FR et EN) : contexte vide = « NON JUGÉ », jamais une note favorable. (6) Les témoins subissent la même coupure « texte seul » que les pièges. (7) `JUGES_CLARTE_CLES` n'est défini que dans `packages/db/src/seed/judges.ts` (export `@bookforge/db/seed/judges` ajouté à `package.json`) ; le piège chiffre-schéma renvoie à 6.2-B2.

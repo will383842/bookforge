@@ -287,19 +287,44 @@ describe("gabarit sans fichier : placeholder explicite et absence déclarée", (
   });
 });
 
+/** Noms d'auteurs et de livres d'inspiration : jamais dans une recette (4a.3-A). */
+const NOMS_INTERDITS = [
+  "Hormozi",
+  "Kiyosaki",
+  "Carnegie",
+  "Père riche",
+  "Comment se faire des amis",
+  "autoroute du millionnaire",
+  "DeMarco",
+];
+
+function normaliser(texte: string): string {
+  return texte.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/** Rend les noms interdits trouvés (normalisés) dans le texte. */
+function nomsInterditsDansTexte(
+  texte: string,
+  interdits: readonly string[] = NOMS_INTERDITS,
+): string[] {
+  const t = normaliser(texte);
+  return interdits.map(normaliser).filter((n) => n.length > 0 && t.includes(n));
+}
+
 /* ------------------------------------------------------- plan de clarté 1.5 à 1.7 */
 
 describe("profils de narration et juges (plan de clarté)", () => {
-  it("seede 4 profils, dont « Williams Jullin », sans retirer les trois autres", async () => {
+  it("seede 5 profils, dont « Williams Jullin » et la voix frontale neutre, sans retirer les autres", async () => {
     const { NARRATION_SEEDS } = await import("./seed");
     const noms = NARRATION_SEEDS.map((profil) => profil.name);
-    expect(noms).toHaveLength(4);
+    expect(noms).toHaveLength(5);
     expect(noms).toEqual(
       expect.arrayContaining([
         "Fable à deux mentors",
         "Frontal provocateur",
         "Anecdotes en rafale bienveillantes",
         "Williams Jullin",
+        "Voix frontale qui démonte les idées reçues",
       ]),
     );
   });
@@ -410,6 +435,67 @@ describe("profils de narration et juges (plan de clarté)", () => {
       expect(texte, `${j.key} ${j.language}`).toContain(
         j.language === "fr" ? "seuil" : "threshold",
       );
+    }
+  });
+
+  it("chaque profil porte une recette de style valide (4a.3-A)", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    const { narrationMechanicsSchema } = await import("@bookforge/shared");
+    for (const profil of NARRATION_SEEDS) {
+      const parsed = narrationMechanicsSchema.parse(profil.mechanics);
+      const recette = parsed.recette;
+      expect(recette, profil.name).toBeDefined();
+      if (recette === undefined) continue;
+      for (const champ of ["ouverture", "moteur", "placeDuPrincipe", "fin"] as const) {
+        expect(recette[champ].length, `${profil.name} ${champ}`).toBeGreaterThan(10);
+      }
+      expect(recette.histoiresParChapitre.min, profil.name).toBeGreaterThanOrEqual(0);
+      expect(recette.histoiresParChapitre.max, profil.name).toBeGreaterThanOrEqual(
+        recette.histoiresParChapitre.min,
+      );
+    }
+  });
+
+  it("le contrôle des noms interdits attrape un nom d'auteur ou de livre (insensible à la casse et aux accents)", () => {
+    expect(nomsInterditsDansTexte("dans l'esprit d'Alex HORMOZI")).toContain("hormozi");
+    expect(nomsInterditsDansTexte("comme « Père riche, père pauvre »")).toContain("pere riche");
+    expect(nomsInterditsDansTexte("L'Autoroute du Millionnaire")).toContain(
+      "autoroute du millionnaire",
+    );
+    expect(nomsInterditsDansTexte("Une histoire puis une règle simple.")).toEqual([]);
+  });
+
+  it("aucun nom d'auteur ni de livre dans une recette, ni le nom ou la source du profil", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    for (const profil of NARRATION_SEEDS) {
+      const mecaniques = profil.mechanics as { recette?: unknown; inspiredBy?: string };
+      const recette = JSON.stringify(mecaniques.recette ?? "");
+      const interdits = [
+        ...NOMS_INTERDITS,
+        ...(mecaniques.inspiredBy !== undefined ? [mecaniques.inspiredBy] : []),
+        ...(profil.name === "Williams Jullin" ? [] : [profil.name]),
+      ];
+      expect(nomsInterditsDansTexte(recette, interdits), profil.name).toEqual([]);
+    }
+  });
+
+  it("la voix frontale neutre ne porte ni titre ni auteur d'inspiration", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    const profil = NARRATION_SEEDS.find(
+      (p) => p.name === "Voix frontale qui démonte les idées reçues",
+    );
+    expect(profil).toBeDefined();
+    const texte = JSON.stringify(profil);
+    expect(nomsInterditsDansTexte(texte)).toEqual([]);
+    expect(normaliser(texte)).not.toMatch(/autoroute|millionnaire|route/);
+  });
+
+  it("une recette ne demande jamais plus de 6 histoires par chapitre", async () => {
+    const { NARRATION_SEEDS } = await import("./seed");
+    for (const profil of NARRATION_SEEDS) {
+      const r = (profil.mechanics as { recette: { histoiresParChapitre: { max: number } } })
+        .recette;
+      expect(r.histoiresParChapitre.max, profil.name).toBeLessThanOrEqual(6);
     }
   });
 
