@@ -1207,3 +1207,7 @@ Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests
 ### Corrections PR 21 (3.3-a)
 
 Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.
+
+## 3.8e — corrections PR 25 (routine)
+
+Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.

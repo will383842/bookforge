@@ -22,7 +22,8 @@ const scene = lireScene();
 
 test("parcours — lancer un livre et arriver dans son atelier", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("lien-nouveau-livre").click();
+  // /nouveau est l'assistant (3.8d) ; l'ancien formulaire est à /nouveau/ancien.
+  await page.goto("/nouveau/ancien");
 
   await page.getByTestId("champ-titre").fill("Ranger sa vie numérique");
   await page.getByTestId("champ-sous-titre").fill("Trente minutes par semaine, pas plus");

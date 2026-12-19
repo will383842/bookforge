@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { source } from "@/lib/source";
+import { sourceConsole } from "@/lib/livres/serveur";
 import { enteteSecuriteFichier } from "@/lib/source/fichier-entetes";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export async function GET(
   if (nom === null || nom === "" || nom.length > 200) {
     return new Response("Fichier introuvable.", { status: 404 });
   }
-  const r = await source().ouvrirFichier(id, { nature: "publie", cle: nom });
+  const r = await sourceConsole().ouvrirFichier(id, { nature: "publie", cle: nom });
   if (!r.ok) {
     const statut = r.code === "introuvable" ? 404 : 502;
     return new Response(r.message, { status: statut });

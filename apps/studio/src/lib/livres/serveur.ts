@@ -3,6 +3,7 @@ import type { EtatLivre } from "@bookforge/shared";
 import { choisirSource, creerSourceDeTest, type SourceExemples } from "../source-exemples";
 import { identifiantCommande, source as sourceGithub } from "../source";
 import type { CodeErreur, SourceLivres } from "../source/types";
+import { listerIllisibles } from "./illisibles";
 import { origineLivre, type OrigineLivre } from "./origine";
 
 /**
@@ -42,14 +43,14 @@ export type LectureLivres =
   | { ok: false; code: CodeErreur; message: string };
 
 /**
- * Tous les livres, ou une raison lisible. Un livre illisible n'empêche pas les autres ; la
- * vraie source ignore pour l'instant un état invalide sans le signaler (voir DECISIONS.md).
+ * Tous les livres, ou une raison lisible. Un livre illisible n'empêche pas les autres et est
+ * toujours signalé (`problemes` de la vraie source, rapport de la source d'exemples).
  */
 export async function lireLivres(): Promise<LectureLivres> {
   const s = sourceConsole();
   const r = await s.listerLivres();
   if (!r.ok) return { ok: false, code: r.code, message: r.message };
-  const illisibles = "listerIllisibles" in s ? (s as SourceExemples).listerIllisibles() : [];
+  const illisibles = listerIllisibles(r, s as Partial<SourceExemples>);
   return {
     ok: true,
     livres: r.valeur,

@@ -32,6 +32,14 @@ export interface OptionsSourceExemples {
    * que l'écran refuse une empreinte périmée et garde le texte saisi.
    */
   changeAuPremierEnvoi?: readonly string[];
+  /**
+   * Livres dont le moteur refuse une commande APRÈS coup : l'envoi est accepté, la trace de
+   * refus n'apparaît dans `commandesTraitees` qu'à la deuxième lecture. Prouve que l'écran
+   * suit la commande jusqu'à son issue au lieu de s'arrêter à « envoyée ».
+   */
+  refusTardif?: readonly string[];
+  /** Livres servis « depuis le cache » (hors ligne, donnée ancienne), pour prouver les gestes désactivés. */
+  livresDuCache?: readonly string[];
   /** Livres dont la lecture échoue : la liste les signale, les autres restent. */
   illisibles?: readonly { id: string; titre?: string }[];
   maintenant?: () => Date;
@@ -79,6 +87,10 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
   const maintenant = options.maintenant ?? (() => new Date());
   const recues: Commande[] = [];
   const identifiants = new Map<string, number>();
+  const tardifs = new Set(options.refusTardif ?? []);
+  const duCache = new Set(options.livresDuCache ?? []);
+  /** Commandes envoyées dont la trace n'est pas encore écrite dans l'état du livre. */
+  const enAttente: { livre: string; id: string; refus: boolean; lecturesRestantes: number }[] = [];
 
   const ok = <T>(valeur: T): Resultat<T> => ({
     ok: true,
@@ -93,6 +105,34 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
   });
   const trouver = (id: string): EtatLivre | undefined =>
     courants.get(id) ?? livres.find((l) => l.id === id);
+  /** Écrit les traces arrivées à échéance (chaque lecture du livre rapproche l'échéance). */
+  const traiterEnAttente = (livre: string): void => {
+    for (let i = 0; i < enAttente.length; i++) {
+      const c = enAttente[i]!;
+      if (c.livre !== livre) continue;
+      if (c.lecturesRestantes > 0) {
+        c.lecturesRestantes -= 1;
+        continue;
+      }
+      enAttente.splice(i--, 1);
+      const e = trouver(livre);
+      if (e === undefined) continue;
+      const trace = c.refus
+        ? {
+            id: c.id,
+            resultat: "refusee" as const,
+            raison: "Le moteur n'a pas pu prendre cette demande en compte pour ce livre.",
+            le: maintenant().toISOString(),
+          }
+        : {
+            id: c.id,
+            resultat: "acceptee" as const,
+            raison: null,
+            le: maintenant().toISOString(),
+          };
+      courants.set(livre, { ...e, commandesTraitees: [...e.commandesTraitees, trace] });
+    }
+  };
   /** Le texte a changé : toutes les empreintes de l'accord attendu sont remplacées. */
   const changerTexte = (e: EtatLivre): EtatLivre => {
     const a = e.accordAttendu;
@@ -120,8 +160,12 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
           message: "Réponse de GitHub illisible ou inattendue.",
         };
       }
+      traiterEnAttente(livre);
       const e = trouver(livre);
-      return e === undefined ? introuvable() : ok(e);
+      if (e === undefined) return introuvable();
+      return duCache.has(livre)
+        ? { ok: true, valeur: e, lueLe: DATE_CACHE, depuisCache: true, alerte: "hors_ligne" }
+        : ok(e);
     },
     async lireTexte(livre, ref: RefContenu) {
       const e = trouver(livre);
@@ -166,6 +210,15 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
       recues.push(commande);
       const passage = recues.length;
       identifiants.set(commande.id, passage);
+      if (commande.type !== "lancer") {
+        const refus = tardifs.has(commande.livre);
+        enAttente.push({
+          livre: commande.livre,
+          id: commande.id,
+          refus,
+          lecturesRestantes: refus ? 1 : 0,
+        });
+      }
       return { statut: "envoyee", id: commande.id, passage };
     },
     async verifierEnvoi(id: string): Promise<ResultatEnvoi> {
@@ -174,9 +227,9 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
         ? { statut: "refusee", raison: "Commande inconnue." }
         : { statut: "envoyee", id, passage };
     },
-    async renvoyer(): Promise<ResultatEnvoi> {
-      // La source factice ne rend jamais « incertaine » : il n'y a rien à renvoyer.
-      return { statut: "refusee", raison: "Aucune commande incertaine à renvoyer." };
+    async renvoyer(brut: unknown): Promise<ResultatEnvoi> {
+      // La source factice ne perd jamais un envoi : un renvoi reconnaît l'identifiant, ou envoie.
+      return this.envoyer(brut);
     },
     async testerConnexion() {
       return ok({ expireLe: null });
@@ -200,7 +253,12 @@ export function choisirSource(env: Record<string, string | undefined>): ChoixSou
   return "exemples";
 }
 
+/** Date de la lecture gardée des livres « du cache ». */
+const DATE_CACHE = "2026-12-01T08:00:00.000Z";
+export const ID_LIVRE_DU_CACHE = "ex-credits-epuises";
 export const ID_LIVRE_ILLISIBLE = "ex-illisible";
+/** Livre dont le moteur refuse APRÈS coup une commande envoyée (preuve du suivi jusqu'à l'issue). */
+export const ID_LIVRE_REFUS_TARDIF = "ex-plafond-atteint";
 export const ID_LIVRE_PERIME = "ex-accord-perime";
 
 /**
@@ -219,5 +277,7 @@ export function creerSourceDeTest(): SourceExemples {
     livres: livresDeTest(),
     illisibles: [{ id: ID_LIVRE_ILLISIBLE, titre: "Un livre dont le fichier est abîmé" }],
     changeAuPremierEnvoi: [ID_LIVRE_PERIME],
+    refusTardif: [ID_LIVRE_REFUS_TARDIF],
+    livresDuCache: [ID_LIVRE_DU_CACHE],
   });
 }

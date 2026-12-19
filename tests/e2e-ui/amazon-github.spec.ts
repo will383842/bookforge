@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const PORT = process.env.BOOKFORGE_E2E_AMAZON ?? "4797";
+const PORT = process.env.BOOKFORGE_E2E_AMAZON ?? "4798";
 const URL_SERVEUR = `http://127.0.0.1:${PORT}`;
 
 let serveur: ChildProcess | undefined;
@@ -165,7 +165,10 @@ test("envoi : en attente, résultat retrouvé après rechargement, pas de second
   await page.reload();
   // Après F5 : le lien envoyé et son état sont là, le formulaire n'est pas rouvert.
   await expect(page.getByTestId("publie-dernier-envoi")).toContainText(LIEN_OK);
-  await expect(page.getByTestId("publie-statut")).toContainText("En attente de prise en compte");
+  // La source d'exemples traite la commande à la lecture suivante : l'issue doit s'afficher.
+  await expect(page.getByTestId("publie-statut")).toContainText(
+    "Prise en compte : ta publication est notée",
+  );
   await expect(page.getByTestId("champ-lien")).toHaveCount(0);
   expect(envois.n).toBe(1);
   expect(erreurs).toEqual([]);

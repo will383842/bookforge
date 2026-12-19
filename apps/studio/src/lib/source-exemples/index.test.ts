@@ -5,6 +5,7 @@ import {
   choisirSource,
   creerSourceDeTest,
   creerSourceExemples,
+  livresDeTest,
   PLAFOND_MAXIMAL_FACTICE_CENTIMES,
 } from "./index";
 
@@ -135,6 +136,16 @@ describe("texte qui change au premier envoi", () => {
   });
 });
 
+describe("renvoi", () => {
+  it("ne crée pas une seconde commande pour un identifiant connu", async () => {
+    const s = creerSourceExemples();
+    const cmd = { version: 1, id: "cmd-r-1", livre: "ex-en-cours", type: "arreter" };
+    await s.envoyer(cmd);
+    expect((await s.renvoyer(cmd)).statut).toBe("deja_envoyee");
+    expect(s.commandesRecues()).toHaveLength(1);
+  });
+});
+
 describe("choix de la source", () => {
   it("github par défaut", () => {
     expect(choisirSource({})).toBe("github");
@@ -154,28 +165,61 @@ describe("choix de la source", () => {
   });
 });
 
+describe("source d'exemples : traces des commandes (commandesTraitees)", () => {
+  const plafond = (id: string): Commande => ({
+    version: 1,
+    id,
+    livre: "ex-en-cours",
+    type: "changer_plafond",
+    plafondCentimes: 7000,
+  });
+  const tracesDe = async (s: ReturnType<typeof creerSourceExemples>, id: string) => {
+    const r = await s.lireLivre("ex-en-cours");
+    return r.ok ? r.valeur.commandesTraitees.find((t) => t.id === id) : undefined;
+  };
+
+  it("une commande acceptée laisse une trace « acceptee » à la lecture suivante", async () => {
+    const s = creerSourceDeTest();
+    const r = await s.envoyer(plafond("cmd-00000000-0000-4000-8000-000000000001"));
+    expect(r.statut).toBe("envoyee");
+    expect(await tracesDe(s, "cmd-00000000-0000-4000-8000-000000000001")).toMatchObject({
+      resultat: "acceptee",
+    });
+  });
+
+  it("refus tardif : envoyée, sans trace d'abord, puis « refusee » avec sa raison", async () => {
+    const s = creerSourceExemples({
+      livres: livresDeTest(),
+      refusTardif: ["ex-en-cours"],
+    });
+    const id = "cmd-00000000-0000-4000-8000-000000000002";
+    expect((await s.envoyer(plafond(id))).statut).toBe("envoyee");
+    expect(await tracesDe(s, id)).toBeUndefined();
+    const trace = await tracesDe(s, id);
+    expect(trace).toMatchObject({ resultat: "refusee" });
+    expect(trace?.raison).toMatch(/\S/);
+    // Une fois traitée, la trace reste, sans doublon.
+    const r = await s.lireLivre("ex-en-cours");
+    expect(r.ok && r.valeur.commandesTraitees.filter((t) => t.id === id).length).toBe(1);
+  });
+});
+
+describe("source d'exemples : livre du cache", () => {
+  it("rend la donnée avec sa date, marquée « du cache » et hors ligne", async () => {
+    const r = await creerSourceDeTest().lireLivre("ex-credits-epuises");
+    expect(r.ok && r.depuisCache).toBe(true);
+    expect(r.ok && r.alerte).toBe("hors_ligne");
+  });
+});
+
 describe("fiche Amazon fictive (3.8h)", () => {
   it("sert une fiche lisible en français et en anglais, rien pour une autre langue", async () => {
-    const src = creerSourceExemples();
+    const src = creerSourceDeTest();
     const fr = await src.lireTexte("ex-termine", { nature: "fiche", cle: "amazon" });
     expect(fr.ok && fr.valeur.texte).toContain("## Titre\nTenir un petit potager");
     const en = await src.lireTexte("ex-termine", { nature: "fiche", cle: "en" });
     expect(en.ok).toBe(true);
     const de = await src.lireTexte("ex-termine", { nature: "fiche", cle: "de" });
     expect(de.ok).toBe(false);
-  });
-});
-
-describe("renvoi (source factice)", () => {
-  it("n'a jamais de commande incertaine : tout renvoi est refusé, rien n'est enregistré", async () => {
-    const src = creerSourceExemples();
-    const r = await src.renvoyer({
-      version: 1,
-      id: "cmd-0099",
-      livre: "ex-en-cours",
-      type: "arreter",
-    });
-    expect(r.statut).toBe("refusee");
-    expect(src.commandesRecues()).toHaveLength(0);
   });
 });
