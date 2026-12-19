@@ -7,7 +7,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { errorMessage } from "@bookforge/shared";
+import { createLogger, errorMessage } from "@bookforge/shared";
 import { ErreurGarde, createApiKeyGateway, type MessagesClient } from "@bookforge/llm";
 import { z } from "zod";
 import { runSeeds, type PrismaClient } from "@bookforge/db";
@@ -18,6 +18,8 @@ import {
   resetTestDatabase,
 } from "@bookforge/db/testing";
 import { creerGardeDepense, creerGardeParRun } from "./garde-depense";
+import { mettreEnPauseSelonSortie } from "./run";
+import { rearmerLesPausesQuota } from "./dispatch";
 import { depenseDuLivre } from "./editions";
 
 let prisma: PrismaClient | undefined;
@@ -405,6 +407,90 @@ describe("garde d'argent contre une vraie base", () => {
       const id = await garde.reserver(demande(runId, D, { stepKey: "T1:en" }));
       const ligne = await db.llmCall.findUniqueOrThrow({ where: { id } });
       expect(ligne.language).toBe("en");
+    });
+  });
+
+  describe("arrêt d'argent : jamais de remise en route automatique", () => {
+    it("un run arrêté pour `plafond` reste arrêté au réveil des pauses de quota", async (ctx) => {
+      const db = exige(ctx);
+      const { runId } = await livreEtRun(db, "10.00");
+      await db.pipelineRun.update({ where: { id: runId }, data: { status: "running" } });
+      await mettreEnPauseSelonSortie(db, runId, {
+        status: "paused_quota",
+        reused: false,
+        message: "Plafond de 10,00 $ atteint.",
+        motifGarde: "plafond",
+      });
+      const apres = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+      expect(apres.status).toBe("paused_user");
+      expect(apres.pausedReason).toContain("plafond");
+      expect(apres.pausedReason).toContain("Plafond de 10,00 $ atteint.");
+
+      const ajoute: unknown[] = [];
+      const file = {
+        add: async (...a: unknown[]) => ajoute.push(a),
+        addBulk: async () => [],
+        getJob: async () => null,
+      };
+      const files = new Map(
+        (["llm", "render", "fabrication", "commands"] as const).map((n) => [n, file]),
+      ) as never;
+      const loin = new Date(Date.now() + 7 * 24 * 3_600_000);
+      const rapport = await rearmerLesPausesQuota(
+        { prisma: db, log: createLogger({ name: "t", level: "error" }) } as never,
+        files,
+        loin,
+      );
+      expect(rapport.find((l) => l.runId === runId)).toBeUndefined();
+      expect(ajoute).toHaveLength(0);
+      const encore = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+      expect(encore.status).toBe("paused_user");
+    });
+
+    for (const motif of ["plafond_absent", "modele_sans_prix", "echeance"] as const) {
+      it(`motif ${motif} : paused_user, motif enregistré`, async (ctx) => {
+        const db = exige(ctx);
+        const { runId } = await livreEtRun(db, "10.00");
+        await db.pipelineRun.update({ where: { id: runId }, data: { status: "running" } });
+        await mettreEnPauseSelonSortie(db, runId, {
+          status: "paused_quota",
+          reused: false,
+          message: "refus",
+          motifGarde: motif,
+        });
+        const apres = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+        expect(apres.status).toBe("paused_user");
+        expect(apres.pausedReason).toContain(motif);
+      });
+    }
+
+    it("une fenêtre de quota fermée (sans motif) reste une pause réveillable", async (ctx) => {
+      const db = exige(ctx);
+      const { runId } = await livreEtRun(db, "10.00");
+      await db.pipelineRun.update({ where: { id: runId }, data: { status: "running" } });
+      await mettreEnPauseSelonSortie(db, runId, {
+        status: "paused_quota",
+        reused: false,
+        message: "fenêtre fermée",
+      });
+      expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+        "paused_quota",
+      );
+    });
+
+    it("`reserve_impossible` (base en panne) reste une pause réveillable", async (ctx) => {
+      const db = exige(ctx);
+      const { runId } = await livreEtRun(db, "10.00");
+      await db.pipelineRun.update({ where: { id: runId }, data: { status: "running" } });
+      await mettreEnPauseSelonSortie(db, runId, {
+        status: "paused_quota",
+        reused: false,
+        message: "réserve",
+        motifGarde: "reserve_impossible",
+      });
+      expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+        "paused_quota",
+      );
     });
   });
 });

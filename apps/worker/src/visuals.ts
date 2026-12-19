@@ -61,6 +61,7 @@ import {
 } from "@bookforge/visuals";
 import { compilePrompt } from "@bookforge/prompts";
 import { planDesVisuels, resolveVariables, visuelPlanifie, type RunContext } from "./context";
+import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 
 /* ================================================================== outillage */
@@ -524,9 +525,7 @@ async function jugerImage(
   });
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {
-      throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint pendant ${stepKey}.`, {
-        stepKey,
-      });
+      throw erreurQuota(`Quota atteint pendant ${stepKey}.`, { stepKey }, result.failure);
     }
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
@@ -580,11 +579,7 @@ async function regenererVisuel(
     });
     if (!result.ok) {
       if (result.failure.kind === "quota_exhausted") {
-        throw new BookForgeError(
-          "LLM_QUOTA_REACHED",
-          `Quota atteint (régénération ${figKey}).`,
-          {},
-        );
+        throw erreurQuota(`Quota atteint (régénération ${figKey}).`, {}, result.failure);
       }
       throw new BookForgeError(
         "LLM_OUTPUT_INVALID",
@@ -641,7 +636,7 @@ async function regenererVisuel(
   });
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {
-      throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint (régénération ${figKey}).`, {});
+      throw erreurQuota(`Quota atteint (régénération ${figKey}).`, {}, result.failure);
     }
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",

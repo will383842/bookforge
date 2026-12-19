@@ -160,9 +160,15 @@ describe("J18 — le juge de maquette (D-090)", () => {
       ok: false,
       failure: { kind: "quota_exhausted", message: "Plafond atteint", motif: "plafond" },
     }));
-    await expect(
-      jugerMaquetteSansBloquer(deps, "run-3b", contexte(), "fr", APERCUS),
-    ).rejects.toThrow(/Quota atteint/);
+    const erreur = await jugerMaquetteSansBloquer(deps, "run-3b", contexte(), "fr", APERCUS).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect((erreur as Error).message).toMatch(/Quota atteint/);
+    // Le motif voyage : sans lui, le run serait réveillé tout seul au lieu d'être arrêté.
+    expect((erreur as { details?: Record<string, unknown> }).details?.["motifGarde"]).toBe(
+      "plafond",
+    );
   });
 
   it("toute AUTRE défaillance est avalée : la fabrication a déjà prouvé son PDF", async () => {

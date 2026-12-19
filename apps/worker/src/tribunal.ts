@@ -56,6 +56,7 @@ import {
   type RunContext,
 } from "./context";
 import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
+import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, upsertPiece, type ExecutorDeps } from "./execute";
 import { markRun } from "./run";
 
@@ -231,7 +232,7 @@ export function buildShuffledManuscript(pieces: readonly PieceEcrite[]): string 
 }
 
 function exigerVerdict(
-  outcome: { ok: boolean; failureKind?: string; failure?: string },
+  outcome: { ok: boolean; failureKind?: string; failure?: string; motifGarde?: string },
   quoi: string,
 ): void {
   if (outcome.ok) return;
@@ -242,7 +243,7 @@ function exigerVerdict(
     // déjà passés de cette boucle sont rejoués — le mock et l'idempotence par verdict
     // rendent ce rejeu sans double paiement réel côté fixtures ; côté production, c'est le
     // prix d'une salve interrompue, borné à une boucle.
-    throw new BookForgeError("LLM_QUOTA_REACHED", `Quota atteint pendant ${quoi}.`, { quoi });
+    throw erreurQuota(`Quota atteint pendant ${quoi}.`, { quoi }, { motif: outcome.motifGarde });
   }
   throw new BookForgeError(
     "LLM_OUTPUT_INVALID",
@@ -942,12 +943,12 @@ async function appliquerPasse(
      * chapitre. Pour une ressource qui revenait toute seule.
      */
     if (result.failure.kind === "quota_exhausted") {
-      throw new BookForgeError(
-        "LLM_QUOTA_REACHED",
+      throw erreurQuota(
         // Le `kind` de la passerelle reste NOMMÉ : il part dans `StepState.error` et dans
         // l'écran Journal, et c'est lui qui relie une pause à l'appel qui l'a causée (ADR-7).
         `Quota atteint pendant la passe ${pass} (${stepKey}) : ${result.failure.message}`,
         { stepKey, promptKey },
+        result.failure,
       );
     }
     throw new BookForgeError(
