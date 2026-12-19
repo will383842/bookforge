@@ -7541,3 +7541,14 @@ remise de l'ancienne photo si la fiche échoue. (8) « M. », « Dr. »… ne co
 
 **Impact.** `LectureJson` gagne l'état `illisible` ; `lireAuteur` rend aussi `"illisible"`.
 Aucun test existant affaibli (seules des gardes de type de tests ont été adaptées).
+## D-167 — Conversions console ↔ moteur : fonctions pures dans `scripts/lib/livre-github` (3.3-a)
+
+**Quoi.** Quatre fonctions pures, sans base ni réseau : `briefDepuisLancer` (commande `lancer` vers bref 2.1, jamais de troncature : refus nommant le champ ou l'histoire fautive, sans recopier le texte), `versCommandeMoteur` (accord, refaire un chapitre, arrêter, reprendre, changer le plafond ; le reste répond « Cette action n'est pas encore disponible. »), `construireEtat` (données brutes vers `etat.json`, validé par `etatLivreSchema`), `resumeAvantLancement` (avec `empreinteDemande`, 12 caractères).
+
+**Choix.** (1) La biographie n'est pas dans la commande `lancer` : elle vient d'un `contexte` (fiche d'auteur). (2) Le bref exige une promesse que la commande n'a pas : on reprend le sujet et on le signale. (3) Dépense : total arrondi vers le haut ; chaque répartition arrondie vers le bas, le reste va à la plus grosse ligne, donc somme exacte ; ventilation absente ou éloignée du total de plus d'un centime = erreur, jamais un reste caché. (4) `causePanne` n'est jamais le texte brut de l'erreur : une phrase choisie par famille (saturation, crédits, réseau, sinon générique). (5) L'empreinte de la demande ignore l'identifiant et l'ordre des clés, et normalise l'Unicode (NFC). (6) Les chapitres sont désignés par leur numéro, jamais par `Chapter.position`.
+
+**Écart.** `vitest.config.ts` : ajout de `scripts/lib/**/*.test.ts` à `include`, sinon les tests de cette tâche ne tournaient pas.
+
+**Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
+
+**Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
