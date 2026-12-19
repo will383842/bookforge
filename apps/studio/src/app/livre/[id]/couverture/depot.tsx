@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { useActionState } from "react";
 import { Bouton, Carte } from "@/components/ui";
 import { POIDS_MAX_OCTETS, type Cotes } from "@/lib/couverture-console/controle-image";
-import { deposerImage, type ResultatDepot } from "./depot-actions";
+import { deposerImage } from "./depot-actions";
+import type { ResultatDepot } from "@/lib/couverture-console/depot";
 
 const mo = (o: number): string => {
   const v = o / 1024 / 1024;
@@ -68,7 +69,11 @@ export function BlocDepot({ livre, cotes }: { livre: string; cotes: Cotes | null
                 Dimensions : {resultat.largeurPx} × {resultat.hauteurPx} px
               </li>
               <li>Poids : {mo(resultat.poidsOctets)}</li>
-              <li>Proportions : {resultat.proportions === "fait" ? "conformes" : "non fait"}</li>
+              <li>
+                {resultat.proportions === "fait"
+                  ? "Proportions conformes à la demande (seul le rapport largeur / hauteur est contrôlé)"
+                  : "Proportions : non fait"}
+              </li>
             </ul>
           </div>
         )}

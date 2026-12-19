@@ -1,62 +1,42 @@
 "use server";
 
-import { identifiantSchema } from "@bookforge/shared";
+import { revalidatePath } from "next/cache";
 import { chargerDemande, chargerEtat } from "@/lib/couverture-console/donnees";
-import { controlerImage, type VerdictImage } from "@/lib/couverture-console/controle-image";
 import { garderImage } from "@/lib/couverture-console/depot-image";
-import { estAncienLivre } from "@/lib/couverture-console/origine";
+import { traiterDepot, type ResultatDepot } from "@/lib/couverture-console/depot";
 
 /**
  * Dépôt de l'image de couverture d'un livre de la console (tâche 3.8g, point 5) : l'image
  * est CONTRÔLÉE puis GARDÉE SUR CE PC. Son envoi à GitHub n'est pas fait ici. L'ancien
- * import (`import-actions.ts`) reste celui des anciens livres.
+ * import (`import-actions.ts`) reste celui des anciens livres. Toute la logique est dans
+ * `lib/couverture-console/depot.ts` (testée) ; ici, seulement les vraies lectures.
+ *
+ * Après un dépôt réussi, la page est invalidée : les vues se mettent à jour sans rechargement.
  */
-export type ResultatDepot =
-  | { etat: "refusee"; raison: string }
-  | {
-      etat: "gardee";
-      format: "png" | "jpeg";
-      largeurPx: number;
-      hauteurPx: number;
-      poidsOctets: number;
-      proportions: "fait" | "non fait";
-    };
+export type { ResultatDepot };
 
 export async function deposerImage(
   _precedent: ResultatDepot | null,
   donnees: FormData,
 ): Promise<ResultatDepot> {
-  const livre = identifiantSchema.safeParse(donnees.get("livre"));
-  if (!livre.success || estAncienLivre(livre.data)) {
-    return { etat: "refusee", raison: "Livre introuvable : recharge la page." };
+  const livre = donnees.get("livre");
+  const resultat = await traiterDepot(livre, donnees.get("image"), {
+    async lireLivre(id) {
+      const lecture = await chargerEtat(id);
+      if (lecture.statut === "erreur") {
+        return lecture.code === "introuvable" || lecture.code === "identifiant"
+          ? { statut: "introuvable" }
+          : { statut: "illisible" };
+      }
+      if (lecture.statut !== "ok") return { statut: "introuvable" };
+      // Les cotes attendues viennent de la demande du livre, relue ici : le navigateur n'en envoie aucune.
+      const demande = await chargerDemande(lecture.etat);
+      return { statut: "ok", cotes: demande.statut === "ok" ? demande.cotes : null };
+    },
+    garder: garderImage,
+  });
+  if (resultat.etat === "gardee" && typeof livre === "string") {
+    revalidatePath(`/livre/${livre}/couverture`);
   }
-  const fichier = donnees.get("image");
-  if (!(fichier instanceof File)) {
-    return { etat: "refusee", raison: "Choisis une image à déposer." };
-  }
-  const octets = new Uint8Array(await fichier.arrayBuffer());
-
-  // Les cotes attendues viennent de la demande du livre, relue ici : le navigateur n'en envoie aucune.
-  let cotes = null;
-  const lecture = await chargerEtat(livre.data);
-  if (lecture.statut === "ok") {
-    const demande = await chargerDemande(lecture.etat);
-    if (demande.statut === "ok") cotes = demande.cotes;
-  }
-
-  const verdict: VerdictImage = controlerImage(octets, cotes);
-  if (!verdict.accepte) return { etat: "refusee", raison: verdict.raison };
-  try {
-    await garderImage(livre.data, octets, verdict.format);
-  } catch {
-    return { etat: "refusee", raison: "L'image n'a pas pu être gardée sur ce PC. Réessaie." };
-  }
-  return {
-    etat: "gardee",
-    format: verdict.format,
-    largeurPx: verdict.largeurPx,
-    hauteurPx: verdict.hauteurPx,
-    poidsOctets: verdict.poidsOctets,
-    proportions: verdict.proportions,
-  };
+  return resultat;
 }
