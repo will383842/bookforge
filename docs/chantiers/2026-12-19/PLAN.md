@@ -6,7 +6,8 @@
 - **Coder BookForge** : dans le cloud, avec ton forfait Max. Les tests tournent sur GitHub.
 - **Écrire les livres** : sur GitHub, dépôt privé, sans serveur à toi. Crédits API par défaut, passage au forfait Max possible entre deux étapes sans rien refaire.
 - **Ton PC** : Chrome seulement. Ni Docker ni travail lourd, donc mémoire épargnée. Les crédits API seuls ne suffisaient pas : il faut déplacer tout l'outil.
-- **Ton écran** : un formulaire en français dans Chrome, puis une page de suivi par livre (étape, dépense, textes à lire). Tu réponds « oui » ou « à revoir : … ». Je vérifie d'abord que ce formulaire marche en dépôt privé, sinon je fais une petite page sur ton PC.
+- **Ton écran** : la console BookForge qui existe déjà (apps/studio), avec son menu à gauche, rendue plus simple. Elle s'ouvre dans Chrome depuis ton PC, sans serveur. On garde son menu, ses couleurs et ce qui sert, on ne refait pas un second écran à côté. Une question à la fois, puis le suivi de chaque livre (étape, dépense, textes à lire) avec deux boutons, « Oui, continue » et « À revoir ». L'écriture reste sur GitHub. Le formulaire GitHub est construit d'abord et reste en secours. Rien n'est codé pour cet écran avant ton accord sur la maquette.
+- **Parler d'Axion-IA.com** : un interrupteur pour chaque livre, éteint par défaut. Éteint : aucune page, aucune mention. Allumé : une page à la fin, ou citée aussi dans les chapitres.
 
 ## L'équipe : 11 postes, aucun à ajouter
 - **Préparer** : stratège (promesse, « Le livre en 1 minute »), documentaliste (faits, histoires, questions des lecteurs), vérificateur des faits (avant et après l'écriture), architecte (une fiche détaillée par chapitre).
@@ -16,7 +17,7 @@
 - **Ordre de priorité** : clarté, puis vérité, puis type de livre, puis style.
 
 ## L'ordre pour chaque livre
-1. Questionnaire : ton titre, jamais changé, le type de livre, le sujet, le lecteur, tes histoires vraies, le style, le format. Résumé à confirmer avant toute dépense.
+1. Questionnaire : ton titre, jamais changé, le type de livre, le sujet, le lecteur, tes histoires vraies, le style, parler ou non d'Axion-IA.com, le format. Résumé à confirmer avant toute dépense.
 2. Stratégie, vraies questions des lecteurs, recherches, sommaire. Les faits faux sont retirés avant d'écrire. **Ton accord n° 1** : promesse et sommaire, chacun refusable séparément.
 3. Introduction et chapitre 1, lus par les lecteurs. **Ton accord n° 2.**
 4. Trois équipes écrivent trois chapitres à la fois, à partir du même dossier. Contrôle, correction, puis vérification des passages entre chapitres avant les trois suivants.
@@ -52,6 +53,13 @@
 
 Les étapes 2, 3 et une partie des 5 et 6 avancent pendant que tu lis l'essai.
 
+## Plusieurs langues, quand tu le demandes
+- Le livre français est d'abord terminé. Ensuite tu ajoutes une langue, le jour même ou des mois plus tard. Aucune ne part seule, et le français n'est jamais modifié.
+- **Claude traduit, avec son modèle le plus fort** à toutes les étapes, pas un traducteur phrase par phrase. Il lit tout le livre avant d'écrire, puis réécrit chaque chapitre comme un auteur du pays.
+- **Deux contrôles séparés** : un relecteur natif cherche ce qui sonne étranger, un autre compare au français (oubli, contresens, chiffre changé). Puis lecture du livre entier.
+- **Le premier livre de chaque langue est lu par un vrai natif** avant la vente.
+- Environ 10 à 15 $ par langue, à mesurer. Plafond proposé : 20 $.
+
 ## Interface et moteur en harmonie
 - Chaque question du formulaire est réellement utilisée par le moteur.
 - Chaque pause affiche un message et une réponse possible.
@@ -59,7 +67,7 @@ Les étapes 2, 3 et une partie des 5 et 6 avancent pendant que tu lis l'essai.
 
 ## Qualité du code, coût et durée
 - On ne repart pas de zéro : BookForge compte environ 117 000 lignes, tests compris, et son moteur est gardé.
-- 46 tâches, environ 14 000 lignes à écrire ou à modifier (estimation). Le croisement de 19 agents en a ajouté environ 4 400 : 87 remarques contrôlées, 77 confirmées, 8 déjà prévues, 2 fausses. Un second contrôle de 8 agents : 26 remarques, 24 confirmées et intégrées, 2 fausses. Sonnet code, Opus conçoit et relit l'argent, les clés et les données. Une relecture par tâche, davantage pour ces trois sujets.
+- 47 tâches, environ 14 000 lignes (sans compter l'écran moderne, ajouté ensuite) à écrire ou à modifier (estimation). Le croisement de 19 agents en a ajouté environ 4 400 : 87 remarques contrôlées, 77 confirmées, 8 déjà prévues, 2 fausses. Un second contrôle de 8 agents : 26 remarques, 24 confirmées et intégrées, 2 fausses. Sonnet code, Opus conçoit et relit l'argent, les clés et les données. Une relecture par tâche, davantage pour ces trois sujets.
 - **Par livre** : 20 à 75 $ de crédits API, probablement 35 à 40 $. C'est un calcul, la mesure viendra avec le premier livre. Plafond proposé : 60 $, alerte à 40 $.
 - **Durée** : écrire ce code représente environ 20 minutes de calcul pour moi. Les tests, les relectures, les corrections et tes lectures s'ajoutent et prendront bien plus. Je donnerai une durée totale après l'étape 1, mesurée.
 - **Fiche d'avancement habituelle** : pourcentage total, par étape, une ligne par tâche, dates, ce que j'attends de toi. Créée, dans `BookForge/avancement`.
