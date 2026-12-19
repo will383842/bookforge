@@ -38,7 +38,7 @@ function bloc(type: string, donnees: Buffer): Buffer {
 }
 
 /** Un VRAI PNG décodable par le navigateur : moitié gauche rouge, moitié droite bleue. */
-function pngDeuxMoities(largeur: number, hauteur: number): Buffer {
+function pngDeuxMoities(largeur: number, hauteur: number, poids = 0): Buffer {
   const ligne = Buffer.alloc(1 + largeur * 3);
   for (let x = 0; x < largeur; x++) {
     const o = 1 + x * 3;
@@ -55,6 +55,10 @@ function pngDeuxMoities(largeur: number, hauteur: number): Buffer {
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     bloc("IHDR", entete),
     bloc("IDAT", deflateSync(brut)),
+    // Bloc de texte ignoré par les lecteurs : alourdit le fichier sans l'abîmer.
+    ...(poids > 0
+      ? [bloc("tEXt", Buffer.concat([Buffer.from("poids\0"), Buffer.alloc(poids)]))]
+      : []),
     bloc("IEND", Buffer.alloc(0)),
   ]);
 }
@@ -176,7 +180,8 @@ test("12 Mo acceptés : gardée sur ce PC, vues à jour SANS recharger la page",
   await page.goto(PAGE);
   // Avant le dépôt : c'est l'image du livre qui est montrée.
   await expect(page.getByTestId("image-face")).toBeVisible();
-  await deposer(page, "couverture.png", "image/png", faussePng(3900, 2850, 12 * 1024 * 1024));
+  // Un vrai PNG de plus de 12 Mo : il doit se décoder, pas seulement passer le contrôle.
+  await deposer(page, "couverture.png", "image/png", pngDeuxMoities(3900, 2850, 12 * 1024 * 1024));
   await expect(page.getByTestId("image-gardee")).toContainText(
     "Image gardée sur ce PC. L'envoi au livre n'est pas encore branché.",
   );
@@ -256,7 +261,7 @@ test("une nouvelle image déposée remplace la précédente dans toutes les vues
   await expect(page.getByTestId("image-gardee")).toBeVisible();
   // Image identique : même version ; une autre image change l'adresse.
   expect(await adresse()).toBe(avant);
-  await deposer(page, "encore.png", "image/png", faussePng(3900, 2850, 20_000));
+  await deposer(page, "encore.png", "image/png", pngDeuxMoities(1300, 949));
   await expect.poll(adresse).not.toBe(avant);
 });
 
