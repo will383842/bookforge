@@ -145,6 +145,8 @@ async function poserIssue(
 ): Promise<void> {
   const r = await page.request.post(`${URL_BASE}/livre/${LIVRE}/schemas/exemple-commandes`, {
     data: { id, resultat, raison },
+    // Le proxy du studio refuse tout POST sans `Origin` exact.
+    headers: { origin: URL_BASE },
   });
   expect(r.status()).toBe(200);
 }
