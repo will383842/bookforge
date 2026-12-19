@@ -22,8 +22,8 @@
 import {
   collecterRemarques,
   empreinteRemarques,
+  lintDemandeAvecRemarques,
   remarquesPour,
-  texteAvecRemarques,
 } from "./remarques";
 import {
   BookForgeError,
@@ -466,10 +466,10 @@ export async function buildContext(
   // Remarques de l'auteur : TOUS les runs du livre (une deuxième reprise garde la première).
   const runsDuLivre = await prisma.pipelineRun.findMany({
     where: { bookId: run.book.id },
-    select: { createdAt: true, scope: true },
+    select: { kind: true, createdAt: true, scope: true },
     orderBy: { createdAt: "asc" },
   });
-  const remarques = collecterRemarques(runsDuLivre);
+  const remarques = collecterRemarques(runsDuLivre, (message) => deps.log.warn({ runId }, message));
 
   const chapters = await prisma.chapter.findMany({
     where: { bookId: run.book.id, language: step.locale ?? "fr" },
@@ -764,15 +764,17 @@ export async function executeStep(
   );
   // Remarques de l'auteur (3.5-a) : bloc ajouté à la FIN de la demande, lint de longueur
   // compris — il porte donc sur la demande complète.
-  const compiled = {
-    ...sansRemarques,
-    content: texteAvecRemarques(sansRemarques.content, remarquesDeLEtape),
-  };
-  const issues = lintPrompt(template, compiled, {
-    language: langueDeLint(step, template.key),
-    knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
-    moldForbidden: moldForbidden(ctx, template),
-  });
+  // Le contrôle de langue porte sur la demande SANS le bloc (PR 22 §6).
+  const { compiled, issues } = lintDemandeAvecRemarques(
+    (c) =>
+      lintPrompt(template, c, {
+        language: langueDeLint(step, template.key),
+        knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
+        moldForbidden: moldForbidden(ctx, template),
+      }),
+    sansRemarques,
+    remarquesDeLEtape,
+  );
   // La longueur réelle du prompt compilé est journalisée à chaque étape : c'est la seule
   // donnée qui permette de régler les bornes des gabarits sur du mesuré plutôt que sur une
   // estimation, et de voir venir un contexte qui enfle avant qu'il ne bloque le run.

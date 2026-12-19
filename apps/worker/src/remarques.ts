@@ -13,6 +13,7 @@
  */
 
 import { runScopeSchema, type Remarque } from "@bookforge/shared";
+import type { CompiledPrompt, LintIssue } from "@bookforge/prompts";
 
 /** Nombre de remarques gardées par cible : les plus récentes. */
 const PAR_CIBLE = 5;
@@ -22,12 +23,18 @@ export const EN_TETE_REMARQUES = "REMARQUES DE L'AUTEUR SUR LA VERSION PRÉCÉDE
 /** Cibles des étapes : table unique, lue par `remarquesPour`. */
 const A1 = new Set(["A1", "A1a", "A1b", "A1c"]);
 
-/** `{{`, `}}` et caractères de contrôle (sauf tabulation et fins de ligne) hors du texte. */
+/**
+ * `{{`, `}}` et caractères de contrôle (sauf tabulation et fins de ligne) hors du texte.
+ * Répété jusqu'à stabilité : `{{{{` donnait `{ {{ {`, qui contient encore `{{`. Chaque passage
+ * allonge le texte et retire une paire : la boucle se termine toujours.
+ */
 function neutraliser(texte: string): string {
-  return texte
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-    .replace(/\{\{/g, "{ {")
-    .replace(/\}\}/g, "} }");
+  let courant = texte.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+  for (;;) {
+    const suivant = courant.replace(/\{\{/g, "{ {").replace(/\}\}/g, "} }");
+    if (suivant === courant) return courant;
+    courant = suivant;
+  }
 }
 
 /** Les remarques (texte seul) qui concernent cette étape : les cinq dernières par cible. */
@@ -52,22 +59,38 @@ export function remarquesPour(stepKey: string, remarques: readonly Remarque[]): 
 }
 
 interface RunPourRemarques {
+  /** Seuls les runs `update-chapter` portent des remarques (reprise de chapitre, refus de point de contrôle). */
+  kind: string;
   createdAt: Date;
   scope: unknown;
 }
 
 /**
  * Toutes les remarques d'un livre, des plus anciennes aux plus récentes. `scope.reason` d'un
- * ancien run (avant 3.5-a) vaut remarque sur chacun de ses chapitres. Un scope illisible est
- * ignoré : il ne doit jamais bloquer une étape.
+ * ancien run (avant 3.5-a) vaut remarque sur chacun de ses chapitres. Seuls les runs
+ * `update-chapter` sont lus (un autre kind ne porte jamais de remarque d'auteur). Un scope
+ * illisible ne bloque jamais une étape, mais il LAISSE UN AVERTISSEMENT : une remarque de
+ * l'auteur n'est jamais perdue en silence.
  */
-export function collecterRemarques(runs: readonly RunPourRemarques[]): Remarque[] {
+export function collecterRemarques(
+  runs: readonly RunPourRemarques[],
+  avertir?: (message: string) => void,
+): Remarque[] {
   const vus = new Set<string>();
   const out: Remarque[] = [];
-  const ordonnes = [...runs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const ordonnes = runs
+    .filter((run) => run.kind === "update-chapter")
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   for (const run of ordonnes) {
+    if (run.scope === null || run.scope === undefined) continue;
     const lu = runScopeSchema.safeParse(run.scope);
-    if (!lu.success) continue;
+    if (!lu.success) {
+      avertir?.(
+        `Remarques : le périmètre du run du ${run.createdAt.toISOString()} est illisible ` +
+          `(${lu.error.issues[0]?.message ?? "forme inconnue"}) ; ses remarques ne sont pas appliquées.`,
+      );
+      continue;
+    }
     const { remarques, reason, chapterPositions } = lu.data;
     const ajouts: Remarque[] = [...(remarques ?? [])];
     if (reason !== undefined && reason.trim() !== "" && (remarques ?? []).length === 0) {
@@ -120,4 +143,42 @@ export function texteAvecRemarques(
  */
 export function empreinteRemarques(textes: readonly string[]): { remarquesAuteur?: string[] } {
   return textes.length === 0 ? {} : { remarquesAuteur: [...textes] };
+}
+
+/**
+ * Taille maximale du bloc de remarques qu'une étape de chapitre recevrait. Contrôlée dès la
+ * COMMANDE : refuser avant toute dépense vaut mieux qu'un prompt hors borne en pleine chaîne.
+ * Constante nommée, à ajuster sur du mesuré (les gabarits ont leur propre `maxChars`).
+ */
+export const LIMITE_BLOC_REMARQUES = 15_000;
+
+/** Le pire bloc, parmi les chapitres visés, une fois les nouvelles remarques ajoutées. */
+export function tailleMaxBloc(
+  remarques: readonly Remarque[],
+  chapitres: readonly number[],
+): number {
+  let pire = 0;
+  for (const chapitre of chapitres) {
+    const textes = remarquesPour(`E3:chapitre:${chapitre}`, remarques);
+    pire = Math.max(pire, blocRemarques(textes, "passe").length);
+  }
+  return pire;
+}
+
+/**
+ * La demande complète ET ses défauts. Le contrôle de LANGUE porte sur la demande SANS le bloc
+ * (un mot anglais dans une remarque ne bloque jamais un chapitre) ; tous les autres contrôles
+ * (longueur…) portent sur la demande réellement envoyée.
+ */
+export function lintDemandeAvecRemarques(
+  lint: (compiled: CompiledPrompt) => LintIssue[],
+  sans: CompiledPrompt,
+  textes: readonly string[],
+  variante: "etape" | "passe" = "etape",
+): { compiled: CompiledPrompt; issues: LintIssue[] } {
+  const compiled = { ...sans, content: texteAvecRemarques(sans.content, textes, variante) };
+  if (textes.length === 0) return { compiled, issues: lint(compiled) };
+  const estLangue = (i: LintIssue): boolean => i.code === "LANGUE_INCOHERENTE";
+  const issues = [...lint(compiled).filter((i) => !estLangue(i)), ...lint(sans).filter(estLangue)];
+  return { compiled, issues };
 }
