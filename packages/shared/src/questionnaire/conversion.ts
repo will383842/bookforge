@@ -18,7 +18,13 @@ import {
   LAUNCH_BRIEF_VERSION,
   type LaunchBrief,
 } from "../schemas/launch-brief";
-import { CHAINE_CLARTE_1, launchOptionsSchema, type LaunchOptions } from "../schemas/launch";
+import {
+  CHAINE_CLARTE_1,
+  launchOptionsSchema,
+  TARGET_WORDS_MAX,
+  TARGET_WORDS_MIN,
+  type LaunchOptions,
+} from "../schemas/launch";
 import { STYLE_CLES, STYLE_D_APRES_UN_LIVRE } from "./styles";
 import { TYPE_DE_LIVRE_CLES, typeDeLivre } from "./types-de-livre";
 
@@ -39,11 +45,22 @@ const styleSaisieSchema = z
   })
   .strict();
 
+/**
+ * Texte non vide après rognage et sans NUL. On REFUSE seulement : le texte accepté reste
+ * celui de l'auteur, au caractère près.
+ */
+function texteSansVide(messageVide: string, nom: string) {
+  return z
+    .string()
+    .refine((t) => t.trim().length > 0, messageVide)
+    .refine((t) => !t.includes("\u0000"), `${nom} contient un caractère interdit (NUL).`);
+}
+
 /** Ce que l'auteur remplit. Le titre est rendu tel quel : jamais rogné ni réécrit. */
 export const questionnaireSaisieSchema = z
   .object({
-    titre: z.string().min(1, "Un titre est obligatoire."),
-    sousTitre: z.string().min(1).optional(),
+    titre: texteSansVide("Un titre est obligatoire.", "Le titre"),
+    sousTitre: texteSansVide("Le sous-titre est vide.", "Le sous-titre").optional(),
     type: z.enum(TYPE_DE_LIVRE_CLES, { message: "Choisis un type de livre de la liste." }),
     style: styleSaisieSchema,
     sujet: launchBriefSchema.shape.sujet,
@@ -56,10 +73,17 @@ export const questionnaireSaisieSchema = z
     biographie: briefBiographieSchema,
     placeMarque: z.enum(BRIEF_PLACES_MARQUE).default("aucune"),
     /** Nombre de mots visé ; absent = défaut des options. */
-    targetWords: z.number().int().optional(),
+    targetWords: z.number().int().min(TARGET_WORDS_MIN).max(TARGET_WORDS_MAX).optional(),
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (v.style.cle !== STYLE_D_APRES_UN_LIVRE && v.style.livreModele) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["style", "livreModele"],
+        message: "Le livre modèle n'est admis que pour le style « D'après un livre ».",
+      });
+    }
     if (v.style.cle === STYLE_D_APRES_UN_LIVRE && !v.style.livreModele) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -156,7 +180,11 @@ const EN_LETTRES = nombresEnLettres();
 const NON_COMPTABLES = new Set([
   "an", "ans", "année", "années", "mois", "semaine", "semaines", "jour", "jours", "heure",
   "heures", "minute", "minutes", "seconde", "secondes", "euro", "euros", "dollar", "dollars",
-  "pour", "cent", "kg", "km", "m", "h", "min", "s",
+  "pour", "cent", "pourcent", "kg", "km", "m", "h", "min", "s",
+  "million", "millions", "milliard", "milliards", "millier", "milliers", "mille",
+  "mètre", "mètres", "metre", "metres", "kilo", "kilos", "kilomètre", "kilomètres",
+  "litre", "litres", "degré", "degrés", "lecteur", "lecteurs", "personnes", "pays",
+  "%", "€", "$",
 ]); // prettier-ignore
 const PETITS_MOTS = new Set([
   "de", "du", "des", "à", "au", "aux", "a", "en", "et", "ou", "par", "sur", "dans", "avec",

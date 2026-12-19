@@ -165,6 +165,39 @@ describe("questionnaireVersLivre", () => {
     expect(() => questionnaireVersLivre({ ...saisie, type: "fiction" as never })).toThrow();
   });
 
+  it("refuse un titre ou un sous-titre blanc ou contenant un NUL, sans rogner un titre valide", () => {
+    for (const mauvais of ["   ", "\u0020\u0020\u0020", "A\u0000B"]) {
+      expect(() => questionnaireVersLivre({ ...saisie, titre: mauvais })).toThrow(/titre/i);
+      expect(() => questionnaireVersLivre({ ...saisie, sousTitre: mauvais })).toThrow(
+        /sous-titre/i,
+      );
+    }
+    const { options } = questionnaireVersLivre({ ...saisie, titre: "  Sept…  " });
+    expect(options.title).toBe("  Sept…  ");
+  });
+
+  it("refuse un livre modèle sur un style qui n'est pas « d'après un livre »", () => {
+    const r = questionnaireSaisieSchema.safeParse({
+      ...saisie,
+      style: { cle: "voix-de-l-auteur", livreModele: { titre: "X", auteur: "Y" } },
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it("refuse les valeurs hors bornes de la saisie", () => {
+    expect(questionnaireSaisieSchema.safeParse({ ...saisie, targetWords: 10 }).success).toBe(false);
+    expect(questionnaireSaisieSchema.safeParse({ ...saisie, targetWords: 5_000_000 }).success).toBe(
+      false,
+    );
+    const histoires = Array.from({ length: 31 }, () => ({
+      texte: "H.",
+      origine: "auteur" as const,
+      accordPublication: true,
+      nomsChanges: false,
+    }));
+    expect(questionnaireSaisieSchema.safeParse({ ...saisie, histoires }).success).toBe(false);
+  });
+
   it("n'accepte aucun champ inconnu dans la saisie", () => {
     expect(questionnaireSaisieSchema.safeParse({ ...saisie, brand: "aucune" }).success).toBe(false);
   });
@@ -196,6 +229,12 @@ describe("nombreAnnonce", () => {
     "Un homme, une idée",
     "Les deux mentors",
     "1 secret",
+    "3 millions de lecteurs",
+    "13 mètres de haut",
+    "5 kilos en 30 jours",
+    "40 degrés à l'ombre",
+    "Les 4 litres du matin",
+    "20 pourcent de mieux",
     "",
   ])("« %s » n'annonce aucun nombre", (titre) => {
     expect(nombreAnnonce(titre)).toBeNull();
@@ -203,6 +242,10 @@ describe("nombreAnnonce", () => {
 
   it("garde le premier nombre annoncé quand une année suit", () => {
     expect(nombreAnnonce("7 habitudes de 2024")).toBe(7);
+  });
+
+  it("passe un âge placé avant le nombre annoncé", () => {
+    expect(nombreAnnonce("Dès 12 ans : 7 habitudes")).toBe(7);
   });
 
   it("ignore l'année même suivie d'un nom, et prend le nombre annoncé ensuite", () => {
