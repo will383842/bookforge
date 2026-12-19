@@ -155,6 +155,16 @@ describe("J18 — le juge de maquette (D-090)", () => {
     ).rejects.toThrow(/Quota atteint/);
   });
 
+  it("un REFUS DE LA GARDE D'ARGENT met aussi J18 en pause (kind conservé, motif en plus)", async () => {
+    const deps = fauxDeps(async () => ({
+      ok: false,
+      failure: { kind: "quota_exhausted", message: "Plafond atteint", motif: "plafond" },
+    }));
+    await expect(
+      jugerMaquetteSansBloquer(deps, "run-3b", contexte(), "fr", APERCUS),
+    ).rejects.toThrow(/Quota atteint/);
+  });
+
   it("toute AUTRE défaillance est avalée : la fabrication a déjà prouvé son PDF", async () => {
     const deps = fauxDeps(async () => ({
       ok: false,

@@ -7523,3 +7523,36 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## D-161 — La garde d'argent : réserver avant chaque appel payant, solder après (tâche 2.4-a)
+
+**Quoi.** Chaque appel payant de l'API facturée (`ApiKeyTransport.#appelerGarde`, seul endroit où
+il part) réserve son coût MAXIMAL auprès d'une `GardeDepense`, puis la solde au coût réel. Montants
+en nano-dollars `bigint` (`packages/llm/src/tarifs.ts`), jamais de flottant. Un modèle sans prix est
+refusé, jamais compté à 0. Implémentation base : `apps/worker/src/garde-depense.ts` (verrou
+`SELECT … FOR UPDATE` sur le livre, plafond = `PipelineRun.maxCostUsd` du run courant, dépense =
+somme de `COALESCE(costUsd, reservedUsd)` sur les lignes `reservedUsd IS NOT NULL` de TOUS les runs
+du livre). Le refus passe par la voie « quota » (`kind` reste `quota_exhausted`, champ `motif`
+ajouté) : les dix appelants le mettent déjà en pause sans perdre de tentative.
+
+**Pourquoi.** Sans plafond appliqué avant l'appel, un livre peut dépenser sans limite ; les
+relances (`max_tokens` à 128 000, `pause_turn`, schéma) multiplient les appels d'un seul `send`.
+
+**Choix où les consignes laissaient une marge.**
+
+- `enveloppe` (option de `creerGardeDepense`) : plafond absolu en nano-dollars ; le plafond effectif
+  est le plus petit de l'enveloppe et du plafond du run.
+- Garde obligatoire seulement en mode `api-key` (le seul facturé à l'appel). En forfait : aucune
+  réserve, 0 $, rien à garder.
+- `main.ts` (hors liste des fichiers autorisés) reçoit UNE ligne : le worker sert plusieurs livres,
+  donc `creerGardeParRun` déduit le livre du run. Sans elle, `passerelleDuMode` refuse de démarrer
+  en `api-key`. Écart minimal et nécessaire.
+- Un appel sans `runId` est refusé en mode réel (`reserve_impossible`) : pas de dépense hors livre.
+- Langue d'une ligne de `depenseDuLivre` : colonne `language`, sinon déduite de l'étape `T1:en`,
+  sinon français (la garde n'écrit pas encore la langue : elle viendra avec 2.4-b).
+- Les lignes `reservee`/`soldee` ne portent pas `outcome: "ok"` : les lecteurs de `tribunal.ts`
+  (idempotence par passe) ne les voient pas. Aucun changement nécessaire dans `tribunal.ts`.
+- Migration : aucune (colonnes de la 2.1 suffisantes).
+
+**Impact.** `LlmFailure.motif` (facultatif) ; `MotifGarde` ; `passerelleDuMode` accepte `garde` et
+`modeles`. Dette : `motif` `commande_en_attente` (arbitrage 5) sera ajouté par 3.3-b.
