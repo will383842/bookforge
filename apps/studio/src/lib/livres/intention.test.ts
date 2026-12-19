@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DELAI_SUIVI_MS,
+  delaiSuivi,
   TENTATIVES_SUIVI_MAX,
   cleContenu,
   doitChangerIdentifiant,
@@ -57,6 +58,10 @@ describe("suivi jusqu'à l'issue", () => {
     expect(TENTATIVES_SUIVI_MAX).toBeGreaterThan(0);
     expect(TENTATIVES_SUIVI_MAX).toBeLessThanOrEqual(20);
   });
+  it("première lecture rapide, les suivantes espacées", () => {
+    expect(delaiSuivi(0)).toBeLessThan(DELAI_SUIVI_MS);
+    expect(delaiSuivi(1)).toBe(DELAI_SUIVI_MS);
+  });
   it("acceptée", () => {
     expect(etatApresIssue(attente, { statut: "acceptee" })).toEqual({
       phase: "acceptee",
@@ -78,11 +83,7 @@ describe("suivi jusqu'à l'issue", () => {
   });
   it("toujours en attente : on continue, puis après la borne on propose d'actualiser", () => {
     expect(etatApresVerification(attente, { statut: "en_attente" }, 1)).toEqual(attente);
-    const fin = etatApresVerification(
-      attente,
-      { statut: "en_attente" },
-      TENTATIVES_SUIVI_MAX,
-    );
+    const fin = etatApresVerification(attente, { statut: "en_attente" }, TENTATIVES_SUIVI_MAX);
     expect(fin).toEqual({ phase: "attente_longue", id: "cmd-1" });
   });
   it("ne touche pas un état qui n'est plus en attente", () => {

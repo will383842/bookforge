@@ -56,7 +56,7 @@ describe("machine d'envoi d'une commande", () => {
   });
 });
 
-import { libelleEnvoi as libelle2, peutRecommencer } from "./envoi";
+import { libelleEnvoi as libelle2, peutAgir, peutRecommencer } from "./envoi";
 
 describe("phases ajoutées par le suivi", () => {
   it("acceptée : dit « prise en compte », boutons de nouveau actifs", () => {
@@ -69,5 +69,13 @@ describe("phases ajoutées par le suivi", () => {
     const e: EtatEnvoi = { phase: "attente_longue", id: "cmd-1" };
     expect(libelle2(e)).toMatch(/actualis/i);
     expect(commencerEnvoi(e)).toBeNull();
+  });
+});
+
+describe("donnée du cache", () => {
+  it("aucun geste sur une donnée venue du cache, même au repos", () => {
+    expect(peutAgir({ phase: "repos" }, true)).toBe(false);
+    expect(peutAgir({ phase: "repos" }, false)).toBe(true);
+    expect(peutAgir({ phase: "en_attente", id: "cmd-1" }, false)).toBe(false);
   });
 });

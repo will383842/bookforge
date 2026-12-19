@@ -5,6 +5,7 @@ import {
   choisirSource,
   creerSourceDeTest,
   creerSourceExemples,
+  livresDeTest,
   PLAFOND_MAXIMAL_FACTICE_CENTIMES,
 } from "./index";
 
@@ -151,5 +152,59 @@ describe("choix de la source", () => {
     expect(() => choisirSource(env)).toThrow();
     expect(choisirSource({ ...env, BOOKFORGE_E2E: "1" })).toBe("exemples");
     expect(() => choisirSource({ ...env, BOOKFORGE_E2E: "oui" })).toThrow();
+  });
+});
+
+describe("source d'exemples : traces des commandes (commandesTraitees)", () => {
+  const plafond = (id: string): Commande => ({
+    version: 1,
+    id,
+    livre: "ex-en-cours",
+    type: "changer_plafond",
+    plafondCentimes: 7000,
+  });
+  const tracesDe = async (s: ReturnType<typeof creerSourceExemples>, id: string) => {
+    const r = await s.lireLivre("ex-en-cours");
+    return r.ok ? r.valeur.commandesTraitees.find((t) => t.id === id) : undefined;
+  };
+
+  it("une commande acceptée laisse une trace « acceptee » à la lecture suivante", async () => {
+    const s = creerSourceDeTest();
+    const r = await s.envoyer(plafond("cmd-00000000-0000-4000-8000-000000000001"));
+    expect(r.statut).toBe("envoyee");
+    expect(await tracesDe(s, "cmd-00000000-0000-4000-8000-000000000001")).toMatchObject({
+      resultat: "acceptee",
+    });
+  });
+
+  it("refus tardif : envoyée, sans trace d'abord, puis « refusee » avec sa raison", async () => {
+    const s = creerSourceExemples({
+      livres: livresDeTest(),
+      refusTardif: ["ex-en-cours"],
+    });
+    const id = "cmd-00000000-0000-4000-8000-000000000002";
+    expect((await s.envoyer(plafond(id))).statut).toBe("envoyee");
+    expect(await tracesDe(s, id)).toBeUndefined();
+    const trace = await tracesDe(s, id);
+    expect(trace).toMatchObject({ resultat: "refusee" });
+    expect(trace?.raison).toMatch(/\S/);
+    // Une fois traitée, la trace reste, sans doublon.
+    const r = await s.lireLivre("ex-en-cours");
+    expect(r.ok && r.valeur.commandesTraitees.filter((t) => t.id === id).length).toBe(1);
+  });
+});
+
+describe("source d'exemples : renvoyer", () => {
+  it("refuse : elle n'a jamais de commande incertaine", async () => {
+    const r = await creerSourceDeTest().renvoyer({});
+    expect(r.statut).toBe("refusee");
+  });
+});
+
+describe("source d'exemples : livre du cache", () => {
+  it("rend la donnée avec sa date, marquée « du cache » et hors ligne", async () => {
+    const r = await creerSourceDeTest().lireLivre("ex-credits-epuises");
+    expect(r.ok && r.depuisCache).toBe(true);
+    expect(r.ok && r.alerte).toBe("hors_ligne");
   });
 });

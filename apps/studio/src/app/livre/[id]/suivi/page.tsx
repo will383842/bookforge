@@ -5,7 +5,7 @@ import { Check, CircleDashed, Loader, TriangleAlert } from "lucide-react";
 import { AppelAAgir, Bouton, EnPanne, EtatVide, HorsLigne, PlafondAtteint } from "@/components/ui";
 import { ActualisationDoucePage } from "@/lib/livres/actualisation-ecran";
 import { formaterDateHeure } from "@/lib/livres/dates";
-import { origineLivre } from "@/lib/livres/origine";
+import { messageOrigineInvalide, origineLivre } from "@/lib/livres/origine";
 import { lireUnLivre, nouvelIdentifiant } from "@/lib/livres/serveur";
 import {
   LIBELLES_CHAPITRE,
@@ -44,7 +44,12 @@ export default async function SuiviPage({
   params: Promise<{ id: string }>;
 }): Promise<ReactNode> {
   const { id } = await params;
-  if (origineLivre(id) !== "github") {
+  const origine = origineLivre(id);
+  if (origine === "invalide") {
+    const m = messageOrigineInvalide();
+    return <EtatVide titre={m.titre} explication={m.explication} />;
+  }
+  if (origine !== "github") {
     return (
       <EtatVide
         titre="Ancien livre"
@@ -68,11 +73,7 @@ export default async function SuiviPage({
         <h2 className="text-xl font-bold text-danger">Je n'arrive pas à lire ce livre</h2>
         <p>{lecture.message}</p>
         <p className="text-encre-douce">Rien n'est perdu. Réessaie dans un instant.</p>
-        <ActualisationDoucePage
-          lueLe={new Date().toISOString()}
-          livreEnCours={false}
-          depuisCache={false}
-        />
+        <ActualisationDoucePage lueLe={null} livreEnCours={false} depuisCache={false} />
       </section>
     );
   }
@@ -88,6 +89,7 @@ export default async function SuiviPage({
       peutPlafond={!["brouillon", "ancien", "termine"].includes(e.etat)}
       totalCentimes={e.depense.totalCentimes}
       plafondCentimes={e.depense.plafondCentimes}
+      depuisCache={lecture.depuisCache || lecture.horsLigne}
       ids={{
         arreter: nouvelIdentifiant(),
         reprendre: nouvelIdentifiant(),

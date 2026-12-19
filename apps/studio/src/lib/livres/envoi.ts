@@ -10,14 +10,26 @@ export type EtatEnvoi =
   | { phase: "envoi" }
   | { phase: "en_attente"; id: string }
   | { phase: "incertaine"; id: string }
+  | { phase: "acceptee"; id: string }
+  | { phase: "attente_longue"; id: string }
   | { phase: "refusee"; raison: string; perimee?: boolean };
 
 export const etatInitial: EtatEnvoi = { phase: "repos" };
 
 /** Passe à « envoi », ou `null` si un envoi ou une attente est déjà en cours (double clic). */
 export function commencerEnvoi(e: EtatEnvoi): EtatEnvoi | null {
-  if (e.phase === "envoi" || e.phase === "en_attente") return null;
+  if (e.phase === "envoi" || e.phase === "en_attente" || e.phase === "attente_longue") return null;
   return { phase: "envoi" };
+}
+
+/** Le geste est permis : pas d'envoi ni d'attente en cours, et pas une donnée du cache. */
+export function peutAgir(e: EtatEnvoi, depuisCache: boolean): boolean {
+  return !depuisCache && peutRecommencer(e);
+}
+
+/** Les boutons de l'écran sont actifs : ni envoi ni attente en cours. */
+export function peutRecommencer(e: EtatEnvoi): boolean {
+  return commencerEnvoi(e) !== null;
 }
 
 const PERIME = /texte a changé/i;
@@ -46,6 +58,10 @@ export function libelleEnvoi(e: EtatEnvoi): string {
       return "En attente de prise en compte. Le moteur n'a pas encore répondu.";
     case "incertaine":
       return "L'envoi est incertain : on ne sait pas s'il est arrivé. Tu peux réessayer, rien ne sera envoyé deux fois.";
+    case "acceptee":
+      return "Prise en compte par le moteur.";
+    case "attente_longue":
+      return "Le moteur n'a toujours pas répondu. Appuie sur Actualiser pour revoir où il en est.";
     case "refusee":
       return `Refusé : ${e.raison}`;
   }
