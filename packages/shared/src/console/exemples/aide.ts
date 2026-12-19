@@ -48,6 +48,7 @@ export const commun = {
   schemas: [],
   couverture: null,
   fichiersPublies: [],
+  commandesTraitees: [],
   causePanne: null,
   phraseEtat: "Rien à faire pour toi.",
   derniereNouvelle: null,

@@ -276,7 +276,7 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
       ? await passerelleDuMode(runtime.config, {
           secretsDir: runtime.paths.secrets,
           // ADR-7 : chaque appel écrit sa ligne `LlmCall` AVANT de retourner (docs/05 §2).
-          journal: createPrismaJournal(prisma),
+          journal: createPrismaJournal(prisma, (message) => log.warn(message)),
         })
       : { mode: "injectée" as const, gateway: options.gateway };
   log.info({ mode: choisie.mode }, "passerelle LLM choisie (docs/05 §1)");

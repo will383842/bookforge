@@ -21,7 +21,9 @@ export * from "./judge";
 export * from "./pipeline";
 export * from "./fabrication";
 export * from "./launch";
+export * from "./launch-brief";
 
+import { launchBriefSchema } from "./launch-brief";
 import { jsonSchemaDocumentSchema } from "./common";
 import { narrationMechanicsSchema, sampleTextsSchema, styleGuideSchema } from "./persona";
 import { moldConfigSchema } from "./mold";
@@ -69,6 +71,7 @@ export const JSON_FIELD_SCHEMAS: Readonly<Record<JsonFieldKey, ZodTypeAny>> = Ob
 
   // ------------------------------------------------------------ livre et éditions
   "Book.sliders": slidersSchema,
+  "Book.launchBrief": launchBriefSchema,
   "Book.identityCard": identityCardSchema,
   "Book.bible": bookBibleSchema,
   "Series.sharedBible": sharedBibleSchema,
