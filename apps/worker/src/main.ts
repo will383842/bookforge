@@ -69,12 +69,6 @@ export interface WorkerHandle {
   close(): Promise<void>;
 }
 
-/**
- * Diffuse les événements de progression aux clients WebSocket connectés.
- *
- * Ils arrivent par Redis pub/sub plutôt que directement : le worker peut être redémarré ou
- * multiplié sans que l'UI perde le fil, et c'est Redis qui porte la diffusion (docs/02 §3).
- */
 /** Adresse d'écoute : la boucle locale SEULEMENT, jamais les autres interfaces de la machine. */
 export const ADRESSE_ECOUTE_WEBSOCKET = "127.0.0.1";
 
@@ -94,6 +88,12 @@ function portConsoleConfigure(): number {
   return Number.isInteger(brut) && brut > 0 && brut < 65536 ? brut : PORTS.studio;
 }
 
+/**
+ * Diffuse les événements de progression aux clients WebSocket connectés.
+ *
+ * Ils arrivent par Redis pub/sub plutôt que directement : le worker peut être redémarré ou
+ * multiplié sans que l'UI perde le fil, et c'est Redis qui porte la diffusion (docs/02 §3).
+ */
 export function startWebSocketServer(
   port: number = PORTS.websocket,
   portConsole: number = portConsoleConfigure(),
@@ -102,6 +102,8 @@ export function startWebSocketServer(
   broadcast(event: ProgressEvent): void;
   /** Le port RÉELLEMENT écouté — `0` demande un port libre, ce dont les tests ont besoin. */
   port(): number;
+  /** L'adresse RÉELLEMENT liée par le serveur (« 127.0.0.1 », jamais « :: » ni « 0.0.0.0 »). */
+  adresse(): string;
 } {
   const clients = new Set<WebSocket>();
   /**
@@ -151,6 +153,10 @@ export function startWebSocketServer(
 
   return {
     port: portEcoute,
+    adresse: () => {
+      const adresse = server.address();
+      return typeof adresse === "object" && adresse !== null ? adresse.address : "";
+    },
     broadcast: (event) => {
       const payload = JSON.stringify(event);
       for (const socket of clients) {

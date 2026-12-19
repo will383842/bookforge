@@ -58,6 +58,11 @@ describe("le port du canal temps réel", () => {
   });
 });
 
+/** Toutes les entrées de `ports:` du compose, quelle qu'en soit la forme (courte ou longue). */
+function portsPublies(texte: string): string[] {
+  return [...texte.matchAll(/^\s*-\s*"?(\d[^"\s]*|:[^"\s]*)"?\s*$/gm)].map((m) => m[1]!);
+}
+
 describe("sécurité locale du canal temps réel", () => {
   async function ouvrir(origine?: string): Promise<"ouvert" | "refuse"> {
     const base = await demarrer();
@@ -78,16 +83,9 @@ describe("sécurité locale du canal temps réel", () => {
   it("écoute sur 127.0.0.1 seulement", async () => {
     await demarrer();
     expect(ADRESSE_ECOUTE_WEBSOCKET).toBe("127.0.0.1");
-    // Le serveur n'est pas lié à toutes les interfaces.
-    const { createConnection } = await import("node:net");
-    const adresse = await new Promise<string>((resolve, reject) => {
-      const s = createConnection({ host: "127.0.0.1", port: serveur!.port() }, () => {
-        resolve(s.remoteAddress ?? "");
-        s.destroy();
-      });
-      s.on("error", reject);
-    });
-    expect(adresse).toBe("127.0.0.1");
+    // L'adresse réellement liée par le socket d'écoute, pas celle qu'on a eu l'idée de joindre :
+    // sans hôte, Node écoute sur « :: » et ce test doit rougir.
+    expect(serveur!.adresse()).toBe("127.0.0.1");
   });
 
   it("refuse une origine étrangère", async () => {
@@ -112,7 +110,21 @@ describe("sécurité locale du canal temps réel", () => {
   it("docker-compose ne publie Postgres et Redis que sur 127.0.0.1", async () => {
     const { readFileSync } = await import("node:fs");
     const texte = readFileSync(new URL("../../../docker-compose.yml", import.meta.url), "utf8");
-    const ports = [...texte.matchAll(/^\s*-\s*"([^"]*:\d+:\d+)"/gm)].map((m) => m[1]);
+    const ports = portsPublies(texte);
     expect(ports).toEqual(["127.0.0.1:5433:5432", "127.0.0.1:6380:6379"]);
+  });
+
+  it("le contrôle des ports Docker refuse aussi les formes courtes", () => {
+    const mauvais = ["8080:80", "0.0.0.0:5433:5432", "5432", "5433:5432/tcp", ":5433:5432"];
+    for (const port of mauvais) {
+      const ports = portsPublies(`    ports:\n      - "${port}"\n`);
+      expect(
+        ports.every((p) => p.startsWith("127.0.0.1:")),
+        port,
+      ).toBe(false);
+    }
+    expect(portsPublies('    ports:\n      - "127.0.0.1:5433:5432"\n')).toEqual([
+      "127.0.0.1:5433:5432",
+    ]);
   });
 });
