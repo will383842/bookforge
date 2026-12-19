@@ -14,7 +14,7 @@
 - Dix routines cloud lancées entre 23 h 03 et 23 h 06 (consignes : `CONSIGNES-VAGUE-4.md`, `CONSIGNE-3-8B.md`) : correction 1.5 (#11), correction 2.1 (#12), 3.8a reprises, 3.8b, 3.8c, 3.8m, 6.2 partie A, 6.3, L1, sécurité locale.
 - 6.3 et L1 partent de la branche 2.1 : fusionner #12 d'abord.
 - #12 : relue par Sonnet, audit Opus « à corriger » (montants, langue par défaut, contrôle complet). Revérifier les corrections avant la fusion.
-- En conception Opus : 2.4, 3.1, 3.2, 3.3, 3.5 ; puis 4a, 5.2 et 6.2 partie B. Obligations de sécurité de `livre.yml` : fin de `CONSIGNE-3-8B.md`.
+- Vague 5 (`CONSIGNES-VAGUE-5.md`, arbitrages en fin de fichier) : lancées 2.4-a, 3.5-a (départ branche 2.1), 3.2-a, 3.3-a ; ensuite 2.4-b, 3.5-b, puis 3.1, 3.2-b, 3.3-b. En conception Opus : 4a, 5.2, 6.2 partie B.
 - Ensuite : écrans 3.8d à 3.8l, puis étapes 4a, 4b, 5, 6, 7 et langues selon `dep` dans `fiches.json`.
 - À faire avant tout livre lancé sur ce PC : relancer le seed (profil « Williams Jullin » ajouté par #6).
 
