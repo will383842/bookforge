@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { BandeauErreur, EtatVide } from "@/components/ui";
+import { phraseBrouillonsAbimes } from "@/lib/nouveau/controle";
 import { listerBrouillons, type ListeBrouillons as Liste } from "@/lib/nouveau/depot";
 import { BoutonCommencer, ListeBrouillons } from "./liste";
 
@@ -58,12 +59,7 @@ export default async function NouveauLivre({
 
       {liste.abimes.length > 0 && (
         <div className="rounded-[var(--radius-carte)] border border-danger/40 bg-danger-doux px-5 py-4">
-          <p className="font-medium text-danger">
-            {liste.abimes.length === 1
-              ? "Un brouillon était illisible"
-              : `${liste.abimes.length} brouillons étaient illisibles`}
-            , il a été mis de côté sans être effacé.
-          </p>
+          <p className="font-medium text-danger">{phraseBrouillonsAbimes(liste.abimes.length)}</p>
         </div>
       )}
 

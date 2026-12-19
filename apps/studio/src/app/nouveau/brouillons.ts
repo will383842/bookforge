@@ -9,6 +9,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { identifiantValide } from "@/lib/depot-local";
+import { controlerPourLancer, type ResultatControle } from "@/lib/nouveau/controle";
 import {
   creerBrouillon,
   enregistrerReponses,
@@ -52,5 +53,15 @@ export async function supprimerUnBrouillon(id: string): Promise<{ ok: boolean }>
     return { ok };
   } catch {
     return { ok: false };
+  }
+}
+
+/** Le contrat accepte-t-il la commande « lancer » de CE brouillon, tel qu'il est sur le disque ? */
+export async function verifierLancement(id: string): Promise<ResultatControle> {
+  if (!identifiantValide(id)) return { ok: false, raison: "Brouillon introuvable." };
+  try {
+    return await controlerPourLancer(id);
+  } catch {
+    return { ok: false, raison: "Le contrôle n'a pas pu se faire : réessaie dans un instant." };
   }
 }

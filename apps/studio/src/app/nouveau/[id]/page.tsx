@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import type { Route } from "next";
 import { EtatVide } from "@/components/ui";
 import { listerAuteurs } from "@/lib/auteurs/service";
 import { identifiantValide } from "@/lib/depot-local";
@@ -18,8 +19,22 @@ export default async function EcranBrouillon({
 }): Promise<ReactNode> {
   const { id } = await params;
   const brouillon = identifiantValide(id)
-    ? await lireBrouillon(id).catch(() => "absent" as const)
+    ? await lireBrouillon(id).catch(() => "indisponible" as const)
     : "absent";
+
+  if (brouillon === "indisponible") {
+    return (
+      <EtatVide
+        titre="Ton brouillon n'est pas lisible pour l'instant."
+        explication="Il n'est pas perdu : le disque n'a pas répondu. Réessaie dans un instant."
+        action={
+          <Link href={`/nouveau/${id}` as Route} className={lien}>
+            Réessayer
+          </Link>
+        }
+      />
+    );
+  }
 
   if (brouillon === "absent" || brouillon === "abime") {
     return (

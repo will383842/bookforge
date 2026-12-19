@@ -131,6 +131,21 @@ describe("brouillon", () => {
       ).toBeDefined();
       expect(erreursEcran(complet(), "longueur")).toEqual({});
     });
+    it("plafond : au-dessus du maximum, le message parle du maximum et non du minimum", () => {
+      const m = erreursEcran(
+        { ...complet(), plafondCentimes: 100_000_100 },
+        "paiement",
+      ).plafondCentimes;
+      expect(m).toMatch(/1 000 000 \$/);
+      expect(m).not.toMatch(/au moins/);
+      expect(
+        erreursEcran({ ...complet(), plafondCentimes: 100_000_000 }, "paiement").plafondCentimes,
+      ).toBeUndefined();
+      expect(
+        erreursEcran({ ...complet(), plafondCentimes: 50 }, "paiement").plafondCentimes,
+      ).toMatch(/au moins 1 \$/);
+    });
+
     it("plafond : au moins 1 $, entier de centimes", () => {
       expect(
         erreursEcran({ ...complet(), plafondCentimes: 50 }, "paiement").plafondCentimes,

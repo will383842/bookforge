@@ -159,3 +159,57 @@ describe("dépôt des brouillons : cas limites", () => {
     expect(await listerBrouillons()).toEqual({ brouillons: [], abimes: [] });
   });
 });
+
+describe("dépôt des brouillons : valeur refusée et disque", () => {
+  it("une valeur refusée n'empêche pas d'enregistrer les autres, et elle est nommée", async () => {
+    const b = await creerBrouillon();
+    const r = await enregistrerReponses(b.id, b.version, { longueur: -5, titre: "Un bon titre" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.refus.longueur).toMatch(/longueur/i);
+    expect(lu(await lireBrouillon(b.id)).titre).toBe("Un bon titre");
+    expect(lu(await lireBrouillon(b.id)).longueur).toBe(b.longueur);
+  });
+
+  it("un texte de plus de 20 fois la limite est refusé seul, par son nom", async () => {
+    const b = await creerBrouillon();
+    const r = await enregistrerReponses(b.id, b.version, {
+      titre: "x".repeat(200 * 20 + 1),
+      sujet: "Un sujet",
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(Object.keys(r.refus)).toEqual(["titre"]);
+    expect(r.refus.titre).toMatch(/titre/i);
+    expect(lu(await lireBrouillon(b.id)).sujet).toBe("Un sujet");
+  });
+
+  it("un champ inconnu est refusé par son nom, sans bloquer le reste", async () => {
+    const b = await creerBrouillon();
+    const r = await enregistrerReponses(b.id, b.version, { idCommande: "pirate", titre: "Ok" });
+    expect(r.ok && Object.keys(r.refus)).toEqual(["idCommande"]);
+    expect(lu(await lireBrouillon(b.id)).idCommande).toBe(b.idCommande);
+    expect(lu(await lireBrouillon(b.id)).titre).toBe("Ok");
+  });
+
+  it("tout accepté : aucun refus", async () => {
+    const b = await creerBrouillon();
+    const r = await enregistrerReponses(b.id, b.version, { titre: "Ok" });
+    expect(r.ok && r.refus).toEqual({});
+  });
+
+  it("une lecture qui échoue sur le disque n'est PAS « absent » : « indisponible »", async () => {
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(join(dossier, "brouillons", "b-disque0001.json"), { recursive: true });
+    expect(await lireBrouillon("b-disque0001")).toBe("indisponible");
+    expect(await lireBrouillon("b-vraimentabsent")).toBe("absent");
+  });
+
+  it("enregistrer sur une lecture indisponible dit de réessayer, pas « n'existe plus »", async () => {
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(join(dossier, "brouillons", "b-disque0002.json"), { recursive: true });
+    const r = await enregistrerReponses("b-disque0002", 1, { titre: "x" });
+    expect(!r.ok && !r.conflit && r.erreur).toMatch(/réessaie/);
+    expect(!r.ok && !r.conflit && r.erreur).not.toMatch(/n'existe plus/);
+  });
+});

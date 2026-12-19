@@ -62,10 +62,16 @@ export function construireCommandeLancer(b: Brouillon): ResultatCommande {
     plafondCentimes: b.plafondCentimes,
   });
   if (!analyse.success || analyse.data.type !== "lancer") {
+    const premier = analyse.success ? undefined : analyse.error.issues[0];
+    const champ = String(premier?.path[0] ?? "");
+    const etiquette = ETIQUETTES[champ] ?? ETIQUETTES[`${champ}.titre`];
     return {
       ok: false,
       ecran: "recap",
-      raison: "Une réponse n'est pas acceptée par le moteur. Reprends les réponses une par une.",
+      raison:
+        etiquette !== undefined
+          ? `${etiquette} : le moteur refuse cette réponse (${premier?.message ?? "valeur refusée"}).`
+          : "Une réponse n'est pas acceptée par le moteur. Reprends les réponses une par une.",
     };
   }
   return { ok: true, commande: analyse.data };

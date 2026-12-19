@@ -241,12 +241,10 @@ export function erreursEcran(b: Brouillon, ecran: CleEcran): Record<string, stri
       }
       break;
     case "paiement":
-      if (
-        !Number.isInteger(b.plafondCentimes) ||
-        b.plafondCentimes < PLAFOND_MIN_CENTIMES ||
-        b.plafondCentimes > LIMITES.plafondMax
-      ) {
+      if (!Number.isInteger(b.plafondCentimes) || b.plafondCentimes < PLAFOND_MIN_CENTIMES) {
         e.plafondCentimes = "Le plafond doit être d'au moins 1 $, en centimes entiers.";
+      } else if (b.plafondCentimes > LIMITES.plafondMax) {
+        e.plafondCentimes = "Le plafond ne peut pas dépasser 1 000 000 $.";
       }
       break;
     case "recap":

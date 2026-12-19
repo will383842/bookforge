@@ -7,6 +7,7 @@
  * connaît une version plus ancienne est REFUSÉ, et l'appelant garde ce que tu as tapé.
  */
 import { randomBytes } from "node:crypto";
+import type { z } from "zod";
 import {
   ecrireJson,
   identifiantValide,
@@ -25,10 +26,56 @@ const reponsesSchema = brouillonSchema
   .strict();
 export type Reponses = ReturnType<typeof reponsesSchema.parse>;
 
+/** Réponses refusées : nom du champ → phrase qui dit pourquoi. Les autres sont enregistrées. */
+export type Refus = Record<string, string>;
+
 export type ResultatEnregistrement =
-  | { ok: true; brouillon: Brouillon }
+  | { ok: true; brouillon: Brouillon; refus: Refus }
   | { ok: false; conflit: true; versionActuelle: number }
-  | { ok: false; conflit: false; erreur: string };
+  | { ok: false; conflit: false; erreur: string; refus?: Refus };
+
+const NOMS_CHAMPS: Record<string, string> = {
+  etape: "Question en cours",
+  titre: "Titre",
+  sousTitre: "Sous-titre",
+  auteurId: "Fiche auteur",
+  auteurNom: "Nom de l'auteur",
+  sujet: "Sujet",
+  lecteur: "Lecteur",
+  typeCle: "Type de livre",
+  styleCle: "Style",
+  styleModele: "Livre modèle",
+  histoires: "Histoires",
+  axion: "Axion-IA.com",
+  longueur: "Longueur",
+  formatPapier: "Taille du papier",
+  paiement: "Paiement",
+  plafondCentimes: "Plafond",
+};
+
+/** Sépare les réponses acceptées de celles qui sont refusées, champ par champ. */
+function trierReponses(reponses: unknown): { bonnes: Record<string, unknown>; refus: Refus } {
+  const bonnes: Record<string, unknown> = {};
+  const refus: Refus = {};
+  if (typeof reponses !== "object" || reponses === null || Array.isArray(reponses)) {
+    return { bonnes, refus: { reponses: "Les réponses envoyées n'ont pas le bon format." } };
+  }
+  const champs = reponsesSchema.shape as Record<string, z.ZodType>;
+  for (const [cle, valeur] of Object.entries(reponses)) {
+    const schema = Object.hasOwn(champs, cle) ? champs[cle] : undefined;
+    const nom = NOMS_CHAMPS[cle] ?? cle;
+    if (schema === undefined) {
+      refus[cle] = `${nom} : ce champ n'existe pas, il n'a pas été enregistré.`;
+    } else if (!schema.safeParse(valeur).success) {
+      refus[cle] =
+        `${nom} : cette valeur n'a pas été enregistrée (trop longue ou hors limites). ` +
+        "Corrige-la ; tes autres réponses, elles, sont enregistrées.";
+    } else {
+      bonnes[cle] = valeur;
+    }
+  }
+  return { bonnes, refus };
+}
 
 const aleatoire = (prefixe: string): string => `${prefixe}-${randomBytes(6).toString("hex")}`;
 
@@ -38,14 +85,22 @@ export async function creerBrouillon(): Promise<Brouillon> {
   return b;
 }
 
-export async function lireBrouillon(id: string): Promise<Brouillon | "absent" | "abime"> {
+/**
+ * « absent » : le fichier n'existe pas. « abime » : il existe mais son contenu est faux (mis
+ * de côté). « indisponible » : le disque n'a pas répondu pour l'instant, ce qui ne dit RIEN
+ * du brouillon : il faut réessayer, jamais annoncer qu'il a disparu.
+ */
+export async function lireBrouillon(
+  id: string,
+): Promise<Brouillon | "absent" | "abime" | "indisponible"> {
   if (!identifiantValide(id)) return "absent";
   try {
     const r = await lireJson(DOSSIER, id, brouillonSchema);
     if (r.etat === "ok") return r.valeur;
-    return r.etat === "absent" ? "absent" : "abime";
+    if (r.etat === "absent") return "absent";
+    return r.misDeCote === null ? "indisponible" : "abime";
   } catch {
-    return "absent";
+    return "indisponible";
   }
 }
 
@@ -81,11 +136,15 @@ export function enregistrerReponses(
     return Promise.resolve({ ok: false, conflit: false, erreur: "Brouillon introuvable." });
   }
   return sousVerrou(`${DOSSIER}/${id}`, async (): Promise<ResultatEnregistrement> => {
-    const analyse = reponsesSchema.safeParse(reponses);
-    if (!analyse.success) {
-      return { ok: false, conflit: false, erreur: "Une réponse n'a pas le bon format." };
-    }
+    const { bonnes, refus } = trierReponses(reponses);
     const actuel = await lireBrouillon(id);
+    if (actuel === "indisponible") {
+      return {
+        ok: false,
+        conflit: false,
+        erreur: "Le disque ne répond pas pour l'instant. Ton texte est gardé à l'écran : réessaie.",
+      };
+    }
     if (actuel === "absent") {
       return { ok: false, conflit: false, erreur: "Ce brouillon n'existe plus." };
     }
@@ -95,14 +154,18 @@ export function enregistrerReponses(
     if (actuel.version !== versionConnue) {
       return { ok: false, conflit: true, versionActuelle: actuel.version };
     }
+    const nomsRefus = Object.values(refus);
+    if (Object.keys(bonnes).length === 0 && nomsRefus.length > 0) {
+      return { ok: false, conflit: false, erreur: nomsRefus.join(" "), refus };
+    }
     const suivant: Brouillon = {
       ...actuel,
-      ...analyse.data,
+      ...(bonnes as Partial<Brouillon>),
       version: actuel.version + 1,
       modifieLe: new Date().toISOString(),
     };
     await ecrireJson(DOSSIER, id, brouillonSchema, suivant);
-    return { ok: true, brouillon: suivant };
+    return { ok: true, brouillon: suivant, refus };
   });
 }
 
