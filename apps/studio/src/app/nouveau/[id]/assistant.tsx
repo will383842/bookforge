@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Route } from "next";
 import Link from "next/link";
 import { Bouton, Carte, formaterDollars } from "@/components/ui";
+import { FenetreConfirmation } from "@/components/ui-interactif";
 import {
   ECRANS,
   LIMITES,
@@ -14,6 +15,8 @@ import {
   type Brouillon,
   type CleEcran,
 } from "@/lib/nouveau/brouillon";
+import type { ResultatControle } from "@/lib/nouveau/controle";
+import { corpsDepart, reponsesDe, sansRefuses, type LotReponses } from "@/lib/nouveau/envoi";
 import { lancementBranche, MESSAGE_LANCEMENT_ABSENT } from "@/lib/nouveau/lancement";
 import { estimerCout, resumeReponses } from "@/lib/nouveau/recap";
 import {
@@ -25,7 +28,7 @@ import {
   STYLES_PRETS,
   TYPES_LIVRE,
 } from "@/lib/nouveau/registres";
-import { sauvegarderReponses } from "../brouillons";
+import { relireBrouillon, sauvegarderReponses, verifierLancement } from "../brouillons";
 
 const DELAI_MS = 600;
 
@@ -37,7 +40,7 @@ const TEXTES_STATUT: Record<Statut, string> = {
   enregistrement: "Enregistrement…",
   enregistre: "Enregistré sur ce PC",
   erreur: "Pas enregistré : réessaie dans un instant",
-  conflit: "Pas enregistré : ce brouillon a été modifié dans un autre onglet",
+  conflit: "Rien n'est enregistré : ce brouillon a été modifié dans un autre onglet",
 };
 
 const classeChamp =
@@ -57,6 +60,12 @@ function Erreur({ id, texte }: { id: string; texte: string | undefined }): React
       {texte}
     </p>
   );
+}
+
+/** Les identifiants qui décrivent un champ, ou rien : jamais un identifiant qui n'existe pas. */
+function decrit(...ids: (string | false | undefined)[]): string | undefined {
+  const liste = ids.filter((i): i is string => typeof i === "string" && i !== "");
+  return liste.length > 0 ? liste.join(" ") : undefined;
 }
 
 function dollarsEnTexte(centimes: number): string {
@@ -81,7 +90,12 @@ export function Assistant({
   auteurs: { id: string; nom: string }[];
 }): ReactNode {
   const [b, setB] = useState<Brouillon>(brouillonInitial);
-  const [statut, setStatut] = useState<Statut>("propre");
+  const [statut, setStatutEtat] = useState<Statut>("propre");
+  const statutRef = useRef<Statut>("propre");
+  const setStatut = useCallback((suivant: Statut): void => {
+    statutRef.current = suivant;
+    setStatutEtat(suivant);
+  }, []);
   const [montrer, setMontrer] = useState(false);
   const [plafondTexte, setPlafondTexte] = useState(
     dollarsEnTexte(brouillonInitial.plafondCentimes),
@@ -93,12 +107,30 @@ export function Assistant({
 
   const idRef = useRef(brouillonInitial.id);
   const versionRef = useRef(brouillonInitial.version);
-  const aEnvoyer = useRef<Partial<Brouillon>>({});
+  /** Version de l'autre onglet, connue seulement en conflit : adoptée au clic, jamais avant. */
+  const autreVersionRef = useRef<number | null>(null);
+  /** Vrai en conflit : AUCUN envoi ne part (minuterie, départ, démontage) sans un clic. */
+  const enConflit = useRef(false);
+  const enVol = useRef(false);
+  const aEnvoyer = useRef<LotReponses>({});
   const file = useRef<Promise<void>>(Promise.resolve());
   const minuterie = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titreRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const premierRendu = useRef(true);
+  const bRef = useRef(b);
   const idErreur = useId();
+  /** Réponses refusées par le serveur : champ → phrase. Les autres sont enregistrées. */
+  const [refus, setRefus] = useState<Record<string, string>>({});
+  const [erreurEnvoi, setErreurEnvoi] = useState<string | null>(null);
+  const [rafale, setRafale] = useState(0);
+  const [reverif, setReverif] = useState(0);
+  const [controle, setControle] = useState<ResultatControle | null>(null);
+  const [histoireASupprimer, setHistoireASupprimer] = useState<number | null>(null);
+
+  useEffect(() => {
+    bRef.current = b;
+  }, [b]);
 
   /** Envoie ce qui attend, à la suite de ce qui est déjà parti (les versions se suivent). */
   const vider = useCallback((): Promise<void> => {
@@ -106,45 +138,106 @@ export function Assistant({
       clearTimeout(minuterie.current);
       minuterie.current = null;
     }
+    if (enConflit.current) return file.current;
     file.current = file.current.then(async () => {
+      if (enConflit.current) return;
       const lot = aEnvoyer.current;
       if (Object.keys(lot).length === 0) return;
       aEnvoyer.current = {};
+      enVol.current = true;
       setStatut("enregistrement");
       try {
         const r = await sauvegarderReponses(idRef.current, versionRef.current, lot);
         if (r.ok) {
           versionRef.current = r.brouillon.version;
+          setErreurEnvoi(null);
+          setRefus((avant) => {
+            const reste = { ...avant };
+            for (const cle of Object.keys(lot)) delete reste[cle];
+            return { ...reste, ...r.refus };
+          });
+          aEnvoyer.current = sansRefuses(aEnvoyer.current, r.refus);
           setStatut(Object.keys(aEnvoyer.current).length > 0 ? "attente" : "enregistre");
-        } else {
+        } else if (r.conflit) {
+          // L'autre onglet a gagné. On n'adopte PAS sa version : plus rien ne part sans un clic.
           aEnvoyer.current = { ...lot, ...aEnvoyer.current };
-          if (r.conflit) versionRef.current = r.versionActuelle;
-          setStatut(r.conflit ? "conflit" : "erreur");
+          autreVersionRef.current = r.versionActuelle;
+          enConflit.current = true;
+          setStatut("conflit");
+        } else {
+          const refusees = r.refus ?? {};
+          aEnvoyer.current = { ...sansRefuses(lot, refusees), ...aEnvoyer.current };
+          setRefus((avant) => ({ ...avant, ...refusees }));
+          setErreurEnvoi(r.erreur);
+          setStatut("erreur");
         }
       } catch {
         aEnvoyer.current = { ...lot, ...aEnvoyer.current };
+        setErreurEnvoi("L'enregistrement n'a pas pu partir. Ton texte est toujours là : réessaie.");
         setStatut("erreur");
+      } finally {
+        enVol.current = false;
       }
     });
     return file.current;
-  }, []);
+  }, [setStatut]);
 
   const noter = useCallback(
-    (patch: Partial<Brouillon>): void => {
+    (patch: Partial<Brouillon>, immediat = false): void => {
       setB((precedent) => ({ ...precedent, ...patch }));
-      aEnvoyer.current = { ...aEnvoyer.current, ...patch };
+      aEnvoyer.current = { ...aEnvoyer.current, ...patch } as LotReponses;
+      setRefus((avant) => {
+        if (!Object.keys(patch).some((cle) => cle in avant)) return avant;
+        const reste = { ...avant };
+        for (const cle of Object.keys(patch)) delete reste[cle];
+        return reste;
+      });
+      if (enConflit.current) {
+        setStatut("conflit");
+        return;
+      }
       setStatut("attente");
       if (minuterie.current !== null) clearTimeout(minuterie.current);
-      minuterie.current = setTimeout(() => void vider(), DELAI_MS);
+      if (immediat) {
+        void vider();
+      } else {
+        minuterie.current = setTimeout(() => void vider(), DELAI_MS);
+      }
     },
-    [vider],
+    [vider, setStatut],
   );
 
   useEffect(() => {
-    const auDepart = (): void => void vider();
+    const aDuNonEnregistre = (): boolean =>
+      Object.keys(aEnvoyer.current).length > 0 || enVol.current || enConflit.current;
+    const auDepart = (e: PageTransitionEvent): void => {
+      if (e.persisted) {
+        void vider();
+        return;
+      }
+      if (enConflit.current) return;
+      const lot = aEnvoyer.current;
+      if (Object.keys(lot).length === 0) return;
+      // Un envoi déjà parti fera monter la version d'un cran avant celui-ci.
+      const corps = corpsDepart(idRef.current, versionRef.current + (enVol.current ? 1 : 0), lot);
+      if (corps === null) return;
+      void fetch("/nouveau/enregistrer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: corps,
+        keepalive: true,
+      }).catch(() => undefined);
+    };
+    const avantDepart = (e: BeforeUnloadEvent): void => {
+      if (!aDuNonEnregistre()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
     window.addEventListener("pagehide", auDepart);
+    window.addEventListener("beforeunload", avantDepart);
     return () => {
       window.removeEventListener("pagehide", auDepart);
+      window.removeEventListener("beforeunload", avantDepart);
       void vider();
     };
   }, [vider]);
@@ -157,6 +250,48 @@ export function Assistant({
     titreRef.current?.focus();
   }, [b.etape]);
 
+  // Après « Continuer » en erreur : le focus va au premier champ fautif.
+  useEffect(() => {
+    if (rafale === 0) return;
+    const fautif = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"], fieldset[data-invalide="true"] input',
+    );
+    fautif?.focus();
+  }, [rafale]);
+
+  /** « Garder mon texte » : adopte la version de l'autre onglet AU CLIC, puis envoie TOUT. */
+  async function garderMonTexte(): Promise<void> {
+    if (autreVersionRef.current === null) return;
+    versionRef.current = autreVersionRef.current;
+    autreVersionRef.current = null;
+    enConflit.current = false;
+    aEnvoyer.current = reponsesDe(bRef.current);
+    setStatut("attente");
+    await vider();
+    setReverif((n) => n + 1);
+  }
+
+  /** « Prendre l'autre version » : recharge depuis le disque, abandonne ce qui attendait. */
+  async function prendreAutreVersion(): Promise<void> {
+    const r = await relireBrouillon(idRef.current);
+    if (r === null) {
+      setErreurEnvoi("Impossible de relire l'autre version pour l'instant : réessaie.");
+      return;
+    }
+    versionRef.current = r.version;
+    autreVersionRef.current = null;
+    enConflit.current = false;
+    aEnvoyer.current = {};
+    setB(r);
+    setPlafondTexte(dollarsEnTexte(r.plafondCentimes));
+    setPlafondInvalide(false);
+    setRefus({});
+    setErreurEnvoi(null);
+    setMontrer(false);
+    setStatut("enregistre");
+    setReverif((n) => n + 1);
+  }
+
   const ecran = ECRANS[b.etape] ?? ECRANS[0];
   const cle: CleEcran = ecran.cle;
   const erreurs: Record<string, string> = erreursEcran(b, cle);
@@ -165,15 +300,38 @@ export function Assistant({
   }
   const affichees = montrer ? erreurs : {};
 
+  // Au récapitulatif : le contrat accepte-t-il la commande, telle qu'elle est SUR LE DISQUE ?
+  useEffect(() => {
+    if (cle !== "recap") return;
+    let annule = false;
+    void (async () => {
+      setControle(null);
+      await vider();
+      if (annule) return;
+      if (enConflit.current || Object.keys(aEnvoyer.current).length > 0) {
+        setControle({
+          ok: false,
+          raison: "Tes dernières réponses ne sont pas encore enregistrées : rien n'est contrôlé.",
+        });
+        return;
+      }
+      const r = await verifierLancement(idRef.current);
+      if (!annule) setControle(r);
+    })();
+    return () => {
+      annule = true;
+    };
+  }, [cle, vider, reverif]);
+
   function aller(etape: number): void {
     setMontrer(false);
-    noter({ etape });
-    void vider();
+    noter({ etape }, true);
   }
 
   function continuer(): void {
     if (Object.keys(erreurs).length > 0) {
       setMontrer(true);
+      setRafale((n) => n + 1);
       return;
     }
     aller(Math.min(b.etape + 1, ECRANS.length - 1));
@@ -198,9 +356,13 @@ export function Assistant({
       id,
       value: b[cleChamp],
       "aria-invalid": erreur !== undefined,
-      "aria-describedby": `${id}-erreur${options.aide ? ` ${id}-aide` : ""}`,
+      "aria-describedby": decrit(
+        erreur !== undefined && `${id}-erreur`,
+        options.aide && `${id}-aide`,
+      ),
       className: classeChamp,
       onChange: (e: { target: { value: string } }) => noter({ [cleChamp]: e.target.value }),
+      onBlur: () => void vider(),
     };
     return (
       <div>
@@ -242,8 +404,11 @@ export function Assistant({
               type="text"
               value={b.auteurNom}
               aria-invalid={affichees.auteurNom !== undefined}
-              aria-describedby={`${idErreur}-auteur-erreur`}
+              aria-describedby={decrit(
+                affichees.auteurNom !== undefined && `${idErreur}-auteur-erreur`,
+              )}
               className={classeChamp}
+              onBlur={() => void vider()}
               onChange={(e) => {
                 const valeur = e.target.value;
                 const fiche = auteurs.find((a) => a.nom === valeur.trim());
@@ -260,7 +425,7 @@ export function Assistant({
                     type="button"
                     aria-pressed={b.auteurId === a.id}
                     aria-label={`Choisir la fiche ${a.nom}`}
-                    onClick={() => noter({ auteurNom: a.nom, auteurId: a.id })}
+                    onClick={() => noter({ auteurNom: a.nom, auteurId: a.id }, true)}
                     className="min-h-11 rounded-full border-2 border-encre px-4 text-sm font-bold aria-pressed:bg-encre aria-pressed:text-fond-carte"
                   >
                     {a.nom}
@@ -295,7 +460,11 @@ export function Assistant({
       break;
     case "type":
       contenu = (
-        <fieldset aria-describedby={`${idErreur}-type-erreur`} className="space-y-3">
+        <fieldset
+          aria-describedby={decrit(affichees.typeCle !== undefined && `${idErreur}-type-erreur`)}
+          data-invalide={affichees.typeCle !== undefined ? "true" : undefined}
+          className="space-y-3"
+        >
           <legend className="sr-only">Type de livre</legend>
           {TYPES_LIVRE.map((t) => (
             <label key={t.cle} className={classeChoix}>
@@ -304,7 +473,7 @@ export function Assistant({
                 name="type"
                 className="mt-1 size-5 accent-accent"
                 checked={b.typeCle === t.cle}
-                onChange={() => noter({ typeCle: t.cle })}
+                onChange={() => noter({ typeCle: t.cle }, true)}
               />
               <span>
                 <span className="block font-bold">{t.libelle}</span>
@@ -321,7 +490,13 @@ export function Assistant({
       const choisi = STYLES_PRETS.find((s) => s.cle === b.styleCle);
       contenu = (
         <>
-          <fieldset aria-describedby={`${idErreur}-style-erreur`} className="space-y-3">
+          <fieldset
+            aria-describedby={decrit(
+              affichees.styleCle !== undefined && `${idErreur}-style-erreur`,
+            )}
+            data-invalide={affichees.styleCle !== undefined ? "true" : undefined}
+            className="space-y-3"
+          >
             <legend className="sr-only">Style d'écriture</legend>
             {STYLES_PRETS.map((s) => (
               <label key={s.cle} className={classeChoix}>
@@ -330,7 +505,7 @@ export function Assistant({
                   name="style"
                   className="mt-1 size-5 accent-accent"
                   checked={b.styleCle === s.cle}
-                  onChange={() => noter({ styleCle: s.cle })}
+                  onChange={() => noter({ styleCle: s.cle }, true)}
                 />
                 <span>
                   <span className="block font-bold">{s.libelle}</span>
@@ -344,7 +519,7 @@ export function Assistant({
                 name="style"
                 className="mt-1 size-5 accent-accent"
                 checked={b.styleCle === CLE_STYLE_MODELE}
-                onChange={() => noter({ styleCle: CLE_STYLE_MODELE })}
+                onChange={() => noter({ styleCle: CLE_STYLE_MODELE }, true)}
               />
               <span>
                 <span className="block font-bold">D'après un livre</span>
@@ -380,6 +555,10 @@ export function Assistant({
                   className={classeChamp}
                   value={b.styleModele.titre}
                   aria-invalid={affichees["styleModele.titre"] !== undefined}
+                  aria-describedby={decrit(
+                    affichees["styleModele.titre"] !== undefined && `${idErreur}-mt-erreur`,
+                  )}
+                  onBlur={() => void vider()}
                   onChange={(e) =>
                     noter({ styleModele: { ...b.styleModele, titre: e.target.value } })
                   }
@@ -396,6 +575,10 @@ export function Assistant({
                   className={classeChamp}
                   value={b.styleModele.auteur}
                   aria-invalid={affichees["styleModele.auteur"] !== undefined}
+                  aria-describedby={decrit(
+                    affichees["styleModele.auteur"] !== undefined && `${idErreur}-ma-erreur`,
+                  )}
+                  onBlur={() => void vider()}
                   onChange={(e) =>
                     noter({ styleModele: { ...b.styleModele, auteur: e.target.value } })
                   }
@@ -426,6 +609,11 @@ export function Assistant({
                 className={classeChamp}
                 value={h}
                 aria-invalid={affichees[`histoires.${i}`] !== undefined}
+                aria-describedby={decrit(
+                  affichees[`histoires.${i}`] !== undefined && `${idErreur}-h${i}-erreur`,
+                  affichees.histoires !== undefined && `${idErreur}-hs-erreur`,
+                )}
+                onBlur={() => void vider()}
                 onChange={(e) =>
                   noter({ histoires: b.histoires.map((x, j) => (j === i ? e.target.value : x)) })
                 }
@@ -435,7 +623,11 @@ export function Assistant({
                 variante="discret"
                 taille="petit"
                 aria-label={`Supprimer l'histoire n°${i + 1}`}
-                onClick={() => noter({ histoires: b.histoires.filter((_, j) => j !== i) })}
+                onClick={() => {
+                  if (h.trim() === "")
+                    noter({ histoires: b.histoires.filter((_, j) => j !== i) }, true);
+                  else setHistoireASupprimer(i);
+                }}
               >
                 Supprimer cette histoire
               </Bouton>
@@ -451,7 +643,7 @@ export function Assistant({
           {b.histoires.length < LIMITES.histoires && (
             <Bouton
               variante="secondaire"
-              onClick={() => noter({ histoires: [...b.histoires, ""] })}
+              onClick={() => noter({ histoires: [...b.histoires, ""] }, true)}
             >
               Ajouter une histoire
             </Bouton>
@@ -468,7 +660,7 @@ export function Assistant({
               type="checkbox"
               className="mt-1 size-5 accent-accent"
               checked={b.axion.actif}
-              onChange={(e) => noter({ axion: { ...b.axion, actif: e.target.checked } })}
+              onChange={(e) => noter({ axion: { ...b.axion, actif: e.target.checked } }, true)}
             />
             <span>
               <span className="block font-bold">Parler d'Axion-IA.com dans le livre</span>
@@ -478,7 +670,13 @@ export function Assistant({
             </span>
           </label>
           {b.axion.actif && (
-            <fieldset aria-describedby={`${idErreur}-ax-erreur`} className="space-y-3">
+            <fieldset
+              aria-describedby={decrit(
+                affichees.axionPlace !== undefined && `${idErreur}-ax-erreur`,
+              )}
+              data-invalide={affichees.axionPlace !== undefined ? "true" : undefined}
+              className="space-y-3"
+            >
               <legend className="font-bold">Où en parler ?</legend>
               {PLACES_AXION.map((p) => (
                 <label key={p.cle} className={classeChoix}>
@@ -487,7 +685,7 @@ export function Assistant({
                     name="place"
                     className="mt-1 size-5 accent-accent"
                     checked={b.axion.place === p.cle}
-                    onChange={() => noter({ axion: { ...b.axion, place: p.cle } })}
+                    onChange={() => noter({ axion: { ...b.axion, place: p.cle } }, true)}
                   />
                   <span className="font-bold">{p.libelle}</span>
                 </label>
@@ -517,6 +715,10 @@ export function Assistant({
               className={classeChamp}
               value={b.longueur === 0 ? "" : b.longueur}
               aria-invalid={affichees.longueur !== undefined}
+              aria-describedby={decrit(
+                affichees.longueur !== undefined && `${idErreur}-mots-erreur`,
+              )}
+              onBlur={() => void vider()}
               onChange={(e) => noter({ longueur: Math.round(Number(e.target.value) || 0) })}
             />
             <Erreur id={`${idErreur}-mots-erreur`} texte={affichees.longueur} />
@@ -529,7 +731,11 @@ export function Assistant({
               id={`${idErreur}-papier`}
               className={classeChamp}
               value={b.formatPapier}
-              onChange={(e) => noter({ formatPapier: e.target.value })}
+              aria-invalid={affichees.formatPapier !== undefined}
+              aria-describedby={decrit(
+                affichees.formatPapier !== undefined && `${idErreur}-papier-erreur`,
+              )}
+              onChange={(e) => noter({ formatPapier: e.target.value }, true)}
             >
               {FORMATS_PAPIER.map((f) => (
                 <option key={f.cle} value={f.cle}>
@@ -554,7 +760,7 @@ export function Assistant({
                   name="paiement"
                   className="mt-1 size-5 accent-accent"
                   checked={b.paiement === p.cle}
-                  onChange={() => noter({ paiement: p.cle })}
+                  onChange={() => noter({ paiement: p.cle }, true)}
                 />
                 <span>
                   <span className="block font-bold">{p.libelle}</span>
@@ -577,6 +783,10 @@ export function Assistant({
               className={classeChamp}
               value={plafondTexte}
               aria-invalid={affichees.plafondCentimes !== undefined}
+              aria-describedby={decrit(
+                affichees.plafondCentimes !== undefined && `${idErreur}-plafond-erreur`,
+              )}
+              onBlur={() => void vider()}
               onChange={(e) => {
                 setPlafondTexte(e.target.value);
                 const c = centimesDepuisTexte(e.target.value);
@@ -644,6 +854,15 @@ export function Assistant({
                 Aller à cette question
               </Bouton>
             </Carte>
+          ) : controle === null ? (
+            <p data-testid="controle-en-cours" role="status" className="text-encre-douce">
+              Vérification de ton livre…
+            </p>
+          ) : !controle.ok ? (
+            <Carte data-testid="refus-contrat" role="alert" className="space-y-2">
+              <p className="font-bold">Le livre n'est pas prêt.</p>
+              <p className="break-words text-encre-douce">{controle.raison}</p>
+            </Carte>
           ) : (
             !lancementBranche() && (
               <p
@@ -663,6 +882,7 @@ export function Assistant({
 
   return (
     <form
+      ref={formRef}
       onSubmit={soumettre}
       noValidate
       data-pret={pret ? "oui" : "non"}
@@ -699,14 +919,47 @@ export function Assistant({
       <div className="space-y-6">{contenu}</div>
 
       {statut === "conflit" && (
-        <div className="space-y-2 rounded-lg border border-danger/40 bg-danger-doux p-4">
+        <div
+          data-testid="conflit"
+          role="alert"
+          className="space-y-3 rounded-lg border border-danger/40 bg-danger-doux p-4"
+        >
           <p className="font-medium text-danger">
-            Ce brouillon a été modifié dans un autre onglet. Ton texte est toujours là.
+            Ce brouillon a été modifié dans un autre onglet. Rien n'est enregistré tant que tu n'as
+            pas choisi. Ton texte est toujours là.
           </p>
-          <Bouton variante="secondaire" taille="petit" onClick={() => void vider()}>
-            Garder mon texte
-          </Bouton>
+          <div className="flex flex-wrap gap-3">
+            <Bouton variante="secondaire" onClick={() => void garderMonTexte()}>
+              Garder mon texte
+            </Bouton>
+            <Bouton variante="secondaire" onClick={() => void prendreAutreVersion()}>
+              Prendre l'autre version
+            </Bouton>
+          </div>
         </div>
+      )}
+
+      {Object.keys(refus).length > 0 && (
+        <div
+          data-testid="refus"
+          role="alert"
+          className="space-y-1 rounded-lg border border-danger/40 bg-danger-doux p-4"
+        >
+          <p className="font-medium text-danger">Une réponse n'a pas pu être enregistrée :</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {Object.entries(refus).map(([champ, phrase]) => (
+              <li key={champ} className="break-words">
+                {phrase}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {erreurEnvoi !== null && Object.keys(refus).length === 0 && (
+        <p data-testid="erreur-envoi" role="alert" className="font-medium text-danger">
+          {erreurEnvoi}
+        </p>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-bord-doux pt-4">
@@ -733,6 +986,23 @@ export function Assistant({
           Voir mes brouillons
         </Link>
       </p>
+
+      <FenetreConfirmation
+        ouverte={histoireASupprimer !== null}
+        titre="Supprimer cette histoire ?"
+        libelleConfirmer="Oui, supprimer"
+        onConfirmer={() => {
+          const i = histoireASupprimer;
+          setHistoireASupprimer(null);
+          if (i !== null) noter({ histoires: b.histoires.filter((_, j) => j !== i) }, true);
+        }}
+        onAnnuler={() => setHistoireASupprimer(null)}
+      >
+        <p>
+          Le texte de l'histoire n°{(histoireASupprimer ?? 0) + 1} sera effacé de ce brouillon. Ça
+          ne peut pas se défaire.
+        </p>
+      </FenetreConfirmation>
     </form>
   );
 }

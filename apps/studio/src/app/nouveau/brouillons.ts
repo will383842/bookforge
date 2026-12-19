@@ -10,8 +10,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { identifiantValide } from "@/lib/depot-local";
 import { controlerPourLancer, type ResultatControle } from "@/lib/nouveau/controle";
+import type { Brouillon } from "@/lib/nouveau/brouillon";
 import {
   creerBrouillon,
+  lireBrouillon,
   enregistrerReponses,
   supprimerBrouillon,
   type ResultatEnregistrement,
@@ -63,5 +65,16 @@ export async function verifierLancement(id: string): Promise<ResultatControle> {
     return await controlerPourLancer(id);
   } catch {
     return { ok: false, raison: "Le contrôle n'a pas pu se faire : réessaie dans un instant." };
+  }
+}
+
+/** Relit le brouillon sur le disque (« Prendre l'autre version »). Nul si illisible. */
+export async function relireBrouillon(id: string): Promise<Brouillon | null> {
+  if (!identifiantValide(id)) return null;
+  try {
+    const b = await lireBrouillon(id);
+    return typeof b === "string" ? null : b;
+  } catch {
+    return null;
   }
 }
