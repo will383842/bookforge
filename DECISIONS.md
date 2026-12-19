@@ -7818,3 +7818,11 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 **Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
 
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
+
+## D-170 — Faits et histoires (4a.2-A) : verdict le plus sévère, réserve sur lien incertain
+
+**Quoi.** Un fait n'a qu'un verdict R3 : le plus sévère (refute > precaution > confirme), règle unique `verdictsLesPlusSeveres` partagée par `faits.ts` et `histoires.ts`. Une histoire au lien incertain (id absent de R3, ou faits réfutés existants et ni id ni source reconnue) est gardée avec une réserve. `histoiresDuLivre` reçoit `faits` obligatoirement. Adresses comparées sans schéma ni « www. », chemin sensible à la casse. Récits d'auteur blancs ignorés, numérotation `auteur-N` d'origine conservée.
+
+**Pourquoi.** Relecture de la PR 37 : un oubli de paramètre ou un ordre de verdicts ne doit jamais laisser passer du faux.
+
+**Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.
