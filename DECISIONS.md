@@ -7566,6 +7566,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
   du manifeste lues dans `_prisma_migrations`.
 
 - Le contrôle complet (`gate.yml`) exige maintenant que `etat-livre.integration.test.ts` tourne sans être ignoré (ajout à la liste des exigences).
+
 ## D-169 — Questionnaire 4a.1-A : refus des titres blancs, livre modèle réservé, nombre annoncé prudent
 
 **Quoi.** `questionnaireVersLivre` refuse un titre ou un sous-titre vide après rognage ou contenant un NUL (le texte accepté n'est jamais rogné). `livreModele` n'est admis que pour le style « D'après un livre » ; ailleurs la saisie est refusée. `targetWords` a les bornes des options. `nombreAnnonce` écarte aussi les quantités et mesures (millions, milliers, mètres, kilos, litres, degrés, lecteurs, pourcent…).

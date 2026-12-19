@@ -1137,6 +1137,7 @@ plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
 Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
 **Fait.** Étape 1 : `--hostname 127.0.0.1` (dev, start, serveur e2e), `proxy.ts` sans matcher
