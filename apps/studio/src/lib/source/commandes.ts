@@ -11,6 +11,7 @@ import { join } from "node:path";
 import {
   empreintePerimee,
   identifiantSchema,
+  commandeSchema,
   lireCommande,
   type Commande,
   type EtatLivre,
@@ -138,7 +139,17 @@ export function creerCommandes(o: DepsCommandes) {
   async function envoyer(brut: unknown): Promise<ResultatEnvoi> {
     // 1. lireCommande
     const commande = lireCommande(brut);
-    if (commande === null) return refus("Commande invalide.");
+    if (commande === null) {
+      // Seule raison que Will peut corriger lui-même : un lancement trop long.
+      const trop = commandeSchema
+        .safeParse(brut)
+        .error?.issues.some((i) => i.message === "raccourcis tes histoires");
+      return refus(
+        trop === true
+          ? "Ton lancement est trop long : raccourcis tes histoires."
+          : "Commande invalide.",
+      );
+    }
     if (commande.type === "changer_reglages") {
       return refus("Les réglages ne passent pas par GitHub.");
     }
