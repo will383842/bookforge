@@ -33,3 +33,36 @@ Cadre : corriger sur la **même branche**, test rouge avant le code, aucun test 
 9. `testerConnexion` : au plus un appel par 10 secondes.
 10. Identifiant de commande : forme `cmd-<uuid>` exigée, comparaison exacte avec le titre du passage (jamais `includes` sur un fragment).
 11. Messages : dire « limite atteinte » quand c'est la limite, pas « injoignable » ; dire qu'il manque l'empreinte d'une pièce quand c'est le cas.
+
+Suite PR 24, après l'audit de sécurité :
+
+12. **Important.** Tant qu'une commande identique est « incertaine », refuser tout NOUVEL identifiant pour elle, sans limite de 10 minutes : seule la voie « renvoyer » du point 3 est ouverte. Tester aussi plafond 20, puis 50, puis 20 : trois envois.
+13. `jeton.ts` : ne jamais faire porter la clé en clair par une promesse (en mode `dev`, React peut l'envoyer au navigateur). Construire le `Jeton` dans le rappel d'`execFile` et ne résoudre qu'avec `Jeton | null`.
+14. `testerConnexion` oublie d'abord la clé gardée en mémoire, pour tester vraiment la nouvelle.
+15. `arreter` garde une marge réservée, hors plafond de commandes et budget de lecture. S'il ne peut vraiment pas partir, la phrase dit d'arrêter le passage depuis GitHub.
+16. Gros fichiers : 15 secondes pour les en-têtes, puis un délai d'inactivité pour le corps. Un seul téléchargement de pièce à la fois.
+17. Réponses mal formées (`null`, `retry-after` énorme) : code d'erreur fermé, jamais une exception.
+18. Débit de commandes compté sur les traces du disque, pour survivre à un redémarrage.
+19. `connexion-github.ps1` : contrôler le résultat d'`icacls` ; en échec, supprimer le fichier chiffré et sortir en erreur.
+20. `estDansDepot` : comparer les chemins réels (`realpath`).
+21. Description de la PR : après la fusion, recompiler la console sur le PC, puis vérifier qu'un en-tête `Host` étranger reçoit 421.
+
+## PR 19 · 3.8m auteurs (`claude/tache-3-8m-auteurs`)
+
+1. Fiche abîmée : rester signalée à chaque chargement, pas une seule fois, et garder un message clair sur sa page. Test : deux listages de suite.
+2. Photo JPEG : s'arrêter à la fin de la première image, en tenant compte de `FF00` et des marqueurs de reprise ; rien de ce qui suit n'est gardé. Test avec des données après la fin.
+3. Biographie reprise d'un ancien livre : marquée « à relire », et jamais utilisée dans un texte imprimé ni dans l'aperçu avant validation par l'auteur.
+4. Enregistrement automatique : une frappe faite pendant un envoi est enregistrée ensuite ; prévenir avant de quitter la page s'il reste de la saisie non enregistrée.
+5. Photo limitée à 40 millions de pixels.
+6. Deux anciens auteurs de même nom : une seule fiche. Valeur écartée à la reprise (adresse invalide, plus de 10 profils) : le dire.
+7. Photo et fiche modifiées sous le même verrou. Une erreur de lecture passagère ne vaut pas « fiche abîmée ».
+8. Aperçu : ne pas couper après « M. » ou « Dr. ».
+
+## PR 21 · 3.3-a conversions (`claude/tache-3-3a-conversions`)
+
+1. `refaire_chapitre` : refuser un livre ancien, en brouillon ou en cours d'écriture ; accepter un livre terminé ou en pause. Un test par état.
+2. Répartition de la dépense : refuser dès que la somme dépasse le total, avec le bon message ; test à la limite.
+3. Refus nommés pour l'auteur, le style et la biographie trop longs, au lieu du message générique.
+4. Titre et sous-titre : refuser le caractère NUL ; type de livre et format contrôlés contre leur liste.
+5. Texte normalisé une seule fois : l'empreinte et le contenu enregistré partent du même texte.
+6. Phrase de panne : un nombre 429 isolé dans un texte ne suffit pas à dire « saturé ».
