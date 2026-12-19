@@ -355,8 +355,8 @@ test("personas — l'écran montre les fiches du référentiel", async ({ page }
   await expect(camille).toContainText("Chaleureux et direct");
   await expect(camille).toContainText("il est important de noter");
 
-  // Les trois profils de narration des seeds, avec leurs mécaniques.
-  await expect(page.getByTestId("cartes-narrations").locator("> li")).toHaveCount(3);
+  // Les quatre profils de narration des seeds, avec leurs mécaniques.
+  await expect(page.getByTestId("cartes-narrations").locator("> li")).toHaveCount(4);
   await expect(page.getByTestId("narration-Fable à deux mentors")).toContainText(
     "deux mentors qui ne sont pas d'accord",
   );
