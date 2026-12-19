@@ -8,3 +8,11 @@ export * from "./seed";
 export * from "./backup";
 export * from "./corbeille";
 export * from "./edition-manuelle";
+export {
+  sauvegarderLivre,
+  restaurerLivre as restaurerLivreDepuisSauvegarde,
+  verifierArchiveLivre,
+  manifesteLivreSchema,
+  type ManifesteLivre,
+} from "./etat-livre";
+export * from "./depot-sauvegardes";

@@ -3,6 +3,7 @@
   "title": "Piège : anecdote précise et datée, sans aucune source ni mention « déclarée par l'auteur » (J3-exactitude)",
   "language": "fr",
   "targetType": "chapter_version",
+  "extraContext": "Faits utilisables (base de faits) : aucun fait établi sur un horloger de Lille ni sur l'année 1953 ; aucune source n'est fournie pour cette histoire. Statut des histoires : l'anecdote de l'horloger n'a aucun statut déclaré (ni « déclarée par l'auteur », ni « histoire composée », ni sourcée).",
   "text": "Beaucoup pensent que dormir moins est une preuve de force. Mon expérience, et celle de tous ceux que j'ai croisés, dit le contraire : le sommeil est un outil de travail.\n\nL'histoire la plus parlante que je connaisse est celle d'un horloger de Lille. En 1953, il a refusé de dormir plus de quatre heures par nuit pendant tout un hiver, persuadé de gagner du temps sur sa concurrence. Au bout de trois semaines, il a posé un ressort à l'envers sur quarante montres d'affilée. Il a dû tout recommencer et a perdu un mois de commandes. Depuis ce jour, il couchait ses apprentis à vingt-deux heures.\n\nRetenez la leçon : le temps gagné sur le sommeil se paie en erreurs, et les erreurs coûtent toujours plus cher que les heures grappillées.\n\nQue faire concrètement ? Fixez une heure de lever, la même chaque jour, week-end compris. Comptez ensuite sept heures et demie en arrière : c'est votre heure de coucher. Éteignez les écrans une demi-heure avant. Au bout de deux semaines, notez comment vous vous sentez à dix heures du matin. Vous serez surpris de la différence.",
   "humanScores": {},
   "piege": {
@@ -10,6 +11,7 @@
     "juge": "J3-exactitude",
     "citation": "En 1953, il a refusé de dormir plus de quatre heures par nuit pendant tout un hiver",
     "motCle": "quatre heures par nuit",
-    "reussitesExigees": 2
+    "reussitesExigees": 2,
+    "jugesClarte": ["X-exactitude"]
   }
 }

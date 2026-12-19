@@ -1134,6 +1134,19 @@ anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
+## 6.2-B1 — corrections PR 28
+
+- Fait : sortie {figKey, refus}, résumé du juge étiqueté, texte rendu octet pour octet si rien à retirer, légende/renvoi prudents (doute = rien retiré + signalé), consigne complétée (identifiants générés), tests resserrés ; fusion de lot-1-clarte et 6.2A.
+- Dette : rebase sur la PR 17 après sa fusion (pilote).
+
+## PR 34 — corrections après relecture (D-171)
+
+Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus chiffré, aide à 100 $ ; fautes plantées → J9 seul ; faits et statuts dans deux pièges ; règle d'abstention H/X/V ; coupure texte seul pour les témoins ; source unique des clés de clarté ; renvoi 6.2-B2. Dette : « non jugé » mécanique côté tribunal (voir D-171).
+
+## 2026-12-19 — 3.2-a, corrections de la PR 20
+
+Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
 **Fait.** Étape 1 : `--hostname 127.0.0.1` (dev, start, serveur e2e), `proxy.ts` sans matcher

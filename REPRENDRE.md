@@ -7,14 +7,14 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 0 h 15 (après fusions)
+## État au 20/12/2026, 0 h 40
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #2 à #15, #17, #18, #19, #21, #22, #23, #26. Le reste est en brouillon.
-- En correction par routine (ne pas relancer ; points dans `CORRECTIONS-PR.md`) : #16, #20, #24, #27 à #37 ; #25 à lancer. Quand une correction est finie : contrôle complet vert, vérifier que les points sont faits, fusionner.
-- Toutes les relectures sont rendues. Routines des dernières corrections : #34 `trig_01SLiXC6HXcxpfErootzDq6q`, #36 `trig_017N62Li3vFCVqhpdmTDgh3C`, #33 `trig_01MYpTQKFtZ6d1x7b2989Cqj`, #31 `trig_018qEteUVrjjpeeSsArvAFi9`, #29 `trig_016FtWspYfHLzttmYs2wsVzv`, #28 `trig_013BuLvw1wU44GvwcUyXwXmz`, #32 `trig_01EpZf2a7ieSU1qCgS53TeuU`, #35 `trig_01P3RqBmzDPUfHdv2peTr9D4`. #25 `trig_01V2FV3YS8pVf9Cg7agc7Cvf` : à lancer quand sa routine d'origine (`trig_01SU8nDNxBJbM3ackczQDM1b`) est finie.
-- Numéros de décision donnés à la fusion : #23 D-162, #22 D-163, #20 D-164, #18 D-165, #19 D-166, #27 D-168, #30 D-169, #37 D-170, #34 D-171, suivante libre D-172. `gh pr merge --auto` fusionne sans attendre le contrôle : ne pas l'utiliser ici.
-- Ordre de fusion : #16 avant les écrans ; #17 avant #28 ; #33 avant #29 ; #36 avant #31.
+- Fusionnées : #2 à #15, #17 à #24, #26, #27, #28, #30, #34. Le reste est en brouillon.
+- En correction par routine (ne pas relancer ; points dans `CORRECTIONS-PR.md`) : #16, #25, #29, #31, #32, #33, #35, #36, #37. #38 (2.4-b) : audit « argent » avant fusion. Nouvelle tâche 6.8 (format poche) : `CONSIGNES-FORMATS.md`.
+- Routines : #36 `trig_017N62Li3vFCVqhpdmTDgh3C`, #33 `trig_01MYpTQKFtZ6d1x7b2989Cqj`, #31 `trig_018qEteUVrjjpeeSsArvAFi9`, #29 `trig_016FtWspYfHLzttmYs2wsVzv`, #32 `trig_01EpZf2a7ieSU1qCgS53TeuU`, #35 `trig_01P3RqBmzDPUfHdv2peTr9D4`, #25 `trig_01V2FV3YS8pVf9Cg7agc7Cvf`, #37 `trig_01Ci2nYsk2GBjNmg3wpaSMR8`, #38 `trig_01PTyPfZBhMNtxQtgznY7qSw`.
+- Numéros de décision donnés à la fusion : #23 D-162, #22 D-163, #20 D-164, #18 D-165, #19 D-166, #27 D-168, #30 D-169, #37 D-170, #34 D-171, #24 D-172, #38 D-173, 6.8 D-174 ; suivante libre D-175. `gh pr merge --auto` fusionne sans attendre le contrôle : ne pas l'utiliser ici.
+- Ordre de fusion : #16 avant les écrans ; #33 avant #29 ; #36 avant #31 ; #25 avant #32 et #35.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (2.4-b, 3.5-b, 3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), écrans : `CONSIGNES-ECRANS.md` (3.8k après 3.8d et 3.8e).
 - À décider en route : protéger `main` avant 3.1 ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`) ; aligner `lancer` sur le brief.
