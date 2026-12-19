@@ -154,3 +154,20 @@ describe("récapitulatif", () => {
     expect(p?.valeur).toBe("75 $");
   });
 });
+
+describe("commande « lancer » : messages de refus", () => {
+  it("nomme l'écran et le champ pour une histoire trop longue", () => {
+    const r = construireCommandeLancer(livre({ histoires: ["ok", "h".repeat(5004)] }));
+    expect(!r.ok && r.ecran).toBe("histoires");
+    expect(!r.ok && r.raison).toMatch(/^Histoires : .*4 de trop/);
+  });
+  it("nomme le livre modèle manquant", () => {
+    const r = construireCommandeLancer(livre({ styleCle: "d-apres-un-livre" }));
+    expect(!r.ok && r.ecran).toBe("style");
+    expect(!r.ok && r.raison).toMatch(/^Livre modèle : /);
+  });
+  it("refuse Axion-IA allumé sans place", () => {
+    const r = construireCommandeLancer(livre({ axion: { actif: true, place: null } }));
+    expect(!r.ok && r.ecran).toBe("axion");
+  });
+});

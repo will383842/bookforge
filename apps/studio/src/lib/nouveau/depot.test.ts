@@ -113,3 +113,49 @@ describe("dépôt des brouillons", () => {
     expect(await listerIdentifiants("brouillons")).toEqual([b.id]);
   });
 });
+
+describe("dépôt des brouillons : cas limites", () => {
+  it("dit « absent » pour un identifiant correct mais sans fichier, « abime » pour un fichier cassé", async () => {
+    expect(await lireBrouillon("b-inconnu0001")).toBe("absent");
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    await mkdir(join(dossier, "brouillons"), { recursive: true });
+    await writeFile(join(dossier, "brouillons", "b-casse0002.json"), "{ceci n'est pas du json");
+    expect(await lireBrouillon("b-casse0002")).toBe("abime");
+  });
+
+  it("refuse d'enregistrer sur un brouillon qui n'existe plus", async () => {
+    const r = await enregistrerReponses("b-inconnu0001", 1, { titre: "x" });
+    expect(!r.ok && !r.conflit && r.erreur).toMatch(/n'existe plus/);
+  });
+
+  it("refuse d'enregistrer sur un brouillon illisible, sans l'écraser", async () => {
+    const { mkdir, writeFile, readFile } = await import("node:fs/promises");
+    await mkdir(join(dossier, "brouillons"), { recursive: true });
+    const chemin = join(dossier, "brouillons", "b-casse0003.json");
+    await writeFile(chemin, '{"schema":99}');
+    const r = await enregistrerReponses("b-casse0003", 1, { titre: "x" });
+    expect(!r.ok && !r.conflit && r.erreur).toMatch(/illisible/);
+    // Le contenu invalide n'a pas été remplacé par une écriture : il est mis de côté, jamais perdu.
+    const restants = await readdir(join(dossier, "brouillons"));
+    expect(restants.filter((f) => f.startsWith("b-casse0003.json.abime-"))).toHaveLength(1);
+    expect(
+      await readFile(
+        join(
+          dossier,
+          "brouillons",
+          restants.find((f) => f.includes("abime"))!,
+        ),
+        "utf8",
+      ),
+    ).toBe('{"schema":99}');
+  });
+
+  it("supprime sans erreur un brouillon qui n'existe pas, et refuse un identifiant douteux", async () => {
+    expect(await supprimerBrouillon("b-inconnu0001")).toBe(false);
+    expect(await supprimerBrouillon("../hors")).toBe(false);
+  });
+
+  it("liste vide quand le dossier n'existe pas encore", async () => {
+    expect(await listerBrouillons()).toEqual({ brouillons: [], abimes: [] });
+  });
+});
