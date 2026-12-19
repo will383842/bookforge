@@ -143,7 +143,7 @@ export interface OngletLivre {
  * s'affichent. « Couverture » existe déjà (ancienne page, même adresse).
  */
 export const ONGLETS_CONSOLE: readonly OngletLivre[] = [
-  { cle: "suivi", libelle: "Suivi", segment: "suivi", disponible: false },
+  { cle: "suivi", libelle: "Suivi", segment: "suivi", disponible: true },
   { cle: "lire", libelle: "Lire", segment: "lire", disponible: false },
   { cle: "schemas", libelle: "Schémas", segment: "schemas", disponible: true },
   { cle: "couverture", libelle: "Couverture", segment: "couverture", disponible: true },

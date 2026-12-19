@@ -1134,6 +1134,10 @@ anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
+## 3.8e — Mes livres, Suivi, accords (branche claude/tache-3-8e-suivi)
+
+Fait : `lib/source-exemples/` (source factice partagée), `lib/livres/` (logique pure testée), Mes livres, Suivi (arrêter/reprendre/plafond avec confirmation), trois accords, tests Playwright des trois écrans (lancés avec un serveur d'exemples, sans base). Décisions : voir DECISIONS.md « 3.8e ». Dette : `commandesTraitees`, livre illisible côté vraie source, favicon, audit manuel de contraste.
+
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
 **Fait.** Étape 1 : `--hostname 127.0.0.1` (dev, start, serveur e2e), `proxy.ts` sans matcher
@@ -1145,6 +1149,7 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 **Décisions.** D-161. **Dette.** Pas d'écran branché ; tests manuels Windows (script DPAPI,
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
+
 ## 3.3-a — conversions console ↔ moteur (branche claude/tache-3-3-conversions)
 
 Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests (108). Contient la branche `claude/tache-3-8a-reprises` (`commandesTraitees`, empreinte des fichiers publiés), remplie par `construireEtat`. Décision D-161. Dette : branchement en 3.3-b ; `indexDuChapitre` non appelé ici (numéros seulement).
