@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import type { Route } from "next";
 import { usePathname } from "next/navigation";
 import {
   BookImage,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   Terminal,
 } from "lucide-react";
+import { ongletsVisibles } from "@/lib/navigation";
 import { joindre } from "./ui";
 
 /**
@@ -104,11 +106,34 @@ export function Onglets({ bookId }: { bookId: string }): ReactNode {
   const chemin = usePathname();
   const base = `/livre/${bookId}`;
   const suffixe = chemin.startsWith(base) ? chemin.slice(base.length).replace(/^\//, "") : "";
+  const { nouveaux, anciens } = ongletsVisibles(ONGLETS);
+
+  const classe = (estActif: boolean): string =>
+    joindre(
+      "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition-colors",
+      estActif
+        ? "border-menu bg-menu text-menu-encre"
+        : "border-bord-doux bg-fond-carte text-encre hover:border-encre",
+    );
 
   return (
-    <nav aria-label="Sections du livre" className="border-b border-bord">
-      <ul className="-mb-px flex flex-wrap gap-1">
-        {ONGLETS.map((onglet) => {
+    <nav aria-label="Sections du livre" data-testid="onglets-livre">
+      <ul className="flex flex-wrap gap-1.5 border-b border-bord-doux pb-4">
+        {/* Les onglets de la console, seulement quand leur page existe. */}
+        {nouveaux.map((onglet) => (
+          <li key={onglet.cle}>
+            <Link
+              href={`${base}/${onglet.segment}` as Route}
+              aria-current={suffixe === onglet.segment ? "page" : undefined}
+              data-testid={`onglet-${onglet.cle}`}
+              className={classe(suffixe === onglet.segment)}
+            >
+              {onglet.libelle}
+            </Link>
+          </li>
+        ))}
+        {/* Les onglets actuels restent pour les anciens livres. */}
+        {anciens.map((onglet) => {
           const estActif = onglet.cle === suffixe;
           return (
             <li key={onglet.cle}>
@@ -116,12 +141,7 @@ export function Onglets({ bookId }: { bookId: string }): ReactNode {
                 href={onglet.href(bookId)}
                 aria-current={estActif ? "page" : undefined}
                 data-testid={`onglet-${onglet.cle === "" ? "manuscrit" : onglet.cle}`}
-                className={joindre(
-                  "inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm transition-colors",
-                  estActif
-                    ? "border-accent font-medium text-accent"
-                    : "border-transparent text-encre-douce hover:border-bord hover:text-encre",
-                )}
+                className={classe(estActif)}
               >
                 <onglet.icone aria-hidden className="size-4" />
                 {onglet.libelle}
