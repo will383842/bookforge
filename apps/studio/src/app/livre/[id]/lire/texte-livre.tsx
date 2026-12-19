@@ -1,6 +1,8 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 import type { ReactNode } from "react";
-import type { Bloc, Enligne } from "@/lib/lecture/blocs";
-import { cn } from "@/components/ui";
+import type { Bloc, Enligne } from "../../../../lib/lecture/blocs";
+import { cn } from "../../../../components/cn";
 
 /**
  * Le texte d'un chapitre. Tout est rendu en ÉLÉMENTS React : un texte du livre n'est jamais

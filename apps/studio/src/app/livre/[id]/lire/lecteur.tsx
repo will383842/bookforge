@@ -5,18 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Bloc } from "@/lib/lecture/blocs";
 import { evaluerSelection, MAX_PASSAGE } from "@/lib/lecture/passage";
-import {
-  preparerCommentaire,
-  preparerRefaire,
-  preparerRemplacement,
-  type Preparation,
-} from "@/lib/lecture/commandes";
 import { estEmpreintePerimee } from "@/lib/lecture/issue";
 import type { LigneDeDiff } from "@/lib/diff";
 import { Bouton, EmpreintePerimee, ReponseEnvoyee } from "@/components/ui";
 import { FenetreConfirmation } from "@/components/ui-interactif";
-import { envoyerCommande, verifierEnvoi } from "@/lib/source/actions";
-import { lireIssue, nouvelleIntention } from "./actions";
+import { verifierEnvoi } from "@/lib/source/actions";
+import { lireIssue, nouvelleIntention, soumettre, type Demande } from "./actions";
 import { TexteLivre, type SchemaConnu } from "./texte-livre";
 
 type Mode = "commenter" | "remplacer" | "refaire";
@@ -167,20 +161,21 @@ export function Lecteur({
     try {
       const cmdId = await promesseId;
       const entree = { id: cmdId, livre, numero, empreinte };
-      let prep: Preparation;
-      if (m === "commenter")
-        prep = preparerCommentaire({ ...entree, texte, selection, commentaire });
-      else if (m === "remplacer")
-        prep = preparerRemplacement({ ...entree, texte, avant: selection, apres });
-      else prep = preparerRefaire({ ...entree, remarque });
-      if (!prep.ok) {
+      const demande: Demande =
+        m === "commenter"
+          ? { ...entree, mode: m, texte, selection, commentaire }
+          : m === "remplacer"
+            ? { ...entree, mode: m, texte, avant: selection, apres }
+            : { ...entree, mode: m, remarque };
+      const s = await soumettre(demande).catch(() => null);
+      if (s !== null && s.etape === "invalide") {
         setEnvoi({ phase: "libre" });
-        setMessage(prep.raison);
+        setMessage(s.raison);
         return;
       }
       setMessage("");
-      let r = await envoyerCommande(prep.commande).catch(() => null);
-      if (r === null) r = await verifierEnvoi(cmdId).catch(() => null);
+      // Réponse perdue : on demande à la source ce qu'il en est de CET identifiant, sans renvoyer.
+      const r = s !== null ? s.resultat : await verifierEnvoi(cmdId).catch(() => null);
       if (r === null) {
         setEnvoi({
           phase: "refusee",
