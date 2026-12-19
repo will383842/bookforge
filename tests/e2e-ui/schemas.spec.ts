@@ -11,9 +11,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { termine } from "../../packages/shared/src/console/exemples";
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const PORT = process.env.BOOKFORGE_E2E_PORT_SCHEMAS ?? "4794";
+const PORT = process.env.BOOKFORGE_E2E_PORT_SCHEMAS ?? "4800";
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const LIVRE = "ex-termine";
 const SCHEMA = "sch-001";
@@ -128,30 +129,111 @@ test("vue noir et blanc : bascule annoncée et image sans couleur", async ({ pag
   await expect(page.getByTestId(`image-${SCHEMA}`)).toHaveCSS("filter", "none");
 });
 
-test("« À refaire » : remarque obligatoire, jamais d'erreur brute, jamais « c'est fait »", async ({
+/** Les commandes que la source factice a reçues (route d'essai, mode exemples seulement). */
+async function commandesRecues(page: Page): Promise<Array<Record<string, unknown>>> {
+  const r = await page.request.get(`${URL_BASE}/livre/${LIVRE}/schemas/exemple-commandes`);
+  expect(r.status()).toBe(200);
+  return ((await r.json()) as { commandes: Array<Record<string, unknown>> }).commandes;
+}
+
+/** Pose l'issue que le moteur aurait écrite dans l'état du livre. */
+async function poserIssue(
+  page: Page,
+  id: string,
+  resultat: "acceptee" | "refusee",
+  raison: string | null,
+): Promise<void> {
+  const r = await page.request.post(`${URL_BASE}/livre/${LIVRE}/schemas/exemple-commandes`, {
+    data: { id, resultat, raison },
+  });
+  expect(r.status()).toBe(200);
+}
+
+const SCHEMA_ETAT = termine.schemas.find((s) => s.id === SCHEMA)!;
+
+test("« À refaire » : remarque obligatoire, UNE commande au bon contenu malgré un double clic", async ({
   page,
 }) => {
   const erreurs = surveillerConsole(page);
+  const avant = (await commandesRecues(page)).length;
   await page.goto(`${URL_BASE}/livre/${LIVRE}/schemas`);
   await page.getByTestId(`refaire-${SCHEMA}`).click();
   // Sans remarque, le formulaire ne part pas.
   await page.getByTestId(`envoyer-${SCHEMA}`).click();
   await expect(page.getByTestId(`attente-${SCHEMA}`)).toHaveCount(0);
+  expect((await commandesRecues(page)).length).toBe(avant);
+
   await page.getByTestId(`remarque-${SCHEMA}`).fill("Les mois sont illisibles « en été ».");
   await page.getByTestId(`envoyer-${SCHEMA}`).dblclick();
   const carte = page.getByTestId(`schema-${SCHEMA}`);
-  await expect(
-    carte
-      .getByText(
-        /En attente de prise en compte|Le texte a changé|injoignable|Aucune clé|refusée|n'a pas abouti/i,
-      )
-      .first(),
-  ).toBeVisible();
+  // Une seule issue acceptée : l'attente de prise en compte, jamais « c'est fait ».
+  await expect(page.getByTestId(`attente-${SCHEMA}`)).toContainText(
+    "En attente de prise en compte",
+  );
   const texte = (await carte.innerText()).toLowerCase();
   expect(texte).not.toMatch(/c'est fait|terminé !|econn|fetch|undefined|https?:\/\//);
+
+  const recues = (await commandesRecues(page)).slice(avant);
+  expect(recues).toHaveLength(1);
+  expect(recues[0]).toMatchObject({
+    type: "refaire_schema",
+    livre: LIVRE,
+    schema: SCHEMA,
+    remarque: "Les mois sont illisibles « en été ».",
+    empreinte: SCHEMA_ETAT.empreinte,
+  });
   expect(erreurs.filter((e) => !/status of 4|status of 5|Failed to load resource/.test(e))).toEqual(
     [],
   );
+});
+
+test("suivi : un refus du moteur est montré avec sa raison, la remarque reste gardée", async ({
+  page,
+}) => {
+  const avant = (await commandesRecues(page)).length;
+  await page.goto(`${URL_BASE}/livre/${LIVRE}/schemas`);
+  await page.getByTestId(`refaire-${SCHEMA}`).click();
+  await page.getByTestId(`remarque-${SCHEMA}`).fill("Les flèches se croisent.");
+  await page.getByTestId(`envoyer-${SCHEMA}`).click();
+  await expect(page.getByTestId(`attente-${SCHEMA}`)).toBeVisible();
+  const { id } = (await commandesRecues(page)).slice(avant)[0] as { id: string };
+  await poserIssue(page, id, "refusee", "Ce schéma a déjà été refait aujourd'hui.");
+  await expect(page.getByTestId(`refusee-${SCHEMA}`)).toContainText(
+    "Ce schéma a déjà été refait aujourd'hui.",
+    { timeout: 20_000 },
+  );
+  await expect(page.getByTestId(`attente-${SCHEMA}`)).toHaveCount(0);
+  // Après rechargement, la remarque est toujours là (jamais effacée par un refus).
+  await page.reload();
+  await expect(page.getByTestId(`remarque-${SCHEMA}`)).toHaveValue("Les flèches se croisent.");
+});
+
+test("suivi : une demande acceptée est annoncée, la remarque gardée est effacée", async ({
+  page,
+}) => {
+  const avant = (await commandesRecues(page)).length;
+  await page.goto(`${URL_BASE}/livre/${LIVRE}/schemas`);
+  await page.getByTestId(`refaire-${SCHEMA}`).click();
+  await page.getByTestId(`remarque-${SCHEMA}`).fill("Les couleurs se confondent.");
+  await page.getByTestId(`envoyer-${SCHEMA}`).click();
+  await expect(page.getByTestId(`attente-${SCHEMA}`)).toBeVisible();
+  const { id } = (await commandesRecues(page)).slice(avant)[0] as { id: string };
+  await poserIssue(page, id, "acceptee", null);
+  await expect(page.getByTestId(`acceptee-${SCHEMA}`)).toContainText("pris ta demande en compte", {
+    timeout: 20_000,
+  });
+  await page.reload();
+  await expect(page.getByTestId(`refaire-${SCHEMA}`)).toBeVisible();
+  await expect(page.getByTestId(`remarque-${SCHEMA}`)).toHaveCount(0);
+});
+
+test("saisie restaurée après rechargement de la page", async ({ page }) => {
+  await page.goto(`${URL_BASE}/livre/${LIVRE}/schemas`);
+  await page.getByTestId(`refaire-${SCHEMA}`).click();
+  await page.getByTestId(`remarque-${SCHEMA}`).fill("Texte à garder.");
+  await page.reload();
+  await expect(page.getByTestId(`remarque-${SCHEMA}`)).toHaveValue("Texte à garder.");
+  await page.getByTestId(`remarque-${SCHEMA}`).fill("");
 });
 
 test("390 px : aucun défilement horizontal, cibles de 44 px", async ({ page }) => {
