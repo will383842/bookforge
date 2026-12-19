@@ -90,4 +90,45 @@ describe("schemaModeleSchema", () => {
     const ids = textesDuModele(schemaModeleSchema.parse(etapes(3))).map((x) => x.id);
     expect(ids).toEqual(["titre", "message", "alt", "legende", "e0", "e1", "e2"]);
   });
+  it("normalise en NFC à l'entrée : un accent décomposé devient un seul signe", () => {
+    const decompose = "Cafe\u0301 du matin";
+    const r = schemaModeleSchema.parse({ ...comparaison(), titre: t("titre", decompose) });
+    expect(r.titre.texte).toBe("Caf\u00e9 du matin");
+    expect(r.titre.texte.length).toBe(decompose.length - 1);
+  });
+  it("mesure la longueur maximale après normalisation, pas avant", () => {
+    // 70 « é » décomposés = 140 unités avant NFC, 70 après : doit passer.
+    const d = "e\u0301".repeat(LIMITES_MODELE.titre);
+    expect(ok({ ...comparaison(), titre: t("titre", d) })).toBe(true);
+  });
+  it("accepte « M. » et « Dr. » dans un message d'une seule phrase", () => {
+    const m = (x: string) => ok({ ...comparaison(), message: t("message", x) });
+    expect(m("M. Martin relit toujours son texte.")).toBe(true);
+    expect(m("Le Dr. Durand conseille de relire.")).toBe(true);
+    expect(m("Mme Roux et M. Petit relisent ensemble.")).toBe(true);
+  });
+  it("refuse toujours deux vraies phrases, même avec une abréviation", () => {
+    const m = (x: string) => ok({ ...comparaison(), message: t("message", x) });
+    expect(m("M. Martin relit. Il corrige ensuite.")).toBe(false);
+    expect(m("Tu pars. Tu finis.")).toBe(false);
+    expect(m("Relis-toi ! Corrige ensuite.")).toBe(false);
+  });
+  it("compte les identifiants générés par le dessin dans les doublons (étapes)", () => {
+    const e = etapes(3);
+    // le dessinateur écrit le numéro de l'étape avec l'identifiant « num-e0 »
+    const clash = {
+      ...e,
+      legende: t("num-e0", "Figure 1."),
+    };
+    expect(ok(clash)).toBe(false);
+    expect(ok(e)).toBe(true);
+  });
+  it("compte les identifiants générés par le dessin dans les doublons (arbre)", () => {
+    const a = arbre(2);
+    // le dessinateur écrit l'étiquette « Non » de la question 0 avec l'identifiant « non-0 »
+    // (réponseQuiContinue = non : l'étiquette du bas est « non », celle du côté est « oui »)
+    expect(ok({ ...a, legende: t("oui-0", "Figure 1.") })).toBe(false);
+    expect(ok({ ...a, legende: t("non-1", "Figure 1.") })).toBe(false);
+    expect(ok(a)).toBe(true);
+  });
 });
