@@ -38,7 +38,9 @@ test("parcours — lancer un livre et arriver dans son atelier", async ({ page }
   // STRUCTURE que l'architecte planifiera réellement.
   const recap = page.getByTestId("etape-3");
   await expect(recap).toContainText("Ranger sa vie numérique");
-  await expect(recap).toContainText("français, anglais");
+  // Défaut de langue : français seul (tâche 2.1) ; l'anglais se demande ensuite.
+  await expect(recap).toContainText("français");
+  await expect(recap).not.toContainText("français, anglais");
   await expect(recap.getByTestId("structure")).toContainText(/\d+ chapitres d'environ/);
   await expect(recap.getByTestId("structure")).toContainText(/fenêtres? de quota/);
   await page.getByTestId("bouton-generer").click();
