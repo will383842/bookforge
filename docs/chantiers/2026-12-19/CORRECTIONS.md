@@ -105,3 +105,8 @@ Dire à Will qu'au début il crée et corrige lui-même l'image de couverture da
 - K23, reprise d'un livre en cours avec un plan nouveau : un livre neuf est plus simple et plus sûr.
 - Appel automatique de ChatGPT pour la couverture : écarté tant que Will ne l'a pas accepté.
 - K13, K17, K21 et K23 ne sont pas bloquants : ce sont des précisions à mettre dans les tâches.
+
+## Ajout du 19/12/2026 au soir (demande de Will)
+
+- Interrupteur « Parler d'Axion-IA.com » pour chaque livre, éteint par défaut. Il pilote le réglage `brandLevel` qui existe déjà : éteint = `aucune`, « une page à la fin » = mention discrète, « dans tout le livre » = livre de marque. Les tâches 3.3, 3.8 et 4a.1 doivent le poser et le transmettre. Test attendu : éteint = aucune occurrence de la marque dans les pages de marque, les consignes et les fichiers finaux, pied de page et page « du même auteur » compris.
+- Tâche 3.8 : écran moderne, une question à la fois, d'après `maquette/ecran.html`. Attendre l'accord de Will sur la maquette. Page locale légère, l'écriture reste sur GitHub.

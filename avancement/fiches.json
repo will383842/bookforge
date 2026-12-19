@@ -251,6 +251,19 @@
           "concretement": "Un faux livre traverse toutes les étapes sur GitHub, avec une coupure et une reprise.",
           "pourquoi": "Trouver les pannes avant de payer un vrai livre.",
           "date_fait": null
+        },
+        {
+          "id": "3.8",
+          "titre": "Écran moderne et simple",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 5,
+          "dep": "3.3",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Une page dans Chrome : une question à la fois, un interrupteur pour parler ou non d'Axion-IA.com, et le suivi de chaque livre.",
+          "pourquoi": "Will veut un écran moderne, facile à comprendre et à utiliser (19/12/2026).",
+          "date_fait": null
         }
       ]
     },
