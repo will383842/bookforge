@@ -66,3 +66,49 @@ Suite PR 24, après l'audit de sécurité :
 4. Titre et sous-titre : refuser le caractère NUL ; type de livre et format contrôlés contre leur liste.
 5. Texte normalisé une seule fois : l'empreinte et le contenu enregistré partent du même texte.
 6. Phrase de panne : un nombre 429 isolé dans un texte ne suffit pas à dire « saturé ».
+
+Suite PR 20, après l'audit des données (remplace le motif court du point 1 par `gh[pousr]_[A-Za-z0-9]{36,}`, ajoute `github_pat_`, et un chevauchement de lecture au moins aussi long que le motif) :
+
+3. **Important.** Panne réseau pendant le téléchargement d'une sauvegarde : réessayer, puis ARRÊTER. Ne reculer sur la précédente que si l'archive téléchargée est réellement invalide.
+4. **Important.** Restauration quand le code a une migration de plus : partir d'un schéma vide dans la même transaction, ou exiger une base vierge. Test sur un vrai PostgreSQL (contrôle complet), avec une migration factice qui crée une table liée à une ancienne.
+5. La base ne doit contenir que le livre annoncé : contrôle avant la sauvegarde et après la restauration.
+6. Réponse 404 : vérifier d'abord que le dépôt est lisible ; sinon refuser, jamais « aucune sauvegarde ».
+7. Marque d'ouverture rejouable : « déjà présente » vaut succès après relecture. `DepotMemoire` refuse les doublons, comme GitHub.
+8. Pièce d'empreinte fausse supprimée, pièce non `uploaded` ignorée ; fin du dump contrôlée dès la sauvegarde ; erreur de `stdin` écoutée ; `tar` avec un nom relatif ; migrations lues dans la base.
+
+Suite PR 22, après l'audit des données :
+
+6. Le contrôle de langue porte sur la demande SANS le bloc de remarques : une remarque avec un mot anglais ne doit jamais bloquer un chapitre. La longueur totale est contrôlée dès la commande, avant toute dépense.
+7. `collecterRemarques` se limite aux runs `update-chapter` et aux refus de point de contrôle.
+8. Corriger le message de `start-run` qui dit encore que la consigne ne dirige pas la réécriture.
+9. Neutralisation des accolades répétée jusqu'à stabilité.
+10. Retrait d'une remarque : noter dans DECISIONS ce qu'il faudra, à faire en 3.5-b.
+
+Suite PR 23, après l'audit d'argent. **Deux règles tranchées par le pilote** :
+
+3. **Plafond par langue.** La garde compare le plafond du run à la dépense de SA langue, pas à celle de tout le livre. Français = tout ce qui n'appartient pas à une autre langue (60 $ par défaut), chaque autre langue a son propre plafond (20 $ par défaut). Les juges et les étapes d'une langue sont bien rangés dans cette langue. Tests : français à 55 $ et langue neuve = 20 $ disponibles ; langue à 19,90 $ = refus.
+4. **Important. Recherche web.** `max_uses` passe de 10 à 5. Réserve d'entrée = (recherches + 1) × demande + cumul des résultats à chaque passage, avec 15 000 jetons par résultat. Constantes nommées, notées « à mesurer au premier essai réel ». Test du pire cas.
+5. Arrêt pour `plafond`, `plafond_absent`, `modele_sans_prix` ou `echeance` : motif enregistré, et jamais de remise en route automatique. Test : le run reste arrêté, aucun appel repayé.
+6. Rien n'a pu partir (adresse introuvable, connexion refusée, annulation avant envoi) : réserve soldée à 0. Les autres pannes gardent la réserve.
+7. Réponse reçue sans `usage` complet : la réserve est gardée, jamais 0.
+8. Montant illisible dans le relevé : erreur claire, jamais ignoré.
+9. Un livre créé à partir de maintenant part sur les nouveaux modèles, un livre déjà commencé garde les siens. Si c'est impossible sans toucher un fichier d'une autre tâche, l'écrire dans DECISIONS pour 2.4-b.
+10. Conflit attendu avec 2.1 dans `main.ts` : garder l'avertissement du journal ET la garde.
+
+## PR 17 · 6.2a modèles de schémas (`claude/tache-6-2a-modeles-schemas`)
+
+1. **Important.** « € », « − », « ≤ », « ≥ », « ≈ », « × » : mesurés si la police les contient. Sinon, erreur qui nomme le texte et le caractère. « € » doit absolument passer (repli de police mesuré s'il le faut).
+2. Accents décomposés : normalisation NFC à l'entrée.
+3. Version liseuse : corps de 10,5 pt au moins.
+4. Hauteur maximale : moitié de la ZONE DE TEXTE du format, pas de la page. Largeur de test du 5×8 = colonne réelle.
+5. Message en une phrase : accepter « M. » et « Dr. ».
+6. Test du mot trop long avec une vraie assertion ; identifiants générés inclus dans le contrôle des doublons.
+
+## PR 18 · 6.3 dimensions (`claude/tache-6-3-formats`)
+
+1. **Important.** Brancher la couverture sur le format : `context.ts:1414` et `visuals.ts:1003` appellent `expectedCoverGeometryForFormat` (autorisation donnée pour ces deux lignes). Test : livre 5×8 = couverture et dos 5×8 ; ancien livre inchangé.
+2. Début allégé : le message aux lecteurs et le code « page 5 » restent au début, ou le code disparaît. Les QR codes ont été retirés par décision de l'auteur : ne pas en remettre.
+3. Préface longue : elle passe en fin de livre au lieu de bloquer la fabrication. Test avec trois pages de préface.
+4. En-tête courant : garde d'au moins 1,5 mm au-dessus du minimum pour les trois formats, mesurée par un test.
+5. `Object.hasOwn` pour lire la table des formats.
+6. Un test de rendu réel avec une gouttière de plus de 150 pages.
