@@ -1,65 +1,164 @@
 /**
- * L'écran « Réglages » (tâche 3.8i). Le serveur doit avoir BOOKFORGE_CONSOLE_DIR vers un
- * dossier jetable : sinon SAUTÉ avec sa raison (le test écrirait dans les vraies données).
+ * L'écran « Réglages » (tâche 3.8i), sur un serveur DÉDIÉ : dossier jetable, source factice.
+ * Aucun test sauté : le serveur est démarré ici et le dossier est supprimé à la fin.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { demarrerServeurDedie, surveillerErreurs, type ServeurDedie } from "./serveur-dedie";
 
-test.skip(
-  (process.env.BOOKFORGE_CONSOLE_DIR ?? "") === "",
-  "BOOKFORGE_CONSOLE_DIR n'est pas posé : le test écrirait dans le vrai dossier de données.",
-);
+let serveur: ServeurDedie;
+test.describe.configure({ mode: "serial" });
+test.beforeAll(async () => {
+  serveur = await demarrerServeurDedie(4797);
+});
+test.afterAll(() => serveur.arreter());
 
-test("enregistre, relit, refuse un plafond faux, aucun champ de clé, aucun secret", async ({
+const plafond = (p: Page) => p.getByLabel(/Plafond par défaut/);
+const enregistrer = (p: Page) => p.getByRole("button", { name: "Enregistrer" });
+const retour = (p: Page) => p.getByTestId("retour-reglages");
+
+async function ouvrir(page: Page): Promise<void> {
+  await page.goto(`${serveur.url}/reglages`);
+  await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
+  // Ce qui est tapé avant l'hydratation serait perdu.
+  await page.waitForLoadState("networkidle");
+}
+
+test("enregistre, relit, « Actuellement » suit, plafond faux refusé, aucun champ de clé", async ({
   page,
 }) => {
-  const erreurs: string[] = [];
-  page.on(
-    "console",
-    (m) =>
-      m.type() === "error" && !/^Failed to load resource/.test(m.text()) && erreurs.push(m.text()),
-  );
-  // Les ressources en échec sont jugées par leur adresse : l'icône d'onglet seule est tolérée.
-  page.on(
-    "response",
-    (r) =>
-      r.status() >= 400 &&
-      !r.url().includes("/favicon") &&
-      erreurs.push(`${r.status()} ${new URL(r.url()).pathname}`),
-  );
-  page.on("pageerror", (e) => erreurs.push(e.message));
-  await page.goto("/reglages");
-  await expect(page.getByRole("heading", { level: 1, name: "Réglages" })).toBeVisible();
-
-  // Aucun champ pour coller une clé : la commande du terminal est indiquée.
+  const erreurs = surveillerErreurs(page);
+  await ouvrir(page);
   await expect(page.getByTestId("commande-connexion")).toContainText("connexion:github");
   await expect(page.getByLabel(/clé|jeton|token/i)).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.getByTestId("pas-branche")).toContainText("pas encore branché");
 
-  await page.getByLabel(/Plafond par défaut/).fill("12,5x");
-  await page.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(page.getByTestId("retour-reglages")).toContainText("plafond");
+  for (const mauvais of ["12,5x", "1e3", "0x10"]) {
+    await plafond(page).fill(mauvais);
+    await enregistrer(page).click();
+    await expect(retour(page)).toContainText("plafond");
+  }
 
-  await page.getByLabel(/Plafond par défaut/).fill("45,50");
-  await page.getByLabel("Taille du papier par défaut").selectOption("15,24 x 22,86 cm");
-  await page.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(page.getByTestId("retour-reglages")).toContainText("enregistrés");
+  await plafond(page).fill("45,50");
+  await page.getByLabel("Taille du papier par défaut").selectOption("6x9");
+  await enregistrer(page).click();
+  await expect(retour(page)).toContainText("enregistrés");
+  // Point 6 : l'écran suit l'enregistrement, sans recharger.
+  await expect(page.getByTestId("plafond-actuel")).toContainText("45,50 $");
   await page.reload();
-  await expect(page.getByLabel(/Plafond par défaut/)).toHaveValue("45,5");
-  await expect(page.getByLabel("Taille du papier par défaut")).toHaveValue("15,24 x 22,86 cm");
+  await expect(plafond(page)).toHaveValue("45,5");
+  await expect(page.getByLabel("Taille du papier par défaut")).toHaveValue("6x9");
 
-  const html = await page.content();
-  expect(html).not.toMatch(/ghp_|github_pat_|sk-ant-/);
-
-  // Tester : sans clé, une phrase française, jamais une erreur brute.
+  expect(await page.content()).not.toMatch(/ghp_|github_pat_|sk-ant-/);
   await page.getByRole("button", { name: "Tester" }).click();
   await expect(page.getByTestId("etat-connexion")).not.toContainText("non fait");
   await expect(page.getByTestId("etat-connexion")).not.toContainText(/https?:|\/|\\/);
   expect(erreurs).toEqual([]);
 });
 
+test("un collage de 250 caractères n'est pas coupé : le champ et le dépassement sont nommés", async ({
+  page,
+}) => {
+  await ouvrir(page);
+  const long = "x".repeat(250);
+  await page.getByLabel(/Nom saisi/).fill(long);
+  await expect(page.getByLabel(/Nom saisi/)).toHaveValue(long);
+  await enregistrer(page).click();
+  await expect(retour(page)).toContainText(/nom saisi.*250.*200.*50 de trop/i);
+});
+
+test("console arrêtée : le formulaire reste, la saisie aussi, et un message le dit", async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await page.route("**/reglages", (r) =>
+    r.request().method() === "POST" ? r.abort() : r.continue(),
+  );
+  await plafond(page).fill("33");
+  await enregistrer(page).click();
+  await expect(retour(page)).toContainText("Pas enregistré. Ton texte est toujours là");
+  await expect(page.getByTestId("formulaire-reglages")).toBeVisible();
+  await expect(plafond(page)).toHaveValue("33");
+  // La panne passée, un nouvel essai marche.
+  await page.unroute("**/reglages");
+  await enregistrer(page).click();
+  await expect(retour(page)).toContainText("enregistrés");
+});
+
+test("deux onglets : le conflit dit la vérité, la saisie reste, « Garder ma saisie » puis enregistrer", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const a = await ctx.newPage();
+  const b = await ctx.newPage();
+  await ouvrir(a);
+  await ouvrir(b);
+  await plafond(a).fill("50");
+  await enregistrer(a).click();
+  await expect(retour(a)).toContainText("enregistrés");
+
+  await plafond(b).fill("77");
+  await enregistrer(b).click();
+  await expect(retour(b)).toContainText("ont changé ailleurs");
+  await expect(retour(b)).not.toContainText(/recharge/i);
+  await expect(plafond(b)).toHaveValue("77");
+  await expect(b.getByRole("button", { name: "Garder ma saisie" })).toBeVisible();
+  await expect(b.getByRole("button", { name: "Voir l'autre version" })).toBeVisible();
+
+  await b.getByRole("button", { name: "Garder ma saisie" }).click();
+  await expect(plafond(b)).toHaveValue("77");
+  await enregistrer(b).click();
+  await expect(retour(b)).toContainText("enregistrés");
+  await b.reload();
+  await expect(plafond(b)).toHaveValue("77");
+
+  // « Voir l'autre version » : les champs prennent la valeur enregistrée ailleurs.
+  await plafond(a).fill("12");
+  await enregistrer(a).click();
+  await expect(retour(a)).toContainText("ont changé ailleurs");
+  await a.getByRole("button", { name: "Voir l'autre version" }).click();
+  await expect(plafond(a)).toHaveValue("77");
+  await expect(a.getByTestId("plafond-actuel")).toContainText("77 $");
+  await ctx.close();
+});
+
+test("auteur archivé : gardé, signalé, et un changement de plafond seul ne l'efface pas", async ({
+  page,
+}) => {
+  const nom = `Camille Essai ${Date.now()}`;
+  await page.goto(`${serveur.url}/auteurs`);
+  await page.getByRole("link", { name: "Nouvel auteur" }).first().click();
+  await page.getByLabel(/Nom sur les livres/).fill(nom);
+  await page.getByRole("button", { name: "Ajouter cet auteur" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: nom })).toBeVisible();
+
+  await ouvrir(page);
+  await page.getByLabel("Auteur par défaut").selectOption({ label: nom });
+  await enregistrer(page).click();
+  await expect(retour(page)).toContainText("enregistrés");
+
+  await page.goto(`${serveur.url}/auteurs`);
+  await page.getByRole("link", { name: nom }).first().click();
+  await page.getByRole("button", { name: "Archiver cet auteur" }).click();
+  await page.getByRole("button", { name: "Oui, archiver" }).click();
+  await expect(page.getByText("Cette fiche est archivée.")).toBeVisible();
+
+  await ouvrir(page);
+  await expect(page.getByTestId("avertissement-auteur")).toContainText("archivé");
+  await expect(page.getByLabel("Auteur par défaut")).toHaveValue(/.+/);
+  await expect(page.getByLabel("Auteur par défaut").locator("option:checked")).toContainText(
+    "(archivé)",
+  );
+  await plafond(page).fill("41");
+  await enregistrer(page).click();
+  await expect(retour(page)).toContainText("enregistrés");
+  await page.reload();
+  await expect(page.getByLabel("Auteur par défaut").locator("option:checked")).toContainText(nom);
+});
+
 test("390 px : pas de défilement horizontal", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/reglages");
+  await ouvrir(page);
   const ecart = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );

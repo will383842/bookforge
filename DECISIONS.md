@@ -7564,3 +7564,13 @@ Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat
 **Pourquoi.** Ne pas bloquer sur des tâches voisines, ne rien inventer de partagé.
 
 **Impact.** À reprendre une fois 3.8e fusionnée : remplacer `livres.ts` par la source d'exemples commune. Le détail par mois reste « non mesuré » tant que `etat.json` ne le donne pas.
+
+## D-3.8i-b — Corrections de la relecture de la PR 31
+
+- **Livres illisibles.** `SourceLivres.listerLivresEtNonLus()` rend les livres ET ceux qu'on n'a pas pu lire (avec une raison). `listerLivres` ne change pas (la PR 24 corrige ce fichier en même temps). La page Dépenses ne dit plus jamais « Total » ni « Aucune dépense » quand un livre manque.
+- **Plafond par langue.** `depense.plafondCentimes` = total de TOUTES les langues (commentaire dans `etat.ts`, schéma inchangé). Plafond du français = ce total moins la somme des `langues[].plafondCentimes` ; négatif = « plafond non mesuré ».
+- **Papiers.** Clés `5x8`, `5.5x8.5`, `6x9` (PR 18). Un ancien fichier de réglages en libellé « cm » est relu avec la clé la plus proche (13,34 → 5.5x8.5) au lieu d'être mis de côté.
+- **Réglages sans effet.** Le nouveau livre (PR 36) ne les lit pas encore : l'écran le dit (« pas encore branché »). À brancher dans la PR 36 (point 10 de sa revue).
+- **Styles.** Deux listes coexistent encore (écran Styles ici, registre de la PR 30 pour le nouveau livre). Source unique voulue : `packages/shared/src/questionnaire/styles.ts` ; le branchement se fait APRÈS la fusion de la PR 30, sans recopier la liste. NON FAIT ici.
+- **Source factice.** `lib/source/exemples.ts` remplace `lib/depenses/mode.ts` ; `BOOKFORGE_EXEMPLES_NON_LUS` (identifiants simples, refusé en production) sert aux tests d'écran.
+- **Tests navigateur.** Un serveur dédié par test (`tests/e2e-ui/serveur-dedie.ts`), dossier jetable, source factice : plus aucun test sauté.
