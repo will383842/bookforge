@@ -203,7 +203,7 @@ export function Editeur({ initiale }: { initiale: FicheAuteur }): ReactNode {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,400px)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,400px)]">
         <Carte className="space-y-6">
           {champ("nom", "Nom sur les livres", "Identique partout : couverture, livre, Amazon.", {
             ligne: true,
@@ -392,7 +392,7 @@ function PhotoAuteur({
             {initiales}
           </span>
         )}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <label className="block text-sm">
             <span className="font-medium">{photo ? "Changer la photo" : "Ajouter une photo"}</span>{" "}
             <span className="text-encre-douce">(JPEG ou PNG, 10 Mo au plus)</span>
@@ -404,7 +404,7 @@ function PhotoAuteur({
                 setFichier(e.target.files?.[0] ?? null);
                 setErreur(null);
               }}
-              className="mt-1 block text-base"
+              className="mt-1 block w-full max-w-full text-base"
             />
           </label>
           <label className="flex items-start gap-2 text-sm">
