@@ -55,8 +55,9 @@ test("parcours — lancer un livre et arriver dans son atelier", async ({ page }
     });
     expect(AUDIENCES).toContain(livre.audience);
     expect(livre.audience).toBe("experts");
-    // Défauts contractuels de docs/10 §1 : FR+EN, moule « essai ».
-    expect(livre.locales).toEqual(["fr", "en"]);
+    // Défauts contractuels de docs/10 §1 : français seul (l'anglais est un choix explicite),
+    // moule « essai ».
+    expect(livre.locales).toEqual(["fr"]);
     expect(livre.mold.key).toBe("essai");
 
     // Le Studio n'a RIEN lancé lui-même : il a posé une commande que le worker prendra,

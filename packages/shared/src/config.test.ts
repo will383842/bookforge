@@ -22,7 +22,7 @@ describe("configuration (docs/03 §4)", () => {
     expect(config.defaults.moldSlug).toBe("essai");
     expect(config.defaults.audienceSlug).toBe("grand-public");
     expect(config.defaults.wordCount).toBe(25_000);
-    expect(config.defaults.locales).toEqual(["fr", "en"]);
+    expect(config.defaults.locales).toEqual(["fr"]);
     expect(config.defaults.formats).toEqual(["ebook", "print"]);
     expect(config.defaults.brandLevel).toBe("aucune");
     expect(config.defaults.tocCheckpoint).toBe(false);
