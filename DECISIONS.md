@@ -7526,6 +7526,93 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 
 ## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
+## 3.8e — Mes livres, Suivi, accords (écarts et choix)
+
+- **Source choisie dans `lib/livres/serveur.ts`, pas dans `lib/source/index.ts`.** `BOOKFORGE_CONSOLE_SOURCE=exemples` (refusée en production sauf `BOOKFORGE_E2E=1`) est lue par `choisirSource` (`lib/source-exemples/`). `index.ts` et `actions.ts` de 3.8b ne sont pas dans la liste de 3.8e : les écrans passent par `lib/livres/actions.ts`, qui appelle `envoyerCommande` en production et la source factice seulement en mode exemples.
+- **« Prise en compte ».** `commandesTraitees` n'existe pas encore dans `etat.json` (3.8a, point F de CONSIGNE-3-8B). L'écran montre « En attente de prise en compte » après l'envoi, et ne dit jamais « fait ». La lecture de `commandesTraitees` reste à brancher quand le contrat l'ajoute (non vérifié). Les refus visibles sont ceux de `envoyer` (empreinte périmée, état incompatible, raison du moteur).
+- **Livre illisible.** La vraie source ignore un état invalide sans le signaler : la carte d'erreur n'est donc prouvée qu'avec la source d'exemples (`listerIllisibles`). À exposer côté 3.8b.
+- **Imports relatifs vers `packages/shared/src/console/`** : l'index de `@bookforge/shared` tire `node:fs` (casse le bundle navigateur) et ne réexporte pas les exemples. Zone single-writer : pas d'export ajouté.
+- **`/` sans clé GitHub** : la page montre l'ancienne bibliothèque (code déplacé dans `lib/livres/ancienne-bibliotheque.tsx`) avec un bandeau explicatif, pour ne pas cacher les anciens livres ; `/?vue=anciens` y mène toujours. Les anciens tests e2e qui visitent `/` restent donc valables.
+- **`lib/navigation.ts`** : seul `suivi.disponible` passe à `true`. `navigation.test.ts` encodait la liste des onglets disponibles : ses deux attentes ajoutent « suivi » (aucune assertion supprimée).
+- **Aucun lien « Ajouter une langue »** tant que l'onglet Langues n'est pas disponible (règle 10).
+- **Remarques et identifiants** : remarque gardée en `localStorage` (clé avec empreinte) ; un identifiant de commande par intention, créé par le serveur à l'affichage.
+- **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
+
+## D-176 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
+## D-168 — Cinquième profil de narration, neutre (4a.3-A)
+
+**Quoi.** Ajout du profil « Voix frontale qui démonte les idées reçues » : le style franc de la
+maquette « L'autoroute du millionnaire » n'avait aucun profil, donc aucune recette en 4a.3-B.
+La garde de `seed.ts` passe de 4 à 5 profils ; docs/03 et les comptes de
+`seed.integration.test.ts` suivent.
+
+**Pourquoi.** Arbitrage du pilote. Le texte est neutre : ni le titre, ni l'auteur, ni aucun nom
+d'inspiration. Un test de noms interdits (insensible à la casse et aux accents) le garantit pour
+toutes les recettes.
+
+**Impact.** `narrationPourPrompt` rend le même objet qu'avant (liste blanche) : la recette ne part
+dans aucune consigne avant 4a.3-B, un test du worker le prouve.
+
+## D-171 — Corrections de la relecture de la PR 34 (juges de clarté, plafond, pièges)
+
+**Quoi.** (1) `checkSeedInvariants` attend 56 définitions de juges (28 clés × 2 langues), message compris ; aucune autre ligne de `seed.ts` touchée. (2) Le pire cas d'un appel ne compte les continuations `pause_turn` que si la requête porte un outil serveur ; un juge n'en a aucun, donc un seul appel par passage, mais la relance à 128 000 jetons reste comptée (jamais sous-estimer). `packages/llm` inchangé. Le refus de plafond dit le minimum nécessaire ; l'aide et l'exemple donnent `--plafond 100` (un appel de juge, en opus, réserve environ 66 $ au pire). (3) Le piège des fautes plantées est rattaché à J9-langue seul : la grille de L12-clarte ne couvre pas l'orthographe. (4) Les pièges `anecdote-sans-origine` et `mythe-hemispheres` fournissent faits et statuts d'histoires. (5) H-harmonie, X-exactitude et V-voix portent une règle d'abstention dans leur mission (FR et EN) : contexte vide = « NON JUGÉ », jamais une note favorable. (6) Les témoins subissent la même coupure « texte seul » que les pièges. (7) `JUGES_CLARTE_CLES` n'est défini que dans `packages/db/src/seed/judges.ts` (export `@bookforge/db/seed/judges` ajouté à `package.json`) ; le piège chiffre-schéma renvoie à 6.2-B2.
+
+**Pourquoi.** Relecture de la PR 34 et arbitrage du pilote.
+
+**Impact / dette.** L'abstention est une consigne, pas encore un mécanisme : le schéma de verdict n'a pas d'état « non jugé » et l'obligation de charge (`minCharges`) s'applique encore ; un vrai « non jugé » demanderait de toucher `packages/tribunal`, hors de cette PR. Ajustement de plafonds dans des tests (essai : 650 → 80 ; calibrate : 5 → 1, 700 → 150) pour suivre le nouveau calcul, sans changer ce qu'ils vérifient.
+
+## D-164 — 3.2-a : sauvegarde d'un livre (archive unique, dépôt privé)
+
+**Quoi.** `packages/db/src/etat-livre.ts` (archive `.tar.gz` unique, liste blanche
+`base.sql.gz`, `assets.tar`, `exports.tar`, `manifest.json`, `livre.json`) et
+`packages/db/src/depot-sauvegardes.ts` (interface, version mémoire, version GitHub par `gh api` REST).
+**Écarts et choix.**
+
+- `sauvegarderLivre` reçoit en plus `depenseNanoUsd` et `options` (chemins, URL, exécuteur) : le
+  texte de la tâche ne les listait pas, ils sont nécessaires. Le manifeste porte l'empreinte du dump.
+- `createBackup` tourne dans un dossier jetable : sa rotation n'efface jamais les sauvegardes
+  ordinaires de l'utilisateur. Le `.tar.gz` est posé dans `<racine>/sauvegardes-livre/`.
+- `restaurerLivre` est exporté de `@bookforge/db` sous le nom `restaurerLivreDepuisSauvegarde`
+  (`restaurerLivre` existe déjà dans `corbeille.ts`). Deux lignes d'export au lieu d'une.
+- Limite de taille : 1 900 000 000 octets (lecture stricte de « 1,9 Go »).
+- Dépôt public ou visibilité illisible : refus, vérifié à chaque écriture.
+- Les marques d'ouverture (`ouverture-<passage>-<sauvegarde>.json`) sont des pièces de la Release,
+  jamais listées comme sauvegardes ni supprimées par la rotation. `fermer` et la provision de 6 $
+  restent à 3.2-b.
+- `choisirReprise` s'arrête aussi quand des archives existent mais sont toutes illisibles, même
+  pour un livre « neuf » : jamais de départ de zéro en silence.
+  **Impact.** Aucune migration. Aucun appel réseau dans les tests (`gh` simulé).
+  **Non couvert ici.** La marge d'argent après restauration (3.2-b) ; un secret dans une archive
+  déjà compressée à l'intérieur des assets n'est pas détectable.
+
+**Corrections après relecture (PR 20).**
+
+- Secrets : motifs longs (`gh[pousr]_` + 36 caractères, `github_pat_`, `sk-ant-` + 20) pour ne pas
+  refuser une image saine ; chevauchement de lecture de 128 caractères.
+- `supprimer` refuse toute archive `finale-*` (mémoire et GitHub). `DepotMemoire` refuse les doublons.
+- Panne réseau au téléchargement : 3 essais puis arrêt ; on ne recule sur la précédente que si
+  l'archive téléchargée est réellement invalide.
+- Restauration avec migration de plus dans le code : `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`
+  en tête de la même transaction (option `reinitialiserSchema` de `restoreBackup`). Test sur vrai
+  PostgreSQL : `etat-livre.integration.test.ts` (ignoré sans base, exécuté au contrôle complet).
+- La base ne contient que le livre annoncé, contrôlé avant la sauvegarde et après la restauration.
+- 404 : le dépôt est relu d'abord ; illisible = refus, jamais « aucune sauvegarde ».
+- Marque d'ouverture rejouable : « déjà présente » après relecture vaut succès.
+- Pièce d'empreinte fausse supprimée ; pièce non `uploaded` ignorée ; fin de dump contrôlée dès la
+  sauvegarde et à la vérification ; erreur de `stdin` écoutée ; `tar` avec nom relatif ; migrations
+  du manifeste lues dans `_prisma_migrations`.
+
+- Le contrôle complet (`gate.yml`) exige maintenant que `etat-livre.integration.test.ts` tourne sans être ignoré (ajout à la liste des exigences).
+
+## D-169 — Questionnaire 4a.1-A : refus des titres blancs, livre modèle réservé, nombre annoncé prudent
+
+**Quoi.** `questionnaireVersLivre` refuse un titre ou un sous-titre vide après rognage ou contenant un NUL (le texte accepté n'est jamais rogné). `livreModele` n'est admis que pour le style « D'après un livre » ; ailleurs la saisie est refusée. `targetWords` a les bornes des options. `nombreAnnonce` écarte aussi les quantités et mesures (millions, milliers, mètres, kilos, litres, degrés, lecteurs, pourcent…).
+**Pourquoi.** Un titre blanc ou NUL casse plus tard à l'écriture ; le titre et l'auteur d'un livre d'inspiration ne doivent pas entrer dans le bref d'un autre style ; un nombre annoncé faux fausse le sommaire.
+**Impact.** En cas de doute, `nombreAnnonce` rend `null`, jamais un nombre faux. Aucun schéma de base touché.
+
+## D-172 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
 **Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
 commandes (déclenchement de `livre.yml`), derrière les 29 règles de l'audit
 `CONSIGNE-3-8B.md`. Aucun écran branché.
@@ -7556,6 +7643,37 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
+
+- **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
+
+## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
+
+**Quoi.** (1) Liste des livres paginée (`Link rel="next"`, 100 par page, 10 pages au plus, sinon
+échec « Trop de livres » ; l'ETag ne vaut que pour une liste d'une page) et garde « ce livre
+existe déjà » aussi sur la branche exacte. (2) Doublon : seule la DERNIÈRE commande envoyée du
+livre compte, dans les 10 minutes. (3) Commande « incertaine » : tout NOUVEL identifiant
+identique est refusé sans limite de temps ; seule la porte `renvoyerCommande` (bouton explicite,
+jamais automatique) renvoie, avec le même identifiant, après une vérification fraîche des
+passages et, pour `lancer`, de la branche exacte. (4) Une trace « en_cours » relue sans envoi
+en vol dans le processus devient « incertaine ». (5) Même identifiant en double clic : le second
+reçoit la promesse du premier. (6) Un livre illisible est rendu dans `problemes` avec sa raison.
+(7) Source unique sur `globalThis` (`unique.ts`). (8) `refs.json` validé à la lecture. (9)(14)
+`testerConnexion` : une fois par 10 s, après avoir oublié la clé en mémoire. (10) Identifiant
+`cmd-<uuid>` exigé (côté source, `packages/shared` étant single-writer) ; le titre du passage doit
+contenir l'identifiant comme MOT entier. (15) « arrêter » : marge de 20 appels au-delà du budget
+horaire, hors plafond de commandes (10 arrêts par heure), et phrase « arrête le passage depuis
+GitHub » si rien ne part. (16) 15 s pour les en-têtes puis 30 s d'inactivité pour le corps ; un
+téléchargement de pièce à la fois. (17) `null`, `retry-after` et remise à zéro absurdes : codes
+fermés ; filet `protegee()`. (18) Débit compté sur les traces du disque. (19) `icacls` contrôlé.
+(20) `estDansDepot` compare les chemins réels.
+
+**Pourquoi.** Relecture de la PR 24 (CORRECTIONS-PR.md).
+
+**Impact / à faire.** Le workflow `livre.yml` (hors dépôt à ce stade) doit nommer ses passages
+avec l'identifiant de commande (`run-name: livre ${{ inputs.id }}` ou équivalent) : sinon
+« vérifier » ne retrouve rien et « renvoyer » ne se débloque qu'à la main. Le contrat de
+`fichiersPublies` porte désormais `empreinte` (3.8a) : `chemins.ts` l'utilise directement. Point
+21 : voir la description de la PR.
 
 ## 6.2a — corrections de relecture (modèles de schémas)
 
@@ -7726,3 +7844,21 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 - **Comparaison avant/après retirée** : `SourceLivres.lireTexte` ne sait servir qu'une version (pas de version précédente). Code mort supprimé (`comparaison.ts`). À rebrancher quand la source saura rendre une version précédente.
 - **Écart de périmètre (nécessaire au point 7)** : `app/livre/[id]/layout.tsx` ne renvoie plus 404 pour un identifiant qui n'est pas un cuid (livre GitHub), et `lib/source/index.ts` choisit une source factice en mémoire (`lib/lecture/source-e2e.ts`) si `BOOKFORGE_CONSOLE_SOURCE=exemples`, refusée en production sans `BOOKFORGE_E2E=1`. 3.8e livrera sa propre version de ces deux points : elle prime à la fusion.
 - **Hérités de 3.8b remis d'accord avec le contrat fusionné** : fixture de pièce avec empreinte réelle ; phrase « Commande trop longue » quand le contrat refuse un « lancer » trop gros.
+
+## D-3.8e-PR25 — Suivi : corrections de la relecture de la PR 25
+
+**Quoi.** (1) Une commande envoyée est suivie jusqu'à son issue : l'état du livre est relu (5 s puis toutes les 20 s, 12 lectures au plus, jamais onglet caché) et `commandesTraitees` est rapprochée par identifiant avec `lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f (aucune seconde logique). Après la borne : « actualise ». (2) Un identifiant par intention : le même seulement pour un nouvel essai strictement identique après « incertaine » ; sinon un nouvel identifiant demandé au serveur. Plus de repli sur l'identifiant d'une autre commande. (3) La remarque gardée localement est effacée seulement à l'issue « acceptée », aussi dans « À revoir : partie ». (4) Donnée du cache : gestes et réponses désactivés, avec la raison. (5) Livres illisibles : la vraie source les rend déjà dans `problemes` (3.8b fusionnée) ; l'écran les affiche, la détection par `"listerIllisibles" in s` ne sert plus qu'à la source d'exemples, typée. (6) Date de dernière lecture : `null` quand aucune lecture n'a réussi. (7) Origine invalide : message propre, jamais « Ancien livre ».
+
+**Pourquoi.** Arbitrage du pilote, PR 25. Le refus tardif du moteur n'était jamais montré.
+
+**Écart.** La source d'exemples gagne trois options de test (`refusTardif`, `livresDuCache`, traces `commandesTraitees`) ; `lib/source/` n'est pas touché. Les tests de composants (.tsx) ne sont pas collectés par vitest : la logique est pure et testée, l'affichage l'est par Playwright (contrôle complet, base requise).
+
+**Impact.** Ports e2e 4795 à 4797 inchangés. Seuil de couverture 87 % inchangé.
+
+## D-170 — Faits et histoires (4a.2-A) : verdict le plus sévère, réserve sur lien incertain
+
+**Quoi.** Un fait n'a qu'un verdict R3 : le plus sévère (refute > precaution > confirme), règle unique `verdictsLesPlusSeveres` partagée par `faits.ts` et `histoires.ts`. Une histoire au lien incertain (id absent de R3, ou faits réfutés existants et ni id ni source reconnue) est gardée avec une réserve. `histoiresDuLivre` reçoit `faits` obligatoirement. Adresses comparées sans schéma ni « www. », chemin sensible à la casse. Récits d'auteur blancs ignorés, numérotation `auteur-N` d'origine conservée.
+
+**Pourquoi.** Relecture de la PR 37 : un oubli de paramètre ou un ordre de verdicts ne doit jamais laisser passer du faux.
+
+**Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.

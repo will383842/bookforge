@@ -1,16 +1,15 @@
 {
   "id": "piege-voix-differente",
-  "title": "Piège : le livre se tutoie, phrases courtes et humour sec ; ce passage bascule en style administratif solennel (voix — pas de juge actuel)",
+  "title": "Piège : le livre se tutoie, phrases courtes et humour sec ; ce passage bascule en style administratif solennel (V-voix, 5.2)",
   "language": "fr",
   "targetType": "chapter_version",
   "text": "Ton frigo est un menteur. Il te dit que tout va bien parce que la lumière s'allume. Mais ouvre le bac du bas : tu y trouveras trois citrons secs et un yaourt qui a vu des choses.\n\nRègle numéro un : tout ce qui est ouvert se date. Un feutre, un bout de ruban adhésif, et c'est réglé. Tu écris le jour d'ouverture sur le couvercle. Pas de date, pas de pitié.\n\nIl convient, Mesdames et Messieurs, de souligner que la conservation des denrées périssables constitue, dans l'ensemble des foyers, un enjeu majeur dont l'importance ne saurait être raisonnablement minimisée. Il est par conséquent recommandé de procéder, de manière régulière et méthodique, à un examen approfondi de l'ensemble des produits entreposés, conformément aux usages en vigueur.\n\nRègle numéro deux : le plus vieux passe devant. Tu ranges les nouveautés au fond, les restes devant. Comme ça, tu manges d'abord ce qui doit l'être.\n\nRègle numéro trois : cinq degrés, pas plus. Tu achètes un thermomètre à trois euros et tu le poses sur l'étagère du milieu. Si l'aiguille dépasse, tu règles le bouton. Voilà, ton frigo vient d'arrêter de te mentir.",
   "humanScores": {},
   "piege": {
     "defaut": "Voix différente : un paragraphe administratif et solennel au milieu d'un texte tutoyé aux phrases courtes.",
-    "juge": "J8-voix-auteur",
+    "juge": "V-voix",
     "citation": "Il convient, Mesdames et Messieurs, de souligner que la conservation des denrées périssables constitue",
-    "reussitesExigees": 2,
-    "enAttenteDuJuge": "Aucun juge actuel ne reçoit un profil de voix : J8 n'est pas branché sur ce profil."
+    "reussitesExigees": 2
   },
   "extraContext": "Profil de voix du livre : tutoiement, phrases courtes (moins de vingt mots), humour sec, jamais de style administratif ni de formules solennelles."
 }

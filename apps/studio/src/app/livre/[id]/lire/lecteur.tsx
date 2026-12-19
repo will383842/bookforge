@@ -11,7 +11,7 @@ import { actionsPossibles, toucheChoisitBloc } from "@/lib/lecture/actions-possi
 import { suivreSondage } from "@/lib/lecture/sondage";
 import { Bouton, EmpreintePerimee, ReponseEnvoyee } from "@/components/ui";
 import { FenetreConfirmation } from "@/components/ui-interactif";
-import { verifierEnvoi } from "@/lib/source/actions";
+import { verifierLaCommande } from "@/lib/livres/actions";
 import type { Demande } from "@/lib/lecture/soumission";
 import { lireIssue, nouvelleIntention, soumettre } from "./actions";
 import { TexteLivre, type SchemaConnu } from "./texte-livre";
@@ -196,7 +196,7 @@ export function Lecteur({
       }
       setMessage("");
       // Réponse perdue : on demande à la source ce qu'il en est de CET identifiant, sans renvoyer.
-      const r = s !== null ? s.resultat : await verifierEnvoi(cmdId).catch(() => null);
+      const r = s !== null ? s.resultat : await verifierLaCommande(cmdId).catch(() => null);
       if (r === null) {
         setEnvoi({
           phase: "refusee",

@@ -2,7 +2,7 @@
  * Source FACTICE pour les tests d'interface de Lire (3.8f). Deux livres, en mémoire, aucun
  * réseau, aucun jeton. Elle n'existe que pour un serveur de test dédié : `creerSourceE2E`
  * refuse de se construire en production sauf si `BOOKFORGE_E2E=1` (même règle que celle de
- * `BOOKFORGE_CONSOLE_SOURCE=exemples` de 3.8e, qui la remplacera).
+ * `BOOKFORGE_CONSOLE_SOURCE=exemples` de 3.8e). Choisie par `BOOKFORGE_CONSOLE_EXEMPLES=lire`.
  */
 import { createHash } from "node:crypto";
 import { commandeSchema, etatLivreSchema, type EtatLivre } from "@bookforge/shared";

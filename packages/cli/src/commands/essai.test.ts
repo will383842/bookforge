@@ -20,7 +20,16 @@ import { jugesDuTribunal, runEssai } from "./essai";
 import { echapper } from "../lib/essai/page";
 import { creerPasserelleSimulee } from "../lib/essai/simule";
 import { contientMotsEntiers, controleInspiration } from "../lib/essai/controles";
-import { Budget, coutMesure, pireCasAppel, validerPlafond } from "../lib/essai/plafond";
+import {
+  Budget,
+  PasserelleBornee,
+  CONTINUATIONS_MAX,
+  SORTIE_RELANCE_JETONS,
+  coutEnvoiPireCas,
+  coutMesure,
+  pireCasAppel,
+  validerPlafond,
+} from "../lib/essai/plafond";
 import { chargerEssai } from "../lib/essai/description";
 
 const reelle = vi.hoisted(() => ({ creer: vi.fn() }));
@@ -136,9 +145,29 @@ describe("garde-fous de dépense", () => {
   });
 
   it("sans mesure, le pire cas est gardé et la dépense est dite « estimée »", async () => {
-    const r = await runEssai({ dossier, reel: false, plafond: 500, write });
+    const r = await runEssai({ dossier, reel: false, plafond: 100_000, write });
     expect(r.depense).toBeGreaterThan(1);
     expect(lire(join(r.sortie ?? "", "essai.html"))).toContain("estimée");
+  });
+
+  it("une exception levée par la passerelle ne perd ni la page ni la ligne de dépense", async () => {
+    let n = 0;
+    const casse: LlmGateway = {
+      run: async () => {
+        n += 1;
+        throw new Error("réseau coupé");
+      },
+    };
+    const r = await runEssai({ dossier, reel: false, plafond: 100_000, gateway: casse, write });
+    expect(n).toBeGreaterThan(0);
+    expect(r.code).toBe(1);
+    expect(r.sortie).toBeDefined();
+    const page = lire(join(r.sortie ?? "", "essai.html"));
+    expect(page).toContain("non fait");
+    expect(page).toContain("réseau coupé");
+    // L'appel a pu partir : sans mesure, le pire cas est gardé et la dépense est « estimée ».
+    expect(r.depense).toBeGreaterThan(0);
+    expect(lignes.join("\n")).toMatch(/Dépense estimée : \d/);
   });
 
   it("un plafond infini ou non numérique est refusé aussi par la fonction", async () => {
@@ -169,7 +198,7 @@ describe("garde-fous de dépense", () => {
         },
       }),
     };
-    const a = await runEssai({ dossier, reel: false, plafond: 500, gateway: simple, write });
+    const a = await runEssai({ dossier, reel: false, plafond: 100_000, gateway: simple, write });
     expect(a.arrete).toBe(false);
     expect(a.code).toBe(1);
     expect(lire(join(a.sortie ?? "", "essai.html"))).not.toContain("Arrêt");
@@ -191,7 +220,7 @@ describe("garde-fous de dépense", () => {
         };
       },
     };
-    const b = await runEssai({ dossier, reel: false, plafond: 500, gateway: quota, write });
+    const b = await runEssai({ dossier, reel: false, plafond: 100_000, gateway: quota, write });
     expect(n).toBe(1);
     expect(b.arrete).toBe(true);
     const page = lire(join(b.sortie ?? "", "essai.html"));
@@ -317,6 +346,51 @@ describe("estimation", () => {
   it("le pire cas croît avec la consigne réelle et vaut six envois", () => {
     expect(pireCasAppel("opus", 20_000)).toBeGreaterThan(pireCasAppel("opus", 2_000));
     expect(pireCasAppel("opus", 1000)).toBeGreaterThan(pireCasAppel("sonnet", 1000));
+  });
+  it("compte le vrai pire cas du transport par clé API : relance à 128 000 et 5 continuations", () => {
+    expect(SORTIE_RELANCE_JETONS).toBe(128_000);
+    expect(CONTINUATIONS_MAX).toBe(5);
+    // Sortie seule, sonnet à 15 $/M : au moins (1 + 5) appels à 128 000 jetons, soit 11,52 $
+    // par envoi, en plus du premier passage à 16 000 jetons.
+    const sortieSeule = (6 * 128_000 * 15) / 1_000_000;
+    expect(coutEnvoiPireCas("sonnet", 0)).toBeGreaterThan(sortieSeule);
+    // L'ancien calcul (un seul appel à 16 000 jetons) valait ~0,24 $ : très en dessous.
+    expect(pireCasAppel("sonnet", 1000)).toBeGreaterThan(6 * sortieSeule);
+  });
+  it("D-171 : sans outil serveur, aucune continuation ; la relance à 128 000 reste comptée", () => {
+    // Avec outil serveur : calcul inchangé (6 continuations par passage au pire).
+    const avecOutil = coutEnvoiPireCas("sonnet", 1000, undefined, true);
+    expect(avecOutil).toBe(coutEnvoiPireCas("sonnet", 1000));
+    // Un juge n'a aucun outil : un seul appel par passage, 16 000 puis 128 000 de sortie.
+    const sansOutil = coutEnvoiPireCas("sonnet", 1000, undefined, false);
+    const sortieSeule = ((16_000 + SORTIE_RELANCE_JETONS) * 15) / 1_000_000;
+    expect(sansOutil).toBeGreaterThan(sortieSeule);
+    expect(sansOutil).toBeLessThan(sortieSeule + 1);
+    expect(sansOutil).toBeLessThan(avecOutil / 5);
+    expect(pireCasAppel("sonnet", 1000, false)).toBe(6 * sansOutil);
+    expect(pireCasAppel("sonnet", 1000)).toBe(pireCasAppel("sonnet", 1000, true));
+  });
+  it("la passerelle bornée ne compte aucune continuation pour une requête sans outil", async () => {
+    const vue: number[] = [];
+    const interieure: LlmGateway = {
+      run: async () =>
+        ({ ok: false, failure: { kind: "refused", message: "t" }, usage: {} }) as never,
+    };
+    const bornee = new PasserelleBornee(interieure, new Budget(100));
+    // 100 $ passent sans outil (pire cas ~13 $ en sonnet), pas avec un outil serveur (~118 $).
+    const base = { promptKey: "x", compiled: "abc", model: "sonnet", meta: { context: "t" } };
+    await bornee.run({ ...base, outputSchema: {} } as never);
+    vue.push(bornee.appels);
+    const avec = new PasserelleBornee(interieure, new Budget(100));
+    await avec.run({ ...base, outputSchema: {}, tools: [{ type: "web_search" }] } as never);
+    expect(vue).toEqual([1]);
+    expect(avec.appels).toBe(0);
+    expect(avec.arret).toBeDefined();
+  });
+  it("un plafond de 2 $ refuse tout appel : le pire cas réel dépasse largement", async () => {
+    const r = await runEssai({ dossier, reel: false, plafond: 2, write });
+    expect(r.arrete).toBe(true);
+    expect(r.depense).toBe(0);
   });
   it("sans jetons mesurés ou avec sortie estimée, pas de mesure", () => {
     expect(coutMesure("sonnet", {})).toBeUndefined();

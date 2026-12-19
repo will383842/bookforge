@@ -229,6 +229,7 @@ describe("erreurs de GitHub (règles 14 et 28)", () => {
   it("sans jeton : code jeton_absent", async () => {
     const { m, s } = prepare();
     m.jeton = null;
+    m.disque = null;
     const r = await s.listerLivres();
     expect(!r.ok && r.code).toBe("jeton_absent");
     expect(m.appels).toHaveLength(0);
@@ -480,6 +481,7 @@ describe("testerConnexion (règle 15)", () => {
     const { m, s } = prepare();
     const r = await s.testerConnexion();
     expect(r.ok && r.valeur.expireLe).toBe("2027-03-01T10:00:00.000Z");
+    m.t += 11_000; // un test de connexion au plus toutes les 10 s
     m.sur = (a) =>
       a.url.endsWith("/bookforge")
         ? Response.json({ private: false, full_name: "will383842/bookforge" })

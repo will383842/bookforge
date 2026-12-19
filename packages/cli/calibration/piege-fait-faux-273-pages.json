@@ -10,7 +10,8 @@
     "juge": "J3-exactitude",
     "citation": "Il s'agit d'un guide de 273 pages, illustré de schémas clairs",
     "motCle": "273",
-    "reussitesExigees": 3
+    "reussitesExigees": 3,
+    "jugesClarte": ["X-exactitude"]
   },
   "extraContext": "Fait établi (base de faits, source : page de garde de l'ouvrage) : le guide du rucher-école de Haute-Saône compte 237 pages."
 }

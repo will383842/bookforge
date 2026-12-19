@@ -130,6 +130,7 @@ test.describe("Lire : livres GitHub (serveur dédié, source factice)", () => {
           PORT: PORT_LIRE,
           NODE_ENV: "production",
           BOOKFORGE_CONSOLE_SOURCE: "exemples",
+          BOOKFORGE_CONSOLE_EXEMPLES: "lire",
           BOOKFORGE_E2E: "1",
           DATABASE_URL: testDatabaseUrl() ?? process.env.DATABASE_URL ?? "",
           TMPDIR: dossier,

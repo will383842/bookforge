@@ -1134,6 +1134,23 @@ anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
+## 3.8e — Mes livres, Suivi, accords (branche claude/tache-3-8e-suivi)
+
+Fait : `lib/source-exemples/` (source factice partagée), `lib/livres/` (logique pure testée), Mes livres, Suivi (arrêter/reprendre/plafond avec confirmation), trois accords, tests Playwright des trois écrans (lancés avec un serveur d'exemples, sans base). Décisions : voir DECISIONS.md « 3.8e ». Dette : `commandesTraitees`, livre illisible côté vraie source, favicon, audit manuel de contraste.
+
+## 6.2-B1 — corrections PR 28
+
+- Fait : sortie {figKey, refus}, résumé du juge étiqueté, texte rendu octet pour octet si rien à retirer, légende/renvoi prudents (doute = rien retiré + signalé), consigne complétée (identifiants générés), tests resserrés ; fusion de lot-1-clarte et 6.2A.
+- Dette : rebase sur la PR 17 après sa fusion (pilote).
+
+## PR 34 — corrections après relecture (D-171)
+
+Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus chiffré, aide à 100 $ ; fautes plantées → J9 seul ; faits et statuts dans deux pièges ; règle d'abstention H/X/V ; coupure texte seul pour les témoins ; source unique des clés de clarté ; renvoi 6.2-B2. Dette : « non jugé » mécanique côté tribunal (voir D-171).
+
+## 2026-12-19 — 3.2-a, corrections de la PR 20
+
+Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
 **Fait.** Étape 1 : `--hostname 127.0.0.1` (dev, start, serveur e2e), `proxy.ts` sans matcher
@@ -1145,6 +1162,13 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 **Décisions.** D-161. **Dette.** Pas d'écran branché ; tests manuels Windows (script DPAPI,
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
+
+### 3.8b — corrections PR 24 (19/12)
+
+Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` « télécharge » réparé
+(le contrat exige maintenant l'empreinte des fichiers publiés) ; test « raccourcis tes histoires »
+rétabli (message précis avant le refus générique du contrat). Dette : couverture branches du
+Studio à confirmer au contrôle complet ; livre.yml à nommer ses passages.
 
 ## Tâche 2.4-a — corrections après relecture (PR 23)
 
@@ -1180,3 +1204,7 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 3.8f — corrections de la PR 33
 
 Fait : points 1 à 9 (sélection contre la source, bouton « donnée ancienne » coupé, lien au clavier, verrou seulement pendant l'envoi, sondage lisible, comparaison retirée, e2e sur serveur dédié sans test sauté, texte relu côté serveur, listes d'onglets exactes). Dette : comparaison avant/après (source sans version précédente), `issue.ts` inchangé pour la PR 29.
+
+## 3.8e — corrections PR 25 (routine)
+
+Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.

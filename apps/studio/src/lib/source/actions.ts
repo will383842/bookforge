@@ -2,7 +2,7 @@
 import "server-only";
 import { identifiantSchema } from "@bookforge/shared";
 import { source } from "./index";
-import type { CodeErreur, ResultatEnvoi } from "./types";
+import type { CodeErreur, ProblemeLivre, ResultatEnvoi } from "./types";
 
 /**
  * LES PORTES PUBLIQUES de la source (règle : seulement ces quatre exports). Chacune est
@@ -14,6 +14,14 @@ export async function envoyerCommande(commande: unknown): Promise<ResultatEnvoi>
   return source().envoyer(commande);
 }
 
+/**
+ * « Renvoyer » : seulement pour une commande « incertaine », après une vérification fraîche
+ * qui ne trouve aucun passage. Jamais appelée automatiquement : c'est un bouton explicite.
+ */
+export async function renvoyerCommande(commande: unknown): Promise<ResultatEnvoi> {
+  return source().renvoyer(commande);
+}
+
 export async function verifierEnvoi(id: unknown): Promise<ResultatEnvoi> {
   const r = identifiantSchema.safeParse(id);
   if (!r.success) return { statut: "refusee", raison: "Identifiant invalide." };
@@ -21,7 +29,15 @@ export async function verifierEnvoi(id: unknown): Promise<ResultatEnvoi> {
 }
 
 export type ResumeActualisation =
-  | { ok: true; livres: number; lueLe: string; depuisCache: boolean; alerte?: CodeErreur }
+  | {
+      ok: true;
+      livres: number;
+      lueLe: string;
+      depuisCache: boolean;
+      alerte?: CodeErreur;
+      /** Livres illisibles, avec la raison : jamais retirés en silence. */
+      problemes?: ProblemeLivre[];
+    }
   | { ok: false; code: CodeErreur; message: string; reessayerLe?: string };
 
 /** Actualisation manuelle : la source limite à une lecture par 10 s. */
@@ -34,6 +50,7 @@ export async function actualiser(): Promise<ResumeActualisation> {
     lueLe: r.lueLe,
     depuisCache: r.depuisCache,
     ...(r.alerte ? { alerte: r.alerte } : {}),
+    ...(r.problemes ? { problemes: r.problemes } : {}),
   };
 }
 

@@ -6,7 +6,7 @@ import { Badge, EtatVide, HorsLigne, cn } from "@/components/ui";
 import { chargerChapitre, type ChapitreCharge } from "@/lib/lecture/chargement";
 import { quand } from "@/lib/lecture/dates";
 import { estAncienLivre } from "@/lib/lecture/issue";
-import { source } from "@/lib/source";
+import { sourceConsole } from "@/lib/livres/serveur";
 import { Lecteur } from "./lecteur";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +56,7 @@ export default async function Lire({
 
   let r: ChapitreCharge;
   try {
-    r = await chargerChapitre(source(), id, numeroDemande(chapitre));
+    r = await chargerChapitre(sourceConsole(), id, numeroDemande(chapitre));
   } catch {
     r = { statut: "illisible", message: "Ce livre ne peut pas être lu pour le moment." };
   }

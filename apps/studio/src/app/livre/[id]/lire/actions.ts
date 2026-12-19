@@ -8,12 +8,12 @@ import {
   type RelireChapitre,
   type Soumission,
 } from "@/lib/lecture/soumission";
-import { envoyerCommande } from "@/lib/source/actions";
-import { identifiantCommande, source } from "@/lib/source";
+import { envoyerLaCommande } from "@/lib/livres/actions";
+import { nouvelIdentifiant, sourceConsole } from "@/lib/livres/serveur";
 
 /** Un identifiant NEUF par intention, créé par le serveur (règle 9) : l'écran le garde tant que l'intention dure. */
 export async function nouvelleIntention(): Promise<string> {
-  return identifiantCommande();
+  return nouvelIdentifiant();
 }
 
 export type { IssueLue };
@@ -23,16 +23,16 @@ export async function lireIssue(livre: unknown, id: unknown): Promise<IssueLue> 
   const l = identifiantSchema.safeParse(livre);
   const c = identifiantSchema.safeParse(id);
   if (!l.success || !c.success) return { statut: "illisible", message: "Demande invalide." };
-  return lireIssueDepuis(source(), l.data, c.data);
+  return lireIssueDepuis(sourceConsole(), l.data, c.data);
 }
 
 /** Le serveur relit lui-même le chapitre : le texte du navigateur n'est jamais cru. */
 const relireChapitre: RelireChapitre = async (livre, numero) => {
-  const t = await source().lireTexte(livre, { nature: "chapitre", cle: String(numero) });
+  const t = await sourceConsole().lireTexte(livre, { nature: "chapitre", cle: String(numero) });
   return t.ok && !t.depuisCache ? t.valeur : null;
 };
 
 /** Prépare puis envoie une demande : la commande est construite ici, côté serveur. */
 export async function soumettre(demande: Demande): Promise<Soumission> {
-  return soumettreDemande(demande, envoyerCommande, relireChapitre);
+  return soumettreDemande(demande, envoyerLaCommande, relireChapitre);
 }

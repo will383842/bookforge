@@ -17,7 +17,17 @@ export const HOTES_PIECES = [
   "objects.githubusercontent.com",
 ];
 
+/** En-têtes : 15 s. Corps : délai d'INACTIVITÉ (un gros fichier lent mais vivant n'est pas coupé). */
 export const DELAI_MS = 15_000;
+export const INACTIVITE_MS = 30_000;
+/** Liste des livres : 100 par page, au plus 10 pages (1 000 livres), sinon échec clair. */
+export const PAR_PAGE_REFS = 100;
+export const MAX_PAGES_REFS = 10;
+/** Marge réservée à « arrêter » : hors budget de lecture et hors plafond de commandes. */
+export const RESERVE_APPELS = 20;
+export const RESERVE_ARRETS_HEURE = 10;
+/** Une attente au-delà de 24 h n'est jamais crue (réponse mal formée). */
+export const ATTENTE_MAX_MS = 24 * 3_600_000;
 export const BUDGET_HEURE = 600;
 export const SEUIL_RESTANT = 500;
 export const INTERVALLE_REFS_MS = 10_000;

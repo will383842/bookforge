@@ -279,14 +279,14 @@ export function checkSeedInvariants(): string[] {
   if (MOLD_SEEDS.length !== 9) {
     problems.push(`9 moules attendus (docs/03 §3), ${MOLD_SEEDS.length} déclarés.`);
   }
-  if (JUDGE_SEEDS.length !== 46) {
+  if (JUDGE_SEEDS.length !== 56) {
     problems.push(
-      `46 définitions de juges attendues — (17 + 5 fiction + J18-maquette) × 2 langues (docs/03 §3, docs/08 §1, D-090), ` +
+      `56 définitions de juges attendues — (17 + 5 fiction + J18-maquette + 5 clarté) × 2 langues (docs/03 §3, docs/08 §1, D-090), ` +
         `${JUDGE_SEEDS.length} déclarées.`,
     );
   }
-  if (NARRATION_SEEDS.length !== 4) {
-    problems.push(`4 profils de narration attendus (docs/03 §3), ${NARRATION_SEEDS.length}.`);
+  if (NARRATION_SEEDS.length !== 5) {
+    problems.push(`5 profils de narration attendus (docs/03 §3), ${NARRATION_SEEDS.length}.`);
   }
   if (PERSONA_SEEDS.length !== 1) {
     problems.push(`1 persona d'exemple attendu (docs/03 §3), ${PERSONA_SEEDS.length}.`);
