@@ -33,7 +33,7 @@ async function sansDebordement(page: Page, route: string): Promise<void> {
       return overflowX === "auto" || overflowX === "scroll";
     };
     const debordants: string[] = [];
-    for (const el of document.body.querySelectorAll("*")) {
+    for (const el of Array.from(document.body.querySelectorAll("*"))) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.right <= largeur + 1) continue;
       let parent = el.parentElement;
