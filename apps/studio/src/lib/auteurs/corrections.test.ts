@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apercu, phrases } from "./apercu";
 import { creerEnregistreur } from "./autosauvegarde";
-import { saisieVide } from "./fiche";
+import { saisieDepuisFiche, saisieVide } from "./fiche";
 import { verifierPhoto } from "./photo";
 import {
   creerAuteur,
@@ -25,7 +25,16 @@ vi.mock("../donnees", () => ({ prisma: () => ({ authorPersona: prismaFactice }) 
 
 const u16 = (n: number): number[] => [(n >> 8) & 255, n & 255];
 const sof = (h: number, l: number): number[] => [
-  0xff, 0xc0, ...u16(11), 8, ...u16(h), ...u16(l), 1, 1, 0x11, 0,
+  0xff,
+  0xc0,
+  ...u16(11),
+  8,
+  ...u16(h),
+  ...u16(l),
+  1,
+  1,
+  0x11,
+  0,
 ];
 const SOF = sof(4, 4);
 const SOS = [0xff, 0xda, ...u16(8), 1, 1, 0, 0, 63, 0];
@@ -145,7 +154,17 @@ describe("point 2 : JPEG, on s'arrête à la fin de la première image", () => {
     const r = verifierPhoto(j(SOF, SOS, [9, 9], dht, SOS, [8, 8], EOI, [0x59]));
     if (!r.ok) throw new Error(r.erreur);
     const attendu = Uint8Array.from([
-      0xff, 0xd8, ...SOF, ...SOS, 9, 9, ...dht, ...SOS, 8, 8, ...EOI,
+      0xff,
+      0xd8,
+      ...SOF,
+      ...SOS,
+      9,
+      9,
+      ...dht,
+      ...SOS,
+      8,
+      8,
+      ...EOI,
     ]);
     expect([...r.octets]).toEqual([...attendu]);
   });
@@ -192,7 +211,10 @@ describe("point 3 : biographie reprise = à relire, jamais imprimée avant valid
   });
   it("modifier la fiche ne lève pas la marque ; seule la validation explicite le fait", async () => {
     const { fiche } = await reprise();
-    const r = await enregistrerAuteur(fiche.id, fiche.version, { ...fiche, phrase: "Ma phrase." });
+    const r = await enregistrerAuteur(fiche.id, fiche.version, {
+      ...saisieDepuisFiche(fiche),
+      phrase: "Ma phrase.",
+    });
     if (!r.ok) throw new Error("échec");
     expect(r.fiche.aRelire).toBe(true);
     const v = await validerRelecture(fiche.id);
@@ -326,7 +348,7 @@ describe("point 6 : reprise des anciens auteurs", () => {
     const r = await reprendreAnciennesFiches();
     expect(r.reprises).toBe(1);
     expect(r.message).toContain("Plume");
-    expect(r.message).toMatch(/adresse.*écartée/);
+    expect(r.message).toMatch(/adresse.*écartée/i);
   });
   it("plus de dix profils : les surnuméraires sont écartés et dits", async () => {
     const { reprendreAnciennesFiches } = await import("./anciennes");
