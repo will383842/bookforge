@@ -20,6 +20,16 @@ import { MAX_COMMANDE_CARACTERES, MAX_ETAT, REF_WORKFLOW, WORKFLOW } from "./con
 import { livreValide } from "./chemins";
 import type { CodeErreur, Dependances, ResultatEnvoi } from "./types";
 
+const TROP_LONGUE = "Commande trop longue : raccourcis tes histoires.";
+
+function tropLongue(brut: unknown): boolean {
+  try {
+    return JSON.stringify(brut).length > MAX_COMMANDE_CARACTERES;
+  } catch {
+    return false;
+  }
+}
+
 const DOUBLON_MS = 10 * 60_000;
 const PAR_MINUTE = 10;
 const PAR_HEURE = 30;
@@ -138,7 +148,10 @@ export function creerCommandes(o: DepsCommandes) {
   async function envoyer(brut: unknown): Promise<ResultatEnvoi> {
     // 1. lireCommande
     const commande = lireCommande(brut);
-    if (commande === null) return refus("Commande invalide.");
+    if (commande === null) {
+      // Le contrat refuse aussi les « lancer » trop gros : la phrase doit rester la bonne.
+      return refus(tropLongue(brut) ? TROP_LONGUE : "Commande invalide.");
+    }
     if (commande.type === "changer_reglages") {
       return refus("Les réglages ne passent pas par GitHub.");
     }
@@ -153,7 +166,7 @@ export function creerCommandes(o: DepsCommandes) {
     // 2. plafond et débit
     const texte = JSON.stringify(commande);
     if (texte.length > MAX_COMMANDE_CARACTERES) {
-      return refus("Commande trop longue : raccourcis tes histoires.");
+      return refus(TROP_LONGUE);
     }
     const t0 = o.d.maintenant();
     envois = envois.filter((x) => t0 - x < 3_600_000);
