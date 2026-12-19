@@ -42,6 +42,7 @@ import {
 } from "@bookforge/shared";
 import { decimalVersNano } from "@bookforge/llm";
 import type { Prisma, PrismaClient } from "@bookforge/db";
+import { langueDeLEtape } from "./garde-depense";
 import { optionsFromBook } from "./run";
 import { POSITION_PREMIER_CHAPITRE } from "./persist";
 
@@ -777,13 +778,6 @@ export interface DepenseDuLivre {
   parCompte: Record<string, bigint>;
 }
 
-/** La langue d'une ligne : sa colonne, sinon celle de l'étape (`T1:en`), sinon le français. */
-function langueDeLaLigne(language: string | null, stepKey: string | null): string {
-  if (language !== null) return language;
-  const trouve = /^T[1-4]:([a-z]{2,3}(?:-[A-Za-z0-9]+)*)/.exec(stepKey ?? "");
-  return trouve?.[1] ?? "fr";
-}
-
 /**
  * Ce qu'un livre a coûté, en nano-dollars entiers : total, par étape, par langue et par compte.
  * Compte les lignes chiffrées de TOUS ses runs (`reservedUsd` non nul) : coût mesuré si l'appel
@@ -805,10 +799,17 @@ export async function depenseDuLivre(
   for (const ligne of lignes) {
     const brut = (ligne.costUsd ?? ligne.reservedUsd)?.toString() ?? "0";
     const nano = decimalVersNano(brut);
-    if (nano === null) continue;
+    if (nano === null) {
+      // Jamais ignoré : un montant perdu fausserait le total, donc le plafond.
+      throw new BookForgeError(
+        "CONFIG_INVALID",
+        "Un montant du relevé de dépense est illisible : le relevé s'arrête.",
+        { bookId },
+      );
+    }
     resultat.total += nano;
     ajouter(resultat.parEtape, ligne.stepKey ?? "(sans étape)", nano);
-    ajouter(resultat.parLangue, langueDeLaLigne(ligne.language, ligne.stepKey), nano);
+    ajouter(resultat.parLangue, langueDeLEtape(ligne.language, ligne.stepKey), nano);
     ajouter(resultat.parCompte, ligne.compte ?? "(inconnu)", nano);
   }
   return resultat;

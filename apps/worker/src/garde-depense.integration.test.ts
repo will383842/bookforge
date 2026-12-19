@@ -301,4 +301,110 @@ describe("garde d'argent contre une vraie base", () => {
     expect(d.parCompte["A"]).toBe(2n * D + D / 2n);
     expect(d.parCompte["B"]).toBe(D);
   });
+
+  it("montant mesuré NUL (non mesuré) : la réserve compte, jamais zéro", async (ctx) => {
+    const db = exige(ctx);
+    const { bookId, runId } = await livreEtRun(db, "10.00");
+    // Une ligne réservée dont le coût n'a jamais été mesuré (`costUsd` nul).
+    await db.llmCall.create({
+      data: {
+        runId,
+        stepKey: "E3:1",
+        promptKey: "p",
+        model: "claude-sonnet-5-5",
+        request: "",
+        response: "",
+        durationMs: 0,
+        mode: "api",
+        compte: "A",
+        reservedUsd: "9.00",
+        costUsd: null,
+        outcome: "reservee",
+      },
+    });
+    const garde = creerGardeDepense(db, { bookId });
+    const refus = await garde.reserver(demande(runId, 2n * D)).catch((e: unknown) => e);
+    expect((refus as ErreurGarde).motifGarde).toBe("plafond");
+    const d = await depenseDuLivre(db, bookId);
+    expect(d.total).toBe(9n * D);
+  });
+
+  describe("plafond PAR LANGUE", () => {
+    const sol = {
+      jetons: { inputTokens: 1, outputTokens: 1, cacheCreationTokens: 0, cacheReadTokens: 0 },
+      recherchesWeb: 0,
+      dureeMs: 1,
+    };
+
+    it("français à 55 $ (plafond 60) : une langue neuve a ses 20 $ entiers", async (ctx) => {
+      const db = exige(ctx);
+      const { bookId, runId } = await livreEtRun(db, "60.00");
+      const garde = creerGardeDepense(db, { bookId });
+      const fr = await garde.reserver(demande(runId, 55n * D, { stepKey: "E3:1" }));
+      await garde.solder(fr, { ...sol, cout: 55n * D });
+      await expect(garde.reserver(demande(runId, 20n * D, { stepKey: "T1:en" }))).resolves.toEqual(
+        expect.any(String),
+      );
+      // Le français n'a plus que 5 $ : 6 $ sont refusés, 5 $ passent.
+      const refusFr = await garde
+        .reserver(demande(runId, 6n * D, { stepKey: "E3:2" }))
+        .catch((e: unknown) => e);
+      expect((refusFr as ErreurGarde).motifGarde).toBe("plafond");
+    });
+
+    it("langue à 19,90 $ : 0,20 $ refusé, 0,10 $ accepté", async (ctx) => {
+      const db = exige(ctx);
+      const { bookId, runId } = await livreEtRun(db, "60.00");
+      const garde = creerGardeDepense(db, { bookId });
+      const id = await garde.reserver(
+        demande(runId, 19_900_000_000n / 1n, { stepKey: "T2:no:chapitre:1" }),
+      );
+      await garde.solder(id, { ...sol, cout: 19_900_000_000n });
+      const refus = await garde
+        .reserver(demande(runId, 200_000_000n, { stepKey: "T2:no:chapitre:2" }))
+        .catch((e: unknown) => e);
+      expect((refus as ErreurGarde).motifGarde).toBe("plafond");
+      await expect(
+        garde.reserver(demande(runId, 100_000_000n, { stepKey: "T2:no:chapitre:2" })),
+      ).resolves.toEqual(expect.any(String));
+    });
+
+    it("une langue pleine ne bloque ni le français ni une autre langue", async (ctx) => {
+      const db = exige(ctx);
+      const { bookId, runId } = await livreEtRun(db, "60.00");
+      const garde = creerGardeDepense(db, { bookId });
+      await garde.reserver(demande(runId, 20n * D, { stepKey: "T1:en" }));
+      for (const cle of ["E3:1", "T1:de"]) {
+        await expect(garde.reserver(demande(runId, 10n * D, { stepKey: cle }))).resolves.toEqual(
+          expect.any(String),
+        );
+      }
+      const refus = await garde
+        .reserver(demande(runId, D, { stepKey: "T4:en:tour:1" }))
+        .catch((e: unknown) => e);
+      expect((refus as ErreurGarde).motifGarde).toBe("plafond");
+    });
+
+    it("juges et étapes d'une langue (T4, T5, J18, TRIBUNAL) comptent dans cette langue", async (ctx) => {
+      const db = exige(ctx);
+      const { bookId, runId } = await livreEtRun(db, "60.00");
+      const garde = creerGardeDepense(db, { bookId });
+      for (const cle of ["T4:en:tour:1", "T5:en", "J18:en", "TRIBUNAL:en"]) {
+        await garde.reserver(demande(runId, 5n * D, { stepKey: cle }));
+      }
+      const refus = await garde
+        .reserver(demande(runId, D, { stepKey: "T3:en:correction:1" }))
+        .catch((e: unknown) => e);
+      expect((refus as ErreurGarde).motifGarde).toBe("plafond");
+    });
+
+    it("la réserve écrit la langue de la ligne", async (ctx) => {
+      const db = exige(ctx);
+      const { bookId, runId } = await livreEtRun(db, "60.00");
+      const garde = creerGardeDepense(db, { bookId });
+      const id = await garde.reserver(demande(runId, D, { stepKey: "T1:en" }));
+      const ligne = await db.llmCall.findUniqueOrThrow({ where: { id } });
+      expect(ligne.language).toBe("en");
+    });
+  });
 });
