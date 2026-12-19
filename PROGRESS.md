@@ -1145,6 +1145,7 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 **Décisions.** D-161. **Dette.** Pas d'écran branché ; tests manuels Windows (script DPAPI,
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
+
 ## Tâche 2.4-a — corrections après relecture (PR 23)
 
 Fait : fusion de `lot-1-clarte` (2.1 en squash), D-161 renumérotée D-162 ; transaction de réserve
@@ -1153,6 +1154,7 @@ recherche web à 5 usages et pire cas réaliste ; arrêts d'argent jamais révei
 uniquement si rien n'a pu partir ; usage incomplet = réserve gardée ; relevé illisible = erreur.
 Décisions : voir D-162 bis. Dette : plafond de langue réglable par livre et modèles par livre (2.4-b) ;
 constantes de recherche web à mesurer au premier essai réel.
+
 ## Tâche 6.3 — formats du livre et début allégé (branche claude/tache-6-3-formats)
 
 Fait : table `TRIM_FORMATS`, gouttière à 4 paliers (>700 = 0,875 po), boucle bornée, CSS par
@@ -1166,6 +1168,7 @@ Corrections après relecture (PR 18) : couverture et dos branchés sur `Book.tri
 début ; préface de plus de 350 mots rangée en fin de livre ; en-tête courant mesuré à
 l'encre (≥ 7,85 mm du bord haut) pour les trois formats ; `Object.hasOwn` sur la table ;
 rendu réel avec gouttière à 0,625 et 0,75 po. Non vérifié ici : epubcheck absent du poste.
+
 ## 3.3-a — conversions console ↔ moteur (branche claude/tache-3-3-conversions)
 
 Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests (108). Contient la branche `claude/tache-3-8a-reprises` (`commandesTraitees`, empreinte des fichiers publiés), remplie par `construireEtat`. Décision D-161. Dette : branchement en 3.3-b ; `indexDuChapitre` non appelé ici (numéros seulement).
