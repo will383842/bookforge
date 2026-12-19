@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { analyserFiche } from "./fiche";
-import { phraseElements, phraseLimite, phraseStatut } from "./vue";
+import {
+  avertissementTitre,
+  phraseElements,
+  phraseLimite,
+  phraseStatut,
+} from "./vue";
 
 const f = (t: string) => analyserFiche(t).champs;
 
@@ -38,9 +43,20 @@ describe("phraseElements", () => {
     const k = f("## Mots-clés\n- a\n- b\n- c\n- d\n- e\n- f\n- g\n")[0]!;
     expect(phraseElements(k)).toEqual({ texte: "7 mots-clés sur 7", ton: "normal" });
   });
-  it("trop de catégories", () => {
+  it("catégories : trois au plus, aucune alerte en dessous", () => {
+    const un = f("## Catégories\n- a\n")[0]!;
+    expect(phraseElements(un)).toEqual({ texte: "1 catégorie sur 3 au plus", ton: "normal" });
+    const deux = f("## Catégories\n- a\n- b\n")[0]!;
+    expect(phraseElements(deux)).toEqual({ texte: "2 catégories sur 3 au plus", ton: "normal" });
+    const trois = f("## Catégories\n- a\n- b\n- c\n")[0]!;
+    expect(phraseElements(trois)).toEqual({ texte: "3 catégories sur 3 au plus", ton: "normal" });
+  });
+  it("trop de catégories : alerte seulement au-dessus de 3", () => {
     const c = f("## Catégories\n- a\n- b\n- c\n- d\n")[0]!;
-    expect(phraseElements(c)).toEqual({ texte: "4 catégories sur 3 : 1 de trop", ton: "alerte" });
+    expect(phraseElements(c)).toEqual({
+      texte: "4 catégories sur 3 au plus : 1 de trop",
+      ton: "alerte",
+    });
   });
   it("champ sans éléments : rien", () => {
     expect(phraseElements(f("## Titre\nT\n")[0]!)).toBeNull();
@@ -56,5 +72,22 @@ describe("phraseStatut", () => {
     expect(phraseStatut({ statut: "refusee", raison: "Livre pas terminé." })).toBe(
       "Refusée : Livre pas terminé.",
     );
+  });
+});
+
+describe("avertissementTitre", () => {
+  const champs = f("## Titre\nLe petit potager\n");
+  it("titre identique : aucun avertissement", () => {
+    expect(avertissementTitre(champs, "Le petit potager")).toBeNull();
+  });
+  it("titre différent : avertissement visible, qui ne change rien au texte", () => {
+    const a = avertissementTitre(champs, "Tenir un petit potager");
+    expect(a?.ton).toBe("alerte");
+    expect(a?.texte).toContain("Le petit potager");
+    expect(a?.texte).toContain("Tenir un petit potager");
+    expect(champs[0]!.valeur).toBe("Le petit potager");
+  });
+  it("sans champ titre : rien à comparer", () => {
+    expect(avertissementTitre(f("## Auteur\nA\n"), "X")).toBeNull();
   });
 });

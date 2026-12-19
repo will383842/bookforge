@@ -53,4 +53,22 @@ describe("déclarations à cocher", () => {
     });
     expect(lireCoches(s, "l1", "fr")).toEqual({ ia: true, exclusivite: false, epreuve: false });
   });
+
+  it("IA : rappelle que le livre est écrit avec une IA, sans rien cocher", () => {
+    const ia = DECLARATIONS.find((d) => d.cle === "ia")!;
+    expect(ia.explication).toContain("Ce livre a été écrit avec une IA");
+    expect(ia.explication).toMatch(/images ou la traduction/);
+  });
+
+  it("KDP Select : aucun chiffre non sourcé, renvoi à la page d'aide d'Amazon", () => {
+    const k = DECLARATIONS.find((d) => d.cle === "exclusivite")!;
+    expect(k.explication).not.toMatch(/90/);
+    expect(k.explication).toContain("à vérifier sur la page d'aide d'Amazon");
+  });
+
+  it("épreuve papier : un conseil, pas une obligation", () => {
+    const e = DECLARATIONS.find((d) => d.cle === "epreuve")!;
+    expect(e.explication).toMatch(/conseil/i);
+    expect(e.explication).not.toMatch(/obligatoire|avant de mettre/i);
+  });
 });

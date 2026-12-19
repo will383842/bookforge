@@ -133,4 +133,38 @@ describe("chargerAmazon", () => {
     );
     expect(r.type).toBe("sans_fiche");
   });
+
+  it("livre lu depuis le cache : même sans fiche, la donnée ancienne est signalée avec sa date", async () => {
+    const s: SourceAmazon = {
+      lireLivre: async () =>
+        ok(termine, { depuisCache: true, lueLe: "2026-01-09T08:00:00Z" }),
+      lireTexte: async () => ko("introuvable"),
+    };
+    const r = await chargerAmazon(s, "ex-termine", undefined);
+    if (r.type !== "fiche_illisible") throw new Error(r.type);
+    expect(r.depuisCache).toBe(true);
+    expect(r.lueLe).toBe("2026-01-09T08:00:00Z");
+  });
+
+  it("livre frais mais fiche du cache : c'est la plus ancienne date qui compte", async () => {
+    const s: SourceAmazon = {
+      lireLivre: async () => ok(termine, { lueLe: "2026-01-12T08:00:00Z" }),
+      lireTexte: async () =>
+        ok({ texte: FICHE, empreinte: "e" }, { depuisCache: true, lueLe: "2026-01-10T08:00:00Z" }),
+    };
+    const r = await chargerAmazon(s, "ex-termine", undefined);
+    if (r.type !== "pret") throw new Error(r.type);
+    expect(r.depuisCache).toBe(true);
+    expect(r.lueLe).toBe("2026-01-10T08:00:00Z");
+  });
+
+  it("sans fiche (livre du cache) : signalé aussi", async () => {
+    const s: SourceAmazon = {
+      lireLivre: async () => ok({ ...termine, ficheAmazon: null }, { depuisCache: true }),
+      lireTexte: async () => ko("introuvable"),
+    };
+    const r = await chargerAmazon(s, "ex-termine", undefined);
+    if (r.type !== "sans_fiche") throw new Error(r.type);
+    expect(r.depuisCache).toBe(true);
+  });
 });

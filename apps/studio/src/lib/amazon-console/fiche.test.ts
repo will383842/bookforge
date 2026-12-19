@@ -115,11 +115,46 @@ describe("analyserFiche", () => {
     expect(champs[0]!.valeur).toBe("T");
   });
 
-  it("une section inconnue est gardée après les autres, sans limite connue", () => {
-    const { champs } = analyserFiche("## Titre\nT\n\n## Public visé\nTout le monde\n");
-    expect(champs.map((c) => c.cle)).toEqual(["titre", "autre-1"]);
-    expect(champs[1]!.nom).toBe("Public visé");
-    expect(champs[1]!.limite).toEqual({ statut: "a_confirmer" });
+  it("une ligne « ## » inconnue reste dans le champ (rien n'est coupé) et déclenche un avertissement", () => {
+    const r = analyserFiche(
+      "## Description\nDébut.\n\n## Extrait\nLa suite du texte.\n\n## Titre\nT\n",
+    );
+    expect(r.champs.map((c) => c.cle)).toEqual(["titre", "description"]);
+    expect(r.champs.find((c) => c.cle === "description")!.valeur).toBe(
+      "Début.\n\n## Extrait\nLa suite du texte.",
+    );
+    expect(r.avertissements).toHaveLength(1);
+    expect(r.avertissements[0]).toContain("Extrait");
+    expect(r.avertissements[0]).toContain("Description");
+  });
+
+  it("une description avec un intertitre « ## Extrait » reste intégrale", () => {
+    const { champs } = analyserFiche("## Description\nAvant\n## Extrait\nAprès\n");
+    expect(champs[0]!.valeur).toBe("Avant\n## Extrait\nAprès");
+  });
+
+  it("une section inconnue avant tout champ connu est signalée, pas perdue en silence", () => {
+    const r = analyserFiche("## Public visé\nTout le monde\n\n## Titre\nT\n");
+    expect(r.champs.map((c) => c.cle)).toEqual(["titre"]);
+    expect(r.avertissements.join(" ")).toContain("Public visé");
+  });
+
+  it("une fiche propre n'a aucun avertissement", () => {
+    expect(analyserFiche(FICHE).avertissements).toEqual([]);
+  });
+
+  it("une catégorie qui contient une virgule reste entière", () => {
+    const { champs } = analyserFiche(
+      "## Catégories\nSanté, forme et diététique · Cuisine, aliments et vins\n",
+    );
+    expect(champs[0]!.elements).toEqual(["Santé, forme et diététique", "Cuisine, aliments et vins"]);
+  });
+
+  it("les mots-clés se séparent sur « · », « | » et le saut de ligne, pas sur la virgule ni le point-virgule", () => {
+    const a = analyserFiche("## Mots-clés\njardin, bio | semis ; hiver · récolte\n");
+    expect(a.champs[0]!.elements).toEqual(["jardin, bio", "semis ; hiver", "récolte"]);
+    const b = analyserFiche("## Mots-clés\n- un, deux\n- trois\n");
+    expect(b.champs[0]!.elements).toEqual(["un, deux", "trois"]);
   });
 
   it("un texte vide ou sans section donne zéro champ", () => {

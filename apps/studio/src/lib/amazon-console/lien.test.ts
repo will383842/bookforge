@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validerLienAmazon } from "./lien";
+import { AIDE_LIEN, validerLienAmazon } from "./lien";
 
 describe("validerLienAmazon", () => {
   it.each([
@@ -13,6 +13,34 @@ describe("validerLienAmazon", () => {
     const r = validerLienAmazon(lien);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.lien).toBe(lien);
+  });
+
+  it.each([
+    "https://www.amazon.fr/Le-petit-potager/dp/B0ABCDEFGH",
+    "https://www.amazon.fr/gp/product/B0ABCDEFGH",
+    "https://www.amazon.com/dp/2123456789/ref=sr_1_1",
+  ])("accepte une page produit %s", (lien) => {
+    expect(validerLienAmazon(lien).ok).toBe(true);
+  });
+
+  it.each([
+    "https://www.amazon.fr/",
+    "https://www.amazon.fr",
+    "https://www.amazon.fr/gp/cart",
+    "https://www.amazon.fr/ap/signin",
+    "https://www.amazon.fr/s?k=potager",
+    "https://www.amazon.fr/dp/",
+    "https://www.amazon.fr/dp/B0ABCDEFG",
+    "https://www.amazon.fr/dp/B0ABCDEFGHI",
+    "https://www.amazon.fr/gp/product/court",
+  ])("refuse %s : ce n'est pas une page de livre (identifiant à 10 caractères)", (lien) => {
+    const r = validerLienAmazon(lien);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.raison).toMatch(/livre|page/i);
+  });
+
+  it("dit que la console ne peut pas savoir si c'est bien le livre de Will", () => {
+    expect(AIDE_LIEN).toMatch(/ne peut pas (savoir|vérifier)/i);
   });
 
   it("enlève les espaces autour sans rien changer d'autre", () => {
