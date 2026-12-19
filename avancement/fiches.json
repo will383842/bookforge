@@ -272,7 +272,7 @@
     {
      "id": "3.8a",
      "titre": "Console : données de suivi et 12 exemples",
-     "statut": "en_audit",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": 9,
      "poids": 2,
@@ -598,7 +598,7 @@
     {
      "id": "5.1",
      "titre": "Livre piégé pour tester les juges",
-     "statut": "en_audit",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": 10,
      "poids": 4,
