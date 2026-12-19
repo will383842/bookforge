@@ -888,7 +888,7 @@
     {
      "id": "L1",
      "titre": "Liste des langues et leurs règles",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 15,
      "poids": 3,
@@ -896,7 +896,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Chaque langue a sa boutique, sa monnaie et ses règles. Une langue inconnue est refusée. Français seul au départ.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-22"
     },
     {

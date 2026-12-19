@@ -7,13 +7,13 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 19/12/2026, 23 h 55
+## État au 20/12/2026, 0 h
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #2 à #12 et #14. Tout le reste est en brouillon.
-- En correction par routine (ne pas relancer ; points dans `CORRECTIONS-PR.md`) : #13, #15 à #24. Quand une correction est finie : contrôle complet vert, vérifier que les points sont faits, fusionner.
-- Codées, à relire : #25 à #37 (écrans 3.8d à 3.8j, parties A des étapes 4a, 5.2 et 6.2). Contrôle complet rouge : #29 et #33.
-- Ordre de fusion : #16 avant les écrans ; #24 avec #13 ; #15 et #30 à remettre à jour sur `lot-1-clarte`.
+- Fusionnées : #2 à #12, #14 et #15. Tout le reste est en brouillon.
+- En correction par routine (ne pas relancer ; points dans `CORRECTIONS-PR.md`) : #13, #16 à #24, #26 à #31, #33, #34, #36, #37 ; puis #32, #25 et #35. Quand une correction est finie : contrôle complet vert, vérifier que les points sont faits, fusionner.
+- Toutes les relectures sont rendues. Routines des dernières corrections : #34 `trig_01SLiXC6HXcxpfErootzDq6q`, #36 `trig_017N62Li3vFCVqhpdmTDgh3C`, #33 `trig_01MYpTQKFtZ6d1x7b2989Cqj`, #31 `trig_018qEteUVrjjpeeSsArvAFi9`, #29 `trig_016FtWspYfHLzttmYs2wsVzv`, #28 `trig_013BuLvw1wU44GvwcUyXwXmz`.
+- Ordre de fusion : #16 avant les écrans ; #24 avec #13 ; #17 avant #28 ; #33 avant #29 ; #36 avant #31.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (2.4-b, 3.5-b, 3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), écrans : `CONSIGNES-ECRANS.md` (3.8k après 3.8d et 3.8e).
 - À décider en route : protéger `main` avant 3.1 ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`) ; aligner `lancer` sur le brief.
