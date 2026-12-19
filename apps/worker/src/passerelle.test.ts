@@ -71,6 +71,8 @@ describe("passerelleDuMode — ce que `config.llm.mode` commande vraiment", () =
         journal: journalFactice(),
         // Environnement explicitement vide : le résultat ne dépend pas de la machine du test.
         env: {},
+        // La garde est exigée AVANT la clé : ce test vise bien l'absence de clé.
+        garde: { dernierRefus: null, reserver: async () => "r", solder: async () => {} },
       }),
     ).rejects.toThrow(/anthropic/i);
   });
@@ -86,5 +88,54 @@ describe("passerelleDuMode — ce que `config.llm.mode` commande vraiment", () =
     });
     expect(passerelle.mode).toBe("claude-max");
     expect(passerelle.gateway).toBeDefined();
+  });
+});
+
+describe("passerelleDuMode — la garde d'argent (2.4-a)", () => {
+  const garde = {
+    dernierRefus: null,
+    reserver: async () => "r",
+    solder: async () => {},
+  };
+  const env = { ANTHROPIC_API_KEY: "sk-ant-api03-FAUSSE-aaaaaaaaaaaaaaaa" };
+  const charger = async () => ({
+    default: class {
+      messages = { stream: () => ({}) };
+    },
+  });
+
+  it("`api-key` SANS garde : CONFIG_INVALID, avant toute lecture de clé", async () => {
+    await expect(
+      passerelleDuMode(config("api-key"), {
+        secretsDir: "/inexistant",
+        journal: journalFactice(),
+        env,
+        charger,
+      }),
+    ).rejects.toThrow(/garde d'argent est obligatoire/);
+  });
+
+  it("`api-key` avec garde : la passerelle se construit, en anciens ou nouveaux modèles", async () => {
+    for (const modeles of ["anciens", "nouveaux"] as const) {
+      const p = await passerelleDuMode(config("api-key"), {
+        secretsDir: "/inexistant",
+        journal: journalFactice(),
+        env,
+        charger,
+        garde,
+        modeles,
+      });
+      expect(p.mode).toBe("api-key");
+    }
+  });
+
+  it("en forfait, aucune garde n'est exigée : rien ne se réserve", async () => {
+    const p = await passerelleDuMode(config("claude-max"), {
+      secretsDir: "/inexistant",
+      journal: journalFactice(),
+      env: {},
+      charger: async () => ({ query: () => ({}) }),
+    });
+    expect(p.mode).toBe("claude-max");
   });
 });
