@@ -200,3 +200,278 @@ Fichiers : 4 (apps/worker/src/clarte/{faits,histoires}.ts et leurs tests), tous 
 Vérifié sans défaut : refute exclu, precaution -> réserve avec note, absent de R3 -> réserve, R3 nul -> tout gardé avec réserve ; récits de l'auteur hors trueStorySchema, ids stables auteur-1/2 ; racontée : « n'ajoute rien », noms changés par défaut, vrais noms seulement avec accord et sans nomsChanges ; inventée toujours annoncée ; entrées non modifiées ; types structurels sans dépendance à 4a.1-A ; module pur.
 
 **Arbitrage du pilote.** Point 2 : paramètre obligatoire. Point 3 : une seule règle partagée par les deux modules, le verdict le plus sévère l'emporte. Décision courte D-170 dans `DECISIONS.md`.
+
+
+## PR 28
+Branche : claude/tache-6-2b1-module (tâche 6.2 partie B1, HEAD 1f923b1). Relecture en lecture seule, rien exécuté.
+Verdict : À CORRIGER (aucun point critique ; 3 points moyens, 3 mineurs).
+
+Fichiers propres à B1 : apps/worker/src/clarte/schemas.ts, retrait-schema.ts et leurs tests, tous autorisés. Le reste du diff vient de 6.2A. Pas de bleu, pas de nom d'inspiration, seed.test.ts non touché (pas de conflit avec la PR 27).
+
+1. schemas.ts (consigneDuSchema / schemaVisuelSchema) : la consigne dit « refuse si le schéma n'aide pas », mais le schéma de sortie {figKey, schema} strict ne permet aucun refus. Scénario : le modèle juge qu'un schéma n'aide pas, il n'a aucune sortie valide, donc il invente un schéma ou la sortie est invalide. Correction : ajouter une variante de sortie (par exemple {figKey, refus: string}) acceptée par le schéma Zod. Test à ajouter : une sortie de refus est acceptée, une sortie ni schéma ni refus est rejetée (le test actuel ne vérifie que la présence du mot « refuse »).
+2. schemas.ts (contexteDuJugeSchema, fonction resume) : tous les textes du modèle sont aplatis en lignes « - texte ». Les rôles (titre, message, altText, légende), la colonne des cellules d'une comparaison, l'ordre des étapes et la structure de l'arbre sont perdus. Scénario : le juge ne peut pas vérifier le « message unique » ni qu'une cellule correspond à sa colonne. Correction : étiqueter chaque texte par son rôle et sa position. Test : le résumé d'une comparaison contient les colonnes, celui d'étapes garde l'ordre.
+3. retrait-schema.ts (recoller) : le texte est normalisé (espaces de fin de ligne, \n{3,}, \n de tête) même quand rien n'est retiré (balise absente et pas de renvoi). Scénario : un chapitre sans changement voulu change d'octets, donc d'empreinte ; en B2 la règle « passage identique = aucun appel » et la ChapterVersion en pâtissent. Correction : renvoyer le texte tel quel si ni balise ni renvoi n'est retiré. Test : texte avec espaces de fin de ligne et balise absente ressort identique.
+4. retrait-schema.ts (LIGNE_LEGENDE) : la légende n'est retirée que si elle est collée sous une balise seule sur sa ligne, au format « Figure N — ». Balise en milieu de ligne ou ligne vide intercalée : légende orpheline. Les gabarits E0/E3 n'imprimant pas de légende dans le texte (elle vient d'asset.caption), le format supposé n'est pas confirmé. Risque inverse : une vraie ligne « Figure 3 : ... » juste sous la balise est supprimée. La phrase de renvoi est retirée par sous-chaîne, première occurrence, ce qui peut couper un mot ou toucher une occurrence éloignée de la balise. Correction : ancrer sur des limites de phrase et restreindre à la proximité de la balise. Tests : balise en milieu de ligne, ligne vide intercalée, renvoi contenu dans un mot plus long.
+5. schemas.test.ts : le test « est déterministe et ne cite aucun nom d'inspiration » ne vérifie que le déterminisme ; « donne les limites » ne cherche que les sous-chaînes « 70 » et « 160 ». Correction : tester la liste de noms interdits, et les limites avec leur contexte.
+6. Base périmée : B1 embarque 6.2A à 141b895 ; la PR 17 est passée à fa8d60a (NFC à l'entrée, abréviations « M. » et « Dr. », identifiantsGeneres comptés dans les doublons). Rebaser B1 sur la PR 17 après sa fusion (git rebase --onto). La consigne du modèle ne dit pas que les identifiants générés (num-<id>, <libelleOui.id>-<i>) partagent l'espace des identifiants : une collision donne un refus « invalide ». Ajouter une phrase à la consigne.
+
+
+**Arbitrage du pilote.** Tous les points sont à faire. Point 1 : sortie `{figKey, refus}` avec une raison courte. Point 3 : rien à retirer = texte rendu octet pour octet. Point 4 : en cas de doute sur la légende ou le renvoi, ne rien retirer et le signaler dans le résultat. Point 6 : la PR 17 n'est pas encore fusionnée ; fusionner dès maintenant `origin/claude/tache-6-2a-modeles-schemas` dans la branche, le pilote refera la base après la fusion de la 17.
+
+
+## PR 34
+Branche : claude/tache-5-2a-juges (tâche 5.2 partie A, HEAD 85aa640 ; base : claude/tache-1-5-outil-essai = PR 11). Relecture en lecture seule, rien exécuté.
+Verdict : À CORRIGER (1 point bloquant sûr, 1 grave, 4 moyens, 2 mineurs).
+
+1. BLOQUANT. packages/db/src/seed.ts:282 : checkSeedInvariants exige encore JUDGE_SEEDS.length === 46 (message « 46 définitions... »). Le seed en compte maintenant 56. Scénario : checkSeedInvariants() renvoie un problème ; seed-cli.ts l'appelle avant runSeeds donc le seed s'arrête, et le test seed.test.ts:107 (`expect(checkSeedInvariants()).toEqual([])`) échoue. Le seed.ts n'est pas dans le diff de la PR. Correction : 56 (28 clés × 2 langues) et le message ; ne pas compter de façon figée sans les cinq juges de clarté. Test : celui de la ligne 107 le couvre déjà, il faut le garder vert.
+2. GRAVE. packages/cli/src/lib/plafond.ts (coutEnvoiPireCas) : le pire cas d'un appel additionne 6 envois × [16k + 128k de sortie] × 6 continuations pause_turn, soit environ 118 $ par appel en Sonnet et environ 590 $ en Opus (ordre de grandeur, dépend de la taille de request.compiled). Scénario : tout --plafond inférieur à ce montant refuse tous les appels ; l'aide du CLI et le test « plafond atteint » (plafond: 5, commentaire qui admet que 5 $ est sous le pire cas d'un appel) montrent que l'outil ne peut rien juger avec un plafond ordinaire. Correction : borner le pire cas d'un appel de juge par les jetons de sortie réellement demandés, ou changer exemple et message. Test : un plafond réaliste qui juge au moins un piège.
+3. calibrate / pieges.ts, fixture piege-fautes-plantees : rattachée à L12-clarte, dont la grille (sujet nommé, mots expliqués, phrases comprises) ne couvre pas l'orthographe. Scénario : en réel le piège n'est jamais « trouvé » ; le test simulé passe quand même. Correction : rattacher à un juge qui couvre la langue (J9 seul) ou ajouter un critère ; test d'adéquation piège-grille.
+4. judges.ts (X-exactitude) et fixtures anecdote-sans-origine, mythe-hemispheres : pas d'extraContext, donc ni faits ni statuts d'histoires, alors que la mission dit « d'après les faits et statuts fournis ». Scénario : le juge valide sans pouvoir détecter le défaut, ou rate le piège en réel. Correction : fournir faits et statuts dans les fixtures, et une consigne « sans faits fournis, ne pas noter ».
+5. judges.ts (H-harmonie, X-exactitude, V-voix) : aucune règle d'abstention quand le contexte (bible, faits, recette) est vide ; un juge peut donner 9/10 sans avoir lu de quoi juger. Correction : règle explicite dans la grille ; test seed qui la vérifie.
+6. pieges.ts, boucle des témoins : les juges texte seul (L12-clarte, L-lecteur) reçoivent readingContract et extraContext du témoin, contrairement aux pièges (« texte seul, jamais la fiche »). Sans effet aujourd'hui (témoins sans contexte), mais aucun test. Correction : appliquer la même coupure et la tester.
+7. Mineur : piege-chiffre-schema.json dit encore « juge prévu en 5.4 » alors que la consigne dit 6.2-B2. JUGES_CLARTE_CLES est défini deux fois (packages/db/src/seed/judges.ts et packages/cli/src/lib/pieges.ts), risque de dérive : importer une seule source.
+8. Information : essai.ts, essai.test.ts, plafond.ts sont hors liste autorisée mais justifiés par les deux réserves de la PR 11. minCharges 2 sur des juges bloquants force des reproches même sur un texte sain (convention existante).
+
+Vérifié conforme : seuils 3/3 (fait-faux, contradiction) et 2/3 ailleurs ; classique sans les juges de clarté ; --real --pieges sans plafond refusé avant tout appel ; plafond atteint = non exécuté, code 1 ; voix-differente n'attend plus ; chiffre-schema reste en attente ; --plafond lu dans index.ts, NaN refusé par validerPlafond ; tribunal.ts charge les juges par clé (pas en bloc), donc les anciens livres ne reçoivent pas les cinq nouveaux ; pas de bleu ni de nom d'inspiration.
+Conflit PR 27 : seed.test.ts, les deux PR modifient des blocs différents (juges contre recettes) ; fusion textuelle probable sans conflit, à confirmer au rebase.
+
+
+**Arbitrage du pilote.** Point 1 : `packages/db/src/seed.ts` est autorisé, 46 devient 56, message compris ; ne toucher à AUCUNE autre ligne (la ligne des profils appartient à la PR 27). Point 2 : `pause_turn` n'existe qu'avec un outil serveur ; un juge n'en a aucun, donc aucune continuation dans son pire cas. Garder la relance à 128 000 dans le calcul tant que le transport peut la faire : le pire cas ne doit jamais être sous-estimé. Ne pas modifier `packages/llm`. L'exemple et l'aide donnent un plafond qui permet vraiment de juger, et le refus dit le minimum nécessaire. Tests : appel avec outil serveur = calcul actuel inchangé ; juge sans outil = sans continuation ; un plafond réaliste juge au moins un piège. Points 3 à 7 : à faire. Point 3 : rattacher à J9. Point 5 : contexte vide = « non jugé », jamais une note. Décision D-171.
+
+
+## PR 31
+
+Branche : `claude/tache-3-8i-depenses-reglages-styles`, commit relu `ed688c6`, comparée à `claude/tache-3-8c-coque-console`.
+Relecture par lecture du code, aucun test lancé. Chemins relatifs à `apps/studio/src/` sauf mention contraire.
+
+**Verdict : À CORRIGER** (13 points ; 1 à 5 bloquants).
+
+1. **GRAVE. Total faux affiché comme complet.** `lib/source/source.ts:237`, `lib/depenses/livres.ts:29-37`, `app/depenses/page.tsx:29`.
+   - Défaut : `listerLivres` ignore en silence un livre illisible, et la page appelle `calculerDepenses(c.livres, [])` avec une liste de manquants toujours vide. Le bandeau `total-incomplet` ne peut donc jamais s'afficher.
+   - Scénario : deux livres, l'un à 40 $, l'autre (30 $) avec un `etat.json` cassé. L'écran dit « Total 40 $ ». Si tous sont illisibles : « Aucune dépense pour l'instant ». La consigne demande « livre illisible signalé comme manquant dans le total ».
+   - Correction : `listerLivres` rend aussi la liste des livres non lus (fichier de la tâche 3.8b : à coordonner) ; la page la transmet à `calculerDepenses`.
+   - Test : deux livres dont un au JSON cassé ; la page montre `total-incomplet` et « Total au moins ». Le test actuel ne vérifie que la fonction pure.
+
+2. **Important. Plafond par langue absent.** `app/depenses/page.tsx:117-120` et `136-140`.
+   - Défaut : « Par livre » montre un seul plafond, qui est la somme de toutes les langues dans l'exemple du contrat (`packages/shared/src/console/exemples/livres.ts:224` : 6000 + 6000). « Par langue » n'affiche aucun plafond, alors que `langues[].plafondCentimes` existe.
+   - Scénario : anglais à 19,90 $ sur 20 $, livre à 60 $ sur 80 $. L'écran donne l'impression qu'il reste 20 $, alors que l'anglais est au bord de l'arrêt.
+   - Correction : sous chaque livre, une ligne par langue « dépensé sur plafond ». Le contrat ne dit pas si `depense.plafondCentimes` est le total ou le français seul : le préciser dans `etat.ts:185` (question au pilote), puis en déduire le plafond du français.
+   - Test : l'exemple « terminé » affiche « 15 $ sur 20 $ » pour l'anglais.
+
+3. **Important. Conflit entre deux onglets : message faux et impasse.** `lib/reglages-console/reglages.ts:81-82`, `app/reglages/formulaire.tsx:17-32`.
+   - Défaut : le message dit « Recharge la page ; ce que tu as saisi est gardé ». Les champs ont seulement un `defaultValue` : le rechargement efface la saisie. Sans rechargement, la version reste périmée et chaque essai échoue.
+   - Correction : dire la vérité et proposer deux boutons, « Garder ma saisie » (reprend la version actuelle, au clic seulement) et « Voir l'autre version ».
+   - Test : deux onglets, second enregistrement en conflit, saisie toujours présente puis enregistrée.
+
+4. **Important. Console arrêtée : saisie perdue sans message.** `app/reglages/formulaire.tsx:28-32`.
+   - Défaut : `await enregistrer(...)` sans `try/catch` dans la transition ; un rejet part vers la page d'erreur et le formulaire disparaît.
+   - Correction : attraper l'échec, garder le formulaire, afficher « Pas enregistré. Ton texte est toujours là : réessaie. »
+   - Test : couper la requête, cliquer sur Enregistrer, vérifier la valeur et le message.
+
+5. **Important. Les tests navigateur de la PR ne tournent nulle part.** `tests/e2e-ui/depenses.spec.ts:8-10`, `tests/e2e-ui/reglages.spec.ts:7-9`.
+   - Défaut : ils sont sautés si `BOOKFORGE_CONSOLE_SOURCE` ou `BOOKFORGE_CONSOLE_DIR` manquent, et aucune des deux n'est posée dans `.github`, `scripts` ou `playwright.config.ts`. Le contrôle vert actuel est le passage léger d'un brouillon : il ne lance ni Vitest ni Playwright.
+   - Correction : démarrer un serveur dédié dans le test avec un dossier jetable, comme `nouveau-livre.spec.ts` (PR 36), puis faire passer le contrôle complet.
+   - Test : le rapport de la CI ne compte aucun test sauté pour ces deux fichiers.
+
+6. **« Actuellement 60 $ » reste affiché après un changement.** `app/reglages/formulaire.tsx:80`. Enregistrer 45,50 $ : l'écran dit « enregistré » et « Actuellement 60 $ ». Correction : afficher la valeur rendue par l'action, et `revalidatePath("/reglages")`. Test : le texte suit l'enregistrement.
+
+7. **Collage coupé en silence.** `app/reglages/formulaire.tsx:59` et `:99` : `maxLength={200}`. Coller 250 caractères en garde 200 sans le dire. Correction : retirer `maxLength` et ajouter une phrase qui nomme le champ et le dépassement (aujourd'hui `reglages.ts` dirait seulement « Un des réglages n'est pas valide »). Test : collage de 250 caractères, message clair.
+
+8. **Auteur archivé remplacé en silence.** `app/reglages/page.tsx:52`. L'auteur par défaut est archivé, la liste retombe sur « Je saisis un nom », et le prochain enregistrement d'un autre champ efface `auteurId`. Correction : garder l'option « Nom (archivé) » et prévenir. Test : auteur archivé, changement du plafond seul, `auteurId` inchangé.
+
+9. **Réglages sans effet annoncés comme actifs.** `app/reglages/page.tsx:38` : « Ce qui sert de départ à chaque nouveau livre ». La PR 36 ne lit pas ces réglages, et ses clés de papier (`5x8`, `5.5x8.5`, `6x9`) diffèrent des libellés en cm d'ici. « E-mail d'alerte » (`formulaire.tsx:93-102`) n'est lu par aucun code. Correction : une seule liste de papiers, partagée ; brancher dans la PR 36 (point 10 de sa revue) ; en attendant, écrire « pas encore branché » ou masquer. Test : plafond réglé à 45 $, nouveau brouillon à 45 $.
+
+10. **Deux listes de styles différentes.** `lib/reglages-console/styles.ts` : `offre-directe`, `parabole-argent`, `relations-humaines`, `methode-lente`. PR 36 : `direct-et-chiffre`, `dialogue-qui-enseigne`, `chaleureux`, `franc-qui-bouscule`. Seul `williams-jullin` est commun : Will voit sur « Styles » des styles qu'il ne peut pas choisir. Correction : un seul registre, lu par les deux écrans. Test : mêmes clés des deux côtés.
+
+11. **« Pas d'internet » affiché à tort.** `lib/depenses/livres.ts:36`, `app/depenses/page.tsx:53` : `limite_atteinte` (limite de GitHub) est traité comme une coupure. Correction : message propre à ce cas. Test : alerte `limite_atteinte`.
+
+12. **État d'attente manquant.** Aucun `loading.tsx` pour `/depenses`, `/reglages`, `/styles`. La lecture des livres passe par le réseau : l'écran reste figé. Correction : forme grise (CONSOLE.md). Test : source lente, forme visible.
+
+13. **Mineurs.**
+    - `lib/depenses/livres.ts:3` et `mode.ts` : source factice propre à l'écran, exemples importés par chemin relatif dans le code de production. Passer par `lib/source`.
+    - `app/reglages/actions.ts:22` : `Number()` accepte « 1e3 » et « 0x10 » comme plafond. Reprendre la règle stricte de la PR 36 (`centimesDepuisTexte`).
+    - `lib/reglages-console/connexion.ts:36-45` : peut dire « expire dans 0 jour ». Dire « expire aujourd'hui ».
+    - `lib/depenses/livres.ts` n'a aucun test, alors qu'il compte dans le seuil de 87 % des branches.
+
+Vérifié et correct : additions en centimes entiers ; mois « non mesuré » ; aucun champ de clé ni jeton affiché ou journalisé ; « Ajouter un livre modèle » masqué ; aucune couleur bleue relevée ; aucun seuil baissé.
+
+
+**Arbitrage du pilote.**
+
+- Point 1 : ajouter à `lib/source/source.ts` une fonction qui rend les livres ET les livres non lus, SANS changer la signature de `listerLivres` (la PR 24 corrige ce fichier en même temps). Ajout minimal.
+- Point 2 : `depense.plafondCentimes` est le total de toutes les langues. Plafond du français = ce total moins la somme des `langues[].plafondCentimes`. L'écrire en commentaire dans `etat.ts`, sans changer le schéma. Si le résultat est négatif : « non mesuré », jamais un montant inventé.
+- Points 9 et 10 : source unique des styles = `packages/shared/src/questionnaire/styles.ts` (PR 30, pas encore fusionnée) ; clés de papier = `5x8`, `5.5x8.5`, `6x9` (PR 18). Adopter les clés de papier maintenant. Le branchement des styles se fait après la fusion de la PR 30 : le dire dans la PR, ne pas recopier la liste. D'ici là, les réglages sans effet disent « pas encore branché ».
+- Point 5 : serveur dédié dans le test, dossier jetable, source factice. Aucun test sauté.
+- Autres points : à faire.
+
+
+## PR 36
+
+Branche : `claude/tache-3-8d-nouveau-livre`, commit relu `49b3aba`, comparée à `claude/tache-3-8c-coque-console`.
+Relecture par lecture du code, aucun test lancé. « assistant » = `apps/studio/src/app/nouveau/[id]/assistant.tsx`. Autres chemins relatifs à `apps/studio/src/` sauf mention contraire.
+
+**Verdict : À CORRIGER** (12 points ; 1 à 4 bloquants).
+
+1. **GRAVE. Deux onglets : l'autre texte est écrasé sans accord, et le récapitulatif peut mentir.** assistant `:119-123`, `:132-139`, `:701-710`.
+   - Défaut : en conflit, la page adopte tout de suite la version de l'autre onglet (`versionRef.current = r.versionActuelle`) et garde son lot. La frappe suivante, « Continuer », la fermeture ou le départ de la page renvoie ce lot, sans clic sur « Garder mon texte ». De plus, seul le champ en attente est envoyé : le reste de l'écran garde les anciennes valeurs.
+   - Scénario : onglet A met le plafond à 20 $. Onglet B (ouvert avant, plafond 60 $) change le titre : conflit. Une lettre de plus, et le titre de A est écrasé. Le récapitulatif de B montre 60 $ alors que le disque contient 20 $ : le montant affiché n'est pas celui qui serait lancé.
+   - Correction : en conflit, bloquer tout envoi (minuterie, `aller`, `pagehide`, démontage) et garder le message à l'écran. Deux boutons : « Garder mon texte » (adopte la version au clic, envoie TOUTES les réponses) et « Prendre l'autre version » (recharge depuis le disque).
+   - Test navigateur : deux onglets ; frappe après conflit, le disque ne bouge pas ; puis chaque bouton, et récapitulatif identique au disque.
+
+2. **Important. Des tests existants vont casser.** `tests/e2e-ui/exigences-ux.spec.ts:51, 82, 128` et `tests/e2e-ui/parcours.spec.ts:25`.
+   - Défaut : ils cherchent `champ-titre`, `bouton-suivant` et `bouton-generer` sur `/nouveau`, alors que l'ancien formulaire est passé à `/nouveau/ancien`. Un brouillon de PR ne lance ni Vitest ni Playwright : la CI ne le montre pas encore.
+   - Correction : pointer vers `/nouveau/ancien` sans retirer une seule assertion, puis contrôle complet vert avant fusion.
+
+3. **Important. Dernière réponse perdue si la page est fermée vite.** assistant `:137-150`.
+   - Défaut : attente de 600 ms, puis action serveur au `pagehide`, que le navigateur peut annuler. La consigne demande l'enregistrement à chaque réponse. Le test actuel attend « enregistré » avant de fermer.
+   - Correction : envoi immédiat pour les choix et à la sortie d'un champ ; au départ, `fetch` avec `keepalive` (ou `sendBeacon`) et alerte `beforeunload` tant que quelque chose attend.
+   - Test : choisir un type, fermer aussitôt, rouvrir : le choix est là.
+
+4. **Important. Une valeur refusée bloque tout, sans dire pourquoi.** `lib/nouveau/depot.ts` (« Une réponse n'a pas le bon format. »), assistant `:119-123` et `:520`.
+   - Défaut : longueur à -5 ou 99 999 999, ou texte de plus de 20 fois la limite : le lot entier est refusé, y compris les bonnes réponses. `r.erreur` n'est jamais affiché ; l'écran dit seulement de réessayer, ce qui échouera toujours.
+   - Correction : afficher `r.erreur`, nommer le champ, enregistrer les autres réponses.
+   - Test : longueur -5 puis titre changé ; le titre est enregistré, la longueur est signalée.
+
+5. **Message de plafond faux.** `lib/nouveau/brouillon.ts:249` : au-dessus du maximum (1 000 000 $), l'écran dit « au moins 1 $ ». Correction : message propre au maximum. Test : 1 000 001 $.
+
+6. **Fichiers hors liste.** `apps/studio/AGENTS.md` et `apps/studio/CLAUDE.md`, générés par `next dev`. À retirer de la PR.
+
+7. **Accessibilité.** assistant `:377-403`, `:423-433`, `:512-540`, `:573-587` : les erreurs du livre modèle, des histoires, de la longueur, du papier et du plafond ne sont pas reliées au champ (`aria-describedby` absent). `:174-178` : après « Continuer » en erreur, le focus ne va pas au champ fautif. Test : focus sur le premier champ en erreur, description lue.
+
+8. **Panne de disque annoncée comme un brouillon disparu.** `lib/nouveau/depot.ts:47-49`, `app/nouveau/[id]/page.tsx:21` : toute erreur de lecture devient « n'existe pas ou n'existe plus ». Will croit son texte perdu. Correction : distinguer « absent » de « illisible pour l'instant, réessaie ». Test : lecture qui échoue ; cette branche n'est pas couverte.
+
+9. **Histoire supprimée sans retour possible.** assistant `:438` : un clic efface jusqu'à 5 000 caractères, et l'effacement est enregistré. Correction : `FenetreConfirmation` (déjà utilisée pour les brouillons) si l'histoire n'est pas vide, ou « Annuler ». Test : annulation, texte intact.
+
+10. **Réglages et styles non partagés avec la PR 31.** `lib/nouveau/registres.ts:18-20, 85-131`, `lib/nouveau/brouillon.ts:94-118`. Auteur, paiement, plafond et papier par défaut ne viennent pas de la page Réglages ; les listes de styles et de papiers diffèrent de celles de la PR 31. Correction : un registre commun et des valeurs de départ lues dans les réglages, dans la deuxième PR fusionnée. Test : voir PR 31, points 9 et 10.
+
+11. **« Ton livre est prêt » sans contrôle du contrat.** assistant `:636-657` : la phrase s'affiche si `ecranBloquant` est nul, mais `construireCommandeLancer` (donc `commandeSchema`) n'est appelé par aucun écran. Consigne 8 : commande validée. Correction : valider côté serveur à l'ouverture du récapitulatif et afficher la raison du refus. Test : réponse acceptée par l'écran mais refusée par le contrat.
+
+12. **Mineurs.** `lib/nouveau/lancement.test.ts` ne fait que figer `false` : le compléter quand l'envoi sera branché (double clic et rechargement = une seule commande). Message « 2 brouillons étaient illisibles, il a été mis de côté » : accorder au pluriel.
+
+Vérifié et correct :
+- Double lancement : aucun bouton Lancer aujourd'hui ; `idCommande` est créé une seule fois avec le brouillon et n'est pas modifiable.
+- Titre de Will jamais réécrit (seuls les espaces du bord sont retirés par le contrat) ; conseil non bloquant.
+- Le livre modèle n'est transmis que si ce style est choisi, avec l'avertissement « jamais cités ». L'interdiction réelle dépendra du moteur.
+- Plafond par défaut 60 $, conversion sans flottant, estimation marquée comme telle, double clic à la création protégé, débordement à 390 px testé, aucune couleur bleue relevée, aucun seuil baissé.
+
+
+**Arbitrage du pilote.**
+
+- Point 1 : en conflit, plus aucun envoi sans un clic.
+- Point 2 : changer seulement l'adresse vers `/nouveau/ancien`, aucune assertion retirée.
+- Point 6 : retirer les deux fichiers générés.
+- Point 10 : cette PR passe AVANT la 31. Clés de papier `5x8`, `5.5x8.5`, `6x9` (PR 18). Source unique des styles = `packages/shared/src/questionnaire/styles.ts` (PR 30, pas encore fusionnée) : branchement après sa fusion, à dire dans la PR. La lecture des Réglages se fera dans la PR 31.
+- Autres points : à faire. Le lancement reste non branché (tâche 3.3-b) et l'écran le dit.
+
+
+## PR 29
+Branche : claude/tache-3-8j-langues (tâche 3.8j, Langues). Base comparée : lot-1-clarte et claude/tache-3-8c-coque-console.
+Verdict : À CORRIGER
+
+Part propre à 8j : lib/langues-console/{langues.ts,langues.test.ts,shared-pur.ts,NOTES.md}, app/livre/[id]/langues/{page.tsx,vue-langues.tsx}, tests/e2e-ui/langues.spec.ts, lib/navigation.ts (+ test). Le reste vient de 3-8b, de L1 (registre packages/shared/src/langues.ts) et de la tâche 2.1 : non relu ici.
+Conformes : aucun bleu, text-base / text-sm (14 px), cases à cocher size-6, calculs de plafond et de titre validés dans preparerAjout, coût inconnu en « non mesuré ».
+
+1. app/livre/[id]/langues/vue-langues.tsx:188-197 et 293-301 : règle 7 non faite. Après envoi, l'écran reste « En attente de prise en compte » ; le bouton « Vérifier et actualiser » appelle verifierEnvoi puis router.refresh() et remet toujours l'état en attente. Jamais « acceptée » ni « refusée avec la raison ». NOTES.md dit « le contrat partagé n'a pas de commandesTraitees », mais 8f la lit (lib/lecture/issue.ts) et CONSIGNES-VAGUE-4 (point 6) l'ajoute à etat.json.
+   Scénario : le moteur refuse l'ajout de langue ; l'utilisateur ne le saura jamais.
+   Correction : lire commandesTraitees après lireLivre (même logique tolérante que issue.ts, à mutualiser) et afficher acceptée ou refusée + raison.
+   Test : unitaire de l'issue (acceptée, refusée avec raison, absente = attente) et e2e correspondant.
+
+2. vue-langues.tsx:87-90, 135, 166 (idPour) : un seul slot d'intention, jamais réinitialisé après issue définitive (succès ou refus). Après un refus par le moteur, relancer le même ensemble de langues réutilise le même identifiant : doublon ou refus silencieux (règle 9 : un identifiant par intention).
+   Correction : oublier l'identifiant quand l'issue est connue ; en garder un par intention (ensemble de langues ou mise à jour d'une langue).
+   Test : deux envois successifs identiques après issue : deux identifiants ; double clic : un seul.
+
+3. vue-langues.tsx:83 : languesProposees(etat) appelé sans nonPretes, donc la branche « pas encore prête, non sélectionnable » est inatteignable dans l'écran réel ; la consigne 2 n'est que simulée par le test unitaire (NOTES.md : « ensemble vide aujourd'hui »). À dire clairement dans la PR, ou brancher un vrai drapeau « moteur prêt » du registre L1.
+
+4. vue-langues.tsx:84 et 211 : donnée ancienne affichée avec l'heure seule (toLocaleTimeString), sans date ; la règle 11 exige la date. Le titre « Pas d'internet » est aussi utilisé quand la donnée vient du cache en ligne (GitHub injoignable, pas le réseau de l'utilisateur).
+   Correction : date et heure complètes ; libellé « GitHub injoignable » pour le cache.
+   Test : rendu avec une dernière lecture d'un autre jour : la date apparaît.
+
+5. app/livre/[id]/langues/ : pas de loading.tsx ; état « chargement » absent (règle 11).
+   Correction : loading.tsx avec libellé « Chargement des langues… ».
+
+6. vue-langues.tsx : le bouton « Lancer » est désactivé quand aucune langue n'est cochée, donc le message « Choisis au moins une langue » n'est jamais montré ; l'utilisateur ne sait pas pourquoi (accessibilité). Garder le bouton actif et afficher le message, ou lier une aide via aria-describedby.
+
+7. vue-langues.tsx:451 et 535 : empreinte périmée détectée par /relis/i.test(raison) (fragile ; 8f utilise startsWith("Le texte a changé")). Mutualiser avec estEmpreintePerimee de shared/console/lire.ts ou issue.ts.
+   Test : raison contenant « relis » sans être une péremption : pas de faux message.
+
+8. apps/studio/package.json : scripts dev et start réordonnés (--hostname / --port) : changement gratuit hors liste autorisée (probablement venu de la fusion 51b5c04). À retirer de cette PR.
+
+9. lib/langues-console/shared-pur.ts : import relatif ../../../../../packages/shared/src/langues (repli documenté pour éviter node:fs côté client). Dette acceptée si notée ; à remplacer par un export client-safe du paquet partagé.
+
+10. tests/e2e-ui/langues.spec.ts : tous les parcours supposent la source factice et la coque de 3.8e, absentes ; fichier non exécutable (dit en tête du fichier). Aucune preuve e2e des règles 7, 9, 11. Le fichier ne contient aucun test hors ligne, ni de test de l'issue du moteur, ni de nouvelle demande après refus. À compléter après 3.8e.
+
+Couverture des branches (seuil apps/studio/**/*.ts = 87 %, mesuré à 86,15 %) : ne pas baisser le seuil. Mesure impossible ici ; branches probablement non couvertes, à ajouter dans lib/langues-console/langues.test.ts (les titres des tests ne les nomment pas) :
+ - languesProposees : code déjà présent avec statut a-preparer ; codeCanonique renvoyant null (invalide).
+ - preparerAjout : registre statut différent de « trouvee » ; plafond au-dessus de PLAFOND_MAX_CENTIMES ; plafond vide ; doublon de code ; total des plafonds dépassant le maximum.
+ - ligneLangue : empreinteLivre null (« non mesuré ») et empreinteFrancaisTraduit null (testés en partie seulement : un seul cas null pour estimationMiseAJourCentimes).
+ - preparerMiseAJour : langue absente (l === undefined), empreinteLivre null.
+ - courte() : valeurs limites.
+ - La logique d'issue de commande, une fois écrite (point 1), en pur .ts dans lib/ pour qu'elle compte dans la couverture.
+ - Hérités de 3-8b à vérifier : lib/source/commandes.ts, lib/source/jeton.ts, app/lecture/route.ts.
+
+
+**Arbitrage du pilote.**
+
+- Points 1 et 7 : reprendre à l'identique `apps/studio/src/lib/lecture/issue.ts` et son test depuis `origin/claude/tache-3-8f-lire` (même chemin, même contenu), et s'en servir. Ne pas écrire une deuxième logique. Si ce module doit changer, le signaler dans le compte rendu au lieu de le modifier.
+- Point 3 : brancher sur le registre L1 s'il porte déjà l'information ; sinon le dire dans la PR.
+- Point 8 : rendre `apps/studio/package.json` identique à `lot-1-clarte`, sauf si l'écart vient de la PR 13 ou 24 (écoute sur 127.0.0.1) : dans ce cas le garder et le dire.
+- Point 10 : serveur dédié dans le test, dossier jetable, source factice. Aucun test sauté.
+- Seuil de couverture de 87 % jamais baissé. Autres points : à faire.
+
+
+## PR 33
+Branche : claude/tache-3-8f-lire (tâche 3.8f, Lire et commenter). Base comparée : lot-1-clarte et claude/tache-3-8c-coque-console.
+Verdict : À CORRIGER
+
+Part propre à 8f : app/livre/[id]/lire/**, lib/lecture/**, tests/e2e-ui/lire.spec.ts, lib/navigation.ts (+ test). Le reste du diff vient de 3-8b (source GitHub) et n'est pas relu ici.
+Rien de bleu, aucun texte sous 14 px (text-sm), aucun dangerouslySetInnerHTML, liens https seulement : conformes (règles 12, 13, 14).
+
+1. lib/lecture/chargement.ts:71 + lib/lecture/commandes.ts:52-76 et 98-123 : le passage est validé contre texteBrut(blocs) (texte rendu), pas contre la source du chapitre.
+   Scénario : on sélectionne une phrase qui contient du **gras**, un lien [x](https://…), un {{lexique:…}} ou un paragraphe sur deux lignes. Le passage passe la validation mais n'existe pas tel quel dans le fichier ; la commande "commenter" / "remplacer_phrase" porte un passage que le moteur ne retrouvera pas (la consigne dit « la commande porte le passage exact »).
+   Correction : évaluer la sélection contre la source (ou refuser une sélection qui traverse du balisage, avec un message clair), et garder la correspondance rendu/source.
+   Test : commandes.test.ts / passage.test.ts avec "**gras**", lien, lexique, paragraphe sur deux lignes ; e2e : sélection d'un passage en gras.
+
+2. app/livre/[id]/lire/page.tsx:102-111 + lecteur.tsx (props) : bouton qui ment. Le bandeau dit « Donnée ancienne … Tu peux lire, pas répondre » quand r.depuisCache, mais depuisCache n'est pas transmis à Lecteur : les trois actions (commenter, remplacer, refaire) restent actives.
+   Scénario : GitHub injoignable, copie ancienne affichée, l'utilisateur envoie une commande sur un texte peut-être périmé.
+   Correction : passer depuisCache à Lecteur, l'inclure dans actionsPossibles (boutons masqués ou désactivés avec la raison, règles 10 et 11).
+   Test : rendu du Lecteur avec depuisCache=true (aucun bouton d'envoi) ; e2e hors ligne.
+
+3. lecteur.tsx:132-144 : Entrée dans un [data-passage] fait preventDefault et sélectionne le bloc ; un lien <a> dans un paragraphe ne peut plus être suivi au clavier (règle 13, clavier complet).
+   Correction : ignorer l'événement si event.target.closest("a") ; idem pour Espace.
+   Test : e2e clavier : Tab sur un lien du paragraphe puis Entrée ouvre le lien, ne sélectionne pas le bloc.
+
+4. lecteur.tsx:210-211 : occupe = phase "envoi" ou "attente". Tant que la commande n'est pas traitée (peut durer des heures), plus aucune action possible sur aucun passage.
+   Correction : ne verrouiller que pendant "envoi" ; l'anti-doublon est déjà porté par l'identifiant d'intention (règle 9).
+   Test : après une commande en attente, une seconde sur un autre passage part avec un autre identifiant ; la même, rejouée, garde le sien.
+
+5. lecteur.tsx:109-120 (sondage lireIssue toutes les 30 s) : un résultat illisible ou hors_ligne est ignoré en silence ; l'écran reste « Réponse envoyée » sans date ni état (règle 11 : lecture impossible, donnée ancienne avec sa date).
+   Correction : afficher « Lecture impossible » ou « Hors ligne, dernière vérification le <date heure> », sans erreur brute.
+   Test : lireIssue renvoyant illisible puis hors_ligne : message et date présents, pas de texte brut.
+
+6. app/livre/[id]/lire/page.tsx (comparaison={null} en dur) + lib/lecture/comparaison.ts : comparerVersions n'est appelée nulle part ; la comparaison avant/après de la consigne n'apparaît jamais, et comparaison.test.ts ne protège rien d'affiché. Soit la brancher (version précédente du chapitre via SourceLivres), soit le dire explicitement dans la consigne et retirer le code mort.
+   Test : e2e ou rendu avec deux versions : ajouts et retraits visibles.
+
+7. tests/e2e-ui/lire.spec.ts : tous les parcours du livre GitHub sont test.skip si /livre/ex-termine/lire répond 404 (source factice 3.8e absente de la branche). Seul le test « ancien livre » s'exécute : aucune preuve e2e (passage avec accents, HTML hostile, chapitre non écrit, 390 px, console propre, double clic). Pas de défaut de code, mais la règle 15 n'est pas tenue en l'état ; à dire dans la PR et à rejouer après 3.8e.
+
+8. lib/lecture/soumission.ts : texte et empreinte de la commande viennent du client ; la validation du passage porte sur un texte fourni par le navigateur. L'empreinte périmée reste attrapée par la source (« Le texte a changé… »), donc mineur ; relire le texte côté serveur serait plus sûr.
+
+9. lib/navigation.test.ts : deux assertions affaiblies (toEqual exact remplacé par not.toContain / every disponible). Rétablir un toEqual exact sur la liste des onglets disponibles.
+
+Couverture des branches (seuil apps/studio/**/*.ts = 87 %, mesuré à 86,63 %) : ne pas baisser le seuil. Mesure impossible ici (aucun test lancé) ; les tests de lib/lecture ont l'air étoffés, le manque vient plus probablement de lib/source/* hérité de 3-8b. À couvrir :
+ - lib/lecture/blocs.ts : lienSur avec identifiants (user:mdp@) ; liste ordonnée suivie d'une non ordonnée ; balise de lexique sans terme ; encadré sans titre.
+ - lib/lecture/chargement.ts : lireIssueDepuis branche hors_ligne (seul « lecture impossible » est testé) ; chapitre non lisible mais présent au sommaire.
+ - lib/lecture/issue.ts : commandesTraitees mal formée (non tableau, élément sans identifiant, résultat inconnu).
+ - lib/lecture/commandes.ts et soumission.ts : champs trop longs et mauvais types (branches chaine(...)), erreur de commandeSchema non liée au passage.
+ - Fichiers hérités de 3-8b à vérifier : lib/source/commandes.ts (refus empreinte périmée l.183, double identifiant), lib/source/jeton.ts, app/lecture/route.ts (tests existants : SVG, PDF/EPUB, 415/404/429, 400).
+Commande utile en CI : lire le rapport coverage/ (lcov) et trier par branches non couvertes dans apps/studio/src/lib.
+
+
+**Arbitrage du pilote.**
+
+- Point 1 : une sélection qui traverse du balisage est refusée avec un message clair, qui propose de choisir une phrase plus courte ou le bloc entier ; le bloc entier envoie le texte source exact.
+- Point 6 : brancher la comparaison si la version précédente est accessible par `SourceLivres` ; sinon retirer le code mort et le dire dans la PR.
+- Point 7 : serveur dédié dans le test, dossier jetable, source factice. Aucun test sauté.
+- Point 8 : relire le texte côté serveur avant de valider le passage.
+- Point 9 : rétablir les deux égalités exactes.
+- `lib/lecture/issue.ts` garde son chemin et sa signature : la PR 29 le reprend à l'identique.
+- Autres points : à faire. Seuil de 87 % jamais baissé.
