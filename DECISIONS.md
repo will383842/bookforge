@@ -7523,3 +7523,35 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
+**Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
+commandes (déclenchement de `livre.yml`), derrière les 29 règles de l'audit
+`CONSIGNE-3-8B.md`. Aucun écran branché.
+
+**Choix faits là où la consigne laissait la main** (tous les plus simples compatibles) :
+- `etat.json` est lu à la RACINE de la branche `lecture/<livre>` (`FICHIER_ETAT`). À confirmer
+  avec `livre.yml` (3.1/3.3) ; une seule constante à changer.
+- Pièce de Release : nom exact = dernier segment du `chemin` du fichier publié, dans la
+  Release `lecture-<livre>` ; sa clé d'accès est le `nom` du fichier publié. Le digest est
+  contrôlé après lecture complète en mémoire (200 Mo au plus) ; rien n'est donné au
+  navigateur avant la vérification.
+- L'empreinte des fichiers publiés est lue si l'état la porte (contrat 3.8a, branche
+  `claude/tache-3-8a-reprises`), tolérée absente sinon : aucune forme inventée.
+- `changer_reglages` ne passe pas par GitHub (pas de livre) : refusée par `envoyer`.
+- États généraux compatibles (règle 24), table dans `commandes.ts` : `accord` seulement à
+  « à toi de jouer » ; `arreter` en cours / à toi de jouer ; `reprendre` arrêté, crédits
+  épuisés, plafond atteint, en panne ; langues et publication à « terminé » ; le reste hors
+  « brouillon » et « ancien ».
+- Passage (`passage`) = `run_number` du passage trouvé par « vérifier » ; le déclenchement
+  ne rend pas d'identifiant (204).
+- Repli d'exécution : hors Windows (`LOCALAPPDATA` absent) le jeton n'existe pas : la source
+  répond « jeton absent » sans appel réseau (c'est le cas des tests Playwright).
+- `proxy.ts` utilise des imports relatifs (l'alias `@/` n'existe pas sous vitest).
+
+**Impact.** `dev`/`start`/serveur e2e n'écoutent plus que 127.0.0.1. Tout le Studio passe par
+le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 421, toute
+écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
+scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
+Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
