@@ -116,6 +116,39 @@ export const sharedBibleSchema = z
 export type SharedBible = z.output<typeof sharedBibleSchema>;
 
 /**
+ * Fiche de chapitre de la chaîne « clarte-1 » (4a.4-A) : tout ce que le rédacteur doit
+ * savoir pour répondre à UNE question du lecteur. `exempleLocal` marque les exemples à
+ * adapter lors d'une traduction (LANGUES.md).
+ */
+export const ficheClarteSchema = z
+  .object({
+    /** Une phrase chacun : principe, question du lecteur, réponse, reprise, préparation. */
+    principe: z.string().min(1),
+    questionLecteur: z.string().min(1),
+    reponse: z.string().min(1),
+    reprend: z.string().min(1),
+    prepare: z.string().min(1),
+    /** Identifiants des histoires réservées à CE chapitre (jamais partagées). */
+    histoiresReservees: z.array(z.string().min(1)),
+    motsExpliques: z.array(
+      z
+        .object({
+          mot: z.string().min(1),
+          explication: z.string().min(1),
+          exempleLocal: z.boolean(),
+        })
+        .strict(),
+    ),
+    personnagesDebut: z.array(z.string().min(1)).optional(),
+    personnagesFin: z.array(z.string().min(1)).optional(),
+    ideeRecue: z.string().min(1).optional(),
+    limite: z.string().min(1).optional(),
+    geste: z.string().min(1).optional(),
+  })
+  .strict();
+export type FicheClarte = z.output<typeof ficheClarteSchema>;
+
+/**
  * `Chapter.brief` — brief A4 : « objectif, promesse, faits mobilisés, histoire
  * d'ouverture, visuels prévus, transition, mots cibles » (annexe 99 C.3).
  */
@@ -142,6 +175,8 @@ export const chapterBriefSchema = z
     targetWords: z.number().int().positive(),
     /** Ce que le lecteur SAIT FAIRE à la fin du chapitre (J14 Transformation). */
     transformation: z.string().optional(),
+    /** Fiche de la chaîne « clarte-1 » ; absente = ancienne chaîne, brief inchangé. */
+    clarte: ficheClarteSchema.optional(),
   })
   .strict();
 export type ChapterBrief = z.output<typeof chapterBriefSchema>;

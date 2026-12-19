@@ -256,9 +256,20 @@ export function etapesCibles(
           { kind },
         );
       }
+      // Une remarque de l'auteur sur un chapitre (3.5-a) doit pouvoir changer l'OUVERTURE :
+      // le plan part alors de E2 (qui précède E3), pas de E3. Sans remarque, plan inchangé.
+      const avecRemarque = new Set(
+        (scope.remarques ?? [])
+          .filter((remarque) => remarque.cible === "chapitre")
+          .map((remarque) => remarque.chapitre),
+      );
       return [
         ...exiger(
-          positions.map((position) => `E3:chapitre:${position}`),
+          positions.flatMap((position) =>
+            avecRemarque.has(position)
+              ? [`E2:chapitre:${position}`, `E3:chapitre:${position}`]
+              : [`E3:chapitre:${position}`],
+          ),
           "Mise à jour de chapitre",
         ),
         ...livraison(plan),

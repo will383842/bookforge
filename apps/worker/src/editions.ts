@@ -40,7 +40,9 @@ import {
   type RunScope,
   type StepStatus,
 } from "@bookforge/shared";
+import { decimalVersNano } from "@bookforge/llm";
 import type { Prisma, PrismaClient } from "@bookforge/db";
+import { langueDeLEtape } from "./garde-depense";
 import { optionsFromBook } from "./run";
 import { POSITION_PREMIER_CHAPITRE } from "./persist";
 
@@ -716,6 +718,14 @@ export async function launchUpdateRun(
   const langueDuPlan = langueTraduiteDuPlan(plan);
   const language = input.language ?? (input.kind === "translate-sync" ? langueDuPlan : undefined);
 
+  // Le plafond de dépense suit le livre : une mise à jour reprend celui du dernier run, sinon
+  // la garde d'argent la refuserait (`plafond_absent`).
+  const dernierRun = await prisma.pipelineRun.findFirst({
+    where: { bookId: book.id },
+    orderBy: { createdAt: "desc" },
+    select: { maxCostUsd: true },
+  });
+
   return prisma.$transaction(async (tx) => {
     const edition = await creerEditionSuivante(tx, {
       bookId: book.id,
@@ -735,6 +745,7 @@ export async function launchUpdateRun(
         scope: scope as never,
         plan: plan as never,
         status: "running",
+        ...(dernierRun?.maxCostUsd == null ? {} : { maxCostUsd: dernierRun.maxCostUsd }),
       },
       select: { id: true },
     });
@@ -755,4 +766,51 @@ export async function launchUpdateRun(
       precedenteId: edition.precedenteId,
     };
   });
+}
+
+/* ================================================== dépense d'un livre */
+
+export interface DepenseDuLivre {
+  /** Nano-dollars : dépensé (soldé) ou réservé (appel en cours ou jamais soldé). */
+  total: bigint;
+  parEtape: Record<string, bigint>;
+  parLangue: Record<string, bigint>;
+  parCompte: Record<string, bigint>;
+}
+
+/**
+ * Ce qu'un livre a coûté, en nano-dollars entiers : total, par étape, par langue et par compte.
+ * Compte les lignes chiffrées de TOUS ses runs (`reservedUsd` non nul) : coût mesuré si l'appel
+ * est soldé, réserve sinon. Les lignes de journal de fin d'appel n'y entrent jamais.
+ */
+export async function depenseDuLivre(
+  prisma: PrismaClient,
+  bookId: string,
+): Promise<DepenseDuLivre> {
+  const runs = await prisma.pipelineRun.findMany({ where: { bookId }, select: { id: true } });
+  const lignes = await prisma.llmCall.findMany({
+    where: { runId: { in: runs.map((r) => r.id) }, reservedUsd: { not: null } },
+    select: { stepKey: true, language: true, compte: true, costUsd: true, reservedUsd: true },
+  });
+  const resultat: DepenseDuLivre = { total: 0n, parEtape: {}, parLangue: {}, parCompte: {} };
+  const ajouter = (table: Record<string, bigint>, cle: string, nano: bigint): void => {
+    table[cle] = (table[cle] ?? 0n) + nano;
+  };
+  for (const ligne of lignes) {
+    const brut = (ligne.costUsd ?? ligne.reservedUsd)?.toString() ?? "0";
+    const nano = decimalVersNano(brut);
+    if (nano === null) {
+      // Jamais ignoré : un montant perdu fausserait le total, donc le plafond.
+      throw new BookForgeError(
+        "CONFIG_INVALID",
+        "Un montant du relevé de dépense est illisible : le relevé s'arrête.",
+        { bookId },
+      );
+    }
+    resultat.total += nano;
+    ajouter(resultat.parEtape, ligne.stepKey ?? "(sans étape)", nano);
+    ajouter(resultat.parLangue, langueDeLEtape(ligne.language, ligne.stepKey), nano);
+    ajouter(resultat.parCompte, ligne.compte ?? "(inconnu)", nano);
+  }
+  return resultat;
 }

@@ -945,3 +945,53 @@ describe("isWebPackageComplete — le paquet web sans ASIN est incomplet (docs/1
     );
   });
 });
+
+describe("ficheClarteSchema — fiche de chapitre `clarte` (4a.4-A)", () => {
+  function ficheValide(): Record<string, unknown> {
+    return {
+      principe: "Un budget est une décision prise à l'avance.",
+      questionLecteur: "Pourquoi mon argent disparaît-il avant la fin du mois ?",
+      reponse: "Parce qu'aucune décision n'a été prise avant de dépenser.",
+      reprend: "Le chapitre précédent montrait où part l'argent.",
+      prepare: "Le suivant apprend à fixer trois enveloppes.",
+      histoiresReservees: ["histoire-1"],
+      motsExpliques: [
+        { mot: "enveloppe", explication: "une somme mise de côté", exempleLocal: true },
+      ],
+    };
+  }
+  const brief = (clarte?: unknown): Record<string, unknown> => ({
+    objective: "o",
+    promise: "p",
+    targetWords: 2000,
+    ...(clarte === undefined ? {} : { clarte }),
+  });
+
+  it("accepte une fiche complète, avec les clés facultatives", () => {
+    const fiche = {
+      ...ficheValide(),
+      personnagesDebut: ["Nadia"],
+      personnagesFin: ["Nadia", "Karim"],
+      ideeRecue: "Il faut gagner plus pour épargner.",
+      limite: "Ne vaut pas en cas de dette lourde.",
+      geste: "Écris trois enveloppes sur une feuille.",
+    };
+    expect(chapterBriefSchema.safeParse(brief(fiche)).success).toBe(true);
+  });
+
+  it("reste facultative : un brief sans `clarte` est valide", () => {
+    expect(chapterBriefSchema.safeParse(brief()).success).toBe(true);
+  });
+
+  it("refuse une clé inconnue et une phrase vide", () => {
+    expect(chapterBriefSchema.safeParse(brief({ ...ficheValide(), autre: 1 })).success).toBe(false);
+    expect(chapterBriefSchema.safeParse(brief({ ...ficheValide(), principe: "" })).success).toBe(
+      false,
+    );
+  });
+
+  it("exige exempleLocal sur chaque mot expliqué", () => {
+    const sans = { ...ficheValide(), motsExpliques: [{ mot: "a", explication: "b" }] };
+    expect(chapterBriefSchema.safeParse(brief(sans)).success).toBe(false);
+  });
+});
