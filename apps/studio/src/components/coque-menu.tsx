@@ -18,6 +18,7 @@ import { BarreLaterale } from "./barre-laterale";
 export function CoqueMenu({ pied }: { pied: ReactNode }): ReactNode {
   const [ouvert, setOuvert] = useState(false);
   const bouton = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLElement>(null);
   const chemin = usePathname();
 
   const fermer = useCallback((rendreLeFocus: boolean) => {
@@ -31,6 +32,28 @@ export function CoqueMenu({ pied }: { pied: ReactNode }): ReactNode {
     setOuvert(false);
   }, [chemin]);
 
+  // Menu ouvert : le focus ENTRE dans le menu, et le contenu derrière (page et lien
+  // d'évitement) devient inatteignable (`inert`) — sinon la tabulation repart derrière le voile.
+  // Un passage en grand écran referme le menu : il est alors permanent, rien ne doit rester inerte.
+  useEffect(() => {
+    if (!ouvert) return;
+    const derriere = [
+      document.getElementById("contenu"),
+      document.getElementById("lien-evitement"),
+    ].filter((el): el is HTMLElement => el !== null);
+    for (const el of derriere) el.inert = true;
+    menu.current?.querySelector<HTMLElement>("a, button")?.focus();
+    const large = window.matchMedia("(min-width: 1024px)");
+    const surLargeur = (): void => {
+      if (large.matches) setOuvert(false);
+    };
+    large.addEventListener("change", surLargeur);
+    return () => {
+      for (const el of derriere) el.inert = false;
+      large.removeEventListener("change", surLargeur);
+    };
+  }, [ouvert]);
+
   useEffect(() => {
     if (!ouvert) return;
     const surTouche = (evenement: KeyboardEvent): void => {
@@ -43,7 +66,10 @@ export function CoqueMenu({ pied }: { pied: ReactNode }): ReactNode {
   return (
     <>
       {/* Barre du haut : téléphone seulement. */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-menu px-4 py-2 text-menu-encre lg:hidden">
+      <header
+        data-menu
+        className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-menu px-4 py-2 text-menu-encre lg:hidden"
+      >
         <Link href="/" className="text-lg font-extrabold tracking-tight">
           BookForge
         </Link>
@@ -71,6 +97,7 @@ export function CoqueMenu({ pied }: { pied: ReactNode }): ReactNode {
       )}
 
       <aside
+        ref={menu}
         id="menu-principal"
         data-menu
         data-testid="menu"

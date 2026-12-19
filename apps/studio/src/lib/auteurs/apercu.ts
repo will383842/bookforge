@@ -9,13 +9,28 @@ import type { SaisieAuteur } from "./fiche";
 
 export const RIEN_A_AFFICHER = "Rien à afficher pour l'instant";
 
-/** Découpe en phrases sur . ! ? … suivis d'un espace ou d'un saut de ligne. */
+/** Abréviations après lesquelles le point ne termine PAS la phrase. */
+const ABREVIATIONS =
+  /(?:^|[\s«("'])(?:M|MM|Mme|Mmes|Mlle|Mlles|Mr|Dr|Drs|Pr|Prof|Me|Mgr|St|Ste|Cie)\.$/u;
+
+/**
+ * Découpe en phrases sur . ! ? … suivis d'un espace ou d'un saut de ligne, sans couper après
+ * « M. », « Dr. », « Pr. »… : la phrase de l'auteur reste entière.
+ */
 export function phrases(texte: string): string[] {
-  return texte
-    .replace(/\r\n?/g, "\n")
-    .split(/(?<=[.!?…])\s+|\n+/u)
-    .map((p) => p.trim())
-    .filter((p) => p !== "");
+  const resultat: string[] = [];
+  for (const ligne of texte.replace(/\r\n?/g, "\n").split(/\n+/)) {
+    let courante = "";
+    for (const morceau of ligne.split(/(?<=[.!?…])\s+/u)) {
+      courante = courante === "" ? morceau : `${courante} ${morceau}`;
+      if (!ABREVIATIONS.test(courante.trim())) {
+        if (courante.trim() !== "") resultat.push(courante.trim());
+        courante = "";
+      }
+    }
+    if (courante.trim() !== "") resultat.push(courante.trim());
+  }
+  return resultat;
 }
 
 const prendre = (texte: string, n: number): string[] => phrases(texte).slice(0, n);
@@ -29,7 +44,12 @@ export interface Apercu {
 /** Limite choisie pour le texte Amazon (phrases entières) ; la limite d'Amazon est « à confirmer ». */
 export const AMAZON_CARACTERES_MAX = 700;
 
-export function apercu(s: SaisieAuteur): Apercu {
+/**
+ * `aRelire` : biographie reprise d'un ancien livre et pas encore validée par l'auteur.
+ * Aucun texte n'est alors servi, ni pour l'aperçu ni pour l'impression.
+ */
+export function apercu(s: SaisieAuteur, aRelire = false): Apercu {
+  if (aRelire) return { dos: null, fin: null, amazon: null };
   const nom = s.nom.trim();
   const structure = [s.phrase, s.parcours, s.creations, s.moments, s.pourquoi].some(
     (t) => t.trim() !== "",

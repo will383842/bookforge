@@ -11,7 +11,7 @@ import "server-only";
 
 import { prisma } from "../donnees";
 import { creerAuteur, listerAuteurs } from "./service";
-import { saisieSchema } from "./fiche";
+import { LIMITES, saisieSchema } from "./fiche";
 
 export interface BilanReprise {
   message: string;
@@ -39,21 +39,43 @@ export async function reprendreAnciennesFiches(): Promise<BilanReprise> {
     };
   }
   const { fiches } = await listerAuteurs();
-  const connus = new Set(fiches.map((f) => f.nom.trim().toLocaleLowerCase("fr")));
+  const cle = (nom: string): string => nom.trim().toLocaleLowerCase("fr");
+  const connus = new Set(fiches.map((f) => cle(f.nom)));
   let reprises = 0;
   let ignorees = 0;
+  const ecartes: string[] = [];
   for (const a of anciennes) {
-    if (connus.has(a.penName.trim().toLocaleLowerCase("fr"))) continue;
-    const site =
-      a.pageUrl !== null && saisieSchema.shape.site.safeParse(a.pageUrl).success ? a.pageUrl : "";
-    const r = await creerAuteur({
-      nom: a.penName,
-      vrac: a.bio,
-      site,
-      profils: a.sameAs.slice(0, 10),
-    });
-    if (r.ok) reprises++;
-    else ignorees++;
+    // Deux anciens auteurs de même nom : une seule fiche (les suivants comptent « déjà présente »).
+    if (connus.has(cle(a.penName))) continue;
+    let site = "";
+    if (a.pageUrl !== null && a.pageUrl.trim() !== "") {
+      if (saisieSchema.shape.site.safeParse(a.pageUrl).success) site = a.pageUrl;
+      else ecartes.push(`Adresse du site de « ${a.penName} » écartée (adresse invalide).`);
+    }
+    const valides = a.sameAs.filter(
+      (p) => p.length <= LIMITES.profil && !p.includes("\0") && p.trim() !== "",
+    );
+    const gardes = valides.slice(0, LIMITES.profils);
+    const retires = a.sameAs.length - gardes.length;
+    if (retires > 0) {
+      ecartes.push(
+        `${retires} profil${retires > 1 ? "s" : ""} de « ${a.penName} » écarté${retires > 1 ? "s" : ""} (trop long, vide ou au-delà de dix).`,
+      );
+    }
+    const r = await creerAuteur(
+      { nom: a.penName, vrac: a.bio, site, profils: gardes },
+      { aRelire: true },
+    );
+    if (r.ok) {
+      reprises++;
+      connus.add(cle(a.penName));
+    } else {
+      ignorees++;
+      // La fiche n'a pas été créée : les valeurs écartées pour elle ne comptent pas.
+      while (ecartes.length > 0 && ecartes[ecartes.length - 1]!.includes(`« ${a.penName} »`)) {
+        ecartes.pop();
+      }
+    }
   }
   if (anciennes.length === 0)
     return { message: "Il n'y a aucune ancienne fiche à reprendre.", reprises: 0 };
@@ -62,8 +84,10 @@ export async function reprendreAnciennesFiches(): Promise<BilanReprise> {
   if (deja > 0) parts.push(`${deja} déjà présente${deja > 1 ? "s" : ""}`);
   if (ignorees > 0)
     parts.push(`${ignorees} non reprise${ignorees > 1 ? "s" : ""} (contenu refusé)`);
-  return {
-    message: `${parts.join(", ")}. Relis chaque fiche : l'ancienne biographie est dans « Texte en vrac ».`,
-    reprises,
-  };
+  let message = `${parts.join(", ")}.`;
+  if (ecartes.length > 0) message += ` ${ecartes.join(" ")}`;
+  if (reprises > 0) {
+    message += ` Chaque fiche reprise est à relire : l'ancienne biographie est dans « Texte en vrac », et rien n'en est utilisé avant ta validation.`;
+  }
+  return { message, reprises };
 }

@@ -22,7 +22,7 @@ import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import type { ZodType } from "zod";
+import type { ZodType, ZodTypeDef } from "zod";
 
 if (typeof window !== "undefined") {
   throw new Error("depot-local est réservé au serveur.");
@@ -89,7 +89,9 @@ export type LectureJson<T> =
   | { etat: "absent" }
   | { etat: "ok"; valeur: T }
   /** Le fichier existait mais n'était pas lisible : il a été mis de côté, pas effacé. */
-  | { etat: "abime"; misDeCote: string | null; raison: string };
+  | { etat: "abime"; misDeCote: string | null; raison: string }
+  /** Lecture impossible pour le moment (disque occupé, droits) : rien n'est déplacé ni écrasé. */
+  | { etat: "illisible"; raison: string };
 
 const verrous = new Map<string, Promise<unknown>>();
 
@@ -127,7 +129,7 @@ async function mettreDeCote(chemin: string): Promise<string | null> {
 export async function lireJson<T>(
   sousDossier: string,
   id: string,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
 ): Promise<LectureJson<T>> {
   const chemin = cheminDe(sousDossier, id, ".json");
   let texte: string;
@@ -135,7 +137,7 @@ export async function lireJson<T>(
     texte = await fs.readFile(chemin, "utf8");
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return { etat: "absent" };
-    return { etat: "abime", misDeCote: null, raison: "Le fichier ne peut pas être lu." };
+    return { etat: "illisible", raison: "Le fichier ne peut pas être lu pour le moment." };
   }
   let brut: unknown;
   try {
@@ -161,7 +163,7 @@ export async function lireJson<T>(
 export async function ecrireJson<T>(
   sousDossier: string,
   id: string,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
   valeur: unknown,
   operations: OperationsDisque = OPERATIONS_REELLES,
 ): Promise<{ misDeCote: string | null }> {
@@ -174,6 +176,9 @@ export async function ecrireJson<T>(
   let ancienValide = false;
   if (await existe(chemin)) {
     const lecture = await lireJson(sousDossier, id, schema);
+    if (lecture.etat === "illisible") {
+      throw new Error("Le fichier existant ne peut pas être lu : rien n'est écrit par-dessus.");
+    }
     if (lecture.etat === "abime") misDeCote = lecture.misDeCote;
     else ancienValide = lecture.etat === "ok";
   }
@@ -204,6 +209,32 @@ export async function listerIdentifiants(sousDossier: string): Promise<string[]>
     .map((n) => n.slice(0, -".json".length))
     .filter(identifiantValide)
     .sort();
+}
+
+/**
+ * Les fichiers mis de côté (`<id>.json.abime-…`) dont l'identifiant n'a plus de `.json` :
+ * ils restent signalés à chaque chargement tant que personne ne les a réparés. Le plus récent
+ * est donné (l'horodatage est dans le nom).
+ */
+export async function listerAbimes(
+  sousDossier: string,
+): Promise<{ id: string; misDeCote: string }[]> {
+  if (!identifiantValide(sousDossier)) throw new Error("Sous-dossier refusé.");
+  const dir = join(dossierConsole(), sousDossier);
+  let noms: string[];
+  try {
+    noms = await fs.readdir(dir);
+  } catch {
+    return [];
+  }
+  const vivants = new Set(noms.filter((n) => n.endsWith(".json")));
+  const parId = new Map<string, string>();
+  for (const n of [...noms].sort()) {
+    const m = /^(.+)\.json\.abime-\d+-[0-9a-f]+$/.exec(n);
+    if (m === null || !identifiantValide(m[1]) || vivants.has(`${m[1]}.json`)) continue;
+    parId.set(m[1], join(dir, n));
+  }
+  return [...parId].map(([id, misDeCote]) => ({ id, misDeCote }));
 }
 
 /** Octets bruts (photos) : même écriture atomique, extension choisie par l'appelant. */

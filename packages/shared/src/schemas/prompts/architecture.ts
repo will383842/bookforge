@@ -408,6 +408,17 @@ export const chapterBriefsSchema = z
     /** Somme des mots cibles — comparée à `targetWords` par le pipeline (±10 %, docs/06 §3). */
     totalTargetWords: wordCountSchema,
     wordBudgetNote: z.string().min(1),
+    /** « clarte-1 » : personnages, mots maison et fils suivis tout au long du livre. */
+    registre: z
+      .object({
+        personnages: z.array(z.string().min(1)),
+        motsMaison: z.array(z.string().min(1)),
+        filsSuivis: z.array(z.string().min(1)),
+      })
+      .strict()
+      .optional(),
+    /** « clarte-1 » : éléments annoncés par le titre (ex. les « 7 » règles), comptés. */
+    elementsTitre: z.array(z.string().min(1)).optional(),
   })
   .strict()
   .superRefine((plan, ctx) => {
@@ -438,6 +449,39 @@ export const chapterBriefsSchema = z
           });
         }
         figKeys.add(visual.figKey);
+      }
+    }
+    // « clarte-1 » : une histoire réservée n'appartient qu'à un chapitre, un mot n'est
+    // expliqué qu'une fois (sinon le lecteur le relit deux fois ou l'histoire est racontée deux fois).
+    const histoires = new Set<string>();
+    const mots = new Set<string>();
+    for (const [index, entry] of plan.briefs.entries()) {
+      const fiche = entry.brief.clarte;
+      if (!fiche) continue;
+      for (const id of fiche.histoiresReservees) {
+        if (histoires.has(id)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["briefs", index, "brief", "clarte", "histoiresReservees"],
+            message: `L'histoire « ${id} » est réservée à plus d'un chapitre.`,
+          });
+        }
+        histoires.add(id);
+      }
+      for (const { mot } of fiche.motsExpliques) {
+        const cle = mot
+          .normalize("NFD")
+          .replace(/\p{Diacritic}/gu, "")
+          .toLowerCase()
+          .trim();
+        if (mots.has(cle)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["briefs", index, "brief", "clarte", "motsExpliques"],
+            message: `Le mot « ${mot} » est expliqué plus d'une fois.`,
+          });
+        }
+        mots.add(cle);
       }
     }
   });

@@ -6,13 +6,24 @@ import Link from "next/link";
 import { Bouton, Carte } from "@/components/ui";
 import { apercu, RIEN_A_AFFICHER } from "@/lib/auteurs/apercu";
 import {
+  creerEnregistreur,
+  type Enregistreur,
+  type ResultatEnvoi,
+} from "@/lib/auteurs/autosauvegarde";
+import {
   LIMITES,
   profilsDepuisTexte,
   saisieDepuisFiche,
   type FicheAuteur,
   type SaisieAuteur,
 } from "@/lib/auteurs/fiche";
-import { ajouterPhoto, archiverFiche, enleverPhoto, enregistrerFiche } from "../actions";
+import {
+  ajouterPhoto,
+  archiverFiche,
+  enleverPhoto,
+  enregistrerFiche,
+  validerBiographie,
+} from "../actions";
 
 const DELAI_AUTO_MS = 800;
 
@@ -62,67 +73,84 @@ export function Editeur({ initiale }: { initiale: FicheAuteur }): ReactNode {
   const [vue, setVue] = useState<VueApercu>("dos");
   const [confirmeArchive, setConfirmeArchive] = useState(false);
 
+  const [aRelire, setARelire] = useState(initiale.aRelire);
   const versionRef = useRef(initiale.version);
-  const derniereEnvoyee = useRef(JSON.stringify(versSaisie(champs)));
-  const enVol = useRef(false);
-  const bloque = useRef(false); // vrai tant qu'un conflit n'est pas résolu
   const champsRef = useRef(champs);
   champsRef.current = champs;
+  const cleActuelle = (): string => JSON.stringify(versSaisie(champsRef.current));
 
-  async function sauver(forcer: boolean): Promise<void> {
-    if (enVol.current) return;
+  /** Un envoi : la frappe faite pendant qu'il court est reprise ensuite par l'enregistreur. */
+  async function envoyerFiche(forcer: boolean): Promise<ResultatEnvoi> {
     const saisie = versSaisie(champsRef.current);
     const cle = JSON.stringify(saisie);
     if (saisie.nom.trim() === "") {
       setStatut("nom");
-      return;
+      return { etat: "erreur" };
     }
-    enVol.current = true;
     setStatut("enregistrement");
     try {
       const r = await enregistrerFiche(initiale.id, versionRef.current, saisie, forcer);
       if (r.ok) {
         versionRef.current = r.fiche.version;
         setVersion(r.fiche.version);
-        derniereEnvoyee.current = cle;
-        bloque.current = false;
         setMessage(null);
-        // Frappe survenue pendant l'envoi : l'effet ci-dessous replanifiera.
-        setStatut(JSON.stringify(versSaisie(champsRef.current)) === cle ? "enregistre" : "attente");
-      } else if (r.conflit) {
-        bloque.current = true;
+        setStatut(cleActuelle() === cle ? "enregistre" : "attente");
+        return { etat: "ok", cle };
+      }
+      if (r.conflit) {
         setStatut("conflit");
         setMessage(
           `Cette fiche a été modifiée dans un autre onglet (version ${r.versionActuelle}, la tienne était la ${versionRef.current}). Ton texte est gardé ici, rien n'est perdu.`,
         );
-      } else {
-        setStatut("erreur");
-        setMessage(r.erreur);
+        return { etat: "bloque" };
       }
+      setStatut("erreur");
+      setMessage(r.erreur);
+      return { etat: "erreur" };
     } catch {
       setStatut("erreur");
       setMessage(
         "Le serveur ne répond pas. Ton texte est toujours là : il sera réenvoyé dès que tu modifies un champ.",
       );
-    } finally {
-      enVol.current = false;
+      return { etat: "erreur" };
     }
   }
 
+  const enrRef = useRef<Enregistreur | null>(null);
+  if (enrRef.current === null) {
+    enrRef.current = creerEnregistreur({
+      cleInitiale: JSON.stringify(versSaisie(champs)),
+      delaiMs: DELAI_AUTO_MS,
+      lireCle: cleActuelle,
+      envoyer: envoyerFiche,
+    });
+  }
+  const enr = enrRef.current;
+  const sauver = (forcer: boolean): Promise<void> => enr.envoyerMaintenant(forcer);
+
   // Enregistrement automatique : 800 ms après la dernière frappe.
   useEffect(() => {
-    if (bloque.current) return;
-    if (JSON.stringify(versSaisie(champs)) === derniereEnvoyee.current) return;
-    setStatut((s) => (s === "enregistrement" ? s : "attente"));
-    const minuterie = setTimeout(() => void sauver(false), DELAI_AUTO_MS);
-    return () => clearTimeout(minuterie);
-  }, [champs]);
+    if (enr.nonEnregistre()) setStatut((s) => (s === "enregistrement" ? s : "attente"));
+    enr.notifier();
+  }, [champs, enr]);
+  useEffect(() => () => enr.arreter(), [enr]);
+
+  // Prévenir avant de quitter la page s'il reste de la saisie non enregistrée.
+  useEffect(() => {
+    const avertir = (e: BeforeUnloadEvent): void => {
+      if (!enr.nonEnregistre()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", avertir);
+    return () => window.removeEventListener("beforeunload", avertir);
+  }, [enr]);
 
   const poser = (nom: keyof Champs) => (e: { target: { value: string } }) =>
     setChamps((c) => ({ ...c, [nom]: e.target.value }));
 
   const saisie = useMemo(() => versSaisie(champs), [champs]);
-  const textes = useMemo(() => apercu(saisie), [saisie]);
+  const textes = useMemo(() => apercu(saisie, aRelire), [saisie, aRelire]);
   const texteApercu = textes[vue];
 
   const champ = (
@@ -184,6 +212,36 @@ export function Editeur({ initiale }: { initiale: FicheAuteur }): ReactNode {
           <span className="sr-only"> (version {version})</span>
         </p>
       </div>
+
+      {aRelire && (
+        <div
+          role="status"
+          data-testid="a-relire"
+          className="space-y-3 rounded-[var(--radius-carte)] border border-bord bg-fond-doux px-5 py-4"
+        >
+          <p className="font-medium">Biographie reprise d'un ancien livre : à relire.</p>
+          <p className="text-sm text-encre-douce">
+            Elle est dans « Texte en vrac ». Tant que tu ne l'as pas relue et validée, elle n'est
+            utilisée dans aucun texte imprimé, et l'aperçu reste vide.
+          </p>
+          <Bouton
+            variante="secondaire"
+            onClick={async () => {
+              const r = await validerBiographie(initiale.id);
+              if (r.ok) {
+                versionRef.current = r.version;
+                setVersion(r.version);
+                setARelire(false);
+              } else {
+                setMessage(r.erreur);
+                setStatut("erreur");
+              }
+            }}
+          >
+            J'ai relu, c'est bon
+          </Bouton>
+        </div>
+      )}
 
       {message !== null && (
         <div

@@ -23,6 +23,7 @@
  */
 
 import { BookForgeError } from "@bookforge/shared";
+import { ErreurGarde } from "./garde";
 import { isTransient, statutHttp } from "./retry";
 
 export type Compte = "A" | "B" | "C";
@@ -192,6 +193,7 @@ const PROPRIETES_CONSERVEES = [
   "tronquee",
   "errorCode",
   "refus",
+  "motifGarde",
 ] as const;
 
 /**
@@ -362,6 +364,8 @@ export class BasculeCles {
       try {
         return await appel(cle);
       } catch (brute) {
+        // Refus de la garde d'argent : ni compte écarté, ni clé suivante, ni classement.
+        if (brute instanceof ErreurGarde) throw brute;
         const erreur = assainir(brute, this.valeurs());
         const { categorie, motif } = classerErreur(erreur);
         const enFlux = (erreur as { enFlux?: unknown }).enFlux === true;

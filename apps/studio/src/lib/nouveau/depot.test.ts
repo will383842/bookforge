@@ -156,7 +156,11 @@ describe("dépôt des brouillons : cas limites", () => {
   });
 
   it("liste vide quand le dossier n'existe pas encore", async () => {
-    expect(await listerBrouillons()).toEqual({ brouillons: [], abimes: [] });
+    expect(await listerBrouillons()).toEqual({
+      brouillons: [],
+      abimes: [],
+      indisponibles: [],
+    });
   });
 });
 
@@ -203,6 +207,24 @@ describe("dépôt des brouillons : valeur refusée et disque", () => {
     await mkdir(join(dossier, "brouillons", "b-disque0001.json"), { recursive: true });
     expect(await lireBrouillon("b-disque0001")).toBe("indisponible");
     expect(await lireBrouillon("b-vraimentabsent")).toBe("absent");
+  });
+
+  it("la liste signale un brouillon illisible pour l'instant, sans le dire abîmé", async () => {
+    const { mkdir } = await import("node:fs/promises");
+    const b = await creerBrouillon();
+    await mkdir(join(dossier, "brouillons", "b-disque0003.json"), { recursive: true });
+    const l = await listerBrouillons();
+    expect(l.brouillons.map((x) => x.id)).toEqual([b.id]);
+    expect(l.indisponibles).toEqual(["b-disque0003"]);
+    expect(l.abimes).toEqual([]);
+  });
+
+  it("un brouillon mis de côté reste signalé au chargement suivant", async () => {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    await mkdir(join(dossier, "brouillons"), { recursive: true });
+    await writeFile(join(dossier, "brouillons", "b-casse0009.json"), "{cassé");
+    expect((await listerBrouillons()).abimes).toHaveLength(1);
+    expect((await listerBrouillons()).abimes).toHaveLength(1);
   });
 
   it("enregistrer sur une lecture indisponible dit de réessayer, pas « n'existe plus »", async () => {

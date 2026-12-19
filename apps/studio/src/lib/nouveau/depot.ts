@@ -12,6 +12,7 @@ import {
   ecrireJson,
   identifiantValide,
   lireJson,
+  listerAbimes,
   listerIdentifiants,
   sousVerrou,
   supprimerOctets,
@@ -98,7 +99,7 @@ export async function lireBrouillon(
     const r = await lireJson(DOSSIER, id, brouillonSchema);
     if (r.etat === "ok") return r.valeur;
     if (r.etat === "absent") return "absent";
-    return r.misDeCote === null ? "indisponible" : "abime";
+    return r.etat === "illisible" ? "indisponible" : "abime";
   } catch {
     return "indisponible";
   }
@@ -108,18 +109,24 @@ export interface ListeBrouillons {
   brouillons: Brouillon[];
   /** Fichiers illisibles : mis de côté, jamais écrasés, à signaler. */
   abimes: { id: string; misDeCote: string | null }[];
+  /** Lecture impossible pour le moment : rien n'est perdu, il faut réessayer. À signaler aussi. */
+  indisponibles: string[];
 }
 
 export async function listerBrouillons(): Promise<ListeBrouillons> {
   const brouillons: Brouillon[] = [];
   const abimes: ListeBrouillons["abimes"] = [];
+  const indisponibles: string[] = [];
   for (const id of await listerIdentifiants(DOSSIER)) {
     const r = await lireJson(DOSSIER, id, brouillonSchema);
     if (r.etat === "ok") brouillons.push(r.valeur);
-    else if (r.etat === "abime") abimes.push({ id, misDeCote: r.misDeCote });
+    else if (r.etat === "illisible") indisponibles.push(id);
+    else if (r.etat === "abime" && r.misDeCote === null) abimes.push({ id, misDeCote: null });
   }
+  // Ceux mis de côté (à l'instant ou plus tôt) restent signalés à chaque chargement.
+  abimes.push(...(await listerAbimes(DOSSIER)));
   brouillons.sort((a, b) => b.modifieLe.localeCompare(a.modifieLe));
-  return { brouillons, abimes };
+  return { brouillons, abimes, indisponibles };
 }
 
 /**

@@ -63,11 +63,19 @@ export default async function NouveauLivre({
         </div>
       )}
 
+      {liste.indisponibles.length > 0 && (
+        <p role="status" data-testid="brouillons-indisponibles" className="text-danger">
+          {liste.indisponibles.length === 1
+            ? "Un brouillon ne peut pas être lu pour l'instant. Il n'est pas perdu : recharge la page dans un instant."
+            : `${liste.indisponibles.length} brouillons ne peuvent pas être lus pour l'instant. Ils ne sont pas perdus : recharge la page dans un instant.`}
+        </p>
+      )}
+
       <section aria-labelledby="titre-brouillons" className="space-y-3">
         <h2 id="titre-brouillons" className="text-xl font-bold">
           Tes brouillons
         </h2>
-        {liste.brouillons.length === 0 ? (
+        {liste.brouillons.length === 0 && liste.indisponibles.length === 0 ? (
           <EtatVide
             titre="Aucun brouillon"
             explication="Quand tu commenceras un livre, il apparaîtra ici jusqu'à son lancement."
