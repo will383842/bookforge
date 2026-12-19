@@ -20,6 +20,12 @@
  */
 
 import {
+  collecterRemarques,
+  empreinteRemarques,
+  lintDemandeAvecRemarques,
+  remarquesPour,
+} from "./remarques";
+import {
   BookForgeError,
   PHRASE_ARBITRAGE as PHRASE_ARBITRAGE_LOCAL,
   PHRASE_VALIDATION_HUMAINE,
@@ -429,6 +435,7 @@ export async function buildContext(
           forcedChapters: true,
           checkpointToc: true,
           coverMode: true,
+          trimFormat: true,
           title: true,
           subtitle: true,
           mold: true,
@@ -457,6 +464,14 @@ export async function buildContext(
     runId,
     genereTout ? undefined : { bookId: run.book.id },
   );
+
+  // Remarques de l'auteur : TOUS les runs du livre (une deuxième reprise garde la première).
+  const runsDuLivre = await prisma.pipelineRun.findMany({
+    where: { bookId: run.book.id },
+    select: { kind: true, createdAt: true, scope: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const remarques = collecterRemarques(runsDuLivre, (message) => deps.log.warn({ runId }, message));
 
   const chapters = await prisma.chapter.findMany({
     where: { bookId: run.book.id, language: step.locale ?? "fr" },
@@ -511,6 +526,7 @@ export async function buildContext(
       bookId: run.book.id,
       plan,
       options,
+      trimFormat: run.book.trimFormat,
       mold,
       runDate: run.createdAt,
       persona: {
@@ -547,6 +563,7 @@ export async function buildContext(
         language: entry.language,
       })),
       piecesSource,
+      remarques,
     },
   };
 }
@@ -720,7 +737,11 @@ export async function executeStep(
 
   // ------------------------------------------------------------- idempotence
   const values = resolveVariables(template.variables, ctx);
-  const inputHash = computeInputHash(step.key, values);
+  const remarquesDeLEtape = remarquesPour(step.key, ctx.remarques ?? []);
+  const inputHash = computeInputHash(step.key, {
+    ...values,
+    ...empreinteRemarques(remarquesDeLEtape),
+  });
   const existant = await prisma.stepState.findUnique({
     where: { runId_stepKey: { runId, stepKey: step.key } },
     // `error` et `attempt` : la reprise doit SAVOIR pourquoi le tour précédent a échoué
@@ -748,15 +769,23 @@ export async function executeStep(
   if (prise === "taken") return dejaPrise(deps, step);
 
   // ------------------------------------------------- compilation + VÉRIF-PROMPTS
-  const compiled = rappelDeLEchec(
+  const sansRemarques = rappelDeLEchec(
     specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2")),
     existant,
   );
-  const issues = lintPrompt(template, compiled, {
-    language: langueDeLint(step, template.key),
-    knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
-    moldForbidden: moldForbidden(ctx, template),
-  });
+  // Remarques de l'auteur (3.5-a) : bloc ajouté à la FIN de la demande, lint de longueur
+  // compris — il porte donc sur la demande complète.
+  // Le contrôle de langue porte sur la demande SANS le bloc (PR 22 §6).
+  const { compiled, issues } = lintDemandeAvecRemarques(
+    (c) =>
+      lintPrompt(template, c, {
+        language: langueDeLint(step, template.key),
+        knownSchemas: Object.keys(PROMPT_OUTPUT_SCHEMAS),
+        moldForbidden: moldForbidden(ctx, template),
+      }),
+    sansRemarques,
+    remarquesDeLEtape,
+  );
   // La longueur réelle du prompt compilé est journalisée à chaque étape : c'est la seule
   // donnée qui permette de régler les bornes des gabarits sur du mesuré plutôt que sur une
   // estimation, et de voir venir un contexte qui enfle avant qu'il ne bloque le run.

@@ -70,17 +70,41 @@ export interface WorkerHandle {
   close(): Promise<void>;
 }
 
+/** Adresse d'écoute : la boucle locale SEULEMENT, jamais les autres interfaces de la machine. */
+export const ADRESSE_ECOUTE_WEBSOCKET = "127.0.0.1";
+
+/**
+ * Origines autorisées à ouvrir le canal temps réel : la console locale, rien d'autre.
+ * Sans cette garde, n'importe quelle page web ouverte dans le navigateur pourrait se
+ * connecter à `ws://127.0.0.1:4781` et suivre la fabrication d'un livre.
+ * Le port de la console vient de la configuration existante (`BOOKFORGE_E2E_PORT` pour les
+ * tests d'interface, sinon `PORTS.studio`).
+ */
+export function originesAutorisees(portConsole: number): string[] {
+  return [`http://127.0.0.1:${portConsole}`, `http://localhost:${portConsole}`];
+}
+
+function portConsoleConfigure(): number {
+  const brut = Number(process.env.BOOKFORGE_E2E_PORT);
+  return Number.isInteger(brut) && brut > 0 && brut < 65536 ? brut : PORTS.studio;
+}
+
 /**
  * Diffuse les événements de progression aux clients WebSocket connectés.
  *
  * Ils arrivent par Redis pub/sub plutôt que directement : le worker peut être redémarré ou
  * multiplié sans que l'UI perde le fil, et c'est Redis qui porte la diffusion (docs/02 §3).
  */
-export function startWebSocketServer(port: number = PORTS.websocket): {
+export function startWebSocketServer(
+  port: number = PORTS.websocket,
+  portConsole: number = portConsoleConfigure(),
+): {
   close(): Promise<void>;
   broadcast(event: ProgressEvent): void;
   /** Le port RÉELLEMENT écouté — `0` demande un port libre, ce dont les tests ont besoin. */
   port(): number;
+  /** L'adresse RÉELLEMENT liée par le serveur (« 127.0.0.1 », jamais « :: » ni « 0.0.0.0 »). */
+  adresse(): string;
 } {
   const clients = new Set<WebSocket>();
   /**
@@ -103,7 +127,14 @@ export function startWebSocketServer(port: number = PORTS.websocket): {
     reponse.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     reponse.end("Ce port ne sert que le canal temps réel et /sante.");
   });
-  const wss = new WebSocketServer({ server });
+  const autorisees = originesAutorisees(portConsole);
+  const wss = new WebSocketServer({
+    server,
+    // Origin absent (client non navigateur : sonde, outil local) = accepté ; présent et
+    // étranger = refusé (403) avant même l'établissement de la connexion.
+    verifyClient: ({ origin }: { origin?: string }) =>
+      origin === undefined || origin === "" || autorisees.includes(origin),
+  });
 
   wss.on("connection", (socket) => {
     clients.add(socket);
@@ -112,7 +143,7 @@ export function startWebSocketServer(port: number = PORTS.websocket): {
     socket.on("error", (error) => log.warn({ err: error }, "client websocket en erreur"));
   });
 
-  server.listen(port, () => {
+  server.listen(port, ADRESSE_ECOUTE_WEBSOCKET, () => {
     log.info({ port: portEcoute() }, "serveur websocket démarré");
   });
 
@@ -123,6 +154,10 @@ export function startWebSocketServer(port: number = PORTS.websocket): {
 
   return {
     port: portEcoute,
+    adresse: () => {
+      const adresse = server.address();
+      return typeof adresse === "object" && adresse !== null ? adresse.address : "";
+    },
     broadcast: (event) => {
       const payload = JSON.stringify(event);
       for (const socket of clients) {

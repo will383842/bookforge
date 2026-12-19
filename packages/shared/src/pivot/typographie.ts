@@ -26,13 +26,10 @@
  * personne ne relira, dans un texte que le Tribunal a déjà jugé.
  */
 
+import { chercherLangue, type ReglesTypographie } from "../langues";
+
 /** Les balises du pivot, ouvrantes comme fermantes — recopiées telles quelles. */
 const BALISE = /\{\{\s*\/?\s*[a-zA-Z]+\s*(?::\s*[^}]*?\s*)?\}\}/g;
-
-/** Espace fine insécable — devant `;`, `!` et `?` (Imprimerie nationale). */
-const FINE = " ";
-/** Espace insécable — devant `:` et dans les guillemets français. */
-const INSECABLE = " ";
 
 /**
  * Toutes les espaces qui « comptent » comme séparateur devant une ponctuation : l'espace
@@ -41,36 +38,49 @@ const INSECABLE = " ";
  */
 const ESPACES = "[ \\t\\u00A0\\u202F\\u2009]";
 
-function normaliserSegmentFr(texte: string): string {
-  return (
-    texte
-      // L'apostrophe typographique. 68 % du volume à elle seule.
-      .replace(/'/g, "’")
-      // Les points de suspension : le caractère unique, jamais trois points.
-      .replace(/\.{3}/g, "…")
-      // Ponctuation double : fine insécable devant `;`, `!`, `?`. Le caractère précédent ne
-      // doit être ni une espace (sinon on doublerait) ni un chiffre — `10?` n'existe pas,
-      // mais une plage `1?2` mal formée ne doit pas être « corrigée » au hasard.
-      .replace(new RegExp(`([^\\s\\d])${ESPACES}*([;!?])`, "g"), `$1${FINE}$2`)
-      // `:` prend une insécable PLEINE, et seulement quand il sépare vraiment — suivi d'une
-      // espace ou de la fin. La condition exclut `12:30` et `https://`, que la règle
-      // typographique ne vise pas et qu'une substitution aveugle casserait.
-      .replace(new RegExp(`([^\\s\\d])${ESPACES}*:(\\s|$)`, "g"), `$1${INSECABLE}:$2`)
-      // Guillemets français : insécable APRÈS l'ouvrant, AVANT le fermant.
-      .replace(new RegExp(`«${ESPACES}*`, "g"), `«${INSECABLE}`)
-      .replace(new RegExp(`${ESPACES}*»`, "g"), `${INSECABLE}»`)
-  );
+function echapper(c: string): string {
+  return c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function normaliserSegmentEn(texte: string): string {
-  return (
-    texte
-      .replace(/'/g, "’")
-      .replace(/\.{3}/g, "…")
-      // L'anglais ne met AUCUNE espace devant la ponctuation double : on retire celles
-      // qu'une traduction depuis le français aurait laissées, insécables comprises.
-      .replace(new RegExp(`${ESPACES}+([;:!?])`, "g"), "$1")
-  );
+/**
+ * Les règles viennent du registre des langues (`langues.ts`) : l'espace posée devant la
+ * ponctuation, et celle posée dans les guillemets. Une langue qui n'en pose pas voit
+ * retirer celles qu'une traduction aurait laissées.
+ */
+function normaliserSegment(texte: string, regles: ReglesTypographie): string {
+  const { guillemets, espaceAvantPonctuationHaute: haute, espaceAvantDeuxPoints: deux } = regles;
+  let sortie = texte
+    // L'apostrophe typographique. 68 % du volume de corrections à elle seule.
+    .replace(/'/g, "’")
+    // Les points de suspension : le caractère unique, jamais trois points.
+    .replace(/\.{3}/g, "…");
+  // Ponctuation haute `;` `!` `?`. Le caractère précédent ne doit être ni une espace (sinon
+  // on doublerait) ni un chiffre — `10?` n'existe pas, mais une plage `1?2` mal formée ne
+  // doit pas être « corrigée » au hasard.
+  sortie =
+    haute === ""
+      ? sortie.replace(new RegExp(`${ESPACES}+([;!?])`, "g"), "$1")
+      : sortie.replace(new RegExp(`([^\\s\\d])${ESPACES}*([;!?])`, "g"), `$1${haute}$2`);
+  // `:` — et seulement quand il sépare vraiment : suivi d'une espace ou de la fin. La
+  // condition exclut `12:30` et `https://`, que la règle typographique ne vise pas et
+  // qu'une substitution aveugle casserait.
+  sortie =
+    deux === ""
+      ? sortie.replace(new RegExp(`${ESPACES}+:`, "g"), ":")
+      : sortie.replace(new RegExp(`([^\\s\\d])${ESPACES}*:(\\s|$)`, "g"), `$1${deux}:$2`);
+  // Guillemets : l'espace interne n'existe que dans les langues qui en posent une (français).
+  if (guillemets.espaceInterne !== "") {
+    sortie = sortie
+      .replace(
+        new RegExp(`${echapper(guillemets.ouvrant)}${ESPACES}*`, "g"),
+        `${guillemets.ouvrant}${guillemets.espaceInterne}`,
+      )
+      .replace(
+        new RegExp(`${ESPACES}*${echapper(guillemets.fermant)}`, "g"),
+        `${guillemets.espaceInterne}${guillemets.fermant}`,
+      );
+  }
+  return sortie;
 }
 
 /**
@@ -82,7 +92,18 @@ function normaliserSegmentEn(texte: string): string {
  * lien avec le plan des visuels ou avec le glossaire.
  */
 export function normaliserTypographie(texte: string, langue: string): string {
-  const normaliser = langue === "en" ? normaliserSegmentEn : normaliserSegmentFr;
+  let trouvee = chercherLangue(langue);
+  // Variante régionale absente du registre (`fr-FR`, `fr-CA`…) : repli sur la sous-étiquette
+  // de langue. Une langue inconnue reste inconnue, le texte passe alors intact.
+  if (trouvee.statut === "a-preparer") {
+    const base = langue.split("-")[0] ?? "";
+    if (base !== "" && base !== langue) trouvee = chercherLangue(base);
+  }
+  // Langue absente du registre (ou code invalide) : le texte passe INTACT. Appliquer les
+  // règles d'une autre langue, c'est écrire des fautes que personne ne relira.
+  if (trouvee.statut !== "trouvee") return texte;
+  const regles = trouvee.langue.typographie;
+  const normaliser = (segment: string): string => normaliserSegment(segment, regles);
   let sortie = "";
   let curseur = 0;
   BALISE.lastIndex = 0;

@@ -13,6 +13,7 @@
  * fine est dans `Verdict` et dans le journal, pas dans des étapes créées à la volée.
  */
 
+import { remarquesPour, texteAvecRemarques } from "./remarques";
 import {
   BookForgeError,
   PHRASE_ARBITRAGE,
@@ -908,7 +909,17 @@ async function appliquerPasse(
     ),
   };
 
-  const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  const sansRemarques = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  // Remarques de l'auteur sur CE chapitre (3.5-a) : la passe ne défait pas ce qu'elles ont
+  // demandé. Les juges, eux, ne les reçoivent pas.
+  const compiled = {
+    ...sansRemarques,
+    content: texteAvecRemarques(
+      sansRemarques.content,
+      remarquesPour(`E3:${cible.cle}`, ctx.remarques ?? cible.ctx.remarques ?? []),
+      "passe",
+    ),
+  };
   const stepKey = `${pass}:${cible.cle}:boucle:${Math.max(1, boucle)}`;
   // Avant de payer : le 2026-08-12, trois prompts W1 hors borne ont brûlé 75 minutes de
   // délai pour rendre des réponses vides, faute que ce chemin lise le garde-fou.

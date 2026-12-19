@@ -42,7 +42,8 @@ import {
   exportEbookJpg,
   exportFullWrapPdf,
   exportFullWrapPng,
-  expectedCoverGeometry,
+  type expectedCoverGeometry,
+  expectedCoverGeometryForFormat,
   fondImporteEnSvg,
   getRenderBrowser,
   renderChartPng,
@@ -995,7 +996,11 @@ function geometriePourCouverture(
   const pageCount =
     compteReel ??
     estimatePageCount(mots > 0 ? mots : ctx.options.targetWords, ctx.pieces.length + 6);
-  const { geometry: attendue } = expectedCoverGeometry({ ...DEFAULT_TRIM, pageCount });
+  const { geometry: attendue } = expectedCoverGeometryForFormat({
+    trimFormat: ctx.trimFormat,
+    paper: DEFAULT_TRIM.paper,
+    pageCount,
+  });
   return { pageCount, compteReel, attendue };
 }
 
