@@ -92,7 +92,13 @@ function normaliserSegment(texte: string, regles: ReglesTypographie): string {
  * lien avec le plan des visuels ou avec le glossaire.
  */
 export function normaliserTypographie(texte: string, langue: string): string {
-  const trouvee = chercherLangue(langue);
+  let trouvee = chercherLangue(langue);
+  // Variante régionale absente du registre (`fr-FR`, `fr-CA`…) : repli sur la sous-étiquette
+  // de langue. Une langue inconnue reste inconnue, le texte passe alors intact.
+  if (trouvee.statut === "a-preparer") {
+    const base = langue.split("-")[0] ?? "";
+    if (base !== "" && base !== langue) trouvee = chercherLangue(base);
+  }
   // Langue absente du registre (ou code invalide) : le texte passe INTACT. Appliquer les
   // règles d'une autre langue, c'est écrire des fautes que personne ne relira.
   if (trouvee.statut !== "trouvee") return texte;

@@ -17,23 +17,33 @@ export const BRIEF_MODES = ["api", "forfait"] as const;
 /** D'où vient une histoire ou un fait fourni par l'auteur. */
 export const BRIEF_ORIGINES = ["auteur", "document", "entretien"] as const;
 
-const texte = (max: number, message: string) =>
-  z.string().trim().min(1, message).max(max, `Trop long (${max} caractères au plus).`);
+const MSG_NUL = "Le texte contient un caractère nul (NUL), que la base refuse : retire-le.";
 
-const origineSchema = z.string().trim().min(1, "Dis d'où ça vient.").max(200);
+/** Texte libre : borné, sans caractère NUL (PostgreSQL le refuse, mieux vaut le dire ici). */
+const chaine = (max: number) =>
+  z
+    .string()
+    .max(max, `Trop long (${max} caractères au plus).`)
+    .refine((v) => !v.includes("\u0000"), MSG_NUL);
 
-/** Une histoire vraie ou un fait donné par l'auteur, AVEC son origine. */
+const texte = (max: number, message: string) => chaine(max).pipe(z.string().trim().min(1, message));
+
+/** Une histoire vraie ou un fait donné par l'auteur, AVEC son origine (liste fermée). */
 export const briefElementSchema = z
   .object({
     texte: texte(2000, "Le texte est vide."),
-    origine: origineSchema,
+    origine: z.enum(BRIEF_ORIGINES, {
+      message: "Dis d'où ça vient : auteur, document ou entretien.",
+    }),
+    /** Précision libre et facultative (« chapitre 3 du rapport 2024 »). */
+    precision: chaine(200).optional(),
   })
   .strict();
 
 export const briefStyleSchema = z
   .object({
     /** Clé du style choisi (profil de narration). */
-    cle: z.string().trim().min(1).max(80),
+    cle: texte(80, "Choisis un style."),
     /** Livre modèle facultatif : sert à l'écran de l'auteur, JAMAIS imprimé. */
     livreModele: z
       .object({ titre: texte(200, "Titre vide."), auteur: texte(200, "Auteur vide.") })
@@ -45,8 +55,8 @@ export const briefStyleSchema = z
 /** La biographie, COPIÉE au lancement, avec la version de la fiche d'où elle vient. */
 export const briefBiographieSchema = z
   .object({
-    texte: z.string().trim().max(4000),
-    versionFiche: z.string().trim().min(1).max(80),
+    texte: texte(4000, "La biographie est vide."),
+    versionFiche: texte(80, "La version de la fiche est vide."),
   })
   .strict();
 

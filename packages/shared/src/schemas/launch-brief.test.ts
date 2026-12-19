@@ -63,4 +63,44 @@ describe("launchBriefSchema", () => {
       "biographie.versionFiche",
     );
   });
+
+  it("refuse un caractère NUL, avec un message clair", () => {
+    const r = refus({ ...valide, sujet: "bon\u0000jour" });
+    expect(r?.champ).toBe("sujet");
+    expect(r?.message).toMatch(/NUL/);
+    expect(refus({ ...valide, histoires: [{ texte: "a\u0000", origine: "auteur" }] })?.champ).toBe(
+      "histoires.0.texte",
+    );
+    expect(
+      refus({ ...valide, biographie: { texte: "bio\u0000", versionFiche: "1" } })?.message,
+    ).toMatch(/NUL/);
+  });
+
+  it("refuse une biographie vide ou faite d'espaces", () => {
+    for (const vide of ["", "   "]) {
+      const r = refus({ ...valide, biographie: { texte: vide, versionFiche: "1" } });
+      expect(r?.champ).toBe("biographie.texte");
+      expect(r?.message).toMatch(/vide/);
+    }
+  });
+
+  it("limite l'origine à la liste fermée ; la précision libre est un champ à part", () => {
+    for (const origine of ["auteur", "document", "entretien"]) {
+      expect(
+        launchBriefSchema.safeParse({ ...valide, faits: [{ texte: "Un fait.", origine }] }).success,
+      ).toBe(true);
+    }
+    expect(refus({ ...valide, faits: [{ texte: "Un fait.", origine: "wikipédia" }] })?.champ).toBe(
+      "faits.0.origine",
+    );
+    const avecPrecision = {
+      ...valide,
+      faits: [{ texte: "Un fait.", origine: "document", precision: "rapport 2024, page 3" }],
+    };
+    expect(launchBriefSchema.safeParse(avecPrecision).success).toBe(true);
+    expect(
+      refus({ ...valide, faits: [{ texte: "x", origine: "document", precision: "a".repeat(201) }] })
+        ?.champ,
+    ).toBe("faits.0.precision");
+  });
 });

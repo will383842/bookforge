@@ -38,7 +38,9 @@ test("parcours — lancer un livre et arriver dans son atelier", async ({ page }
   // STRUCTURE que l'architecte planifiera réellement.
   const recap = page.getByTestId("etape-3");
   await expect(recap).toContainText("Ranger sa vie numérique");
-  await expect(recap).toContainText("français, anglais");
+  // Défaut de langue : français seul (tâche 2.1) ; l'anglais se demande ensuite.
+  await expect(recap).toContainText("français");
+  await expect(recap).not.toContainText("français, anglais");
   await expect(recap.getByTestId("structure")).toContainText(/\d+ chapitres d'environ/);
   await expect(recap.getByTestId("structure")).toContainText(/fenêtres? de quota/);
   await page.getByTestId("bouton-generer").click();
@@ -55,8 +57,9 @@ test("parcours — lancer un livre et arriver dans son atelier", async ({ page }
     });
     expect(AUDIENCES).toContain(livre.audience);
     expect(livre.audience).toBe("experts");
-    // Défauts contractuels de docs/10 §1 : FR+EN, moule « essai ».
-    expect(livre.locales).toEqual(["fr", "en"]);
+    // Défauts contractuels de docs/10 §1 : français seul (l'anglais est un choix explicite),
+    // moule « essai ».
+    expect(livre.locales).toEqual(["fr"]);
     expect(livre.mold.key).toBe("essai");
 
     // Le Studio n'a RIEN lancé lui-même : il a posé une commande que le worker prendra,

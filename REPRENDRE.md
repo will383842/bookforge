@@ -2,21 +2,23 @@
 
 - **Objectif** : qu'un livre se comprenne à toute page ouverte, dès 12 ans, et donne envie de continuer.
 - **Plan** : `docs/chantiers/2026-12-19/` : `CORRECTIONS.md` l'emporte, puis `PLAN.md`, puis `CHANGEMENTS.md`.
-- **Consignes de codage** : `docs/chantiers/2026-12-19/CONSIGNES-VAGUE-1.md`, `-2`, `-3` et `-4`.
+- **Consignes de codage** : `docs/chantiers/2026-12-19/CONSIGNES-VAGUE-1.md`, `-2` à `-6`, et `CONSIGNES-ECRANS.md`.
 - **Avancement** : `avancement/fiches.json`, puis `node avancement/generer.mjs`.
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 19/12/2026, 23 h 05
+## État au 20/12/2026, 0 h
 
-- **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette de la console et quatre schémas tenus pour validés.
-- Fusionnées : #5, #8, #2, #3, #4, #7, #6, #10 (5.1), #9 (3.8a ; contrôle complet 50544888277 encore en cours après la fusion : corriger s'il rougit).
-- Sept routines cloud lancées à 23 h 03 (consignes : `CONSIGNES-VAGUE-4.md`) : correction 1.5 (#11), correction 2.1 (#12), 3.8c, 3.8m, 6.2 partie A, 6.3, L1.
-- 6.3 et L1 partent de la branche 2.1 : fusionner #12 d'abord.
-- #12 : relue par Sonnet, audit Opus « à corriger » (montants, langue par défaut, contrôle complet). Revérifier les corrections avant la fusion.
-- En conception Opus : 2.4, 3.1, 3.2, 3.3, 3.5 ; audit sécurité préalable 3.8b.
-- Ensuite : écrans 3.8d à 3.8l, puis étapes 4a, 4b, 5, 6, 7 et langues selon `dep` dans `fiches.json`.
-- À faire avant tout livre lancé sur ce PC : relancer le seed (profil « Williams Jullin » ajouté par #6).
+- **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
+- Fusionnées : #2 à #12, #14 et #15. Tout le reste est en brouillon.
+- En correction par routine (ne pas relancer ; points dans `CORRECTIONS-PR.md`) : #13, #16 à #24, #26 à #31, #33, #34, #36, #37 ; puis #32, #25 et #35. Quand une correction est finie : contrôle complet vert, vérifier que les points sont faits, fusionner.
+- Toutes les relectures sont rendues. Routines des dernières corrections : #34 `trig_01SLiXC6HXcxpfErootzDq6q`, #36 `trig_017N62Li3vFCVqhpdmTDgh3C`, #33 `trig_01MYpTQKFtZ6d1x7b2989Cqj`, #31 `trig_018qEteUVrjjpeeSsArvAFi9`, #29 `trig_016FtWspYfHLzttmYs2wsVzv`, #28 `trig_013BuLvw1wU44GvwcUyXwXmz`.
+- Ordre de fusion : #16 avant les écrans ; #24 avec #13 ; #17 avant #28 ; #33 avant #29 ; #36 avant #31.
+- Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
+- Ensuite : `CONSIGNES-VAGUE-5.md` (2.4-b, 3.5-b, 3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), écrans : `CONSIGNES-ECRANS.md` (3.8k après 3.8d et 3.8e).
+- À décider en route : protéger `main` avant 3.1 ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`) ; aligner `lancer` sur le brief.
+- Après la fusion de #13 : arrêter worker et console, puis `pnpm bookforge up`.
+- Avant tout livre lancé sur ce PC : relancer le seed.
 
 ## Décisions de Will
 
