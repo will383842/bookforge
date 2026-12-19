@@ -24,7 +24,7 @@ const MAX_AUTEUR = 120;
 const MAX_STYLE = 80;
 const MAX_BIOGRAPHIE = 4000;
 /** Formats papier connus (docs/04 `trimFormat`). */
-const FORMATS_PAPIER: readonly string[] = ["5x8", "5.5x8.5", "6x9"];
+const FORMATS_PAPIER: readonly string[] = ["5x8", "5.5x8.5", "6x9", "4.33x7.09"];
 
 const MODE_DEPUIS_PAIEMENT = { credits_api: "api", forfait_max: "forfait" } as const;
 const ORIGINE_AUTEUR: (typeof BRIEF_ORIGINES)[number] = "auteur";

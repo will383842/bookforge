@@ -9,6 +9,7 @@ describe("géométrie de couverture selon le format du livre", () => {
     ["5x8", 5, 8],
     ["5.5x8.5", 5.5, 8.5],
     ["6x9", 6, 9],
+    ["4.33x7.09", 4.33, 7.09],
   ])("%s : page, hauteur et largeur totale déduites de la table", (id, l, h) => {
     const { geometry, wrap } = expectedCoverGeometryForFormat({
       trimFormat: id,
@@ -27,6 +28,29 @@ describe("géométrie de couverture selon le format du livre", () => {
       const a = expectedCoverGeometryForFormat({ trimFormat: id, pageCount: 100, paper: "white" });
       const b = expectedCoverGeometryForFormat({ trimFormat: id, pageCount: 300, paper: "white" });
       expect(b.geometry.spineMm - a.geometry.spineMm).toBeCloseTo(200 * 0.002252 * MM, 1);
+    }
+  });
+
+  it("poche : dos mince (24 pages) et dos épais, trois zones côte à côte sans trou", () => {
+    for (const pageCount of [24, 100, 500]) {
+      const { geometry, wrap } = expectedCoverGeometryForFormat({
+        trimFormat: "4.33x7.09",
+        pageCount,
+        paper: "white",
+      });
+      const { back, spine, front } = wrap.panels;
+      expect(wrap.spineIn).toBeCloseTo(pageCount * KDP_SPECS.paperThicknessIn.white, 6);
+      expect(back.xIn + back.widthIn).toBeCloseTo(spine.xIn, 6);
+      expect(spine.xIn + spine.widthIn).toBeCloseTo(front.xIn, 6);
+      expect(front.xIn + front.widthIn + KDP_SPECS.bleedIn).toBeCloseTo(wrap.widthIn, 6);
+      expect(geometry.widthMm).toBeCloseTo(wrap.widthIn * MM, 1);
+      // le code-barres tient dans la quatrième de couverture, fond perdu exclu
+      const z = geometry.barcodeZone;
+      expect(z.xMm).toBeGreaterThanOrEqual(back.xIn * MM);
+      expect(z.xMm + z.widthMm).toBeLessThanOrEqual((back.xIn + back.widthIn) * MM + 0.01);
+      expect(z.yMm).toBeGreaterThanOrEqual(KDP_SPECS.bleedIn * MM);
+      // le texte de dos reste interdit quand le dos est trop mince
+      expect(wrap.spineTextAllowed).toBe(pageCount >= KDP_SPECS.spineTextMinPageCount);
     }
   });
 

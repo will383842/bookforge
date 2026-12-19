@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { TRIM_FORMATS, gouttiereIn } from "@bookforge/fabrication";
 import { schemaModeleSchema, type SchemaModele } from "@bookforge/shared";
 import { wcagContrastRatio } from "../color.js";
 import {
@@ -8,6 +9,7 @@ import {
   PALETTES,
   TexteTropLongError,
   zoneTexteMm,
+  zoneTexteDuFormat,
 } from "./index.js";
 
 const t = (id: string, texte: string) => ({ id, texte });
@@ -440,6 +442,14 @@ describe("zone de texte du format", () => {
     const f6x9 = zoneTexteMm(6, 9);
     expect(f6x9.largeurMm).toBeCloseTo(4.95 * 25.4, 6);
     expect(f6x9.hauteurMaxMm).toBeCloseTo(3.825 * 25.4, 6);
+  });
+  it("zone du format poche tirée de formats.ts : marges et gouttière du livre", () => {
+    const f = TRIM_FORMATS["4.33x7.09"];
+    const z = zoneTexteDuFormat(f, 120);
+    expect(z.largeurMm).toBeCloseTo((4.33 - f.marges.outerIn - gouttiereIn(120)) * 25.4, 6);
+    expect(z.hauteurMaxMm).toBeCloseTo(((7.09 - f.marges.topIn - f.marges.bottomIn) / 2) * 25.4, 6);
+    // un livre épais a une gouttière plus large : la colonne rétrécit
+    expect(zoneTexteDuFormat(f, 700).largeurMm).toBeLessThan(z.largeurMm);
   });
   it("refuse un format absurde", () => {
     expect(() => zoneTexteMm(0.5, 8)).toThrow();

@@ -85,7 +85,7 @@ describe("briefDepuisLancer : refus nommés (point 3 à 5)", () => {
     expect(erreurs(r).join(" ")).toMatch(/format/i);
   });
 
-  it.each(["5x8", "5.5x8.5", "6x9"])("format %s : accepté", (formatPapier) => {
+  it.each(["5x8", "5.5x8.5", "6x9", "4.33x7.09"])("format %s : accepté", (formatPapier) => {
     expect(briefDepuisLancer(lancer({ formatPapier }), ctx).ok).toBe(true);
   });
 
