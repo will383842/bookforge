@@ -1137,6 +1137,7 @@ plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 ## PR 34 — corrections après relecture (D-171)
 
 Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus chiffré, aide à 100 $ ; fautes plantées → J9 seul ; faits et statuts dans deux pièges ; règle d'abstention H/X/V ; coupure texte seul pour les témoins ; source unique des clés de clarté ; renvoi 6.2-B2. Dette : « non jugé » mécanique côté tribunal (voir D-171).
+
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
 Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).

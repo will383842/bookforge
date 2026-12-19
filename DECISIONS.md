@@ -7531,6 +7531,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 **Pourquoi.** Relecture de la PR 34 et arbitrage du pilote.
 
 **Impact / dette.** L'abstention est une consigne, pas encore un mécanisme : le schéma de verdict n'a pas d'état « non jugé » et l'obligation de charge (`minCharges`) s'applique encore ; un vrai « non jugé » demanderait de toucher `packages/tribunal`, hors de cette PR. Ajustement de plafonds dans des tests (essai : 650 → 80 ; calibrate : 5 → 1, 700 → 150) pour suivre le nouveau calcul, sans changer ce qu'ils vérifient.
+
 ## D-164 — 3.2-a : sauvegarde d'un livre (archive unique, dépôt privé)
 
 **Quoi.** `packages/db/src/etat-livre.ts` (archive `.tar.gz` unique, liste blanche
