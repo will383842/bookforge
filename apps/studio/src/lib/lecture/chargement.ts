@@ -7,6 +7,7 @@ import type { EtatLivre } from "@bookforge/shared";
 import type { SourceLivres } from "../source/types";
 import { construireBlocs, texteBrut, type Bloc } from "./blocs";
 import { navigationLecture, type NavigationLecture } from "./chapitres";
+import { issueCommande, type Issue } from "./issue";
 
 export type ChapitreCharge =
   | {
@@ -73,4 +74,17 @@ export async function chargerChapitre(
     lueLe: t.lueLe < r.lueLe ? t.lueLe : r.lueLe,
     depuisCache: r.depuisCache || t.depuisCache,
   };
+}
+
+export type IssueLue = (Issue & { lueLe: string }) | { statut: "illisible"; message: string };
+
+/** Relit l'état du livre et dit ce qu'est devenue la commande. Jamais un « c'est fait » deviné. */
+export async function lireIssueDepuis(
+  source: SourceLivres,
+  livre: string,
+  id: string,
+): Promise<IssueLue> {
+  const r = await source.lireLivre(livre);
+  if (!r.ok) return { statut: "illisible", message: r.message };
+  return { ...issueCommande(r.valeur, id), lueLe: r.lueLe };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EtatLivre } from "@bookforge/shared";
 import { enCours, termine } from "../../../../../packages/shared/src/console/exemples";
 import type { RefContenu, Resultat, SourceLivres } from "../source/types";
-import { chargerChapitre } from "./chargement";
+import { chargerChapitre, lireIssueDepuis } from "./chargement";
 
 const LUE = "2026-01-12T16:30:00.000Z";
 
@@ -103,5 +103,40 @@ describe("chargerChapitre", () => {
       1,
     );
     expect(r.statut).toBe("illisible");
+  });
+});
+
+describe("cas limites du chargement", () => {
+  it("livre sans chapitre : état dédié", async () => {
+    const r = await chargerChapitre(
+      fausse(ok({ ...termine, chapitres: [] }), ok({ texte: "x", empreinte: "b".repeat(64) })),
+      "ex-termine",
+      null,
+    );
+    expect(r.statut).toBe("sans_chapitre");
+  });
+  it("texte hors ligne : état hors ligne", async () => {
+    const r = await chargerChapitre(
+      fausse(ok(termine), { ok: false, code: "hors_ligne", message: "Injoignable." }),
+      "ex-termine",
+      1,
+    );
+    expect(r).toEqual({ statut: "hors_ligne", message: "Injoignable." });
+  });
+});
+
+describe("lireIssueDepuis", () => {
+  const sans = ok({ texte: "", empreinte: "b".repeat(64) });
+  it("en attente quand l'état ne mentionne pas la commande", async () => {
+    const r = await lireIssueDepuis(fausse(ok(termine), sans), "ex-termine", "cmd-1");
+    expect(r).toEqual({ statut: "en_attente", lueLe: LUE });
+  });
+  it("lecture impossible : message de la source", async () => {
+    const r = await lireIssueDepuis(
+      fausse({ ok: false, code: "hors_ligne", message: "Injoignable." }, sans),
+      "ex-termine",
+      "cmd-1",
+    );
+    expect(r).toEqual({ statut: "illisible", message: "Injoignable." });
   });
 });

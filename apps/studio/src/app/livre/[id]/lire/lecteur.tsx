@@ -10,7 +10,8 @@ import type { LigneDeDiff } from "@/lib/diff";
 import { Bouton, EmpreintePerimee, ReponseEnvoyee } from "@/components/ui";
 import { FenetreConfirmation } from "@/components/ui-interactif";
 import { verifierEnvoi } from "@/lib/source/actions";
-import { lireIssue, nouvelleIntention, soumettre, type Demande } from "./actions";
+import type { Demande } from "@/lib/lecture/soumission";
+import { lireIssue, nouvelleIntention, soumettre } from "./actions";
 import { TexteLivre, type SchemaConnu } from "./texte-livre";
 
 type Mode = "commenter" | "remplacer" | "refaire";

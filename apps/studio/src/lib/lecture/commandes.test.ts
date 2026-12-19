@@ -127,3 +127,43 @@ describe("preparerRemplacement", () => {
     );
   });
 });
+
+describe("refus de sélection, un par un", () => {
+  const e = { ...base, commentaire: "x" };
+  it("sélection vide, trop longue, absente", () => {
+    const r1 = preparerCommentaire({ ...e, texte: TEXTE, selection: " " });
+    const r2 = preparerCommentaire({ ...e, texte: "a".repeat(2100), selection: "a".repeat(2100) });
+    const r3 = preparerCommentaire({ ...e, texte: TEXTE, selection: "Absent" });
+    expect(r1.ok ? "" : r1.raison).toMatch(/Sélectionne/);
+    expect(r2.ok ? "" : r2.raison).toContain("100 caractères de trop");
+    expect(r3.ok ? "" : r3.raison).toMatch(/n'est pas dans le chapitre/);
+  });
+  it("un caractère de trop est au singulier", () => {
+    const r = preparerCommentaire({
+      ...e,
+      texte: TEXTE,
+      selection: "Arrose le soir.",
+      commentaire: "x".repeat(5001),
+    });
+    expect(r.ok ? "" : r.raison).toContain("1 caractère de trop");
+  });
+  it("chapitre non lu : refaire et remplacer refusent aussi", () => {
+    expect(preparerRefaire({ ...base, empreinte: null, remarque: "x" }).ok).toBe(false);
+    expect(
+      preparerRemplacement({
+        ...base,
+        empreinte: null,
+        texte: TEXTE,
+        avant: "Arrose le soir.",
+        apres: "x",
+      }).ok,
+    ).toBe(false);
+  });
+  it("remarque trop longue pour « refaire »", () => {
+    expect(preparerRefaire({ ...base, remarque: "x".repeat(5002) }).ok).toBe(false);
+  });
+  it("un identifiant invalide est refusé par le contrat", () => {
+    const r = preparerRefaire({ ...base, id: "!", remarque: "x" });
+    expect(r).toEqual({ ok: false, raison: "Cette demande n'est pas valide." });
+  });
+});

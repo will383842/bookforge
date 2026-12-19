@@ -61,4 +61,54 @@ describe("construireBlocs", () => {
   it("rend gras et italique sans les astérisques", () => {
     expect(texteBrut(construireBlocs("un **mot** et *un autre*").blocs)).toBe("un mot et un autre");
   });
+
+  it("rend citation, séparation, liste numérotée, code et titres de tous niveaux", () => {
+    const { blocs } = construireBlocs(
+      "# Un\n\n### Trois\n\n> Une phrase\n> sur deux lignes\n\n---\n\n1. un\n2) deux\n\n`code` ici",
+    );
+    expect(blocs.map((b) => b.type)).toEqual([
+      "titre",
+      "titre",
+      "citation",
+      "separation",
+      "liste",
+      "paragraphe",
+    ]);
+    const liste = blocs.find((b) => b.type === "liste");
+    expect(liste).toMatchObject({ ordonnee: true });
+    expect(texteBrut(blocs)).toContain("Une phrase sur deux lignes");
+    expect(texteBrut(blocs)).toContain("code ici");
+  });
+
+  it("sépare deux listes de sortes différentes et ferme la liste avant un paragraphe", () => {
+    const { blocs } = construireBlocs("- a\n1. b\ntexte\n> cite\ntexte");
+    expect(blocs.map((b) => b.type)).toEqual([
+      "liste",
+      "liste",
+      "paragraphe",
+      "citation",
+      "paragraphe",
+    ]);
+  });
+
+  it("refuse un lien sans identifiant seulement et une adresse invalide", () => {
+    const { blocs } = construireBlocs(
+      "[a](https://user:mdp@exemple.fr) [b](https://%) [c](pas une adresse)",
+    );
+    expect(JSON.stringify(blocs)).not.toContain('"t":"lien"');
+  });
+
+  it("donne un titre aux encadrés et aux blocs imbriqués", () => {
+    const { blocs } = construireBlocs(
+      "{{encadre:attention}}A{{/encadre}}{{encadre:exercice}}B{{/encadre}}",
+    );
+    expect(blocs.map((b) => (b.type === "encadre" ? b.titre : ""))).toEqual([
+      "Attention",
+      "Exercice",
+    ]);
+  });
+
+  it("ne rend rien pour un texte vide", () => {
+    expect(construireBlocs("   \n").blocs).toEqual([]);
+  });
 });
