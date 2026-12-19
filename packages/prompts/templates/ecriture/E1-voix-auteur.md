@@ -84,6 +84,9 @@ RÈGLES
 8. Précise que les seules balises existantes dans le texte du livre sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}`, et que toute autre balise fait échouer la fabrication. Recopie ensuite, mot pour mot, la politique des pas d'action reçue en contexte : si elle exclut les pas d'action, le guide doit dire NOIR SUR BLANC que la balise `{{action}}` ne s'emploie nulle part dans ce livre. Un guide qui présente comme disponible une balise que le moule interdit contredit toutes les consignes de fin de chapitre, et le juge des prompts refuse le livre pour cette contradiction.
 9. Les exemples d'étalonnage se lisent en trois temps : une phrase banale telle qu'un modèle l'écrirait, la même à la voix de l'auteur, et la raison du changement en une ligne. Donne-en au moins trois.
 10. Le guide entier tient en moins de 700 mots. Injecté dans une trentaine de prompts, chaque mot superflu dilue les consignes qui comptent.
+11. Le guide contient une règle « repère » : chaque ouverture dit en mots courants de quoi parle le livre et ce que les pages apprennent, et tout mot maison est réexpliqué à sa première apparition dans chaque chapitre. La clarté l'emporte toujours sur le style : si un effet de style gêne la compréhension d'un enfant de douze ans, l'effet disparaît. Trois mots maison au plus dans tout le livre.
+12. Le profil de narration décrit des procédés généraux. N'écris jamais le nom d'un auteur ou d'un livre qui l'aurait inspiré, et ne reprends aucune formule connue.
+13. Aucun conseil pour tromper quelqu'un, ni peur ni urgence fabriquée ; le lecteur a une bonne raison de ne pas avoir encore agi, reconnais-la.
 
 FORMAT DE SORTIE
 

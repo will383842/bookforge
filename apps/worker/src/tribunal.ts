@@ -48,7 +48,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { compilePrompt } from "@bookforge/prompts";
 import { loadProviderKeys } from "@bookforge/llm";
 import type { PrismaClient } from "@bookforge/db";
-import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
+import {
+  phraseSeuilHistoire,
+  resolveVariables,
+  seuilHistoire,
+  type PieceEcrite,
+  type RunContext,
+} from "./context";
 import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
 import { exigerPromptConforme, specialiser, upsertPiece, type ExecutorDeps } from "./execute";
 import { markRun } from "./run";
@@ -757,7 +763,11 @@ function politiqueDuMoule(ctx: RunContext): string | undefined {
  * cinquième. Quatre copies d'une même décision finissent par diverger — défaut D-113, ici à
  * l'état latent. Une seule fonction, appelée par les cinq sites.
  */
-function contexteDuJuge(judgeKey: string, ctx: RunContext, coutures?: string): string | undefined {
+export function contexteDuJuge(
+  judgeKey: string,
+  ctx: RunContext,
+  coutures?: string,
+): string | undefined {
   const blocs: string[] = [];
   if (judgeKey === "J3-exactitude") {
     const faits = factsDigest(ctx);
@@ -799,13 +809,18 @@ function contexteDuJuge(judgeKey: string, ctx: RunContext, coutures?: string): s
     const mecaniques = ctx.outputs.get("S6");
     if (mecaniques !== undefined) {
       blocs.push(
-        "MÉCANIQUES VOULUES DU LIVRE (S6) — ce que ce livre s'est engagé à faire. Le mantra " +
-          "central DOIT revenir d'une unité à l'autre : ce retour est la mécanique, pas une " +
-          "redondance. Seules les formulations listées dans `forbiddenRepetitions` sont " +
-          "interdites. `tensionDevices` dit où chaque boucle s'ouvre et se referme, et " +
-          "`storyRule.maxWordsWithoutStory` est le seuil de CE livre, pas un seuil général.\n" +
+        "MÉCANIQUES VOULUES DU LIVRE (S6) — ce que ce livre s'est engagé à faire. " +
+          "La phrase clé du livre revient environ trois fois, au début, au milieu et à la fin, " +
+          "chaque fois dans une situation neuve. Un rappel d'une phrase est permis dans tout " +
+          "chapitre ; une histoire ou une explication entière répétée est une redite à corriger. " +
+          "Seules les formulations listées dans `forbiddenRepetitions` sont " +
+          "interdites. `tensionDevices` dit où chaque boucle s'ouvre et se referme.\n" +
+          `Seuil d'histoire de CE livre, le même que celui donné au rédacteur : ${phraseSeuilHistoire(seuilHistoire(ctx.outputs))}\n` +
           JSON.stringify(mecaniques, null, 2),
       );
+    } else if (judgeKey === "J6-ennui") {
+      // Sa grille renvoie au seuil de S6 : sans S6, on le lui dit plutôt que de le laisser deviner.
+      blocs.push(`Seuil d'histoire de CE livre : ${phraseSeuilHistoire(undefined)}`);
     }
   }
   // J17 reçoit EN PLUS chaque couture (docs/08 §1) — la matière de sa spécialité.

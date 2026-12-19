@@ -70,6 +70,7 @@ RÈGLES
 5. Aucune promesse de résultat (« vous doublerez », « en trente jours »), aucun superlatif non étayé (« la méthode ultime », « révolutionnaire »). Dis ce que le livre fait, pas ce qu'il fera au lecteur.
 6. N'emploie AUCUNE balise du pivot. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre balise fait échouer la fabrication, et aucune de celles-là n'a sa place ici.
 7. Ne recopie pas le sommaire ligne à ligne : il est imprimé deux pages plus tôt. Sers-t'en pour dire comment circuler dans le livre.
+8. La première ou la deuxième phrase dit le sujet du livre avec un mot courant.
 
 **DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LA PIÈCE ENTIÈRE.** Elles se ressemblent,
 elles ne se ferment pas pareil :

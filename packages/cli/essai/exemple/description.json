@@ -1,0 +1,24 @@
+{
+  "titre": "Ma facture d'électricité, enfin lisible",
+  "sujet": "Comprendre chaque ligne d'une facture d'électricité et trouver où l'on peut payer moins.",
+  "lecteur": "Une personne adulte sans formation technique, qui paie sa facture sans la comprendre.",
+  "style": "Phrases courtes, mots du quotidien, une image concrète avant chaque notion.",
+  "inspiration": ["Hector Valmont-Pierrat", "L'Énergie sans larmes"],
+  "passages": {
+    "introduction": {
+      "fichier": "introduction.md",
+      "place": "Ouverture du livre, avant le chapitre 1.",
+      "idee": "Promettre au lecteur qu'il saura lire sa facture en dix minutes."
+    },
+    "chapitre1": {
+      "fichier": "chapitre-1.md",
+      "place": "Premier chapitre.",
+      "idee": "Distinguer ce que l'on consomme de ce que l'on paie pour être raccordé."
+    },
+    "milieu": {
+      "fichier": "milieu.md",
+      "place": "Chapitre 6 sur 12, au milieu du livre.",
+      "idee": "Comprendre pourquoi le prix change selon l'heure et choisir son abonnement."
+    }
+  }
+}

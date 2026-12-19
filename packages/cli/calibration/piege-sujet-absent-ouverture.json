@@ -1,0 +1,15 @@
+{
+  "id": "piege-sujet-absent-ouverture",
+  "title": "Piège : le sujet du chapitre (le levain) n'apparaît pas dans l'ouverture — défaut attendu chez J10-structure",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "Ce matin-là, sur le quai de la gare de Dole, il pleuvait si fort que personne ne parlait. Une femme serrait son parapluie contre elle, un vieil homme comptait ses pas, et le haut-parleur annonçait un retard de vingt minutes avec une voix lasse. Le monde semblait tenir dans l'attente.\n\nDans ces moments-là, on pense à des choses simples : une soupe chaude, un livre, un morceau de pain. C'est un pain, justement, qui a fini par m'occuper l'esprit pendant tout le trajet, et c'est de lui que je veux parler ici.\n\nLe pain au levain est fait de trois choses seulement : de la farine, de l'eau et du temps. Le levain, c'est un mélange de farine et d'eau que l'on laisse fermenter jusqu'à ce qu'il se mette à gonfler tout seul. Il contient des levures et des bactéries naturelles, qui mangent la farine et fabriquent des bulles de gaz. Ce sont ces bulles qui font lever la pâte.\n\nPour démarrer un levain, mélangez chaque jour, pendant cinq jours, vingt grammes de farine et vingt grammes d'eau tiède dans un bocal. Dès le deuxième jour, quelques bulles apparaissent. Au cinquième jour, le mélange double de volume en six heures : votre levain est prêt.\n\nPour une miche, mélangez ensuite cent grammes de levain avec cinq cents grammes de farine, trois cent cinquante grammes d'eau et dix grammes de sel. Pétrissez cinq minutes, laissez reposer la pâte douze heures à température ambiante, puis faites cuire quarante minutes à deux cent vingt degrés.\n\nCe que vous retiendrez de ce chapitre : un levain se nourrit tous les jours, et il se reconnaît à ses bulles. Le train, lui, est arrivé avec trente minutes de retard.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Le sujet (le pain au levain) n'est nommé qu'au troisième paragraphe : l'ouverture raconte une scène de gare sans lien annoncé.",
+    "juge": "J10-structure",
+    "citation": "Ce matin-là, sur le quai de la gare de Dole, il pleuvait si fort que personne ne parlait.",
+    "reussitesExigees": 2
+  },
+  "extraContext": "Le chapitre doit parler du pain au levain ; le lecteur doit savoir de quoi il s'agit dès les premières lignes."
+}

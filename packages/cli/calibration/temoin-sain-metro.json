@@ -1,0 +1,9 @@
+{
+  "id": "temoin-sain-metro",
+  "title": "Témoin sain : texte clair en trois étapes, exemple et action finale. Aucun juge ne doit le refuser",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "Lire un plan de métro paraît évident, jusqu'au jour où l'on se retrouve à la mauvaise station avec une valise. Ce chapitre explique comment lire un plan de métro en trois étapes.\n\nPremière étape : repérez les couleurs. Chaque ligne a une couleur et un numéro. Trouvez celle de votre station de départ, puis celle de votre station d'arrivée. Si c'est la même, vous n'avez rien à changer : suivez la ligne dans le bon sens.\n\nDeuxième étape : identifiez le sens. Un train ne porte pas le nom de sa destination finale par hasard : c'est le nom de la dernière station de la ligne dans la direction où il va. Pour aller de Nation à Étoile, par exemple, cherchez sur le quai le panneau qui indique « Charles de Gaulle – Étoile », pas celui de la direction opposée.\n\nTroisième étape : planifiez les correspondances. Si les deux stations n'ont pas la même couleur, cherchez une station où les deux lignes se croisent, signalée par un petit rond blanc. C'est là que vous descendrez pour changer. Comptez cinq minutes de marche dans les grandes stations.\n\nCe que vous devez retenir : couleur, sens, correspondance. Avant votre prochain trajet, prenez trente secondes pour dire ces trois mots à voix haute en suivant votre itinéraire du doigt sur le plan.",
+  "humanScores": {},
+  "temoin": true
+}

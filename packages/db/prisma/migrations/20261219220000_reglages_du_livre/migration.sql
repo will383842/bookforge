@@ -14,8 +14,12 @@ ALTER TABLE "LlmCall" ADD COLUMN "compte" TEXT;
 ALTER TABLE "LlmCall" ADD COLUMN "language" TEXT;
 ALTER TABLE "LlmCall" ADD COLUMN "inputTokens" INTEGER;
 ALTER TABLE "LlmCall" ADD COLUMN "outputTokens" INTEGER;
-ALTER TABLE "LlmCall" ADD COLUMN "cacheTokens" INTEGER;
-ALTER TABLE "LlmCall" ADD COLUMN "costUsd" DECIMAL(12,6);
+ALTER TABLE "LlmCall" ADD COLUMN "cacheWriteTokens" INTEGER;
+ALTER TABLE "LlmCall" ADD COLUMN "cacheReadTokens" INTEGER;
+-- Argent : 9 décimales, jamais un flottant. `reservedUsd` (la réserve posée avant l'appel)
+-- reste distinct de `costUsd` (la mesure).
+ALTER TABLE "LlmCall" ADD COLUMN "costUsd" DECIMAL(18,9);
+ALTER TABLE "LlmCall" ADD COLUMN "reservedUsd" DECIMAL(18,9);
 
 -- PipelineRun
 ALTER TABLE "PipelineRun" ADD COLUMN "maxCostUsd" DECIMAL(12,2);
@@ -25,6 +29,8 @@ ALTER TABLE "Asset" ADD COLUMN "language" TEXT;
 
 -- Edition : la source française d'une édition traduite, sans cascade.
 ALTER TABLE "Edition" ADD COLUMN "sourceEditionId" TEXT;
+-- Empreinte du français traduit : sert à dire qu'une traduction est périmée.
+ALTER TABLE "Edition" ADD COLUMN "sourceFingerprint" TEXT;
 CREATE INDEX "Edition_sourceEditionId_idx" ON "Edition"("sourceEditionId");
 ALTER TABLE "Edition" ADD CONSTRAINT "Edition_sourceEditionId_fkey"
   FOREIGN KEY ("sourceEditionId") REFERENCES "Edition"("id") ON DELETE NO ACTION ON UPDATE NO ACTION;

@@ -18,6 +18,7 @@ import { runConfigSet, runConfigShow, type ConfigDeps } from "./commands/config"
 import { runCorbeilleList, runPurge } from "./commands/corbeille";
 import { realDoctorDeps, runDoctor } from "./commands/doctor";
 import { runCalibrate } from "./commands/calibrate";
+import { runEssai } from "./commands/essai";
 import { runSecretsList, runSecretsSet } from "./commands/secrets";
 import { runSmoke } from "./commands/smoke";
 import { realUpDeps, runUp } from "./commands/up";
@@ -75,7 +76,13 @@ const COMMANDS: readonly CommandSpec[] = [
   { name: "smoke", summary: "test d'intégration de la passerelle (--real consomme du quota)" },
   {
     name: "calibrate",
-    summary: "étalonne les juges sur des livres exemples (--lang fr|en ; --real consomme du quota)",
+    summary:
+      "étalonne les juges sur des livres exemples (--lang fr|en ; --pieges ; --real consomme du quota)",
+  },
+  {
+    name: "essai",
+    summary:
+      "réécrit 3 passages d'un dossier d'essai et les fait juger (simulé ; --reel --plafond <$> pour de vrai)",
   },
 ];
 
@@ -129,6 +136,11 @@ export async function main(argv: readonly string[]): Promise<number> {
       // lot 4, mais aucun drapeau ne la lui passait — l'étalonnage anglais était
       // inatteignable en ligne de commande (relecture lot 7, I6).
       lang: { type: "string" },
+      // `essai` : un vrai appel exige --reel ET --plafond (dollars).
+      reel: { type: "boolean", default: false },
+      plafond: { type: "string" },
+      // `calibrate --pieges` : le livre piégé, au lieu de l'étalonnage.
+      pieges: { type: "boolean", default: false },
     },
   });
 
@@ -214,7 +226,27 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write(`  Langue « ${lang} » inconnue : utilisez --lang fr ou --lang en.\n`);
       return 1;
     }
-    return runCalibrate({ real: values.real === true, locale: lang });
+    return runCalibrate({
+      real: values.real === true,
+      locale: lang,
+      pieges: values.pieges === true,
+    });
+  }
+
+  if (command === "essai") {
+    const dossier = positionals[1];
+    if (dossier === undefined || dossier === "") {
+      process.stderr.write(
+        "\n  Usage : pnpm bookforge essai <dossier> [--reel --plafond <dollars>]\n\n",
+      );
+      return 1;
+    }
+    const plafond = typeof values.plafond === "string" ? Number(values.plafond) : undefined;
+    if (plafond !== undefined && !Number.isFinite(plafond)) {
+      process.stderr.write("\n  Le plafond doit être un nombre de dollars (ex. --plafond 2).\n\n");
+      return 1;
+    }
+    return (await runEssai({ dossier, reel: values.reel === true, plafond })).code;
   }
 
   if (command === "secrets") {
