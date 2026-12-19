@@ -82,8 +82,8 @@ export const configSchema = z
         locales: z
           .array(z.enum(LOCALES))
           .min(1)
-          .default(["fr", "en"])
-          .describe("FR seul ou FR+EN — FR+EN déclenche docs/12"),
+          .default(["fr"])
+          .describe("FR seul par défaut ; FR+EN est un choix explicite — il déclenche docs/12"),
         formats: z.array(z.enum(OUTPUT_FORMATS)).min(1).default(["ebook", "print"]),
         brandLevel: z.enum(BRAND_LEVELS).default("aucune"),
         coverMode: z.enum(COVER_MODES).default("svg"),

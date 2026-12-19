@@ -38,7 +38,8 @@ const MOULE = moldConfigSchema.parse({
   }),
   wordsPerChapter: { min: 2_200, max: 3_000 },
 });
-const OPTIONS = launchOptionsSchema.parse({ title: "Un livre de test" });
+// Le défaut de langue est `["fr"]` (tâche 2.1) : ces plans testent la branche traduction.
+const OPTIONS = launchOptionsSchema.parse({ title: "Un livre de test", locales: ["fr", "en"] });
 const COMPLET = buildRunPlan({ options: OPTIONS, mold: MOULE });
 
 /**

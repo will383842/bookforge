@@ -14,6 +14,16 @@ import {
   identifiantSchema,
 } from "./etat";
 
+/** Valeurs par défaut de `lancer` : écrites ici, une seule fois. */
+const DEFAUT_STYLE_MODELE = null;
+const DEFAUT_MENTION_AXION_IA = false;
+/** Taille maximale de la commande « lancer » une fois écrite en JSON. */
+export const MAX_LANCER_JSON = 60_000;
+
+/** Noms de paramètres d'adresse qui portent un identifiant, un mot de passe ou un jeton. */
+const PARAM_SECRET =
+  /(^|[_-])(id|uid|user|username|login|pass|password|passwd|pwd|token|secret|key|apikey|auth|session|sid|sig|signature|code|credential)s?($|[_-])|token|passw|secret|apikey/i;
+
 const court = z.string().trim().min(1).max(200);
 const remarque = z.string().trim().min(1).max(5000);
 
@@ -37,9 +47,13 @@ const lancer = z
     typeLivre: court,
     style: court,
     /** Style « d'après un livre » : titre et auteur saisis, jamais imprimés dans le livre. */
-    styleModele: z.object({ titre: court, auteur: court }).strict().nullable().default(null),
+    styleModele: z
+      .object({ titre: court, auteur: court })
+      .strict()
+      .nullable()
+      .default(DEFAUT_STYLE_MODELE),
     /** Mention d'Axion-IA.com dans le livre : éteinte par défaut. */
-    mentionAxionIa: z.boolean().default(false),
+    mentionAxionIa: z.boolean().default(DEFAUT_MENTION_AXION_IA),
     histoires: z.array(z.string().trim().min(1).max(5000)).max(50),
     longueurVisee: z.number().int().positive().max(2_000_000),
     formatPapier: court,
@@ -175,11 +189,15 @@ const publication = z
       .refine((u) => {
         try {
           const url = new URL(u);
-          return url.username === "" && url.password === "";
+          return (
+            url.username === "" &&
+            url.password === "" &&
+            ![...url.searchParams.keys()].some((k) => PARAM_SECRET.test(k))
+          );
         } catch {
           return false;
         }
-      }, "le lien ne doit contenir aucun identifiant"),
+      }, "le lien ne doit contenir ni identifiant, ni mot de passe, ni jeton"),
     langue: codeLangueSchema.optional(),
   })
   .strict();
@@ -213,6 +231,13 @@ export const commandeSchema = z
     changerReglages,
   ])
   .superRefine((c, ctx) => {
+    if (c.type === "lancer" && JSON.stringify(c).length > MAX_LANCER_JSON) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["histoires"],
+        message: "raccourcis tes histoires",
+      });
+    }
     if (c.type === "accord" && c.decision === "a_revoir" && (c.remarque ?? "").length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
