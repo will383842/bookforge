@@ -1,0 +1,43 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BookForge, les quatre schémas</title>
+<style>
+@font-face{font-family:Manrope;src:url(polices/Manrope-Regular.ttf);font-weight:400}
+@font-face{font-family:Manrope;src:url(polices/Manrope-Bold.ttf);font-weight:600 800}
+@font-face{font-family:Fraunces;src:url(polices/Fraunces-Italic.ttf);font-style:italic}
+*{box-sizing:border-box;margin:0}html{color-scheme:light}
+body{font:400 1.0625rem/1.5 Manrope,system-ui,sans-serif;color:#1a1815;background:#faf8f3;padding:48px clamp(16px,4vw,64px) 96px}
+header{max-width:1120px;margin:0 auto 36px;display:flex;flex-wrap:wrap;gap:20px 40px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(2rem,1.4rem + 2vw,3rem);line-height:1.08;letter-spacing:-.035em;font-weight:800;text-wrap:balance}h1 i{font-family:Fraunces,serif;font-weight:400;color:#b23f16}
+header p{color:#524b41;margin-top:10px;max-width:56ch}
+button{font:700 1rem Manrope,sans-serif;min-height:48px;padding:8px 22px;border-radius:99px;border:2px solid #1a1815;background:none;color:inherit;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#1a1815;color:#fff}button:focus-visible{outline:3px solid #b23f16;outline-offset:3px}
+main{max-width:1120px;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:48px 40px}
+h2{font-size:1.4rem;letter-spacing:-.02em;font-weight:800;line-height:1.2}section>p{color:#524b41;margin:4px 0 16px}
+.page{background:#fff;border:1px solid #e6dcc4;box-shadow:0 10px 28px #2a252018;padding:clamp(20px,7%,44px);font:400 1rem/1.55 Georgia,serif}
+.page svg{display:block;width:100%;height:auto;margin:18px 0}.nb .page{filter:grayscale(1)}
+svg text{font-family:Manrope,sans-serif;font-size:10.5px;fill:#1a1815}svg .g{font-weight:700}svg .t{font-weight:800;font-size:13px}svg .w{fill:#fff}
+</style>
+<header><div><h1>Les quatre <i>schémas</i> de tes livres</h1><p>Montrés à leur place, dans une page. Les sujets sont des exemples : dans un vrai livre, les mots viennent toujours du passage illustré.</p></div>
+<button id="nb" aria-pressed="false">Voir en noir et blanc</button></header><main id="m"></main>
+<script>
+const L=13.5,t=(x,y,s,c="",a="start")=>s.split("|").map((l,i)=>`<text x="${x}" y="${y+i*L}" class="${c}" text-anchor="${a}">${l}</text>`).join(""),
+r=(x,y,w,h,f,s="none",e=8)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${e}" fill="${f}" stroke="${s}" stroke-width="1.3"/>`,
+p=(d,c="#1a1815",w=1.5)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`,
+fl=(x,y)=>p(`M${x-4} ${y-5}l4 5 4-5`),
+svg=(h,d,s)=>`<svg viewBox="0 0 306 ${h}" role="img" aria-label="${d}">${s}</svg>`,B="#b23f16",S="#f0e9da",M="#2a2520";
+const comp=()=>{let s=t(0,12,"Écrire un message difficile","t")+r(0,24,148,30,S)+r(158,24,148,30,B)+t(74,43,"Tout seul","g","middle")+t(232,43,"Avec l’IA","g w","middle");
+[["Tu pars d’une page|blanche","Tu pars d’un premier|essai à corriger"],["Tu cherches tes mots","Tu choisis entre|plusieurs formules"],["Tu relis quand tu es|déjà fatigué","Tu relis avec un œil|neuf, puis tu décides"]].forEach((l,i)=>{const y=74+i*40;s+=t(8,y,l[0])+t(166,y,l[1])+(i<2?p(`M0 ${y+22}H306`,"#cfc4ad",.8):"")});return svg(178,"Comparaison entre écrire seul et avec l’IA",s)};
+const etap=()=>{let s=t(0,12,"Préparer un rendez-vous important","t")+p("M14 40V190","#b23f16",2);
+[["Écris ton but en une phrase","Que veux-tu avoir obtenu en sortant ?"],["Mets-toi à la place de l’autre","Qu’est-ce qui pourrait l’inquiéter ?"],["Prépare trois questions","Des questions ouvertes, sans « oui » ni « non »."],["Répète à voix haute","Une seule fois suffit pour repérer ce qui coince."]].forEach((l,i)=>{const y=40+i*50;s+=`<circle cx="14" cy="${y}" r="13" fill="${B}"/>`+t(14,y+4.5,""+(i+1),"g w","middle")+t(38,y-1,l[0],"g")+t(38,y+13.5,l[1])});return svg(212,"Quatre étapes pour préparer un rendez-vous",s)};
+const arb=()=>svg(246,"Arbre de décision pour confier une tâche à l’IA",t(0,12,"Puis-je confier cette tâche à l’IA ?","t")+r(78,26,150,42,M)+t(153,44,"Une erreur serait-elle|grave ?","g w","middle")
++p("M78 47H50V106")+fl(50,106)+p("M228 47H256V106")+fl(256,106)+t(44,84,"Oui","g","end")+t(262,84,"Non","g")
++r(1,110,118,58,"#fff",M)+t(59,129,"Garde la main.|L’IA t’aide, mais|tu vérifies tout.","","middle")+r(188,110,118,58,M)+t(247,136,"Est-ce une tâche|fréquente ?","g w","middle")
++p("M214 168V196")+fl(214,196)+p("M284 168V196")+fl(284,196)+t(208,186,"Oui","g","end")+t(278,186,"Non","g","end")
++r(104,200,124,44,B)+t(166,219,"Confie-la, puis|relis le résultat.","g w","middle")+r(236,200,70,44,S)+t(271,219,"Fais-la|toi-même.","","middle"));
+const lis=()=>{let s=r(0,0,306,186,S,"none",12)+t(18,27,"Avant d’envoyer, vérifie","t");["Les noms et les dates sont justes.","Chaque chiffre vient d’une source que tu peux|montrer.","Aucune information privée n’est restée dans|le texte.","Tu pourrais l’expliquer à un enfant de 12 ans."].forEach((l,i)=>{const y=[52,80,116,152][i];s+=r(18,y-10,15,15,"#fff",M,3)+t(44,y+1.5,l)});return svg(186,"Liste à cocher avant d’envoyer un texte",s)};
+const D=[["1. La comparaison","Pour opposer deux façons de faire, ligne par ligne.","Devant un message délicat, beaucoup de gens restent bloqués. Regarde ce qui change quand tu ne commences plus seul.",comp,"La décision reste la tienne dans les deux cas."],
+["2. Les étapes","Pour une méthode à suivre dans l’ordre.","Un bon rendez-vous se gagne avant d’entrer dans la pièce. Quatre gestes suffisent.",etap,"Commence par le premier : sans but clair, les trois autres ne servent à rien."],
+["3. L’arbre de décision","Pour aider le lecteur à choisir, une question à la fois.","Avant de confier une tâche, pose-toi deux questions, dans cet ordre.",arb,"La gravité passe toujours en premier."],
+["4. La liste à cocher","Pour passer à l’action en fin de chapitre.","Tu as ton texte. Prends une minute avant de l’envoyer.",lis,"Si une case reste vide, attends."]];
+m.innerHTML=D.map(d=>`<section><h2>${d[0]}</h2><p>${d[1]}</p><div class="page"><div>${d[2]}</div>${d[3]()}<div>${d[4]}</div></div></section>`).join("");
+nb.onclick=()=>{const a=document.body.classList.toggle("nb");nb.setAttribute("aria-pressed",a);nb.textContent=a?"Voir en couleur":"Voir en noir et blanc"};
+</script></html>
