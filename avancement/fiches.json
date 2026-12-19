@@ -1,0 +1,662 @@
+{
+  "maj": "19/12/2026",
+  "explication_pourcentage": "Le pourcentage compte l'effort estimé, pas le nombre de tâches : 1 point vaut environ 100 lignes de code, et une tâche sans code vaut au moins 1 point. Une tâche compte seulement quand elle est terminée, relue et enregistrée. Les dates seront données après l'étape 1, à partir d'une vitesse mesurée.",
+  "lots": [
+    {
+      "id": "E1",
+      "nom": "Étape 1 · Textes clairs et essai",
+      "fiches": [
+        {
+          "id": "1.1",
+          "titre": "Contrôle automatique sur GitHub, documents remis à jour",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Chaque changement de code est testé sur GitHub. Les vieux documents qui contredisent tes décisions sont corrigés.",
+          "pourquoi": "Sans ce contrôle, rien ne prouve que le code écrit dans le cloud marche.",
+          "date_fait": null
+        },
+        {
+          "id": "1.2",
+          "titre": "Deux essais sans code : formulaire privé et image ChatGPT",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "",
+          "qui": "Pilote, avec Will pour l'image",
+          "concretement": "Vérifier que le formulaire marche en dépôt privé et qu'une image ChatGPT est assez grande.",
+          "pourquoi": "Si l'un des deux ne marche pas, on prend la solution de secours avant de coder.",
+          "date_fait": null
+        },
+        {
+          "id": "1.3",
+          "titre": "Nouvelles consignes d'écriture",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 5,
+          "dep": "1.1",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Phrases simples, vie courante, histoires du chapitre, pas d'invention, une phrase clé rappelée sans redite.",
+          "pourquoi": "C'est la cause principale du livre incompris.",
+          "date_fait": null
+        },
+        {
+          "id": "1.4",
+          "titre": "Nouvelles consignes des juges",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 3,
+          "dep": "1.3",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Les juges appliquent exactement les règles données au rédacteur.",
+          "pourquoi": "Aujourd'hui, le rédacteur est jugé sur des règles qu'il ne reçoit pas.",
+          "date_fait": null
+        },
+        {
+          "id": "1.5",
+          "titre": "Outil d'essai",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "1.3, 1.4",
+          "qui": "Sonnet (cloud)",
+          "concretement": "BookForge réécrit l'introduction, le chapitre 1 et un chapitre du milieu du « Second », sans retouche à la main.",
+          "pourquoi": "Juger l'outil, pas une correction manuelle.",
+          "date_fait": null
+        },
+        {
+          "id": "1.6",
+          "titre": "Chiffre inventé retiré et « Axion-IA.com » partout",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Corriger la page de marque.",
+          "pourquoi": "Un chiffre sans preuve ne doit pas être imprimé.",
+          "date_fait": null
+        },
+        {
+          "id": "1.7",
+          "titre": "Lecture de l'essai",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "1.5",
+          "qui": "Will, un enfant d'environ 12 ans et un adulte",
+          "concretement": "Trois questions : de quoi ça parle, qu'as-tu appris, que ferais-tu demain ?",
+          "pourquoi": "Sans ton oui, la suite de l'écriture attend.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "nom": "Étape 2 · Crédits API et argent",
+      "fiches": [
+        {
+          "id": "2.1",
+          "titre": "Base de données : nouveaux réglages du livre",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "1.3",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Format, style, type, dépense et plafond enregistrés, en une seule modification.",
+          "pourquoi": "Tout le reste s'appuie dessus.",
+          "date_fait": null
+        },
+        {
+          "id": "2.2",
+          "titre": "Calcul des droits Amazon corrigé",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "1.1",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Le bon taux est utilisé sous 9,99 €.",
+          "pourquoi": "Le gain affiché est faux aujourd'hui.",
+          "date_fait": null
+        },
+        {
+          "id": "2.3",
+          "titre": "Accès aux crédits API fiable",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 6,
+          "dep": "1.1",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Compte A seul par défaut, texte coupé détecté, passage au forfait Max possible.",
+          "pourquoi": "Ce mode n'a jamais servi sur un vrai livre.",
+          "date_fait": null
+        },
+        {
+          "id": "2.4",
+          "titre": "Dépense réelle et plafond par livre",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 4,
+          "dep": "2.1, 2.3",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Montant réservé avant chaque appel, alerte, arrêt au plafond.",
+          "pourquoi": "Aucun dépassement surprise.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "nom": "Étape 3 · Écriture sur GitHub, formulaire et suivi",
+      "fiches": [
+        {
+          "id": "3.1",
+          "titre": "Le livre s'écrit sur GitHub et repart seul",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 6,
+          "dep": "2.3, 2.4",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Arrêt propre avant la limite de 6 heures, puis reprise au bon endroit.",
+          "pourquoi": "Ton PC ne travaille pas.",
+          "date_fait": null
+        },
+        {
+          "id": "3.2",
+          "titre": "Sauvegarde et restauration",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "3.1",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Sauvegarde toutes les 20 minutes et à chaque pause. Le livre final est gardé.",
+          "pourquoi": "Ne jamais repayer un livre perdu.",
+          "date_fait": null
+        },
+        {
+          "id": "3.3",
+          "titre": "Formulaire, suivi et alerte par e-mail",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 5,
+          "dep": "1.2, 3.1",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Questions en français, résumé à confirmer avant de dépenser, e-mail quand le livre t'attend.",
+          "pourquoi": "C'est ton écran de travail.",
+          "date_fait": null
+        },
+        {
+          "id": "3.4",
+          "titre": "Sécurité des réponses et des clés",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "3.3",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Seul ton compte peut répondre. L'accord porte sur le texte exact que tu as lu.",
+          "pourquoi": "Éviter un accord sur une autre version ou une clé visible.",
+          "date_fait": null
+        },
+        {
+          "id": "3.5",
+          "titre": "Réponses aujourd'hui sans effet",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 4,
+          "dep": "1.1",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Tes notes arrivent au rédacteur. Refuser le sommaire refait le sommaire.",
+          "pourquoi": "L'écran et le moteur doivent dire la même chose.",
+          "date_fait": null
+        },
+        {
+          "id": "3.6",
+          "titre": "Étude de marché avant le plan du livre, ancien écran gelé",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Bon ordre des étapes. L'ancien Studio sert seulement à relire.",
+          "pourquoi": "Pas de travail en double.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E4A",
+      "nom": "Étape 4a · Questionnaire, style et sommaire",
+      "fiches": [
+        {
+          "id": "4a.1",
+          "titre": "Questionnaire complet, type de livre et titre",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 8,
+          "dep": "2.1, 3.3, 1.7",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Titre jamais changé, alerte s'il est déjà pris, sous-titre facultatif, type, lecteur, style.",
+          "pourquoi": "Chaque question sert vraiment au livre.",
+          "date_fait": null
+        },
+        {
+          "id": "4a.2",
+          "titre": "Tes histoires et les faits fiables",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 6,
+          "dep": "2.1, 1.7",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Chaque histoire est sourcée, racontée par toi ou annoncée comme inventée. Les faits faux sont retirés avant d'écrire.",
+          "pourquoi": "Captiver sans mentir.",
+          "date_fait": null
+        },
+        {
+          "id": "4a.3",
+          "titre": "Recette de chapitre pour chaque style",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "1.7",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Comment le chapitre s'ouvre, avance et finit.",
+          "pourquoi": "Un style ne se limite pas au ton.",
+          "date_fait": null
+        },
+        {
+          "id": "4a.4",
+          "titre": "Fiche détaillée de chaque chapitre",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 3,
+          "dep": "2.1, 1.7",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Ce qu'il apprend, reprend, prépare, et ses histoires réservées.",
+          "pourquoi": "Trois équipes écrivent sans se contredire.",
+          "date_fait": null
+        },
+        {
+          "id": "4a.5",
+          "titre": "Accord n° 1 : « Le livre en 1 minute »",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "4a.1, 4a.4",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Tu vois la promesse et le sommaire, et tu peux refuser l'un sans l'autre.",
+          "pourquoi": "Corriger tôt coûte peu.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E4B",
+      "nom": "Étape 4b · Trois équipes en parallèle",
+      "fiches": [
+        {
+          "id": "4b.1",
+          "titre": "Trois chapitres écrits à la fois",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 8,
+          "dep": "4a.4, 3.1",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Même dossier pour les trois équipes, passages entre chapitres contrôlés avant la suite.",
+          "pourquoi": "Aller vite sans perdre la logique.",
+          "date_fait": null
+        },
+        {
+          "id": "4b.2",
+          "titre": "Les trois accords",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "3.3, 4a.5",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Sommaire, début du livre, livre fini.",
+          "pourquoi": "Tu décides aux bons moments.",
+          "date_fait": null
+        },
+        {
+          "id": "4b.3",
+          "titre": "« À revoir » ciblé",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "3.5",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Seul le passage visé change. Tu peux donner ta propre phrase.",
+          "pourquoi": "Ne pas tout refaire pour une phrase.",
+          "date_fait": null
+        },
+        {
+          "id": "4b.4",
+          "titre": "Un vrai titre mené jusqu'à l'accord n° 2",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "4b.1, 4b.2",
+          "qui": "BookForge, lu par Will",
+          "concretement": "Début d'un vrai livre et premier coût mesuré.",
+          "pourquoi": "Tester avant la suite.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E5",
+      "nom": "Étape 5 · Relecteurs et contrôle final",
+      "fiches": [
+        {
+          "id": "5.1",
+          "titre": "Livre piégé pour tester les juges",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 4,
+          "dep": "1.1",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Les juges doivent refuser les mauvais chapitres et accepter le bon.",
+          "pourquoi": "Prouver qu'ils voient les défauts.",
+          "date_fait": null
+        },
+        {
+          "id": "5.2",
+          "titre": "Quatre juges et les lecteurs",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 7,
+          "dep": "5.1, 1.7",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Clarté, harmonie, vérité, style. Chaque avis est lié à la version exacte du texte.",
+          "pourquoi": "Moins de juges, mais fiables.",
+          "date_fait": null
+        },
+        {
+          "id": "5.3",
+          "titre": "Corrections limitées",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 6,
+          "dep": "5.2, 4b.1",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Une correction par chapitre et une par groupe de trois, puis question à toi.",
+          "pourquoi": "Ne jamais tourner en rond.",
+          "date_fait": null
+        },
+        {
+          "id": "5.4",
+          "titre": "Lecture complète et contrôle final",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 9,
+          "dep": "5.3",
+          "qui": "Sonnet (cloud), relu par Opus",
+          "concretement": "Le livre est lu dans l'ordre, avec ses schémas. Un contrôle non fait bloque.",
+          "pourquoi": "Fluidité et logique de bout en bout.",
+          "date_fait": null
+        },
+        {
+          "id": "5.5",
+          "titre": "Faits faux réellement corrigés",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "5.2",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Le passage exact est remplacé, puis revérifié.",
+          "pourquoi": "Aujourd'hui, la vérification finale ne change pas toujours le texte.",
+          "date_fait": null
+        },
+        {
+          "id": "5.6",
+          "titre": "Tes réponses devant un défaut",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "4b.3, 5.3",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Corriger, retirer ou accepter. L'introduction que tu as validée est gardée.",
+          "pourquoi": "Chaque réponse agit vraiment.",
+          "date_fait": null
+        },
+        {
+          "id": "5.7",
+          "titre": "Orthographe finale",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "5.4",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Dernière passe après toutes les retouches.",
+          "pourquoi": "Une correction peut créer une faute.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E6",
+      "nom": "Étape 6 · Présentation et visibilité",
+      "fiches": [
+        {
+          "id": "6.1",
+          "titre": "Planche des quatre schémas",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "",
+          "qui": "Opus prépare, Will valide",
+          "concretement": "Tu choisis les modèles avant le codage.",
+          "pourquoi": "Éviter des schémas qui ne te plaisent pas.",
+          "date_fait": null
+        },
+        {
+          "id": "6.2",
+          "titre": "Schémas clairs et accordés au texte",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 9,
+          "dep": "6.1, 2.1",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Mêmes mots et chiffres que le passage, lisibles sur papier et téléphone, retirés proprement si besoin.",
+          "pourquoi": "Un schéma doit aider à comprendre.",
+          "date_fait": null
+        },
+        {
+          "id": "6.3",
+          "titre": "Formats du livre et début allégé",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 5,
+          "dep": "2.1",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Ton format habituel d'abord. L'extrait gratuit entre vite dans le sujet.",
+          "pourquoi": "Donner envie dès les premières pages.",
+          "date_fait": null
+        },
+        {
+          "id": "6.4",
+          "titre": "Contrôle de toutes les pages",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 3,
+          "dep": "6.2, 6.3",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Papier et numérique. Une erreur bloque la livraison.",
+          "pourquoi": "Aujourd'hui, quatre pages au plus sont regardées.",
+          "date_fait": null
+        },
+        {
+          "id": "6.5",
+          "titre": "Page légale et page Sources",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "5.5",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Produites sans texte inventé, règles officielles vérifiées avant.",
+          "pourquoi": "Livre sérieux et conforme.",
+          "date_fait": null
+        },
+        {
+          "id": "6.6",
+          "titre": "Fiche Amazon et page pour Google, Bing et les IA",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "4a.1",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Sujet clair, vrais mots des lecteurs, bons prix, questions-réponses.",
+          "pourquoi": "Être trouvé.",
+          "date_fait": null
+        },
+        {
+          "id": "6.7",
+          "titre": "Après la mise en vente",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "6.6",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Page sur Axion-IA.com avec le lien Amazon, correction d'une faute sans tout refaire.",
+          "pourquoi": "Le travail continue après la publication.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E7",
+      "nom": "Étape 7 · Couverture",
+      "fiches": [
+        {
+          "id": "7.1",
+          "titre": "Couverture ChatGPT, dos et arrière",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 4,
+          "dep": "6.3, 1.2",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Demande prête aux bonnes dimensions, pause pour ton image, contrôle du titre, dos et arrière ajoutés.",
+          "pourquoi": "Fond blanc, image forte, texte sans faute.",
+          "date_fait": null
+        },
+        {
+          "id": "7.2",
+          "titre": "Déclaration IA exacte",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 1,
+          "dep": "7.1",
+          "qui": "Sonnet (cloud)",
+          "concretement": "Ce qui est déclaré à Amazon correspond au vrai livre.",
+          "pourquoi": "Éviter un refus.",
+          "date_fait": null
+        }
+      ]
+    },
+    {
+      "id": "E8",
+      "nom": "Étape 8 · Preuve finale",
+      "fiches": [
+        {
+          "id": "8.1",
+          "titre": "Premier vrai livre court, complet",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 5,
+          "dep": "Étapes 1 à 7",
+          "qui": "BookForge, lu par Will",
+          "concretement": "Du questionnaire aux fichiers Amazon, coût et durée mesurés.",
+          "pourquoi": "La vraie preuve.",
+          "date_fait": null
+        },
+        {
+          "id": "8.2",
+          "titre": "Deuxième livre, autre type et autre style",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 5,
+          "dep": "8.1",
+          "qui": "BookForge, lu par Will",
+          "concretement": "Sans toucher au code entre les deux.",
+          "pourquoi": "Prouver que l'outil marche pour d'autres livres.",
+          "date_fait": null
+        },
+        {
+          "id": "8.3",
+          "titre": "Vrais lecteurs, épreuve papier et dépôt Amazon",
+          "statut": "a_faire",
+          "repo": "bookforge",
+          "pr": null,
+          "poids": 2,
+          "dep": "8.1",
+          "qui": "Will",
+          "concretement": "Un lecteur d'environ 12 ans, deux adultes, une épreuve papier et une fiche pas à pas.",
+          "pourquoi": "Voir le livre comme un acheteur.",
+          "date_fait": null
+        }
+      ]
+    }
+  ],
+  "attendu_williams": [
+    "Maintenant : dire si le codage peut commencer.",
+    "Étape 1 : lire l'essai. Trouver, si possible, un enfant d'environ 12 ans et un adulte qui ne connaît pas le projet.",
+    "Étape 3 : accord pour mettre tes manuscrits et ta clé du compte A dans le dépôt privé. Tu saisis la clé toi-même.",
+    "Étape 4 : tes histoires vraies et, si possible, trois textes écrits par toi.",
+    "Étape 6 : ton format papier habituel et ton avis sur la planche des schémas.",
+    "Avant le premier vrai livre : le plafond de dépense (60 $ proposés)."
+  ],
+  "decisions": [
+    "Le titre vient de toi et l'outil ne le change jamais.",
+    "Livre clair dès 12 ans, à n'importe quel chapitre, fluide et captivant.",
+    "L'auteur et le livre d'inspiration ne sont jamais cités.",
+    "Outil sur GitHub, dépôt privé, sans serveur.",
+    "Écriture des livres avec les crédits API par défaut ; codage dans le cloud avec le forfait Max.",
+    "Trois équipes d'écriture en parallèle et trois accords.",
+    "Couverture à la fin : fond blanc et image ChatGPT."
+  ]
+}
