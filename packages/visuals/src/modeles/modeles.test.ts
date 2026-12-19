@@ -1,7 +1,13 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { schemaModeleSchema, type SchemaModele } from "@bookforge/shared";
 import { wcagContrastRatio } from "../color.js";
-import { controlerSchema, dessiner, fermerControle, PALETTES, TexteTropLongError } from "./index.js";
+import {
+  controlerSchema,
+  dessiner,
+  fermerControle,
+  PALETTES,
+  TexteTropLongError,
+} from "./index.js";
 
 const t = (id: string, texte: string) => ({ id, texte });
 const tete = (titre: string) => ({
@@ -56,8 +62,15 @@ function jeux(): Jeu[] {
       d: mk(
         "Préparer un rendez-vous",
         ["Seul", "Avec l'IA"],
-        [["Page blanche", "Premier essai"], ["Tes mots", "Des formules"]],
-        [["Écris ton but", "En une phrase."], ["Pense à l'autre", "Ses craintes."], ["Prépare", "Trois questions."]],
+        [
+          ["Page blanche", "Premier essai"],
+          ["Tes mots", "Des formules"],
+        ],
+        [
+          ["Écris ton but", "En une phrase."],
+          ["Pense à l'autre", "Ses craintes."],
+          ["Prépare", "Trois questions."],
+        ],
         [["Erreur grave ?", "Garde la main."]],
         "Confie-la",
         ["Les dates sont justes.", "Les chiffres ont une source.", "Rien de privé."],
@@ -69,18 +82,42 @@ function jeux(): Jeu[] {
         "Écrire un message délicat à un collègue très occupé : que vérifier ?",
         ["Tout seul, à l'ancienne", "Avec l'assistant, relu"],
         [
-          ["Tu pars d'une page blanche, fatigué·e, après une longue journée de réunions", "Tu pars d'un premier essai à corriger, puis à relire à tête reposée"],
-          ["Tu cherches tes mots, un à un, sans filet ni avis extérieur", "Tu choisis entre plusieurs formules, façon « à l'œil nu »"],
-          ["Tu relis quand tu es déjà fatigué, ému, pressé, énervé, ennuyé", "Tu relis avec un œil neuf, puis tu décides ; ça va mieux"],
+          [
+            "Tu pars d'une page blanche, fatigué·e, après une longue journée de réunions",
+            "Tu pars d'un premier essai à corriger, puis à relire à tête reposée",
+          ],
+          [
+            "Tu cherches tes mots, un à un, sans filet ni avis extérieur",
+            "Tu choisis entre plusieurs formules, façon « à l'œil nu »",
+          ],
+          [
+            "Tu relis quand tu es déjà fatigué, ému, pressé, énervé, ennuyé",
+            "Tu relis avec un œil neuf, puis tu décides ; ça va mieux",
+          ],
         ],
         [
-          ["Écris ton but en une phrase claire et précise", "Que veux-tu avoir obtenu en sortant de la réunion, à coup sûr ?"],
-          ["Mets-toi à la place de l'autre, même un instant", "Qu'est-ce qui pourrait l'inquiéter, l'agacer ou le blesser ?"],
-          ["Prépare trois questions ouvertes, élégantes", "Sans « oui » ni « non » : des questions où l'autre développe."],
+          [
+            "Écris ton but en une phrase claire et précise",
+            "Que veux-tu avoir obtenu en sortant de la réunion, à coup sûr ?",
+          ],
+          [
+            "Mets-toi à la place de l'autre, même un instant",
+            "Qu'est-ce qui pourrait l'inquiéter, l'agacer ou le blesser ?",
+          ],
+          [
+            "Prépare trois questions ouvertes, élégantes",
+            "Sans « oui » ni « non » : des questions où l'autre développe.",
+          ],
         ],
         [
-          ["Une erreur serait-elle grave ou difficile à réparer ?", "Garde la main : tu vérifies chaque détail."],
-          ["Est-ce une tâche fréquente, qui revient chaque semaine ?", "Fais-la toi-même, à ton rythme."],
+          [
+            "Une erreur serait-elle grave ou difficile à réparer ?",
+            "Garde la main : tu vérifies chaque détail.",
+          ],
+          [
+            "Est-ce une tâche fréquente, qui revient chaque semaine ?",
+            "Fais-la toi-même, à ton rythme.",
+          ],
         ],
         "Confie-la, puis relis le résultat avec soin.",
         [
@@ -97,8 +134,15 @@ function jeux(): Jeu[] {
       d: mk(
         "Mots très longs",
         ["Colonne A", "Colonne B"],
-        [["Intercommunautairement parlant", "Anticonstitutionnellement"], ["Tout va bien", "Très bien"]],
-        [["Anticonstitutionnellement", "Détail"], ["Deux", "Trois"], ["Trois", "Quatre"]],
+        [
+          ["Intercommunautairement parlant", "Anticonstitutionnellement"],
+          ["Tout va bien", "Très bien"],
+        ],
+        [
+          ["Anticonstitutionnellement", "Détail"],
+          ["Deux", "Trois"],
+          ["Trois", "Quatre"],
+        ],
         [["Anticonstitutionnellement ?", "Fin"]],
         "Anticonstitutionnellement",
         ["Anticonstitutionnellement ok", "Deux", "Trois"],
@@ -109,11 +153,28 @@ function jeux(): Jeu[] {
       d: mk(
         "Slik forbereder du et viktig møte",
         ["Alene", "Med hjelp"],
-        [["Du starter på en blank side, sliten etter lange dager", "Du starter med et førsteutkast som du kan rette på"], ["Du leter etter ordene dine", "Du velger mellom flere formuleringer"]],
-        [["Skriv målet ditt på én setning", "Hva vil du ha oppnådd når du går ut døren?"], ["Sett deg i den andres sted", "Hva kan bekymre vedkommende? Æ, ø og å."], ["Forbered tre spørsmål", "Åpne spørsmål, uten «ja» eller «nei»."]],
-        [["Vil en feil være alvorlig for deg?", "Behold kontrollen selv."], ["Er oppgaven vanlig og gjentakende?", "Gjør den selv."]],
+        [
+          [
+            "Du starter på en blank side, sliten etter lange dager",
+            "Du starter med et førsteutkast som du kan rette på",
+          ],
+          ["Du leter etter ordene dine", "Du velger mellom flere formuleringer"],
+        ],
+        [
+          ["Skriv målet ditt på én setning", "Hva vil du ha oppnådd når du går ut døren?"],
+          ["Sett deg i den andres sted", "Hva kan bekymre vedkommende? Æ, ø og å."],
+          ["Forbered tre spørsmål", "Åpne spørsmål, uten «ja» eller «nei»."],
+        ],
+        [
+          ["Vil en feil være alvorlig for deg?", "Behold kontrollen selv."],
+          ["Er oppgaven vanlig og gjentakende?", "Gjør den selv."],
+        ],
         "Overlat den, og les gjennom resultatet.",
-        ["Navn og datoer er riktige.", "Hvert tall har en kilde du kan vise.", "Ingen private opplysninger er igjen i teksten."],
+        [
+          "Navn og datoer er riktige.",
+          "Hvert tall har en kilde du kan vise.",
+          "Ingen private opplysninger er igjen i teksten.",
+        ],
         "Ja",
         "Nei",
       ),
@@ -123,11 +184,28 @@ function jeux(): Jeu[] {
       d: mk(
         "Eine schwierige Nachricht schreiben: Straßenbahnfahrplanänderung",
         ["Allein", "Mit KI"],
-        [["Du beginnst mit einer leeren Seite und suchst die Wörter", "Du beginnst mit einem ersten Entwurf, den du verbesserst"], ["Rechtschreibung überprüfen", "Wählen zwischen Formulierungen, überlegt"]],
-        [["Schreibe dein Ziel in einem Satz", "Was möchtest du erreicht haben, wenn du gehst?"], ["Versetze dich in den anderen", "Was könnte ihn beunruhigen? Größe, Übung, Ärger."], ["Bereite drei Fragen vor", "Offene Fragen, ohne „ja“ oder „nein“."]],
-        [["Wäre ein Fehler schwerwiegend für dich?", "Behalte die Kontrolle selbst."], ["Ist es eine häufige Aufgabe im Alltag?", "Mach sie selbst."]],
+        [
+          [
+            "Du beginnst mit einer leeren Seite und suchst die Wörter",
+            "Du beginnst mit einem ersten Entwurf, den du verbesserst",
+          ],
+          ["Rechtschreibung überprüfen", "Wählen zwischen Formulierungen, überlegt"],
+        ],
+        [
+          ["Schreibe dein Ziel in einem Satz", "Was möchtest du erreicht haben, wenn du gehst?"],
+          ["Versetze dich in den anderen", "Was könnte ihn beunruhigen? Größe, Übung, Ärger."],
+          ["Bereite drei Fragen vor", "Offene Fragen, ohne „ja“ oder „nein“."],
+        ],
+        [
+          ["Wäre ein Fehler schwerwiegend für dich?", "Behalte die Kontrolle selbst."],
+          ["Ist es eine häufige Aufgabe im Alltag?", "Mach sie selbst."],
+        ],
         "Übergib sie und prüfe das Ergebnis sorgfältig.",
-        ["Namen und Daten sind richtig.", "Jede Zahl hat eine Quelle, die du zeigen kannst.", "Keine privaten Angaben sind im Text geblieben."],
+        [
+          "Namen und Daten sind richtig.",
+          "Jede Zahl hat eine Quelle, die du zeigen kannst.",
+          "Keine privaten Angaben sind im Text geblieben.",
+        ],
         "Ja",
         "Nein",
       ),
@@ -162,7 +240,10 @@ describe("dessiner : sortie", () => {
   it("affiche une balise dans un texte comme du texte", () => {
     const base = d.find((x) => x.modele === "liste");
     if (base?.modele !== "liste") throw new Error("jeu");
-    const piege = { ...base, cases: [t("k0", "<b>gras</b> & \"x\" <script>alert(1)</script>"), ...base.cases.slice(1)] };
+    const piege = {
+      ...base,
+      cases: [t("k0", '<b>gras</b> & "x" <script>alert(1)</script>'), ...base.cases.slice(1)],
+    };
     const svg = dessiner(piege, { largeurMm: 118, hauteurMaxMm: 114, mode: "ebook" });
     expect(svg).toContain("&lt;b&gt;gras&lt;/b&gt;");
     expect(svg).not.toMatch(/<b>|<script>alert/);
@@ -188,7 +269,12 @@ describe("dessiner : sortie", () => {
   it("tient 4,5:1 de contraste pour chaque couple texte/fond, en gris comme en couleur", () => {
     for (const mode of ["imprime", "ebook"] as const) {
       const p = PALETTES[mode];
-      for (const [a, b] of [[p.encre, p.fond], [p.encre, p.clair], [p.surFort, p.fort], [p.surFort, p.fortSecondaire]] as const) {
+      for (const [a, b] of [
+        [p.encre, p.fond],
+        [p.encre, p.clair],
+        [p.surFort, p.fort],
+        [p.surFort, p.fortSecondaire],
+      ] as const) {
         expect(wcagContrastRatio(a, b)).toBeGreaterThanOrEqual(4.5);
       }
     }
@@ -229,7 +315,9 @@ describe("dessiner : texte trop long", () => {
     if (base?.modele !== "liste") throw new Error("jeu");
     const long = "mot ".repeat(24).trim();
     const f = { ...base, cases: [t("k0", long), ...base.cases.slice(1)] };
-    const haut = dessiner(f, { largeurMm: 100, hauteurMaxMm: 100, mode: "imprime" }).match(/height="([\d.]+)mm"/);
+    const haut = dessiner(f, { largeurMm: 100, hauteurMaxMm: 100, mode: "imprime" }).match(
+      /height="([\d.]+)mm"/,
+    );
     const limite = Number(haut?.[1]) - 3;
     let erreur: TexteTropLongError | undefined;
     try {
@@ -240,6 +328,12 @@ describe("dessiner : texte trop long", () => {
     expect(erreur?.idTexte).toBeDefined();
     const retire = erreur?.caracteresARetirer ?? 0;
     expect(retire).toBeGreaterThan(0);
+    // L'estimation est prudente : en retirant ce nombre (doublé), la figure tient.
+    const court = long.slice(0, Math.max(10, long.length - retire * 2));
+    const f2 = { ...f, cases: [t("k0", court), ...base.cases.slice(1)] };
+    expect(() =>
+      dessiner(f2, { largeurMm: 100, hauteurMaxMm: limite, mode: "imprime" }),
+    ).not.toThrow();
   });
 });
 
@@ -254,7 +348,8 @@ describe("controlerSchema : mesure dans le navigateur", () => {
               svg = dessiner(x, { largeurMm: f.largeur, hauteurMaxMm: f.hauteur, mode });
             } catch (e) {
               // Le mot de 25 lettres peut légitimement être refusé en 5×8 : jamais tronqué.
-              if (jeu.nom === "mot-de-25" && e instanceof TexteTropLongError) continue;
+              if (jeu.nom === "mot-de-25" && e instanceof TexteTropLongError && f.nom === "5x8")
+                continue;
               throw e;
             }
             const r = await controlerSchema(svg);
@@ -272,18 +367,40 @@ describe("controlerSchema : mesure dans le navigateur", () => {
     const svg = dessiner(base, { largeurMm: 100, hauteurMaxMm: 100, mode: "imprime" });
     // 1. chevauchement : on superpose le deuxième texte sur le premier.
     const ys = [...svg.matchAll(/<text data-id="k0"[^>]* y="([\d.]+)"/g)].map((m) => m[1]);
-    const chevauche = svg.replace(/(<text data-id="k1"[^>]* y=")[\d.]+"/, (_m, a: string) => `${a}${ys[0]}"`);
-    expect((await controlerSchema(chevauche)).problemes.map((p) => p.type)).toContain("chevauchement");
+    const chevauche = svg.replace(
+      /(<text data-id="k1"[^>]* y=")[\d.]+"/,
+      (_m, a: string) => `${a}${ys[0]}"`,
+    );
+    expect((await controlerSchema(chevauche)).problemes.map((p) => p.type)).toContain(
+      "chevauchement",
+    );
     // 2. hors boîte : on pousse un texte à droite du fond.
-    const dehors = svg.replace(/(<text data-id="k0"[^>]* x=")[\d.]+"/, (_m, a: string) => `${a}150"`);
+    const dehors = svg.replace(
+      /(<text data-id="k0"[^>]* x=")[\d.]+"/,
+      (_m, a: string) => `${a}150"`,
+    );
     expect((await controlerSchema(dehors)).problemes.map((p) => p.type)).toContain("hors-boite");
     // 3. trait sur texte : un trait qui coupe le premier texte.
-    const trait = svg.replace("</svg>", `<line data-trait="1" x1="0" y1="${ys[0]}" x2="100" y2="${ys[0]}" stroke="#000"/></svg>`);
-    expect((await controlerSchema(trait)).problemes.map((p) => p.type)).toContain("trait-sur-texte");
+    const trait = svg.replace(
+      "</svg>",
+      `<line data-trait="1" x1="0" y1="${ys[0]}" x2="100" y2="${ys[0]}" stroke="#000"/></svg>`,
+    );
+    expect((await controlerSchema(trait)).problemes.map((p) => p.type)).toContain(
+      "trait-sur-texte",
+    );
   }, 30_000);
 
   it("refuse un SVG sans texte déclaré et un SVG avec script", async () => {
-    expect((await controlerSchema(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text x="1" y="5">x</text></svg>`)).ok).toBe(false);
-    expect((await controlerSchema(`<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>`)).ok).toBe(false);
+    expect(
+      (
+        await controlerSchema(
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text x="1" y="5">x</text></svg>`,
+        )
+      ).ok,
+    ).toBe(false);
+    expect(
+      (await controlerSchema(`<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>`))
+        .ok,
+    ).toBe(false);
   });
 });

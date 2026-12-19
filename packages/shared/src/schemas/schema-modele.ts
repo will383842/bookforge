@@ -38,7 +38,10 @@ export const LIMITES_MODELE = Object.freeze({
 
 const idSchema = z
   .string()
-  .regex(/^[a-z][a-z0-9_-]{0,39}$/, "identifiant : minuscules, chiffres, - et _, 40 signes au plus");
+  .regex(
+    /^[a-z][a-z0-9_-]{0,39}$/,
+    "identifiant : minuscules, chiffres, - et _, 40 signes au plus",
+  );
 
 /** Pas de caractère de contrôle, pas de texte blanc : un texte vide n'est pas un texte. */
 function texteDe(max: number) {
@@ -49,7 +52,6 @@ function texteDe(max: number) {
         .string()
         .min(1)
         .max(max)
-        // eslint-disable-next-line no-control-regex -- on REFUSE précisément les caractères de contrôle
         .regex(/^[^\u0000-\u001f\u007f]+$/, "caractère de contrôle interdit")
         .refine((t) => t.trim().length > 0, "texte vide"),
     })
@@ -82,7 +84,9 @@ const comparaisonSchema = z
     lignes: z
       .array(
         z
-          .object({ cellules: z.tuple([texteDe(LIMITES_MODELE.cellule), texteDe(LIMITES_MODELE.cellule)]) })
+          .object({
+            cellules: z.tuple([texteDe(LIMITES_MODELE.cellule), texteDe(LIMITES_MODELE.cellule)]),
+          })
           .strict(),
       )
       .min(LIMITES_MODELE.lignesMin)
@@ -181,7 +185,10 @@ export const schemaModeleSchema = union.superRefine((d, ctx) => {
   const vus = new Set<string>();
   for (const t of textesDuModele(d)) {
     if (vus.has(t.id)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `identifiant de texte en double : ${t.id}` });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `identifiant de texte en double : ${t.id}`,
+      });
     }
     vus.add(t.id);
   }

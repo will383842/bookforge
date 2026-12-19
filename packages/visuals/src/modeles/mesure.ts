@@ -44,7 +44,12 @@ function avance(code: number, graisse: Graisse, idTexte: string): number {
 }
 
 /** Largeur d'une chaîne, dans l'unité de `taille`. */
-export function largeurTexte(texte: string, graisse: Graisse, taille: number, idTexte = "?"): number {
+export function largeurTexte(
+  texte: string,
+  graisse: Graisse,
+  taille: number,
+  idTexte = "?",
+): number {
   let somme = 0;
   for (const c of normaliser(texte)) somme += avance(c.codePointAt(0) ?? 0, graisse, idTexte);
   return (somme / 1000) * taille * MARGE_CRENAGE;
@@ -61,7 +66,9 @@ export function couper(
   graisse: Graisse,
   taille: number,
 ): string[] {
-  const mots = normaliser(texte).split(/ +/).filter((m) => m !== "");
+  const mots = normaliser(texte)
+    .split(/ +/)
+    .filter((m) => m !== "");
   const lignes: string[] = [];
   let courante = "";
   for (const mot of mots) {
@@ -77,7 +84,8 @@ export function couper(
       );
     }
     const essai = courante === "" ? mot : `${courante} ${mot}`;
-    if (courante === "" || largeurTexte(essai, graisse, taille, idTexte) <= largeur) courante = essai;
+    if (courante === "" || largeurTexte(essai, graisse, taille, idTexte) <= largeur)
+      courante = essai;
     else {
       lignes.push(courante);
       courante = mot;

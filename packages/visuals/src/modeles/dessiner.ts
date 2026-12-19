@@ -151,7 +151,15 @@ function rect(
   return id;
 }
 
-function trait(c: Contexte, x1: number, y1: number, x2: number, y2: number, couleur: string, w = 0.3): void {
+function trait(
+  c: Contexte,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  couleur: string,
+  w = 0.3,
+): void {
   c.parts.push(
     `<line data-trait="1" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${couleur}" ` +
       `stroke-width="${w}" stroke-linecap="round"/>`,
@@ -229,15 +237,25 @@ function etapes(c: Contexte, d: Extract<SchemaModele, { modele: "etapes" }>): nu
     const hauteur = Math.max(2 * r, decal + bloc);
     cy.push(y + r);
     const cid = nouvelId(c, "b");
-    c.parts.push(`<circle id="${cid}" cx="${n(MARGE + r)}" cy="${n(y + r)}" r="${r}" fill="${c.pal.fort}"/>`);
-    ecrire(c, { id: `num-${e.titre.id}`, texte: String(i + 1) }, MARGE + r, y + r - c.lh / 2, 2 * r, {
-      anchor: "middle",
-      graisse: 700,
-      fill: c.pal.surFort,
-      boite: cid,
-    });
+    c.parts.push(
+      `<circle id="${cid}" cx="${n(MARGE + r)}" cy="${n(y + r)}" r="${r}" fill="${c.pal.fort}"/>`,
+    );
+    ecrire(
+      c,
+      { id: `num-${e.titre.id}`, texte: String(i + 1) },
+      MARGE + r,
+      y + r - c.lh / 2,
+      2 * r,
+      {
+        anchor: "middle",
+        graisse: 700,
+        fill: c.pal.surFort,
+        boite: cid,
+      },
+    );
     ecrire(c, e.titre, xt, y + decal, utile, { graisse: 700, fill: c.pal.encre });
-    if (e.detail) ecrire(c, e.detail, xt, y + decal + lt.length * c.lh, utile, { fill: c.pal.encre });
+    if (e.detail)
+      ecrire(c, e.detail, xt, y + decal + lt.length * c.lh, utile, { fill: c.pal.encre });
     y += hauteur + 3.4;
   });
   // Le fil entre deux pastilles : d'une pastille à la suivante, jamais à travers un chiffre.
@@ -254,10 +272,7 @@ function arbre(c: Contexte, d: Extract<SchemaModele, { modele: "arbre" }>): numb
   const wq = wi * 0.54;
   const libelleCote = d.reponseQuiContinue === "oui" ? d.libelleNon : d.libelleOui;
   const libelleBas = d.reponseQuiContinue === "oui" ? d.libelleOui : d.libelleNon;
-  const gapH = Math.max(
-    largeurTexte(libelleCote.texte, 700, c.fs, libelleCote.id) + 3,
-    9,
-  );
+  const gapH = Math.max(largeurTexte(libelleCote.texte, 700, c.fs, libelleCote.id) + 3, 9);
   const wo = wi - wq - gapH;
   if (wo < 22) {
     throw new Error("Le modèle « arbre » n'a pas assez de largeur : élargis la figure.");
@@ -335,7 +350,8 @@ function liste(c: Contexte, d: Extract<SchemaModele, { modele: "liste" }>): numb
   const hTitre = lt.length * c.lhTitre;
   // Hauteur totale d'abord (le fond se dessine avant son contenu).
   const blocs = d.cases.map((k) => lignesDe(c, k, utile, 400));
-  const hCases = blocs.reduce((s, b) => s + Math.max(cote, b.length * c.lh), 0) + 2.6 * (blocs.length - 1);
+  const hCases =
+    blocs.reduce((s, b) => s + Math.max(cote, b.length * c.lh), 0) + 2.6 * (blocs.length - 1);
   const H = pad + hTitre + 2.6 + hCases + pad;
   const idFond = rect(c, MARGE, MARGE, wi, H, c.pal.clair, undefined, 2.4);
   ecrire(c, d.titre, MARGE + pad, MARGE + pad, wi - 2 * pad, {
@@ -393,7 +409,9 @@ export function dessiner(donnees: unknown, options: OptionsDessin): string {
   }
   if (hauteur > o.hauteurMaxMm) {
     const exces = hauteur - o.hauteurMaxMm;
-    const pire = [...c.mesures].sort((a, b) => b.lignes - a.lignes || b.caracteres - a.caracteres)[0];
+    const pire = [...c.mesures].sort(
+      (a, b) => b.lignes - a.lignes || b.caracteres - a.caracteres,
+    )[0];
     if (pire === undefined) throw new Error("Schéma vide.");
     const parLigne = pire.caracteres / pire.lignes;
     const aRetirer = Math.max(1, Math.ceil((exces / c.lh) * parLigne));
