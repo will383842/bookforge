@@ -14,7 +14,10 @@ const passageSchema = z
       .string()
       .min(1)
       .max(120)
-      .regex(/^[^/\\\0]+$/, "un nom de fichier, sans dossier"),
+      .regex(/^[^/\\\0]+$/, "un nom de fichier, sans dossier")
+      .refine((nom) => nom !== "." && nom !== "..", {
+        message: "« . » et « .. » ne sont pas des noms de fichier : indique le fichier du passage",
+      }),
     place: z.string().min(1).max(300),
     idee: z.string().min(1).max(500),
   })

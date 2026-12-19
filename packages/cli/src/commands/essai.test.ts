@@ -14,10 +14,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockGateway, type LlmGateway } from "@bookforge/llm";
-import { runEssai } from "./essai";
+import { jugesDuTribunal, runEssai } from "./essai";
 import { echapper } from "../lib/essai/page";
+import { creerPasserelleSimulee } from "../lib/essai/simule";
+import { contientMotsEntiers, controleInspiration } from "../lib/essai/controles";
+import { Budget, coutMesure, pireCasAppel, validerPlafond } from "../lib/essai/plafond";
+import { chargerEssai } from "../lib/essai/description";
+
+const reelle = vi.hoisted(() => ({ creer: vi.fn() }));
+vi.mock("../lib/essai/passerelle-reelle", () => ({ creerPasserelleReelle: reelle.creer }));
 
 const EXEMPLE = fileURLToPath(new URL("../../essai/exemple", import.meta.url));
 
@@ -31,6 +38,7 @@ beforeEach(() => {
   dossier = join(tmp, "exemple");
   cpSync(EXEMPLE, dossier, { recursive: true });
   lignes.length = 0;
+  reelle.creer.mockReset();
 });
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -89,21 +97,146 @@ describe("garde-fous de dépense", () => {
     }
   });
 
-  it("plafond atteint au deuxième passage : le premier texte est gardé, le reste « non fait »", async () => {
-    // Plafond choisi entre le coût estimé d'une réécriture (~0,018 $) et celui de deux.
+  it("plafond trop bas pour le pire cas du premier appel : rien n'est lancé, tout est « non fait »", async () => {
     const r = await runEssai({ dossier, reel: false, plafond: 0.03, write });
     expect(r.arrete).toBe(true);
     expect(r.code).toBe(1);
     const sortie = r.sortie ?? "";
-    expect(existsSync(join(sortie, "introduction.apres.md"))).toBe(true);
-    expect(existsSync(join(sortie, "chapitre1.apres.md"))).toBe(false);
+    expect(existsSync(join(sortie, "introduction.apres.md"))).toBe(false);
     const page = lire(join(sortie, "essai.html"));
     expect(page).toContain("plafond");
     expect(page).toContain("non fait");
-    // Un contrôle non exécuté n'est jamais « réussi ».
     const titre = r.controles.find((c) => c.nom.startsWith("Titre inchangé — Chapitre 1"));
     expect(titre?.etat).toBe("non fait");
-    expect(r.depense).toBeLessThanOrEqual(0.03);
+    expect(r.depense).toBe(0);
+  });
+
+  it("un appel qui coûte plus que prévu arrête l'essai avant l'appel suivant, coût compris", async () => {
+    const interieure = creerPasserelleSimulee(jugesDuTribunal());
+    let appels = 0;
+    const gateway: LlmGateway = {
+      run: async (request) => {
+        appels += 1;
+        const res = await interieure.run(request);
+        // Premier appel (un juge, opus) : 1 000 000 de jetons de sortie = 75 $ réellement mesurés.
+        return {
+          ...res,
+          usage: { ...res.usage, inputTokens: 1000, outputTokens: 1_000_000 },
+        } as never;
+      },
+    };
+    const r = await runEssai({ dossier, reel: false, plafond: 80, gateway, write });
+    expect(appels).toBe(1);
+    expect(r.arrete).toBe(true);
+    expect(r.depense).toBeCloseTo(75.015, 3);
+    const page = lire(join(r.sortie ?? "", "essai.html"));
+    expect(page).toContain("75.0150");
+    expect(page).toContain("mesurée");
+    expect(lignes.join("\n")).toContain("ARRÊT");
+  });
+
+  it("sans mesure, le pire cas est gardé et la dépense est dite « estimée »", async () => {
+    const r = await runEssai({ dossier, reel: false, plafond: 500, write });
+    expect(r.depense).toBeGreaterThan(1);
+    expect(lire(join(r.sortie ?? "", "essai.html"))).toContain("estimée");
+  });
+
+  it("un plafond infini ou non numérique est refusé aussi par la fonction", async () => {
+    for (const plafond of [Number.POSITIVE_INFINITY, Number.NaN, 0, -2]) {
+      expect(() => new Budget(plafond)).toThrow(/plafond/);
+      const r = await runEssai({ dossier, reel: false, plafond, write });
+      expect(r.code).toBe(1);
+      expect(r.sortie).toBeUndefined();
+    }
+    expect(() => validerPlafond("2")).toThrow();
+    expect(validerPlafond(2)).toBe(2);
+  });
+
+  it("un échec simple n'est pas annoncé « plafond atteint » ; un quota épuisé arrête la boucle", async () => {
+    const simple: LlmGateway = {
+      run: async (request) => ({
+        ok: false,
+        failure: { kind: "schema_error", message: "sortie non conforme" },
+        usage: {
+          durationMs: 1,
+          resolvedModel: "x",
+          fellBack: false,
+          schemaRetries: 1,
+          networkRetries: 0,
+          inputTokens: 1,
+          outputTokens: 1,
+          ...(request ? {} : {}),
+        },
+      }),
+    };
+    const a = await runEssai({ dossier, reel: false, plafond: 500, gateway: simple, write });
+    expect(a.arrete).toBe(false);
+    expect(a.code).toBe(1);
+    expect(lire(join(a.sortie ?? "", "essai.html"))).not.toContain("Arrêt");
+
+    let n = 0;
+    const quota: LlmGateway = {
+      run: async () => {
+        n += 1;
+        return {
+          ok: false,
+          failure: { kind: "quota_exhausted", message: "fenêtre fermée" },
+          usage: {
+            durationMs: 1,
+            resolvedModel: "x",
+            fellBack: false,
+            schemaRetries: 0,
+            networkRetries: 0,
+          },
+        };
+      },
+    };
+    const b = await runEssai({ dossier, reel: false, plafond: 500, gateway: quota, write });
+    expect(n).toBe(1);
+    expect(b.arrete).toBe(true);
+    const page = lire(join(b.sortie ?? "", "essai.html"));
+    expect(page).toContain("quota épuisé");
+    expect(page).not.toContain("Arrêt : plafond");
+  });
+});
+
+describe("simulé et réel", () => {
+  it("sans --reel, la passerelle réelle n'est jamais créée ; le rapport dit « simulé »", async () => {
+    const r = await runEssai({ dossier, reel: false, write });
+    expect(reelle.creer).not.toHaveBeenCalled();
+    const page = lire(join(r.sortie ?? "", "essai.html"));
+    expect(page).toContain("simulé, rien n'est prouvé");
+    expect(page).not.toMatch(/réussi/);
+    expect(lignes.join("\n")).toContain("Simulé, rien n'est prouvé");
+  });
+
+  it("--reel sans plafond ne crée pas non plus la passerelle réelle", async () => {
+    await runEssai({ dossier, reel: true, write });
+    expect(reelle.creer).not.toHaveBeenCalled();
+  });
+
+  it("les juges passent d'abord, W3 reçoit leurs vrais verdicts, le rapport dit ce qui manque", async () => {
+    const interieure = creerPasserelleSimulee(jugesDuTribunal());
+    const ordre: string[] = [];
+    let consigneW3 = "";
+    let effort: string | undefined;
+    const gateway: LlmGateway = {
+      run: async (request) => {
+        ordre.push(request.promptKey);
+        if (request.promptKey.startsWith("W3") && consigneW3 === "") {
+          consigneW3 = request.compiled;
+          effort = request.effort;
+        }
+        return interieure.run(request);
+      },
+    };
+    const r = await runEssai({ dossier, reel: false, gateway, write });
+    expect(ordre.indexOf("W3-simplificateur-radical")).toBe(9);
+    expect(consigneW3).toContain("Reproche simulé");
+    expect(consigneW3).not.toContain("Aucune phrase n'a été signalée");
+    expect(effort).toBe("medium");
+    const page = lire(join(r.sortie ?? "", "essai.html"));
+    expect(page).toContain("Banque d&#39;analogies : non fournie");
   });
 });
 
@@ -171,7 +304,38 @@ describe("page HTML", () => {
   });
 });
 
+describe("contrôle d'inspiration : mots entiers", () => {
+  it("« Marc » ne se trouve pas dans « marché »", () => {
+    expect(contientMotsEntiers("le marche du soir", "marc")).toBe(false);
+    expect(contientMotsEntiers("dit marc, puis part", "marc")).toBe(true);
+    expect(controleInspiration("x", "Le marché du soir.", ["Marc"]).etat).toBe("reussi");
+    expect(controleInspiration("x", "Comme Marc le dit.", ["Marc"]).etat).toBe("echec");
+  });
+});
+
+describe("estimation", () => {
+  it("le pire cas croît avec la consigne réelle et vaut six envois", () => {
+    expect(pireCasAppel("opus", 20_000)).toBeGreaterThan(pireCasAppel("opus", 2_000));
+    expect(pireCasAppel("opus", 1000)).toBeGreaterThan(pireCasAppel("sonnet", 1000));
+  });
+  it("sans jetons mesurés ou avec sortie estimée, pas de mesure", () => {
+    expect(coutMesure("sonnet", {})).toBeUndefined();
+    expect(
+      coutMesure("sonnet", { inputTokens: 1, outputTokens: 1, sortieEstimee: true }),
+    ).toBeUndefined();
+    expect(coutMesure("sonnet", { inputTokens: 1_000_000, outputTokens: 0 })).toBeCloseTo(3);
+  });
+});
+
 describe("description", () => {
+  it("un nom de fichier « .. » donne un message clair", () => {
+    writeFileSync(
+      join(dossier, "description.json"),
+      lire(join(dossier, "description.json")).replace('"milieu.md"', '".."'),
+    );
+    expect(() => chargerEssai(dossier)).toThrow(/ne sont pas des noms de fichier/);
+  });
+
   it("un dossier sans description est refusé clairement", async () => {
     const r = await runEssai({ dossier: join(tmp, "vide"), reel: false, write });
     expect(r.code).toBe(1);

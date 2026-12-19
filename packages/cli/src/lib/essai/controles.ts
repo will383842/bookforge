@@ -29,6 +29,14 @@ export function normaliser(texte: string): string {
     .toLowerCase();
 }
 
+/** Vrai si `nom` apparaît comme suite de MOTS ENTIERS dans `texte` (déjà normalisés). */
+export function contientMotsEntiers(texte: string, nom: string): boolean {
+  const n = nom.trim();
+  if (n === "") return false;
+  const echappe = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${echappe}(?![\\p{L}\\p{N}])`, "u").test(texte);
+}
+
 /** Titre jamais changé : le titre du passage ET (s'il y figure) celui du livre. */
 export function controleTitre(
   nom: string,
@@ -64,7 +72,7 @@ export function controleInspiration(
     return { nom, etat: "non fait", detail: "Passage non réécrit : recherche non faite." };
   }
   const texte = normaliser(reecrit);
-  const cites = inspiration.filter((n) => texte.includes(normaliser(n)));
+  const cites = inspiration.filter((n) => contientMotsEntiers(texte, normaliser(n)));
   if (cites.length > 0) {
     return {
       nom,

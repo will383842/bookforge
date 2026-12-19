@@ -44,6 +44,10 @@ export interface DonneesPage {
   depense: number;
   plafond: number | undefined;
   arret?: string;
+  /** Vrai si une partie de la dépense n'est qu'une estimation (pas de mesure). */
+  depenseEstimee?: boolean;
+  /** Ce qui n'a pas pu être fourni à la réécriture : écrit dans le rapport. */
+  limites?: string[];
 }
 
 export const QUESTIONS_LECTURE = [
@@ -99,7 +103,9 @@ export function rendrePage(d: DonneesPage): string {
   const controles = d.controles
     .map(
       (c) =>
-        `<li class="${c.etat === "echec" ? "echec" : c.etat === "non fait" ? "nonfait" : ""}">${e(c.nom)} : <strong>${LIBELLE_ETAT[c.etat]}</strong> — ${e(c.detail)}</li>`,
+        `<li class="${c.etat === "echec" ? "echec" : c.etat === "non fait" ? "nonfait" : ""}">${e(c.nom)} : <strong>${
+          d.simule && c.etat === "reussi" ? "simulé, rien n'est prouvé" : LIBELLE_ETAT[c.etat]
+        }</strong> — ${e(c.detail)}</li>`,
     )
     .join("\n");
 
@@ -120,13 +126,20 @@ pre{white-space:pre-wrap;font:inherit;background:#f5f5f2;padding:.8rem;border-ra
 </head>
 <body>
 <h1>${e(d.titre)}</h1>
-<p>Essai du ${e(d.date)}. Dépense estimée : ${d.depense.toFixed(4)} $${
+<p>Essai du ${e(d.date)}. Dépense ${d.depenseEstimee === false ? "mesurée" : "estimée"} : ${d.depense.toFixed(4)} $${
     d.plafond === undefined ? "" : ` sur un plafond de ${d.plafond.toFixed(2)} $`
   }.</p>
 ${
   d.simule
-    ? `<p class="bandeau">Mode SIMULÉ : aucun modèle n'a été appelé. Le texte « après » est une copie de l'original, et les avis sont fabriqués. Cette page ne dit rien de la qualité d'écriture.</p>`
+    ? `<p class="bandeau">Mode SIMULÉ : aucun modèle n'a été appelé. Le texte « après » est une copie de l'original, et les avis sont fabriqués. Simulé, rien n'est prouvé : cette page ne dit rien de la qualité d'écriture.</p>`
     : ""
+}
+${
+  d.limites === undefined || d.limites.length === 0
+    ? ""
+    : `<section><h2>Ce qui n'a pas pu être fourni à la réécriture</h2><ul>${d.limites
+        .map((l) => `<li>${e(l)}</li>`)
+        .join("")}</ul></section>`
 }
 ${d.arret === undefined ? "" : `<p class="bandeau">Arrêt : ${e(d.arret)}</p>`}
 ${passages}
