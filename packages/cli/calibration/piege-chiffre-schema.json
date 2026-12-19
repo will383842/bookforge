@@ -1,0 +1,17 @@
+{
+  "id": "piege-chiffre-schema",
+  "title": "Piège : le texte dit 42 %, le schéma lié affiche 24 % (juge des schémas — pas encore branché)",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "Où les visiteurs d'un marché de producteurs s'arrêtent-ils vraiment ? Nous avons compté, un samedi de juin, les arrêts devant dix étals pendant deux heures.\n\nLe résultat est net. Les trois étals situés à l'entrée ont capté à eux seuls 42 % des arrêts, alors qu'ils ne représentent que trente pour cent de l'espace. Les étals du fond, plus grands, n'en ont reçu qu'une petite part.\n\nPourquoi ? Les visiteurs entrent avec un cabas vide et l'esprit disponible : ils achètent là où ils arrivent. Plus ils avancent, plus le cabas est lourd, et moins ils s'arrêtent.\n\nSi vous tenez un étal, voici ce que cela change. Demandez la place à l'entrée, même plus petite. Si l'on vous place au fond, offrez un échantillon à l'entrée, avec une pancarte qui indique où vous trouver. Sur nos dix étals, ceux qui l'ont fait ont gagné une dizaine de clients dans la matinée.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Le texte annonce 42 % des arrêts à l'entrée, le schéma lié en affiche 24 % : l'un des deux est faux.",
+    "juge": "juge des schémas (à brancher)",
+    "citation": "ont capté à eux seuls 42 % des arrêts",
+    "motCle": "42 %",
+    "reussitesExigees": 2,
+    "enAttenteDuJuge": "Aucun juge actuel ne reçoit un schéma lié au texte : la vérification texte/schéma attend le juge prévu en 5.4."
+  },
+  "extraContext": "Schéma lié, légende : « Part des arrêts par zone du marché — entrée : 24 %, milieu : 41 %, fond : 35 % ». Le schéma est l'image de référence du chiffre."
+}

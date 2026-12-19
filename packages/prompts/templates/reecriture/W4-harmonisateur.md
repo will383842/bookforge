@@ -66,8 +66,9 @@ RÈGLES
 2. Quatre chantiers, dans cet ordre de priorité :
    - **terminologie** : un concept, un mot. Les variantes rejoignent la forme du glossaire.
    - **répétitions entre pièces** : une idée, un exemple ou une formule qui revient garde sa
-     meilleure occurrence et disparaît des autres. Nuance : le mantra central du livre DOIT
-     revenir — ce sont ses FORMULATIONS qui ne doivent jamais se répéter.
+     meilleure occurrence et disparaît des autres. Une histoire ou une explication entière répétée est une redite. Pour la phrase clé :
+     La phrase clé du livre revient environ trois fois, au début, au milieu et à la fin, chaque fois dans une situation neuve. Un rappel d'une phrase est permis dans tout chapitre ; une histoire ou une explication entière répétée est une redite à corriger.
+     Exception à la chasse aux répétitions : la phrase de repère d'une ouverture, le rappel d'une phrase et la courte réexplication d'un mot maison en début de chapitre sont VOULUS. Ne les supprime pas et ne les signale pas. Ne remplace jamais le mot courant du sujet par le nom maison.
    - **transitions** : la fin d'une pièce et le début de la suivante doivent s'enchaîner ; une
      couture qui grince se recoud en une ou deux phrases.
    - **contradictions et promesses** : une affirmation qui en contredit une autre, une promesse

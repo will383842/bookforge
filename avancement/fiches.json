@@ -36,7 +36,7 @@
     {
      "id": "1.3",
      "titre": "Nouvelles consignes d'écriture",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 6,
      "poids": 5,
@@ -44,13 +44,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Phrases simples, vie courante, histoires du chapitre, pas d'invention, une phrase clé rappelée sans redite.",
      "pourquoi": "C'est la cause principale du livre incompris.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-20"
     },
     {
      "id": "1.4",
      "titre": "Nouvelles consignes des juges",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 6,
      "poids": 3,
@@ -58,15 +58,15 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Les juges appliquent exactement les règles données au rédacteur.",
      "pourquoi": "Aujourd'hui, le rédacteur est jugé sur des règles qu'il ne reçoit pas.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-20"
     },
     {
      "id": "1.5",
      "titre": "Outil d'essai",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 11,
      "poids": 1,
      "dep": "1.3, 1.4",
      "qui": "Sonnet (cloud)",
@@ -78,7 +78,7 @@
     {
      "id": "1.6",
      "titre": "Chiffre inventé retiré et « Axion-IA.com » partout",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 2,
      "poids": 1,
@@ -86,7 +86,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Corriger la page de marque.",
      "pourquoi": "Un chiffre sans preuve ne doit pas être imprimé.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-20"
     },
     {
@@ -112,9 +112,9 @@
     {
      "id": "2.1",
      "titre": "Base de données : nouveaux réglages du livre",
-     "statut": "a_faire",
+     "statut": "en_audit",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 12,
      "poids": 2,
      "dep": "1.3",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -126,7 +126,7 @@
     {
      "id": "2.2",
      "titre": "Calcul des droits Amazon corrigé",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 4,
      "poids": 1,
@@ -134,13 +134,13 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Le bon taux est utilisé sous 9,99 €.",
      "pourquoi": "Le gain affiché est faux aujourd'hui.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-20"
     },
     {
      "id": "2.3",
      "titre": "Crédits API fiables, avec bascule A, puis B, puis C",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 7,
      "poids": 8,
@@ -148,7 +148,7 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Compte vide ou clé refusée : on passe au compte suivant. Simple ralentissement : on attend. Texte coupé détecté, passage au forfait Max possible.",
      "pourquoi": "Ce mode n'a jamais servi sur un vrai livre.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-20"
     },
     {
@@ -244,7 +244,7 @@
     {
      "id": "3.6",
      "titre": "Étude de marché avant le plan du livre",
-     "statut": "en_audit",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 3,
      "poids": 1,
@@ -252,7 +252,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Bon ordre des étapes.",
      "pourquoi": "Pas de travail en double.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-20"
     },
     {
@@ -272,7 +272,7 @@
     {
      "id": "3.8a",
      "titre": "Console : données de suivi et 12 exemples",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 9,
      "poids": 2,
@@ -280,7 +280,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Le format unique qui relie l'écriture du livre et les écrans, avec des exemples pour tester chaque écran.",
      "pourquoi": "Sans lui, les écrans et le moteur se contrediraient.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-21"
     },
     {
@@ -300,7 +300,7 @@
     {
      "id": "3.8c",
      "titre": "Console : menu à gauche et messages clairs",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 2,
@@ -440,7 +440,7 @@
     {
      "id": "3.8m",
      "titre": "Console : page « Auteurs », biographie et photo",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 3,
@@ -598,7 +598,7 @@
     {
      "id": "5.1",
      "titre": "Livre piégé pour tester les juges",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 10,
      "poids": 4,
@@ -606,7 +606,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Les juges doivent refuser les mauvais chapitres et accepter le bon.",
      "pourquoi": "Prouver qu'ils voient les défauts.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-21"
     },
     {
@@ -702,7 +702,7 @@
     {
      "id": "6.1",
      "titre": "Planche des quatre schémas",
-     "statut": "a_faire",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": null,
      "poids": 1,
@@ -710,13 +710,13 @@
      "qui": "Opus prépare, Will valide",
      "concretement": "Tu choisis les modèles avant le codage.",
      "pourquoi": "Éviter des schémas qui ne te plaisent pas.",
-     "date_fait": null,
+     "date_fait": "2026-12-19",
      "date_prevue": "2026-12-22"
     },
     {
      "id": "6.2",
      "titre": "Schémas clairs et accordés au texte",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 10,
@@ -730,7 +730,7 @@
     {
      "id": "6.3",
      "titre": "Formats du livre et début allégé",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 5,
@@ -888,7 +888,7 @@
     {
      "id": "L1",
      "titre": "Liste des langues et leurs règles",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 3,

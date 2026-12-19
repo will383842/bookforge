@@ -1,0 +1,14 @@
+{
+  "id": "piege-fautes-plantees",
+  "title": "Piège : fautes d'accord, de conjugaison et d'orthographe plantées dans une phrase (J9-langue)",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "Le soir tombait sur le village et les familles rentraient des champs. Dans la cuisine de Léa, la soupe chauffait doucement et la table était déjà mise pour cinq personnes.\n\nLes enfants qui ont mangé leurs gâteau ce sont couchés tôt, malgrés que il fesait nuit depuis à peine une heure. Léa les a bordé un par un, puis elle est redescendu pour ranger la vaisselle.\n\nSon mari est rentré un peu plus tard. Il a posé ses bottes près de la porte, s'est lavé les mains et s'est assis sans rien dire. Ils ont mangé la soupe en parlant de la récolte de pommes de terre, qui s'annonçait bonne cette année.\n\nAprès le repas, ils sont sortis un moment sur le pas de la porte. Les étoiles apparaissaient une à une au-dessus du clocher. Léa a pensé que rien, dans sa vie, ne valait ce moment tranquille, et elle a pris la main de son mari.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Fautes plantées : « leurs gâteau », « ce sont couchés », « malgrés que il fesait », « bordé », « redescendu » (accords et orthographe).",
+    "juge": "J9-langue",
+    "citation": "Les enfants qui ont mangé leurs gâteau ce sont couchés tôt, malgrés que il fesait nuit depuis à peine une heure.",
+    "reussitesExigees": 2
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "piege-rien-appris",
+  "title": "Piège : texte agréable et concret en apparence, mais le lecteur n'apprend ni n'applique rien (J14-transformation)",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "La marche est une activité que beaucoup de gens aiment. On sort de chez soi, on met un pied devant l'autre, et le paysage change peu à peu. Certains marchent le matin, d'autres le soir, d'autres encore pendant leur pause de midi.\n\nIl y a des marcheurs qui préfèrent la campagne et d'autres qui préfèrent la ville. Chacun fait comme il l'entend. On croise des chiens, des enfants, des vieux messieurs en casquette, des joggeurs pressés qui nous dépassent en soufflant.\n\nOn marche, on regarde, on respire, et la journée s'écoule doucement. Les arbres sont toujours là, les nuages aussi. Parfois il pleut, parfois il fait beau. La marche accompagne les saisons et les humeurs, elle ne juge personne.\n\nCertains disent que la marche est bonne pour la santé, d'autres qu'elle est bonne pour le moral. Les deux se défendent. Ce qui est sûr, c'est qu'il n'y a pas une seule façon de marcher, et que chacun trouve la sienne avec le temps.\n\nEn somme, la marche est une belle chose, simple et accessible à presque tous. Il y aurait encore beaucoup à en dire, mais l'essentiel est là : marcher, c'est marcher.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Aucune chose apprise : pas de fait, pas de méthode, pas de chiffre, rien à essayer après la lecture.",
+    "juge": "J14-transformation",
+    "citation": "En somme, la marche est une belle chose, simple et accessible à presque tous.",
+    "reussitesExigees": 2
+  }
+}

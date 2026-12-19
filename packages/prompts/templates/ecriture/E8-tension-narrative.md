@@ -76,6 +76,7 @@ RÈGLES
 7. Garde la voix de l'auteur : ton texte doit être indiscernable de celui qu'il remplace. Aucun superlatif non étayé, aucune promesse de résultat, aucune formule de bande-annonce.
 8. Balises : le texte de remplacement peut contenir les balises déjà présentes autour de lui. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. Ne supprime AUCUNE balise existante, et n'en ajoute aucune : leur présence ou leur absence a été décidée à la rédaction, en fonction du moule.
 9. Ne touche pas au premier mot du livre ni à sa dernière phrase : l'introduction et la conclusion ont leurs propres prompts.
+10. Ne retire ni n'obscurcis jamais la phrase de repère d'une ouverture. La tension porte sur le « comment », jamais sur le sujet. Aucune peur ni urgence fabriquée.
 
 FORMAT DE SORTIE
 

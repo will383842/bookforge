@@ -23,7 +23,16 @@ import {
   type RunPlanStep,
 } from "@bookforge/shared";
 import { loadTemplates } from "@bookforge/prompts";
-import { knownVariables, resolveVariables, type PieceEcrite, type RunContext } from "./context";
+import { buildJudgePrompt, compilePrompt } from "@bookforge/prompts";
+import {
+  exigencesDuLivre,
+  knownVariables,
+  narrationPourPrompt,
+  resolveVariables,
+  type PieceEcrite,
+  type RunContext,
+} from "./context";
+import { contexteDuJuge } from "./tribunal";
 
 /* ------------------------------------------------------------------ fixtures */
 
@@ -320,5 +329,287 @@ describe("chaque variable demandée par un gabarit a une source (docs/07 §2)", 
       }
     }
     expect(impardonnables, "variables sans source dans un gabarit du lot 3").toEqual([]);
+  });
+});
+
+/* ============================ plan de clarté 1.3 / 1.4 : histoires, limite, fuite des noms */
+
+const NOM = "NOM-TEMOIN";
+const SOURCE = "SOURCE-TEMOIN";
+
+function histoire(id: string, titre: string) {
+  return {
+    id,
+    title: titre,
+    summary:
+      "Une histoire vraie, racontée en un paragraphe assez long pour passer le seuil de quatre-vingts caractères.",
+    protagonist: "Une personne",
+    illustrates: "un concept",
+    hook: "Accroche.",
+    emotion: "curiosite",
+  };
+}
+
+function contexteDeChapitre(
+  index: number,
+  extra: Partial<RunContext> = {},
+): RunContext & { outputs: Map<string, unknown> } {
+  const sorties = new Map<string, unknown>([
+    [
+      "R4",
+      {
+        stories: [histoire("hist-2", "Le lundi de Nadia"), histoire("hist-3", "Le jeudi de Paul")],
+      },
+    ],
+    [
+      "A4",
+      {
+        briefs: [
+          {
+            position: 2,
+            workingTitle: "Un",
+            brief: { objective: "o", openingStory: "[hist-2] Nadia." },
+          },
+          {
+            position: 3,
+            workingTitle: "Deux",
+            brief: { objective: "o", openingStory: "[hist-3] Paul." },
+          },
+        ],
+      },
+    ],
+    ["S6", { storyRule: { maxWordsWithoutStory: 450, rationale: "r" } }],
+  ]);
+  return contexte({
+    step: etape(`E3:chapitre:${index}`, { chapterIndex: index }),
+    outputs: sorties,
+    ...extra,
+  }) as RunContext & { outputs: Map<string, unknown> };
+}
+
+describe("E3 et E2 reçoivent les histoires de LEUR chapitre", () => {
+  it("le chapitre 2 reçoit ses histoires et pas celles du chapitre 3", () => {
+    const valeurs = resolveVariables(["chapterStories"], contexteDeChapitre(2));
+    expect(valeurs.chapterStories).toContain("hist-2");
+    expect(valeurs.chapterStories).not.toContain("hist-3");
+    expect(valeurs.chapterStories).not.toContain("Le jeudi de Paul");
+  });
+
+  it("un chapitre sans histoire réservée le dit clairement", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.set("A4", {
+      briefs: [{ position: 2, workingTitle: "Un", brief: { objective: "o" } }],
+    });
+    expect(resolveVariables(["chapterStories"], ctx).chapterStories).toContain("AUCUNE histoire");
+  });
+
+  it("une scène composée, quand un autre chapitre cite sa réserve : aucune histoire, journal vide", () => {
+    const evenements: string[] = [];
+    const ctx = contexteDeChapitre(2, { journal: (evenement) => evenements.push(evenement) });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "Un",
+          brief: { objective: "o", openingStory: "Scène composée : Imaginez un lundi matin." },
+        },
+        {
+          position: 3,
+          workingTitle: "Deux",
+          brief: { objective: "o", openingStory: "[hist-3] Paul." },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("AUCUNE histoire");
+    expect(texte).not.toContain("hist-");
+    expect(texte).not.toContain("Le jeudi de Paul");
+    expect(evenements).toEqual([]);
+  });
+
+  it("un ancien run sans identifiant : la réserve entière, avec la consigne, et un journal sans texte", () => {
+    const evenements: { evenement: string; details: Record<string, unknown> }[] = [];
+    const ctx = contexteDeChapitre(2, {
+      journal: (evenement, details) => evenements.push({ evenement, details }),
+    });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "Un",
+          brief: { objective: "o", openingStory: "Une scène du lundi matin, sans repère." },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("hist-2");
+    expect(texte).toContain("hist-3");
+    expect(texte).toContain("n'utiliser que celle que décrit le brief, sinon aucune");
+    expect(texte).not.toContain("AUCUNE histoire");
+    expect(evenements).toHaveLength(1);
+    expect(JSON.stringify(evenements)).not.toContain("lundi matin");
+    expect(JSON.stringify(evenements)).not.toContain("Nadia");
+  });
+
+  it("le titre est reconnu malgré guillemets, casse et accents, dans openingStory seulement", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "Le jeudi de Paul",
+          brief: { objective: "Le jeudi de Paul", openingStory: "« LE LUNDI DE NADIA »" },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("hist-2");
+    expect(texte).not.toContain("hist-3");
+    ctx.outputs.set("R4", { stories: [histoire("hist-9", "Élève à l'écoute")] });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "x",
+          brief: { objective: "o", openingStory: "eleve a l'ecoute" },
+        },
+      ],
+    });
+    expect(resolveVariables(["chapterStories"], ctx).chapterStories).toContain("hist-9");
+  });
+
+  it("un titre ambigu (deux histoires) ne choisit pas : réserve entière et consigne", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.set("R4", {
+      stories: [histoire("a-1", "Le lundi"), histoire("a-2", "Le lundi de Nadia")],
+    });
+    ctx.outputs.set("A4", {
+      briefs: [
+        {
+          position: 2,
+          workingTitle: "x",
+          brief: { objective: "o", openingStory: "Le lundi de Nadia, à la maison." },
+        },
+      ],
+    });
+    const texte = resolveVariables(["chapterStories"], ctx).chapterStories as string;
+    expect(texte).toContain("a-1");
+    expect(texte).toContain("a-2");
+    expect(texte).toContain("sinon aucune");
+  });
+
+  it("R4 absent lève l'erreur de fromStep", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.delete("R4");
+    expect(() => resolveVariables(["chapterStories"], ctx)).toThrow(/R4/);
+  });
+
+  it("la limite fournie à E3 est égale à celle fournie à J6", () => {
+    const ctx = contexteDeChapitre(2);
+    const limiteE3 = resolveVariables(["storyWordLimit"], ctx).storyWordLimit;
+    expect(limiteE3).toContain("450");
+    const pourJ6 = contexteDuJuge("J6-ennui", ctx);
+    expect(pourJ6).toBeDefined();
+    expect(pourJ6).toContain(limiteE3);
+  });
+
+  it("sans S6, la limite est déclarée absente et aucun seuil n'est inventé", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.delete("S6");
+    const limite = resolveVariables(["storyWordLimit"], ctx).storyWordLimit;
+    expect(limite).toContain("S6 absent");
+    expect(limite).not.toMatch(/\b\d{3}\b/);
+    expect(contexteDuJuge("J6-ennui", ctx)).toContain(limite);
+  });
+
+  it("le juge ne dit plus que le mantra doit revenir d'une unité à l'autre", () => {
+    const pourJ5 = contexteDuJuge("J5-anti-redondance", contexteDeChapitre(2)) ?? "";
+    expect(pourJ5).not.toContain("DOIT revenir d'une unité à l'autre");
+    expect(pourJ5).toContain("revient environ trois fois");
+  });
+});
+
+describe("les rédacteurs ne reçoivent que les analogies retenues", () => {
+  it("rejected (images signature, noms d'auteurs) ne part jamais", () => {
+    const ctx = contexteDeChapitre(2);
+    ctx.outputs.set("R5", {
+      analogies: [{ concept: "c", analogy: "La boîte à chaussures", mapping: "m", limit: "l" }],
+      rejected: [{ concept: "c", analogy: "IMAGE-SIGNATURE-TEMOIN de AUTEUR-TEMOIN", reason: "r" }],
+      sources: [],
+    });
+    const texte = JSON.stringify(resolveVariables(["analogies"], ctx).analogies);
+    expect(texte).toContain("La boîte à chaussures");
+    expect(texte).not.toContain("IMAGE-SIGNATURE-TEMOIN");
+    expect(texte).not.toContain("AUTEUR-TEMOIN");
+  });
+});
+
+describe("aucun nom de profil ni source d'inspiration ne part dans une consigne", () => {
+  const profil = {
+    name: NOM,
+    mechanics: {
+      structure: "Une histoire puis une règle.",
+      rhythm: "Court.",
+      readerRelation: "Vous.",
+      devices: ["Un cas"],
+      avoids: ["Le jargon"],
+      analysisSources: [SOURCE],
+      inspiredBy: SOURCE,
+    },
+  };
+
+  it("narrationPourPrompt ne rend que les procédés", () => {
+    const propre = narrationPourPrompt(profil);
+    expect(JSON.stringify(propre)).not.toContain(NOM);
+    expect(JSON.stringify(propre)).not.toContain(SOURCE);
+    expect(Object.keys(propre ?? {}).sort()).toEqual(
+      ["avoids", "devices", "readerRelation", "rhythm", "structure"].sort(),
+    );
+  });
+
+  it("les deux résolveurs et tout le catalogue compilé en sont exempts", () => {
+    const ctx = contexte({ narration: profil });
+    const { narration, narrationProfile } = resolveVariables(
+      ["narration", "narrationProfile"],
+      ctx,
+    );
+    expect(narration).not.toContain(NOM);
+    expect(narration).not.toContain(SOURCE);
+    expect(narrationProfile).not.toContain(SOURCE);
+    for (const gabarit of loadTemplates()) {
+      // Une valeur DISTINCTE par variable : si un autre résolveur laissait fuir le nom du
+      // profil, il serait vu ici (une valeur « x » partout ne montrerait rien).
+      const values = Object.fromEntries(
+        gabarit.variables.map((v) => {
+          try {
+            const resolue = resolveVariables([v], ctx)[v];
+            if (typeof resolue === "string") return [v, resolue];
+          } catch {
+            // variable qui exige une étape absente du contexte d'essai : valeur factice
+          }
+          return [v, `VALEUR-FACTICE-${v}`];
+        }),
+      );
+      const { content } = compilePrompt(gabarit, { values });
+      expect(content, gabarit.key).not.toContain(NOM);
+      expect(content, gabarit.key).not.toContain(SOURCE);
+    }
+  });
+
+  it("l'appel au juge des consignes n'en contient pas non plus", () => {
+    const ctx = contexte({ narration: profil });
+    const exigences = exigencesDuLivre(ctx);
+    expect(exigences.join("\n")).toContain("fourni à E1");
+    const appel = buildJudgePrompt({
+      prompts: [{ key: "E1-voix-auteur", content: "x" }],
+      identityCard: "{}",
+      requirements: exigences,
+    });
+    expect(appel).not.toContain(NOM);
+    expect(appel).not.toContain(SOURCE);
+  });
+
+  it("sans profil, le juge lit « aucun profil imposé »", () => {
+    expect(exigencesDuLivre(contexte()).join("\n")).toContain("aucun profil imposé");
   });
 });
