@@ -78,7 +78,14 @@ describe("reponseDejaPayee", () => {
   });
 
   it("ne lit que `outcome: ok` (ni schema_retry, ni error, ni réserve)", async () => {
-    for (const outcome of ["schema_retry", "error", "quota_paused", "reservee", "soldee"]) {
+    for (const outcome of [
+      "schema_retry",
+      "error",
+      "quota_paused",
+      "reservee",
+      "soldee",
+      "refusee",
+    ]) {
       const { prisma } = faux([ligne({ outcome })]);
       expect(await reponseDejaPayee(prisma, demande)).toBeUndefined();
     }
