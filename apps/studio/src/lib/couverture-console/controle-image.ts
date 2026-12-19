@@ -15,6 +15,12 @@ import { ECART_PROPORTIONS_MAX, LARGEUR_MINIMALE_PX } from "@bookforge/visuals/c
 export const POIDS_MAX_OCTETS = 40 * 1024 * 1024;
 /** Une cote au-delà de ceci n'est pas une image de couverture. */
 export const COTE_MAX_PX = 20_000;
+/**
+ * Nombre total de points au-delà duquel l'image n'est plus affichable sans risque pour la
+ * mémoire (un PNG de 12 Mo peut annoncer 20 000 × 20 000 points). 80 millions : le double
+ * d'une couverture dépliée très haute définition.
+ */
+export const POINTS_MAX = 80_000_000;
 
 export interface Cotes {
   readonly largeurPx: number;
@@ -48,6 +54,8 @@ function lirePng(o: Uint8Array): Cotes | null {
   if (o.length < 24) return null;
   const v = new DataView(o.buffer, o.byteOffset, o.byteLength);
   if (String.fromCharCode(o[12] ?? 0, o[13] ?? 0, o[14] ?? 0, o[15] ?? 0) !== "IHDR") return null;
+  // L'en-tête d'un PNG fait toujours 13 octets : autre chose = fichier abîmé ou fabriqué.
+  if (v.getUint32(8) !== 13) return null;
   return { largeurPx: v.getUint32(16), hauteurPx: v.getUint32(20) };
 }
 
@@ -105,6 +113,13 @@ export function controlerImage(octets: Uint8Array, attendues: Cotes | null): Ver
     return refuser(
       "trop_grande",
       `Image démesurée : ${largeurPx} × ${hauteurPx} px, maximum ${COTE_MAX_PX} px de chaque côté.`,
+    );
+  }
+  if (largeurPx * hauteurPx > POINTS_MAX) {
+    const millions = (n: number): string => String(Math.round(n / 1_000_000));
+    return refuser(
+      "trop_grande",
+      `Image démesurée : ${largeurPx} × ${hauteurPx} px, soit ${millions(largeurPx * hauteurPx)} millions de points, maximum ${millions(POINTS_MAX)} millions. Réduis-la avant de la déposer.`,
     );
   }
   if (largeurPx < LARGEUR_MINIMALE_PX) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlerImage, POIDS_MAX_OCTETS } from "./controle-image";
+import { controlerImage, POIDS_MAX_OCTETS, POINTS_MAX } from "./controle-image";
 import { fauxJpeg, faussePng } from "./images-test";
 
 const COTES = { largeurPx: 3900, hauteurPx: 2850 };
@@ -153,5 +153,31 @@ describe("controlerImage : lecture du JPEG segment par segment", () => {
   });
   it("deux octets seulement : format refusé", () => {
     expect(refus(controlerImage(Buffer.from([0xff, 0xd8]), COTES)).code).toBe("format");
+  });
+});
+
+describe("controlerImage : limite de pixels et longueur de l'en-tête PNG", () => {
+  it("la limite de pixels est explicite et raisonnable", () => {
+    expect(POINTS_MAX).toBe(80_000_000);
+  });
+  it("une image dont chaque côté passe mais dont le total dépasse la limite est refusée", () => {
+    // 12 000 × 9 000 = 108 millions de points : chaque côté est sous 20 000 px.
+    const v = refus(controlerImage(faussePng(12_000, 9_000), null));
+    expect(v.code).toBe("trop_grande");
+    expect(v.raison).toMatch(/millions de points/);
+  });
+  it("juste sous la limite : acceptée ; juste au-dessus : refusée", () => {
+    expect(controlerImage(faussePng(10_000, 8_000), null).accepte).toBe(true); // = 80 M
+    expect(refus(controlerImage(faussePng(10_000, 8_001), null)).code).toBe("trop_grande");
+  });
+  it("un PNG dont l'en-tête IHDR n'annonce pas 13 octets est illisible", () => {
+    const png = faussePng(3900, 2850);
+    png.writeUInt32BE(25, 8);
+    expect(refus(controlerImage(png, COTES)).code).toBe("illisible");
+  });
+  it("un PNG dont l'en-tête annonce 0 octet est illisible", () => {
+    const png = faussePng(3900, 2850);
+    png.writeUInt32BE(0, 8);
+    expect(refus(controlerImage(png, COTES)).code).toBe("illisible");
   });
 });
