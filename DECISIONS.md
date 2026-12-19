@@ -7493,3 +7493,29 @@ chantier du gabarit de secours le 2026-08-09 sans le câbler ; sept figures sur 
 « Second » en portaient encore la marque. La leçon se répète : un chantier nommé et non
 câblé n'est pas une dette, c'est un défaut qui attend. Il a été câblé le même jour que
 celui-ci.
+
+## D-160 — GitHub contrôle le code seul ; bascule des comptes A, B, C ; Studio gelé
+
+**Quoi.** Le code est écrit dans le cloud (forfait Max, routines) : ce que personne ne
+regarde doit être prouvé par une machine. `.github/workflows/gate.yml` lance `pnpm gate` sur
+chaque PR. En brouillon : passage léger (prettier, eslint, typecheck, typecheck-studio,
+build-worker). PR prête ou lancement manuel : passage complet (Postgres 5433 et Redis 6380 du
+`docker-compose.yml`, outils, Chromium, `pnpm gate`).
+
+**Garde contre le faux vert.** Avant les tests : échec si Postgres ou Redis ne répond pas.
+Après : échec si `restore.integration.test.ts`, `commands.integration.test.ts` ou
+`livre-dor.test.ts` n'a pas été exécuté ou contient un test ignoré (rapport JSON de vitest,
+écrit par `scripts/gate.mjs` seulement si `GATE_RAPPORTS` est défini).
+
+**Écriture des livres.** Crédits API, compte A, puis B, puis C, bascule automatique à
+l'épuisement. Le forfait Max sert au codage, pas à écrire les livres. Les mentions
+antérieures du compte unique sont remplacées.
+
+**Studio gelé.** Aucune évolution du Studio dans cette vague ; il reste vérifié (typage,
+tests) mais ne reçoit pas de fonctionnalité.
+
+**Deux tours de correction au plus** par tâche : relecture, une correction, une seconde
+relecture ; ensuite on décrit ce qui reste dans la PR au lieu de boucler.
+
+**Impact.** `_cover/` rejoint les exclusions d'eslint (déjà exclu de prettier) : ce sont des
+scripts de la machine de Will, aux chemins absolus voulus. Aucun test ni seuil modifié.

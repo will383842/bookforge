@@ -1,5 +1,7 @@
 # BookForge : plan pour des livres clairs, captivants et lisibles à toute page
 
+> **Note du 2026-12-19.** Trois points de ce plan sont remplacés (voir D-160 et `REPRENDRE.md`) : les mentions du compte API unique (écriture par les crédits API, compte A, puis B, puis C, bascule automatique), celles de la couverture par OpenAI (l'image de couverture est créée par Will dans ChatGPT), et l'interdiction d'écrire des chapitres en parallèle (vers la ligne 329). La règle « un seul écrivain à la fois sur `context.ts` » (vers la ligne 349) reste valable.
+
 Lecture seule respectée : rien modifié, aucun test lancé. Chemins relatifs à `la racine du dépôt`. « Vérifié » = lu dans le code ; « Supposé » = regroupé en § 4.
 
 ## 0. Verdict
