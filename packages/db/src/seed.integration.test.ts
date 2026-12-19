@@ -5,7 +5,7 @@
  *
  * Ce que ce fichier PROUVE, contre une vraie base PostgreSQL :
  *  1. `runSeeds` exécuté DEUX FOIS produit exactement le même référentiel — 9 moules,
- *     44 définitions de juges (22 clés × 2 langues), 4 profils de narration, 1 persona,
+ *     44 définitions de juges (22 clés × 2 langues), 5 profils de narration, 1 persona,
  *     57 gabarits hors phase `moule` (docs/03 §3, docs/07 §1, DECISIONS D-011) et, en
  *     plus, « la somme des gabarits déclarés par les moules seedés » (docs/10 §4) ;
  *  2. aucune clé unique n'est dédoublée par le second passage ;
@@ -184,7 +184,7 @@ describe("seeds idempotents sur une vraie base (docs/04 §3, docs/16 §1)", () =
     const disque = resolvePromptTemplates();
     expect(first.molds).toBe(9);
     expect(first.judges).toBe(46);
-    expect(first.narrationProfiles).toBe(4);
+    expect(first.narrationProfiles).toBe(5);
     expect(first.personas).toBe(1);
     expect(first.promptTemplates).toBe(expectedPromptTemplateCount());
     expect(first.corePromptTemplates).toBe(CORE_PROMPT_COUNT);
@@ -237,9 +237,9 @@ describe("seeds idempotents sur une vraie base (docs/04 §3, docs/16 §1)", () =
     expect(judges.filter((judge) => judge.language === "en")).toHaveLength(23);
   });
 
-  it("seede 4 profils de narration et 1 persona d'exemple (docs/03 §3)", (ctx) => {
+  it("seede 5 profils de narration et 1 persona d'exemple (docs/03 §3)", (ctx) => {
     const counts = captured(ctx, countsAfterSecond, "comptes après le second passage");
-    expect(counts.narrationProfiles).toBe(4);
+    expect(counts.narrationProfiles).toBe(5);
     expect(counts.personas).toBe(1);
   });
 

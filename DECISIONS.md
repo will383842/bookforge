@@ -7523,3 +7523,17 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## D-168 — Cinquième profil de narration, neutre (4a.3-A)
+
+**Quoi.** Ajout du profil « Voix frontale qui démonte les idées reçues » : le style franc de la
+maquette « L'autoroute du millionnaire » n'avait aucun profil, donc aucune recette en 4a.3-B.
+La garde de `seed.ts` passe de 4 à 5 profils ; docs/03 et les comptes de
+`seed.integration.test.ts` suivent.
+
+**Pourquoi.** Arbitrage du pilote. Le texte est neutre : ni le titre, ni l'auteur, ni aucun nom
+d'inspiration. Un test de noms interdits (insensible à la casse et aux accents) le garantit pour
+toutes les recettes.
+
+**Impact.** `narrationPourPrompt` rend le même objet qu'avant (liste blanche) : la recette ne part
+dans aucune consigne avant 4a.3-B, un test du worker le prouve.

@@ -144,4 +144,33 @@ export const NARRATION_SEEDS: readonly NarrationSeed[] = [
       },
     }),
   },
+  {
+    name: "Voix frontale qui démonte les idées reçues",
+    mechanics: narrationMechanicsSchema.parse({
+      structure:
+        "Une idée reçue posée sans détour, puis ce qu'elle coûte vraiment, puis la démonstration qui la remplace, puis un geste simple à faire.",
+      rhythm:
+        "Phrases courtes et directes, un paragraphe par idée. Une phrase plus longue seulement pour démontrer.",
+      readerRelation:
+        "Franc et respectueux : on dit les choses nettement, on ne se moque jamais du lecteur ni de ses habitudes.",
+      devices: [
+        "L'idée reçue citée telle qu'on l'entend, puis renversée",
+        "Un exemple concret avant chaque affirmation importante",
+        "Une question directe au lecteur",
+      ],
+      avoids: [
+        "La brutalité sans démonstration",
+        "Le mépris envers ceux qui pensent autrement",
+        "Toute promesse de résultat",
+      ],
+      analysisSources: ["Traits généraux de l'essai direct grand public"],
+      recette: {
+        ouverture: "Une idée reçue énoncée telle quelle, puis contredite en une phrase.",
+        moteur: "Ce que l'idée reçue coûte, puis la démonstration qui la remplace, pas à pas.",
+        histoiresParChapitre: { min: 1, max: 2 },
+        placeDuPrincipe: "Le principe est dit dès la deuxième phrase, la preuve vient ensuite.",
+        fin: "Un geste simple à faire dès aujourd'hui.",
+      },
+    }),
+  },
 ];

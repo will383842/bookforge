@@ -285,8 +285,8 @@ export function checkSeedInvariants(): string[] {
         `${JUDGE_SEEDS.length} déclarées.`,
     );
   }
-  if (NARRATION_SEEDS.length !== 4) {
-    problems.push(`4 profils de narration attendus (docs/03 §3), ${NARRATION_SEEDS.length}.`);
+  if (NARRATION_SEEDS.length !== 5) {
+    problems.push(`5 profils de narration attendus (docs/03 §3), ${NARRATION_SEEDS.length}.`);
   }
   if (PERSONA_SEEDS.length !== 1) {
     problems.push(`1 persona d'exemple attendu (docs/03 §3), ${PERSONA_SEEDS.length}.`);
