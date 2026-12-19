@@ -7537,6 +7537,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
 
 ## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
 ## D-176 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 ## D-168 — Cinquième profil de narration, neutre (4a.3-A)
