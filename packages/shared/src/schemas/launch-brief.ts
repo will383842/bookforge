@@ -17,6 +17,16 @@ export const BRIEF_MODES = ["api", "forfait"] as const;
 /** D'où vient une histoire ou un fait fourni par l'auteur. */
 export const BRIEF_ORIGINES = ["auteur", "document", "entretien"] as const;
 
+/** La chaîne d'écriture « clarté » : absente = ancienne chaîne, sans exception. */
+export const BRIEF_CHAINES = ["clarte-1"] as const;
+
+/**
+ * Où la marque de l'auteur peut paraître : nulle part, à la fin du livre seulement
+ * (pages finales), ou dans tout le livre. Correspond à `brand` : aucune / mention-discrete /
+ * livre-de-marque (voir `questionnaireVersLivre`).
+ */
+export const BRIEF_PLACES_MARQUE = ["aucune", "fin", "livre"] as const;
+
 const MSG_NUL = "Le texte contient un caractère nul (NUL), que la base refuse : retire-le.";
 
 /** Texte libre : borné, sans caractère NUL (PostgreSQL le refuse, mieux vaut le dire ici). */
@@ -37,6 +47,18 @@ export const briefElementSchema = z
     }),
     /** Précision libre et facultative (« chapitre 3 du rapport 2024 »). */
     precision: chaine(200).optional(),
+  })
+  .strict();
+
+/**
+ * Une histoire de l'auteur : un élément, plus deux indications facultatives sur sa
+ * publication. `accordPublication` : l'auteur a dit qu'on peut la publier telle quelle
+ * (vrais noms compris). `nomsChanges` : les noms sont déjà changés dans le texte fourni.
+ */
+export const briefHistoireSchema = briefElementSchema
+  .extend({
+    accordPublication: z.boolean().optional(),
+    nomsChanges: z.boolean().optional(),
   })
   .strict();
 
@@ -67,11 +89,15 @@ export const launchBriefSchema = z
     lecteur: texte(500, "Le lecteur est vide."),
     promesse: texte(500, "La promesse est vide."),
     style: briefStyleSchema,
-    histoires: z.array(briefElementSchema).max(30).default([]),
+    histoires: z.array(briefHistoireSchema).max(30).default([]),
     faits: z.array(briefElementSchema).max(50).default([]),
     mode: z.enum(BRIEF_MODES),
     nomAuteur: texte(120, "Le nom d'auteur est vide."),
     biographie: briefBiographieSchema,
+    /** Chaîne d'écriture. Absente = ancienne chaîne (jamais déduite d'autre chose). */
+    chaine: z.enum(BRIEF_CHAINES).optional(),
+    /** Place de la marque. Absente = comportement d'avant. */
+    placeMarque: z.enum(BRIEF_PLACES_MARQUE).optional(),
   })
   .strict();
 
