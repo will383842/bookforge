@@ -45,14 +45,14 @@ export async function SanteCompacte(): Promise<ReactNode> {
   if (nombre === 0) {
     return (
       <div
-        className="flex items-center gap-2 px-3 py-2 text-xs text-encre-douce"
+        className="flex items-center gap-2 px-3 py-2 text-sm text-menu-doux"
         data-testid="systeme-ok"
       >
-        <CircleCheck aria-hidden className="size-3.5 text-succes" />
+        <CircleCheck aria-hidden className="size-4 text-[#6fbf8c]" />
         <span>Système opérationnel</span>
         <span aria-hidden>·</span>
         <span className="flex items-center gap-1">
-          <Library aria-hidden className="size-3.5" />
+          <Library aria-hidden className="size-4" />
           {etat.livres}
         </span>
       </div>
@@ -65,14 +65,16 @@ export async function SanteCompacte(): Promise<ReactNode> {
       href={`#${ANCRE_ALERTES}`}
       data-testid="systeme-probleme-compact"
       className={cn(
-        "mx-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium",
+        "mx-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium",
         grave
           ? "border-danger/40 bg-danger-doux text-danger"
           : "border-alerte/40 bg-alerte-doux text-alerte",
       )}
     >
-      <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
-      {nombre} problème{nombre > 1 ? "s" : ""} — voir le détail
+      <AlertTriangle aria-hidden className="size-4 shrink-0" />
+      {etat.base
+        ? `${nombre} problème${nombre > 1 ? "s" : ""} — voir le détail`
+        : "Base éteinte — voir le détail"}
     </a>
   );
 }

@@ -1,8 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Le design system du Studio (docs/14 §1) : « studio d'édition premium — fond neutre
- * chaud, une couleur d'accent (indigo profond), typographie éditoriale, beaucoup d'air ».
+ * Le design system de la console : fond ivoire, menu mocha, action brique (voir la maquette).
  *
  * Les couleurs vivent ICI, en variables : un thème clair/sombre se change en un endroit,
  * et les contrastes AA (docs/14 §3.6) se vérifient sur une palette, pas sur trois cents
@@ -10,72 +9,98 @@
  */
 
 @theme {
-  /* Fond neutre CHAUD — jamais un gris bleu d'application technique. */
-  --color-fond: oklch(98.5% 0.006 85);
-  --color-fond-carte: oklch(100% 0 0);
-  --color-fond-doux: oklch(96.2% 0.008 85);
-  --color-bord: oklch(89% 0.008 85);
-  --color-encre: oklch(22% 0.012 60);
-  --color-encre-douce: oklch(45% 0.012 60);
+  /* Charte de la console (docs du 19/12, maquette/style.css). Les NOMS de jetons sont ceux
+     de l'ancien Studio : les anciens écrans suivent la charte sans être touchés. Aucune
+     teinte entre 170° et 260° (pas de bleu) — un test le garde. */
+  --color-fond: #faf8f3;
+  --color-fond-carte: #ffffff;
+  --color-fond-doux: #f0e9da;
+  --color-bord: #7d7364;
+  --color-bord-doux: #e6dcc4;
+  --color-encre: #1a1815;
+  --color-encre-douce: #524b41;
 
-  /* Indigo profond : l'accent unique. */
-  --color-accent: oklch(45% 0.17 275);
-  --color-accent-doux: oklch(94% 0.03 275);
-  --color-accent-encre: oklch(100% 0 0);
+  /* Menu mocha. */
+  --color-menu: #2a2520;
+  --color-menu-survol: #3d362f;
+  --color-menu-encre: #f7f3ea;
+  --color-menu-doux: #b5aa9c;
+  --color-menu-filet: #4a4239;
 
-  /* Statuts — chacun tient son contraste AA sur le fond de sa pastille. */
-  --color-succes: oklch(45% 0.13 155);
-  --color-succes-doux: oklch(94% 0.04 155);
-  --color-alerte: oklch(50% 0.14 70);
-  --color-alerte-doux: oklch(95% 0.05 70);
-  --color-danger: oklch(48% 0.19 25);
-  --color-danger-doux: oklch(95% 0.04 25);
+  /* Brique : l'action. */
+  --color-accent: #b23f16;
+  --color-accent-fort: #8c3010;
+  --color-accent-doux: #f5e3d8;
+  --color-accent-encre: #ffffff;
+  --color-corail: #eb8560;
 
-  /* Les deux familles sont CHARGÉES par `next/font` dans la coque, qui pose ces deux
-     variables. Elles étaient nommées ici sans jamais être chargées : la « typographie
-     éditoriale » de docs/14 §1 retombait sur les polices système. */
+  /* Statuts — chacun tient 4,5:1 sur le fond de sa pastille. */
+  --color-succes: #1c5b38;
+  --color-succes-doux: #d9ecdf;
+  --color-or: #e5a419;
+  --color-alerte: #6b4700;
+  --color-alerte-doux: #fbeccb;
+  --color-danger: #8c1d5e;
+  --color-danger-doux: #f6dcea;
+
+  /* Manrope pour l'interface, Fraunces italique pour le seul accent. Servies par
+     l'application (next/font/local) : aucun appel à un service externe à l'ouverture.
+     Le texte du manuscrit et les titres (`font-edition`) sont en serif DROIT du système :
+     Fraunces n'est chargée qu'en italique 400 et les mettrait tous en italique. */
   --font-ui: var(--police-ui), ui-sans-serif, system-ui, sans-serif;
-  --font-edition: var(--police-edition), ui-serif, Georgia, serif;
+  --font-edition: ui-serif, Georgia, "Times New Roman", serif;
+  --font-accent: var(--police-accent), ui-serif, Georgia, serif;
 
-  --radius-carte: 0.75rem;
-}
+  /* Aucun texte sous 14 px : les anciens écrans qui disaient text-xs suivent. */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.35;
 
-/* Thème sombre : la même palette, retournée — automatique (docs/14 §1). */
-@media (prefers-color-scheme: dark) {
-  @theme {
-    --color-fond: oklch(18% 0.008 60);
-    --color-fond-carte: oklch(22% 0.01 60);
-    --color-fond-doux: oklch(25% 0.01 60);
-    --color-bord: oklch(32% 0.01 60);
-    --color-encre: oklch(95% 0.006 85);
-    --color-encre-douce: oklch(75% 0.01 85);
-    --color-accent: oklch(72% 0.15 275);
-    --color-accent-doux: oklch(30% 0.06 275);
-    --color-accent-encre: oklch(18% 0.008 60);
-    --color-succes: oklch(75% 0.14 155);
-    --color-succes-doux: oklch(28% 0.05 155);
-    --color-alerte: oklch(78% 0.13 70);
-    --color-alerte-doux: oklch(30% 0.05 70);
-    --color-danger: oklch(72% 0.17 25);
-    --color-danger-doux: oklch(30% 0.06 25);
-  }
+  --radius-carte: 1.25rem;
 }
 
 html {
-  color-scheme: light dark;
+  /* La charte est claire : le menu mocha porte le contraste, pas un thème sombre. */
+  color-scheme: light;
+  /* Radios, cases et curseurs natifs : la brique, jamais le bleu du système. */
+  accent-color: var(--color-accent);
 }
 
 body {
   background: var(--color-fond);
   color: var(--color-encre);
   font-family: var(--font-ui);
-  font-feature-settings: "cv02", "cv03", "cv04";
+}
+
+/* Accent éditorial : un mot en Fraunces italique dans un titre. */
+.accent-italique {
+  font-family: var(--font-accent);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--color-accent);
+}
+
+/* Le menu et ses liens ont un focus clair sur fond mocha. */
+[data-menu] :where(a, button):focus-visible {
+  outline-color: var(--color-menu-encre);
+}
+
+/* Aucun défilement horizontal de la page, et RIEN n'est masqué : ce qui est large défile
+ * dans son propre conteneur (tableaux, blocs de texte préformaté). Masquer le débordement
+ * de la page resterait un défaut, seulement invisible aux tests. */
+pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 /* Le focus clavier est VISIBLE partout : docs/14 §3.6 exige une navigation clavier
  * complète, et un anneau de focus discret au point d'être invisible ne l'est pas. */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--color-menu);
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
@@ -103,4 +128,10 @@ body {
 
 .en-cours {
   animation: pulsation-douce 1.8s ease-in-out infinite;
+}
+
+/* Une rangée d'étapes (liste ordonnée en flex) passe à la ligne plutôt que de déborder sur
+ * un écran étroit : les étiquettes sont plus larges avec la charte (14 px, gras). */
+main ol.flex {
+  flex-wrap: wrap;
 }

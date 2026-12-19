@@ -1,24 +1,29 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { Inter, Source_Serif_4 } from "next/font/google";
+import localFont from "next/font/local";
 import { BandeauSysteme, SanteCompacte } from "@/components/barre-systeme";
-import { BarreLaterale } from "@/components/barre-laterale";
+import { CoqueMenu } from "@/components/coque-menu";
+import { FrontiereErreur } from "@/components/frontiere-erreur";
+import { TemoinHorsLigne } from "@/components/ui";
 import { Raccourcis } from "@/components/raccourcis";
 import "./globals.css";
 
 /**
- * Les deux polices de docs/14 §1 : « Inter UI + une serif d'affichage pour les titres de
- * livres ». Elles étaient NOMMÉES dans la palette et jamais chargées — la « typographie
- * éditoriale » retombait donc sur `system-ui` et `Georgia`.
- *
- * `next/font` les auto-héberge au build : aucun appel réseau à l'exécution, ce qui compte
- * pour une application locale qui doit fonctionner sans connexion.
+ * Les polices de la charte, SERVIES PAR L'APPLICATION (copiées dans `components/polices`) :
+ * aucun appel à un service externe, ni à l'ouverture ni au build. Manrope pour l'interface,
+ * Fraunces italique pour l'accent.
  */
-const inter = Inter({ subsets: ["latin"], variable: "--police-ui", display: "swap" });
-const serif = Source_Serif_4({
-  subsets: ["latin"],
-  variable: "--police-edition",
+const manrope = localFont({
+  src: [
+    { path: "../components/polices/Manrope-Regular.ttf", weight: "400", style: "normal" },
+    { path: "../components/polices/Manrope-Bold.ttf", weight: "600 800", style: "normal" },
+  ],
+  variable: "--police-ui",
+  display: "swap",
+});
+const fraunces = localFont({
+  src: [{ path: "../components/polices/Fraunces-Italic.ttf", weight: "400", style: "italic" }],
+  variable: "--police-accent",
   display: "swap",
 });
 
@@ -38,57 +43,39 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 /**
- * La coque du Studio (docs/14 §1-2) : une barre latérale permanente, et la page.
+ * La coque de la console : le menu à gauche (ouvrable par un bouton sur téléphone) et la page.
  *
- * La barre latérale remplace trois liens texte serrés en haut à droite. Elle montre en
- * permanence CE QUI EXISTE et OÙ L'ON EST — les deux choses qu'une application de travail
- * ne doit jamais faire chercher. Elle porte aussi la santé du système à son pied : l'endroit
- * le plus stable de l'écran pour un témoin qu'on veut voir sans le chercher.
+ * Elle s'affiche MÊME quand PostgreSQL et Redis sont arrêtés : le témoin de santé ne lève
+ * jamais (il devient un message simple), et `FrontiereErreur` rattrape une page qui, elle,
+ * a besoin de la base — message en français et « Réessayer », jamais une page blanche.
  *
- * Le bandeau d'alerte, lui, est EN HAUT DU CONTENU et sur tous les écrans : « vert =
- * invisible » (docs/14 §2) ne vaut que si le rouge sort à coup sûr, quelle que soit la page
- * où l'on se trouve quand le problème survient.
- *
- * `lang="fr"` : « FR impeccable — l'UI d'un outil d'édition est sa première preuve de
- * sérieux » (docs/14 §1), et un lecteur d'écran doit savoir dans quelle langue lire.
+ * `lang="fr"` : un lecteur d'écran doit savoir dans quelle langue lire.
  */
 export default function RootLayout({ children }: { children: ReactNode }): ReactNode {
   return (
-    <html lang="fr" className={`${inter.variable} ${serif.variable}`}>
+    <html lang="fr" className={`${manrope.variable} ${fraunces.variable}`}>
       <body className="min-h-screen">
         <Raccourcis />
-        {/* Lien d'évitement : première tabulation de la page (docs/14 §3.6). */}
+        {/* Lien d'évitement : première tabulation de la page. */}
         <a
+          id="lien-evitement"
           href="#contenu"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-encre"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-fond-carte focus:px-4 focus:py-2 focus:text-encre"
         >
           Aller au contenu
         </a>
 
-        <div className="lg:grid lg:min-h-screen lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-          {/* La barre est `sticky` et non `fixed` : elle défile avec la page sur mobile, et
-              reste collée en haut de la fenêtre sur grand écran, sans jamais recouvrir le
-              contenu ni exiger de compenser sa largeur à la main. */}
-          <aside className="sticky top-0 z-30 flex flex-col gap-3 border-b border-bord bg-fond-carte/85 py-3 backdrop-blur lg:h-screen lg:border-b-0 lg:border-r lg:py-5">
-            <Link
-              href="/"
-              className="px-6 font-edition text-xl font-semibold tracking-tight lg:px-6"
-            >
-              BookForge <span className="text-encre-douce">Studio</span>
-            </Link>
+        <div className="lg:grid lg:min-h-screen lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+          <CoqueMenu pied={<SanteCompacte />} />
 
-            <BarreLaterale />
-
-            {/* Au PIED de la barre sur grand écran : le témoin de santé se lit toujours au
-                même endroit, ce qui est la condition pour qu'un changement se remarque. */}
-            <div className="lg:mt-auto">
-              <SanteCompacte />
-            </div>
-          </aside>
-
-          <main id="contenu" className="mx-auto w-full max-w-5xl px-6 py-10">
+          <main
+            id="contenu"
+            tabIndex={-1}
+            className="mx-auto w-full min-w-0 max-w-[90rem] px-4 py-8 sm:px-8 lg:px-12 lg:py-10"
+          >
+            <TemoinHorsLigne />
             <BandeauSysteme />
-            {children}
+            <FrontiereErreur>{children}</FrontiereErreur>
           </main>
         </div>
       </body>

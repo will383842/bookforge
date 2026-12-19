@@ -7887,3 +7887,11 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
   ancien livre sans plafond via cette commande. `launchUpdateRun` en pose déjà un (60 $ par défaut).
 - Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
   `neutraliserReponses` (3.5-b les reprend).
+
+## D-170 — Faits et histoires (4a.2-A) : verdict le plus sévère, réserve sur lien incertain
+
+**Quoi.** Un fait n'a qu'un verdict R3 : le plus sévère (refute > precaution > confirme), règle unique `verdictsLesPlusSeveres` partagée par `faits.ts` et `histoires.ts`. Une histoire au lien incertain (id absent de R3, ou faits réfutés existants et ni id ni source reconnue) est gardée avec une réserve. `histoiresDuLivre` reçoit `faits` obligatoirement. Adresses comparées sans schéma ni « www. », chemin sensible à la casse. Récits d'auteur blancs ignorés, numérotation `auteur-N` d'origine conservée.
+
+**Pourquoi.** Relecture de la PR 37 : un oubli de paramètre ou un ordre de verdicts ne doit jamais laisser passer du faux.
+
+**Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.
