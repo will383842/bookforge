@@ -244,7 +244,11 @@ test("refus tardif du moteur : « en attente » puis « refusée » avec sa rais
   );
   await expect(page.getByTestId("bouton-reprendre")).toBeDisabled();
   // Le moteur répond après coup : l'écran le montre sans que Will recharge la page.
-  await page.clock.runFor(60_000);
+  // Chaque lecture attend une vraie réponse du serveur : on avance l'horloge par pas.
+  await expect(async () => {
+    await page.clock.runFor(25_000);
+    await expect(page.getByTestId("retour-refusee")).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByTestId("retour-refusee")).toContainText(
     "Le moteur n'a pas pu prendre cette demande en compte",
   );
@@ -259,8 +263,10 @@ test("commande acceptée après coup : « prise en compte », sans recharger", a
   await page.getByTestId("bouton-reprendre").click();
   await page.getByRole("button", { name: "Oui, reprendre" }).click();
   await expect(page.getByTestId("retour-en_attente")).toBeVisible();
-  await page.clock.runFor(60_000);
-  await expect(page.getByTestId("retour-en_attente")).toHaveCount(0);
+  await expect(async () => {
+    await page.clock.runFor(25_000);
+    await expect(page.getByTestId("retour-en_attente")).toHaveCount(0, { timeout: 1_500 });
+  }).toPass({ timeout: 30_000 });
 });
 
 test("plafond 60 $ puis 80 $ sans quitter la page : deux commandes, deux identifiants", async ({
@@ -277,8 +283,10 @@ test("plafond 60 $ puis 80 $ sans quitter la page : deux commandes, deux identif
     await page.getByTestId("bouton-changer-plafond").click();
     await page.getByRole("button", { name: "Oui, changer" }).click();
     await expect(page.getByTestId("retour-en_attente")).toBeVisible();
-    await page.clock.runFor(60_000);
-    await expect(page.getByTestId("retour-en_attente")).toHaveCount(0);
+    await expect(async () => {
+      await page.clock.runFor(25_000);
+      await expect(page.getByTestId("retour-en_attente")).toHaveCount(0, { timeout: 1_500 });
+    }).toPass({ timeout: 30_000 });
   }
   const ids = corps.join("\n").match(/cmd-[0-9a-f-]{36}/g) ?? [];
   expect(new Set(ids).size).toBeGreaterThanOrEqual(2);
