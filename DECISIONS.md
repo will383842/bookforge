@@ -7524,7 +7524,7 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
-## D-161 — La garde d'argent : réserver avant chaque appel payant, solder après (tâche 2.4-a)
+## D-162 — La garde d'argent : réserver avant chaque appel payant, solder après (tâche 2.4-a)
 
 **Quoi.** Chaque appel payant de l'API facturée (`ApiKeyTransport.#appelerGarde`, seul endroit où
 il part) réserve son coût MAXIMAL auprès d'une `GardeDepense`, puis la solde au coût réel. Montants
