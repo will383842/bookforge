@@ -66,7 +66,11 @@ export function ListeBrouillons({ brouillons }: { brouillons: ResumeBrouillon[] 
                   <p className="break-words text-lg font-bold">{titre}</p>
                   <p className="text-sm text-encre-douce">
                     Question {b.etape + 1} sur {ECRANS.length} · modifié le{" "}
-                    {DATE.format(new Date(b.modifieLe))}
+                    {/* Le fuseau du serveur et celui du navigateur peuvent différer : le texte du
+                        serveur est gardé tel quel plutôt que d'échouer à l'hydratation. */}
+                    <time dateTime={b.modifieLe} suppressHydrationWarning>
+                      {DATE.format(new Date(b.modifieLe))}
+                    </time>
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

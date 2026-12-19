@@ -2,6 +2,7 @@
 
 import type { FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { Route } from "next";
 import Link from "next/link";
 import { Bouton, Carte, formaterDollars } from "@/components/ui";
 import {
@@ -86,6 +87,9 @@ export function Assistant({
     dollarsEnTexte(brouillonInitial.plafondCentimes),
   );
   const [plafondInvalide, setPlafondInvalide] = useState(false);
+  /** Vrai une fois la page « vivante » : ce que tu tapes avant serait perdu à l'hydratation. */
+  const [pret, setPret] = useState(false);
+  useEffect(() => setPret(true), []);
 
   const idRef = useRef(brouillonInitial.id);
   const versionRef = useRef(brouillonInitial.version);
@@ -265,7 +269,7 @@ export function Assistant({
               </div>
             )}
             <p className="mt-2 text-sm">
-              <Link href={lienFiche} className="underline">
+              <Link href={lienFiche as Route} className="underline">
                 Compléter la fiche
               </Link>{" "}
               <span className="text-encre-douce">(page Auteurs : le brouillon reste gardé)</span>
@@ -658,7 +662,12 @@ export function Assistant({
   }
 
   return (
-    <form onSubmit={soumettre} noValidate className="mx-auto max-w-2xl space-y-6">
+    <form
+      onSubmit={soumettre}
+      noValidate
+      data-pret={pret ? "oui" : "non"}
+      className="mx-auto max-w-2xl space-y-6"
+    >
       <div className="space-y-2">
         <p className="text-sm text-encre-douce">
           Question {b.etape + 1} sur {ECRANS.length}

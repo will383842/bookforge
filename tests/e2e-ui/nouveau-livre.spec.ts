@@ -41,6 +41,9 @@ test.beforeAll(async () => {
       cwd: RACINE,
       stdio: "ignore",
       shell: process.platform === "win32",
+      // Son propre groupe de processus : `pnpm` lance `next`, et tuer seulement `pnpm`
+      // laisserait un serveur orphelin sur le port.
+      detached: process.platform !== "win32",
       env: {
         ...process.env,
         BOOKFORGE_CONSOLE_DIR: dossier,
@@ -62,9 +65,19 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(() => {
-  serveur?.kill();
+  arreterServeur(serveur);
   if (dossier !== "") rmSync(dossier, { recursive: true, force: true });
 });
+
+function arreterServeur(enfant: ChildProcess | undefined): void {
+  if (enfant === undefined || enfant.pid === undefined) return;
+  try {
+    if (process.platform === "win32") enfant.kill();
+    else process.kill(-enfant.pid, "SIGTERM");
+  } catch {
+    // déjà arrêté
+  }
+}
 
 /** Aucune erreur dans la console du navigateur pendant tout le parcours. */
 function surveillerConsole(page: Page): string[] {
@@ -81,6 +94,8 @@ async function commencer(page: Page): Promise<void> {
   await page.goto(`${URL_BASE}/nouveau`);
   await page.getByRole("button", { name: "Commencer un nouveau livre" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Quel est le titre ?" })).toBeVisible();
+  // Attendre que la page soit vivante : ce qui est tapé avant l'hydratation serait perdu.
+  await expect(page.locator("form[data-pret=oui]")).toBeVisible();
 }
 
 const continuer = (page: Page) => page.getByRole("button", { name: "Continuer" }).click();
@@ -147,7 +162,7 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   // Style d'après un livre : avertissement et deux champs.
   await page.getByRole("radio", { name: /D'après un livre/ }).check();
   await expect(page.getByTestId("avertissement-style")).toContainText(
-    "ni l'auteur ni le livre ne seront cités",
+    /ni l'auteur ni le livre ne seront cités/i,
   );
   await continuer(page);
   await expect(page.getByTestId("erreur").first()).toContainText("livre");
@@ -238,8 +253,11 @@ test("fermeture au milieu puis reprise ; plusieurs brouillons ; suppression conf
   context,
 }) => {
   const erreurs = surveillerConsole(page);
+  const marque = String(Date.now());
+  const titreA = `Brouillon A ${marque}`;
+  const titreB = `Brouillon B ${marque}`;
   await commencer(page);
-  await page.getByLabel("Titre du livre").fill("Brouillon A");
+  await page.getByLabel("Titre du livre").fill(titreA);
   await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
   await continuer(page);
   await page.getByLabel("De quoi parle le livre ?").fill("Sujet gardé après fermeture.");
@@ -252,16 +270,18 @@ test("fermeture au milieu puis reprise ; plusieurs brouillons ; suppression conf
   await neuve.goto(`${URL_BASE}/nouveau`);
   await neuve.getByRole("button", { name: "Commencer un nouveau livre" }).click();
   await expect(neuve.getByRole("heading", { level: 1, name: "Quel est le titre ?" })).toBeVisible();
-  await neuve.getByLabel("Titre du livre").fill("Brouillon B");
+  await neuve.getByLabel("Titre du livre").fill(titreB);
   await expect(neuve.getByTestId("statut-sauvegarde")).toHaveAttribute("data-statut", "enregistre");
   await neuve.goto(`${URL_BASE}/nouveau`);
   const liste = neuve.getByTestId("brouillon");
-  await expect(liste).toHaveCount(2);
-  await expect(liste.first()).toContainText("Brouillon B");
+  const miens = liste.filter({ hasText: marque });
+  await expect(miens).toHaveCount(2);
+  // Le plus récemment modifié en premier.
+  await expect(liste.first()).toContainText(titreB);
 
   // Reprise du brouillon A : au bon écran, avec le texte.
   await liste
-    .filter({ hasText: "Brouillon A" })
+    .filter({ hasText: titreA })
     .getByRole("link", { name: /Reprendre/ })
     .click();
   await expect(neuve.getByRole("heading", { level: 1, name: /De quoi parle/ })).toBeVisible();
@@ -271,14 +291,14 @@ test("fermeture au milieu puis reprise ; plusieurs brouillons ; suppression conf
 
   // Suppression : confirmation demandée, annuler ne supprime rien.
   await neuve.goto(`${URL_BASE}/nouveau`);
-  const carteB = neuve.getByTestId("brouillon").filter({ hasText: "Brouillon B" });
+  const carteB = neuve.getByTestId("brouillon").filter({ hasText: titreB });
   await carteB.getByRole("button", { name: /Supprimer/ }).click();
   await neuve.getByRole("button", { name: "Annuler" }).click();
-  await expect(neuve.getByTestId("brouillon")).toHaveCount(2);
+  await expect(neuve.getByTestId("brouillon").filter({ hasText: marque })).toHaveCount(2);
   await carteB.getByRole("button", { name: /Supprimer/ }).click();
   await neuve.getByRole("button", { name: "Oui, supprimer" }).click();
-  await expect(neuve.getByTestId("brouillon")).toHaveCount(1);
-  await expect(neuve.getByTestId("brouillon")).toContainText("Brouillon A");
+  await expect(neuve.getByTestId("brouillon").filter({ hasText: marque })).toHaveCount(1);
+  await expect(neuve.getByTestId("brouillon").filter({ hasText: marque })).toContainText(titreA);
   expect([...erreurs, ...erreurs2]).toEqual([]);
 });
 
