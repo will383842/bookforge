@@ -1157,3 +1157,7 @@ Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests
 ### Corrections PR 21 (3.3-a)
 
 Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.
+
+## 3.8g — corrections de la PR 35
+
+Fait : fusions (lot-1-clarte, PR 16, PR 25), suivi jusqu'à l'issue, incertaine gardée, remarque gardée, vues à jour sans rechargement, moitié droite exacte, contrôle d'image (en-tête, pixels), dépôt gardé, e2e resserrés (commande reçue contrôlée). Voir D-169. Dette : aucune connue ; contrôle complet à lire dans la CI.

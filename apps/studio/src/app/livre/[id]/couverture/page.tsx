@@ -52,7 +52,8 @@ export default async function OngletCouverture({
       {lecture.horsLigne && <HorsLigne derniereMiseAJour={date} />}
       {!lecture.horsLigne && lecture.depuisCache && date !== undefined && (
         <p className="text-sm text-encre-douce" data-testid="donnee-ancienne">
-          Donnée ancienne : dernière lecture le {date}.
+          Donnée ancienne : dernière lecture le {date}. Toute demande est vérifiée en ligne avant
+          d'être envoyée.
         </p>
       )}
       {etat.demandeImage === null && etat.couverture === null && gardee === null && (
