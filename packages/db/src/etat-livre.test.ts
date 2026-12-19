@@ -193,6 +193,31 @@ describe("sauvegarderLivre", () => {
     },
   );
 
+  it("accepte un binaire qui contient `ghp_` seul (octets d'image), sans faux positif", async () => {
+    mkdirSync(paths.assets, { recursive: true });
+    writeFileSync(
+      join(paths.assets, "image.png"),
+      Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+        Buffer.from("ghp_ sk-ant- github_pat_ gho_x"),
+      ]),
+    );
+    await expect(sauver(execDouble().exec)).resolves.toBeDefined();
+  });
+
+  it("refuse un faux jeton GitHub à cheval sur deux lectures du fichier", async () => {
+    mkdirSync(paths.assets, { recursive: true });
+    const jeton = `ghp_${"Ab1".repeat(12)}`; // 36 caractères après le préfixe
+    const avant = Buffer.alloc(65536 - 10, 0x2e); // lecture de 64 Kio : le jeton est coupé en deux
+    writeFileSync(join(paths.assets, "gros.bin"), Buffer.concat([avant, Buffer.from(jeton)]));
+    await expect(sauver(execDouble().exec)).rejects.toThrow(/secret|jeton/i);
+  });
+
+  it("refuse un jeton GitHub à grain fin (`github_pat_`)", async () => {
+    ecrireAsset("notes/b.txt", `github_pat_${"A1b2C3d4E5".repeat(8)}`);
+    await expect(sauver(execDouble().exec)).rejects.toThrow(/secret|jeton/i);
+  });
+
   it("refuse un secret même s'il est dans le dump", async () => {
     const { exec } = execDouble();
     const piege: RunCommand = async (commande, args, opt) => {

@@ -67,10 +67,17 @@ export const manifesteLivreSchema = z
 export type ManifesteLivre = z.infer<typeof manifesteLivreSchema>;
 
 const MOTIFS_SECRETS: readonly { motif: RegExp; nom: string }[] = [
-  { motif: /sk-ant-/, nom: "clé Anthropic" },
-  { motif: /gh[pousr]_/, nom: "jeton GitHub" },
+  { motif: /sk-ant-[A-Za-z0-9_-]{20,}/, nom: "clé Anthropic" },
+  { motif: /gh[pousr]_[A-Za-z0-9]{36,}/, nom: "jeton GitHub" },
+  { motif: /github_pat_[A-Za-z0-9_]{22,}/, nom: "jeton GitHub" },
 ];
-const CHEVAUCHEMENT = 8;
+/**
+ * Un motif long évite de bloquer une sauvegarde saine (des octets d'image peuvent ressembler à
+ * `ghp_`). Le chevauchement entre deux lectures est au moins aussi long que le plus court
+ * motif complet (préfixe + longueur minimale), avec de la marge : un jeton coupé en deux
+ * lectures est vu en entier.
+ */
+const CHEVAUCHEMENT = 128;
 
 /* --------------------------------------------------------------------- exécution */
 

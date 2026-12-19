@@ -54,6 +54,13 @@ describe("DepotMemoire", () => {
     expect((await depot.lister(LIVRE)).map((e) => e.nom)).toEqual(["sauvegarde-b.tar.gz"]);
   });
 
+  it("supprimer refuse toute archive finale-*, en mémoire", async () => {
+    const depot = new DepotMemoire({ now: maintenant });
+    await depot.deposer({ livre: LIVRE, fichier: fichier("finale-z.tar.gz") });
+    await expect(depot.supprimer(LIVRE, "finale-z.tar.gz")).rejects.toThrow(/finale/i);
+    expect((await depot.lister(LIVRE)).map((e) => e.nom)).toEqual(["finale-z.tar.gz"]);
+  });
+
   it("marque `finale` les fichiers finale-*", async () => {
     const depot = new DepotMemoire({ now: maintenant });
     await depot.deposer({ livre: LIVRE, fichier: fichier("finale-x.tar.gz") });
@@ -354,6 +361,17 @@ describe("DepotGitHub (gh simulé)", () => {
     expect(appels.some((a) => a.join(" ").includes("-X DELETE repos/o/r/releases/assets/1"))).toBe(
       true,
     );
+  });
+
+  it("supprimer refuse toute archive finale-* sur GitHub, sans aucun appel d'écriture", async () => {
+    const etat: Etat = {
+      prive: true,
+      release: true,
+      assets: [{ id: 3, name: "finale-z.tar.gz", size: 5, created_at: "2026-12-19T10:02:00Z" }],
+    };
+    const { depot, appels } = creer(etat);
+    await expect(depot.supprimer(LIVRE, "finale-z.tar.gz")).rejects.toThrow(/finale/i);
+    expect(aEcrit(appels)).toBe(false);
   });
 
   it("marquerOuverture envoie une petite pièce `ouverture-…` et refuse un dépôt public", async () => {

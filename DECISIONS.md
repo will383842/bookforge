@@ -7524,7 +7524,7 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
-## D-161 — 3.2-a : sauvegarde d'un livre (archive unique, dépôt privé)
+## D-164 — 3.2-a : sauvegarde d'un livre (archive unique, dépôt privé)
 
 **Quoi.** `packages/db/src/etat-livre.ts` (archive `.tar.gz` unique, liste blanche
 `base.sql.gz`, `assets.tar`, `exports.tar`, `manifest.json`, `livre.json`) et

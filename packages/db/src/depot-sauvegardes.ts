@@ -68,6 +68,13 @@ function verifierNom(nom: string): void {
   if (!NOM_ARCHIVE.test(nom)) refus(`Nom de fichier de sauvegarde invalide : « ${nom} ».`, { nom });
 }
 
+/** Une archive `finale-*` ne se supprime jamais : le refus est dans le dépôt lui-même. */
+function refuserSuppressionFinale(nom: string): void {
+  if (nom.startsWith("finale-")) {
+    refus(`La sauvegarde finale ${nom} ne se supprime jamais.`, { nom });
+  }
+}
+
 async function verifierTaille(fichier: string): Promise<number> {
   const { size } = await stat(fichier);
   if (size > TAILLE_MAX_OCTETS) {
@@ -155,6 +162,7 @@ export class DepotMemoire implements DepotSauvegardes {
   }
 
   async supprimer(livre: string, nom: string): Promise<void> {
+    refuserSuppressionFinale(nom);
     this.exigerPrive();
     this.du(livre).delete(nom);
   }
@@ -418,6 +426,7 @@ export class DepotGitHub implements DepotSauvegardes {
 
   async supprimer(livre: string, nom: string): Promise<void> {
     verifierNom(nom);
+    refuserSuppressionFinale(nom);
     await this.exigerPrive();
     const assetId = await this.retrouver(livre, nom);
     await this.gh(["api", "-X", "DELETE", `repos/${this.depot}/releases/assets/${assetId}`]);
