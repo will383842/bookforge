@@ -7877,7 +7877,8 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 - **Validation partagée.** `validerReponse` (`gateway.ts`) est LA validation, appelée par la
   passerelle et par `reponseDejaPayee` : une clé en trop retirée par la passerelle est acceptée
   aussi à la relecture. **Limite écrite :** une réponse acceptée APRÈS une relance de schéma n'est
-  pas réutilisée (le journal ne la distingue pas de la première, `schema_retry`) ; on la repaie.
+  pas réutilisée : elle est journalisée `schema_retry`, que `reponseDejaPayee` ne lit jamais (test) ;
+  après une coupure on la repaie. Limite assumée.
 - **Langue des clés.** `garde-depense.ts` reconnaît la langue dans toute clé `PREFIXE:langue[:…]`
   (avant : liste de préfixes, `J1:en:boucle:1` était compté en français). Les clés d'étape par
   langue vivent dans `cles-etapes.ts`, utilisé par `tribunal.ts`, `traduction.ts`, `maquette.ts` ;
