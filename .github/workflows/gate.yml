@@ -86,7 +86,7 @@ jobs:
 
       - name: Gate complet
         if: env.COMPLET == 'oui'
-        run: pnpm gate
+        run: pnpm gate build-studio e2e-ui
 
       - name: Garde — les tests d'intégration ont tourné, sans test ignoré
         if: env.COMPLET == 'oui'
