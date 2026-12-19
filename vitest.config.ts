@@ -17,6 +17,7 @@ export default defineConfig({
      */
     include: [
       "packages/**/*.test.ts",
+      "scripts/lib/**/*.test.ts",
       "apps/worker/**/*.test.ts",
       "apps/studio/**/*.test.ts",
       "tests/**/*.test.ts",
