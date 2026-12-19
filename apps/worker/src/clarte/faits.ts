@@ -32,12 +32,29 @@ export interface FaitsUtilisables {
   ecartes: string[];
 }
 
+const GRAVITE: Record<FaitR3["status"], number> = { confirme: 0, precaution: 1, refute: 2 };
+
+/**
+ * Règle unique, partagée avec histoires.ts : un fait a un seul verdict, le plus sévère
+ * (un seul « refute » suffit à l'écarter), quel que soit l'ordre des verdicts.
+ */
+export function verdictsLesPlusSeveres(
+  r3: { facts: readonly FaitR3[] } | null | undefined,
+): Map<string, FaitR3> {
+  const verdicts = new Map<string, FaitR3>();
+  for (const v of r3?.facts ?? []) {
+    const actuel = verdicts.get(v.factId);
+    if (actuel === undefined || GRAVITE[v.status] > GRAVITE[actuel.status])
+      verdicts.set(v.factId, v);
+  }
+  return verdicts;
+}
+
 export function faitsUtilisables(
   r2: { facts: readonly FaitR2[] } | null | undefined,
   r3: { facts: readonly FaitR3[] } | null | undefined,
 ): FaitsUtilisables {
-  const verdicts = new Map<string, FaitR3>();
-  for (const v of r3?.facts ?? []) verdicts.set(v.factId, v);
+  const verdicts = verdictsLesPlusSeveres(r3);
 
   const faits: FaitPourPrompt[] = [];
   const ecartes: string[] = [];

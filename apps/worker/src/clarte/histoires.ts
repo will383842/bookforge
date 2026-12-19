@@ -3,7 +3,7 @@
  * Les récits de l'auteur ne passent PAS par `trueStorySchema` (source obligatoire, 10 histoires
  * minimum) : ils ont des identifiants stables `auteur-1`, `auteur-2`…
  */
-import { faitsUtilisables, type FaitR2, type FaitR3 } from "./faits.js";
+import { verdictsLesPlusSeveres, type FaitR2, type FaitR3 } from "./faits.js";
 
 export type StatutHistoire = "sourcee" | "racontee" | "inventee";
 
@@ -32,7 +32,15 @@ export interface HistoirePourPrompt {
 }
 
 function normaliser(url: string): string {
-  return url.trim().replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
+  // Schéma, « www. » et barre finale ignorés ; hôte en minuscules, chemin et requête gardés tels quels.
+  const nue = url
+    .trim()
+    .replace(/#.*$/, "")
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  const i = nue.search(/[/?]/);
+  const hote = (i === -1 ? nue : nue.slice(0, i)).toLowerCase().replace(/^www\./, "");
+  const reste = (i === -1 ? "" : nue.slice(i)).replace(/\/+$/, "");
+  return hote + reste;
 }
 
 function consigneRecit(r: RecitAuteur): string {
@@ -50,30 +58,34 @@ export function histoiresDuLivre(
   r4: { stories: readonly HistoireR4[] } | null | undefined,
   recitsAuteur: readonly RecitAuteur[],
   faits: {
-    r2?: { facts: readonly FaitR2[] } | null | undefined;
-    r3?: { facts: readonly FaitR3[] } | null | undefined;
-  } = {},
+    r2: { facts: readonly FaitR2[] } | null | undefined;
+    r3: { facts: readonly FaitR3[] } | null | undefined;
+  },
 ): HistoirePourPrompt[] {
-  const { ecartes } = faitsUtilisables(faits.r2, faits.r3);
-  const refutes = new Set([
-    ...ecartes,
-    ...(faits.r3?.facts ?? []).filter((v) => v.status === "refute").map((v) => v.factId),
-  ]);
+  const verdicts = verdictsLesPlusSeveres(faits.r3);
+  const refutes = new Set([...verdicts].filter(([, v]) => v.status === "refute").map(([id]) => id));
+  const precautions = new Set(
+    [...verdicts].filter(([, v]) => v.status === "precaution").map(([id]) => id),
+  );
+  const r2Faits = faits.r2?.facts ?? [];
   // Lien par identifiant ou par adresse de source identique, jamais par ressemblance.
   const sourcesRefutees = new Set(
-    (faits.r2?.facts ?? []).filter((f) => refutes.has(f.id)).map((f) => normaliser(f.source.url)),
+    r2Faits.filter((f) => refutes.has(f.id)).map((f) => normaliser(f.source.url)),
   );
-  const precautions = new Set(
-    (faits.r3?.facts ?? []).filter((v) => v.status === "precaution").map((v) => v.factId),
-  );
+  const sourcesConnues = new Set(r2Faits.map((f) => normaliser(f.source.url)));
 
   const sortie: HistoirePourPrompt[] = [];
   for (const h of r4?.stories ?? []) {
     const ids = h.factIds ?? [];
     if (ids.some((i) => refutes.has(i)) || sourcesRefutees.has(normaliser(h.source.url))) continue;
-    const reserve = ids.some((i) => precautions.has(i))
-      ? " Réserve : un fait sur lequel elle repose n'est pas pleinement confirmé, présente-le avec prudence."
-      : "";
+    // Lien incertain : un id absent de R3, ou (des faits réfutés existent) ni id ni source reconnue.
+    const incertain =
+      ids.some((i) => !verdicts.has(i)) ||
+      (ids.length === 0 && refutes.size > 0 && !sourcesConnues.has(normaliser(h.source.url)));
+    const reserve =
+      ids.some((i) => precautions.has(i)) || incertain
+        ? " Réserve : le lien avec les faits recoupés n'est pas pleinement confirmé, présente-la avec prudence."
+        : "";
     sortie.push({
       id: h.id,
       statut: "sourcee",
@@ -82,6 +94,7 @@ export function histoiresDuLivre(
     });
   }
   recitsAuteur.forEach((r, i) => {
+    if (r.texte.trim() === "") return; // numérotation d'origine gardée
     sortie.push({
       id: `auteur-${i + 1}`,
       statut: r.nature === "inventee" ? "inventee" : "racontee",
