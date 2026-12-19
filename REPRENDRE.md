@@ -14,6 +14,7 @@
 - En correction par routine (ne pas relancer ; points dans `CORRECTIONS-PR.md`) : #13, #15 à #24. Quand une correction est finie : contrôle complet vert, vérifier que les points sont faits, fusionner.
 - Codées, à relire : #25 à #37 (écrans 3.8d à 3.8j, parties A des étapes 4a, 5.2 et 6.2). Contrôle complet rouge : #29 et #33.
 - Ordre de fusion : #16 avant les écrans ; #24 avec #13 ; #15 et #30 à remettre à jour sur `lot-1-clarte`.
+- Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (2.4-b, 3.5-b, 3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), écrans : `CONSIGNES-ECRANS.md` (3.8k après 3.8d et 3.8e).
 - À décider en route : protéger `main` avant 3.1 ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`) ; aligner `lancer` sur le brief.
 - Après la fusion de #13 : arrêter worker et console, puis `pnpm bookforge up`.
