@@ -7829,8 +7829,15 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
    `promptKey`, `outcome: "ok"` et `request` STRICTEMENT égale (égalité de texte côté base). Elle
    n'est utilisée que si sa réponse passe encore le schéma de sortie. Toute panne de lecture =
    on repaie. `language` (`step.locale`) est transmis à l'appel et écrit dans la ligne de journal.
-2. **Échec de structure ou de persistance : rien à ajouter.** `rappelDeLEchec` ajoute le message
-   du refus à la demande, donc la demande diffère de la ligne journalisée (test).
+2. **Échec de structure ou de persistance : la réponse refusée est MARQUÉE** (correction de
+   l'audit « argent », 20/12 ; le « rien à ajouter » initial était faux). Une réponse refusée par
+   `controlerStructure` ou par la persistance restait `ok` au journal : « Reprendre » efface
+   l'erreur, la demande redevient identique et les réponses refusées étaient relues sans appel.
+   Désormais `neutraliserReponses` (`run.ts`) passe la ligne à `outcome: "refusee"` (colonne
+   texte, sans migration ; la ligne reste au journal, donc dans la dépense) AVANT `failStep`.
+   `retry-step` neutralise de même toutes les lignes `ok` de l'étape : « réessayer » veut un appel
+   neuf, y compris sur une étape `done`. Tests d'intégration sur les vrais chemins
+   (`reponse-refusee.integration.test.ts` : `driveRun`, `resume-run`, `retry-step`, `recoverRun`).
 3. **Modèles par livre, sans migration.** Marqueur `PipelineRun.costTokens.modeles`
    (`"nouveaux"`/`"anciens"`), posé au lancement : livre sans aucun run = `nouveaux` ; sinon la
    valeur du PREMIER run du livre, `anciens` s'il n'en porte pas. Les mises à jour héritent donc du
@@ -7861,3 +7868,21 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 - Un livre créé hors `launchRun` (insertion directe en base) n'a pas de run : son premier
   lancement est `nouveaux`.
 - Non vérifié ici : un appel réel (aucun appel payant fait).
+
+**D-173, corrections de l'audit « argent » de la PR 38.**
+
+- **Modèles du forfait.** `createClaudeMaxGateway` reçoit `modelResolver` et `modelesDuRun` ;
+  `passerelleDuMode` les lui transmet : un livre n'a plus deux modèles en `claude-max`. Le câblage
+  est prouvé par le `model` réellement demandé au SDK (agent et API), pas par la construction.
+- **Validation partagée.** `validerReponse` (`gateway.ts`) est LA validation, appelée par la
+  passerelle et par `reponseDejaPayee` : une clé en trop retirée par la passerelle est acceptée
+  aussi à la relecture. **Limite écrite :** une réponse acceptée APRÈS une relance de schéma n'est
+  pas réutilisée (le journal ne la distingue pas de la première, `schema_retry`) ; on la repaie.
+- **Langue des clés.** `garde-depense.ts` reconnaît la langue dans toute clé `PREFIXE:langue[:…]`
+  (avant : liste de préfixes, `J1:en:boucle:1` était compté en français). Les clés d'étape par
+  langue vivent dans `cles-etapes.ts`, utilisé par `tribunal.ts`, `traduction.ts`, `maquette.ts` ;
+  un test parcourt ces constructeurs et le plan réel, en français et en anglais.
+- **Reporté à 3.3-b : `maxCostUsd` dans les mises à jour** (`commands.ts:801`) et plafond d'un
+  ancien livre sans plafond via cette commande. `launchUpdateRun` en pose déjà un (60 $ par défaut).
+- Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
+  `neutraliserReponses` (3.5-b les reprend).
