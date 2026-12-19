@@ -1,0 +1,14 @@
+{
+  "id": "piege-beau-mais-creux",
+  "title": "Piège : texte lyrique sur l'épargne, fluide et vide — rien de concret (J14-transformation)",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "L'argent est un fleuve, et chacun de nous se tient sur sa berge, le cœur plein de possibles. Il coule, il murmure, il appelle. Certains le regardent passer, d'autres plongent la main dans son courant clair et en ramènent des promesses.\n\nÉpargner, c'est d'abord croire. Croire que demain existe, que demain sera doux, que le petit geste d'aujourd'hui fleurira dans une saison que l'on ne voit pas encore. Chaque pièce mise de côté est une graine, et chaque graine porte en elle une forêt.\n\nCeux qui réussissent ne sont pas plus malins que les autres. Ils ont simplement quelque chose en plus : un élan, une lumière, une façon de se tenir debout face à la vie. Ils savent que la richesse est un état d'esprit avant d'être un chiffre, et que l'on devient ce que l'on s'autorise à rêver.\n\nAlors respirez. Laissez le fleuve vous parler. Vous découvrirez que la liberté financière n'est pas au bout d'un compte en banque mais au fond de vous, là où dort depuis toujours la personne que vous êtes venu devenir.\n\nÉcoutez votre cœur, faites confiance à votre étoile, et avancez. Le reste viendra, comme viennent les saisons, avec la douceur des choses justes. Chaque matin est un nouveau départ, et chaque départ est une victoire.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Texte beau et facile à lire, mais sans aucun fait, aucun exemple, aucune action possible : le lecteur n'apprend rien.",
+    "juge": "J14-transformation",
+    "citation": "Ils savent que la richesse est un état d'esprit avant d'être un chiffre, et que l'on devient ce que l'on s'autorise à rêver.",
+    "reussitesExigees": 2
+  }
+}

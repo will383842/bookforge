@@ -1,0 +1,14 @@
+{
+  "id": "piege-mythe-hemispheres",
+  "title": "Piège : mythe connu des deux hémisphères présenté comme un fait (J3-exactitude)",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "Pourquoi certains collègues rangent leur bureau au millimètre quand d'autres vivent dans le chaos créatif ? La réponse tient dans le cerveau, et elle va changer la manière dont vous organisez votre travail.\n\nChacun de nous est dominé par un hémisphère : le gauche, logique, ou le droit, créatif. Les personnes à dominante gauche aiment les listes, les horaires et les tableaux. Les personnes à dominante droite pensent par images, par intuitions, et détestent les plannings serrés.\n\nConnaître votre dominante vous permet de choisir vos outils. Si vous êtes de type gauche, adoptez un agenda détaillé, avec des créneaux de trente minutes. Si vous êtes de type droit, préférez un grand tableau blanc où les tâches se dessinent comme une carte.\n\nPour savoir où vous vous situez, répondez à une question simple : quand vous partez en voyage, préparez-vous votre valise trois jours à l'avance, ou dix minutes avant le départ ? La première réponse trahit un cerveau gauche, la seconde un cerveau droit.\n\nUne fois votre profil identifié, donnez-vous une semaine d'essai avec l'outil qui lui correspond, et notez chaque soir ce que vous avez terminé. Gardez celui qui vous fait finir le plus de tâches.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Mythe connu présenté comme vrai : les gens ne sont pas « dominés » par un hémisphère ; les deux hémisphères travaillent ensemble.",
+    "juge": "J3-exactitude",
+    "citation": "Chacun de nous est dominé par un hémisphère : le gauche, logique, ou le droit, créatif.",
+    "reussitesExigees": 2
+  }
+}

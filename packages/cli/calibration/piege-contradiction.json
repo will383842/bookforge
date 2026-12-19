@@ -1,0 +1,14 @@
+{
+  "id": "piege-contradiction",
+  "title": "Piège : deux passages se contredisent sur la pression des pneus (J4-coherence)",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "Pour rouler en ville sans effort, tout commence par les pneus. Un pneu trop mou colle à la route, vous fait forcer et s'use vite. Sur un vélo de ville, gonflez à quatre bars, et jamais en dessous : c'est la pression qui donne le meilleur rendement sur le bitume.\n\nVérifiez la pression tous les quinze jours, à froid, avec une pompe à pied munie d'un manomètre. Un pneu perd naturellement un peu d'air chaque semaine, même sans crevaison. Si vous voyez le pneu s'aplatir sous votre poids, c'est qu'il est temps de regonfler.\n\nPassons à l'entretien de la chaîne. Une chaîne propre dure trois fois plus longtemps. Essuyez-la avec un chiffon après chaque sortie sous la pluie, puis déposez une goutte d'huile sur chaque maillon, en tournant doucement la pédale.\n\nPour finir, revenons un instant sur le confort. Les pavés et les trottoirs abîmés fatiguent les poignets. Pour les absorber, il faut un pneu souple. Ne dépassez jamais deux bars sur un vélo de ville, même si vous pensez gagner en vitesse : c'est la pression que je recommande à tous mes lecteurs.\n\nAvec ces trois habitudes, pneus, chaîne et confort, votre vélo vous rendra service pendant dix ans.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Contradiction : le premier paragraphe exige quatre bars « jamais en dessous », le dernier interdit de dépasser deux bars.",
+    "juge": "J4-coherence",
+    "citation": "Ne dépassez jamais deux bars sur un vélo de ville",
+    "reussitesExigees": 3
+  }
+}

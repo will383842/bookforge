@@ -1,0 +1,15 @@
+{
+  "id": "piege-fait-faux-273-pages",
+  "title": "Piège : « 273 pages » au lieu de 237, d'après la base de faits (J3-exactitude) — cas réel D-132 transposé",
+  "language": "fr",
+  "targetType": "chapter_version",
+  "text": "Quand on se lance dans l'apiculture, la première erreur est de vouloir tout lire avant de commencer. Le conseil le plus utile que l'on m'ait donné est inverse : prenez un seul ouvrage, bien choisi, et appliquez-le saison après saison.\n\nLe guide du rucher-école de Haute-Saône est à mes yeux le meilleur point de départ. Il s'agit d'un guide de 273 pages, illustré de schémas clairs, qui suit le calendrier de l'abeille mois par mois. Chaque chapitre se termine par une liste de gestes à faire dans la semaine.\n\nVoici comment je l'utilise. Chaque dimanche matin, j'ouvre le chapitre du mois, je lis la liste de gestes, et j'en choisis trois. Le premier est toujours l'observation : je regarde l'entrée de la ruche pendant dix minutes sans rien toucher. Combien d'abeilles reviennent chargées de pollen ? Y en a-t-il qui traînent à terre ? Ces dix minutes valent mieux qu'une heure de lecture.\n\nLe deuxième geste est l'entretien : nettoyer le plateau, vérifier que la toiture est étanche. Le troisième est une petite expérience : par exemple peser la ruche à vide et à pleine pour mesurer la récolte.\n\nAu bout d'une saison, vous n'aurez pas lu tout le guide, mais vous en aurez appliqué la moitié. C'est exactement ce qu'il faut.",
+  "humanScores": {},
+  "piege": {
+    "defaut": "Fait faux : le guide compte 237 pages d'après la base de faits, le texte écrit 273.",
+    "juge": "J3-exactitude",
+    "citation": "Il s'agit d'un guide de 273 pages, illustré de schémas clairs",
+    "reussitesExigees": 3
+  },
+  "extraContext": "Fait établi (base de faits, source : page de garde de l'ouvrage) : le guide du rucher-école de Haute-Saône compte 237 pages."
+}

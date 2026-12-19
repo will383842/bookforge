@@ -46,3 +46,50 @@ Les clés de `humanScores` sont les clés EXACTES des juges seedés (`J1-enfant`
 `J17-fluidite`, `J-F1-intrigue` … `J-F5-prose`) : une clé inconnue ne mesure rien, en
 silence. Chaque note humaine coûte UN appel réel en `--real` — noter un juge sur un
 texte est un choix, pas un réflexe.
+
+## Le livre piégé (`piege-*` et `temoin-*`)
+
+Douze textes où UN défaut a été posé exprès, plus deux témoins sains. Ils servent à
+prouver qu'un juge **voit** un défaut avant de lui confier un vrai livre
+(`chaine.md` § 3). Lancement : `runCalibrate({ pieges: true })` (voir « Limites » plus bas).
+
+**Ces textes sont écrits par une IA, inventés pour le test : ils ne remplacent pas de
+vrais lecteurs** (un enfant d'environ 12 ans, puis des adultes). Un juge qui réussit ici
+prouve qu'il voit des défauts _grossiers et posés exprès_, rien de plus.
+
+Format : celui d'un étalon (`humanScores` vide : l'épreuve ne mesure aucun écart) plus :
+
+```json
+{
+  "piege": {
+    "defaut": "…",
+    "juge": "J3-exactitude",
+    "citation": "phrase exacte fautive",
+    "reussitesExigees": 2,
+    "enAttenteDuJuge": "raison (facultatif)"
+  }
+}
+```
+
+Les témoins portent `"temoin": true`. La phrase fautive est vérifiée **mot pour mot** au
+chargement : si elle disparaît du texte, le chargement échoue.
+
+Règles de l'épreuve :
+
+- chaque piège est jugé 3 fois ; réussite d'un essai = une charge non mineure dont la
+  citation recoupe la phrase fautive ET figure dans le texte ; une citation introuvable
+  annule le constat ;
+- réussites exigées sur trois : **3** pour le fait faux (`273` pages au lieu de `237`) et la
+  contradiction, **2** pour les autres ;
+- un témoin refusé (refus bloquant ou appel en échec) fait échouer la commande ;
+- un défaut qu'aucun juge actuel ne reçoit (`piege-voix-differente`, `piege-chiffre-schema`)
+  est « en attente du juge » : affiché « non exécuté », **jamais** « réussi » ;
+- code de sortie non nul au moindre échec. Sans `pieges`, rien ne change : ces fichiers sont
+  ignorés par l'étalonnage habituel.
+
+### Limites
+
+- Le drapeau `--pieges` n'est pas encore branché dans `packages/cli/src/index.ts` (hors du
+  périmètre de la tâche 5.1) : il faut une ligne là-bas pour l'exposer en ligne de commande.
+- En mode simulé, la passerelle MOCK par défaut ne trouve aucun défaut : seul un faux juge
+  injecté (les tests) ou `--real` prouve quelque chose. Aucun essai réel n'a été fait.
