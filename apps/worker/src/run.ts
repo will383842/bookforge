@@ -32,7 +32,8 @@ import {
   type StepView,
 } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
-import { STEP_FAILURE_THRESHOLD } from "@bookforge/llm";
+import { STEP_FAILURE_THRESHOLD, type MotifGarde } from "@bookforge/llm";
+import { estArretDur, phraseArretArgent } from "./arret-argent";
 
 /* ================================================================= lancement */
 
@@ -748,4 +749,32 @@ export async function stepOutputs(
     if (row.output !== null) sorties.set(row.stepKey, row.output);
   }
   return sorties;
+}
+
+type StepOutcomeArret = {
+  message?: string;
+  motifGarde?: MotifGarde | undefined;
+  status?: string;
+  reused?: boolean;
+};
+
+/**
+ * Met le run en pause selon la sortie d'une étape arrêtée pour quota : attente réveillable, ou
+ * arrêt d'argent avec son motif. Rend `true` si CET appel a posé la pause.
+ */
+export async function mettreEnPauseSelonSortie(
+  prisma: PrismaClient,
+  runId: string,
+  sortie: StepOutcomeArret,
+): Promise<boolean> {
+  const message = sortie.message ?? "";
+  if (estArretDur(sortie.motifGarde)) {
+    return mettreEnPauseSiEnCours(
+      prisma,
+      runId,
+      "paused_user",
+      phraseArretArgent(sortie.motifGarde, message),
+    );
+  }
+  return mettreEnPauseSiEnCours(prisma, runId, "paused_quota", message);
 }

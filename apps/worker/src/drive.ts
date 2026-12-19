@@ -29,6 +29,7 @@ import {
   markRun,
   markStep,
   mettreEnPauseSiEnCours,
+  mettreEnPauseSelonSortie,
   recoverRun,
 } from "./run";
 
@@ -228,7 +229,7 @@ export async function driveRun(
     if (outcome.status === "paused_quota") {
       // docs/06 §5 : quota atteint ⇒ le RUN passe en pause, pas l'étape en échec. La reprise
       // est automatique (15/30/60 min) et pilotée par la passerelle ; ici on rend la main.
-      await mettreEnPauseSiEnCours(deps.prisma, runId, "paused_quota", outcome.message);
+      await mettreEnPauseSelonSortie(deps.prisma, runId, outcome);
       return {
         status: "paused_quota",
         executed,

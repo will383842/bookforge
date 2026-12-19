@@ -99,7 +99,10 @@ export function createClaudeRunner(gateway: LlmGateway): TestRunner {
             // `StepState.error` et dans l'écran Journal, et c'est lui qui permet de relier
             // une pause à l'appel qui l'a provoquée (ADR-7).
             `Quota atteint pendant l'exécution du banc d'essai (${result.failure.kind}) : ${result.failure.message}`,
-            { promptKey: "banc-essai-execution" },
+            {
+              promptKey: "banc-essai-execution",
+              ...(result.failure.motif === undefined ? {} : { motifGarde: result.failure.motif }),
+            },
           );
         }
         throw new Error(`Exécution refusée : ${result.failure.kind} — ${result.failure.message}`);

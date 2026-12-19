@@ -21,6 +21,7 @@ export * from "./judge";
 export * from "./pipeline";
 export * from "./fabrication";
 export * from "./launch";
+export * from "./schema-modele";
 export * from "./launch-brief";
 
 import { launchBriefSchema } from "./launch-brief";

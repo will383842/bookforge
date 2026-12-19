@@ -7,6 +7,7 @@
 
 import type { ZodTypeAny } from "zod";
 import type { ModelIntent } from "@bookforge/shared";
+import type { MotifGarde } from "./garde";
 
 /** Outillage autorisé pour un appel. Recherche UNIQUEMENT (docs/05 §1). */
 export const LLM_TOOLS = ["web_search"] as const;
@@ -125,6 +126,12 @@ export interface LlmFailure {
    * L'UI affiche « en pause quota — reprise automatique ~HH:MM » (docs/05 §3).
    */
   retryAt?: Date;
+  /**
+   * Motif d'un refus de la garde d'argent (`quota_exhausted` seulement). Le `kind` reste
+   * `quota_exhausted` : c'est le seul genre que les appelants savent mettre en pause sans
+   * perdre de tentative.
+   */
+  motif?: MotifGarde;
 }
 
 /** L'interface unique de docs/05 §1. */

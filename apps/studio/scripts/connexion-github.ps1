@@ -34,4 +34,10 @@ New-Item -ItemType Directory -Force -Path $dossier | Out-Null
 $chiffre = ConvertFrom-SecureString -SecureString $secret
 Set-Content -LiteralPath $fichier -Value $chiffre -Encoding ASCII -NoNewline
 & icacls.exe $fichier /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  # Droits non reduits : on ne garde pas une cle lisible par d'autres comptes.
+  Remove-Item -LiteralPath $fichier -Force -ErrorAction SilentlyContinue
+  Write-Host 'Droits du fichier non appliques : cle NON enregistree. Reessaie.'
+  exit 1
+}
 Write-Host 'Cle enregistree. Teste la connexion depuis la console.'
