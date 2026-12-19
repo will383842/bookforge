@@ -136,6 +136,8 @@ export class DepotMemoire implements DepotSauvegardes {
     verifierNom(nom);
     const tailleOctets = await verifierTaille(params.fichier);
     if (this.pannes.deposer) refus("Envoi interrompu (panne simulée).");
+    if (this.du(params.livre).has(nom))
+      refus(`La pièce ${nom} existe déjà : envoi refusé.`, { nom });
     const donnees = await readFile(params.fichier);
     this.du(params.livre).set(nom, { donnees, creeLe: this.now() });
     return { nom, tailleOctets, sha256: createHash("sha256").update(donnees).digest("hex") };
@@ -172,6 +174,9 @@ export class DepotMemoire implements DepotSauvegardes {
     verifierLivre(livre);
     marqueOuverture(sauvegarde, passage);
     const l = this.marques.get(livre) ?? [];
+    if (l.some((m) => m.sauvegarde === sauvegarde && m.passage === passage)) {
+      refus(`La marque d'ouverture du passage ${passage} existe déjà.`);
+    }
     l.push({ sauvegarde, passage });
     this.marques.set(livre, l);
   }
@@ -202,6 +207,8 @@ export async function deposerAvecRotation(params: {
     const relu = join(scratch, deposee.nom);
     await depot.telecharger(livre, deposee.nom, relu);
     if ((await sha256Fichier(relu)) !== localSha) {
+      // La pièce fausse ne doit pas rester : elle passerait pour la plus récente sauvegarde.
+      await depot.supprimer(livre, deposee.nom).catch(() => undefined);
       refus(
         `L'empreinte de ${deposee.nom} après retéléchargement ne correspond pas : aucune ancienne sauvegarde n'est supprimée.`,
       );
@@ -239,13 +246,39 @@ export async function choisirReprise<T>(params: {
   dossierTemporaire: string;
   verifier: (fichier: string) => Promise<T>;
   dejaCommence: boolean;
+  /** Essais de téléchargement par archive (défaut 3). */
+  essais?: number;
+  /** Attente entre deux essais ; injectable pour les tests. */
+  pause?: (ms: number) => Promise<void>;
 }): Promise<Reprise<T> | null> {
+  const essais = params.essais ?? 3;
+  const pause = params.pause ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
   const liste = await params.depot.lister(params.livre);
   const avertissements: string[] = [];
   for (const candidate of liste) {
     const fichier = join(params.dossierTemporaire, candidate.nom);
+    // Un échec de TÉLÉCHARGEMENT est une panne de réseau, pas une archive abîmée : on réessaie,
+    // puis on ARRÊTE. Reculer sur une sauvegarde plus ancienne ferait perdre du travail.
+    let derniere: unknown;
+    let telecharge = false;
+    for (let essai = 1; essai <= essais && !telecharge; essai += 1) {
+      try {
+        await params.depot.telecharger(params.livre, candidate.nom, fichier);
+        telecharge = true;
+      } catch (erreur) {
+        derniere = erreur;
+        await rm(fichier, { force: true });
+        if (essai < essais) await pause(1000 * essai);
+      }
+    }
+    if (!telecharge) {
+      const cause = derniere instanceof Error ? derniere.message.slice(0, 200) : String(derniere);
+      refus(
+        `Arrêt : le téléchargement de ${candidate.nom} a échoué après ${essais} essais (réseau ?) : ${cause}. Le livre ne recule pas sur une sauvegarde plus ancienne.`,
+        { livre: params.livre, nom: candidate.nom },
+      );
+    }
     try {
-      await params.depot.telecharger(params.livre, candidate.nom, fichier);
       const verifie = await params.verifier(fichier);
       return { nom: candidate.nom, fichier, verifie, avertissements };
     } catch (erreur) {
@@ -267,6 +300,14 @@ export async function choisirReprise<T>(params: {
 }
 
 /* ------------------------------------------------------------------------ GitHub */
+
+interface PieceGitHub {
+  id: number;
+  name: string;
+  size: number;
+  created_at: string;
+  state?: string;
+}
 
 export interface OptionsDepotGitHub {
   /** `proprietaire/depot`. */
@@ -307,6 +348,15 @@ export class DepotGitHub implements DepotSauvegardes {
     if (prive !== true) refus(MESSAGE_DEPOT_PUBLIC);
   }
 
+  private async exigerDepotLisible(): Promise<void> {
+    const r = await this.exec("gh", ["api", `repos/${this.depot}`], {});
+    if (!r.ok) {
+      refus(
+        `Le dépôt de sauvegardes ${this.depot} est illisible (${r.stderr.trim().slice(-200)}) : impossible de dire s'il existe une sauvegarde.`,
+      );
+    }
+  }
+
   private tag(livre: string): string {
     verifierLivre(livre);
     return `livre-${livre}`;
@@ -319,6 +369,9 @@ export class DepotGitHub implements DepotSauvegardes {
     if (lu.ok) return (JSON.parse(lu.stdout) as { id: number }).id;
     if (!/404|Not Found/i.test(lu.stderr))
       refus(`Lecture de la Release impossible : ${lu.stderr.trim().slice(-300)}`);
+    // 404 : soit la Release n'existe pas, soit le dépôt est introuvable ou inaccessible.
+    // Dans le second cas « aucune sauvegarde » serait un mensonge : on vérifie le dépôt.
+    await this.exigerDepotLisible();
     if (!creer) return undefined;
     const cree = await this.gh([
       "api",
@@ -339,10 +392,8 @@ export class DepotGitHub implements DepotSauvegardes {
     return (JSON.parse(cree) as { id: number }).id;
   }
 
-  private async assets(
-    id: number,
-  ): Promise<{ id: number; name: string; size: number; created_at: string }[]> {
-    const tout: { id: number; name: string; size: number; created_at: string }[] = [];
+  private async assets(id: number): Promise<PieceGitHub[]> {
+    const tout: PieceGitHub[] = [];
     for (let page = 1; page < 50; page += 1) {
       const lot = JSON.parse(
         await this.gh([
@@ -353,7 +404,8 @@ export class DepotGitHub implements DepotSauvegardes {
       tout.push(...lot);
       if (lot.length < 100) break;
     }
-    return tout;
+    // Une pièce encore en cours d'envoi (ou abandonnée) n'est pas une sauvegarde.
+    return tout.filter((a) => a.state === "uploaded");
   }
 
   private async televerser(livre: string, fichier: string, nom: string): Promise<void> {
@@ -432,6 +484,12 @@ export class DepotGitHub implements DepotSauvegardes {
     await this.gh(["api", "-X", "DELETE", `repos/${this.depot}/releases/assets/${assetId}`]);
   }
 
+  /** Relecture fraîche : la pièce `nom` est-elle sur la Release du livre ? */
+  private async pieceExiste(livre: string, nom: string): Promise<boolean> {
+    const id = await this.release(livre, false);
+    return id !== undefined && (await this.assets(id)).some((a) => a.name === nom);
+  }
+
   async marquerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void> {
     const nom = marqueOuverture(sauvegarde, passage);
     await this.exigerPrive();
@@ -439,7 +497,12 @@ export class DepotGitHub implements DepotSauvegardes {
     try {
       const fichier = join(scratch, nom);
       await writeFile(fichier, `${JSON.stringify({ version: 1, livre, sauvegarde, passage })}\n`);
-      await this.televerser(livre, fichier, nom);
+      try {
+        await this.televerser(livre, fichier, nom);
+      } catch (erreur) {
+        // Commande rejouée après un arrêt brutal : si la marque est déjà là, c'est un succès.
+        if (!(await this.pieceExiste(livre, nom))) throw erreur;
+      }
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

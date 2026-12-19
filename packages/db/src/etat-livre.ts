@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createGunzip } from "node:zlib";
 import { z } from "zod";
 import { BookForgeError } from "@bookforge/shared";
@@ -99,6 +99,11 @@ export const executer: RunCommand = (command, args, options) =>
       child.stdout?.on("data", (c: Buffer) => (stdout += c.toString("utf8")));
     }
     child.stderr?.on("data", (c: Buffer) => (stderr += c.toString("utf8")));
+    // Un processus qui ferme son entrée avant d'avoir tout lu (EPIPE) ne doit pas faire
+    // tomber le nôtre : l'erreur est notée, le code de sortie dira le reste.
+    child.stdin?.on("error", (e) => {
+      stderr += `\n${e.message}`;
+    });
     if (options.input !== undefined) child.stdin?.end(options.input);
     child.on("error", (e) => resolve({ ok: false, stdout, stderr: e.message }));
     child.on("close", (code) => {
@@ -162,6 +167,40 @@ async function verifierSource(racine: string, relatif = ""): Promise<void> {
   }
 }
 
+/** `pg_dump` termine toujours par cette ligne : son absence = dump tronqué. */
+const FIN_DE_DUMP = "-- PostgreSQL database dump complete";
+
+async function dumpComplet(dumpGz: string): Promise<boolean> {
+  let queue = "";
+  for await (const morceau of createReadStream(dumpGz).pipe(createGunzip())) {
+    queue = (queue + (morceau as Buffer).toString("utf8")).slice(-1024);
+  }
+  return queue.includes(FIN_DE_DUMP);
+}
+
+/** Lit les livres de la base (Prisma). Remplaçable dans les tests. */
+async function livresParDefaut(): Promise<string[]> {
+  return (await getPrisma().book.findMany({ select: { id: true } })).map((l) => l.id);
+}
+
+/** Migrations réellement appliquées dans la base (et non celles du dossier du code). */
+async function migrationsParDefaut(): Promise<string[]> {
+  const lignes = await getPrisma().$queryRaw<{ migration_name: string }[]>`
+    SELECT migration_name FROM _prisma_migrations
+    WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+    ORDER BY migration_name`;
+  return lignes.map((l) => l.migration_name);
+}
+
+function exigerSeulLivre(livres: string[], attendu: string, moment: string): void {
+  if (livres.length !== 1 || livres[0] !== attendu) {
+    refus(
+      `La base doit contenir uniquement le livre annoncé (${attendu}) ${moment} : ${livres.length === 0 ? "aucun livre trouvé" : `trouvé : ${livres.join(", ")}`}.`,
+      { attendu, trouves: livres },
+    );
+  }
+}
+
 /* -------------------------------------------------------------------- utilitaires */
 
 async function sha256Fichier(chemin: string): Promise<string> {
@@ -193,6 +232,10 @@ export interface SauvegarderLivreParams {
   /** Total dépensé par le livre, en nano-dollars, en texte. */
   depenseNanoUsd: string;
   options: BackupOptions;
+  /** Ids des livres présents dans la base (défaut : Prisma). Il ne doit y avoir que `livre`. */
+  livresDansBase?: () => Promise<string[]>;
+  /** Migrations appliquées dans la base (défaut : `_prisma_migrations`). */
+  migrationsAppliquees?: () => Promise<string[]>;
   /** Où poser l'archive (défaut : `<racine>/sauvegardes-livre`, PAS le dossier des sauvegardes de l'utilisateur). */
   dossierSortie?: string;
 }
@@ -204,6 +247,13 @@ export async function sauvegarderLivre(
   const exec = options.exec ?? executer;
   const identifiant = identifiantLivreSchema.safeParse(params.livre);
   if (!identifiant.success) refus(`Identifiant de livre invalide : « ${params.livre} ».`);
+
+  // 0. La base ne contient que CE livre : sinon l'archive en emporterait d'autres.
+  exigerSeulLivre(
+    await (params.livresDansBase ?? livresParDefaut)(),
+    params.livre,
+    "avant la sauvegarde",
+  );
 
   // 1. Les sources d'abord : on ne fabrique rien tant qu'un secret y traîne.
   await verifierSource(options.paths.assets);
@@ -232,6 +282,11 @@ export async function sauvegarderLivre(
       if (trouve) refus(`Sauvegarde refusée : ${cle} contient un secret (${trouve}).`);
     }
 
+    // 3 bis. Un dump tronqué est refusé tout de suite, pas le jour de la restauration.
+    if (!(await dumpComplet(dump))) {
+      refus("Sauvegarde refusée : le dump de la base est tronqué (fin de dump absente).");
+    }
+
     // 4. Manifeste du livre.
     const manifeste = manifesteLivreSchema.parse({
       version: 1,
@@ -239,7 +294,7 @@ export async function sauvegarderLivre(
       commit: params.commit,
       passage: params.passage,
       date: (options.now ?? new Date()).toISOString(),
-      migrations: resultat.manifest.migrations,
+      migrations: await (params.migrationsAppliquees ?? migrationsParDefaut)(),
       sha256: await sha256Fichier(dump),
       depenseNanoUsd: params.depenseNanoUsd,
     });
@@ -284,7 +339,11 @@ async function extraireEtVerifier(
   destination: string,
 ): Promise<Extraction> {
   if (!existsSync(fichier)) refus(`Archive introuvable : ${basename(fichier)}.`);
-  const liste = await exec("tar", ["-tzf", fichier], {});
+  // Nom relatif + dossier de travail : une lettre de lecteur (`C:\…`) ferait lire à tar
+  // « C » comme un nom de machine distante.
+  const cwd = dirname(fichier);
+  const nomFichier = basename(fichier);
+  const liste = await exec("tar", ["-tzf", nomFichier], { cwd });
   if (!liste.ok)
     refus(`Archive illisible (${basename(fichier)}) : ${liste.stderr.trim().slice(-300)}`);
   const membres = liste.stdout
@@ -306,7 +365,7 @@ async function extraireEtVerifier(
   }
 
   await mkdir(destination, { recursive: true });
-  const extraction = await exec("tar", ["-xzf", fichier, "-C", destination], {});
+  const extraction = await exec("tar", ["-xzf", nomFichier, "-C", destination], { cwd });
   if (!extraction.ok) refus(`Extraction impossible : ${extraction.stderr.trim().slice(-300)}`);
   for (const membre of membres) {
     const stat = await lstat(join(destination, membre));
@@ -339,6 +398,9 @@ async function extraireEtVerifier(
   if ((await sha256Fichier(join(destination, "base.sql.gz"))) !== manifeste.sha256) {
     refus("Archive corrompue : l'empreinte du dump ne correspond pas au manifeste du livre.");
   }
+  if (!(await dumpComplet(join(destination, "base.sql.gz")))) {
+    refus("Archive refusée : le dump de la base est tronqué (fin de dump absente).");
+  }
   return { dossier: destination, manifeste, sauvegarde };
 }
 
@@ -365,6 +427,8 @@ export interface RestaurerLivreParams {
   options: BackupOptions;
   /** Nombre de livres déjà présents dans la base (défaut : Prisma). */
   livresPresents?: () => Promise<number>;
+  /** Ids des livres présents APRÈS la restauration (défaut : Prisma) : seulement `livre`. */
+  livresApres?: () => Promise<string[]>;
   /** Applique les migrations plus récentes que l'archive (défaut : `migrate deploy`). */
   migrer?: () => Promise<void>;
 }
@@ -412,6 +476,11 @@ export async function restaurerLivre(params: RestaurerLivreParams): Promise<Mani
     if (nouvelles.length > 0) {
       await (params.migrer ?? (() => migrerParDefaut(options.repoRoot, exec)))();
     }
+    exigerSeulLivre(
+      await (params.livresApres ?? livresParDefaut)(),
+      params.livre,
+      "après la restauration",
+    );
     return manifeste;
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -430,7 +499,11 @@ async function restoreBackupEnPlace(p: {
     exec: p.exec,
     paths: { ...p.options.paths, backups: p.racine },
     id: p.id,
-    allowSchemaMismatch: p.ecartSchema,
+    // Le contrôle des migrations est fait ici, à partir de celles lues dans la base.
+    allowSchemaMismatch: true,
+    // Code plus récent que l'archive : on repart d'un schéma vide, dans la même transaction,
+    // sinon une table de la migration neuve, liée à une ancienne, bloque les `DROP TABLE`.
+    reinitialiserSchema: p.ecartSchema,
   });
 }
 

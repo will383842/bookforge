@@ -7547,3 +7547,20 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
   **Impact.** Aucune migration. Aucun appel réseau dans les tests (`gh` simulé).
   **Non couvert ici.** La marge d'argent après restauration (3.2-b) ; un secret dans une archive
   déjà compressée à l'intérieur des assets n'est pas détectable.
+
+**Corrections après relecture (PR 20).**
+
+- Secrets : motifs longs (`gh[pousr]_` + 36 caractères, `github_pat_`, `sk-ant-` + 20) pour ne pas
+  refuser une image saine ; chevauchement de lecture de 128 caractères.
+- `supprimer` refuse toute archive `finale-*` (mémoire et GitHub). `DepotMemoire` refuse les doublons.
+- Panne réseau au téléchargement : 3 essais puis arrêt ; on ne recule sur la précédente que si
+  l'archive téléchargée est réellement invalide.
+- Restauration avec migration de plus dans le code : `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`
+  en tête de la même transaction (option `reinitialiserSchema` de `restoreBackup`). Test sur vrai
+  PostgreSQL : `etat-livre.integration.test.ts` (ignoré sans base, exécuté au contrôle complet).
+- La base ne contient que le livre annoncé, contrôlé avant la sauvegarde et après la restauration.
+- 404 : le dépôt est relu d'abord ; illisible = refus, jamais « aucune sauvegarde ».
+- Marque d'ouverture rejouable : « déjà présente » après relecture vaut succès.
+- Pièce d'empreinte fausse supprimée ; pièce non `uploaded` ignorée ; fin de dump contrôlée dès la
+  sauvegarde et à la vérification ; erreur de `stdin` écoutée ; `tar` avec nom relatif ; migrations
+  du manifeste lues dans `_prisma_migrations`.

@@ -176,6 +176,8 @@ describe("sauvegarderLivre", () => {
       finale: true,
       depenseNanoUsd: "0",
       options: { ...options(exec), now: new Date(NOW.getTime() + 60_000) },
+      livresDansBase: async () => [LIVRE],
+      migrationsAppliquees: async () => ["20260101_init", "20260201_ajout"],
     });
     expect(finale.fichier.split("/").pop()).toMatch(/^finale-/);
   });
@@ -350,10 +352,10 @@ describe("verifierArchiveLivre", () => {
 
 describe("restaurerLivre", () => {
   async function archive() {
-    const { exec, psql } = execDouble();
+    const { exec, psql, entrees, tar } = execDouble();
     ecrireAsset("a.txt", "bonjour");
     const { fichier } = await sauver(exec);
-    return { exec, psql, fichier };
+    return { exec, psql, entrees, tar, fichier };
   }
 
   function restaurer(

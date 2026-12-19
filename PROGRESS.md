@@ -1133,3 +1133,6 @@ de Paged.js — les fixtures pathologiques paginent complètes, test renversé e
 anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,5 mesuré sur
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
+
+## 2026-12-19 — 3.2-a, corrections de la PR 20
+Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).

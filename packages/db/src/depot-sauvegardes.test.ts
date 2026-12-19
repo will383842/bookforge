@@ -163,7 +163,8 @@ describe("deposerAvecRotation", () => {
     for (const n of ["a", "b", "c"]) await deposer(depot, `sauvegarde-${n}.tar.gz`);
     depot.pannes.corrompreTelechargement = true;
     await expect(deposer(depot, "sauvegarde-d.tar.gz")).rejects.toThrow(/empreinte/i);
-    expect((await noms(depot)).length).toBe(4); // le nouveau est là, aucun ancien n'a disparu
+    // La pièce fausse est retirée ; aucun ancien n'a disparu.
+    expect((await noms(depot)).length).toBe(3);
   });
 
   it("empreinte fausse après retéléchargement : la pièce déposée est supprimée, les anciennes restent", async () => {
