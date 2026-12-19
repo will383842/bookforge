@@ -61,8 +61,12 @@ describe("emplacement (règle 11)", () => {
 describe("lecture (règle 12)", () => {
   const racineDepot = "/depot";
   it("lance powershell.exe en environnement minimal, script constant, délai 10 s", async () => {
-    let vu: { f: string; a: readonly string[]; env: NodeJS.ProcessEnv; timeout: number } | null =
-      null;
+    let vu: {
+      f: string;
+      a: readonly string[];
+      env: Record<string, string | undefined>;
+      timeout: number;
+    } | null = null;
     const execFile: ExecFile = (f, a, o, cb) => {
       vu = { f, a, env: o.env, timeout: o.timeout };
       cb(null, TEMOIN + "\r\n");

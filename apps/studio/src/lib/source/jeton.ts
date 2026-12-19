@@ -95,7 +95,12 @@ export function creerLecteurJeton(o: OptionsLecteur): LecteurJeton {
   const exec: ExecFile =
     o.execFile ??
     ((f, a, opt, cb) => {
-      execFileNode(f, [...a], opt, (e, out) => cb(e, typeof out === "string" ? out : ""));
+      execFileNode(
+        f,
+        [...a],
+        { ...opt, env: opt.env as NodeJS.ProcessEnv, encoding: "utf8" },
+        (e, out) => cb(e, typeof out === "string" ? out : ""),
+      );
     });
 
   return {
