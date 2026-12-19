@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Badge, Carte, EtatVide } from "@/components/ui";
 import { chargerFaits } from "@/lib/donnees";
-import { DecisionFait } from "./decision-fait";
 
 export const dynamic = "force-dynamic";
 
@@ -71,12 +70,6 @@ export default async function OngletFaits({
                   <span className="text-encre-douce"> · {fait.sourceDate}</span>
                 )}
               </p>
-
-              {/* N.1 : le fait critique attend une décision HUMAINE. L'onglet affichait
-                  l'état sans offrir le geste — le fait restait éternellement non validé. */}
-              {fait.critical && (
-                <DecisionFait bookId={id} factId={fait.id} etat={fait.humanApproved} />
-              )}
             </Carte>
           </li>
         ))}

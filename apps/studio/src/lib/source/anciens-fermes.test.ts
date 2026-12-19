@@ -51,7 +51,9 @@ describe("anciennes actions d'écriture : toutes refusent", () => {
     describe(fichier, () => {
       it("n'importe ni la base, ni la file de commandes, ni de schéma de lancement", () => {
         const code = readFileSync(resolve(src, fichier), "utf8");
-        expect(code).not.toMatch(/prisma\(|poserCommande|@bookforge\/db|lib\/donnees|\.create\(|\.update\(/);
+        expect(code).not.toMatch(
+          /prisma\(|poserCommande|@bookforge\/db|lib\/donnees|\.create\(|\.update\(/,
+        );
       });
       for (const nom of noms) {
         it(`${nom} rend le refus de lecture seule`, async () => {

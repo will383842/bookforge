@@ -3,7 +3,11 @@ import { lireBaseLocale, MESSAGE_LECTURE_SEULE, refuserEcritureAncienne } from "
 
 describe("lecture de la base locale (anciens livres)", () => {
   it("rend les lignes lues, et dit « vide » pour une liste vide", async () => {
-    expect(await lireBaseLocale(async () => [1, 2])).toEqual({ ok: true, valeur: [1, 2], vide: false });
+    expect(await lireBaseLocale(async () => [1, 2])).toEqual({
+      ok: true,
+      valeur: [1, 2],
+      vide: false,
+    });
     expect(await lireBaseLocale(async () => [])).toEqual({ ok: true, valeur: [], vide: true });
   });
   it("base éteinte : message simple, aucune erreur brute (ni hôte, ni chemin, ni code)", async () => {

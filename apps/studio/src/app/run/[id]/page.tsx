@@ -15,7 +15,6 @@ import { causeDePause, libelleRun, libelleTypeDeRun } from "@/lib/libelles";
 import { raconterEtape } from "@/lib/narration";
 import { formaterDuree, resumerAvancement } from "@/lib/avancement";
 import { portWebsocket } from "@/lib/port-websocket";
-import { CommandesDuRun } from "./commandes";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +85,6 @@ export default async function PageRun({
           </div>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <CommandesDuRun runId={run.id} statut={run.status} />
           <Link
             href={`/livre/${run.book.id}/prompts`}
             className="text-sm text-accent underline"

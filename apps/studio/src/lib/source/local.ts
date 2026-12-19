@@ -19,8 +19,7 @@ export function refuserEcritureAncienne(): { erreur: string } {
 }
 
 export type LectureLocale<T> =
-  | { ok: true; valeur: T; vide: boolean }
-  | { ok: false; code: "base_eteinte"; message: string };
+  { ok: true; valeur: T; vide: boolean } | { ok: false; code: "base_eteinte"; message: string };
 
 const DELAI_PAR_DEFAUT_MS = 5_000;
 
@@ -29,7 +28,11 @@ export async function lireBaseLocale<T>(
   lire: () => Promise<T>,
   delaiMs: number = DELAI_PAR_DEFAUT_MS,
 ): Promise<LectureLocale<T>> {
-  const eteinte: LectureLocale<T> = { ok: false, code: "base_eteinte", message: MESSAGE_BASE_ETEINTE };
+  const eteinte: LectureLocale<T> = {
+    ok: false,
+    code: "base_eteinte",
+    message: MESSAGE_BASE_ETEINTE,
+  };
   let minuteur: ReturnType<typeof setTimeout> | undefined;
   try {
     const valeur = await Promise.race([

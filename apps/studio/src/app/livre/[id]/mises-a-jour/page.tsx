@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { chargerContexteMiseAJour } from "@/lib/donnees-mises-a-jour";
-import { TYPES_DE_MISE_A_JOUR, typeDeMiseAJour } from "@/lib/mises-a-jour";
-import { phraseDuRappel } from "@/lib/rappels";
-import { MenuMisesAJour } from "./menu";
-import { ReglageRappel } from "./rappel";
 
 export const dynamic = "force-dynamic";
 
@@ -22,29 +18,12 @@ export const dynamic = "force-dynamic";
  */
 export default async function OngletMisesAJour({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactNode> {
   const { id } = await params;
   const contexte = await chargerContexteMiseAJour(id);
   if (contexte === null) notFound();
-
-  // `?kind=` vient du bouton « mise à jour disponible » de la bibliothèque (docs/15 §3) :
-  // la carte du run adapté s'ouvre directement. Une clé inconnue n'ouvre rien plutôt que
-  // d'ouvrir la première au hasard.
-  const demande = (await searchParams).kind;
-  const kindDemande = typeof demande === "string" ? demande : null;
-  const kindOuvert =
-    kindDemande !== null && typeDeMiseAJour(kindDemande) !== undefined
-      ? kindDemande
-      : // Repli : un rappel échu ouvre le run ADAPTÉ même sans paramètre d'URL. L'écran reste
-        // donc utile si le lien est recopié sans sa query, et le parcours de docs/15 §3 ne
-        // dépend pas d'une chaîne de caractères qui traverse deux écrans.
-        contexte.rappel.echu
-        ? contexte.rappel.kindPropose
-        : null;
 
   return (
     <div className="space-y-6">
@@ -57,19 +36,6 @@ export default async function OngletMisesAJour({
           fait qu'une mise à jour d'un chapitre sur douze ne coûte qu'un douzième du quota.
         </p>
       </div>
-
-      <ReglageRappel
-        bookId={id}
-        mois={contexte.rappel.mois}
-        phrase={phraseDuRappel(contexte.rappel)}
-      />
-
-      <MenuMisesAJour
-        bookId={id}
-        types={TYPES_DE_MISE_A_JOUR}
-        disponible={contexte.disponible}
-        kindOuvert={kindOuvert}
-      />
     </div>
   );
 }

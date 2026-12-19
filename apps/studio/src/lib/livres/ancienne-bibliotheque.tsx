@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  AppelAAgir,
   Badge,
   Bouton,
   Carte,
   EtatVide,
-  BandeauErreur,
   Progression,
   VignetteCouverture,
 } from "@/components/ui";
-import { BookPlus, Library, PenLine, RefreshCw, Sparkles, Trash2 } from "lucide-react";
-import { Reparer } from "@/components/reparer";
+import { BookPlus, Library, PenLine, RefreshCw, Trash2 } from "lucide-react";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import {
   listerLaCorbeilleDuStudio,
@@ -24,6 +23,7 @@ import { rappelsDeLaBibliotheque } from "@/lib/donnees-mises-a-jour";
 import { libelleEdition, libelleTypeDeRun, nomDeLangue } from "@/lib/libelles";
 import type { EtatRappel } from "@/lib/rappels";
 import { FiltreLangue, LanguesDuLivre } from "@/app/filtre-langue";
+import { lireBaseLocale } from "@/lib/source/local";
 
 /**
  * L'ANCIENNE BIBLIOTHÈQUE, déplacée ici par 3.8e (docs/14 §2). Elle liste les anciens livres de la
@@ -42,28 +42,23 @@ export async function AncienneBibliotheque({
 }: {
   langue?: string | undefined;
 }): Promise<ReactNode> {
-  let livres: CarteLivre[];
-  let reprises: RepriseEnCours[];
-  /** Les rappels programmés échus (docs/15 §3) — le badge « mise à jour disponible ». */
-  let rappels: Map<string, EtatRappel>;
-  let corbeille: { id: string; title: string; deletedAt: Date }[];
-  try {
-    [livres, reprises, rappels, corbeille] = await Promise.all([
+  // Lecture seule (3.8k, D-178) : base éteinte = un message simple, jamais une erreur brute.
+  const lecture = await lireBaseLocale(() =>
+    Promise.all([
       listerLivres(),
       reprisesEnCours(),
       rappelsDeLaBibliotheque(),
       listerLaCorbeilleDuStudio(),
-    ]);
-  } catch {
-    // Exigence UX 4 : cause en français simple + action de réparation en UN bouton.
+    ]),
+  );
+  if (!lecture.ok) {
     return (
-      <BandeauErreur
-        cause="La base de données ne répond pas."
-        reparation="Les services Docker sont probablement arrêtés. `bookforge up` les relance et recrée ce qui manque."
-        action={<Reparer commande="bookforge up" libelle="Copier la commande de réparation" />}
-      />
+      <AppelAAgir titre="La base des anciens livres est éteinte" ton="calme" testid="base-eteinte">
+        <p>{lecture.message}</p>
+      </AppelAAgir>
     );
   }
+  const [livres, reprises, rappels, corbeille] = lecture.valeur;
 
   /**
    * LE FILTRE DE LANGUE (D-100). Les langues viennent des livres RÉELS, jamais d'une liste
@@ -102,16 +97,19 @@ export async function AncienneBibliotheque({
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-edition text-3xl font-semibold tracking-tight">Bibliothèque</h1>
+          <h1 className="font-edition text-3xl font-semibold tracking-tight">Anciens livres</h1>
           {/* Le compte parle de VERSIONS, puisque la grille en montre une par carte : dire
               « 1 livre » devant deux vignettes serait un compte faux. Le nombre de livres
               suit, parce que c'est lui qui dit ce qu'on a écrit. */}
           <p className="mt-1 text-encre-douce">
             {livres.length === 0
-              ? "Aucun livre pour l'instant."
+              ? "Aucun ancien livre."
               : langueActive === null
                 ? `${versionsVisibles} version${versionsVisibles > 1 ? "s" : ""} — ${livres.length} livre${livres.length > 1 ? "s" : ""} dans l'atelier.`
                 : `${versionsVisibles} version${versionsVisibles > 1 ? "s" : ""} en ${nomDeLangue(langueActive).toLowerCase()}, sur ${livres.length} livre${livres.length > 1 ? "s" : ""}.`}
+          </p>
+          <p className="mt-1 text-encre-douce" data-testid="note-lecture-seule">
+            Lecture seule : tu peux lire et télécharger, rien ne se lance ni ne se modifie ici.
           </p>
         </div>
         <Link href="/nouveau" data-testid="lien-nouveau-livre">
@@ -161,7 +159,7 @@ export async function AncienneBibliotheque({
                   </span>
                 </span>
                 <Link href={`/livre/${livre.id}`} data-testid={`corbeille-${livre.id}`}>
-                  <Bouton variante="discret">Ouvrir pour restaurer</Bouton>
+                  <Bouton variante="discret">Ouvrir</Bouton>
                 </Link>
               </li>
             ))}
@@ -236,52 +234,14 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
   );
 }
 
-/** Le premier lancement : trois cartes qui expliquent, pas un vide (docs/14 §1). */
+/** Base vide : un état clair, pas une invitation à lancer depuis l'ancien chemin. */
 function PremierLancement(): ReactNode {
-  const etapes = [
-    {
-      icone: BookPlus,
-      titre: "1 — Vous collez un titre",
-      texte:
-        "Trois questions, soixante secondes. Les choix ont des défauts intelligents : vous pouvez tout garder.",
-    },
-    {
-      icone: Library,
-      titre: "2 — L'usine écrit et juge",
-      texte:
-        "Recherche, plan, chapitres, Tribunal de dix-sept juges, visuels, couverture, fabrication. Vous suivez la timeline, ou vous fermez l'app.",
-    },
-    {
-      icone: Sparkles,
-      titre: "3 — Vous validez",
-      texte:
-        "Une lecture guidée de trente minutes : l'essentiel du livre, les faits critiques, la couverture en situation. Puis vous décidez.",
-    },
-  ];
   return (
-    <div className="space-y-6" data-testid="premier-lancement">
-      <div className="grid gap-4 md:grid-cols-3">
-        {etapes.map((etape) => (
-          <Carte key={etape.titre} className="space-y-2">
-            <etape.icone aria-hidden className="size-5 text-accent" />
-            <h2 className="font-edition text-lg">{etape.titre}</h2>
-            <p className="text-sm text-encre-douce">{etape.texte}</p>
-          </Carte>
-        ))}
-      </div>
-      <EtatVide
-        titre="Commencez par un titre"
-        explication="C'est la seule chose obligatoire. Tout le reste a un défaut raisonnable que vous pourrez changer plus tard."
-        icone={Sparkles}
-        action={
-          <Link href="/nouveau">
-            <Bouton icone={BookPlus} taille="grand">
-              Créer mon premier livre
-            </Bouton>
-          </Link>
-        }
-      />
-    </div>
+    <EtatVide
+      titre="Aucun ancien livre"
+      explication="La base locale ne contient aucun livre. Les nouveaux livres se lancent depuis « Nouveau livre » et se suivent dans « Mes livres »."
+      icone={Library}
+    />
   );
 }
 
