@@ -1,6 +1,6 @@
 import "server-only";
 import type { EtatLivre } from "@bookforge/shared";
-import { choisirSource, creerSourceExemples, type SourceExemples } from "../source-exemples";
+import { choisirSource, creerSourceDeTest, type SourceExemples } from "../source-exemples";
 import { identifiantCommande, source as sourceGithub } from "../source";
 import type { CodeErreur, SourceLivres } from "../source/types";
 
@@ -12,9 +12,6 @@ import type { CodeErreur, SourceLivres } from "../source/types";
 
 type Global = typeof globalThis & { __bookforgeExemples?: SourceExemples };
 
-/** Un livre dont la lecture échoue, pour montrer la carte d'erreur à côté des autres. */
-const ILLISIBLES = [{ id: "ex-illisible", titre: "Un livre dont le fichier est abîmé" }];
-
 export function modeSource(): "exemples" | "github" {
   return choisirSource(process.env);
 }
@@ -23,7 +20,7 @@ export function sourceConsole(): SourceLivres {
   if (modeSource() === "github") return sourceGithub();
   // Un seul exemplaire par processus : Next peut charger ce module dans plusieurs bundles.
   const g = globalThis as Global;
-  g.__bookforgeExemples ??= creerSourceExemples({ illisibles: ILLISIBLES });
+  g.__bookforgeExemples ??= creerSourceDeTest();
   return g.__bookforgeExemples;
 }
 

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { lireEtat, type Commande } from "@bookforge/shared";
 import { EXEMPLES } from "../../../../../packages/shared/src/console/exemples";
-import { choisirSource, creerSourceExemples, PLAFOND_MAXIMAL_FACTICE_CENTIMES } from "./index";
+import {
+  choisirSource,
+  creerSourceDeTest,
+  creerSourceExemples,
+  PLAFOND_MAXIMAL_FACTICE_CENTIMES,
+} from "./index";
 
 const emp = (c: string) => c.repeat(64).slice(0, 64);
 const base = { version: 1 as const, livre: "ex-accord-debut" };
@@ -95,6 +100,38 @@ describe("source d'exemples", () => {
     const s = creerSourceExemples();
     await s.envoyer({ version: 1, id: "cmd-fff", livre: "ex-en-cours", type: "arreter" });
     expect(JSON.stringify(EXEMPLES)).toBe(avant);
+  });
+});
+
+describe("texte qui change au premier envoi", () => {
+  const cmd = (id: string) =>
+    ({
+      version: 1,
+      id,
+      livre: "ex-accord-debut",
+      type: "accord",
+      accord: "debut",
+      decision: "continuer",
+      empreinte: emp("a"),
+    }) as const;
+  it("refuse la première réponse (périmée), puis sert la nouvelle version", async () => {
+    const s = creerSourceExemples({ changeAuPremierEnvoi: ["ex-accord-debut"] });
+    expect((await s.envoyer(cmd("cmd-p-1"))).statut).toBe("refusee");
+    const apres = await s.lireLivre("ex-accord-debut");
+    const neuve = apres.ok ? (apres.valeur.accordAttendu?.empreinte ?? "") : "";
+    expect(neuve).not.toBe(emp("a"));
+    expect((await s.envoyer({ ...cmd("cmd-p-2"), empreinte: neuve })).statut).toBe("envoyee");
+  });
+  it("la liste montre la version courante", async () => {
+    const s = creerSourceExemples({ changeAuPremierEnvoi: ["ex-accord-debut"] });
+    await s.envoyer(cmd("cmd-p-3"));
+    const r = await s.listerLivres();
+    const l = r.ok ? r.valeur.find((x) => x.id === "ex-accord-debut") : undefined;
+    expect(l?.accordAttendu?.empreinte).not.toBe(emp("a"));
+  });
+  it("les livres de test valident tous le contrat", async () => {
+    const r = await creerSourceDeTest().listerLivres();
+    expect(r.ok && r.valeur.every((e) => lireEtat(e).statut === "valide")).toBe(true);
   });
 });
 

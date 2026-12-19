@@ -26,6 +26,12 @@ export const PLAFOND_MAXIMAL_FACTICE_CENTIMES = 50_000;
 
 export interface OptionsSourceExemples {
   livres?: readonly EtatLivre[];
+  /**
+   * Livres dont le texte « change » entre la lecture et le premier envoi : le moteur factice
+   * refuse alors la réponse (empreinte périmée), puis sert la nouvelle version. Sert à prouver
+   * que l'écran refuse une empreinte périmée et garde le texte saisi.
+   */
+  changeAuPremierEnvoi?: readonly string[];
   /** Livres dont la lecture échoue : la liste les signale, les autres restent. */
   illisibles?: readonly { id: string; titre?: string }[];
   maintenant?: () => Date;
@@ -66,6 +72,9 @@ function incompatible(c: Commande, etat: EtatLivre): string | null {
 
 export function creerSourceExemples(options: OptionsSourceExemples = {}): SourceExemples {
   const livres = options.livres ?? EXEMPLES;
+  const changeants = new Set(options.changeAuPremierEnvoi ?? []);
+  /** Versions « courantes » : celles qui ont changé remplacent l'exemple d'origine. */
+  const courants = new Map<string, EtatLivre>();
   const illisibles = options.illisibles ?? [];
   const maintenant = options.maintenant ?? (() => new Date());
   const recues: Commande[] = [];
@@ -82,11 +91,26 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
     code: "introuvable",
     message: "Introuvable sur GitHub.",
   });
-  const trouver = (id: string): EtatLivre | undefined => livres.find((l) => l.id === id);
+  const trouver = (id: string): EtatLivre | undefined =>
+    courants.get(id) ?? livres.find((l) => l.id === id);
+  /** Le texte a changé : toutes les empreintes de l'accord attendu sont remplacées. */
+  const changerTexte = (e: EtatLivre): EtatLivre => {
+    const a = e.accordAttendu;
+    if (a === null) return e;
+    const neuve = (x: string): string => (x[0] === "7" ? "8" : "7").repeat(64);
+    return {
+      ...e,
+      accordAttendu: {
+        ...a,
+        empreinte: neuve(a.empreinte),
+        parties: a.parties.map((p) => ({ ...p, empreinte: neuve(p.empreinte) })),
+      },
+    };
+  };
 
   return {
     async listerLivres() {
-      return ok([...livres]);
+      return ok(livres.map((l) => trouver(l.id) ?? l));
     },
     async lireLivre(livre) {
       if (illisibles.some((i) => i.id === livre)) {
@@ -123,8 +147,12 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
           return { statut: "refusee", raison: "Ce livre existe déjà : lancement refusé." };
         }
       } else {
-        const etat = trouver(commande.livre);
+        let etat = trouver(commande.livre);
         if (etat === undefined) return { statut: "refusee", raison: "Livre introuvable." };
+        if (changeants.delete(commande.livre)) {
+          etat = changerTexte(etat);
+          courants.set(commande.livre, etat);
+        }
         if (empreintePerimee(commande, etat)) return { statut: "refusee", raison: REFUS_PERIME };
         const raison = incompatible(commande, etat);
         if (raison !== null) return { statut: "refusee", raison };
@@ -166,4 +194,26 @@ export function choisirSource(env: Record<string, string | undefined>): ChoixSou
     throw new Error("La source d'exemples est refusée en production.");
   }
   return "exemples";
+}
+
+export const ID_LIVRE_ILLISIBLE = "ex-illisible";
+export const ID_LIVRE_PERIME = "ex-accord-perime";
+
+/**
+ * Les livres de la console en test : les exemples partagés, plus un livre dont le texte change
+ * au premier envoi (`ID_LIVRE_PERIME`). Le livre illisible est à part (`illisibles`).
+ */
+export function livresDeTest(): EtatLivre[] {
+  const debut = EXEMPLES.find((e) => e.id === "ex-accord-debut");
+  return debut === undefined
+    ? [...EXEMPLES]
+    : [...EXEMPLES, { ...debut, id: ID_LIVRE_PERIME, titre: "Écrire sans se disperser" }];
+}
+
+export function creerSourceDeTest(): SourceExemples {
+  return creerSourceExemples({
+    livres: livresDeTest(),
+    illisibles: [{ id: ID_LIVRE_ILLISIBLE, titre: "Un livre dont le fichier est abîmé" }],
+    changeAuPremierEnvoi: [ID_LIVRE_PERIME],
+  });
 }

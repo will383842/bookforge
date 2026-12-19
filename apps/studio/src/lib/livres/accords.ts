@@ -2,7 +2,14 @@
  * Les trois accords : construction de la réponse (règles 5 à 9 du cadre commun).
  * Pure : la commande porte l'empreinte DE L'ÉCRAN, jamais une empreinte relue ailleurs.
  */
-import { commandeSchema, type Commande, type EtatLivre } from "@bookforge/shared";
+// Import relatif volontaire : `@bookforge/shared` (index) tire des modules Node (`node:fs`) que le
+// navigateur ne peut pas charger, et ce module sert aussi dans un composant client. Le sous-dossier
+// `console/` ne dépend que de zod. Voir DECISIONS.md (3.8e).
+import {
+  commandeSchema,
+  type Commande,
+} from "../../../../../packages/shared/src/console/commandes";
+import type { EtatLivre } from "../../../../../packages/shared/src/console/etat";
 
 export interface DecisionDefaut {
   action: "corriger" | "retirer" | "accepter";
