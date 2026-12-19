@@ -31,7 +31,7 @@ export function Apercu({
     return (
       <div
         className={joindre(
-          "flex items-center justify-center rounded border border-dashed border-bord bg-fond-doux p-2 text-center text-[0.65rem] leading-tight text-encre-douce",
+          "flex items-center justify-center rounded border border-dashed border-bord bg-fond-doux p-2 text-center text-[0.875rem] leading-tight text-encre-douce",
           className,
         )}
       >
