@@ -16,7 +16,8 @@ export function ActualisationDoucePage({
   livreEnCours,
   depuisCache,
 }: {
-  lueLe: string;
+  /** Date de la dernière lecture RÉUSSIE ; `null` si aucune (jamais la date du jour). */
+  lueLe: string | null;
   livreEnCours: boolean;
   depuisCache: boolean;
 }): ReactNode {
@@ -67,8 +68,9 @@ export function ActualisationDoucePage({
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm text-encre-douce">
       <span data-testid="derniere-lecture">
-        {depuisCache ? "Donnée ancienne : dernière lecture " : "Dernière lecture "}
-        {formaterDateHeure(lueLe)}
+        {lueLe === null
+          ? "Aucune lecture réussie pour le moment."
+          : `${depuisCache ? "Donnée ancienne : dernière lecture " : "Dernière lecture "}${formaterDateHeure(lueLe)}`}
       </span>
       <button
         type="button"

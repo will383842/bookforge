@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Bouton, EtatVide, HorsLigne } from "@/components/ui";
 import { ActualisationDoucePage } from "@/lib/livres/actualisation-ecran";
 import { formaterDateHeure } from "@/lib/livres/dates";
-import { origineLivre } from "@/lib/livres/origine";
+import { messageOrigineInvalide, origineLivre } from "@/lib/livres/origine";
 import { lireTexte, lireUnLivre, nouvelIdentifiant } from "@/lib/livres/serveur";
 import { TexteLisible } from "@/lib/livres/texte-lisible";
 import { FormulaireAccord } from "./formulaire-accord";
@@ -38,7 +38,12 @@ export default async function AccordPage({
       <Bouton variante="secondaire">Retour au suivi</Bouton>
     </Link>
   );
-  if (origineLivre(id) !== "github") {
+  const origine = origineLivre(id);
+  if (origine === "invalide") {
+    const m = messageOrigineInvalide();
+    return <EtatVide titre={m.titre} explication={m.explication} action={retour} />;
+  }
+  if (origine !== "github") {
     return (
       <EtatVide
         titre="Ancien livre"
@@ -135,6 +140,7 @@ export default async function AccordPage({
               : []
           }
           lisible={textes.every((t) => t.texte !== null)}
+          depuisCache={lecture.depuisCache || lecture.horsLigne}
           ids={ids}
         />
       </div>
