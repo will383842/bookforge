@@ -7524,7 +7524,7 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
-## D-161 — Conversions console ↔ moteur : fonctions pures dans `scripts/lib/livre-github` (3.3-a)
+## D-167 — Conversions console ↔ moteur : fonctions pures dans `scripts/lib/livre-github` (3.3-a)
 
 **Quoi.** Quatre fonctions pures, sans base ni réseau : `briefDepuisLancer` (commande `lancer` vers bref 2.1, jamais de troncature : refus nommant le champ ou l'histoire fautive, sans recopier le texte), `versCommandeMoteur` (accord, refaire un chapitre, arrêter, reprendre, changer le plafond ; le reste répond « Cette action n'est pas encore disponible. »), `construireEtat` (données brutes vers `etat.json`, validé par `etatLivreSchema`), `resumeAvantLancement` (avec `empreinteDemande`, 12 caractères).
 
