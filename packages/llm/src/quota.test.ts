@@ -259,6 +259,22 @@ describe("un 429 STRUCTURÉ de l'API n'est pas un quota d'abonnement", () => {
     expect(isQuotaExhausted(new Error("429 Too Many Requests"))).toBe(true);
   });
 
+  it("mode forfait : une fin de quota écrite dans le texte reste reconnue sous un 429 structuré", () => {
+    for (const message of [
+      "You've hit your weekly limit · resets Aug 15, 9pm (Europe/Paris)",
+      "Claude AI usage limit reached|1760000000",
+      "Your 5-hour limit has been reached, resets at 3pm",
+    ]) {
+      const erreur = Object.assign(new Error(message), { status: 429 });
+      expect(isQuotaExhausted(erreur), message).toBe(true);
+    }
+    // …sans rouvrir la porte au 429 ordinaire.
+    const ordinaire = Object.assign(new Error("429 Too Many Requests: rate_limit_error"), {
+      status: 429,
+    });
+    expect(isQuotaExhausted(ordinaire)).toBe(false);
+  });
+
   it("toutesEpuisees est toujours un quota", () => {
     const erreur = Object.assign(new Error("clés indisponibles"), { toutesEpuisees: true });
     expect(isQuotaExhausted(erreur)).toBe(true);

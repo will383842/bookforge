@@ -19,10 +19,11 @@
  *   nommant le geste. Retomber discrètement sur la simulation reconduirait exactement le
  *   défaut qu'on corrige, en le rendant plus difficile à voir.
  *
- * ÉTAT RÉEL, à dire sans détour : les deux SDK ne sont PAS installés dans ce dépôt, et le
- * mode réel n'a jamais été exécuté (BLOCKED B-002). Ce module rend le chemin ATTEIGNABLE et
- * l'échec EXPLICITE ; il ne peut pas prouver qu'un appel facturé aboutit. C'est un des
- * points du retour à l'humain de docs/17 §6.
+ * ÉTAT RÉEL, à dire sans détour : le SDK de l'API est installé (dépendance de `packages/llm`),
+ * celui de l'agent (mode forfait) ne l'est pas, et le mode réel n'a jamais été exécuté contre
+ * le vrai service (BLOCKED B-002). Ce module rend le chemin ATTEIGNABLE et l'échec EXPLICITE ;
+ * il ne peut pas prouver qu'un appel facturé aboutit. C'est un des points du retour à
+ * l'humain de docs/17 §6.
  */
 
 import { BookForgeError, type BookForgeConfig, type LlmMode } from "@bookforge/shared";
@@ -41,11 +42,10 @@ import {
 import { loadSecrets } from "@bookforge/shared";
 
 /**
- * Les deux SDK sont chargés par un spécificateur VARIABLE, et c'est délibéré : ils ne
- * figurent pas dans les dépendances du dépôt, et un `import` littéral échouerait à la
- * compilation sur une machine qui ne les a pas — c'est-à-dire sur toutes, aujourd'hui.
- * L'absence doit se voir à l'exécution, avec un message qui dit quoi installer, et non
- * empêcher le typage de tout le monorepo.
+ * `@anthropic-ai/sdk` est une dépendance de `@bookforge/llm` (version figée) : seul ce paquet
+ * sait le résoudre, par `chargerSdkAnthropic`. Le SDK de l'agent (mode forfait) reste, lui,
+ * chargé par un spécificateur VARIABLE : il n'est pas dans les dépendances du dépôt, et son
+ * absence doit se voir à l'exécution, avec un message qui dit quoi installer.
  */
 const SDK_CLAUDE_MAX = "@anthropic-ai/claude-agent-sdk";
 const SDK_API_KEY = "@anthropic-ai/sdk";
@@ -96,8 +96,7 @@ export async function passerelleDuMode(
 ): Promise<PasserelleChoisie> {
   const mode = config.llm.mode;
   const env = options.env ?? process.env;
-  // `@anthropic-ai/sdk` est une dépendance de `@bookforge/llm` : seul ce paquet sait le
-  // résoudre. L'autre SDK (agent) reste chargé par spécificateur variable.
+  // SDK de l'API : résolu par `@bookforge/llm`. SDK de l'agent : spécificateur variable.
   const charger =
     options.charger ??
     ((specifier: string) =>

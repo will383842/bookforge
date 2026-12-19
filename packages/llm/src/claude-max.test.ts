@@ -269,6 +269,7 @@ describe("mode forfait : refuse de démarrer si une clé d'API est présente", (
   // L'environnement du processus de test ne doit pas dicter le résultat.
   beforeEach(() => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "");
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -279,6 +280,18 @@ describe("mode forfait : refuse de démarrer si une clé d'API est présente", (
     expect(() =>
       verifierEnvironnementForfait({ ANTHROPIC_API_KEY: "sk-ant-FAUSSE-forfait-1234" }),
     ).toThrow(/ANTHROPIC_API_KEY.*factur/is);
+  });
+
+  it("lève aussi si ANTHROPIC_AUTH_TOKEN est présent (le SDK la préfère à la session)", () => {
+    expect(() =>
+      verifierEnvironnementForfait({ ANTHROPIC_AUTH_TOKEN: "jeton-FAUSSE-forfait-1234" }),
+    ).toThrow(/ANTHROPIC_AUTH_TOKEN/);
+    try {
+      verifierEnvironnementForfait({ ANTHROPIC_AUTH_TOKEN: "jeton-FAUSSE-forfait-1234" });
+    } catch (erreur) {
+      expect(String((erreur as Error).message)).not.toContain("FAUSSE-forfait-1234");
+    }
+    expect(() => verifierEnvironnementForfait({ ANTHROPIC_AUTH_TOKEN: "  " })).not.toThrow();
   });
 
   it("le message ne contient jamais la valeur de la clé", () => {

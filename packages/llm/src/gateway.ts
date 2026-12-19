@@ -555,6 +555,8 @@ export class Gateway implements LlmGateway {
       this.#quotaStreak += 1;
       return { kind: "quota_exhausted", message, retryAt };
     }
+    // Refus du modèle : définitif, ce n'est pas un défaut de schéma.
+    if ((error as { refus?: unknown } | null)?.refus === true) return { kind: "refused", message };
     if (error instanceof BookForgeError && error.code === "LLM_OUTPUT_INVALID") {
       return { kind: "schema_error", message };
     }

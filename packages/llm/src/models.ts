@@ -58,10 +58,10 @@ export const FALLBACK_ORDER_NOUVEAUX_LIVRES: Readonly<Record<ModelIntent, readon
  * pas de relance — on ne devine pas une limite qu'on ne connaît pas.
  */
 export const PLAFOND_SORTIE_PAR_MODELE: Readonly<Record<string, number>> = Object.freeze({
-  "claude-opus-5": 64_000,
-  "claude-sonnet-5": 64_000,
-  "claude-opus-5-5": 64_000,
-  "claude-sonnet-5-5": 64_000,
+  "claude-opus-5": 128_000,
+  "claude-sonnet-5": 128_000,
+  "claude-opus-5-5": 128_000,
+  "claude-sonnet-5-5": 128_000,
 });
 
 export function plafondSortie(model: string): number | undefined {

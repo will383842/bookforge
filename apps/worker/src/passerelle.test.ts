@@ -66,7 +66,12 @@ describe("passerelleDuMode — ce que `config.llm.mode` commande vraiment", () =
 
   it("`api-key` sans clé ÉCHOUE, et dit où la déposer", async () => {
     await expect(
-      passerelleDuMode(config("api-key"), { secretsDir: "/inexistant", journal: journalFactice() }),
+      passerelleDuMode(config("api-key"), {
+        secretsDir: "/inexistant",
+        journal: journalFactice(),
+        // Environnement explicitement vide : le résultat ne dépend pas de la machine du test.
+        env: {},
+      }),
     ).rejects.toThrow(/anthropic/i);
   });
 
@@ -74,6 +79,7 @@ describe("passerelleDuMode — ce que `config.llm.mode` commande vraiment", () =
     const passerelle = await passerelleDuMode(config("claude-max"), {
       secretsDir: "/inexistant",
       journal: journalFactice(),
+      env: {},
       // On prouve le CHEMIN, pas le SDK : ce que le test garantit est qu'aucune branche ne
       // retombe sur la simulation.
       charger: async () => ({ query: () => ({}) as never }),

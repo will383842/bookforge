@@ -103,15 +103,49 @@ function texteDe(error: unknown, profondeur = 0): string {
 const SIGNATURES_CREDIT = [
   /credit balance is too low/i,
   /insufficient[_ ]quota/i,
-  // Limite mensuelle d'utilisation fixée sur le compte (souvent en 400 invalid_request_error).
-  /reached your specified api usage limits?/i,
+  // Limite mensuelle d'utilisation : 400 « reached your specified workspace API usage limits »
+  // ou 429 rate_limit_error « You have reached your API usage limits: … » (sans retry-after).
+  /reached your (specified )?(workspace )?api usage limits?/i,
 ];
+
+/** Codes d'erreur de l'API qui disent « le compte est à court » (corps `details.error_code`). */
+const CODES_CREDIT = new Set(["enforced_spend_limit_reached"]);
+
+/**
+ * Code d'erreur structuré du corps de l'API (`error.details.error_code`), cherché là où le SDK
+ * le met (`error.error.error.details`, `error.error.details`, `error.details`) et sur la cause.
+ */
+export function lireErrorCode(error: unknown, profondeur = 0): string | undefined {
+  if (typeof error !== "object" || error === null || profondeur > 3) return undefined;
+  const e = error as {
+    errorCode?: unknown;
+    error_code?: unknown;
+    details?: { error_code?: unknown };
+    error?: { details?: { error_code?: unknown }; error?: { details?: { error_code?: unknown } } };
+    cause?: unknown;
+  };
+  for (const valeur of [
+    e.errorCode,
+    e.error_code,
+    e.details?.error_code,
+    e.error?.details?.error_code,
+    e.error?.error?.details?.error_code,
+  ]) {
+    if (typeof valeur === "string") return valeur;
+  }
+  return lireErrorCode(e.cause, profondeur + 1);
+}
 
 export function classerErreur(error: unknown): Classement {
   const texte = texteDe(error);
   const statut = statutHttp(error);
 
-  if (statut === 402 || SIGNATURES_CREDIT.some((s) => s.test(texte))) {
+  const code = lireErrorCode(error);
+  if (
+    statut === 402 ||
+    (code !== undefined && CODES_CREDIT.has(code)) ||
+    SIGNATURES_CREDIT.some((s) => s.test(texte))
+  ) {
     return { categorie: "credit", motif: "crédit épuisé ou limite mensuelle atteinte" };
   }
   if (statut === 401 || statut === 403) {
@@ -156,6 +190,8 @@ const PROPRIETES_CONSERVEES = [
   "usage",
   "compte",
   "tronquee",
+  "errorCode",
+  "refus",
 ] as const;
 
 /**
@@ -206,6 +242,10 @@ function assainirRec(
       cible[cle] = typeof valeur === "string" ? masquer(valeur, valeurs) : valeur;
     }
   }
+  // Le code d'erreur de l'API (limite mensuelle…) survit à l'assainissement : le classement
+  // se fait APRÈS lui, sur la copie.
+  const errorCode = lireErrorCode(error);
+  if (errorCode !== undefined) cible["errorCode"] = masquer(errorCode, valeurs);
   const retryAfter = lireRetryAfter(source["headers"]);
   if (retryAfter !== undefined) cible["headers"] = { "retry-after": retryAfter };
 

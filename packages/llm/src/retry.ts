@@ -1,3 +1,5 @@
+import type { LlmTokens } from "./types";
+
 /**
  * Robustesse des appels (docs/05 §4) : retries exponentiels sur erreurs transitoires,
  * délai par appel avec abandon propre. « Interdiction absolue de boucler stupidement. »
@@ -65,12 +67,45 @@ export function isTransient(error: unknown): boolean {
   // tout autre statut connu (400, 401, 402, 403, 404, 413…) est tranché ailleurs.
   const statut = statutHttp(error);
   if (statut !== undefined) return statut === 408 || statut === 429 || statut >= 500;
-  // SDK Anthropic : `APIConnectionError` dit seulement « Connection error. » (la vraie cause,
-  // « fetch failed », est dans `cause`) ; `APIConnectionTimeoutError` dit « Request timed out. ».
-  if (error instanceof Error && /^APIConnection(Timeout)?Error$/.test(error.name)) return true;
-  const text = error instanceof Error ? error.message : String(error ?? "");
-  const lower = text.toLowerCase();
+  // SDK Anthropic 0.116 : les classes ne posent PAS `error.name` (il vaut « Error ») ;
+  // `APIConnectionError` dit « Connection error. » (la vraie cause, « fetch failed », est dans
+  // `cause`) et `APIConnectionTimeoutError` « Request timed out. ». `instanceof` et
+  // `constructor.name` ne servent à rien ici : l'assainissement recrée un `Error` simple
+  // avant que cette fonction ne voie l'erreur. On reconnaît donc le MESSAGE, ancré au début.
+  const messages = messagesChaine(error);
+  if (messages.some((m) => MESSAGES_CONNEXION_SDK.some((motif) => motif.test(m)))) return true;
+  const lower = messages.join(" | ").toLowerCase();
   return TRANSIENT_SIGNATURES.some((signature) => lower.includes(signature));
+}
+
+const MESSAGES_CONNEXION_SDK = [/^Connection error\./, /^Request timed out\./];
+
+/** Message de l'erreur puis de chaque cause (profondeur bornée). */
+function messagesChaine(error: unknown): string[] {
+  const sortie: string[] = [];
+  let courant: unknown = error;
+  for (
+    let profondeur = 0;
+    profondeur <= 3 && courant !== undefined && courant !== null;
+    profondeur += 1
+  ) {
+    if (courant instanceof Error) {
+      sortie.push(courant.message);
+      courant = courant.cause;
+    } else {
+      sortie.push(typeof courant === "string" ? courant : safeText(courant));
+      break;
+    }
+  }
+  return sortie;
+}
+
+function safeText(valeur: unknown): string {
+  try {
+    return String(valeur);
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -80,6 +115,21 @@ export function isTransient(error: unknown): boolean {
 const FLUX_COMMENCE = new WeakSet<AbortSignal>();
 export function marquerFluxCommence(signal: AbortSignal | undefined): void {
   if (signal) FLUX_COMMENCE.add(signal);
+}
+
+/**
+ * Suivi des jetons PAYÉS d'un appel, lié à son signal (comme `FLUX_COMMENCE`). Le transport y
+ * déclare une fonction qui rend le total payé à cet instant (appels finis + flux en cours) ;
+ * quand le délai tombe, l'erreur d'abandon l'emporte avec ce total, au lieu de le perdre :
+ * la conversation, elle, est abandonnée par `Promise.race` et son erreur n'est lue par personne.
+ * `undefined` = rien de payé.
+ */
+const SUIVI_PAYE = new WeakMap<AbortSignal, () => LlmTokens | undefined>();
+export function suivreJetonsPayes(
+  signal: AbortSignal | undefined,
+  lire: () => LlmTokens | undefined,
+): void {
+  if (signal) SUIVI_PAYE.set(signal, lire);
 }
 
 /** Plafond de l'attente demandée par un `retry-after` : au-delà, on ne bloque pas le worker. */
@@ -171,8 +221,15 @@ export async function withTimeout<T>(
         timer = setTimeout(() => {
           const erreur = new Error(
             `Appel « ${label} » abandonné après ${Math.round(ms / 1000)} s.`,
-          ) as Error & { enFlux?: boolean };
+          ) as Error & { enFlux?: boolean; usage?: LlmTokens };
           if (FLUX_COMMENCE.has(controller.signal)) erreur.enFlux = true;
+          // Jetons déjà payés (appel fini, flux entamé) : joints à l'erreur, jamais perdus.
+          // Payé = ne pas renvoyer : le même travail serait facturé deux fois.
+          const paye = SUIVI_PAYE.get(controller.signal)?.();
+          if (paye) {
+            erreur.usage = paye;
+            erreur.enFlux = true;
+          }
           reject(erreur);
           controller.abort();
         }, ms);

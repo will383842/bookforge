@@ -3,10 +3,12 @@
  * Un FAUX client dans tous les tests : aucun appel réel, aucune vraie clé.
  */
 
+import { APIConnectionError } from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApiKeyGateway, creerClientAnthropic, type MessagesClient } from "./api-key";
-import type { CleAnthropic } from "./cles-anthropic";
+import { lireClesAnthropic, type CleAnthropic } from "./cles-anthropic";
+import { plafondSortie } from "./models";
 import { isQuotaExhausted } from "./quota";
 import type { LlmCallRecord } from "./journal";
 import type { LlmRequest } from "./types";
@@ -47,7 +49,10 @@ function erreurHttp(status: number, texte: string, extra: Record<string, unknown
 }
 
 type Comportement =
-  { message: Message } | { erreur: Error } | { erreurEnFlux: Error } | { pendre: true };
+  | { message: Message }
+  | { erreur: Error }
+  | { erreurEnFlux: Error; flux?: unknown[] }
+  | { pendre: true; flux?: unknown[] };
 
 interface Appel {
   cle: string;
@@ -71,14 +76,16 @@ function fauxSdk(parCompte: Record<string, Comportement[]>) {
         return {
           async *[Symbol.asyncIterator]() {
             if ("erreur" in comportement) throw comportement.erreur;
-            if ("pendre" in comportement) {
-              await new Promise<void>((_, rejet) => {
+            const figer = (): Promise<void> =>
+              new Promise<void>((_, rejet) => {
                 options?.signal?.addEventListener("abort", () =>
                   rejet(new Error("Request was aborted.")),
                 );
               });
-            }
-            yield { type: "message_start" };
+            const flux = "flux" in comportement ? comportement.flux : undefined;
+            if ("pendre" in comportement && !flux) await figer();
+            for (const evenement of flux ?? [{ type: "message_start" }]) yield evenement;
+            if ("pendre" in comportement) await figer();
             if ("erreurEnFlux" in comportement) throw comportement.erreurEnFlux;
             yield { type: "message_stop" };
           },
@@ -294,12 +301,19 @@ describe("bascule A → B → C par la passerelle", () => {
   });
 
   it("doublons ignorés : une clé n'est jamais essayée deux fois", async () => {
+    // Vrai doublon : la même valeur dans ANTHROPIC_API_KEY et ANTHROPIC_API_KEY_2.
+    const cles = lireClesAnthropic({
+      ANTHROPIC_API_KEY: CLES[0]!.valeur,
+      ANTHROPIC_API_KEY_2: CLES[0]!.valeur,
+      ANTHROPIC_API_KEY_3: CLES[2]!.valeur,
+    });
+    expect(cles.map((c) => c.compte)).toEqual(["A", "C"]);
     const { gateway, sdk } = monter(
-      { A: [{ erreur: erreurHttp(402, "x") }], B: [{ erreur: erreurHttp(402, "x") }] },
-      { cles: [CLES[0]!, CLES[1]!] },
+      { A: [{ erreur: erreurHttp(402, "x") }], C: [{ erreur: erreurHttp(402, "x") }] },
+      { cles },
     );
     await gateway.run(requete());
-    expect(sdk.appels.map((a) => a.cle)).toEqual(["A", "B"]);
+    expect(sdk.appels.map((a) => a.cle)).toEqual(["A", "C"]);
   });
 });
 
@@ -377,9 +391,8 @@ describe("annulation réelle sur délai dépassé", () => {
   });
 
   it("APIConnectionError du SDK (« Connection error. ») est réessayée sur la même clé", async () => {
-    const connexion = Object.assign(new Error("Connection error."), {
-      name: "APIConnectionError",
-    });
+    // VRAIE classe du SDK, sans `name` posé à la main.
+    const connexion = new APIConnectionError({ cause: new TypeError("fetch failed") });
     const { gateway, sdk } = monter({ A: [{ erreur: connexion }, OK] });
     expect((await gateway.run(requete())).ok).toBe(true);
     expect(sdk.appels.map((a) => a.cle)).toEqual(["A", "A"]);
@@ -392,15 +405,15 @@ describe("annulation réelle sur délai dépassé", () => {
   });
 
   it("le client du SDK est monté avec maxRetries: 0 (une seule couche : retry.ts)", () => {
-    const vus: { apiKey: string; maxRetries: number }[] = [];
+    const vus: { apiKey: string; authToken: null; maxRetries: number }[] = [];
     class FauxAnthropic {
       messages = { stream: () => ({}) };
-      constructor(options: { apiKey: string; maxRetries: number }) {
+      constructor(options: { apiKey: string; authToken: null; maxRetries: number }) {
         vus.push(options);
       }
     }
     creerClientAnthropic({ default: FauxAnthropic }, CLES[1]!);
-    expect(vus).toEqual([{ apiKey: CLES[1]!.valeur, maxRetries: 0 }]);
+    expect(vus).toEqual([{ apiKey: CLES[1]!.valeur, authToken: null, maxRetries: 0 }]);
   });
 });
 
@@ -529,5 +542,160 @@ describe("troncature : la décision vient de stop_reason, pas d'un JSON non refe
     const r = await gateway.run(requete());
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.failure.message).not.toMatch(/COUPÉE/);
+  });
+});
+
+describe("jetons payés jamais perdus quand le délai tombe (B3)", () => {
+  const PAUSE: Message = {
+    content: [{ type: "server_tool_use" }],
+    stop_reason: "pause_turn",
+    usage: { input_tokens: 10, output_tokens: 1 },
+  };
+
+  it("relance figée après un premier appel fini : jetons du premier, compte, aucun renvoi", async () => {
+    const { gateway, sdk } = monter(
+      { A: [{ message: message('{"ok":', "max_tokens") }, { pendre: true }], B: [OK] },
+      { timeoutMs: 40 },
+    );
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.failure.kind).toBe("timeout");
+    // Le premier appel (100 + 20) a été payé : il ne disparaît pas avec le délai.
+    expect(r.usage).toMatchObject({ inputTokens: 100, outputTokens: 20, compte: "A" });
+    // Ni renvoi du même travail, ni bascule vers B : A a déjà été payé.
+    expect(sdk.appels.map((a) => a.cle)).toEqual(["A", "A"]);
+  });
+
+  it("flux commencé puis figé : jetons de message_start/message_delta, compte, aucun renvoi", async () => {
+    const { gateway, sdk } = monter(
+      {
+        A: [
+          {
+            pendre: true,
+            flux: [
+              {
+                type: "message_start",
+                message: { usage: { input_tokens: 300, output_tokens: 1 } },
+              },
+              { type: "message_delta", usage: { output_tokens: 42 } },
+            ],
+          },
+        ],
+      },
+      { timeoutMs: 40 },
+    );
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.failure.kind).toBe("timeout");
+    expect(r.usage).toMatchObject({ inputTokens: 300, outputTokens: 42, compte: "A" });
+    expect(sdk.appels).toHaveLength(1);
+  });
+
+  it("surcharge en cours de flux : jetons reçus remontés, pas de bascule ni de renvoi", async () => {
+    const surcharge = erreurHttp(529, "Overloaded");
+    const { gateway, sdk } = monter({
+      A: [
+        {
+          erreurEnFlux: surcharge,
+          flux: [
+            { type: "message_start", message: { usage: { input_tokens: 250, output_tokens: 2 } } },
+            { type: "message_delta", usage: { output_tokens: 17 } },
+          ],
+        },
+      ],
+      B: [OK],
+    });
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(false);
+    expect(r.usage).toMatchObject({ inputTokens: 250, outputTokens: 17, compte: "A" });
+    expect(sdk.appels.map((a) => a.cle)).toEqual(["A"]);
+  });
+
+  it("ne compte jamais deux fois : appel fini (pause_turn) + flux suivant figé après message_start", async () => {
+    const { gateway } = monter(
+      {
+        A: [
+          { message: PAUSE },
+          {
+            pendre: true,
+            flux: [
+              { type: "message_start", message: { usage: { input_tokens: 50, output_tokens: 1 } } },
+            ],
+          },
+        ],
+      },
+      { timeoutMs: 40 },
+    );
+    const r = await gateway.run(requete());
+    expect(r.usage).toMatchObject({ inputTokens: 60, outputTokens: 2 });
+  });
+
+  it("appel terminé : le flux (message_start/delta) puis finalMessage ne comptent qu'une fois", async () => {
+    const { gateway } = monter({
+      A: [
+        {
+          message: message('{"ok":true}', "end_turn", { input_tokens: 100, output_tokens: 20 }),
+          flux: undefined,
+        } as Comportement,
+      ],
+    });
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(true);
+    expect(r.usage).toMatchObject({ inputTokens: 100, outputTokens: 20 });
+  });
+});
+
+describe("plafond de sortie, pause_turn, refus (mineurs)", () => {
+  it("relance max_tokens au plafond du modèle (128000 pour les modèles 5), au-delà de 32000", async () => {
+    for (const modele of [
+      "claude-opus-5",
+      "claude-sonnet-5",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+    ]) {
+      expect(plafondSortie(modele)).toBe(128_000);
+    }
+    const { gateway, sdk } = monter({ A: [{ message: message('{"ok":', "max_tokens") }, OK] });
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(true);
+    expect(sdk.appels[1]!.body.max_tokens as number).toBeGreaterThan(32_000);
+  });
+
+  it("pause_turn : l'identifiant container est renvoyé s'il est présent", async () => {
+    const pause = {
+      ...message("", "pause_turn"),
+      content: [{ type: "server_tool_use" }],
+      container: { id: "container_abc", expires_at: "2027-01-01T00:00:00Z" },
+    };
+    const { gateway, sdk } = monter({ A: [{ message: pause as Message }, OK] });
+    await gateway.run(requete());
+    expect(sdk.appels[1]!.body["container"]).toBe("container_abc");
+    expect(sdk.appels[0]!.body["container"]).toBeUndefined();
+  });
+
+  it("refus du modèle : erreur dédiée, jamais réessayée, sans bascule", async () => {
+    const { gateway, sdk } = monter({
+      A: [{ message: message("Je ne peux pas.", "refusal") }],
+      B: [OK],
+    });
+    const r = await gateway.run(requete());
+    expect(r.ok).toBe(false);
+    expect(sdk.appels.map((a) => a.cle)).toEqual(["A"]);
+    if (!r.ok) {
+      expect(r.failure.kind).toBe("refused");
+      expect(r.failure.message).toMatch(/refus/i);
+    }
+  });
+
+  it("le client du SDK reçoit authToken: null", () => {
+    const vus: Record<string, unknown>[] = [];
+    class FauxAnthropic {
+      messages = { stream: () => ({}) };
+      constructor(options: Record<string, unknown>) {
+        vus.push(options);
+      }
+    }
+    creerClientAnthropic({ default: FauxAnthropic }, CLES[0]!);
+    expect(vus[0]).toMatchObject({ authToken: null, maxRetries: 0 });
   });
 });

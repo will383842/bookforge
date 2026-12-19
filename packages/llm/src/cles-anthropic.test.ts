@@ -3,6 +3,7 @@
  * Aucune vraie clé : les valeurs ci-dessous sont des chaînes inventées.
  */
 
+import { APIError } from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import {
   BasculeCles,
@@ -312,5 +313,97 @@ describe("BasculeCles — écarts, horloge, jamais deux essais d'une clé par de
     expect(erreur.message).not.toContain(CLE_A);
     expect(erreur.message).not.toContain(CLE_B);
     expect(erreur.stack ?? "").not.toContain(CLE_A);
+  });
+});
+
+describe("limites mensuelles de l'API : bascule (B2)", () => {
+  const texte429 =
+    "You have reached your API usage limits. You will regain access on 2027-02-01 at 00:00 UTC.";
+  /** Forme réelle : 429 rate_limit_error, error_code dans `error.error.details`, sans retry-after. */
+  const limite429 = (
+    message = texte429,
+    details: unknown = { error_code: "enforced_spend_limit_reached" },
+  ) =>
+    APIError.generate(
+      429,
+      { type: "error", error: { type: "rate_limit_error", message, details } },
+      undefined,
+      new Headers(),
+    );
+
+  it("429 « reached your API usage limits » → crédit", () => {
+    expect(classerErreur(limite429()).categorie).toBe("credit");
+    expect(classerErreur(assainir(limite429(), [])).categorie).toBe("credit");
+  });
+
+  it("429 avec error_code enforced_spend_limit_reached seul (texte neutre) → crédit, après assainir", () => {
+    const e = limite429("Slow down.");
+    expect(classerErreur(e).categorie).toBe("credit");
+    expect(classerErreur(assainir(e, [])).categorie).toBe("credit");
+  });
+
+  it("400 « reached your specified workspace API usage limits » → crédit", () => {
+    const e = erreurHttp(
+      400,
+      "You have reached your specified workspace API usage limits. You will regain access on 2027-02-01.",
+      "invalid_request_error",
+    );
+    expect(classerErreur(e).categorie).toBe("credit");
+  });
+
+  it("un 429 ordinaire reste transitoire", () => {
+    const e = APIError.generate(
+      429,
+      {
+        type: "error",
+        error: { type: "rate_limit_error", message: "Number of requests exceeded." },
+      },
+      undefined,
+      new Headers({ "retry-after": "5" }),
+    );
+    expect(classerErreur(e).categorie).toBe("transitoire");
+    expect(classerErreur(assainir(e, [])).categorie).toBe("transitoire");
+  });
+
+  it("A bascule vers B sur ces deux textes", async () => {
+    for (const erreur of [
+      limite429(),
+      erreurHttp(
+        400,
+        "You have reached your specified workspace API usage limits.",
+        "invalid_request_error",
+      ),
+    ]) {
+      const bascule = new BasculeCles({
+        cles: [
+          { compte: "A", valeur: CLE_A },
+          { compte: "B", valeur: CLE_B },
+        ],
+      });
+      const appels: string[] = [];
+      const out = await bascule.executer((cle) => {
+        appels.push(cle.compte);
+        return cle.compte === "A" ? Promise.reject(erreur) : Promise.resolve("ok");
+      });
+      expect(out).toBe("ok");
+      expect(appels).toEqual(["A", "B"]);
+    }
+  });
+
+  it("un 429 ordinaire ne bascule pas", async () => {
+    const bascule = new BasculeCles({
+      cles: [
+        { compte: "A", valeur: CLE_A },
+        { compte: "B", valeur: CLE_B },
+      ],
+    });
+    const appels: string[] = [];
+    await expect(
+      bascule.executer((cle) => {
+        appels.push(cle.compte);
+        return Promise.reject(erreurHttp(429, "Number of requests exceeded."));
+      }),
+    ).rejects.toThrow();
+    expect(appels).toEqual(["A"]);
   });
 });

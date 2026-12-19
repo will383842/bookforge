@@ -4,7 +4,9 @@
  * `failed` propre ; timeout par appel avec abandon propre ; jamais de crash du worker.
  */
 
+import { APIConnectionError, APIConnectionTimeoutError } from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
+import { assainir } from "./cles-anthropic";
 import {
   MAX_NETWORK_ATTEMPTS,
   MAX_RETRY_AFTER_MS,
@@ -183,5 +185,40 @@ describe("erreurs structurées et retry-after", () => {
       .mockResolvedValue("ok");
     await withRetry(fn, { sleep });
     expect(delays).toEqual([5_000]);
+  });
+});
+
+describe("coupure réseau du VRAI SDK (0.116.0) — réessayée, même après assainissement", () => {
+  // Les classes du SDK ne posent pas `name` : il vaut « Error ». Aucun `name` posé à la main.
+  const connexion = (): Error => new APIConnectionError({ cause: new TypeError("fetch failed") });
+  const delai = (): Error => new APIConnectionTimeoutError();
+
+  it("APIConnectionError et APIConnectionTimeoutError sont transitoires", () => {
+    expect(connexion().name).toBe("Error");
+    expect(isTransient(connexion())).toBe(true);
+    expect(isTransient(delai())).toBe(true);
+  });
+
+  it("restent transitoires une fois assainies (nouvel Error simple)", () => {
+    expect(isTransient(assainir(connexion(), ["sk-ant-x"]))).toBe(true);
+    expect(isTransient(assainir(delai(), ["sk-ant-x"]))).toBe(true);
+  });
+
+  it("la cause « fetch failed » suffit, même sous un message neutre", () => {
+    expect(isTransient(new Error("boom", { cause: new TypeError("fetch failed") }))).toBe(true);
+  });
+
+  it("un message qui ne fait que CONTENIR « connection error » plus loin n'est pas reconnu", () => {
+    expect(isTransient(new Error("la validation a produit « Connection error. »"))).toBe(false);
+  });
+
+  it("withRetry relance une coupure réseau du SDK", async () => {
+    const { sleep } = fakeSleep();
+    let n = 0;
+    const r = await withRetry(
+      () => (++n < 2 ? Promise.reject(connexion()) : Promise.resolve("ok")),
+      { sleep },
+    );
+    expect(r).toEqual({ value: "ok", attempts: 2 });
   });
 });

@@ -48,6 +48,14 @@ const QUOTA_SIGNATURES = [
   /\btoo many requests\b/,
 ];
 
+/** Les signatures qui nomment une FENÊTRE d'abonnement (ni débit, ni code HTTP). */
+const QUOTA_SIGNATURES_FENETRE = [
+  QUOTA_SIGNATURES[0]!,
+  QUOTA_SIGNATURES[1]!,
+  QUOTA_SIGNATURES[2]!,
+  QUOTA_SIGNATURES[4]!,
+];
+
 /**
  * Le code 429 est reconnu par MOTIF ANCRÉ, jamais en sous-chaîne libre. `"429"` nu matchait
  * `req_0114293ab` ou `502 Bad Gateway 4290` : un identifiant de requête suffisait à faire
@@ -73,7 +81,13 @@ export function isQuotaExhausted(error: unknown): boolean {
     if ((error as { toutesEpuisees?: unknown }).toutesEpuisees === true) return true;
     // Un 429 STRUCTURÉ (SDK de l'API) est une limitation de débit : on attend et on réessaie
     // la même clé. Le prendre pour un quota mettait le livre en pause d'un quart d'heure.
-    if (statutHttp(error) === 429) return false;
+    // Mais en mode forfait, la fin de quota PEUT arriver sous un 429 avec le texte qui la dit
+    // (« hit your weekly limit ») : seules les signatures de FENÊTRE comptent alors, jamais le
+    // « 429 » lui-même ni « rate limit » / « too many requests », qui sont la limitation de débit.
+    if (statutHttp(error) === 429) {
+      const texte = messageOf(error).toLowerCase();
+      return texte !== "" && QUOTA_SIGNATURES_FENETRE.some((signature) => signature.test(texte));
+    }
   }
   const text = messageOf(error).toLowerCase();
   if (!text) return false;

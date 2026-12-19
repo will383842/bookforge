@@ -15,10 +15,10 @@ import { readFile } from "node:fs/promises";
 import { BookForgeError } from "@bookforge/shared";
 import { createGateway, type LlmTransport } from "./gateway";
 import { imageMediaType, SYSTEM_PROMPT } from "./claude-max";
-import { BasculeCles, assainir, type CleAnthropic } from "./cles-anthropic";
+import { BasculeCles, type CleAnthropic } from "./cles-anthropic";
 import type { LlmJournal } from "./journal";
 import { plafondSortie } from "./models";
-import { marquerFluxCommence } from "./retry";
+import { marquerFluxCommence, suivreJetonsPayes } from "./retry";
 import type { LlmQueue } from "./queue";
 import type { LlmGateway, LlmRequest, LlmTokens } from "./types";
 
@@ -33,6 +33,8 @@ export interface ApiMessage {
   };
   stop_reason?: string | null;
   model?: string;
+  /** Conteneur d'exécution des outils serveur : à renvoyer tel quel après `pause_turn`. */
+  container?: { id?: string } | null;
 }
 
 /** Flux du SDK : on l'itère (le premier évènement marque « le flux a commencé »), puis `finalMessage`. */
@@ -107,6 +109,61 @@ function somme(a: LlmTokens, b: LlmTokens): LlmTokens {
     model: b.model ?? a.model,
     compte: b.compte ?? a.compte,
   };
+}
+
+/** Jetons PAYÉS d'une conversation : appels finis, plus le flux en cours (jamais les deux). */
+interface Suivi {
+  /** Somme des appels déjà terminés. */
+  jetons: LlmTokens;
+  termines: number;
+  /** Usage cumulé du flux en cours (`message_start`, `message_delta`) ; vidé à la fin de l'appel. */
+  encours?: Partial<Record<keyof LlmTokens, number>>;
+}
+
+function totalPaye(suivi: Suivi): LlmTokens | undefined {
+  if (suivi.termines === 0 && suivi.encours === undefined) return undefined;
+  const e = suivi.encours ?? {};
+  return {
+    ...suivi.jetons,
+    inputTokens: suivi.jetons.inputTokens + (e.inputTokens ?? 0),
+    outputTokens: suivi.jetons.outputTokens + (e.outputTokens ?? 0),
+    cacheCreationTokens: suivi.jetons.cacheCreationTokens + (e.cacheCreationTokens ?? 0),
+    cacheReadTokens: suivi.jetons.cacheReadTokens + (e.cacheReadTokens ?? 0),
+  };
+}
+
+/** Met à jour l'usage du flux en cours depuis un évènement `message_start` / `message_delta`. */
+function suivreEvenement(suivi: Suivi, evenement: unknown): void {
+  if (typeof evenement !== "object" || evenement === null) return;
+  const e = evenement as { type?: unknown; message?: { usage?: unknown }; usage?: unknown };
+  let usage: unknown;
+  if (e.type === "message_start") usage = e.message?.usage;
+  else if (e.type === "message_delta") usage = e.usage;
+  else return;
+  if (typeof usage !== "object" || usage === null) return;
+  const u = usage as Record<string, unknown>;
+  const lu = (nom: string): number | undefined =>
+    typeof u[nom] === "number" ? (u[nom] as number) : undefined;
+  // Les valeurs d'un `message_delta` sont CUMULÉES : elles remplacent, elles ne s'ajoutent pas.
+  const courant = suivi.encours ?? {};
+  suivi.encours = {
+    inputTokens: lu("input_tokens") ?? courant.inputTokens,
+    outputTokens: lu("output_tokens") ?? courant.outputTokens,
+    cacheCreationTokens: lu("cache_creation_input_tokens") ?? courant.cacheCreationTokens,
+    cacheReadTokens: lu("cache_read_input_tokens") ?? courant.cacheReadTokens,
+  };
+}
+
+/** Refus du modèle : erreur dédiée, payée, jamais réessayée ni rebasculée. */
+function erreurRefus(promptKey: string, jetons: LlmTokens): Error {
+  return Object.assign(
+    erreurPayee(
+      `Le modèle a refusé de répondre à « ${promptKey} » (refusal).`,
+      { promptKey, stopReason: "refusal" },
+      jetons,
+    ),
+    { refus: true as const },
+  );
 }
 
 /** Erreur « payée » : elle porte les jetons consommés pour que la passerelle les remonte. */
@@ -199,13 +256,20 @@ export class ApiKeyTransport implements LlmTransport {
     signal: AbortSignal | undefined,
     promptKey: string,
   ): Promise<ResultatConversation> {
-    const suivi = { jetons: { ...ZERO, model, compte: cle.compte } as LlmTokens, termines: 0 };
+    const suivi: Suivi = {
+      jetons: { ...ZERO, model, compte: cle.compte } as LlmTokens,
+      termines: 0,
+    };
+    // Si le délai tombe, l'erreur d'abandon (créée par `withTimeout`) va chercher ce total.
+    suivreJetonsPayes(signal, () => totalPaye(suivi));
     try {
       return await this.#conversationBrute(cle, model, amorce, outils, signal, promptKey, suivi);
     } catch (erreur) {
-      if (suivi.termines > 0 && typeof erreur === "object" && erreur !== null) {
+      const paye = totalPaye(suivi);
+      if (paye && typeof erreur === "object" && erreur !== null) {
+        // Appel fini ou flux entamé : c'est payé, donc ni bascule ni renvoi automatique.
         const e = erreur as { usage?: LlmTokens; enFlux?: boolean };
-        e.usage ??= suivi.jetons;
+        e.usage ??= paye;
         e.enFlux = true;
       }
       throw erreur;
@@ -219,7 +283,7 @@ export class ApiKeyTransport implements LlmTransport {
     outils: unknown[] | undefined,
     signal: AbortSignal | undefined,
     promptKey: string,
-    suivi: { jetons: LlmTokens; termines: number },
+    suivi: Suivi,
   ): Promise<ResultatConversation> {
     const client = this.#fournisseurs.get(cle.compte);
     if (!client) throw new Error(`Compte ${cle.compte} : aucun client configuré.`);
@@ -228,6 +292,7 @@ export class ApiKeyTransport implements LlmTransport {
     let maxTokens = this.#maxTokens;
     let relanceMaxTokens = false;
     let continuations = 0;
+    let container: string | undefined;
     let jetons: LlmTokens = suivi.jetons;
 
     for (;;) {
@@ -240,19 +305,18 @@ export class ApiKeyTransport implements LlmTransport {
         output_config: { effort: "high" },
       };
       if (outils) body.tools = outils;
+      if (container) body.container = container;
 
-      const message = await this.#appeler(client, body, signal);
+      const message = await this.#appeler(client, body, signal, suivi);
       jetons = somme(jetons, jetonsDe(message, cle.compte, model));
+      // L'appel est fini : son usage final remplace celui du flux (jamais compté deux fois).
       suivi.jetons = jetons;
+      suivi.encours = undefined;
       suivi.termines += 1;
       const arret = message.stop_reason ?? "";
 
       if (arret === "refusal") {
-        throw erreurPayee(
-          `Le modèle a refusé de répondre à « ${promptKey} » (refusal).`,
-          { promptKey, stopReason: arret },
-          jetons,
-        );
+        throw erreurRefus(promptKey, jetons);
       }
 
       if (arret === "pause_turn") {
@@ -266,6 +330,8 @@ export class ApiKeyTransport implements LlmTransport {
         continuations += 1;
         // Le tour reprend là où il s'est arrêté : on renvoie le contenu reçu tel quel.
         messages.push({ role: "assistant", content: message.content });
+        // Les outils serveur tournent dans un conteneur : on le renvoie pour reprendre dedans.
+        if (message.container?.id) container = message.container.id;
         continue;
       }
 
@@ -275,7 +341,10 @@ export class ApiKeyTransport implements LlmTransport {
         const plafond = plafondSortie(model);
         if (!relanceMaxTokens && plafond !== undefined && maxTokens < plafond) {
           relanceMaxTokens = true;
-          maxTokens = Math.min(plafond, maxTokens * 2);
+          // Directement au plafond du modèle : un chapitre coupé à 16 000 jetons n'a aucune raison
+          // d'être coupé de nouveau à 32 000.
+          maxTokens = plafond;
+          container = undefined;
           // On repart de la même demande : la réponse coupée n'est pas réutilisable.
           messages.length = amorce.length;
           continuations = 0;
@@ -324,12 +393,13 @@ export class ApiKeyTransport implements LlmTransport {
     client: MessagesClient,
     body: Record<string, unknown>,
     signal: AbortSignal | undefined,
+    suivi: Suivi,
   ): Promise<ApiMessage> {
     let flux = false;
     try {
       const stream = client.messages.stream(body, signal ? { signal } : undefined);
-      for await (const _evenement of stream) {
-        void _evenement;
+      for await (const evenement of stream) {
+        suivreEvenement(suivi, evenement);
         flux = true;
         marquerFluxCommence(signal);
       }
@@ -368,8 +438,13 @@ export function creerClientAnthropic(
       "Le paquet « @anthropic-ai/sdk » ne fournit pas de client Anthropic utilisable.",
     );
   }
-  return new (Anthropic as new (o: { apiKey: string; maxRetries: number }) => MessagesClient)({
+  // `authToken: null` : le SDK lit sinon ANTHROPIC_AUTH_TOKEN dans l'environnement, et un jeton
+  // d'abonnement traînant là ferait partir l'appel sous un autre compte que la clé choisie.
+  return new (
+    Anthropic as new (o: { apiKey: string; authToken: null; maxRetries: number }) => MessagesClient
+  )({
     apiKey: cle.valeur,
+    authToken: null,
     maxRetries: 0,
   });
 }
@@ -413,6 +488,3 @@ export function createApiKeyGateway(options: ApiKeyOptions): LlmGateway {
     sleep: options.sleep,
   });
 }
-
-// Réexport pratique pour l'assainissement des erreurs de configuration côté worker.
-export { assainir };

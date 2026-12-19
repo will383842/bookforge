@@ -115,15 +115,19 @@ export function imageMediaType(path: string): string {
 export function verifierEnvironnementForfait(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): void {
-  if ((env["ANTHROPIC_API_KEY"] ?? "").trim() === "") return;
-  throw new BookForgeError(
-    "CONFIG_INVALID",
-    "Mode forfait (claude-max) refusé : la variable ANTHROPIC_API_KEY est présente dans " +
-      "l'environnement de ce processus, et l'appel serait alors FACTURÉ à l'API au lieu de " +
-      "passer par l'abonnement. Retirer ANTHROPIC_API_KEY de l'environnement (ou lancer le " +
-      "worker sans elle), ou choisir explicitement le mode « api-key » si la facturation est voulue.",
-    { variable: "ANTHROPIC_API_KEY" },
-  );
+  // Les DEUX variables font passer l'appel à la facturation : le SDK préfère une clé d'API, et
+  // un jeton d'authentification (`ANTHROPIC_AUTH_TOKEN`, passerelle ou API) à la session.
+  for (const variable of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const) {
+    if ((env[variable] ?? "").trim() === "") continue;
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Mode forfait (claude-max) refusé : la variable ${variable} est présente dans ` +
+        "l'environnement de ce processus, et l'appel serait alors FACTURÉ à l'API au lieu de " +
+        `passer par l'abonnement. Retirer ${variable} de l'environnement (ou lancer le ` +
+        "worker sans elle), ou choisir explicitement le mode « api-key » si la facturation est voulue.",
+      { variable },
+    );
+  }
 }
 
 export interface ClaudeMaxOptions {
