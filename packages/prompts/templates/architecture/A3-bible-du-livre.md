@@ -18,7 +18,7 @@ selfChecks:
   - "Chaque définition du glossaire est compréhensible par le lecteur cible sans autre terme du glossaire."
   - "Le glossaire compte au moins le nombre de termes exigé par le moule, sauf livre trop court, et l'écart est alors expliqué dans les règles de style."
   - "Chaque exemple fil rouge est rattaché à au moins deux chapitres du sommaire retenu."
-  - "Le mantra est une phrase courte, réutilisable telle quelle, et ses reformulations sont interdites."
+  - "Le mantra est une phrase courte, qui revient environ trois fois dans le livre, chaque fois dans une situation neuve."
   - "Aucune règle de style ne contredit la voix de l'auteur ni les interdits du moule."
 minChars: 1400
 # 45000 → 70000 le 2026-08-11 — recalibrage en LOT sur mesures réelles (D-057) :
@@ -78,8 +78,7 @@ RÈGLES
    revient jamais n'est pas un fil rouge, c'est une illustration.
 5. Rien d'inventé sur ce qui est vérifiable : un exemple fil rouge tiré du réel s'adosse à
    l'inventaire des faits ; un exemple composé est présenté comme tel dans sa description.
-6. Le mantra est une phrase courte, tenable, répétable telle quelle d'un bout à l'autre du
-   livre — c'est sa forme EXACTE qui doit revenir, pas son idée reformulée à chaque fois.
+6. Le mantra est une phrase courte et tenable. La phrase clé du livre revient environ trois fois, au début, au milieu et à la fin, chaque fois dans une situation neuve. Un rappel d'une phrase est permis dans tout chapitre ; une histoire ou une explication entière répétée est une redite à corriger.
    Le concept-signature est le nom propre de l'idée centrale, celui que le lecteur citera.
 7. Les arcs disent comment la compréhension du lecteur progresse au fil du sommaire : ce
    qu'il croit au début, ce qui le fait basculer, ce qu'il sait faire à la fin.
@@ -89,6 +88,7 @@ RÈGLES
    de l'auteur ni les interdits du moule.
 9. Si la longueur visée ne permet pas d'atteindre le nombre minimal de termes du moule, dis
    pourquoi dans une règle de style plutôt que de gonfler le glossaire de mots inutiles.
+10. Le mot courant du sujet n'est jamais un synonyme interdit : note-le dans la définition du concept-signature. Trois mots maison au plus dans tout le livre ; pour le reste, garde les mots de tous les jours.
 
 FORMAT DE SORTIE
 

@@ -22,6 +22,8 @@ variables:
   - styleGuide
   - facts
   - analogies
+  - chapterStories
+  - storyWordLimit
   - chapterVisuals
   - wordsPerChapterTarget
   - chapterEndingRule
@@ -31,6 +33,7 @@ selfChecks:
   - "La fin de chapitre suit EXACTEMENT la règle reçue en contexte, y compris sur la présence ou l'absence d'un encadré À retenir et d'un pas d'action ; aucune de ces deux balises n'est posée si la règle ne la demande pas, et l'encadré, quand il est demandé, est unique dans le chapitre."
   - "Chaque chiffre avancé vient de FAITS et porte sa source ; aucun chiffre inventé."
   - "Aucune balise autre que fig, encadre, aretenir, lexique, action."
+  - "Aucun passage ne dépasse la limite de mots sans histoire, exemple ou surprise, et aucune personne ni entreprise inventée n'est présentée comme réelle."
   - "Le nombre de mots est dans une marge de 10 % autour de la cible DU CHAPITRE, jamais de la longueur du livre."
 minChars: 900
 # 99000 → 220000 le 2026-08-12 (D-076) — sur DÉCOMPOSITION du prompt réel, pas sur formule.
@@ -76,6 +79,11 @@ Faits vérifiés utilisables. Tu ne peux avancer AUCUN chiffre absent de cette l
 
 Analogies disponibles, à préférer à toute explication abstraite :
 {{analogies}}
+
+Histoires vérifiées réservées à CE chapitre :
+{{chapterStories}}
+
+Limite de mots sans histoire (la même que celle du juge) : {{storyWordLimit}}
 
 Les visuels ARRÊTÉS par le plan pour CE chapitre — leurs clés sont définitives, leur
 placement est décidé :
@@ -135,6 +143,13 @@ RÈGLES
    Toute autre balise fait échouer la fabrication.
 
 8. Pas de superlatif non étayé, pas de promesse de résultat, aucune formule creuse.
+9. Repères : au début de chaque section, une phrase simple dit où l'on en est et à quoi sert ce qui suit. Un mot propre au livre est réexpliqué en quelques mots à sa première apparition dans le chapitre. Le mot courant du sujet revient régulièrement ; il n'est jamais remplacé partout par le nom maison.
+10. Utile : le chapitre apprend une chose principale, montrée par un exemple complet que le lecteur peut refaire. Une seule objection traitée par chapitre, et seulement si un lecteur la poserait vraiment. Le premier exemple du chapitre vient de la vie courante.
+11. L'encadré « à retenir » se comprend sans avoir lu le chapitre et commence par ce que le lecteur sait maintenant faire ; chaque puce d'un encadré se comprend seule.
+12. Histoires : aucun passage ne dépasse la limite de mots reçue sans une histoire, un exemple ou une surprise. N'utilise que les histoires réservées à ce chapitre ; si la limite est absente, n'invente aucun seuil et n'en parle pas dans le texte. Aucune personne, entreprise ou anecdote inventée n'est présentée comme réelle ; une scène imaginée est annoncée en quelques mots (« Imaginez… »), dans chaque chapitre où elle apparaît.
+13. La phrase clé du livre revient environ trois fois, au début, au milieu et à la fin, chaque fois dans une situation neuve. Un rappel d'une phrase est permis dans tout chapitre ; une histoire ou une explication entière répétée est une redite à corriger.
+14. Aucun conseil pour tromper quelqu'un, ni peur ni urgence fabriquée ; le lecteur a une bonne raison de ne pas avoir encore agi, reconnais-la.
+15. Écris « une étude a observé » plutôt que « la science prouve », et dis la limite de l'étude quand elle change le sens.
 
 FORMAT DE SORTIE
 

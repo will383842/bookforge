@@ -63,7 +63,7 @@ RÈGLES
 4. **Ces textes entrent dans le livre.** Ils sont jugés comme du contenu : pas de superlatif
    non étayé, pas de promesse de résultat, pas de « best-seller » auto-décerné, pas d'avis
    ni de recommandation inventés, aucun chiffre de vente.
-5. Attaque par la douleur du lecteur ou par l'idée contre-intuitive, jamais par le sujet.
+5. Pars d'une situation que le lecteur reconnaît, puis nomme clairement le sujet du livre dans les deux premières phrases, avec les mots que les lecteurs emploient. Ni peur ni urgence. Aucun conseil pour tromper quelqu'un, ni peur ni urgence fabriquée ; le lecteur a une bonne raison de ne pas avoir encore agi, reconnais-la.
    Une description qui commence par « Ce livre traite de » a déjà perdu.
 6. Réponds aux reproches faits aux comparables : c'est le seul argument de différence dont
    tu disposes qui ne soit pas une opinion.

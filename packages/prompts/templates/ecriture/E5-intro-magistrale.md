@@ -16,7 +16,7 @@ variables:
   - forbidden
 selfChecks:
   - "La promesse du livre tient en une phrase, et cette phrase figure telle quelle dans le texte."
-  - "L'introduction s'ouvre sur du concret et non sur une définition ni sur l'annonce du plan."
+  - "Le sujet du livre est nommé avec un mot courant avant le quatre-vingtième mot, juste après une situation concrète."
   - "Chaque chiffre présent vient de FAITS et son identifiant est listé dans factsUsed."
   - "Rien n'est promis que les chapitres résumés ne tiennent réellement."
   - "Aucune promesse de résultat chiffrée, aucun superlatif non étayé."
@@ -69,8 +69,8 @@ Interdits du moule, non négociables :
 
 RÈGLES
 
-1. Quatre mouvements, dans cet ordre : le problème du lecteur, rendu concret et reconnaissable ; pourquoi les réponses habituelles ne suffisent pas ; la promesse du livre en une phrase ; ce qu'il va se passer dans les pages qui suivent, et ce que le lecteur saura faire à la fin.
-2. Ouvre sur du concret vécu — une situation, une scène, une phrase entendue. Ni définition, ni contexte historique, ni « dans ce livre, nous allons ».
+1. Cinq mouvements, dans cet ordre : une situation concrète que le lecteur reconnaît ; le sujet du livre, dit en une phrase simple avant le quatre-vingtième mot ; le problème, et pourquoi les réponses habituelles ne suffisent pas ; la promesse en une phrase ; ce que le lecteur saura faire à la fin, et comment lire le livre (dans l'ordre ou en ouvrant le chapitre dont il a besoin).
+2. La situation d'ouverture tient en trois phrases. Elle est suivie aussitôt du sujet, nommé avec le mot courant que le lecteur emploierait. Pas de contexte historique, pas de « dans ce livre, nous allons ». Si le titre est une image, explique cette image en une phrase dès cette première page.
 3. La promesse doit être une phrase entière, autonome, que le lecteur pourrait citer. Elle figure telle quelle dans le texte ET dans le champ dédié de la sortie.
 4. Ne promets QUE ce que les résumés de chapitres démontrent. Une introduction qui annonce ce que le livre ne fait pas produit les avis une étoile les plus durs, et ils sont mérités.
 5. Un chiffre sans source dans FAITS est une faute : soit tu cites, soit tu n'avances pas le chiffre.
@@ -78,6 +78,10 @@ RÈGLES
 7. Ne recopie pas le sommaire chapitre par chapitre : donne le mouvement du livre, pas sa table des matières, qui est imprimée quelques pages plus tôt.
 8. Un lecteur de dix ans doit comprendre chaque phrase : douze mots en moyenne, jamais plus de vingt-cinq, une idée par phrase, l'analogie du quotidien avant le mot exact.
 9. Balises : l'introduction est du texte courant. Les seules balises existantes sont `{{fig:…}}`, `{{encadre:…}}…{{/encadre}}`, `{{aretenir}}…{{/aretenir}}`, `{{lexique:terme}}` et `{{action}}…{{/action}}` ; toute autre fait échouer la fabrication. Seul `{{lexique:terme}}` peut apparaître ici, et seulement pour une première occurrence réelle.
+10. Aucun mot propre au livre n'apparaît avant d'avoir été expliqué. Trois mots maison au plus dans tout le livre, deux au plus dans l'introduction : ils viennent de A3 et on n'en crée aucun. Donne au moins un exemple complet : ce que la personne demande, ce qu'elle obtient, ce que cela change.
+11. Aucun conseil pour tromper quelqu'un, ni peur ni urgence fabriquée ; le lecteur a une bonne raison de ne pas avoir encore agi, reconnais-la.
+12. Ne reprends aucune histoire déjà réservée à un chapitre : une histoire entière racontée dans un chapitre n'est pas rejouée ici. Aucune personne, entreprise ou anecdote inventée n'est présentée comme réelle ; une scène imaginée est annoncée en quelques mots (« Imaginez… »), dans chaque chapitre où elle apparaît.
+13. Écris « une étude a observé » plutôt que « la science prouve », et dis la limite de l'étude quand elle change le sens.
 
 **DEUX FAMILLES DE BALISES, ET LA CONFUSION COÛTE LA PIÈCE ENTIÈRE.** Elles se ressemblent,
 elles ne se ferment pas pareil :
@@ -100,7 +104,7 @@ Un objet JSON, et rien d'autre :
 
 AUTO-VÉRIFICATIONS — coche mentalement chaque point avant de répondre
 
-- Les quatre mouvements sont là, dans l'ordre, et le premier est concret.
+- Les cinq mouvements sont là, dans l'ordre.
 - `promise` est une phrase entière, présente mot pour mot dans `content`.
 - Chaque annonce faite au lecteur est adossée à un chapitre des résumés.
 - Chaque chiffre du texte figure dans FAITS, et son identifiant est dans `factsUsed`.

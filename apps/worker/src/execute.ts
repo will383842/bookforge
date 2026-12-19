@@ -51,6 +51,8 @@ import type { LlmGateway, LlmTool } from "@bookforge/llm";
 import type { PrismaClient } from "@bookforge/db";
 import {
   budgetDOuverture,
+  exigencesDuLivre,
+  narrationPourPrompt,
   premierePage,
   resolveVariables,
   visuelPlanifie,
@@ -518,11 +520,17 @@ export async function buildContext(
         pageUrl: run.book.persona.pageUrl,
         sameAs: run.book.persona.sameAs,
       },
+      // Plan de clarté 1.7 : le nom du profil ne traverse jamais la frontière. Seuls les
+      // procédés (liste blanche de `narrationPourPrompt`) entrent dans le contexte du run.
       narration:
         run.book.narration === null
           ? null
-          : { name: run.book.narration.name, mechanics: run.book.narration.mechanics },
+          : {
+              name: "profil de narration",
+              mechanics: narrationPourPrompt({ mechanics: run.book.narration.mechanics }),
+            },
       sharedBible: run.book.series?.sharedBible ?? null,
+      journal: (evenement, details) => deps.log.warn({ step: step.key, ...details }, evenement),
       outputs,
       pieces,
       glossary: run.book.glossary.map((entry) => entry.term),
@@ -1201,13 +1209,7 @@ async function jugerLesPrompts(
       identityCard: JSON.stringify(carte ?? {}, null, 2),
       // Les exigences que le juge doit RETROUVER dans les prompts. Elles viennent des options
       // de lancement, pas d'une reformulation : c'est ce que l'utilisateur a demandé.
-      requirements: [
-        `Public visé : ${ctx.options.audience}.`,
-        `Longueur visée : ${ctx.options.targetWords} mots, ${ctx.plan.chapterCount} chapitres.`,
-        `Moule éditorial : ${ctx.mold.key}.`,
-        `Profil de narration : ${ctx.narration?.name ?? "aucun profil imposé"}.`,
-        `Marque Axion-IA : ${ctx.options.brand}.`,
-      ],
+      requirements: exigencesDuLivre(ctx),
       // Les politiques tranchées par le moule, RÉSOLUES — et non laissées en marqueurs
       // comme le reste (D-115). Le juge doit pouvoir vérifier qu'une spécialisation ferme
       // s'ACCORDE à la politique du livre, au lieu de supposer qu'elle la contredit. Elles
