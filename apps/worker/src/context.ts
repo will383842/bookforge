@@ -36,7 +36,7 @@ import {
   plafondDeMentions,
 } from "@bookforge/shared";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
-import { expectedCoverGeometry } from "@bookforge/visuals";
+import { expectedCoverGeometryForFormat } from "@bookforge/visuals";
 
 /* ================================================================= le contexte */
 
@@ -57,6 +57,8 @@ export interface RunContext {
   bookId: string;
   plan: RunPlan;
   options: LaunchOptions;
+  /** `Book.trimFormat` : absent = livre d'avant = 6×9 (tâche 6.3). */
+  trimFormat?: string | null;
   mold: MoldConfig;
   /** Date de LANCEMENT du run — jamais `new Date()` : deux étapes du même run doivent
    *  déclarer la même date, sinon la fraîcheur des faits change en cours de route. */
@@ -1399,8 +1401,9 @@ function titreRetenu(ctx: RunContext): unknown {
  * (`coverGeometrySchema`).
  */
 function geometrieCouvertureEstimee(ctx: RunContext): unknown {
-  const { geometry } = expectedCoverGeometry({
-    ...DEFAULT_TRIM,
+  const { geometry } = expectedCoverGeometryForFormat({
+    trimFormat: ctx.trimFormat,
+    paper: DEFAULT_TRIM.paper,
     pageCount: pagesEstimees(ctx),
   });
   // Exactement les champs de `coverGeometrySchema`, rien de plus : I6 ÉCHO cette
