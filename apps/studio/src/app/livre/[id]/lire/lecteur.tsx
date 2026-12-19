@@ -6,7 +6,10 @@ import { useRouter } from "next/navigation";
 import type { Bloc } from "@/lib/lecture/blocs";
 import { evaluerSelection, MAX_PASSAGE } from "@/lib/lecture/passage";
 import { estEmpreintePerimee } from "@/lib/lecture/issue";
-import type { LigneDeDiff } from "@/lib/diff";
+import { raisonSelection } from "@/lib/lecture/commandes";
+import type { Analyse } from "@/lib/lecture/passage";
+import { actionsPossibles, toucheChoisitBloc } from "@/lib/lecture/actions-possibles";
+import { suivreSondage } from "@/lib/lecture/sondage";
 import { Bouton, EmpreintePerimee, ReponseEnvoyee } from "@/components/ui";
 import { FenetreConfirmation } from "@/components/ui-interactif";
 import { verifierEnvoi } from "@/lib/source/actions";
@@ -35,18 +38,21 @@ export function Lecteur({
   numero,
   empreinte,
   texte,
+  analyse,
   blocs,
   schemas,
-  comparaison,
+  depuisCache,
 }: {
   livre: string;
   numero: number;
   empreinte: string;
+  /** Texte SOURCE du chapitre. */
   texte: string;
+  analyse: Analyse;
   blocs: Bloc[];
   schemas: SchemaConnu[];
-  /** Deux versions disponibles : sinon absent. */
-  comparaison: LigneDeDiff[] | null;
+  /** Copie ancienne : on peut lire, pas répondre. */
+  depuisCache: boolean;
 }): ReactNode {
   const router = useRouter();
   const article = useRef<HTMLDivElement>(null);
@@ -59,6 +65,8 @@ export function Lecteur({
   const [confirmer, setConfirmer] = useState(false);
   const [message, setMessage] = useState("");
   const [enLigne, setEnLigne] = useState(true);
+  const [sondage, setSondage] = useState<string | null>(null);
+  const derniereLecture = useRef<string | null>(null);
   // Une intention = un identifiant, gardé jusqu'à la fin de l'intention (double clic, nouvel essai).
   const ids = useRef<Partial<Record<Mode, Promise<string>>>>({});
   const verrou = useRef(false);
@@ -72,6 +80,7 @@ export function Lecteur({
     setRemarque("");
     setEnvoi({ phase: "libre" });
     setMessage("");
+    setSondage(null);
     ids.current = {};
   }, [livre, numero]);
 
@@ -109,7 +118,15 @@ export function Lecteur({
     const demander = async (): Promise<void> => {
       if (document.visibilityState === "hidden") return;
       const r = await lireIssue(livre, id).catch(() => null);
-      if (arret || r === null) return;
+      if (arret) return;
+      if (r === null) {
+        const s = suivreSondage({ statut: "illisible", message: "" }, derniereLecture.current);
+        setSondage(s.message);
+        return;
+      }
+      const suivi = suivreSondage(r, derniereLecture.current);
+      derniereLecture.current = suivi.derniere;
+      setSondage(suivi.message);
       if (r.statut === "acceptee") setEnvoi({ phase: "acceptee" });
       else if (r.statut === "refusee") {
         setEnvoi(
@@ -127,11 +144,12 @@ export function Lecteur({
     };
   }, [id, livre]);
 
-  const evaluation = evaluerSelection(texte, selection);
+  const evaluation = evaluerSelection(texte, selection, analyse);
 
   const choisirBloc = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Enter") return;
-    const cible = (e.target as HTMLElement).closest("[data-passage]");
+    const element = e.target as HTMLElement;
+    if (!toucheChoisitBloc(e.key, element.closest("a") !== null)) return;
+    const cible = element.closest("[data-passage]");
     if (cible === null) return;
     e.preventDefault();
     const s = window.getSelection();
@@ -164,14 +182,17 @@ export function Lecteur({
       const entree = { id: cmdId, livre, numero, empreinte };
       const demande: Demande =
         m === "commenter"
-          ? { ...entree, mode: m, texte, selection, commentaire }
+          ? { ...entree, mode: m, selection, commentaire }
           : m === "remplacer"
-            ? { ...entree, mode: m, texte, avant: selection, apres }
+            ? { ...entree, mode: m, avant: selection, apres }
             : { ...entree, mode: m, remarque };
       const s = await soumettre(demande).catch(() => null);
       if (s !== null && s.etape === "invalide") {
-        setEnvoi({ phase: "libre" });
-        setMessage(s.raison);
+        if (estEmpreintePerimee(s.raison)) setEnvoi({ phase: "perimee" });
+        else {
+          setEnvoi({ phase: "libre" });
+          setMessage(s.raison);
+        }
         return;
       }
       setMessage("");
@@ -207,8 +228,8 @@ export function Lecteur({
     }
   }
 
-  const occupe = envoi.phase === "envoi" || envoi.phase === "attente";
-  const actionsPossibles = enLigne && !occupe;
+  const possibilite = actionsPossibles({ enLigne, depuisCache, phase: envoi.phase });
+  const permis = possibilite.possible;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -222,9 +243,9 @@ export function Lecteur({
       </div>
 
       <aside aria-label="Commentaires" className="space-y-4 lg:sticky lg:top-4 lg:self-start">
-        {!enLigne && (
-          <p role="status" data-testid="lecture-hors-ligne" className="font-bold">
-            Pas d&apos;internet. Tu peux lire, pas répondre.
+        {possibilite.raison !== null && (
+          <p role="status" data-testid="lecture-sans-reponse" className="font-bold">
+            {possibilite.raison}
           </p>
         )}
         <p className="text-sm text-encre-douce">
@@ -257,6 +278,15 @@ export function Lecteur({
                   {evaluation.depasse > 1 ? "s" : ""} de trop.
                 </p>
               )}
+              {evaluation.statut === "balisage" && (
+                <p
+                  role="alert"
+                  data-testid="passage-balisage"
+                  className="text-sm font-bold text-alerte"
+                >
+                  {raisonSelection(evaluation, "un passage")}
+                </p>
+              )}
               {evaluation.statut === "absent" && (
                 <p role="alert" className="text-sm font-bold text-alerte">
                   Ce passage n&apos;est pas dans le chapitre affiché. Sélectionne-le à nouveau.
@@ -272,7 +302,7 @@ export function Lecteur({
         <div className="flex flex-wrap gap-2">
           <Bouton
             taille="petit"
-            disabled={evaluation.statut !== "ok" || !actionsPossibles}
+            disabled={evaluation.statut !== "ok" || !permis}
             onClick={() => ouvrir("commenter")}
             data-testid="commenter-passage"
           >
@@ -281,7 +311,7 @@ export function Lecteur({
           <Bouton
             taille="petit"
             variante="secondaire"
-            disabled={evaluation.statut !== "ok" || !actionsPossibles}
+            disabled={evaluation.statut !== "ok" || !permis}
             onClick={() => ouvrir("remplacer")}
             data-testid="remplacer-phrase"
           >
@@ -290,7 +320,7 @@ export function Lecteur({
           <Bouton
             taille="petit"
             variante="secondaire"
-            disabled={!actionsPossibles}
+            disabled={!permis}
             onClick={() => ouvrir("refaire")}
             data-testid="refaire-chapitre"
           >
@@ -316,7 +346,7 @@ export function Lecteur({
               value={commentaire}
               onChange={(e) => setCommentaire(e.target.value)}
             />
-            <Bouton type="submit" taille="petit" disabled={!actionsPossibles} data-testid="envoyer">
+            <Bouton type="submit" taille="petit" disabled={!permis} data-testid="envoyer">
               Envoyer la remarque
             </Bouton>
           </form>
@@ -355,7 +385,7 @@ export function Lecteur({
                 {apres}
               </p>
             )}
-            <Bouton type="submit" taille="petit" disabled={!actionsPossibles} data-testid="envoyer">
+            <Bouton type="submit" taille="petit" disabled={!permis} data-testid="envoyer">
               Proposer ce remplacement
             </Bouton>
           </form>
@@ -383,7 +413,7 @@ export function Lecteur({
               value={remarque}
               onChange={(e) => setRemarque(e.target.value)}
             />
-            <Bouton type="submit" taille="petit" disabled={!actionsPossibles} data-testid="envoyer">
+            <Bouton type="submit" taille="petit" disabled={!permis} data-testid="envoyer">
               Demander de refaire le chapitre
             </Bouton>
           </form>
@@ -401,6 +431,11 @@ export function Lecteur({
 
         {envoi.phase === "envoi" && <p role="status">Envoi en cours…</p>}
         {envoi.phase === "attente" && <ReponseEnvoyee />}
+        {envoi.phase === "attente" && sondage !== null && (
+          <p role="status" data-testid="sondage-message" className="text-sm font-bold">
+            {sondage}
+          </p>
+        )}
         {envoi.phase === "acceptee" && (
           <p role="status" data-testid="demande-acceptee" className="font-bold text-succes">
             Le moteur a pris ta demande en compte.
@@ -419,33 +454,6 @@ export function Lecteur({
               </Bouton>
             }
           />
-        )}
-
-        {comparaison !== null && (
-          <details data-testid="comparaison" className="text-sm">
-            <summary className="cursor-pointer font-bold">
-              Comparer avec la version d&apos;avant
-            </summary>
-            <ul className="mt-2 space-y-1">
-              {comparaison.map((l, i) => (
-                <li
-                  key={i}
-                  className={
-                    l.type === "ajout"
-                      ? "bg-succes-doux p-1"
-                      : l.type === "retrait"
-                        ? "bg-danger-doux p-1 line-through"
-                        : "p-1"
-                  }
-                >
-                  <span className="sr-only">
-                    {l.type === "ajout" ? "Ajouté : " : l.type === "retrait" ? "Retiré : " : ""}
-                  </span>
-                  {l.texte}
-                </li>
-              ))}
-            </ul>
-          </details>
         )}
       </aside>
 

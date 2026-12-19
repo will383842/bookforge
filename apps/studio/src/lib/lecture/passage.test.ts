@@ -35,3 +35,13 @@ describe("evaluerSelection", () => {
     expect(evaluerSelection(long, long)).toEqual({ statut: "trop_long", depasse: 7 });
   });
 });
+
+describe("message de la sélection traversant du balisage", () => {
+  it("existe et propose une phrase plus courte ou le bloc entier", async () => {
+    const { raisonSelection } = await import("./commandes");
+    const m = raisonSelection({ statut: "balisage" }, "un passage");
+    expect(m).toMatch(/mise en forme/);
+    expect(m).toMatch(/plus courte/);
+    expect(m).toMatch(/paragraphe entier|bloc entier/);
+  });
+});

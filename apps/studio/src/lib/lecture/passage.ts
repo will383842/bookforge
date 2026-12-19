@@ -11,11 +11,19 @@ const BLANCS = /[ \t\r\n]+/g;
 
 export const normaliser = (t: string): string => t.replace(BLANCS, " ").trim();
 
+/** Ce que le serveur sait du chapitre : voir `correspondance.ts` (ici, types seulement). */
+export interface Analyse {
+  rendu: string;
+  paragraphes: ReadonlyArray<{ source: string; rendu: string }>;
+}
+
 export type Evaluation =
   | { statut: "ok"; passage: string }
   | { statut: "vide" }
   | { statut: "trop_long"; depasse: number }
   | { statut: "absent" }
+  /** Vu à l'écran, mais absent de la source : la sélection traverse du gras, un lien, un terme de lexique. */
+  | { statut: "balisage" }
   | { statut: "repete"; nombre: number };
 
 export function compterOccurrences(texte: string, aiguille: string): number {
@@ -29,13 +37,32 @@ export function compterOccurrences(texte: string, aiguille: string): number {
   return n;
 }
 
-export function evaluerSelection(texteChapitre: string, selection: string): Evaluation {
+/**
+ * Le passage est cherché dans la SOURCE du chapitre : c'est elle que le moteur relira. Une
+ * sélection qui n'y existe pas telle quelle mais qui est un bloc entier envoie le texte
+ * source exact de ce bloc ; une sélection qui coupe du balisage est refusée (`balisage`).
+ */
+export function evaluerSelection(source: string, selection: string, analyse?: Analyse): Evaluation {
   const passage = normaliser(selection);
   if (passage.length === 0) return { statut: "vide" };
   if (passage.length > MAX_PASSAGE)
     return { statut: "trop_long", depasse: passage.length - MAX_PASSAGE };
-  const n = compterOccurrences(normaliser(texteChapitre), passage);
-  if (n === 0) return { statut: "absent" };
+  const texte = normaliser(source);
+  const n = compterOccurrences(texte, passage);
   if (n > 1) return { statut: "repete", nombre: n };
-  return { statut: "ok", passage };
+  if (n === 1) return { statut: "ok", passage };
+  if (analyse === undefined) return { statut: "absent" };
+  const blocs = analyse.paragraphes.filter((p) => normaliser(p.rendu) === passage);
+  const bloc = blocs[0];
+  if (bloc !== undefined) {
+    const brut = normaliser(bloc.source);
+    const m = compterOccurrences(texte, brut);
+    if (m === 1 && brut.length <= MAX_PASSAGE) return { statut: "ok", passage: brut };
+    if (m > 1) return { statut: "repete", nombre: m };
+    if (brut.length > MAX_PASSAGE)
+      return { statut: "trop_long", depasse: brut.length - MAX_PASSAGE };
+  }
+  return compterOccurrences(normaliser(analyse.rendu), passage) > 0
+    ? { statut: "balisage" }
+    : { statut: "absent" };
 }

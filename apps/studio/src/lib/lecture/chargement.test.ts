@@ -106,6 +106,21 @@ describe("chargerChapitre", () => {
   });
 });
 
+describe("texte source et correspondance", () => {
+  it("garde le texte SOURCE (gras compris) et l'analyse du rendu", async () => {
+    const r = await chargerChapitre(
+      fausse(ok(termine), ok({ texte: "Un **mot** gras.", empreinte: "b".repeat(64) })),
+      "ex-termine",
+      1,
+    );
+    expect(r.statut).toBe("ok");
+    if (r.statut !== "ok") return;
+    expect(r.texte).toBe("Un **mot** gras.");
+    expect(r.analyse.rendu).toBe("Un mot gras.");
+    expect(r.analyse.paragraphes).toEqual([{ source: "Un **mot** gras.", rendu: "Un mot gras." }]);
+  });
+});
+
 describe("cas limites du chargement", () => {
   it("livre sans chapitre : état dédié", async () => {
     const r = await chargerChapitre(
@@ -131,12 +146,35 @@ describe("lireIssueDepuis", () => {
     const r = await lireIssueDepuis(fausse(ok(termine), sans), "ex-termine", "cmd-1");
     expect(r).toEqual({ statut: "en_attente", lueLe: LUE });
   });
-  it("lecture impossible : message de la source", async () => {
+  it("hors ligne : état dédié, message de la source", async () => {
     const r = await lireIssueDepuis(
       fausse({ ok: false, code: "hors_ligne", message: "Injoignable." }, sans),
       "ex-termine",
       "cmd-1",
     );
-    expect(r).toEqual({ statut: "illisible", message: "Injoignable." });
+    expect(r).toEqual({ statut: "hors_ligne", message: "Injoignable." });
+  });
+  it("autre échec : illisible, avec le message de la source", async () => {
+    const r = await lireIssueDepuis(
+      fausse(
+        { ok: false, code: "reponse_invalide", message: "Réponse de GitHub illisible." },
+        sans,
+      ),
+      "ex-termine",
+      "cmd-1",
+    );
+    expect(r).toEqual({ statut: "illisible", message: "Réponse de GitHub illisible." });
+  });
+  it("copie ancienne sans mention de la commande : hors ligne avec sa date, pas « en attente »", async () => {
+    const r = await lireIssueDepuis(fausse(ok(termine, true), sans), "ex-termine", "cmd-1");
+    expect(r).toEqual({ statut: "hors_ligne", message: "Lecture ancienne.", lueLe: LUE });
+  });
+  it("copie ancienne qui mentionne la commande : le résultat est gardé", async () => {
+    const etat = {
+      ...termine,
+      commandesTraitees: [{ id: "cmd-1", resultat: "acceptee" }],
+    } as EtatLivre;
+    const r = await lireIssueDepuis(fausse(ok(etat, true), sans), "ex-termine", "cmd-1");
+    expect(r).toEqual({ statut: "acceptee", lueLe: LUE });
   });
 });

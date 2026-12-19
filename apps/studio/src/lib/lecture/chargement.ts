@@ -5,7 +5,8 @@
  */
 import type { EtatLivre } from "@bookforge/shared";
 import type { SourceLivres } from "../source/types";
-import { construireBlocs, texteBrut, type Bloc } from "./blocs";
+import { construireBlocs, type Bloc } from "./blocs";
+import { analyserSource, type AnalyseSource } from "./correspondance";
 import { navigationLecture, type NavigationLecture } from "./chapitres";
 import { issueCommande, type Issue } from "./issue";
 
@@ -16,7 +17,9 @@ export type ChapitreCharge =
       navigation: NavigationLecture;
       blocs: Bloc[];
       simplifie: boolean;
+      /** Texte SOURCE du chapitre (celui que le moteur relira). */
       texte: string;
+      analyse: AnalyseSource;
       empreinte: string;
       lueLe: string;
       depuisCache: boolean;
@@ -68,7 +71,8 @@ export async function chargerChapitre(
     ...commun,
     blocs,
     simplifie,
-    texte: texteBrut(blocs),
+    texte: t.valeur.texte,
+    analyse: analyserSource(t.valeur.texte),
     empreinte: t.valeur.empreinte,
     // La date la plus ancienne des deux lectures : la page ne ment pas sur la fraîcheur.
     lueLe: t.lueLe < r.lueLe ? t.lueLe : r.lueLe,
@@ -76,7 +80,10 @@ export async function chargerChapitre(
   };
 }
 
-export type IssueLue = (Issue & { lueLe: string }) | { statut: "illisible"; message: string };
+export type IssueLue =
+  | (Issue & { lueLe: string })
+  | { statut: "illisible"; message: string }
+  | { statut: "hors_ligne"; message: string; lueLe?: string };
 
 /** Relit l'état du livre et dit ce qu'est devenue la commande. Jamais un « c'est fait » deviné. */
 export async function lireIssueDepuis(
@@ -85,6 +92,15 @@ export async function lireIssueDepuis(
   id: string,
 ): Promise<IssueLue> {
   const r = await source.lireLivre(livre);
-  if (!r.ok) return { statut: "illisible", message: r.message };
-  return { ...issueCommande(r.valeur, id), lueLe: r.lueLe };
+  if (!r.ok) {
+    return r.code === "hors_ligne"
+      ? { statut: "hors_ligne", message: r.message }
+      : { statut: "illisible", message: r.message };
+  }
+  const issue = issueCommande(r.valeur, id);
+  // Une copie ancienne qui ne mentionne pas la commande ne prouve rien : on le dit.
+  if (r.depuisCache && issue.statut === "en_attente") {
+    return { statut: "hors_ligne", message: "Lecture ancienne.", lueLe: r.lueLe };
+  }
+  return { ...issue, lueLe: r.lueLe };
 }

@@ -5,6 +5,7 @@ import { lireIssueDepuis, type IssueLue } from "@/lib/lecture/chargement";
 import {
   soumettre as soumettreDemande,
   type Demande,
+  type RelireChapitre,
   type Soumission,
 } from "@/lib/lecture/soumission";
 import { envoyerCommande } from "@/lib/source/actions";
@@ -25,7 +26,13 @@ export async function lireIssue(livre: unknown, id: unknown): Promise<IssueLue> 
   return lireIssueDepuis(source(), l.data, c.data);
 }
 
+/** Le serveur relit lui-même le chapitre : le texte du navigateur n'est jamais cru. */
+const relireChapitre: RelireChapitre = async (livre, numero) => {
+  const t = await source().lireTexte(livre, { nature: "chapitre", cle: String(numero) });
+  return t.ok && !t.depuisCache ? t.valeur : null;
+};
+
 /** Prépare puis envoie une demande : la commande est construite ici, côté serveur. */
 export async function soumettre(demande: Demande): Promise<Soumission> {
-  return soumettreDemande(demande, envoyerCommande);
+  return soumettreDemande(demande, envoyerCommande, relireChapitre);
 }

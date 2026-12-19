@@ -4,7 +4,7 @@
  * `commandeSchema` : ce qui part est exactement ce que le contrat accepte. Aucun envoi ici.
  */
 import { commandeSchema, type Commande } from "@bookforge/shared";
-import { evaluerSelection } from "./passage";
+import { evaluerSelection, type Analyse } from "./passage";
 
 export type Preparation = { ok: true; commande: Commande } | { ok: false; raison: string };
 
@@ -34,7 +34,10 @@ function valider(c: unknown): Preparation {
   return r.success ? { ok: true, commande: r.data } : refus("Cette demande n'est pas valide.");
 }
 
-function raisonSelection(e: ReturnType<typeof evaluerSelection>, nomChamp: string): string | null {
+export function raisonSelection(
+  e: ReturnType<typeof evaluerSelection>,
+  nomChamp: string,
+): string | null {
   switch (e.statut) {
     case "ok":
       return null;
@@ -44,16 +47,18 @@ function raisonSelection(e: ReturnType<typeof evaluerSelection>, nomChamp: strin
       return `Le passage est trop long : ${trop(e.depasse)}. Sélectionne un passage plus court.`;
     case "absent":
       return "Ce passage n'est pas dans le chapitre affiché. Sélectionne-le à nouveau.";
+    case "balisage":
+      return "Ta sélection traverse de la mise en forme (gras, lien, terme du lexique). Choisis une phrase plus courte sans mise en forme, ou sélectionne le paragraphe entier.";
     case "repete":
       return `Ce passage apparaît ${e.nombre} fois dans le chapitre. Élargis ta sélection pour qu'il soit unique.`;
   }
 }
 
 export function preparerCommentaire(
-  e: Entree & { texte: string; selection: string; commentaire: string },
+  e: Entree & { texte: string; analyse?: Analyse; selection: string; commentaire: string },
 ): Preparation {
   if (e.empreinte === null) return refus("Ce chapitre n'est pas encore écrit.");
-  const ev = evaluerSelection(e.texte, e.selection);
+  const ev = evaluerSelection(e.texte, e.selection, e.analyse);
   const rs = raisonSelection(ev, "un passage");
   if (rs !== null || ev.statut !== "ok") return refus(rs ?? "Sélection invalide.");
   const rt = verifierTexte(
@@ -96,10 +101,10 @@ export function preparerRefaire(e: Entree & { remarque: string }): Preparation {
 }
 
 export function preparerRemplacement(
-  e: Entree & { texte: string; avant: string; apres: string },
+  e: Entree & { texte: string; analyse?: Analyse; avant: string; apres: string },
 ): Preparation {
   if (e.empreinte === null) return refus("Ce chapitre n'est pas encore écrit.");
-  const ev = evaluerSelection(e.texte, e.avant);
+  const ev = evaluerSelection(e.texte, e.avant, e.analyse);
   const rs = raisonSelection(ev, "la phrase à remplacer");
   if (rs !== null || ev.statut !== "ok") return refus(rs ?? "Sélection invalide.");
   const rt = verifierTexte(

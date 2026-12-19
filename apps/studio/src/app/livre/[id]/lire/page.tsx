@@ -4,22 +4,12 @@ import Link from "next/link";
 import { BookOpen, CloudOff, FileQuestion } from "lucide-react";
 import { Badge, EtatVide, HorsLigne, cn } from "@/components/ui";
 import { chargerChapitre, type ChapitreCharge } from "@/lib/lecture/chargement";
+import { quand } from "@/lib/lecture/dates";
 import { estAncienLivre } from "@/lib/lecture/issue";
 import { source } from "@/lib/source";
 import { Lecteur } from "./lecteur";
 
 export const dynamic = "force-dynamic";
-
-const MOIS = new Intl.DateTimeFormat("fr-FR", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "Europe/Paris",
-});
-
-function quand(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "date inconnue" : MOIS.format(d);
-}
 
 const LIBELLES_ETAT: Record<string, string> = {
   a_ecrire: "à écrire",
@@ -169,9 +159,10 @@ export default async function Lire({
                 numero={navigation.courant.numero}
                 empreinte={r.empreinte}
                 texte={r.texte}
+                analyse={r.analyse}
+                depuisCache={r.depuisCache}
                 blocs={r.blocs}
                 schemas={etat.schemas.map((s) => ({ id: s.id, nom: s.nom }))}
-                comparaison={null}
               />
             </>
           )}
