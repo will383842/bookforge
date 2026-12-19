@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Carte } from "@/components/ui";
-import { AJOUT_LIVRE_MODELE_DISPONIBLE, STYLES } from "@/lib/reglages-console/styles";
+import { AJOUT_LIVRE_MODELE_DISPONIBLE, STYLES_PRESENTES } from "@/lib/styles-presentation";
 
 export const dynamic = "force-static";
 
@@ -17,8 +17,8 @@ export default function Styles(): ReactNode {
         </p>
       </div>
       <ul className="grid gap-4 sm:grid-cols-2" data-testid="cartes-styles">
-        {STYLES.map((s) => (
-          <li key={s.id}>
+        {STYLES_PRESENTES.map((s) => (
+          <li key={s.cle}>
             <Carte survol="non" className="h-full space-y-3">
               <h2 className="text-lg font-bold">{s.nom}</h2>
               <p className="text-encre-douce">{s.description}</p>

@@ -1,16 +1,16 @@
 /** Listes fermées des réglages : module PUR, importable par les composants client. */
 
-/** Clés de papier : celles du livre (PR 18). Une seule liste, lue par tous les écrans. */
-export const PAPIERS = ["5x8", "5.5x8.5", "6x9"] as const;
+import { CLES_PAPIER, FORMATS_PAPIER, type ClePapier } from "../papiers";
 
-export const LIBELLES_PAPIER: Record<(typeof PAPIERS)[number], string> = {
-  "5x8": "5 × 8 pouces (12,7 × 20,32 cm)",
-  "5.5x8.5": "5,5 × 8,5 pouces (13,97 × 21,59 cm)",
-  "6x9": "6 × 9 pouces (15,24 × 22,86 cm)",
-};
+/** Clés de papier : UNE liste pour tout le studio (`../papiers`), gardée contre le moteur. */
+export const PAPIERS = CLES_PAPIER;
+
+export const LIBELLES_PAPIER = Object.fromEntries(
+  FORMATS_PAPIER.map((f) => [f.cle, f.libelle]),
+) as Record<ClePapier, string>;
 
 /** Anciens libellés en cm (avant la PR 18) → clé la plus proche. */
-export const ANCIEN_PAPIER: Record<string, (typeof PAPIERS)[number]> = {
+export const ANCIEN_PAPIER: Record<string, ClePapier> = {
   "12,7 x 20,32 cm": "5x8",
   "13,34 x 20,32 cm": "5.5x8.5",
   "13,97 x 21,59 cm": "5.5x8.5",

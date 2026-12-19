@@ -6,11 +6,14 @@ import { listerIdentifiants } from "../depot-local";
 import type { Brouillon } from "./brouillon";
 import {
   creerBrouillon,
+  creerBrouillonAvecAvis,
   enregistrerReponses,
   lireBrouillon,
   listerBrouillons,
   supprimerBrouillon,
 } from "./depot";
+import { enregistrerReglages, REGLAGES_PAR_DEFAUT } from "../reglages-console/reglages";
+import { mkdir, writeFile } from "node:fs/promises";
 
 /** Le brouillon lu, ou une erreur claire si le fichier manque ou est abîmé. */
 function lu(r: Awaited<ReturnType<typeof lireBrouillon>>): Brouillon {
@@ -233,5 +236,77 @@ describe("dépôt des brouillons : valeur refusée et disque", () => {
     const r = await enregistrerReponses("b-disque0002", 1, { titre: "x" });
     expect(!r.ok && !r.conflit && r.erreur).toMatch(/réessaie/);
     expect(!r.ok && !r.conflit && r.erreur).not.toMatch(/n'existe plus/);
+  });
+});
+
+describe("nouveau brouillon et réglages", () => {
+  it("réglages absents : les valeurs actuelles, sans message", async () => {
+    const r = await creerBrouillonAvecAvis();
+    expect(r.avis).toBeNull();
+    expect(r.brouillon.plafondCentimes).toBe(6000);
+    expect(r.brouillon.formatPapier).toBe("5.5x8.5");
+  });
+
+  it("réglage changé puis nouveau livre : la nouvelle valeur; l'ancien brouillon ne bouge pas", async () => {
+    const ancien = await creerBrouillon();
+    const e = await enregistrerReglages(
+      {
+        ...REGLAGES_PAR_DEFAUT,
+        plafondCentimes: 4550,
+        papier: "6x9",
+        paiement: "forfait_max",
+        auteurNom: "Will J.",
+      },
+      0,
+    );
+    expect(e.ok).toBe(true);
+    const r = await creerBrouillonAvecAvis();
+    expect(r.avis).toBeNull();
+    expect(r.brouillon).toMatchObject({
+      plafondCentimes: 4550,
+      formatPapier: "6x9",
+      paiement: "forfait_max",
+      auteurNom: "Will J.",
+      longueur: 25_000,
+    });
+    expect(lu(await lireBrouillon(ancien.id)).plafondCentimes).toBe(6000);
+  });
+
+  it("réglages illisibles : valeurs actuelles ET message simple", async () => {
+    await mkdir(join(dossier, "reglages"), { recursive: true });
+    await writeFile(join(dossier, "reglages", "console.json"), "{pas du json");
+    const r = await creerBrouillonAvecAvis();
+    expect(r.brouillon.plafondCentimes).toBe(6000);
+    expect(r.avis).toMatch(/réglages/i);
+    expect(r.avis).not.toMatch(/ENOENT|json|Error|\//i);
+  });
+});
+
+describe("anciens brouillons : clé de style d'avant", () => {
+  async function brouillonAvecStyle(cle: string): Promise<string> {
+    const b = await creerBrouillon();
+    const chemin = join(dossier, "brouillons", `${b.id}.json`);
+    const { readFile, writeFile: ecrire } = await import("node:fs/promises");
+    const brut = JSON.parse(await readFile(chemin, "utf8")) as Record<string, unknown>;
+    brut.styleCle = cle;
+    await ecrire(chemin, JSON.stringify(brut));
+    return b.id;
+  }
+  it.each([
+    ["williams-jullin", "voix-de-l-auteur"],
+    ["direct-et-chiffre", "frontal-provocateur"],
+    ["dialogue-qui-enseigne", "fable-a-deux-mentors"],
+    ["chaleureux", "anecdotes-bienveillantes"],
+  ])("%s devient %s, à la lecture et dans la liste", async (ancienne, nouvelle) => {
+    const id = await brouillonAvecStyle(ancienne);
+    expect(lu(await lireBrouillon(id)).styleCle).toBe(nouvelle);
+    const liste = await listerBrouillons();
+    expect(liste.brouillons.find((b) => b.id === id)?.styleCle).toBe(nouvelle);
+  });
+  it("franc-qui-bouscule : lisible, rien de perdu, choix à refaire", async () => {
+    const id = await brouillonAvecStyle("franc-qui-bouscule");
+    const b = lu(await lireBrouillon(id));
+    expect(b.styleCle).toBe("franc-qui-bouscule");
+    expect(b.titre).toBe("");
   });
 });
