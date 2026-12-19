@@ -1,0 +1,68 @@
+/**
+ * Contrôle des fiches de chapitre (4a.4-A) : module pur, aucun accès réseau ni base.
+ * Rend les défauts en français, prêts à être réinjectés comme rappel d'échec à A4.
+ */
+import type { ChapterBriefsPlan } from "@bookforge/shared";
+
+export interface OptionsControleFiches {
+  /** Identifiants des histoires qui existent vraiment dans le livre. */
+  histoiresConnues: readonly string[];
+  /** Plage d'histoires réservées par chapitre (recette de style). */
+  nombreHistoires?: { min: number; max: number };
+  /** Nombre annoncé par le titre (« 7 règles ») : `elementsTitre` doit en avoir autant. */
+  nombreTitre?: number;
+}
+
+const estRien = (texte: string): boolean =>
+  texte
+    .trim()
+    .toLowerCase()
+    .replace(/[.\s]+$/u, "") === "rien";
+
+export function controlerFiches(
+  sortie: ChapterBriefsPlan,
+  options: OptionsControleFiches,
+): string[] {
+  const defauts: string[] = [];
+  const connues = new Set(options.histoiresConnues);
+  const dernier = sortie.briefs.length;
+
+  for (const [index, entree] of sortie.briefs.entries()) {
+    const n = index + 1;
+    const fiche = entree.brief.clarte;
+    if (!fiche) {
+      defauts.push(`Chapitre ${n} : la fiche de clarté est absente.`);
+      continue;
+    }
+    if (estRien(fiche.reprend) && n !== 1) {
+      defauts.push(`Chapitre ${n} : « reprend » ne peut dire « rien » qu'au chapitre 1.`);
+    }
+    if (estRien(fiche.prepare) && n !== dernier) {
+      defauts.push(`Chapitre ${n} : « prépare » ne peut dire « rien » qu'au dernier chapitre.`);
+    }
+    for (const id of fiche.histoiresReservees) {
+      if (!connues.has(id)) {
+        defauts.push(`Chapitre ${n} : l'histoire « ${id} » n'existe pas dans le livre.`);
+      }
+    }
+    const nb = options.nombreHistoires;
+    if (
+      nb &&
+      (fiche.histoiresReservees.length < nb.min || fiche.histoiresReservees.length > nb.max)
+    ) {
+      defauts.push(
+        `Chapitre ${n} : ${fiche.histoiresReservees.length} histoire(s) réservée(s), il en faut entre ${nb.min} et ${nb.max}.`,
+      );
+    }
+  }
+
+  if (options.nombreTitre !== undefined) {
+    const present = sortie.elementsTitre?.length;
+    if (present !== options.nombreTitre) {
+      defauts.push(
+        `Le titre annonce ${options.nombreTitre} éléments, mais « elementsTitre » en liste ${present ?? 0}.`,
+      );
+    }
+  }
+  return defauts;
+}

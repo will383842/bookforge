@@ -955,7 +955,9 @@ describe("ficheClarteSchema — fiche de chapitre `clarte` (4a.4-A)", () => {
       reprend: "Le chapitre précédent montrait où part l'argent.",
       prepare: "Le suivant apprend à fixer trois enveloppes.",
       histoiresReservees: ["histoire-1"],
-      motsExpliques: [{ mot: "enveloppe", explication: "une somme mise de côté", exempleLocal: true }],
+      motsExpliques: [
+        { mot: "enveloppe", explication: "une somme mise de côté", exempleLocal: true },
+      ],
     };
   }
   const brief = (clarte?: unknown): Record<string, unknown> => ({
@@ -983,7 +985,9 @@ describe("ficheClarteSchema — fiche de chapitre `clarte` (4a.4-A)", () => {
 
   it("refuse une clé inconnue et une phrase vide", () => {
     expect(chapterBriefSchema.safeParse(brief({ ...ficheValide(), autre: 1 })).success).toBe(false);
-    expect(chapterBriefSchema.safeParse(brief({ ...ficheValide(), principe: "" })).success).toBe(false);
+    expect(chapterBriefSchema.safeParse(brief({ ...ficheValide(), principe: "" })).success).toBe(
+      false,
+    );
   });
 
   it("exige exempleLocal sur chaque mot expliqué", () => {

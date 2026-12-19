@@ -35,7 +35,10 @@ const connues = ["h1", "h2"];
 
 describe("controlerFiches (4a.4-A)", () => {
   it("accepte des fiches complètes", () => {
-    const s = sortie([clarte({ reprend: "rien", histoiresReservees: ["h1"] }), clarte({ prepare: "rien" })]);
+    const s = sortie([
+      clarte({ reprend: "rien", histoiresReservees: ["h1"] }),
+      clarte({ prepare: "rien" }),
+    ]);
     expect(controlerFiches(s, { histoiresConnues: connues })).toEqual([]);
   });
 
@@ -54,7 +57,10 @@ describe("controlerFiches (4a.4-A)", () => {
   });
 
   it("« rien » n'est admis que pour reprend du chapitre 1 et prepare du dernier", () => {
-    const s = sortie([clarte({ reprend: "rien", prepare: "rien" }), clarte({ reprend: "Rien", prepare: "rien" })]);
+    const s = sortie([
+      clarte({ reprend: "rien", prepare: "rien" }),
+      clarte({ reprend: "Rien", prepare: "rien" }),
+    ]);
     const d = controlerFiches(s, { histoiresConnues: connues });
     expect(d.some((x) => /chapitre 1/i.test(x) && /prepare|prépare/i.test(x))).toBe(true);
     expect(d.some((x) => /chapitre 2/i.test(x) && /reprend/i.test(x))).toBe(true);
@@ -63,19 +69,28 @@ describe("controlerFiches (4a.4-A)", () => {
 
   it("signale un nombre d'éléments de titre différent de celui annoncé", () => {
     const s = sortie([clarte({ reprend: "rien", prepare: "rien" })], { elementsTitre: ["a", "b"] });
-    expect(controlerFiches(s, { histoiresConnues: connues, nombreTitre: 3 }).join(" ")).toMatch(/titre/i);
+    expect(controlerFiches(s, { histoiresConnues: connues, nombreTitre: 3 }).join(" ")).toMatch(
+      /titre/i,
+    );
     expect(controlerFiches(s, { histoiresConnues: connues, nombreTitre: 2 })).toEqual([]);
   });
 
   it("signale elementsTitre absent quand un nombre est annoncé", () => {
     const s = sortie([clarte({ reprend: "rien", prepare: "rien" })]);
-    expect(controlerFiches(s, { histoiresConnues: connues, nombreTitre: 3 }).join(" ")).toMatch(/titre/i);
+    expect(controlerFiches(s, { histoiresConnues: connues, nombreTitre: 3 }).join(" ")).toMatch(
+      /titre/i,
+    );
   });
 
   it("signale un nombre d'histoires hors de la plage demandée", () => {
     const s = sortie([clarte({ reprend: "rien", prepare: "rien", histoiresReservees: ["h1"] })]);
-    const d = controlerFiches(s, { histoiresConnues: connues, nombreHistoires: { min: 2, max: 3 } });
+    const d = controlerFiches(s, {
+      histoiresConnues: connues,
+      nombreHistoires: { min: 2, max: 3 },
+    });
     expect(d.join(" ")).toMatch(/histoire/i);
-    expect(controlerFiches(s, { histoiresConnues: connues, nombreHistoires: { min: 1, max: 2 } })).toEqual([]);
+    expect(
+      controlerFiches(s, { histoiresConnues: connues, nombreHistoires: { min: 1, max: 2 } }),
+    ).toEqual([]);
   });
 });

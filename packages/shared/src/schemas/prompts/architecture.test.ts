@@ -57,6 +57,8 @@ describe("chapterBriefsSchema — A4 en clarte-1 (4a.4-A)", () => {
   });
 
   it("refuse un registre ou une clé inconnue", () => {
-    expect(chapterBriefsSchema.safeParse(plan([undefined], { registre: { x: 1 } })).success).toBe(false);
+    expect(chapterBriefsSchema.safeParse(plan([undefined], { registre: { x: 1 } })).success).toBe(
+      false,
+    );
   });
 });
