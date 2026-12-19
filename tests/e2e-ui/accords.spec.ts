@@ -27,6 +27,8 @@ test.beforeAll(async () => {
     {
       cwd: RACINE,
       stdio: "ignore",
+      // Groupe de processus propre : on arrête pnpm ET le serveur Next qu'il a lancé.
+      detached: true,
       env: {
         ...process.env,
         NODE_ENV: "production",
@@ -49,7 +51,13 @@ test.beforeAll(async () => {
   }
 });
 test.afterAll(() => {
-  serveur?.kill();
+  if (serveur?.pid !== undefined) {
+    try {
+      process.kill(-serveur.pid);
+    } catch {
+      serveur.kill();
+    }
+  }
 });
 
 /** Toute erreur de console ou de page fait échouer le parcours. */
