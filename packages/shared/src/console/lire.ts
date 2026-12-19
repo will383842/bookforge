@@ -49,6 +49,26 @@ export function lireCommande(inconnu: unknown): Commande | null {
   }
 }
 
+/** Raison (en français) pour laquelle « mettre une langue à jour » est refusée, sinon `null`. */
+export function raisonRefusMiseAJourLangue(
+  commande: Extract<Commande, { type: "mettre_langue_a_jour" }>,
+  etat: EtatLivre,
+): string | null {
+  const l = etat.langues.find((x) => x.code === commande.langue);
+  if (l === undefined) return "Cette langue n'existe pas pour ce livre.";
+  if (l.etat === "en_cours") return "Cette langue est en cours de traduction : attends la fin.";
+  if (
+    l.etat === "pas_commencee" ||
+    l.empreinteFrancaisTraduit === null ||
+    etat.empreinteLivre === null
+  )
+    return "Cette langue n'est pas commencée.";
+  if (etat.empreinteLivre !== commande.empreinte) return "Le français a changé, relis-le.";
+  if (l.empreinteFrancaisTraduit === etat.empreinteLivre)
+    return "Cette langue est déjà à jour avec le français actuel.";
+  return null;
+}
+
 /**
  * Vrai si la commande répond à un texte qui n'est plus le texte actuel du livre.
  * Prudence : cible introuvable ou déjà décidée = périmée.
@@ -76,16 +96,8 @@ export function empreintePerimee(commande: Commande, etat: EtatLivre): boolean {
       const c = etat.chapitres.find((x) => x.numero === commande.chapitre);
       return c === undefined || c.empreinte === null || c.empreinte !== commande.empreinte;
     }
-    case "mettre_langue_a_jour": {
-      const l = etat.langues.find((x) => x.code === commande.langue);
-      return (
-        l === undefined ||
-        l.etat === "pas_commencee" ||
-        l.empreinteFrancaisTraduit === null ||
-        etat.empreinteLivre === null ||
-        etat.empreinteLivre !== commande.empreinte
-      );
-    }
+    case "mettre_langue_a_jour":
+      return raisonRefusMiseAJourLangue(commande, etat) !== null;
     case "refaire_schema": {
       const s = etat.schemas.find((x) => x.id === commande.schema);
       return s === undefined || s.empreinte === null || s.empreinte !== commande.empreinte;

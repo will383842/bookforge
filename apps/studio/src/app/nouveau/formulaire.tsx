@@ -13,8 +13,8 @@ import { creerLivre, estimerStructure, type StructurePrevue } from "./actions";
  * l'exigence UX 1 (≤ 4 clics), et c'est la promesse du dossier — « je colle un titre,
  * je clique ». Ils viennent des mêmes constantes que le pipeline (`launchOptionsSchema`) :
  * un défaut recopié à la main dérive, et la dérive s'était déjà produite — le wizard
- * lançait en français seul là où docs/10 §1 demande FR+EN, et sur le moule « guide » là
- * où le défaut contractuel est « essai ».
+ * lançait sur le moule « guide » là où le défaut contractuel est « essai ». La langue par
+ * défaut est le français seul : les autres se demandent une fois le livre terminé.
  *
  * Le MODE AVANCÉ est replié (docs/14 §2 : « mode avancé replié — chapitres forcés,
  * curseurs, plafonds ») : il porte les sept champs de docs/10 §1 qu'un parcours en

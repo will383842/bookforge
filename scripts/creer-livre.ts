@@ -81,7 +81,7 @@ function entierOuIndefini(valeur: string | undefined): number | undefined {
   return nombre;
 }
 
-/** `locales=fr,en` → `["fr","en"]`. Absent → le schéma décide (FR+EN). */
+/** `locales=fr,en` → `["fr","en"]`. Absent → le schéma décide (français seul). */
 function listeOuIndefinie(valeur: string | undefined): string[] | undefined {
   const propre = texteOuIndefini(valeur);
   return propre === undefined ? undefined : propre.split(",").map((part) => part.trim());
