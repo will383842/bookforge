@@ -21,11 +21,14 @@ import {
   testDatabaseUrl,
 } from "./testing";
 import { runSeeds } from "./seed";
+import { purgerLaCorbeille, archiverLivre } from "./corbeille";
+import { createPaths } from "@bookforge/shared";
 
 const MIGRATION = "20261219220000_reglages_du_livre";
 
 let client: PrismaClient | undefined;
 let socleErreur: string | undefined;
+let baseAncienne: string | undefined;
 let ancien: { locales: string[]; langueEdition: string } | undefined;
 
 function db(ctx: TestContext): PrismaClient {
@@ -60,6 +63,7 @@ async function preparerAncien(baseUrl: string): Promise<void> {
   }
   url.pathname = `/${nom}`;
   const cible = url.toString();
+  baseAncienne = nom;
 
   const tmp = mkdtempSync(join(tmpdir(), "bf-ancien-"));
   try {
@@ -134,8 +138,23 @@ beforeAll(async () => {
   }
 }, 300_000);
 
+/** Supprime la base `_ancien` créée par le test : elle ne doit jamais rester derrière. */
+async function supprimerBaseAncienne(): Promise<void> {
+  const base = testDatabaseUrl();
+  if (baseAncienne === undefined || base === undefined) return;
+  const admin = new URL(base);
+  admin.pathname = "/postgres";
+  const a = createPrismaClient({ url: admin.toString() });
+  try {
+    await a.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${baseAncienne}" WITH (FORCE)`);
+  } finally {
+    await a.$disconnect();
+  }
+}
+
 afterAll(async () => {
   await client?.$disconnect();
+  await supprimerBaseAncienne();
 });
 
 async function nouveauLivre(prisma: PrismaClient, extra: Record<string, unknown> = {}) {
@@ -158,12 +177,12 @@ describe("migration des réglages du livre (tâche 2.1)", () => {
     const colonnes = await prisma.$queryRawUnsafe<{ table_name: string; column_name: string }[]>(
       `SELECT table_name, column_name FROM information_schema.columns
        WHERE (table_name='Book' AND column_name IN ('launchBrief','checkpointTrial','trimFormat','bookType'))
-          OR (table_name='LlmCall' AND column_name IN ('mode','compte','language','inputTokens','outputTokens','cacheTokens','costUsd'))
+          OR (table_name='LlmCall' AND column_name IN ('mode','compte','language','inputTokens','outputTokens','cacheWriteTokens','cacheReadTokens','costUsd','reservedUsd'))
           OR (table_name='PipelineRun' AND column_name='maxCostUsd')
           OR (table_name='Asset' AND column_name='language')
-          OR (table_name='Edition' AND column_name='sourceEditionId')`,
+          OR (table_name='Edition' AND column_name IN ('sourceEditionId','sourceFingerprint'))`,
     );
-    expect(colonnes).toHaveLength(4 + 7 + 1 + 1 + 1);
+    expect(colonnes).toHaveLength(4 + 9 + 1 + 1 + 2);
   });
 
   it("un livre créé par l'ancien schéma garde ses langues, son édition reste intacte", () => {
@@ -197,7 +216,27 @@ describe("migration des réglages du livre (tâche 2.1)", () => {
     const relu = await prisma.llmCall.findUniqueOrThrow({ where: { id: appel.id } });
     expect(relu.costUsd).toBeInstanceOf(Prisma.Decimal);
     expect(relu.costUsd?.toString()).toBe("0.000123");
+    // 9 décimales relues à l'unité près, et la réserve est une colonne distincte.
+    const fin = await prisma.llmCall.create({
+      data: {
+        promptKey: "E3",
+        model: "opus",
+        request: "r",
+        response: "x",
+        durationMs: 1,
+        outcome: "ok",
+        costUsd: "123456789.123456789",
+        reservedUsd: "0.000000001",
+        cacheWriteTokens: 5,
+        cacheReadTokens: 6,
+      },
+    });
+    const finRelu = await prisma.llmCall.findUniqueOrThrow({ where: { id: fin.id } });
+    expect(finRelu.costUsd?.toString()).toBe("123456789.123456789");
+    expect(finRelu.reservedUsd?.toFixed()).toBe("0.000000001");
+    expect([finRelu.cacheWriteTokens, finRelu.cacheReadTokens]).toEqual([5, 6]);
     // « Non mesuré » reste nul, jamais 0.
+    expect(relu.reservedUsd).toBeNull();
     expect(relu.inputTokens).toBeNull();
     expect(relu.mode).toBeNull();
 
@@ -244,5 +283,41 @@ describe("migration des réglages du livre (tâche 2.1)", () => {
       data: { bookId: livre.id, type: "cover_bg", source: "upload", filePath: "/x.png" },
     });
     expect(a.language).toBeNull();
+  });
+
+  it("supprimer un livre dont une édition traduite dépend de sa source réussit", async (ctx) => {
+    const prisma = db(ctx);
+    const livre = await nouveauLivre(prisma, { title: "À purger avec traduction" });
+    const fr = await prisma.edition.create({
+      data: { bookId: livre.id, language: "fr", versionLabel: "1.0", status: "ready" },
+    });
+    await prisma.edition.create({
+      data: {
+        bookId: livre.id,
+        language: "en",
+        versionLabel: "1.0",
+        status: "ready",
+        sourceEditionId: fr.id,
+        sourceFingerprint: "abc123",
+      },
+    });
+    await archiverLivre(prisma, livre.id, new Date());
+
+    const racine = mkdtempSync(join(tmpdir(), "bf-purge-"));
+    try {
+      const paths = createPaths(join(racine, "data"));
+      paths.ensureBaseDirs();
+      const rapport = await purgerLaCorbeille({
+        prisma,
+        paths,
+        sauvegarde: () => Promise.resolve({ id: "test" }),
+        confirme: true,
+      });
+      expect(rapport.livres.map((l) => l.id)).toContain(livre.id);
+    } finally {
+      rmSync(racine, { recursive: true, force: true });
+    }
+    expect(await prisma.book.count({ where: { id: livre.id } })).toBe(0);
+    expect(await prisma.edition.count({ where: { bookId: livre.id } })).toBe(0);
   });
 });

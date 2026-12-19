@@ -30,16 +30,69 @@ export interface LlmCallRecord {
   language?: string;
   inputTokens?: number;
   outputTokens?: number;
-  cacheTokens?: number;
-  /** Coût en dollars, en CHAÎNE décimale exacte (« 0.000123 ») : jamais un flottant. */
+  /** Jetons écrits dans le cache de consigne. */
+  cacheWriteTokens?: number;
+  /** Jetons relus depuis le cache de consigne. */
+  cacheReadTokens?: number;
+  /**
+   * Coût MESURÉ en dollars, en CHAÎNE décimale (« 0.000123 » ou « 1e-7 ») : jamais un
+   * flottant. Arrondi VERS LE HAUT à 9 décimales, en décimal exact.
+   */
   costUsd?: string;
+  /** Réserve posée avant l'appel : distincte de la mesure (calcul à la tâche 2.4). */
+  reservedUsd?: string;
   outcome: LlmOutcome;
 }
 
 const MODES_CONNUS = new Set(["api", "forfait"]);
 const COMPTES_CONNUS = new Set(["A", "B", "C"]);
-const LANGUE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
-const MONTANT = /^\d{1,6}(\.\d{1,6})?$/;
+
+/**
+ * Code de langue BCP 47 STRICT : langue (2-3 lettres), écriture facultative (4 lettres),
+ * région facultative (2 lettres ou 3 chiffres), variantes facultatives. Un mot comme
+ * `sk-ant-api03-ABC` (une clé collée là par erreur) n'y entre pas.
+ */
+const LANGUE =
+  /^[a-z]{2,3}(-[A-Za-z]{4})?(-([A-Za-z]{2}|\d{3}))?(-([A-Za-z0-9]{5,8}|\d[A-Za-z0-9]{3}))*$/;
+
+/** Plus grand entier accepté par une colonne `INTEGER` de PostgreSQL. */
+const ENTIER_MAX = 2_147_483_647;
+
+/** `Decimal(18,9)` : 9 chiffres avant la virgule, 9 après. */
+const DECIMALES = 9;
+const MONTANT_MAX_UNITES = 10n ** 18n - 1n;
+const DECIMAL_TEXTE = /^(\d{1,40})(?:\.(\d{1,60}))?(?:[eE]([+-]?\d{1,4}))?$/;
+
+/**
+ * Convertit une chaîne décimale ou exponentielle en chaîne à 9 décimales, arrondie VERS LE
+ * HAUT, sans aucun flottant (BigInt). `null` si la valeur est invalide, négative ou trop
+ * grande pour `Decimal(18,9)`.
+ */
+export function arrondirMontantUsd(brut: string): string | null {
+  const m = DECIMAL_TEXTE.exec(brut.trim());
+  if (m === null) return null;
+  const entiere = m[1] ?? "";
+  const fraction = m[2] ?? "";
+  const exposant = Number(m[3] ?? "0");
+  // mantisse × 10^(exposant - |fraction|), puis passage à l'unité 10^-9.
+  const mantisse = BigInt(entiere + fraction);
+  const decalage = exposant - fraction.length + DECIMALES;
+  let unites: bigint;
+  if (decalage >= 0) {
+    unites = mantisse * 10n ** BigInt(decalage);
+  } else {
+    const diviseur = 10n ** BigInt(-decalage);
+    unites = mantisse / diviseur + (mantisse % diviseur === 0n ? 0n : 1n);
+  }
+  if (unites > MONTANT_MAX_UNITES) return null;
+  const texte = unites.toString().padStart(DECIMALES + 1, "0");
+  const partieEntiere = texte.slice(0, -DECIMALES);
+  const partieFraction = texte.slice(-DECIMALES).replace(/0+$/, "");
+  return partieFraction === "" ? partieEntiere : `${partieEntiere}.${partieFraction}`;
+}
+
+/** Avertissement sans contenu privé : jamais la valeur reçue, seulement le nom du champ. */
+export type AvertissementJournal = (message: string) => void;
 
 /**
  * Nul veut dire « non mesuré », jamais 0 : une valeur absente ou invalide devient `null`.
@@ -49,7 +102,25 @@ const MONTANT = /^\d{1,6}(\.\d{1,6})?$/;
 const dans = (v: string | undefined, permis: Set<string>): string | null =>
   v !== undefined && permis.has(v) ? v : null;
 const entier = (v: number | undefined): number | null =>
-  v !== undefined && Number.isInteger(v) && v >= 0 ? v : null;
+  v !== undefined && Number.isInteger(v) && v >= 0 && v <= ENTIER_MAX ? v : null;
+
+/**
+ * Montant : absent = `null` (non mesuré). Présent mais invalide, négatif ou trop grand =
+ * montant NUL ET avertissement explicite : une dépense n'est jamais effacée en silence.
+ */
+function montant(
+  champ: string,
+  v: string | undefined,
+  avertir: AvertissementJournal | undefined,
+): string | null {
+  if (v === undefined) return null;
+  const arrondi = arrondirMontantUsd(v);
+  if (arrondi !== null) return arrondi;
+  avertir?.(
+    `Journal : montant « ${champ} » invalide, négatif ou trop grand — enregistré à 0, à vérifier.`,
+  );
+  return "0";
+}
 
 /**
  * Écriture d'une ligne de journal. Injectable : la passerelle ne dépend pas d'un client
@@ -71,8 +142,15 @@ export interface LlmCallWriter {
   };
 }
 
-export function createPrismaJournal(client: LlmCallWriter): LlmJournal {
+export function createPrismaJournal(
+  client: LlmCallWriter,
+  avertir?: AvertissementJournal,
+): LlmJournal {
   return async (record) => {
+    const langueValide = record.language !== undefined && LANGUE.test(record.language);
+    if (record.language !== undefined && !langueValide) {
+      avertir?.("Journal : code de langue invalide — enregistré comme non mesuré.");
+    }
     await client.llmCall.create({
       data: {
         runId: record.runId ?? null,
@@ -85,13 +163,13 @@ export function createPrismaJournal(client: LlmCallWriter): LlmJournal {
         approxTokens: record.approxTokens ?? null,
         mode: dans(record.mode, MODES_CONNUS),
         compte: dans(record.compte, COMPTES_CONNUS),
-        language:
-          record.language !== undefined && LANGUE.test(record.language) ? record.language : null,
+        language: langueValide ? (record.language ?? null) : null,
         inputTokens: entier(record.inputTokens),
         outputTokens: entier(record.outputTokens),
-        cacheTokens: entier(record.cacheTokens),
-        costUsd:
-          record.costUsd !== undefined && MONTANT.test(record.costUsd) ? record.costUsd : null,
+        cacheWriteTokens: entier(record.cacheWriteTokens),
+        cacheReadTokens: entier(record.cacheReadTokens),
+        costUsd: montant("costUsd", record.costUsd, avertir),
+        reservedUsd: montant("reservedUsd", record.reservedUsd, avertir),
         outcome: record.outcome,
       },
     });
