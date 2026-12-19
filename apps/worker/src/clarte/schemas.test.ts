@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { schemaModeleSchema } from "@bookforge/shared";
 import { fermerControle } from "@bookforge/visuals";
 import {
   consigneDuSchema,
@@ -15,7 +16,7 @@ const tete = (titre = "Préparer un rendez-vous") => ({
   legende: t("legende", "Figure 1."),
 });
 
-const modeles = {
+const brut = {
   comparaison: {
     modele: "comparaison",
     ...tete(),
@@ -46,9 +47,19 @@ const modeles = {
   liste: {
     modele: "liste",
     ...tete(),
-    cases: [t("k0", "Les dates sont justes."), t("k1", "Les chiffres ont une source."), t("k2", "Rien de privé.")],
+    cases: [
+      t("k0", "Les dates sont justes."),
+      t("k1", "Les chiffres ont une source."),
+      t("k2", "Rien de privé."),
+    ],
   },
-} as const;
+};
+const modeles = {
+  comparaison: schemaModeleSchema.parse(brut.comparaison),
+  etapes: schemaModeleSchema.parse(brut.etapes),
+  arbre: schemaModeleSchema.parse(brut.arbre),
+  liste: schemaModeleSchema.parse(brut.liste),
+};
 
 const FORMAT = { largeurMm: 110, hauteurMaxMm: 110, mode: "imprime" } as const;
 
@@ -58,10 +69,14 @@ afterAll(async () => {
 
 describe("schemaVisuelSchema", () => {
   it("accepte figKey + schéma de 6.2-A", () => {
-    expect(schemaVisuelSchema.safeParse({ figKey: "schema-etapes", schema: modeles.etapes }).success).toBe(true);
+    expect(
+      schemaVisuelSchema.safeParse({ figKey: "schema-etapes", schema: modeles.etapes }).success,
+    ).toBe(true);
   });
   it("refuse une figKey invalide, un schéma sans figKey, une clé en trop", () => {
-    expect(schemaVisuelSchema.safeParse({ figKey: "Pas Valide", schema: modeles.etapes }).success).toBe(false);
+    expect(
+      schemaVisuelSchema.safeParse({ figKey: "Pas Valide", schema: modeles.etapes }).success,
+    ).toBe(false);
     expect(schemaVisuelSchema.safeParse(modeles.etapes).success).toBe(false);
     expect(
       schemaVisuelSchema.safeParse({ figKey: "a", schema: modeles.etapes, en: "trop" }).success,
@@ -124,8 +139,8 @@ describe("rendreSchema", () => {
       ...modeles.etapes,
       etapes: [
         { titre: t("e0", "Mot".repeat(16)), detail: t("d0", "x") },
-        modeles.etapes.etapes[1],
-        modeles.etapes.etapes[2],
+        brut.etapes.etapes[1],
+        brut.etapes.etapes[2],
       ],
     };
     const r = await rendreSchema(long, { ...FORMAT, largeurMm: 40 });

@@ -62,8 +62,16 @@ describe("retirerSchema", () => {
   });
 
   it("rejoué sans effet", () => {
-    const une = retirerSchema(TEXTE, "schema-etapes", "Le schéma ci-dessous résume les trois étapes.");
-    const deux = retirerSchema(une, "schema-etapes", "Le schéma ci-dessous résume les trois étapes.");
+    const une = retirerSchema(
+      TEXTE,
+      "schema-etapes",
+      "Le schéma ci-dessous résume les trois étapes.",
+    );
+    const deux = retirerSchema(
+      une,
+      "schema-etapes",
+      "Le schéma ci-dessous résume les trois étapes.",
+    );
     expect(deux).toBe(une);
     expect(retirerSchemaDetaille(une, "schema-etapes").balisePresente).toBe(false);
   });
