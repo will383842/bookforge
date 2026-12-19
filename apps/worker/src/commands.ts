@@ -47,7 +47,7 @@ import {
 } from "@bookforge/shared";
 import type { createLogger } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
-import { claimStep, launchRun, loadRun, markRun, markStep } from "./run";
+import { claimStep, launchRun, loadRun, markRun, markStep, neutraliserReponses } from "./run";
 import {
   assignerCodeCampagne,
   indexDuChapitre,
@@ -1045,6 +1045,10 @@ const retryStep: CommandHandler = async (deps, payload) => {
       message: `L'étape « ${stepKey} » est en cours : la relancer paierait deux fois le même appel (docs/19 R1).`,
     };
   }
+  // Une réponse DÉJÀ PAYÉE de cette étape (étape `done`, ou refusée avant) ne doit pas être
+  // relue : « réessayer » veut un appel neuf (2.4-b). Avant le changement d'état, pour qu'une
+  // panne ici laisse l'étape telle quelle.
+  await neutraliserReponses(deps.prisma, run.id, stepKey);
   if (etat.status !== "pending") {
     await markStep(deps.prisma, run.id, stepKey, "pending", { error: null });
   }

@@ -666,6 +666,44 @@ export async function claimStep(
 }
 
 /**
+ * Valeur de `LlmCall.outcome` d'une réponse PAYÉE mais REFUSÉE ensuite (2.4-b). La colonne est
+ * un texte libre (aucune migration) : la ligne reste au journal, donc dans la dépense, mais
+ * `reponseDejaPayee` ne la relit plus jamais.
+ */
+export const REPONSE_REFUSEE = "refusee";
+
+/**
+ * Retire à des réponses DÉJÀ PAYÉES le droit d'être relues (2.4-b).
+ *
+ * Une réponse que `controlerStructure` ou la persistance a refusée restait journalisée `ok` ;
+ * « Reprendre » efface le message d'erreur, la demande redevient identique à la première, et
+ * les réponses refusées étaient relues sans un appel — le livre restait coincé. On ne compte
+ * donc pas sur le message d'erreur : la ligne elle-même est marquée, AVANT `failStep`.
+ *
+ * `request` restreint le marquage à la demande refusée (un refus de structure) ; sans lui,
+ * toutes les réponses `ok` de l'étape sont neutralisées (`retry-step` : une réponse neuve).
+ * Rend le nombre de lignes marquées. Une panne remonte : se taire laisserait la boucle ouverte.
+ */
+export async function neutraliserReponses(
+  prisma: PrismaClient,
+  runId: string,
+  stepKey: string,
+  restreindre: { promptKey?: string; request?: string } = {},
+): Promise<number> {
+  const marquees = await prisma.llmCall.updateMany({
+    where: {
+      runId,
+      stepKey,
+      outcome: "ok",
+      ...(restreindre.promptKey === undefined ? {} : { promptKey: restreindre.promptKey }),
+      ...(restreindre.request === undefined ? {} : { request: restreindre.request }),
+    },
+    data: { outcome: REPONSE_REFUSEE },
+  });
+  return marquees.count;
+}
+
+/**
  * Marque l'échec d'une étape — en REESSAYANT tant que le seuil n'est pas atteint.
  *
  * docs/06 §5 : « Étape en échec **×3** → branche marquée `failed`, le reste continue si

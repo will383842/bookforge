@@ -72,7 +72,7 @@ import {
   type PieceEcrite,
   type RunContext,
 } from "./context";
-import { claimStep, failStep, loadRun, markStep, stepOutputs } from "./run";
+import { claimStep, failStep, loadRun, markStep, neutraliserReponses, stepOutputs } from "./run";
 import { persistStepOutput } from "./persist";
 
 /* ================================================================== outillage */
@@ -947,6 +947,11 @@ export async function executeStep(
     // c'est faire payer au Tribunal — donc à un appel LLM — ce qu'un contrôle gratuit
     // attrapait. Trois tentatives, comme tout échec d'étape : le modèle peut se reprendre.
     const message = `Structure du chapitre — ${defautsStructure.join(" | ")}`;
+    // La réponse est payée mais REFUSÉE : sa ligne de journal ne doit plus être relue (2.4-b).
+    await neutraliserReponses(prisma, runId, step.key, {
+      promptKey: template.key,
+      request: compiled.content,
+    });
     const statut = await failStep(prisma, runId, step.key, message);
     return { status: statut === "pending" ? "retry" : "failed", reused: false, message };
   }
@@ -979,6 +984,11 @@ export async function executeStep(
   } catch (error) {
     // Une sortie valide mais impossible à ranger est un défaut du code, pas du modèle.
     // Le dire franchement évite de croire l'étape faite alors que rien n'a été écrit.
+    // Et la réponse, payée mais impossible à ranger, ne doit plus être relue (2.4-b).
+    await neutraliserReponses(prisma, runId, step.key, {
+      promptKey: template.key,
+      request: compiled.content,
+    });
     const statut = await failStep(
       prisma,
       runId,
