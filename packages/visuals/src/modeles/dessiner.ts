@@ -29,9 +29,12 @@ const optionsSchema = z
   .strict();
 export type OptionsDessin = z.input<typeof optionsSchema>;
 
-/** Corps du texte courant, en points. Plancher imprimé : 8 pt. */
+/** Corps du texte courant, en points. Plancher imprimé : 8 pt ; liseuse : 10,5 pt. */
 export const CORPS_PT = 8.5;
 export const CORPS_MIN_PT = 8;
+export const CORPS_LISEUSE_PT = 10.5;
+export const TITRE_PT = 10;
+export const TITRE_LISEUSE_PT = 12.5;
 const PT = 25.4 / 72;
 
 interface Palette {
@@ -224,7 +227,8 @@ function comparaison(c: Contexte, d: Extract<SchemaModele, { modele: "comparaiso
 
 function etapes(c: Contexte, d: Extract<SchemaModele, { modele: "etapes" }>): number {
   const wi = c.W - 2 * MARGE;
-  const r = 3.2;
+  // La pastille contient la boîte réelle du chiffre (qui descend de ~0,55 corps sous la base).
+  const r = Math.max(3.2, 0.9 * c.fs + 0.5);
   const xt = MARGE + 2 * r + 3;
   const utile = wi - (xt - MARGE);
   let y = titre(c, d);
@@ -262,7 +266,8 @@ function etapes(c: Contexte, d: Extract<SchemaModele, { modele: "etapes" }>): nu
   for (let i = 0; i < cy.length - 1; i += 1) {
     trait(c, MARGE + r, (cy[i] ?? 0) + r, MARGE + r, (cy[i + 1] ?? 0) - r, c.pal.fort, 0.5);
   }
-  return y - 3.4 + MARGE;
+  // Le dernier texte n'est pas dans une boîte : sa boîte réelle dépasse sa ligne par le bas.
+  return y - 3.4 + MARGE + 0.3 * c.fs;
 }
 
 /* ---------------------------------------------------------------------- arbre */
@@ -316,7 +321,7 @@ function arbre(c: Contexte, d: Extract<SchemaModele, { modele: "arbre" }>): numb
     pointe(c, xo, cy, "droite", c.pal.encre);
     // L'étiquette de la réponse se pose AU-DESSUS du trait, jamais dessus.
     c.parts.push(
-      `<text data-id="${esc(libelleCote.id)}-${i}" x="${n(MARGE + wq + gapH / 2)}" y="${n(cy - 1.3)}" ` +
+      `<text data-id="${esc(libelleCote.id)}-${i}" x="${n(MARGE + wq + gapH / 2)}" y="${n(cy - (0.54 * c.fs + 0.3))}" ` +
         `font-size="${n(c.fs)}" font-weight="700" fill="${c.pal.encre}" text-anchor="middle">${esc(normaliser(libelleCote.texte))}</text>`,
     );
     const bas = (tops[i + 1]?.qTop ?? fTop) - 0;
@@ -379,15 +384,17 @@ function liste(c: Contexte, d: Extract<SchemaModele, { modele: "liste" }>): numb
 export function dessiner(donnees: unknown, options: OptionsDessin): string {
   const d = schemaModeleSchema.parse(donnees);
   const o = optionsSchema.parse(options);
-  const fs = CORPS_PT * PT;
-  const fsTitre = 10 * PT;
+  const liseuse = o.mode === "ebook";
+  const fs = (liseuse ? CORPS_LISEUSE_PT : CORPS_PT) * PT;
+  const fsTitre = (liseuse ? TITRE_LISEUSE_PT : TITRE_PT) * PT;
   const c: Contexte = {
     W: o.largeurMm,
     pal: PALETTES[o.mode],
     fs,
     fsTitre,
-    lh: fs * 1.4,
-    lhTitre: fsTitre * 1.4,
+    // Liseuse : +1 mm, car la boîte mesurée est arrondie à l'unité et un accent haut en ajoute une.
+    lh: fs * 1.4 + (liseuse ? 1 : 0),
+    lhTitre: fsTitre * 1.4 + (liseuse ? 1 : 0),
     parts: [],
     compteur: 0,
     mesures: [],
@@ -425,7 +432,7 @@ export function dessiner(donnees: unknown, options: OptionsDessin): string {
   const H = Math.round(hauteur * 100) / 100;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(c.W)} ${n(H)}" width="${n(c.W)}mm" height="${n(H)}mm" ` +
-    `role="img" font-family='${PILE_SANS}'>` +
+    `role="img" text-rendering="geometricPrecision" font-family='${PILE_SANS}'>` +
     `<title>${esc(normaliser(d.altText.texte))}</title>` +
     `<style>${fontFaceSchema()}</style>` +
     `<rect x="0" y="0" width="${n(c.W)}" height="${n(H)}" fill="${c.pal.fond}"/>` +

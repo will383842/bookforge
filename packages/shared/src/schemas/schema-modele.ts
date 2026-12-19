@@ -48,20 +48,30 @@ function texteDe(max: number) {
   return z
     .object({
       id: idSchema,
+      // NFC d'abord : un accent décomposé ne compte qu'une fois, et se mesure comme un seul signe.
       texte: z
         .string()
-        .min(1)
-        .max(max)
-        .regex(/^[^\u0000-\u001f\u007f]+$/, "caractère de contrôle interdit")
-        .refine((t) => t.trim().length > 0, "texte vide"),
+        .transform((t) => t.normalize("NFC"))
+        .pipe(
+          z
+            .string()
+            .min(1)
+            .max(max)
+            .regex(/^[^\u0000-\u001f\u007f]+$/, "caractère de contrôle interdit")
+            .refine((t) => t.trim().length > 0, "texte vide"),
+        ),
     })
     .strict();
 }
 
 export type TexteModele = z.infer<ReturnType<typeof texteDe>>;
 
-/** Une seule phrase : aucune ponctuation finale suivie d'une autre phrase. */
-const unePhrase = (t: string): boolean => !/[.!?…]["»”)]?\s+\p{Lu}/u.test(t.trim());
+/** Abréviations qui se terminent par un point sans finir la phrase. */
+const ABREVIATIONS = /\b(?:M|MM|Mme|Mmes|Mlle|Mlles|Dr|Drs|Pr|Prs|Me|Mgr|St|Ste)\./gu;
+
+/** Une seule phrase : aucune ponctuation finale suivie d'une autre phrase (« M. » et « Dr. » exceptés). */
+const unePhrase = (t: string): boolean =>
+  !/[.!?…]["»”)]?\s+\p{Lu}/u.test(t.trim().replace(ABREVIATIONS, (a) => a.slice(0, -1)));
 
 const message = texteDe(LIMITES_MODELE.message).refine((m) => unePhrase(m.texte), {
   message: "le message tient en une seule phrase",
@@ -172,6 +182,21 @@ export function textesDuModele(d: SchemaModeleBrut): TexteModele[] {
   }
 }
 
+/**
+ * Identifiants que le dessinateur écrit lui-même (numéro d'étape, étiquettes de l'arbre) :
+ * ils partagent le même espace que les identifiants des textes, donc ils comptent dans les doublons.
+ */
+export function identifiantsGeneres(d: SchemaModeleBrut): string[] {
+  switch (d.modele) {
+    case "etapes":
+      return d.etapes.map((e) => `num-${e.titre.id}`);
+    case "arbre":
+      return d.questions.flatMap((_, i) => [`${d.libelleOui.id}-${i}`, `${d.libelleNon.id}-${i}`]);
+    default:
+      return [];
+  }
+}
+
 const union = z.discriminatedUnion("modele", [
   comparaisonSchema,
   etapesSchema,
@@ -183,14 +208,14 @@ type SchemaModeleBrut = z.infer<typeof union>;
 
 export const schemaModeleSchema = union.superRefine((d, ctx) => {
   const vus = new Set<string>();
-  for (const t of textesDuModele(d)) {
-    if (vus.has(t.id)) {
+  for (const id of [...textesDuModele(d).map((t) => t.id), ...identifiantsGeneres(d)]) {
+    if (vus.has(id)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `identifiant de texte en double : ${t.id}`,
+        message: `identifiant de texte en double : ${id}`,
       });
     }
-    vus.add(t.id);
+    vus.add(id);
   }
 });
 

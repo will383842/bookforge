@@ -332,7 +332,9 @@ export const LARGEURS_PLEX: Readonly<Record<400 | 600 | 700, Readonly<Record<num
     "8222": 475,
     "8226": 396,
     "8230": 803,
+    "8364": 625,
     "8594": 1000,
+    "8722": 600,
     "10003": 884,
   },
   "600": {
@@ -666,7 +668,9 @@ export const LARGEURS_PLEX: Readonly<Record<400 | 600 | 700, Readonly<Record<num
     "8222": 520,
     "8226": 420,
     "8230": 869,
+    "8364": 626,
     "8594": 1000,
+    "8722": 600,
     "10003": 884,
   },
   "700": {
@@ -1000,7 +1004,9 @@ export const LARGEURS_PLEX: Readonly<Record<400 | 600 | 700, Readonly<Record<num
     "8222": 539,
     "8226": 430,
     "8230": 897,
+    "8364": 627,
     "8594": 1000,
+    "8722": 600,
     "10003": 884,
   },
 };

@@ -7,6 +7,7 @@ import {
   fermerControle,
   PALETTES,
   TexteTropLongError,
+  zoneTexteMm,
 } from "./index.js";
 
 const t = (id: string, texte: string) => ({ id, texte });
@@ -213,11 +214,14 @@ function jeux(): Jeu[] {
   ];
 }
 
-const FORMATS = [
-  { nom: "5x8", largeur: 100, hauteur: 101 },
-  { nom: "5,5x8,5", largeur: 108, hauteur: 108 },
-  { nom: "6x9", largeur: 118, hauteur: 114 },
-] as const;
+/** Zone de texte réelle (print.css : 0,6 + 0,75 po en hauteur, 0,5 + 0,55 po en largeur). */
+const FORMATS = (
+  [
+    { nom: "5x8", l: 5, h: 8 },
+    { nom: "5,5x8,5", l: 5.5, h: 8.5 },
+    { nom: "6x9", l: 6, h: 9 },
+  ] as const
+).map((f) => ({ nom: f.nom, ...zoneTexteMm(f.l, f.h) }));
 
 afterAll(fermerControle);
 
@@ -229,6 +233,12 @@ describe("dessiner : sortie", () => {
       expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
       expect(svg).not.toMatch(/<script|<foreignObject|<image|href=|@import|url\(http/i);
       expect(svg).toContain("data:font/woff2;base64,");
+    }
+  });
+  it("demande un rendu géométrique : pas d'arrondi des avances, donc la même largeur partout", () => {
+    for (const x of d) {
+      const svg = dessiner(x, { largeurMm: 100, hauteurMaxMm: 100, mode: "ebook" });
+      expect(svg).toMatch(/<svg [^>]*text-rendering="geometricPrecision"/);
     }
   });
   it("est déterministe, octet pour octet", () => {
@@ -292,16 +302,19 @@ describe("dessiner : texte trop long", () => {
     if (base?.modele !== "liste") throw new Error("jeu");
     const mot = "Anticonstitutionnellement".repeat(3);
     const f = { ...base, cases: [t("k0", mot), ...base.cases.slice(1)] };
+    const lancer = () => dessiner(f, { largeurMm: 60, hauteurMaxMm: 100, mode: "imprime" });
+    expect(lancer).toThrow(TexteTropLongError);
+    let err: unknown;
     try {
-      dessiner(f, { largeurMm: 60, hauteurMaxMm: 100, mode: "imprime" });
-      throw new Error("aurait dû échouer");
+      lancer();
     } catch (e) {
-      expect(e).toBeInstanceOf(TexteTropLongError);
-      const err = e as TexteTropLongError;
-      expect(err.idTexte).toBe("k0");
-      expect(err.caracteresARetirer).toBeGreaterThan(0);
-      expect(err.message).toContain("k0");
+      err = e;
     }
+    expect(err).toBeInstanceOf(TexteTropLongError);
+    const e = err as TexteTropLongError;
+    expect(e.idTexte).toBe("k0");
+    expect(e.caracteresARetirer).toBeGreaterThan(0);
+    expect(e.message).toContain("k0");
   });
   it("refuse, sans rien tronquer, une figure plus haute que sa hauteur permise", () => {
     const base = jeux()[1]?.d.find((x) => x.modele === "etapes");
@@ -345,11 +358,23 @@ describe("controlerSchema : mesure dans le navigateur", () => {
           for (const x of jeu.d) {
             let svg: string;
             try {
-              svg = dessiner(x, { largeurMm: f.largeur, hauteurMaxMm: f.hauteur, mode });
+              svg = dessiner(x, { largeurMm: f.largeurMm, hauteurMaxMm: f.hauteurMaxMm, mode });
             } catch (e) {
               // Le mot de 25 lettres peut légitimement être refusé en 5×8 : jamais tronqué.
               if (jeu.nom === "mot-de-25" && e instanceof TexteTropLongError && f.nom === "5x8")
                 continue;
+              // Cas de longueur maximale en liseuse (10,5 pt) dans le plus petit format : la
+              // figure dépasse vraiment la moitié de la zone de texte. Refus nommé, rien de tronqué.
+              if (
+                jeu.nom === "long-accents" &&
+                mode === "ebook" &&
+                f.nom === "5x8" &&
+                e instanceof TexteTropLongError
+              ) {
+                expect(e.caracteresARetirer).toBeGreaterThan(0);
+                expect(e.idTexte).not.toBe("");
+                continue;
+              }
               throw e;
             }
             const r = await controlerSchema(svg);
@@ -402,5 +427,66 @@ describe("controlerSchema : mesure dans le navigateur", () => {
       (await controlerSchema(`<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>`))
         .ok,
     ).toBe(false);
+  });
+});
+
+describe("zone de texte du format", () => {
+  it("donne la colonne réelle et la moitié de la zone de texte, pas de la page", () => {
+    const f5x8 = zoneTexteMm(5, 8);
+    // 5 − 0,5 − 0,55 = 3,95 po ; (8 − 0,6 − 0,75) / 2 = 3,325 po
+    expect(f5x8.largeurMm).toBeCloseTo(3.95 * 25.4, 6);
+    expect(f5x8.hauteurMaxMm).toBeCloseTo(3.325 * 25.4, 6);
+    expect(f5x8.hauteurMaxMm).toBeLessThan((8 / 2) * 25.4);
+    const f6x9 = zoneTexteMm(6, 9);
+    expect(f6x9.largeurMm).toBeCloseTo(4.95 * 25.4, 6);
+    expect(f6x9.hauteurMaxMm).toBeCloseTo(3.825 * 25.4, 6);
+  });
+  it("refuse un format absurde", () => {
+    expect(() => zoneTexteMm(0.5, 8)).toThrow();
+    expect(() => zoneTexteMm(5, Number.NaN)).toThrow();
+  });
+});
+
+describe("caractères spéciaux", () => {
+  const avec = (texte: string) => {
+    const base = jeux()[0]?.d.find((x) => x.modele === "liste");
+    if (base?.modele !== "liste") throw new Error("jeu");
+    return { ...base, cases: [t("k0", texte), ...base.cases.slice(1)] };
+  };
+  const o = { largeurMm: 100, hauteurMaxMm: 100, mode: "imprime" } as const;
+  it("mesure « € », « − », « × » avec la police embarquée", async () => {
+    for (const texte of ["Coût : 12 € par mois", "Reste − 5 points", "Fois 3 × 4"]) {
+      const svg = dessiner(avec(texte), o);
+      const r = await controlerSchema(svg);
+      expect(r.problemes, texte).toEqual([]);
+    }
+  }, 30_000);
+  it("nomme le texte et le caractère quand la police ne le contient pas", () => {
+    for (const c of ["≤", "≥", "≈"]) {
+      expect(() => dessiner(avec(`Au plus ${c} dix`), o), c).toThrow(/k0.*U\+/);
+      expect(() => dessiner(avec(`Au plus ${c} dix`), o), c).toThrow(c);
+    }
+  });
+  it("dessine un accent décomposé comme un accent normal", () => {
+    const dec = dessiner(avec("Cafe\u0301 du matin"), o);
+    const nor = dessiner(avec("Caf\u00e9 du matin"), o);
+    expect(dec).toBe(nor);
+  });
+});
+
+describe("version liseuse", () => {
+  it("garde un corps de 10,5 pt au moins, titres compris", () => {
+    for (const x of jeux()[0]?.d ?? []) {
+      const svg = dessiner(x, { largeurMm: 125, hauteurMaxMm: 150 - 40, mode: "ebook" });
+      const tailles = [...svg.matchAll(/font-size="([\d.]+)"/g)].map((m) => Number(m[1]));
+      expect(tailles.length).toBeGreaterThan(3);
+      for (const v of tailles) expect(v).toBeGreaterThanOrEqual(10.5 * (25.4 / 72) - 0.01);
+    }
+  });
+  it("garde 8,5 pt à l'impression", () => {
+    const x = jeux()[0]?.d[0];
+    const svg = dessiner(x, { largeurMm: 100, hauteurMaxMm: 100, mode: "imprime" });
+    const min = Math.min(...[...svg.matchAll(/font-size="([\d.]+)"/g)].map((m) => Number(m[1])));
+    expect(min).toBeCloseTo(8.5 * (25.4 / 72), 1);
   });
 });

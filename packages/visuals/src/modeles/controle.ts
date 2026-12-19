@@ -71,8 +71,13 @@ interface Mesure {
 const SCRIPT_MESURE = String.raw`(async () => {
   await document.fonts.ready;
   await Promise.all([400, 600, 700].map((p) => document.fonts.load(p + ' 10px "IBM Plex Sans"', "aé")));
+  await document.fonts.ready;
+  // Deux images d'attente : la mise en page doit avoir repris la police chargée avant de mesurer.
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const police = [400, 600, 700].every((p) => document.fonts.check(p + ' 10px "IBM Plex Sans"', "aé"));
   const TOL = 0.15;
   const problemes = [];
+  if (!police) problemes.push({ type: "illisible", detail: "police des schémas non chargée : mesure impossible" });
   const racine = document.querySelector("svg");
   if (racine === null) return { textes: 0, problemes: [{ type: "illisible", detail: "pas de <svg>" }] };
   const vb = racine.viewBox.baseVal;

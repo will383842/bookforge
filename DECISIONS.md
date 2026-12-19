@@ -7523,3 +7523,13 @@ scripts de la machine de Will, aux chemins absolus voulus. Aucun seuil modifié.
 de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` (clé factice
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
+
+## 6.2a — corrections de relecture (modèles de schémas)
+
+- **Caractères** : « € » et « − » sont dans la police embarquée, leurs avances sont mesurées (table régénérée). « ≤ », « ≥ », « ≈ » n'y sont pas : erreur qui nomme le texte et le caractère, rien de remplacé en silence. « × » était déjà mesuré.
+- **NFC** à l'entrée du contrat (`texteDe`) et dans `normaliser` ; la longueur maximale se compte après normalisation.
+- **Liseuse** : corps 10,5 pt, titre 12,5 pt (impression inchangée : 8,5 / 10). Cas de longueur maximale dans le 5×8 en liseuse : refus nommé (`TexteTropLongError`), jamais de texte coupé.
+- **Hauteur maximale** = moitié de la ZONE DE TEXTE (`zoneTexteMm`, marges de `print.css`, gouttière 0,55 po), non de la page. Écart à surveiller en 6.3 : si les marges du thème changent, `format.ts` doit suivre.
+- **Message d'une phrase** : « M. », « Mme », « Dr. »… ne finissent pas la phrase.
+- **Doublons** : les identifiants que le dessin écrit lui-même (`num-<id>` des étapes, `<oui|non>-<n>` de l'arbre) comptent dans le contrôle.
+- **Mesure navigateur (6.2a)** : `text-rendering="geometricPrecision"` sur le SVG (plus d'arrondi des avances, même largeur sur tous les Chromium). La boîte d'un texte est arrondie à l'unité et un accent haut en ajoute une : en liseuse l'interligne gagne 1 mm, la pastille des étapes suit le corps, l'étiquette de l'arbre se pose au-dessus de son trait avec la place de sa boîte, et le bas des étapes garde 0,3 corps. Constats faits quand le gate complet a rougi (hinting du Chromium du serveur) ; aucun test assoupli.
