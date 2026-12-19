@@ -13,6 +13,7 @@ import { buildRunPlan, chapterCount, subPlanThrough, visualCount, wordsPerChapte
 import type { RunPlanStep } from "./plan";
 import { launchOptionsSchema } from "../schemas/launch";
 import { moldConfigSchema, moldStructureSchema } from "../schemas/mold";
+import { runPlanSchema } from "../schemas/pipeline";
 import type { MoldConfig } from "../schemas/mold";
 import { readySteps, validatePlan } from "./dag";
 import type { StepView } from "./dag";
@@ -550,22 +551,254 @@ describe("mécaniques du livre après l'étude de marché", () => {
     expect(() => validatePlan(plan.steps)).not.toThrow();
   });
 
-  it("garde les mêmes clés et le même nombre d'étapes qu'avant", () => {
-    expect(plan.steps.length).toBe(new Set(cles(plan.steps)).size);
-    for (const cle of ["S1", "S2", "S3", "S4", "S5", "S6", "R1"]) {
-      expect(etape(cle), cle).toBeDefined();
-    }
+  it("garde exactement les mêmes étapes qu'avant, dans un ordre où S3 précède S6", () => {
+    // Liste figée : une étape ajoutée, retirée ou renommée par mégarde doit se voir ici.
+    expect(cles(plan.steps).sort().join("\n")).toMatchInlineSnapshot(`
+      "A1:candidat:1
+      A1:candidat:2
+      A1:candidat:3
+      A2
+      A3
+      A4
+      A5
+      ASSEMBLAGE
+      CHECKPOINT-FINAL
+      CONTROLE-MARQUE
+      COUVERTURE
+      COUVERTURE:en
+      DOUBLE-JURY
+      E0
+      E1
+      E10
+      E2:chapitre:1
+      E2:chapitre:2
+      E2:chapitre:3
+      E2:chapitre:4
+      E2:chapitre:5
+      E2:chapitre:6
+      E2:chapitre:7
+      E2:chapitre:8
+      E3:chapitre:1
+      E3:chapitre:2
+      E3:chapitre:3
+      E3:chapitre:4
+      E3:chapitre:5
+      E3:chapitre:6
+      E3:chapitre:7
+      E3:chapitre:8
+      E4:chapitre:1
+      E4:chapitre:2
+      E4:chapitre:3
+      E4:chapitre:4
+      E4:chapitre:5
+      E4:chapitre:6
+      E4:chapitre:7
+      E4:chapitre:8
+      E5
+      E6
+      E7
+      E8
+      E9
+      FABRICATION:en:ebook
+      FABRICATION:en:print
+      FABRICATION:fr:ebook
+      FABRICATION:fr:print
+      I1
+      I2:visuel:1
+      I2:visuel:10
+      I2:visuel:11
+      I2:visuel:12
+      I2:visuel:13
+      I2:visuel:14
+      I2:visuel:15
+      I2:visuel:16
+      I2:visuel:17
+      I2:visuel:18
+      I2:visuel:19
+      I2:visuel:2
+      I2:visuel:20
+      I2:visuel:21
+      I2:visuel:3
+      I2:visuel:4
+      I2:visuel:5
+      I2:visuel:6
+      I2:visuel:7
+      I2:visuel:8
+      I2:visuel:9
+      I3:graphique:1
+      I3:graphique:10
+      I3:graphique:11
+      I3:graphique:12
+      I3:graphique:13
+      I3:graphique:14
+      I3:graphique:15
+      I3:graphique:16
+      I3:graphique:17
+      I3:graphique:18
+      I3:graphique:19
+      I3:graphique:2
+      I3:graphique:20
+      I3:graphique:21
+      I3:graphique:3
+      I3:graphique:4
+      I3:graphique:5
+      I3:graphique:6
+      I3:graphique:7
+      I3:graphique:8
+      I3:graphique:9
+      I4:illustration:1
+      I4:illustration:10
+      I4:illustration:11
+      I4:illustration:12
+      I4:illustration:13
+      I4:illustration:14
+      I4:illustration:15
+      I4:illustration:16
+      I4:illustration:17
+      I4:illustration:18
+      I4:illustration:19
+      I4:illustration:2
+      I4:illustration:20
+      I4:illustration:21
+      I4:illustration:3
+      I4:illustration:4
+      I4:illustration:5
+      I4:illustration:6
+      I4:illustration:7
+      I4:illustration:8
+      I4:illustration:9
+      I5
+      I6
+      J11-COUVERTURE
+      KIT-KDP:en
+      KIT-KDP:fr
+      LEXIQUE
+      MANUSCRIT-COMPLET
+      PAQUET-WEB:fr
+      PLAGIAT
+      PROMPT-SNAPSHOT
+      R1
+      R2
+      R3
+      R4
+      R5
+      REJUGEMENT-DIFF
+      RENDU:graphique:1
+      RENDU:graphique:10
+      RENDU:graphique:11
+      RENDU:graphique:12
+      RENDU:graphique:13
+      RENDU:graphique:14
+      RENDU:graphique:15
+      RENDU:graphique:16
+      RENDU:graphique:17
+      RENDU:graphique:18
+      RENDU:graphique:19
+      RENDU:graphique:2
+      RENDU:graphique:20
+      RENDU:graphique:21
+      RENDU:graphique:3
+      RENDU:graphique:4
+      RENDU:graphique:5
+      RENDU:graphique:6
+      RENDU:graphique:7
+      RENDU:graphique:8
+      RENDU:graphique:9
+      RENDU:visuel:1
+      RENDU:visuel:10
+      RENDU:visuel:11
+      RENDU:visuel:12
+      RENDU:visuel:13
+      RENDU:visuel:14
+      RENDU:visuel:15
+      RENDU:visuel:16
+      RENDU:visuel:17
+      RENDU:visuel:18
+      RENDU:visuel:19
+      RENDU:visuel:2
+      RENDU:visuel:20
+      RENDU:visuel:21
+      RENDU:visuel:3
+      RENDU:visuel:4
+      RENDU:visuel:5
+      RENDU:visuel:6
+      RENDU:visuel:7
+      RENDU:visuel:8
+      RENDU:visuel:9
+      S1
+      S2
+      S3
+      S4
+      S5
+      S6
+      T1:en
+      T2:en:chapitre:1
+      T2:en:chapitre:2
+      T2:en:chapitre:3
+      T2:en:chapitre:4
+      T2:en:chapitre:5
+      T2:en:chapitre:6
+      T2:en:chapitre:7
+      T2:en:chapitre:8
+      T2:en:piece:conclusion
+      T2:en:piece:essentiel
+      T2:en:piece:introduction
+      T2:en:piece:preambule
+      T3:en
+      T4:en
+      T5:en
+      TRIBUNAL:chapitre:1
+      TRIBUNAL:chapitre:2
+      TRIBUNAL:chapitre:3
+      TRIBUNAL:chapitre:4
+      TRIBUNAL:chapitre:5
+      TRIBUNAL:chapitre:6
+      TRIBUNAL:chapitre:7
+      TRIBUNAL:chapitre:8
+      TRIBUNAL:en
+      TRIBUNAL:pieces
+      U1:chapitre:1
+      U1:chapitre:2
+      U1:chapitre:3
+      U1:chapitre:4
+      U1:chapitre:5
+      U1:chapitre:6
+      U1:chapitre:7
+      U1:chapitre:8
+      U1:piece:conclusion
+      U1:piece:essentiel
+      U1:piece:introduction
+      U1:piece:preambule
+      U5
+      VERIF-PROMPTS:juge
+      VERIF-PROMPTS:linter
+      W4
+      W5
+      W6
+      Z1
+      Z2
+      Z3
+      Z4
+      Z5
+      Z6
+      Z7
+      Z8"
+    `);
     expect(rang(plan.steps, "S3")).toBeLessThan(rang(plan.steps, "S6"));
   });
 
-  it("un plan archivé de l'ancienne forme (S6 sans S3) se relit sans erreur", () => {
-    const ancien = {
+  it("un plan archivé de l'ancienne forme (S6 sans S3) se relit et garde son ancien ordre", () => {
+    const archive = JSON.stringify({
       ...plan,
       steps: plan.steps.map((s) =>
         s.key === "S6" ? { ...s, dependsOn: s.dependsOn.filter((d) => d !== "S3") } : s,
       ),
-    };
-    expect(() => validatePlan(ancien.steps)).not.toThrow();
-    expect(ancien.steps.find((s) => s.key === "S6")?.dependsOn).not.toContain("S3");
+    });
+    // Le même chemin que le worker : schéma de lecture, validation, puis sous-plan.
+    const relu = runPlanSchema.parse(JSON.parse(archive));
+    expect(() => validatePlan(relu.steps)).not.toThrow();
+    expect(relu.steps.find((s) => s.key === "S6")?.dependsOn).toEqual(["PROMPT-SNAPSHOT"]);
+    expect(cles(subPlanThrough(relu.steps, ["S6"]))).not.toContain("S3");
+    expect(cles(subPlanThrough(plan.steps, ["S6"]))).toContain("S3");
   });
 });
