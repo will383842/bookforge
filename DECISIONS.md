@@ -7524,6 +7524,125 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
+## D-171 — Corrections de la relecture de la PR 34 (juges de clarté, plafond, pièges)
+
+**Quoi.** (1) `checkSeedInvariants` attend 56 définitions de juges (28 clés × 2 langues), message compris ; aucune autre ligne de `seed.ts` touchée. (2) Le pire cas d'un appel ne compte les continuations `pause_turn` que si la requête porte un outil serveur ; un juge n'en a aucun, donc un seul appel par passage, mais la relance à 128 000 jetons reste comptée (jamais sous-estimer). `packages/llm` inchangé. Le refus de plafond dit le minimum nécessaire ; l'aide et l'exemple donnent `--plafond 100` (un appel de juge, en opus, réserve environ 66 $ au pire). (3) Le piège des fautes plantées est rattaché à J9-langue seul : la grille de L12-clarte ne couvre pas l'orthographe. (4) Les pièges `anecdote-sans-origine` et `mythe-hemispheres` fournissent faits et statuts d'histoires. (5) H-harmonie, X-exactitude et V-voix portent une règle d'abstention dans leur mission (FR et EN) : contexte vide = « NON JUGÉ », jamais une note favorable. (6) Les témoins subissent la même coupure « texte seul » que les pièges. (7) `JUGES_CLARTE_CLES` n'est défini que dans `packages/db/src/seed/judges.ts` (export `@bookforge/db/seed/judges` ajouté à `package.json`) ; le piège chiffre-schéma renvoie à 6.2-B2.
+
+**Pourquoi.** Relecture de la PR 34 et arbitrage du pilote.
+
+**Impact / dette.** L'abstention est une consigne, pas encore un mécanisme : le schéma de verdict n'a pas d'état « non jugé » et l'obligation de charge (`minCharges`) s'applique encore ; un vrai « non jugé » demanderait de toucher `packages/tribunal`, hors de cette PR. Ajustement de plafonds dans des tests (essai : 650 → 80 ; calibrate : 5 → 1, 700 → 150) pour suivre le nouveau calcul, sans changer ce qu'ils vérifient.
+
+## D-164 — 3.2-a : sauvegarde d'un livre (archive unique, dépôt privé)
+
+**Quoi.** `packages/db/src/etat-livre.ts` (archive `.tar.gz` unique, liste blanche
+`base.sql.gz`, `assets.tar`, `exports.tar`, `manifest.json`, `livre.json`) et
+`packages/db/src/depot-sauvegardes.ts` (interface, version mémoire, version GitHub par `gh api` REST).
+**Écarts et choix.**
+
+- `sauvegarderLivre` reçoit en plus `depenseNanoUsd` et `options` (chemins, URL, exécuteur) : le
+  texte de la tâche ne les listait pas, ils sont nécessaires. Le manifeste porte l'empreinte du dump.
+- `createBackup` tourne dans un dossier jetable : sa rotation n'efface jamais les sauvegardes
+  ordinaires de l'utilisateur. Le `.tar.gz` est posé dans `<racine>/sauvegardes-livre/`.
+- `restaurerLivre` est exporté de `@bookforge/db` sous le nom `restaurerLivreDepuisSauvegarde`
+  (`restaurerLivre` existe déjà dans `corbeille.ts`). Deux lignes d'export au lieu d'une.
+- Limite de taille : 1 900 000 000 octets (lecture stricte de « 1,9 Go »).
+- Dépôt public ou visibilité illisible : refus, vérifié à chaque écriture.
+- Les marques d'ouverture (`ouverture-<passage>-<sauvegarde>.json`) sont des pièces de la Release,
+  jamais listées comme sauvegardes ni supprimées par la rotation. `fermer` et la provision de 6 $
+  restent à 3.2-b.
+- `choisirReprise` s'arrête aussi quand des archives existent mais sont toutes illisibles, même
+  pour un livre « neuf » : jamais de départ de zéro en silence.
+  **Impact.** Aucune migration. Aucun appel réseau dans les tests (`gh` simulé).
+  **Non couvert ici.** La marge d'argent après restauration (3.2-b) ; un secret dans une archive
+  déjà compressée à l'intérieur des assets n'est pas détectable.
+
+**Corrections après relecture (PR 20).**
+
+- Secrets : motifs longs (`gh[pousr]_` + 36 caractères, `github_pat_`, `sk-ant-` + 20) pour ne pas
+  refuser une image saine ; chevauchement de lecture de 128 caractères.
+- `supprimer` refuse toute archive `finale-*` (mémoire et GitHub). `DepotMemoire` refuse les doublons.
+- Panne réseau au téléchargement : 3 essais puis arrêt ; on ne recule sur la précédente que si
+  l'archive téléchargée est réellement invalide.
+- Restauration avec migration de plus dans le code : `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`
+  en tête de la même transaction (option `reinitialiserSchema` de `restoreBackup`). Test sur vrai
+  PostgreSQL : `etat-livre.integration.test.ts` (ignoré sans base, exécuté au contrôle complet).
+- La base ne contient que le livre annoncé, contrôlé avant la sauvegarde et après la restauration.
+- 404 : le dépôt est relu d'abord ; illisible = refus, jamais « aucune sauvegarde ».
+- Marque d'ouverture rejouable : « déjà présente » après relecture vaut succès.
+- Pièce d'empreinte fausse supprimée ; pièce non `uploaded` ignorée ; fin de dump contrôlée dès la
+  sauvegarde et à la vérification ; erreur de `stdin` écoutée ; `tar` avec nom relatif ; migrations
+  du manifeste lues dans `_prisma_migrations`.
+
+- Le contrôle complet (`gate.yml`) exige maintenant que `etat-livre.integration.test.ts` tourne sans être ignoré (ajout à la liste des exigences).
+
+## D-169 — Questionnaire 4a.1-A : refus des titres blancs, livre modèle réservé, nombre annoncé prudent
+
+**Quoi.** `questionnaireVersLivre` refuse un titre ou un sous-titre vide après rognage ou contenant un NUL (le texte accepté n'est jamais rogné). `livreModele` n'est admis que pour le style « D'après un livre » ; ailleurs la saisie est refusée. `targetWords` a les bornes des options. `nombreAnnonce` écarte aussi les quantités et mesures (millions, milliers, mètres, kilos, litres, degrés, lecteurs, pourcent…).
+**Pourquoi.** Un titre blanc ou NUL casse plus tard à l'écriture ; le titre et l'auteur d'un livre d'inspiration ne doivent pas entrer dans le bref d'un autre style ; un nombre annoncé faux fausse le sommaire.
+**Impact.** En cas de doute, `nombreAnnonce` rend `null`, jamais un nombre faux. Aucun schéma de base touché.
+
+## D-172 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
+**Quoi.** La console lit les livres sur GitHub (`apps/studio/src/lib/source/`) et y écrit des
+commandes (déclenchement de `livre.yml`), derrière les 29 règles de l'audit
+`CONSIGNE-3-8B.md`. Aucun écran branché.
+
+**Choix faits là où la consigne laissait la main** (tous les plus simples compatibles) :
+
+- `etat.json` est lu à la RACINE de la branche `lecture/<livre>` (`FICHIER_ETAT`). À confirmer
+  avec `livre.yml` (3.1/3.3) ; une seule constante à changer.
+- Pièce de Release : nom exact = dernier segment du `chemin` du fichier publié, dans la
+  Release `lecture-<livre>` ; sa clé d'accès est le `nom` du fichier publié. Le digest est
+  contrôlé après lecture complète en mémoire (200 Mo au plus) ; rien n'est donné au
+  navigateur avant la vérification.
+- L'empreinte des fichiers publiés est lue si l'état la porte (contrat 3.8a, branche
+  `claude/tache-3-8a-reprises`), tolérée absente sinon : aucune forme inventée.
+- `changer_reglages` ne passe pas par GitHub (pas de livre) : refusée par `envoyer`.
+- États généraux compatibles (règle 24), table dans `commandes.ts` : `accord` seulement à
+  « à toi de jouer » ; `arreter` en cours / à toi de jouer ; `reprendre` arrêté, crédits
+  épuisés, plafond atteint, en panne ; langues et publication à « terminé » ; le reste hors
+  « brouillon » et « ancien ».
+- Passage (`passage`) = `run_number` du passage trouvé par « vérifier » ; le déclenchement
+  ne rend pas d'identifiant (204).
+- Repli d'exécution : hors Windows (`LOCALAPPDATA` absent) le jeton n'existe pas : la source
+  répond « jeton absent » sans appel réseau (c'est le cas des tests Playwright).
+- `proxy.ts` utilise des imports relatifs (l'alias `@/` n'existe pas sous vitest).
+
+**Impact.** `dev`/`start`/serveur e2e n'écoutent plus que 127.0.0.1. Tout le Studio passe par
+le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 421, toute
+écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
+scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
+Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
+
+## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
+
+**Quoi.** (1) Liste des livres paginée (`Link rel="next"`, 100 par page, 10 pages au plus, sinon
+échec « Trop de livres » ; l'ETag ne vaut que pour une liste d'une page) et garde « ce livre
+existe déjà » aussi sur la branche exacte. (2) Doublon : seule la DERNIÈRE commande envoyée du
+livre compte, dans les 10 minutes. (3) Commande « incertaine » : tout NOUVEL identifiant
+identique est refusé sans limite de temps ; seule la porte `renvoyerCommande` (bouton explicite,
+jamais automatique) renvoie, avec le même identifiant, après une vérification fraîche des
+passages et, pour `lancer`, de la branche exacte. (4) Une trace « en_cours » relue sans envoi
+en vol dans le processus devient « incertaine ». (5) Même identifiant en double clic : le second
+reçoit la promesse du premier. (6) Un livre illisible est rendu dans `problemes` avec sa raison.
+(7) Source unique sur `globalThis` (`unique.ts`). (8) `refs.json` validé à la lecture. (9)(14)
+`testerConnexion` : une fois par 10 s, après avoir oublié la clé en mémoire. (10) Identifiant
+`cmd-<uuid>` exigé (côté source, `packages/shared` étant single-writer) ; le titre du passage doit
+contenir l'identifiant comme MOT entier. (15) « arrêter » : marge de 20 appels au-delà du budget
+horaire, hors plafond de commandes (10 arrêts par heure), et phrase « arrête le passage depuis
+GitHub » si rien ne part. (16) 15 s pour les en-têtes puis 30 s d'inactivité pour le corps ; un
+téléchargement de pièce à la fois. (17) `null`, `retry-after` et remise à zéro absurdes : codes
+fermés ; filet `protegee()`. (18) Débit compté sur les traces du disque. (19) `icacls` contrôlé.
+(20) `estDansDepot` compare les chemins réels.
+
+**Pourquoi.** Relecture de la PR 24 (CORRECTIONS-PR.md).
+
+**Impact / à faire.** Le workflow `livre.yml` (hors dépôt à ce stade) doit nommer ses passages
+avec l'identifiant de commande (`run-name: livre ${{ inputs.id }}` ou équivalent) : sinon
+« vérifier » ne retrouve rien et « renvoyer » ne se débloque qu'à la main. Le contrat de
+`fichiersPublies` porte désormais `empreinte` (3.8a) : `chemins.ts` l'utilise directement. Point
+21 : voir la description de la PR.
+
 ## 6.2a — corrections de relecture (modèles de schémas)
 
 - **Caractères** : « € » et « − » sont dans la police embarquée, leurs avances sont mesurées (table régénérée). « ≤ », « ≥ », « ≈ » n'y sont pas : erreur qui nomme le texte et le caractère, rien de remplacé en silence. « × » était déjà mesuré.
@@ -7533,3 +7652,155 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Message d'une phrase** : « M. », « Mme », « Dr. »… ne finissent pas la phrase.
 - **Doublons** : les identifiants que le dessin écrit lui-même (`num-<id>` des étapes, `<oui|non>-<n>` de l'arbre) comptent dans le contrôle.
 - **Mesure navigateur (6.2a)** : `text-rendering="geometricPrecision"` sur le SVG (plus d'arrondi des avances, même largeur sur tous les Chromium). La boîte d'un texte est arrondie à l'unité et un accent haut en ajoute une : en liseuse l'interligne gagne 1 mm, la pastille des étapes suit le corps, l'étiquette de l'arbre se pose au-dessus de son trait avec la place de sa boîte, et le bas des étapes garde 0,3 corps. Constats faits quand le gate complet a rougi (hinting du Chromium du serveur) ; aucun test assoupli.
+
+## D-162 — La garde d'argent : réserver avant chaque appel payant, solder après (tâche 2.4-a)
+
+**Quoi.** Chaque appel payant de l'API facturée (`ApiKeyTransport.#appelerGarde`, seul endroit où
+il part) réserve son coût MAXIMAL auprès d'une `GardeDepense`, puis la solde au coût réel. Montants
+en nano-dollars `bigint` (`packages/llm/src/tarifs.ts`), jamais de flottant. Un modèle sans prix est
+refusé, jamais compté à 0. Implémentation base : `apps/worker/src/garde-depense.ts` (verrou
+`SELECT … FOR UPDATE` sur le livre, plafond = `PipelineRun.maxCostUsd` du run courant, dépense =
+somme de `COALESCE(costUsd, reservedUsd)` sur les lignes `reservedUsd IS NOT NULL` de TOUS les runs
+du livre). Le refus passe par la voie « quota » (`kind` reste `quota_exhausted`, champ `motif`
+ajouté) : les dix appelants le mettent déjà en pause sans perdre de tentative.
+
+**Pourquoi.** Sans plafond appliqué avant l'appel, un livre peut dépenser sans limite ; les
+relances (`max_tokens` à 128 000, `pause_turn`, schéma) multiplient les appels d'un seul `send`.
+
+**Choix où les consignes laissaient une marge.**
+
+- `enveloppe` (option de `creerGardeDepense`) : plafond absolu en nano-dollars ; le plafond effectif
+  est le plus petit de l'enveloppe et du plafond du run.
+- Garde obligatoire seulement en mode `api-key` (le seul facturé à l'appel). En forfait : aucune
+  réserve, 0 $, rien à garder.
+- `main.ts` (hors liste des fichiers autorisés) reçoit UNE ligne : le worker sert plusieurs livres,
+  donc `creerGardeParRun` déduit le livre du run. Sans elle, `passerelleDuMode` refuse de démarrer
+  en `api-key`. Écart minimal et nécessaire.
+- Un appel sans `runId` est refusé en mode réel (`reserve_impossible`) : pas de dépense hors livre.
+- Langue d'une ligne de `depenseDuLivre` : colonne `language`, sinon déduite de l'étape (voir
+  « Corrections après relecture » ci-dessous : la garde écrit désormais la langue).
+- Les lignes `reservee`/`soldee` ne portent pas `outcome: "ok"` : les lecteurs de `tribunal.ts`
+  (idempotence par passe) ne les voient pas. Aucun changement nécessaire dans `tribunal.ts`.
+- Migration : aucune (colonnes de la 2.1 suffisantes).
+
+**Impact.** `LlmFailure.motif` (facultatif) ; `MotifGarde` ; `passerelleDuMode` accepte `garde` et
+`modeles`. Dette : `motif` `commande_en_attente` (arbitrage 5) sera ajouté par 3.3-b.
+
+### D-162 bis — Corrections après relecture de la garde d'argent (tâche 2.4-a)
+
+Règles tranchées par le pilote, appliquées dans l'ordre de `CORRECTIONS-PR.md` (PR 23).
+
+- **Plafond par langue.** La garde compare le plafond à la dépense de SA langue seulement. Français
+  = tout ce qui n'appartient pas à une autre langue : plafond du run (60 $ par défaut). Chaque autre
+  langue : `PLAFOND_LANGUE_DEFAUT_NANO` = 20 $. Une étape est rangée par `langueDeLEtape` : colonne
+  `language`, sinon clé `T1`–`T5`, `J18`, `TRIBUNAL` ou `FABRICATION` suivie d'un code de langue
+  (`T4:en:tour:1`, `J18:en`…), sinon français. La réserve écrit la langue de la ligne. **Dette 2.4-b :**
+  le plafond d'une langue n'est pas encore réglable par livre (console) ; `enveloppe` reste le seul
+  réglage.
+- **Recherche web.** `max_uses` 10 → 5 (`RECHERCHES_MAX`). Réserve d'entrée = (recherches + 1) × la
+  demande + cumul des résultats relus à chaque passage (R(R+1)/2 résultats × 15 000 jetons,
+  `JETONS_PAR_RESULTAT_RECHERCHE`) + R × 0,01 $. Constantes **« à mesurer au premier essai réel »** :
+  les 400 000 jetons forfaitaires disparaissent.
+- **Arrêt d'argent.** `plafond`, `plafond_absent`, `modele_sans_prix`, `echeance` : le motif voyage
+  dans l'erreur (`details.motifGarde`, `StepOutcome.motifGarde`, `JudgeOutcome.motifGarde`) et le run
+  passe en `paused_user` avec « Arrêt d'argent (motif) : … » ; le battement ne réveille que
+  `paused_quota`. `reserve_impossible` reste une attente réveillable (base en panne = passager).
+- **Solde à 0 seulement si rien n'a pu partir** : HTTP 4xx/529 avant tout évènement, `ENOTFOUND`,
+  `ECONNREFUSED`, `EAI_AGAIN`, annulation avant envoi. Toute autre panne garde la réserve. Réponse
+  reçue sans `usage` complet (entrée et sortie chiffrées) : réserve gardée, jamais 0.
+- **Montant illisible dans le relevé** : `BookForgeError` claire (dans `depenseDuLivre` et dans la
+  garde), jamais une ligne ignorée. Un montant mesuré nul (`null`) compte la réserve.
+- **Transaction de réserve** : `maxWait` 20 s, `timeout` 30 s (défauts Prisma : 2 s et 5 s).
+- **Modèles d'un livre neuf (point 9) — reporté à 2.4-b.** Le choix « nouveaux modèles pour un livre
+  créé maintenant, anciens pour un livre commencé » exige un marqueur par livre (colonne dans
+  `schema.prisma`, zone single-writer) ou la lecture du livre dans `gateway.ts` (`modelResolver` ne
+  reçoit que l'intention). `passerelleDuMode` accepte déjà `modeles: "nouveaux"` ; `main.ts` ne le
+  passe pas, donc TOUT part encore sur les anciens modèles. À faire en 2.4-b : marqueur par livre,
+  puis résolveur par `runId`.
+- **Conflit avec 2.1 dans `main.ts` (point 10)** : les deux sont gardés — l'avertissement du journal
+  (`createPrismaJournal(prisma, log.warn)`) ET `garde: creerGardeParRun(prisma)`.
+
+## D-6.3 — Formats du livre et début allégé (tâche 6.3)
+
+**Quoi.** Une table unique `TRIM_FORMATS` (`packages/fabrication/src/formats.ts`) : 5×8, 5,5×8,5,
+6×9 (clés `5x8`, `5.5x8.5`, `6x9` = valeur de `Book.trimFormat`). Page, marges, corps,
+interligne, hauteurs fixes, gouttière, couverture et dos en dérivent. Boucle gouttière/pages
+bornée à 4 passes, refus si le palier oscille. Début allégé pour les livres ayant un format :
+pas de faux-titre, pièces liminaires sans contenu utile déplacées à la fin, contrôle bloquant
+« texte en 6 pages au plus ».
+
+**Pourquoi / choix.**
+
+- Livre sans `trimFormat` = livre d'avant : le rendu historique ne change pas d'un octet (test
+  d'empreinte écrit AVANT le changement). Conséquence assumée : le thème `print.css` n'est pas
+  modifié ; le CSS du format est ajouté APRÈS lui et redéfinit page, marges, corps et les trois
+  hauteurs fixes (figure 5,5 po, copyright et page de titre 7,4 po). Cela remplace l'idée de
+  rendre ces hauteurs « relatives » dans `print.css`, qui aurait changé le rendu des anciens livres.
+- Le livre d'avant garde sa gouttière à 0,75 po au-delà de 700 pages (KDP exige 0,875). Non corrigé
+  pour respecter « ancien livre inchangé » ; un ancien livre de plus de 700 pages est improbable.
+  À trancher par Will.
+- Début allégé réservé au print (l'EPUB n'a pas de page légale ni de pagination) et déclenché
+  par la présence d'un format : « nouveau livre » = livre créé avec un `trimFormat`.
+- Dédicace gardée en tête dès un mot ; préface dès 40 mots ; tout autre liminaire (message aux
+  lecteurs, avertissement, résumé) passe à la fin. Seuils de bon sens, pas des règles Amazon.
+
+**Règles Amazon (documents du dossier, `fabrication.md` §4).** Confirmé : trois formats standard,
+gouttière 0,375 à 0,875 po, palier « plus de 700 pages = 0,875 po », corps ≥ 7 pt, traits ≥ 0,75 pt,
+300 DPI. **À confirmer** (non établi par les documents du dossier) : marges minimales par format
+(les nôtres sont des choix de composition), bornes 150/400/700 des paliers intermédiaires,
+nombre maximal de pages. Listé dans `A_CONFIRMER`.
+
+**Impact.** Aucune migration ni changement de contrat. Reste à brancher hors périmètre : la
+couverture (`visuals.ts`, interdit ici) peut appeler `expectedCoverGeometryForFormat`.
+
+### D-6.3 — corrections après relecture (PR 18)
+
+- **Couverture.** `RunContext.trimFormat` (lu dans `execute.ts`) alimente
+  `expectedCoverGeometryForFormat` aux deux appels (`context.ts`, `visuals.ts`). Format absent
+  = 6×9 comme avant.
+- **Début allégé.** Le message aux lecteurs (« page 5 ») reste en tête, même court. Aucun QR
+  n'est ajouté : ceux-ci sont retirés par décision de l'auteur, le code d'invitation existant
+  n'est pas touché. Une préface de plus de `PREFACE_MOTS_MAX` = 350 mots (≈ une page) passe en
+  fin de livre, intacte, au lieu de repousser le texte au-delà de la page 6.
+- **En-tête courant.** Mesuré sur les pixels (accent d'une capitale compris), jamais sur le
+  cadre du texte : au moins 6,35 + 1,5 mm du bord haut, trois formats. Mesuré : 9,5 à 10,6 mm.
+  Le contrôle est un test, pas un blocage de fabrication.
+
+## D-163 — Les remarques de l'auteur ont un effet réel (3.5-a)
+
+- **Quoi.** `runScopeSchema.remarques` (50 au plus, `texte` 1 à **5 000** : arbitrage du pilote, jamais de troncature). `buildContext` charge les remarques de tous les runs du livre ; `remarquesPour` les route (promesse → S5 et A1 ; sommaire → A1-A4 ; chapitre N → E2/E3 du chapitre N, les cinq dernières par cible). Le bloc « REMARQUES DE L'AUTEUR… » est ajouté à la fin de la demande (E-étapes et passe de réécriture) et entre dans `computeInputHash` seulement s'il y a des remarques. `update-chapter` part de E2 pour un chapitre qui porte une remarque.
+- **Pourquoi.** Avant, `scope.reason` était archivé mais aucun gabarit ne le lisait (`RESERVE_CONSIGNE`).
+- **Impact.** Sans remarque, demande et empreinte sont identiques à avant. `RESERVE_CONSIGNE` retirée de `regenerateChapter` et `refuserCheckpoint` (effet prouvé par `remarques.integration.test.ts`), conservée pour `start-run` (autres `kind`, effet non prouvé). Une note de plus de 5 000 caractères est refusée, pas tronquée.
+- **Écart.** Point 8 des consignes (refus d'un nom d'inspiration) non fait : `controleInspiration` n'existe pas sur cette branche. À reprendre quand il sera disponible.
+- **Corrections après relecture (PR 22).** (1) `refuserCheckpoint` et `regenerateChapter` contrôlent la note, le nombre de chapitres et la taille du bloc AVANT d'annuler un run ou d'écrire quoi que ce soit (`controlerRemarques`). (2) Une remarque vise 50 chapitres au plus : le schéma ne porte qu'un chapitre par remarque, donc au-delà la commande est refusée avant écriture, avec une phrase claire (rien n'est perdu en silence). (3) `collecterRemarques` avertit (journal `warn`) pour tout périmètre illisible ; elle ne lit que les runs `update-chapter`. (4) Identifiant de remarque `<commande>:<chapitre>` tiré de la ligne de file : une commande rejouée après un arrêt brutal retrouve son run (pas de second run). Limite connue : sans note, aucune remarque n'est écrite, donc un rejeu d'un refus SANS note peut encore relancer un run. (6) Le contrôle de langue porte sur la demande sans le bloc de remarques ; la taille du bloc (`LIMITE_BLOC_REMARQUES` = 15 000 signes par chapitre, constante à régler sur du mesuré) est contrôlée dès la commande. (8) La réserve de `start-run` ne dit « archivée seulement » que hors `update-chapter` avec chapitres visés. (9) Neutralisation `{{ }}` répétée jusqu'à stabilité.
+- **À faire en 3.5-b (retrait d'une remarque).** Aujourd'hui une remarque est ajoutée, jamais retirée : elle reste lue sur tous les runs `update-chapter` du livre. Retirer exige : une commande de retrait (identifiant de remarque), une trace du retrait lue par `collecterRemarques` (sinon la remarque revient à la collecte suivante), l'invalidation de l'empreinte des étapes concernées (elles sont rejouées sans la remarque), et un écran qui liste les remarques gardées. Rien de cela n'est fait ici.
+
+## D-166 — Fiches auteur : corrections de la relecture de la PR 19 (3.8m)
+
+**Quoi.** (1) Une fiche abîmée reste signalée à chaque chargement : le fichier mis de côté
+(`<id>.json.abime-…`) est relu à chaque listage tant qu'aucun `.json` valide ne le remplace.
+(2) Une erreur de lecture passagère (`illisible`) est distincte d'une fiche abîmée : rien n'est
+déplacé, aucune écriture par-dessus. (3) JPEG : on s'arrête au premier marqueur de fin réel
+(`FF00` et `FFD0`–`FFD7` appartiennent aux données) ; tout ce qui suit est écarté. Photos
+limitées à 40 millions de pixels. (4) Champ `aRelire` (défaut `false`, donc les anciennes
+fiches restent lisibles) : une biographie reprise d'un ancien livre n'alimente ni l'aperçu ni
+aucun texte imprimé avant validation explicite (« J'ai relu, c'est bon »). (5) L'enregistrement
+automatique est un module sans React (`autosauvegarde.ts`) : la frappe faite pendant un envoi
+est renvoyée ensuite ; `beforeunload` prévient s'il reste de la saisie. (6) Reprise : un seul
+auteur par nom, valeurs écartées dites. (7) Photo et fiche écrites sous le même verrou, avec
+remise de l'ancienne photo si la fiche échoue. (8) « M. », « Dr. »… ne coupent plus les phrases.
+
+**Impact.** `LectureJson` gagne l'état `illisible` ; `lireAuteur` rend aussi `"illisible"`.
+Aucun test existant affaibli (seules des gardes de type de tests ont été adaptées).
+
+## D-167 — Conversions console ↔ moteur : fonctions pures dans `scripts/lib/livre-github` (3.3-a)
+
+**Quoi.** Quatre fonctions pures, sans base ni réseau : `briefDepuisLancer` (commande `lancer` vers bref 2.1, jamais de troncature : refus nommant le champ ou l'histoire fautive, sans recopier le texte), `versCommandeMoteur` (accord, refaire un chapitre, arrêter, reprendre, changer le plafond ; le reste répond « Cette action n'est pas encore disponible. »), `construireEtat` (données brutes vers `etat.json`, validé par `etatLivreSchema`), `resumeAvantLancement` (avec `empreinteDemande`, 12 caractères).
+
+**Choix.** (1) La biographie n'est pas dans la commande `lancer` : elle vient d'un `contexte` (fiche d'auteur). (2) Le bref exige une promesse que la commande n'a pas : on reprend le sujet et on le signale. (3) Dépense : total arrondi vers le haut ; chaque répartition arrondie vers le bas, le reste va à la plus grosse ligne, donc somme exacte ; ventilation absente ou éloignée du total de plus d'un centime = erreur, jamais un reste caché. (4) `causePanne` n'est jamais le texte brut de l'erreur : une phrase choisie par famille (saturation, crédits, réseau, sinon générique). (5) L'empreinte de la demande ignore l'identifiant et l'ordre des clés, et normalise l'Unicode (NFC). (6) Les chapitres sont désignés par leur numéro, jamais par `Chapter.position`.
+
+**Écart.** `vitest.config.ts` : ajout de `scripts/lib/**/*.test.ts` à `include`, sinon les tests de cette tâche ne tournaient pas.
+
+**Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
+
+**Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.

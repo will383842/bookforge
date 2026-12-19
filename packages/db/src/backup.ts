@@ -139,6 +139,10 @@ const defaultExec: RunCommand = (command, args, options) =>
     child.stderr?.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
     });
+    // EPIPE : le processus a fermé son entrée avant la fin ; le code de sortie le dira.
+    child.stdin?.on("error", (error) => {
+      stderr += `\n${error.message}`;
+    });
     if (options.input !== undefined) {
       child.stdin?.end(options.input);
     }
@@ -638,6 +642,8 @@ export async function restoreBackup(
     restoreFiles?: boolean;
     /** Autorise explicitement une restauration croisée (schéma différent du dépôt). */
     allowSchemaMismatch?: boolean;
+    /** Vide le schéma `public` au début de la MÊME transaction que la restauration. */
+    reinitialiserSchema?: boolean;
   },
 ): Promise<RestoreResult> {
   const exec = options.exec ?? defaultExec;
@@ -689,8 +695,11 @@ export async function restoreBackup(
   let result: { ok: boolean; stdout: string; stderr: string };
   try {
     await pipeline(createReadStream(dumpGz), createGunzip(), createWriteStream(dumpSql));
-    const sql = await readFile(dumpSql, "utf8");
-    if (sql.trim().length === 0) {
+    const brut = await readFile(dumpSql, "utf8");
+    const sql = options.reinitialiserSchema
+      ? `DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n${brut}`
+      : brut;
+    if (brut.trim().length === 0) {
       throw new BookForgeError(
         "CONFIG_INVALID",
         `Le dump de la sauvegarde « ${options.id} » est vide : restauration refusée.`,

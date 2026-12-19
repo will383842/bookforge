@@ -103,4 +103,40 @@ describe("launchBriefSchema", () => {
         ?.champ,
     ).toBe("faits.0.precision");
   });
+
+  it("accepte un ancien bref sans les clés de la chaîne claire (rien n'est ajouté à la lecture)", () => {
+    const r = launchBriefSchema.safeParse(valide);
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect("chaine" in r.data).toBe(false);
+      expect("placeMarque" in r.data).toBe(false);
+    }
+  });
+
+  it("accepte `chaine` et `placeMarque`, et refuse toute autre valeur", () => {
+    expect(launchBriefSchema.safeParse({ ...valide, chaine: "clarte-1" }).success).toBe(true);
+    expect(refus({ ...valide, chaine: "clarte-2" })?.champ).toBe("chaine");
+    for (const place of ["aucune", "fin", "livre"]) {
+      expect(launchBriefSchema.safeParse({ ...valide, placeMarque: place }).success).toBe(true);
+    }
+    expect(refus({ ...valide, placeMarque: "partout" })?.champ).toBe("placeMarque");
+  });
+
+  it("garde `version: 1` avec les nouvelles clés", () => {
+    expect(refus({ ...valide, chaine: "clarte-1", version: 2 })?.champ).toBe("version");
+  });
+
+  it("accepte `accordPublication` et `nomsChanges` sur une histoire, jamais sur un fait", () => {
+    const histoire = {
+      texte: "Un soir, la lumière est restée allumée.",
+      origine: "auteur",
+      accordPublication: true,
+      nomsChanges: false,
+    };
+    expect(launchBriefSchema.safeParse({ ...valide, histoires: [histoire] }).success).toBe(true);
+    expect(
+      refus({ ...valide, histoires: [{ ...histoire, accordPublication: "oui" }] })?.champ,
+    ).toBe("histoires.0.accordPublication");
+    expect(refus({ ...valide, faits: [{ ...histoire }] })?.message).toMatch(/accordPublication/);
+  });
 });

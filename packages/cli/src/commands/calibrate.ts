@@ -27,7 +27,8 @@ import {
 import { createMockGateway, type LlmGateway } from "@bookforge/llm";
 import { calibrateJudges, type CalibrationSample, type JudgeInfo } from "@bookforge/tribunal";
 import { JUDGE_SEEDS } from "@bookforge/db/seed";
-import { chargerPieges, jugerPieges, piegeSchema } from "../lib/pieges";
+import { Budget, PasserelleBornee, validerPlafond } from "../lib/essai/plafond";
+import { chargerPieges, jugerPieges, JUGES_CLARTE_CLES, piegeSchema } from "../lib/pieges";
 
 /** Un fichier du corpus : texte + notes humaines par juge. */
 const sampleFileSchema = z
@@ -106,6 +107,11 @@ export interface CalibrateOptions {
    * option, la commande se comporte exactement comme avant.
    */
   pieges?: boolean;
+  /**
+   * Plafond de dépense en dollars, pour `--real --pieges`. OBLIGATOIRE dans ce cas : sans lui,
+   * refus avant tout appel. Plafond atteint = les essais restants sont « non exécutés ».
+   */
+  plafond?: number;
   /** Dossier du livre piégé — par défaut le corpus d'étalonnage. */
   racinePieges?: string;
 }
@@ -181,7 +187,12 @@ export async function runCalibrate(options: CalibrateOptions): Promise<number> {
 
   // Les juges viennent des SEEDS — la même source que la base : étalonner d'autres grilles
   // que celles qui jugeront les livres mesurerait l'écart d'un autre tribunal.
-  const juges: JudgeInfo[] = JUDGE_SEEDS.filter((seed) => seed.language === locale).map((seed) => ({
+  // Les cinq juges de clarté (5.2) ont leur propre épreuve (`--pieges`) : l'étalonnage classique
+  // garde les anciens juges seulement, donc la même mesure qu'avant.
+  const juges: JudgeInfo[] = JUDGE_SEEDS.filter(
+    (seed) =>
+      seed.language === locale && !(JUGES_CLARTE_CLES as readonly string[]).includes(seed.key),
+  ).map((seed) => ({
     key: seed.key,
     language: seed.language,
     name: seed.name,
@@ -296,6 +307,22 @@ async function runPieges(
   options: CalibrateOptions,
   write: (line: string) => void,
 ): Promise<number> {
+  // `--real --pieges` exige `--plafond` : refus AVANT de charger quoi que ce soit ou de créer
+  // la moindre passerelle. Un plafond invalide est refusé de la même façon.
+  let budget: Budget;
+  try {
+    if (options.real && options.plafond === undefined) {
+      write("  Refus : un vrai appel exige un plafond en dollars (--real --pieges --plafond 100).");
+      write("  Rien n'a été lancé, rien n'a été dépensé.");
+      return 1;
+    }
+    if (options.plafond !== undefined) validerPlafond(options.plafond);
+    budget = new Budget(options.plafond);
+  } catch (error) {
+    write(`  Refus : ${errorMessage(error)}`);
+    write("  Rien n'a été lancé, rien n'a été dépensé.");
+    return 1;
+  }
   try {
     const lot = chargerPieges(options.racinePieges ?? calibrationRoot());
     if (lot.pieges.length === 0 || lot.temoins.length === 0) {
@@ -304,12 +331,19 @@ async function runPieges(
     }
     const gateway = await construirePasserelle(options, write);
     if (gateway === null) return 1;
+    // Le plafond enveloppe la passerelle, injectée ou non : le pire cas de chaque appel est
+    // réservé AVANT l'appel, puis remplacé par la mesure.
+    const bornee =
+      options.plafond === undefined ? undefined : new PasserelleBornee(gateway, budget);
     write("");
     write("  LIVRE PIÉGÉ — chaque défaut doit être trouvé AVEC la bonne citation");
-    const rapport = await jugerPieges(gateway, jugesFrancais(), lot, { onLigne: write });
+    const rapport = await jugerPieges(bornee ?? gateway, jugesFrancais(), lot, {
+      onLigne: write,
+      plafondAtteint: () => bornee?.arret !== undefined,
+    });
     const echecs = rapport.pieges.filter((r) => r.statut === "echec");
     const nonExecutes = rapport.pieges.filter((r) => r.statut === "non-execute");
-    const refuses = rapport.temoins.filter((t) => t.refus.length > 0);
+    const refuses = rapport.temoins.filter((t) => t.refus.length > 0 && t.nonExecute !== true);
     write("");
     write(
       `  ${rapport.pieges.filter((r) => r.statut === "reussi").length} piège(s) réussi(s), ` +
@@ -319,6 +353,17 @@ async function runPieges(
     for (const e of echecs) {
       write(
         `    ÉCHEC ${e.id} : ${e.reussites}/${e.essais}, exigé ${e.exigees}. ${e.raison ?? ""}`,
+      );
+    }
+    if (rapport.arrete && bornee !== undefined) {
+      write(
+        `  ARRÊT : plafond de ${budget.plafond?.toFixed(2)} $ atteint (dépense ${budget.estimee ? "estimée" : "mesurée"} ${budget.depense.toFixed(4)} $). ` +
+          `Il faut au moins ${(bornee.arret?.pireCas ?? 0).toFixed(2).replace(".", ",")} $ de plafond pour lancer l'appel suivant. ` +
+          "Ce qui n'a pas été jugé est « non exécuté » : ce n'est PAS un succès, et le code de sortie est 1.",
+      );
+    } else if (bornee !== undefined) {
+      write(
+        `  Dépense ${budget.estimee ? "estimée" : "mesurée"} : ${budget.depense.toFixed(4)} $ sur un plafond de ${budget.plafond?.toFixed(2)} $.`,
       );
     }
     if (nonExecutes.length > 0) {
