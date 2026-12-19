@@ -37,8 +37,8 @@ const arreter = (id: string) => ({ version: 1, id, livre: enCours.id, type: "arr
 describe("envoi (règles 24 à 27)", () => {
   it("poste {ref, inputs:{commande}} sur livre.yml, ref main", async () => {
     const { m, s } = prepare();
-    const r = await s.envoyer(arreter("cmd-0001"));
-    expect(r).toEqual({ statut: "envoyee", id: "cmd-0001" });
+    const r = await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000001"));
+    expect(r).toEqual({ statut: "envoyee", id: "cmd-00000000-0000-4000-8000-000000000001" });
     const p = posts(m)[0]!;
     expect(p.url).toBe(
       "https://api.github.com/repos/will383842/bookforge/actions/workflows/livre.yml/dispatches",
@@ -47,40 +47,48 @@ describe("envoi (règles 24 à 27)", () => {
     expect(corps.ref).toBe("main");
     expect(Object.keys(corps)).toEqual(["ref", "inputs"]);
     expect(Object.keys(corps.inputs)).toEqual(["commande"]);
-    expect(JSON.parse(corps.inputs.commande)).toMatchObject({ id: "cmd-0001", type: "arreter" });
+    expect(JSON.parse(corps.inputs.commande)).toMatchObject({
+      id: "cmd-00000000-0000-4000-8000-000000000001",
+      type: "arreter",
+    });
   });
 
   it("double clic : un seul envoi", async () => {
     const { m, s } = prepare();
     const [a, b] = await Promise.all([
-      s.envoyer(arreter("cmd-0002")),
-      s.envoyer(arreter("cmd-0002")),
+      s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000002")),
+      s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000002")),
     ]);
     expect(posts(m)).toHaveLength(1);
     expect([a.statut, b.statut].sort()).toContain("envoyee");
-    const c = await s.envoyer(arreter("cmd-0002"));
+    const c = await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000002"));
     expect(c.statut).toBe("deja_envoyee");
     expect(posts(m)).toHaveLength(1);
   });
 
   it("deux onglets, deux identifiants, même contenu : un seul envoi, « déjà envoyée »", async () => {
     const { m, s } = prepare();
-    await s.envoyer(arreter("cmd-onglet-1"));
-    const b = await s.envoyer(arreter("cmd-onglet-2"));
-    expect(b).toMatchObject({ statut: "deja_envoyee", id: "cmd-onglet-1" });
+    await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000003"));
+    const b = await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000004"));
+    expect(b).toMatchObject({
+      statut: "deja_envoyee",
+      id: "cmd-00000000-0000-4000-8000-000000000003",
+    });
     expect(posts(m)).toHaveLength(1);
     // au-delà de 10 minutes, c'est une autre demande
     m.t += 11 * 60_000;
-    expect((await s.envoyer(arreter("cmd-onglet-3"))).statut).toBe("envoyee");
+    expect((await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000005"))).statut).toBe(
+      "envoyee",
+    );
   });
 
   it("délai dépassé : « incertaine », jamais de renvoi automatique", async () => {
     const { m, s } = prepare();
     m.sur = (a) => (a.methode === "POST" ? new Error(`timeout ${TEMOIN}`) : undefined);
-    const r = await s.envoyer(arreter("cmd-0003"));
-    expect(r).toEqual({ statut: "incertaine", id: "cmd-0003" });
+    const r = await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000006"));
+    expect(r).toEqual({ statut: "incertaine", id: "cmd-00000000-0000-4000-8000-000000000006" });
     m.sur = null;
-    const r2 = await s.envoyer(arreter("cmd-0003"));
+    const r2 = await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000006"));
     expect(r2.statut).toBe("incertaine");
     expect(posts(m)).toHaveLength(1);
   });
@@ -88,51 +96,78 @@ describe("envoi (règles 24 à 27)", () => {
   it("5xx après l'envoi : « incertaine »", async () => {
     const { m, s } = prepare();
     m.dispatch = 502;
-    expect((await s.envoyer(arreter("cmd-0004"))).statut).toBe("incertaine");
+    expect((await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000007"))).statut).toBe(
+      "incertaine",
+    );
     expect(posts(m)).toHaveLength(1);
   });
 
   it("« vérifier » retrouve l'identifiant dans le nom des passages", async () => {
     const { m, s } = prepare();
     m.dispatch = 502;
-    await s.envoyer(arreter("cmd-0005"));
-    expect(await s.verifierEnvoi("cmd-0005")).toEqual({ statut: "incertaine", id: "cmd-0005" });
+    await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000008"));
+    expect(await s.verifierEnvoi("cmd-00000000-0000-4000-8000-000000000008")).toEqual({
+      statut: "incertaine",
+      id: "cmd-00000000-0000-4000-8000-000000000008",
+    });
     m.runs = [
       { run_number: 41, display_title: "autre" },
-      { run_number: 42, display_title: "livre cmd-0005" },
+      { run_number: 42, display_title: "livre cmd-00000000-0000-4000-8000-000000000008" },
     ];
-    expect(await s.verifierEnvoi("cmd-0005")).toEqual({
+    expect(await s.verifierEnvoi("cmd-00000000-0000-4000-8000-000000000008")).toEqual({
       statut: "envoyee",
-      id: "cmd-0005",
+      id: "cmd-00000000-0000-4000-8000-000000000008",
       passage: 42,
     });
-    expect((await s.envoyer(arreter("cmd-0005"))).statut).toBe("deja_envoyee");
+    expect((await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000008"))).statut).toBe(
+      "deja_envoyee",
+    );
     expect((await s.verifierEnvoi("../x")).statut).toBe("refusee");
-    expect((await s.verifierEnvoi("cmd-inconnue")).statut).toBe("refusee");
+    expect((await s.verifierEnvoi("cmd-00000000-0000-4000-8000-000000000009")).statut).toBe(
+      "refusee",
+    );
   });
 
   it("refus net de GitHub (401) : rien n'est parti, l'identifiant reste utilisable", async () => {
     const { m, s } = prepare();
     m.sur = (a) => (a.methode === "POST" ? new Response("{}", { status: 401 }) : undefined);
-    const r = await s.envoyer(arreter("cmd-0006"));
+    const r = await s.envoyer(arreter("cmd-00000000-0000-4000-8000-00000000000a"));
     expect(r.statut).toBe("refusee");
     expect(JSON.stringify(r)).not.toContain(TEMOIN);
   });
 
   it("refuse : empreinte périmée, autre livre, type inconnu, version inconnue", async () => {
     const { m, s } = prepare();
-    expect((await s.envoyer({ ...rechap("cmd-0007"), empreinte: "f".repeat(64) })).statut).toBe(
-      "refusee",
-    );
-    expect((await s.envoyer({ ...rechap("cmd-0008"), livre: "ex-autre" })).statut).toBe("refusee");
-    expect((await s.envoyer({ ...arreter("cmd-0009"), type: "pirate" })).statut).toBe("refusee");
-    expect((await s.envoyer({ ...arreter("cmd-0010"), version: 9 })).statut).toBe("refusee");
+    expect(
+      (
+        await s.envoyer({
+          ...rechap("cmd-00000000-0000-4000-8000-00000000000b"),
+          empreinte: "f".repeat(64),
+        })
+      ).statut,
+    ).toBe("refusee");
+    expect(
+      (
+        await s.envoyer({
+          ...rechap("cmd-00000000-0000-4000-8000-00000000000c"),
+          livre: "ex-autre",
+        })
+      ).statut,
+    ).toBe("refusee");
+    expect(
+      (await s.envoyer({ ...arreter("cmd-00000000-0000-4000-8000-00000000000d"), type: "pirate" }))
+        .statut,
+    ).toBe("refusee");
+    expect(
+      (await s.envoyer({ ...arreter("cmd-00000000-0000-4000-8000-00000000000e"), version: 9 }))
+        .statut,
+    ).toBe("refusee");
     expect((await s.envoyer("n'importe quoi")).statut).toBe("refusee");
     expect(
       (
         await s.envoyer({
           version: 1,
-          id: "cmd-0011",
+          id: "cmd-00000000-0000-4000-8000-00000000000f",
           type: "changer_reglages",
           plafondParDefautCentimes: 100,
         })
@@ -143,7 +178,12 @@ describe("envoi (règles 24 à 27)", () => {
 
   it("refuse une commande incompatible avec l'état général", async () => {
     const { m, s } = prepare();
-    const r = await s.envoyer({ version: 1, id: "cmd-0012", livre: enCours.id, type: "reprendre" });
+    const r = await s.envoyer({
+      version: 1,
+      id: "cmd-00000000-0000-4000-8000-000000000010",
+      livre: enCours.id,
+      type: "reprendre",
+    });
     expect(r.statut).toBe("refusee");
     expect(posts(m)).toHaveLength(0);
   });
@@ -152,7 +192,7 @@ describe("envoi (règles 24 à 27)", () => {
     const { m, s } = prepare();
     const lancer = {
       version: 1,
-      id: "cmd-0013",
+      id: "cmd-00000000-0000-4000-8000-000000000011",
       livre: "ex-nouveau",
       type: "lancer",
       titre: "T",
@@ -197,17 +237,25 @@ describe("envoi (règles 24 à 27)", () => {
       paiement: "credits_api",
       plafondCentimes: 5000,
     });
-    expect((await s.envoyer(lancer("cmd-0014", enCours.id))).statut).toBe("refusee");
-    expect((await s.envoyer(lancer("cmd-0015", "ex-nouveau"))).statut).toBe("envoyee");
+    expect(
+      (await s.envoyer(lancer("cmd-00000000-0000-4000-8000-000000000012", enCours.id))).statut,
+    ).toBe("refusee");
+    expect(
+      (await s.envoyer(lancer("cmd-00000000-0000-4000-8000-000000000013", "ex-nouveau"))).statut,
+    ).toBe("envoyee");
     m.t += 20 * 60_000;
-    expect((await s.envoyer(lancer("cmd-0016", "ex-nouveau"))).statut).toBe("refusee");
+    expect(
+      (await s.envoyer(lancer("cmd-00000000-0000-4000-8000-000000000014", "ex-nouveau"))).statut,
+    ).toBe("refusee");
     expect(posts(m)).toHaveLength(1);
   });
 
   it("hors ligne : refus, aucune file différée", async () => {
     const { m, s } = prepare();
     m.sur = () => new Error("réseau");
-    expect((await s.envoyer(arreter("cmd-0017"))).statut).toBe("refusee");
+    expect((await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000015"))).statut).toBe(
+      "refusee",
+    );
     m.sur = null;
     expect(posts(m)).toHaveLength(0);
   });
@@ -217,7 +265,7 @@ describe("envoi (règles 24 à 27)", () => {
     await s.lireLivre(enCours.id);
     m.t += 1000;
     const avant = m.appels.filter((a) => a.url.includes("matching-refs")).length;
-    await s.envoyer(arreter("cmd-0018"));
+    await s.envoyer(arreter("cmd-00000000-0000-4000-8000-000000000016"));
     expect(m.appels.filter((a) => a.url.includes("matching-refs")).length).toBe(avant + 1);
   });
 
@@ -225,7 +273,14 @@ describe("envoi (règles 24 à 27)", () => {
     const { m, s } = prepare();
     const sorties = [];
     for (let i = 0; i < 12; i++)
-      sorties.push(await s.envoyer(rechap(`cmd-rate-${i}x`, `remarque ${i}`)));
+      sorties.push(
+        await s.envoyer(
+          rechap(
+            `cmd-00000000-0000-4000-8000-0000000a${String(i).padStart(4, "0")}`,
+            `remarque ${i}`,
+          ),
+        ),
+      );
     expect(sorties.filter((x) => x.statut === "envoyee")).toHaveLength(10);
     expect(posts(m)).toHaveLength(10);
   });
@@ -235,7 +290,12 @@ describe("envoi (règles 24 à 27)", () => {
     let envoyees = 0;
     for (let i = 0; i < 40; i++) {
       m.t += 20_000;
-      const r = await s.envoyer(rechap(`cmd-heure-${i}x`, `remarque ${i}`));
+      const r = await s.envoyer(
+        rechap(
+          `cmd-00000000-0000-4000-8000-0000000b${String(i).padStart(4, "0")}`,
+          `remarque ${i}`,
+        ),
+      );
       if (r.statut === "envoyee") envoyees++;
     }
     expect(envoyees).toBeLessThanOrEqual(30);
@@ -244,9 +304,9 @@ describe("envoi (règles 24 à 27)", () => {
 
   it("le journal ne contient ni jeton ni contenu", async () => {
     const { s } = prepare();
-    await s.envoyer(rechap("cmd-0019", "SECRET-REMARQUE"));
+    await s.envoyer(rechap("cmd-00000000-0000-4000-8000-000000000017", "SECRET-REMARQUE"));
     const j = await readFile(join(dossier, "journal.log"), "utf8");
-    expect(j).toContain("cmd-0019");
+    expect(j).toContain("cmd-00000000-0000-4000-8000-000000000017");
     expect(j).not.toContain(TEMOIN);
     expect(j).not.toContain("SECRET-REMARQUE");
   });

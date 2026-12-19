@@ -1145,3 +1145,9 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 **Décisions.** D-161. **Dette.** Pas d'écran branché ; tests manuels Windows (script DPAPI,
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
+
+### 3.8b — corrections PR 24 (19/12)
+Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` « télécharge » réparé
+(le contrat exige maintenant l'empreinte des fichiers publiés) ; test « raccourcis tes histoires »
+rétabli (message précis avant le refus générique du contrat). Dette : couverture branches du
+Studio à confirmer au contrôle complet ; livre.yml à nommer ses passages.
