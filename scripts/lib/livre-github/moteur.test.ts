@@ -4,9 +4,13 @@ import {
   accordDebut,
   accordLivreFini,
   accordSommaire,
+  ancien,
   arrete,
+  brouillon,
   creditsEpuises,
   enCours,
+  enPanne,
+  plafondAtteint,
   termine,
 } from "../../../packages/shared/src/console/exemples";
 import { versCommandeMoteur, MESSAGE_INDISPONIBLE } from "./moteur";
@@ -98,34 +102,60 @@ describe("versCommandeMoteur : accord", () => {
 });
 
 describe("versCommandeMoteur : refaire un chapitre", () => {
-  const chap = enCours.chapitres[0];
-  const cmd = (surcharge: Record<string, unknown> = {}) => ({
-    ...entete("refaire_chapitre", enCours.id),
-    chapitre: chap?.numero,
+  const chapDe = (e: EtatLivre) => e.chapitres[0];
+  const cmdPour = (e: EtatLivre, surcharge: Record<string, unknown> = {}) => ({
+    ...entete("refaire_chapitre", e.id),
+    chapitre: chapDe(e)?.numero,
     remarque: "Plus d'exemples concrets.",
-    empreinte: chap?.empreinte,
+    empreinte: chapDe(e)?.empreinte,
     ...surcharge,
   });
+  const cmd = (surcharge: Record<string, unknown> = {}) => cmdPour(termine, surcharge);
 
   it("accepté avec le numéro du chapitre (jamais Chapter.position)", () => {
-    const r = versCommandeMoteur(cmd(), { etat: enCours });
+    const r = versCommandeMoteur(cmd(), { etat: termine });
     expect(r.ok).toBe(true);
     if (r.ok && r.commande.commande === "regenerate-chapter") {
-      expect(r.commande.numeroChapitre).toBe(0);
+      expect(r.commande.numeroChapitre).toBe(chapDe(termine)?.numero);
       expect(r.commande.remarque).toBe("Plus d'exemples concrets.");
     }
   });
 
+  it.each([
+    ["terminé", termine],
+    ["arrêté", arrete],
+    ["crédits épuisés", creditsEpuises],
+    ["plafond atteint", plafondAtteint],
+    ["en panne", enPanne],
+  ])("livre %s : accepté", (_nom, e) => {
+    expect(chapDe(e)).toBeDefined();
+    expect(versCommandeMoteur(cmdPour(e), { etat: e }).ok).toBe(true);
+  });
+
+  it.each([
+    ["en cours d'écriture", enCours],
+    ["en brouillon", brouillon],
+    ["ancien", ancien],
+  ])("livre %s : refusé avec une phrase claire", (_nom, e) => {
+    const chap = chapDe(e) ?? { numero: 0, empreinte: "a".repeat(64) };
+    const r = versCommandeMoteur(
+      { ...cmdPour(e), chapitre: chap.numero, empreinte: chap.empreinte },
+      { etat: e },
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/chapitre/i);
+  });
+
   it("empreinte périmée ou chapitre inconnu : refus", () => {
-    expect(versCommandeMoteur(cmd({ empreinte: "0".repeat(64) }), { etat: enCours }).ok).toBe(
+    expect(versCommandeMoteur(cmd({ empreinte: "0".repeat(64) }), { etat: termine }).ok).toBe(
       false,
     );
-    expect(versCommandeMoteur(cmd({ chapitre: 99 }), { etat: enCours }).ok).toBe(false);
+    expect(versCommandeMoteur(cmd({ chapitre: 99 }), { etat: termine }).ok).toBe(false);
   });
 
   it("la remarque de 5 000 caractères passe intacte", () => {
     const longue = "é".repeat(5000);
-    const r = versCommandeMoteur(cmd({ remarque: longue }), { etat: enCours });
+    const r = versCommandeMoteur(cmd({ remarque: longue }), { etat: termine });
     expect(r.ok).toBe(true);
     if (r.ok && r.commande.commande === "regenerate-chapter")
       expect(r.commande.remarque).toBe(longue);

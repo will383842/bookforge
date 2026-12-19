@@ -61,6 +61,15 @@ const REPRENABLE: readonly EtatLivre["etat"][] = [
   "en_panne",
 ];
 
+/** Un chapitre ne se refait que sur un livre terminé ou à l'arrêt (en pause). */
+const CHAPITRE_REFAISABLE: readonly EtatLivre["etat"][] = [
+  "termine",
+  "arrete",
+  "credits_epuises",
+  "plafond_atteint",
+  "en_panne",
+];
+
 export function versCommandeMoteur(inconnu: unknown, contexte: ContexteMoteur): ResultatMoteur {
   const lue = commandeSchema.safeParse(inconnu);
   if (!lue.success) return refus("Cette demande est illisible.");
@@ -113,6 +122,11 @@ export function versCommandeMoteur(inconnu: unknown, contexte: ContexteMoteur): 
       };
     }
     case "refaire_chapitre": {
+      if (!CHAPITRE_REFAISABLE.includes(etat.etat)) {
+        return refus(
+          "On ne peut pas refaire un chapitre maintenant : le livre doit être terminé ou à l'arrêt.",
+        );
+      }
       if (empreintePerimee(c, etat)) return refus(MESSAGE_TEXTE_CHANGE);
       return {
         ok: true,
