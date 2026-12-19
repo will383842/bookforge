@@ -76,12 +76,24 @@ Tests : taille réelle de chaque page pour les trois formats, marges et gouttiè
 
 Branche : `claude/tache-L1-langues`, partie de `origin/claude/tache-2-1-reglages-base` (PR vers `lot-1-clarte`). À lire : `LANGUES.md`, `packages/shared/src/pivot/typographie.ts`, les usages de `locales`, `"fr"` et `"en"` dans `packages/` et `apps/worker`.
 
-Fichiers autorisés : `packages/shared/src/langues.ts` et son test, une ligne d'export, `packages/shared/src/pivot/typographie.ts` et ses tests, `packages/shared/src/config.ts` et ses tests. INTERDIT : `apps/**`, `packages/prompts/**`, schéma Prisma.
+Fichiers autorisés : `packages/shared/src/langues.ts` et son test, une ligne d'export, `packages/shared/src/pivot/typographie.ts` et ses tests. INTERDIT : `packages/shared/src/config.ts`, `apps/**`, `packages/prompts/**`, schéma Prisma.
 
 1. Registre typé : code BCP 47, nom français, nom dans la langue, sens d'écriture, règles de typographie (guillemets, espaces avant la ponctuation, tiret de dialogue, séparateurs de nombres, capitales des titres), libellés fixes du livre (sommaire, chapitre, à propos de l'auteur, sources, résumé), allongement habituel du texte, supports Amazon et état de preuve (`vérifié` avec source et date, sinon `à confirmer`).
 2. Entrées : français, anglais, allemand, espagnol, italien, néerlandais, portugais du Brésil, norvégien (ebook seulement).
 3. Langue valide mais absente du registre : réponse typée « règles à préparer », jamais les règles anglaises par défaut et jamais une exception brute.
 4. `typographie.ts` lit le registre. Sortie française et anglaise identique à aujourd'hui, prouvée par des tests écrits AVANT le changement.
-5. `config.ts` : langue par défaut `["fr"]` seul. Liste dans le compte rendu les écrans et tests d'interface qui supposent encore le français et l'anglais, sans les toucher.
+5. La langue par défaut de `config.ts` est traitée par la correction 2.1 : n'y touche pas. Liste dans le compte rendu les écrans et tests d'interface qui supposent encore le français et l'anglais, sans les toucher.
 
 Tests : huit entrées complètes, codes uniques, libellés non vides, langue inconnue, français et anglais inchangés.
+
+## Correction de la tâche 2.1 (PR 12)
+
+Branche existante : `claude/tache-2-1-reglages-base`, à mettre à jour avec `origin/lot-1-clarte`. La migration `20261219220000_reglages_du_livre` n'est appliquée nulle part : complète-la, n'en crée pas une deuxième. Fichiers autorisés en plus de ceux de la PR : `packages/shared/src/config.ts` et son test, `apps/studio/src/app/nouveau/` (défaut de langue seulement), `tests/e2e-ui/parcours.spec.ts` (attendu de langue seulement), `scripts/creer-livre.ts`, `docs/04-BASE-DE-DONNEES.md`, `docs/10-MOULES-PERSONAS-OPTIONS.md`, `.github/workflows/gate.yml` (liste des tests à ne pas ignorer seulement).
+
+1. Argent, bloquant. `LlmCall.costUsd` passe en `Decimal(18,9)`. `journal.ts` accepte une chaîne décimale ou exponentielle, l'arrondit VERS LE HAUT à 9 décimales en décimal exact, sans flottant. Une valeur invalide, négative ou trop grande n'est pas effacée en silence : montant nul ET avertissement explicite sans contenu privé. Tests : `0`, `0.000123`, `0.0004948`, `0.1234567`, `0.0000004`, `1e-7`, `0.0000000001`, `1000000`, négatif, texte.
+2. Dans la même migration, colonnes nulles : `LlmCall.reservedUsd Decimal(18,9)` (réserve distincte de la mesure) ; `cacheWriteTokens` et `cacheReadTokens` à la place de `cacheTokens` ; `Edition.sourceFingerprint` (empreinte du français traduit). `PipelineRun.maxCostUsd` ne change pas. Le journal sait écrire les nouveaux champs ; le calcul et la réserve restent à la tâche 2.4.
+3. Langue par défaut, bloquant. `config.ts` et la console créent un livre en français seul ; l'anglais n'est plus coché d'avance. Un choix explicite français et anglais reste accepté. Adapte les deux tests qui figent l'ancien défaut. Une configuration déjà enregistrée avec `fr,en` n'est pas réécrite : dis-le dans le compte rendu.
+4. `language` du journal : code BCP 47 strict ; `sk-ant-api03-ABC` est refusé, avec un test. Entiers de jetons limités à ce que la base accepte.
+5. Bref : caractère NUL refusé avec un message clair ; biographie vide refusée ; `origine` limitée à `BRIEF_ORIGINES`, précision libre dans un champ séparé et facultatif.
+6. Test : supprimer un livre qui a une édition traduite reliée à sa source. La base `_ancien` créée par le test est supprimée à la fin. Le nouveau test de base figure dans la garde de `gate.yml`.
+7. Quand le contrôle léger est vert, lance le contrôle complet à la main (`gh workflow run gate.yml --ref claude/tache-2-1-reglages-base`) et corrige jusqu'au vert, en gardant la PR en brouillon.
