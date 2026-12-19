@@ -7,6 +7,7 @@
  */
 
 import { erreurMotif } from "./garde";
+import { arrondirMontantUsd } from "./journal";
 import type { LlmTokens } from "./types";
 
 export const NANO_PAR_DOLLAR = 1_000_000_000n;
@@ -143,4 +144,21 @@ export function coutMaximal(body: Record<string, unknown>, model: string): bigin
   }
   const sortie = BigInt(typeof body["max_tokens"] === "number" ? body["max_tokens"] : 0);
   return entree * p.entree + sortie * p.sortie + recherches * PRIX_RECHERCHE_WEB_NANO;
+}
+
+/** Nano-dollars → décimal texte exact à 9 décimales utiles (« 2.9 », « 0.000000001 »). */
+export function nanoVersDecimal(nano: bigint): string {
+  if (nano < 0n) throw new RangeError("Un montant ne peut pas être négatif.");
+  const texte = nano.toString().padStart(10, "0");
+  const entier = texte.slice(0, -9);
+  const fraction = texte.slice(-9).replace(/0+$/, "");
+  return fraction === "" ? entier : `${entier}.${fraction}`;
+}
+
+/** Décimal texte (« 60.00 », « 1e-7 ») → nano-dollars, arrondi VERS LE HAUT. `null` si invalide. */
+export function decimalVersNano(texte: string): bigint | null {
+  const arrondi = arrondirMontantUsd(texte);
+  if (arrondi === null) return null;
+  const [entier = "0", fraction = ""] = arrondi.split(".");
+  return BigInt(entier) * NANO_PAR_DOLLAR + BigInt(fraction.padEnd(9, "0"));
 }

@@ -13,7 +13,7 @@
 
 import { readFile } from "node:fs/promises";
 import { BookForgeError } from "@bookforge/shared";
-import { createGateway, type LlmTransport } from "./gateway";
+import { createGateway, type GatewayOptions, type LlmTransport } from "./gateway";
 import { imageMediaType, SYSTEM_PROMPT } from "./claude-max";
 import { BasculeCles, type CleAnthropic } from "./cles-anthropic";
 import type { LlmJournal } from "./journal";
@@ -79,6 +79,8 @@ export interface ApiKeyOptions {
    * (`passerelleDuMode`) ; facultative ici pour que les tests de transport n'aient pas de base.
    */
   garde?: GardeDepense;
+  /** Résolution intention → modèle (défaut : anciens modèles ; `resolveModelNouveauLivre` pour un livre neuf). */
+  modelResolver?: GatewayOptions["modelResolver"];
 }
 
 /** Ce que l'appelant fournit à la conversation : la meta, la clé de prompt et l'effort. */
@@ -638,6 +640,7 @@ export function createApiKeyGateway(options: ApiKeyOptions): LlmGateway {
     journal: options.journal,
     queue: options.queue,
     availableModels: options.availableModels,
+    modelResolver: options.modelResolver,
     timeoutMs: options.timeoutMs,
     now: options.now,
     sleep: options.sleep,

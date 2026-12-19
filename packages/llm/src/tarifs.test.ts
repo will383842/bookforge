@@ -138,3 +138,20 @@ describe("coutMaximal", () => {
     expect(coutMaximal(body, "claude-sonnet-5-5")).toBe(((octets + 1n) / 2n) * 2_000n);
   });
 });
+
+describe("conversions décimal ↔ nano-dollars", () => {
+  it("aller-retour exact", async () => {
+    const { nanoVersDecimal, decimalVersNano } = await import("./tarifs");
+    expect(nanoVersDecimal(2_900_000_000n)).toBe("2.9");
+    expect(nanoVersDecimal(1n)).toBe("0.000000001");
+    expect(nanoVersDecimal(0n)).toBe("0");
+    expect(decimalVersNano("60.00")).toBe(60_000_000_000n);
+    expect(decimalVersNano("0.000000001")).toBe(1n);
+    expect(decimalVersNano("0.0000000011")).toBe(2n); // arrondi vers le haut
+    expect(decimalVersNano("abc")).toBeNull();
+    expect(decimalVersNano("-1")).toBeNull();
+    for (const n of [0n, 1n, 999_999_999n, 1_000_000_000n, 123_456_789_012n]) {
+      expect(decimalVersNano(nanoVersDecimal(n))).toBe(n);
+    }
+  });
+});

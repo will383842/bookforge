@@ -29,6 +29,7 @@ import {
   sauvegardeQuotidienneDuWorker,
 } from "./dispatch";
 import { startCommandConsumer } from "./commands";
+import { creerGardeParRun } from "./garde-depense";
 import { passerelleDuMode } from "./passerelle";
 import {
   DEFAULT_JOB_OPTIONS,
@@ -277,6 +278,8 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
           secretsDir: runtime.paths.secrets,
           // ADR-7 : chaque appel écrit sa ligne `LlmCall` AVANT de retourner (docs/05 §2).
           journal: createPrismaJournal(prisma, (message) => log.warn(message)),
+          // 2.4-a : en `api-key`, plafond et réserve avant chaque appel ; le livre se déduit du run.
+          garde: creerGardeParRun(prisma),
         })
       : { mode: "injectée" as const, gateway: options.gateway };
   log.info({ mode: choisie.mode }, "passerelle LLM choisie (docs/05 §1)");
