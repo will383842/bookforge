@@ -326,9 +326,11 @@ function prixPlancherBroche(entree: KdpKitInputParsed): string {
   const seuil = KDP_PRICING.printRates[devise as keyof typeof KDP_PRICING.printRates].seuil;
   return (
     `- **Prix plancher** : l'impression de ${entree.printPageCount} pages coûte ` +
-    `${impression.toFixed(2)} ${devise} ; KDP verse 50 % du prix hors taxe sous ${seuil.toFixed(2)} ${devise} et 60 % à partir de ce seuil, moins l'impression, donc ` +
-    `tout prix sous **${plancher.toFixed(2)} ${devise}** est refusé ou vous laisse une marge ` +
-    `nulle (annexe 99 K.3)
+    `${impression.toFixed(2)} ${devise} ; KDP verse 50 % du prix hors taxe sous ${seuil.toFixed(2)} ${devise}, 60 % dès ` +
+    `${seuil.toFixed(2)} ${devise}, moins l'impression. Sous **${plancher.toFixed(2)} ${devise}** ` +
+    `(prix hors taxe à saisir dans KDP), le prix est refusé ou ne vous laisse rien ` +
+    `(annexe 99 K.3). Passer de ${(seuil - 0.01).toFixed(2)} à ${seuil.toFixed(2)} ${devise} ` +
+    `augmente nettement votre part
 `
   );
 }

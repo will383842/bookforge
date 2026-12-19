@@ -36,14 +36,17 @@ export const KDP_PRICING = {
    * Les devises viennent de `@bookforge/shared` et ne sont plus recopiées ici : c'est le
    * schéma qui valide `KdpPrice.currency`, et deux tables de devises ont déjà laissé passer
    * un prix « 9,99 USD sur amazon.fr » à travers tout le kit sans un mot.
+   *
+   * `band70` : fourchette élargie par Amazon le 2026-07-07, lue le 2026-12-19 sur
+   * https://kdp.amazon.com/en_US/help/topic/G200634560.
    */
   marketplaces: {
-    com: { currency: KDP_MARKETPLACE_CURRENCY.com, band70: [2.99, 9.99], deliveryPerMb: 0.15 },
-    fr: { currency: KDP_MARKETPLACE_CURRENCY.fr, band70: [2.99, 9.99], deliveryPerMb: 0.12 },
-    de: { currency: KDP_MARKETPLACE_CURRENCY.de, band70: [2.99, 9.99], deliveryPerMb: 0.12 },
+    com: { currency: KDP_MARKETPLACE_CURRENCY.com, band70: [2.99, 12.99], deliveryPerMb: 0.15 },
+    fr: { currency: KDP_MARKETPLACE_CURRENCY.fr, band70: [2.69, 12.99], deliveryPerMb: 0.12 },
+    de: { currency: KDP_MARKETPLACE_CURRENCY.de, band70: [2.69, 12.99], deliveryPerMb: 0.12 },
     "co.uk": {
       currency: KDP_MARKETPLACE_CURRENCY["co.uk"],
-      band70: [1.99, 9.99],
+      band70: [1.77, 12.99],
       deliveryPerMb: 0.1,
     },
   },
@@ -64,18 +67,21 @@ export type Marketplace = keyof typeof KDP_PRICING.marketplaces;
 
 type DevisePapier = keyof typeof KDP_PRICING.printRates;
 
-/** La SEULE source du taux papier : 50 % sous le seuil de la devise, 60 % à partir de lui. */
-export function tauxPapier(prix: number, devise: string): number {
-  const bareme = (
-    KDP_PRICING.printRates as Record<string, (typeof KDP_PRICING.printRates)[DevisePapier]>
-  )[devise];
-  if (bareme === undefined) {
+/** Barème papier d'une devise ; une devise sans taux vérifié est refusée, jamais devinée. */
+function baremePapier(devise: string): (typeof KDP_PRICING.printRates)[DevisePapier] {
+  if (!Object.hasOwn(KDP_PRICING.printRates, devise)) {
     throw new BookForgeError(
       "CONFIG_INVALID",
-      `Aucun taux papier vérifié pour la devise ${devise} : calcul de redevance refusé.`,
+      `Aucun taux papier vérifié pour la devise ${devise} : calcul refusé.`,
       { devise },
     );
   }
+  return KDP_PRICING.printRates[devise as DevisePapier];
+}
+
+/** La SEULE source du taux papier : 50 % sous le seuil de la devise, 60 % à partir de lui. */
+export function tauxPapier(prix: number, devise: string): number {
+  const bareme = baremePapier(devise);
   return prix >= bareme.seuil ? bareme.tauxDes : bareme.tauxSous;
 }
 
@@ -85,16 +91,7 @@ export function tauxPapier(prix: number, devise: string): number {
  * (seuil, plafond(impression / 0,6)). Le − 1e-9 protège des erreurs d'arrondi flottant.
  */
 export function prixMinimumBroche(impression: number, devise: string): number {
-  const bareme = (
-    KDP_PRICING.printRates as Record<string, (typeof KDP_PRICING.printRates)[DevisePapier]>
-  )[devise];
-  if (bareme === undefined) {
-    throw new BookForgeError(
-      "CONFIG_INVALID",
-      `Aucun taux papier vérifié pour la devise ${devise} : prix minimum refusé.`,
-      { devise },
-    );
-  }
+  const bareme = baremePapier(devise);
   const plafond = (v: number): number => Math.ceil((v - 1e-9) * 100) / 100;
   const m50 = plafond(impression / bareme.tauxSous);
   if (m50 < bareme.seuil) return m50;
@@ -109,10 +106,10 @@ const marketplaceSchema = z.enum(
  * Arrondi COMMERCIAL au centime : le demi-centime monte, toujours. `Math.round(v*100)`
  * seul héritait du bruit flottant (0,35 × 6,30 = 2,204999… descendait à 2,20 quand
  * 0,35 × 4,30 = 1,505 montait à 1,51 — ±1 centime au hasard du flottant, casseur lot 6
- * B2). Le passage par `toFixed(3)` recolle la valeur sur sa décimale exacte AVANT
- * l'arrondi au centime.
+ * B2). On arrondit donc d'abord au millième, puis au centime. Pas de `toFixed(3)` : il lit
+ * le bruit flottant (0,145 rendait 0,14 au lieu de 0,15).
  */
-const centimes = (valeur: number): number => Math.round(Number(valeur.toFixed(3)) * 100) / 100;
+const centimes = (valeur: number): number => Math.round(Math.round(valeur * 1000) / 10) / 100;
 
 const ebookInputSchema = z
   .object({
@@ -165,8 +162,8 @@ export function ebookRoyalty(input: z.input<typeof ebookInputSchema>): EbookRoya
   const [min, max] = marche.band70;
   if (listPrice < min || listPrice > max) {
     throw new Error(
-      `Prix ${listPrice} ${marche.currency} hors fourchette 70 % (${min}–${max}, ` +
-        `soit « 2,99–9,99 » sur les marchés principaux) : choisissez le plan 35 %.`,
+      `Prix ${listPrice} ${marche.currency} hors fourchette 70 % (${min}–${max}) : ` +
+        `choisissez le plan 35 %.`,
     );
   }
   const sizeMb = fileSizeBytes / 1_048_576;

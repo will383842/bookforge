@@ -219,7 +219,7 @@ describe("le broché n'a AUCUN chiffre d'argent dans le kit", () => {
      * `printingCost` et `printRoyalty` savaient le calculer depuis le lot 6 ; aucun module
      * de production ne les appelait. Le kit contenait `interieur-print.pdf` et une étape
      * « Le broché » qui envoie fixer un prix — sans dire lequel est viable. Sous le plancher
-     * (impression ÷ 0,60), KDP refuse le prix, ou l'accepte à marge nulle.
+     * (50 % sous le seuil, 60 % dès lui), KDP refuse le prix, ou l'accepte à marge nulle.
      *
      * Le `pageCount` vient du PDF RÉELLEMENT paginé, jamais d'une estimation : c'est lui qui
      * décide du coût d'impression, donc du plancher. Une estimation par le nombre de mots se
@@ -239,6 +239,7 @@ describe("le broché n'a AUCUN chiffre d'argent dans le kit", () => {
     // = 6,30 €. Les deux nombres doivent être écrits, pas seulement le second.
     expect(readme).toMatch(/3[.,]15/);
     expect(readme).toMatch(/6[.,]30/);
+    expect(readme).toContain("prix hors taxe à saisir dans KDP");
   });
 
   it("SANS intérieur de broché, le kit ne parle pas de prix plancher", () => {

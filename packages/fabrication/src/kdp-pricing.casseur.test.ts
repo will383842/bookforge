@@ -60,19 +60,19 @@ describe("ebookRoyalty 70 % — le fichier énorme qui rend la redevance NÉGATI
   });
 });
 
-describe("bornes 2,99 / 9,99 au centime près", () => {
-  it("2,99 accepté, 2,98 refusé ; 9,99 accepté, 10,00 refusé (com)", () => {
+describe("bornes 2,99 / 12,99 au centime près", () => {
+  it("2,99 accepté, 2,98 refusé ; 12,99 accepté, 13,00 refusé (com)", () => {
     const args = { marketplace: "com" as const, fileSizeBytes: MB, plan: 70 as const };
     expect(ebookRoyalty({ ...args, listPrice: 2.99 }).plan).toBe(70);
-    expect(ebookRoyalty({ ...args, listPrice: 9.99 }).plan).toBe(70);
+    expect(ebookRoyalty({ ...args, listPrice: 12.99 }).plan).toBe(70);
     expect(() => ebookRoyalty({ ...args, listPrice: 2.98 })).toThrowError(/hors fourchette/);
-    expect(() => ebookRoyalty({ ...args, listPrice: 10.0 })).toThrowError(/hors fourchette/);
+    expect(() => ebookRoyalty({ ...args, listPrice: 13.0 })).toThrowError(/hors fourchette/);
   });
 
-  it("co.uk descend à 1,99 £ : 1,99 accepté, 1,98 refusé", () => {
+  it("co.uk descend à 1,77 £ : 1,77 accepté, 1,76 refusé", () => {
     const args = { marketplace: "co.uk" as const, fileSizeBytes: 0, plan: 70 as const };
-    expect(ebookRoyalty({ ...args, listPrice: 1.99 }).royalty).toBe(1.39); // 0,7 × 1,99 = 1,393
-    expect(() => ebookRoyalty({ ...args, listPrice: 1.98 })).toThrowError(/hors fourchette/);
+    expect(ebookRoyalty({ ...args, listPrice: 1.77 }).royalty).toBe(1.24); // 0,7 × 1,77 = 1,239
+    expect(() => ebookRoyalty({ ...args, listPrice: 1.76 })).toThrowError(/hors fourchette/);
   });
 
   it("le plan 35 REFUSE un prix sous le plancher KDP de 0,99 (corrigé au lot 10)", () => {
@@ -158,7 +158,7 @@ describe("printRoyalty — le prix minimum viable EXACT", () => {
     // 0,6 × 3,83 = 2,298 < 2,30, la redevance vraie est −0,002 — mais centimes(−0,002)
     // = −0 et « −0 < 0 » est FAUX (kdp-pricing.ts:146-147, l'arrondi passe AVANT la
     // garde) : le prix est accepté, redevance affichée 0,00. L'outil conseille et
-    // valide un prix que KDP rejette (le prix plancher KDP est impression/0,60).
+    // valide un prix que KDP rejette (le plancher était alors calculé à 60 % ; depuis le 2026-12-19, 50 % sous 9,99).
     expect(() => printRoyalty({ listPrice: 3.83, marketplace: "com", pageCount: 50 })).toThrowError(
       /négative/,
     );
@@ -204,7 +204,7 @@ describe("royaltyGrid — recommandation et prix invalides", () => {
   });
 
   it("prix hors fourchette 70 : la ligne le DIT (plan70 absent) au lieu de mentir", () => {
-    const [ligne] = royaltyGrid({ fileSizeBytes: MB, listPrices: { fr: 12.99 } });
+    const [ligne] = royaltyGrid({ fileSizeBytes: MB, listPrices: { fr: 13.99 } });
     expect(ligne?.plan70).toBeUndefined();
     expect(ligne?.recommendedPlan).toBe(35);
   });
