@@ -17,7 +17,19 @@ describe("faitsUtilisables", () => {
   it("couvre chaque statut de CROSS_CHECK_STATUSES", () => {
     for (const status of CROSS_CHECK_STATUSES) {
       const r = faitsUtilisables({ facts: [r2("f1")] }, { facts: [r3("f1", status)] });
-      expect(r.faits.length + r.ecartes.length).toBe(1);
+      expect(r.ecartes.length).toBe(status === "refute" ? 1 : 0);
+      expect(r.faits.length).toBe(status === "refute" ? 0 : 1);
+    }
+  });
+
+  it("deux verdicts pour un fait : le plus sévère l'emporte, quel que soit l'ordre", () => {
+    for (const ordre of [
+      [r3("f1", "refute"), r3("f1", "confirme")],
+      [r3("f1", "confirme"), r3("f1", "refute")],
+    ]) {
+      const r = faitsUtilisables({ facts: [r2("f1")] }, { facts: ordre });
+      expect(r.ecartes).toEqual(["f1"]);
+      expect(r.faits).toEqual([]);
     }
   });
 

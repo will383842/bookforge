@@ -34,8 +34,13 @@ describe("histoiresDuLivre", () => {
 
   it("récit avec accord de publication : vrais noms permis", () => {
     const [h] = histoiresDuLivre(null, [{ texte: "x", accordPublication: true }], rien);
-    expect(h?.consigne).not.toMatch(/change les noms/i);
-    expect(h?.consigne).toMatch(/accord/i);
+    expect(h?.consigne).toContain("vrais noms sont permis");
+  });
+
+  it("sans accord de publication : noms changés, vrais noms non permis", () => {
+    const [h] = histoiresDuLivre(null, [{ texte: "x", accordPublication: false }], rien);
+    expect(h?.consigne).toContain("Les noms sont changés");
+    expect(h?.consigne).not.toContain("vrais noms sont permis");
   });
 
   it("accord donné mais noms changés demandés : noms changés", () => {
@@ -82,6 +87,63 @@ describe("histoiresDuLivre", () => {
     const r3: { facts: FaitR3[] } = { facts: [{ factId: "f1", status: "refute", note: "n" }] };
     const r = histoiresDuLivre({ stories: [hist("h1")] }, [], { r2, r3 });
     expect(r).toHaveLength(1);
+    expect(r[0]?.consigne).toContain("Réserve");
+  });
+
+  it("id de fait lié absent de R3 : gardée avec réserve", () => {
+    const r = histoiresDuLivre({ stories: [hist("h1", undefined, { factIds: ["f9"] })] }, [], {
+      r2: null,
+      r3: { facts: [{ factId: "f1", status: "confirme", note: "n" }] },
+    });
+    expect(r[0]?.consigne).toContain("Réserve");
+  });
+
+  it("histoire sûre (id confirmé) : aucune réserve", () => {
+    const r = histoiresDuLivre({ stories: [hist("h1", undefined, { factIds: ["f1"] })] }, [], {
+      r2: null,
+      r3: { facts: [{ factId: "f1", status: "confirme", note: "n" }] },
+    });
+    expect(r[0]?.consigne).not.toContain("Réserve");
+  });
+
+  it("R3 contient refute puis confirme pour le même fait : histoire écartée", () => {
+    const r3: { facts: FaitR3[] } = {
+      facts: [
+        { factId: "f1", status: "refute", note: "n" },
+        { factId: "f1", status: "confirme", note: "n" },
+      ],
+    };
+    const r = histoiresDuLivre({ stories: [hist("h1", undefined, { factIds: ["f1"] })] }, [], {
+      r2: null,
+      r3,
+    });
+    expect(r).toEqual([]);
+  });
+
+  it("même source écrite avec http, www et barre finale : réfutée", () => {
+    const r2: { facts: FaitR2[] } = {
+      facts: [{ id: "f1", claim: "c", source: { url: "http://exemple.test/a" } }],
+    };
+    const r3: { facts: FaitR3[] } = { facts: [{ factId: "f1", status: "refute", note: "n" }] };
+    const r = histoiresDuLivre({ stories: [hist("h1", "https://www.exemple.test/a/")] }, [], {
+      r2,
+      r3,
+    });
+    expect(r).toEqual([]);
+  });
+
+  it("la casse du chemin compte : /A et /a sont deux pages", () => {
+    const r2: { facts: FaitR2[] } = {
+      facts: [{ id: "f1", claim: "c", source: { url: "https://exemple.test/A" } }],
+    };
+    const r3: { facts: FaitR3[] } = { facts: [{ factId: "f1", status: "refute", note: "n" }] };
+    const r = histoiresDuLivre({ stories: [hist("h1", "https://exemple.test/a")] }, [], { r2, r3 });
+    expect(r.map((h) => h.id)).toEqual(["h1"]);
+  });
+
+  it("récit d'auteur blanc ignoré, numérotation d'origine gardée", () => {
+    const r = histoiresDuLivre(null, [{ texte: "a" }, { texte: "   " }, { texte: "c" }], rien);
+    expect(r.map((h) => h.id)).toEqual(["auteur-1", "auteur-3"]);
   });
 
   it("fait lié seulement précaution : histoire gardée avec réserve", () => {
