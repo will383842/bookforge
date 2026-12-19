@@ -129,3 +129,9 @@ table {
 .en-cours {
   animation: pulsation-douce 1.8s ease-in-out infinite;
 }
+
+/* Une rangée d'étapes (liste ordonnée en flex) passe à la ligne plutôt que de déborder sur
+ * un écran étroit : les étiquettes sont plus larges avec la charte (14 px, gras). */
+main ol.flex {
+  flex-wrap: wrap;
+}
