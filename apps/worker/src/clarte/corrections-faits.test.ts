@@ -1333,3 +1333,39 @@ describe("PR 56 second passage, point 7 : mots composés et intervalles", () => 
     expect(p.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heure", () => {
+  it("les espaces au début et à la fin du passage cité sont ignorés", () => {
+    for (const claim of [" Il a 5 chats. ", "\u00a0Il a 5 chats.\u202f", "\tIl a 5 chats.\n"]) {
+      const p = sur("Début. Il a 5 chats. Fin.", { claim, suggestedText: "Il a 6 chats." }, [
+        fait("c", "Il a 6 chats."),
+      ]);
+      expect(p.nonCorriges).toEqual([]);
+      expect(p.corrections).toHaveLength(1);
+    }
+  });
+  it("une date de fait « 2021-03-04T00:00:00Z » est lue", () => {
+    const faits = [fait("d", "Ouverture du pont.", "2021-03-04T00:00:00Z")];
+    const ok = sur(
+      "Début. Ouvert le 3 mai 2020. Fin.",
+      { claim: "3 mai 2020", suggestedText: "4 mars 2021" },
+      faits,
+    );
+    expect(ok.corrections).toHaveLength(1);
+    const faux = sur(
+      "Début. Ouvert le 3 mai 2020. Fin.",
+      { claim: "3 mai 2020", suggestedText: "4 avril 2021" },
+      faits,
+    );
+    expect(faux.corrections).toEqual([]);
+  });
+  it("date ISO avec heure et fuseau écrite dans la phrase du fait", () => {
+    const faits = [fait("d", "Ouvert le 2021-03-04T10:00:00+01:00.")];
+    const ok = sur(
+      "Début. Ouvert le 3 mai 2020. Fin.",
+      { claim: "3 mai 2020", suggestedText: "4 mars 2021" },
+      faits,
+    );
+    expect(ok.corrections).toHaveLength(1);
+  });
+});

@@ -266,7 +266,7 @@ const MOIS_RE = Object.keys(MOIS)
 const SANS_LETTRE_AVANT = "(?<![\\p{L}\\d])";
 const SANS_LETTRE_APRES = "(?![\\p{L}\\d])";
 const RE_ISO = new RegExp(
-  `${SANS_LETTRE_AVANT}(\\d{4})-(\\d{1,2})-(\\d{1,2})${SANS_LETTRE_APRES}`,
+  `${SANS_LETTRE_AVANT}(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:T\\d{1,2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}(?::?\\d{2})?)?)?${SANS_LETTRE_APRES}`,
   "gu",
 );
 const RE_NUM = new RegExp(
@@ -485,7 +485,9 @@ function localiser(
 ):
   | { ok: true; piece: PieceACorriger; texte: string; debut: number }
   | { ok: false; motif: MotifNonCorrige; detail: string } {
-  const formes = [constat.claim, normaliserTypographie(constat.claim, langue)];
+  // Les espaces au début et à la fin du passage cité sont ignorés.
+  const claim = constat.claim.trim();
+  const formes = [claim, normaliserTypographie(claim, langue)];
   for (const forme of formes) {
     const parPiece = pieces.map((p) => ({ p, n: occurrences(p.content, forme).length }));
     const total = parPiece.reduce((s, x) => s + x.n, 0);
