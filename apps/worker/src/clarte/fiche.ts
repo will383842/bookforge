@@ -17,6 +17,11 @@ export interface OptionsControleFiches {
    * `prepare`. Défaut : vrai.
    */
   tensionEntreChapitres?: boolean;
+  /**
+   * Identifiants des faits que R3 a réfutés (4a.2-B) : un brief de chapitre ne les cite pas.
+   * Absent = rien à vérifier. L'appelant les lit avec `faitsEcartes(ctx)`.
+   */
+  faitsEcartes?: readonly string[];
 }
 
 const estRien = (texte: string): boolean =>
@@ -33,10 +38,18 @@ export function controlerFiches(
   const connues = new Set(options.histoiresConnues);
   const dernier = Math.max(0, ...sortie.briefs.map((b) => b.position));
   const tension = options.tensionEntreChapitres !== false;
+  const ecartes = new Set(options.faitsEcartes ?? []);
 
   for (const entree of sortie.briefs) {
     // Le numéro cité est la POSITION du chapitre, pas son rang dans le tableau.
     const n = entree.position;
+    for (const id of entree.brief.factIds ?? []) {
+      if (ecartes.has(id)) {
+        defauts.push(
+          `Chapitre ${n} : le fait « ${id} » est écarté (réfuté par le recoupement) : ne le cite pas dans ce brief.`,
+        );
+      }
+    }
     const fiche = entree.brief.clarte;
     if (!fiche) {
       defauts.push(`Chapitre ${n} : la fiche de clarté est absente.`);

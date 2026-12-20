@@ -1,5 +1,5 @@
 {
-  "maj": "2026-12-20",
+  "maj": "20/12/2026, 10 h 00",
   "explication_pourcentage": "Le pourcentage compte l'effort estimé, pas le nombre de tâches : 1 point vaut environ 100 lignes de code, et une tâche sans code vaut au moins 1 point. Une tâche compte seulement quand elle est terminée, relue et enregistrée. Le total est passé de 162 à 221 points le 19/12 : console complète (+23), autres langues (+31), page « Auteurs » (+3), recettes de chapitre mieux estimées (+2).",
   "lots": [
     {
@@ -188,12 +188,12 @@
         {
           "id": "3.2",
           "titre": "Sauvegarde et restauration",
-          "statut": "en_cours",
+          "statut": "fait",
           "repo": "bookforge",
           "pr": 63,
           "poids": 2,
           "dep": "3.1",
-          "qui": "Sonnet (cloud), relu par Opus : finitions",
+          "qui": "Sonnet (cloud), relu par Opus : fusionnée le 20/12",
           "concretement": "Sauvegarde toutes les 20 minutes et à chaque pause. Le livre final est gardé.",
           "pourquoi": "Ne jamais repayer un livre perdu.",
           "date_fait": null,
@@ -504,17 +504,16 @@
         {
           "id": "4a.2",
           "titre": "Tes histoires et les faits fiables",
-          "statut": "en_cours",
+          "statut": "fait",
           "repo": "bookforge",
-          "pr": 37,
+          "pr": 69,
           "poids": 6,
           "dep": "2.1, 1.7, 4a.3",
           "qui": "Sonnet (cloud)",
           "concretement": "Chaque histoire est sourcée, racontée par toi ou annoncée comme inventée. Les faits faux sont retirés avant d'écrire.",
           "pourquoi": "Captiver sans mentir.",
-          "date_fait": null,
-          "date_prevue": "2026-12-25",
-          "partiel": true
+          "date_fait": "2026-12-20",
+          "date_prevue": "2026-12-25"
         },
         {
           "id": "4a.3",
@@ -644,12 +643,12 @@
         {
           "id": "5.2",
           "titre": "Quatre juges et les lecteurs",
-          "statut": "en_cours",
+          "statut": "fait",
           "repo": "bookforge",
           "pr": 64,
           "poids": 7,
           "dep": "5.1, 1.7",
-          "qui": "Sonnet (cloud), relu par Opus : 5e passage",
+          "qui": "Sonnet (cloud), relu par Opus : fusionnée le 20/12",
           "concretement": "Clarté, harmonie, vérité, style. Chaque avis est lié à la version exacte du texte.",
           "pourquoi": "Moins de juges, mais fiables.",
           "date_fait": null,
@@ -689,12 +688,12 @@
         {
           "id": "5.5",
           "titre": "Faits faux réellement corrigés",
-          "statut": "en_cours",
+          "statut": "fait",
           "repo": "bookforge",
           "pr": 56,
           "poids": 2,
           "dep": "5.2",
-          "qui": "Sonnet (cloud), relu par Opus : 11e passage (adresses)",
+          "qui": "Sonnet (cloud), relu par Opus : fusionnée le 20/12",
           "concretement": "Le passage exact est remplacé, puis revérifié.",
           "pourquoi": "Aujourd'hui, la vérification finale ne change pas toujours le texte.",
           "date_fait": null,
@@ -753,17 +752,16 @@
         {
           "id": "6.2",
           "titre": "Schémas clairs et accordés au texte",
-          "statut": "en_audit",
+          "statut": "fait",
           "repo": "bookforge",
-          "pr": 28,
+          "pr": 61,
           "poids": 10,
           "dep": "6.1, 2.1",
           "qui": "Sonnet (cloud)",
           "concretement": "Mêmes mots et chiffres que le passage, lisibles sur papier et téléphone, retirés proprement si besoin.",
           "pourquoi": "Un schéma doit aider à comprendre.",
-          "date_fait": null,
-          "date_prevue": "2026-12-26",
-          "partiel": true
+          "date_fait": "2026-12-20",
+          "date_prevue": "2026-12-26"
         },
         {
           "id": "6.3",

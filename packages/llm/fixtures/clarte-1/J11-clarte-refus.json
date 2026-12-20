@@ -1,0 +1,44 @@
+{
+  "target": "visuel-interne",
+  "figKey": "schema-regle-3-2-1",
+  "seen": "Un organigramme vertical de cinq blocs : trois étapes de la règle, puis un losange « Sinistre ? » et un bloc de conclusion, reliés par des flèches pleines.",
+  "scores": [
+    {
+      "criterion": "lisibilite",
+      "score": 6.5,
+      "evidence": "Cinq blocs pour un message qui en demande trois : l'œil fait deux arrêts de trop avant de comprendre."
+    },
+    {
+      "criterion": "message-compris",
+      "score": 6.8,
+      "evidence": "Le losange « Sinistre ? » introduit une bifurcation qui n'existe pas dans le propos — la règle n'est pas conditionnelle."
+    },
+    {
+      "criterion": "conformite-charte",
+      "score": 8.6,
+      "evidence": "Formes et flèches du vocabulaire de la charte, libellés dans la longueur imposée."
+    },
+    {
+      "criterion": "encombrement",
+      "score": 6.2,
+      "evidence": "Cinq éléments là où le message unique en réclame trois : l'encombrement dilue la règle."
+    }
+  ],
+  "overall": 6.8,
+  "threshold": 8.5,
+  "passed": false,
+  "charges": [
+    {
+      "criterion": "encombrement",
+      "severity": "important",
+      "observation": "Le schéma enchaîne cinq blocs dont un losange de décision et une conclusion narrative.",
+      "zone": "moitié inférieure du flux",
+      "correction": "Réduire aux trois blocs de la règle (3 copies, 2 supports, 1 hors site) et supprimer la bifurcation."
+    }
+  ],
+  "textDetected": false,
+  "einkReadable": true,
+  "secondsToUnderstand": 7,
+  "decision": "regenerer",
+  "regenerationBrief": "Trois blocs, pas cinq : garder « 3 copies », « 2 supports », « 1 copie hors site », supprimer le losange « Sinistre ? » et la conclusion — le message unique est la règle, pas son dénouement."
+}
