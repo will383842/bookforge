@@ -3,8 +3,8 @@
 #
 # Deux entrées seulement : `commande` (JSON, lu par `lireCommande`) et `passage` (réservé au relais).
 # Aucune entrée n'est écrite dans un `run:` NI dans un `env:` (GitHub imprime les `env:` d'une étape) :
-# le script lit `inputs` dans le fichier `GITHUB_EVENT_PATH`. Seule exception : `passage`, transmis
-# par la sortie de la première tâche, APRÈS validation.
+# le script lit `inputs` dans le fichier `GITHUB_EVENT_PATH`, `passage` compris : le contrôle du
+# passage est refait par chaque tâche avec l'acteur et la tentative de l'exécution en cours.
 # GitHub ne propose `workflow_dispatch` que si ce fichier existe sur la branche par défaut (main).
 name: livre
 
@@ -127,7 +127,6 @@ jobs:
         if: needs.preparer.outputs.type != 'arreter'
         env:
           PAIEMENT_DEMANDE: ${{ needs.preparer.outputs.paiement }}
-          PASSAGE: ${{ needs.preparer.outputs.passage }}
         run: pnpm exec tsx scripts/ecrire-livre.ts paiement
 
       # Écriture « api » : les trois clés, rien d'autre.
@@ -135,7 +134,6 @@ jobs:
         id: ecrire_api
         if: needs.preparer.outputs.type != 'arreter' && steps.paiement.outputs.paiement == 'api'
         env:
-          PASSAGE: ${{ needs.preparer.outputs.passage }}
           PAIEMENT: ${{ steps.paiement.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}
           GH_TOKEN: ${{ github.token }}
@@ -149,7 +147,6 @@ jobs:
         id: ecrire_forfait
         if: needs.preparer.outputs.type != 'arreter' && steps.paiement.outputs.paiement == 'forfait'
         env:
-          PASSAGE: ${{ needs.preparer.outputs.passage }}
           PAIEMENT: ${{ steps.paiement.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}
           GH_TOKEN: ${{ github.token }}

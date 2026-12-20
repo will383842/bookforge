@@ -34,6 +34,25 @@ function ordre(): string[] {
   );
 }
 
+const script = readFileSync(join(__dirname, "../../scripts/ecrire-livre.ts"), "utf8");
+
+/** Le corps d'une fonction du script (de `async function nom` à la suivante). */
+function fonction(nom: string): string {
+  const debut = script.indexOf(`async function ${nom}(`);
+  expect(debut, `fonction ${nom}`).toBeGreaterThan(-1);
+  const suite = script.slice(debut + 1).search(/\n(?:async )?function |\nconst mode/);
+  return script.slice(debut, suite === -1 ? undefined : debut + 1 + suite);
+}
+
+describe("le contrôle du passage est refait par l'exécution en cours (PR 48 second passage, point 4)", () => {
+  it("`ecrire` et `relayerMode` appellent `controlerExecution` ; aucune sortie de `preparer` ne porte le passage", () => {
+    expect(fonction("ecrire")).toContain("controlerExecution(");
+    expect(fonction("relayerMode")).toContain("controlerExecution(");
+    expect(code).not.toMatch(/^ +PASSAGE: /m);
+    expect(script).not.toMatch(/env\("PASSAGE"\)/);
+  });
+});
+
 describe("livre.yml", () => {
   it("l'heure de départ est prise à la TOUTE première étape, avant l'extraction du code", () => {
     const noms = ordre();

@@ -7,3 +7,4 @@ export * from "./raisons";
 export * from "./passages";
 export * from "./relais";
 export * from "./journal";
+export * from "./evenement";

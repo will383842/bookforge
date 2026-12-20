@@ -33,6 +33,8 @@ import {
   estDoublon,
   journalFiltre,
   lireEntrees,
+  lireEvenement,
+  controlerExecution,
   nomDePassage,
   passageAutorise,
   passageEnAttenteParmi,
@@ -120,23 +122,11 @@ function lancerRelais(stdin: string): Promise<void> {
 
 /**
  * Les entrées de l'exécution, lues dans le fichier d'événement de GitHub : jamais dans `env:` ni
- * dans un `run:` (GitHub imprime les `env:` d'une étape). `passage` : la sortie validée de la
- * première tâche si elle existe, sinon l'entrée brute (validée ensuite par `lireEntrees`).
+ * dans un `run:` (GitHub imprime les `env:` d'une étape). Le numéro de passage vient de ce fichier,
+ * jamais d'une sortie de la première tâche (une relance partielle les réutilise).
  */
-function lireEvenement(): { commande: string; passage: string } {
-  try {
-    const brut = JSON.parse(readFileSync(env("GITHUB_EVENT_PATH"), "utf8")) as {
-      inputs?: { commande?: unknown; passage?: unknown };
-    };
-    const c = brut.inputs?.commande;
-    const p = brut.inputs?.passage;
-    return {
-      commande: typeof c === "string" ? c : "",
-      passage: env("PASSAGE") !== "" ? env("PASSAGE") : typeof p === "string" ? p : "",
-    };
-  } catch {
-    return { commande: "", passage: "" };
-  }
+function lireEv(): { commande: string; passage: string } {
+  return lireEvenement(process.env, (chemin) => readFileSync(chemin, "utf8"));
 }
 
 function ecrireSorties(texte: string): void {
@@ -145,7 +135,7 @@ function ecrireSorties(texte: string): void {
 }
 
 async function preparer(): Promise<number> {
-  const e = lireEntrees(lireEvenement());
+  const e = lireEntrees(lireEv());
   if (!e.ok) {
     process.stderr.write(`Refus : ${e.raison}\n`);
     return 1;
@@ -193,11 +183,18 @@ async function preparer(): Promise<number> {
 
 async function ecrire(): Promise<number> {
   const debut = Number(env("DEBUT_MS")) || Date.now();
-  const evenement = lireEvenement();
+  const evenement = lireEv();
   const commandeBrute = evenement.commande;
   const e = lireEntrees(evenement);
   if (!e.ok) {
     process.stderr.write(`Refus : ${e.raison}\n`);
+    return 1;
+  }
+  // Refait ici, avec l'acteur et la tentative de CETTE exécution : une relance partielle réutilise
+  // les sorties de la première tâche, qui ne prouvent plus rien.
+  const autorise = controlerExecution(e.passage, process.env);
+  if (!autorise.ok) {
+    process.stderr.write(`Refus : ${autorise.raison}\n`);
     return 1;
   }
   const demande = (PAIEMENTS as readonly string[]).includes(env("PAIEMENT"))
@@ -293,7 +290,7 @@ async function ecrire(): Promise<number> {
 
 /** « Arrêter » : une pause posée dans la base. Aucune passerelle, aucune clé. */
 async function arreter(): Promise<number> {
-  const evenement = lireEvenement();
+  const evenement = lireEv();
   const e = lireEntrees(evenement);
   if (!e.ok || e.type !== "arreter") {
     process.stderr.write("Refus : demande d'arrêt illisible.\n");
@@ -329,7 +326,7 @@ async function arreter(): Promise<number> {
 
 /** Le paiement, lu dans le bref ENREGISTRÉ du livre ; introuvable = échec au message fixe. */
 async function paiement(): Promise<number> {
-  const e = lireEntrees(lireEvenement());
+  const e = lireEntrees(lireEv());
   if (!e.ok) {
     process.stderr.write(`Refus : ${e.raison}\n`);
     return 1;
@@ -361,11 +358,17 @@ async function paiement(): Promise<number> {
 
 /** Le relais : aucune clé ici. Un échec ne dit qu'un code et fait échouer le job (livre reprenable). */
 async function relayerMode(): Promise<number> {
-  const evenement = lireEvenement();
+  const evenement = lireEv();
   const suivant = Number(env("PASSAGE_SUIVANT"));
   const e = lireEntrees(evenement);
   if (!e.ok || !/^[2-6]$/.test(env("PASSAGE_SUIVANT")) || suivant !== e.passage + 1) {
     process.stderr.write("Refus : passage suivant illisible.\n");
+    return 1;
+  }
+  // Avant le relais aussi : acteur et tentative de l'exécution EN COURS.
+  const autorise = controlerExecution(e.passage, process.env);
+  if (!autorise.ok) {
+    process.stderr.write(`Refus : ${autorise.raison}\n`);
     return 1;
   }
   const r = await envoyerRelais({
