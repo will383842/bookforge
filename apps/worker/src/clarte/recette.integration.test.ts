@@ -57,10 +57,6 @@ let prisma: PrismaClient | undefined;
 let socleErreur: string | undefined;
 let personaId = "";
 let moldId = "";
-let narrationId = "";
-let recetteOuverture = "";
-let recetteMoteur = "";
-let sourcesAnalyse: string[] = [];
 
 function exige<T>(ctx: TestContext, valeur: T | undefined, quoi: string): T {
   if (socleErreur !== undefined) ctx.skip(socleErreur);
@@ -123,14 +119,6 @@ beforeAll(async () => {
     await runSeeds(prisma, { onWarning: () => {} });
     personaId = (await prisma.authorPersona.findFirstOrThrow()).id;
     moldId = (await prisma.mold.findFirstOrThrow({ where: { key: "guide" } })).id;
-    const profil = await prisma.narrationProfile.findFirstOrThrow({
-      where: { name: "Fable à deux mentors" },
-    });
-    narrationId = profil.id;
-    const meca = narrationMechanicsSchema.parse(profil.mechanics);
-    recetteOuverture = meca.recette?.ouverture ?? "";
-    recetteMoteur = meca.recette?.moteur ?? "";
-    sourcesAnalyse = meca.analysisSources;
   } catch (error) {
     socleErreur = `socle de test indisponible : ${errorMessage(error)}`;
   }
@@ -203,93 +191,106 @@ describe("briefValide reçoit l'option dans buildContext (PR 51, point 7)", () =
   });
 });
 
-describe("livre simulé « clarte-1 », style d'après un livre : la recette part, aucun nom ne part", () => {
-  const demandes: { stepKey: string; promptKey: string; compiled: string }[] = [];
-  let echecs: { stepKey: string; message: string }[] = [];
-  let executees: string[] = [];
+describe.each(["Fable à deux mentors", "Frontal provocateur"])(
+  "livre simulé « clarte-1 », style d'après un livre, profil « %s » : la recette part, aucun nom ne part",
+  (nomProfil) => {
+    let narrationDuProfil = "";
+    let ouvertureDuProfil = "";
+    let moteurDuProfil = "";
+    let sourcesDuProfil: string[] = [];
+    const demandes: { stepKey: string; promptKey: string; compiled: string }[] = [];
+    let echecs: { stepKey: string; message: string }[] = [];
+    let executees: string[] = [];
 
-  beforeAll(async () => {
-    if (prisma === undefined) return;
-    const client = prisma;
-    const bookId = await livre(client, "Guide de la recette", {
-      ...BREF,
-      chaine: "clarte-1",
-      style: { cle: "dialogue", livreModele: { titre: TITRE_MODELE, auteur: AUTEUR_MODELE } },
-    });
-    await client.book.update({ where: { id: bookId }, data: { narrationId } });
-    const { runId } = await launchRun(client, { bookId });
-    const complet = createMockGateway({
-      journal: createPrismaJournal(client, () => {}),
-      sleep: async () => {},
-      fixtures: {
-        "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
-        "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
-      },
-    });
-    const gateway: LlmGateway = {
-      async run<T>(request: LlmRequest): Promise<LlmResult<T>> {
-        demandes.push({
-          stepKey: request.meta.stepKey ?? "",
-          promptKey: request.promptKey,
-          compiled: request.compiled,
-        });
-        return complet.run<T>(request);
-      },
-    };
-    const deps: ExecutorDeps = { prisma: client, gateway, templates: TEMPLATES, log };
-    const resultat = await driveRun(deps, runId, {
-      maxSteps: 400,
-      stopBefore: (pas) => pas.key === "I1",
-    });
-    executees = resultat.executed;
-    echecs = resultat.failed;
-  }, 300_000);
+    beforeAll(async () => {
+      if (prisma === undefined) return;
+      const client = prisma;
+      const profil = await client.narrationProfile.findFirstOrThrow({ where: { name: nomProfil } });
+      const meca = narrationMechanicsSchema.parse(profil.mechanics);
+      narrationDuProfil = profil.id;
+      ouvertureDuProfil = meca.recette?.ouverture ?? "";
+      moteurDuProfil = meca.recette?.moteur ?? "";
+      sourcesDuProfil = meca.analysisSources;
+      const bookId = await livre(client, "Guide de la recette", {
+        ...BREF,
+        chaine: "clarte-1",
+        style: { cle: "dialogue", livreModele: { titre: TITRE_MODELE, auteur: AUTEUR_MODELE } },
+      });
+      await client.book.update({ where: { id: bookId }, data: { narrationId: narrationDuProfil } });
+      const { runId } = await launchRun(client, { bookId });
+      const complet = createMockGateway({
+        journal: createPrismaJournal(client, () => {}),
+        sleep: async () => {},
+        fixtures: {
+          "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
+          "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
+        },
+      });
+      const gateway: LlmGateway = {
+        async run<T>(request: LlmRequest): Promise<LlmResult<T>> {
+          demandes.push({
+            stepKey: request.meta.stepKey ?? "",
+            promptKey: request.promptKey,
+            compiled: request.compiled,
+          });
+          return complet.run<T>(request);
+        },
+      };
+      const deps: ExecutorDeps = { prisma: client, gateway, templates: TEMPLATES, log };
+      const resultat = await driveRun(deps, runId, {
+        maxSteps: 400,
+        stopBefore: (pas) => pas.key === "I1",
+      });
+      executees = resultat.executed;
+      echecs = resultat.failed;
+    }, 300_000);
 
-  it("aucune étape en échec, le livre va au manuscrit complet", (ctx) => {
-    exige(ctx, prisma, "base");
-    expect(echecs.map((e) => `${e.stepKey} → ${e.message}`)).toEqual([]);
-    expect(executees).toContain("MANUSCRIT-COMPLET");
-  });
+    it("aucune étape en échec, le livre va au manuscrit complet", (ctx) => {
+      exige(ctx, prisma, "base");
+      expect(echecs.map((e) => `${e.stepKey} → ${e.message}`)).toEqual([]);
+      expect(executees).toContain("MANUSCRIT-COMPLET");
+    });
 
-  it("la recette du profil part dans A1, A3, A4, E2, E3 et E5", (ctx) => {
-    exige(ctx, prisma, "base");
-    expect(recetteOuverture).not.toBe("");
-    for (const promptKey of [
-      "A1-architecte",
-      "A3-bible-du-livre",
-      "A4-briefs-chapitres",
-      "E2-ouverture-chapitre",
-      "E3-redacteur-chapitre",
-      "E5-intro-magistrale",
-    ]) {
-      const liste = demandes.filter((d) => d.promptKey === promptKey);
-      expect(liste.length, promptKey).toBeGreaterThan(0);
-      for (const d of liste) {
-        // E3 ne reçoit pas le champ « Ouverture » (PR 62, point 5) : on y cherche le moteur.
-        const marque = promptKey === "E3-redacteur-chapitre" ? recetteMoteur : recetteOuverture;
-        expect(d.compiled, `${d.stepKey} : recette`).toContain(marque);
+    it("la recette du profil part dans A1, A3, A4, E2, E3 et E5", (ctx) => {
+      exige(ctx, prisma, "base");
+      expect(ouvertureDuProfil).not.toBe("");
+      for (const promptKey of [
+        "A1-architecte",
+        "A3-bible-du-livre",
+        "A4-briefs-chapitres",
+        "E2-ouverture-chapitre",
+        "E3-redacteur-chapitre",
+        "E5-intro-magistrale",
+      ]) {
+        const liste = demandes.filter((d) => d.promptKey === promptKey);
+        expect(liste.length, promptKey).toBeGreaterThan(0);
+        for (const d of liste) {
+          // E3 ne reçoit pas le champ « Ouverture » (PR 62, point 5) : on y cherche le moteur.
+          const marque = promptKey === "E3-redacteur-chapitre" ? moteurDuProfil : ouvertureDuProfil;
+          expect(d.compiled, `${d.stepKey} : recette`).toContain(marque);
+        }
       }
-    }
-  });
-
-  it("aucune demande ne contient le titre ni l'auteur du livre modèle, ni une source d'analyse", (ctx) => {
-    exige(ctx, prisma, "base");
-    expect(demandes.length).toBeGreaterThan(20);
-    const noms = [TITRE_MODELE, AUTEUR_MODELE, ...sourcesAnalyse];
-    const verdict = chercherInspirations(
-      demandes.map((d) => ({ ou: d.stepKey, texte: d.compiled })),
-      noms,
-    );
-    expect(verdict.trouves).toEqual([]);
-    expect(verdict.etat).toBe("reussi");
-  });
-
-  it("aucune demande ne dépasse la borne de son gabarit", (ctx) => {
-    exige(ctx, prisma, "base");
-    const trop = demandes.filter((d) => {
-      const max = TEMPLATES.get(d.promptKey)?.maxChars;
-      return max !== undefined && d.compiled.length > max;
     });
-    expect(trop.map((d) => `${d.stepKey} ${d.compiled.length}`)).toEqual([]);
-  });
-});
+
+    it("aucune demande ne contient le titre ni l'auteur du livre modèle, ni une source d'analyse", (ctx) => {
+      exige(ctx, prisma, "base");
+      expect(demandes.length).toBeGreaterThan(20);
+      const noms = [TITRE_MODELE, AUTEUR_MODELE, ...sourcesDuProfil];
+      const verdict = chercherInspirations(
+        demandes.map((d) => ({ ou: d.stepKey, texte: d.compiled })),
+        noms,
+      );
+      expect(verdict.trouves).toEqual([]);
+      expect(verdict.etat).toBe("reussi");
+    });
+
+    it("aucune demande ne dépasse la borne de son gabarit", (ctx) => {
+      exige(ctx, prisma, "base");
+      const trop = demandes.filter((d) => {
+        const max = TEMPLATES.get(d.promptKey)?.maxChars;
+        return max !== undefined && d.compiled.length > max;
+      });
+      expect(trop.map((d) => `${d.stepKey} ${d.compiled.length}`)).toEqual([]);
+    });
+  },
+);

@@ -1305,3 +1305,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : `clarte/recette.ts` (`recettePourPrompt`, `plageHistoires`, `neutraliser` déplacée), blocs recette dans A1, A3, A4, E2, E3, E5 ; E2 remplace la règle de scène concrète ; règles d'E3 réécrites (réponse dans le chapitre, tension seulement entre chapitres) ; recette dans l'empreinte ; plage d'histoires contrôlée sur les fiches d'A4 ; tests des raccordements `alignerChaine` et `briefValide` de la PR 51 (mutation vérifiée) ; tests rouges avant le code.
 - Décisions : D-195 (dont un écart : une ligne dans `execute.ts`, minimum d'histoires abaissé selon R4).
 - Dette : texte des règles et nombre d'histoires par style à régler après l'essai 1.7 ; style « d'après un livre » sans recette dérivée (profil choisi servi) ; `visuals.casseur.test.ts` et `sauvegarde-battement.test.ts` échouent déjà sans mes changements (environnement local sans navigateur ni `pg_dump`).
+
+## 4a.3-B — corrections PR 62 (D-195)
+
+- Fait : fusion de `lot-1-clarte` ; E3 : la Fin de la recette règle la conclusion puis une seule phrase ouvre sur la suite (dernier chapitre : aucune) ; E2 : « Place du principe » concerne le chapitre, phrase d'ouverture à un seul sens ; E3 ne reçoit pas le champ « Ouverture » ; tests des textes complets d'E2 et d'E3 pour chaque style, test d'empreinte à règle réécrite, test d'intégration pour deux styles. `execute.ts`, `VERSION_CLARTE`, gabarits et ancienne chaîne inchangés.
+- Décisions : D-195 complétée.
+- Dette : test d'intégration non exécuté hors CI (pas de base locale) ; texte des règles toujours provisoire (essai 1.7).
