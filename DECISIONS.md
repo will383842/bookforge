@@ -7524,6 +7524,20 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
+## 3.8e — Mes livres, Suivi, accords (écarts et choix)
+
+- **Source choisie dans `lib/livres/serveur.ts`, pas dans `lib/source/index.ts`.** `BOOKFORGE_CONSOLE_SOURCE=exemples` (refusée en production sauf `BOOKFORGE_E2E=1`) est lue par `choisirSource` (`lib/source-exemples/`). `index.ts` et `actions.ts` de 3.8b ne sont pas dans la liste de 3.8e : les écrans passent par `lib/livres/actions.ts`, qui appelle `envoyerCommande` en production et la source factice seulement en mode exemples.
+- **« Prise en compte ».** `commandesTraitees` n'existe pas encore dans `etat.json` (3.8a, point F de CONSIGNE-3-8B). L'écran montre « En attente de prise en compte » après l'envoi, et ne dit jamais « fait ». La lecture de `commandesTraitees` reste à brancher quand le contrat l'ajoute (non vérifié). Les refus visibles sont ceux de `envoyer` (empreinte périmée, état incompatible, raison du moteur).
+- **Livre illisible.** La vraie source ignore un état invalide sans le signaler : la carte d'erreur n'est donc prouvée qu'avec la source d'exemples (`listerIllisibles`). À exposer côté 3.8b.
+- **Imports relatifs vers `packages/shared/src/console/`** : l'index de `@bookforge/shared` tire `node:fs` (casse le bundle navigateur) et ne réexporte pas les exemples. Zone single-writer : pas d'export ajouté.
+- **`/` sans clé GitHub** : la page montre l'ancienne bibliothèque (code déplacé dans `lib/livres/ancienne-bibliotheque.tsx`) avec un bandeau explicatif, pour ne pas cacher les anciens livres ; `/?vue=anciens` y mène toujours. Les anciens tests e2e qui visitent `/` restent donc valables.
+- **`lib/navigation.ts`** : seul `suivi.disponible` passe à `true`. `navigation.test.ts` encodait la liste des onglets disponibles : ses deux attentes ajoutent « suivi » (aucune assertion supprimée).
+- **Aucun lien « Ajouter une langue »** tant que l'onglet Langues n'est pas disponible (règle 10).
+- **Remarques et identifiants** : remarque gardée en `localStorage` (clé avec empreinte) ; un identifiant de commande par intention, créé par le serveur à l'affichage.
+- **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
+
+## D-176 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
 ## D-168 — Cinquième profil de narration, neutre (4a.3-A)
 
 **Quoi.** Ajout du profil « Voix frontale qui démonte les idées reçues » : le style franc de la
@@ -7627,6 +7641,8 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 écriture sans `Origin` exact 403. CSP à nonce : une page rendue statiquement n'aurait plus de
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
+
+- **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
 
 ## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
 
@@ -7887,6 +7903,15 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
   ancien livre sans plafond via cette commande. `launchUpdateRun` en pose déjà un (60 $ par défaut).
 - Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
   `neutraliserReponses` (3.5-b les reprend).
+## D-3.8e-PR25 — Suivi : corrections de la relecture de la PR 25
+
+**Quoi.** (1) Une commande envoyée est suivie jusqu'à son issue : l'état du livre est relu (5 s puis toutes les 20 s, 12 lectures au plus, jamais onglet caché) et `commandesTraitees` est rapprochée par identifiant avec `lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f (aucune seconde logique). Après la borne : « actualise ». (2) Un identifiant par intention : le même seulement pour un nouvel essai strictement identique après « incertaine » ; sinon un nouvel identifiant demandé au serveur. Plus de repli sur l'identifiant d'une autre commande. (3) La remarque gardée localement est effacée seulement à l'issue « acceptée », aussi dans « À revoir : partie ». (4) Donnée du cache : gestes et réponses désactivés, avec la raison. (5) Livres illisibles : la vraie source les rend déjà dans `problemes` (3.8b fusionnée) ; l'écran les affiche, la détection par `"listerIllisibles" in s` ne sert plus qu'à la source d'exemples, typée. (6) Date de dernière lecture : `null` quand aucune lecture n'a réussi. (7) Origine invalide : message propre, jamais « Ancien livre ».
+
+**Pourquoi.** Arbitrage du pilote, PR 25. Le refus tardif du moteur n'était jamais montré.
+
+**Écart.** La source d'exemples gagne trois options de test (`refusTardif`, `livresDuCache`, traces `commandesTraitees`) ; `lib/source/` n'est pas touché. Les tests de composants (.tsx) ne sont pas collectés par vitest : la logique est pure et testée, l'affichage l'est par Playwright (contrôle complet, base requise).
+
+**Impact.** Ports e2e 4795 à 4797 inchangés. Seuil de couverture 87 % inchangé.
 
 ## D-170 — Faits et histoires (4a.2-A) : verdict le plus sévère, réserve sur lien incertain
 
