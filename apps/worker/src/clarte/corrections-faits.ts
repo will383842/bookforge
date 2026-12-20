@@ -586,9 +586,6 @@ export function preparerCorrections(
       raisonAValider = aValider(
         ligneAvant(contenu, debut, fin, contenu.slice(debut, fin)),
         ligneAvant(contenu, debut, fin, after),
-        langue,
-        cites,
-        { chapitre: contenu },
       );
       fait = cites[0];
     } else if (c.recommendation === "supprimer") {

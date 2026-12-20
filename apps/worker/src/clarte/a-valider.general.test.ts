@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { aValider, type Condition } from "./a-valider.js";
 
 /**
- * Test général de la liste fermée « à valider » (PR 56, septième passage, D-190) : 3 000
+ * Test général de la liste fermée « à valider » (PR 56, huitième passage, D-190) : 3 000
  * corrections engendrées à graine fixe, en français et en anglais (remplacer, ajouter, retirer,
  * permuter des mots ; signes, séparateurs, accents, contractions anglaises, noms propres,
- * typographie). Un oracle écrit ICI, sans appeler le module, dit si une correction appartient à
- * l'un des deux cas automatiques (typographie ; orthographe d'un nom propre — le troisième cas,
- * la suppression d'une phrase, ne passe pas par `aValider`). Toute correction que le module pose
- * seule doit être permise par l'oracle. Chaque condition retirée seule doit faire rougir le test.
+ * typographie). Deux oracles écrits ICI, sans appeler le module : (1) la typographie canonique,
+ * (2) la règle brute : hors guillemets, apostrophes, espaces et points de suspension, les lettres
+ * et les chiffres sont identiques avant et après. Toute correction posée seule doit satisfaire les
+ * deux. La suppression d'une phrase ne passe pas par `aValider`. Chaque condition retirée seule
+ * doit faire rougir le test.
  */
 
 function graine(seed: number): () => number {
@@ -43,7 +44,7 @@ function canon(s: string): string {
     else if (c === "’") sortie += "'";
     else sortie += c;
   }
-  return sortie.split("...").join("…").split("oe").join("œ");
+  return sortie.split("...").join("…");
 }
 
 function zone(a: string, b: string): [number, number, number] {
@@ -77,90 +78,13 @@ function oracleTypo(a: string, b: string): boolean {
   return !chiffreProche(a.normalize("NFC"), p, ea) && !chiffreProche(b.normalize("NFC"), p, eb);
 }
 
-const TEMPS_ORACLE = new Set(
-  (
-    "mars mai juin avril janvier juillet octobre noel paques toussaint hiver ete automne " +
-    "printemps lundi mardi dimanche siecle siecles an ans annee mois semaine jour jours " +
-    "heure heures nuit nuits hier demain avant apres depuis vers monday sunday june march " +
-    "april may christmas easter summer winter autumn spring century years year before after " +
-    "since until yesterday tomorrow day days hour week night"
-  ).split(" "),
-);
-const norm = (s: string): string => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-const tempsOr = (m: string): boolean =>
-  TEMPS_ORACLE.has(norm(m)) || TEMPS_ORACLE.has(norm(m).replace(/s$/, ""));
-
-function levenshtein(x: string, y: string): number {
-  const A = [...x];
-  const B = [...y];
-  const d: number[][] = [];
-  for (let i = 0; i <= A.length; i += 1) {
-    d[i] = [];
-    for (let j = 0; j <= B.length; j += 1) {
-      d[i]![j] =
-        i === 0
-          ? j
-          : j === 0
-            ? i
-            : Math.min(
-                d[i - 1]![j]! + 1,
-                d[i]![j - 1]! + 1,
-                d[i - 1]![j - 1]! + (A[i - 1] === B[j - 1] ? 0 : 1),
-              );
-    }
-  }
-  return d[A.length]![B.length]!;
-}
-
-const DECOUPE = /([\p{L}\p{M}\p{N}]+)/u;
-
-function debutOr(avantMot: string): boolean {
-  const t = avantMot.replace(/[\s"«“‘'(\[]+$/u, "");
-  if (t === "") return true;
-  if (/(^|[^\p{L}])(\p{L}|mr|mrs|ms|mme|mlle|dr|pr|st|prof)\.$/iu.test(t)) return false;
-  return /[.!?…:]$/u.test(t) || /\n\s*$/.test(avantMot);
-}
-
-function oracleNom(
-  a: string,
-  b: string,
-  langue: string,
-  fait: string | null,
-  chapitre: string,
-): boolean {
-  if (fait === null || !(langue === "fr" || langue === "en")) return false;
-  const pa = a.normalize("NFC").split(DECOUPE);
-  const pb = b.normalize("NFC").split(DECOUPE);
-  if (pa.length !== pb.length) return false;
-  const diff: number[] = [];
-  for (let i = 0; i < pa.length; i += 1) if (pa[i] !== pb[i]) diff.push(i);
-  if (diff.length !== 1) return false;
-  const i = diff[0]!;
-  if (i % 2 === 0) return false; // un séparateur change : pas un mot
-  const vieux = pa[i]!;
-  const neuf = pb[i]!;
-  if (!/^\p{Lu}/u.test(vieux) || !/^\p{Lu}/u.test(neuf)) return false;
-  if (/\p{N}/u.test(vieux + neuf)) return false;
-  if (vieux.length < 4 || neuf.length < 4) return false;
-  const nu = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "");
-  if (!(levenshtein(vieux, neuf) === 1 || nu(vieux) === nu(neuf))) return false;
-  const motsFait = new Set(
-    fait
-      .normalize("NFC")
-      .split(DECOUPE)
-      .filter((_, k) => k % 2 === 1),
-  );
-  if (!motsFait.has(neuf) || motsFait.has(vieux)) return false;
-  if (tempsOr(vieux) || tempsOr(neuf)) return false;
-  if (debutOr(pa.slice(0, i).join(""))) {
-    const parts = chapitre.normalize("NFC").split(DECOUPE);
-    let ailleurs = false;
-    for (let k = 1; k < parts.length; k += 2) {
-      if (parts[k] === vieux && !debutOr(parts.slice(0, k).join(""))) ailleurs = true;
-    }
-    if (!ailleurs) return false;
-  }
-  return true;
+/** La règle brute : tout sauf guillemets, apostrophes, espaces et points de suspension. */
+function lettresEtChiffres(t: string): string {
+  return t
+    .normalize("NFC")
+    .split("...")
+    .join("")
+    .replace(/[«»“”„"'’…\s\u00a0\u202f\u2009]/gu, "");
 }
 
 /* --------------------------------------------------------- le générateur */
@@ -286,7 +210,7 @@ function engendrer(n: number): Cas[] {
       (t) => t.replace(/ +/g, " "),
       (t) => t.replace(/ /, "\u00a0"),
       (t) => t.replace(/\.\.\./g, "…"),
-      (t) => t.replace(/oe/g, "œ"),
+      (t) => t.replace(/oe/g, "œ"), // doit rester « à valider »
       (t) => t.replace(/ /, "  "),
       (t) => t.replace(/,/g, "."),
       (t) => t.replace(/-/g, "–"),
@@ -428,29 +352,13 @@ function engendrer(n: number): Cas[] {
   return cas;
 }
 
-const TOUTES: readonly Condition[] = [
-  "typo-identique",
-  "typo-chiffre",
-  "nom-un-mot",
-  "nom-majuscule",
-  "nom-sans-chiffre",
-  "nom-longueur",
-  "nom-une-lettre",
-  "nom-dans-fait",
-  "nom-ancien-absent",
-  "nom-pas-debut",
-  "nom-pas-temps",
-  "nom-langue",
-];
+const TOUTES: readonly Condition[] = ["typo-identique", "typo-chiffre"];
 
 const permis = (c: Cas): boolean =>
-  oracleTypo(c.avant, c.apres) || oracleNom(c.avant, c.apres, c.langue, c.fait, c.chapitre);
+  oracleTypo(c.avant, c.apres) && lettresEtChiffres(c.avant) === lettresEtChiffres(c.apres);
 
 const decide = (c: Cas, sans: ReadonlySet<Condition> = new Set()): string | null =>
-  aValider(c.avant, c.apres, c.langue, c.fait === null ? [] : [{ claim: c.fait }], {
-    chapitre: c.chapitre,
-    sans,
-  });
+  aValider(c.avant, c.apres, { sans });
 
 describe("aValider : preuve générale à graine fixe", () => {
   const cas = engendrer(3000);
@@ -469,10 +377,7 @@ describe("aValider : preuve générale à graine fixe", () => {
   it("le test n'est pas vide : des corrections sont posées seules, des centaines sont proposées", () => {
     const seules = cas.filter((c) => decide(c) === null);
     expect(seules.length).toBeGreaterThan(100);
-    expect(seules.some((c) => oracleTypo(c.avant, c.apres))).toBe(true);
-    expect(seules.some((c) => oracleNom(c.avant, c.apres, c.langue, c.fait, c.chapitre))).toBe(
-      true,
-    );
+    expect(seules.some((c) => c.avant !== c.apres)).toBe(true);
     expect(cas.filter((c) => decide(c) !== null).length).toBeGreaterThan(500);
   });
 
