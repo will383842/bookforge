@@ -1667,3 +1667,32 @@ describe("PR 56 troisième passage, point 3 : langues autres que le français et
     expect(annee.corrections).toEqual([]);
   });
 });
+
+describe("PR 56 troisième passage, point 4 : une année n'est pas une quantité", () => {
+  const OUVERTE = [fait("d", "Ouverte le 4 mars 2021.")];
+  it("« 300 salariés » ne devient pas « 2021 salariés »", () => {
+    const p = sur(
+      "Début. L'usine compte 300 salariés. Fin.",
+      { claim: "300 salariés", suggestedText: "2021 salariés" },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("« 4 salariés » n'est pas prouvé par « 4 mars »", () => {
+    const p = sur(
+      "Début. L'usine compte 300 salariés. Fin.",
+      { claim: "300 salariés", suggestedText: "4 salariés" },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+  });
+  it("une année qui remplace une année de date est acceptée", () => {
+    const p = sur(
+      "Début. Ouverte en 2020. Fin.",
+      { claim: "Ouverte en 2020.", suggestedText: "Ouverte en 2021." },
+      OUVERTE,
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+});

@@ -560,10 +560,19 @@ function controlerValeurs(
   // Une seule règle : les dates de la ligne avant et après le remplacement. Chaque date nouvelle
   // doit être celle d'un fait, lue d'un seul bloc.
   const ligneApres = lireDates(lignes.apres.texte, langue);
-  const nouvelles = datesEnPlus(ligneApres.dates, datesDe(lignes.avant.texte, langue));
+  const avantDates = datesDe(lignes.avant.texte, langue);
+  const nouvelles = datesEnPlus(ligneApres.dates, avantDates);
+  // Une année n'est pas une quantité : une année seule ne remplace qu'une année de date.
+  const anneeRemplacee = datesEnPlus(avantDates, ligneApres.dates).some((d) =>
+    d.lectures.some((l) => l.a !== undefined),
+  );
   for (const d of nouvelles) {
     const refus = refusDate(d, datesConnues);
     if (refus !== null) return refus;
+    const l = d.lectures[0] ?? {};
+    if (l.j === undefined && l.m === undefined && !anneeRemplacee) {
+      return `l'année « ${d.texte} » ne remplace pas une année de date : une année n'est pas une quantité`;
+    }
   }
   if (!/^(fr|en)/i.test(langue)) {
     const refus = refusLangueNonLue(constat, passage, proposition, lignes.apres, langue);
