@@ -246,6 +246,9 @@ interface DateCanon {
 }
 
 const estAnnee = (t: string): boolean => /^\d{4}$/.test(t);
+/** Un nombre de 1000 à 2100 écrit sans séparateur de milliers est TOUJOURS une année. */
+const estAnneeProbable = (t: string): boolean =>
+  estAnnee(t) && Number(t) >= 1000 && Number(t) <= 2100;
 const estJour = (t: string): boolean => /^(?:\d{1,2}|1er)$/.test(t);
 const jourDe = (t: string): number => (t === "1er" ? 1 : Number(t));
 const jourValide = (t: string): boolean => estJour(t) && jourDe(t) >= 1 && jourDe(t) <= 31;
@@ -324,13 +327,38 @@ function datesDuFait(fait: FaitTemps): string[] {
   return [...new Set(cles)];
 }
 
-/** La date `d` est ENTIÈREMENT celle d'UN fait qui ne contient qu'une date. */
-function preuveDeDate(d: DateCanon, faits: readonly FaitTemps[]): boolean {
+/**
+ * Le fait subit la même rigueur que le livre : il ne prouve une date que si, cette date ôtée, il
+ * ne contient AUCUN mot du temps, AUCUN autre nombre de 1000 à 2100, et si `voisinFautif`
+ * appliqué à la date rend null (« du 3 au 5 mai 2021 », « avant mars 2021 » ne prouvent rien).
+ */
+function faitNet(fait: FaitTemps, cle: string, langue: string): boolean {
+  const texte = fait.claim.normalize("NFC");
+  const toks = jetons(texte);
+  const temps = indicesTemps(toks, langue);
+  const iso = toks.findIndex((k) => /^\d{4}-\d{1,2}-\d{1,2}$/.test(k.t) && cleDuChamp(k.t) === cle);
+  const date: { deb: number; fin: number } | undefined =
+    datesCanoniques(texte, toks).find((d) => cleDate(d) === cle) ??
+    (iso >= 0 ? { deb: iso, fin: iso + 1 } : undefined);
+  const dedans = (i: number): boolean => date !== undefined && i >= date.deb && i < date.fin;
+  for (const i of temps) if (!dedans(i)) return false;
+  for (let i = 0; i < toks.length; i += 1) {
+    const t = toks[i]?.t ?? "";
+    if (dedans(i) || !estAnneeProbable(t)) continue;
+    return false;
+  }
+  // Une date ISO (avec ou sans heure) se lit d'un seul bloc : ses voisins sont l'heure.
+  if (date === undefined || iso >= 0) return true;
+  return voisinFautif(toks, temps, date.deb, date.fin) === null;
+}
+
+/** La date `d` est ENTIÈREMENT celle d'UN fait net qui ne contient qu'une date. */
+function preuveDeDate(d: DateCanon, faits: readonly FaitTemps[], langue: string): boolean {
   if (d.m === 0 && d.forme !== "ea") return false;
   const cle = cleDate(d);
   return faits.some((f) => {
     const dates = datesDuFait(f);
-    return dates.length === 1 && dates[0] === cle;
+    return dates.length === 1 && dates[0] === cle && faitNet(f, cle, langue);
   });
 }
 
@@ -562,7 +590,7 @@ export function porteDuTemps(
   if (fautif !== null) {
     return refus(`le mot « ${fautif} » voisin de la date est un mot du temps ou un nombre`);
   }
-  if (!preuveDeDate(dB, faits)) {
+  if (!preuveDeDate(dB, faits, langue)) {
     return refus(
       "la nouvelle date n'est pas entièrement celle d'un fait qui ne contient qu'une date",
     );

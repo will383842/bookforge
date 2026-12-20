@@ -82,3 +82,43 @@ describe("porteDuTemps : une fonction pure, une seule forme acceptée", () => {
     ).toContain(MSG);
   });
 });
+
+describe("PR 56 cinquième passage, point 1 : le fait subit la même rigueur que le livre", () => {
+  const DETAIL = "n'est pas entièrement celle d'un fait";
+  const fr = (fait: string, apres = "Ouverte le 5 mai 2021.") =>
+    porteDuTemps("Ouverte le 5 mai 2020.", apres, "fr", faits(fait));
+  it.each([
+    ["plage « du 3 au 5 mai 2021 »", "Le salon s'est tenu du 3 au 5 mai 2021."],
+    ["qualificatif « avant »", "Ouverte avant le 5 mai 2021."],
+    ["qualificatif « fin »", "Ouverte fin mai 2021."],
+    ["« après le »", "Ouverte après le 5 mai 2021."],
+    ["« la veille du »", "Ouverte la veille du 5 mai 2021."],
+    ["seconde année", "Fermé en 1990, le musée avait ouvert le 5 mai 2021."],
+    ["« vers 1985 » dans le fait", "Ouverte le 5 mai 2021, vers 1985."],
+  ])("fait refusé comme preuve : %s", (_nom, fait) => {
+    expect(fr(fait)).toContain(DETAIL);
+  });
+  it("plage anglaise « from May 3 to May 5, 2021 »", () => {
+    expect(
+      porteDuTemps(
+        "Opened on May 4, 2020.",
+        "Opened on May 5, 2021.",
+        "en",
+        faits("The fair ran from May 3 to May 5, 2021."),
+      ),
+    ).toContain(DETAIL);
+  });
+  it("« en 1250 av. J.-C. » dans le fait ne prouve pas « en 1250 »", () => {
+    expect(
+      porteDuTemps("Fondée en 1200.", "Fondée en 1250.", "fr", faits("Fondée en 1250 av. J.-C.")),
+    ).toContain(DETAIL);
+  });
+  it("« 1250 BC » dans le fait ne prouve pas « in 1250 »", () => {
+    expect(
+      porteDuTemps("Founded in 1200.", "Founded in 1250.", "en", faits("Founded 1250 BC.")),
+    ).toContain(MSG);
+  });
+  it("un fait net, sans mot du temps, prouve toujours sa date", () => {
+    expect(fr("Le salon a ouvert le 5 mai 2021.")).toBeNull();
+  });
+});
