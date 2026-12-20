@@ -224,6 +224,15 @@ describe.each(["Fable à deux mentors", "Frontal provocateur"])(
         fixtures: {
           "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
           "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
+          // 6.2-B2 (D-197) : les schémas sont dessinés et jugés AVANT l'assemblage ; le livre
+          // ne passe le manuscrit qu'en traversant I1 à I5, comme dans chaine.integration.test.
+          "I2-concepteur-schema@I2-visuel-1": lire("I2-clarte-regle.json") as never,
+          "I2-concepteur-schema@I2-visuel-2": lire("I2-clarte-cycle.json") as never,
+          "I5-juge-visuel@J11-schema-regle-3-2-1-essai-1": lire("J11-clarte-accepte.json") as never,
+          "I5-juge-visuel@J11-schema-cycle-de-restauration-essai-1": {
+            ...(lire("J11-clarte-accepte.json") as object),
+            figKey: "schema-cycle-de-restauration",
+          } as never,
         },
       });
       const gateway: LlmGateway = {
@@ -239,7 +248,7 @@ describe.each(["Fable à deux mentors", "Frontal provocateur"])(
       const deps: ExecutorDeps = { prisma: client, gateway, templates: TEMPLATES, log };
       const resultat = await driveRun(deps, runId, {
         maxSteps: 400,
-        stopBefore: (pas) => pas.key === "I1",
+        stopBefore: (pas) => pas.key === "I6",
       });
       executees = resultat.executed;
       echecs = resultat.failed;

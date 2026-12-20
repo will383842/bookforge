@@ -8353,6 +8353,8 @@ Sous l'option `chaine: "clarte-1"` seulement. Sans elle : Mermaid, plan et empre
     - _Juge de couverture._ En `clarte-1`, le verdict enregistré porte la décision effective (`passed: false` si refusée, code-barres compris), puisque la console compte `passed`. L'ancienne chaîne enregistre `passed` tel quel.
     - _Police absente._ Aucune altération du SVG n'atteint `policeAbsente` dans Chromium (police cassée = `NetworkError`) ; le test réel force `document.fonts.check` à répondre « non » dans un vrai Chromium et exige `PoliceNonChargeeError` ; il rougit sans le garde.
 
+**Correction de la recette (PR 61).** Cause du rouge de `recette.integration.test.ts` : `ASSEMBLAGE` attend désormais `I5` (schémas avant assemblage), donc le livre ne passe `MANUSCRIT-COMPLET` qu'en traversant I1 à I5, alors que le test s'arrêtait avant I1 (49 étapes jouées, aucune en échec). Le code est conforme à la décision ; le test est aligné sur `chaine.integration.test.ts` : arrêt avant I6 et fixtures I2/I5 des deux schémas.
+
 ## D-201 — Le glossaire est lu dans un ordre fixe
 
 **Quoi.** Les trois lectures du glossaire (`buildContext` dans `execute.ts`, deux dans `fabrication.ts`) trient par date de création puis par identifiant.
