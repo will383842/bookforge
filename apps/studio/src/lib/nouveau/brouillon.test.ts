@@ -87,7 +87,7 @@ describe("brouillon", () => {
     });
     it("nomme le dépassement du sujet et du lecteur", () => {
       const e = erreursEcran(
-        { ...complet(), sujet: "s".repeat(2100), lecteur: "l".repeat(2001) },
+        { ...complet(), sujet: "s".repeat(600), lecteur: "l".repeat(501) },
         "sujet",
       );
       expect(e.sujet).toContain("100 de trop");
@@ -108,12 +108,12 @@ describe("brouillon", () => {
     });
     it("n'exige jamais d'histoires, mais nomme une histoire trop longue", () => {
       expect(erreursEcran(complet(), "histoires")).toEqual({});
-      const e = erreursEcran({ ...complet(), histoires: ["ok", "h".repeat(5003)] }, "histoires");
+      const e = erreursEcran({ ...complet(), histoires: ["ok", "h".repeat(2003)] }, "histoires");
       expect(e["histoires.1"]).toContain("3 de trop");
     });
-    it("limite à 50 histoires", () => {
+    it("limite à 30 histoires", () => {
       const e = erreursEcran(
-        { ...complet(), histoires: Array.from({ length: 51 }, () => "x") },
+        { ...complet(), histoires: Array.from({ length: 31 }, () => "x") },
         "histoires",
       );
       expect(e.histoires).toBeDefined();

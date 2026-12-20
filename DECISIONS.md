@@ -8190,6 +8190,21 @@ Non fait ou non branché :
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
 
+## D-189 — Accord entre la commande « lancer », l'assistant et le bref (3.3-c)
+
+Quoi : ce que l'assistant « Nouveau livre » accepte, `briefDepuisLancer` l'accepte aussi ; aucun refus surprise après l'envoi, aucun texte coupé.
+
+1. **Limites, une seule source.** `LIMITES_LANCER` (`console/commandes.ts`) LIT les limites dans `launchBriefSchema` (sujet, lecteur, promesse 500 ; auteur 120 ; style 80 ; 30 histoires de 2 000). `launch-brief.ts` est interdit pour cette tâche : la lecture passe par le schéma lui-même, un test fige les valeurs. L'assistant (`LIMITES` de `brouillon.ts`) et `lancer.ts` réutilisent cette source. `MAX_LANCER_JSON` (60 000) devenait inatteignable avec 30 × 2 000 : il vaut maintenant le double des textes permis plus une marge, en filet de sécurité. Le test « plus de 60 000 caractères refusé » est remplacé par un test des limites par champ (et un livre permis rempli de retours à la ligne reste accepté).
+2. **Ancien brouillon trop long.** Il s'ouvre : le schéma de lecture garde les anciennes bornes (2 000, 5 000, 50 histoires, 200 pour l'auteur). `erreursEcran` dit de combien il dépasse ; rien n'est coupé.
+3. **Place d'Axion-IA.com.** `placeMarque` facultatif (valeurs de `BRIEF_PLACES_MARQUE`). Absent : `mentionAxionIa` vrai = `fin`, faux ou absent = `aucune` (`placeMarqueDeLancer`). `mentionAxionIa` n'a plus de valeur par défaut (il faut savoir s'il est présent) ; deux réponses contraires sont refusées au niveau de `commandeSchema`, avec une phrase claire. `briefDepuisLancer` met la place dans le bref et rend `brand` et `brandMentions` comme `questionnaireVersLivre` (un test compare les deux). L'assistant propose `fin` et `livre`, envoie la place et la case. Les anciennes places `introduction` et `au-fil-du-livre` n'ont pas d'équivalent : le brouillon s'ouvre et l'écran demande de rechoisir.
+4. **Promesse.** `promesse` facultative (500) dans `lancer` et dans l'assistant (écran du sujet), montrée au récapitulatif. Vide : absente de la commande, le sujet sert de promesse et l'avis reste. Remplie : telle quelle, sans avis. Le brouillon lui donne `""` par défaut (schéma strict).
+5. **Écart trouvé par le test d'accord.** L'assistant envoie une clé de TYPE (`guide-pratique`, `histoires-et-lecons`…), le moteur n'acceptait que les moules (`guide`, `essai`…) : toute commande de l'assistant aurait été refusée. `briefDepuisLancer` accepte maintenant les six types (rendus en moule dans `options.typeLivre`) et toujours les moules.
+6. **Textes trop longs, côté moteur** : refus nommés (champ, longueur, maximum, sans recopier le texte) faits avant le schéma ; mêmes phrases qu'avant.
+
+Impact : `commandes.ts`, `lancer.ts`, `apps/studio/src/lib/nouveau/**`, assistant, `tests/e2e-ui/nouveau-livre.spec.ts`. Test d'accord `accord-lancer.integration.test.ts` ajouté aux `exigences` de `gate.yml`. Le lancement n'est pas branché (3.3-b).
+
+D-189, suite (parcours Playwright) : le test « Ton livre est prêt n'apparaît que si le contrat accepte la commande » remplissait 20 histoires de 4 000 caractères pour faire refuser la commande après l'assistant. Avec des limites alignées, ce cas n'existe plus (l'assistant refuse d'abord) ; le test vérifie maintenant l'inverse aux limites exactes (30 × 2 000, textes de 500). Le refus du contrat reste couvert par les tests unitaires de `commande.test.ts`. Le test « texte trop long » est repris avec les nouveaux nombres (550 caractères, maximum 500).
+
 ## D-193 — Fiche Amazon au format de la console (6.6-A, partie A)
 
 **Quoi.** `apps/worker/src/clarte/fiche-amazon.ts` compose, de façon pure, le Markdown que lit
@@ -8259,3 +8274,11 @@ signe invisible sont des doublons.
 - **Règles** : un dialogue ou une citation sans source (`nonRattachees`) est une information, jamais un échec. Sans source lisible, sans texte, ou si toutes les sources n'ont pas de citation : `non_fait`, jamais `reussi`. Le seuil de 25 mots est un paramètre (`seuilCopieMots`), valeur de départ à revoir après le premier livre ; 70 % et 4 mots ne sont mesurés sur aucun livre.
 - **Impact** : aucun fichier existant modifié hors ce journal. Partie B plus tard (après W6, lecture de `Fact.sourceQuote`, blocage R32, envoi de `nonRattachees` au juge `X-exactitude`). Livré `partiel`.
 - **Correction (arbitrage du pilote, PR 54)** : (1) le test de performance construit désormais les fenêtres (50 000 mots en longs paragraphes, 100 sources de 60 mots, moins de 5 s) ; les fenêtres des sources sont indexées une seule fois dans une `Map` globale, puis le texte est parcouru une seule fois (plus de construction par source). (2) Une copie n'est signalée qu'une fois : un passage inclus dans une copie plus longue au même endroit est écarté ; deux copies à deux endroits restent deux constats, même identiques (l'ancienne déduplication par texte du passage est retirée). (3) `seuilCopieMots` non entier, inférieur à 1, `NaN` ou infini : `RangeError` en français (avant : arrondi silencieux).
+
+## D-201 — Le glossaire est lu dans un ordre fixe
+
+**Quoi.** Les trois lectures du glossaire (`buildContext` dans `execute.ts`, deux dans `fabrication.ts`) trient par date de création puis par identifiant.
+
+**Pourquoi.** Sans tri, Postgres rendait tantôt l'ordre d'insertion, tantôt celui de l'index. La demande envoyée et son empreinte changeaient donc sans raison : `preuves.integration.test.ts` échouait par moments, et un livre repris après une coupure pouvait repayer une réponse déjà payée.
+
+**Impact.** Valeurs figées inchangées, aucune migration. Un test impose un ordre différent de l'insertion et de l'alphabet.
