@@ -519,7 +519,7 @@
     {
      "id": "4a.3",
      "titre": "Recette de chapitre pour chaque style",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 62,
      "poids": 3,
@@ -527,9 +527,8 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Comment le chapitre s'ouvre, avance et finit.",
      "pourquoi": "Un style ne se limite pas au ton.",
-     "date_fait": null,
-     "date_prevue": "2026-12-24",
-     "partiel": true
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-24"
     },
     {
      "id": "4a.4",
