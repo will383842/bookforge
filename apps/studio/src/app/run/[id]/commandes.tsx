@@ -69,7 +69,7 @@ export function CommandesDuRun({ runId, statut }: { runId: string; statut: strin
         </form>
       )}
       {etat?.message !== undefined && (
-        <p className="text-sm text-succes" role="status">
+        <p className="text-sm text-succes" role="status" data-testid="resultat-commande">
           {etat.message}
         </p>
       )}
