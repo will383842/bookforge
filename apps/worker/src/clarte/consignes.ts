@@ -8,8 +8,14 @@
  * Le texte exact des règles est provisoire : il sera réglé après l'essai réel (1.7). Les
  * formes JSON, elles, sont celles que les schémas de 4a.4-A acceptent.
  */
-import { CHAINE_CLARTE_1, ficheClarteSchema, type FicheClarte } from "@bookforge/shared";
+import {
+  CHAINE_CLARTE_1,
+  ficheClarteSchema,
+  type FicheClarte,
+  type RecetteStyle,
+} from "@bookforge/shared";
 import type { RunContext } from "../context";
+import { neutraliser, recettePourPrompt } from "./recette";
 
 /**
  * La priorité est BORNÉE : le bloc corrige le style, jamais le cadre. Il ne l'emporte pas sur
@@ -41,10 +47,17 @@ const FORME_FICHE = (tension: boolean, actions: boolean): string => `"clarte": {
   "ideeRecue": "facultatif", "limite": "facultatif"${actions ? ', "geste": "facultatif : le pas d\'action concret du chapitre"' : ""}
 }`;
 
-const BLOC_A4 = (tension: boolean, actions: boolean): string =>
+const BLOC_A4 = (tension: boolean, actions: boolean, recette: RecetteStyle | null): string =>
   [
     PRIORITE,
     "",
+    ...(recette === null
+      ? []
+      : [
+          recettePourPrompt(recette),
+          "Les briefs de chapitre suivent cette recette : réserve à chaque chapitre le nombre d'histoires qu'elle indique, dans la limite des histoires fournies.",
+          "",
+        ]),
     "Chaque brief de chapitre porte, dans son objet `brief`, une fiche `clarte` : le chapitre répond à UNE question du lecteur, et rien d'autre ne s'y ajoute. Forme exacte :",
     FORME_FICHE(tension, actions),
     "",
@@ -66,11 +79,18 @@ const REGLE_12_ANS =
   "- Le texte doit être facile à lire dès 12 ans : phrases courtes, mots simples, un exemple concret par idée.";
 
 /** Règles de l'ouverture (E2) : elle pose la question, elle ne la résout pas. */
-const REGLES_OUVERTURE = (tension: boolean): string[] => [
+const REGLES_OUVERTURE = (tension: boolean, avecRecette: boolean): string[] => [
   "- Nomme le sujet du livre dès les premières phrases.",
-  "- Reste concret : une situation, un geste, un objet que le lecteur reconnaît.",
+  avecRecette
+    ? "- Pour ce livre, le champ « Ouverture » de la recette de style ci-dessous tient lieu de la règle « Reste concret » : ouvre le chapitre comme il le dit."
+    : "- Reste concret : une situation, un geste, un objet que le lecteur reconnaît.",
   "- Finis sur la question du lecteur de ce chapitre.",
   "- Ne donne pas la réponse : le chapitre la donne.",
+  ...(avecRecette
+    ? [
+        "- Le champ « Place du principe » de la recette concerne le chapitre, pas l'ouverture : l'ouverture pose la question et ne donne pas la réponse, quel que soit le style.",
+      ]
+    : []),
   "- Explique chaque mot de la fiche à sa première apparition, sans jargon.",
   "- N'utilise que les histoires réservées à ce chapitre ; n'en invente aucune (une scène imaginée et annoncée comme telle reste permise).",
   ...(tension
@@ -82,8 +102,8 @@ const REGLES_OUVERTURE = (tension: boolean): string[] => [
 ];
 
 /** Règles du chapitre (E3) : il part de l'ouverture recopiée et répond tout de suite. */
-const REGLES_CHAPITRE = (tension: boolean, dernier: boolean): string[] => [
-  "- Après l'ouverture recopiée, réponds à la question du lecteur sans faire attendre, puis suis la fiche, sans t'en écarter.",
+const REGLES_CHAPITRE = (tension: boolean, dernier: boolean, avecRecette: boolean): string[] => [
+  "- Après l'ouverture recopiée, la question du lecteur est posée tôt : donne sa réponse claire DANS le chapitre, sans faire attendre cette réponse, puis suis la fiche sans t'en écarter.",
   "- Ne réexplique pas un mot déjà expliqué dans l'ouverture.",
   "- Explique chaque autre mot de la fiche à sa première apparition, avec les mots de la fiche, sans jargon.",
   "- N'utilise que les histoires réservées à ce chapitre ; n'en invente aucune (une scène imaginée et annoncée comme telle reste permise) et ne reprends pas celles d'un autre chapitre.",
@@ -93,11 +113,20 @@ const REGLES_CHAPITRE = (tension: boolean, dernier: boolean): string[] => [
       ]
     : dernier
       ? [
-          "- C'est le dernier chapitre : garde la tension jusqu'au bout, puis conclus le livre. N'annonce aucune suite.",
+          "- C'est le dernier chapitre : aucune tension n'est laissée ouverte, conclus le livre. N'annonce aucune suite.",
+          ...(avecRecette
+            ? [
+                "- Dernier chapitre : le champ « Fin » de la recette est la dernière chose lue, aucune phrase d'ouverture sur la suite ne vient après elle.",
+              ]
+            : []),
         ]
-      : [
-          "- Garde la tension : une question posée tôt, résolue plus loin ; termine en préparant le suivant et en donnant envie de lire la suite.",
-        ]),
+      : avecRecette
+        ? [
+            "- Seule la tension entre les chapitres reste ouverte. Le champ « Fin » de la recette règle la conclusion du chapitre ; APRÈS elle vient une seule phrase, la toute dernière, qui ouvre sur le chapitre suivant en donnant envie de lire la suite, sans retarder la réponse du chapitre.",
+          ]
+        : [
+            "- Seule la tension entre les chapitres reste ouverte : ta dernière phrase prépare le suivant en donnant envie de lire la suite, sans retarder la réponse du chapitre.",
+          ]),
   "- Place au moins une phrase courte et mémorable qui dit le principe ; une seule idée par paragraphe.",
   REGLE_12_ANS,
 ];
@@ -125,20 +154,6 @@ function ficheDuChapitre(ctx: RunContext, n: number): FicheClarte | undefined {
   );
   const lue = ficheClarteSchema.safeParse(entree?.brief?.clarte);
   return lue.success ? lue.data : undefined;
-}
-
-/**
- * `{{`, `}}` et caractères de contrôle hors du texte, répété jusqu'à stabilité (`{{{{` donnait
- * `{ {{ {`). Même règle que `neutraliser` de `remarques.ts` (non exportée) : la fiche vient d'une
- * réponse du modèle, elle ne doit rien injecter dans un gabarit.
- */
-function neutraliser(texte: string): string {
-  let courant = texte.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
-  for (;;) {
-    const suivant = courant.replace(/\{\{/g, "{ {").replace(/\}\}/g, "} }");
-    if (suivant === courant) return courant;
-    courant = suivant;
-  }
 }
 
 /**
@@ -173,7 +188,15 @@ function texteFiche(fiche: FicheClarte, pourOuverture: boolean, tension: boolean
 export function consignesClarte(stepKey: string, ctx: RunContext): string | null {
   if (ctx.options.chaine !== CHAINE_CLARTE_1) return null;
   const tension = ctx.mold.structure.allowsCrossChapterTension;
-  if (stepKey === "A4") return `\n\n${BLOC_A4(tension, ctx.mold.structure.requiresAction)}`;
+  const recette = ctx.recette ?? null;
+  if (stepKey === "A4") {
+    return `\n\n${BLOC_A4(tension, ctx.mold.structure.requiresAction, recette)}`;
+  }
+
+  // A1 (trois candidats), A3 et E5 n'ont de bloc que s'il y a une recette à servir.
+  if (/^A1:candidat:\d+$/.test(stepKey) || stepKey === "A3" || stepKey === "E5") {
+    return recette === null ? null : `\n\n${[PRIORITE, "", recettePourPrompt(recette)].join("\n")}`;
+  }
 
   const estOuverture = /^E2:chapitre:\d+$/.test(stepKey);
   const estChapitre = /^E3:chapitre:\d+$/.test(stepKey);
@@ -188,15 +211,32 @@ export function consignesClarte(stepKey: string, ctx: RunContext): string | null
     "",
     "Règles :",
     ...(estOuverture
-      ? REGLES_OUVERTURE(tension)
+      ? REGLES_OUVERTURE(tension, recette !== null)
       : estChapitre
-        ? REGLES_CHAPITRE(tension, n === ctx.plan.chapterCount)
+        ? REGLES_CHAPITRE(tension, n === ctx.plan.chapterCount, recette !== null)
         : n === undefined
           ? REGLES_PASSE_PIECE
           : REGLES_PASSE_CHAPITRE),
   ];
+  // La recette s'écrit : E2 et E3 la reçoivent ; une passe de réécriture garde le texte tel quel.
+  if (recette !== null && estEcriture) {
+    lignes.push("", recettePourPrompt(recette, { sansOuverture: estChapitre }));
+  }
   if (fiche !== undefined) lignes.push("", texteFiche(fiche, estOuverture, tension));
   return `\n\n${lignes.join("\n")}`;
+}
+
+/** La recette effectivement servie par le bloc de cette étape, ou `null`. */
+function recetteServie(stepKey: string, ctx: RunContext): RecetteStyle | null {
+  const recette = ctx.recette ?? null;
+  if (recette === null) return null;
+  const sert =
+    stepKey === "A4" ||
+    stepKey === "A3" ||
+    stepKey === "E5" ||
+    /^A1:candidat:\d+$/.test(stepKey) ||
+    /^E[23]:chapitre:\d+$/.test(stepKey);
+  return sert ? recette : null;
 }
 
 /**
@@ -224,5 +264,11 @@ export function empreinteClarte(
   if (consignesClarte(stepKey, ctx) === null) return {};
   const n = chapitreDeLaCle(stepKey);
   const fiche = n === undefined ? undefined : ficheDuChapitre(ctx, n);
-  return { clarte: fiche === undefined ? version : `${version}|${JSON.stringify(fiche)}` };
+  // La recette change ce qui est écrit : son CONTENU entre dans l'empreinte (comme la fiche),
+  // pas le texte des règles. Sans recette, l'empreinte d'avant 4a.3-B est inchangée.
+  const sansRecette = fiche === undefined ? version : `${version}|${JSON.stringify(fiche)}`;
+  const recette = recetteServie(stepKey, ctx);
+  return {
+    clarte: recette === null ? sansRecette : `${sansRecette}|recette:${JSON.stringify(recette)}`,
+  };
 }
