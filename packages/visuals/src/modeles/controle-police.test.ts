@@ -51,6 +51,35 @@ describe("controlerSchema : la police embarquée illisible est une panne, pas un
     await expect(controlerSchema(abime)).rejects.toThrow();
   }, 30_000);
 
+  it("PR 61, dernières corrections, point 5 : VRAI Chromium dont la police est absente à la mesure → PoliceNonChargeeError, jamais un verdict", async () => {
+    // Une police cassée fait lever une NetworkError au chargement : elle n'atteint jamais le garde.
+    // Le garde ne se déclenche que si le navigateur, chargement fini, dit « police absente ». On
+    // le provoque dans un VRAI Chromium (vraie page, vraie mesure) en lui faisant répondre « non »
+    // à `document.fonts.check` ; sans `policeAbsente` dans le script de mesure, la mesure irait au
+    // bout et rendrait un verdict sur une police de secours.
+    const { chromium } = await import("playwright");
+    const vrai = await chromium.launch({ headless: true });
+    const ouvrir = vrai.newPage.bind(vrai);
+    (vrai as unknown as { newPage: unknown }).newPage = async (...args: unknown[]) => {
+      const page = await (ouvrir as (...a: unknown[]) => Promise<import("playwright").Page>)(
+        ...args,
+      );
+      await page.addInitScript(() => {
+        document.fonts.check = () => false;
+      });
+      // Le script d'amorce ne vaut qu'après une navigation (le `setContent` d'une page vierge
+      // remplace l'objet `document.fonts`).
+      await page.goto("about:blank");
+      return page;
+    };
+    utiliserLanceur(async () => vrai);
+    try {
+      await expect(controlerSchema(svgValide())).rejects.toBeInstanceOf(PoliceNonChargeeError);
+    } finally {
+      await vrai.close();
+    }
+  }, 30_000);
+
   it("le navigateur dit « police absente » : PoliceNonChargeeError, jamais un verdict, page fermée", async () => {
     const faux = navigateurQuiMesure({ policeAbsente: true, textes: 0, problemes: [] });
     utiliserLanceur(async () => faux.browser);
