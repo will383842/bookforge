@@ -928,3 +928,32 @@ Fichiers autorisés en plus de la consigne : `apps/worker/src/clarte/fiche.ts` e
 Accepté : l'ordre gabarit, bloc, rappel d'échec, remarques de l'auteur (D-187 b) ; `nombreHistoires` et `nombreTitre` laissés à 4a.3-B et 4a.1-B.
 
 Complète D-187 avec ces choix.
+
+## PR 53
+
+**Arbitrage du pilote.** Module `choix-corrections.ts`, branche `claude/tache-5-3a-choix-corrections`.
+
+1. IMPORTANT. Avec `bloquantsSeulement`, l'éligibilité regarde la gravité MAXIMALE du groupe (hôte et `aussi`), pas celle de l'hôte seul. Cas à prouver : un `important` de `X-exactitude` absorbe un `majeur` de `V-voix` sur le même passage ; le groupe doit être retenu au second tour.
+2. Deux reproches ne fusionnent que si leurs passages se recouvrent au même endroit du texte (positions dans le texte normalisé), jamais parce qu'une courte citation se retrouve ailleurs. Si une citation existe plusieurs fois, comparer toutes ses positions.
+3. Tests à ajouter : `bloquantsSeulement` avec `maximum` ; une citation courte présente à deux endroits ; une citation C qui contient A et B disjoints (résultat déterministe, aucun reproche perdu).
+
+## PR 54
+
+**Arbitrage du pilote.** Module `citations-sources.ts`, branche `claude/tache-5-5a2-citations`.
+
+1. IMPORTANT. Le test de performance ne construit jamais les fenêtres (paragraphes de 24 mots). Le refaire avec 50 000 mots de texte libre en longs paragraphes et 100 sources de 60 mots, sous 5 s. Le code doit passer largement : indexer les fenêtres une seule fois (par exemple celles des sources dans une `Map`, puis un seul parcours du texte), jamais une construction par source.
+2. Une même copie n'est signalée qu'une fois : un passage inclus dans une copie plus longue au même endroit du texte n'est pas signalé en plus. Deux copies à deux endroits différents du texte restent deux constats (il faut corriger les deux).
+3. `seuilCopieMots` non entier, inférieur à 1, `NaN` ou infini : `RangeError` en français, jamais une détection éteinte en silence.
+
+## PR 55
+
+**Arbitrage du pilote.** Module `fiche-amazon.ts`, branche `claude/tache-6-6a-fiche-amazon`.
+
+1. IMPORTANT. Un nom d'inspiration passe s'il est coupé par du HTML : `Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`, `Alba<br>Voisin`. Contrôler AUSSI une version sans balises, entités décodées (nommées courantes, décimales, hexadécimales), avec les balises de bloc et `<br>` remplacées par une espace et les balises en ligne retirées sans espace (`Al<b>ba</b> Voisin` doit être vu). Un test par cas.
+2. IMPORTANT. Refuser tout `<` suivi d'une lettre, de `/`, `!` ou `?` qui ne forme pas EXACTEMENT une balise permise sans attribut : `<script src=x` non fermé, `<o:p>`, `<my_tag>`, `<!DOCTYPE html>`, `<![CDATA[x]]>`, `<p onclick="x()">`. Garder `<br/>` et `<br />`. Un « < » suivi d'une espace ou d'un chiffre reste du texte.
+3. Titre, sous-titre, auteur, mots-clés, catégories : aucune balise, même permise ailleurs.
+4. Champs d'une ligne : refuser aussi U+0085, U+2028, U+2029 ; un champ fait seulement de signes invisibles (U+200B, U+FEFF…) est vide.
+5. Doublons : comparer après réduction des espaces multiples et insécables.
+6. Longueurs : avertissement (pas d'erreur) si la description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez Amazon ».
+
+À reprendre dans la partie B (6.6-B) : liste d'inspirations illisible = `undefined`, jamais `[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77 partout ; dire si le prix est TTC.
