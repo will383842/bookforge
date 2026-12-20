@@ -8200,6 +8200,7 @@ partout ; dire si le prix est TTC.
 lettres accentuées en entités, les espaces nommées et les entités sans point-virgule, et retire les
 signes invisibles. Un champ sans rien de visible est vide ; deux mots-clés qui ne diffèrent que par un
 signe invisible sont des doublons.
+
 ## D-192 — Une liste unique et courte de corrections (5.3-A, partie A)
 
 - **Quoi** : `apps/worker/src/clarte/choix-corrections.ts` (module pur, non branché) : reçoit les
