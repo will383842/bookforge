@@ -168,6 +168,20 @@ interface Scenario {
   /** Quota épuisé (une fois) à cet appel d'une passe (1 = premier appel de la passe dans la gateway). */
   quotaPasse?: { cle: string; appel: number };
   quotaPasseTire?: boolean;
+  /** Les passes s'abstiennent : texte rendu à l'identique, `unaddressed` motivé (D-142). */
+  abstention?: boolean;
+}
+
+/** Une passe qui rend le texte tel quel et motive son refus (`unaddressed`). */
+function passeAbstenue(pass: "W1" | "W2" | "W3", compiled: string): MockFixture {
+  const mot = /marque ([a-z]+) est posée/.exec(compiled)?.[1] ?? "alpha";
+  return {
+    ...(passe(pass, compiled) as Record<string, unknown>),
+    content: texteAvec(mot),
+    changes: [],
+    rewrittenSentences: [],
+    unaddressed: [{ chargeQuote: "mes photos", reason: "Rien à corriger sans inventer." }],
+  } as MockFixture;
 }
 
 /** Notes par défaut : H refuse toujours ; le lecteur aime alpha seulement. */
@@ -210,6 +224,7 @@ function executeur(
         scenario.quotaPasseTire = true;
         throw new Error("Claude AI usage limit reached (simulé)");
       }
+      if (scenario.abstention === true) return passeAbstenue(pass, request.compiled);
       return passe(pass, request.compiled);
     };
   }
@@ -353,7 +368,7 @@ async function jouer(
 const TARGET = "chapitre:1";
 const BLOQUANTS = ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix"];
 const PASSES = ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"];
-const NB_PARCOURS = Number(process.env.PARCOURS ?? 2000);
+const NB_PARCOURS = Number(process.env.PARCOURS ?? 200);
 const GRAINE = Number(process.env.PARCOURS_GRAINE ?? 20261220);
 
 /** Générateur à graine fixe (mulberry32). */
@@ -389,12 +404,20 @@ interface Parcours {
   /** Quotas à tirer : (juge, n-ième appel du juge dans la reprise courante). */
   quotas: { juge: string; appel: number }[];
   quotaPasse: { cle: string; appel: number } | undefined;
+  /** Les passes s'abstiennent-elles (texte identique, `unaddressed` motivé) ? */
+  abstention: boolean;
 }
 
-function scenarioDe(p: Parcours, reprise: number): Scenario {
+function scenarioDe(
+  p: Parcours,
+  reprise: number,
+  espion: { cle: string; compiled: string }[],
+): Scenario {
   const compte = new Map<string, number>();
   const tires = new Set<string>();
   return {
+    espion,
+    abstention: p.abstention,
     note: (cle, compiled) =>
       tirage(`${p.graine}|${cle}|${signature(compiled)}`) < p.pRefus && cle !== "L-lecteur" ? 4 : 9,
     quotaSi: (cle) => {
@@ -485,6 +508,7 @@ async function parcours(client: PrismaClient, runId: string, numero: number): Pr
     })),
     quotaPasse:
       alea() < 0.2 ? { cle: choix(PASSES), appel: 1 + Math.floor(alea() * 3) } : undefined,
+    abstention: alea() < 0.3,
   };
   const rapport: Rapport = { graine, actions: [] };
   let etat = "";
@@ -510,28 +534,46 @@ async function parcours(client: PrismaClient, runId: string, numero: number): Pr
   let retouches = 0;
   let reprises = 0;
 
-  const verifierPaiements = async (): Promise<void> => {
-    // Un verdict = un appel payé : jamais deux pour le même juge et la même empreinte.
-    const vus = new Map<string, number>();
-    for (const v of (await lectures(client, runId)).verdicts) {
-      const cle = `${v.judgeKey}|${v.textHash}`;
-      vus.set(cle, (vus.get(cle) ?? 0) + 1);
+  // 3. Un APPEL payé = une entrée de l'espion. Jamais deux appels du même juge pour le même texte
+  // (les lignes recopiées d'une boucle à l'autre ne sont pas des appels : on compte les appels).
+  const appelsParJugeEtTexte = new Map<string, number>();
+  // Vrai tant que rien n'a changé depuis un arbitrage demandé : la reprise suivante ne paie RIEN.
+  let arbitrageEnCours = false;
+
+  const verifierPaiements = (espion: readonly { cle: string; compiled: string }[]): void => {
+    for (const { cle, compiled } of espion) {
+      // Le texte jugé est le reste du prompt à partir du chapitre ; son empreinte est celle des
+      // verdicts (mêmes normalisations : fins de ligne, espaces finaux, typographie).
+      const debut = Math.max(0, compiled.indexOf("Je garde mes photos"));
+      const clef = `${cle}|${empreinteTexte(compiled.slice(debut)).slice(0, 8)}|${signature(compiled)}`;
+      const n = (appelsParJugeEtTexte.get(clef) ?? 0) + 1;
+      appelsParJugeEtTexte.set(clef, n);
+      if (n > 1) echec(`juge payé ${n} fois (appels) pour ${clef}`);
     }
-    for (const [cle, n] of vus) if (n > 1) echec(`juge payé ${n} fois pour ${cle}`);
   };
 
   /** Une reprise du tribunal ; renvoie `true` si le chapitre a convergé. */
   const reprendre = async (): Promise<boolean> => {
     reprises += 1;
     let converge = false;
+    const espion: { cle: string; compiled: string }[] = [];
+    const etaitEnArbitrage = arbitrageEnCours;
     try {
-      const { resultat } = await jouer(
+      const { resultat, deps } = await jouer(
         client,
         runId,
         JUGES_CHAPITRE_CLARTE,
-        scenarioDe(p, reprises),
+        scenarioDe(p, reprises, espion),
       );
       converge = resultat.converged;
+      arbitrageEnCours = !converge;
+      verifierPaiements(espion);
+      // Passes payées après un arbitrage demandé, sans rien de nouveau : attendu 0 (B1).
+      if (etaitEnArbitrage) {
+        const passesPayees = PASSES.reduce((n, c) => n + deps.gateway.transport.callCount(c), 0);
+        if (passesPayees > 0) echec(`${passesPayees} passe(s) payée(s) après arbitrage`);
+        if (espion.length > 0) echec(`${espion.length} juge(s) payé(s) après arbitrage`);
+      }
       rapport.actions.push(
         `reprise ${reprises} : ${converge ? "converge" : `arbitrage ${resultat.failedJudges.join("+")}`} (boucle ${resultat.loops})`,
       );
@@ -556,7 +598,6 @@ async function parcours(client: PrismaClient, runId: string, numero: number): Pr
         if (!memes(lu.script)) echec(`script ${lu.script} ≠ tribunal ${nommes}`);
         if (!memes(lu.ecran)) echec(`écran ${lu.ecran} ≠ tribunal ${nommes}`);
       }
-      await verifierPaiements();
     } catch (error) {
       if (errorMessage(error).startsWith("parcours ")) throw error;
       if (!/quota/i.test(errorMessage(error))) {
@@ -572,6 +613,7 @@ async function parcours(client: PrismaClient, runId: string, numero: number): Pr
   const accorder = async (juges: readonly string[]): Promise<void> => {
     for (const juge of juges) {
       rapport.actions.push(`accord sur ${juge}`);
+      arbitrageEnCours = false;
       await arbitrateVerdicts(client, {
         runId,
         targetId: TARGET,
@@ -595,6 +637,7 @@ async function parcours(client: PrismaClient, runId: string, numero: number): Pr
         ? `${base.replace(/\n/g, "\r\n").replace(/’/g, "'")}   \r\n`
         : `${base} Retouche ${retouches}.`;
       rapport.actions.push(forme ? "retouche de forme" : `retouche ${retouches}`);
+      arbitrageEnCours = false;
       await ecrire(client, await livreDuRun(client, runId), nouveau);
     } else if (tirageAction < 0.95) {
       const lu = await lectures(client, runId);

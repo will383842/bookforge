@@ -792,6 +792,28 @@ export async function runChapterTribunal(
       // repayé. C'est ce qui rend la reprise après pause quota exacte au juge près.
       const archive = dejaCetteBoucle.get(juge.key);
       if (archive !== undefined) {
+        // 4e passage, B1 : une boucle jouée laisse toujours sa trace en base, même quand ses
+        // verdicts sont resservis. Sans ligne à CETTE boucle, `derniereBoucleTous` resterait en
+        // arrière et une reprise repaierait W1 et W3. On recopie donc le verdict (note, charges,
+        // passage, accord, empreinte) à la boucle courante, sans appel au modèle. Rejouable :
+        // la copie devient le verdict le plus récent du juge, la reprise n'en refait pas.
+        if (clarte && archive.loop < boucle) {
+          await prisma.verdict.create({
+            data: {
+              runId,
+              judgeKey: juge.key,
+              language: archive.language,
+              targetType: "chapter_version",
+              targetId,
+              loop: boucle,
+              score: archive.score,
+              charges: archive.charges as never,
+              passed: archive.passed,
+              humanOverride: archive.humanOverride,
+              textHash: archive.textHash,
+            },
+          });
+        }
         vues.push({
           judgeKey: juge.key,
           blocking: juge.blocking,

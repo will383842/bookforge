@@ -154,6 +154,19 @@ function passe(pass: "W1" | "W2" | "W3", compiled: string): MockFixture {
   };
 }
 
+/** Une passe qui rend le texte tel quel et motive son refus (`unaddressed`, D-142). */
+function passeAbstenue(pass: "W1" | "W2" | "W3", compiled: string): MockFixture {
+  const mot = /marque ([a-z]+) est posée/.exec(compiled)?.[1] ?? "alpha";
+  const fixture = passe(pass, compiled) as Record<string, unknown>;
+  return {
+    ...fixture,
+    content: texteAvec(mot),
+    changes: [],
+    rewrittenSentences: [],
+    unaddressed: [{ chargeQuote: "mes photos", reason: "Rien à corriger sans inventer." }],
+  } as MockFixture;
+}
+
 interface Scenario {
   /** Note rendue par un juge pour le texte qu'il reçoit (`compiled`). */
   note: (cle: string, compiled: string) => number;
@@ -168,6 +181,8 @@ interface Scenario {
   /** Quota épuisé (une fois) à cet appel d'une passe (1 = premier appel de la passe dans la gateway). */
   quotaPasse?: { cle: string; appel: number };
   quotaPasseTire?: boolean;
+  /** Les passes s'abstiennent : texte rendu à l'identique, `unaddressed` motivé (D-142). */
+  abstention?: boolean;
 }
 
 /** Notes par défaut : H refuse toujours ; le lecteur aime alpha seulement. */
@@ -210,6 +225,7 @@ function executeur(
         scenario.quotaPasseTire = true;
         throw new Error("Claude AI usage limit reached (simulé)");
       }
+      if (scenario.abstention === true) return passeAbstenue(pass, request.compiled);
       return passe(pass, request.compiled);
     };
   }
@@ -1254,5 +1270,51 @@ describe("3e passage, D4 : le message d'arbitrage nomme les juges du texte gard�
     const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
     expect(run.pausedReason).toContain("H-harmonie");
     expect(run.pausedReason).not.toContain("V-voix");
+  }, 240_000);
+});
+
+describe("4e passage, B1 : une boucle jouée laisse sa trace, même quand ses verdicts sont resservis", () => {
+  const PASSES_W = ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"];
+  const refusLH: Scenario = {
+    abstention: true,
+    note: (cle, compiled) =>
+      cle === "L12-clarte" || cle === "H-harmonie"
+        ? 5
+        : cle === "L-lecteur"
+          ? 9
+          : NOTE_PAR_DEFAUT(cle, compiled),
+  };
+
+  it("L12 et H refusent, W1 et W3 s'abstiennent : arbitrage, trois reprises, OUI sur un seul juge : 0 appel, texte inchangé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refusLH);
+    expect(premier.resultat.converged).toBe(false);
+    expect([...premier.resultat.failedJudges].sort()).toEqual(["H-harmonie", "L12-clarte"]);
+    expect(premier.resultat.loops).toBe(3);
+    expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    // Chaque boucle jouée a laissé une ligne par juge, même resservie.
+    const lignes = await client.verdict.findMany({ where: { runId, targetId: TARGET } });
+    expect(Math.max(...lignes.map((v) => v.loop))).toBe(3);
+    expect(lignes.filter((v) => v.loop === 3)).toHaveLength(JUGES_CHAPITRE_CLARTE.length);
+
+    for (let i = 0; i < 3; i += 1) {
+      const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refusLH);
+      expect(reprise.resultat.converged).toBe(false);
+      expect(appels(reprise.deps, [...TOUS_LES_JUGES, ...PASSES_W])).toBe(0);
+      expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    }
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["L12-clarte"],
+      accept: true,
+    });
+    const fin = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refusLH);
+    expect(fin.resultat.converged).toBe(false);
+    expect(fin.resultat.failedJudges).toEqual(["H-harmonie"]);
+    expect(appels(fin.deps, [...TOUS_LES_JUGES, ...PASSES_W])).toBe(0);
+    expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    expect(await arbitrables(client, runId)).toEqual(["H-harmonie"]);
   }, 240_000);
 });
