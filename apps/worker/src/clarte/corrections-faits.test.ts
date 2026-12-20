@@ -1194,3 +1194,31 @@ describe("PR 56 second passage, point 3 : guillemets et parenthèses équilibré
     expect(p.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 second passage, point 4 : mots courants et élisions en début de phrase", () => {
+  const F6 = [fait("c", "Il a 6 chats.")];
+  const remplacer = (proposition: string) =>
+    sur("Début. Il a 5 chats. Fin.", { claim: "Il a 5 chats.", suggestedText: proposition }, F6);
+  it.each(["C'a 6 chats.", "S'il a 6 chats.", "J'ai 6 chats.", "M'a 6 chats.", "T'a 6 chats."])(
+    "élision admise : %s",
+    (proposition) => {
+      expect(remplacer(proposition).corrections).toHaveLength(1);
+    },
+  );
+  it.each(["Qu'il a 6 chats.", "D'abord, 6 chats.", "L'un a 6 chats.", "N'a 6 chats."])(
+    "élision admise : %s",
+    (proposition) => {
+      expect(remplacer(proposition).corrections).toHaveLength(1);
+    },
+  );
+  it.each([
+    "Zarbi a 6 chats.",
+    "Il a 6 chats et Zarbi.",
+    "L'Zarbi a 6 chats.",
+    "Qu'Zarbi a 6 chats.",
+  ])("« Zarbi » reste refusé : %s", (proposition) => {
+    const p = remplacer(proposition);
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+});

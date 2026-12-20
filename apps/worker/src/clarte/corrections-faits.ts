@@ -144,7 +144,7 @@ function nombresDe(texte: string): Set<string> {
 
 const COURANTS = new Set(
   (
-    "le la les l un une des du de d à au aux en et ou mais donc or ni car ce cet cette ces il elle ils " +
+    "le la les l c s j m t qu un une des du de d à au aux en et ou mais donc or ni car ce cet cette ces il elle ils " +
     "elles on nous vous je tu y se sa son ses mon ma mes ton ta tes notre nos votre vos leur leurs " +
     "dans sur sous par pour avec sans chez vers entre selon si comme quand lorsque puis ensuite alors " +
     "aussi cependant pourtant ainsi enfin cela ceci ça qui que dont où tout tous toute toutes plus " +
