@@ -23,7 +23,7 @@ import {
   type MoldConfig,
   type ReadabilityMetrics as SharedReadabilityMetrics,
 } from "@bookforge/shared";
-import { calibrationFileSegments, getPaths } from "@bookforge/shared";
+import { calibrationFileSegments, getPaths, normaliserTypographie } from "@bookforge/shared";
 import {
   DEFAULT_READABILITY_BOUNDS,
   MAX_JUDGE_LOOPS,
@@ -1121,7 +1121,11 @@ async function appliquerPasse(
       summary: chapitre.summary,
     },
   );
-  return nouveau;
+  // `clarte-1` : on rend le texte TEL QU'ENREGISTRÉ (`upsertPiece` normalise la typographie).
+  // L'empreinte des verdicts se calcule dessus : sans cela, une apostrophe droite périmerait
+  // tous les verdicts de la boucle à la reprise (PR 64, point 2). L'ancienne chaîne rend la
+  // sortie brute de la passe, comme avant.
+  return estClarte(ctx.options) ? normaliserTypographie(nouveau, ctx.step.locale ?? "fr") : nouveau;
 }
 
 /**

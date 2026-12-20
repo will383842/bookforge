@@ -23,7 +23,7 @@ import { loadTemplates } from "@bookforge/prompts";
 import { buildContext, upsertPiece, type ExecutorDeps } from "../execute";
 import { launchRun } from "../run";
 import { arbitrateVerdicts, runChapterTribunal } from "../tribunal";
-import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE } from "./juges";
+import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE, empreinteTexte } from "./juges";
 
 const log = createLogger({ name: "clarte-reprise-integration", level: "error" });
 
@@ -108,7 +108,12 @@ function passeW1(compiled: string): MockFixture {
         chargeQuote: `La marque ${mot} est posée.`,
         operation: "reformule" as const,
         excerptBefore: `La marque ${mot} est posée.`,
-        excerptAfter: `La marque ${suivant} est posée.`,
+        // Le texte écrit par la passe porte ce que la typographie réécrit à l'enregistrement :
+        // apostrophe droite, points de suspension, espace avant les deux-points.
+        excerptAfter:
+          suivant === "bravo"
+            ? `La marque bravo est posée. L'ordinateur tombe... Pourquoi : parce que.`
+            : `La marque ${suivant} est posée.`,
         rationale: "Une marque après l'autre.",
       },
     ],
@@ -120,6 +125,12 @@ interface Scenario {
   note: (cle: string, compiled: string) => number;
   /** Juges dont le premier appel épuise le quota (une fois). */
   quota?: readonly string[];
+  /** Quota épuisé (une fois) au premier appel de ce juge dont le prompt satisfait la condition. */
+  quotaSi?: (cle: string, compiled: string) => boolean;
+  /** Ce que chaque juge a reçu, dans l'ordre. */
+  espion?: { cle: string; compiled: string }[];
+  /** Posé par le test lui-même quand le quota a été tiré : il ne l'est qu'une fois. */
+  quotaTire?: boolean;
 }
 
 /** Notes par défaut : H refuse toujours ; le lecteur aime alpha seulement. */
@@ -135,8 +146,14 @@ function executeur(
 ): ExecutorDeps & { gateway: ReturnType<typeof createMockGateway> } {
   const fixtures: Record<string, MockFixture> = {};
   for (const cle of cles) {
-    fixtures[cle] = (request: { compiled: string }) =>
-      verdictPour(cle, scenario.note(cle, request.compiled));
+    fixtures[cle] = (request: { compiled: string }) => {
+      if (scenario.quotaTire !== true && scenario.quotaSi?.(cle, request.compiled) === true) {
+        scenario.quotaTire = true;
+        throw new Error("Claude AI usage limit reached (simulé)");
+      }
+      scenario.espion?.push({ cle, compiled: request.compiled });
+      return verdictPour(cle, scenario.note(cle, request.compiled));
+    };
   }
   for (const w of ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"]) {
     fixtures[w] = (request: { compiled: string }) => passeW1(request.compiled);
@@ -380,5 +397,62 @@ describe("1. l'accord de Will débloque vraiment le chapitre", () => {
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, { note: refus });
     expect(reprise.resultat.converged).toBe(true);
     expect(reprise.resultat.verdictsRendered).toBe(0);
+  }, 180_000);
+});
+
+/* --------------------------------- 2. l'empreinte est celle du texte enregistré */
+
+describe("2. l'empreinte est celle du texte en base", () => {
+  /** H refuse alpha (une passe suit), puis tout passe ; le quota tombe au 3e juge de la boucle 2. */
+  const scenario = (cleQuota: string): Scenario => ({
+    note: (cle, compiled) => (cle === "H-harmonie" && compiled.includes("marque alpha") ? 5 : 9),
+    quotaSi: (cle, compiled) => cle === cleQuota && compiled.includes("marque bravo"),
+    espion: [],
+  });
+
+  it("clarte-1 : apostrophe droite, points de suspension, deux-points, quota en boucle 2 : seuls les juges manquants sont payés", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const jeu = scenario("X-exactitude");
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+
+    // Le texte enregistré est la forme typographique ; les verdicts de la boucle 2 en portent l'empreinte.
+    const stocke = await texteEnBase(client, runId);
+    expect(stocke).toContain("L’ordinateur");
+    expect(stocke).not.toContain("L'ordinateur");
+    const boucle2 = await client.verdict.findMany({ where: { runId, loop: 2 } });
+    expect(boucle2.map((v) => v.judgeKey).sort()).toEqual(["H-harmonie", "L12-clarte"]);
+    for (const v of boucle2) expect(v.textHash).toBe(empreinteTexte(stocke));
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.loops).toBe(2);
+    expect(reprise.resultat.verdictsRendered).toBe(3);
+    expect(appels(reprise.deps, ["L12-clarte", "H-harmonie"])).toBe(0);
+  }, 120_000);
+
+  it("TÉMOIN ancienne chaîne : le texte jugé reste celui de la passe, octet pour octet", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, false, ALPHA);
+    const jeu: Scenario = {
+      note: (cle, compiled) =>
+        cle === "J4-coherence" && compiled.includes("marque alpha") ? 5 : 9,
+      quotaSi: (cle, compiled) => cle === "J7-originalite" && compiled.includes("marque bravo"),
+      espion: [],
+    };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu)).rejects.toThrow(/quota/i);
+    // Ancienne chaîne : le juge de la boucle 2 reçoit la sortie BRUTE de la passe.
+    const vu = jeu.espion?.find((e) => e.cle === "J1-enfant" && e.compiled.includes("bravo"));
+    expect(vu?.compiled).toContain("L'ordinateur tombe...");
+    const boucle2 = await client.verdict.findMany({ where: { runId, loop: 2 } });
+    const brut = texteAvec("bravo").replace(
+      "La marque bravo est posée.",
+      "La marque bravo est posée. L'ordinateur tombe... Pourquoi : parce que.",
+    );
+    for (const v of boucle2) expect(v.textHash).toBe(empreinteTexte(brut));
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu);
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.verdictsRendered).toBe(6);
   }, 180_000);
 });
