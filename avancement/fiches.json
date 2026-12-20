@@ -401,7 +401,7 @@
     {
      "id": "3.8i",
      "titre": "Console : dépenses, réglages et styles",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 31,
      "poids": 2,
@@ -409,13 +409,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Dépense par livre et par mois, plafonds, styles d'écriture.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-26"
     },
     {
      "id": "3.8j",
      "titre": "Console : ajouter une langue",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 29,
      "poids": 3,
@@ -423,13 +423,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Sur un livre terminé : choisir une ou plusieurs langues, voir le prix, lancer, suivre chacune.",
      "pourquoi": "Une langue ne part que si tu la demandes.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-26"
     },
     {
      "id": "3.8k",
      "titre": "Console : anciens livres consultables",
-     "statut": "en_cours",
+     "statut": "en_audit",
      "repo": "bookforge",
      "pr": 46,
      "poids": 2,
@@ -826,7 +826,7 @@
     {
      "id": "6.8",
      "titre": "Format poche (11 × 18 cm)",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 39,
      "poids": 2,
@@ -834,7 +834,7 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Un quatrième format, plus petit, avec marges, dos et schémas adaptés.",
      "pourquoi": "Demande de Will : pouvoir choisir des dimensions plus petites.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-21"
     },
     {

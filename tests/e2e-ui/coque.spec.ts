@@ -83,10 +83,9 @@ test.describe("menu de la console", () => {
     await expect(menu.getByTestId("lien-livres")).toHaveText("Mes livres");
     await expect(menu.getByTestId("lien-nouveau")).toHaveText("Nouveau livre");
     await expect(menu.getByTestId("lien-reglages")).toHaveText("Réglages");
-    // Pages pas encore livrées : absentes du menu, pas grisées.
-    for (const cle of ["styles", "auteurs", "depenses"]) {
-      await expect(menu.getByTestId(`lien-${cle}`)).toHaveCount(0);
-    }
+    await expect(menu.getByTestId("lien-styles")).toHaveText("Styles");
+    await expect(menu.getByTestId("lien-auteurs")).toHaveText("Auteurs");
+    await expect(menu.getByTestId("lien-depenses")).toHaveText("Dépenses");
     await expect(menu.getByTestId("lien-reglages")).toHaveAttribute("aria-current", "page");
     await expect(menu.getByTestId("lien-livres")).not.toHaveAttribute("aria-current", "page");
     // Les anciens écrans restent joignables depuis Réglages.
@@ -107,7 +106,15 @@ test.describe("téléphone, 390 px", () => {
   test.use({ viewport: { width: 390, height: 800 } });
 
   test("aucun défilement horizontal sur les écrans de la coque", async ({ page }) => {
-    for (const route of ["/", "/nouveau", "/reglages", "/personas"]) {
+    for (const route of [
+      "/",
+      "/nouveau",
+      "/styles",
+      "/auteurs",
+      "/depenses",
+      "/reglages",
+      "/personas",
+    ]) {
       await sansDebordement(page, route);
     }
   });

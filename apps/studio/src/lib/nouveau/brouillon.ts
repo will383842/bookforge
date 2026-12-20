@@ -19,9 +19,9 @@ import {
   PLACES_AXION,
   PLAFOND_DEFAUT_CENTIMES,
   PLAFOND_MIN_CENTIMES,
-  STYLES_PRETS,
   TYPES_LIVRE,
 } from "./registres";
+import { migrerCleStyle, presentationStyle } from "../styles-presentation";
 
 export const LIMITES = {
   titre: 200,
@@ -91,7 +91,27 @@ export const brouillonSchema = z
 
 export type Brouillon = z.output<typeof brouillonSchema>;
 
-export function brouillonVide(id: string, maintenant: string, idCommande: string): Brouillon {
+/** Les valeurs de départ qu'un réglage peut fixer pour un NOUVEAU brouillon. */
+export type DefautsBrouillon = Partial<
+  Pick<
+    Brouillon,
+    "longueur" | "formatPapier" | "paiement" | "plafondCentimes" | "auteurId" | "auteurNom"
+  >
+>;
+
+/** Un brouillon déjà créé garde sa clé de style d'avant : celles qui ont un équivalent sont remplacées. */
+export function migrerBrouillon(b: Brouillon): Brouillon {
+  const m = migrerCleStyle(b.styleCle);
+  // « À redemander » : la clé reste (rien n'est perdu), l'écran Style le dit.
+  return m.aRechoisir || m.cle === b.styleCle ? b : { ...b, styleCle: m.cle };
+}
+
+export function brouillonVide(
+  id: string,
+  maintenant: string,
+  idCommande: string,
+  defauts: DefautsBrouillon = {},
+): Brouillon {
   return {
     schema: 1,
     id,
@@ -102,8 +122,8 @@ export function brouillonVide(id: string, maintenant: string, idCommande: string
     etape: 0,
     titre: "",
     sousTitre: "",
-    auteurId: null,
-    auteurNom: "",
+    auteurId: defauts.auteurId ?? null,
+    auteurNom: defauts.auteurNom ?? "",
     sujet: "",
     lecteur: "",
     typeCle: null,
@@ -111,10 +131,10 @@ export function brouillonVide(id: string, maintenant: string, idCommande: string
     styleModele: { titre: "", auteur: "" },
     histoires: [],
     axion: { actif: false, place: null },
-    longueur: LONGUEUR_DEFAUT,
-    formatPapier: FORMAT_PAPIER_DEFAUT,
-    paiement: "credits_api",
-    plafondCentimes: PLAFOND_DEFAUT_CENTIMES,
+    longueur: defauts.longueur ?? LONGUEUR_DEFAUT,
+    formatPapier: defauts.formatPapier ?? FORMAT_PAPIER_DEFAUT,
+    paiement: defauts.paiement ?? "credits_api",
+    plafondCentimes: defauts.plafondCentimes ?? PLAFOND_DEFAUT_CENTIMES,
   };
 }
 
@@ -210,7 +230,10 @@ export function erreursEcran(b: Brouillon, ecran: CleEcran): Record<string, stri
           true,
           "Écris l'auteur du livre qui sert de modèle.",
         );
-      } else if (!STYLES_PRETS.some((s) => s.cle === b.styleCle)) {
+      } else if (migrerCleStyle(b.styleCle).aRechoisir) {
+        e.styleCle =
+          "Le style que tu avais choisi n'existe plus. Choisis-en un autre dans la liste.";
+      } else if (presentationStyle(migrerCleStyle(b.styleCle).cle ?? "") === undefined) {
         e.styleCle = "Ce style n'existe pas. Choisis-en un dans la liste.";
       }
       break;
