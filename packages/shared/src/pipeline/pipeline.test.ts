@@ -228,6 +228,24 @@ describe("étapes lançables (docs/06 §1 : dépendances `done`)", () => {
     expect(prets.map((s) => s.key)).toEqual(["S4"]);
   });
 
+  it("n'avance pas devant un ANCÊTRE remis en attente (rejeu d'une étape `done`, 3.5-b)", () => {
+    // S1 → S2 → S3 : S2 est rejouée (remise `pending`), S3 est restée `pending`. Même si une
+    // dépendance directe de S3 était `done`, tant qu'un ancêtre attend, rien ne part.
+    const chaine: PlanStep[] = [
+      { key: "A" },
+      { key: "B", dependsOn: ["A"] },
+      { key: "C", dependsOn: ["B"] },
+      { key: "D", dependsOn: ["A", "C"] },
+    ];
+    expect(
+      readySteps(chaine, etats({ A: "done", B: "pending", C: "done" })).map((s) => s.key),
+    ).toEqual(["B"]);
+    expect(readySteps(chaine, etats({ A: "done", B: "running", C: "done" }))).toEqual([]);
+    expect(
+      readySteps(chaine, etats({ A: "done", B: "done", C: "done" })).map((s) => s.key),
+    ).toEqual(["D"]);
+  });
+
   it("ne relance pas une étape déjà en cours ou terminée", () => {
     expect(readySteps(PLAN, etats({ S1: "running" }))).toEqual([]);
     expect(readySteps(PLAN, etats({ S1: "done", S2: "running" }))).toEqual([]);

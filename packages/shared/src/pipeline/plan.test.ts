@@ -272,6 +272,33 @@ describe("les options du wizard changent le plan, et rien d'autre (docs/10 §1)"
     expect(dependDe(avec.steps, "E2:chapitre:1", "CHECKPOINT-1")).toBe(true);
   });
 
+  it("n'insère CHECKPOINT-DEBUT que si l'essai à blanc est demandé : le chapitre 2 en dépend (3.5-b)", () => {
+    const sans = buildRunPlan({ options: options(), mold: mold() });
+    expect(cles(sans.steps)).not.toContain("CHECKPOINT-DEBUT");
+    // `checkpointTrial: false` écrit explicitement = absent : exactement les mêmes étapes.
+    const faux = buildRunPlan({ options: options({ checkpointTrial: false }), mold: mold() });
+    expect(faux.steps).toEqual(sans.steps);
+
+    const avec = buildRunPlan({ options: options({ checkpointTrial: true }), mold: mold() });
+    const porte = avec.steps.find((step) => step.key === "CHECKPOINT-DEBUT");
+    expect(porte?.humanGate).toBe(true);
+    expect(porte?.dependsOn).toEqual(["TRIBUNAL:chapitre:1"]);
+    expect(dependDe(avec.steps, "E2:chapitre:2", "CHECKPOINT-DEBUT")).toBe(true);
+    expect(dependDe(avec.steps, "E2:chapitre:1", "CHECKPOINT-DEBUT")).toBe(false);
+    // Rien d'autre ne change : on retire la porte, on retrouve le plan d'avant (aux dépendances du chapitre 2 près).
+    expect(cles(avec.steps).filter((k) => k !== "CHECKPOINT-DEBUT")).toEqual(cles(sans.steps));
+    validatePlan(avec.steps);
+  });
+
+  it("CHECKPOINT-1 et CHECKPOINT-DEBUT se combinent : le début vient après le sommaire", () => {
+    const les2 = buildRunPlan({
+      options: options({ checkpointToc: true, checkpointTrial: true }),
+      mold: mold(),
+    });
+    expect(dependDe(les2.steps, "CHECKPOINT-DEBUT", "CHECKPOINT-1")).toBe(true);
+    validatePlan(les2.steps);
+  });
+
   it("ne planifie R6 (corpus de marque) que si une marque est demandée (docs/06 §2)", () => {
     // « aucune » est un engagement de non-présence vérifié mécaniquement : produire un
     // corpus de marque pour ce livre serait fabriquer ce qu'on a promis d'exclure.

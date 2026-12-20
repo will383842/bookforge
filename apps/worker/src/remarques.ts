@@ -12,7 +12,8 @@
  * (le bloc le dit au modèle, et `{{ }}` est neutralisé pour ne rien injecter dans un gabarit).
  */
 
-import { runScopeSchema, type Remarque } from "@bookforge/shared";
+import { z } from "zod";
+import { controleInspiration, runScopeSchema, type Remarque } from "@bookforge/shared";
 import type { CompiledPrompt, LintIssue } from "@bookforge/prompts";
 
 /** Nombre de remarques gardées par cible : les plus récentes. */
@@ -21,7 +22,9 @@ const PAR_CIBLE = 5;
 export const EN_TETE_REMARQUES = "REMARQUES DE L'AUTEUR SUR LA VERSION PRÉCÉDENTE";
 
 /** Cibles des étapes : table unique, lue par `remarquesPour`. */
-const A1 = new Set(["A1", "A1a", "A1b", "A1c"]);
+/** Les trois architectures candidates : les clés du plan sont `A1:candidat:N` (et non `A1`). */
+const estA1 = (cle: string): boolean =>
+  ["A1", "A1a", "A1b", "A1c"].includes(cle) || cle.startsWith("A1:candidat:");
 
 /**
  * `{{`, `}}` et caractères de contrôle (sauf tabulation et fins de ligne) hors du texte.
@@ -45,8 +48,8 @@ export function remarquesPour(stepKey: string, remarques: readonly Remarque[]): 
       .slice(-PAR_CIBLE)
       .map((r) => r.texte);
 
-  const promesse = stepKey === "S5" || A1.has(stepKey);
-  const sommaire = A1.has(stepKey) || ["A2", "A3", "A4"].includes(stepKey);
+  const promesse = stepKey === "S5" || estA1(stepKey);
+  const sommaire = estA1(stepKey) || ["A2", "A3", "A4"].includes(stepKey);
   const chapitre = /^E[23]:chapitre:(\d+)$/.exec(stepKey);
 
   return [
@@ -59,7 +62,7 @@ export function remarquesPour(stepKey: string, remarques: readonly Remarque[]): 
 }
 
 interface RunPourRemarques {
-  /** Seuls les runs `update-chapter` portent des remarques (reprise de chapitre, refus de point de contrôle). */
+  /** Tout kind peut porter des remarques ; seul `update-chapter` convertit aussi `reason`. */
   kind: string;
   createdAt: Date;
   scope: unknown;
@@ -67,8 +70,10 @@ interface RunPourRemarques {
 
 /**
  * Toutes les remarques d'un livre, des plus anciennes aux plus récentes. `scope.reason` d'un
- * ancien run (avant 3.5-a) vaut remarque sur chacun de ses chapitres. Seuls les runs
- * `update-chapter` sont lus (un autre kind ne porte jamais de remarque d'auteur). Un scope
+ * ancien run `update-chapter` (avant 3.5-a) vaut remarque sur chacun de ses chapitres.
+ * Les `remarques` d'un run sont lues QUEL QUE SOIT son kind (3.5-b : le refus du sommaire ou
+ * de la promesse s'écrit dans le run complet lui-même) ; `reason` seul ne devient remarque
+ * que pour un run `update-chapter`. Un scope
  * illisible ne bloque jamais une étape, mais il LAISSE UN AVERTISSEMENT : une remarque de
  * l'auteur n'est jamais perdue en silence.
  */
@@ -78,9 +83,7 @@ export function collecterRemarques(
 ): Remarque[] {
   const vus = new Set<string>();
   const out: Remarque[] = [];
-  const ordonnes = runs
-    .filter((run) => run.kind === "update-chapter")
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const ordonnes = [...runs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   for (const run of ordonnes) {
     if (run.scope === null || run.scope === undefined) continue;
     const lu = runScopeSchema.safeParse(run.scope);
@@ -93,7 +96,12 @@ export function collecterRemarques(
     }
     const { remarques, reason, chapterPositions } = lu.data;
     const ajouts: Remarque[] = [...(remarques ?? [])];
-    if (reason !== undefined && reason.trim() !== "" && (remarques ?? []).length === 0) {
+    if (
+      run.kind === "update-chapter" &&
+      reason !== undefined &&
+      reason.trim() !== "" &&
+      (remarques ?? []).length === 0
+    ) {
       for (const chapitre of chapterPositions) {
         ajouts.push({
           id: `reason:${run.createdAt.toISOString()}:${chapitre}`,
@@ -181,4 +189,51 @@ export function lintDemandeAvecRemarques(
   const estLangue = (i: LintIssue): boolean => i.code === "LANGUE_INCOHERENTE";
   const issues = [...lint(compiled).filter((i) => !estLangue(i)), ...lint(sans).filter(estLangue)];
   return { compiled, issues };
+}
+
+/* ================================================= noms d'inspiration interdits */
+
+export const MESSAGE_INSPIRATION =
+  "Cette remarque cite un auteur ou un livre qui ne doit pas apparaître dans ton livre. " +
+  "Décris plutôt ce que tu veux.";
+
+/** Le seul morceau du bref lu ici : un bref plus ancien ou incomplet n'empêche rien. */
+const livreModeleDuBref = z.object({
+  style: z.object({
+    livreModele: z.object({ titre: z.string(), auteur: z.string() }).optional(),
+  }),
+});
+
+/**
+ * Les noms qui ne doivent JAMAIS paraître dans le livre : le livre modèle du bref (titre et
+ * auteur) et la référence d'inspiration du profil de narration. Un bref illisible ne donne
+ * aucun nom (il n'empêche pas d'écrire une remarque) et ne lève jamais.
+ */
+export function nomsInterditsDuLivre(livre: {
+  launchBrief?: unknown;
+  narration?: { inspiredBy?: string | null } | null;
+}): string[] {
+  const noms: string[] = [];
+  const bref = livreModeleDuBref.safeParse(livre.launchBrief);
+  const modele = bref.success ? bref.data.style.livreModele : undefined;
+  if (modele !== undefined) noms.push(modele.titre, modele.auteur);
+  const reference = livre.narration?.inspiredBy;
+  if (typeof reference === "string" && reference.trim() !== "") noms.push(reference);
+  return noms;
+}
+
+/**
+ * Le refus d'une remarque qui cite un de ces noms — LA règle de l'essai (`controleInspiration`,
+ * partagée dans `@bookforge/shared`), pas une copie. `undefined` = la remarque passe.
+ */
+export function refusInspiration(
+  note: string | undefined,
+  livre: Parameters<typeof nomsInterditsDuLivre>[0],
+): string | undefined {
+  if (note === undefined) return undefined;
+  const noms = nomsInterditsDuLivre(livre);
+  if (noms.length === 0) return undefined;
+  return controleInspiration("remarque", note, noms).etat === "echec"
+    ? MESSAGE_INSPIRATION
+    : undefined;
 }

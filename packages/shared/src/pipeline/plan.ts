@@ -427,6 +427,12 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     // Tribunal va faire réécrire propagerait les défauts avant leur correction.
     precedent = [tribunal];
     finsDeChapitre.push(tribunal);
+    // CHECKPOINT-DEBUT (3.5-b, accord « début ») : après le tribunal du chapitre 1, avant
+    // que le chapitre 2 ne soit écrit. Absent par défaut : aucune trace dans le plan.
+    if (options.checkpointTrial && i === 1) {
+      push(mecanique("CHECKPOINT-DEBUT", [tribunal], { humanGate: true, queue: "commands" }));
+      precedent = ["CHECKPOINT-DEBUT"];
+    }
   }
 
   /*

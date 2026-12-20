@@ -179,6 +179,8 @@ export function optionsFromBook(book: {
   formats: string[];
   forcedChapters: number | null;
   checkpointToc: boolean;
+  /** `Book.checkpointTrial` : l'accord « début » (3.5-b). Absent = éteint. */
+  checkpointTrial?: boolean;
   coverMode: string | null;
   mold: { key: string };
 }): LaunchOptions {
@@ -198,6 +200,7 @@ export function optionsFromBook(book: {
     brand: book.brand ?? undefined,
     brandMentions: book.brandMentions ?? undefined,
     checkpointToc: book.checkpointToc,
+    checkpointTrial: book.checkpointTrial === true ? true : undefined,
     cover: book.coverMode ?? undefined,
   });
 }
