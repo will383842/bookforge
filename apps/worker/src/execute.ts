@@ -95,6 +95,7 @@ import {
   optionsDeDessinDuLivre,
   POSITION_CHAPITRE_1,
   histoiresConnues,
+  faitsEcartes,
   identifiantsCites,
   narrationPourPrompt,
   premierePage,
@@ -267,6 +268,8 @@ export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
         }
       : {}),
     tensionEntreChapitres: ctx.mold.structure.allowsCrossChapterTension,
+    // 4a.2-B : un fait réfuté par R3 ne peut pas être réservé à un chapitre.
+    faitsEcartes: faitsEcartes(ctx),
   });
   if (
     connues.length === 0 &&
