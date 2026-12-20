@@ -221,7 +221,9 @@ test.describe("gestes permis sur un ancien livre", () => {
       const reprisesAvant = await prisma.commandQueue.count({ where: { command: "resume-run" } });
       const avant = await prisma.commandQueue.count({ where: { command: "pause-run" } });
       await page.getByTestId("bouton-pause").click();
-      await expect(page.getByRole("status")).toContainText(/pause demandée/i);
+      await expect(page.getByRole("status").filter({ hasText: /pause demandée/i })).toContainText(
+        /pause demandée/i,
+      );
       expect(await prisma.commandQueue.count({ where: { command: "pause-run" } })).toBe(avant + 1);
 
       const avantArret = await prisma.commandQueue.count({ where: { command: "cancel-run" } });
