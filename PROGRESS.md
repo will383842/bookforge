@@ -1262,3 +1262,9 @@ Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, enc
 - Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
+
+## 4a.4-B — branchement de la chaîne « clarte-1 »
+
+- Fait : test d'or de l'ancienne chaîne (avant tout code), option `chaine` relue par `optionsFromBook`, bloc de consignes A4/E2/E3/passes, contrôle des fiches d'A4 avec reprise, plan sans E8/E10, `punchLines` sans liste, `ctx.launchBrief`/`bookType`/`recette`. D-187.
+- Décisions : voir D-187 (ordre réel de la demande, `buildContext` dans `execute.ts`).
+- Dette : recette, histoires par chapitre et nombre du titre non transmis (4a.3-B, 4a.1-B) ; texte des règles à régler après l'essai 1.7 ; 3 tests `runJ11Control` échouent sans navigateur Playwright local (sans lien).

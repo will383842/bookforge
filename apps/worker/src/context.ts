@@ -28,12 +28,14 @@ import {
   visualPlanSchema,
   walkPivot,
   wordsPerChapter,
+  type LaunchBrief,
   type LaunchOptions,
   type MoldConfig,
   type PlannedVisual,
   type RunPlan,
   type RunPlanStep,
   plafondDeMentions,
+  type RecetteStyle,
   type Remarque,
 } from "@bookforge/shared";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
@@ -111,6 +113,19 @@ export interface RunContext {
    */
   remarques?: readonly Remarque[];
   /**
+   * Bref de lancement VALIDÉ (4a.4-B), ou `null` : livre lancé avant le bref, ou bref illisible.
+   * Absent du contexte = non lu (tests). Jamais une raison de changer de chaîne : seule
+   * `options.chaine` en décide.
+   */
+  launchBrief?: LaunchBrief | null;
+  /** Type de livre choisi à l'écran de lancement (`Book.bookType`), `null` = ancien livre. */
+  bookType?: string | null;
+  /**
+   * Recette de style du profil de narration, lue dans `mechanics.recette` (4a.4-B). Elle n'est
+   * PAS dans `CHAMPS_DE_NARRATION` : sa transmission aux demandes est l'affaire de 4a.3-B.
+   */
+  recette?: RecetteStyle | null;
+  /**
    * Journal facultatif pour les défauts de correspondance. Jamais de texte du livre dedans :
    * des compteurs et des clés d'étape seulement.
    */
@@ -161,6 +176,9 @@ const LARGEUR_EXTRAIT = 1_200;
  * deux chaînes divergentes que son commentaire d'origine interdisait.
  */
 export const EDITEUR = "SAS AXION-IA";
+
+/** Ce que Z5 reçoit à la place des phrases-choc d'E10 dans la chaîne « clarte-1 ». */
+export const PHRASES_CHOC_SANS_LISTE = "aucune liste fournie : choisis les phrases dans le texte";
 
 /**
  * Débit de narration retenu pour toutes les durées estimées du plan de pistes (U3).
@@ -935,7 +953,9 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
       ctx.plan.steps.map((s) => s.promptKey).filter((cle): cle is string => cle !== undefined),
     ),
   ],
-  punchLines: fromStep("E10"),
+  // « clarte-1 » : E10 n'existe plus, Z5 choisit ses phrases dans le texte (4a.4-B).
+  punchLines: (ctx) =>
+    ctx.options.chaine === "clarte-1" ? PHRASES_CHOC_SANS_LISTE : fromStep("E10")(ctx),
   quotes: fromStep("Z5"),
   readingContract: fromStep("S5"),
   // `referenceCorpus` (l'étude allégée entière) a été retiré le 2026-08-10 : son unique

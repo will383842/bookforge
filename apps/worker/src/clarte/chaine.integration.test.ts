@@ -84,7 +84,19 @@ beforeAll(async () => {
         locales: ["fr"],
         formats: ["ebook"],
         status: "draft",
-        launchBrief: { version: 1, chaine: "clarte-1" },
+        launchBrief: {
+          version: 1,
+          sujet: "Sauvegarder ses fichiers",
+          lecteur: "Quelqu'un qui ne sait pas par où commencer",
+          promesse: "Savoir en une soirée si ses fichiers sont vraiment protégés",
+          style: { cle: "direct" },
+          histoires: [],
+          faits: [],
+          mode: "api",
+          nomAuteur: "Plume",
+          biographie: { texte: "Une biographie.", versionFiche: "v1" },
+          chaine: "clarte-1",
+        },
       },
       select: { id: true },
     });
@@ -103,12 +115,16 @@ beforeAll(async () => {
     const complet = createMockGateway({
       journal,
       sleep: async () => {},
-      fixtures: { "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never },
+      fixtures: {
+        "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
+        // Sans E10, la phrase-choc que le juge cite d'ordinaire n'est plus dans le texte.
+        "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
+      },
     });
     const gateway: LlmGateway = {
       async run<T>(request: LlmRequest): Promise<LlmResult<T>> {
         demandes.push({
-          stepKey: request.meta.stepKey,
+          stepKey: request.meta.stepKey ?? "",
           promptKey: request.promptKey,
           compiled: request.compiled,
         });

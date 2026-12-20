@@ -18,6 +18,7 @@
 import {
   BookForgeError,
   buildRunPlan,
+  CHAINE_CLARTE_1,
   launchOptionsSchema,
   moldConfigSchema,
   reclaimOrphanSteps,
@@ -182,8 +183,15 @@ export function optionsFromBook(book: {
   /** `Book.checkpointTrial` : l'accord « début » (3.5-b). Absent = éteint. */
   checkpointTrial?: boolean;
   coverMode: string | null;
+  /**
+   * `Book.launchBrief` : seule la clé `chaine` est lue (4a.4-B). Nul, absent ou sans la clé :
+   * l'option n'existe pas dans l'objet rendu (jamais `undefined` écrit), le livre garde
+   * l'ancienne chaîne.
+   */
+  launchBrief?: unknown;
   mold: { key: string };
 }): LaunchOptions {
+  const chaine = chaineDuBref(book.launchBrief);
   return launchOptionsSchema.parse({
     title: book.title,
     subtitle: book.subtitle ?? undefined,
@@ -202,7 +210,14 @@ export function optionsFromBook(book: {
     checkpointToc: book.checkpointToc,
     checkpointTrial: book.checkpointTrial === true ? true : undefined,
     cover: book.coverMode ?? undefined,
+    ...(chaine === undefined ? {} : { chaine }),
   });
+}
+
+/** L'option `chaine` du bref, si le bref la porte avec une valeur connue. */
+function chaineDuBref(brief: unknown): typeof CHAINE_CLARTE_1 | undefined {
+  if (brief === null || typeof brief !== "object" || Array.isArray(brief)) return undefined;
+  return (brief as { chaine?: unknown }).chaine === CHAINE_CLARTE_1 ? CHAINE_CLARTE_1 : undefined;
 }
 
 /**
