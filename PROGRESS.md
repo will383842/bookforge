@@ -1310,3 +1310,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 
 - Fait : sauvegardeur (20 min, une seule à la fois, deux échecs = arrêt propre), reprise depuis la Release privée avant toute lecture de la base, marque d'ouverture avant le premier appel, provisions de 6 $ par ouverture non fermée, enveloppe de 6 $ dans la garde (attente hors transaction), sauvegarde à chaque pause, avant le relais et à la fin (`finale`) ; restes de la PR 48 (raison « Reprendre » sans relais, arrêt forcé = pause, livre terminé avant le relais, refus rejoué, tests de sortie, ordre sauvegarde → pause → relais). Tests écrits d'abord ; dump et restauration réels sur une base réelle.
 - Décisions : D-194. Dette : gabarits extraits au commit de départ enregistré (non fait), création du livre par « lancer » (3.3-b), affichage de `depenseIncertaine` (3.3), `livre.yml` jamais exécuté sur GitHub.
+
+## 3.2-b — corrections PR 63 (sauvegarde automatique, argent)
+
+- Fait : les 11 points de « PR 63 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction, un commit par point. Une marque d'ouverture sur chaque sauvegarde (une provision par coupure), la reprise transmet la plus récente archive, refus conservé dans l'archive, rejet de `piloter` = pause + sauvegarde + erreur, durées maximales de `gh`/`docker`/`tar`, sauvegarde de garde retentée une fois, grosse réserve unique sauvegardée avant l'appel, ménage d'archive = avertissement, « déjà commencé » lu dans la base et les archives. Les tests d'argent montrent la dépense réelle et la connue après coupure.
+- Décisions : D-194 complétée (points 1 à 11, dont deux écarts dits : numéro de passage gardé en plus au point 9, test « réserve unique » réécrit au point 7).
+- Dette : gabarits non extraits au commit de départ, `depenseIncertaine` non affichée, raison de pause hors archive (3.3-b) ; `livre.yml` jamais exécuté.
