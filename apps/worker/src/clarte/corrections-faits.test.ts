@@ -1859,6 +1859,8 @@ describe("PR 56 dixième passage, point 6 : une correction automatique rend l'an
       p.corrections.map((c) => c.edition),
     );
     expect(res.updated[0]?.content).toBe("Alors Voir tout ici.\n\nVoir  tout ici.");
-    expect(verifierCorrections(p, res.updated, "fr").etat).toBe("reussi");
+    expect(verifierCorrections(p, [piece(1, res.updated[0]?.content ?? "")], "fr").etat).toBe(
+      "reussi",
+    );
   });
 });
