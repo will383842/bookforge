@@ -1093,6 +1093,92 @@ describe("un graphique en clarte-1 (PR 61 finitions, points 4 et 7)", () => {
   }, 180_000);
 });
 
+/** Passerelle simulée qui écrit son journal comme la vraie (réponses `ok` relisibles). */
+function passerelleJournalisee(
+  client: PrismaClient,
+  runId: string,
+  donnees: (appel: Appel, n: number) => unknown,
+): { gateway: LlmGateway; appels: Appel[] } {
+  const appels: Appel[] = [];
+  const gateway = {
+    run: async (req: { promptKey: string; compiled: string; meta: { stepKey: string } }) => {
+      const appel = { promptKey: req.promptKey, stepKey: req.meta.stepKey, compiled: req.compiled };
+      appels.push(appel);
+      const reponse = donnees(appel, appels.length);
+      await client.llmCall.create({
+        data: {
+          runId,
+          stepKey: appel.stepKey,
+          promptKey: appel.promptKey,
+          model: "simule",
+          request: appel.compiled,
+          response: JSON.stringify(reponse),
+          durationMs: 1,
+          outcome: "ok",
+        },
+      });
+      return { ok: true, data: reponse };
+    },
+  };
+  return { gateway: gateway as unknown as LlmGateway, appels };
+}
+
+const specNonSourcee = (): unknown => {
+  const spec = specGraphique() as {
+    datasets: { points: { factId: string }[] }[];
+    factIds: string[];
+  };
+  // Cohérente (le schéma de sortie l'accepte) mais le fait n'existe pas dans la FactBase.
+  spec.datasets[0]!.points[0]!.factId = "f-fantome";
+  spec.factIds = ["f-fantome", "f05", "f08"];
+  return spec;
+};
+
+describe("graphique régénéré : une réponse jugée mauvaise n'est jamais resservie (PR 61, dernières corrections, point 1)", () => {
+  it("chiffre non sourcé puis reprise : la réponse refusée est neutralisée, la reprise fait un NOUVEL appel", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape } = await livreAvecGraphique(client, "Livre graphique non sourcé");
+    await semerVerdict(client, runId, GRAPHIQUE, 1, false);
+    let mauvaise = true;
+    const premiere = passerelleJournalisee(client, runId, (a) =>
+      a.promptKey === "I3-concepteur-graphique"
+        ? mauvaise
+          ? specNonSourcee()
+          : specGraphique()
+        : verdict(GRAPHIQUE, true),
+    );
+    const reprise1 = { ...deps, gateway: premiere.gateway, reutiliserReponses: true };
+    const { ctx: c5 } = await buildContext(reprise1, runId, etape("I5"));
+    await expect(runJ11Control(reprise1, runId, c5)).rejects.toThrow(/non sourcés/);
+    expect(premiere.appels.filter((a) => a.promptKey === "I3-concepteur-graphique")).toHaveLength(
+      1,
+    );
+    // « Reprendre » : la même demande, le même brief — la réponse mauvaise ne doit pas revenir.
+    mauvaise = false;
+    const seconde = passerelleJournalisee(client, runId, (a) =>
+      a.promptKey === "I3-concepteur-graphique" ? specGraphique() : verdict(GRAPHIQUE, true),
+    );
+    const reprise2 = { ...deps, gateway: seconde.gateway, reutiliserReponses: true };
+    const { ctx: c5b } = await buildContext(reprise2, runId, etape("I5"));
+    await runJ11Control(reprise2, runId, c5b);
+    expect(seconde.appels.filter((a) => a.promptKey === "I3-concepteur-graphique")).toHaveLength(1);
+  }, 240_000);
+
+  it("deux reproches identiques de suite : deux appels I3, la 2e régénération ne relit pas la 1re", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape } = await livreAvecGraphique(client, "Livre graphique deux fois");
+    const g = passerelleJournalisee(client, runId, (a) =>
+      a.promptKey === "I3-concepteur-graphique" ? specGraphique() : verdict(GRAPHIQUE, false),
+    );
+    const reprise = { ...deps, gateway: g.gateway, reutiliserReponses: true };
+    const { ctx: c5 } = await buildContext(reprise, runId, etape("I5"));
+    await runJ11Control(reprise, runId, c5);
+    const i3 = g.appels.filter((a) => a.promptKey === "I3-concepteur-graphique");
+    expect(i3).toHaveLength(2);
+    expect(new Set(i3.map((a) => a.stepKey)).size).toBe(2);
+  }, 240_000);
+});
+
 describe("rendu d'un schéma impossible : trois essais avant le retrait (PR 61 finitions, point 5)", () => {
   it("le dessin refusé au rendu est repris deux fois, retiré seulement au troisième essai", async (ctx) => {
     const client = exige(ctx, prisma, "base");

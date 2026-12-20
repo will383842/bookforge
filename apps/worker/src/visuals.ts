@@ -90,6 +90,7 @@ import {
   schemaAuDela,
 } from "./clarte/schemas-livre";
 import { erreurQuota } from "./arret-argent";
+import { neutraliserReponses } from "./run";
 import { exigerPromptConforme, reponseDejaPayee, specialiser, type ExecutorDeps } from "./execute";
 
 /* ================================================================== outillage */
@@ -914,7 +915,16 @@ async function jugerJusquAuRetrait(
               brief,
               `${options.cible}:${essai}`,
             )
-          : (await regenererVisuel(deps, runId, ctx, asset.type, figKey, brief), "ok");
+          : (await regenererVisuel(
+              deps,
+              runId,
+              ctx,
+              asset.type,
+              figKey,
+              brief,
+              `${options.cible}:${essai}`,
+            ),
+            "ok");
       options.resultat.regenerated += 1;
       aRegenerer = false;
       if (refait === "refus") {
@@ -1227,6 +1237,8 @@ async function regenererVisuel(
   type: string,
   figKey: string,
   brief: string | undefined,
+  /** `clarte-1` : clé distincte par essai. Absent = ancienne chaîne, clé fixe, jamais relue. */
+  suffixeCle?: string,
 ): Promise<void> {
   const visuels = planDesVisuels(ctx);
   if (type === "schema") {
@@ -1308,13 +1320,19 @@ async function regenererVisuel(
     ),
   };
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
-  exigerPromptConforme(template, compiled, `${stepGraphique}:regen`);
+  // Une clé par essai en `clarte-1` (comme `regenererSchemaClarte`) : deux régénérations aux
+  // reproches identiques ne se confondent pas. L'ancienne chaîne garde sa clé et ne relit rien.
+  const stepKeyRegen =
+    ctx.options.chaine === "clarte-1" && suffixeCle !== undefined
+      ? `${stepGraphique}:regen:${suffixeCle}`
+      : `${stepGraphique}:regen`;
+  exigerPromptConforme(template, compiled, stepKeyRegen);
   // Une régénération déjà payée (coupure après la réponse) est relue du journal, pas repayée.
   const dejaPayee =
-    deps.reutiliserReponses === true
+    deps.reutiliserReponses === true && ctx.options.chaine === "clarte-1"
       ? await reponseDejaPayee(deps.prisma, {
           runId,
-          stepKey: `${stepGraphique}:regen`,
+          stepKey: stepKeyRegen,
           promptKey: "I3-concepteur-graphique",
           compiled: compiled.content,
           outputSchema: chartSpecSchema,
@@ -1340,7 +1358,7 @@ async function regenererVisuel(
           outputSchema: chartSpecSchema,
           meta: {
             runId,
-            stepKey: `${stepGraphique}:regen`,
+            stepKey: stepKeyRegen,
             context: `Régénération J11 — ${figKey}`,
           },
           priority: "background",
@@ -1358,6 +1376,13 @@ async function regenererVisuel(
   const spec = result.data as ChartSpec;
   const violations = verifyChartFacts(spec, idsDesFaits(ctx));
   if (violations.length > 0) {
+    // Une réponse jugée mauvaise ne doit pas être resservie à la reprise : elle perd son droit
+    // d'être relue AVANT l'erreur (même geste que `controlerStructure`, 2.4-b).
+    if (ctx.options.chaine === "clarte-1") {
+      await neutraliserReponses(deps.prisma, runId, stepKeyRegen, {
+        promptKey: "I3-concepteur-graphique",
+      });
+    }
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
       `Régénération de ${figKey} : chiffres non sourcés — ${violations.join(" | ")}`,
