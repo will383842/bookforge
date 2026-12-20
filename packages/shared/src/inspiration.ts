@@ -37,7 +37,13 @@ export function contientMotsEntiers(texte: string, nom: string): boolean {
  */
 export function nomsPropres(texte: string): string[] {
   const suites = texte.match(/\p{Lu}[\p{L}'’-]*(?:[ \u00a0]+\p{Lu}[\p{L}'’-]*)+/gu);
-  return suites === null ? [] : suites;
+  if (suites === null) return [];
+  // « Comme Marc Dupont » : le premier mot est peut-être une majuscule de début de phrase.
+  // Une suite d'au moins trois mots donne donc aussi sa suite sans son premier mot.
+  return suites.flatMap((suite) => {
+    const mots = suite.split(/[ \u00a0]+/);
+    return mots.length >= 3 ? [suite, mots.slice(1).join(" ")] : [suite];
+  });
 }
 
 /** Aucun nom d'inspiration dans le texte produit. */
