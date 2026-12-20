@@ -3,9 +3,10 @@ import type { Route } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, Carte, EtatVide } from "@/components/ui";
-import { chargerPieces, chargerQualite } from "@/lib/donnees";
+import { chargerPieces, chargerQualite, etatDArchivage } from "@/lib/donnees";
 import { libellePiece } from "@/lib/libelles";
 import { origineEffective } from "@/lib/livres/serveur";
+import { Archiver } from "./archiver";
 import { Diff } from "./diff";
 
 export const dynamic = "force-dynamic";
@@ -31,14 +32,21 @@ export default async function OngletManuscrit({
   const { id } = await params;
   // Un livre GitHub n'a pas de manuscrit dans la base locale : son accueil est le suivi.
   if ((await origineEffective(id)) === "github") redirect(`/livre/${id}/suivi` as Route);
-  const [pieces, qualite] = await Promise.all([chargerPieces(id, "fr"), chargerQualite(id)]);
+  const [pieces, qualite, etatArchive] = await Promise.all([
+    chargerPieces(id, "fr"),
+    chargerQualite(id),
+    etatDArchivage(id),
+  ]);
 
   if (pieces.length === 0) {
     return (
-      <EtatVide
-        titre="Le manuscrit n'est pas encore écrit"
-        explication="La génération produit les pièces une par une : préambule, introduction, chapitres, conclusion. Elles apparaîtront ici au fur et à mesure."
-      />
+      <div className="space-y-6">
+        <EtatVide
+          titre="Le manuscrit n'est pas encore écrit"
+          explication="La génération produit les pièces une par une : préambule, introduction, chapitres, conclusion. Elles apparaîtront ici au fur et à mesure."
+        />
+        <Archiver bookId={id} archive={etatArchive.archive} />
+      </div>
     );
   }
 
@@ -176,6 +184,8 @@ export default async function OngletManuscrit({
           );
         })}
       </div>
+      {/* Restaurer un livre archivé : seul geste de la corbeille qui reste (D-178). */}
+      <Archiver bookId={id} archive={etatArchive.archive} />
     </div>
   );
 }
