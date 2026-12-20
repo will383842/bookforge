@@ -36,6 +36,7 @@ import {
   ecrireFichiersDepuisSvg,
   runControleSchemas,
   runChartRender,
+  runCoverJudge,
   runJ11Control,
   runVisualRender,
 } from "../visuals";
@@ -1060,6 +1061,62 @@ describe("rendu d'un schéma impossible : trois essais avant le retrait (PR 61 f
     }
     expect(statuts).toEqual(["retry", "retry", "done"]);
     expect(await client.asset.count({ where: { bookId, figKey: REGLE, type: "schema" } })).toBe(0);
+  }, 180_000);
+});
+
+describe("juge de couverture : « passed » sans la décision « accepter » est refusé en clarte-1 (PR 61 finitions, point 6)", () => {
+  const i6 = () =>
+    JSON.parse(
+      readFileSync(
+        join(
+          ICI,
+          "..",
+          "..",
+          "..",
+          "..",
+          "packages",
+          "llm",
+          "fixtures",
+          "livre-dor",
+          "I6-prompteur-couverture.json",
+        ),
+        "utf8",
+      ),
+    ) as unknown;
+  const verdictCouverture = (decision: string): unknown => ({
+    ...(lire("J11-clarte-accepte.json") as object),
+    target: "couverture-depliee",
+    figKey: "couverture-depliee",
+    charges: [],
+    decision,
+    ...(decision === "regenerer" ? { regenerationBrief: "Refaire la quatrième." } : {}),
+    backCoverCheck: {
+      readableIn15s: true,
+      hierarchyLevelsVisible: 3,
+      barcodeZoneClear: true,
+      notes: "Lisible en quinze secondes.",
+    },
+  });
+  const juger = async (client: PrismaClient, titre: string, decision: string) => {
+    const { runId, deps, etape } = await livrePret(client, titre);
+    const { ctx: c } = await buildContext(deps, runId, etape("I5"));
+    c.outputs.set("I6", i6());
+    const { gateway } = passerelle(() => ({ ok: true, data: verdictCouverture(decision) }));
+    return runCoverJudge({ ...deps, gateway }, runId, c);
+  };
+
+  it("passed: true avec la décision « regenerer » : la couverture est refusée", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await expect(juger(client, "Livre couverture refusée", "regenerer")).rejects.toThrow(
+      /J11 refuse le full-wrap/,
+    );
+  }, 180_000);
+
+  it("passed: true avec la décision « accepter » : la couverture passe", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await expect(juger(client, "Livre couverture acceptée", "accepter")).resolves.toMatchObject({
+      passed: true,
+    });
   }, 180_000);
 });
 

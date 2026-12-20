@@ -2210,7 +2210,11 @@ export async function runCoverJudge(
       passed: verdict.passed,
     },
   });
-  if (!verdict.passed || verdict.backCoverCheck?.barcodeZoneClear === false) {
+  // En « clarte-1 », la couverture n'est acceptée que si le seuil est franchi ET que la décision est
+  // « accepter » (la même règle que pour les images internes). L'ancienne chaîne garde sa règle
+  // d'avant : ses reprises et ses verdicts déjà en base ne se rejugent pas (D-197).
+  const acceptee = ctx.options.chaine === "clarte-1" ? imageAcceptee(verdict) : verdict.passed;
+  if (!acceptee || verdict.backCoverCheck?.barcodeZoneClear === false) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
       `J11 refuse le full-wrap (note ${verdict.overall}) : ` +
