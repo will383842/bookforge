@@ -10,7 +10,9 @@
  * `erreursEcran` qui nomme le dépassement ; le texte saisi n'est jamais coupé ni réécrit.
  */
 import { z } from "zod";
-import { LIMITES_LANCER } from "@bookforge/shared";
+// Import relatif : `@bookforge/shared` tire `node:fs` et casse le build du navigateur ;
+// `commandes.ts` est pur (même repli que `langues-console/shared-pur.ts`, D-186).
+import { LIMITES_LANCER } from "../../../../../packages/shared/src/console/commandes";
 import {
   BORNES_LONGUEUR,
   CLE_STYLE_MODELE,
