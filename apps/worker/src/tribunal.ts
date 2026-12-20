@@ -58,7 +58,14 @@ import {
 } from "./context";
 import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
 import { erreurQuota } from "./arret-argent";
-import { exigerPromptConforme, specialiser, upsertPiece, type ExecutorDeps } from "./execute";
+import {
+  avecBloc,
+  exigerPromptConforme,
+  specialiser,
+  upsertPiece,
+  type ExecutorDeps,
+} from "./execute";
+import { consignesClarte } from "./clarte/consignes";
 import {
   cleBancJ16,
   cleJugeChapitre,
@@ -924,7 +931,11 @@ async function appliquerPasse(
     ),
   };
 
-  const sansRemarques = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
+  // « clarte-1 » (4a.4-B) : même bloc que les rédacteurs, version courte pour les passes.
+  const sansRemarques = avecBloc(
+    specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2")),
+    consignesClarte(`${pass}:${cible.cle}:boucle:${Math.max(1, boucle)}`, cible.ctx),
+  );
   // Remarques de l'auteur sur CE chapitre (3.5-a) : la passe ne défait pas ce qu'elles ont
   // demandé. Les juges, eux, ne les reçoivent pas.
   const compiled = {

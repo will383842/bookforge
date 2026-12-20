@@ -1149,7 +1149,7 @@ Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus ch
 
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
-Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+Fait : motifs de secrets longs, finale-\* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
 
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
@@ -1275,6 +1275,18 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
+
+## 4a.4-B — branchement de la chaîne « clarte-1 »
+
+- Fait : test d'or de l'ancienne chaîne (avant tout code), option `chaine` relue par `optionsFromBook`, bloc de consignes A4/E2/E3/passes, contrôle des fiches d'A4 avec reprise, plan sans E8/E10, `punchLines` sans liste, `ctx.launchBrief`/`bookType`/`recette`. D-187.
+- Décisions : voir D-187 (ordre réel de la demande, `buildContext` dans `execute.ts`).
+- Dette : recette, histoires par chapitre et nombre du titre non transmis (4a.3-B, 4a.1-B) ; texte des règles à régler après l'essai 1.7 ; 3 tests `runJ11Control` échouent sans navigateur Playwright local (sans lien).
+
+## 4a.4-B — corrections PR 51 (chaîne « clarte-1 »)
+
+- Fait : les 11 points de « PR 51 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction, un commit par point. Aucun gabarit modifié, test d'or et instantané inchangés.
+- Décisions : D-187 complétée (11 points). `empreinteClarte` change de signature (étape + contexte) ; `VERSION_CLARTE` remplace le texte des règles dans l'empreinte.
+- Dette : texte des règles toujours provisoire (essai 1.7) ; valeurs figées de `preuves.integration.test.ts` mesurées sur le code actuel, non recoupées avec un commit d'avant 4a.4-B.
 
 ## 6.10 — estimer les pages selon le format (branche claude/tache-6-10-estimation-pages)
 

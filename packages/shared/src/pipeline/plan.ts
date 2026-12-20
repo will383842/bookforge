@@ -489,8 +489,13 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // chapitre. Relister les N×M étapes ferait un plan illisible sans ajouter une arête.
   const apresChapitres = [...precedent, ...queuesDeMoule];
   push(llm("E7", "E7-titres-internes", apresChapitres));
-  push(llm("E8", "E8-tension-narrative", apresChapitres, { cost: 2 }));
-  push(llm("E10", "E10-phrases-choc", apresChapitres, { cost: 2 }));
+  // « clarte-1 » (4a.4-B, D-187) : la tension et les phrases-choc sont écrites DANS le chapitre,
+  // par la fiche ; E8 et E10 ne sont plus planifiées. Sans l'option, le plan est celui d'avant.
+  const sansPassesGlobales = options.chaine === "clarte-1";
+  if (!sansPassesGlobales) {
+    push(llm("E8", "E8-tension-narrative", apresChapitres, { cost: 2 }));
+    push(llm("E10", "E10-phrases-choc", apresChapitres, { cost: 2 }));
+  }
 
   /*
    * Les pièces du livre — SEULEMENT celles que le moule déclare.
@@ -506,7 +511,7 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
    * La chaîne reste séquentielle — docs/09 §1 veut l'introduction écrite en dernier — mais
    * elle se referme sur ce qui existe réellement.
    */
-  let dernierePiece = ["E7", "E8", "E10"];
+  let dernierePiece = sansPassesGlobales ? ["E7"] : ["E7", "E8", "E10"];
   const chainer = (key: string, promptKey: string, extra: Partial<RunPlanStep> = {}): void => {
     push(llm(key, promptKey, dernierePiece, extra));
     dernierePiece = [key];
@@ -542,7 +547,9 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   push(llm("Z1", "Z1-optimiseur-titre", buzzBase));
   push(llm("Z2", "Z2-hook-premiere-page", buzzBase));
   push(llm("Z4", "Z4-mots-cles-categories", ["Z1"]));
-  push(llm("Z5", "Z5-citations-partageables", [...buzzBase, "E10"]));
+  push(
+    llm("Z5", "Z5-citations-partageables", sansPassesGlobales ? buzzBase : [...buzzBase, "E10"]),
+  );
   push(llm("Z7", "Z7-page-auteur", buzzBase));
   push(llm("Z3", "Z3-description-amazon", ["Z1", "Z4", "Z5"]));
   push(llm("Z6", "Z6-plan-de-lancement", ["Z3"]));
