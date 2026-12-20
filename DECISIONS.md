@@ -8138,3 +8138,18 @@ puces qu'à partir de deux lignes. Un élément commençant par `- ` ou `* ` est
 **Impact.** Aucun branchement (partie B : `runKdpKit`, prix retenus à la place de
 `PRIX_EBOOK_FR/EN`, relecture argent, publication sous `cheminFicheAmazon`). Fiche d'avancement :
 `partiel`, jamais « fait ».
+
+**Correction (arbitrage du pilote, PR 55).** (1) Le contrôle d'inspiration lit aussi, pour chaque
+champ, une version sans balises : entités décodées (nommées courantes, décimales, hexadécimales),
+blocs et `<br>` remplacés par une espace, balises en ligne (`b`, `i`, `em`, `u`) retirées sans espace ;
+`Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`, `Alba<br>Voisin`, `Al<b>ba</b> Voisin` sont refusés.
+(2) Tout `<` suivi d'une lettre, de `/`, `!` ou `?` doit former exactement une balise permise sans
+attribut (`<br/>`, `<br />` gardés) ; `<script src=x`, `<o:p>`, `<my_tag>`, `<!DOCTYPE>`, `<![CDATA[`,
+`<p onclick=…>` sont refusés ; un `<` suivi d'une espace ou d'un chiffre reste du texte.
+(3) Titre, sous-titre, auteur, mots-clés, catégories : aucune balise. (4) U+0085, U+2028, U+2029
+refusés dans les champs d'une ligne ; un champ fait de signes invisibles est vide. (5) Doublons
+comparés après réduction des espaces multiples et insécables. (6) Avertissement (pas d'erreur) si la
+description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez
+Amazon ». Reste à faire en partie B (6.6-B) : liste d'inspirations illisible = `undefined` jamais
+`[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77
+partout ; dire si le prix est TTC.
