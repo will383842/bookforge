@@ -13,6 +13,7 @@ import {
 import type { RunContext } from "../context";
 import { controlerFichesA4 } from "../execute";
 import { consignesClarte, empreinteClarte, VERSION_CLARTE } from "./consignes";
+import { NARRATION_SEEDS } from "@bookforge/db";
 import { plageHistoires, recettePourPrompt } from "./recette";
 
 const moule = moldConfigSchema.parse({
@@ -149,9 +150,11 @@ describe("la recette est servie à A1, A3, A4, E2, E3 et E5", () => {
       expect(a).not.toBeNull();
       expect(b).not.toBeNull();
       expect(a).not.toBe(b);
-      expect(a).toContain(DIALOGUE.ouverture);
-      expect(b).toContain(FRONTALE.ouverture);
-      expect(a).not.toContain(FRONTALE.ouverture);
+      // E3 ne reçoit pas le champ « Ouverture » (PR 62, point 5) : on reconnaît le style au moteur.
+      const marque = cle.startsWith("E3") ? "moteur" : "ouverture";
+      expect(a).toContain(DIALOGUE[marque]);
+      expect(b).toContain(FRONTALE[marque]);
+      expect(a).not.toContain(FRONTALE[marque]);
     });
   }
 
@@ -213,6 +216,21 @@ describe("E3 : la question reçoit sa réponse DANS le chapitre (arbitrage du pi
     expect(bloc).toMatch(/réponse claire[^\n]*dans le chapitre/i);
     expect(bloc).toMatch(/conclus le livre/);
     expect(bloc).not.toContain("donnant envie de lire la suite");
+  });
+});
+
+describe("E3 ne reçoit pas le champ « Ouverture » (PR 62, point 5)", () => {
+  it("E3 : aucun champ Ouverture, les quatre autres y sont ; E2 garde l'Ouverture", () => {
+    const e3 = consignesClarte("E3:chapitre:1", contexte("E3:chapitre:1", DIALOGUE)) ?? "";
+    expect(e3).not.toContain("- Ouverture :");
+    expect(e3).not.toContain(DIALOGUE.ouverture);
+    for (const m of [DIALOGUE.moteur, DIALOGUE.placeDuPrincipe, DIALOGUE.fin]) {
+      expect(e3).toContain(m);
+    }
+    expect(e3).toMatch(/1 à 2 histoires/);
+    const e2 = consignesClarte("E2:chapitre:1", contexte("E2:chapitre:1", DIALOGUE)) ?? "";
+    expect(e2).toContain("- Ouverture :");
+    expect(e2).toContain(DIALOGUE.ouverture);
   });
 });
 

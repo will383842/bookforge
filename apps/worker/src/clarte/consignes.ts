@@ -205,7 +205,9 @@ export function consignesClarte(stepKey: string, ctx: RunContext): string | null
           : REGLES_PASSE_CHAPITRE),
   ];
   // La recette s'écrit : E2 et E3 la reçoivent ; une passe de réécriture garde le texte tel quel.
-  if (recette !== null && estEcriture) lignes.push("", recettePourPrompt(recette));
+  if (recette !== null && estEcriture) {
+    lignes.push("", recettePourPrompt(recette, { sansOuverture: estChapitre }));
+  }
   if (fiche !== undefined) lignes.push("", texteFiche(fiche, estOuverture, tension));
   return `\n\n${lignes.join("\n")}`;
 }

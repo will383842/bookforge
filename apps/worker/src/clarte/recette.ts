@@ -28,12 +28,18 @@ function texteHistoires(plage: RecetteStyle["histoiresParChapitre"]): string {
   return `de ${plage.min} à ${pluriel(plage.max)} par chapitre`;
 }
 
-/** La recette en texte français, sans aucun nom. Déterministe. */
-export function recettePourPrompt(recette: RecetteStyle): string {
+/**
+ * La recette en texte français, sans aucun nom. Déterministe. `sansOuverture` : E3 ne reçoit pas
+ * le champ « Ouverture », l'ouverture étant déjà écrite et recopiée (PR 62, point 5).
+ */
+export function recettePourPrompt(
+  recette: RecetteStyle,
+  options: { sansOuverture?: boolean } = {},
+): string {
   return neutraliser(
     [
       "RECETTE DE STYLE DE CE LIVRE (une manière d'écrire, pas un texte à recopier) :",
-      `- Ouverture : ${recette.ouverture}`,
+      ...(options.sansOuverture === true ? [] : [`- Ouverture : ${recette.ouverture}`]),
       `- Moteur : ${recette.moteur}`,
       `- Histoires : ${texteHistoires(recette.histoiresParChapitre)}`,
       `- Place du principe : ${recette.placeDuPrincipe}`,

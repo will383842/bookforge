@@ -59,6 +59,7 @@ let personaId = "";
 let moldId = "";
 let narrationId = "";
 let recetteOuverture = "";
+let recetteMoteur = "";
 let sourcesAnalyse: string[] = [];
 
 function exige<T>(ctx: TestContext, valeur: T | undefined, quoi: string): T {
@@ -128,6 +129,7 @@ beforeAll(async () => {
     narrationId = profil.id;
     const meca = narrationMechanicsSchema.parse(profil.mechanics);
     recetteOuverture = meca.recette?.ouverture ?? "";
+    recetteMoteur = meca.recette?.moteur ?? "";
     sourcesAnalyse = meca.analysisSources;
   } catch (error) {
     socleErreur = `socle de test indisponible : ${errorMessage(error)}`;
@@ -263,7 +265,9 @@ describe("livre simulé « clarte-1 », style d'après un livre : la recette par
       const liste = demandes.filter((d) => d.promptKey === promptKey);
       expect(liste.length, promptKey).toBeGreaterThan(0);
       for (const d of liste) {
-        expect(d.compiled, `${d.stepKey} : recette`).toContain(recetteOuverture);
+        // E3 ne reçoit pas le champ « Ouverture » (PR 62, point 5) : on y cherche le moteur.
+        const marque = promptKey === "E3-redacteur-chapitre" ? recetteMoteur : recetteOuverture;
+        expect(d.compiled, `${d.stepKey} : recette`).toContain(marque);
       }
     }
   });
