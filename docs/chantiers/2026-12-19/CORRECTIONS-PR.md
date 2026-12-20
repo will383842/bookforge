@@ -1160,3 +1160,20 @@ Relecture Opus de `ae2a0982` : les 51 anciens contre-exemples sont refusés, les
 7. **D-190** : écrire les limites restantes, sans les corriger : Moyen Âge/Renaissance, fêtes, nineties, mensuel/annuel, « centaine » → « dizaine », « moitié » → « quart », « mètres » → « kilomètres » quand seule l'unité est citée, champ `date` d'un fait dont la phrase ne parle pas de l'événement. Pour 5.5-B : `factId` obligatoire dès qu'une correction touche un nombre.
 
 Les corrections banales déjà acceptées par les tests le restent, sauf celles que les points 1 à 4 refusent expressément : les lister dans le compte rendu.
+
+## PR 61, deuxième passage
+
+Relecture Opus de `976afca8` : points 1, 2, 5, 6, 7, 8, 10, 11 bons. Restent les points 3, 4 et 9.
+
+**Arbitrage du pilote.**
+
+0. **D'abord** : fusionner `origin/lot-1-clarte` ; conflit attendu dans `execute.ts`, bloc `glossary` de `buildContext` : garder le `orderBy` de la PR 65, aussi dans `fabrication.ts`.
+1. **Une panne n'est pas un dessin impossible** (`execute.ts:1372`). Compter les seuls dessins refusés de l'étape, jamais `attempt`. Le compte doit survivre à une reprise (relu dans ce qui est déjà enregistré ; aucune migration). Test rouge : panne, panne, dessin impossible → nouvel essai, pas de retrait. Une police non chargée (`packages/visuals/src/modeles/controle.ts`) est une panne, pas un texte illisible.
+2. **Renvoi pur : règle fermée** (`schemas-livre.ts:63-70`). Une phrase n'est supprimée que si elle est ENTIÈREMENT un renvoi. Toute virgule, « et », « puis », « pour », « avant », « après », deux-points, point-virgule, second verbe ou mot hors de la forme exacte → la phrase est GARDÉE et signalée. Remplacer les « 12 à 20 mots quelconques » par des formes exactes de renvoi. Tests : « Regarde le schéma et débranche ton disque avant de continuer. » et « Regarde le schéma puis note tes trois copies sur une feuille. » restent, avec un signalement ; les quatre phrases du premier rapport gardent leur résultat. En cas de doute : garder.
+3. **Régénération** (`visuals.ts:741, 745, 830`) : un dessin impossible ou une mauvaise figKey compte un essai ; retrait après trois seulement.
+4. **Tout retrait laisse une trace lisible** : un AppEvent à CHAQUE retrait, avec la raison, en phrase simple ; adapter le test `:871`. Ajouter une phrase pour `CONTROLE-SCHEMAS` dans `apps/studio/src/lib/narration.ts`, plus un test qui vérifie que toute étape du plan `clarte-1` a sa phrase.
+5. **Graphiques** (`visuals.ts:220-233`) : même ordre sûr que les schémas (fichier temporaire, `approved` remis à faux, renommage), avec test.
+6. **Reprise juste après « replier-sur-gabarit »** (`visuals.ts:811`) : retirer sans régénérer, donc sans repayer.
+7. **Empreinte** (`visuals.ts:979`) : calculée sur le texte APRÈS les retraits de l'étape, pour ne pas rejuger un schéma non ciblé.
+8. **Verdict `passed: true` avec une décision autre que « accepter »** : même réponse sur le moment et à la reprise, par une seule fonction : refusé.
+9. Figure refusée par I2 puis reproposée en nouvelle édition : limite acceptée, l'écrire dans D-197. Corriger le corps de la PR (le piège chiffre-schéma est fait).
