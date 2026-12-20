@@ -347,6 +347,95 @@ describe("ecrireLivre contre une vraie base", () => {
     ).toBe("done");
   });
 
+  it("« changer_plafond » sur un run en pause de relais [commande_en_attente] : le pilotage reprend", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await db.pipelineRun.update({
+      where: { id: runId },
+      data: {
+        status: "paused_quota",
+        pausedReason: "[commande_en_attente] Une demande attend.",
+        maxCostUsd: "10.00",
+      },
+    });
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    let pilote = 0;
+    const r = await ecrireLivre(
+      dependances(
+        {
+          ...moteur,
+          piloter: async () => {
+            pilote += 1;
+            return { status: undefined, interrupted: true, failed: [] };
+          },
+        },
+        [],
+        { t: 0 },
+      ),
+      {
+        livre,
+        commande: JSON.stringify({
+          version: 1,
+          id: `cmd-plaf-relais-${compteur}x`,
+          livre,
+          type: "changer_plafond",
+          plafondCentimes: 8000,
+        }),
+        echeance: echeancesDepuis(0),
+        passage: 1,
+      },
+    );
+    expect(pilote).toBe(1);
+    expect(r.issue).not.toBe("arrete");
+    const run = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.maxCostUsd?.toString()).toBe("80");
+  });
+
+  it("« changer_plafond » au passage 2 avec un run en pause d'échéance : le pilotage reprend", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await db.pipelineRun.update({
+      where: { id: runId },
+      data: { status: "paused_quota", pausedReason: "[plafond] x", maxCostUsd: "10.00" },
+    });
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    const entree = {
+      livre,
+      commande: JSON.stringify({
+        version: 1,
+        id: `cmd-plaf-p2-${compteur}x`,
+        livre,
+        type: "changer_plafond",
+        plafondCentimes: 8000,
+      }),
+      echeance: echeancesDepuis(0),
+    };
+    // Passage 1 : la commande est appliquée, le livre en pause de plafond y reste.
+    const p1 = await ecrireLivre(dependances(moteur, [], { t: 0 }), { ...entree, passage: 1 });
+    expect(p1.issue).toBe("arrete");
+    // Passage 2 : le run attend à cause de l'échéance du passage précédent.
+    await db.pipelineRun.update({
+      where: { id: runId },
+      data: { status: "paused_quota", pausedReason: "[echeance] Échéance atteinte." },
+    });
+    let pilote = 0;
+    await ecrireLivre(
+      dependances(
+        {
+          ...moteur,
+          piloter: async () => {
+            pilote += 1;
+            return { status: undefined, interrupted: true, failed: [] };
+          },
+        },
+        [],
+        { t: 0 },
+      ),
+      { ...entree, passage: 2 },
+    );
+    expect(pilote).toBe(1);
+  });
+
   it("« changer_plafond » d'une langue : seule cette langue change, le français est intact", async (ctx) => {
     const db = exige(ctx);
     const { livre, runId } = await nouveauLivre(db);

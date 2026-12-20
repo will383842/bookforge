@@ -110,6 +110,25 @@ describe("moteur : lancer", () => {
     expect(ligne.status).toBe("done");
   });
 
+  for (const [nom, titre] of [
+    ["accents, emoji et apostrophe typographique", "Café d\u2019été : l\u2019énergie retrouvée 🌙"],
+    [
+      "forme NFD (lettres + accents combinants)",
+      "Cafe\u0301 d\u2019e\u0301te\u0301 : re\u0301ve ide\u0301al",
+    ],
+  ] as const) {
+    it(`titre avec ${nom} : le titre en base est le titre NFC, sans autre changement`, async (ctx) => {
+      const db = exige(ctx);
+      const c = lancer({ titre });
+      const r = await creerMoteurPrisma(db, null).appliquer(c, 1);
+      expect(r.refusee).toBeUndefined();
+      const livre = await db.book.findUniqueOrThrow({
+        where: { id: (c as { livre: string }).livre },
+      });
+      expect(livre.title).toBe(titre.normalize("NFC"));
+    });
+  }
+
   it("une base qui contient déjà un livre : les graines ne sont JAMAIS rejouées", async (ctx) => {
     const db = exige(ctx);
     const premier = lancer();
