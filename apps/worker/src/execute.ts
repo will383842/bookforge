@@ -23,6 +23,7 @@ import { consignesClarte, empreinteClarte } from "./clarte/consignes";
 import { controlerFiches } from "./clarte/fiche";
 import { plageHistoires } from "./clarte/recette";
 import {
+  DessinARefaireError,
   consigneDuSchema,
   rendreSchema,
   sortieSchemaSchema,
@@ -900,6 +901,15 @@ export async function executeStep(
           decrementAttempt: true,
         });
         return { status: "awaiting_human", reused: false, message: error.message };
+      }
+      if (error instanceof DessinARefaireError) {
+        // Dessin refusé au rendu : un essai de plus (la reprise normale), jamais un retrait ici.
+        const statut = await failStep(prisma, runId, step.key, error.message);
+        return {
+          status: statut === "pending" ? "retry" : "failed",
+          reused: false,
+          message: error.message,
+        };
       }
       throw error;
     }

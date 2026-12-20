@@ -71,6 +71,7 @@ import {
   type RunContext,
 } from "./context";
 import {
+  DessinARefaireError,
   consigneDuSchema,
   contexteDuJugeSchema,
   rendreSchema,
@@ -662,7 +663,18 @@ async function rendreSchemaClarte(
     ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
   });
   if (!rendu.ok) {
-    // Un défaut de dessin (pas une panne) : le schéma est retiré, le livre continue.
+    // Un défaut de dessin (pas une panne) : même règle des trois essais qu'ailleurs. Les deux
+    // premiers rejouent l'étape (elle reste en attente), le troisième retire, le livre continue.
+    const etat = await prisma.stepState.findUnique({
+      where: { runId_stepKey: { runId, stepKey: ctx.step.key } },
+      select: { attempt: true },
+    });
+    const essai = Math.max(1, etat?.attempt ?? 1);
+    if (essai < MAX_REFUS_SCHEMA) {
+      throw new DessinARefaireError(
+        `Dessin impossible ${essai}/${MAX_REFUS_SCHEMA} — ${rendu.consigne}`,
+      );
+    }
     await retirerSchemaDuLivre(prisma, {
       bookId: ctx.bookId,
       raison: "le schéma n'a pas pu être dessiné correctement",

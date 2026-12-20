@@ -1038,6 +1038,31 @@ describe("un graphique en clarte-1 (PR 61 finitions, points 4 et 7)", () => {
   }, 180_000);
 });
 
+describe("rendu d'un schéma impossible : trois essais avant le retrait (PR 61 finitions, point 5)", () => {
+  it("le dessin refusé au rendu est repris deux fois, retiré seulement au troisième essai", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre rendu impossible");
+    const { gateway } = passerelle(() => ({ ok: true, data: lire("I2-clarte-regle.json") }));
+    await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"));
+    const defaut = async () => ({
+      ok: false,
+      textesMesures: 2,
+      problemes: [{ type: "chevauchement" as const, detail: "« a » chevauche « b »" }],
+    });
+    const statuts: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      statuts.push(
+        (await executeStep({ ...deps, controlerSchema: defaut }, runId, etape("RENDU:visuel:1")))
+          .status,
+      );
+      const garde = (await contenuDuChapitre(client, bookId, 3)).includes(`{{fig:${REGLE}}}`);
+      expect(garde).toBe(i < 2);
+    }
+    expect(statuts).toEqual(["retry", "retry", "done"]);
+    expect(await client.asset.count({ where: { bookId, figKey: REGLE, type: "schema" } })).toBe(0);
+  }, 180_000);
+});
+
 describe("dessin impossible trois fois : le schéma est retiré, une panne ne retire rien (PR 61, point 3)", () => {
   /** Le schéma « règle » dont un texte est trop long pour tenir : il ne se dessine jamais. */
   const impossible = () => {
