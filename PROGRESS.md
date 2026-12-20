@@ -1247,6 +1247,7 @@ Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par in
 ## 3.8k — anciens livres en lecture seule (branche claude/tache-3-8k-anciens-livres)
 
 Fait : refus serveur de toutes les anciennes écritures (D-178), page `/anciens`, base éteinte et base vide, téléchargement des exports, tests vitest de refus, essais Playwright (port 4803) avec nombre de lignes identique avant/après. Dette : les rapports du Studio (`lib/donnees.ts`) gardent leurs fonctions d'écriture non appelées (`poserCommande`) ; à retirer avec la base locale.
+
 ## 3.5-b — sommaire, promesse, début, retrait (branche claude/tache-3-5b-sommaire-debut)
 
 Fait : refus du sommaire / de la promesse à CHECKPOINT-1 dans le même run (`rejouerEtapes`), accord « début » (`CHECKPOINT-DEBUT`), `approve-checkpoint.partie`, commande `remove-remark`, refus d'une remarque citant un nom d'inspiration (règle partagée), `readySteps` attend les ancêtres rejoués, correctif `$&` de edits.ts, routage réel de A1. Test d'intégration `sommaire-debut.integration.test.ts` ajouté à la porte.
