@@ -284,8 +284,8 @@ async function ecrire(): Promise<number> {
     process.stdout.write(
       `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,
     );
-    // « panne » seule fait échouer le job : les autres issues sont des fins normales.
-    return (["panne"] as Issue[]).includes(sortie.issue) ? 1 : 0;
+    // « panne » et « refusee » font échouer le job : les autres issues sont des fins normales.
+    return (["panne", "refusee"] as Issue[]).includes(sortie.issue) ? 1 : 0;
   } finally {
     await prisma.$disconnect();
   }
@@ -321,7 +321,7 @@ async function arreter(): Promise<number> {
     process.stdout.write(
       `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,
     );
-    return sortie.issue === "panne" ? 1 : 0;
+    return (["panne", "refusee"] as Issue[]).includes(sortie.issue) ? 1 : 0;
   } finally {
     await prisma.$disconnect();
   }

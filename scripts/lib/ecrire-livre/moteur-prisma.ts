@@ -102,6 +102,23 @@ export function creerMoteurPrisma(
           return { deja: false, message: "Run mis en pause à ta demande.", runId };
         }
       }
+      if (commande.type === "arreter" && runId !== null) {
+        // Un livre déjà arrêté ou terminé : « arrêter » n'a rien à faire, et ce n'est pas un refus.
+        const run = await prisma.pipelineRun.findUnique({
+          where: { id: runId },
+          select: { status: true },
+        });
+        if (
+          run !== null &&
+          ["paused_user", "completed", "cancelled", "failed"].includes(run.status)
+        ) {
+          await prisma.commandQueue.update({
+            where: { id: commande.id },
+            data: { status: "done" },
+          });
+          return { deja: false, message: "Ce livre est déjà arrêté ou terminé.", runId };
+        }
+      }
       const sortie = await executerCommande(
         { ...deps, commandId: commande.id },
         { id: commande.id, command: payload.command, payload },

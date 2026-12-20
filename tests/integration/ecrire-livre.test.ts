@@ -288,6 +288,25 @@ describe("ecrireLivre contre une vraie base", () => {
     );
   });
 
+  it("« arrêter » un livre terminé ou déjà arrêté : issue « arrete » (vert) ; sans livre : « refusee »", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    const arreter = (livreId: string, suffixe: string) =>
+      ecrireLivre(dependances(moteur, [], { t: 0 }), {
+        livre: livreId,
+        commande: commande(livreId, `cmd-vert-${suffixe}-${compteur}x`, "arreter"),
+        echeance: echeancesDepuis(0),
+        passage: 1,
+      });
+    await markRun(db, runId, "completed");
+    expect((await arreter(livre, "fin")).issue).toBe("arrete");
+    const autre = await nouveauLivre(db);
+    await markRun(db, autre.runId, "paused_user", "déjà");
+    expect((await arreter(autre.livre, "pau")).issue).toBe("arrete");
+    expect((await arreter("livre-qui-nexiste-pas", "inc")).issue).toBe("refusee");
+  });
+
   it("arrêter puis reprendre continue le MÊME run, sans repayer ce qui est fait", async (ctx) => {
     const db = exige(ctx);
     const { livre, runId } = await nouveauLivre(db);

@@ -219,8 +219,70 @@ describe("déroulé de ecrireLivre", () => {
       echeance: ech,
       passage: 1,
     });
-    expect(r.issue).toBe("arrete");
+    expect(r.issue).toBe("refusee");
     expect(r.message).toBe("Ce livre n'a rien à reprendre.");
+  });
+
+  it("« pas encore disponible » (run trouvé) : issue « refusee », rien n'est piloté", async () => {
+    const m = moteurSimule({
+      pilotages: [async () => termine],
+      statut: () => ({ status: "paused_user", pausedReason: null }),
+    });
+    m.appliquer = async () => ({
+      deja: false,
+      message: "Cette action n'est pas encore disponible.",
+      runId: "run-1",
+      refusee: true,
+    });
+    const r = await ecrireLivre(deps(m), {
+      livre: "livre-essai",
+      commande: commande(),
+      echeance: ech,
+      passage: 1,
+    });
+    expect(r.issue).toBe("refusee");
+    expect(m.journal.includes("piloter")).toBe(false);
+  });
+
+  it("« arrêter » sans livre trouvé : « refusee » ; déjà traitée ou déjà arrêtée : « arrete » (vert)", async () => {
+    const sans = moteurSimule({ pilotages: [async () => termine] });
+    sans.appliquer = async () => ({ deja: false, message: "Aucun livre.", runId: null });
+    const e = {
+      livre: "livre-essai",
+      commande: commande({ type: "arreter" }),
+      echeance: ech,
+      passage: 1,
+    };
+    expect((await ecrireLivre(deps(sans), e)).issue).toBe("refusee");
+
+    const dejaTraitee = moteurSimule({ pilotages: [async () => termine] });
+    dejaTraitee.appliquer = async () => ({ deja: true, message: "déjà", runId: null });
+    expect((await ecrireLivre(deps(dejaTraitee), e)).issue).toBe("arrete");
+
+    const arrete = moteurSimule({ pilotages: [async () => termine] });
+    arrete.appliquer = async () => ({ deja: false, message: "Déjà arrêté.", runId: "run-1" });
+    expect((await ecrireLivre(deps(arrete), e)).issue).toBe("arrete");
+  });
+
+  it("refusée mais l'écriture a continué (pause de relais) : l'issue de l'écriture, avec le refus dans le message", async () => {
+    const m = moteurSimule({
+      pilotages: [async () => termine],
+      statut: () => ({ status: "paused_quota", pausedReason: "[echeance] x" }),
+    });
+    m.appliquer = async () => ({
+      deja: false,
+      message: "Cette action n'est pas encore disponible.",
+      runId: "run-1",
+      refusee: true,
+    });
+    const r = await ecrireLivre(deps(m), {
+      livre: "livre-essai",
+      commande: commande(),
+      echeance: ech,
+      passage: 1,
+    });
+    expect(r.issue).toBe("termine");
+    expect(r.message).toContain("Cette action n'est pas encore disponible.");
   });
 });
 

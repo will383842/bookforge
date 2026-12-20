@@ -20,6 +20,8 @@ export type Issue =
   | "a_relancer"
   | "commande_en_attente"
   | "arrete"
+  /** Demande refusée ou sans objet (« pas encore disponible », livre introuvable) : le job ÉCHOUE. */
+  | "refusee"
   | "plafond"
   | "credits"
   | "fenetre_fermee"
@@ -112,11 +114,12 @@ export async function ecrireLivre(
   entree: EntreePassage,
 ): Promise<SortiePassage> {
   const log = deps.log ?? (() => {});
-  const fin = (issue: Issue, progres: boolean, message?: string): SortiePassage => ({
-    issue,
-    progres,
-    ...(message === undefined ? {} : { message }),
-  });
+  // Le refus d'une demande qui n'a pas empêché l'écriture de continuer est dit dans le message.
+  let refus = "";
+  const fin = (issue: Issue, progres: boolean, message?: string): SortiePassage => {
+    const texte = [refus, message].filter((t) => t !== undefined && t !== "").join(" ");
+    return { issue, progres, ...(texte === "" ? {} : { message: texte }) };
+  };
 
   // 1. Valider la commande.
   let brut: unknown;
@@ -133,10 +136,20 @@ export async function ecrireLivre(
 
   // 2. L'appliquer une seule fois.
   const appliquee = await deps.moteur.appliquer(commande, entree.passage);
-  if (appliquee.runId === null) return fin("arrete", false, appliquee.message);
+  // Livre ou run introuvable, ou demande refusée : le job échoue (jamais vert sans rien avoir fait).
+  // Seule une demande déjà traitée reste verte.
+  if (appliquee.runId === null) {
+    return appliquee.deja
+      ? fin("arrete", false, appliquee.message)
+      : fin("refusee", false, appliquee.message);
+  }
   const runId = appliquee.runId;
   // « Arrêter » est une pause posée par `appliquer` : rien n'est piloté, rien n'est dépensé.
-  if (commande.type === "arreter") return fin("arrete", false, appliquee.message);
+  if (commande.type === "arreter") {
+    return appliquee.refusee === true
+      ? fin("refusee", false, appliquee.message)
+      : fin("arrete", false, appliquee.message);
+  }
 
   // Une demande en double, refusée ou sans effet ne fige JAMAIS le livre : si le run attend à cause
   // de l'échéance ou d'une demande, ce passage continue l'écriture (le relais de 3.1). Un run en
@@ -150,8 +163,11 @@ export async function ecrireLivre(
     const orphelin = etat.status === "running";
     if (!orphelin && !(etat.status === "paused_quota" && estPauseDeRelais(etat.pausedReason))) {
       log(appliquee.deja ? "commande déjà traitée" : "commande sans effet");
-      return fin("arrete", false, appliquee.deja ? MESSAGE_DEJA_TRAITEE : appliquee.message);
+      return appliquee.deja
+        ? fin("arrete", false, MESSAGE_DEJA_TRAITEE)
+        : fin("refusee", false, appliquee.message);
     }
+    if (appliquee.refusee === true) refus = appliquee.message;
   }
 
   // 3. Reprendre les étapes coupées (bail 0 : un seul passage existe par livre), puis piloter.
