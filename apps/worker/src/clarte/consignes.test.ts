@@ -21,6 +21,12 @@ const moule = moldConfigSchema.parse({
   wordsPerChapter: { min: 2_200, max: 3_000 },
 });
 
+const mouleAvecTension = moule;
+const mouleSansTension = moldConfigSchema.parse({
+  ...moule,
+  structure: moldStructureSchema.parse({ ...moule.structure, allowsCrossChapterTension: false }),
+});
+
 const FICHE = {
   principe: "Un principe.",
   questionLecteur: "Pourquoi perdre ses fichiers ?",
@@ -31,7 +37,8 @@ const FICHE = {
   motsExpliques: [{ mot: "sauvegarde", explication: "une copie à part", exempleLocal: false }],
 };
 
-function contexte(stepKey: string, chaine: boolean, avecFiche = true): RunContext {
+function contexte(stepKey: string, chaine: boolean, avecFiche = true, tension = true): RunContext {
+  const moule = tension ? mouleAvecTension : mouleSansTension;
   const options = launchOptionsSchema.parse({
     title: "Livre",
     forcedChapters: 2,
@@ -74,6 +81,39 @@ function contexte(stepKey: string, chaine: boolean, avecFiche = true): RunContex
     piecesSource: [],
   };
 }
+
+describe("renvois entre chapitres (D-187 PR 51, point 1)", () => {
+  const SANS_RENVOI = /aucun renvoi à un autre chapitre/;
+
+  it("moule sans tension : A4 demande « rien » pour reprend et prepare", () => {
+    const bloc = consignesClarte("A4", contexte("A4", true, true, false)) ?? "";
+    expect(bloc).toMatch(/« rien »[^\n]*reprend|reprend[^\n]*« rien »/);
+    expect(bloc).not.toContain("chaque chapitre reprend le précédent et prépare le suivant");
+  });
+
+  it("moule sans tension : E2 et E3 résolvent la question dans le chapitre", () => {
+    for (const cle of ["E2:chapitre:1", "E3:chapitre:1"]) {
+      const bloc = consignesClarte(cle, contexte(cle, true, true, false)) ?? "";
+      expect(bloc, cle).toContain("la question se résout avant la fin du chapitre");
+      expect(bloc, cle).toMatch(SANS_RENVOI);
+      expect(bloc, cle).not.toContain("donnant envie de lire la suite");
+      expect(bloc, cle).not.toContain("prépare le suivant");
+    }
+  });
+
+  it("moule avec tension : les règles actuelles", () => {
+    const bloc = consignesClarte("E3:chapitre:1", contexte("E3:chapitre:1", true)) ?? "";
+    expect(bloc).toContain("donnant envie de lire la suite");
+    expect(bloc).not.toMatch(SANS_RENVOI);
+  });
+
+  it("moule avec tension, dernier chapitre : E3 conclut le livre, n'annonce aucune suite", () => {
+    const bloc = consignesClarte("E3:chapitre:2", contexte("E3:chapitre:2", true)) ?? "";
+    expect(bloc).toContain("dernier chapitre");
+    expect(bloc).toMatch(/conclus le livre/);
+    expect(bloc).not.toContain("donnant envie de lire la suite");
+  });
+});
 
 describe("consignesClarte", () => {
   it("sans l'option : aucun bloc, empreinte vide", () => {

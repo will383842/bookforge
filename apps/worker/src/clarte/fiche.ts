@@ -11,6 +11,12 @@ export interface OptionsControleFiches {
   nombreHistoires?: { min: number; max: number };
   /** Nombre annoncé par le titre (« 7 règles ») : `elementsTitre` doit en avoir autant. */
   nombreTitre?: number;
+  /**
+   * Le moule admet-il une tension entre chapitres (`allowsCrossChapterTension`) ? Faux : aucun
+   * renvoi d'un chapitre à l'autre, donc « rien » est accepté partout pour `reprend` et
+   * `prepare`. Défaut : vrai.
+   */
+  tensionEntreChapitres?: boolean;
 }
 
 const estRien = (texte: string): boolean =>
@@ -26,6 +32,7 @@ export function controlerFiches(
   const defauts: string[] = [];
   const connues = new Set(options.histoiresConnues);
   const dernier = sortie.briefs.length;
+  const tension = options.tensionEntreChapitres !== false;
 
   for (const [index, entree] of sortie.briefs.entries()) {
     const n = index + 1;
@@ -34,10 +41,10 @@ export function controlerFiches(
       defauts.push(`Chapitre ${n} : la fiche de clarté est absente.`);
       continue;
     }
-    if (estRien(fiche.reprend) && n !== 1) {
+    if (tension && estRien(fiche.reprend) && n !== 1) {
       defauts.push(`Chapitre ${n} : \`reprend\` ne peut dire « rien » qu'au chapitre 1.`);
     }
-    if (estRien(fiche.prepare) && n !== dernier) {
+    if (tension && estRien(fiche.prepare) && n !== dernier) {
       defauts.push(`Chapitre ${n} : \`prepare\` ne peut dire « rien » qu'au dernier chapitre.`);
     }
     for (const id of fiche.histoiresReservees) {

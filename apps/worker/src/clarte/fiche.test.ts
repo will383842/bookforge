@@ -34,6 +34,18 @@ function sortie(fiches: Array<Clarte | undefined>, extra: object = {}): ChapterB
 
 const connues = ["h1", "h2"];
 
+describe("controlerFiches : moule sans tension entre chapitres (PR 51, point 1)", () => {
+  it("accepte « rien » pour reprend et prepare à tous les chapitres", () => {
+    const s = sortie([
+      clarte({ reprend: "rien", prepare: "rien" }),
+      clarte({ reprend: "rien", prepare: "rien" }),
+      clarte({ reprend: "rien", prepare: "rien" }),
+    ]);
+    expect(controlerFiches(s, { histoiresConnues: [], tensionEntreChapitres: false })).toEqual([]);
+    expect(controlerFiches(s, { histoiresConnues: [] }).length).toBeGreaterThan(0);
+  });
+});
+
 describe("controlerFiches (4a.4-A)", () => {
   it("accepte des fiches complètes", () => {
     const s = sortie([

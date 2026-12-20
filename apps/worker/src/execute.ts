@@ -228,7 +228,10 @@ function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
         .map((h) => h?.id)
         .filter((id): id is string => typeof id === "string")
     : [];
-  return controlerFiches(lu.data, { histoiresConnues });
+  return controlerFiches(lu.data, {
+    histoiresConnues,
+    tensionEntreChapitres: ctx.mold.structure.allowsCrossChapterTension,
+  });
 }
 
 /**
