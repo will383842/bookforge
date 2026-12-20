@@ -11,7 +11,7 @@
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47 à #55, #57 à #60, #62, #65, #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
-- #56 (5.5-A1) : huitième passage refusé ; neuvième en cours dans le cloud. UNE seule correction automatique, la typographie ; toute suppression et tout nom propre sont proposés à l'auteur.
+- #56 (5.5-A1) : neuvième passage livré (`ebd4e23`), relecture Opus en cours. UNE seule correction automatique, la typographie ; toute suppression et tout nom propre sont proposés à l'auteur.
 - #67 (contrôle en routine) : passage provisoire, 5 704 tests réussis, 8 échecs dus à Docker absent du conteneur ; seuil d'étapes corrigé (`228c363`). Ce n'est pas un contrôle vert, il n'autorise aucune fusion.
 - #63 (3.2-b) : audit Opus argent et données = OUI à `31bf260`. Finitions en cours dans le cloud, puis relecture ciblée, complet vert, fusion.
 - #61 (6.2-B2) : relecture Opus = OUI à `c73a6ef`. Il ne manque qu'un contrôle complet vert, puis fusion.
