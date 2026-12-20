@@ -12,6 +12,7 @@ import { LIVRE_RE } from "./entrees";
 import { PASSAGES_MAX, type Echeances } from "./echeances";
 import type { MotifLivre } from "./garde-livre";
 import type { SondeAttente } from "./attente";
+import { raisonAvecCode, type CleRaison } from "./raisons";
 
 export type Issue =
   | "termine"
@@ -78,7 +79,7 @@ export interface SortiePassage {
   message?: string;
 }
 
-const RAISONS: Record<string, string> = {
+const TEXTES: Record<CleRaison, string> = {
   plafond: "Plafond de dépense atteint : augmente le plafond pour reprendre.",
   plafond_absent: "Aucun plafond n'est défini pour ce livre : fixe un plafond pour reprendre.",
   echeance: "Passage terminé à l'échéance : le livre reprend seul au passage suivant.",
@@ -87,6 +88,9 @@ const RAISONS: Record<string, string> = {
   modele_sans_prix: "Un modèle n'a pas de prix connu : aucun appel envoyé.",
   credits: "Crédits épuisés chez le fournisseur : recharge-les pour reprendre.",
 };
+const RAISONS = Object.fromEntries(
+  (Object.keys(TEXTES) as CleRaison[]).map((k) => [k, raisonAvecCode(k, TEXTES[k])]),
+) as Record<CleRaison, string>;
 
 export async function ecrireLivre(
   deps: DepsEcrireLivre,
@@ -173,22 +177,25 @@ export async function ecrireLivre(
   const motif = deps.garde.dernierMotif();
   if (r.status === "paused_quota") {
     if (motif === "commande_en_attente") {
-      await deps.moteur.poserRaison(runId, RAISONS["commande_en_attente"]!);
+      await deps.moteur.poserRaison(runId, RAISONS.commande_en_attente);
       return fin("commande_en_attente", progres);
     }
     if (motif === "plafond" || motif === "plafond_absent") {
-      await deps.moteur.poserRaison(runId, RAISONS[motif]!);
+      await deps.moteur.poserRaison(runId, RAISONS[motif]);
       return fin("plafond", progres);
     }
     if (motif === "echeance") {
-      await deps.moteur.poserRaison(runId, RAISONS["echeance"]!);
+      await deps.moteur.poserRaison(runId, RAISONS.echeance);
       return relais("echeance");
     }
     if (motif !== null) {
-      await deps.moteur.poserRaison(runId, RAISONS[motif] ?? RAISONS["reserve_impossible"]!);
+      await deps.moteur.poserRaison(
+        runId,
+        RAISONS[motif as CleRaison] ?? RAISONS.reserve_impossible,
+      );
       return fin("panne", progres, MESSAGE_PANNE);
     }
-    await deps.moteur.poserRaison(runId, RAISONS["credits"]!);
+    await deps.moteur.poserRaison(runId, RAISONS.credits);
     return fin("credits", progres);
   }
 

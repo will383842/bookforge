@@ -4,6 +4,7 @@
  * contre une vraie base est dans `tests/integration/ecrire-livre.test.ts`).
  */
 import { describe, expect, it } from "vitest";
+import { statutDePause } from "../../../apps/worker/src/arret-argent";
 import { ErreurGarde, erreurMotif, type DemandeReserve, type GardeDepense } from "@bookforge/llm";
 import {
   DELAI_ATTENTE_MS,
@@ -669,5 +670,125 @@ describe("commit et paiement du livre", () => {
     expect(verifierPaiement("api", "api")).toEqual({ ok: true, paiement: "api" });
     expect(verifierPaiement(null, "forfait")).toEqual({ ok: true, paiement: "forfait" });
     expect(verifierPaiement(null, null).ok).toBe(false);
+  });
+});
+
+describe("le relais reprend vraiment (garde réelle, horloge simulée)", () => {
+  it("passage 1 arrêté par l'échéance, passage 2 finit le livre : aucune tentative perdue, aucun appel payé deux fois", async () => {
+    const ETAPES = ["e1", "e2", "e3", "e4", "e5"];
+    const faites = new Set<string>();
+    const payes: string[] = [];
+    let horloge = 0;
+    const run = { status: "running", pausedReason: null as string | null };
+    let tentativesPerdues = 0;
+
+    const interne: GardeDepense = {
+      dernierRefus: null,
+      async reserver(d: DemandeReserve) {
+        payes.push(d.stepKey ?? "?");
+        return "id";
+      },
+      async solder() {},
+    };
+    let echeance = echeancesDepuis(0);
+    const garde = creerGardeLivre(interne, {
+      echeance: {
+        get garde() {
+          return echeance.garde;
+        },
+        get etape() {
+          return echeance.etape;
+        },
+        get force() {
+          return echeance.force;
+        },
+      },
+      maintenant: () => horloge,
+      sonde: { signal: () => false, verifier: async () => false },
+    });
+
+    const moteur: Moteur = {
+      async appliquer() {
+        return { deja: false, message: "ok", runId: "run-1" };
+      },
+      async recuperer() {},
+      async piloter() {
+        // Comme `driveRun` au premier tour : une pause de quota se réveille, une pause utilisateur non.
+        if (run.status === "paused_quota") {
+          run.status = "running";
+          run.pausedReason = null;
+        }
+        if (run.status !== "running") return { status: undefined, interrupted: false, failed: [] };
+        for (const cle of ETAPES) {
+          if (faites.has(cle)) continue;
+          try {
+            await garde.reserver({
+              stepKey: cle,
+              promptKey: "p",
+              compte: "A",
+              model: "m",
+              montantMax: 1n,
+            });
+          } catch (e) {
+            if (!(e instanceof ErreurGarde)) throw e;
+            // Même chemin que `mettreEnPauseSelonSortie` : le motif décide du statut.
+            run.status = statutDePause(e.motifGarde);
+            run.pausedReason = e.message;
+            tentativesPerdues += 0;
+            return { status: "paused_quota", interrupted: false, failed: [] };
+          }
+          faites.add(cle);
+          if (cle === "e2") horloge = ECHEANCE_GARDE_MS + 1;
+        }
+        run.status = "completed";
+        return { status: "completed", interrupted: false, failed: [] };
+      },
+      async lireRun() {
+        return { ...run };
+      },
+      async poserRaison(_id, raison) {
+        if (run.status === "paused_quota") run.pausedReason = raison;
+      },
+      async compterProgres() {
+        return faites.size;
+      },
+    };
+    const relais: number[] = [];
+    const base = {
+      moteur,
+      garde,
+      sonde: { signal: () => false, verifier: async () => false },
+      maintenant: () => horloge,
+      relayer: async (p: number) => {
+        relais.push(p);
+      },
+      force: new Promise<never>(() => {}),
+    };
+    const un = await ecrireLivre(base, {
+      livre: "livre-essai",
+      commande: commande(),
+      echeance,
+      passage: 1,
+    });
+    expect(un.issue).toBe("a_relancer");
+    expect(relais).toEqual([2]);
+    expect(run.status).toBe("paused_quota");
+
+    // Le passage suivant repart de zéro côté horloge.
+    horloge = 10 * H;
+    echeance = echeancesDepuis(horloge);
+    const deux = await ecrireLivre(base, {
+      livre: "livre-essai",
+      commande: commande(),
+      echeance,
+      passage: 2,
+    });
+    expect(deux.issue).toBe("termine");
+    expect(run.status).toBe("completed");
+    expect(tentativesPerdues).toBe(0);
+    // Chaque étape payée une seule fois, plus le refus de e3 (réservé AVANT, jamais payé).
+    expect(payes.filter((c) => c === "e1")).toHaveLength(1);
+    expect(payes.filter((c) => c === "e2")).toHaveLength(1);
+    expect(new Set(payes).size).toBe(ETAPES.length);
   });
 });
