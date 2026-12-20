@@ -1304,4 +1304,10 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 
 - Fait : I2 sur son chemin dédié (consigne en code, schéma ou refus, contrôle mécanique immédiat), rendu par le modèle de 6.2-A au format réel du livre, trois refus = retrait (texte et asset en une transaction, sans orpheline), schémas jugés avant l'assemblage, étape `CONTROLE-SCHEMAS` (seuls les passages modifiés sont rejugés), images EPUB approuvées seulement, figures retirées exclues des figures attendues, plafond de 8. Tests rouges avant le code ; `schemas.integration.test.ts` inscrit dans `gate.yml`. D-197.
 - Décisions : voir D-197.
-- Dette : piège `chiffre-schema` toujours en attente (fichiers `packages/cli` hors périmètre) ; libellé Studio de la source « modele » ; PNG imprimé réutilisé pour l'EPUB ; `preuves.integration.test.ts` échoue ici sur E2/E3 même sur la base (cause non élucidée en local, à lire dans le contrôle complet).
+- Dette : libellé Studio de la source « modele » ; PNG imprimé réutilisé pour l'EPUB ; `preuves.integration.test.ts` échoue ici sur E2/E3 même sur la base (cause non élucidée en local, à lire dans le contrôle complet).
+
+## 6.2-B2 — corrections PR 61
+
+- Fait : les onze points, un test rouge avant chaque correction. Reprise du juge (verdict `passed` relu, reprise à la régénération, régénération payée relue) ; figure écartée jamais reproposée (`chapterVisuals`, I2, rendu, Studio) ; dessin impossible trois fois = retrait, une panne ne retire rien ; retrait prudent du renvoi (liste fermée, avant et après la balise) et doute écrit au journal du livre ; `update-visuals` sans W4-W6 ni jury (arête I5 vers ASSEMBLAGE = ordre) ; autres langues (T1 attend `CONTROLE-SCHEMAS`, balise et légende ôtées partout) ; piège `chiffre-schema` branché (simulé) ; `figKey` validée et fichiers écrits sous nom temporaire ; tests faibles renforcés. D-197 mise à jour en une seule version.
+- Décisions : D-197.
+- Dette : la phrase de renvoi n'est cherchée qu'en français ; légende d'une autre langue reconnue seulement au format « Figure N — » ; une décision « replier-sur-gabarit » n'est pas conservée au verdict (une reprise après elle repasse par la régénération) ; le piège `chiffre-schema` n'est pas étalonné.
