@@ -7,15 +7,14 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 10 h 15
+## État au 20/12/2026, 12 h 00 UTC (PAUSE propre)
 
-- **Pilote : nouvelle session « Suite du projet bookforge » (MSI)**, reprise de « Livre écrit le 2nd » (fermée). Fusion : `bash scratchpad/fusion.sh <PR> <branche> <sha> <D-xxx>` (scratchpad de l'ancienne session, `.../s/242583730398/scratchpad`). Contrôle complet d'une PR en brouillon : `gh workflow run gate.yml --ref <branche>` (un push de routine n'en déclenche pas).
-- **En cours (10 h 15)** :
-  - #61 : correction `8b87944` (test seul, relecture OUI valable). Contrôle complet run `50605523530` ; vert = fusion, D-205.
-  - #68 3.3-b b1 : code fini, exigences gate ajoutées (932943b). Relecture Opus NON : `changer_plafond` fige un livre en pause de relais (ecrire-livre.ts ~236). Correctif + 3 tests + test titre NFD en routine `trig_01NaSJvQuX2QETBuhGJMsSSn` (session `cse_01Qdj3f7Cu3TAtFf1EUdqQC1`). Ensuite : contrôle complet par dispatch, fusion D-207. Puis b2, b3.
-  - #69 4a.2-B : FUSIONNÉE (7d9de57a, D-206), 38/74, 51,8 %. 4a.1-B en routine `trig_01MYEqi8BY1E45gmQvx9BwS1` (session `cse_01Qdj3f8fPWxu5W7fUXLGfqy`) : relecture 2 Sonnet (exactitude, fuite de noms) + 1 Opus. Prochaine décision libre : D-207.
-  - 4a.2-B : `trig_01T49py3xYeek8kD88ZwMqiW`, session `cse_01Qdj3f5UDysctXJtdRrzgN4`, branche `claude/tache-4a-2b-faits`. Relecture : Sonnet exactitude + Sonnet données personnelles + 1 Opus.
-  - Ensuite : 4a.1-B (base 4a.2-B + #61), 4a.5, 4b.1-B, 5.3-B, 5.4-B ; 6.9 après 3.3-b ; #46 après 3.3-b.
+- **Pilote : session « Suite du projet bookforge » (MSI).** Fusion : `cd .../s/242583730398/scratchpad/bf-fix && git fetch -q && git checkout -q --detach; timeout 116 bash ../fusion.sh <PR> <branche> <sha> <D-xxx>`. Contrôle complet : `gh workflow run gate.yml -R will383842/bookforge --ref <branche>` (un push n'en lance pas). Prettier : `node /c/Users/willi/BookForge/node_modules/prettier/bin/prettier.cjs`.
+- **Fusionnées ce matin** : #61 (D-205), #69 4a.2-B (7d9de57a, D-206), #68 3.3-b b1 (57be644a, D-207). **Prochaine décision libre : D-208.**
+- **En cours** :
+  - #70 4a.1-B (marque, nom d'auteur, titre), branche `claude/tache-4a-1b-marque`. Relecture Sonnet fuites : OUI. Relecture Opus : NON (schéma `homonymes` strict fait échouer S3, étape chère). Correctif en routine `trig_014NU2q51Qb2Skn8nnMQ1qkt`, session `cse_01Qdj3f7fgbxQgixBurVApBz` (homonymes souple, titre borné dans S3, checkQr selon placeMarque, juges avec nomAuteurAffiche, limites connues). **Prochaine commande** : vérifier `git log origin/claude/tache-4a-1b-marque`, prettier --check des fichiers, dispatch gate, vérif ciblée du correctif, puis `fusion.sh 70 claude/tache-4a-1b-marque <sha> D-208`.
+- **Ensuite** : 3.3-b b2 puis b3 (complément D-203 en fin de `CONSIGNES-VAGUE-5.md`), 4a.5, 4b.1-B, 5.3-B, 5.4-B (pièges § 13 de `CONSIGNES-VAGUE-8.md`) ; 6.9 et #46 maintenant débloqués par b1 (vérifier si b2/b3 sont requis avant). Puis vague 7 B, fin de livre B, Playwright, livre simulé. #67 provisoire. `claude/livre-yml-vers-main` à rafraîchir.
+- **Pièges** : après avoir fusionné `lot-1-clarte` dans une branche, lancer prettier --check sur DECISIONS.md et PROGRESS.md (deux contrôles rouges ce matin pour une ligne vide). Les routines ne préviennent pas : vérifier `list_runs` au moins toutes les 30 min. Mémoire du PC basse (~1,9 Go) : peu d'agents locaux.
 
 - **Dépôt PUBLIC depuis le 20/12, 08:37 UTC (D-204)** : quota de minutes privées épuisé. Plus jamais de clé, d'extrait de livre ni de donnée personnelle dans le dépôt. Contrôles relancés sur #56, #61, #63, #64, #46.
 
