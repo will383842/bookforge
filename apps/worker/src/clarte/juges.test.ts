@@ -160,6 +160,28 @@ describe("contexteDuJugeClarte", () => {
     expect(premier).toContain("PRINCIPE-SECRET-DE-FICHE");
   });
 
+  it("H : les chapitres précédents se choisissent par POSITION, même si un chapitre manque", () => {
+    const piece = (position: number, resume: string) => ({
+      kind: "chapitre" as const,
+      position,
+      title: `T${position}`,
+      content: "texte",
+      summary: resume,
+    });
+    // Le chapitre d'index 2 (position 3) est ABSENT : les chapitres sont aux positions 2, 4, 5.
+    const pieces = [piece(2, "RESUME-P2"), piece(4, "RESUME-P4"), piece(5, "RESUME-P5")];
+    const index3 = contexteDuJugeClarte("H-harmonie", contexte({ pieces } as never), 3) ?? "";
+    expect(index3).toContain("RESUME-P2");
+    expect(index3).not.toContain("RESUME-P4"); // lui-même
+    expect(index3).not.toContain("RESUME-P5"); // un suivant
+    const index4 = contexteDuJugeClarte("H-harmonie", contexte({ pieces } as never), 4) ?? "";
+    expect(index4).toContain("RESUME-P2");
+    expect(index4).toContain("RESUME-P4");
+    expect(index4).not.toContain("RESUME-P5");
+    const premier = contexteDuJugeClarte("H-harmonie", contexte({ pieces } as never), 1) ?? "";
+    expect(premier).toMatch(/aucun, c'est le premier chapitre/);
+  });
+
   it("V : la voix de l'auteur et la recette, sans aucun nom d'inspiration", () => {
     const sortie = contexteDuJugeClarte("V-voix", contexte(), 1) ?? "";
     expect(sortie).toContain("VOIX-DE-L-AUTEUR");

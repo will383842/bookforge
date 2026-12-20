@@ -176,7 +176,9 @@ function contexteHarmonie(ctx: RunContext, n: number): string {
   if (bible !== undefined) {
     blocs.push("BIBLE DU LIVRE (A3) :\n" + JSON.stringify(bible, null, 2));
   }
-  const precedents = chapitresTries(ctx).slice(0, Math.max(0, n - 1));
+  // Par POSITION, jamais par rang : le chapitre n est en position n + 1, et un chapitre absent
+  // ne doit décaler personne (PR 64, point 6).
+  const precedents = chapitresTries(ctx).filter((piece) => piece.position < n + 1);
   blocs.push(
     precedents.length === 0
       ? "RÉSUMÉS DES CHAPITRES PRÉCÉDENTS : aucun, c'est le premier chapitre."
