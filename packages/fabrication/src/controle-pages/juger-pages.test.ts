@@ -42,11 +42,19 @@ describe("jugerPages", () => {
     const m = livre(5);
     m[0] = { ...saine(1), enTeteDansMarge: false };
     m[1] = { ...saine(2), corpsMinPt: 6.5 };
-    m[2] = { ...saine(3), figures: [{ figKey: "f1", chargee: false, dpi: null, texteMinPt: null }] };
+    m[2] = {
+      ...saine(3),
+      figures: [{ figKey: "f1", chargee: false, dpi: null, texteMinPt: null }],
+    };
     m[3] = { ...saine(4), figures: [{ figKey: "f2", chargee: true, dpi: 150, texteMinPt: 9 }] };
     const r = jugerPages("papier", 5, m);
     expect(r.defauts.map((d) => d.code).sort()).toEqual(
-      ["en_tete_hors_marge", "figure_absente", "image_basse_resolution", "police_trop_petite"].sort(),
+      [
+        "en_tete_hors_marge",
+        "figure_absente",
+        "image_basse_resolution",
+        "police_trop_petite",
+      ].sort(),
     );
     expect(r.defauts.every((d) => d.gravite === "bloquant")).toBe(true);
   });

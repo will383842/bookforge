@@ -42,10 +42,7 @@ describe("verifierLien", () => {
   });
 
   it("redirection permise suivie à la main : réussi, adresse finale donnée", async () => {
-    const f = vi
-      .fn()
-      .mockResolvedValueOnce(rep(301, "/page"))
-      .mockResolvedValueOnce(rep(200));
+    const f = vi.fn().mockResolvedValueOnce(rep(301, "/page")).mockResolvedValueOnce(rep(200));
     const r = await verifierLien(U, opts(f as unknown as typeof fetch));
     expect(r).toMatchObject({ etat: "reussi", adresseFinale: "https://axion-ia.com/page" });
   });
