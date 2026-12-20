@@ -1154,9 +1154,9 @@ describe("juge de couverture : « passed » sans la décision « accepter » est
   const juger = async (client: PrismaClient, titre: string, decision: string) => {
     const { runId, deps, etape } = await livrePret(client, titre);
     const { ctx: c } = await buildContext(deps, runId, etape("I5"));
-    c.outputs.set("I6", i6());
+    const avecI6 = { ...c, outputs: new Map([...c.outputs, ["I6", i6()]]) };
     const { gateway } = passerelle(() => ({ ok: true, data: verdictCouverture(decision) }));
-    return runCoverJudge({ ...deps, gateway }, runId, c);
+    return runCoverJudge({ ...deps, gateway }, runId, avecI6);
   };
 
   it("passed: true avec la décision « regenerer » : la couverture est refusée", async (ctx) => {
@@ -1295,9 +1295,8 @@ describe("dessin impossible trois fois : le schéma est retiré, une panne ne re
     throw new PoliceNonChargeeError("police des schémas non chargée");
   };
 
-  it.each([1, 2])(
-    "%i panne(s) de l'outil de mesure, puis un bon dessin : la réponse déjà payée est relue, UN seul appel payé (PR 61 finitions, point 2)",
-    async (pannes, ctx) => {
+  for (const pannes of [1, 2]) {
+    it(`${pannes} panne(s) de l'outil de mesure, puis un bon dessin : la réponse déjà payée est relue, UN seul appel payé (PR 61 finitions, point 2)`, async (ctx) => {
       const client = exige(ctx, prisma, "base");
       const { runId, deps, etape } = await livrePret(client, `Livre panne de mesure ${pannes}`);
       const { gateway, appels } = payante(client, runId, lire("I2-clarte-regle.json"));
@@ -1325,9 +1324,8 @@ describe("dessin impossible trois fois : le schéma est retiré, une panne ne re
       expect(statuts).toEqual([...Array(pannes).fill("retry"), "done"]);
       expect(appels).toHaveLength(1);
       expect(appels[0]?.compiled).not.toContain("TA TENTATIVE PRÉCÉDENTE");
-    },
-    180_000,
-  );
+    }, 180_000);
+  }
 
   it("une panne (réseau, quota) n'est PAS un dessin impossible : elle ne retire jamais rien", async (ctx) => {
     const client = exige(ctx, prisma, "base");
