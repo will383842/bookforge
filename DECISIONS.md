@@ -8162,6 +8162,29 @@ Non fait ou non branché :
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
 
+## D-192 — Une liste unique et courte de corrections (5.3-A, partie A)
+
+- **Quoi** : `apps/worker/src/clarte/choix-corrections.ts` (module pur, non branché) : reçoit les
+  reproches de tous les juges refusants, écarte ceux dont la citation a disparu du texte, fusionne
+  les doublons (citations normalisées égales ou emboîtées ; le mieux classé garde le reproche, les
+  autres vont dans `aussi`), classe et retient au plus 5 reproches (`REPROCHES_MAX`), le reste est
+  reporté sans perte.
+- **Ordre** : `X-exactitude` majeur puis important d'abord ; ensuite tous les autres par gravité ;
+  à égalité : `X-exactitude`, `L12-clarte`, `H-harmonie`, `V-voix`, `L-lecteur`, juge inconnu en
+  dernier ; puis position de la citation, puis ordre reçu. Un fait `mineur` n'est pas prioritaire.
+- **`bloquantsSeulement`** : seuls les `majeur` d'un juge autre que `L-lecteur` sont retenus.
+- **Pourquoi** : `chargesDesVerdicts` sert huit reproches sans dédoublonner, dans l'ordre des juges.
+- **Correction (arbitrage du pilote, PR 53)** : avec `bloquantsSeulement`, l'éligibilité lit la
+  gravité MAXIMALE du groupe (hôte et `aussi`, hors `L-lecteur`), pas celle de l'hôte seul : un
+  `important` de `X-exactitude` qui absorbe un `majeur` de `V-voix` est retenu au second tour. Deux
+  reproches ne fusionnent que si leurs passages se recouvrent au même endroit du texte normalisé
+  (toutes les positions de chaque citation sont comparées) : une courte citation qui se retrouve
+  ailleurs ne fusionne plus rien. Un recouvrement partiel fusionne désormais aussi. Tests ajoutés :
+  `bloquantsSeulement` avec `maximum`, citation courte à deux endroits, citation contenant deux
+  autres disjointes (résultat déterministe, aucun reproche perdu).
+- **Impact** : aucun (aucun fichier existant modifié hors ce journal). Le nombre de tours se lit en
+  base (partie B, après 5.2-B et 4b.1). Fiche d'avancement : `partiel`, jamais « fait ».
+
 ## D-191 — 5.5-A2 : citations et copies comparées aux sources enregistrées
 
 - **Quoi** : `apps/worker/src/clarte/citations-sources.ts`, module pur. Il compare les passages cités du livre (guillemets `«»`, `“”`, `""`, blocs `>`, au moins 5 mots) aux citations enregistrées des sources (`Fact.sourceQuote`). Un passage est exact, déformé (4 mots consécutifs communs et 70 % de sous-suite commune) ou non rattaché. Il cherche aussi les copies hors guillemets (25 mots consécutifs).
