@@ -197,7 +197,8 @@ describe("le glossaire arrive toujours dans le même ordre (D-201)", () => {
       chapterIndex: 1,
     };
     const { ctx: contexte } = await buildContext(deps, runId, etape);
-    expect(contexte.glossary.map((entree) => entree.term)).toEqual(["c", "a", "b"]);
+    expect(contexte.glossary).toEqual(["c", "a", "b"]);
+    expect(contexte.glossaryEntries.map((entree) => entree.term)).toEqual(["c", "a", "b"]);
   }, 60_000);
 });
 
