@@ -7996,6 +7996,16 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 
 **Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.
 
+## D-185 — `up` recompile la console quand le code a changé
+
+**Quoi.** Après une compilation réussie, `up` enregistre dans `apps/studio/.next/etat-compile.json` (ignoré par git) le commit git et une empreinte (sha256) des fichiers modifiés ou non suivis de `apps/studio` et `packages`. Au démarrage, la console est recompilée si cet état manque, diffère, ou si git est absent. Si elle tourne déjà (port occupé) et doit être recompilée : `up` s'arrête avec « faites son arrêt puis relancez », sans rien recompiler ni lancer. Si la compilation échoue : état effacé, erreur claire, ni service ni navigateur lancés (l'ancienne version n'est jamais servie). Console en marche et à jour : rien n'est relancé. Logique pure dans `packages/cli/src/lib/etat-compilation.ts`, testée avant le code.
+
+**Pourquoi.** `BUILD_ID` seul servait indéfiniment l'ancienne console après une mise à jour, correctifs de sécurité compris.
+
+**Écart.** Le test « un studio déjà construit n'est pas reconstruit » fournit désormais un état enregistré identique à l'actuel (sans état, `up` recompile par principe) ; son assertion n'est pas affaiblie.
+
+**Impact.** Seul `packages/cli` change. Premier `up` après cette mise à jour : une recompilation. Les modifications hors `apps/studio` et `packages` (ex. `package.json` racine) ne sont pas suivies.
+
 ## D-181 — Écran « Langues » (3.8j)
 
 Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
