@@ -8132,5 +8132,13 @@ Non fait ou non branché :
   dernier ; puis position de la citation, puis ordre reçu. Un fait `mineur` n'est pas prioritaire.
 - **`bloquantsSeulement`** : seuls les `majeur` d'un juge autre que `L-lecteur` sont retenus.
 - **Pourquoi** : `chargesDesVerdicts` sert huit reproches sans dédoublonner, dans l'ordre des juges.
+- **Correction (arbitrage du pilote, PR 53)** : avec `bloquantsSeulement`, l'éligibilité lit la
+  gravité MAXIMALE du groupe (hôte et `aussi`, hors `L-lecteur`), pas celle de l'hôte seul : un
+  `important` de `X-exactitude` qui absorbe un `majeur` de `V-voix` est retenu au second tour. Deux
+  reproches ne fusionnent que si leurs passages se recouvrent au même endroit du texte normalisé
+  (toutes les positions de chaque citation sont comparées) : une courte citation qui se retrouve
+  ailleurs ne fusionne plus rien. Un recouvrement partiel fusionne désormais aussi. Tests ajoutés :
+  `bloquantsSeulement` avec `maximum`, citation courte à deux endroits, citation contenant deux
+  autres disjointes (résultat déterministe, aucun reproche perdu).
 - **Impact** : aucun (aucun fichier existant modifié hors ce journal). Le nombre de tours se lit en
   base (partie B, après 5.2-B et 4b.1). Fiche d'avancement : `partiel`, jamais « fait ».
