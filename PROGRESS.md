@@ -1149,7 +1149,7 @@ Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus ch
 
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
-Fait : motifs de secrets longs, finale-\* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
 
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
@@ -1340,3 +1340,10 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : les 7 points de « PR 56, cinquième passage », un test rouge avant chaque correction, un commit par point. Le fait subit la même rigueur que le livre (`faitNet`) ; un nombre de 1000 à 2100 sans séparateur est toujours une année ; un mot vide ne prouve jamais une quantité ; tout mot du temps gèle ses deux voisins ; lexique élargi ; deux tests trompeurs refaits (détail vérifié) ; test général étendu, il rougit sans les points 1, 2 ou 3 (vérifié par mutation).
 - Décisions : D-190 complétée en une seule version, avec les limites restantes (Moyen Âge, fêtes, fréquences, centaine/dizaine, unités citées seules, champ `date` hors sujet) et la consigne pour 5.5-B (`factId` obligatoire dès qu'un nombre change). Tests anciens changés parce que la section les refuse expressément : « 1500 élèves » vers « 1950 élèves » devenu « 500 » vers « 950 » (2 tests) ; « Paris » / « il est allé à Paris hier », « He may leave » et « Mars attaque la Terre » : mot corrigé éloigné du mot du temps (4 tests).
 - Dette : branchement (partie B) ; refus de trop assumés (voir D-190).
+
+## 5.5-A1 — corrections PR 56, sixième passage (simplification : « à valider »)
+
+- Fait : les 7 points de « PR 56, sixième passage ». Tests d'abord (`a-valider.test.ts`, contre-exemples B1 à B8 et « plus rares »), puis `a-valider.ts` (règle unique en cinq conditions, lexique du temps et des nombres de toutes les langues). Nouveau motif `a-valider` avec ses champs (`aValider`: position, passage, proposition, factId, phraseFait, source) ; `verifierCorrections` garde ces constats dans `restants`. Code retiré : `porte-temps.ts` et ses deux fichiers de tests, dates canoniques, `datesDe`, contrôle des nombres, mots à majuscule, refus des autres langues (devenu la condition 5). Les « Pour 5.5-B » ne sont pas codés.
+- Preuve condition par condition : `a-valider.general.test.ts` (2 400 lignes, graine 190) donne 0 violation avec les cinq conditions ; en retirant UNE condition (paramètre de test `sans`), il rougit : condition 1 → 684 violations, 2 → 317, 3 → 48, 4 → 39, 5 → 37. Le test bascule sur ces cinq cas tous les jours : il échoue si une condition devient sans effet.
+- Décisions : D-190 réécrite, courte (règle, motif, automatique, limites). Anciens tests qui attendaient une date, un nombre ou une durée posés attendent `a-valider` (changement de règle décidé, pas un affaiblissement) ; les tests de règles supprimées (dates canoniques, mots courants, nombres un à un, saisons) sont retirés avec leur code ; les tests de structure (ponctuation, chevauchement, ancrage) utilisent un nom propre comme véhicule et citent le premier fait par défaut (`prep`). Trois lignes hors sujet changées par le formateur (`back.*`, `J-F*`, `finale-*`) rétablies.
+- Dette : branchement (partie B) et écran de qualité (5.5-B) ; beaucoup de corrections partent chez l'auteur (voulu) ; 24 tests déjà ignorés dans `apps/worker/src/clarte` avant ce passage, non touchés.
