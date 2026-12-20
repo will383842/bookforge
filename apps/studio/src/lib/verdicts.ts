@@ -31,6 +31,25 @@ export interface VerdictLu {
   passed: boolean;
   humanOverride: boolean;
   charges: unknown;
+  /** Empreinte du texte jugé ; absente ou nulle pour un verdict d'avant (D-196). */
+  textHash?: string | null;
+}
+
+/**
+ * Ce verdict vaut-il pour le texte actuel ? Sans empreinte (verdict d'avant) ou sans texte
+ * actuel connu : oui, comme avant. Sinon seulement si l'empreinte est celle du texte actuel
+ * (PR 64, point 8).
+ */
+export function verdictActuel(
+  verdict: { textHash?: string | null },
+  empreinteActuelle: string | undefined,
+): boolean {
+  return (
+    verdict.textHash === undefined ||
+    verdict.textHash === null ||
+    empreinteActuelle === undefined ||
+    verdict.textHash === empreinteActuelle
+  );
 }
 
 export interface PieceJugee {
@@ -58,6 +77,8 @@ export interface CibleJugee {
   boucle: number;
   score: number;
   passed: boolean;
+  /** Tous les verdicts portent sur un ancien texte : la cible attend un nouveau jugement. */
+  aRejuger: boolean;
   verdicts: {
     id: string;
     judgeKey: string;
@@ -65,6 +86,8 @@ export interface CibleJugee {
     passed: boolean;
     loop: number;
     humanOverride: boolean;
+    /** Verdict d'un ancien texte : montré, jamais compté comme actuel. */
+    perime: boolean;
     charges: ChargeLue[];
   }[];
 }
@@ -112,6 +135,11 @@ export function synthetiserQualite(
   verdicts: readonly VerdictLu[],
   pieces: readonly PieceJugee[],
   versions: readonly VersionDePiece[],
+  /**
+   * L'empreinte du texte ACTUEL de chaque cible, par `<langue>:<targetId>` (PR 64, point 8).
+   * Absente : tous les verdicts valent, comme avant.
+   */
+  empreintes: ReadonlyMap<string, string> = new Map(),
 ): CibleJugee[] {
   // Un verdict vise une VERSION de chapitre, pas le chapitre : sans cette table, l'écran
   // afficherait des identifiants opaques là où l'utilisateur cherche « Chapitre 3 ».
@@ -144,6 +172,7 @@ export function synthetiserQualite(
           boucle: verdict.loop,
           score: 0,
           passed: false,
+          aRejuger: false,
           verdicts: [],
         },
         tous: [],
@@ -156,28 +185,47 @@ export function synthetiserQualite(
 
   const cibles: CibleJugee[] = [];
   for (const { cible, tous } of parCible.values()) {
-    const dernierParJuge = new Map<string, VerdictLu>();
-    for (const verdict of tous) {
-      const connu = dernierParJuge.get(verdict.judgeKey);
-      if (connu === undefined || verdict.loop > connu.loop) {
-        dernierParJuge.set(verdict.judgeKey, verdict);
+    const empreinte = empreintes.get(`${cible.language}:${cible.targetId}`);
+    const dernierParJuge = (liste: readonly VerdictLu[]): Map<string, VerdictLu> => {
+      const parJuge = new Map<string, VerdictLu>();
+      for (const verdict of liste) {
+        const connu = parJuge.get(verdict.judgeKey);
+        if (connu === undefined || verdict.loop > connu.loop)
+          parJuge.set(verdict.judgeKey, verdict);
       }
-    }
-    const retenus = [...dernierParJuge.values()].sort((a, b) =>
+      return parJuge;
+    };
+    // Les verdicts du texte ACTUEL d'abord ; un juge qui n'a parlé que sur un ancien texte
+    // reste visible, marqué `perime`, et ne compte ni dans la note ni dans « Accepté ».
+    const actuels = dernierParJuge(tous.filter((verdict) => verdictActuel(verdict, empreinte)));
+    const anciens = dernierParJuge(tous.filter((verdict) => !verdictActuel(verdict, empreinte)));
+    const retenus = [...actuels.values()].sort((a, b) =>
       a.judgeKey.localeCompare(b.judgeKey, "fr"),
     );
-    if (retenus.length === 0) continue;
+    const perimes = [...anciens.values()]
+      .filter((verdict) => !actuels.has(verdict.judgeKey))
+      .sort((a, b) => a.judgeKey.localeCompare(b.judgeKey, "fr"));
+    if (retenus.length === 0 && perimes.length === 0) continue;
 
-    cible.verdicts = retenus.map((verdict) => ({
+    const ligne = (verdict: VerdictLu, perime: boolean) => ({
       id: verdict.id,
       judgeKey: verdict.judgeKey,
       score: verdict.score,
       passed: verdict.passed,
       loop: verdict.loop,
       humanOverride: verdict.humanOverride,
+      perime,
       charges: lireCharges(verdict.charges),
-    }));
-    cible.score = retenus.reduce((total, verdict) => total + verdict.score, 0) / retenus.length;
+    });
+    cible.verdicts = [
+      ...retenus.map((v) => ligne(v, false)),
+      ...perimes.map((v) => ligne(v, true)),
+    ];
+    cible.aRejuger = retenus.length === 0;
+    cible.score =
+      retenus.length === 0
+        ? 0
+        : retenus.reduce((total, verdict) => total + verdict.score, 0) / retenus.length;
     // `every` rend `true` sur une liste vide : sans la garde de longueur, ce serait un
     // « accepté » par défaut dans le code qui décide de publier.
     //
@@ -188,6 +236,8 @@ export function synthetiserQualite(
     // en attente de réécriture » alors que plus rien n'attendait personne. Le badge
     // « Arbitrage humain » reste posé verdict par verdict : l'override est visible, il
     // n'est simplement plus compté comme un refus actif.
+    //
+    // Un verdict d'un ANCIEN texte ne compte pas : « Accepté » vaut pour le texte qu'on lit.
     cible.passed =
       retenus.length > 0 && retenus.every((verdict) => verdict.passed || verdict.humanOverride);
     cibles.push(cible);

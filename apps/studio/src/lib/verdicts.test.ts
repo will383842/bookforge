@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chargesSchema } from "@bookforge/shared";
-import { lireCharges, synthetiserQualite, type VerdictLu } from "./verdicts";
+import { lireCharges, synthetiserQualite, verdictActuel, type VerdictLu } from "./verdicts";
 
 /**
  * LA SYNTHÈSE DES VERDICTS — c'est elle qui écrit « Accepté » ou « Recalé » sur l'écran
@@ -148,5 +148,51 @@ describe("synthetiserQualite — la note et le verdict affichés", () => {
       [...VERSIONS, { id: "version-1", chapterId: "chap-1" }],
     );
     expect(cibles.map((c) => c.libelle)).toEqual([...cibles.map((c) => c.libelle)].sort());
+  });
+});
+
+describe("un verdict d'un ancien texte n'est pas affiché comme actuel (PR 64, point 8)", () => {
+  const CIBLE = "chapitre:2";
+  const ACTUEL = "empreinte-du-texte-actuel";
+  const ANCIEN = "empreinte-d-un-ancien-texte";
+  const empreintes = new Map([[`fr:${CIBLE}`, ACTUEL]]);
+  const lu = (patch: Partial<VerdictLu>): VerdictLu =>
+    verdict({ targetId: CIBLE, judgeKey: "H-harmonie", ...patch });
+
+  it("un verdict sans empreinte vaut comme avant, avec ou sans texte actuel connu", () => {
+    expect(verdictActuel({ textHash: null }, ACTUEL)).toBe(true);
+    expect(verdictActuel({}, ACTUEL)).toBe(true);
+    expect(verdictActuel({ textHash: ANCIEN }, undefined)).toBe(true);
+    const cibles = synthetiserQualite([lu({ passed: true, textHash: null })], [], [], empreintes);
+    expect(cibles[0]?.passed).toBe(true);
+    expect(cibles[0]?.aRejuger).toBe(false);
+  });
+
+  it("le verdict d'un autre texte n'est pas « Accepté » : la cible attend un nouveau jugement", () => {
+    const cibles = synthetiserQualite(
+      [lu({ passed: true, score: 9, textHash: ANCIEN })],
+      [],
+      [],
+      empreintes,
+    );
+    expect(cibles[0]?.passed).toBe(false);
+    expect(cibles[0]?.aRejuger).toBe(true);
+    expect(cibles[0]?.verdicts[0]?.perime).toBe(true);
+  });
+
+  it("un refus d'un ancien texte ne recale pas le texte actuel, et sa note n'entre pas dans la moyenne", () => {
+    const cibles = synthetiserQualite(
+      [
+        lu({ id: "a", loop: 1, passed: false, score: 3, textHash: ANCIEN }),
+        lu({ id: "b", loop: 2, passed: true, score: 9, textHash: ACTUEL }),
+      ],
+      [],
+      [],
+      empreintes,
+    );
+    expect(cibles[0]?.passed).toBe(true);
+    expect(cibles[0]?.score).toBe(9);
+    expect(cibles[0]?.verdicts).toHaveLength(1);
+    expect(cibles[0]?.verdicts[0]?.perime).toBe(false);
   });
 });

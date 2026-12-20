@@ -14,8 +14,7 @@
  *
  * `sha256` du texte jugé : `empreinteTexte`, UNE seule fonction (5.7 la réutilisera).
  */
-import { createHash } from "node:crypto";
-import { ficheClarteSchema, type FicheClarte } from "@bookforge/shared";
+import { empreinteTexte, ficheClarteSchema, type FicheClarte } from "@bookforge/shared";
 import {
   decideLoop,
   passForJudge,
@@ -61,10 +60,8 @@ export function jugesDuChapitre(options: { chaine?: string | undefined }): reado
   return estClarte(options) ? JUGES_CHAPITRE_CLARTE : JUGES_CHAPITRE_ANCIENS;
 }
 
-/** L'empreinte du texte jugé : sha256 hexadécimal du texte tel quel, sans normalisation. */
-export function empreinteTexte(texte: string): string {
-  return createHash("sha256").update(texte, "utf8").digest("hex");
-}
+/** L'empreinte du texte jugé : définie dans `@bookforge/shared`, UNE seule fonction (D-196). */
+export { empreinteTexte };
 
 /**
  * Un verdict compte-t-il pour CE texte ? Ancienne chaîne : toujours (comportement d'avant).

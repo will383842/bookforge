@@ -20,6 +20,7 @@ export * from "./pipeline/input-hash";
 export * from "./pipeline/plan";
 export * from "./pipeline/plan-partiel";
 export * from "./pipeline/promesse";
+export * from "./pivot/empreinte";
 export * from "./pivot/parser";
 export * from "./pivot/structure";
 export * from "./pivot/typographie";
