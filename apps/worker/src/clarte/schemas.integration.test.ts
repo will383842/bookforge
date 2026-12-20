@@ -757,3 +757,83 @@ describe("dessin impossible trois fois : le schéma est retiré, une panne ne re
     expect(await client.asset.count({ where: { bookId, figKey: REGLE } })).toBe(0);
   }, 180_000);
 });
+
+describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", () => {
+  /** Remplace le texte du chapitre 3 par `contenu` (nouvelle version courante). */
+  async function poserTexte(client: PrismaClient, bookId: string, contenu: string) {
+    const chap = await client.chapter.findFirstOrThrow({
+      where: { bookId, language: "fr", position: 3 },
+      select: { id: true, currentVersion: true },
+    });
+    const cur = chap.currentVersion!;
+    const v = await client.chapterVersion.create({
+      data: {
+        chapterId: chap.id,
+        number: cur.number + 9,
+        content: contenu,
+        wordCount: 20,
+        producedBy: "test",
+        diffFromId: cur.id,
+      },
+    });
+    await client.chapter.update({ where: { id: chap.id }, data: { currentVersionId: v.id } });
+  }
+
+  it("les phrases du rapport restent, le doute est écrit au journal avec le chapitre et le schéma", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre doute");
+    const phrases = [
+      "Le courage figure parmi les vertus utiles.",
+      "Elle avait le dessin dans la peau depuis l'enfance.",
+      "Avec 1.5 heure par jour, le schéma devient une habitude.",
+    ];
+    await poserTexte(
+      client,
+      bookId,
+      `${phrases.join(" ")}\n\n{{fig:${REGLE}}}\nFigure 1 — Trois gestes.\n\nSuite.`,
+    );
+    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(r.renvoiIntrouvable).toBe(true);
+    const texte = await contenuDuChapitre(client, bookId, 3);
+    for (const p of phrases) expect(texte).toContain(p);
+    expect(texte).not.toContain(`{{fig:${REGLE}}}`);
+    expect(texte).not.toContain("Figure 1 —");
+    const evenements = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(evenements).toHaveLength(1);
+    expect(evenements[0]?.data).toMatchObject({
+      figKey: REGLE,
+      chapitre: 3,
+      renvoiIntrouvable: true,
+    });
+  }, 120_000);
+
+  it("balise au milieu d'une phrase : la phrase reste, seule la balise part, c'est signalé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre balise inline");
+    await poserTexte(
+      client,
+      bookId,
+      `Comme le montre le schéma {{fig:${REGLE}}} chaque étape compte.\n\nSuite.`,
+    );
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(await contenuDuChapitre(client, bookId, 3)).toContain(
+      "Comme le montre le schéma chaque étape compte.",
+    );
+    const e = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(e[0]?.data).toMatchObject({ baliseDansPhrase: true, figKey: REGLE });
+  }, 120_000);
+
+  it("un renvoi pur, unique, est retiré avec la balise : aucune ligne orpheline, rien au journal", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre renvoi pur");
+    await poserTexte(
+      client,
+      bookId,
+      `Début du propos.\n\nVoir le schéma ci-dessous.\n\n{{fig:${REGLE}}}\nFigure 1 — Trois gestes.\n\nSuite.`,
+    );
+    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(r.renvoiIntrouvable).toBe(false);
+    expect(await contenuDuChapitre(client, bookId, 3)).toBe("Début du propos.\n\nSuite.");
+    expect(await client.appEvent.count({ where: { scope: `livre:${bookId}` } })).toBe(0);
+  }, 120_000);
+});

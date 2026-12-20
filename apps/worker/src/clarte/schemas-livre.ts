@@ -50,26 +50,129 @@ export function passageDeLaFigure(contenu: string, figKey: string): string {
   return contenu.slice(Math.max(0, appel - 1_200), appel + 1_300);
 }
 
-const RENVOI = /\b(?:sch[ée]ma|figure|fig\.|illustration|dessin|ci-dessous|ci-contre)\b/iu;
+/** Le nom d'un dessin, avec son déterminant (« le schéma », « cette figure », « l'illustration »). */
+const DET_NOM =
+  "(?:(?:le|la|ce|cet|cette|les|ces)\\s+|l['’])(?:sch[ée]ma|diagramme|figure|dessin)s?";
+const PLACE = "(?:ci-dessous|ci-dessus|ci-contre|suivante?|que voici)";
+/**
+ * LISTE FERMÉE des tournures qui ne font que renvoyer au schéma : « voir / regarde / observe le
+ * schéma… » et « le schéma (ci-dessous, ci-dessus, suivant)… montre / résume / illustre… ». Jamais
+ * sur le seul mot « figure » ou « dessin » : « Le courage figure parmi les vertus » ou « le dessin
+ * dans la peau » ne sont pas des renvois.
+ */
+const RENVOI_IMPERATIF = new RegExp(
+  `^(?:voir|regarde|regardez|regarder|regardons|observe|observez|observer|observons|consulte|consultez|consulter)\\s+${DET_NOM}(?:\\s+${PLACE})?(?:\\s+[^\\s.!?…]+){0,12}\\s*[.!?…]+$`,
+  "iu",
+);
+const RENVOI_SUJET = new RegExp(
+  `^${DET_NOM}(?:\\s+${PLACE})?\\s+(?:(?:te|vous|nous)\\s+)?(?:montre|résume|illustre|présente|représente|récapitule|synthétise|schématise)(?:nt)?\\b(?:\\s+[^\\s.!?…]+){0,20}\\s*[.!?…]+$`,
+  "iu",
+);
+const estRenvoiPur = (phrase: string): boolean =>
+  RENVOI_IMPERATIF.test(phrase) || RENVOI_SUJET.test(phrase);
+
+/** Abréviations après lesquelles un point ne finit PAS la phrase. */
+const ABREVIATIONS = new Set([
+  "m",
+  "mm",
+  "mme",
+  "mmes",
+  "mlle",
+  "mlles",
+  "dr",
+  "pr",
+  "me",
+  "mes",
+  "st",
+  "ste",
+  "cf",
+  "p",
+  "pp",
+  "ex",
+  "env",
+  "fig",
+  "n",
+  "no",
+  "vs",
+  "av",
+  "apr",
+  "éd",
+  "ed",
+  "vol",
+  "chap",
+  "art",
+  "tél",
+]);
+
+/** Découpe un paragraphe en phrases, sans couper « 1.5 », « 2,3 » ni une abréviation. */
+function phrasesDuParagraphe(paragraphe: string): string[] {
+  const phrases: string[] = [];
+  let debut = 0;
+  for (let i = 0; i < paragraphe.length; i += 1) {
+    const c = paragraphe[i] as string;
+    if (c !== "." && c !== "!" && c !== "?" && c !== "…") continue;
+    let fin = i;
+    while (/[.!?…»"'”’)*_]/u.test(paragraphe[fin + 1] ?? "")) fin += 1;
+    const suite = paragraphe[fin + 1];
+    // Un nombre décimal (« 1.5 ») ou une adresse n'a pas d'espace après le point.
+    if (suite !== undefined && !/\s/.test(suite)) continue;
+    if (c === ".") {
+      const mot = /([\p{L}]+)$/u.exec(paragraphe.slice(0, i))?.[1]?.toLowerCase();
+      if (mot !== undefined && (ABREVIATIONS.has(mot) || mot.length === 1)) continue;
+    }
+    phrases.push(paragraphe.slice(debut, fin + 1));
+    debut = fin + 1;
+    i = fin;
+  }
+  if (debut < paragraphe.length) phrases.push(paragraphe.slice(debut));
+  return phrases.map((p) => p.trim()).filter((p) => p !== "");
+}
+
+const LIGNE_LEGENDE = /^\s*[*_]*\s*(?:Figure|Fig\.)\s*\d*\s*[—–:-]/u;
+
+export interface RenvoiCherche {
+  /** L'unique phrase qui ne fait que renvoyer au schéma (avant OU après la balise). */
+  phrase?: string;
+  /** Aucune ou plusieurs candidates : le texte est gardé, l'appelant le signale. */
+  doute: boolean;
+  /** La balise est au milieu d'une phrase : on n'ôte que la balise. */
+  baliseDansPhrase: boolean;
+}
 
 /**
- * La phrase du paragraphe qui précède la balise et qui renvoie au schéma : seulement s'il n'y en
- * a qu'une. Zéro ou plusieurs : `undefined`, on ne devine pas (le retrait signalera alors la
- * phrase restante au lieu de la supprimer au hasard).
+ * Cherche la phrase de renvoi AVANT et APRÈS la balise (paragraphes voisins). Une seule candidate
+ * pure : on la rend. Aucune, ou plusieurs : on ne devine pas, `doute` est vrai.
  */
-export function phraseDeRenvoiProbable(contenu: string, figKey: string): string | undefined {
+export function chercherRenvoi(contenu: string, figKey: string): RenvoiCherche {
   const balise = `{{fig:${figKey}}}`;
-  const i = contenu.indexOf(balise);
-  if (i === -1) return undefined;
-  const paragraphes = contenu.slice(0, i).split(/\n{2,}/);
-  const avant =
-    paragraphes[paragraphes.length - 1]?.trim() === ""
-      ? paragraphes[paragraphes.length - 2]
-      : paragraphes[paragraphes.length - 1];
-  if (avant === undefined) return undefined;
-  const phrases = avant.match(/[^.!?…]+[.!?…]+(?=\s|$)|[^.!?…]+$/gu)?.map((p) => p.trim()) ?? [];
-  const candidates = phrases.filter((p) => RENVOI.test(p));
-  return candidates.length === 1 ? candidates[0] : undefined;
+  const paragraphes = contenu.split(/\n{2,}/);
+  const rang = paragraphes.findIndex((p) => p.includes(balise));
+  if (rang === -1) return { doute: false, baliseDansPhrase: false };
+  const lignes = (paragraphes[rang] as string).split("\n");
+  const seule = lignes.some((l) => l.trim() === balise);
+  if (!seule) return { doute: true, baliseDansPhrase: true };
+  const voisins = [paragraphes[rang - 1], paragraphes[rang + 1]].filter(
+    (p): p is string => p !== undefined,
+  );
+  const candidates: string[] = [];
+  for (const paragraphe of voisins) {
+    const sansLegende = paragraphe
+      .split("\n")
+      .filter((l) => !LIGNE_LEGENDE.test(l))
+      .join("\n");
+    for (const phrase of phrasesDuParagraphe(sansLegende)) {
+      if (estRenvoiPur(phrase)) candidates.push(phrase);
+    }
+  }
+  const [unique] = candidates;
+  return candidates.length === 1 && unique !== undefined
+    ? { phrase: unique, doute: false, baliseDansPhrase: false }
+    : { doute: true, baliseDansPhrase: false };
+}
+
+/** La phrase de renvoi, seulement s'il n'y en a qu'une ; `undefined` sinon (on ne devine pas). */
+export function phraseDeRenvoiProbable(contenu: string, figKey: string): string | undefined {
+  return chercherRenvoi(contenu, figKey).phrase;
 }
 
 /** Les types d'asset écartés : sortis de toutes les requêtes `schema` / `chart` par construction. */
@@ -108,6 +211,7 @@ export async function retirerSchemaDuLivre(
       where: { bookId: entree.bookId, language: "fr", currentVersionId: { not: null } },
       select: {
         id: true,
+        position: true,
         currentVersion: {
           select: { id: true, number: true, content: true, wordCount: true, summary: true },
         },
@@ -116,10 +220,31 @@ export async function retirerSchemaDuLivre(
     for (const chapitre of chapitres) {
       const courante = chapitre.currentVersion;
       if (courante === null || !courante.content.includes(`{{fig:${entree.figKey}}}`)) continue;
-      const phrase = phraseDeRenvoiProbable(courante.content, entree.figKey);
-      const r = retirerSchemaDetaille(courante.content, entree.figKey, phrase);
-      renvoiIntrouvable ||= r.renvoiIntrouvable;
+      const renvoi = chercherRenvoi(courante.content, entree.figKey);
+      const r = retirerSchemaDetaille(courante.content, entree.figKey, renvoi.phrase);
+      const doute = r.renvoiIntrouvable || (renvoi.doute && !renvoi.baliseDansPhrase);
+      renvoiIntrouvable ||= doute;
       legendeIncertaine ||= r.legendeIncertaine;
+      if (doute || renvoi.baliseDansPhrase || r.legendeIncertaine) {
+        // Le doute va au journal du livre, avec le chapitre et le schéma (jamais en silence).
+        await tx.appEvent.create({
+          data: {
+            level: "warn",
+            scope: `livre:${entree.bookId}`,
+            message: renvoi.baliseDansPhrase
+              ? "Schéma retiré : la balise était au milieu d'une phrase, seule la balise est ôtée."
+              : "Schéma retiré : phrase de renvoi introuvable ou ambiguë, le texte est gardé.",
+            data: {
+              bookId: entree.bookId,
+              chapitre: chapitre.position,
+              figKey: entree.figKey,
+              renvoiIntrouvable: doute,
+              baliseDansPhrase: renvoi.baliseDansPhrase,
+              legendeIncertaine: r.legendeIncertaine,
+            },
+          },
+        });
+      }
       if (r.texte === courante.content) continue;
       const derniere = await tx.chapterVersion.findFirst({
         where: { chapterId: chapitre.id },

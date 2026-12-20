@@ -14,6 +14,7 @@ import {
   empreintePassage,
   optionsDessinDuLivre,
   passageDeLaFigure,
+  chercherRenvoi,
   phraseDeRenvoiProbable,
   schemaAuDela,
 } from "./schemas-livre.js";
@@ -118,5 +119,61 @@ describe("phraseDeRenvoiProbable : une seule candidate, sinon rien (on ne devine
   });
   it("balise absente : undefined", () => {
     expect(phraseDeRenvoiProbable("Voir le schéma.", "fig-prepare")).toBeUndefined();
+  });
+});
+
+describe("retrait prudent du texte (PR 61, points 4 et 5)", () => {
+  const F = "fig-f";
+  const avant = (phrase: string) => `Intro.\n\n${phrase}\n\n{{fig:${F}}}\n\nSuite.`;
+
+  it.each([
+    "Le courage figure parmi les vertus utiles.",
+    "Elle avait le dessin dans la peau depuis l'enfance.",
+    "Avec 1.5 heure par jour, le schéma devient une habitude.",
+  ])("« %s » n'est JAMAIS prise pour un renvoi : texte gardé, doute signalé", (phrase) => {
+    const r = chercherRenvoi(avant(phrase), F);
+    expect(r.phrase).toBeUndefined();
+    expect(r.doute).toBe(true);
+  });
+
+  it("balise au milieu d'une phrase : aucune suppression de phrase, signalé", () => {
+    const t = `Intro.\n\nComme le montre le schéma {{fig:${F}}} chaque étape compte.\n\nSuite.`;
+    const r = chercherRenvoi(t, F);
+    expect(r.phrase).toBeUndefined();
+    expect(r.baliseDansPhrase).toBe(true);
+  });
+
+  it.each([
+    "Voir le schéma ci-dessous.",
+    "Regarde le schéma suivant.",
+    "Observez la figure ci-dessus.",
+    "Le schéma ci-dessous résume les trois gestes.",
+    "Ce schéma illustre le cycle.",
+    "Le schéma suivant montre l'ordre à suivre.",
+  ])("le renvoi pur « %s » est reconnu (avant la balise)", (phrase) => {
+    const r = chercherRenvoi(avant(phrase), F);
+    expect(r.phrase).toBe(phrase);
+    expect(r.doute).toBe(false);
+  });
+
+  it("cherche aussi APRÈS la balise (sous la légende)", () => {
+    const t = `Intro.\n\n{{fig:${F}}}\nFigure 3 — Les trois gestes.\n\nLe schéma ci-dessus résume la méthode. Reste à l'appliquer.\n\nSuite.`;
+    const r = chercherRenvoi(t, F);
+    expect(r.phrase).toBe("Le schéma ci-dessus résume la méthode.");
+    expect(r.doute).toBe(false);
+  });
+
+  it("le découpage ne coupe ni « 1.5 » ni une abréviation", () => {
+    const t = avant(
+      "Il faut 1.5 heure, selon M. Durand et le Dr. Martin. Voir le schéma ci-dessous.",
+    );
+    expect(chercherRenvoi(t, F).phrase).toBe("Voir le schéma ci-dessous.");
+  });
+
+  it("plusieurs candidates (avant et après) : on ne devine pas, doute signalé", () => {
+    const t = `Voir le schéma ci-dessous.\n\n{{fig:${F}}}\n\nLe schéma suivant résume tout.`;
+    const r = chercherRenvoi(t, F);
+    expect(r.phrase).toBeUndefined();
+    expect(r.doute).toBe(true);
   });
 });
