@@ -131,6 +131,38 @@ describe("choisirCorrections", () => {
     expect(r.reportes.map((c) => c.judgeKey).sort()).toEqual(["L-lecteur", "V-voix"]);
   });
 
+  it("bloquantsSeulement : la gravité maximale du groupe compte (important hôte + majeur absorbé)", () => {
+    const r = choisirCorrections(
+      [
+        juge("X-exactitude", charge("Le poisson est pesé", "important")),
+        juge("V-voix", charge("Le poisson est pesé puis vendu", "majeur")),
+      ],
+      TEXTE,
+      { bloquantsSeulement: true },
+    );
+    expect(r.retenus).toHaveLength(1);
+    expect(r.reportes).toHaveLength(0);
+    expect(r.retenus[0]?.judgeKey).toBe("X-exactitude");
+    expect(r.retenus[0]?.aussi.map((x) => x.judgeKey)).toEqual(["V-voix"]);
+  });
+
+  it("bloquantsSeulement avec maximum : les groupes bloquants dépassant le maximum sont reportés", () => {
+    const r = choisirCorrections(
+      [
+        juge(
+          "V-voix",
+          charge("Le port ouvre", "majeur"),
+          charge("Le café du coin", "majeur"),
+          charge("Chaque caisse porte un numéro", "mineur"),
+        ),
+      ],
+      TEXTE,
+      { bloquantsSeulement: true, maximum: 1 },
+    );
+    expect(r.retenus.map((c) => c.quote)).toEqual(["Le port ouvre"]);
+    expect(r.reportes.map((c) => c.quote)).toEqual(["Le café du coin", "Chaque caisse porte un numéro"]);
+  });
+
   it("entrée vide : trois listes vides", () => {
     expect(choisirCorrections([], TEXTE)).toEqual({
       retenus: [],

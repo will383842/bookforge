@@ -108,7 +108,9 @@ export function choisirCorrections(
   candidats.sort(comparer);
 
   // Doublons : le mieux classé garde le reproche, les autres vont dans `aussi`.
-  const gardes: { candidat: Candidat; choisi: ReprocheChoisi }[] = [];
+  const gardes: { candidat: Candidat; choisi: ReprocheChoisi; bloquant: boolean }[] = [];
+  const estBloquant = (c: Candidat): boolean =>
+    c.charge.severity === "majeur" && c.judgeKey !== JUGE_LECTEUR;
   for (const candidat of candidats) {
     const hote = gardes.find(
       ({ candidat: g }) =>
@@ -116,6 +118,7 @@ export function choisirCorrections(
     );
     if (hote) {
       const { judgeKey, charge } = candidat;
+      if (estBloquant(candidat)) hote.bloquant = true;
       hote.choisi.aussi.push({
         judgeKey,
         explanation: charge.explanation,
@@ -125,16 +128,16 @@ export function choisirCorrections(
       gardes.push({
         candidat,
         choisi: { ...candidat.charge, judgeKey: candidat.judgeKey, aussi: [] },
+        bloquant: estBloquant(candidat),
       });
     }
   }
 
   const retenus: ReprocheChoisi[] = [];
   const reportes: ReprocheChoisi[] = [];
-  for (const { choisi } of gardes) {
-    const eligible =
-      !options.bloquantsSeulement ||
-      (choisi.severity === "majeur" && choisi.judgeKey !== JUGE_LECTEUR);
+  for (const { choisi, bloquant } of gardes) {
+    // Éligibilité : gravité maximale du groupe (hôte et `aussi`), pas celle de l'hôte seul.
+    const eligible = !options.bloquantsSeulement || bloquant;
     if (eligible && retenus.length < maximum) retenus.push(choisi);
     else reportes.push(choisi);
   }
