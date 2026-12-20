@@ -146,6 +146,13 @@ export function creerMoteurPrisma(
       });
     },
 
+    async mettreEnPause(runId, raison) {
+      await prisma.pipelineRun.updateMany({
+        where: { id: runId, status: "running" },
+        data: { status: "paused_quota", pausedReason: raison },
+      });
+    },
+
     async compterProgres(runId) {
       const [etapes, verdicts] = await Promise.all([
         prisma.stepState.count({ where: { runId, status: "done" } }),

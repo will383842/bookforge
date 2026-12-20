@@ -54,6 +54,12 @@ export interface Moteur {
   lireRun(runId: string): Promise<{ status: string; pausedReason: string | null }>;
   /** `updateMany` conditionné à `status: "paused_quota"` : la vraie raison de la pause. */
   poserRaison(runId: string, raison: string): Promise<void>;
+  /**
+   * `updateMany` conditionné à `status: "running"` : pose `paused_quota` + la raison. Appelé quand
+   * la coupure vient de la sonde ou de la limite d'étape, AVANT le relais : le livre n'est jamais
+   * laissé « running » sans passage vivant.
+   */
+  mettreEnPause(runId: string, raison: string): Promise<void>;
   /** Étapes terminées + verdicts enregistrés du run (croît avec le travail, jamais ailleurs). */
   compterProgres(runId: string): Promise<number>;
 }
@@ -139,7 +145,10 @@ export async function ecrireLivre(
   const sansEffet = appliquee.refusee === true || (appliquee.deja && entree.passage === 1);
   if (sansEffet) {
     const etat = await deps.moteur.lireRun(runId);
-    if (!(etat.status === "paused_quota" && estPauseDeRelais(etat.pausedReason))) {
+    // Un run « running » au début d'un passage est orphelin (un seul passage par livre) : il se
+    // continue, comme une pause de relais.
+    const orphelin = etat.status === "running";
+    if (!orphelin && !(etat.status === "paused_quota" && estPauseDeRelais(etat.pausedReason))) {
       log(appliquee.deja ? "commande déjà traitée" : "commande sans effet");
       return fin("arrete", false, appliquee.deja ? MESSAGE_DEJA_TRAITEE : appliquee.message);
     }
@@ -235,11 +244,18 @@ export async function ecrireLivre(
   }
 
   // Interrompu : par la limite d'étape, par un passage en attente, ou par le run lui-même.
-  if (arret.cause === "attente") return fin("commande_en_attente", progres);
+  if (arret.cause === "attente") {
+    await deps.moteur.mettreEnPause(runId, RAISONS.commande_en_attente);
+    return fin("commande_en_attente", progres);
+  }
   const run = await deps.moteur.lireRun(runId);
   if (run.status === "cancelled") return fin("arrete", progres);
   if (run.status === "paused_user")
     return fin("attend_auteur", progres, run.pausedReason ?? undefined);
-  if (arret.cause === "etape") return relais("etape");
+  if (arret.cause === "etape") {
+    // La pause d'abord : si le relais échoue, le livre reste « en pause d'échéance », reprenable.
+    await deps.moteur.mettreEnPause(runId, RAISONS.echeance);
+    return relais("etape");
+  }
   return fin("panne", progres, MESSAGE_PANNE);
 }

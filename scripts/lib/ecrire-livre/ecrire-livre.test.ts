@@ -23,6 +23,7 @@ import {
   echeancesDepuis,
   ecrireLivre,
   lireEntrees,
+  codeDeRaison,
   passageAutorise,
   envoyerRelais,
   journalFiltre,
@@ -51,13 +52,15 @@ function moteurSimule(opts: {
   statut?: () => { status: string; pausedReason: string | null };
   deja?: boolean;
   progres?: () => number;
-}): Moteur & { journal: string[]; raisons: string[] } {
+}): Moteur & { journal: string[]; raisons: string[]; pauses: string[] } {
   const journal: string[] = [];
   const raisons: string[] = [];
+  const pauses: string[] = [];
   let tour = 0;
   return {
     journal,
     raisons,
+    pauses,
     async appliquer() {
       journal.push("appliquer");
       return { deja: opts.deja === true, message: "ok", runId: "run-1" };
@@ -76,6 +79,10 @@ function moteurSimule(opts: {
     },
     async poserRaison(_runId, raison) {
       raisons.push(raison);
+    },
+    async mettreEnPause(_runId, raison) {
+      journal.push("pause");
+      pauses.push(raison);
     },
     async compterProgres() {
       return opts.progres?.() ?? 0;
@@ -169,7 +176,11 @@ describe("déroulé de ecrireLivre", () => {
   });
 
   it("commande en double au premier passage : ignorée, « déjà traitée », aucun pilotage", async () => {
-    const m = moteurSimule({ pilotages: [async () => termine], deja: true });
+    const m = moteurSimule({
+      pilotages: [async () => termine],
+      deja: true,
+      statut: () => ({ status: "paused_user", pausedReason: null }),
+    });
     const r = await ecrireLivre(deps(m), {
       livre: "livre-essai",
       commande: commande(),
@@ -717,6 +728,12 @@ describe("le relais reprend vraiment (garde réelle, horloge simulée)", () => {
         return { deja: false, message: "ok", runId: "run-1" };
       },
       async recuperer() {},
+      async mettreEnPause(_id: string, raison: string) {
+        if (run.status === "running") {
+          run.status = "paused_quota";
+          run.pausedReason = raison;
+        }
+      },
       async piloter() {
         // Comme `driveRun` au premier tour : une pause de quota se réveille, une pause utilisateur non.
         if (run.status === "paused_quota") {
@@ -819,7 +836,8 @@ describe("demande en double, refusée ou sans effet : le livre n'est jamais fig�
       { status: "paused_quota", pausedReason: "voir echeance" },
       false,
     ],
-    ["run qui tourne", { status: "running", pausedReason: null }, false],
+    // Un seul passage par livre : un run « running » au début d'un passage est orphelin.
+    ["run qui tourne (orphelin)", { status: "running", pausedReason: null }, true],
   ];
   for (const [nom, statut, continue_] of pauses) {
     it(`doublon sur un run en pause « ${nom} » : ${continue_ ? "le passage continue l'écriture" : "il n'écrit rien"}`, async () => {
@@ -843,6 +861,46 @@ describe("demande en double, refusée ou sans effet : le livre n'est jamais fig�
     m.appliquer = async (c, p) => ({ ...(await base(c, p)), refusee: true, message: "refusée" });
     const r = await ecrireLivre(deps(m), entree);
     expect(r.issue).toBe("termine");
+  });
+});
+
+describe("coupure par la sonde ou la limite d'étape : la pause est posée AVANT le relais", () => {
+  const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
+
+  it("limite d'étape : pause « echeance » posée, puis relais (dans cet ordre)", async () => {
+    let n = 0;
+    const m = moteurSimule({ pilotages: [async () => coupe], progres: () => n++ * 4 });
+    const d = deps(m, {
+      maintenant: () => ech.etape + 1,
+      relayer: async (p) => {
+        m.journal.push(`relais ${p}`);
+      },
+    });
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("a_relancer");
+    expect(m.pauses).toHaveLength(1);
+    expect(codeDeRaison(m.pauses[0])).toBe("echeance");
+    expect(m.journal.indexOf("pause")).toBeGreaterThan(-1);
+    expect(m.journal.indexOf("pause")).toBeLessThan(m.journal.indexOf("relais 2"));
+  });
+
+  it("sonde (un passage attend) : pause « commande_en_attente » posée, pas de relais", async () => {
+    let signale = false;
+    const m = moteurSimule({
+      pilotages: [
+        async (o) => {
+          signale = true;
+          o.stopBefore("X");
+          return coupe;
+        },
+      ],
+    });
+    const d = deps(m, { sonde: { signal: () => signale, verifier: async () => signale } });
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("commande_en_attente");
+    expect(m.pauses).toHaveLength(1);
+    expect(codeDeRaison(m.pauses[0])).toBe("commande_en_attente");
+    expect(d.relais).toEqual([]);
   });
 });
 

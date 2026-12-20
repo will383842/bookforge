@@ -238,6 +238,56 @@ describe("ecrireLivre contre une vraie base", () => {
     expect(run.status).toBe("paused_user");
   });
 
+  for (const cle of ["echeance", "commande_en_attente"] as const) {
+    it(`« arrêter » reçu pendant la pause « ${cle} » (posée par la coupure) donne la pause utilisateur`, async (ctx) => {
+      const db = exige(ctx);
+      const { livre, runId } = await nouveauLivre(db);
+      const moteur = creerMoteurPrisma(db, executeur(db));
+      await moteur.mettreEnPause(runId, `[${cle}] pause de relais`);
+      const pose = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+      expect(pose.status).toBe("paused_quota");
+      expect(pose.pausedReason).toBe(`[${cle}] pause de relais`);
+      const r = await ecrireLivre(dependances(moteur, [], { t: 0 }), {
+        livre,
+        commande: commande(livre, `cmd-arp-${cle.slice(0, 3)}-${compteur}x`, "arreter"),
+        echeance: echeancesDepuis(0),
+        passage: 1,
+      });
+      expect(r.issue).toBe("arrete");
+      expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+        "paused_user",
+      );
+    });
+  }
+
+  it("une pause utilisateur n'est jamais reprise par une demande sans effet ; mettreEnPause ne la touche pas", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await markRun(db, runId, "paused_user", "Arrêt demandé par l'auteur.");
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    await moteur.mettreEnPause(runId, "[echeance] x");
+    expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+    // Une demande « changer_plafond » est refusée (pas encore disponible) : sans effet, le run reste en pause.
+    const r = await ecrireLivre(dependances(moteur, [], { t: 0 }), {
+      livre,
+      commande: JSON.stringify({
+        version: 1,
+        id: `cmd-sans-${compteur}x`,
+        livre,
+        type: "changer_plafond",
+        plafondCentimes: 1000,
+      }),
+      echeance: echeancesDepuis(0),
+      passage: 1,
+    });
+    expect(r.issue).toBe("arrete");
+    expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+  });
+
   it("arrêter puis reprendre continue le MÊME run, sans repayer ce qui est fait", async (ctx) => {
     const db = exige(ctx);
     const { livre, runId } = await nouveauLivre(db);
