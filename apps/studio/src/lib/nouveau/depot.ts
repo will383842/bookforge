@@ -17,7 +17,14 @@ import {
   sousVerrou,
   supprimerOctets,
 } from "../depot-local";
-import { brouillonSchema, brouillonVide, type Brouillon } from "./brouillon";
+import { lireReglages } from "../reglages-console/reglages";
+import {
+  brouillonSchema,
+  brouillonVide,
+  migrerBrouillon,
+  type Brouillon,
+  type DefautsBrouillon,
+} from "./brouillon";
 
 const DOSSIER = "brouillons";
 
@@ -80,10 +87,46 @@ function trierReponses(reponses: unknown): { bonnes: Record<string, unknown>; re
 
 const aleatoire = (prefixe: string): string => `${prefixe}-${randomBytes(6).toString("hex")}`;
 
-export async function creerBrouillon(): Promise<Brouillon> {
-  const b = brouillonVide(aleatoire("b"), new Date().toISOString(), aleatoire("c"));
+export const AVIS_REGLAGES_ILLISIBLES =
+  "Tes réglages n'ont pas pu être lus. Ce livre commence avec les valeurs habituelles : vérifie le plafond, le papier et l'auteur.";
+
+/**
+ * Les valeurs de départ lues dans les Réglages, côté serveur. Réglages absents : les valeurs
+ * actuelles. Illisibles : idem, et `lisibles: false` pour que l'écran le dise.
+ * Il n'existe pas de réglage « nombre de mots » : la longueur reste celle par défaut.
+ */
+async function defautsDesReglages(): Promise<{ defauts: DefautsBrouillon; lisibles: boolean }> {
+  try {
+    const r = await lireReglages();
+    if (r.etat === "abime") return { defauts: {}, lisibles: false };
+    if (r.etat === "defaut") return { defauts: {}, lisibles: true };
+    const v = r.valeur;
+    const defauts: DefautsBrouillon = {
+      formatPapier: v.papier,
+      paiement: v.paiement,
+      plafondCentimes: v.plafondCentimes,
+    };
+    if (v.auteurId !== null) defauts.auteurId = v.auteurId;
+    if (v.auteurNom !== "") defauts.auteurNom = v.auteurNom;
+    return { defauts, lisibles: true };
+  } catch {
+    return { defauts: {}, lisibles: false };
+  }
+}
+
+/** Crée un brouillon avec les réglages en valeurs de départ ; `avis` dit si les réglages sont illisibles. */
+export async function creerBrouillonAvecAvis(): Promise<{
+  brouillon: Brouillon;
+  avis: string | null;
+}> {
+  const { defauts, lisibles } = await defautsDesReglages();
+  const b = brouillonVide(aleatoire("b"), new Date().toISOString(), aleatoire("c"), defauts);
   await ecrireJson(DOSSIER, b.id, brouillonSchema, b);
-  return b;
+  return { brouillon: b, avis: lisibles ? null : AVIS_REGLAGES_ILLISIBLES };
+}
+
+export async function creerBrouillon(): Promise<Brouillon> {
+  return (await creerBrouillonAvecAvis()).brouillon;
 }
 
 /**
@@ -97,7 +140,7 @@ export async function lireBrouillon(
   if (!identifiantValide(id)) return "absent";
   try {
     const r = await lireJson(DOSSIER, id, brouillonSchema);
-    if (r.etat === "ok") return r.valeur;
+    if (r.etat === "ok") return migrerBrouillon(r.valeur);
     if (r.etat === "absent") return "absent";
     return r.etat === "illisible" ? "indisponible" : "abime";
   } catch {
@@ -119,7 +162,7 @@ export async function listerBrouillons(): Promise<ListeBrouillons> {
   const indisponibles: string[] = [];
   for (const id of await listerIdentifiants(DOSSIER)) {
     const r = await lireJson(DOSSIER, id, brouillonSchema);
-    if (r.etat === "ok") brouillons.push(r.valeur);
+    if (r.etat === "ok") brouillons.push(migrerBrouillon(r.valeur));
     else if (r.etat === "illisible") indisponibles.push(id);
     else if (r.etat === "abime" && r.misDeCote === null) abimes.push({ id, misDeCote: null });
   }

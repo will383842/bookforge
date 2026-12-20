@@ -1163,6 +1163,17 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
 
+### 3.8i — Dépenses, Réglages, Styles (brouillon)
+
+**Fait.** Tests écrits avant le code (agrégat en centimes entiers, réglages et leur dépôt, connexion GitHub, cartes de styles). Écrans `/depenses`, `/reglages`, `/styles`, specs Playwright. Totaux égaux à la somme des livres ; mois « non mesuré » ; livre manquant signalé ; aucun champ de clé.
+**Décisions.** Voir D-177 dans DECISIONS.md.
+**Dette.** Source factice de 3.8e à adopter après sa fusion ; la source GitHub n'indique pas les livres illisibles ; les specs e2e ont été jouées à la main hors gate (pas de base ici).
+
+### 3.8i-b — Corrections de la PR 31
+
+**Fait.** Livres illisibles comptés dans le total ; plafond par langue ; conflit à deux boutons ; panne console gardée ; collage sans coupure ; valeur « Actuellement » à jour ; auteur archivé gardé ; plafond strict ; papiers de la PR 18 ; limite GitHub distincte d'une coupure ; états d'attente ; serveur dédié pour les tests navigateur.
+**Décisions.** D-177 bis. **Dette.** Registre de styles unique après la PR 30 ; réglages à brancher dans la PR 36 ; forme d'attente non prouvée par un test.
+
 ## 2026-12-19 · 3.8h Amazon : corrections PR 32
 
 Fait : refusion lot-1-clarte, PR 16, 3.8e ; lien produit ; envoi retrouvé après F5 et nouvel essai
@@ -1232,6 +1243,10 @@ Décisions : D-173 corrigé et complété. Dette : point 7 (`maxCostUsd` dans le
 ## 3.8e — corrections PR 25 (routine)
 
 Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
+
+## 3.8i — raccordement styles, papiers et Réglages (PR 31)
+
+Fait : source unique des styles (registre commun) et des papiers (gardée contre le moteur), anciennes clés de brouillon migrées, Nouveau livre lit les Réglages (message si illisibles), essais Playwright complétés. Décisions : D-3.8i-c. Dette : pas de réglage « nombre de mots » ; format poche en attente de la PR 39 ; e-mail d'alerte toujours non branché.
 
 ## 6.8 — corrections PR 39 (routine)
 

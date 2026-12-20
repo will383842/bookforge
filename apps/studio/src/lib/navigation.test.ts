@@ -44,16 +44,14 @@ describe("les sections du menu", () => {
 
   it("masque les entrées dont la page n'existe pas encore", () => {
     const visibles = sectionsVisibles().map((section) => section.cle);
-    expect(visibles).toEqual(["livres", "nouveau", "reglages"]);
-    for (const absente of ["styles", "auteurs", "depenses"]) {
-      expect(visibles).not.toContain(absente);
-    }
+    expect(visibles).toEqual(SECTIONS.filter((x) => x.disponible).map((x) => x.cle));
+    expect(visibles).toEqual(["livres", "nouveau", "styles", "auteurs", "depenses", "reglages"]);
   });
 
-  it("n'allume jamais une section masquée", () => {
-    expect(sectionActive("/auteurs")).toBeUndefined();
-    expect(sectionActive("/styles")).toBeUndefined();
-    expect(sectionActive("/depenses")).toBeUndefined();
+  it("allume la section de chaque page livrée", () => {
+    expect(sectionActive("/auteurs")).toBe("auteurs");
+    expect(sectionActive("/styles")).toBe("styles");
+    expect(sectionActive("/depenses")).toBe("depenses");
   });
 
   it("garde Journal et les anciens écrans joignables, sous Réglages", () => {
