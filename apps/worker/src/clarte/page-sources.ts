@@ -22,9 +22,25 @@ const gravite = (v: Verdict): number => GRAVITE[v ?? "null"];
 
 interface Entree {
   url: string;
-  titre: string;
-  date: string;
+  titre: string | null;
+  date: string | null;
+  hote: string;
   chapitre: number;
+}
+
+/** Garde le renseignement présent ; si les deux le sont, le plus petit : indépendant de l'ordre. */
+function choisir(a: string | null, b: string | null): string | null {
+  const x = a?.trim() || null;
+  const y = b?.trim() || null;
+  if (x === null) return y;
+  if (y === null) return x;
+  return x <= y ? x : y;
+}
+
+function fusionnerVerdict(a: Verdict, b: Verdict): Verdict {
+  if (a === null) return b;
+  if (b === null) return a;
+  return gravite(a) >= gravite(b) ? a : b;
 }
 
 function adresseHttp(brut: string | null): URL | null {
@@ -59,11 +75,11 @@ export function composerPageSources(
       parId.set(f.id, { ...f, chapitres: [...f.chapitres] });
       continue;
     }
-    if (gravite(f.verdict) > gravite(e.verdict)) e.verdict = f.verdict;
+    e.verdict = fusionnerVerdict(e.verdict, f.verdict);
     e.chapitres.push(...f.chapitres);
-    e.sourceUrl ??= f.sourceUrl;
-    e.sourceTitle ??= f.sourceTitle;
-    e.sourceDate ??= f.sourceDate;
+    e.sourceUrl = choisir(e.sourceUrl, f.sourceUrl);
+    e.sourceTitle = choisir(e.sourceTitle, f.sourceTitle);
+    e.sourceDate = choisir(e.sourceDate, f.sourceDate);
   }
   const utilises = [...parId.values()].filter((f) => f.chapitres.length > 0);
 
@@ -83,13 +99,24 @@ export function composerPageSources(
       absents.push(`Fait « ${f.id} » : adresse de source absente ou non HTTP`);
       continue;
     }
+    if (u.username !== "" || u.password !== "") {
+      absents.push(
+        `Fait « ${f.id} » : adresse de source avec identifiant ou mot de passe, non imprimée`,
+      );
+      continue;
+    }
     const url = u.href.replace(/[{}]/g, (c) => (c === "{" ? "%7B" : "%7D"));
     const chapitre = Math.min(...f.chapitres);
-    const titre = f.sourceTitle?.trim() || u.hostname.replace(/^www\./, "");
-    const date = f.sourceDate?.trim() ?? "";
+    const titre = f.sourceTitle?.trim() || null;
+    const date = f.sourceDate?.trim() || null;
+    const hote = u.hostname.replace(/^www\./, "");
     const e = parUrl.get(url);
-    if (e === undefined) parUrl.set(url, { url, titre, date, chapitre });
-    else e.chapitre = Math.min(e.chapitre, chapitre);
+    if (e === undefined) parUrl.set(url, { url, titre, date, hote, chapitre });
+    else {
+      e.chapitre = Math.min(e.chapitre, chapitre);
+      e.titre = choisir(e.titre, titre);
+      e.date = choisir(e.date, date);
+    }
   }
   absents.sort(comparer);
   if (parUrl.size === 0) return { page: null, absents, erreurs: [] };
@@ -98,7 +125,7 @@ export function composerPageSources(
     .sort((a, b) => a.chapitre - b.chapitre || comparer(a.url, b.url))
     .map(
       (e) =>
-        `- ${echapperMarkdown(e.titre)}${e.date === "" ? "" : ` (${echapperMarkdown(e.date)})`} : <${e.url}>`,
+        `- ${echapperMarkdown(e.titre ?? e.hote)}${e.date === null ? "" : ` (${echapperMarkdown(e.date)})`} : <${e.url}>`,
     );
   return {
     page: { kind: "sources", titre: "Sources", contenu: lignes.join("\n") },

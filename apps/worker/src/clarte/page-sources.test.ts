@@ -136,7 +136,7 @@ describe("composerPageSources", () => {
     expect(p.contenu).not.toMatch(/(?<!\\)\{/);
     expect(p.contenu).not.toContain("**Gras**");
     expect(p.contenu).toContain("\\*\\*Gras\\*\\*");
-    expect(p.contenu).toContain("$&");
+    expect(p.contenu).toContain("$\\&");
   });
 
   it("ordre : chapitre puis adresse, indépendant de l'ordre d'entrée", () => {

@@ -37,14 +37,15 @@ interface Textes {
   images: string;
   couverture: string;
   traduction: string;
-  supervision: string;
   intro: string;
   sep: string;
   et: string;
   declTexte: string;
   declImages: string;
   declTraduction: string;
-  humain: string;
+  humainTexte: string;
+  humainImages: string;
+  humainTraduction: string;
   etiqTexte: string;
   etiqImages: string;
   etiqTraduction: string;
@@ -56,13 +57,14 @@ const FR: Textes = {
   images: "les illustrations intérieures",
   couverture: "la couverture",
   traduction: "la traduction",
-  supervision: ", sous direction et supervision éditoriales humaines.",
   sep: ", ",
   et: " et ",
-  declTexte: "Texte : généré par IA, dirigé, jugé et validé par un humain.",
+  declTexte: "Texte : généré par IA.",
   declImages: "Images : générées par IA (",
   declTraduction: "Traduction : générée par IA.",
-  humain: "non généré par IA",
+  humainTexte: "non généré par IA",
+  humainImages: "non générées par IA",
+  humainTraduction: "non générée par IA",
   etiqTexte: "Texte : ",
   etiqImages: "Images : ",
   etiqTraduction: "Traduction : ",
@@ -73,13 +75,14 @@ const EN: Textes = {
   images: "the interior illustrations",
   couverture: "the cover",
   traduction: "the translation",
-  supervision: ", under human editorial direction and supervision.",
   sep: ", ",
   et: " and ",
-  declTexte: "Text: AI-generated, directed, judged and validated by a human.",
+  declTexte: "Text: AI-generated.",
   declImages: "Images: AI-generated (",
   declTraduction: "Translation: AI-generated.",
-  humain: "not AI-generated",
+  humainTexte: "not AI-generated",
+  humainImages: "not AI-generated",
+  humainTraduction: "not AI-generated",
   etiqTexte: "Text: ",
   etiqImages: "Images: ",
   etiqTraduction: "Translation: ",
@@ -111,21 +114,20 @@ export function deduireDeclarationIa(f: FaitsDuLivre): ResultatDeclaration {
   if (imagesIa) generes.push(t.images);
   if (couvertureIa) generes.push(t.couverture);
   if (traductionIa) generes.push(t.traduction);
-  const mentionLivre =
-    generes.length === 0 ? "" : `${t.intro}${enumerer(generes, t)}${t.supervision}`;
+  const mentionLivre = generes.length === 0 ? "" : `${t.intro}${enumerer(generes, t)}.`;
 
   // Phrase par case. Pas de case « traduction » sans traduction : le mot n'apparaît pas.
-  const phrases: string[] = [texteIa ? t.declTexte : `${t.etiqTexte}${t.humain}.`];
+  const phrases: string[] = [texteIa ? t.declTexte : `${t.etiqTexte}${t.humainTexte}.`];
   const partiesImages: string[] = [];
   if (imagesIa) partiesImages.push(t.images);
   if (couvertureIa) partiesImages.push(t.couverture);
   phrases.push(
     partiesImages.length > 0
       ? `${t.declImages}${enumerer(partiesImages, t)}).`
-      : `${t.etiqImages}${t.humain}.`,
+      : `${t.etiqImages}${t.humainImages}.`,
   );
   if (f.traduction !== "aucune") {
-    phrases.push(traductionIa ? t.declTraduction : `${t.etiqTraduction}${t.humain}.`);
+    phrases.push(traductionIa ? t.declTraduction : `${t.etiqTraduction}${t.humainTraduction}.`);
   }
 
   return {

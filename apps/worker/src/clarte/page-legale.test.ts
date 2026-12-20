@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markdownToXhtml } from "../../../../packages/fabrication/src/epub/xhtml.js";
+import { markdownToXhtml } from "@bookforge/fabrication";
 import {
   composerPageLegale,
   echapperMarkdown,
@@ -168,7 +168,7 @@ describe("composerPageLegale", () => {
 
   it("une valeur contenant $& reste littérale", () => {
     const c = nul(composerPageLegale({ ...complet, prix: "$& 10 $1" })).contenu;
-    expect(c).toContain("$& 10 $1");
+    expect(c).toContain("$\\& 10 $1");
   });
 
   it("déterministe", () => {
@@ -209,14 +209,18 @@ describe("composerPageLegale", () => {
 });
 
 describe("échappement Markdown : le texte affiché reste identique", () => {
+  const ENTITES: Record<string, string> = {
+    "&amp;": "&",
+    "&lt;": "<",
+    "&gt;": ">",
+    "&quot;": '"',
+    "&#39;": "'",
+  };
+  // Un seul passage : jamais de double décodage.
   const texte = (md: string): string =>
     markdownToXhtml(md)
       .replace(/<[^>]+>/g, "")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
+      .replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITES[m] ?? m)
       .trim();
   it.each([
     "Tom & Jerry",
