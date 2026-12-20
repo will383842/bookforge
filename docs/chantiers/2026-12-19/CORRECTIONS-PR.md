@@ -751,3 +751,48 @@ Commit relu : 1acaf8a. Contrôle complet 50553506749 vert, mais il ne mesure pas
 - Point 3 : hors de cette PR. Écrire dans D-174 que la protection n'est pas encore effective ; le branchement est ajouté à la tâche 6.2-B2.
 - Points 4 et 5 : à faire. Les quatre modèles doivent réellement se dessiner au poche avec un jeu de textes courts.
 - Point 6 : tout faire, sauf l'estimation des pages, qui devient une tâche à part (6.10) : la calculer selon le format, et recalculer la couverture si le nombre réel de pages sort de la tolérance.
+
+## PR 41 (6.4-A, pages et QR)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point. Fichiers de la PR seulement.
+
+1. `juger-pages.ts` : l'absence de `corpsMinPt` ne compte comme « non mesuré » que pour le papier. Test avec un EPUB sans cette mesure.
+2. `juger-pages.ts` : un nombre non fini (`NaN`, `Infinity`) vaut « non mesuré », jamais « réussi ».
+3. `juger-qr.ts` : comparer des adresses normalisées (`new URL().href`, sans barre finale superflue du chemin) et par comptage : deux QR attendus avec la même adresse doivent être lus deux fois.
+4. `juger-pages.ts` : un débordement nul ou négatif ne bloque pas ; une page `blancheVoulue` qui porte de l'encre est signalée.
+5. `verifier-lien.ts` : annuler le corps de chaque réponse ; mettre en minuscules les hôtes permis ; HEAD refusé en 403, 405 ou 501 → un essai en GET ; 408 et 429 se réessaient ; courte pause entre essais (injectable dans les tests), `Retry-After` respecté avec un plafond de 10 s.
+6. `verifier-lien.ts` : refuser une adresse qui porte un identifiant ou un port, une adresse IP et `localhost`, même si la liste les contient. Test de la redirection de HTTPS vers HTTP.
+
+## PR 42 (COMMUN-A et 5.7-A, orthographe)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point. Les points 1 à 4 sont prouvés par un script.
+
+1. **Bloquant : rejeu.** `chat` → `chats` rejoué donne « chatss ». L'ancre doit tomber sur des mots entiers (bornes de lettres et chiffres Unicode, accents compris) et une retouche déjà faite doit rester sans effet. Tests de rejeu avec `chat` → `chats`, et avec un ajout de mot en fin d'ancre (`il va` → `il va bien`). La garde vit dans `orthographe.ts` ; `edits.ts` appartient à 3.5-b, ne pas le modifier.
+2. Un point après une abréviation ou une initiale (« M. », « Mme. », « Dr. », « J. K. ») n'est pas une fin de phrase : le nom propre qui suit est protégé.
+3. Une retouche placée à l'intérieur d'une adresse ou d'un nombre collé du texte est refusée, en regardant le contexte et pas seulement la retouche.
+4. Les guillemets droits se comptent par paragraphe ; si leur nombre y est impair, la retouche est refusée dans ce paragraphe. Gérer aussi `„ “ ”` et `‹ ›`.
+5. Une retouche dont l'ancre ou le remplacement contient un retour à la ligne est refusée.
+6. Négations : ajouter « ni », « aucunement », « nullement ». « Point » n'est pas ajouté (nom courant).
+7. `wordCount` : reprendre le compteur de mots déjà utilisé par le moteur ; s'il n'est pas importable, le dire dans la PR.
+8. `inspiration.ts` : des textes tous vides donnent « non fait », jamais « réussi ». Unifier les tirets et « œ »/« oe », « æ »/« ae ». « Marc » dans « Marc-Antoine » n'est pas une alerte ; « Jean Paul » et « Jean-Paul » sont le même nom.
+
+## PR 43 (6.5-A et 7.2-A, pages légales et kit)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point.
+
+1. `declaration-ia.ts` : retirer toute mention d'un contrôle humain (« dirigé, jugé et validé par un humain », « sous direction et supervision éditoriales humaines »). Aucun fait enregistré ne la prouve. La déclaration dit seulement ce qui est généré par IA et ce qui ne l'est pas.
+2. `declaration-ia.ts` : accorder chaque phrase (« Images : non générées par IA », « Traduction : non générée par IA »).
+3. `page-legale.ts`, `page-sources.ts` : échapper aussi `&` et les débuts de ligne qui deviennent un titre ou une liste (`#`, `-`, `+`, `1.`). Prouver par un essai sur la vraie conversion Markdown du dépôt que le texte affiché reste identique, sans double échappement.
+4. ISBN-13 : préfixe 978 ou 979 exigé.
+5. `page-sources.ts` : un même fait avec un verdict nul et un verdict rendu garde le verdict rendu ; pour deux faits de même adresse, garder les renseignements présents de l'un ou de l'autre, sans dépendre de l'ordre ; une adresse avec identifiant ou mot de passe n'est jamais imprimée.
+6. Papier : l'imprimeur ou le pays d'impression, et la date d'achèvement du tirage, figurent dans `absents` quand ils ne sont pas fournis. Ne pas bloquer (arbitrage D4).
+
+## PR 44 (7.1-A, face seule)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point.
+
+1. **Bloquant : arrondi.** Une image 5×8 aux cotes exactes (1538×2475) est refusée, car le calcul donne 299,99999999999994. Comparer après arrondi au millième. Test « image exacte acceptée » pour TOUS les formats de `TRIM_FORMAT_IDS`, et `toBeGreaterThanOrEqual(300)`.
+2. `assembler-face.ts` : recevoir les dimensions de l'image et appeler `jugerFace` avant d'assembler ; une image refusée n'est jamais assemblée ni recadrée en silence.
+3. Contraste du mode « fond sans texte » : reporté à 7.1-B, à écrire dans la description de la PR.
+4. `demande-image.ts` : normaliser titre, sous-titre et auteur (espaces, vide = absent) avant l'empreinte ; refuser un retour à la ligne dans ces champs.
+5. `demande-image.ts` : « Jean Paul » et « Jean-Paul » sont le même nom interdit.
