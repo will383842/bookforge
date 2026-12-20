@@ -514,6 +514,77 @@ export async function runChapterTribunal(
     }
   }
 
+  // ------------------- `clarte-1` : reprise entre deux passes d'une même boucle (PR 64, point 3)
+  //
+  // Une pause quota après W1 et avant W2 laisse un texte DÉJÀ réécrit : les verdicts de la
+  // boucle portent l'empreinte de l'ancien texte et ne comptent plus, donc le bloc ci-dessus ne
+  // voit rien et W2 serait perdue. On relit la dernière boucle complète TOUTES empreintes
+  // confondues ; si une de ses passes est déjà appliquée et qu'il en reste une due, on rejoue
+  // les passes dues AVANT de juger. Aucune passe appliquée : le texte n'a pas changé par nos
+  // soins, on juge simplement le nouveau texte.
+  if (
+    clarte &&
+    derniereBoucleTous > 0 &&
+    derniereBoucleTous < MAX_JUDGE_LOOPS &&
+    !dejaRendus.some((verdict) => verdict.loop === derniereBoucleTous)
+  ) {
+    const derniers = tousRendus.filter((verdict) => verdict.loop === derniereBoucleTous);
+    const entendus = new Set(derniers.map((verdict) => verdict.judgeKey));
+    if (juges.every((juge) => entendus.has(juge.key))) {
+      const decision = decider(
+        derniers.map((verdict) => ({
+          judgeKey: verdict.judgeKey,
+          blocking: juges.find((juge) => juge.key === verdict.judgeKey)?.blocking ?? false,
+          passed: verdict.passed || verdict.humanOverride,
+        })),
+        derniereBoucleTous,
+      );
+      if (decision.kind === "rewrite") {
+        const appliquees = new Set<RewritePass>();
+        for (const pass of decision.passes) {
+          const faite = await prisma.llmCall.findFirst({
+            where: {
+              runId,
+              stepKey: clePasseChapitre(pass, chapterIndex, derniereBoucleTous),
+              outcome: "ok",
+            },
+            select: { id: true },
+          });
+          if (faite !== null) appliquees.add(pass);
+        }
+        if (appliquees.size > 0) {
+          const dues = decision.passes.filter((pass) => !appliquees.has(pass));
+          log.info(
+            { runId, targetId, boucle: derniereBoucleTous, dues },
+            "tribunal : reprise — passes encore dues de la dernière boucle, rejouées avant de juger",
+          );
+          for (const pass of dues) {
+            texte = await appliquerPasse(
+              deps,
+              runId,
+              ctx,
+              {
+                piece: pieceDuChapitre(ctx, chapterIndex),
+                cle: `chapitre:${chapterIndex}`,
+                ctx: { ...ctx, step: { ...ctx.step, chapterIndex } },
+              },
+              pass,
+              derniereBoucleTous,
+              texte,
+              derniers
+                .filter((verdict) => decision.failedJudges.includes(verdict.judgeKey))
+                .filter((verdict) => passeDe(verdict.judgeKey) === pass)
+                .map((verdict) => ({
+                  judgeKey: verdict.judgeKey,
+                  payload: { charges: verdict.charges },
+                })),
+            );
+          }
+        }
+      }
+    }
+  }
+
   // ------------------------------------------------------------------- les boucles
   //
   // Le point de départ est la dernière boucle INCOMPLÈTE s'il y en a une (salve coupée par

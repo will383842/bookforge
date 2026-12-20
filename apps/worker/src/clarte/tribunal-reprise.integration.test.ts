@@ -18,7 +18,7 @@ import {
   migrateTestDatabase,
   resetTestDatabase,
 } from "@bookforge/db/testing";
-import { createMockGateway, type MockFixture } from "@bookforge/llm";
+import { createMockGateway, createPrismaJournal, type MockFixture } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import { buildContext, upsertPiece, type ExecutorDeps } from "../execute";
 import { launchRun } from "../run";
@@ -90,11 +90,18 @@ function verdictPour(cle: string, score: number): MockFixture {
   };
 }
 
-/** Une passe W1 : fait avancer la marque (alpha → bravo → charlie). */
-function passeW1(compiled: string): MockFixture {
+/** Une passe de réécriture : fait avancer la marque (alpha → bravo → charlie). */
+function passe(pass: "W1" | "W2" | "W3", compiled: string): MockFixture {
   const mot = /marque (alpha|bravo)/.exec(compiled)?.[1] ?? "alpha";
   const suivant = SUITE[mot] ?? "charlie";
-  return {
+  const avant = `La marque ${mot} est posée.`;
+  // Le texte écrit par la passe porte ce que la typographie réécrit à l'enregistrement :
+  // apostrophe droite, points de suspension, espace avant les deux-points.
+  const apres =
+    suivant === "bravo"
+      ? "La marque bravo est posée. L'ordinateur tombe... Pourquoi : parce que."
+      : `La marque ${suivant} est posée.`;
+  const socle = {
     content: texteAvec(suivant),
     wordCountBefore: 20,
     wordCountAfter: 20,
@@ -102,21 +109,36 @@ function passeW1(compiled: string): MockFixture {
     tagsAfter: { fig: 0, encadre: 0, aretenir: 0, lexique: 0, action: 0 },
     removed: [],
     unaddressed: [],
-    factsUsed: [],
-    changes: [
-      {
-        chargeQuote: `La marque ${mot} est posée.`,
-        operation: "reformule" as const,
-        excerptBefore: `La marque ${mot} est posée.`,
-        // Le texte écrit par la passe porte ce que la typographie réécrit à l'enregistrement :
-        // apostrophe droite, points de suspension, espace avant les deux-points.
-        excerptAfter:
-          suivant === "bravo"
-            ? `La marque bravo est posée. L'ordinateur tombe... Pourquoi : parce que.`
-            : `La marque ${suivant} est posée.`,
-        rationale: "Une marque après l'autre.",
-      },
-    ],
+  };
+  if (pass === "W1") {
+    return {
+      ...socle,
+      factsUsed: [],
+      changes: [
+        {
+          chargeQuote: avant,
+          operation: "reformule" as const,
+          excerptBefore: avant,
+          excerptAfter: apres,
+          rationale: "Une marque après l'autre.",
+        },
+      ],
+    };
+  }
+  if (pass === "W2") {
+    return {
+      ...socle,
+      changes: [{ before: avant, after: apres, tic: "autre" as const, rationale: "Une marque." }],
+      meaningDrifts: [],
+    };
+  }
+  return {
+    ...socle,
+    rewrittenSentences: [{ before: avant, after: apres, obstacle: "phrase longue" }],
+    addedAnalogies: [],
+    glossarySuggestions: [],
+    ideasDropped: [],
+    averageSentenceWordsAfter: 8,
   };
 }
 
@@ -155,12 +177,18 @@ function executeur(
       return verdictPour(cle, scenario.note(cle, request.compiled));
     };
   }
-  for (const w of ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"]) {
-    fixtures[w] = (request: { compiled: string }) => passeW1(request.compiled);
+  const passes = {
+    "W1-chirurgien-du-fond": "W1",
+    "W2-styliste": "W2",
+    "W3-simplificateur-radical": "W3",
+  } as const;
+  for (const [cle, pass] of Object.entries(passes)) {
+    fixtures[cle] = (request: { compiled: string }) => passe(pass, request.compiled);
   }
   return {
     prisma: prisma as PrismaClient,
     gateway: createMockGateway({
+      journal: createPrismaJournal(prisma as PrismaClient, () => {}),
       fixtures,
       scenarios: Object.fromEntries((scenario.quota ?? []).map((c) => [c, { quotaOnce: true }])),
       loadFromDisk: false,
@@ -455,4 +483,42 @@ describe("2. l'empreinte est celle du texte en base", () => {
     expect(reprise.resultat.converged).toBe(true);
     expect(reprise.resultat.verdictsRendered).toBe(6);
   }, 180_000);
+});
+
+/* ----------------------------------------------------- 3. pause entre deux passes */
+
+describe("3. pause quota entre deux passes d'une même boucle", () => {
+  async function scenarioPause(
+    client: PrismaClient,
+    clarte: boolean,
+    refusants: readonly [string, string],
+  ): Promise<void> {
+    const cles = clarte ? JUGES_CHAPITRE_CLARTE : JUGES_CHAPITRE_ANCIENS;
+    const runId = await decor(client, clarte, ALPHA);
+    const jeu: Scenario = {
+      // Deux juges refusent alpha : W1 et W2 sont dues dans la boucle 1 ; tout passe ensuite.
+      note: (cle, compiled) =>
+        refusants.includes(cle) && compiled.includes("marque alpha") ? 5 : 9,
+      quota: ["W2-styliste"],
+    };
+    // Quota au premier appel de W2 : W1 a déjà réécrit le texte.
+    await expect(jouer(client, runId, cles, jeu)).rejects.toThrow(/quota/i);
+    expect(await texteEnBase(client, runId)).toContain("marque bravo");
+
+    const reprise = await jouer(client, runId, cles, { ...jeu, quota: [] });
+    // La passe due (W2) est rejouée AVANT de juger ; W1 n'est pas repayée.
+    expect(reprise.deps.gateway.transport.callCount("W2-styliste")).toBe(1);
+    expect(reprise.deps.gateway.transport.callCount("W1-chirurgien-du-fond")).toBe(0);
+    expect(await texteEnBase(client, runId)).toContain("marque charlie");
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.loops).toBe(2);
+  }
+
+  it("clarte-1 : la passe perdue est rejouée avant de juger", async (ctx) => {
+    await scenarioPause(exige(ctx, prisma, "base"), true, ["H-harmonie", "V-voix"]);
+  }, 120_000);
+
+  it("TÉMOIN ancienne chaîne : même scénario, même comportement", async (ctx) => {
+    await scenarioPause(exige(ctx, prisma, "base"), false, ["J4-coherence", "J8-voix-auteur"]);
+  }, 120_000);
 });
