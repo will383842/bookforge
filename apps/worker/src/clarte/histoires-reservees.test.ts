@@ -160,4 +160,12 @@ describe("point 4 : une seule fonction rend les histoires connues", () => {
     expect(histoiresConnues(contexte([{}], true, null))).toEqual([]);
     expect(histoiresConnues(contexte([{}], true, { stories: [{ titre: "x" }] }))).toEqual([]);
   });
+
+  it("R4 sans histoire lisible : le message le dit clairement", () => {
+    const ctx = contexte([{ clarte: fiche({ histoiresReservees: ["s01"] }) }], true, {
+      stories: [],
+    });
+    const defauts = controlerFichesA4(ctx, ctx.outputs.get("A4"));
+    expect(defauts.join("\n")).toMatch(/R4 n'a fourni aucune histoire lisible/);
+  });
 });

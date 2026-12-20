@@ -229,6 +229,15 @@ export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
     histoiresConnues: connues,
     tensionEntreChapitres: ctx.mold.structure.allowsCrossChapterTension,
   });
+  if (
+    connues.length === 0 &&
+    lu.data.briefs.some((b) => (b.brief.clarte?.histoiresReservees.length ?? 0) > 0)
+  ) {
+    defauts.unshift(
+      "R4 n'a fourni aucune histoire lisible : aucune histoire ne peut être réservée, " +
+        "laisse `histoiresReservees` vide dans tous les chapitres.",
+    );
+  }
   // Une seule source (fiche) : une histoire citée en ouverture doit être réservée au chapitre.
   for (const entree of lu.data.briefs) {
     const ouverture = entree.brief.openingStory;
