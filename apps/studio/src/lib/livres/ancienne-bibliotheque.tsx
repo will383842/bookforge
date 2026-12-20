@@ -22,6 +22,7 @@ import {
 import { libelleEdition, nomDeLangue } from "@/lib/libelles";
 import { FiltreLangue, LanguesDuLivre } from "@/app/filtre-langue";
 import { lireBaseLocale } from "@/lib/source/local";
+import { phraseDeReprise } from "@/lib/source/textes-anciens";
 
 /**
  * L'ANCIENNE BIBLIOTHÈQUE, déplacée ici par 3.8e (docs/14 §2). Elle liste les anciens livres de la
@@ -121,7 +122,7 @@ export async function AncienneBibliotheque({
       ) : visibles.length === 0 ? (
         <EtatVide
           titre={`Aucun livre en ${nomDeLangue(langueActive ?? "").toLowerCase()}`}
-          explication="Un livre reçoit son édition traduite au moment où vous lancez la traduction, depuis son onglet « Traduction »."
+          explication="Aucun ancien livre n'a d'édition dans cette langue. Les anciens livres se lisent et se téléchargent, rien ne s'y lance."
           icone={Library}
         />
       ) : (
@@ -158,8 +159,8 @@ export async function AncienneBibliotheque({
             ))}
           </ul>
           <p className="mt-3 text-sm text-encre-douce">
-            Rien n'est effacé tant que vous ne videz pas la corbeille :{" "}
-            <code>bookforge corbeille --vider --yes</code> — une sauvegarde est faite avant.
+            Rien n'est effacé ici. Tu peux restaurer un livre depuis sa page ; la corbeille ne se
+            vide qu'en ligne de commande, avec une sauvegarde avant.
           </p>
         </details>
       )}
@@ -171,9 +172,8 @@ export async function AncienneBibliotheque({
  * LA BANNIÈRE DE REPRISE (exigence UX 3) : « fermer l'app pendant une génération est SANS
  * CONSÉQUENCE — bannière de reprise au retour ».
  *
- * Elle ne relance rien : le worker n'a jamais cessé de travailler (docs/02 §2). Elle
- * DIT que le travail a continué et rouvre le suivi — c'est la seule chose qui manquait à
- * l'utilisateur pour le savoir, et sans elle l'exigence serait vraie sans être vérifiable.
+ * Elle ne relance rien et ne promet aucun geste fermé (3.8k) : elle montre les générations
+ * en cours et rouvre le suivi, en lecture seule.
  */
 function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactNode {
   return (
@@ -185,7 +185,7 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
         {reprises.length === 1
           ? "Une génération est en cours."
           : `${reprises.length} générations sont en cours.`}{" "}
-        Elles ont continué pendant que l'application était fermée.
+        Elles sont affichées en lecture seule : rien ne se lance ici.
       </p>
       <ul className="space-y-2">
         {reprises.map((reprise) => (
@@ -201,16 +201,9 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
                   : `en pause quota, reprise à ${reprise.reprise.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`}
               </span>
             )}
-            {/* Trois attentes derrière `paused_user`, trois phrases. « Vous l'avez
-                demandée » sur un livre TERMINÉ arrêté au point de contrôle était faux :
-                personne ne l'avait demandée, et c'est le livre qui attendait son auteur. */}
             {reprise.statut === "paused_user" && (
-              <span className="text-encre-douce">
-                {reprise.nature === "validation"
-                  ? "terminé — attend votre validation"
-                  : reprise.nature === "arbitrage"
-                    ? "arrêté — un verdict à trancher"
-                    : "en pause — vous l'avez demandée"}
+              <span className="text-encre-douce" data-testid="phrase-reprise">
+                {phraseDeReprise(reprise.statut, reprise.nature)}
               </span>
             )}
             <Link
@@ -218,7 +211,7 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
               data-testid="lien-reprise"
               className="text-accent underline"
             >
-              Reprendre le suivi →
+              Voir le suivi →
             </Link>
           </li>
         ))}

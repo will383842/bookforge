@@ -5,16 +5,8 @@ import { chargerContexteMiseAJour } from "@/lib/donnees-mises-a-jour";
 export const dynamic = "force-dynamic";
 
 /**
- * L'ONGLET « METTRE À JOUR » (docs/15 §1 et §3).
- *
- * Le dossier fait des mises à jour un objet de première classe : « toute mise à jour est un
- * run partiel du même pipeline — même machine à états, même Tribunal, même fabrication ».
- * L'écran ne fait donc rien de spécial : il compose une commande `start-run` avec son
- * `runKind` et son `scope`, comme le wizard en compose une pour un livre neuf.
- *
- * Ce qu'il ajoute au dossier, et qui n'y est pas : le PRIX de chaque type et son REFUS.
- * docs/15 §1 donne les cas d'usage ; sans le coût affiché, sept boutons se ressemblent, et
- * l'un d'eux mange plusieurs fenêtres de quota Claude Max.
+ * L'ONGLET « METTRE À JOUR » d'un ancien livre : lecture seule (3.8k, D-178). Aucune mise à jour
+ * ne se lance d'ici ; elles passent par les nouveaux livres.
  */
 export default async function OngletMisesAJour({
   params,
@@ -29,11 +21,9 @@ export default async function OngletMisesAJour({
     <div className="space-y-6">
       <div className="space-y-2">
         <h1 className="font-edition text-2xl font-semibold tracking-tight">Mettre à jour</h1>
-        <p className="max-w-prose text-sm text-encre-douce">
-          Une mise à jour est un run PARTIEL du même pipeline : même machine à états, même Tribunal,
-          même fabrication (docs/15). Elle crée une nouvelle édition ; l'ancienne passe « remplacée
-          » et n'est jamais supprimée. Ce qui n'a pas changé est réutilisé tel quel — c'est ce qui
-          fait qu'une mise à jour d'un chapitre sur douze ne coûte qu'un douzième du quota.
+        <p className="max-w-prose text-sm text-encre-douce" data-testid="mises-a-jour-lecture-seule">
+          Les anciens livres sont en lecture seule : aucune mise à jour ne se lance depuis cet écran.
+          Pour fabriquer une nouvelle édition, passe par « Nouveau livre ».
         </p>
       </div>
     </div>

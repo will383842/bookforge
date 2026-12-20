@@ -18,7 +18,7 @@ describe("phraseDeReprise", () => {
     expect(phraseDeReprise("paused_user", "arbitrage")).toBe("en attente, consultable seulement");
   });
   it("une pause demandée reste une pause, sans promesse de reprise", () => {
-    expect(phraseDeReprise("paused_user", "pause")).not.toMatch(/reprend|relanc|valid/i);
+    expect(phraseDeReprise("paused_user", "utilisateur")).not.toMatch(/reprend|relanc|valid/i);
   });
 });
 
