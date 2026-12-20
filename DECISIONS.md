@@ -8119,3 +8119,15 @@ Non fait ou non branché :
 - **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
+
+## D-190 — Corrections de faits issues de W5 (5.5-A1, partie A)
+
+**Quoi.** Module pur `apps/worker/src/clarte/corrections-faits.ts` : `preparerCorrections` transforme chaque constat de W5 en édition ancrée (`AnchoredEdit`, `chapterId` = position) ou en `ConstatNonCorrige` avec un motif ; `verifierCorrections` contrôle après coup que l'ancien passage a disparu et que le nouveau est présent (`non_fait` sans plan, `echoue` s'il reste un constat ou une correction absente, sinon `reussi`) et rend `positionsARelire`.
+
+**Pourquoi.** `extraireEditions` ignorait les constats de W5 (ni `chapterId`, ni `before`, ni `after`) : rien n'était corrigé et rien ne le disait. Une correction fausse abîme un livre jugé bon : en cas de doute, on ne corrige pas et on le dit.
+
+**Règles retenues.** Passage retrouvé au caractère près puis après `normaliserTypographie`, jamais plus lâchement ; toute valeur proposée (nombre, date en chiffres, mot à majuscule hors début de phrase) doit figurer dans les faits (ou le passage d'origine, sauf `nom-propre`) ; suppression limitée à une phrase entière ; titres, tableaux, listes, citations et balises `{{…}}` intouchables ; chevauchement résolu par gravité puis rang.
+
+**Choix de détail (écarts mineurs).** Une `sourcee` avec `sourcer`/`attenuer` est aussi `constat-contradictoire`. Une suppression refuse une phrase qui suit une abréviation, qui commence par une minuscule ou qui couvre plusieurs phrases (`phrase-incomplete`). Une correction non retrouvée par `verifierCorrections` est rendue dans `restants` avec le motif `passage-introuvable` (aucun motif dédié dans l'interface). Une proposition contenant `{{` ou un saut de ligne est `zone-protegee`.
+
+**Impact / dette.** Partie A seulement : aucun branchement (`persist.ts`, `execute.ts`), donc le livre n'est toujours pas corrigé ; fiche d'avancement : `partiel`. Partie B : persisteur propre à W5 en `clarte-1`, vérifier que les identifiants de faits donnés à W5 sont ceux de `faits` (pas ceux de la table `Fact`), et compter dans le plafond les appels de `runRejudgeDiff` sur les chapitres touchés.

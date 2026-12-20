@@ -307,7 +307,7 @@ describe("autres refus", () => {
   });
   it.each([
     ["titre", "# Un titre de 273 pages\n\nTexte."],
-    ["tableau", "Texte.\n\n| a | 273 |\n| - | - |"],
+    ["tableau", "Texte.\n\n| a | 273 pages |\n| - | - |"],
     ["liste", "Texte.\n\n- Il y a 273 pages"],
     ["citation", "Texte.\n\n> Il y a 273 pages"],
     ["balise", "Texte. Il y a 273 pages {{fig:carte}} ici."],
