@@ -7,8 +7,8 @@
  * (faits d'abord, puis gravité) et ne retient que les `maximum` premiers.
  *
  * Limites : le module ne compte pas les tours de correction (ce compte se lit en base,
- * partie B). Deux citations qui se recouvrent sans que l'une contienne l'autre ne sont pas
- * fusionnées. Un reproche dont la citation est trop courte pour ancrer quoi que ce soit
+ * partie B). Deux reproches ne fusionnent que si leurs passages se recouvrent au même
+ * endroit du texte normalisé (toutes les positions de chaque citation sont comparées). Un reproche dont la citation est trop courte pour ancrer quoi que ce soit
  * (moins de 3 caractères significatifs) est traité comme introuvable.
  */
 
@@ -43,6 +43,8 @@ interface Candidat {
   charge: Charge;
   citation: string;
   position: number;
+  /** Toutes les positions de la citation dans le texte normalisé. */
+  positions: number[];
   ordre: number;
   groupe: number;
   gravite: number;
@@ -52,6 +54,22 @@ interface Candidat {
 function rangJuge(cle: string): number {
   const i = ORDRE_JUGES.indexOf(cle);
   return i === -1 ? ORDRE_JUGES.length : i;
+}
+
+function toutesPositions(texte: string, citation: string): number[] {
+  const positions: number[] = [];
+  if (citation === "") return positions;
+  for (let i = texte.indexOf(citation); i !== -1; i = texte.indexOf(citation, i + 1)) {
+    positions.push(i);
+  }
+  return positions;
+}
+
+/** Vrai si une occurrence de `a` recouvre une occurrence de `b` au même endroit du texte. */
+function seRecouvrent(a: Candidat, b: Candidat): boolean {
+  return a.positions.some((pa) =>
+    b.positions.some((pb) => pa < pb + b.citation.length && pb < pa + a.citation.length),
+  );
 }
 
 function comparer(a: Candidat, b: Candidat): number {
@@ -97,6 +115,7 @@ export function choisirCorrections(
         charge,
         citation,
         position: cible.indexOf(citation),
+        positions: toutesPositions(cible, citation),
         ordre: ordre++,
         groupe: faitsPrioritaire ? 0 : 1,
         gravite: RANG_GRAVITE[charge.severity],
@@ -112,10 +131,7 @@ export function choisirCorrections(
   const estBloquant = (c: Candidat): boolean =>
     c.charge.severity === "majeur" && c.judgeKey !== JUGE_LECTEUR;
   for (const candidat of candidats) {
-    const hote = gardes.find(
-      ({ candidat: g }) =>
-        g.citation.includes(candidat.citation) || candidat.citation.includes(g.citation),
-    );
+    const hote = gardes.find(({ candidat: g }) => seRecouvrent(g, candidat));
     if (hote) {
       const { judgeKey, charge } = candidat;
       if (estBloquant(candidat)) hote.bloquant = true;

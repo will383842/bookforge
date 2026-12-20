@@ -163,6 +163,59 @@ describe("choisirCorrections", () => {
     expect(r.reportes.map((c) => c.quote)).toEqual(["Le café du coin", "Chaque caisse porte un numéro"]);
   });
 
+  it("deux passages qui se recouvrent sans emboîtement sont fusionnés", () => {
+    const r = choisirCorrections(
+      [
+        juge("V-voix", charge("Le poisson est pesé puis", "important")),
+        juge("L12-clarte", charge("pesé puis vendu", "important")),
+      ],
+      TEXTE,
+    );
+    expect(r.retenus).toHaveLength(1);
+    expect(r.retenus[0]?.aussi).toHaveLength(1);
+  });
+
+  it("citation courte présente à deux endroits : fusion seulement si les passages se recouvrent", () => {
+    const texte = "Le quai sent la mer. Plus loin, la mer est calme. Le port dort.";
+    const total = (r: ReturnType<typeof choisirCorrections>): number =>
+      [...r.retenus, ...r.reportes].reduce((n, c) => n + 1 + c.aussi.length, 0);
+    const r = choisirCorrections(
+      [
+        juge("V-voix", charge("la mer", "important")),
+        juge("L12-clarte", charge("Le port dort", "important")),
+      ],
+      texte,
+    );
+    expect(r.retenus).toHaveLength(2);
+    const r2 = choisirCorrections(
+      [
+        juge("V-voix", charge("la mer", "important")),
+        juge("L12-clarte", charge("la mer est calme", "important")),
+      ],
+      texte,
+    );
+    expect(r2.retenus).toHaveLength(1);
+    expect(total(r2)).toBe(2);
+  });
+
+  it("une citation C qui contient A et B disjoints : déterministe, aucun reproche perdu", () => {
+    const a = juge("X-exactitude", charge("Le port ouvre", "majeur"));
+    const b = juge("L12-clarte", charge("Les barques partent", "important"));
+    const c = juge("V-voix", charge("Le port ouvre à six heures. Les barques partent", "important"));
+    const ordres = [
+      [a, b, c],
+      [c, b, a],
+      [b, c, a],
+    ];
+    const vus = ordres.map((o) => {
+      const r = choisirCorrections(o, TEXTE);
+      const tous = [...r.retenus, ...r.reportes];
+      expect(tous.reduce((n, x) => n + 1 + x.aussi.length, 0)).toBe(3);
+      return JSON.stringify(r);
+    });
+    expect(new Set(vus).size).toBe(1);
+  });
+
   it("entrée vide : trois listes vides", () => {
     expect(choisirCorrections([], TEXTE)).toEqual({
       retenus: [],
