@@ -1306,4 +1306,5 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
 - Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.
 
+- Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
 - Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
