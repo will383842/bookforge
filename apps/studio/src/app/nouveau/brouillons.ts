@@ -12,7 +12,7 @@ import { identifiantValide } from "@/lib/depot-local";
 import { controlerPourLancer, type ResultatControle } from "@/lib/nouveau/controle";
 import type { Brouillon } from "@/lib/nouveau/brouillon";
 import {
-  creerBrouillon,
+  creerBrouillonAvecAvis,
   lireBrouillon,
   enregistrerReponses,
   supprimerBrouillon,
@@ -21,13 +21,16 @@ import {
 
 export async function commencerBrouillon(): Promise<void> {
   let id: string;
+  let avis: string | null;
   try {
-    id = (await creerBrouillon()).id;
+    const r = await creerBrouillonAvecAvis();
+    id = r.brouillon.id;
+    avis = r.avis;
   } catch {
     redirect("/nouveau?probleme=1");
   }
   revalidatePath("/nouveau");
-  redirect(`/nouveau/${id}`);
+  redirect(avis === null ? `/nouveau/${id}` : `/nouveau/${id}?reglages=illisibles`);
 }
 
 export async function sauvegarderReponses(
