@@ -15,9 +15,10 @@
  * `verifierCorrections`.
  *
  * Limites :
- * - Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus. Toute
- *   proposition où un nombre de jour (1 à 2 chiffres) ou une année (4 chiffres) est à côté d'un
- *   mot en lettres absent du passage d'origine est refusée.
+ * - Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus. Aucun constat
+ *   de type date ; aucune correction dont le passage, la proposition ou les mots voisins
+ *   contiennent un nom de mois (table de, es, it, nl, pt, nb) ou dans laquelle une année apparaît
+ *   ou disparaît ; langue hors table : tout mot nouveau à côté d'un nombre est aussi refusé.
  * - Un nombre écrit en toutes lettres (« deux cents ») n'est pas contrôlé.
  * - Supprimer une phrase peut laisser « Ce chiffre… » orphelin dans la suivante : d'où
  *   `positionsARelire`.
@@ -448,6 +449,87 @@ function refusDate(d: ExprDate, connues: readonly LectureDate[]): string | null 
     : `la date « ${d.texte} » ne figure dans aucun fait retenu (jour, mois et année doivent venir de la même date)`;
 }
 
+const MOIS_AUTRES_LANGUES: Record<string, readonly string[]> = {
+  de: "januar jänner februar märz maerz april mai juni juli august september oktober november dezember".split(
+    " ",
+  ),
+  es: "enero febrero marzo abril mayo junio julio agosto septiembre setiembre octubre noviembre diciembre".split(
+    " ",
+  ),
+  it: "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split(
+    " ",
+  ),
+  nl: "januari februari maart april mei juni juli augustus september oktober november december".split(
+    " ",
+  ),
+  pt: "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split(
+    " ",
+  ),
+  nb: "januar februar mars april mai juni juli august september oktober november desember".split(
+    " ",
+  ),
+};
+
+const sansAccent = (mot: string): string =>
+  mot.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
+/** Mots proches de la zone remplacée : trois mots avant et trois mots après, sur la ligne. */
+function motsVoisins(ligne: LigneRemplacee): string[] {
+  const avant = ligne.texte.slice(0, ligne.deb).match(MOT) ?? [];
+  const apres = ligne.texte.slice(ligne.fin).match(MOT) ?? [];
+  return [...avant.slice(-3), ...apres.slice(0, 3)];
+}
+
+const anneesDe = (texte: string): string[] => (texte.match(RE_ANNEE) ?? []).sort();
+
+/**
+ * Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus, donc on refuse
+ * au lieu de deviner. Pas de constat `date` ; pas de nom de mois (table de, es, it, nl, pt, nb)
+ * dans le passage, la proposition ou les mots voisins ; pas d'année qui apparaît ou disparaît.
+ * Langue hors de la table : en plus, tout mot nouveau voisin d'un nombre est refusé.
+ */
+function refusLangueNonLue(
+  constat: FactFinding,
+  passage: string,
+  proposition: string,
+  ligne: LigneRemplacee,
+  langue: string,
+): string | null {
+  if (constat.kind === "date") {
+    return `constat de type date refusé : la langue « ${langue} » n'est pas lue`;
+  }
+  const code = langue.toLowerCase().split(/[-_]/)[0] ?? "";
+  const mois = MOIS_AUTRES_LANGUES[code === "no" || code === "nn" ? "nb" : code];
+  if (mois !== undefined) {
+    const lus = [
+      ...(passage.match(MOT) ?? []),
+      ...(proposition.match(MOT) ?? []),
+      ...motsVoisins(ligne),
+    ];
+    const trouve = lus.find((m) => mois.includes(sansAccent(m)) || mois.includes(m.toLowerCase()));
+    if (trouve !== undefined) {
+      return `le mot « ${trouve} » est un nom de mois : la langue « ${langue} » n'est pas lue`;
+    }
+  }
+  if (anneesDe(passage).join() !== anneesDe(proposition).join()) {
+    return `une année apparaît ou disparaît : la langue « ${langue} » n'est pas lue`;
+  }
+  if (mois === undefined) {
+    const dansPassage = motsDe(passage);
+    const APRES = /(?<![\p{L}\d])\d+\.?\s*(\p{L}+)/gu;
+    const AVANT = /(\p{L}+)\.?\s*\d+(?![\p{L}\d])/gu;
+    for (const re of [APRES, AVANT]) {
+      for (const m of proposition.matchAll(re)) {
+        const mot = (m[1] ?? "").toLowerCase();
+        if (!dansPassage.has(mot)) {
+          return `le mot « ${mot} » à côté d'un nombre ne figure pas dans le passage d'origine (langue « ${langue} » non lue)`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 /** Contrôle des valeurs d'une proposition. Rend le motif de refus, ou null. */
 function controlerValeurs(
   constat: FactFinding,
@@ -484,19 +566,8 @@ function controlerValeurs(
     if (refus !== null) return refus;
   }
   if (!/^(fr|en)/i.test(langue)) {
-    // Limite : les mois d'une autre langue ne sont pas lus ; un nombre de jour ou une année à côté
-    // d'un mot nouveau est refusé (dans le doute, le module refuse).
-    const dansPassage = motsDe(passage);
-    const APRES = /(?<![\p{L}\d])(?:\d{1,2}|\d{4})\.?\s*(\p{L}+)/gu;
-    const AVANT = /(\p{L}+)\.?\s*(?:\d{1,2}|\d{4})(?![\p{L}\d])/gu;
-    for (const re of [APRES, AVANT]) {
-      for (const m of proposition.matchAll(re)) {
-        const mot = (m[1] ?? "").toLowerCase();
-        if (!dansPassage.has(mot)) {
-          return `le mot « ${mot} » à côté d'un nombre de jour ou d'une année ne figure pas dans le passage d'origine (langue « ${langue} » non lue)`;
-        }
-      }
-    }
+    const refus = refusLangueNonLue(constat, passage, proposition, lignes.apres, langue);
+    if (refus !== null) return refus;
   }
   // Les nombres de la zone remplacée, une fois les dates de la ligne retirées.
   const resteZone = ligneApres.reste.slice(lignes.apres.deb, lignes.apres.fin);

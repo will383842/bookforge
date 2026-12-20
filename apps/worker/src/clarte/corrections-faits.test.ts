@@ -1566,3 +1566,104 @@ describe("PR 56 troisième passage, point 2 : « mars », « mai », « sept »,
     }
   });
 });
+
+describe("PR 56 troisième passage, point 3 : langues autres que le français et l'anglais", () => {
+  it("un constat de type date est refusé", () => {
+    const p = sur(
+      "Start. Die Brücke ist alt. Ende.",
+      { claim: "Die Brücke ist alt.", suggestedText: "Die Brücke ist neu.", kind: "date" },
+      [fait("d", "Die Brücke ist neu.")],
+      "de",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it.each([
+    [
+      "de",
+      "Die Brücke steht seit Juni.",
+      "Die Brücke steht seit März.",
+      "Die Brücke steht seit März.",
+    ],
+    ["es", "El puente abre en junio.", "El puente abre en marzo.", "El puente abre en marzo."],
+    ["it", "Il ponte apre a giugno.", "Il ponte apre a marzo.", "Il ponte apre a marzo."],
+    ["nl", "De brug opent in juni.", "De brug opent in maart.", "De brug opent in maart."],
+    ["pt", "A ponte abre em junho.", "A ponte abre em março.", "A ponte abre em março."],
+    ["nb", "Brua åpner i juni.", "Brua åpner i mars.", "Brua åpner i mars."],
+  ])(
+    "%s : un nom de mois dans le passage ou la proposition est refusé",
+    (langue, avant, apres, fe) => {
+      const p = sur(
+        `Start. ${avant} End.`,
+        { claim: avant, suggestedText: apres },
+        [fait("d", fe)],
+        langue,
+      );
+      expect(p.corrections).toEqual([]);
+    },
+  );
+  it("un mois voisin de la zone remplacée est refusé", () => {
+    const p = sur(
+      "Start. Im Juni dauerte es 5 Tage. Ende.",
+      { claim: "5 Tage", suggestedText: "6 Tage" },
+      [fait("d", "Es dauerte 6 Tage.")],
+      "de",
+    );
+    expect(p.corrections).toEqual([]);
+  });
+  it("une année qui apparaît ou disparaît est refusée, une quantité reste acceptée", () => {
+    const annee = sur(
+      "Start. Die Brücke wurde 1990 gebaut. Ende.",
+      { claim: "Die Brücke wurde 1990 gebaut.", suggestedText: "Die Brücke wurde 2021 gebaut." },
+      [fait("d", "Die Brücke wurde 2021 gebaut.")],
+      "de",
+    );
+    expect(annee.corrections).toEqual([]);
+    const disparait = sur(
+      "Start. Die Brücke wurde 1990 gebaut. Ende.",
+      { claim: "Die Brücke wurde 1990 gebaut.", suggestedText: "Die Brücke wurde gebaut." },
+      [fait("d", "Die Brücke wurde gebaut.")],
+      "de",
+    );
+    expect(disparait.corrections).toEqual([]);
+    expect(
+      sur(
+        "Start. Wir haben 5 Katzen. Ende.",
+        { claim: "5 Katzen", suggestedText: "6 Katzen" },
+        [fait("d", "Wir haben 6 Katzen.")],
+        "de",
+      ).corrections,
+    ).toHaveLength(1);
+    expect(
+      sur(
+        "Start. Hay 12 pisos. Fin.",
+        { claim: "12 pisos", suggestedText: "15 pisos" },
+        [fait("d", "Hay 15 pisos.")],
+        "es",
+      ).corrections,
+    ).toHaveLength(1);
+  });
+  it("langue inconnue de la table : tout mot nouveau voisin d'un nombre est refusé", () => {
+    const nouveau = sur(
+      "Start. Han har 5 katter. Slut.",
+      { claim: "5 katter", suggestedText: "6 hundar" },
+      [fait("d", "Han har 6 hundar.")],
+      "sv",
+    );
+    expect(nouveau.corrections).toEqual([]);
+    const meme = sur(
+      "Start. Han har 5 katter. Slut.",
+      { claim: "5 katter", suggestedText: "6 katter" },
+      [fait("d", "Han har 6 katter.")],
+      "sv",
+    );
+    expect(meme.corrections).toHaveLength(1);
+    const annee = sur(
+      "Start. Han har 5 katter. Slut.",
+      { claim: "Han har 5 katter.", suggestedText: "Han har 5 katter sedan 2021." },
+      [fait("d", "Han har 5 katter sedan 2021.")],
+      "sv",
+    );
+    expect(annee.corrections).toEqual([]);
+  });
+});
