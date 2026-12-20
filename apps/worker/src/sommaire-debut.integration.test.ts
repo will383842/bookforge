@@ -928,7 +928,7 @@ describe("PR 47 point 2 : une réponse refusée n'est jamais resservie", () => {
 });
 
 describe("PR 47 point 3 : commande rejouée, second clic", () => {
-  const rejouer = (client: PrismaClient, id: string, payload: CommandPayload) =>
+  const rejouer = (_client: PrismaClient, id: string, payload: CommandPayload) =>
     executerCommande(deps(), { id, command: payload.command, payload });
 
   it("la même commande rejouée après sa transaction répond « déjà pris en compte », avec ou sans `targets`", async (ctx) => {
@@ -1027,5 +1027,52 @@ describe("PR 47 point 4 : l'étape I1 (directeur artistique) est remise en atten
         inputHash: null,
       });
     }
+  });
+});
+
+describe("PR 47 point 7 : A3 ne vide pas le lexique sur un glossaire vide, et reste atomique", () => {
+  it("un glossaire absent ou vide ne retire aucun terme ; une panne en cours de route ne change rien", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, plan } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const base = { prisma: client, runId, bookId, locale: "fr", pieces: [], chapterCount: 3 };
+    const stepA3 = plan.find((s) => s.key === "A3") as RunPlanStep;
+    const persister = (output: unknown) =>
+      persistStepOutput({
+        ...base,
+        step: stepA3,
+        template: { key: "A3-bible-du-livre" } as never,
+        output,
+      });
+    const termes = async () =>
+      (await client.glossaryEntry.findMany({ where: { bookId }, orderBy: { term: "asc" } })).map(
+        (g) => g.term,
+      );
+
+    await persister({
+      glossary: ["a", "b"].map((term) => ({
+        term,
+        definition: `def ${term}`,
+        chapterPositions: [1],
+      })),
+    });
+    expect(await termes()).toEqual(["a", "b"]);
+
+    await persister({ glossary: [] });
+    expect(await termes()).toEqual(["a", "b"]);
+    await persister({});
+    expect(await termes()).toEqual(["a", "b"]);
+
+    // Une panne au second terme : ni ajout du premier, ni retrait de « a » et « b ».
+    await expect(
+      persister({
+        glossary: ["neuf", "mauvais\u0000"].map((term) => ({
+          term,
+          definition: "d",
+          chapterPositions: [1],
+        })),
+      }),
+    ).rejects.toThrow();
+    expect(await termes()).toEqual(["a", "b"]);
   });
 });
