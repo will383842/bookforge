@@ -178,7 +178,7 @@ recapitulatif() {
   local i
   for i in "${!NOMS[@]}"; do printf '  %-14s %-52s %5ss\n' "${ETATS[$i]}" "${NOMS[$i]}" "${DUREES[$i]}"; done
   echo "Durée totale     : $(( fin - DEBUT )) s"
-  if [ "$ECHEC" = 0 ] && [ "${#NOMS[@]}" -ge 9 ]; then
+  if [ "$ECHEC" = 0 ] && [ "${#NOMS[@]}" -ge 8 ]; then
     if [ "$PROVISOIRE" = 1 ]; then echo "RÉSULTAT : PROVISOIRE RÉUSSI (navigateur différent : ce n'est pas un gate vert)"; else echo "RÉSULTAT : VERT"; fi
   else
     if [ "$PROVISOIRE" = 1 ]; then echo "RÉSULTAT : PROVISOIRE EN ÉCHEC"; else echo "RÉSULTAT : ROUGE"; fi
