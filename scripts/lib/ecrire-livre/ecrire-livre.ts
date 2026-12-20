@@ -12,7 +12,7 @@ import { LIVRE_RE } from "./entrees";
 import { PASSAGES_MAX, type Echeances } from "./echeances";
 import type { MotifLivre } from "./garde-livre";
 import type { SondeAttente } from "./attente";
-import { estPauseDeRelais, raisonAvecCode, type CleRaison } from "./raisons";
+import { codeDeRaison, estPauseDeRelais, raisonAvecCode, type CleRaison } from "./raisons";
 
 export type Issue =
   | "termine"
@@ -54,7 +54,7 @@ export interface Moteur {
     options: { stopBefore: (stepKey: string) => boolean },
   ): Promise<ResultatPilotage>;
   lireRun(runId: string): Promise<{ status: string; pausedReason: string | null }>;
-  /** `updateMany` conditionné à `status: "paused_quota"` : la vraie raison de la pause. */
+  /** `updateMany` sur une pause de quota ou un arrêt d'argent : la vraie raison, avec son code. */
   poserRaison(runId: string, raison: string): Promise<void>;
   /**
    * `updateMany` conditionné à `status: "running"` : pose `paused_quota` + la raison. Appelé quand
@@ -267,7 +267,8 @@ export async function ecrireLivre(
   const run = await deps.moteur.lireRun(runId);
   if (run.status === "cancelled") return fin("arrete", progres);
   if (run.status === "paused_user")
-    return fin("attend_auteur", progres, run.pausedReason ?? undefined);
+    // Le CODE seul : jamais `pausedReason` (texte libre, lisible par quiconque lit le journal).
+    return fin("attend_auteur", progres, codeDeRaison(run.pausedReason) ?? undefined);
   if (arret.cause === "etape") {
     // La pause d'abord : si le relais échoue, le livre reste « en pause d'échéance », reprenable.
     await deps.moteur.mettreEnPause(runId, RAISONS.echeance);

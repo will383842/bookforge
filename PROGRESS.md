@@ -1275,3 +1275,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
+
+## 3.1 — corrections PR 48, second passage (relais, livre figé, jobs verts sans effet)
+
+- Fait : les 6 points de « PR 48, second passage » et la note finale (D-184), un test rouge avant chaque correction. Relais en objet plat de textes ; pause posée avant le relais et run « running » orphelin repris ; issue `refusee` (job en échec) ; contrôle du passage refait par l'exécution en cours ; test de bout en bout sur la vraie base (vraie garde, vrai `driveRun`) ; mineurs (journal par code, `poserRaison` des arrêts durs, `GH_TOKEN` retiré de « Arrêter », `DEBUT_MS` sans repli, tests `lireEvenement` et `avantForfait`, rejet non géré rouge sans correctif, commentaires et écart (a) de D-184).
+- Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
+- Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.

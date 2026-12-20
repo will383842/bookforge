@@ -64,6 +64,9 @@ describe("livre.yml", () => {
     const e = etape("Arrêter le livre");
     expect(e).toContain("needs.preparer.outputs.type == 'arreter'");
     expect(e).not.toMatch(/secrets\.|API_KEY|OAUTH/);
+    // Aucun jeton non plus : cette étape ne parle qu'à la base.
+    expect(e).not.toContain("GH_TOKEN");
+    expect(e).not.toContain("github.token");
     expect(e).toContain("scripts/ecrire-livre.ts arreter");
   });
 

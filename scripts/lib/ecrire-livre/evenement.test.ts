@@ -3,7 +3,7 @@
  * (PR 48, second passage, points 4 et 6). Aucun réseau, aucune base.
  */
 import { describe, expect, it } from "vitest";
-import { controlerExecution, lireEvenement } from "./index";
+import { controlerExecution, lireDebutMs, lireEvenement } from "./index";
 
 const BOT = "github-actions[bot]";
 const lire = (contenu: string) => () => contenu;
@@ -71,5 +71,21 @@ describe("controlerExecution : l'acteur et la tentative de l'exécution EN COURS
       controlerExecution(3, { GITHUB_ACTOR: "une-personne", GITHUB_RUN_ATTEMPT: "1" }).ok,
     ).toBe(false);
     expect(controlerExecution(2, {}).ok).toBe(false);
+  });
+});
+
+describe("lireDebutMs : l'heure de départ vient de GitHub, sans repli muet", () => {
+  it("lit un nombre de millisecondes", () => {
+    expect(lireDebutMs({ DEBUT_MS: "1766200000000" })).toEqual({
+      ok: true,
+      debutMs: 1766200000000,
+    });
+  });
+
+  it("absent, vide ou illisible : une ERREUR, jamais l'heure actuelle", () => {
+    for (const v of [undefined, "", "abc", "12abc", "-5", "0", "1e12", "1.5"]) {
+      const r = lireDebutMs({ DEBUT_MS: v });
+      expect(r.ok, `valeur ${String(v)}`).toBe(false);
+    }
   });
 });

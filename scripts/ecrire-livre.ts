@@ -1,10 +1,14 @@
 /**
  * ÉCRIRE UN LIVRE DANS UN JOB GITHUB (tâche 3.1, D-184). Appelé par `.github/workflows/livre.yml`.
  *
- *   preparer : première tâche, SANS secret. Valide `inputs` (fichier d'événement), refuse un passage
- *              initial dont la demande a déjà un passage, n'écrit dans `GITHUB_OUTPUT` que des
+ *   preparer : première tâche, SANS secret. Valide `inputs` (fichier d'événement) et le passage,
+ *              signale (simple avis) une demande déjà passée, n'écrit dans `GITHUB_OUTPUT` que des
  *              valeurs strictes (livre, type, commande, passage, paiement).
- *   ecrire   : tâche d'écriture (clés « api » ou jeton du forfait). Lit `inputs` dans le fichier d'événement.
+ *   arreter  : « arrêter » (pause dans la base), sans clé ni jeton.
+ *   paiement : lit le paiement dans le bref enregistré du livre ; échoue s'il est introuvable.
+ *   ecrire   : tâche d'écriture (clés « api » ou jeton du forfait). Lit `inputs` dans le fichier
+ *              d'événement, refait le contrôle du passage, dit le relais dans `GITHUB_OUTPUT`.
+ *   relayer  : le relais (`gh workflow run --json`), sans aucune clé.
  *
  * Entrées : fichier d'événement (`GITHUB_EVENT_PATH`) ; jamais un `env:` ni un argument.
  * Journaux : clés d'étapes, durées et montants. Jamais un titre, une remarque ni un texte.
@@ -34,6 +38,8 @@ import {
   journalFiltre,
   lireEntrees,
   lireEvenement,
+  lireDebutMs,
+  brancherAvantForfait,
   controlerExecution,
   nomDePassage,
   passageAutorise,
@@ -182,7 +188,12 @@ async function preparer(): Promise<number> {
 }
 
 async function ecrire(): Promise<number> {
-  const debut = Number(env("DEBUT_MS")) || Date.now();
+  const depart = lireDebutMs(process.env);
+  if (!depart.ok) {
+    process.stderr.write(`Refus : ${depart.raison}\n`);
+    return 1;
+  }
+  const debut = depart.debutMs;
   const evenement = lireEv();
   const commandeBrute = evenement.commande;
   const e = lireEntrees(evenement);
@@ -237,9 +248,7 @@ async function ecrire(): Promise<number> {
         log.warn("Journal des appels : écriture impossible."),
       ),
       garde,
-      ...(p.paiement === "forfait"
-        ? { avantForfait: async (d) => void (await garde.reserver(d)) }
-        : {}),
+      ...brancherAvantForfait(p.paiement === "forfait" ? "forfait" : "api", garde),
       modelesDuRun: modelesDuRunDepuisBase(prisma),
     });
     const executeur: ExecutorDeps = {

@@ -39,3 +39,18 @@ export function controlerExecution(
 ): { ok: true } | { ok: false; raison: string } {
   return passageAutorise(passage, env["GITHUB_ACTOR"] ?? "", env["GITHUB_RUN_ATTEMPT"] ?? "");
 }
+
+/**
+ * L'heure de départ du passage, posée par la toute première étape de la tâche d'écriture
+ * (`DEBUT_MS`). Absente ou illisible : ERREUR, jamais un repli sur « maintenant » : les échéances
+ * de 4 h 45 et 5 h seraient alors comptées depuis un départ faux.
+ */
+export function lireDebutMs(
+  env: Environnement,
+): { ok: true; debutMs: number } | { ok: false; raison: string } {
+  const brut = env["DEBUT_MS"];
+  if (brut === undefined || !/^[0-9]{10,16}$/.test(brut) || Number(brut) <= 0) {
+    return { ok: false, raison: "L'heure de départ du passage est absente ou illisible." };
+  }
+  return { ok: true, debutMs: Number(brut) };
+}

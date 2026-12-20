@@ -24,6 +24,7 @@ import {
   ecrireLivre,
   lireEntrees,
   codeDeRaison,
+  brancherAvantForfait,
   passageAutorise,
   envoyerRelais,
   journalFiltre,
@@ -500,7 +501,8 @@ describe("issues d'un pilotage interrompu", () => {
       pilotages: [() => new Promise<ResultatPilotage>(() => {})],
       progres: () => n++ * 3,
     });
-    const d = deps(m, { force: Promise.resolve() as never });
+    // `attendre` injecté : le délai de 30 s est prouvé plus bas, sans le subir ici.
+    const d = deps(m, { force: Promise.resolve() as never, attendre: async () => {} });
     const r = await ecrireLivre(d, {
       livre: "livre-essai",
       commande: commande(),
@@ -1171,6 +1173,57 @@ describe("motif de la garde et fenêtre du forfait (PR 48, point 10)", () => {
   });
 });
 
+describe("branchement de la garde du forfait (avantForfait)", () => {
+  const demande = {
+    stepKey: "E3:chapitre:1",
+    promptKey: "E3-redacteur-chapitre",
+    compte: "forfait",
+    model: "opus",
+    montantMax: 0n,
+  };
+
+  it("forfait : `avantForfait` passe par la garde du livre, et un refus empêche l'envoi", async () => {
+    const vues: unknown[] = [];
+    const garde = {
+      dernierRefus: null,
+      async reserver(d: unknown) {
+        vues.push(d);
+        throw erreurMotif("echeance");
+      },
+      async solder() {},
+    };
+    const o = brancherAvantForfait("forfait", garde);
+    expect(o.avantForfait).toBeTypeOf("function");
+    await expect(o.avantForfait!(demande)).rejects.toBeInstanceOf(ErreurGarde);
+    expect(vues).toEqual([demande]);
+  });
+
+  it("api : aucun `avantForfait` (la passerelle facturée appelle la garde elle-même)", () => {
+    const garde = { dernierRefus: null, reserver: async () => "x", solder: async () => {} };
+    expect(brancherAvantForfait("api", garde)).toEqual({});
+  });
+});
+
+describe("l'issue d'une attente de l'auteur ne cite jamais la raison de pause", () => {
+  it("« attend_auteur » ne rend que le code, pas `pausedReason`", async () => {
+    const TEMOIN = "TEXTE-LIBRE-TEMOIN";
+    const m = moteurSimule({
+      pilotages: [async () => ({ status: undefined, interrupted: false, failed: [] })],
+      statut: () => ({ status: "paused_user", pausedReason: `[plafond] ${TEMOIN}` }),
+      deja: true,
+    });
+    const r = await ecrireLivre(deps(m), {
+      livre: "livre-essai",
+      commande: commande(),
+      echeance: ech,
+      passage: 2,
+    });
+    expect(r.issue).toBe("attend_auteur");
+    expect(JSON.stringify(r)).not.toContain(TEMOIN);
+    expect(r.message).toBe("plafond");
+  });
+});
+
 describe("arrêt forcé : le pilotage a au plus 30 secondes pour finir avant la fermeture de la base", () => {
   const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
 
@@ -1218,6 +1271,20 @@ describe("arrêt forcé : le pilotage a au plus 30 secondes pour finir avant la 
     const r = await ecrireLivre(d, entree);
     expect(delais).toEqual([30_000]);
     expect(r.issue).toBe("a_relancer");
+  });
+
+  it("un pilotage qui échoue SANS arrêt forcé ne laisse aucun rejet non géré (promesse dérivée comprise)", async () => {
+    const rejets: unknown[] = [];
+    const ecoute = (e: unknown) => rejets.push(e);
+    process.on("unhandledRejection", ecoute);
+    const m = moteurSimule({
+      pilotages: [() => Promise.reject(new Error("base fermée"))],
+      progres: () => 0,
+    });
+    await expect(ecrireLivre(deps(m), entree)).rejects.toThrow("base fermée");
+    await new Promise((r) => setTimeout(r, 40));
+    process.off("unhandledRejection", ecoute);
+    expect(rejets).toEqual([]);
   });
 
   it("un pilotage qui échoue après l'arrêt forcé ne laisse aucun rejet non géré", async () => {

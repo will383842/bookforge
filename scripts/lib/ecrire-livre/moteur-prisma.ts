@@ -157,8 +157,17 @@ export function creerMoteurPrisma(
     },
 
     async poserRaison(runId, raison) {
+      // `paused_quota` (attentes) ou `paused_user` posé par la garde pour un arrêt d'argent
+      // (`phraseArretArgent`) : dans les deux cas le CODE est écrit. Un arrêt demandé par
+      // l'auteur n'est jamais réécrit.
       await prisma.pipelineRun.updateMany({
-        where: { id: runId, status: "paused_quota" },
+        where: {
+          id: runId,
+          OR: [
+            { status: "paused_quota" },
+            { status: "paused_user", pausedReason: { startsWith: "Arrêt d'argent" } },
+          ],
+        },
         data: { pausedReason: raison },
       });
     },

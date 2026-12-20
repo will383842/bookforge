@@ -116,8 +116,6 @@ jobs:
       # « Arrêter » : une pause posée dans la base, rien d'autre. AUCUN secret.
       - name: Arrêter le livre
         if: needs.preparer.outputs.type == 'arreter'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: pnpm exec tsx scripts/ecrire-livre.ts arreter
 
       # Le paiement est lu dans le bref ENREGISTRÉ du livre (reprendre et relais), sans secret.

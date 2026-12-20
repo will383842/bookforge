@@ -5,7 +5,9 @@
  *
  * Prouvé ici : tuer le processus au milieu d'un chapitre puis relancer = livre fini, aucune
  * pièce doublée, aucun appel refait pour une étape terminée ; une commande en double est
- * ignorée ; l'arrêt met le run en `cancelled` ; « reprendre » réveille un run en pause.
+ * ignorée ; l'arrêt met le run en pause utilisateur (`paused_user`, pas une fin) et « reprendre »
+ * continue le MÊME run ; une pause posée par la coupure (`echeance`, `commande_en_attente`) est un
+ * `paused_quota` à code.
  */
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import { createLogger, errorMessage } from "@bookforge/shared";
@@ -19,12 +21,14 @@ import {
 } from "@bookforge/db/testing";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun, markRun } from "../../apps/worker/src/run";
+import { phraseArretArgent } from "../../apps/worker/src/arret-argent";
 import { simulateCrash } from "../../apps/worker/src/drive";
 import type { ExecutorDeps } from "../../apps/worker/src/execute";
 import { creerMoteurPrisma } from "../../scripts/lib/ecrire-livre/moteur-prisma";
 import {
   ECHEANCE_ETAPE_MS,
   MESSAGE_DEJA_TRAITEE,
+  codeDeRaison,
   echeancesDepuis,
   ecrireLivre,
   type DepsEcrireLivre,
@@ -262,6 +266,23 @@ describe("ecrireLivre contre une vraie base", () => {
       );
     });
   }
+
+  it("poserRaison écrit aussi le code des arrêts durs (pause utilisateur d'argent), jamais sur un arrêt de l'auteur", async (ctx) => {
+    const db = exige(ctx);
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    const dur = await nouveauLivre(db);
+    await markRun(db, dur.runId, "paused_user", phraseArretArgent("plafond", "Plafond atteint."));
+    await moteur.poserRaison(dur.runId, "[plafond] Plafond de dépense atteint.");
+    const run = await db.pipelineRun.findUniqueOrThrow({ where: { id: dur.runId } });
+    expect(run.status).toBe("paused_user");
+    expect(codeDeRaison(run.pausedReason)).toBe("plafond");
+
+    const auteur = await nouveauLivre(db);
+    await markRun(db, auteur.runId, "paused_user", "Arrêt demandé par l'auteur.");
+    await moteur.poserRaison(auteur.runId, "[plafond] Plafond de dépense atteint.");
+    const intact = await db.pipelineRun.findUniqueOrThrow({ where: { id: auteur.runId } });
+    expect(intact.pausedReason).toBe("Arrêt demandé par l'auteur.");
+  });
 
   it("une pause utilisateur n'est jamais reprise par une demande sans effet ; mettreEnPause ne la touche pas", async (ctx) => {
     const db = exige(ctx);
