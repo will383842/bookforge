@@ -1318,6 +1318,11 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-196 complétée (dont l'interprétation du point 9 sur `readingContract`).
 - Dette : `PASS_BY_JUDGE` et `recettePourPrompt` comme avant ; si Will retouche le texte après son accord, le chapitre revient à l'arbitrage (pas de quatrième boucle).
 
+## 5.2-B — corrections de la PR 64, deuxième passage (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (seul `PROGRESS.md` en conflit, les deux côtés gardés) ; état de chaque juge bloquant en fonction pure (`packages/shared`), l'accord ne conclut que boucles épuisées et complètes, arbitrables communs au tribunal, au Studio et au script, W3 d'entrée à clé distincte ; tests B1, B2 (deux cas), B3, M1, M2, M3 et test général des 375 combinaisons, chacun avec son témoin ancienne chaîne quand il existe.
+- Décisions : D-196 complétée (`readingContract` accepté, `runRejudgeDiff`, périmètre des douze anciens juges).
+- Dette : aucune nouvelle ; `PASS_BY_JUDGE` et `recettePourPrompt` comme avant.
 - 4b.1-A1 (partiel) : `clarte/groupes.ts` + test (groupes de trois, vagues, arrêt prioritaire), module pur non branché ; reste A2-A4 et 4b.1-B.
 
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
