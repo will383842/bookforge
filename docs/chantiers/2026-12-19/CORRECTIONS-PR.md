@@ -1275,3 +1275,55 @@ Liste des contre-exemples (à recopier en tests) : « Smith isn't guilty. » →
 5. **Ancre** : unicité vérifiée sur le texte APRÈS les corrections automatiques ; si l'ancre n'y est plus unique, l'élargir, sinon ne pas poser la correction automatique qui la rend ambiguë. Le champ `proposition` garde la proposition d'origine, avant élargissement.
 6. **Tests** : remettre les contre-exemples retirés du fichier (« XIVe » → « XVe », « avant » → « après », allemand, BC…) ; tous les contre-exemples jouent aussi à travers `preparerCorrections` ; ajouter ceux de cette relecture (tiret de dialogue, guillemet fermant, gras, « plan B. », siècles et rois en chiffres romains, « Million » → « Billion », « M. Martin » dans la phrase, ancre rendue double). Oracle du test général réécrit à partir de la règle : hors suppression, les lettres et les chiffres du texte (tout sauf guillemets, apostrophes, espaces et points de suspension) sont identiques avant et après. Combler les cinq trous de mutation : virgule, `{ chapitre: contenu }`, ligne entière plutôt que passage, retenue de proche en proche, position du chapitre.
 7. En-tête de `corrections-faits.ts` (lignes 11 à 15) et D-190 mis à jour, courts. Le module doit nettement raccourcir.
+
+## PR 61, dernières corrections
+
+**Arbitrage du pilote.** Vérification des finitions à `ba43154` : NON, un défaut bloquant créé par la finition 4. Principe : une réponse payée n'est relue que si elle n'a pas déjà été jugée mauvaise.
+
+1. **BLOQUANT, graphique régénéré** (`apps/worker/src/visuals.ts`, `regenererVisuel`, ~1300-1360) : la clé fixe `<étape>:regen` ressert sans fin une réponse au chiffre non sourcé. Une clé par essai, comme `regenererSchemaClarte` (~760) ; `neutraliserReponses` avant de lever l'erreur sur `violations` ; relecture réservée à `clarte-1`, l'ancienne chaîne garde exactement son comportement d'avant. Deux tests rouges d'abord : chiffre non sourcé puis reprise = nouvel appel ; deux reproches identiques de suite = deux appels I3.
+2. **Renvoi à un schéma retiré** (`apps/worker/src/clarte/schemas-livre.ts`, `chercherRenvoi`, ~160-200) : une autre balise `{{fig:` dans le MÊME paragraphe que la balise retirée interdit aussi la suppression. Une phrase indentée sous une puce est dans la liste, donc gardée. Un test pour chaque, plus un qui protège la garde `ELEMENT_DE_LISTE` (ou retirer cette garde si elle ne sert à rien).
+3. **Trois essais au rendu** (`visuals.ts:665-695`) : compter les refus dans `output`, comme à I2, pas `StepState.attempt`. Test : `attempt` déjà à 3, premier vrai refus = pas de retrait.
+4. **Juge de couverture** (`runCoverJudge`) : en `clarte-1`, enregistrer dans le verdict la décision effective (`passed: false` si la couverture est refusée), puisque la console compte `passed`. Test.
+5. **Police absente** (`packages/visuals/src/modeles/controle-police.test.ts`) : un cas réel où la police manque, avec le type `PoliceNonChargeeError` attendu ; il doit rougir si l'on retire le `policeAbsente` du script de mesure.
+6. Jouer `schemas.integration.test.ts` sur un PostgreSQL et un Redis installés en paquets locaux, et dire le nombre de tests exécutés. D-197 mise à jour, courte.
+
+## PR 56, neuvième passage
+
+Relecture Opus de `cd2af2b` : NON, un seul bloquant. La suppression automatique coupe encore au mauvais endroit : « Mr. », « Prof. », « av. », « Le 3. », « … », tiret de dialogue ou puce emportés, gras non refermé.
+
+**Arbitrage du pilote.** Reconnaître une fin de phrase demande de comprendre la phrase : on n'allonge pas la liste, on retire le cas. **Une seule correction automatique : la typographie.** Cette section l'emporte sur les passages précédents.
+
+1. **Toute suppression est « à valider »**, phrase entière comprise. La proposition dit clairement qu'il s'agit d'une suppression et montre le passage exact.
+2. **Supprimer le code devenu inutile** : abréviations, bords de phrase, équilibre des marqueurs, `incertain`, `positionsARelire` s'il ne sert plus. `corrections-faits.ts` (914 lignes) doit vraiment raccourcir ; dire le nombre de lignes avant et après.
+3. **Adresses** : aucune correction typographique dans une adresse web ou un e-mail (« http://a.fr » ne devient jamais « http ://a.fr »). À valider.
+4. **Bonne correction écartée** : quand l'ancre d'une proposition n'est plus unique, retenir la correction automatique dont le retrait rend l'ancre unique, pas la première du chapitre. Le motif nomme la vraie cause.
+5. **Tests** : un test par exemple de la relecture (tous « à valider », texte inchangé après les corrections automatiques) ; virgule ajoutée ou retirée (« Viens manger, Paul. » et « Viens manger Paul. ») ; mutations restées vertes (ancre plus unique, correction retenue, contrôle `rejouee`). L'oracle se durcit : après les corrections automatiques, lettres, chiffres, points, virgules et tirets sont identiques, sans exception. Les anciens tests de suppression automatique deviennent des tests « à valider » ; aucun n'est retiré.
+6. **D-190, en-tête et PROGRESS.md** courts et à jour.
+
+## PR 64, quatrième passage
+
+Relecture Opus de `3da6580` : NON, un bloquant (B1), créé par le dernier commit. Les points du troisième passage restent valables.
+
+**Arbitrage du pilote.** Principe : une boucle jouée laisse toujours sa trace en base, même quand ses verdicts sont resservis.
+
+1. **B1** (`apps/worker/src/tribunal.ts`, branche `archive`, ~775-805) : un verdict resservi depuis une autre boucle n'écrit aucune ligne, donc `derniereBoucleTous` reste à 1 et une reprise repaie W1 et W3, parfois en réécrivant un texte accepté. En `clarte-1`, si `archive.loop < boucle`, écrire une ligne `Verdict` à la boucle courante qui recopie note, charges, `passed`, `humanOverride` et `textHash`, sans appel au modèle. Rejouable sans doublon après une coupure. Vérifier que `decideAvant`, `verdictsArbitrables`, le studio et le calcul de la meilleure version restent justes avec ces lignes recopiées.
+2. **Test rouge d'abord** : L12 et H refusent, W1 et W3 s'abstiennent, arbitrage ; puis trois reprises simples, puis OUI sur un seul juge. Attendu : 0 appel, texte inchangé.
+3. **Parcours** : tirer aussi des abstentions (`unaddressed` non vide, texte identique) ; compter les passes payées après arbitrage (attendu 0) ; adapter le contrôle des doublons aux lignes recopiées, en comptant les APPELS par juge et par texte.
+4. **Durée** : le test actuel dure ~7 min. Jouer les 2 000 parcours ou plus sur une base simulée en mémoire (test unitaire), et au moins 200 sur PostgreSQL, sous 90 secondes. Même graine fixe, mêmes assertions dans les deux. C'est une décision du pilote, à écrire dans D-196.
+5. **m1** : le bloc de relecture (l.666) est limité à `clarte` ; l'ancienne chaîne garde exactement son comportement. Test.
+6. **m2** (l.483-537) : retour exact à un ancien texte. En `clarte`, exiger `derniereBoucle === derniereBoucleTous`. Test.
+7. **m5** : le message d'arbitrage dit le vrai nombre de boucles. m3 et m4 : une ligne chacun dans D-196 comme limites connues.
+
+## PR 63, finitions
+
+Audit Opus de `31bf260` : OUI, aucun bloquant, aucune sous-estimation sur environ 1 300 suites au hasard. Finitions à faire avant le contrôle complet.
+
+**Arbitrage du pilote.**
+
+1. **M1, provisions qui s'empilent** (`scripts/lib/ecrire-livre/sauvegarde-livre.ts`, ~247 et ~256-275) : `reprendre` dépose une archive marquée ouverte et ne ferme jamais cette marque. Si l'étape `ecrire` sort avant `ouvrir`, chaque relance ajoute 6 $ (5 $ réels deviennent 66 $ connus et le livre se bloque au plafond). Correctif : à la fin de `reprendre`, une fois la nouvelle archive déposée, vérifiée et porteuse des provisions, fermer les marques posées par CE processus, et elles seules. Vérifier que `ouvrir` redépose toujours une archive fraîche et marquée avant le premier appel payant du même passage ; sinon, ne pas fermer.
+2. **Test rouge d'abord** : 5 $ réels, une coupure, puis 11 relances sorties avant `ouvrir` : les provisions restent constantes. Et une relance qui écrit puis est coupée reste couverte.
+3. **Simulation** (`simulation-argent.test.ts`) : ajouter des pannes pendant `reprendre` et `ouvrir`, des relances avec le MÊME numéro de passage, un vrai arrêt (plus aucune opération après) et une borne haute du surcoût : au plus une provision par archive présente et ouverte. Garder au moins 2 000 suites : le défaut du point 2 du deuxième passage n'apparaît que vers la 1 400e. Viser moins de 120 secondes en accélérant la base simulée, jamais en réduisant les suites.
+4. **Reprise à vide** : un test à part rougit si les marques sont fermées sans preuve.
+5. **M2** : ajouter `simulation-argent.test.ts` à `exigences` de `gate.yml`.
+6. **M6** (`executeur.ts`) : `environnementSansSecrets` part d'une liste de variables AUTORISÉES (chemin, dossiers, langue, et ce dont `docker` et `tar` ont besoin), au lieu d'une liste d'exclusions. Test : un secret au nom inconnu ne passe pas.
+7. **D-194** à jour : marque avant dépôt, une provision par archive ouverte, point 5 corrigé, et la limite chiffrée (dernière archive illisible ET un appel unique de plus de 12 $ environ : le connu peut manquer). Dire si un appel peut réellement atteindre ce montant avec les réserves actuelles, calcul à l'appui.
