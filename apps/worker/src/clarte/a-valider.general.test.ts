@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { FactCheckReport } from "@bookforge/shared";
+import { appliquerEditions } from "../edits.js";
 import { aValider, type Condition } from "./a-valider.js";
+import { preparerCorrections } from "./corrections-faits.js";
 
 /**
  * Test général de la liste fermée « à valider » (PR 56, huitième passage, D-190) : 3 000
@@ -412,5 +415,71 @@ describe("aValider : l'oracle durci (neuvième passage)", () => {
     ["tiret retiré", "Un porte-clés.", "Un porte clés."],
   ])("%s : jamais posée seule", (_nom, avant, apres) => {
     expect(aValider(avant, apres)).not.toBeNull();
+  });
+});
+
+/* ------------------------------------- dixième passage : l'oracle par preparerCorrections */
+
+const ADRESSES =
+  /\b(?:https?|ftp):\/\/\S+|\bwww\.\S+|[\w.%+-]+@[\w.-]+\.\w{2,}|\b[\w-]+(?:\.[\w-]+)*\.\w{2,}\/\S*/gu;
+
+/** Joue une correction par `preparerCorrections`, pose les corrections automatiques, rend le livre. */
+function jouer(contenu: string, claim: string, suggestedText: string, langue: string): string {
+  const finding = {
+    claim,
+    location: "chapitre 1",
+    kind: "nom-propre",
+    status: "contredite",
+    severity: "important",
+    recommendation: "attenuer",
+    note: "n",
+    suggestedText,
+  } as FactCheckReport["findings"][number];
+  const rapport = {
+    wordCountBefore: 1,
+    wordCountAfter: 1,
+    findings: [finding],
+    unverifiable: [],
+    totals: { claimsChecked: 1, sourced: 0, orphan: 0, contradicted: 1, imprecise: 0 },
+  } as FactCheckReport;
+  const livre = [{ position: 1, kind: "chapitre" as const, title: "C", content: contenu }];
+  const plan = preparerCorrections(rapport, livre, [], langue);
+  const res = appliquerEditions(
+    livre.map((l) => ({ ...l, wordCount: 0, summary: null })),
+    plan.corrections.map((c) => c.edition),
+  );
+  return res.updated[0]?.content ?? contenu;
+}
+
+describe("preparerCorrections : l'oracle durci jouée de bout en bout (dixième passage)", () => {
+  const identiques = (avant: string, apres: string): void => {
+    expect(lettresEtChiffres(apres)).toBe(lettresEtChiffres(avant));
+    expect(apres.match(ADRESSES) ?? []).toEqual(avant.match(ADRESSES) ?? []);
+  };
+
+  it.each([
+    ["page?ref=abc  ici", "page?ref=abc ici", "Voir http://a.fr/page?ref=abc  ici."],
+    ["x;jsessionid=1  ici", "x;jsessionid=1 ici", "Voir https://a.fr/x;jsessionid=1  ici."],
+    ["page?ref=abc  ici", "page?ref=abc ici", "Voir exemple.fr/page?ref=abc  ici."],
+    ["nom@exemple.fr  ici", "nom@exemple.fr ici", "Écrire à nom@exemple.fr  ici."],
+    ["page?ref=abc", "page?ref=abd", "Voir http://a.fr/page?ref=abc ici."],
+    ["http://a.fr  ici", "http://a.fr ici", "Voir http://a.fr  ici."],
+  ])("adresse partielle « %s » : rien ne change dans le livre", (claim, sug, ligne) => {
+    const livre = `Intro.\n\n${ligne}`;
+    identiques(livre, jouer(livre, claim, sug, "fr"));
+  });
+
+  it("3 000 corrections engendrées : lettres, chiffres, signes et adresses identiques après les corrections automatiques", () => {
+    const cas = engendrer(3000);
+    let posees = 0;
+    for (const c of cas) {
+      const livre = c.chapitre !== "" ? c.chapitre : `Intro. ${c.avant} Suite.`;
+      const apres = jouer(livre, c.avant, c.apres, c.langue);
+      if (apres !== livre) {
+        posees += 1;
+        identiques(livre, apres);
+      }
+    }
+    expect(posees).toBeGreaterThan(50);
   });
 });
