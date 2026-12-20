@@ -7,7 +7,14 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 10 h 00
+## État au 20/12/2026, 10 h 15
+
+- **Pilote : nouvelle session « Suite du projet bookforge » (MSI)**, reprise de « Livre écrit le 2nd » (fermée). Fusion : `bash scratchpad/fusion.sh <PR> <branche> <sha> <D-xxx>` (scratchpad de l'ancienne session, `.../s/242583730398/scratchpad`). Contrôle complet d'une PR en brouillon : `gh workflow run gate.yml --ref <branche>` (un push de routine n'en déclenche pas).
+- **En cours (10 h 15)** :
+  - #61 : correction `8b87944` (test seul, relecture OUI valable). Contrôle complet run `50605523530` ; vert = fusion, D-205.
+  - #68 3.3-b b1 : partie argent faite (`bb8d0eb`). Suite (creerLivre, lancer, runSeeds, clarte-1, accord/refaire_chapitre, switch moteur-prisma) : `trig_01B62EacaJLQgXW3sxqMYcNK`, session `cse_01Qdj3f8cFG7ncVjUGdWm5DS`. Puis relecture Opus (argent), ajouter aux exigences de `gate.yml` les tests listés dans la PR, complet vert, fusion. Puis b2, b3.
+  - 4a.2-B : `trig_01T49py3xYeek8kD88ZwMqiW`, session `cse_01Qdj3f5UDysctXJtdRrzgN4`, branche `claude/tache-4a-2b-faits`. Relecture : Sonnet exactitude + Sonnet données personnelles + 1 Opus.
+  - Ensuite : 4a.1-B (base 4a.2-B + #61), 4a.5, 4b.1-B, 5.3-B, 5.4-B ; 6.9 après 3.3-b ; #46 après 3.3-b.
 
 - **Dépôt PUBLIC depuis le 20/12, 08:37 UTC (D-204)** : quota de minutes privées épuisé. Plus jamais de clé, d'extrait de livre ni de donnée personnelle dans le dépôt. Contrôles relancés sur #56, #61, #63, #64, #46.
 
