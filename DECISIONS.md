@@ -7524,10 +7524,7 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
-## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
-## D-175 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
-
-## 3.8e — Mes livres, Suivi, accords (écarts et choix)
+## D-176 — Mes livres, Suivi, accords (écarts et choix)
 
 - **Source choisie dans `lib/livres/serveur.ts`, pas dans `lib/source/index.ts`.** `BOOKFORGE_CONSOLE_SOURCE=exemples` (refusée en production sauf `BOOKFORGE_E2E=1`) est lue par `choisirSource` (`lib/source-exemples/`). `index.ts` et `actions.ts` de 3.8b ne sont pas dans la liste de 3.8e : les écrans passent par `lib/livres/actions.ts`, qui appelle `envoyerCommande` en production et la source factice seulement en mode exemples.
 - **« Prise en compte ».** `commandesTraitees` n'existe pas encore dans `etat.json` (3.8a, point F de CONSIGNE-3-8B). L'écran montre « En attente de prise en compte » après l'envoi, et ne dit jamais « fait ». La lecture de `commandesTraitees` reste à brancher quand le contrat l'ajoute (non vérifié). Les refus visibles sont ceux de `envoyer` (empreinte périmée, état incompatible, raison du moteur).
@@ -7538,10 +7535,6 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Aucun lien « Ajouter une langue »** tant que l'onglet Langues n'est pas disponible (règle 10).
 - **Remarques et identifiants** : remarque gardée en `localStorage` (clé avec empreinte) ; un identifiant de commande par intention, créé par le serveur à l'affichage.
 - **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
-
-## D-180 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
-
-## D-176 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 ## D-168 — Cinquième profil de narration, neutre (4a.3-A)
 
@@ -7647,7 +7640,7 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
 
-## D-3.8i — Dépenses, Réglages, Styles de la console
+## D-177 — Dépenses, Réglages, Styles de la console
 
 **Quoi.** (1) Les cartes de styles vivent dans `apps/studio/src/lib/reglages-console/styles.ts` : il n'existe pas encore de registre partagé de styles (il viendra de la tâche 4a.3). Les noms ne servent qu'à l'écran de Will ; descriptions et exemples ne les citent pas, et chaque exemple est écrit pour l'outil (test automatique). (2) Les formats de papier proposés dans Réglages sont quatre formats d'impression courants, listés dans `constantes.ts`, en attendant une liste unique côté moteur. (3) Les dépenses lisent la source par `SourceLivres.listerLivres()` ; la source actuelle ignore sans le dire un livre à l'état invalide : l'agrégat sait signaler des livres manquants (`manquants`), mais ne peut en détecter que ceux dont un montant n'est pas un entier, tant que 3.8b ne les remonte pas. (4) La source factice des tests est lue ici par `lib/depenses/mode.ts` + `livres.ts` (mêmes règles que celle de 3.8e : variable `BOOKFORGE_CONSOLE_SOURCE=exemples`, refusée en production sans `BOOKFORGE_E2E=1`), car `lib/source-exemples/` n'est pas encore fusionnée. (5) L'ancien écran Réglages (lecture seule, base Postgres) est déplacé sans changement sous `/reglages/avances`. (6) `navigation.test.ts` et `coque.spec.ts` supposaient Styles et Dépenses absents du menu : une ligne mise à jour dans chacun, rien d'affaibli.
 
@@ -7655,7 +7648,7 @@ Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat
 
 **Impact.** À reprendre une fois 3.8e fusionnée : remplacer `livres.ts` par la source d'exemples commune. Le détail par mois reste « non mesuré » tant que `etat.json` ne le donne pas.
 
-## D-3.8i-b — Corrections de la relecture de la PR 31
+## D-177 bis — Corrections de la relecture de la PR 31
 
 - **Livres illisibles.** `SourceLivres.listerLivresEtNonLus()` rend les livres ET ceux qu'on n'a pas pu lire (avec une raison). `listerLivres` ne change pas (la PR 24 corrige ce fichier en même temps). La page Dépenses ne dit plus jamais « Total » ni « Aucune dépense » quand un livre manque.
 - **Plafond par langue.** `depense.plafondCentimes` = total de TOUTES les langues (commentaire dans `etat.ts`, schéma inchangé). Plafond du français = ce total moins la somme des `langues[].plafondCentimes` ; négatif = « plafond non mesuré ».
@@ -7666,7 +7659,7 @@ Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat
 - **Tests navigateur.** Un serveur dédié par test (`tests/e2e-ui/serveur-dedie.ts`), dossier jetable, source factice : plus aucun test sauté.
 - **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
 
-## 3.8h Amazon : corrections après relecture (PR 32)
+## D-180 — Amazon (3.8h) : corrections après relecture (PR 32)
 
 - **Onglet Amazon `disponible: true` maintenu** : après la refusion de 3.8e (layout qui choisit
   d'après l'origine, source d'exemples), un livre GitHub ne donne plus de page introuvable.
@@ -7878,7 +7871,7 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
 
-## D-3.8f-corr — Corrections de la PR 33 (Lire et commenter)
+## D-175 — Corrections de la PR 33 (Lire et commenter)
 
 - **Passage évalué contre la SOURCE.** La sélection est cherchée dans le texte source du chapitre (celui que le moteur relit). Une sélection qui traverse du balisage (gras, lien, lexique) est refusée avec une phrase claire ; un bloc entier sélectionné envoie son texte source exact (`lib/lecture/correspondance.ts`, serveur seulement : le pivot ne va pas dans le navigateur).
 - **Le serveur relit le texte** avant de valider (`soumission.ts`) : texte et empreinte du navigateur ne sont jamais crus ; chapitre changé = phrase « Le texte a changé… ».
@@ -7955,7 +7948,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 - Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
   `neutraliserReponses` (3.5-b les reprend).
 
-## D-3.8e-PR25 — Suivi : corrections de la relecture de la PR 25
+## D-176 bis — Suivi : corrections de la relecture de la PR 25
 
 **Quoi.** (1) Une commande envoyée est suivie jusqu'à son issue : l'état du livre est relu (5 s puis toutes les 20 s, 12 lectures au plus, jamais onglet caché) et `commandesTraitees` est rapprochée par identifiant avec `lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f (aucune seconde logique). Après la borne : « actualise ». (2) Un identifiant par intention : le même seulement pour un nouvel essai strictement identique après « incertaine » ; sinon un nouvel identifiant demandé au serveur. Plus de repli sur l'identifiant d'une autre commande. (3) La remarque gardée localement est effacée seulement à l'issue « acceptée », aussi dans « À revoir : partie ». (4) Donnée du cache : gestes et réponses désactivés, avec la raison. (5) Livres illisibles : la vraie source les rend déjà dans `problemes` (3.8b fusionnée) ; l'écran les affiche, la détection par `"listerIllisibles" in s` ne sert plus qu'à la source d'exemples, typée. (6) Date de dernière lecture : `null` quand aucune lecture n'a réussi. (7) Origine invalide : message propre, jamais « Ancien livre ».
 
@@ -7973,7 +7966,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 
 **Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.
 
-## D-3.8i-c — Styles et papiers à source unique, Nouveau livre lit les Réglages (PR 31)
+## D-177 ter — Styles et papiers à source unique, Nouveau livre lit les Réglages (PR 31)
 
 - **Styles** : un module de présentation pour le studio (`apps/studio/src/lib/styles-presentation.ts` : nom affiché, description, exemple écrit pour l'outil), indexé par les clés du registre commun `packages/shared/src/questionnaire/styles.ts` (non modifié). Les deux listes locales (écran Styles, `STYLES_PRETS`) sont supprimées. Le module garde les clés EN LOCAL : l'index de `@bookforge/shared` tire le journal et d'autres modules serveur, que le navigateur ne doit pas recevoir. Un test devient rouge si une clé du registre n'a pas de présentation. La commande ne porte que la clé.
 - **Anciens brouillons** : `williams-jullin` → `voix-de-l-auteur`, `direct-et-chiffre` → `frontal-provocateur`, `dialogue-qui-enseigne` → `fable-a-deux-mentors`, `chaleureux` → `anecdotes-bienveillantes`, remplacés à la lecture (jamais perdus). `franc-qui-bouscule` n'a pas d'équivalent : la clé reste dans le fichier, l'écran Style dit « n'existe plus, choisis-en un autre ».

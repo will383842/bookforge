@@ -1166,13 +1166,14 @@ console injoignable depuis un autre appareil) à faire ; l'hôte des URL signée
 ### 3.8i — Dépenses, Réglages, Styles (brouillon)
 
 **Fait.** Tests écrits avant le code (agrégat en centimes entiers, réglages et leur dépôt, connexion GitHub, cartes de styles). Écrans `/depenses`, `/reglages`, `/styles`, specs Playwright. Totaux égaux à la somme des livres ; mois « non mesuré » ; livre manquant signalé ; aucun champ de clé.
-**Décisions.** Voir D-3.8i dans DECISIONS.md.
+**Décisions.** Voir D-177 dans DECISIONS.md.
 **Dette.** Source factice de 3.8e à adopter après sa fusion ; la source GitHub n'indique pas les livres illisibles ; les specs e2e ont été jouées à la main hors gate (pas de base ici).
 
 ### 3.8i-b — Corrections de la PR 31
 
 **Fait.** Livres illisibles comptés dans le total ; plafond par langue ; conflit à deux boutons ; panne console gardée ; collage sans coupure ; valeur « Actuellement » à jour ; auteur archivé gardé ; plafond strict ; papiers de la PR 18 ; limite GitHub distincte d'une coupure ; états d'attente ; serveur dédié pour les tests navigateur.
-**Décisions.** D-3.8i-b. **Dette.** Registre de styles unique après la PR 30 ; réglages à brancher dans la PR 36 ; forme d'attente non prouvée par un test.
+**Décisions.** D-177 bis. **Dette.** Registre de styles unique après la PR 30 ; réglages à brancher dans la PR 36 ; forme d'attente non prouvée par un test.
+
 ## 2026-12-19 · 3.8h Amazon : corrections PR 32
 
 Fait : refusion lot-1-clarte, PR 16, 3.8e ; lien produit ; envoi retrouvé après F5 et nouvel essai
