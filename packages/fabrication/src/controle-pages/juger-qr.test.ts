@@ -38,4 +38,39 @@ describe("jugerQr", () => {
   it("aucun QR attendu et aucun lu : réussi", () => {
     expect(jugerQr([], []).etat).toBe("reussi");
   });
+
+  it("adresses normalisées : casse de l'hôte et barre finale superflue", () => {
+    const r = jugerQr(
+      [{ code: "a1", url: "https://axion-ia.com/r/a1" }],
+      [{ page: 1, url: "https://AXION-IA.com/r/a1/" }],
+    );
+    expect(r).toEqual({ etat: "reussi", manquants: [], inattendus: [] });
+  });
+
+  it("deux QR attendus à la même adresse : lus deux fois, sinon échoue", () => {
+    const deux = [
+      { code: "a", url: "https://axion-ia.com/r/x" },
+      { code: "b", url: "https://axion-ia.com/r/x" },
+    ];
+    const une = jugerQr(deux, [{ page: 1, url: "https://axion-ia.com/r/x" }]);
+    expect(une.etat).toBe("echoue");
+    expect(une.manquants).toEqual(["b"]);
+    const deuxLus = jugerQr(deux, [
+      { page: 1, url: "https://axion-ia.com/r/x" },
+      { page: 2, url: "https://axion-ia.com/r/x" },
+    ]);
+    expect(deuxLus.etat).toBe("reussi");
+  });
+
+  it("un QR lu en trop à une adresse attendue : inattendu", () => {
+    const r = jugerQr(
+      [{ code: "a", url: "https://axion-ia.com/r/x" }],
+      [
+        { page: 1, url: "https://axion-ia.com/r/x" },
+        { page: 2, url: "https://axion-ia.com/r/x" },
+      ],
+    );
+    expect(r.etat).toBe("echoue");
+    expect(r.inattendus).toEqual(["https://axion-ia.com/r/x"]);
+  });
 });
