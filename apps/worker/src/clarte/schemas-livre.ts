@@ -163,3 +163,27 @@ export async function figKeysEcartees(prisma: PrismaClient, bookId: string): Pro
   });
   return rows.flatMap((r) => (r.figKey === null ? [] : [r.figKey]));
 }
+
+/**
+ * Toutes les figures retirées du livre : assets écartés en base, ET figures retirées sans asset
+ * (refus du concepteur, au-delà du plafond) lues dans les sorties de `RENDU:visuel:n`, d'I5 et de
+ * CONTROLE-SCHEMAS. La fabrication en retire les figures attendues du plan.
+ */
+export async function figKeysRetirees(
+  prisma: PrismaClient,
+  bookId: string,
+  sorties: ReadonlyMap<string, unknown>,
+): Promise<string[]> {
+  const toutes = new Set(await figKeysEcartees(prisma, bookId));
+  for (const [cle, sortie] of sorties) {
+    if (sortie === null || typeof sortie !== "object") continue;
+    const o = sortie as { retire?: unknown; figKey?: unknown; retires?: unknown };
+    if (/^RENDU:visuel:\d+$/.test(cle) && o.retire === true && typeof o.figKey === "string") {
+      toutes.add(o.figKey);
+    }
+    if ((cle === "I5" || cle === "CONTROLE-SCHEMAS") && Array.isArray(o.retires)) {
+      for (const f of o.retires) if (typeof f === "string") toutes.add(f);
+    }
+  }
+  return [...toutes];
+}

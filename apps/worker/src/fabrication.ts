@@ -67,6 +67,7 @@ import {
   type QrDuLivre,
 } from "./qr-pages";
 import { planDesVisuels, type RunContext } from "./context";
+import { figKeysRetirees } from "./clarte/schemas-livre";
 import { reserverCodeCampagne } from "./editions";
 import type { ExecutorDeps } from "./execute";
 
@@ -333,8 +334,22 @@ export async function editionPourLocale(
   return { ...edition, dossierLabel: `${edition.versionLabel}-${locale}` };
 }
 
+/**
+ * Les figures que l'EPUB doit poser : celles du plan A5 (hors illustrations), moins les figures
+ * RETIRÉES du livre (6.2-B2) — sinon la validation bloquerait un livre fabriqué sans l'image.
+ */
+export function figKeysAttendues(
+  visuels: readonly { figKey: string; type: string }[],
+  retirees: readonly string[],
+): string[] {
+  const hors = new Set(retirees);
+  return visuels
+    .filter((visuel) => visuel.type !== "illustration" && !hors.has(visuel.figKey))
+    .map((visuel) => visuel.figKey);
+}
+
 /** Les images de l'EPUB : les Assets APPROUVÉS, recompressés pour l'ebook (K.3). */
-async function imagesPourEpub(
+export async function imagesPourEpub(
   deps: ExecutorDeps,
   ctx: RunContext,
 ): Promise<{ images: EpubImage[]; approvedFigKeys: string[] }> {
@@ -346,6 +361,9 @@ async function imagesPourEpub(
   const approvedFigKeys: string[] = [];
   for (const asset of assets) {
     if (asset.figKey === null) continue;
+    // « clarte-1 » (6.2-B2) : seulement les images approuvées. Une image refusée a été retirée du
+    // texte ; la poser dans l'EPUB y mettrait une figure que personne n'appelle.
+    if (ctx.options.chaine === "clarte-1" && !asset.approved) continue;
     if (asset.approved) approvedFigKeys.push(asset.figKey);
     // K.3 : « compression des images ebook » — le PNG 300 DPI du print est recompressé
     // pour l'ebook, jamais l'inverse.
@@ -716,9 +734,11 @@ export async function runEbookFabrication(
   }
 
   // ------------------------------------------------------------- validations
-  const visuelsPlanifies = planDesVisuels(ctx)
-    .filter((visuel) => visuel.type !== "illustration")
-    .map((visuel) => visuel.figKey);
+  const retirees =
+    ctx.options.chaine === "clarte-1"
+      ? await figKeysRetirees(deps.prisma, ctx.bookId, ctx.outputs)
+      : [];
+  const visuelsPlanifies = figKeysAttendues(planDesVisuels(ctx), retirees);
   const checks = validateEpubReport(report, {
     plannedFigKeys: visuelsPlanifies,
     approvedFigKeys,
