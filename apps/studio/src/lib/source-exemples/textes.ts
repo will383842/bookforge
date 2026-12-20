@@ -48,6 +48,24 @@ export function texteDeCible(
       empreinte: c.empreinte,
     };
   }
+  if (nature === "fiche") {
+    // Fiche Amazon fictive (3.8h) : français pour « amazon », anglais pour « en » ; les autres
+    // langues n'ont pas de fiche lisible. Format : voir l'en-tête de `amazon-console/fiche.ts`.
+    const anglais = cle === "en";
+    if (cle !== "amazon" && !anglais) return null;
+    const titre = anglais ? `${etat.titre} (English)` : etat.titre;
+    const corps = [
+      `## Titre\n${titre}`,
+      `## Sous-titre\n${etat.sousTitre ?? "Un guide simple"}`,
+      `## Auteur\n${etat.auteur.nom}`,
+      "## Description\nUn guide pour débutants : « on commence petit », sans matériel coûteux.\n\n## Extrait\nPremier geste : choisir un coin de lumière.",
+      "## 7 mots-clés\njardin · potager · débutant · semis · légumes · balcon · saison",
+      "## Catégories\nMaison, jardin et bricolage · Santé, forme et diététique",
+      "## Prix conseillé\nBroché 14,90 € · Numérique 6,99 €",
+    ];
+    const texte = `${corps.join("\n\n")}\n`;
+    return { texte, empreinte: "f".repeat(64) };
+  }
   if (nature === "partie") {
     const p = etat.accordAttendu?.parties.find((x) => x.cle === cle);
     if (p === undefined) return null;
