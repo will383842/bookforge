@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  A_CONFIRMER,
   FormatInconnuError,
   GouttiereInstableError,
   TRIM_FORMATS,
@@ -13,8 +14,13 @@ import {
 import { PREFACE_MOTS_MAX, contenuUtile, ordonnerDebutAllege } from "./debut-allege.js";
 
 describe("table des formats", () => {
-  it("trois formats : 5×8, 5,5×8,5, 6×9", () => {
-    expect([...TRIM_FORMAT_IDS]).toEqual(["5x8", "5.5x8.5", "6x9"]);
+  it("quatre formats : 5×8, 5,5×8,5, 6×9 et le poche 11 × 18 cm", () => {
+    expect([...TRIM_FORMAT_IDS]).toEqual(["5x8", "5.5x8.5", "6x9", "4.33x7.09"]);
+    expect(TRIM_FORMATS["4.33x7.09"]).toMatchObject({
+      libelle: "Poche, 11 × 18 cm",
+      widthIn: 4.33,
+      heightIn: 7.09,
+    });
     expect(TRIM_FORMATS["5x8"]).toMatchObject({ widthIn: 5, heightIn: 8 });
     expect(TRIM_FORMATS["5.5x8.5"]).toMatchObject({ widthIn: 5.5, heightIn: 8.5 });
     expect(TRIM_FORMATS["6x9"]).toMatchObject({ widthIn: 6, heightIn: 9 });
@@ -51,6 +57,100 @@ describe("table des formats", () => {
     expect(css).toContain("@page :right { margin-left: 0.625in; margin-right: 0.4in; }");
     expect(css).toContain("--gouttiere: 0.625in");
     expect(css).toContain(`min-height: ${String(hauteurUtileIn(TRIM_FORMATS["5x8"]))}in`);
+  });
+});
+
+/** Minimums KDP (aide G201834180 et GVBQ3CMEQW3W2VL6, lues le 20/12/2026). */
+const KDP = {
+  largeurIn: [4, 8.5],
+  hauteurIn: [6, 11.69],
+  margeExterieureAvecFondPerduIn: 0.375,
+  paliersReliure: [
+    { de: 24, a: 150, min: 0.375 },
+    { de: 151, a: 300, min: 0.5 },
+    { de: 301, a: 500, min: 0.625 },
+    { de: 501, a: 700, min: 0.75 },
+    { de: 701, a: 828, min: 0.875 },
+  ],
+} as const;
+
+describe("minimums KDP, tous les formats", () => {
+  it.each(TRIM_FORMAT_IDS)("%s : taille personnalisée acceptée par KDP", (id) => {
+    const f = TRIM_FORMATS[id];
+    expect(f.widthIn).toBeGreaterThanOrEqual(KDP.largeurIn[0]);
+    expect(f.widthIn).toBeLessThanOrEqual(KDP.largeurIn[1]);
+    expect(f.heightIn).toBeGreaterThanOrEqual(KDP.hauteurIn[0]);
+    expect(f.heightIn).toBeLessThanOrEqual(KDP.hauteurIn[1]);
+  });
+
+  it.each(TRIM_FORMAT_IDS)("%s : marges extérieures d'au moins 0,375 po (fond perdu)", (id) => {
+    const { topIn, bottomIn, outerIn } = TRIM_FORMATS[id].marges;
+    for (const m of [topIn, bottomIn, outerIn]) {
+      expect(m).toBeGreaterThanOrEqual(KDP.margeExterieureAvecFondPerduIn);
+    }
+  });
+
+  it("la gouttière respecte chaque palier de reliure, page par page", () => {
+    for (const p of KDP.paliersReliure) {
+      for (let pages = p.de; pages <= p.a; pages += 1) {
+        expect(gouttiereIn(pages), `${String(pages)} pages`).toBeGreaterThanOrEqual(p.min);
+      }
+    }
+  });
+
+  it("ne garde pas à confirmer ce que les deux aides KDP prouvent", () => {
+    const texte = A_CONFIRMER.join(" | ");
+    expect(texte).not.toMatch(/Marges haute, basse et extérieure/);
+    expect(texte).not.toMatch(/Bornes intermédiaires de la gouttière/);
+    expect(texte).toMatch(/Nombre maximal de pages/);
+    expect(texte).toMatch(/taille personnalisée/);
+  });
+});
+
+describe("format poche : colonne et corps", () => {
+  const poche = TRIM_FORMATS["4.33x7.09"];
+  /** Même approximation que le contrôle d'empagement : 0,5 em par signe. */
+  const signes = (f: typeof poche, pages: number): number =>
+    ((f.widthIn - f.marges.outerIn - gouttiereIn(pages)) * 72) / (f.corpsPt * 0.5);
+
+  it("corps de 9 pt au moins", () => {
+    expect(poche.corpsPt).toBeGreaterThanOrEqual(9);
+  });
+
+  it.each([24, 150, 151, 300, 301, 500, 501, 700])(
+    "%i pages : colonne d'au moins 50 signes",
+    (pages) => {
+      expect(signes(poche, pages)).toBeGreaterThanOrEqual(50);
+    },
+  );
+
+  it("les autres formats gardent leur colonne d'avant (58 à 70 signes à 120 pages)", () => {
+    for (const id of ["5x8", "5.5x8.5", "6x9"] as const) {
+      const n = signes(TRIM_FORMATS[id], 120);
+      expect(n, id).toBeGreaterThanOrEqual(58);
+      expect(n, id).toBeLessThanOrEqual(70);
+    }
+  });
+
+  it("les trois formats d'avant ne bougent pas", () => {
+    expect(TRIM_FORMATS["5x8"]).toMatchObject({
+      corpsPt: 10,
+      lignePt: 16.5,
+      marges: { topIn: 0.55, bottomIn: 0.7, outerIn: 0.4 },
+      figureMaxIn: 4.9,
+    });
+    expect(TRIM_FORMATS["5.5x8.5"]).toMatchObject({
+      corpsPt: 10.25,
+      lignePt: 17.25,
+      marges: { topIn: 0.575, bottomIn: 0.725, outerIn: 0.45 },
+      figureMaxIn: 5.2,
+    });
+    expect(TRIM_FORMATS["6x9"]).toMatchObject({
+      corpsPt: 10.5,
+      lignePt: 18,
+      marges: { topIn: 0.6, bottomIn: 0.75, outerIn: 0.5 },
+      figureMaxIn: 5.5,
+    });
   });
 });
 

@@ -7,16 +7,17 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 0 h 40
+## État au 20/12/2026, 1 h 25
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #2 à #15, #17 à #24, #26, #27, #28, #30, #34. Le reste est en brouillon.
-- En correction par routine (ne pas relancer ; points dans `CORRECTIONS-PR.md`) : #16, #25, #29, #31, #32, #33, #35, #36, #37. #38 (2.4-b) : audit « argent » avant fusion. Nouvelle tâche 6.8 (format poche) : `CONSIGNES-FORMATS.md`.
-- Routines : #36 `trig_017N62Li3vFCVqhpdmTDgh3C`, #33 `trig_01MYpTQKFtZ6d1x7b2989Cqj`, #31 `trig_018qEteUVrjjpeeSsArvAFi9`, #29 `trig_016FtWspYfHLzttmYs2wsVzv`, #32 `trig_01EpZf2a7ieSU1qCgS53TeuU`, #35 `trig_01P3RqBmzDPUfHdv2peTr9D4`, #25 `trig_01V2FV3YS8pVf9Cg7agc7Cvf`, #37 `trig_01Ci2nYsk2GBjNmg3wpaSMR8`, #38 `trig_01PTyPfZBhMNtxQtgznY7qSw`.
-- Numéros de décision donnés à la fusion : #23 D-162, #22 D-163, #20 D-164, #18 D-165, #19 D-166, #27 D-168, #30 D-169, #37 D-170, #34 D-171, #24 D-172, #38 D-173, 6.8 D-174 ; suivante libre D-175. `gh pr merge --auto` fusionne sans attendre le contrôle : ne pas l'utiliser ici.
-- Ordre de fusion : #16 avant les écrans ; #33 avant #29 ; #36 avant #31 ; #25 avant #32 et #35.
+- Fusionnées : #2 à #28, #30, #32 à #38, #40. Contrôle complet de la branche de base vert sur `165b55b1` (avant #32 et #35).
+- Relues, à fusionner dès le contrôle complet vert : #31 (3.8i), #29 (3.8j, conflit d'onglets attendu), #39 (6.8), #45 (7.1-B0, ajouter D-183 à DECISIONS.md).
+- En correction dans le cloud (`CORRECTIONS-PR.md`) : #41 et #42 `trig_01Rd6XCxhZRU2z3MaPQtS4yk` ; #44 et #43 `trig_01DEXcMp7tWE2nFkMFB1pRtw` ; #46 (3.8k) `trig_013ymVUxsWs93w5fZPT8Bj3r`, **fusion de #46 retenue jusqu'à celle de 3.3-b**.
+- #47 (3.5-b, D-182) : audit Opus en cours. Puis 4a.4-B.
+- 3.1 (D-184) `trig_011e6LU5MFeWVGjNCB5MoX8R`, branche `claude/tache-3-1-livre-github`, partie de celle de #47. Console recompilée si périmée (D-185) `trig_01BzHFvo6pxm6nqx1GHL2nLt`, branche `claude/tache-up-compilation`.
+- Numéros de décision : suivante libre D-186.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
-- Ensuite : `CONSIGNES-VAGUE-5.md` (2.4-b, 3.5-b, 3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), écrans : `CONSIGNES-ECRANS.md` (3.8k après 3.8d et 3.8e).
+- Ensuite : `CONSIGNES-VAGUE-5.md` (3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), `CONSIGNES-FORMATS.md` (6.9 après 3.3-b, 6.10 après 6.8 et 3.5-b), `CONSIGNES-FIN-DE-LIVRE.md` (parties B, en série).
 - À décider en route : protéger `main` avant 3.1 ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`) ; aligner `lancer` sur le brief.
 - #13 est fusionnée. Sur le PC, sans livre en cours : arrêter worker et console, puis `pnpm bookforge up`.
 - Avant tout livre lancé sur ce PC : relancer le seed.

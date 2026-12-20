@@ -2,7 +2,8 @@
  * LA table unique des formats du broché (tâche 6.3) : page, marges, corps, interligne,
  * gouttière, couverture et dos dérivent TOUS d'ici. Aucune cote de format ne vit ailleurs.
  *
- * Trois formats, ceux que KDP annonce comme standard (`fabrication.md` §4, « Formats,
+ * Trois formats standard et le poche 11 × 18 cm (4,33 × 7,09 po, taille personnalisée KDP,
+ * tâche 6.8, D-174). Trois formats, ceux que KDP annonce comme standard (`fabrication.md` §4, « Formats,
  * marges » : « trois formats standard ; gouttière 0,375 à 0,875 po », vérifié). La clé est
  * la valeur stockée dans `Book.trimFormat`.
  *
@@ -18,7 +19,7 @@
 
 import { z } from "zod";
 
-export const TRIM_FORMAT_IDS = ["5x8", "5.5x8.5", "6x9"] as const;
+export const TRIM_FORMAT_IDS = ["5x8", "5.5x8.5", "6x9", "4.33x7.09"] as const;
 export type TrimFormatId = (typeof TRIM_FORMAT_IDS)[number];
 
 export interface TrimFormat {
@@ -62,6 +63,20 @@ export const TRIM_FORMATS: Readonly<Record<TrimFormatId, TrimFormat>> = {
     lignePt: 17.25,
     figureMaxIn: 5.2,
   },
+  // Poche : corps de 9 pt (plancher). Colonne mesurée au rendu réel : 55 signes à 150 pages,
+  // 53 à 400, 51 à 700, 49 au-delà (refusé par le contrôle d'empagement, voir D-174). Marge
+  // extérieure 0,375 po (minimum KDP avec fond perdu) ; marge basse 0,65 po pour que l'encre
+  // du folio reste à 6,85 mm du bord au moins (mesuré : 7,14 mm).
+  "4.33x7.09": {
+    id: "4.33x7.09",
+    libelle: "Poche, 11 × 18 cm",
+    widthIn: 4.33,
+    heightIn: 7.09,
+    marges: { topIn: 0.5, bottomIn: 0.65, outerIn: 0.375 },
+    corpsPt: 9,
+    lignePt: 14.5,
+    figureMaxIn: 3.9,
+  },
   "6x9": {
     id: "6x9",
     libelle: "6 × 9 pouces",
@@ -74,11 +89,15 @@ export const TRIM_FORMATS: Readonly<Record<TrimFormatId, TrimFormat>> = {
   },
 };
 
-/** Ce que cette table ne prouve pas encore : à relire à la source avant de s'y fier. */
+/**
+ * Ce que cette table ne prouve pas encore. Prouvé par les aides KDP G201834180 et
+ * GVBQ3CMEQW3W2VL6 (lues le 20/12/2026) et donc retiré d'ici : largeur 4 à 8,5 po, hauteur
+ * 6 à 11,69 po, marges extérieures d'au moins 0,375 po avec fond perdu, reliure 0,375 (24 à
+ * 150 pages), 0,5 (151 à 300), 0,625 (301 à 500), 0,75 (501 à 700), 0,875 (701 à 828).
+ * Le test `formats.test.ts` compare tous les formats et `gouttiereIn` à ces minimums.
+ */
 export const A_CONFIRMER: readonly string[] = [
-  "Marges haute, basse et extérieure : choix de composition, minimum KDP par format non rouvert.",
-  "Bornes intermédiaires de la gouttière (150, 400, 700 pages) : issues de l'ancien rendu.",
-  "Nombre maximal de pages d'un broché (828 pages en noir et blanc selon nos souvenirs).",
+  "Nombre maximal de pages d'une taille personnalisée : non publié (828 pages en noir et blanc selon nos souvenirs, pour les tailles standard).",
 ];
 
 /** Valeur absente = livre d'avant la tâche 6.3 : le rendu historique s'applique, rien ne change. */

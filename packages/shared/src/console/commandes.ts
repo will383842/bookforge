@@ -8,6 +8,7 @@ import {
   ACCORDS,
   VERSION_ETAT,
   centimesSchema,
+  cheminRelatifSchema,
   clePartieSchema,
   codeLangueSchema,
   empreinteSchema,
@@ -202,6 +203,37 @@ const publication = z
   })
   .strict();
 
+/** Confirmation humaine des textes lus dans l'image (aucune lecture automatique). Nulle en « fond sans texte ». */
+const confirmationTexteSchema = z
+  .object({
+    titre: z.boolean(),
+    sousTitre: z.boolean(),
+    auteur: z.boolean(),
+    aucunAutreNom: z.boolean(),
+  })
+  .strict();
+
+/** Dépôt de l'image de la face (7.1-B0). Répond à la demande portant `empreinteDemande`. */
+const deposerImageCouverture = z
+  .object({
+    ...entete,
+    type: z.literal("deposer_image_couverture"),
+    reference: cheminRelatifSchema,
+    empreinteImage: empreinteSchema,
+    empreinteDemande: empreinteSchema,
+    confirmation: confirmationTexteSchema.nullable(),
+  })
+  .strict();
+
+/** Issue « le titre est posé par l'outil » au lieu d'une autre image (7.1-B0). */
+const choisirTitreParOutil = z
+  .object({
+    ...entete,
+    type: z.literal("choisir_titre_par_outil"),
+    empreinteDemande: empreinteSchema,
+  })
+  .strict();
+
 /** Réglages par défaut de la console : auteur et plafond. Au moins un des deux. */
 const changerReglages = z
   .object({
@@ -229,6 +261,8 @@ export const commandeSchema = z
     majBio,
     publication,
     changerReglages,
+    deposerImageCouverture,
+    choisirTitreParOutil,
   ])
   .superRefine((c, ctx) => {
     if (c.type === "lancer" && JSON.stringify(c).length > MAX_LANCER_JSON) {
@@ -278,4 +312,6 @@ export type Commande =
   | z.output<typeof majLangue>
   | z.output<typeof majBio>
   | z.output<typeof publication>
-  | z.output<typeof changerReglages>;
+  | z.output<typeof changerReglages>
+  | z.output<typeof deposerImageCouverture>
+  | z.output<typeof choisirTitreParOutil>;
