@@ -680,6 +680,9 @@ export async function rejouerEtapes(
          AND "stepKey" = ANY(${remises}::text[])
          AND "status" IN ('done', 'failed', 'skipped')`;
   }
+  // Une réponse déjà payée d'une étape remise en attente ne doit jamais être resservie (PR 47,
+  // point 2) : même fonction que `retry-step`, dans la même transaction.
+  for (const cle of remises) await neutraliserReponses(tx, runId, cle);
   return { ok: true, remises };
 }
 

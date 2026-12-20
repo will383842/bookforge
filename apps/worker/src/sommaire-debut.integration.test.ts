@@ -6,6 +6,7 @@
  * la porte `gate.yml` exige qu'il ne le soit pas.
  */
 
+import { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import {
   createLogger,
@@ -27,7 +28,13 @@ import { JUDGE_SEEDS } from "@bookforge/db/seed";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun, loadRun, markRun, rejouerEtapes } from "./run";
 import { traiterProchaineCommande, type CommandDeps } from "./commands";
-import { buildContext, executeStep, upsertPiece, type ExecutorDeps } from "./execute";
+import {
+  buildContext,
+  executeStep,
+  reponseDejaPayee,
+  upsertPiece,
+  type ExecutorDeps,
+} from "./execute";
 import { persistStepOutput } from "./persist";
 import { MESSAGE_INSPIRATION } from "./remarques";
 import { runChapterTribunal } from "./tribunal";
@@ -873,4 +880,49 @@ describe("PR 47 point 1 : après le refus du début, le tribunal rejuge le nouve
     expect(gateway.transport.callCount("J1-enfant")).toBeGreaterThan(0);
     expect(await client.verdict.count({ where: { runId, targetId: "chapitre:1" } })).toBe(12);
   }, 60_000);
+});
+
+describe("PR 47 point 2 : une réponse refusée n'est jamais resservie", () => {
+  it("refus « X » puis retrait de X : la réponse payée avant le refus ne revient pas (reutiliserReponses)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    // Le sommaire refusé : A4 a été payé AVANT le refus, avec la demande sans remarque.
+    const demande = {
+      runId,
+      stepKey: "A4",
+      promptKey: "A4-test",
+      compiled: "demande sans remarque",
+    };
+    const schema = z.object({ titre: z.string() });
+    await client.llmCall.create({
+      data: {
+        runId,
+        stepKey: "A4",
+        promptKey: "A4-test",
+        model: "m",
+        request: "demande sans remarque",
+        response: '{"titre":"sommaire refusé"}',
+        durationMs: 1,
+        outcome: "ok",
+      },
+    });
+    const avant = await reponseDejaPayee(client, { ...demande, outputSchema: schema });
+    expect(avant).toEqual({ titre: "sommaire refusé" });
+
+    const refus = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "X",
+    });
+    expect(refus.status).not.toBe("failed");
+    const remarqueId = (await scopeDe(client, runId))?.remarques?.[0]?.id ?? "";
+    const retrait = await commande(client, { command: "remove-remark", bookId, remarqueId });
+    expect(retrait.status).toBe("done");
+
+    // La demande est de nouveau celle d'avant le refus : l'ancienne réponse ne doit pas revenir.
+    expect(await reponseDejaPayee(client, { ...demande, outputSchema: schema })).toBeUndefined();
+  });
 });
