@@ -3,11 +3,12 @@
 import type { ReactNode } from "react";
 import { useActionState, useState } from "react";
 import { Bouton } from "@/components/ui";
+import { gestePermis } from "@/lib/source/gestes-permis";
 import { commanderLeRun, type ResultatCommandeRun } from "./actions";
 
 /**
- * « Mettre en pause » et « Arrêter » d'un ancien livre (3.8k, D-178). Ils n'apparaissent que si
- * une écriture est en cours. Il n'y a JAMAIS de bouton « Reprendre » : reprendre relance une
+ * « Mettre en pause » et « Arrêter » d'un ancien livre (3.8k, D-178). La pause
+ * n'apparaît que si une écriture tourne, l'arrêt aussi quand elle est en pause. Il n'y a JAMAIS de bouton « Reprendre » : reprendre relance une
  * dépense, et les anciens livres sont en lecture seule. L'arrêt demande une confirmation.
  */
 export function CommandesDuRun({ runId, statut }: { runId: string; statut: string }): ReactNode {
@@ -17,26 +18,28 @@ export function CommandesDuRun({ runId, statut }: { runId: string; statut: strin
   );
   const [confirmation, setConfirmation] = useState(false);
 
-  if (statut !== "running" && etat?.message === undefined && etat?.erreur === undefined) {
+  if (!gestePermis("arret", statut) && etat?.message === undefined && etat?.erreur === undefined) {
     return null;
   }
-  const actif = statut === "running";
+  const actif = gestePermis("arret", statut);
 
   return (
     <div className="space-y-2" data-testid="commandes-run">
       {actif && (
         <form action={action} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="runId" value={runId} />
-          <Bouton
-            type="submit"
-            name="geste"
-            value="pause"
-            variante="secondaire"
-            disabled={enCours}
-            data-testid="bouton-pause"
-          >
-            Mettre en pause
-          </Bouton>
+          {gestePermis("pause", statut) && (
+            <Bouton
+              type="submit"
+              name="geste"
+              value="pause"
+              variante="secondaire"
+              disabled={enCours}
+              data-testid="bouton-pause"
+            >
+              Mettre en pause
+            </Bouton>
+          )}
           {!confirmation && (
             <Bouton
               variante="danger"
@@ -49,7 +52,8 @@ export function CommandesDuRun({ runId, statut }: { runId: string; statut: strin
           {confirmation && (
             <>
               <span className="text-sm text-danger">
-                Arrêter maintenant ? L'étape en cours ira à son terme, le reste ne sera pas lancé.
+                Arrêter pour de bon ? Une étape déjà en cours ira à son terme, le reste ne sera pas
+                lancé.
               </span>
               <Bouton
                 type="submit"

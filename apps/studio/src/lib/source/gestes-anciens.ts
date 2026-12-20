@@ -5,6 +5,7 @@
  * « Reprendre » relance une dépense : il est refusé, quel que soit l'état du run.
  */
 import { z } from "zod";
+import { gestePermis } from "./gestes-permis";
 import { refuserEcritureAncienne } from "./local";
 
 export interface DepotGestes {
@@ -18,9 +19,6 @@ export interface DepotGestes {
 }
 
 export type ResultatGeste = { erreur?: string; message?: string };
-
-/** Une écriture est « en cours » seulement quand le run tourne. */
-export const STATUT_ECRITURE_EN_COURS = "running";
 
 const commandeSchema = z
   .object({ runId: z.string().min(1), geste: z.enum(["pause", "arret", "reprise"]) })
@@ -38,10 +36,12 @@ export async function commanderUnRunAncien(
   try {
     const run = await depot.lireRun(parse.data.runId);
     if (run === null) return { erreur: "Cette génération n'existe pas." };
-    if (run.status !== STATUT_ECRITURE_EN_COURS) {
+    if (!gestePermis(parse.data.geste, run.status)) {
       return {
         erreur:
-          "Aucune écriture n'est en cours sur ce livre : il n'y a rien à arrêter ni à mettre en pause. Recharge la page.",
+          parse.data.geste === "pause"
+            ? "Aucune écriture ne tourne sur ce livre : il n'y a rien à mettre en pause. Recharge la page."
+            : "L'écriture de ce livre est déjà terminée : il n'y a rien à arrêter. Recharge la page.",
       };
     }
     await depot.poserCommande({
@@ -55,7 +55,7 @@ export async function commanderUnRunAncien(
   return {
     message:
       parse.data.geste === "arret"
-        ? "Arrêt demandé. L'étape en cours ira à son terme, puis l'écriture s'arrêtera."
+        ? "Arrêt demandé. Si une étape est en cours, elle ira à son terme, puis l'écriture s'arrêtera."
         : "Pause demandée. Elle sera prise en compte au prochain passage.",
   };
 }

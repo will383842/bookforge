@@ -194,17 +194,33 @@ test.describe("gestes permis sur un ancien livre", () => {
     await prisma.$disconnect();
   });
 
-  test("pause et arrêt seulement si une écriture est en cours, jamais de reprise ; restaurer", async ({
+  test("pause si l'écriture tourne, arrêt aussi en pause, jamais de reprise ; restaurer", async ({
     page,
   }) => {
     const erreurs = surveiller(page);
     const run = await prisma.pipelineRun.findUniqueOrThrow({ where: { id: scene.runId } });
     const livre = await prisma.book.findUniqueOrThrow({ where: { id: scene.bookId } });
     try {
-      // Rien en cours : aucun des trois boutons.
+      // En pause : « Arrêter » seul, et il pose bien la commande.
+      const arretsEnPause = await prisma.commandQueue.count({ where: { command: "cancel-run" } });
       await prisma.pipelineRun.update({
         where: { id: scene.runId },
         data: { status: "paused_user" },
+      });
+      await page.goto(`/run/${scene.runId}`);
+      await expect(page.getByTestId("bouton-pause")).toHaveCount(0);
+      await expect(page.getByTestId("bouton-reprise")).toHaveCount(0);
+      await page.getByTestId("bouton-arret").click();
+      await page.getByTestId("bouton-arret-confirme").click();
+      await expect(page.getByTestId("resultat-commande")).toContainText(/arrêt demandé/i);
+      expect(await prisma.commandQueue.count({ where: { command: "cancel-run" } })).toBe(
+        arretsEnPause + 1,
+      );
+
+      // Écriture terminée : aucun des trois boutons.
+      await prisma.pipelineRun.update({
+        where: { id: scene.runId },
+        data: { status: "cancelled" },
       });
       await page.goto(`/run/${scene.runId}`);
       for (const id of ["bouton-pause", "bouton-arret", "bouton-reprise"]) {
@@ -235,8 +251,27 @@ test.describe("gestes permis sur un ancien livre", () => {
         reprisesAvant,
       );
 
-      // Restaurer un livre archivé : le seul geste de la corbeille.
+      // Livre archivé : l'import de couverture est masqué, et refusé par le serveur même si la
+      // page était déjà ouverte avant l'archivage.
+      await page.goto(`/livre/${scene.bookId}/couverture`);
+      const png = Buffer.alloc(64);
+      png.writeUInt32BE(0x89504e47, 0);
+      png.writeUInt32BE(3000, 16);
+      png.writeUInt32BE(4500, 20);
+      await page
+        .getByTestId("champ-fond")
+        .first()
+        .setInputFiles({ name: "fond.png", mimeType: "image/png", buffer: png });
+      const imagesAvant = await prisma.asset.count();
       await prisma.book.update({ where: { id: scene.bookId }, data: { deletedAt: new Date() } });
+      await page.getByTestId("bouton-importer-fond").first().click();
+      await expect(page.getByTestId("erreur-import-fond").first()).toContainText(/archivé/);
+      expect(await prisma.asset.count()).toBe(imagesAvant);
+      await page.goto(`/livre/${scene.bookId}/couverture`);
+      await expect(page.getByTestId("couverture-archivee").first()).toBeVisible();
+      await expect(page.getByTestId("champ-fond")).toHaveCount(0);
+
+      // Restaurer un livre archivé : le seul geste de la corbeille.
       await page.goto(`/livre/${scene.bookId}`);
       await page.getByTestId("restaurer-livre").click();
       await expect(page.getByText("Livre restauré.")).toBeVisible();

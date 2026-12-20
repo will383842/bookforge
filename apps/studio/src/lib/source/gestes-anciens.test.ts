@@ -41,8 +41,24 @@ describe("commanderUnRunAncien", () => {
     });
   });
 
-  it.each(["paused_user", "paused_quota", "failed", "done", "cancelled"])(
-    "refuse arrêt et pause quand le run est « %s » (rien en cours)",
+  it.each(["paused_user", "paused_quota"])(
+    "quand le run est « %s » : l'arrêt passe, la pause est refusée",
+    async (statut) => {
+      const d = depot(statut);
+      expect((await commanderUnRunAncien(d, { runId: "r1", geste: "pause" })).erreur).toBeDefined();
+      expect(d.poserCommande).not.toHaveBeenCalled();
+      const r = await commanderUnRunAncien(d, { runId: "r1", geste: "arret" });
+      expect(r.erreur).toBeUndefined();
+      expect(d.poserCommande).toHaveBeenCalledWith({
+        command: "cancel-run",
+        bookId: "b1",
+        runId: "r1",
+      });
+    },
+  );
+
+  it.each(["failed", "completed", "cancelled"])(
+    "refuse arrêt et pause quand le run est « %s » (terminé)",
     async (statut) => {
       for (const geste of ["arret", "pause"] as const) {
         const d = depot(statut);

@@ -703,6 +703,7 @@ export interface EnteteLivre {
   statut: string;
   /** Le run en cours, s'il y en a un — le bouton « suivre la génération ». */
   runEnCours: string | null;
+  archive: boolean;
 }
 
 /** L'en-tête de l'atelier : ce que la coque affiche pour les neuf onglets. */
@@ -717,6 +718,7 @@ export async function enteteLivre(bookId: string): Promise<EnteteLivre | null> {
       title: true,
       subtitle: true,
       status: true,
+      deletedAt: true,
       persona: { select: { penName: true } },
       mold: { select: { name: true } },
       runs: {
@@ -736,6 +738,7 @@ export async function enteteLivre(bookId: string): Promise<EnteteLivre | null> {
     moule: livre.mold.name,
     statut: livre.status,
     runEnCours: livre.runs[0]?.id ?? null,
+    archive: livre.deletedAt !== null,
   };
 }
 

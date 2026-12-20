@@ -2,7 +2,7 @@
  * 3.8k — l'ancien chemin d'écriture est FERMÉ côté serveur (D-178).
  *
  * La liste des actions n'est pas écrite à la main : elle est LUE dans les fichiers d'actions de
- * `app/livre`, `app/run`, `app/personas` et `app/nouveau`. Toute action exportée doit ou bien
+ * `app/livre`, `app/run`, `app/personas`, `app/nouveau` et `app/auteurs`. Toute action exportée doit ou bien
  * rendre le refus de lecture seule (sans toucher base ni file), ou bien figurer dans la liste
  * des exceptions ci-dessous, avec sa raison. Une action ajoutée plus tard sans être classée
  * fait échouer ce test.
@@ -15,7 +15,7 @@ import { MESSAGE_LECTURE_SEULE } from "./local";
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const src = resolve(ici, "..", "..");
-const RACINES = ["app/livre", "app/run", "app/personas", "app/nouveau"];
+const RACINES = ["app/livre", "app/run", "app/personas", "app/nouveau", "app/auteurs"];
 
 // Si une action fermée touchait encore la base ou la file, ces doublures feraient échouer le test.
 // L'import reste possible ; c'est l'APPEL d'une fonction de la base ou de la file qui échoue.
@@ -53,6 +53,13 @@ const EXCEPTIONS: Record<string, string> = {
   "app/livre/[id]/lire/actions.ts::nouvelleIntention": "identifiant neuf, aucune écriture",
   "app/livre/[id]/lire/actions.ts::lireIssue": "lecture de l'issue d'une commande",
   "app/livre/[id]/lire/actions.ts::soumettre": "commande de la console (livres neufs)",
+  "app/auteurs/actions.ts::creerNouvelAuteur": "dépôt local de la console, jamais la base (3.8m)",
+  "app/auteurs/actions.ts::enregistrerFiche": "dépôt local de la console, jamais la base (3.8m)",
+  "app/auteurs/actions.ts::archiverFiche": "dépôt local de la console, jamais la base (3.8m)",
+  "app/auteurs/actions.ts::ajouterPhoto": "dépôt local de la console, jamais la base (3.8m)",
+  "app/auteurs/actions.ts::enleverPhoto": "dépôt local de la console, jamais la base (3.8m)",
+  "app/auteurs/actions.ts::reprendreFiches": "dépôt local de la console, jamais la base (3.8m)",
+  "app/auteurs/actions.ts::validerBiographie": "dépôt local de la console, jamais la base (3.8m)",
 };
 
 function fichiersActions(dossier: string): string[] {
@@ -90,13 +97,14 @@ const ACTIONS = FICHIERS.flatMap((fichier) =>
 );
 
 describe("anciennes actions d'écriture : la liste est lue dans les fichiers", () => {
-  it("trouve les fichiers d'actions des quatre dossiers", () => {
+  it("trouve les fichiers d'actions des cinq dossiers", () => {
     expect(FICHIERS).toEqual(
       expect.arrayContaining([
         "app/run/[id]/actions.ts",
         "app/livre/[id]/actions.ts",
         "app/personas/actions.ts",
         "app/nouveau/actions.ts",
+        "app/auteurs/actions.ts",
       ]),
     );
     expect(ACTIONS.length).toBeGreaterThan(10);
