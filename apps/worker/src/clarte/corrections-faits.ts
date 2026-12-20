@@ -128,6 +128,10 @@ function compter(source: string, aiguille: string): number {
   return total;
 }
 
+/** Adresse web ou e-mail : la typographie n'y touche jamais (« http://a.fr » ≠ « http ://a.fr »). */
+const ADRESSE =
+  /\b(?:https?|ftp):\/\/\S+|\bwww\.\S+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/iu;
+
 const LETTRE_OU_CHIFFRE = /[\p{L}\p{N}]/u;
 
 /**
@@ -534,12 +538,16 @@ export function preparerCorrections(
           "la proposition finit par un point alors que la phrase continue en minuscule : point au milieu d'une phrase",
         );
       }
-      after = normaliserTypographie(alignee, langue);
+      const adresse = ADRESSE.test(loc.texte) || ADRESSE.test(alignee);
+      // Une adresse n'est jamais passée à la typographie : la proposition est posée telle quelle.
+      after = adresse ? alignee : normaliserTypographie(alignee, langue);
       const cites = faits.filter((f) => f.id === c.factId);
-      raisonAValider = aValider(
-        ligneAvant(contenu, debut, fin, contenu.slice(debut, fin)),
-        ligneAvant(contenu, debut, fin, after),
-      );
+      raisonAValider = adresse
+        ? `${MOTIF_A_VALIDER} : le passage contient une adresse web ou un e-mail`
+        : aValider(
+            ligneAvant(contenu, debut, fin, contenu.slice(debut, fin)),
+            ligneAvant(contenu, debut, fin, after),
+          );
       fait = cites[0];
     } else if (c.recommendation === "supprimer") {
       const r = avantDeSuppression(contenu, debut, fin);

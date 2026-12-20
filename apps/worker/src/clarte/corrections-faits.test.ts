@@ -1562,3 +1562,25 @@ function appliquerAValider(contenu: string, p: PlanCorrections): string {
   expect(contenu.split(av?.avant ?? "§")).toHaveLength(2);
   return contenu.replace(av?.avant ?? "§", av?.apres ?? "");
 }
+
+describe("PR 56 neuvième passage, point 3 : aucune typographie dans une adresse (D-190)", () => {
+  const CAS_ADRESSE = [
+    ["web", "Voir http://a.fr  ici.", "Voir http://a.fr ici."],
+    ["web sécurisé", "Voir https://a.fr/x?q=1;b=2  ici.", "Voir https://a.fr/x?q=1;b=2 ici."],
+    ["e-mail", "Écrire à a@b.fr  ici !", "Écrire à a@b.fr ici !"],
+  ] as const;
+  it.each(CAS_ADRESSE)("%s : à valider, l'adresse reste intacte", (_nom, claim, proposition) => {
+    const contenu = `Intro. ${claim} Suite.`;
+    const p = prep(
+      rapport([constat({ claim, suggestedText: proposition })]),
+      [piece(1, contenu)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    const apres = p.nonCorriges[0]?.aValider?.apres ?? "";
+    expect(apres).not.toMatch(/http ?s? :|http :\/\//);
+    expect(apres).toContain(proposition.match(/https?:\/\/\S+|\S+@\S+/)?.[0] ?? "§");
+  });
+});
