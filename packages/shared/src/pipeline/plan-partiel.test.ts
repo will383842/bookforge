@@ -561,3 +561,34 @@ describe("update-chapter et remarques (3.5-a)", () => {
     expect(plan.steps.map((e) => e.key)).not.toContain("E2:chapitre:3");
   });
 });
+
+describe("PR 47, second passage, point 2 : l'accord du début ne porte pas de donnée", () => {
+  const AVEC = launchOptionsSchema.parse({
+    title: "Un livre de test",
+    locales: ["fr", "en"],
+    checkpointTrial: true,
+  });
+  const planAvecOuSans = (kind: Parameters<typeof buildUpdateRunPlan>[0]["kind"], avec: boolean) =>
+    buildUpdateRunPlan({
+      options: avec ? AVEC : OPTIONS,
+      mold: MOULE,
+      kind,
+      scope: { chapterPositions: [1] },
+    });
+  const sansDebut = (plan: ReturnType<typeof buildRunPlan>) =>
+    plan.steps.map((e) => e.key).filter((cle) => cle !== "CHECKPOINT-DEBUT");
+
+  for (const kind of ["update-chapter", "refresh-facts"] as const) {
+    it(`${kind} sur le chapitre 1 : même plan avec et sans checkpointTrial, rien ne repaie le chapitre 2`, () => {
+      const avec = planAvecOuSans(kind, true);
+      const sans = planAvecOuSans(kind, false);
+      expect(sansDebut(avec)).toEqual(sansDebut(sans));
+      expect(avec.steps.map((e) => e.key)).not.toContain("E3:chapitre:2");
+      // Aucune étape restante n'attend une étape absente du plan.
+      const presentes = new Set(avec.steps.map((e) => e.key));
+      for (const etape of avec.steps) {
+        for (const dep of etape.dependsOn) expect(presentes.has(dep)).toBe(true);
+      }
+    });
+  }
+});

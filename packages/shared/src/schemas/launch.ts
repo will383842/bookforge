@@ -168,6 +168,13 @@ export const launchOptionsSchema = z
      */
     checkpointToc: z.boolean().default(false),
 
+    /**
+     * CHECKPOINT-DEBUT — l'auteur lit le chapitre 1 (écrit, jugé) avant que le chapitre 2 ne
+     * soit payé. Vient de `Book.checkpointTrial`. SANS défaut (absent = éteint) : les options
+     * d'un livre qui ne le demande pas restent octet pour octet les mêmes qu'avant.
+     */
+    checkpointTrial: z.boolean().optional(),
+
     caps: runCapsSchema.default({}),
 
     chaine: z.literal(CHAINE_CLARTE_1).optional(),

@@ -842,3 +842,46 @@ Commit relu : 118b9d08. **Verdict : À CORRIGER.** Aucune fuite de fichier, aucu
 8. `remove-remark` : contrôle « étape en cours » dans la transaction, avec le même verrou sur le run que le refus.
 9. Noms d'inspiration : « à la manière de Marc Dupont » dans `inspiredBy` doit aussi arrêter « Marc Dupont ». Extraire les suites d'au moins deux mots à majuscule, en plus du texte entier ; pas d'alerte sur un mot seul. Si l'extraction crée de fausses alertes dans les tests existants, le dire dans la PR au lieu de forcer.
 10. `docs/06` : ajouter `CHECKPOINT-DEBUT` et l'exception `done → pending`. Compléter D-182.
+
+## PR 47, second passage
+
+**Arbitrage du pilote.** Les dix premiers points sont faits. Il reste ceci, avec un test rouge avant chaque correction.
+
+1. **Refus venu d'une autre édition** (`apps/worker/src/commands.ts`, juste avant `refuserAuPoint`). Le run attend à CHECKPOINT-1 ou à CHECKPOINT-DEBUT, mais le refus vise une AUTRE édition du même livre : le code continue aujourd'hui vers le chemin du livre fini, annule le run et lance un `update-chapter` payant. Répondre `failed`, avec un message clair, sans rien changer. Test : le run garde son état, aucun run ni aucune commande n'est créé.
+2. **Plan partiel et accord du début** (`packages/shared/src/pipeline/plan-partiel.ts`, `porteUneDonnee`). Les arêtes `TRIBUNAL:chapitre:1 → CHECKPOINT-DEBUT → …` passent pour des données : reprendre le chapitre 1 seul réécrit et fait payer le chapitre 2. Rendre `false` quand `depuis` ou `vers` est `CHECKPOINT-DEBUT`. Tests : `update-chapter` [1], puis `refresh-facts` sur le chapitre 1, donnent le même plan avec et sans `checkpointTrial`, et aucune étape restante n'attend une étape absente.
+3. **Onglet Qualité vide après un refus** (`chargerQualite`, `donnees.ts`) : le choix du run (`verdicts: { some: {} }`) exclut aussi les cibles « :refus: ».
+4. **Nom précédé d'un mot à majuscule** (`packages/shared/src/inspiration.ts`) : « Comme Marc Dupont » doit aussi donner « Marc Dupont » (suite sans son premier mot, quand elle compte au moins trois mots).
+5. **Retrait d'une remarque** : le test de `remove-remark` prend un verrou que le vrai `claimStep` ne prend pas. Ne pas changer `claimStep` ; renommer le test pour qu'il dise ce qu'il prouve, et noter la fenêtre restante dans D-182.
+
+## PR 48
+
+**Arbitrage du pilote.** Deux relectures : non fusionnable en l'état. Les quatre premiers points ont été revérifiés dans le code. Test rouge avant chaque correction, un commit par point. Cet arbitrage l'emporte sur `CONSIGNES-VAGUE-5.md` § 3.1. Aucune migration.
+
+1. **Le relais doit vraiment reprendre.** `echeance` est un arrêt dur : le run passe en `paused_user`, et le passage suivant ne fait rien.
+   - Ajouter le motif `commande_en_attente` à `MotifGarde` (`packages/llm`) et l'utiliser dans `garde-livre.ts` à la place de `echeance`.
+   - Retirer `echeance` de `MOTIFS_ARRET_DUR` (`apps/worker/src/arret-argent.ts`) et ne pas y mettre `commande_en_attente` : ces deux motifs donnent `paused_quota`. `plafond`, `plafond_absent` et `modele_sans_prix` restent des arrêts durs.
+   - La raison enregistrée commence par un code fixe (une constante par motif, dans un seul module) ; le code est lu par égalité de préfixe, jamais par recherche de mots.
+   - Test d'intégration avec la VRAIE garde (`creerGardeLivre`) et une horloge simulée : passage 1 arrêté par l'échéance, passage 2 qui finit le livre ; aucune tentative perdue, aucun appel payé deux fois.
+2. **Arrêter et Reprendre doivent agir.** Aujourd'hui `paiement` est vide et le job finit vert sans rien faire.
+   - `arreter` : étape à part, sans aucun secret.
+   - `reprendre` et relais : `paiement` lu dans le bref enregistré du livre par une étape sans secret de la tâche `ecrire`, après les migrations (et, en 3.2-b, après la restauration), puis `verifierPaiement`.
+   - Paiement introuvable, ou aucune étape d'écriture exécutée : le job ÉCHOUE avec un message fixe. Jamais un job vert qui n'a rien fait. Test sur le YAML.
+3. **La commande ne doit plus apparaître dans les journaux.** GitHub imprime les variables `env:` d'une étape `run:`. Retirer `COMMANDE` de tous les `env:` ; le script lit `inputs` dans le fichier `GITHUB_EVENT_PATH`. La règle devient : aucune entrée dans un `run:` NI dans un `env:`, sauf `passage` après validation. Test : le YAML ne contient `inputs.commande` que dans `run-name` et `concurrency`, et seulement pour `.livre` et `.id`.
+4. **« Arrêter » est une pause, pas une fin.** Remplacer `cancel-run` par `pause-run` : le run finit en `paused_user`. Un run déjà en `paused_quota` passe aussi en `paused_user`. Test : arrêter puis reprendre continue le MÊME run, sans repayer.
+5. **Reprendre après un échec** : transmettre le `runId` du dernier run du livre, pour `reprendre` comme pour `arreter`.
+6. **Doublon et demande sans effet.**
+   - Un passage ne compte comme doublon que si un passage de numéro (`databaseId`) INFÉRIEUR porte le même nom et n'a pas échoué avant d'appliquer la commande. La preuve finale reste la ligne `CommandQueue`.
+   - La sonde ignore les passages en attente qui portent le nom de la commande en cours.
+   - Les passages d'un même livre étant en série, une ligne `CommandQueue` restée `processing` est orpheline : elle est rejouée.
+   - Une demande en double, refusée ou sans effet ne laisse jamais le livre figé : si le run est en `paused_quota` avec le code `echeance` ou `commande_en_attente`, le passage continue l'écriture. S'il est en `paused_user`, ou en pause pour une autre raison, il n'écrit rien.
+   - Seule une commande illisible, ou d'un livre invalide, fait échouer `preparer`.
+7. **`passage` réservé au relais** : si `passage` dépasse 1, exiger `github.actor == 'github-actions[bot]'` et `github.run_attempt == 1` ; sinon refus.
+8. **Relais** : étape à part, APRÈS l'écriture, sans aucune clé, commandée par une sortie de l'étape d'écriture. Commande transmise par l'entrée standard (`gh workflow run --json`), trois essais, erreur réduite à un code ; jamais `error.message` de `gh`. Relais impossible : issue `panne`, message fixe, livre reprenable.
+9. **Journaux par liste blanche** : identifiants, clés d'étape, statuts, compteurs, codes. Jamais un message d'erreur brut de Prisma, de zod ou du modèle, ni `pausedReason`. Le journal remis à `driveRun` passe par ce filtre. Test avec un texte témoin dans une erreur.
+10. **Forfait** : la garde (échéance, demande en attente) entoure aussi les appels en mode forfait. Le message d'une fenêtre fermée ne dit pas « Crédits épuisés ». Le motif mémorisé est remis à zéro au début de chaque étape. `GH_TOKEN` est retiré de l'environnement du processus lancé par le SDK.
+11. **Heure de départ** prise à la toute première étape de la tâche `ecrire`, avant l'extraction du code.
+12. **Arrêt forcé** : attendre la fin du pilotage au plus 30 secondes avant de fermer la base, sans rejet non géré.
+13. **Noms de tests honnêtes** : « l'arrêt demandé met le run en pause utilisateur » doit le prouver ; « arrêt forcé : sauvegarde puis relais » ne doit pas promettre une sauvegarde absente. Ajouter les trois fichiers de test de 3.1 à `exigences` de `gate.yml`.
+14. **D-184** : noter que les quatre empreintes d'actions ont été vérifiées, et ce qui reste à faire avant tout vrai livre : commit de départ gardé d'un passage à l'autre et base sauvegardée (3.2-b), empreinte et plafond contrôlés dès la première tâche (3.3-b), environnement `livres` limité à `main` créé AVANT d'y poser une clé, aucune clé au niveau du dépôt.
+
+La branche `claude/livre-yml-vers-main` n'est pas à toucher : le pilote la refera.

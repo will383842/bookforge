@@ -67,7 +67,8 @@ test.beforeAll(async () => {
 
 test.afterAll(() => {
   arreterServeur(serveur);
-  if (dossier !== "") rmSync(dossier, { recursive: true, force: true });
+  if (dossier !== "")
+    rmSync(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 function arreterServeur(enfant: ChildProcess | undefined): void {

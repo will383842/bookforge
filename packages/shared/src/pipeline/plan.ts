@@ -427,6 +427,12 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     // Tribunal va faire réécrire propagerait les défauts avant leur correction.
     precedent = [tribunal];
     finsDeChapitre.push(tribunal);
+    // CHECKPOINT-DEBUT (3.5-b, accord « début ») : après le tribunal du chapitre 1, avant
+    // que le chapitre 2 ne soit écrit. Absent par défaut : aucune trace dans le plan.
+    if (options.checkpointTrial && i === 1) {
+      push(mecanique("CHECKPOINT-DEBUT", [tribunal], { humanGate: true, queue: "commands" }));
+      precedent = ["CHECKPOINT-DEBUT"];
+    }
   }
 
   /*
@@ -461,10 +467,13 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   let ficheMerePrecedente: string | undefined;
   for (let i = 1; i <= chapitres; i += 1) {
     const tribunalDuChapitre = `TRIBUNAL:chapitre:${i}`;
+    // PR 47, point 6 : avec l'accord du début, rien du chapitre 1 ne part avant que l'auteur
+    // ait dit oui à son début. Sans l'option, aucune arête de plus.
+    const attendLeDebut = options.checkpointTrial && i === 1 ? ["CHECKPOINT-DEBUT"] : [];
     let amont =
       ficheMerePrecedente === undefined
-        ? [tribunalDuChapitre]
-        : [tribunalDuChapitre, ficheMerePrecedente];
+        ? [tribunalDuChapitre, ...attendLeDebut]
+        : [tribunalDuChapitre, ficheMerePrecedente, ...attendLeDebut];
     for (const [rang, template] of mold.templates.entries()) {
       const key = `MOULE:${template.key}:chapitre:${i}`;
       push(llm(key, template.key, amont, { chapterIndex: i, cost: 1.5 }));
