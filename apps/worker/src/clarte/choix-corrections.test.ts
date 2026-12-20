@@ -160,7 +160,10 @@ describe("choisirCorrections", () => {
       { bloquantsSeulement: true, maximum: 1 },
     );
     expect(r.retenus.map((c) => c.quote)).toEqual(["Le port ouvre"]);
-    expect(r.reportes.map((c) => c.quote)).toEqual(["Le café du coin", "Chaque caisse porte un numéro"]);
+    expect(r.reportes.map((c) => c.quote)).toEqual([
+      "Le café du coin",
+      "Chaque caisse porte un numéro",
+    ]);
   });
 
   it("deux passages qui se recouvrent sans emboîtement sont fusionnés", () => {
@@ -201,7 +204,10 @@ describe("choisirCorrections", () => {
   it("une citation C qui contient A et B disjoints : déterministe, aucun reproche perdu", () => {
     const a = juge("X-exactitude", charge("Le port ouvre", "majeur"));
     const b = juge("L12-clarte", charge("Les barques partent", "important"));
-    const c = juge("V-voix", charge("Le port ouvre à six heures. Les barques partent", "important"));
+    const c = juge(
+      "V-voix",
+      charge("Le port ouvre à six heures. Les barques partent", "important"),
+    );
     const ordres = [
       [a, b, c],
       [c, b, a],
