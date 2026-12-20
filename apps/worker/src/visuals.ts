@@ -767,6 +767,20 @@ async function regenererSchemaClarte(
   return "ok";
 }
 
+/**
+ * LA décision d'acceptation d'une image : le seuil franchi ET la décision « accepter ». Une seule
+ * fonction, pour le moment (approbation) comme pour la reprise (verdict relu en base) : un
+ * verdict « passed » avec une autre décision est refusé dans les deux cas (PR 61, 2e passage, 8).
+ */
+const imageAcceptee = (v: { passed: boolean; decision: string }): boolean =>
+  v.passed && v.decision === "accepter";
+
+/** Marque, dans les reproches stockés, que le juge a demandé le repli : la reprise retire sans régénérer. */
+const MARQUE_REPLI = { decision: "replier-sur-gabarit" } as const;
+const repliDemande = (charges: unknown): boolean =>
+  Array.isArray(charges) &&
+  charges.some((c) => (c as { decision?: unknown } | null)?.decision === MARQUE_REPLI.decision);
+
 /** Le correctif du premier reproche d'un verdict stocké (même texte à la reprise qu'au premier passage). */
 function briefDesCharges(charges: unknown): string | undefined {
   if (!Array.isArray(charges)) return undefined;
@@ -815,10 +829,11 @@ async function jugerJusquAuRetrait(
   // Coupure entre un refus et la régénération : on reprend à la régénération, sans rejuger la
   // même image ni compter un refus de plus. Le brief vient du verdict stocké, donc la demande est
   // identique et la réponse déjà payée est relue.
-  let aRegenerer = essai > 0 && essai < MAX_REFUS_SCHEMA;
+  const repliDejaDemande = repliDemande(dejaRendus[dejaRendus.length - 1]?.charges);
+  let aRegenerer = essai > 0 && essai < MAX_REFUS_SCHEMA && !repliDejaDemande;
   let brief: string | undefined = briefDesCharges(dejaRendus[dejaRendus.length - 1]?.charges);
 
-  while (true) {
+  while (!repliDejaDemande) {
     if (aRegenerer) {
       const refait =
         asset.type === "schema"
@@ -900,10 +915,12 @@ async function jugerJusquAuRetrait(
       targetId: options.cible,
       loop: essai,
       score: verdict.overall,
-      charges: verdict.charges as never,
-      passed: verdict.passed,
+      charges: (verdict.decision === "replier-sur-gabarit"
+        ? [...verdict.charges, MARQUE_REPLI]
+        : verdict.charges) as never,
+      passed: imageAcceptee(verdict),
     };
-    if (verdict.passed && verdict.decision === "accepter") {
+    if (imageAcceptee(verdict)) {
       // Le verdict et `approved` s'écrivent ensemble : jamais l'un sans l'autre après une coupure.
       await prisma.$transaction([
         prisma.verdict.create({ data: donneesVerdict }),

@@ -718,6 +718,62 @@ describe("régénération impossible : elle compte un essai, retrait après troi
   }, 240_000);
 });
 
+describe("reprise après « replier-sur-gabarit » et verdict ambigu (PR 61, 2e passage, points 6 et 8)", () => {
+  it("point 6 : le repli du juge est noté au verdict ; une reprise juste après retire sans régénérer ni repayer", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise repli");
+    const repli = { ...(verdict(REGLE, false) as object), decision: "replier-sur-gabarit" };
+    // Le tour réel : le juge demande le repli, le verdict stocké le garde en mémoire.
+    const premier = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: repli },
+    );
+    const { ctx: c5 } = await buildContext(
+      { ...deps, gateway: premier.gateway },
+      runId,
+      etape("I5"),
+    );
+    await runJ11Control({ ...deps, gateway: premier.gateway }, runId, c5);
+    // Coupure juste après le verdict : l'asset est remis comme avant le retrait.
+    await client.asset.updateMany({
+      where: { bookId, figKey: REGLE },
+      data: { type: "schema", approved: false },
+    });
+    const muet = passerelle(() => {
+      throw new Error("aucun appel attendu : ni régénération ni jugement");
+    });
+    const { ctx: c5b } = await buildContext({ ...deps, gateway: muet.gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway: muet.gateway }, runId, c5b)) as {
+      retires?: string[];
+    };
+    expect(muet.appels).toHaveLength(0);
+    expect(r.retires).toEqual([REGLE]);
+  }, 240_000);
+
+  it("point 8 : « passed » sans la décision « accepter » est refusé, au moment comme à la reprise", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre verdict ambigu");
+    const ambigu = { ...(verdict(REGLE, true) as object), passed: true, decision: "regenerer" };
+    const { gateway } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: ambigu },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway }, runId, c5)) as { retires?: string[] };
+    // Au moment : jamais approuvé, retiré après trois essais.
+    expect(r.retires).toEqual([REGLE]);
+    const verdicts = await client.verdict.findMany({ where: { runId, targetId: REGLE } });
+    expect(verdicts.length).toBe(3);
+    // À la reprise : le verdict stocké dit la même chose que sur le moment.
+    expect(verdicts.every((v) => v.passed === false)).toBe(true);
+    expect(
+      (await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).approved,
+    ).toBe(false);
+  }, 240_000);
+});
+
 describe("une figure écartée ne revient pas (PR 61, point 2)", () => {
   /** Le livre avec « règle » rendue puis retirée (trois refus), message retenu. */
   async function livreAvecRegleEcartee(client: PrismaClient, titre: string) {
