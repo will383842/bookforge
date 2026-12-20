@@ -22,7 +22,7 @@ const FICHE = {
   reponse: "REPONSE-SECRETE-DE-FICHE",
   reprend: "rien",
   prepare: "PREPARE-SECRET-DE-FICHE",
-  histoiresReservees: ["h-1"],
+  histoiresReservees: ["h-1", "auteur-1"],
   motsExpliques: [{ mot: "sauvegarde", explication: "une copie à part", exempleLocal: false }],
 };
 
@@ -77,7 +77,13 @@ function contexte(extra: Partial<RunContext> = {}): RunContext {
     outputs: sorties,
     pieces: [
       { kind: "chapitre", position: 2, title: "Un", content: "texte un", summary: "RESUME-UN" },
-      { kind: "chapitre", position: 3, title: "Deux", content: "texte deux", summary: "RESUME-DEUX" },
+      {
+        kind: "chapitre",
+        position: 3,
+        title: "Deux",
+        content: "texte deux",
+        summary: "RESUME-DEUX",
+      },
     ],
     persona: { penName: "Plume", styleGuide: { ton: "VOIX-DE-L-AUTEUR" }, sampleTexts: [] },
     launchBrief: {
@@ -103,13 +109,7 @@ describe("jugesDuChapitre", () => {
 
   it("en clarte-1 : les quatre juges de fond et le lecteur, aucun ancien", () => {
     const juges = jugesDuChapitre({ chaine: "clarte-1" });
-    expect(juges).toEqual([
-      "L12-clarte",
-      "H-harmonie",
-      "X-exactitude",
-      "V-voix",
-      "L-lecteur",
-    ]);
+    expect(juges).toEqual(["L12-clarte", "H-harmonie", "X-exactitude", "V-voix", "L-lecteur"]);
     expect(juges).toEqual(JUGES_CHAPITRE_CLARTE);
     for (const ancien of JUGES_CHAPITRE_ANCIENS) expect(juges).not.toContain(ancien);
   });
@@ -145,7 +145,7 @@ describe("contexteDuJugeClarte", () => {
 
   it("X : sans R3, aucun fait n'est présenté comme établi", () => {
     const ctx = contexte();
-    ctx.outputs.delete("R3");
+    (ctx.outputs as Map<string, unknown>).delete("R3");
     const sortie = contexteDuJugeClarte("X-exactitude", ctx, 1) ?? "";
     expect(sortie).toContain("FAIT-CONFIRME-ABC");
     expect(sortie).toMatch(/non recoupé/i);

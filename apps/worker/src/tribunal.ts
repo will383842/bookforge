@@ -67,6 +67,16 @@ import {
 } from "./execute";
 import { consignesClarte } from "./clarte/consignes";
 import {
+  JUGES_CHAPITRE_ANCIENS,
+  contexteDuJugeClarte,
+  decideLoopClarte,
+  empreinteTexte,
+  estClarte,
+  jugesDuChapitre,
+  passeDuJuge,
+  verdictCompte,
+} from "./clarte/juges";
+import {
   cleBancJ16,
   cleJugeChapitre,
   cleJugeDeLangue,
@@ -81,21 +91,8 @@ import { markRun } from "./run";
 
 /* ============================================================== les juges actifs */
 
-/** Juges de CHAPITRE (docs/08 §3 : « ChapterVersion : J1-J10, J14, J15 (selon moule) »). */
-const CHAPTER_JUDGES = [
-  "J1-enfant",
-  "J2-anti-jargon",
-  "J3-exactitude",
-  "J4-coherence",
-  "J5-anti-redondance",
-  "J6-ennui",
-  "J7-originalite",
-  "J8-voix-auteur",
-  "J9-langue",
-  "J10-structure",
-  "J14-transformation",
-  "J15-tension",
-] as const;
+/** Juges de CHAPITRE : `JUGES_CHAPITRE_ANCIENS` (clarte/juges.ts) ; `jugesDuChapitre` choisit selon l'option. */
+const CHAPTER_JUDGES = JUGES_CHAPITRE_ANCIENS;
 
 /** Double jury final (docs/08 §2.4) + les juges du manuscrit complet (docs/08 §3). */
 const DOUBLE_JURY_JUDGES = [
@@ -141,9 +138,11 @@ async function loadJudges(
   keys: readonly string[],
   mold: MoldConfig,
   locale: string,
+  /** Faux en `clarte-1` : la liste n'a ni J1, ni J3, ni J14 à remplacer par les juges fiction. */
+  substituerFiction = true,
 ): Promise<ActiveJudge[]> {
   let voulu = [...keys];
-  if (mold.fiction) {
+  if (mold.fiction && substituerFiction) {
     voulu = voulu.filter(
       (key) => !["J1-enfant", "J3-exactitude", "J14-transformation"].includes(key),
     );
@@ -357,7 +356,14 @@ export async function runChapterTribunal(
     );
   }
 
-  const juges = await loadJudges(prisma, CHAPTER_JUDGES, ctx.mold, locale);
+  // `clarte-1` : cinq juges (quatre bloquants et le lecteur), sans substitution fiction.
+  const clarte = estClarte(ctx.options);
+  const juges = await loadJudges(prisma, jugesDuChapitre(ctx.options), ctx.mold, locale, !clarte);
+  const passeDe = clarte ? passeDuJuge : passForJudge;
+  const decider = clarte ? decideLoopClarte : decideLoop;
+  // L'empreinte du texte À JUGER (après le garde-fou de lisibilité) : en `clarte-1`, un verdict
+  // ne compte que pour ce texte-là (D-196).
+  const empreinteCourante = empreinteTexte(texte);
 
   // -------------------------------------------------------- reprise / arbitrage
   //
@@ -367,11 +373,17 @@ export async function runChapterTribunal(
   // le monde avait parlé : un Tribunal amputé de moitié, silencieusement, l'exact
   // contraire de docs/08. La boucle ci-dessous relit les verdicts existants de CHAQUE
   // boucle et ne rejoue que les juges qui manquent.
-  const dejaRendus = await prisma.verdict.findMany({
+  const tousRendus = await prisma.verdict.findMany({
     where: { runId, targetType: "chapter_version", targetId },
     orderBy: { loop: "asc" },
   });
+  // Les verdicts qui COMPTENT pour ce texte. Ancienne chaîne : tous. Les autres restent
+  // comptés dans `derniereBoucleTous` : un verdict périmé ne remet pas le compteur à zéro.
+  const dejaRendus = tousRendus.filter((verdict) =>
+    verdictCompte(verdict, empreinteCourante, ctx.options),
+  );
   const derniereBoucle = dejaRendus.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+  const derniereBoucleTous = tousRendus.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
   const boucleComplete = (boucle: number): boolean => {
     const rendus = new Set(
       dejaRendus.filter((verdict) => verdict.loop === boucle).map((verdict) => verdict.judgeKey),
@@ -444,7 +456,7 @@ export async function runChapterTribunal(
       }));
       const passes = new Set<RewritePass>();
       for (const verdict of refusAReecrire) {
-        const pass = passForJudge(verdict.judgeKey);
+        const pass = passeDe(verdict.judgeKey);
         if (pass !== undefined) passes.add(pass);
       }
       for (const pass of passes) {
@@ -460,7 +472,7 @@ export async function runChapterTribunal(
           select: { id: true },
         });
         if (dejaAppliquee !== null) continue;
-        const verdictsDeLaPasse = verdictsEchec.filter((v) => passForJudge(v.judgeKey) === pass);
+        const verdictsDeLaPasse = verdictsEchec.filter((v) => passeDe(v.judgeKey) === pass);
         texte = await appliquerPasse(
           deps,
           runId,
@@ -484,7 +496,29 @@ export async function runChapterTribunal(
   // Le point de départ est la dernière boucle INCOMPLÈTE s'il y en a une (salve coupée par
   // une pause quota) ; sinon la boucle suivant la dernière complète.
   const premiereBoucle =
-    derniereBoucle > 0 && !boucleComplete(derniereBoucle) ? derniereBoucle : derniereBoucle + 1;
+    derniereBoucle > 0 && derniereBoucle === derniereBoucleTous && !boucleComplete(derniereBoucle)
+      ? derniereBoucle
+      : derniereBoucleTous + 1;
+  if (premiereBoucle > MAX_JUDGE_LOOPS) {
+    // `clarte-1` seulement : trois boucles sont consommées (verdicts périmés compris) et le texte
+    // a changé depuis. Le compteur ne repart pas de zéro : arbitrage humain, aucun appel payé.
+    const derniers = tousRendus.filter((verdict) => verdict.loop === derniereBoucleTous);
+    const refus = derniers.filter((verdict) => {
+      const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
+      return (juge?.blocking ?? false) && !verdict.passed && !verdict.humanOverride;
+    });
+    const aArbitrer = (refus.length > 0 ? refus : derniers).map((verdict) => verdict.judgeKey);
+    await demanderArbitrage(deps, runId, targetId, aArbitrer);
+    return {
+      converged: false,
+      loops: derniereBoucleTous,
+      readability: lisibilite.metrics,
+      readabilityBreaches: lisibilite.breaches,
+      verdictsRendered: 0,
+      failedJudges: aArbitrer,
+      arbitrated: false,
+    };
+  }
 
   let verdictsRendered = 0;
   /**
@@ -524,9 +558,13 @@ export async function runChapterTribunal(
           targetType: "chapter_version",
           targetId,
           text: texte,
-          readingContract: readingContract(ctx),
+          // `clarte-1` : L12 et le lecteur lisent le texte seul ; la promesse va à X seulement.
+          readingContract:
+            !clarte || juge.key === "X-exactitude" ? readingContract(ctx) : undefined,
           calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
-          extraContext: contexteDuJuge(juge.key, ctx),
+          extraContext: clarte
+            ? contexteDuJugeClarte(juge.key, ctx, chapterIndex)
+            : contexteDuJuge(juge.key, ctx),
         },
         meta: { runId, stepKey: cleJugeChapitre(juge.key, chapterIndex, boucle) },
         threshold: juge.threshold,
@@ -554,6 +592,7 @@ export async function runChapterTribunal(
           score: outcome.score,
           charges: outcome.payload.charges as never,
           passed: outcome.passed === true,
+          textHash: empreinteTexte(texte),
         },
       });
       verdictsRendered += 1;
@@ -570,7 +609,7 @@ export async function runChapterTribunal(
       });
     }
 
-    const decision = decideLoop(vues, boucle);
+    const decision = decider(vues, boucle);
     if (decision.kind === "converged") {
       // Les métriques archivées décrivent le texte FINAL, pas la version d'avant les
       // boucles : W1/W2/W3 ont pu réécrire le chapitre, et le rapport du checkpoint doit
@@ -625,7 +664,7 @@ export async function runChapterTribunal(
        * contraire au contrat des gabarits eux-mêmes : « les verdicts des juges de FOND »
        * (W1), « reproches de style » (W2), « Juge Enfant » (W3).
        */
-      const verdictsDeLaPasse = verdictsEchec.filter((v) => passForJudge(v.judgeKey) === pass);
+      const verdictsDeLaPasse = verdictsEchec.filter((v) => passeDe(v.judgeKey) === pass);
       texte = await appliquerPasse(
         deps,
         runId,
@@ -1455,6 +1494,7 @@ export async function runPiecesTribunal(
           score: outcome.score,
           charges: outcome.payload.charges as never,
           passed: outcome.passed === true,
+          textHash: empreinteTexte(texte),
         },
       });
       vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
@@ -1703,6 +1743,7 @@ export async function runRejudgeDiff(
           score: outcome.score,
           charges: outcome.payload.charges as never,
           passed: outcome.passed === true,
+          textHash: empreinteTexte(chapitre.content),
         },
       });
       vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
@@ -1813,6 +1854,7 @@ export async function runDoubleJury(
         score: outcome.score,
         charges: outcome.payload.charges as never,
         passed: outcome.passed === true,
+        textHash: empreinteTexte(manuscritMelange),
       },
     });
     vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });

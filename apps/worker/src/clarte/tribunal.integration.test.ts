@@ -24,11 +24,7 @@ import { loadTemplates } from "@bookforge/prompts";
 import { buildContext, upsertPiece, type ExecutorDeps } from "../execute";
 import { launchRun } from "../run";
 import { runChapterTribunal } from "../tribunal";
-import {
-  JUGES_CHAPITRE_ANCIENS,
-  JUGES_CHAPITRE_CLARTE,
-  empreinteTexte,
-} from "./juges";
+import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE, empreinteTexte } from "./juges";
 
 const log = createLogger({ name: "clarte-tribunal-integration", level: "error" });
 
@@ -249,6 +245,39 @@ describe("tribunal de chapitre, clarte-1", () => {
     const { ctx: ctx2 } = await buildContext(reprise, runId, ETAPE);
     const r = await runChapterTribunal(reprise, runId, ctx2, 1);
     expect(r.verdictsRendered).toBe(5);
+  });
+});
+
+describe("tribunal de chapitre, limite de boucles", () => {
+  it("trois boucles consommées sur un autre texte : arbitrage, aucun juge repayé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true);
+    // Trois boucles de verdicts PÉRIMÉS (autre empreinte), la dernière avec un refus de V.
+    for (let boucle = 1; boucle <= 3; boucle += 1) {
+      for (const cle of JUGES_CHAPITRE_CLARTE) {
+        await client.verdict.create({
+          data: {
+            runId,
+            judgeKey: cle,
+            language: "fr",
+            targetType: "chapter_version",
+            targetId: "chapitre:1",
+            loop: boucle,
+            score: 5,
+            charges: [],
+            passed: !(boucle === 3 && cle === "V-voix"),
+            textHash: empreinteTexte("un tout autre texte"),
+          },
+        });
+      }
+    }
+    const deps = executeur(JUGES_CHAPITRE_CLARTE);
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE);
+    const r = await runChapterTribunal(deps, runId, runCtx, 1);
+    expect(r.converged).toBe(false);
+    expect(r.verdictsRendered).toBe(0);
+    expect(r.failedJudges).toEqual(["V-voix"]);
+    expect(await client.verdict.count({ where: { runId } })).toBe(15);
   });
 });
 
