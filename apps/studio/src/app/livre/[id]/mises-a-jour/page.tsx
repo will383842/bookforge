@@ -21,9 +21,12 @@ export default async function OngletMisesAJour({
     <div className="space-y-6">
       <div className="space-y-2">
         <h1 className="font-edition text-2xl font-semibold tracking-tight">Mettre à jour</h1>
-        <p className="max-w-prose text-sm text-encre-douce" data-testid="mises-a-jour-lecture-seule">
-          Les anciens livres sont en lecture seule : aucune mise à jour ne se lance depuis cet écran.
-          Pour fabriquer une nouvelle édition, passe par « Nouveau livre ».
+        <p
+          className="max-w-prose text-sm text-encre-douce"
+          data-testid="mises-a-jour-lecture-seule"
+        >
+          Les anciens livres sont en lecture seule : aucune mise à jour ne se lance depuis cet
+          écran. Pour fabriquer une nouvelle édition, passe par « Nouveau livre ».
         </p>
       </div>
     </div>
