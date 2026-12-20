@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { TRIM_FORMATS, gouttiereIn } from "@bookforge/fabrication";
 import { schemaModeleSchema, type SchemaModele } from "@bookforge/shared";
 import { wcagContrastRatio } from "../color.js";
 import {
@@ -7,7 +8,7 @@ import {
   fermerControle,
   PALETTES,
   TexteTropLongError,
-  zoneTexteMm,
+  zoneTexteDuFormat,
 } from "./index.js";
 
 const t = (id: string, texte: string) => ({ id, texte });
@@ -214,14 +215,14 @@ function jeux(): Jeu[] {
   ];
 }
 
-/** Zone de texte réelle (print.css : 0,6 + 0,75 po en hauteur, 0,5 + 0,55 po en largeur). */
-const FORMATS = (
-  [
-    { nom: "5x8", l: 5, h: 8 },
-    { nom: "5,5x8,5", l: 5.5, h: 8.5 },
-    { nom: "6x9", l: 6, h: 9 },
-  ] as const
-).map((f) => ({ nom: f.nom, ...zoneTexteMm(f.l, f.h) }));
+/**
+ * Zone de texte réelle, tirée de `formats.ts` (aucune marge copiée ici). Livre de 200 pages :
+ * gouttière 0,625 po, plus étroite que celle d'un livre court, donc plus exigeant pour le test.
+ */
+const FORMATS = (["5x8", "5.5x8.5", "6x9"] as const).map((id) => ({
+  nom: id === "5.5x8.5" ? "5,5x8,5" : id,
+  ...zoneTexteDuFormat(TRIM_FORMATS[id], 200),
+}));
 
 afterAll(fermerControle);
 
@@ -350,6 +351,50 @@ describe("dessiner : texte trop long", () => {
   });
 });
 
+describe("poche 11 × 18 cm : les quatre modèles se dessinent vraiment", () => {
+  // Zone la plus étroite du poche : livre de 700 pages (gouttière 0,75 po), tirée de formats.ts.
+  const zone = zoneTexteDuFormat(TRIM_FORMATS["4.33x7.09"], 700);
+  const court = jeux().find((j) => j.nom === "court");
+  it("le jeu de textes courts couvre les quatre modèles", () => {
+    expect(court?.d.map((x) => x.modele).sort()).toEqual([
+      "arbre",
+      "comparaison",
+      "etapes",
+      "liste",
+    ]);
+  });
+  for (const mode of ["imprime", "ebook"] as const) {
+    it(`textes courts · poche · ${mode} : aucun refus, aucun problème, sur chacun des quatre modèles`, async () => {
+      for (const x of court?.d ?? []) {
+        // Pas de try/catch : un refus (TexteTropLongError) fait ÉCHOUER le test.
+        const svg = dessiner(x, {
+          largeurMm: zone.largeurMm,
+          hauteurMaxMm: zone.hauteurMaxMm,
+          mode,
+        });
+        expect(svg, x.modele).toMatch(/^<svg /);
+        const r = await controlerSchema(svg);
+        expect(r.problemes, x.modele).toEqual([]);
+      }
+    }, 60_000);
+  }
+  it("des textes longs sont refusés avec une consigne de raccourcir, jamais rétrécis", () => {
+    const long = jeux().find((j) => j.nom === "long-accents");
+    let refus = 0;
+    for (const x of long?.d ?? []) {
+      try {
+        dessiner(x, { largeurMm: zone.largeurMm, hauteurMaxMm: zone.hauteurMaxMm, mode: "ebook" });
+      } catch (e) {
+        expect(e).toBeInstanceOf(TexteTropLongError);
+        expect((e as TexteTropLongError).caracteresARetirer).toBeGreaterThan(0);
+        expect((e as Error).message).toMatch(/raccourc|retir/i);
+        refus += 1;
+      }
+    }
+    expect(refus).toBeGreaterThan(0);
+  });
+});
+
 describe("controlerSchema : mesure dans le navigateur", () => {
   for (const jeu of jeux()) {
     for (const f of FORMATS) {
@@ -432,18 +477,29 @@ describe("controlerSchema : mesure dans le navigateur", () => {
 
 describe("zone de texte du format", () => {
   it("donne la colonne réelle et la moitié de la zone de texte, pas de la page", () => {
-    const f5x8 = zoneTexteMm(5, 8);
-    // 5 − 0,5 − 0,55 = 3,95 po ; (8 − 0,6 − 0,75) / 2 = 3,325 po
-    expect(f5x8.largeurMm).toBeCloseTo(3.95 * 25.4, 6);
-    expect(f5x8.hauteurMaxMm).toBeCloseTo(3.325 * 25.4, 6);
-    expect(f5x8.hauteurMaxMm).toBeLessThan((8 / 2) * 25.4);
-    const f6x9 = zoneTexteMm(6, 9);
-    expect(f6x9.largeurMm).toBeCloseTo(4.95 * 25.4, 6);
-    expect(f6x9.hauteurMaxMm).toBeCloseTo(3.825 * 25.4, 6);
+    for (const id of ["5x8", "5.5x8.5", "6x9"] as const) {
+      const f = TRIM_FORMATS[id];
+      const z = zoneTexteDuFormat(f, 120);
+      expect(z.largeurMm).toBeCloseTo((f.widthIn - f.marges.outerIn - gouttiereIn(120)) * 25.4, 6);
+      expect(z.hauteurMaxMm).toBeCloseTo(
+        ((f.heightIn - f.marges.topIn - f.marges.bottomIn) / 2) * 25.4,
+        6,
+      );
+      expect(z.hauteurMaxMm).toBeLessThan((f.heightIn / 2) * 25.4);
+    }
+  });
+  it("zone du format poche tirée de formats.ts : marges et gouttière du livre", () => {
+    const f = TRIM_FORMATS["4.33x7.09"];
+    const z = zoneTexteDuFormat(f, 120);
+    expect(z.largeurMm).toBeCloseTo((4.33 - f.marges.outerIn - gouttiereIn(120)) * 25.4, 6);
+    expect(z.hauteurMaxMm).toBeCloseTo(((7.09 - f.marges.topIn - f.marges.bottomIn) / 2) * 25.4, 6);
+    // un livre épais a une gouttière plus large : la colonne rétrécit
+    expect(zoneTexteDuFormat(f, 700).largeurMm).toBeLessThan(z.largeurMm);
   });
   it("refuse un format absurde", () => {
-    expect(() => zoneTexteMm(0.5, 8)).toThrow();
-    expect(() => zoneTexteMm(5, Number.NaN)).toThrow();
+    const f = TRIM_FORMATS["6x9"];
+    expect(() => zoneTexteDuFormat({ ...f, widthIn: 0.5 }, 120)).toThrow();
+    expect(() => zoneTexteDuFormat({ ...f, heightIn: Number.NaN }, 120)).toThrow();
   });
 });
 

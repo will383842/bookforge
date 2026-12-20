@@ -7524,9 +7524,7 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
-## D-175 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
-
-## 3.8e — Mes livres, Suivi, accords (écarts et choix)
+## D-176 — Mes livres, Suivi, accords (écarts et choix)
 
 - **Source choisie dans `lib/livres/serveur.ts`, pas dans `lib/source/index.ts`.** `BOOKFORGE_CONSOLE_SOURCE=exemples` (refusée en production sauf `BOOKFORGE_E2E=1`) est lue par `choisirSource` (`lib/source-exemples/`). `index.ts` et `actions.ts` de 3.8b ne sont pas dans la liste de 3.8e : les écrans passent par `lib/livres/actions.ts`, qui appelle `envoyerCommande` en production et la source factice seulement en mode exemples.
 - **« Prise en compte ».** `commandesTraitees` n'existe pas encore dans `etat.json` (3.8a, point F de CONSIGNE-3-8B). L'écran montre « En attente de prise en compte » après l'envoi, et ne dit jamais « fait ». La lecture de `commandesTraitees` reste à brancher quand le contrat l'ajoute (non vérifié). Les refus visibles sont ceux de `envoyer` (empreinte périmée, état incompatible, raison du moteur).
@@ -7537,10 +7535,6 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Aucun lien « Ajouter une langue »** tant que l'onglet Langues n'est pas disponible (règle 10).
 - **Remarques et identifiants** : remarque gardée en `localStorage` (clé avec empreinte) ; un identifiant de commande par intention, créé par le serveur à l'affichage.
 - **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
-
-## D-180 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
-
-## D-176 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 ## D-168 — Cinquième profil de narration, neutre (4a.3-A)
 
@@ -7646,9 +7640,26 @@ le proxy : tout `Host` autre que `127.0.0.1:<port>`/`localhost:<port>` reçoit 4
 scripts ; le test Playwright « sans violation » le détecte. Non traités ici (autres tâches) :
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
 
+## D-177 — Dépenses, Réglages, Styles de la console
+
+**Quoi.** (1) Les cartes de styles vivent dans `apps/studio/src/lib/reglages-console/styles.ts` : il n'existe pas encore de registre partagé de styles (il viendra de la tâche 4a.3). Les noms ne servent qu'à l'écran de Will ; descriptions et exemples ne les citent pas, et chaque exemple est écrit pour l'outil (test automatique). (2) Les formats de papier proposés dans Réglages sont quatre formats d'impression courants, listés dans `constantes.ts`, en attendant une liste unique côté moteur. (3) Les dépenses lisent la source par `SourceLivres.listerLivres()` ; la source actuelle ignore sans le dire un livre à l'état invalide : l'agrégat sait signaler des livres manquants (`manquants`), mais ne peut en détecter que ceux dont un montant n'est pas un entier, tant que 3.8b ne les remonte pas. (4) La source factice des tests est lue ici par `lib/depenses/mode.ts` + `livres.ts` (mêmes règles que celle de 3.8e : variable `BOOKFORGE_CONSOLE_SOURCE=exemples`, refusée en production sans `BOOKFORGE_E2E=1`), car `lib/source-exemples/` n'est pas encore fusionnée. (5) L'ancien écran Réglages (lecture seule, base Postgres) est déplacé sans changement sous `/reglages/avances`. (6) `navigation.test.ts` et `coque.spec.ts` supposaient Styles et Dépenses absents du menu : une ligne mise à jour dans chacun, rien d'affaibli.
+
+**Pourquoi.** Ne pas bloquer sur des tâches voisines, ne rien inventer de partagé.
+
+**Impact.** À reprendre une fois 3.8e fusionnée : remplacer `livres.ts` par la source d'exemples commune. Le détail par mois reste « non mesuré » tant que `etat.json` ne le donne pas.
+
+## D-177 bis — Corrections de la relecture de la PR 31
+
+- **Livres illisibles.** `SourceLivres.listerLivresEtNonLus()` rend les livres ET ceux qu'on n'a pas pu lire (avec une raison). `listerLivres` ne change pas (la PR 24 corrige ce fichier en même temps). La page Dépenses ne dit plus jamais « Total » ni « Aucune dépense » quand un livre manque.
+- **Plafond par langue.** `depense.plafondCentimes` = total de TOUTES les langues (commentaire dans `etat.ts`, schéma inchangé). Plafond du français = ce total moins la somme des `langues[].plafondCentimes` ; négatif = « plafond non mesuré ».
+- **Papiers.** Clés `5x8`, `5.5x8.5`, `6x9` (PR 18). Un ancien fichier de réglages en libellé « cm » est relu avec la clé la plus proche (13,34 → 5.5x8.5) au lieu d'être mis de côté.
+- **Réglages sans effet.** Le nouveau livre (PR 36) ne les lit pas encore : l'écran le dit (« pas encore branché »). À brancher dans la PR 36 (point 10 de sa revue).
+- **Styles.** Deux listes coexistent encore (écran Styles ici, registre de la PR 30 pour le nouveau livre). Source unique voulue : `packages/shared/src/questionnaire/styles.ts` ; le branchement se fait APRÈS la fusion de la PR 30, sans recopier la liste. NON FAIT ici.
+- **Source factice.** `lib/source/exemples.ts` remplace `lib/depenses/mode.ts` ; `BOOKFORGE_EXEMPLES_NON_LUS` (identifiants simples, refusé en production) sert aux tests d'écran.
+- **Tests navigateur.** Un serveur dédié par test (`tests/e2e-ui/serveur-dedie.ts`), dossier jetable, source factice : plus aucun test sauté.
 - **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
 
-## 3.8h Amazon : corrections après relecture (PR 32)
+## D-180 — Amazon (3.8h) : corrections après relecture (PR 32)
 
 - **Onglet Amazon `disponible: true` maintenu** : après la refusion de 3.8e (layout qui choisit
   d'après l'origine, source d'exemples), un livre GitHub ne donne plus de page introuvable.
@@ -7860,6 +7871,28 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
 
+## D-175 — Corrections de la PR 33 (Lire et commenter)
+
+## D-174 — Format poche 11 × 18 cm côté moteur (6.8)
+
+**Quoi.** Clé `4.33x7.09` (« Poche, 11 × 18 cm ») ajoutée à `TRIM_FORMAT_IDS` et `TRIM_FORMATS` ; acceptée par `scripts/lib/livre-github/lancer.ts`. Marges haute 0,5, basse 0,65, extérieure 0,375 po ; corps 9 pt, interligne 14,5 pt ; figure 3,9 po au plus.
+
+**Minimums KDP (aides G201834180 et GVBQ3CMEQW3W2VL6, lues le 20/12).** Largeur 4 à 8,5 po, hauteur 6 à 11,69 po, marges extérieures 0,375 po avec fond perdu, reliure 0,375 / 0,5 / 0,625 / 0,75 / 0,875 par paliers. Un test compare les quatre formats et `gouttiereIn` page par page à ces valeurs. Retirés de `A_CONFIRMER` : les marges et les bornes de gouttière (prouvées). Reste : le nombre maximal de pages d'une taille personnalisée (non publié).
+
+**Mesure réelle de la colonne (corps 9 pt, 0,5 em par signe, comme le contrôle d'empagement).** 55 signes jusqu'à 150 pages, 53 jusqu'à 400, 51 jusqu'à 700 (mesuré sur le rendu réel, Chromium). Au-delà de 700 pages : 49 signes (gouttière 0,875 po), sous le plancher de 50. Le rendu réel (Chromium) passe sans contrôle rouge à 120, 200 et 450 pages.
+
+**Choix.** Couverture : aucune modification, la géométrie dérive déjà de la table ; test ajouté pour le poche (dos de 24 à 500 pages, code-barres dans la quatrième, texte de dos interdit si dos mince). Schémas : `zoneTexteDuFormat(format, pages)` ajoutée dans `packages/visuals/src/modeles/format.ts`, qui lit les marges de `formats.ts` (aucune marge copiée en plus). L'ancienne `zoneTexteMm` (marges codées) est SUPPRIMÉE (correction PR 39) : ses tests sont passés à `zoneTexteDuFormat` sur les formats réels, avec une gouttière de 200 pages (0,625 po) plus exigeante que l'ancienne. Un schéma trop chargé pour le poche reste refusé (`TexteTropLongError`, consigne de raccourcir), jamais rétréci.
+
+**Impact.** Les trois formats existants et un livre sans format ne changent pas (valeurs figées par test, rendu réel inchangé). Aucun fichier interdit touché.
+
+**Corrections de la PR 39 (arbitrage du pilote, 20/12).**
+
+- **Folio.** Mesuré sur rendu réel, l'encre du folio du poche était à 6,61 mm du bord bas (minimum KDP 6,35 mm). `bottomIn` du poche passe de 0,6 à 0,65 po : 7,14 mm. Nouveau test sur les QUATRE formats : encre du folio à 6,85 mm au moins (mesure `folios` de `renderPrintPdf`, sur pixels). Mesures : 5×8 7,67 mm ; 5,5×8,5 7,67 mm ; 6×9 7,94 mm ; poche 7,14 mm. Les trois anciens formats ne bougent pas.
+- **Poche de plus de 700 pages.** Le contrôle d'empagement (50 à 85 signes) n'est PAS relâché : le livre ne sort pas. Un livre fait au plus 50 000 mots, donc ce cas n'arrive pas par la console. Si cela arrive, le contrôle rouge dit « le livre est trop long pour le format poche, choisis un format plus grand » (testé en rendu réel à 750 pages ; 700 pages passe).
+- **Protection des schémas : PAS ENCORE EFFECTIVE.** `zoneTexteDuFormat` n'est appelée que par des tests. La chaîne en service raisonne encore en 6×9 (`packages/visuals/src/postprocess.ts`, gabarit `I2-concepteur-schema.md`, `apps/worker/src/context.ts`, `J18-juge-maquette.md`) : un schéma conçu pour 6×9 est réduit au poche. Le branchement est ajouté à la tâche 6.2-B2.
+- **Schémas au poche.** Les quatre modèles se dessinent réellement au poche (700 pages, zone la plus étroite) avec des textes courts : tout refus fait échouer le test. Les textes longs sont refusés avec consigne de raccourcir.
+- **Estimation des pages** (`packages/fabrication/src/pages.ts`, indépendante du format) : tâche à part, 6.10 (calcul selon le format, recalcul de la couverture hors tolérance).
+
 ## D-179 — Écrans Schémas et Couverture : corrections de la relecture de la PR 35 (3.8g)
 
 **Quoi.** (1) Ordre de fusion : `lot-1-clarte`, puis PR 16 (coque), puis PR 25 (suivi) ; cette PR se fusionne APRÈS la PR 25 (le gabarit `livre/[id]` qui sait lire un livre de la console vient d'elle). Pas de test « dans l'ordre inverse ». (2) « À refaire » passe par `envoyerLaCommande` / `verifierLaCommande` de `lib/livres/actions.ts` ; une commande « incertaine » reste incertaine à l'écran (même identifiant au réessai), jamais « envoyée ». (3) Suivi jusqu'à l'issue par `suivreCommande` (`lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f) : lecture espacée (4 s puis jusqu'à 30 s), arrêtée onglet caché, bornée à 60 lectures ; acceptée → remarque effacée et page relue ; refusée → raison du moteur affichée, remarque gardée. (4) Remarque gardée localement (`lib/livres/remarque.ts`, PR 25) sous une clé par livre et schéma SANS l'empreinte : on préfère restaurer la saisie sur un schéma dont l'empreinte a changé plutôt que la perdre. (5) Source factice unique : `chargerEtat` lit `sourceConsole()` en mode exemples ; la seconde lecture des exemples est supprimée. (6) Image déposée : elle l'emporte dans TOUTES les vues et l'écran dit laquelle est montrée (l'état du livre ne date pas l'image GitHub, on ne peut pas comparer) ; adresse versionnée par empreinte des octets ; vue face = moitié droite exacte. (7) Contrôle d'image : en-tête PNG de 13 octets, au plus 80 millions de points, taille contrôlée avant lecture ; dépôt refusé pour un livre inconnu ou illisible. Écran : « proportions conformes » (seul le rapport est contrôlé). (8) Ports d'essai : 4800 (schémas) et 4801 (couverture), 4794 étant pris par la PR 36 et 4795 par la PR 25.
@@ -7945,7 +7978,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 - Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
   `neutraliserReponses` (3.5-b les reprend).
 
-## D-3.8e-PR25 — Suivi : corrections de la relecture de la PR 25
+## D-176 bis — Suivi : corrections de la relecture de la PR 25
 
 **Quoi.** (1) Une commande envoyée est suivie jusqu'à son issue : l'état du livre est relu (5 s puis toutes les 20 s, 12 lectures au plus, jamais onglet caché) et `commandesTraitees` est rapprochée par identifiant avec `lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f (aucune seconde logique). Après la borne : « actualise ». (2) Un identifiant par intention : le même seulement pour un nouvel essai strictement identique après « incertaine » ; sinon un nouvel identifiant demandé au serveur. Plus de repli sur l'identifiant d'une autre commande. (3) La remarque gardée localement est effacée seulement à l'issue « acceptée », aussi dans « À revoir : partie ». (4) Donnée du cache : gestes et réponses désactivés, avec la raison. (5) Livres illisibles : la vraie source les rend déjà dans `problemes` (3.8b fusionnée) ; l'écran les affiche, la détection par `"listerIllisibles" in s` ne sert plus qu'à la source d'exemples, typée. (6) Date de dernière lecture : `null` quand aucune lecture n'a réussi. (7) Origine invalide : message propre, jamais « Ancien livre ».
 
@@ -7972,3 +8005,22 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 **Écart.** Le test « un studio déjà construit n'est pas reconstruit » fournit désormais un état enregistré identique à l'actuel (sans état, `up` recompile par principe) ; son assertion n'est pas affaiblie.
 
 **Impact.** Seul `packages/cli` change. Premier `up` après cette mise à jour : une recompilation. Les modifications hors `apps/studio` et `packages` (ex. `package.json` racine) ne sont pas suivies.
+## D-181 — Écran « Langues » (3.8j)
+
+Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
+
+## D-177 ter — Styles et papiers à source unique, Nouveau livre lit les Réglages (PR 31)
+
+- **Styles** : un module de présentation pour le studio (`apps/studio/src/lib/styles-presentation.ts` : nom affiché, description, exemple écrit pour l'outil), indexé par les clés du registre commun `packages/shared/src/questionnaire/styles.ts` (non modifié). Les deux listes locales (écran Styles, `STYLES_PRETS`) sont supprimées. Le module garde les clés EN LOCAL : l'index de `@bookforge/shared` tire le journal et d'autres modules serveur, que le navigateur ne doit pas recevoir. Un test devient rouge si une clé du registre n'a pas de présentation. La commande ne porte que la clé.
+- **Anciens brouillons** : `williams-jullin` → `voix-de-l-auteur`, `direct-et-chiffre` → `frontal-provocateur`, `dialogue-qui-enseigne` → `fable-a-deux-mentors`, `chaleureux` → `anecdotes-bienveillantes`, remplacés à la lecture (jamais perdus). `franc-qui-bouscule` n'a pas d'équivalent : la clé reste dans le fichier, l'écran Style dit « n'existe plus, choisis-en un autre ».
+- **Papiers** : une liste (`apps/studio/src/lib/papiers.ts`), lue par Réglages et Nouveau livre ; `papiers.test.ts` la garde contre `TRIM_FORMAT_IDS` (moteur). « 11 × 18 cm, format poche » NON ajouté : la PR 39 n'est pas fusionnée.
+- **Nouveau livre lit les Réglages** : `creerBrouillonAvecAvis()` (serveur) passe papier, paiement, plafond, auteur à `brouillonVide()`. Aucun réglage « nombre de mots » n'existe : la longueur reste à 25 000. Réglages absents : valeurs actuelles. Illisibles : valeurs actuelles et message à l'écran (`?reglages=illisibles`). Un brouillon déjà créé ne change jamais.
+- La note de la page Réglages « pas encore branché » ne vise plus que l'e-mail d'alerte, lu par aucun code.
+- Numérotation : l'entrée D-161 de DECISIONS.md est celle de la tâche 3.8b (fusionnée dans cette branche), pas celle de cette PR ; elle n'est pas renumérotée.
+
+## D-183 : l'attente d'image de couverture dans le contrat de la console (7.1-B0)
+
+- **Quoi** : `etat.json` porte un champ facultatif `attenteCouverture` (mode, empreinte et chemin de la demande, cotes). Deux commandes s'ajoutent : `deposer_image_couverture` et `choisir_titre_par_outil`.
+- **Pourquoi** : l'image est créée par l'auteur dans ChatGPT. La console doit dire quelle image est attendue, et refuser une image faite pour une ancienne demande.
+- **Règle** : ce n'est pas un quatrième accord. « À toi de jouer » porte un accord OU une image, jamais les deux.
+- **Impact** : les anciens états et les anciennes commandes restent lisibles. Le branchement et l'écran viennent avec 7.1-B.

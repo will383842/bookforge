@@ -7,14 +7,15 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 1 h 20
+## État au 20/12/2026, 1 h 40
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #2 à #28, #30, #32, #33, #34, #36, #37, #38, #40.
-- En attente de contrôle complet vert, déjà relues : #31 (dépenses, réglages, styles), #35 (schémas, couverture ; D-179), #29 (langues ; D-181, après #32).
-- À relire puis fusionner : #39 (format poche, D-174), #41 (6.4-A), #42 (5.7-A), #43 (6.5-A, 7.2-A), #44 (7.1-A), 3.8k (branche `claude/tache-3-8k-anciens-livres`, D-178).
-- Routines en cours : 3.5-b `trig_013BY38z4dV9wpH9ZKPmQpPE` (branche `claude/tache-3-5b-sommaire-debut`, D-182) ; 7.1-B0 `trig_01YAUcuyDrBnAiij6tWtKGgq` (branche `claude/tache-7-1b0-contrat-couverture`, D-183) ; 3.8k `trig_01HmvPacURReLC5iBpBacAUJ` ; #39 `trig_013xaF8R86m7oLGD2Nkuyxxr`.
-- Numéros de décision : suivante libre D-184.
+- Fusionnées : #2 à #41 et #44, #45. Dernier contrôle complet VERT de la base : `165b55b1`. Les fusions suivantes sont à prouver ensemble par un nouveau contrôle complet.
+- Relues, à fusionner dès leur contrôle complet vert : #43 (6.5-A et 7.2-A), #42 (5.7-A), et la console recompilée si périmée (D-185, branche `claude/tache-up-compilation`).
+- #46 (3.8k) : corrections relues, conformes. **Fusion retenue jusqu'à celle de 3.3-b.**
+- #47 (3.5-b, D-182) : 10 points en correction, `trig_01RsqLADJ4ivMhE8ucRVKj6P`. Ensuite relecture Opus des points 1 à 4, fusion, puis 4a.4-B et 6.10.
+- 3.1 (D-184) : `trig_011e6LU5MFeWVGjNCB5MoX8R`, branche `claude/tache-3-1-livre-github`, partie de celle de #47. Audit Opus avant fusion.
+- Numéros de décision : suivante libre D-186.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), `CONSIGNES-FORMATS.md` (6.9 après 3.3-b, 6.10 après 6.8 et 3.5-b), `CONSIGNES-FIN-DE-LIVRE.md` (parties B, en série).
 - À décider en route : protéger `main` avant 3.1 ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`) ; aligner `lancer` sur le brief.
