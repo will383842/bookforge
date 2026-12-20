@@ -131,7 +131,7 @@ test("les filtres rangent chaque livre une fois et comptent juste", async ({ pag
   await expect(page.getByTestId("carte-ex-ancien")).toBeVisible();
 });
 
-test("un livre terminé montre ses langues faites ; « Ajouter une langue » reste masqué", async ({
+test("un livre terminé montre ses langues faites ; « Ajouter une langue » mène à l'onglet Langues", async ({
   page,
 }) => {
   await page.goto("/");
@@ -141,8 +141,14 @@ test("un livre terminé montre ses langues faites ; « Ajouter une langue » res
   // Norvégien en cours, allemand à mettre à jour : pas « faits ».
   await expect(langues).not.toContainText("NO");
   await expect(langues).not.toContainText("DE");
-  // L'onglet Langues n'existe pas encore (3.8j) : le bouton est masqué, jamais factice.
-  await expect(page.getByText("Ajouter une langue")).toHaveCount(0);
+  // L'onglet Langues existe (3.8j) : le lien est là et mène à lui, jamais factice.
+  await expect(
+    page.getByTestId("carte-ex-termine").getByRole("link", { name: /Ajouter une langue/ }),
+  ).toHaveAttribute("href", "/livre/ex-termine/langues");
+  // Un livre non terminé ne le propose pas.
+  await expect(page.getByTestId("carte-ex-en-cours").getByText("Ajouter une langue")).toHaveCount(
+    0,
+  );
 });
 
 test("« Anciens livres » mène à l'ancienne liste, sans mélanger les nouveaux livres", async ({
