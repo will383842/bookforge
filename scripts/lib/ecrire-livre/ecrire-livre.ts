@@ -25,6 +25,9 @@ export type Issue =
   | "fenetre_fermee"
   | "panne";
 
+/** Au plus 30 secondes, après l'arrêt forcé, pour que le pilotage finisse avant la base. */
+export const DELAI_FIN_PILOTAGE_MS = 30_000;
+
 export const MESSAGE_DEJA_TRAITEE = "Cette demande a déjà été traitée.";
 export const MESSAGE_PANNE = "Le livre n'avance plus : je m'arrête pour ne pas dépenser pour rien.";
 const MESSAGE_PASSAGES =
@@ -64,6 +67,8 @@ export interface DepsEcrireLivre {
   relayer: (passage: number) => Promise<void>;
   /** Se résout à l'arrêt forcé (5 h 35). */
   force: Promise<void>;
+  /** Attente en millisecondes (défaut : `setTimeout`) ; injectable pour les tests. */
+  attendre?: (ms: number) => Promise<void>;
   log?: (message: string) => void;
 }
 
@@ -160,10 +165,22 @@ export async function ecrireLivre(
     return false;
   };
 
+  const pilotage = deps.moteur.piloter(runId, { stopBefore });
+  // Un rejet tardif (base fermée, étape coupée) ne doit JAMAIS rester non géré.
+  const fin_pilotage = pilotage.then(
+    () => undefined,
+    () => undefined,
+  );
   const course: ResultatPilotage | "force" = await Promise.race([
-    deps.moteur.piloter(runId, { stopBefore }),
+    pilotage,
     deps.force.then((): "force" => "force"),
   ]);
+  if (course === "force") {
+    // `stopBefore` refuse désormais toute nouvelle étape : on laisse AU PLUS 30 secondes à
+    // l'étape en cours pour finir avant que l'appelant ferme la base.
+    const attendre = deps.attendre ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    await Promise.race([fin_pilotage, attendre(DELAI_FIN_PILOTAGE_MS)]);
+  }
   const apres = await deps.moteur.compterProgres(runId);
   const progres = apres > avant;
 

@@ -1023,3 +1023,74 @@ describe("motif de la garde et fenêtre du forfait (PR 48, point 10)", () => {
     expect(m.raisons[0]).toMatch(/Crédits épuisés/);
   });
 });
+
+describe("arrêt forcé : le pilotage a au plus 30 secondes pour finir avant la fermeture de la base", () => {
+  const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
+
+  it("attend la fin du pilotage (sans attendre le délai) avant de rendre la main", async () => {
+    let fini = false;
+    let n = 0;
+    const m = moteurSimule({
+      pilotages: [
+        () =>
+          new Promise<ResultatPilotage>((resolve) =>
+            setTimeout(() => {
+              fini = true;
+              resolve(coupe);
+            }, 20),
+          ),
+      ],
+      progres: () => {
+        // La lecture du progrès ne doit venir qu'APRÈS la fin du pilotage.
+        if (n > 0) expect(fini).toBe(true);
+        return n++ * 3;
+      },
+    });
+    const d = deps(m, {
+      force: Promise.resolve() as never,
+      attendre: () => new Promise<void>(() => {}),
+    });
+    const r = await ecrireLivre(d, entree);
+    expect(fini).toBe(true);
+    expect(r.issue).toBe("a_relancer");
+  });
+
+  it("ne dépasse jamais 30 secondes : un pilotage qui ne finit pas n'empêche pas de rendre la main", async () => {
+    const delais: number[] = [];
+    let n = 0;
+    const m = moteurSimule({
+      pilotages: [() => new Promise<ResultatPilotage>(() => {})],
+      progres: () => n++ * 3,
+    });
+    const d = deps(m, {
+      force: Promise.resolve() as never,
+      attendre: async (ms: number) => {
+        delais.push(ms);
+      },
+    });
+    const r = await ecrireLivre(d, entree);
+    expect(delais).toEqual([30_000]);
+    expect(r.issue).toBe("a_relancer");
+  });
+
+  it("un pilotage qui échoue après l'arrêt forcé ne laisse aucun rejet non géré", async () => {
+    const rejets: unknown[] = [];
+    const ecoute = (e: unknown) => rejets.push(e);
+    process.on("unhandledRejection", ecoute);
+    let n = 0;
+    const m = moteurSimule({
+      pilotages: [
+        () =>
+          new Promise<ResultatPilotage>((_, reject) =>
+            setTimeout(() => reject(new Error("fermeture de la base")), 10),
+          ),
+      ],
+      progres: () => n++ * 3,
+    });
+    const d = deps(m, { force: Promise.resolve() as never, attendre: async () => {} });
+    await ecrireLivre(d, entree);
+    await new Promise((r) => setTimeout(r, 40));
+    process.off("unhandledRejection", ecoute);
+    expect(rejets).toEqual([]);
+  });
+});
