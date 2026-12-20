@@ -302,6 +302,23 @@ export async function retirerSchemaDuLivre(
       where: { bookId: entree.bookId, figKey: entree.figKey, type: { in: ["schema", "chart"] } },
       select: { id: true, type: true },
     });
+    // Le nom de la figure dans le journal : « Graphique » pour un graphique, « Schéma » sinon. Un
+    // rejeu (asset déjà écarté) relit le type écarté, pour ne pas changer de nom.
+    const dejaEcartes =
+      assets.length > 0
+        ? []
+        : await tx.asset.findMany({
+            where: {
+              bookId: entree.bookId,
+              figKey: entree.figKey,
+              type: { in: [TYPE_ECARTE.schema, TYPE_ECARTE.chart] },
+            },
+            select: { type: true },
+          });
+    const estGraphique = [...assets, ...dejaEcartes].some(
+      (a) => a.type === "chart" || a.type === TYPE_ECARTE.chart,
+    );
+    const nomFigure = estGraphique ? "Graphique" : "Schéma";
     const memoire = JSON.stringify({ ecarte: { message: entree.message ?? null } });
     for (const asset of assets) {
       await tx.asset.update({
@@ -327,7 +344,7 @@ export async function retirerSchemaDuLivre(
         data: {
           level: doutes.length > 0 ? "warn" : "info",
           scope: `livre:${entree.bookId}`,
-          message: `Schéma « ${entree.figKey} » retiré du livre : ${entree.raison}${suite}`,
+          message: `${nomFigure} « ${entree.figKey} » retiré du livre : ${entree.raison}${suite}`,
           data: {
             bookId: entree.bookId,
             figKey: entree.figKey,

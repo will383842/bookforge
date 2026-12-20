@@ -1297,14 +1297,42 @@ async function regenererVisuel(
   };
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
   exigerPromptConforme(template, compiled, `${stepGraphique}:regen`);
-  const result = await deps.gateway.run({
-    promptKey: "I3-concepteur-graphique",
-    compiled: compiled.content,
-    model: template.model,
-    outputSchema: chartSpecSchema,
-    meta: { runId, stepKey: `${stepGraphique}:regen`, context: `Régénération J11 — ${figKey}` },
-    priority: "background",
-  });
+  // Une régénération déjà payée (coupure après la réponse) est relue du journal, pas repayée.
+  const dejaPayee =
+    deps.reutiliserReponses === true
+      ? await reponseDejaPayee(deps.prisma, {
+          runId,
+          stepKey: `${stepGraphique}:regen`,
+          promptKey: "I3-concepteur-graphique",
+          compiled: compiled.content,
+          outputSchema: chartSpecSchema,
+        })
+      : undefined;
+  const result: LlmResult<unknown> =
+    dejaPayee !== undefined
+      ? {
+          ok: true,
+          data: dejaPayee,
+          usage: {
+            durationMs: 0,
+            resolvedModel: "reponse-reutilisee",
+            fellBack: false,
+            schemaRetries: 0,
+            networkRetries: 0,
+          },
+        }
+      : await deps.gateway.run({
+          promptKey: "I3-concepteur-graphique",
+          compiled: compiled.content,
+          model: template.model,
+          outputSchema: chartSpecSchema,
+          meta: {
+            runId,
+            stepKey: `${stepGraphique}:regen`,
+            context: `Régénération J11 — ${figKey}`,
+          },
+          priority: "background",
+        });
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {
       throw erreurQuota(`Quota atteint (régénération ${figKey}).`, {}, result.failure);

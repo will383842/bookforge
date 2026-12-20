@@ -35,6 +35,7 @@ import {
   ecrireFichiersDepuisPng,
   ecrireFichiersDepuisSvg,
   runControleSchemas,
+  runChartRender,
   runJ11Control,
   runVisualRender,
 } from "../visuals";
@@ -917,6 +918,123 @@ describe("une figure écartée ne revient pas (PR 61, point 2)", () => {
     const r = await runVisualRender({ ...deps, gateway: muet.gateway }, runId, c, 1);
     expect(r.sansObjet).toBe(true);
     expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
+  }, 180_000);
+});
+
+const GRAPHIQUE = "graphique-causes-de-perte";
+const specGraphique = (): unknown => ({
+  figKey: GRAPHIQUE,
+  chartType: "bar",
+  beginAtZero: true,
+  datasets: [
+    {
+      label: "Causes de perte de données",
+      unit: "%",
+      points: [
+        { label: "Panne matérielle", value: 42, factId: "f04" },
+        { label: "Erreur humaine", value: 31, factId: "f05" },
+        { label: "Logiciel malveillant", value: 13, factId: "f08" },
+      ],
+    },
+  ],
+  axes: { xLabel: "Cause", yLabel: "Part des incidents (%)" },
+  message: "Les causes silencieuses de perte pèsent plus lourd que la panne visible.",
+  altText: "Diagramme en barres des causes de perte de données.",
+  caption: "Causes de perte de données.",
+  sourceNote: "FactBase du livre, faits f04, f05, f08.",
+  factIds: ["f04", "f05", "f08"],
+  rationale: "Des parts d'un même tout comparées : des barres.",
+});
+
+/** Un livre `clarte-1` dont le graphique est dessiné (I3) puis rendu, l'image prête à être jugée. */
+async function livreAvecGraphique(client: PrismaClient, titre: string) {
+  const base = await livrePret(client, titre);
+  const { gateway } = passerelle(() => ({ ok: true, data: specGraphique() }));
+  await executeStep({ ...base.deps, gateway }, base.runId, base.etape("I3:graphique:1"));
+  const { ctx: c } = await buildContext(base.deps, base.runId, base.etape("RENDU:graphique:1"));
+  await runChartRender(base.deps, base.runId, c, 1);
+  const asset = await client.asset.findFirstOrThrow({
+    where: { bookId: base.bookId, figKey: GRAPHIQUE },
+  });
+  return { ...base, asset };
+}
+
+describe("un graphique en clarte-1 (PR 61 finitions, points 4 et 7)", () => {
+  it("point 4 : une régénération de graphique déjà payée est relue, pas repayée", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape } = await livreAvecGraphique(client, "Livre graphique repris");
+    await semerVerdict(client, runId, GRAPHIQUE, 1, false);
+    const reponses = (appel: Appel) =>
+      appel.promptKey === "I3-concepteur-graphique" ? specGraphique() : verdict(GRAPHIQUE, true);
+    const journalisee = (data: (a: Appel) => unknown) => {
+      const appels: Appel[] = [];
+      const gateway = {
+        run: async (req: { promptKey: string; compiled: string; meta: { stepKey: string } }) => {
+          const appel = {
+            promptKey: req.promptKey,
+            stepKey: req.meta.stepKey,
+            compiled: req.compiled,
+          };
+          appels.push(appel);
+          const reponse = data(appel);
+          await client.llmCall.create({
+            data: {
+              runId,
+              stepKey: appel.stepKey,
+              promptKey: appel.promptKey,
+              model: "simule",
+              request: appel.compiled,
+              response: JSON.stringify(reponse),
+              durationMs: 1,
+              outcome: "ok",
+            },
+          });
+          return { ok: true, data: reponse };
+        },
+      };
+      return { gateway: gateway as unknown as LlmGateway, appels };
+    };
+    const premiere = journalisee(reponses);
+    const { ctx: c5 } = await buildContext(
+      { ...deps, gateway: premiere.gateway },
+      runId,
+      etape("I5"),
+    );
+    await runJ11Control({ ...deps, gateway: premiere.gateway }, runId, c5);
+    expect(premiere.appels.filter((a) => a.promptKey === "I3-concepteur-graphique")).toHaveLength(
+      1,
+    );
+    // Coupure juste après la régénération payée : le jugement 2 n'a pas eu lieu.
+    await client.verdict.deleteMany({ where: { runId, targetId: GRAPHIQUE, loop: 2 } });
+    await client.asset.updateMany({ where: { figKey: GRAPHIQUE }, data: { approved: false } });
+    const seconde = journalisee(reponses);
+    const reprise = { ...deps, gateway: seconde.gateway, reutiliserReponses: true };
+    const { ctx: c5b } = await buildContext(reprise, runId, etape("I5"));
+    await runJ11Control(reprise, runId, c5b);
+    expect(seconde.appels.filter((a) => a.promptKey === "I3-concepteur-graphique")).toHaveLength(0);
+  }, 240_000);
+
+  it("point 4 : le retrait d'un graphique s'écrit « Graphique », pas « Schéma »", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecGraphique(client, "Livre graphique retiré");
+    await retirerSchemaDuLivre(client, {
+      bookId,
+      figKey: GRAPHIQUE,
+      raison: "le juge de l'image l'a refusé trois fois de suite",
+    });
+    const evenement = await client.appEvent.findFirstOrThrow({
+      where: { scope: `livre:${bookId}` },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(evenement.message).toMatch(/^Graphique « /);
+    // Rejoué : plus d'asset actif, mais l'écart garde son nom de graphique.
+    await retirerSchemaDuLivre(client, {
+      bookId,
+      figKey: GRAPHIQUE,
+      raison: "le juge de l'image l'a refusé trois fois de suite",
+    });
+    const tous = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(tous.every((e) => !e.message.startsWith("Schéma"))).toBe(true);
   }, 180_000);
 });
 
