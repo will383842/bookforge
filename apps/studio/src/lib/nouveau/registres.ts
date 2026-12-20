@@ -6,10 +6,9 @@
  * vérité) : si le moteur change une borne, le test devient rouge au lieu de laisser l'écran
  * proposer une valeur que le moteur refuserait.
  *
- * Les six types et les cinq styles prêts viennent de CORRECTIONS.md (remarque de Will du
- * 19/12). Le registre partagé des types et des styles appartient aux tâches 4a.1 et 4a.3 et
- * n'existe pas encore : ce fichier est le SEUL endroit à remplacer quand il sera livré
- * (voir DECISIONS.md). Les noms de livres ne servent qu'à l'écran de Will : la commande
+ * Les six types viennent de CORRECTIONS.md (remarque de Will du 19/12). Les styles viennent
+ * du registre commun (`packages/shared/src/questionnaire/styles.ts`) par
+ * `styles-presentation.ts`. Les noms de livres ne servent qu'à l'écran de Will : la commande
  * porte seulement des clés.
  */
 
@@ -74,61 +73,12 @@ export const TYPES_LIVRE: readonly TypeLivre[] = [
   },
 ];
 
-export interface StylePret {
-  readonly cle: string;
-  readonly libelle: string;
-  readonly description: string;
-  /** Exemple court, écrit pour l'outil : aucun extrait d'un livre protégé. */
-  readonly exemple: string;
-}
-
-export const STYLES_PRETS: readonly StylePret[] = [
-  {
-    cle: "williams-jullin",
-    libelle: "Williams Jullin",
-    description: "Facile à lire, direct, des histoires, une leçon claire.",
-    exemple:
-      "J'ai frappé à sa porte un mardi. Il n'a pas ouvert. Ce jour-là, j'ai compris une chose : on ne vend pas à une porte, on vend à quelqu'un.",
-  },
-  {
-    cle: "direct-et-chiffre",
-    libelle: "Direct et chiffré",
-    description: "Dans l'esprit d'Alex Hormozi. Phrases courtes, calculs simples.",
-    exemple:
-      "Dix appels. Trois réponses. Un client. Tu veux deux clients ? Passe vingt appels. Le reste, on l'améliore après.",
-  },
-  {
-    cle: "dialogue-qui-enseigne",
-    libelle: "Dialogue qui enseigne",
-    description: "Dans l'esprit de « Père riche, père pauvre ».",
-    exemple:
-      "« Pourquoi tu travailles ? » me demanda-t-il. « Pour l'argent. » Il sourit. « Alors on va commencer par là. »",
-  },
-  {
-    cle: "chaleureux",
-    libelle: "Chaleureux",
-    description: "Dans l'esprit de « Comment se faire des amis ».",
-    exemple:
-      "Elle connaissait le prénom de chaque client. Pas par méthode. Parce que ça lui faisait plaisir, et que ça se voyait.",
-  },
-  {
-    cle: "franc-qui-bouscule",
-    libelle: "Franc, qui bouscule",
-    description: "Dans l'esprit de « L'autoroute du millionnaire ».",
-    exemple:
-      "On t'a dit d'attendre. Attendre quoi ? Personne ne viendra te donner la permission de commencer.",
-  },
-];
-
-/** Style « d'après un livre » : le titre et l'auteur saisis ne seront jamais cités. */
-export const CLE_STYLE_MODELE = "d-apres-un-livre";
-
-export const FORMATS_PAPIER: readonly { cle: string; libelle: string }[] = [
-  { cle: "5x8", libelle: "5 × 8 pouces (12,7 × 20,3 cm), petit livre" },
-  { cle: "5.5x8.5", libelle: "5,5 × 8,5 pouces (14 × 21,6 cm), le plus courant" },
-  { cle: "6x9", libelle: "6 × 9 pouces (15,2 × 22,9 cm), grand format" },
-];
-export const FORMAT_PAPIER_DEFAUT = "5.5x8.5";
+/**
+ * Styles et formats de papier : UNE liste chacun, hors de ce fichier (`../styles-presentation`
+ * et `../papiers`), partagée avec la page Réglages et la page Styles.
+ */
+export { CLE_STYLE_MODELE } from "../styles-presentation";
+export { FORMATS_PAPIER, FORMAT_PAPIER_DEFAUT } from "../papiers";
 
 export const PLACES_AXION: readonly { cle: string; libelle: string }[] = [
   { cle: "fin", libelle: "À la fin, dans la page de l'auteur" },
