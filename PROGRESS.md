@@ -1272,3 +1272,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : test d'or de l'ancienne chaîne (avant tout code), option `chaine` relue par `optionsFromBook`, bloc de consignes A4/E2/E3/passes, contrôle des fiches d'A4 avec reprise, plan sans E8/E10, `punchLines` sans liste, `ctx.launchBrief`/`bookType`/`recette`. D-187.
 - Décisions : voir D-187 (ordre réel de la demande, `buildContext` dans `execute.ts`).
 - Dette : recette, histoires par chapitre et nombre du titre non transmis (4a.3-B, 4a.1-B) ; texte des règles à régler après l'essai 1.7 ; 3 tests `runJ11Control` échouent sans navigateur Playwright local (sans lien).
+
+## 4a.4-B — corrections PR 51 (chaîne « clarte-1 »)
+
+- Fait : les 11 points de « PR 51 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction, un commit par point. Aucun gabarit modifié, test d'or et instantané inchangés.
+- Décisions : D-187 complétée (11 points). `empreinteClarte` change de signature (étape + contexte) ; `VERSION_CLARTE` remplace le texte des règles dans l'empreinte.
+- Dette : texte des règles toujours provisoire (essai 1.7) ; valeurs figées de `preuves.integration.test.ts` mesurées sur le code actuel, non recoupées avec un commit d'avant 4a.4-B.
