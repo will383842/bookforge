@@ -82,7 +82,7 @@ const REGLE_12_ANS =
 const REGLES_OUVERTURE = (tension: boolean, avecRecette: boolean): string[] => [
   "- Nomme le sujet du livre dès les premières phrases.",
   avecRecette
-    ? "- La recette de style ci-dessous remplace la règle d'ouverture par une scène concrète : ouvre le chapitre comme elle le dit."
+    ? "- Pour ce livre, le champ « Ouverture » de la recette de style ci-dessous tient lieu de la règle « Reste concret » : ouvre le chapitre comme il le dit."
     : "- Reste concret : une situation, un geste, un objet que le lecteur reconnaît.",
   "- Finis sur la question du lecteur de ce chapitre.",
   "- Ne donne pas la réponse : le chapitre la donne.",
