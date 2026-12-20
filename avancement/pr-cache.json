@@ -278,5 +278,15 @@
     "isDraft": false,
     "mergedAt": "2026-12-20T11:16:10Z",
     "state": "MERGED"
+  },
+  "bookforge#68": {
+    "isDraft": false,
+    "mergedAt": "2026-12-20T11:54:57Z",
+    "state": "MERGED"
+  },
+  "bookforge#70": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
   }
 }
