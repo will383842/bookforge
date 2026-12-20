@@ -46,6 +46,11 @@ export interface ComposerQrOptions {
   /** Base du site (docs/09 §6). */
   siteBaseUrl: string;
   format: "p" | "e";
+  /**
+   * « clarte-1 » : la place de la marque. `fin` ne compose que le QR de la page finale
+   * (pas d'invitation page 5). Absent = comportement d'avant.
+   */
+  place?: "aucune" | "fin" | "livre";
 }
 
 /**
@@ -56,7 +61,7 @@ export interface ComposerQrOptions {
  * personne ne s'en apercevrait avant que les exemplaires soient chez les lecteurs.
  */
 export async function composerLesQrDuLivre(options: ComposerQrOptions): Promise<QrDuLivre> {
-  if (options.brand === undefined || options.brand === "aucune") {
+  if (options.brand === undefined || options.brand === "aucune" || options.place === "aucune") {
     // Cas nominal : pas de marque, pas d'invitation, pas de QR (docs/10 §1).
     return { pages: [] };
   }
@@ -73,12 +78,16 @@ export async function composerLesQrDuLivre(options: ComposerQrOptions): Promise<
   }
 
   const pages: QrDePage[] = [];
-  for (const [cle, destination] of [
+  const candidats = [
     // Page 5 : la lettre d'information (docs/09 §6). Page n+6 : la réservation d'appel,
     // « c'est le funnel principal » (docs/09 §6 bis).
     ["page-5", "news"],
     ["axion-ia", "appel"],
-  ] as const) {
+  ] as const;
+  // Place « fin » : seulement la page finale, jamais d'invitation au début du livre.
+  for (const [cle, destination] of candidats.filter(
+    ([cle]) => options.place !== "fin" || cle === "axion-ia",
+  )) {
     const url = campaignUrl({
       baseUrl: options.siteBaseUrl,
       code: options.campaignCode,

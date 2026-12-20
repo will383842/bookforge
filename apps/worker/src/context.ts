@@ -17,6 +17,11 @@
  */
 
 import type { OptionsDessin } from "@bookforge/visuals";
+import {
+  PHRASE_SANS_MARQUE,
+  chapitresSansMarque,
+  nomAuteurAffiche,
+} from "./clarte/controles-marque";
 import { memeFigureEcartee, optionsDessinDuLivre } from "./clarte/schemas-livre";
 import {
   BookForgeError,
@@ -610,9 +615,9 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   backCopySources: (ctx) => sourcesDeQuatrieme(ctx),
   chapterExcerpt: (ctx) => extraitPourVisuel(ctx),
   coverGeometry: (ctx) => geometrieCouvertureEstimee(ctx),
-  authorName: (ctx) => ctx.persona.penName,
+  authorName: (ctx) => nomAuteurAffiche(ctx),
   authorPersona: (ctx) => ({
-    penName: ctx.persona.penName,
+    penName: nomAuteurAffiche(ctx),
     bio: ctx.persona.bio,
     styleGuide: ctx.persona.styleGuide,
   }),
@@ -943,7 +948,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   },
   outline: (ctx) => architectureRetenue(ctx),
   persona: (ctx) => ctx.persona,
-  personaBrief: (ctx) => ({ penName: ctx.persona.penName, bio: ctx.persona.bio }),
+  personaBrief: (ctx) => ({ penName: nomAuteurAffiche(ctx), bio: ctx.persona.bio }),
   personaExcerpts: (ctx) => ctx.persona.sampleTexts,
   personaStyleGuide: (ctx) => ctx.persona.styleGuide,
   philosophie: (ctx) => philosophieDuCandidat(ctx),
@@ -1523,12 +1528,14 @@ function briefDuChapitre(ctx: RunContext): unknown {
  * mentionné SANS son nom : « fourni à E1 » ou « aucun profil imposé » (plan de clarté 1.7).
  */
 export function exigencesDuLivre(ctx: RunContext): string[] {
+  // « clarte-1 », places « aucune » et « fin » : la marque n'est pas nommée dans la demande.
+  const sansMarque = chapitresSansMarque(ctx);
   return [
     `Public visé : ${ctx.options.audience}.`,
     `Longueur visée : ${ctx.options.targetWords} mots, ${ctx.plan.chapterCount} chapitres.`,
     `Moule éditorial : ${ctx.mold.key}.`,
     `Profil de narration : ${narrationPourPrompt(ctx.narration) === null ? "aucun profil imposé" : "fourni à E1"}.`,
-    `Marque Axion-IA : ${ctx.options.brand}.`,
+    sansMarque ? `Marque : ${PHRASE_SANS_MARQUE}.` : `Marque Axion-IA : ${ctx.options.brand}.`,
   ];
 }
 
@@ -2362,7 +2369,13 @@ function interdits(ctx: RunContext): string[] {
   const buzz = ctx.mold.buzz.descriptionAngle;
   if (buzz !== undefined) liste.push(`Ne pas contredire l'angle du moule : ${buzz}.`);
 
-  if (ctx.options.brand === "aucune") {
+  if (chapitresSansMarque(ctx)) {
+    // « clarte-1 » : la marque n'est jamais nommée (la citer la ferait entrer dans le texte).
+    // Le scan mécanique (`runBrandControl`) vérifie le plafond 0 dans les chapitres.
+    liste.push(
+      `Dans le corps du livre : ${PHRASE_SANS_MARQUE} (un scan du manuscrit le vérifiera).`,
+    );
+  } else if (ctx.options.brand === "aucune") {
     liste.push(
       "AUCUNE référence à Axion-IA, axion-ia.com, ni à une méthode propriétaire : le livre est " +
         "lancé sans marque et un scan mécanique du manuscrit le vérifiera (docs/10 §1).",

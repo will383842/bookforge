@@ -36,6 +36,11 @@
  *   narration=      NOM du profil de narration (pas son identifiant)
  *   persona=        nom de plume (pas son identifiant)
  *   slider.technicite= slider.ton= slider.densite= slider.humour=
+ *   questionnaire=  chemin d'un fichier JSON : la saisie du questionnaire (types, styles,
+ *                   marque, nom d'auteur…). Le livre est alors construit par
+ *                   `questionnaireVersLivre` (chaîne « clarte-1 »), sans passer par title=,
+ *                   mold=, brand=… (refusés avec lui). persona= et narration= restent permis ;
+ *                   sans narration=, le profil du style choisi est utilisé.
  *
  * Exemple :
  *   … creer-livre.ts title="Le Second" subtitle="L'employé IA qui ne dort jamais" \
@@ -43,6 +48,7 @@
  *       narration="Frontal provocateur"
  */
 
+import { readFileSync } from "node:fs";
 import {
   chapterCount,
   launchOptionsSchema,
@@ -50,6 +56,8 @@ import {
   longueurPourChapitres,
   moldConfigSchema,
   plafondDeMentions,
+  questionnaireVersLivre,
+  styleParCle,
 } from "@bookforge/shared";
 import { disconnectPrisma, getPrisma } from "@bookforge/db";
 
@@ -92,30 +100,54 @@ async function principal(): Promise<void> {
 
   // Le MÊME schéma que le wizard. Les défauts (langues, formats, curseurs, bornes de
   // longueur) viennent de lui : les recopier ici les ferait diverger le jour où ils bougent.
-  const options = launchOptionsSchema.parse({
-    title: args.title ?? "",
-    subtitle: texteOuIndefini(args.subtitle),
-    mold: texteOuIndefini(args.mold),
-    targetWords: entierOuIndefini(args.targetWords),
-    forcedChapters: entierOuIndefini(args.forcedChapters),
-    audience: texteOuIndefini(args.audience),
-    sliders: {
-      technicite: entierOuIndefini(args["slider.technicite"]) ?? 50,
-      ton: entierOuIndefini(args["slider.ton"]) ?? 50,
-      densite: entierOuIndefini(args["slider.densite"]) ?? 50,
-      humour: entierOuIndefini(args["slider.humour"]) ?? 30,
-    },
-    locales: listeOuIndefinie(args.locales),
-    formats: listeOuIndefinie(args.formats),
-    brand: texteOuIndefini(args.brand),
-    brandMentions: entierOuIndefini(args.brandMentions),
-    cover: texteOuIndefini(args.cover),
-    checkpointToc: args.checkpointToc === "oui",
-    caps: {
-      maxQualityLoops: entierOuIndefini(args.maxQualityLoops),
-      maxDurationMinutes: entierOuIndefini(args.maxDurationMinutes),
-    },
-  });
+  // Sous `questionnaire=`, TOUT vient de `questionnaireVersLivre` : une option donnée en plus
+  // serait en silence ignorée ou contredirait la saisie, donc elle est refusée.
+  const cheminQuestionnaire = texteOuIndefini(args.questionnaire);
+  const incompatibles = [
+    "title",
+    "subtitle",
+    "mold",
+    "targetWords",
+    "forcedChapters",
+    "brand",
+    "brandMentions",
+  ].filter((cle) => texteOuIndefini(args[cle]) !== undefined);
+  if (cheminQuestionnaire !== undefined && incompatibles.length > 0) {
+    throw new Error(
+      `questionnaire= ne se combine pas avec ${incompatibles.join(", ")} : ces valeurs viennent de la saisie.`,
+    );
+  }
+  const depuisQuestionnaire =
+    cheminQuestionnaire === undefined
+      ? undefined
+      : questionnaireVersLivre(JSON.parse(readFileSync(cheminQuestionnaire, "utf8")) as never);
+
+  const options =
+    depuisQuestionnaire?.options ??
+    launchOptionsSchema.parse({
+      title: args.title ?? "",
+      subtitle: texteOuIndefini(args.subtitle),
+      mold: texteOuIndefini(args.mold),
+      targetWords: entierOuIndefini(args.targetWords),
+      forcedChapters: entierOuIndefini(args.forcedChapters),
+      audience: texteOuIndefini(args.audience),
+      sliders: {
+        technicite: entierOuIndefini(args["slider.technicite"]) ?? 50,
+        ton: entierOuIndefini(args["slider.ton"]) ?? 50,
+        densite: entierOuIndefini(args["slider.densite"]) ?? 50,
+        humour: entierOuIndefini(args["slider.humour"]) ?? 30,
+      },
+      locales: listeOuIndefinie(args.locales),
+      formats: listeOuIndefinie(args.formats),
+      brand: texteOuIndefini(args.brand),
+      brandMentions: entierOuIndefini(args.brandMentions),
+      cover: texteOuIndefini(args.cover),
+      checkpointToc: args.checkpointToc === "oui",
+      caps: {
+        maxQualityLoops: entierOuIndefini(args.maxQualityLoops),
+        maxDurationMinutes: entierOuIndefini(args.maxDurationMinutes),
+      },
+    });
 
   const prisma = getPrisma();
   try {
@@ -164,7 +196,11 @@ async function principal(): Promise<void> {
       throw new Error(`L'auteur « ${nomPersona ?? "(défaut)"} » n'existe pas au référentiel.`);
     }
 
-    const nomNarration = texteOuIndefini(args.narration);
+    const nomNarration =
+      texteOuIndefini(args.narration) ??
+      (depuisQuestionnaire === undefined
+        ? undefined
+        : styleParCle(depuisQuestionnaire.brief.style.cle)?.profil);
     let narration: { id: string; name: string } | null = null;
     if (nomNarration !== undefined) {
       narration = await prisma.narrationProfile.findFirst({
@@ -198,6 +234,9 @@ async function principal(): Promise<void> {
         locales: options.locales,
         formats: options.formats,
         status: "draft",
+        ...(depuisQuestionnaire === undefined
+          ? {}
+          : { launchBrief: depuisQuestionnaire.brief as never }),
       },
       select: { id: true },
     });

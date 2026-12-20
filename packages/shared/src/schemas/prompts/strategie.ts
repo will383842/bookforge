@@ -192,6 +192,22 @@ export const marketStudySchema = z
     proposedOpportunities: z.array(proposedOpportunitySchema).default([]),
     /** Ce qui n'a pas pu être vérifié, dit franchement plutôt que comblé (docs/07 §4 bis). */
     notEvaluated: z.array(z.string().min(1)).default([]),
+    /**
+     * Livres déjà publiés sous le même titre (« clarte-1 », 4a.1-B). Facultatif : une sortie
+     * d'avant n'en porte pas. ALERTE seulement, le titre du livre n'en est jamais modifié.
+     */
+    homonymes: z
+      .array(
+        z.object({
+          titre: z.string().min(1),
+          auteur: z.string().nullish(),
+          // Adresse non vérifiée ici : `alerteHomonymes` (worker) ignore une URL non http.
+          url: z.string().nullish(),
+        }),
+      )
+      .optional()
+      // Une alerte facultative mal formée ne doit JAMAIS invalider S3 (étape chère).
+      .catch(undefined),
     /** Exigé non vide par la passerelle dès qu'un schéma déclare `sources` (docs/05). */
     sources: z.array(consultedSourceSchema).min(1),
   })
