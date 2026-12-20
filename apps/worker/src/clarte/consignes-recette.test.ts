@@ -187,7 +187,8 @@ describe("E2 : la recette remplace la règle de scène concrète", () => {
   it("avec recette : la règle de scène concrète disparaît, la recette le dit, le sujet reste nommé tôt", () => {
     const bloc = consignesClarte("E2:chapitre:1", contexte("E2:chapitre:1", DIALOGUE)) ?? "";
     expect(bloc).not.toContain("- Reste concret");
-    expect(bloc).toMatch(/recette[^\n]*remplace[^\n]*(scène concrète|règle d'ouverture)/i);
+    expect(bloc).not.toContain("remplace la règle d'ouverture par une scène concrète");
+    expect(bloc).toMatch(/« Ouverture »[^\n]*tient lieu de la règle « Reste concret »/);
     expect(bloc).toContain(DIALOGUE.ouverture);
     expect(bloc).toMatch(/Nomme le sujet du livre dès les premières phrases/);
     expect(bloc).toMatch(/Finis sur la question du lecteur/i);
@@ -234,6 +235,68 @@ describe("E3 ne reçoit pas le champ « Ouverture » (PR 62, point 5)", () => {
   });
 });
 
+/** Tous les styles de la liste unique qui ont une recette (PR 62, point 6). */
+const STYLES = NARRATION_SEEDS.flatMap((p) =>
+  p.mechanics.recette === undefined ? [] : [{ nom: p.name, recette: p.mechanics.recette }],
+);
+
+describe("textes complets d'E2 et d'E3, pour chaque style de la liste unique (PR 62, points 2 à 5)", () => {
+  it("la liste unique compte au moins deux styles avec recette", () => {
+    expect(STYLES.length).toBeGreaterThanOrEqual(2);
+  });
+
+  for (const { nom, recette } of STYLES) {
+    const e2 = (): string =>
+      consignesClarte("E2:chapitre:1", contexte("E2:chapitre:1", recette)) ?? "";
+    const milieu = (): string =>
+      consignesClarte("E3:chapitre:1", contexte("E3:chapitre:1", recette)) ?? "";
+    const dernier = (): string =>
+      consignesClarte("E3:chapitre:2", contexte("E3:chapitre:2", recette)) ?? "";
+
+    describe(nom, () => {
+      it("E2 : « Place du principe » concerne le chapitre, pas l'ouverture (point 3)", () => {
+        expect(e2()).toContain("- Place du principe : ");
+        expect(e2()).toMatch(
+          /« Place du principe »[^\n]*concerne le chapitre, pas l'ouverture[^\n]*pose la question et ne donne pas la réponse, quel que soit le style/,
+        );
+      });
+
+      it("E2 : phrase d'ouverture à un seul sens (point 4)", () => {
+        expect(e2()).not.toContain("remplace la règle d'ouverture");
+        expect(e2()).toMatch(/« Ouverture »[^\n]*tient lieu de la règle « Reste concret »/);
+        expect(e2()).not.toContain("- Reste concret");
+      });
+
+      it("E3 chapitre du milieu : la Fin règle la conclusion, puis une seule phrase ouvre sur la suite (point 2)", () => {
+        const b = milieu();
+        expect(b).toMatch(
+          /« Fin » de la recette règle la conclusion du chapitre ; APRÈS elle vient une seule phrase, la toute dernière, qui ouvre sur le chapitre suivant/,
+        );
+        expect(b).toContain(recette.fin);
+      });
+
+      it("E3 dernier chapitre : la Fin est la dernière chose lue, aucune phrase d'ouverture (point 2)", () => {
+        const b = dernier();
+        expect(b).toMatch(
+          /dernier chapitre[^\n]*« Fin » de la recette est la dernière chose lue, aucune phrase d'ouverture/,
+        );
+        expect(b).not.toContain("donnant envie de lire la suite");
+        expect(b).not.toContain("qui ouvre sur le chapitre suivant");
+        expect(b).toContain(recette.fin);
+      });
+
+      it("E3 ne reçoit pas le champ « Ouverture », milieu comme dernier (point 5)", () => {
+        for (const b of [milieu(), dernier()]) {
+          expect(b).not.toContain("- Ouverture :");
+          expect(b).not.toContain(recette.ouverture);
+          expect(b).toContain(recette.moteur);
+        }
+        expect(e2()).toContain(recette.ouverture);
+      });
+    });
+  }
+});
+
 describe("empreinte : la recette y entre, pas le texte des règles", () => {
   const cle = "E3:chapitre:1";
 
@@ -255,12 +318,24 @@ describe("empreinte : la recette y entre, pas le texte des règles", () => {
     expect(empreinteClarte("E5", contexte("E5", null))).toEqual({});
   });
 
-  it("règle reformulée = même empreinte (l'empreinte ne porte aucune phrase des règles)", () => {
-    const e = JSON.stringify(empreinteClarte(cle, contexte(cle, DIALOGUE)));
-    expect(e).not.toContain("facile à lire dès 12 ans");
-    expect(e).not.toContain("CONSIGNES DE CE LIVRE");
-    expect(e).not.toContain("RECETTE DE STYLE");
-    expect(e).toContain(DIALOGUE.moteur);
+  it("le texte d'une règle change vraiment : l'empreinte ne bouge pas", () => {
+    const ctx = contexte(cle, DIALOGUE);
+    const avant = JSON.stringify(empreinteClarte(cle, ctx));
+    const texteAvant = consignesClarte(cle, ctx) ?? "";
+    const reformulee = "- Règle reformulée de bout en bout, sans aucun rapport avec l'originale.";
+    const original = "- Ne réexplique pas un mot déjà expliqué dans l'ouverture.";
+    expect(texteAvant).toContain(original);
+    // La règle est réécrite dans le texte réellement servi : l'empreinte doit rester identique.
+    const texteApres = texteAvant.replace(original, reformulee);
+    expect(texteApres).not.toBe(texteAvant);
+    expect(avant).not.toContain(original);
+    expect(avant).not.toContain(reformulee);
+    expect(JSON.stringify(empreinteClarte(cle, ctx))).toBe(avant);
+    // Et l'empreinte ne porte aucune phrase des règles ni le bloc de recette en clair.
+    expect(avant).not.toContain("facile à lire dès 12 ans");
+    expect(avant).not.toContain("CONSIGNES DE CE LIVRE");
+    expect(avant).not.toContain("RECETTE DE STYLE");
+    expect(avant).toContain(DIALOGUE.moteur);
   });
 
   it("une recette sans effet sur un bloc absent : pas d'empreinte pour une étape sans bloc", () => {
