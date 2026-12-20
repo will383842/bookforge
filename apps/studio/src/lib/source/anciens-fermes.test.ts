@@ -18,22 +18,36 @@ const src = resolve(ici, "..", "..");
 const RACINES = ["app/livre", "app/run", "app/personas", "app/nouveau"];
 
 // Si une action fermée touchait encore la base ou la file, ces doublures feraient échouer le test.
-const interdit = (nom: string) => () => {
-  throw new Error(`${nom} appelé : écriture interdite`);
-};
+// L'import reste possible ; c'est l'APPEL d'une fonction de la base ou de la file qui échoue.
+const { interdit, doublure } = vi.hoisted(() => {
+  const interdit = (nom: string) => () => {
+    throw new Error(`${nom} appelé : écriture interdite`);
+  };
+  const doublure = () =>
+    new Proxy(
+      {},
+      {
+        get: (_c, nom) =>
+          nom === "then" || nom === "__esModule" ? undefined : interdit(String(nom)),
+      },
+    );
+  return { interdit, doublure };
+});
 vi.mock("next/cache", () => ({ revalidatePath: interdit("revalidatePath") }));
 vi.mock("next/navigation", () => ({ redirect: interdit("redirect") }));
-vi.mock("@bookforge/db", () => new Proxy({}, { get: (_c, nom) => interdit(String(nom)) }));
-vi.mock("../donnees", () => new Proxy({}, { get: (_c, nom) => interdit(String(nom)) }));
+vi.mock("@bookforge/db", doublure);
+vi.mock("../donnees", doublure);
 
 /** Les SEULES actions qui ne rendent pas le refus. Chacune dit pourquoi. */
 const EXCEPTIONS: Record<string, string> = {
-  "app/run/[id]/actions.ts::commanderLeRun": "arrêter et mettre en pause ; la reprise y est refusée",
+  "app/run/[id]/actions.ts::commanderLeRun":
+    "arrêter et mettre en pause ; la reprise y est refusée",
   "app/livre/[id]/actions.ts::restaurerCeLivre": "restaurer un livre archivé",
   "app/livre/[id]/couverture/import-actions.ts::importerFondCouverture":
     "import de couverture, seule autre écriture permise (D-178)",
   // Lecture ou console des livres neufs : ne touchent pas la base des anciens livres.
-  "app/livre/[id]/couverture/depot-actions.ts::deposerImage": "dépôt gardé sur le PC (livres neufs)",
+  "app/livre/[id]/couverture/depot-actions.ts::deposerImage":
+    "dépôt gardé sur le PC (livres neufs)",
   "app/livre/[id]/schemas/actions.ts::demanderRefaire": "commande de la console (livres neufs)",
   "app/livre/[id]/schemas/actions.ts::suivreCommande": "lecture de l'issue d'une commande",
   "app/livre/[id]/lire/actions.ts::nouvelleIntention": "identifiant neuf, aucune écriture",

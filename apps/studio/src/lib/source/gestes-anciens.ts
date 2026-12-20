@@ -40,7 +40,8 @@ export async function commanderUnRunAncien(
     if (run === null) return { erreur: "Cette génération n'existe pas." };
     if (run.status !== STATUT_ECRITURE_EN_COURS) {
       return {
-        erreur: "Aucune écriture n'est en cours sur ce livre : il n'y a rien à arrêter ni à mettre en pause. Recharge la page.",
+        erreur:
+          "Aucune écriture n'est en cours sur ce livre : il n'y a rien à arrêter ni à mettre en pause. Recharge la page.",
       };
     }
     await depot.poserCommande({

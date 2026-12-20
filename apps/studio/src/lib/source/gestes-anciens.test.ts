@@ -8,7 +8,9 @@ import { commanderUnRunAncien, restaurerUnAncienLivre, type DepotGestes } from "
 
 function depot(statut: string | null, extra: Partial<DepotGestes> = {}): DepotGestes {
   return {
-    lireRun: vi.fn(async () => (statut === null ? null : { id: "r1", bookId: "b1", status: statut })),
+    lireRun: vi.fn(async () =>
+      statut === null ? null : { id: "r1", bookId: "b1", status: statut },
+    ),
     poserCommande: vi.fn(async () => "c1"),
     restaurer: vi.fn(async () => undefined),
     ...extra,
@@ -21,14 +23,22 @@ describe("commanderUnRunAncien", () => {
     const r = await commanderUnRunAncien(d, { runId: "r1", geste: "arret" });
     expect(r.erreur).toBeUndefined();
     expect(r.message).toMatch(/arrêt/i);
-    expect(d.poserCommande).toHaveBeenCalledWith({ command: "cancel-run", bookId: "b1", runId: "r1" });
+    expect(d.poserCommande).toHaveBeenCalledWith({
+      command: "cancel-run",
+      bookId: "b1",
+      runId: "r1",
+    });
   });
 
   it("met en pause une écriture en cours : pose pause-run", async () => {
     const d = depot("running");
     const r = await commanderUnRunAncien(d, { runId: "r1", geste: "pause" });
     expect(r.erreur).toBeUndefined();
-    expect(d.poserCommande).toHaveBeenCalledWith({ command: "pause-run", bookId: "b1", runId: "r1" });
+    expect(d.poserCommande).toHaveBeenCalledWith({
+      command: "pause-run",
+      bookId: "b1",
+      runId: "r1",
+    });
   });
 
   it.each(["paused_user", "paused_quota", "failed", "done", "cancelled"])(
