@@ -217,18 +217,36 @@ export async function ecrireFichiersDepuisSvg(
   }
 }
 
-async function ecrireFichiersDepuisPng(
+/**
+ * Le même ordre sûr que pour un schéma : fichiers sous un nom temporaire, `avantRenommage` (où
+ * l'appelant remet `approved` à faux), PUIS renommage. Une coupure au milieu laisse l'ancienne
+ * image, jamais une image neuve encore « approuvée ».
+ */
+export async function ecrireFichiersDepuisPng(
   bookId: string,
   figKey: string,
   png: Buffer,
+  avantRenommage?: () => Promise<void>,
 ): Promise<Omit<FichiersVisuel, "svgPath">> {
   exigerFigKeyDeFichier(figKey);
   const dossier = dossierVisuels(bookId);
   const pngPath = join(dossier, `${figKey}.png`);
   const einkPath = join(dossier, `${figKey}.eink.png`);
   const eink = await toEinkVariant(png);
-  writeFileSync(pngPath, png);
-  writeFileSync(einkPath, eink.png);
+  const marque = `.tmp-${process.pid}-${Date.now().toString(36)}`;
+  const temporaires: [string, string][] = [
+    [`${pngPath}${marque}`, pngPath],
+    [`${einkPath}${marque}`, einkPath],
+  ];
+  try {
+    writeFileSync(`${pngPath}${marque}`, png);
+    writeFileSync(`${einkPath}${marque}`, eink.png);
+    if (avantRenommage !== undefined) await avantRenommage();
+    for (const [temporaire, final] of temporaires) renameSync(temporaire, final);
+  } catch (erreur) {
+    for (const [temporaire] of temporaires) rmSync(temporaire, { force: true });
+    throw erreur;
+  }
   return { pngPath, einkPath, einkContrast: eink.contrastRatio, einkReadable: eink.readable };
 }
 
@@ -392,7 +410,13 @@ export async function runChartRender(
   const charte = chargerCharte(ctx);
   const browser = await getRenderBrowser();
   const png = await renderChartPng(browser, spec, charte);
-  const fichiers = await ecrireFichiersDepuisPng(ctx.bookId, spec.figKey, png);
+  const fichiers = await ecrireFichiersDepuisPng(ctx.bookId, spec.figKey, png, async () => {
+    // L'approbation tombe AVANT que les nouveaux pixels remplacent les anciens.
+    await deps.prisma.asset.updateMany({
+      where: { bookId: ctx.bookId, figKey: spec.figKey },
+      data: { approved: false },
+    });
+  });
   const assetId = await upsertAsset(deps, {
     bookId: ctx.bookId,
     figKey: spec.figKey,

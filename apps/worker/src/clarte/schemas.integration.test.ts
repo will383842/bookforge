@@ -32,6 +32,7 @@ import { buildContext, executeStep, type ExecutorDeps } from "../execute";
 import { planDesVisuels, resolveVariables } from "../context";
 import { launchRun } from "../run";
 import {
+  ecrireFichiersDepuisPng,
   ecrireFichiersDepuisSvg,
   runControleSchemas,
   runJ11Control,
@@ -1233,6 +1234,52 @@ describe("solidité des fichiers d'un schéma (PR 61, point 9)", () => {
     // Aucun fichier temporaire ne traîne après le renommage.
     expect(readdirSync(dirname(second.pngPath)).filter((n) => n.includes(".tmp-"))).toEqual([]);
   }, 60_000);
+});
+
+describe("solidité des fichiers d'un graphique (PR 61, 2e passage, point 5)", () => {
+  const svg = (couleur: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="${couleur}"/></svg>`;
+
+  it("un graphique est écrit sous un nom temporaire, puis renommé APRÈS le retrait de l'approbation", async () => {
+    const base = await ecrireFichiersDepuisSvg(
+      "livre-test-graphique",
+      "base-graphique",
+      svg("red"),
+    );
+    const rouge = readFileSync(base.pngPath);
+    const vert = readFileSync(
+      (await ecrireFichiersDepuisSvg("livre-test-graphique", "autre-graphique", svg("lime")))
+        .pngPath,
+    );
+    // L'« ancien » graphique est déjà en place sous sa clé.
+    const premier = await ecrireFichiersDepuisPng("livre-test-graphique", "fig-graphique", rouge);
+    const ancien = readFileSync(premier.pngPath);
+    let vu: Buffer | undefined;
+    let temporaires: string[] = [];
+    const second = await ecrireFichiersDepuisPng(
+      "livre-test-graphique",
+      "fig-graphique",
+      vert,
+      async () => {
+        vu = readFileSync(premier.pngPath);
+        temporaires = readdirSync(dirname(premier.pngPath)).filter((n) => n.includes(".tmp-"));
+      },
+    );
+    expect(vu?.equals(ancien)).toBe(true);
+    expect(temporaires.length).toBeGreaterThan(0);
+    expect(readFileSync(second.pngPath).equals(ancien)).toBe(false);
+    expect(readdirSync(dirname(second.pngPath)).filter((n) => n.includes(".tmp-"))).toEqual([]);
+  }, 60_000);
+
+  it("une clé de graphique dangereuse est refusée avant toute écriture", async () => {
+    let hook = false;
+    await expect(
+      ecrireFichiersDepuisPng("livre-test-graphique", "../evil", Buffer.from("x"), async () => {
+        hook = true;
+      }),
+    ).rejects.toThrow(/figKey|clé/i);
+    expect(hook).toBe(false);
+  }, 30_000);
 });
 
 describe("jamais de gabarit de secours en clarte-1 (PR 61, point 10)", () => {
