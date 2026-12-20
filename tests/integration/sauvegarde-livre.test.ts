@@ -616,14 +616,14 @@ describe("PR 63 point 1 : une marque d'ouverture sur chaque sauvegarde", () => {
     const { db, options } = pret(ctx);
     const { livre, runId } = await livreEtRun(db, "100.00");
     const depot = new DepotMemoire();
-    let garde: ReturnType<typeof creerGardeDepense> | undefined;
+    const lien: { garde?: ReturnType<typeof creerGardeDepense> } = {};
     const p1 = glue(db, options, livre, 1, depot, {
-      noterSauvegarde: (n) => garde?.noterSauvegarde(n),
+      noterSauvegarde: (n) => lien.garde?.noterSauvegarde(n),
     });
-    garde = creerGardeDepense(db, {
+    const garde = (lien.garde = creerGardeDepense(db, {
       bookId: livre,
       sauvegarde: { demander: () => p1.sauvegardeur.demander() },
-    });
+    }));
     await p1.ouvrir();
     let reel = await payer(garde, runId, 4n * D, 4n * D);
     // 4 $ + 3 $ > 6 $ : la garde sauvegarde d'abord (l'archive connaît 4 $), puis l'appel part.
@@ -789,14 +789,14 @@ describe("PR 63 point 3 : un refus conservé est dans l'archive", () => {
  */
 describe("PR 63 point 7 : une grosse réserve unique est sauvegardée avant l'appel", () => {
   function monter(db: PrismaClient, options: BackupOptions, livre: string, depot: DepotMemoire) {
-    let garde: ReturnType<typeof creerGardeDepense> | undefined;
+    const lien: { garde?: ReturnType<typeof creerGardeDepense> } = {};
     const p1 = glue(db, options, livre, 1, depot, {
-      noterSauvegarde: (n) => garde?.noterSauvegarde(n),
+      noterSauvegarde: (n) => lien.garde?.noterSauvegarde(n),
     });
-    garde = creerGardeDepense(db, {
+    const garde = (lien.garde = creerGardeDepense(db, {
       bookId: livre,
       sauvegarde: { demander: () => p1.sauvegardeur.demander() },
-    });
+    }));
     return { p1, garde };
   }
 
