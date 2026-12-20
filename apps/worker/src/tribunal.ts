@@ -68,6 +68,8 @@ import {
 import { consignesClarte } from "./clarte/consignes";
 import {
   JUGES_CHAPITRE_ANCIENS,
+  JUGES_CHAPITRE_CLARTE,
+  accordPourLeTexte,
   contexteDuJugeClarte,
   decideLoopClarte,
   empreinteTexte,
@@ -317,6 +319,27 @@ export async function runChapterTribunal(
   const bounds = ctx.mold.judges.some((j) => j.judgeKey === "J1-enfant" && (j.threshold ?? 0) > 8.5)
     ? tightenBounds(DEFAULT_READABILITY_BOUNDS)
     : DEFAULT_READABILITY_BOUNDS;
+
+  // `clarte-1` : l'accord de Will vaut pour le texte QU'IL A VU, avant que quoi que ce soit
+  // (W3 d'entrée compris) ne le touche. Il tombe si le texte change ensuite (PR 64, point 1).
+  if (estClarte(ctx.options)) {
+    const accorde = await reprendreSurAccord(deps, runId, ctx, targetId, texte);
+    if (accorde !== undefined) {
+      const lecture = checkReadability(
+        measureReadability({
+          content: texte,
+          chapterPosition: chapitre.position,
+          glossaryTerms: ctx.glossary,
+        }),
+        bounds,
+      );
+      return {
+        ...accorde,
+        readability: lecture.metrics,
+        readabilityBreaches: lecture.breaches,
+      };
+    }
+  }
   let lisibilite = checkReadability(
     measureReadability({
       content: texte,
@@ -1246,6 +1269,57 @@ export function extraireEditionsDePasse(output: unknown, chapterId: string): Anc
   return editions;
 }
 
+/**
+ * `clarte-1` : la reprise après un accord de Will (PR 64, point 1).
+ *
+ * L'accord compte pour le texte dont l'empreinte est posée sur le verdict passé outre ; si le
+ * texte a changé depuis, rien ne compte et le flux normal reprend (trois boucles consommées :
+ * arbitrage de nouveau, aucun appel payé). Si l'accord laisse des juges bloquants sans verdict
+ * qui vaille pour ce texte et que les boucles sont épuisées, ils sont redemandés tels quels.
+ */
+async function reprendreSurAccord(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  targetId: string,
+  texte: string,
+): Promise<Omit<TribunalResult, "readability" | "readabilityBreaches"> | undefined> {
+  const { prisma } = deps;
+  const locale = ctx.step.locale ?? "fr";
+  const juges = await loadJudges(prisma, jugesDuChapitre(ctx.options), ctx.mold, locale, false);
+  const tous = await prisma.verdict.findMany({
+    where: { runId, targetType: "chapter_version", targetId },
+    select: {
+      judgeKey: true,
+      loop: true,
+      passed: true,
+      humanOverride: true,
+      textHash: true,
+    },
+  });
+  const { positif, reste } = accordPourLeTexte(tous, empreinteTexte(texte), juges);
+  if (!positif) return undefined;
+  const boucles = tous.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+  if (reste.length === 0) {
+    return {
+      converged: true,
+      loops: boucles,
+      verdictsRendered: 0,
+      failedJudges: [],
+      arbitrated: true,
+    };
+  }
+  if (boucles < MAX_JUDGE_LOOPS) return undefined;
+  await demanderArbitrage(deps, runId, targetId, reste);
+  return {
+    converged: false,
+    loops: boucles,
+    verdictsRendered: 0,
+    failedJudges: reste,
+    arbitrated: false,
+  };
+}
+
 /* ================================================================== l'arbitrage */
 
 /**
@@ -1269,6 +1343,33 @@ async function demanderArbitrage(
     "paused_user",
     `Arbitrage humain requis sur ${targetId} : ${failedJudges.join(", ")} refusent après ${MAX_JUDGE_LOOPS} boucles (docs/08 §2.3).`,
   );
+}
+
+const CLES_CLARTE: ReadonlySet<string> = new Set(JUGES_CHAPITRE_CLARTE);
+
+/**
+ * L'empreinte du texte du chapitre tel qu'il est EN BASE : c'est ce que l'arbitre a sous les
+ * yeux. `undefined` si la cible n'est pas un chapitre ou si le chapitre n'existe pas.
+ */
+async function empreinteDuTextePresente(
+  prisma: PrismaClient,
+  runId: string,
+  targetId: string,
+  language: string,
+): Promise<string | undefined> {
+  const index = /^chapitre:(\d+)$/.exec(targetId)?.[1];
+  if (index === undefined) return undefined;
+  const run = await prisma.pipelineRun.findUnique({
+    where: { id: runId },
+    select: { bookId: true },
+  });
+  if (run === null) return undefined;
+  const chapitre = await prisma.chapter.findFirst({
+    where: { bookId: run.bookId, language, position: Number(index) + 1 },
+    select: { currentVersion: { select: { content: true } } },
+  });
+  const contenu = chapitre?.currentVersion?.content;
+  return contenu === undefined ? undefined : empreinteTexte(contenu);
 }
 
 /**
@@ -1295,12 +1396,20 @@ export async function arbitrateVerdicts(
   // reprise lisent (docs/08 §4 : « overrides humains » dans le rapport qualité).
   const vus = new Set<string>();
   let overridden = 0;
+  // `clarte-1` : l'accord vaut pour le texte RÉELLEMENT présenté, celui de la base à cet
+  // instant (la meilleure version restaurée, ou celle que Will a retouchée) — pas pour celui
+  // que le verdict avait jugé. L'ancienne chaîne ne pose aucune empreinte (PR 64, point 1).
+  const jugeClarte = derniers.find((v) => CLES_CLARTE.has(v.judgeKey));
+  const empreinte =
+    jugeClarte === undefined
+      ? undefined
+      : await empreinteDuTextePresente(prisma, input.runId, input.targetId, jugeClarte.language);
   for (const verdict of derniers) {
     if (vus.has(verdict.judgeKey)) continue;
     vus.add(verdict.judgeKey);
     await prisma.verdict.update({
       where: { id: verdict.id },
-      data: { humanOverride: true },
+      data: { humanOverride: true, ...(empreinte === undefined ? {} : { textHash: empreinte }) },
     });
     overridden += 1;
   }
