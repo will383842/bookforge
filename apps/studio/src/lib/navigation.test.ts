@@ -81,7 +81,13 @@ describe("les onglets d'un livre", () => {
     ];
     const { nouveaux, anciens: gardes } = ongletsVisibles(anciens);
     // « couverture » est déjà un ancien onglet : pas de doublon ; les autres sont neufs.
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "lire", "schemas", "amazon"]);
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual([
+      "suivi",
+      "lire",
+      "schemas",
+      "amazon",
+      "langues",
+    ]);
     expect(gardes).toEqual(anciens);
   });
 
@@ -93,6 +99,7 @@ describe("les onglets d'un livre", () => {
       "schemas",
       "couverture",
       "amazon",
+      "langues",
     ]);
   });
 });

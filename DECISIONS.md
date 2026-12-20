@@ -7996,6 +7996,10 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 
 **Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.
 
+## D-181 — Écran « Langues » (3.8j)
+
+Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
+
 ## D-177 ter — Styles et papiers à source unique, Nouveau livre lit les Réglages (PR 31)
 
 - **Styles** : un module de présentation pour le studio (`apps/studio/src/lib/styles-presentation.ts` : nom affiché, description, exemple écrit pour l'outil), indexé par les clés du registre commun `packages/shared/src/questionnaire/styles.ts` (non modifié). Les deux listes locales (écran Styles, `STYLES_PRETS`) sont supprimées. Le module garde les clés EN LOCAL : l'index de `@bookforge/shared` tire le journal et d'autres modules serveur, que le navigateur ne doit pas recevoir. Un test devient rouge si une clé du registre n'a pas de présentation. La commande ne porte que la clé.

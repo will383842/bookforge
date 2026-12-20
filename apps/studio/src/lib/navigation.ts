@@ -148,7 +148,7 @@ export const ONGLETS_CONSOLE: readonly OngletLivre[] = [
   { cle: "schemas", libelle: "Schémas", segment: "schemas", disponible: true },
   { cle: "couverture", libelle: "Couverture", segment: "couverture", disponible: true },
   { cle: "amazon", libelle: "Amazon", segment: "amazon", disponible: true },
-  { cle: "langues", libelle: "Langues", segment: "langues", disponible: false },
+  { cle: "langues", libelle: "Langues", segment: "langues", disponible: true },
 ];
 
 /**
