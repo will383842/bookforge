@@ -5,7 +5,7 @@
  * client casse la compilation. `langues.ts` et `console/commandes.ts` sont purs (ni fichier ni
  * réseau). `packages/shared` n'expose pas de sous-chemin pour eux et n'est pas dans mes
  * fichiers : l'import relatif est le repli, à remplacer par un sous-chemin le jour où il existe
- * (voir NOTES.md).
+ * (voir D-186, partie Langues).
  */
 export { LANGUES, chercherLangue } from "../../../../../packages/shared/src/langues";
 export { commandeSchema } from "../../../../../packages/shared/src/console/commandes";
