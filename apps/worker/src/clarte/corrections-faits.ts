@@ -9,6 +9,9 @@
  * Principe : en cas de doute, ne pas corriger et le dire. Une correction fausse abîme un livre.
  *
  * Limites :
+ * - Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus. Toute
+ *   proposition où un nombre de jour (1 à 2 chiffres) ou une année (4 chiffres) est à côté d'un
+ *   mot en lettres absent du passage d'origine est refusée.
  * - Un nombre écrit en toutes lettres (« deux cents ») n'est pas contrôlé.
  * - Supprimer une phrase peut laisser « Ce chiffre… » orphelin dans la suivante : d'où
  *   `positionsARelire`.
@@ -201,6 +204,9 @@ interface DateLue {
   j?: number;
   m?: number;
   a?: number;
+  /** Position dans le texte lu (début inclus, fin exclue), pour savoir si la date touche une zone. */
+  deb?: number;
+  fin?: number;
 }
 
 const MOIS: Record<string, number> = {
@@ -231,6 +237,23 @@ const MOIS: Record<string, number> = {
   october: 10,
   november: 11,
   december: 12,
+  janv: 1,
+  févr: 2,
+  fevr: 2,
+  avr: 4,
+  juil: 7,
+  sept: 9,
+  déc: 12,
+  dec: 12,
+  jan: 1,
+  feb: 2,
+  apr: 4,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
 };
 const MOIS_RE = Object.keys(MOIS)
   .sort((x, y) => y.length - x.length)
@@ -253,6 +276,13 @@ const RE_MOIS_ANNEE = new RegExp(
   `${SANS_LETTRE_AVANT}(${MOIS_RE})\\.?,?\\s+(\\d{4})${SANS_LETTRE_APRES}`,
   "giu",
 );
+const RE_MOIS_SEUL = new RegExp(
+  `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?)${SANS_LETTRE_APRES}`,
+  "giu",
+);
+/** Mots qui sont aussi des mots courants : un mois seulement à côté d'un nombre ou après « en »… */
+const MOIS_AMBIGUS = new Set(["may", "mars", "sept"]);
+const RE_MOIS_ROUTE = /(?:^|[^\p{L}])(?:en|in|de|of|le)\s+$/iu;
 const RE_MOIS_JOUR = new RegExp(
   `${SANS_LETTRE_AVANT}(${MOIS_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
   "giu",
@@ -279,7 +309,10 @@ function lireDates(
       const lu = lire(m);
       if (typeof lu === "string") {
         if (!souple) refus.push(lu);
-      } else dates.push(...lu);
+      } else {
+        const deb = m.index ?? 0;
+        dates.push(...lu.map((d) => ({ ...d, deb, fin: deb + m[0].length })));
+      }
       reste = blanchir(reste, m.index ?? 0, m[0].length);
     }
   };
@@ -321,6 +354,19 @@ function lireDates(
         : `date impossible « ${m[0]} »`;
     });
   }
+  // Mois seul (« en juin », « avr. ») : date partielle, même règle que les dates entières.
+  for (const m of [...reste.matchAll(RE_MOIS_SEUL)] as RegExpExecArray[]) {
+    const nom = (m[1] ?? "").toLowerCase();
+    const deb = m.index ?? 0;
+    if (MOIS_AMBIGUS.has(nom) && !(nom === "sept" && m[2] === ".")) {
+      const avant = reste.slice(0, deb);
+      const apres = reste.slice(deb + m[0].length);
+      const contexte = /\d\s*$/u.test(avant) || /^\s*\d/u.test(apres) || RE_MOIS_ROUTE.test(avant);
+      if (!contexte) continue;
+    }
+    dates.push({ m: MOIS[nom] ?? 0, deb, fin: deb + m[0].length });
+    reste = blanchir(reste, deb, m[0].length);
+  }
   return { dates, refus, reste };
 }
 
@@ -352,37 +398,69 @@ function controlerValeurs(
   faits: readonly FaitPourPrompt[],
   debutEstPhrase: boolean,
   langue: string,
+  ligne?: { texte: string; deb: number; fin: number },
 ): string | null {
   const pertinents =
     constat.factId === undefined ? faits : faits.filter((f) => f.id === constat.factId);
   if (constat.factId !== undefined && pertinents.length === 0) {
     return `le fait « ${constat.factId} » n'existe pas dans les faits fournis`;
   }
-  const texteFaits = pertinents.map((f) => f.claim).join(" \n ");
   const datesConnues: DateLue[] = [];
-  const anneesDesChamps: string[] = [];
+  const anneesDesDates: string[] = [];
+  let texteFaits = "";
   for (const f of pertinents) {
-    datesConnues.push(...lireDates(f.claim, langue, true).dates);
+    // Les nombres d'une date ne prouvent pas un nombre qui n'est pas une date : on lit les
+    // faits sans leurs dates, et seules les années des dates restent utilisables comme années.
+    const lue = lireDates(f.claim, langue, true);
+    datesConnues.push(...lue.dates);
+    texteFaits += ` \n ${lue.reste}`;
+    for (const d of lue.dates) if (d.a !== undefined) anneesDesDates.push(String(d.a));
     if (f.date !== undefined) {
       const champ = dateDuChamp(f.date, langue);
       datesConnues.push(...champ);
-      for (const d of champ) if (d.a !== undefined) anneesDesChamps.push(String(d.a));
+      for (const d of champ) if (d.a !== undefined) anneesDesDates.push(String(d.a));
     }
   }
+  const motsFaits = motsDe(pertinents.map((f) => f.claim).join(" \n "));
   const lues = lireDates(proposition, langue, false);
   if (lues.refus.length > 0) return lues.refus[0] ?? "date refusée";
+  const inconnue = (d: DateLue): string => {
+    const texte = [d.j, d.m, d.a].filter((x) => x !== undefined).join("/");
+    return `la date « ${texte} » ne figure dans aucun fait retenu (jour, mois et année doivent venir de la même date)`;
+  };
   for (const d of lues.dates) {
-    if (!dateConnue(d, datesConnues)) {
-      const texte = [d.j, d.m, d.a].filter((x) => x !== undefined).join("/");
-      return `la date « ${texte} » ne figure dans aucun fait retenu (jour, mois et année doivent venir de la même date)`;
+    if (!dateConnue(d, datesConnues)) return inconnue(d);
+  }
+  // La ligne après remplacement : toute date qui touche la zone remplacée est lue en entier.
+  if (ligne !== undefined) {
+    const sur = lireDates(ligne.texte, langue, true).dates.filter(
+      (d) => (d.fin ?? 0) >= ligne.deb && (d.deb ?? 0) <= ligne.fin,
+    );
+    for (const d of sur) {
+      const memePlace = sur.filter((x) => x.deb === d.deb && x.fin === d.fin);
+      if (memePlace.some((x) => !dateConnue(x, datesConnues))) return inconnue(d);
+    }
+  }
+  if (!/^(fr|en)/i.test(langue)) {
+    // Limite : les mois d'une autre langue ne sont pas lus ; un nombre de jour ou une année à côté
+    // d'un mot nouveau est refusé (dans le doute, le module refuse).
+    const dansPassage = motsDe(passage);
+    const APRES = /(?<![\p{L}\d])(?:\d{1,2}|\d{4})\.?\s*(\p{L}+)/gu;
+    const AVANT = /(\p{L}+)\.?\s*(?:\d{1,2}|\d{4})(?![\p{L}\d])/gu;
+    for (const re of [APRES, AVANT]) {
+      for (const m of proposition.matchAll(re)) {
+        const mot = (m[1] ?? "").toLowerCase();
+        if (!dansPassage.has(mot)) {
+          return `le mot « ${mot} » à côté d'un nombre de jour ou d'une année ne figure pas dans le passage d'origine (langue « ${langue} » non lue)`;
+        }
+      }
     }
   }
   const nombresFaits = nombresDe(texteFaits);
-  for (const a of anneesDesChamps) nombresFaits.add(a);
+  for (const a of anneesDesDates) nombresFaits.add(a);
   for (const n of nombresDe(lues.reste)) {
     if (!nombresFaits.has(n)) return `le nombre « ${n} » ne figure dans aucun fait retenu`;
   }
-  const motsFaits = motsDe(texteFaits);
   const motsPassage = motsDe(passage);
   const strict = constat.kind === "nom-propre";
   for (const { mot, initial } of motsAMajuscule(lues.reste, debutEstPhrase)) {
@@ -532,6 +610,23 @@ function avantDeSuppression(
   return "aucune espace voisine à retirer sans laisser de trou";
 }
 
+/** La ligne du livre après remplacement, et la zone remplacée dans cette ligne. */
+function ligneApresRemplacement(
+  contenu: string,
+  debut: number,
+  fin: number,
+  nouveau: string,
+): { texte: string; deb: number; fin: number } {
+  const l0 = contenu.lastIndexOf("\n", debut - 1) + 1;
+  const l1 = contenu.indexOf("\n", fin);
+  const finLigne = l1 === -1 ? contenu.length : l1;
+  return {
+    texte: contenu.slice(l0, debut) + nouveau + contenu.slice(fin, finLigne),
+    deb: debut - l0,
+    fin: debut - l0 + nouveau.length,
+  };
+}
+
 /** La proposition finit comme le passage remplacé : ni « .. », ni point perdu. */
 function garderPonctuationFinale(passage: string, proposition: string): string {
   const fin = /[.!?…]+$/;
@@ -656,6 +751,7 @@ export function preparerCorrections(
         faits,
         debutDePhraseA(contenu, debut, true),
         langue,
+        ligneApresRemplacement(contenu, debut, fin, alignee),
       );
       if (refus !== null) return refuser(c, "valeur-absente-des-faits", refus);
       after = normaliserTypographie(alignee, langue);

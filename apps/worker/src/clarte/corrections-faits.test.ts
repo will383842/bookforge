@@ -988,3 +988,136 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(livre[0]!.content.split(edition.before)).toHaveLength(2);
   });
 });
+
+/* ------------------------------------------------- PR 56, second passage */
+
+const sur = (
+  contenu: string,
+  surcharge: Partial<FactFinding> & { claim: string },
+  faits: FaitPourPrompt[],
+  langue = "fr",
+) => preparerCorrections(rapport([constat(surcharge)]), [piece(1, contenu)], faits, langue);
+
+describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () => {
+  const OUVERTE = [fait("d", "Ouverte le 4 mars 2021.")];
+
+  it("« Ouverte en juin » ne devient pas « Ouverte en avril »", () => {
+    const p = sur(
+      "Début. Ouverte en juin. Fin.",
+      { claim: "Ouverte en juin.", suggestedText: "Ouverte en avril." },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("« 4 juin 2020 » réduit à « 2020 » ne devient pas « 4 juin 2021 »", () => {
+    const p = sur(
+      "Début. Ouverte le 4 juin 2020. Fin.",
+      { claim: "2020", suggestedText: "2021" },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("« 4 juin 2019 » avec un passage « 4 juin » ne devient pas « 4 mars 2019 »", () => {
+    const p = sur(
+      "Début. Ouverte le 4 juin 2019. Fin.",
+      { claim: "4 juin", suggestedText: "4 mars" },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("la date entière des faits passe, et un mois seul des faits aussi", () => {
+    const entiere = sur(
+      "Début. Ouverte le 4 juin 2020. Fin.",
+      { claim: "4 juin 2020", suggestedText: "4 mars 2021" },
+      OUVERTE,
+    );
+    expect(entiere.corrections).toHaveLength(1);
+    const mois = sur(
+      "Début. Ouverte en juin. Fin.",
+      { claim: "Ouverte en juin.", suggestedText: "Ouverte en mars." },
+      [fait("m", "Ouverte en mars.")],
+    );
+    expect(mois.corrections).toHaveLength(1);
+  });
+  it.each(["Ouverte en avr.", "Ouverte en Avr.", "Ouverte en janv."])(
+    "mois abrégé : « %s » refusé",
+    (proposition) => {
+      const p = sur(
+        "Début. Ouverte en juin. Fin.",
+        { claim: "Ouverte en juin.", suggestedText: proposition },
+        OUVERTE,
+      );
+      expect(p.corrections).toEqual([]);
+    },
+  );
+  it("mois et année seuls : « avril 2021 » refusé quand le fait dit mars 2021", () => {
+    const p = sur(
+      "Début. Ouverte en juin 2021. Fin.",
+      { claim: "Ouverte en juin 2021.", suggestedText: "Ouverte en avril 2021." },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+  });
+  it("anglais : « in May » et « in Apr. » comptent, « may » modal non", () => {
+    const faits = [fait("e", "It opened on March 4, 2021.")];
+    const may = sur(
+      "Start. It opened in May. End.",
+      { claim: "It opened in May.", suggestedText: "It opened in April." },
+      faits,
+      "en",
+    );
+    expect(may.corrections).toEqual([]);
+    const apr = sur(
+      "Start. It opened in May. End.",
+      { claim: "It opened in May.", suggestedText: "It opened in Apr." },
+      faits,
+      "en",
+    );
+    expect(apr.corrections).toEqual([]);
+    const modal = sur(
+      "Start. He may leave. End.",
+      { claim: "He may leave.", suggestedText: "He may stay." },
+      [fait("s", "He may stay.")],
+      "en",
+    );
+    expect(modal.corrections).toHaveLength(1);
+  });
+  it("« Mars » seul, hors contexte de date, n'est pas une date", () => {
+    const p = sur(
+      "Début. Mars attaque la Terre. Fin.",
+      { claim: "Mars attaque la Terre.", suggestedText: "Mars attaque Vénus." },
+      [fait("v", "Mars attaque Vénus.")],
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+  it("un nombre d'une date des faits ne prouve pas un autre nombre", () => {
+    const p = sur(
+      "Début. Il a 3 salariés. Fin.",
+      { claim: "Il a 3 salariés.", suggestedText: "Il a 4 salariés." },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("autre langue : jour ou année à côté d'un mot nouveau, refusé", () => {
+    const faits = [fait("a", "Eröffnet am 4. März 2021.")];
+    const p = sur(
+      "Start. Eröffnet am 4. Juni. Ende.",
+      { claim: "Eröffnet am 4. Juni.", suggestedText: "Eröffnet am 4. März." },
+      faits,
+      "de",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    const ok = sur(
+      "Start. Es gibt 5 Katzen. Ende.",
+      { claim: "Es gibt 5 Katzen.", suggestedText: "Es gibt 6 Katzen." },
+      [fait("k", "Es gibt 6 Katzen.")],
+      "de",
+    );
+    expect(ok.corrections).toHaveLength(1);
+  });
+});
