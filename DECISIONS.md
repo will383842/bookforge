@@ -8317,6 +8317,14 @@ Sous l'option `chaine: "clarte-1"` seulement. Sans elle : Mermaid, plan et empre
     - _Graphiques._ Même ordre sûr que les schémas : fichier temporaire, `approved` remis à faux, renommage.
     - _Empreinte._ Calculée sur le texte relu en base APRÈS les retraits de l'étape : un schéma non ciblé n'est pas rejugé.
     - _Limite acceptée._ Une figure refusée par I2 (le concepteur renonce) puis reproposée par A5 en nouvelle édition avec le même message peut être redessinée une fois : seuls les retraits qui laissent un asset écarté sont mémorisés avec leur message.
+13. _Finitions (PR 61, dernier passage)._
+    - _Renvoi à un schéma retiré._ La phrase n'est supprimée que si elle est SEULE dans son paragraphe, que ce paragraphe n'est pas un élément de liste (puce ou numéro) et qu'aucune autre balise `{{fig:` ne se trouve dans ce paragraphe ni dans le précédent ou le suivant. Sinon : texte gardé, doute signalé. Les anciens tests qui supposaient une phrase accompagnée d'autres phrases ont été réécrits en conséquence ; en anglais la phrase n'est jamais cherchée (inchangé).
+    - _Panne de mesure à I2._ Le rappel « ta tentative précédente a été refusée » ne vient plus de `StepState.error` mais de `output.dernierRefus`, écrit seulement quand un dessin est refusé. Une panne de l'outil ne change donc jamais la demande suivante : la réponse déjà payée est relue (panne puis bon dessin, ou panne, panne, bon dessin = un appel payé).
+    - _Navigateur du contrôle._ Un lancement raté ou un navigateur déconnecté est oublié ; l'essai suivant en relance un (`utiliserLanceur` permet un faux lanceur en test).
+    - _Graphique._ La régénération coupée relit la réponse payée ; le journal dit « Graphique » (type relu aussi sur un asset déjà écarté).
+    - _`rendreSchemaClarte`._ Un dessin refusé au rendu est repris (`DessinARefaireError`, reconnue par son type) : deux rejeux, retrait au troisième essai. Le rejeu relit les mêmes données ; il ne protège que d'une mesure instable.
+    - _Juge de couverture._ En `clarte-1` SEULEMENT, `passed: true` avec une décision autre que « accepter » est refusé (même fonction `imageAcceptee`). L'ancienne chaîne garde `passed` seul : ses reprises et verdicts déjà en base n'ont pas été rejugés avec une règle qu'elle n'a jamais eue.
+    - _Tests ajoutés (chacun rougit sans la ligne protégée)._ Police illisible au vrai contrôleur (`controle-police.test.ts`), `approved` remis à faux avant le remplacement des pixels par `runChartRender`, empreinte propre de `CONTROLE-SCHEMAS` relue à la reprise.
 
 ## D-201 — Le glossaire est lu dans un ordre fixe
 
