@@ -8285,3 +8285,11 @@ signe invisible sont des doublons.
 - **Règles** : un dialogue ou une citation sans source (`nonRattachees`) est une information, jamais un échec. Sans source lisible, sans texte, ou si toutes les sources n'ont pas de citation : `non_fait`, jamais `reussi`. Le seuil de 25 mots est un paramètre (`seuilCopieMots`), valeur de départ à revoir après le premier livre ; 70 % et 4 mots ne sont mesurés sur aucun livre.
 - **Impact** : aucun fichier existant modifié hors ce journal. Partie B plus tard (après W6, lecture de `Fact.sourceQuote`, blocage R32, envoi de `nonRattachees` au juge `X-exactitude`). Livré `partiel`.
 - **Correction (arbitrage du pilote, PR 54)** : (1) le test de performance construit désormais les fenêtres (50 000 mots en longs paragraphes, 100 sources de 60 mots, moins de 5 s) ; les fenêtres des sources sont indexées une seule fois dans une `Map` globale, puis le texte est parcouru une seule fois (plus de construction par source). (2) Une copie n'est signalée qu'une fois : un passage inclus dans une copie plus longue au même endroit est écarté ; deux copies à deux endroits restent deux constats, même identiques (l'ancienne déduplication par texte du passage est retirée). (3) `seuilCopieMots` non entier, inférieur à 1, `NaN` ou infini : `RangeError` en français (avant : arrondi silencieux).
+
+## D-201 — Le glossaire est lu dans un ordre fixe
+
+**Quoi.** Les trois lectures du glossaire (`buildContext` dans `execute.ts`, deux dans `fabrication.ts`) trient par date de création puis par identifiant.
+
+**Pourquoi.** Sans tri, Postgres rendait tantôt l'ordre d'insertion, tantôt celui de l'index. La demande envoyée et son empreinte changeaient donc sans raison : `preuves.integration.test.ts` échouait par moments, et un livre repris après une coupure pouvait repayer une réponse déjà payée.
+
+**Impact.** Valeurs figées inchangées, aucune migration. Un test impose un ordre différent de l'insertion et de l'alphabet.

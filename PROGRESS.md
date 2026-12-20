@@ -1149,7 +1149,7 @@ Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus ch
 
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
-Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+Fait : motifs de secrets longs, finale-\* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
 
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
@@ -1317,3 +1317,8 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : fusion de `origin/lot-1-clarte` (conflits `gate.yml`, `DECISIONS.md`, `PROGRESS.md`, `tribunal.ts`, `chaine.integration.test.ts` : les deux côtés gardés) ; accord de Will daté par le texte présenté ; empreinte sur le texte enregistré ; passes dues rejouées après une pause ; W3 d'entrée sans reprise sur texte traité ; re-jugement hors boucles du chapitre ; harmonie par position ; rapport qualité et Studio qui connaissent les juges et les textes de `clarte-1` ; tests de branchement. Un test rouge avant chaque correction, le scénario joué aussi en ancienne chaîne (témoin). `tribunal-reprise.integration.test.ts` ajouté aux exigences de `gate.yml`.
 - Décisions : D-196 complétée (dont l'interprétation du point 9 sur `readingContract`).
 - Dette : `PASS_BY_JUDGE` et `recettePourPrompt` comme avant ; si Will retouche le texte après son accord, le chapitre revient à l'arbitrage (pas de quatrième boucle).
+
+- 4b.1-A1 (partiel) : `clarte/groupes.ts` + test (groupes de trois, vagues, arrêt prioritaire), module pur non branché ; reste A2-A4 et 4b.1-B.
+
+- Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
+- Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
