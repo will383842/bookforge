@@ -15,9 +15,8 @@ export async function envoyerRelais(options: {
   executer: (stdin: string) => Promise<void>;
   attendre?: (ms: number) => Promise<void>;
 }): Promise<{ ok: true } | { ok: false; code: typeof CODE_RELAIS_IMPOSSIBLE }> {
-  const corps = JSON.stringify({
-    inputs: { commande: options.commande, passage: String(options.passage) },
-  });
+  // `gh workflow run --json` attend un objet PLAT de textes (une clé par entrée du workflow).
+  const corps = JSON.stringify({ commande: options.commande, passage: String(options.passage) });
   const attendre = options.attendre ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   for (let essai = 1; essai <= ESSAIS_RELAIS; essai += 1) {
     try {

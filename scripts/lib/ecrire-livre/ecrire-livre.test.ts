@@ -3,6 +3,8 @@
  * Tout est simulé : aucun appel payant, aucun réseau, aucune base (le passage de bout en bout
  * contre une vraie base est dans `tests/integration/ecrire-livre.test.ts`).
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { statutDePause } from "../../../apps/worker/src/arret-argent";
 import { ErreurGarde, erreurMotif, type DemandeReserve, type GardeDepense } from "@bookforge/llm";
@@ -874,9 +876,34 @@ describe("relais par l'entrée standard", () => {
     });
     expect(r).toEqual({ ok: true });
     expect(n).toBe(2);
-    const corps = JSON.parse(vus[0]!) as { inputs: { commande: string; passage: string } };
-    expect(corps.inputs.passage).toBe("2");
-    expect(corps.inputs.commande).toBe(commande());
+    // `gh workflow run --json` attend un objet PLAT de textes : { "commande": "…", "passage": "2" }.
+    const corps = JSON.parse(vus[0]!) as Record<string, unknown>;
+    expect(corps).toEqual({ commande: commande(), passage: "2" });
+    expect(Object.values(corps).every((v) => typeof v === "string")).toBe(true);
+  });
+
+  it("chaque clé envoyée est une entrée `workflow_dispatch` déclarée dans livre.yml", async () => {
+    const yml = readFileSync(join(__dirname, "../../../.github/workflows/livre.yml"), "utf8");
+    const bloc = yml.split("\n");
+    const debut = bloc.findIndex((l) => l === "    inputs:");
+    expect(debut).toBeGreaterThan(-1);
+    const declarees: string[] = [];
+    for (const l of bloc.slice(debut + 1)) {
+      if (/^ {0,5}\S/.test(l) && !l.startsWith("      ")) break;
+      const m = /^ {6}([a-z_]+):$/.exec(l);
+      if (m) declarees.push(m[1]!);
+    }
+    expect(declarees.length).toBeGreaterThan(0);
+    let vu = "";
+    await envoyerRelais({
+      commande: commande(),
+      passage: 3,
+      executer: async (stdin) => {
+        vu = stdin;
+      },
+      attendre: async () => {},
+    });
+    for (const cle of Object.keys(JSON.parse(vu) as object)) expect(declarees).toContain(cle);
   });
 
   it("trois essais, puis un CODE seul : jamais le message de `gh`", async () => {
