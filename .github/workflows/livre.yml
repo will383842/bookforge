@@ -2,7 +2,9 @@
 # chaque passage peut dépenser de l'argent réel. Seule la console envoie `commande`.
 #
 # Deux entrées seulement : `commande` (JSON, lu par `lireCommande`) et `passage` (réservé au relais).
-# Aucune entrée n'est jamais écrite dans un `run:` : tout passe par `env:`.
+# Aucune entrée n'est écrite dans un `run:` NI dans un `env:` (GitHub imprime les `env:` d'une étape) :
+# le script lit `inputs` dans le fichier `GITHUB_EVENT_PATH`, `passage` compris : le contrôle du
+# passage est refait par chaque tâche avec l'acteur et la tentative de l'exécution en cours.
 # GitHub ne propose `workflow_dispatch` que si ce fichier existe sur la branche par défaut (main).
 name: livre
 
@@ -66,8 +68,6 @@ jobs:
       - name: Valider la commande
         id: lire
         env:
-          COMMANDE: ${{ inputs.commande }}
-          PASSAGE: ${{ inputs.passage }}
           GH_TOKEN: ${{ github.token }}
         run: pnpm exec tsx scripts/ecrire-livre.ts preparer
 
@@ -82,6 +82,10 @@ jobs:
       contents: read
       actions: write
     steps:
+      # TOUTE première étape : l'heure de départ du passage, avant même l'extraction du code.
+      - name: Heure de départ
+        id: debut
+        run: echo "ms=$(date +%s)000" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
@@ -108,17 +112,27 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Appliquer les migrations
         run: pnpm --filter @bookforge/db run migrate:deploy
-      - name: Début du passage
-        id: debut
-        run: echo "ms=$(date +%s)000" >> "$GITHUB_OUTPUT"
+
+      # « Arrêter » : une pause posée dans la base, rien d'autre. AUCUN secret.
+      - name: Arrêter le livre
+        if: needs.preparer.outputs.type == 'arreter'
+        run: pnpm exec tsx scripts/ecrire-livre.ts arreter
+
+      # Le paiement est lu dans le bref ENREGISTRÉ du livre (reprendre et relais), sans secret.
+      # Introuvable : cette étape ÉCHOUE avec un message fixe.
+      - name: Lire le paiement du livre
+        id: paiement
+        if: needs.preparer.outputs.type != 'arreter'
+        env:
+          PAIEMENT_DEMANDE: ${{ needs.preparer.outputs.paiement }}
+        run: pnpm exec tsx scripts/ecrire-livre.ts paiement
 
       # Écriture « api » : les trois clés, rien d'autre.
       - name: Écrire le livre (api)
-        if: needs.preparer.outputs.paiement == 'api'
+        id: ecrire_api
+        if: needs.preparer.outputs.type != 'arreter' && steps.paiement.outputs.paiement == 'api'
         env:
-          COMMANDE: ${{ inputs.commande }}
-          PASSAGE: ${{ needs.preparer.outputs.passage }}
-          PAIEMENT: ${{ needs.preparer.outputs.paiement }}
+          PAIEMENT: ${{ steps.paiement.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}
           GH_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -128,12 +142,27 @@ jobs:
 
       # Écriture « forfait » : seulement le jeton du forfait (`verifierEnvironnementForfait` refuse toute clé).
       - name: Écrire le livre (forfait)
-        if: needs.preparer.outputs.paiement == 'forfait'
+        id: ecrire_forfait
+        if: needs.preparer.outputs.type != 'arreter' && steps.paiement.outputs.paiement == 'forfait'
         env:
-          COMMANDE: ${{ inputs.commande }}
-          PASSAGE: ${{ needs.preparer.outputs.passage }}
-          PAIEMENT: ${{ needs.preparer.outputs.paiement }}
+          PAIEMENT: ${{ steps.paiement.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}
           GH_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: pnpm exec tsx scripts/ecrire-livre.ts ecrire
+
+      # Jamais un job vert qui n'a rien fait.
+      - name: Contrôler qu'une écriture a eu lieu
+        if: success() && needs.preparer.outputs.type != 'arreter' && steps.ecrire_api.outcome == 'skipped' && steps.ecrire_forfait.outcome == 'skipped'
+        run: |
+          echo "Aucune étape d'écriture n'a été exécutée : le livre n'a pas avancé."
+          exit 1
+
+      # Le relais : APRÈS l'écriture, SANS aucune clé. L'écriture ne l'envoie pas : elle dit seulement
+      # (sortie `relais`) quel passage lancer ensuite. La commande passe par l'entrée standard.
+      - name: Relayer le livre
+        if: success() && (steps.ecrire_api.outputs.relais != '' || steps.ecrire_forfait.outputs.relais != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PASSAGE_SUIVANT: ${{ steps.ecrire_api.outputs.relais || steps.ecrire_forfait.outputs.relais }}
+        run: pnpm exec tsx scripts/ecrire-livre.ts relayer
