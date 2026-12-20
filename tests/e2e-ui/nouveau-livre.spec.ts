@@ -152,6 +152,9 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
 
   await page.getByLabel("De quoi parle le livre ?").fill("Apprendre à négocier sans se justifier.");
   await page.getByLabel("Pour qui est ce livre ?").fill("Un indépendant qui vend ses services.");
+  await page
+    .getByLabel(/qu'est-ce que le lecteur saura faire/)
+    .fill("Négocier un tarif sans s'excuser ni baisser son prix.");
   await continuer(page);
 
   await expect(page.getByRole("radio", { name: /Changer sa façon de voir/ })).toBeVisible();
@@ -186,7 +189,8 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await axion.check();
   await continuer(page);
   await expect(page.getByTestId("erreur")).toContainText("où parler");
-  await page.getByRole("radio", { name: /À la fin/ }).check();
+  await expect(page.getByRole("radio")).toHaveCount(2);
+  await page.getByRole("radio", { name: /Dans tout le livre/ }).check();
   await continuer(page);
 
   await page.getByLabel("Nombre de mots visé").fill("30000");
@@ -201,6 +205,8 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await expect(recap).toContainText(titre);
   await expect(recap).toContainText("Camille Essai");
   await expect(recap).toContainText("D'après « Un livre que j'aime », de Quelqu'un d'autre");
+  await expect(recap).toContainText("Négocier un tarif sans s'excuser ni baisser son prix.");
+  await expect(recap).toContainText("Dans tout le livre");
   await expect(recap).toContainText("30 000 mots");
   await expect(recap).toContainText("75,50 $");
   await expect(page.getByTestId("estimation")).toContainText("estimation");
@@ -678,4 +684,18 @@ test("le choix du style montre les mêmes noms que l'écran Styles, dans le mêm
       els.map((e) => e.closest("label")?.querySelector(".font-bold")?.textContent ?? ""),
     );
   expect(noms).toEqual(NOMS_STYLES);
+});
+
+test("un texte trop long est nommé avec son dépassement, rien n'est coupé", async ({ page }) => {
+  await commencer(page);
+  await page.getByLabel("Titre du livre").fill("Texte trop long");
+  await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
+  await continuer(page);
+  const trop = "s".repeat(510);
+  await page.getByLabel("De quoi parle le livre ?").fill(trop);
+  await page.getByLabel("Pour qui est ce livre ?").fill("Un lecteur.");
+  await continuer(page);
+  await expect(page.getByTestId("erreur").first()).toContainText("10 de trop");
+  await expect(page.getByTestId("erreur").first()).toContainText("maximum 500");
+  await expect(page.getByLabel("De quoi parle le livre ?")).toHaveValue(trop);
 });

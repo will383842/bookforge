@@ -350,7 +350,7 @@ describe("place d'Axion-IA.com et promesse (3.3-c, D-189)", () => {
     return r;
   };
 
-  it.each([
+  it.each<[Record<string, unknown>, string, number | undefined]>([
     [{ placeMarque: "aucune" }, "aucune", undefined],
     [{ placeMarque: "fin" }, "mention-discrete", 0],
     [{ placeMarque: "livre" }, "livre-de-marque", undefined],
@@ -412,5 +412,25 @@ describe("place d'Axion-IA.com et promesse (3.3-c, D-189)", () => {
 
   it("ancienne commande sans promesse ni place : toujours lue", () => {
     expect(briefDepuisLancer(lancer(), ctx).ok).toBe(true);
+  });
+});
+
+describe("type de livre : le moteur lit aussi les six types de l'assistant (3.3-c, D-189)", () => {
+  it.each([
+    ["guide-pratique", "guide"],
+    ["business-direct", "guide"],
+    ["histoires-et-lecons", "essai"],
+    ["principes-de-vie", "essai"],
+    ["changer-sa-facon-de-voir", "essai"],
+    ["histoire-vraie", "essai"],
+    ["guide", "guide"],
+    ["essai", "essai"],
+  ])("%s devient le moule %s", (typeLivre, moule) => {
+    const r = briefDepuisLancer(lancer({ typeLivre }), ctx);
+    if (!r.ok) throw new Error(`attendu : ok (${r.erreurs.join(" ")})`);
+    expect(r.options.typeLivre).toBe(moule);
+  });
+  it("un type inconnu reste refusé", () => {
+    expect(briefDepuisLancer(lancer({ typeLivre: "roman" }), ctx).ok).toBe(false);
   });
 });

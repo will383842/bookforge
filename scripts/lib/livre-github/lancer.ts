@@ -10,6 +10,7 @@ import type { BRIEF_ORIGINES, BRIEF_PLACES_MARQUE } from "@bookforge/shared";
 import {
   LIMITES_LANCER,
   MOLD_KEYS,
+  TYPES_DE_LIVRE,
   commandeSchema,
   placeMarqueDeLancer,
   launchBriefSchema,
@@ -161,7 +162,11 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
   if (c.sousTitre?.includes("\u0000")) {
     erreurs.push("Le sous-titre contient un caractère nul (NUL) : retire-le.");
   }
-  if (!(MOLD_KEYS as readonly string[]).includes(c.typeLivre)) {
+  // L'assistant envoie l'un de ses six types ; le moteur travaille sur le moule du type.
+  const moule =
+    TYPES_DE_LIVRE.find((t) => t.cle === c.typeLivre)?.moule ??
+    (MOLD_KEYS as readonly string[]).find((m) => m === c.typeLivre);
+  if (moule === undefined) {
     erreurs.push("Le type de livre n'est pas dans la liste : choisis-en un.");
   }
   if (!FORMATS_PAPIER.includes(c.formatPapier)) {
@@ -217,7 +222,7 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
     options: {
       titre: c.titre,
       sousTitre: c.sousTitre,
-      typeLivre: c.typeLivre,
+      typeLivre: moule ?? c.typeLivre,
       longueurVisee: c.longueurVisee,
       formatPapier: c.formatPapier,
       paiement: MODE_DEPUIS_PAIEMENT[c.paiement],

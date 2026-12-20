@@ -1266,3 +1266,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
+
+## 3.3-c — accord de la commande « lancer » et du bref (D-189)
+
+- Fait : limites lues dans le bref ; promesse et place d'Axion-IA.com (commande, bref, assistant, récapitulatif) ; anciens brouillons toujours lus ; types de l'assistant acceptés par le moteur ; test d'accord aux limites exactes (dans les `exigences` de `gate.yml`) ; parcours Playwright mis à jour.
+- Décisions : D-189.
+- Dette : Playwright non exécuté hors du contrôle complet (pas de base ici) ; branchement du lancement = 3.3-b.
