@@ -20,7 +20,7 @@
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47 à #60, #62 à #66 (#56, #63, #64 le 20/12 vers 9 h 50, relectures Opus OUI, contrôles verts).
-- #61 (6.2-B2) : contrôle ROUGE à `c73a6ef` (recette.integration.test.ts l. 251, style « d'après un livre » : MANUSCRIT-COMPLET jamais atteint). Correction en routine : `trig_016STYDLiCxgG2YyzAFKXJwW`, session `cse_01Qdj3f8YkRSCtzmvniSD6q1`. Puis contrôle vert et fusion (relecture déjà OUI).
+- #61 (6.2-B2) : FUSIONNÉE le 20/12 (fe926ec8, D-205). Conflit de test résolu, faux Prisma en mémoire complété (table asset).
 - #67 (contrôle en routine) : passage provisoire, 5 704 tests réussis, 8 échecs dus à Docker absent du conteneur ; seuil d'étapes corrigé (`228c363`). Ce n'est pas un contrôle vert, il n'autorise aucune fusion.
 - 3.3-b b1 lancée : `trig_014EtaDiESo8PbD3RXkKoXFc`, session `cse_01Qdj3f65wonXb9w2Jn4n6HR`, branche `claude/tache-3-3b-lancement` depuis lot-1-clarte (#63 fusionnée). Ensuite b2 et b3 partent de b1.
 - Ensuite : 3.3-b, puis #46 (complet vert, retenue jusqu'à 3.3-b), puis 6.9 ; 4a.2-B, 4a.1-B, 4a.5 ; puis 4b.1-B, 5.3-B, 5.4-B (pièges au § 13 de `CONSIGNES-VAGUE-8.md`).
