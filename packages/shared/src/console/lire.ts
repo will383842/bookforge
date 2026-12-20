@@ -102,6 +102,11 @@ export function empreintePerimee(commande: Commande, etat: EtatLivre): boolean {
       const s = etat.schemas.find((x) => x.id === commande.schema);
       return s === undefined || s.empreinte === null || s.empreinte !== commande.empreinte;
     }
+    case "deposer_image_couverture":
+    case "choisir_titre_par_outil": {
+      const a = etat.attenteCouverture ?? null;
+      return a === null || a.empreinteDemande !== commande.empreinteDemande;
+    }
     default:
       return false;
   }
