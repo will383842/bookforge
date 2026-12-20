@@ -1247,3 +1247,62 @@ describe("PR 56 second passage, point 5 : pas de suppression avant une incise", 
     expect(p.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue", () => {
+  const faits = [fait("t", "La tour mesure 237 mètres. Il naquit en 45 av. J.-C.")];
+  const remplacer = (contenu: string, claim: string, suggestedText: string) =>
+    sur(contenu, { claim, suggestedText }, faits);
+  it("« 237 mètres. » » suivi d'un point : refusé", () => {
+    const p = remplacer(
+      "Début. Il dit « La tour mesure 273 mètres ». Fin.",
+      "La tour mesure 273 mètres ».",
+      "La tour mesure 237 mètres. »",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("« J.-C. » dont le point serait perdu : refusé", () => {
+    const p = remplacer(
+      "Début. Il naquit en 44 av. J.-C, dit-on. Fin.",
+      "Il naquit en 44 av. J.-C",
+      "Il naquit en 45 av. J.-C.",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("« J.-C. » conservé quand le passage le finissait déjà", () => {
+    const p = remplacer(
+      "Début. Il naquit en 44 av. J.-C. Fin.",
+      "Il naquit en 44 av. J.-C.",
+      "Il naquit en 45 av. J.-C.",
+    );
+    expect(p.corrections).toHaveLength(1);
+    expect(p.corrections[0]?.edition.after).toContain("45 av. J.-C.");
+  });
+  it("proposition qui finit par » sans point alors que le passage en avait un : refusée", () => {
+    const p = remplacer(
+      "Début. Il dit « La tour mesure 273 mètres. » Fin.",
+      "La tour mesure 273 mètres. »",
+      "La tour mesure 237 mètres »",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("même ponctuation et mêmes fermants : posée telle quelle", () => {
+    const p = remplacer(
+      "Début. Il dit « La tour mesure 273 mètres. » Fin.",
+      "La tour mesure 273 mètres. »",
+      "La tour mesure 237 mètres. »",
+    );
+    expect(p.corrections).toHaveLength(1);
+    expect(p.corrections[0]?.edition.after).toMatch(/^La tour mesure 237 mètres\.\s»$/u);
+  });
+  it("point déjà présent après le passage : pas de double point", () => {
+    const p = remplacer(
+      "Début. Il dit La tour mesure 273 mètres.. Fin.",
+      "La tour mesure 273 mètres.",
+      "La tour mesure 237 mètres.",
+    );
+    expect(p.corrections).toEqual([]);
+  });
+});

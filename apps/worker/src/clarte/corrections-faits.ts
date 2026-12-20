@@ -653,12 +653,38 @@ function ligneApresRemplacement(
   };
 }
 
-/** La proposition finit comme le passage remplacé : ni « .. », ni point perdu. */
-function garderPonctuationFinale(passage: string, proposition: string): string {
-  const fin = /[.!?…]+$/;
-  const voulue = fin.exec(passage)?.[0] ?? "";
-  const nue = proposition.trimEnd().replace(fin, "");
-  return nue + voulue;
+const FERMANTS_FIN = `((?:[${ESP}]*[»”"’')\\]])*)`;
+const RE_FIN = new RegExp(`^([\\s\\S]*?)([.!?…]*)${FERMANTS_FIN}$`, "u");
+
+/** Sépare un texte en cœur, ponctuation finale et fermants (« » », guillemets, parenthèses). */
+function finale(texte: string): { coeur: string; ponct: string; fermants: string } {
+  const m = RE_FIN.exec(texte.trimEnd());
+  return {
+    coeur: m?.[1] ?? texte,
+    ponct: m?.[2] ?? "",
+    fermants: (m?.[3] ?? "").replace(ESPACES_MILLIERS, ""),
+  };
+}
+
+/**
+ * La proposition finit comme le passage remplacé : ni « .. », ni point perdu. Rend null en cas
+ * de doute (fermants différents, abréviation dont le point serait perdu) : le constat est alors
+ * refusé et signalé.
+ */
+function garderPonctuationFinale(passage: string, proposition: string): string | null {
+  const pp = finale(passage);
+  const pr = finale(proposition);
+  if (pp.fermants !== pr.fermants) return null;
+  if (pr.fermants !== "") return pr.ponct === pp.ponct ? proposition.trimEnd() : null;
+  if (pr.ponct !== pp.ponct) {
+    const mot = /(\p{L}+)$/u.exec(pr.coeur)?.[1]?.toLowerCase();
+    const abrege =
+      pr.ponct === "." &&
+      (/\p{L}\.-\p{L}+$/u.test(pr.coeur) ||
+        (mot !== undefined && (mot.length === 1 || ABREVIATIONS.has(mot))));
+    if (abrege) return null;
+  }
+  return pr.coeur + pp.ponct;
 }
 
 /**
@@ -770,6 +796,20 @@ export function preparerCorrections(
     let after: string;
     if (proposition !== undefined) {
       const alignee = garderPonctuationFinale(loc.texte, proposition);
+      if (alignee === null) {
+        return refuser(
+          c,
+          "phrase-incomplete",
+          "ponctuation finale incertaine (fermants différents ou point d'abréviation perdu)",
+        );
+      }
+      if (/[.!?…]$/.test(alignee) && contenu.charAt(fin) === ".") {
+        return refuser(
+          c,
+          "phrase-incomplete",
+          "la proposition finit par une ponctuation et le livre en a déjà une juste après : double point",
+        );
+      }
       const refus = controlerValeurs(
         c,
         alignee,
