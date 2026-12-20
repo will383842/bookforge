@@ -8010,7 +8010,6 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 
 **Fenêtre restante (PR 47, second passage, point 5).** `remove-remark` relit les étapes sous le verrou du run (`FOR UPDATE`), mais le vrai `claimStep` ne prend PAS ce verrou : une étape peut passer `running` entre cette lecture et la fin de la transaction de retrait, et la demande en cours aura alors été construite avec la remarque retirée. Le test de point 8 simule un écrivain qui tient le verrou ; il prouve l'attente et la relecture, pas la course avec `claimStep`. `claimStep` n'est pas modifié (arbitrage du pilote). Dette : verrou partagé dans `claimStep`, si la fenêtre devait compter.
 
-
 ## D-181 — Écran « Langues » (3.8j)
 
 Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.

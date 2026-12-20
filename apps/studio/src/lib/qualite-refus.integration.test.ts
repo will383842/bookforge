@@ -14,7 +14,7 @@ import {
 vi.mock("server-only", () => ({}));
 let client: PrismaClient | undefined;
 vi.mock("@bookforge/db", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@bookforge/db")>()),
+  ...(await importOriginal<Record<string, unknown>>()),
   getPrisma: () => client,
 }));
 
