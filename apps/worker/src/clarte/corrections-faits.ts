@@ -154,14 +154,28 @@ function occurrences(source: string, forme: string): number[] {
   return trouvees;
 }
 
-/** Les nombres d'un texte, lus d'un seul bloc selon la langue : « 1,200,000 » est un nombre en anglais. */
-function nombresDe(texte: string, langue: string): Set<string> {
-  if (/^en/i.test(langue)) {
-    const trouves = texte.match(NOMBRE_EN) ?? [];
-    return new Set(trouves.map((n) => n.replace(/[,\u00a0\u202f\u2009 ]/g, "")));
+/**
+ * Les nombres d'un texte, lus d'un seul bloc selon la langue (« 1,200,000 » est un nombre en
+ * anglais), avec leur signe et leur « % ». La clé porte les trois : « 5 », « -5 » et « 5 % » sont
+ * trois nombres différents. `deb` et `fin` situent le nombre dans le texte.
+ */
+function nombresDe(texte: string, langue: string): { cle: string; deb: number; fin: number }[] {
+  const anglais = /^en/i.test(langue);
+  const sortie: { cle: string; deb: number; fin: number }[] = [];
+  const re = new RegExp(anglais ? NOMBRE_EN : NOMBRE);
+  for (const m of texte.matchAll(re)) {
+    const deb = m.index ?? 0;
+    const fin = deb + m[0].length;
+    const valeur = anglais
+      ? m[0].replace(/[,\u00a0\u202f\u2009 ]/g, "")
+      : m[0].replace(ESPACES_MILLIERS, "").replace(",", ".");
+    const signe =
+      /[-\u2212]$/.test(texte.slice(0, deb)) &&
+      !/[\p{L}\p{N}][-\u2212]$/u.test(texte.slice(0, deb));
+    const pct = new RegExp(`^[${ESP}]*%`).test(texte.slice(fin));
+    sortie.push({ cle: `${signe ? "-" : ""}${valeur}${pct ? " %" : ""}`, deb, fin });
   }
-  const trouves = texte.match(NOMBRE) ?? [];
-  return new Set(trouves.map((n) => n.replace(ESPACES_MILLIERS, "").replace(",", ".")));
+  return sortie;
 }
 
 const COURANTS = new Set(
@@ -586,13 +600,15 @@ function controlerValeurs(
     const refus = refusLangueNonLue(constat, passage, proposition, lignes.apres, langue);
     if (refus !== null) return refus;
   }
-  // Les nombres de la zone remplacée, une fois les dates de la ligne retirées.
-  const resteZone = ligneApres.reste.slice(lignes.apres.deb, lignes.apres.fin);
-  const nombresFaits = nombresDe(texteFaits, langue);
-  for (const n of nombresDe(resteZone, langue)) {
-    if (!nombresFaits.has(n)) return `le nombre « ${n} » ne figure dans aucun fait retenu`;
+  // Les nombres de la zone remplacée, une fois les dates de la ligne retirées : chacun doit être
+  // dans les faits tel quel, signe et « % » compris.
+  const nombresFaits = new Set(nombresDe(texteFaits, langue).map((n) => n.cle));
+  for (const n of nombresDe(ligneApres.reste, langue)) {
+    if (n.fin <= lignes.apres.deb || n.deb >= lignes.apres.fin) continue;
+    if (!nombresFaits.has(n.cle)) return `le nombre « ${n.cle} » ne figure dans aucun fait retenu`;
   }
   const motsPassage = motsDe(passage);
+  const resteZone = ligneApres.reste.slice(lignes.apres.deb, lignes.apres.fin);
   // Un mot déjà présent dans le passage, ou dans les faits, n'est jamais nouveau (majuscule
   // ignorée). Un mot courant en début de phrase non plus. Tout autre mot à majuscule est refusé.
   for (const { mot, initial } of motsAMajuscule(resteZone, debutEstPhrase)) {

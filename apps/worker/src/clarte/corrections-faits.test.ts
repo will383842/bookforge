@@ -1782,3 +1782,49 @@ describe("PR 56 troisième passage, point 6 : un mot déjà dans le passage n'es
     }
   });
 });
+
+describe("PR 56 troisième passage, point 7 : signe et unité", () => {
+  const prix = (avant: string, apres: string, fe: string) =>
+    sur(`Début. ${avant} Fin.`, { claim: avant, suggestedText: apres }, [fait("p", fe)]);
+  it("un « % » retiré ou ajouté contre un nombre remplacé est refusé s'il n'est pas dans le fait", () => {
+    const retire = prix(
+      "Le prix a augmenté de 3 %.",
+      "Le prix a augmenté de 5.",
+      "Le prix a augmenté de 5 %.",
+    );
+    expect(retire.corrections).toEqual([]);
+    expect(retire.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    const ajoute = prix(
+      "Le prix a augmenté de 3 euros.",
+      "Le prix a augmenté de 5 %.",
+      "Le prix a augmenté de 5 euros.",
+    );
+    expect(ajoute.corrections).toEqual([]);
+  });
+  it("le « % » du fait, collé ou séparé, est reconnu", () => {
+    for (const ecrit of ["5 %", "5%", "5\u00a0%"]) {
+      const p = prix(
+        "Le prix a augmenté de 3 %.",
+        `Le prix a augmenté de ${ecrit}.`,
+        "Le prix a augmenté de 5 %.",
+      );
+      expect(p.corrections).toHaveLength(1);
+    }
+  });
+  it("un « - » ajouté ou retiré contre un nombre remplacé est refusé s'il n'est pas dans le fait", () => {
+    const ajoute = prix("Il fait 5 degrés.", "Il fait -5 degrés.", "Il fait 5 degrés.");
+    expect(ajoute.corrections).toEqual([]);
+    const retire = prix("Il fait -5 degrés.", "Il fait 5 degrés.", "Il fait -5 degrés.");
+    expect(retire.corrections).toEqual([]);
+    const garde = prix("Il fait -3 degrés.", "Il fait -5 degrés.", "Il fait -5 degrés.");
+    expect(garde.corrections).toHaveLength(1);
+  });
+  it("le trait d'union d'un intervalle n'est pas un signe", () => {
+    const p = sur(
+      "Début. La guerre dura de 1939 à 1945. Fin.",
+      { claim: "1939 à 1945", suggestedText: "1939-1945" },
+      [fait("g", "La guerre dura de 1939-1945.")],
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+});
