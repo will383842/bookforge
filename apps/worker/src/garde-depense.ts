@@ -120,6 +120,51 @@ export async function depenseParLangue(
   return parLangue;
 }
 
+/**
+ * Dépense du livre ligne par ligne (identifiant d'appel -> montant) : coût mesuré, sinon la réserve.
+ * Sert à la base de l'enveloppe : deux lectures, avant et après la copie de la base, comparées ligne
+ * à ligne (PR 63, 2e passage, point 2).
+ */
+export async function depenseParLigne(
+  tx: Tx | PrismaClient,
+  bookId: string,
+): Promise<Map<string, bigint>> {
+  const lignes = await tx.$queryRaw<{ id: string; montant: string }[]>`
+    SELECT l."id" AS "id", COALESCE(l."costUsd", l."reservedUsd")::text AS "montant"
+    FROM "LlmCall" l
+    JOIN "PipelineRun" r ON r.id = l."runId"
+    WHERE r."bookId" = ${bookId} AND l."reservedUsd" IS NOT NULL`;
+  const parLigne = new Map<string, bigint>();
+  for (const ligne of lignes) {
+    const nano = decimalVersNano(ligne.montant);
+    if (nano === null) {
+      throw new BookForgeError(
+        "CONFIG_INVALID",
+        "Un montant du relevé de dépense est illisible : le calcul s'arrête, aucun appel ne part.",
+        { bookId },
+      );
+    }
+    parLigne.set(ligne.id, nano);
+  }
+  return parLigne;
+}
+
+/**
+ * La base sûre d'une sauvegarde : ligne par ligne, le PLUS PETIT des deux montants lus (avant et
+ * après la copie) ; une ligne absente d'une des deux lectures compte 0. L'archive contient, pour
+ * chaque ligne, un état compris entre les deux lectures : le minimum ne dépasse jamais ce qu'elle
+ * contient (un appel soldé plus bas pendant la copie, une réserve créée pendant la copie).
+ */
+export function baseSure(avant: Map<string, bigint>, apres: Map<string, bigint>): bigint {
+  let total = 0n;
+  for (const [id, a] of avant) {
+    const b = apres.get(id);
+    if (b === undefined) continue;
+    total += a < b ? a : b;
+  }
+  return total;
+}
+
 /** Dépense totale du livre (tous les runs, toutes les langues), en nano-dollars. */
 export async function depenseTotaleNano(tx: Tx | PrismaClient, bookId: string): Promise<bigint> {
   let total = 0n;
@@ -187,7 +232,7 @@ export async function ajouterProvisions(
 }
 
 export type GardeDepenseAvecEnveloppe = GardeDepense & {
-  /** La dépense totale mesurée AVANT le dump d'une sauvegarde vérifiée : la base de l'enveloppe. */
+  /** La base de l'enveloppe : le plus petit des montants lus avant et après la copie, ligne par ligne (`baseSure`). */
   noterSauvegarde(depenseNano: bigint): void;
 };
 

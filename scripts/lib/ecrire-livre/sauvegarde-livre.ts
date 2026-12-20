@@ -9,8 +9,11 @@
  *   sauvegarderFin : sauvegarde de fin (pause, relais, livre fini), et ferme l'ouverture si le
  *               passage finit proprement (aucun appel en vol).
  *
- * La dépense notée avec chaque sauvegarde est mesurée AVANT le dump : le dump contient au moins
- * ce qu'elle compte, donc « depuis la dernière sauvegarde » ne sous-estime jamais.
+ * La dépense notée avec chaque sauvegarde est lue AVANT et APRÈS le dump, ligne par ligne, et on
+ * garde le plus petit des deux montants (une ligne absente d'une lecture compte 0) : le dump contient
+ * au moins ce qu'elle compte, donc « depuis la dernière sauvegarde » ne sous-estime jamais
+ * (PR 63, 2e passage, point 2 : la seule mesure AVANT pouvait être trop haute si un appel était
+ * soldé pendant la copie).
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,7 +29,12 @@ import {
   type ManifesteLivre,
   type PrismaClient,
 } from "@bookforge/db";
-import { ajouterProvisions, depenseTotaleNano } from "../../../apps/worker/src/garde-depense";
+import {
+  ajouterProvisions,
+  baseSure,
+  depenseParLigne,
+  depenseTotaleNano,
+} from "../../../apps/worker/src/garde-depense";
 import { choisirCommit } from "./entrees";
 import { ouverturesAProvisionner } from "./ouvertures";
 import { creerSauvegardeur, type Sauvegardeur } from "./sauvegardeur";
@@ -85,7 +93,7 @@ export interface OptionsSauvegardeLivre {
   options: BackupOptions;
   /** Lu APRÈS la restauration (le bref est dans la base). Forfait : aucune provision. */
   paiement: () => Promise<"api" | "forfait">;
-  /** La dépense mesurée avant le dump d'une sauvegarde vérifiée (base de l'enveloppe). */
+  /** La dépense de la sauvegarde vérifiée, lue avant et après la copie (base de l'enveloppe). */
   noterSauvegarde: (depenseNano: bigint) => void;
   avertir?: (message: string) => void;
   programmer?: (fn: () => void, ms: number) => () => void;
@@ -146,6 +154,7 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
   const sauvegardeur = creerSauvegardeur({
     executer: async ({ finale }) => {
       const depense = await depenseTotaleNano(o.prisma, o.livre);
+      const avant = await depenseParLigne(o.prisma, o.livre);
       const { fichier } = await sauvegarderLivre({
         livre: o.livre,
         commit: commitDuLivre(),
@@ -168,7 +177,9 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
       } finally {
         await rm(fichier, { force: true });
       }
-      o.noterSauvegarde(depense);
+      // PR 63 (2e passage), point 2 : un appel soldé entre la mesure et la copie ferait noter plus
+      // que l'archive ne contient. On relit APRÈS la copie et on garde, ligne par ligne, le plus petit.
+      o.noterSauvegarde(baseSure(avant, await depenseParLigne(o.prisma, o.livre)));
     },
     ...(o.programmer === undefined ? {} : { programmer: o.programmer }),
     ...(o.attendre === undefined ? {} : { attendre: o.attendre }),

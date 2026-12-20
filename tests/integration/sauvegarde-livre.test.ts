@@ -1058,3 +1058,58 @@ describe("PR 63 (2e passage) point 1 : la marque précède l'envoi", () => {
     expect((await p3.reprendre({ dejaCommence: true })).provisions).toBe(0);
   }, 300_000);
 });
+
+/**
+ * PR 63, deuxième passage, point 2 : la base de l'enveloppe n'est jamais plus haute que ce que
+ * l'archive contient. Un appel soldé entre la mesure et la copie de la base ferait noter 5 $ pour
+ * une archive qui n'en contient que 1 $ : l'enveloppe croirait avoir 4 $ de moins à rattraper.
+ */
+describe("PR 63 (2e passage) point 2 : la base de l'enveloppe suit le plus petit des deux montants", () => {
+  it("réserve de 5 $ soldée à 1 $ pendant la copie : la base notée est 1 $, ce que l'archive contient", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const garde = creerGardeDepense(db, { bookId: livre });
+    let aSolder: string | null = null;
+    let soldee = false;
+    const exec: RunCommand = async (commande, args, o) => {
+      if (aSolder !== null && !soldee && args.includes("pg_dump")) {
+        soldee = true; // l'appel est soldé APRÈS la mesure, AVANT la copie
+        await garde.solder(aSolder, {
+          cout: 1n * D,
+          jetons: {
+            inputTokens: 1,
+            outputTokens: 1,
+            cacheCreationTokens: 0,
+            cacheReadTokens: 0,
+          } as never,
+          recherchesWeb: 0,
+          dureeMs: 1,
+        });
+      }
+      return options.exec!(commande, args, o);
+    };
+    const p1 = glue(db, options, livre, 1, depot, {
+      options: { ...options, exec },
+    });
+    await p1.ouvrir();
+    aSolder = await garde.reserver({
+      runId,
+      stepKey: "E3:chapitre:1",
+      promptKey: "E3-test",
+      compte: "A",
+      model: "claude-sonnet-5-5",
+      montantMax: 5n * D,
+    });
+    expect(await p1.sauvegardeur.demander()).toBe(true);
+    expect(soldee).toBe(true);
+    const notee = p1.notees.at(-1)!;
+    // Ce que l'archive contient vraiment (forfait : aucune provision ajoutée à la restauration).
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot, { paiement: async () => "forfait" });
+    await p2.reprendre({ dejaCommence: true });
+    const contenu = await depenseTotaleNano(db, livre);
+    expect(contenu).toBe(1n * D);
+    expect(notee <= contenu).toBe(true);
+  }, 300_000);
+});
