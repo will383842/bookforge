@@ -441,7 +441,7 @@
     {
      "id": "3.8k",
      "titre": "Console : anciens livres consultables",
-     "statut": "en_cours",
+     "statut": "en_audit",
      "repo": "bookforge",
      "pr": 46,
      "poids": 2,
@@ -689,7 +689,7 @@
     {
      "id": "5.5",
      "titre": "Faits faux réellement corrigés",
-     "statut": "en_cours",
+     "statut": "en_audit",
      "repo": "bookforge",
      "pr": 56,
      "poids": 2,
@@ -753,7 +753,7 @@
     {
      "id": "6.2",
      "titre": "Schémas clairs et accordés au texte",
-     "statut": "en_cours",
+     "statut": "en_audit",
      "repo": "bookforge",
      "pr": 28,
      "poids": 10,
@@ -1114,6 +1114,7 @@
   }
  ],
  "attendu_williams": [
+  "GitHub bloque les contrôles de BookForge depuis le 20/12 vers 4 h 25 (paiement échoué ou plafond de dépense) : à corriger dans « Settings », puis « Billing & plans ». Tant que ce n’est pas fait, rien ne peut être fusionné.",
   "Étape 1 : lire l'essai. Trouver, si possible, un enfant d'environ 12 ans et un adulte qui ne connaît pas le projet.",
   "Avant l'essai (étape 1) : accord pour mettre des extraits du « Second » et une clé API dans le dépôt privé. Tu saisis les clés toi-même.",
   "Étape 4 : tes histoires vraies et, si possible, trois textes écrits par toi.",
