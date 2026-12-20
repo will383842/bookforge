@@ -8,9 +8,10 @@
  * Module pur : ni base, ni réseau, ni horloge, ni appel IA. Les entrées ne sont pas modifiées.
  * Principe : en cas de doute, ne pas corriger et le dire. Une correction fausse abîme un livre.
  *
- * Dates : une seule règle. Les dates de la ligne avant et après le remplacement sont comparées
- * (`datesDe`) ; chaque date nouvelle doit être celle d'UN fait, lue d'un seul bloc (jour + mois +
- * année, mois + année, ou année seule). Tout le reste est refusé et signalé.
+ * Temps : la porte du temps (`porte-temps.ts`) passe avant tous les autres contrôles. Une
+ * correction qui touche au temps n'est acceptée que sous UNE forme exacte (une date canonique
+ * remplacée par la date entière d'un fait) ; tout le reste est refusé et signalé (« date ou durée
+ * à vérifier à la main »).
  *
  * Corrections voisines : deux corrections dont les zones élargies (le passage et le texte voisin
  * ajouté pour que `before` soit unique) se touchent ou se recouvrent ne sont jamais posées
@@ -19,10 +20,9 @@
  * `verifierCorrections`.
  *
  * Limites :
- * - Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus. Aucun constat
- *   de type date ; aucune correction dont le passage, la proposition ou les mots voisins
- *   contiennent un nom de mois (table de, es, it, nl, pt, nb) ou dans laquelle une année apparaît
- *   ou disparaît ; langue hors table : tout mot nouveau à côté d'un nombre est aussi refusé.
+ * - Langue du livre autre que le français ou l'anglais : aucun constat de type date ; aucune
+ *   correction dans laquelle une année apparaît ou disparaît ; tout mot nouveau à côté d'un nombre
+ *   est refusé. Les mois d'une autre langue sont des mots du temps, jamais une date canonique.
  * - Un nombre écrit en toutes lettres (« deux cents ») n'est pas contrôlé.
  * - Supprimer une phrase peut laisser « Ce chiffre… » orphelin dans la suivante : d'où
  *   `positionsARelire`.
@@ -39,6 +39,7 @@ import type { PieceEcrite } from "../context.js";
 import { resoudrePiece, type AnchoredEdit } from "../edits.js";
 import type { FaitPourPrompt } from "./faits.js";
 import type { EtatControle } from "./inspiration.js";
+import { porteDuTemps, retirerDatesCanoniques } from "./porte-temps.js";
 
 export type PieceACorriger = Pick<PieceEcrite, "position" | "kind" | "title" | "content">;
 
@@ -428,128 +429,34 @@ export function datesDe(texte: string, langue: string): ExprDate[] {
   return lireDates(texte, langue).dates;
 }
 
-/** Date portée par le champ `date` d'un fait : `2021-04-03`, `2021-04` ou `2021`. */
-function dateDuChamp(texte: string, langue: string): LectureDate[] {
-  const t = texte.trim();
-  const mois = /^(\d{4})-(\d{1,2})$/.exec(t);
-  if (mois !== null) return [{ a: Number(mois[1]), m: Number(mois[2]) }];
-  return datesDe(t, langue).flatMap((d) => d.lectures);
-}
-
-const cleLectures = (d: ExprDate): string => JSON.stringify(d.lectures);
-
-/** Dates de `a` qui ne sont pas dans `b` (chaque date de `b` n'en retire qu'une). */
-function datesEnPlus(a: readonly ExprDate[], b: readonly ExprDate[]): ExprDate[] {
-  const restantes = b.map(cleLectures);
-  return a.filter((d) => {
-    const i = restantes.indexOf(cleLectures(d));
-    if (i === -1) return true;
-    restantes.splice(i, 1);
-    return false;
-  });
-}
-
 /**
- * Une date nouvelle doit être celle d'UN fait, lue d'un seul bloc : jour + mois + année, mois +
- * année, ou année seule, identique au fait. Un mois seul, un jour sans année ou une date mêlant
- * deux faits est refusé.
+ * Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus par les contrôles
+ * de mots, donc on refuse au lieu de deviner. Pas de constat `date` ; tout mot nouveau voisin
+ * d'un nombre est refusé. Les dates elles-mêmes passent par la porte du temps, dans toutes les
+ * langues servies.
  */
-function refusDate(d: ExprDate, connues: readonly LectureDate[]): string | null {
-  if (d.lectures.length === 0) return `date impossible « ${d.texte} »`;
-  if (d.lectures.length > 1) {
-    return `date en chiffres ambiguë « ${d.texte} » : jour/mois ou mois/jour`;
-  }
-  const l = d.lectures[0] ?? {};
-  const forme = l.a !== undefined && (l.j === undefined || l.m !== undefined);
-  if (!forme) {
-    return `la date « ${d.texte} » est incomplète : seuls jour + mois + année, mois + année ou l'année seule d'un fait sont admis`;
-  }
-  const connue = connues.some(
-    (f) =>
-      (l.j === undefined || l.j === f.j) &&
-      (l.m === undefined || l.m === f.m) &&
-      (l.a === undefined || l.a === f.a),
-  );
-  return connue
-    ? null
-    : `la date « ${d.texte} » ne figure dans aucun fait retenu (jour, mois et année doivent venir de la même date)`;
-}
-
-const MOIS_AUTRES_LANGUES: Record<string, readonly string[]> = {
-  de: "januar jänner februar märz maerz april mai juni juli august september oktober november dezember".split(
-    " ",
-  ),
-  es: "enero febrero marzo abril mayo junio julio agosto septiembre setiembre octubre noviembre diciembre".split(
-    " ",
-  ),
-  it: "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split(
-    " ",
-  ),
-  nl: "januari februari maart april mei juni juli augustus september oktober november december".split(
-    " ",
-  ),
-  pt: "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split(
-    " ",
-  ),
-  nb: "januar februar mars april mai juni juli august september oktober november desember".split(
-    " ",
-  ),
-};
-
-const sansAccent = (mot: string): string =>
-  mot.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-
-/** Mots proches de la zone remplacée : trois mots avant et trois mots après, sur la ligne. */
-function motsVoisins(ligne: LigneRemplacee): string[] {
-  const avant = ligne.texte.slice(0, ligne.deb).match(MOT) ?? [];
-  const apres = ligne.texte.slice(ligne.fin).match(MOT) ?? [];
-  return [...avant.slice(-3), ...apres.slice(0, 3)];
-}
-
 const anneesDe = (texte: string): string[] => (texte.match(RE_ANNEE) ?? []).sort();
 
-/**
- * Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus, donc on refuse
- * au lieu de deviner. Pas de constat `date` ; pas de nom de mois (table de, es, it, nl, pt, nb)
- * dans le passage, la proposition ou les mots voisins ; pas d'année qui apparaît ou disparaît.
- * Langue hors de la table : en plus, tout mot nouveau voisin d'un nombre est refusé.
- */
 function refusLangueNonLue(
   constat: FactFinding,
   passage: string,
   proposition: string,
-  ligne: LigneRemplacee,
   langue: string,
 ): string | null {
   if (constat.kind === "date") {
     return `constat de type date refusé : la langue « ${langue} » n'est pas lue`;
   }
-  const code = langue.toLowerCase().split(/[-_]/)[0] ?? "";
-  const mois = MOIS_AUTRES_LANGUES[code === "no" || code === "nn" ? "nb" : code];
-  if (mois !== undefined) {
-    const lus = [
-      ...(passage.match(MOT) ?? []),
-      ...(proposition.match(MOT) ?? []),
-      ...motsVoisins(ligne),
-    ];
-    const trouve = lus.find((m) => mois.includes(sansAccent(m)) || mois.includes(m.toLowerCase()));
-    if (trouve !== undefined) {
-      return `le mot « ${trouve} » est un nom de mois : la langue « ${langue} » n'est pas lue`;
-    }
-  }
   if (anneesDe(passage).join() !== anneesDe(proposition).join()) {
     return `une année apparaît ou disparaît : la langue « ${langue} » n'est pas lue`;
   }
-  if (mois === undefined) {
-    const dansPassage = motsDe(passage);
-    const APRES = /(?<![\p{L}\d])\d+\.?\s*(\p{L}+)/gu;
-    const AVANT = /(\p{L}+)\.?\s*\d+(?![\p{L}\d])/gu;
-    for (const re of [APRES, AVANT]) {
-      for (const m of proposition.matchAll(re)) {
-        const mot = (m[1] ?? "").toLowerCase();
-        if (!dansPassage.has(mot)) {
-          return `le mot « ${mot} » à côté d'un nombre ne figure pas dans le passage d'origine (langue « ${langue} » non lue)`;
-        }
+  const dansPassage = motsDe(passage);
+  const APRES = /(?<![\p{L}\d])\d+\.?\s*(\p{L}+)/gu;
+  const AVANT = /(\p{L}+)\.?\s*\d+(?![\p{L}\d])/gu;
+  for (const re of [APRES, AVANT]) {
+    for (const m of proposition.matchAll(re)) {
+      const mot = (m[1] ?? "").toLowerCase();
+      if (!dansPassage.has(mot)) {
+        return `le mot « ${mot} » à côté d'un nombre ne figure pas dans le passage d'origine (langue « ${langue} » non lue)`;
       }
     }
   }
@@ -580,35 +487,23 @@ function controlerValeurs(
   if (constat.factId !== undefined && pertinents.length === 0) {
     return `le fait « ${constat.factId} » n'existe pas dans les faits fournis`;
   }
-  const datesConnues: LectureDate[] = [];
-  let texteFaits = "";
-  for (const f of pertinents) {
-    // Les nombres d'une date ne prouvent pas un nombre qui n'est pas une date : on lit les
-    // faits sans leurs dates.
-    const lue = lireDates(f.claim, langue);
-    datesConnues.push(...lue.dates.flatMap((d) => d.lectures));
-    texteFaits += ` \n ${lue.reste}`;
-    if (f.date !== undefined) datesConnues.push(...dateDuChamp(f.date, langue));
-  }
-  const motsFaits = motsDe(pertinents.map((f) => f.claim).join(" \n "));
-
-  // Une seule règle : les dates de la ligne avant et après le remplacement. Chaque date nouvelle
-  // doit être celle d'un fait, lue d'un seul bloc.
-  const ligneApres = lireDates(lignes.apres.texte, langue);
-  const avantDates = datesDe(lignes.avant.texte, langue);
-  const nouvelles = datesEnPlus(ligneApres.dates, avantDates);
-  // Une année n'est pas une quantité : une année seule ne remplace qu'une année de date.
-  const anneeRemplacee = datesEnPlus(avantDates, ligneApres.dates).some((d) =>
-    d.lectures.some((l) => l.a !== undefined),
+  // La porte du temps passe avant tout : une correction qui touche au temps n'est acceptée que
+  // sous une forme exacte (voir `porte-temps.ts`).
+  const porte = porteDuTemps(
+    lignes.avant.texte,
+    lignes.apres.texte,
+    langue,
+    pertinents.map((f) => ({ claim: f.claim, ...(f.date === undefined ? {} : { date: f.date }) })),
   );
-  for (const d of nouvelles) {
-    const refus = refusDate(d, datesConnues);
-    if (refus !== null) return refus;
-    const l = d.lectures[0] ?? {};
-    if (l.j === undefined && l.m === undefined && !anneeRemplacee) {
-      return `l'année « ${d.texte} » ne remplace pas une année de date : une année n'est pas une quantité`;
-    }
+  if (porte !== null) return porte;
+  if (constat.factId !== undefined && pertinents.length === 0) {
+    return `le fait « ${constat.factId} » n'existe pas dans les faits fournis`;
   }
+  // Les nombres d'une date ne prouvent pas un nombre qui n'est pas une date : faits et ligne sont
+  // lus sans leurs dates canoniques (la porte a déjà jugé les dates).
+  const texteFaits = pertinents.map((f) => ` \n ${retirerDatesCanoniques(f.claim)}`).join("");
+  const motsFaits = motsDe(pertinents.map((f) => f.claim).join(" \n "));
+  const resteApres = retirerDatesCanoniques(lignes.apres.texte);
   const dansPassage = motsDe(passage);
   for (const mot of motsDe(proposition)) {
     if (TEMPS_EN_LETTRES.has(mot) && !dansPassage.has(mot)) {
@@ -616,18 +511,18 @@ function controlerValeurs(
     }
   }
   if (!/^(fr|en)/i.test(langue)) {
-    const refus = refusLangueNonLue(constat, passage, proposition, lignes.apres, langue);
+    const refus = refusLangueNonLue(constat, passage, proposition, langue);
     if (refus !== null) return refus;
   }
   // Les nombres de la zone remplacée, une fois les dates de la ligne retirées : chacun doit être
   // dans les faits tel quel, signe et « % » compris.
   const nombresFaits = new Set(nombresDe(texteFaits, langue).map((n) => n.cle));
-  for (const n of nombresDe(ligneApres.reste, langue)) {
+  for (const n of nombresDe(resteApres, langue)) {
     if (n.fin <= lignes.apres.deb || n.deb >= lignes.apres.fin) continue;
     if (!nombresFaits.has(n.cle)) return `le nombre « ${n.cle} » ne figure dans aucun fait retenu`;
   }
   const motsPassage = motsDe(passage);
-  const resteZone = ligneApres.reste.slice(lignes.apres.deb, lignes.apres.fin);
+  const resteZone = resteApres.slice(lignes.apres.deb, lignes.apres.fin);
   // Un mot déjà présent dans le passage, ou dans les faits, n'est jamais nouveau (majuscule
   // ignorée). Un mot courant en début de phrase non plus. Tout autre mot à majuscule est refusé.
   for (const { mot, initial } of motsAMajuscule(resteZone, debutEstPhrase)) {

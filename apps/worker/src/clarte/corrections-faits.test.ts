@@ -57,7 +57,7 @@ const rapport = (
 
 const FAITS = [fait("f1", "La tour mesure 237 mètres de haut.", "2021-03-04")];
 const LIVRE = [
-  piece(1, "Introduction du bazar. La tour mesure 273 mètres de haut. Fin du paragraphe."),
+  piece(1, "Introduction du bazar. La tour mesure 273 mètres de haut. Suite du paragraphe."),
 ];
 
 describe("preparerCorrections : le défaut de W5", () => {
@@ -131,7 +131,7 @@ describe("valeurs", () => {
     expect(plan.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
   });
   it("accepte un mot à majuscule présent dans le passage d'origine", () => {
-    const livre = [piece(1, "Intro. La tour Aldo mesure 273 mètres. Fin.")];
+    const livre = [piece(1, "Intro. La tour Aldo mesure 273 mètres. Suite.")];
     const plan = preparerCorrections(
       rapport([
         constat({
@@ -146,7 +146,7 @@ describe("valeurs", () => {
     expect(plan.corrections).toHaveLength(1);
   });
   it("pour un nom propre, n'accepte que les faits", () => {
-    const livre = [piece(1, "Intro. La tour Aldo se visite. Fin.")];
+    const livre = [piece(1, "Intro. La tour Aldo se visite. Suite.")];
     const r = (s: string) =>
       preparerCorrections(
         rapport([
@@ -212,8 +212,8 @@ describe("suppression", () => {
 
 describe("localisation", () => {
   const deux = [
-    piece(1, "Début. Le chiffre 5 revient. Fin.", "Alpha"),
-    piece(2, "Autre début. Le chiffre 5 revient. Fin.", "Beta"),
+    piece(1, "Intro. Le chiffre 5 revient. Suite.", "Alpha"),
+    piece(2, "Autre intro. Le chiffre 5 revient. Suite.", "Beta"),
   ];
   const f = (location: string) =>
     constat({
@@ -221,7 +221,7 @@ describe("localisation", () => {
       location,
       suggestedText: "Le chiffre 6 revient.",
     });
-  const faits = [fait("f6", "Le chiffre 6 est exact.")];
+  const faits = [fait("f6", "Le chiffre 6 revient.")];
 
   it("choisit la pièce par location quand le passage est en double", () => {
     const plan = preparerCorrections(rapport([f("chapitre 2, paragraphe 1")]), deux, faits, "fr");
@@ -233,7 +233,7 @@ describe("localisation", () => {
   });
   it("une occurrence unique l'emporte sur location", () => {
     const plan = preparerCorrections(
-      rapport([{ ...f("chapitre 1"), claim: "Autre début.", suggestedText: "Autre début 6." }]),
+      rapport([{ ...f("chapitre 1"), claim: "Autre intro.", suggestedText: "Autre intro bis." }]),
       deux,
       faits,
       "fr",
@@ -253,7 +253,7 @@ describe("localisation", () => {
     expect(plan.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("trouve une apostrophe droite dans claim face à une courbe dans le livre", () => {
-    const livre = [piece(1, "Début. L’éditeur a 5 salariés. Fin.")];
+    const livre = [piece(1, "Intro. L’éditeur a 5 salariés. Suite.")];
     const plan = preparerCorrections(
       rapport([
         constat({ claim: "L'éditeur a 5 salariés.", suggestedText: "L'éditeur a 6 salariés." }),
@@ -290,7 +290,11 @@ describe("autres refus", () => {
           status: "sourcee",
           recommendation: "supprimer",
         }),
-        constat({ claim: "Fin du paragraphe.", status: "orpheline", recommendation: "conserver" }),
+        constat({
+          claim: "Suite du paragraphe.",
+          status: "orpheline",
+          recommendation: "conserver",
+        }),
       ]),
       LIVRE,
       FAITS,
@@ -304,7 +308,7 @@ describe("autres refus", () => {
   it("sourcer et attenuer sans proposition", () => {
     const plan = preparerCorrections(
       rapport([
-        constat({ claim: "Fin du paragraphe.", recommendation: "sourcer" }),
+        constat({ claim: "Suite du paragraphe.", recommendation: "sourcer" }),
         constat({ claim: "Introduction du bazar.", recommendation: "attenuer" }),
       ]),
       LIVRE,
@@ -331,7 +335,7 @@ describe("autres refus", () => {
     expect(plan.nonCorriges[0]?.motif).toBe("zone-protegee");
   });
   it("chevauchement : garde la plus grave, à égalité la première", () => {
-    const livre = [piece(1, "Début. Le total est de 273 pages au cœur du livre. Fin.")];
+    const livre = [piece(1, "Intro. Le total est de 273 pages au cœur du livre. Suite.")];
     const faits = [fait("f9", "Le total est de 237 pages.")];
     const a = constat({
       claim: "Le total est de 273 pages",
@@ -410,8 +414,8 @@ describe("verifierCorrections", () => {
   });
   it("bout en bout : préparer, appliquer, vérifier", () => {
     const livre = [
-      piece(2, "Autre. Fin."),
-      piece(1, "Introduction. La tour mesure 273 mètres de haut. Phrase fausse. Fin."),
+      piece(2, "Autre. Suite."),
+      piece(1, "Introduction. La tour mesure 273 mètres de haut. Phrase fausse. Suite."),
     ];
     const r = rapport([
       constat({
@@ -431,7 +435,7 @@ describe("verifierCorrections", () => {
       ...p,
       content: sortie.updated.find((u) => u.position === p.position)?.content ?? p.content,
     }));
-    expect(apres[1]?.content).toBe("Introduction. La tour mesure 237 mètres de haut. Fin.");
+    expect(apres[1]?.content).toBe("Introduction. La tour mesure 237 mètres de haut. Suite.");
     expect(verifierCorrections(plan, apres, "fr")).toEqual({
       etat: "reussi",
       restants: [],
@@ -463,17 +467,17 @@ describe("verifierCorrections", () => {
     expect(res.restants).toHaveLength(1);
   });
   it("nouveau texte contenant l'ancien : seule la présence du nouveau compte", () => {
-    const livre = [piece(1, "Début. Il a 5 chats. Fin.")];
+    const livre = [piece(1, "Intro. Il a 5 chats. Suite.")];
     const r = rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]);
     const plan = preparerCorrections(r, livre, [fait("f", "Il a 5 chats noirs.")], "fr");
-    const apres = [piece(1, "Début. Il a 5 chats noirs. Fin.")];
+    const apres = [piece(1, "Intro. Il a 5 chats noirs. Suite.")];
     expect(verifierCorrections(plan, apres, "fr").etat).toBe("reussi");
     expect(verifierCorrections(plan, livre, "fr").etat).toBe("echoue");
   });
 });
 
 describe("PR 56 point 1 : une édition sans effet n'est jamais une correction", () => {
-  const livre = [piece(1, "Début. L’éditeur a 5 salariés. La tour mesure 273 mètres. Fin.")];
+  const livre = [piece(1, "Intro. L’éditeur a 5 salariés. La tour mesure 273 mètres. Suite.")];
   const plan = (claim: string, suggestedText: string) =>
     preparerCorrections(
       rapport([constat({ claim, suggestedText })]),
@@ -519,7 +523,7 @@ describe("PR 56 point 2 : un nom propre inventé n'entre pas dans le livre", () 
   const livre = [
     piece(
       1,
-      "Début du livre. Dupont a fondé cette école en ville. Le maire a salué M. Martin hier. Il est allé à Paris hier. Fin.",
+      "Début du livre. Dupont a fondé cette école en ville. Le maire a salué M. Martin hier. Il est allé à Paris hier. Suite.",
     ),
   ];
   const essai = (
@@ -575,7 +579,7 @@ describe("PR 56 point 2 : un nom propre inventé n'entre pas dans le livre", () 
 });
 
 describe("PR 56 point 3 : une date se compare entière", () => {
-  const livre = [piece(1, "Début. Le pont a ouvert le 3 mars 2020. Fin.")];
+  const livre = [piece(1, "Intro. Le pont a ouvert le 3 mars 2020. Suite.")];
   const CLAIM = "Le pont a ouvert le 3 mars 2020.";
   const essai = (suggestedText: string, faits: FaitPourPrompt[], langue = "fr") =>
     preparerCorrections(rapport([constat({ claim: CLAIM, suggestedText })]), livre, faits, langue);
@@ -603,11 +607,11 @@ describe("PR 56 point 3 : une date se compare entière", () => {
       essai("Le pont a ouvert le 3 avril 2021.", [fait("f1", "x", "2021-04-03")]).corrections,
     ).toHaveLength(1);
   });
-  it("lit 03/04/2021 en jour/mois dans un livre français", () => {
-    expect(essai("Le pont a ouvert le 03/04/2021.", [F1]).corrections).toHaveLength(1);
+  it("une date en chiffres n'est jamais une forme acceptée (quatrième passage)", () => {
+    refuse(essai("Le pont a ouvert le 03/04/2021.", [F1]));
     refuse(essai("Le pont a ouvert le 04/03/2021.", [F1]));
   });
-  it("refuse une date en chiffres ambiguë dans une autre langue, accepte l'univoque", () => {
+  it("refuse une date en chiffres, ambiguë ou non, dans une autre langue", () => {
     const en = livre.map((p) => ({ ...p }));
     const f = (txt: string, faits: FaitPourPrompt[]) =>
       preparerCorrections(
@@ -617,13 +621,18 @@ describe("PR 56 point 3 : une date se compare entière", () => {
         "en",
       );
     refuse(f("Le pont a ouvert le 03/04/2021.", [F1]));
-    expect(
-      f("Le pont a ouvert le 13/04/2021.", [fait("f1", "x", "2021-04-13")]).corrections,
-    ).toHaveLength(1);
+    refuse(f("Le pont a ouvert le 13/04/2021.", [fait("f1", "x", "2021-04-13")]));
   });
-  it("lit les mois anglais en lettres", () => {
-    expect(essai("The bridge opened on April 3, 2021.", [F1], "en").corrections).toHaveLength(1);
-    refuse(essai("The bridge opened on April 4, 2021.", [F1], "en"));
+  it("lit les mois anglais en lettres (ordre « month day, year »)", () => {
+    const en = (apres: string) =>
+      preparerCorrections(
+        rapport([constat({ claim: "The bridge opened on March 5, 2020.", suggestedText: apres })]),
+        [piece(1, "Intro. The bridge opened on March 5, 2020. Suite.")],
+        [fait("f1", "Ouverture du pont.", "2021-04-03")],
+        "en",
+      );
+    expect(en("The bridge opened on April 3, 2021.").corrections).toHaveLength(1);
+    refuse(en("The bridge opened on April 4, 2021."));
   });
   it("prend aussi les dates écrites dans le texte du fait", () => {
     const f = fait("f1", "Le pont a ouvert le 3 avril 2021.");
@@ -641,23 +650,23 @@ describe("PR 56 point 4 : pas de suppression avant une suite en minuscule", () =
       "fr",
     );
   it.each([
-    ["…", "Début. Il hésita… puis partit. Fin.", "Il hésita…"],
-    ["…", "Début. Il hésita… « puis partit ». Fin.", "Il hésita…"],
-    ["!", "Début. Stop ! cria-t-il. Fin.", "Stop !"],
-    ["?", "Début. Vraiment ? dit-il. Fin.", "Vraiment ?"],
-    ["anglais", 'Début. "Run away!" she said. Fin.', '"Run away!"'],
+    ["…", "Intro. Il hésita… puis partit. Suite.", "Il hésita…"],
+    ["…", "Intro. Il hésita… « puis partit ». Suite.", "Il hésita…"],
+    ["!", "Intro. Stop ! cria-t-il. Suite.", "Stop !"],
+    ["?", "Intro. Vraiment ? dit-il. Suite.", "Vraiment ?"],
+    ["anglais", 'Intro. "Run away!" she said. Suite.', '"Run away!"'],
   ])("refuse quand la suite commence par une minuscule : %s", (_nom, contenu, claim) => {
     const p = supprimer(contenu, claim);
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
   });
   it("accepte quand la suite commence par une majuscule", () => {
-    expect(supprimer("Début. Il hésita… Puis partit. Fin.", "Il hésita…").corrections).toHaveLength(
-      1,
-    );
-    expect(supprimer('Début. "Run away!" She said. Fin.', '"Run away!"').corrections).toHaveLength(
-      1,
-    );
+    expect(
+      supprimer("Intro. Il hésita… Puis partit. Suite.", "Il hésita…").corrections,
+    ).toHaveLength(1);
+    expect(
+      supprimer('Intro. "Run away!" She said. Suite.', '"Run away!"').corrections,
+    ).toHaveLength(1);
   });
 });
 
@@ -668,7 +677,7 @@ describe("PR 56 point 5 : guillemet fermant français", () => {
     ["fine", "\u202f"],
   ])("espace %s avant « » » : la phrase citée se supprime", (_nom, e) => {
     const claim = `«${e}Il est parti${e}!${e}»`;
-    const livre = [piece(1, `Début. ${claim} Fin.`)];
+    const livre = [piece(1, `Intro. ${claim} Suite.`)];
     const plan = preparerCorrections(
       rapport([constat({ claim, recommendation: "supprimer" })]),
       livre,
@@ -679,14 +688,14 @@ describe("PR 56 point 5 : guillemet fermant français", () => {
     const sortie = appliquerEditions(livre as never, [plan.corrections[0]!.edition], {
       langue: "fr",
     });
-    expect(sortie.updated[0]?.content).toBe("Début. Fin.");
+    expect(sortie.updated[0]?.content).toBe("Intro. Suite.");
   });
   it.each([
     ["ordinaire", " "],
     ["insécable", "\u00a0"],
     ["fine", "\u202f"],
   ])("espace %s : la phrase qui suit une citation fermée se supprime", (_nom, e) => {
-    const livre = [piece(1, `Début. «${e}Oh${e}!${e}» Phrase fausse. Fin.`)];
+    const livre = [piece(1, `Intro. «${e}Oh${e}!${e}» Phrase fausse. Suite.`)];
     const plan = preparerCorrections(
       rapport([constat({ claim: "Phrase fausse.", recommendation: "supprimer" })]),
       livre,
@@ -720,25 +729,30 @@ describe("PR 56 point 6 : un chiffre ou une lettre qui touche le passage l'écar
       "fr",
     );
   it.each([
-    ["nombre plus long (milliers)", "Début. Il gagne 1 200 euros. Fin.", "200 euros", "300 euros"],
     [
-      "nombre plus long (insécable)",
-      "Début. Il gagne 1\u00a0200 euros. Fin.",
+      "nombre plus long (milliers)",
+      "Intro. Il gagne 1 200 euros. Suite.",
       "200 euros",
       "300 euros",
     ],
-    ["chiffre collé avant", "Début. Il a 15 salariés. Fin.", "5 salariés", "6 salariés"],
-    ["chiffre collé après", "Début. Il a 25 salariés. Fin.", "Il a 2", "Il a 3"],
-    ["décimale", "Début. Il mesure 2,5 mètres. Fin.", "5 mètres", "6 mètres"],
-    ["lettre collée avant", "Début. Un achat récent. Fin.", "chat récent", "chien récent"],
-    ["lettre collée après", "Début. Un chatte noire. Fin.", "Un chat", "Un chien"],
+    [
+      "nombre plus long (insécable)",
+      "Intro. Il gagne 1\u00a0200 euros. Suite.",
+      "200 euros",
+      "300 euros",
+    ],
+    ["chiffre collé avant", "Intro. Il a 15 salariés. Suite.", "5 salariés", "6 salariés"],
+    ["chiffre collé après", "Intro. Il a 25 salariés. Suite.", "Il a 2", "Il a 3"],
+    ["décimale", "Intro. Il mesure 2,5 mètres. Suite.", "5 mètres", "6 mètres"],
+    ["lettre collée avant", "Intro. Un achat récent. Suite.", "chat récent", "chien récent"],
+    ["lettre collée après", "Intro. Un chatte noire. Suite.", "Un chat", "Un chien"],
   ])("aucun remplacement : %s", (_nom, contenu, claim, nouveau) => {
     const p = essai(contenu, claim, nouveau, "300 euros 6 salariés 3 chien chien récent");
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("une occurrence écartée ne compte pas dans l'unicité, et seule l'autre est remplacée", () => {
-    const livre = [piece(1, "Début. Il gagne 1 200 euros. Elle gagne 200 euros. Fin.")];
+    const livre = [piece(1, "Intro. Il gagne 1 200 euros. Elle gagne 200 euros. Suite.")];
     const p = preparerCorrections(
       rapport([constat({ claim: "200 euros", suggestedText: "300 euros" })]),
       livre,
@@ -749,7 +763,7 @@ describe("PR 56 point 6 : un chiffre ou une lettre qui touche le passage l'écar
     const sortie = appliquerEditions(livre as never, [p.corrections[0]!.edition], { langue: "fr" });
     expect(sortie.rejected).toEqual([]);
     expect(sortie.updated[0]?.content).toBe(
-      "Début. Il gagne 1 200 euros. Elle gagne 300 euros. Fin.",
+      "Intro. Il gagne 1 200 euros. Elle gagne 300 euros. Suite.",
     );
   });
 });
@@ -772,33 +786,33 @@ describe("PR 56 point 7 : la ponctuation finale reste celle du passage", () => {
   it("passage sans point, proposition avec point : jamais « .. »", () => {
     expect(
       appliquer(
-        "Début. La tour mesure 273 mètres. Fin.",
+        "Intro. La tour mesure 273 mètres. Suite.",
         "La tour mesure 273 mètres",
         "La tour mesure 237 mètres.",
       ),
-    ).toBe("Début. La tour mesure 237 mètres. Fin.");
+    ).toBe("Intro. La tour mesure 237 mètres. Suite.");
   });
   it("passage avec point, proposition sans point : le point n'est pas perdu", () => {
     expect(
       appliquer(
-        "Début. La tour mesure 273 mètres. Fin.",
+        "Intro. La tour mesure 273 mètres. Suite.",
         "La tour mesure 273 mètres.",
         "La tour mesure 237 mètres",
       ),
-    ).toBe("Début. La tour mesure 237 mètres. Fin.");
+    ).toBe("Intro. La tour mesure 237 mètres. Suite.");
   });
   it("garde le « … » ou le « ? » du passage", () => {
-    expect(appliquer("Début. Il hésita… Fin.", "Il hésita…", "Il attendit.")).toBe(
-      "Début. Il attendit… Fin.",
+    expect(appliquer("Intro. Il hésita… Suite.", "Il hésita…", "Il attendit.")).toBe(
+      "Intro. Il attendit… Suite.",
     );
-    expect(appliquer("Début. Il hésita\u202f? Fin.", "Il hésita\u202f?", "Il attendit.")).toBe(
-      "Début. Il attendit\u202f? Fin.",
+    expect(appliquer("Intro. Il hésita\u202f? Suite.", "Il hésita\u202f?", "Il attendit.")).toBe(
+      "Intro. Il attendit\u202f? Suite.",
     );
   });
 });
 
 describe("PR 56 point 9 : double application", () => {
-  const livre = [piece(1, "Début. Il a 5 chats. Fin.")];
+  const livre = [piece(1, "Intro. Il a 5 chats. Suite.")];
   const r = rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]);
   const faits = [fait("f", "Il a 5 chats noirs.")];
 
@@ -807,7 +821,7 @@ describe("PR 56 point 9 : double application", () => {
     expect(plan.corrections).toHaveLength(1);
     const edits = plan.corrections.map((c) => c.edition);
     const une = appliquerEditions(livre as never, edits, { langue: "fr" });
-    expect(une.updated[0]?.content).toBe("Début. Il a 5 chats noirs. Fin.");
+    expect(une.updated[0]?.content).toBe("Intro. Il a 5 chats noirs. Suite.");
     const apres = livre.map((p) => ({ ...p, content: une.updated[0]!.content }));
     const deux = appliquerEditions(apres as never, edits, { langue: "fr" });
     expect(deux.updated).toEqual([]);
@@ -815,7 +829,7 @@ describe("PR 56 point 9 : double application", () => {
     expect(verifierCorrections(plan, apres, "fr").etat).toBe("reussi");
   });
   it("une pièce qui contient déjà le nouveau texte n'est pas modifiée", () => {
-    const deja = [piece(1, "Début. Il a 5 chats noirs. Fin.")];
+    const deja = [piece(1, "Intro. Il a 5 chats noirs. Suite.")];
     const plan = preparerCorrections(r, deja, faits, "fr");
     expect(plan.corrections).toEqual([]);
     expect(plan.nonCorriges[0]?.motif).toBe("sans-effet");
@@ -831,24 +845,24 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
   ) => preparerCorrections(rapport([constat(surcharge)]), [piece(1, contenu)], faits, langue);
 
   it("balise {{…}} dans le passage : zone protégée ; à côté d'elle, corrigé", () => {
-    const dans = un("Début. Il y a 273 pages {{fig:carte}} ici. Fin.", {
+    const dans = un("Intro. Elle compte 273 pages {{fig:carte}} ici. Suite.", {
       claim: "273 pages {{fig:carte}} ici.",
       suggestedText: "237 pages ici.",
     });
     expect(dans.nonCorriges[0]?.motif).toBe("zone-protegee");
     const cote = un(
-      "Début. Il y a 273 pages. Fin. {{fig:carte}}",
+      "Intro. Elle compte 273 pages. Suite. {{fig:carte}}",
       {
-        claim: "Il y a 273 pages.",
-        suggestedText: "Il y a 237 pages.",
+        claim: "Elle compte 273 pages.",
+        suggestedText: "Elle compte 237 pages.",
       },
-      [fait("f", "Il y a 237 pages.")],
+      [fait("f", "Elle compte 237 pages.")],
     );
     expect(cote.corrections).toHaveLength(1);
   });
   it("balise proposée : zone protégée", () => {
     const p = un(
-      "Début. Il y a 273 pages. Fin.",
+      "Intro. Il y a 273 pages. Suite.",
       {
         claim: "Il y a 273 pages.",
         suggestedText: "Il y a 237 pages {{fig:carte}}.",
@@ -859,7 +873,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
   });
   it("saut de ligne proposé : refusé", () => {
     const p = un(
-      "Début. Il y a 273 pages. Fin.",
+      "Intro. Il y a 273 pages. Suite.",
       {
         claim: "Il y a 273 pages.",
         suggestedText: "Il y a 237 pages.\n\nNouveau paragraphe.",
@@ -869,10 +883,10 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("zone-protegee");
   });
-  it("le champ date du fait fournit l'année et la date entière", () => {
-    const faits = [fait("f", "Ouverture du pont.", "2021-04-03")];
+  it("le champ date du fait fournit l'année seule ; une date entière ne prouve pas l'année", () => {
+    const faits = [fait("f", "Ouverture du pont.", "2021")];
     const p = un(
-      "Début. Il a ouvert en 2020. Fin.",
+      "Intro. Il a ouvert en 2020. Suite.",
       {
         claim: "Il a ouvert en 2020.",
         suggestedText: "Il a ouvert en 2021.",
@@ -881,7 +895,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     );
     expect(p.corrections).toHaveLength(1);
     const q = un(
-      "Début. Il a ouvert en 2020. Fin.",
+      "Intro. Il a ouvert en 2020. Suite.",
       {
         claim: "Il a ouvert en 2020.",
         suggestedText: "Il a ouvert en 2022.",
@@ -932,7 +946,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(res.positionsARelire).toEqual([1, 2, 3]);
   });
   it("suppression après une abréviation : refusée", () => {
-    const p = un("Début. Il parle à Dr. Une phrase fausse. Fin.", {
+    const p = un("Intro. Il parle à Dr. Une phrase fausse. Suite.", {
       claim: "Une phrase fausse.",
       recommendation: "supprimer",
     });
@@ -940,7 +954,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(p.nonCorriges[0]?.detail).toContain("abréviation");
   });
   it("une abréviation hors « M. » (« Dr. ») ne commence pas non plus une phrase", () => {
-    const livre = [piece(1, "Début. Le maire a salué Dr. Martin hier. Fin.")];
+    const livre = [piece(1, "Intro. Le maire a salué Dr. Martin hier. Suite.")];
     const p = preparerCorrections(
       rapport([constat({ claim: "Martin", suggestedText: "Il", kind: "citation" })]),
       livre,
@@ -951,7 +965,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
   });
   it("suppression d'un passage à initiale minuscule : refusée", () => {
-    const p = un("Début. une phrase fausse. Fin.", {
+    const p = un("Intro. une phrase fausse. Suite.", {
       claim: "une phrase fausse.",
       recommendation: "supprimer",
     });
@@ -959,7 +973,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(p.nonCorriges[0]?.detail).toContain("majuscule");
   });
   it("suppression de plusieurs phrases à la fois : refusée", () => {
-    const p = un("Début. Phrase une. Phrase deux. Fin.", {
+    const p = un("Intro. Phrase une. Phrase deux. Suite.", {
       claim: "Phrase une. Phrase deux.",
       recommendation: "supprimer",
     });
@@ -968,7 +982,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
   });
   it("passage présent deux fois dans la même pièce : ambigu", () => {
     const p = un(
-      "Début. Il a 5 chats. Milieu. Il a 5 chats. Fin.",
+      "Intro. Il a 5 chats. Milieu. Il a 5 chats. Suite.",
       {
         claim: "Il a 5 chats.",
         suggestedText: "Il a 6 chats.",
@@ -979,7 +993,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(p.nonCorriges[0]?.motif).toBe("passage-ambigu");
   });
   it("le before posé est unique dans la pièce, même si le passage est une sous-chaîne répétée", () => {
-    const livre = [piece(1, "Début. Il a 15 chats. Il a 5 chats. Fin.")];
+    const livre = [piece(1, "Intro. Il a 15 chats. Il a 5 chats. Suite.")];
     const plan = preparerCorrections(
       rapport([constat({ claim: "5 chats.", suggestedText: "6 chats." })]),
       livre,
@@ -1006,7 +1020,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
 
   it("« Ouverte en juin » ne devient pas « Ouverte en avril »", () => {
     const p = sur(
-      "Début. Ouverte en juin. Fin.",
+      "Intro. Ouverte en juin. Suite.",
       { claim: "Ouverte en juin.", suggestedText: "Ouverte en avril." },
       OUVERTE,
     );
@@ -1015,7 +1029,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
   });
   it("« 4 juin 2020 » réduit à « 2020 » ne devient pas « 4 juin 2021 »", () => {
     const p = sur(
-      "Début. Ouverte le 4 juin 2020. Fin.",
+      "Intro. Ouverte le 4 juin 2020. Suite.",
       { claim: "2020", suggestedText: "2021" },
       OUVERTE,
     );
@@ -1024,7 +1038,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
   });
   it("« 4 juin 2019 » avec un passage « 4 juin » ne devient pas « 4 mars 2019 »", () => {
     const p = sur(
-      "Début. Ouverte le 4 juin 2019. Fin.",
+      "Intro. Ouverte le 4 juin 2019. Suite.",
       { claim: "4 juin", suggestedText: "4 mars" },
       OUVERTE,
     );
@@ -1033,13 +1047,13 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
   });
   it("la date entière des faits passe ; un mois seul, même celui des faits, est refusé (troisième passage)", () => {
     const entiere = sur(
-      "Début. Ouverte le 4 juin 2020. Fin.",
+      "Intro. Ouverte le 4 juin 2020. Suite.",
       { claim: "4 juin 2020", suggestedText: "4 mars 2021" },
       OUVERTE,
     );
     expect(entiere.corrections).toHaveLength(1);
     const mois = sur(
-      "Début. Ouverte en juin. Fin.",
+      "Intro. Ouverte en juin. Suite.",
       { claim: "Ouverte en juin.", suggestedText: "Ouverte en mars." },
       [fait("m", "Ouverte en mars.")],
     );
@@ -1050,7 +1064,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
     "mois abrégé : « %s » refusé",
     (proposition) => {
       const p = sur(
-        "Début. Ouverte en juin. Fin.",
+        "Intro. Ouverte en juin. Suite.",
         { claim: "Ouverte en juin.", suggestedText: proposition },
         OUVERTE,
       );
@@ -1059,7 +1073,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
   );
   it("mois et année seuls : « avril 2021 » refusé quand le fait dit mars 2021", () => {
     const p = sur(
-      "Début. Ouverte en juin 2021. Fin.",
+      "Intro. Ouverte en juin 2021. Suite.",
       { claim: "Ouverte en juin 2021.", suggestedText: "Ouverte en avril 2021." },
       OUVERTE,
     );
@@ -1091,7 +1105,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
   });
   it("« Mars » seul, hors contexte de date, n'est pas une date", () => {
     const p = sur(
-      "Début. Mars attaque la Terre. Fin.",
+      "Intro. Mars attaque la Terre. Suite.",
       { claim: "Mars attaque la Terre.", suggestedText: "Mars attaque Vénus." },
       [fait("v", "Mars attaque Vénus.")],
     );
@@ -1099,7 +1113,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
   });
   it("un nombre d'une date des faits ne prouve pas un autre nombre", () => {
     const p = sur(
-      "Début. Il a 3 salariés. Fin.",
+      "Intro. Il a 3 salariés. Suite.",
       { claim: "Il a 3 salariés.", suggestedText: "Il a 4 salariés." },
       OUVERTE,
     );
@@ -1128,7 +1142,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
 
 describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est posée", () => {
   it("« …, un record mondial » devient « … mètres » (le nouveau texte est un début de l'ancien)", () => {
-    const contenu = "Début. La tour mesure 273 mètres, un record mondial. Fin.";
+    const contenu = "Intro. La tour mesure 273 mètres, un record mondial. Suite.";
     const p = sur(
       contenu,
       {
@@ -1152,11 +1166,11 @@ describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est po
       ],
       p.corrections.map((c) => c.edition),
     );
-    expect(res.updated[0]?.content).toBe("Début. La tour mesure 273 mètres. Fin.");
+    expect(res.updated[0]?.content).toBe("Intro. La tour mesure 273 mètres. Suite.");
   });
   it("le texte déjà en place plus long reste refusé", () => {
     const p = sur(
-      "Début. Il a 5 chats noirs. Fin.",
+      "Intro. Il a 5 chats noirs. Suite.",
       { claim: "5 chats", suggestedText: "5 chats noirs" },
       [fait("c", "Il a 5 chats noirs.")],
     );
@@ -1166,7 +1180,7 @@ describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est po
 });
 
 describe("PR 56 second passage, point 3 : guillemets et parenthèses équilibrés dans une suppression", () => {
-  const livre = "Début. « Phrase fausse. Suite saine. » Fin.";
+  const livre = "Intro. « Phrase fausse. Suite saine. » Suite.";
   const supprimer = (contenu: string, claim: string) =>
     sur(contenu, { claim, recommendation: "supprimer" }, FAITS);
   it("guillemet ouvrant seul : refusé", () => {
@@ -1181,20 +1195,20 @@ describe("PR 56 second passage, point 3 : guillemets et parenthèses équilibré
   });
   it("guillemets anglais et droits : refusés de même", () => {
     expect(
-      supprimer("Début. “Phrase fausse. Suite saine.” Fin.", "“Phrase fausse.").nonCorriges[0]
+      supprimer("Intro. “Phrase fausse. Suite saine.” Suite.", "“Phrase fausse.").nonCorriges[0]
         ?.motif,
     ).toBe("phrase-incomplete");
     expect(
-      supprimer('Début. "Phrase fausse. Suite saine." Fin.', '"Phrase fausse.').nonCorriges[0]
+      supprimer('Intro. "Phrase fausse. Suite saine." Suite.', '"Phrase fausse.').nonCorriges[0]
         ?.motif,
     ).toBe("phrase-incomplete");
   });
   it("parenthèse ouvrante seule : refusée", () => {
-    const p = supprimer("Début. (Phrase fausse. Suite saine.) Fin.", "(Phrase fausse.");
+    const p = supprimer("Intro. (Phrase fausse. Suite saine.) Suite.", "(Phrase fausse.");
     expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
   });
   it("une phrase entre guillemets complets reste supprimable", () => {
-    const p = supprimer("Début. « Phrase fausse. » Fin saine.", "« Phrase fausse. »");
+    const p = supprimer("Intro. « Phrase fausse. » Fin saine.", "« Phrase fausse. »");
     expect(p.corrections).toHaveLength(1);
   });
 });
@@ -1202,7 +1216,7 @@ describe("PR 56 second passage, point 3 : guillemets et parenthèses équilibré
 describe("PR 56 second passage, point 4 : mots courants et élisions en début de phrase", () => {
   const F6 = [fait("c", "Il a 6 chats.")];
   const remplacer = (proposition: string) =>
-    sur("Début. Il a 5 chats. Fin.", { claim: "Il a 5 chats.", suggestedText: proposition }, F6);
+    sur("Intro. Il a 5 chats. Suite.", { claim: "Il a 5 chats.", suggestedText: proposition }, F6);
   it.each(["C'a 6 chats.", "S'il a 6 chats.", "J'ai 6 chats.", "M'a 6 chats.", "T'a 6 chats."])(
     "élision admise : %s",
     (proposition) => {
@@ -1231,7 +1245,7 @@ describe("PR 56 second passage, point 5 : pas de suppression avant une incise", 
   const supprimer = (contenu: string, claim: string, langue = "fr") =>
     sur(contenu, { claim, recommendation: "supprimer" }, FAITS, langue);
   it.each(["—", "–", "-"])("la suite commence par un tiret « %s » : refusé", (tiret) => {
-    const p = supprimer(`Début. Phrase fausse. ${tiret} dit-il. Fin.`, "Phrase fausse.");
+    const p = supprimer(`Intro. Phrase fausse. ${tiret} dit-il. Suite.`, "Phrase fausse.");
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
   });
@@ -1243,7 +1257,7 @@ describe("PR 56 second passage, point 5 : pas de suppression avant une incise", 
     }
   });
   it("en français, la même citation entre guillemets est supprimable", () => {
-    const p = supprimer("Début. « Est-ce faux ? » Elle partit. Fin.", "« Est-ce faux ? »");
+    const p = supprimer("Intro. « Est-ce faux ? » Elle partit. Suite.", "« Est-ce faux ? »");
     expect(p.corrections).toHaveLength(1);
   });
   it("hors français, une phrase sans guillemets finissant par « ! » reste supprimable", () => {
@@ -1258,7 +1272,7 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
     sur(contenu, { claim, suggestedText }, faits);
   it("« 237 mètres. » » suivi d'un point : refusé", () => {
     const p = remplacer(
-      "Début. Il dit « La tour mesure 273 mètres ». Fin.",
+      "Intro. Il dit « La tour mesure 273 mètres ». Suite.",
       "La tour mesure 273 mètres ».",
       "La tour mesure 237 mètres. »",
     );
@@ -1267,25 +1281,25 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("« J.-C. » dont le point serait perdu : refusé", () => {
     const p = remplacer(
-      "Début. Il naquit en 44 av. J.-C, dit-on. Fin.",
+      "Intro. Il naquit en 44 av. J.-C, dit-on. Suite.",
       "Il naquit en 44 av. J.-C",
       "Il naquit en 45 av. J.-C.",
     );
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
   });
-  it("« J.-C. » conservé quand le passage le finissait déjà", () => {
-    const p = remplacer(
-      "Début. Il naquit en 44 av. J.-C. Fin.",
-      "Il naquit en 44 av. J.-C.",
-      "Il naquit en 45 av. J.-C.",
+  it("une abréviation (« etc. ») conservée quand le passage la finissait déjà", () => {
+    const p = sur(
+      "Intro. Il a 273 pages, 5 cartes, etc. Suite.",
+      { claim: "Il a 273 pages, 5 cartes, etc.", suggestedText: "Il a 237 pages, 5 cartes, etc." },
+      [fait("e", "Il a 237 pages, 5 cartes, etc.")],
     );
     expect(p.corrections).toHaveLength(1);
-    expect(p.corrections[0]?.edition.after).toContain("45 av. J.-C.");
+    expect(p.corrections[0]?.edition.after).toContain("etc.");
   });
   it("proposition qui finit par » sans point alors que le passage en avait un : refusée", () => {
     const p = remplacer(
-      "Début. Il dit « La tour mesure 273 mètres. » Fin.",
+      "Intro. Il dit « La tour mesure 273 mètres. » Suite.",
       "La tour mesure 273 mètres. »",
       "La tour mesure 237 mètres »",
     );
@@ -1294,7 +1308,7 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("même ponctuation et mêmes fermants : posée telle quelle", () => {
     const p = remplacer(
-      "Début. Il dit « La tour mesure 273 mètres. » Fin.",
+      "Intro. Il dit « La tour mesure 273 mètres. » Suite.",
       "La tour mesure 273 mètres. »",
       "La tour mesure 237 mètres. »",
     );
@@ -1303,7 +1317,7 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("point déjà présent après le passage : pas de double point", () => {
     const p = remplacer(
-      "Début. Il dit La tour mesure 273 mètres.. Fin.",
+      "Intro. Il dit La tour mesure 273 mètres.. Suite.",
       "La tour mesure 273 mètres.",
       "La tour mesure 237 mètres.",
     );
@@ -1314,7 +1328,7 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
 describe("PR 56 second passage, point 7 : mots composés et intervalles", () => {
   it("« Dupont » n'est pas trouvé dans « Dupont-Martin »", () => {
     const p = sur(
-      "Début. Dupont-Martin a ouvert. Fin.",
+      "Intro. Dupont-Martin a ouvert. Suite.",
       { claim: "Dupont", kind: "nom-propre", suggestedText: "Durand" },
       [fait("n", "Durand a ouvert.")],
     );
@@ -1323,7 +1337,7 @@ describe("PR 56 second passage, point 7 : mots composés et intervalles", () => 
   });
   it("« 1939 » n'est pas trouvé dans « 1939-1945 »", () => {
     const p = sur(
-      "Début. La guerre de 1939-1945 fut longue. Fin.",
+      "Intro. La guerre de 1939-1945 fut longue. Suite.",
       { claim: "1939", suggestedText: "1940" },
       [fait("g", "La guerre de 1940 fut longue.")],
     );
@@ -1331,9 +1345,11 @@ describe("PR 56 second passage, point 7 : mots composés et intervalles", () => 
     expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("un mot ou un nombre seul, ou séparé par des espaces, reste trouvé", () => {
-    const p = sur("Début. En 1939 - puis en 1945. Fin.", { claim: "1939", suggestedText: "1940" }, [
-      fait("g", "En 1940."),
-    ]);
+    const p = sur(
+      "Intro. En 1939 - puis en 1945. Suite.",
+      { claim: "1939", suggestedText: "1940" },
+      [fait("g", "En 1940.")],
+    );
     expect(p.corrections).toHaveLength(1);
   });
 });
@@ -1341,7 +1357,7 @@ describe("PR 56 second passage, point 7 : mots composés et intervalles", () => 
 describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heure", () => {
   it("les espaces au début et à la fin du passage cité sont ignorés", () => {
     for (const claim of [" Il a 5 chats. ", "\u00a0Il a 5 chats.\u202f", "\tIl a 5 chats.\n"]) {
-      const p = sur("Début. Il a 5 chats. Fin.", { claim, suggestedText: "Il a 6 chats." }, [
+      const p = sur("Intro. Il a 5 chats. Suite.", { claim, suggestedText: "Il a 6 chats." }, [
         fait("c", "Il a 6 chats."),
       ]);
       expect(p.nonCorriges).toEqual([]);
@@ -1351,13 +1367,13 @@ describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heur
   it("une date de fait « 2021-03-04T00:00:00Z » est lue", () => {
     const faits = [fait("d", "Ouverture du pont.", "2021-03-04T00:00:00Z")];
     const ok = sur(
-      "Début. Ouvert le 3 mai 2020. Fin.",
+      "Intro. Ouvert le 3 mai 2020. Suite.",
       { claim: "3 mai 2020", suggestedText: "4 mars 2021" },
       faits,
     );
     expect(ok.corrections).toHaveLength(1);
     const faux = sur(
-      "Début. Ouvert le 3 mai 2020. Fin.",
+      "Intro. Ouvert le 3 mai 2020. Suite.",
       { claim: "3 mai 2020", suggestedText: "4 avril 2021" },
       faits,
     );
@@ -1366,7 +1382,7 @@ describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heur
   it("date ISO avec heure et fuseau écrite dans la phrase du fait", () => {
     const faits = [fait("d", "Ouvert le 2021-03-04T10:00:00+01:00.")];
     const ok = sur(
-      "Début. Ouvert le 3 mai 2020. Fin.",
+      "Intro. Ouvert le 3 mai 2020. Suite.",
       { claim: "3 mai 2020", suggestedText: "4 mars 2021" },
       faits,
     );
@@ -1377,7 +1393,7 @@ describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heur
 describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
   const mk = (claim: string, suggestedText: string) =>
     constat({ claim, suggestedText, kind: "nombre" });
-  const livre = [piece(1, "Début. Il a 5 chats 15 chats. Fin.")];
+  const livre = [piece(1, "Intro. Il a 5 chats 15 chats. Suite.")];
   const faits = [fait("f", "Il a 6 chats 16 chats.")];
 
   it("zones élargies qui se touchent : la seconde n'est pas posée, elle est signalée", () => {
@@ -1409,7 +1425,12 @@ describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
   it("deux corrections éloignées sont posées toutes les deux", () => {
     const plan = preparerCorrections(
       rapport([mk("5 chats", "6 chats"), mk("15 chiens", "16 chiens")]),
-      [piece(1, "Début. Il a 5 chats. Plus loin, au milieu de rien du tout, il a 15 chiens. Fin.")],
+      [
+        piece(
+          1,
+          "Intro. Il a 5 chats. Plus loin, au milieu de rien du tout, il a 15 chiens. Suite.",
+        ),
+      ],
       [fait("f", "Il a 6 chats et 16 chiens.")],
       "fr",
     );
@@ -1428,17 +1449,17 @@ describe("PR 56 second passage, point 10 : tests qui rougissent quand on retire 
     );
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
-    expect(p.nonCorriges[0]?.detail).toContain("ambiguë");
+    expect(p.nonCorriges[0]?.detail).toContain("date ou durée à vérifier à la main");
   });
   it("nombre prolongé à droite : « 1 » dans « 1 200 » n'est pas trouvé", () => {
-    const p = sur("Début. Il gagne 1 200 euros. Fin.", { claim: "1", suggestedText: "2" }, [
+    const p = sur("Intro. Il gagne 1 200 euros. Suite.", { claim: "1", suggestedText: "2" }, [
       fait("g", "Il gagne 2 euros."),
     ]);
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("nombre prolongé à droite par une décimale : « 5 » dans « 5,5 »", () => {
-    const p = sur("Début. Il mesure 5,5 mètres. Fin.", { claim: "5", suggestedText: "6" }, [
+    const p = sur("Intro. Il mesure 5,5 mètres. Suite.", { claim: "5", suggestedText: "6" }, [
       fait("g", "Il mesure 6 mètres."),
     ]);
     expect(p.corrections).toEqual([]);
@@ -1464,37 +1485,42 @@ describe("PR 56 troisième passage, point 1 : une seule règle pour les dates", 
   });
   it("« 4 mars » sans année est refusé quand le fait dit « 4 mars 2021 »", () => {
     const p = sur(
-      "Début. Ouverte le 4 juin 2020. Fin.",
+      "Intro. Ouverte le 4 juin 2020. Suite.",
       { claim: "4 juin 2020", suggestedText: "4 mars" },
       OUVERTE,
     );
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
   });
-  it("une date mêlant deux faits est refusée, l'année seule du fait passe", () => {
+  it("une date mêlant deux faits est refusée ; « en année » passe seulement avec un fait « en année »", () => {
     const deux = [fait("a", "Ouverte le 4 mars 2021."), fait("b", "Fermée le 9 juin 2019.")];
     const melee = sur(
-      "Début. Ouverte le 4 juin 2020. Fin.",
+      "Intro. Ouverte le 4 juin 2020. Suite.",
       { claim: "4 juin 2020", suggestedText: "4 juin 2019" },
       deux,
     );
     expect(melee.corrections).toEqual([]);
-    const annee = sur(
-      "Début. Ouverte en 2020. Fin.",
-      { claim: "Ouverte en 2020.", suggestedText: "Ouverte en 2021." },
-      OUVERTE,
-    );
-    expect(annee.corrections).toHaveLength(1);
+    const lAnnee = (faits: FaitPourPrompt[]) =>
+      sur(
+        "Intro. Ouverte en 2020. Suite.",
+        { claim: "Ouverte en 2020.", suggestedText: "Ouverte en 2021." },
+        faits,
+      );
+    // Quatrième passage : un fait « 4 mars 2021 » ne prouve pas « en 2021 » (autre forme).
+    expect(lAnnee(OUVERTE).corrections).toEqual([]);
+    expect(lAnnee([fait("a", "Ouverte en 2021.")]).corrections).toHaveLength(1);
   });
-  it("mois + année, plus courts que le fait, passent ; le jour sans l'année non", () => {
-    const ok = sur(
-      "Début. Ouverte en juin 2020. Fin.",
-      { claim: "Ouverte en juin 2020.", suggestedText: "Ouverte en mars 2021." },
-      OUVERTE,
-    );
-    expect(ok.corrections).toHaveLength(1);
+  it("mois + année passe seulement avec un fait « mois année » ; le jour sans l'année non", () => {
+    const mars = (faits: FaitPourPrompt[]) =>
+      sur(
+        "Intro. Ouverte en juin 2020. Suite.",
+        { claim: "Ouverte en juin 2020.", suggestedText: "Ouverte en mars 2021." },
+        faits,
+      );
+    expect(mars(OUVERTE).corrections).toEqual([]);
+    expect(mars([fait("a", "Ouverte en mars 2021.")]).corrections).toHaveLength(1);
     const jourMois = sur(
-      "Début. Ouverte en juin 2020. Fin.",
+      "Intro. Ouverte en juin 2020. Suite.",
       { claim: "Ouverte en juin 2020.", suggestedText: "Ouverte le 4 mars." },
       OUVERTE,
     );
@@ -1512,51 +1538,54 @@ describe("PR 56 troisième passage, point 2 : « mars », « mai », « sept »,
   ])(
     "en français, « %s » → « %s » : mars et mai minuscules sont toujours un mois",
     (avant, apres) => {
-      const p = sur(`Début. ${avant} Fin.`, { claim: avant, suggestedText: apres }, FAIT);
+      const p = sur(`Intro. ${avant} Suite.`, { claim: avant, suggestedText: apres }, FAIT);
       expect(p.corrections).toEqual([]);
       expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
     },
   );
-  it("« Mars » majuscule n'est un mois que voisin d'un nombre de date", () => {
+  it("« Mars » majuscule compte comme un mois : la porte refuse et signale (quatrième passage)", () => {
     const faits = [fait("m", "Le rayon de Mars vaut 3 390 km.")];
     const ok = sur(
-      "Début. Le rayon de Mars vaut 3 000 km. Fin.",
+      "Intro. Le rayon de Mars vaut 3 000 km. Suite.",
       {
         claim: "Le rayon de Mars vaut 3 000 km.",
         suggestedText: "Le rayon de Mars vaut 3 390 km.",
       },
       faits,
     );
-    expect(ok.corrections).toHaveLength(1);
+    expect(ok.corrections).toEqual([]);
+    expect(ok.nonCorriges[0]?.detail).toContain("date ou durée à vérifier à la main");
     const mois = sur(
-      "Début. Ouverte le 4 juin 2020. Fin.",
+      "Intro. Ouverte le 4 juin 2020. Suite.",
       { claim: "4 juin 2020", suggestedText: "4 Mars 2020" },
       [fait("d", "Ouverte le 4 mars 2021.")],
     );
     expect(mois.corrections).toEqual([]);
   });
-  it("« sept » sans point n'est un mois que suivi d'une année", () => {
+  it("« sept » est un mois abrégé, même sans point : « six » vers « sept » est refusé et signalé", () => {
     const amis = sur(
-      "Début. Ils partent en six groupes. Fin.",
+      "Intro. Ils partent en six groupes. Suite.",
       { claim: "en six groupes", suggestedText: "en sept groupes" },
       [fait("g", "Ils partent en sept groupes.")],
     );
-    expect(amis.corrections).toHaveLength(1);
+    expect(amis.corrections).toEqual([]);
+    expect(amis.nonCorriges[0]?.detail).toContain("date ou durée à vérifier à la main");
     const mois = sur(
-      "Début. Ouverte en juin 2020. Fin.",
+      "Intro. Ouverte en juin 2020. Suite.",
       { claim: "Ouverte en juin 2020.", suggestedText: "Ouverte en sept 2020." },
       [fait("d", "Ouverte en mars 2021.")],
     );
     expect(mois.corrections).toEqual([]);
   });
-  it("en anglais, « march » et « may » minuscules ne sont pas des mois ; « March » et « May » en sont", () => {
+  it("en anglais, « march » et « may » comptent aussi comme des mois : refusé et signalé", () => {
     const sans = sur(
       "Start. The army can walk. End.",
       { claim: "The army can walk.", suggestedText: "The army may march." },
       [fait("a", "The army may march.")],
       "en",
     );
-    expect(sans.corrections).toHaveLength(1);
+    expect(sans.corrections).toEqual([]);
+    expect(sans.nonCorriges[0]?.detail).toContain("date ou durée à vérifier à la main");
     for (const mot of ["March", "May"]) {
       const mois = sur(
         "Start. It opened in June. End.",
@@ -1638,7 +1667,7 @@ describe("PR 56 troisième passage, point 3 : langues autres que le français et
     ).toHaveLength(1);
     expect(
       sur(
-        "Start. Hay 12 pisos. Fin.",
+        "Start. Hay 12 pisos. Suite.",
         { claim: "12 pisos", suggestedText: "15 pisos" },
         [fait("d", "Hay 15 pisos.")],
         "es",
@@ -1674,7 +1703,7 @@ describe("PR 56 troisième passage, point 4 : une année n'est pas une quantité
   const OUVERTE = [fait("d", "Ouverte le 4 mars 2021.")];
   it("« 300 salariés » ne devient pas « 2021 salariés »", () => {
     const p = sur(
-      "Début. L'usine compte 300 salariés. Fin.",
+      "Intro. L'usine compte 300 salariés. Suite.",
       { claim: "300 salariés", suggestedText: "2021 salariés" },
       OUVERTE,
     );
@@ -1683,19 +1712,25 @@ describe("PR 56 troisième passage, point 4 : une année n'est pas une quantité
   });
   it("« 4 salariés » n'est pas prouvé par « 4 mars »", () => {
     const p = sur(
-      "Début. L'usine compte 300 salariés. Fin.",
+      "Intro. L'usine compte 300 salariés. Suite.",
       { claim: "300 salariés", suggestedText: "4 salariés" },
       OUVERTE,
     );
     expect(p.corrections).toEqual([]);
   });
-  it("une année qui remplace une année de date est acceptée", () => {
+  it("une année qui remplace une année de date est refusée sans fait « en année »", () => {
     const p = sur(
-      "Début. Ouverte en 2020. Fin.",
+      "Intro. Ouverte en 2020. Suite.",
       { claim: "Ouverte en 2020.", suggestedText: "Ouverte en 2021." },
       OUVERTE,
     );
-    expect(p.corrections).toHaveLength(1);
+    expect(p.corrections).toEqual([]);
+    const q = sur(
+      "Intro. Ouverte en 2020. Suite.",
+      { claim: "Ouverte en 2020.", suggestedText: "Ouverte en 2021." },
+      [fait("a", "Ouverte en 2021.")],
+    );
+    expect(q.corrections).toHaveLength(1);
   });
 });
 
@@ -1734,7 +1769,7 @@ describe("PR 56 troisième passage, point 5 : nombres comparés entiers, selon l
   });
   it("l'espace fine U+2009 est admise entre milliers", () => {
     const p = sur(
-      "Début. La ville compte 900 000 habitants. Fin.",
+      "Intro. La ville compte 900 000 habitants. Suite.",
       { claim: "900 000 habitants", suggestedText: "1\u2009200 habitants" },
       [fait("v", "La ville compte 1 200 habitants.")],
     );
@@ -1745,7 +1780,7 @@ describe("PR 56 troisième passage, point 5 : nombres comparés entiers, selon l
 describe("PR 56 troisième passage, point 6 : un mot déjà dans le passage n'est jamais nouveau", () => {
   it("« Cette école fut fondée par Dupont. » → « …par Durand. » passe, constat nom-propre compris", () => {
     const p = sur(
-      "Début. Cette école fut fondée par Dupont. Fin.",
+      "Intro. Cette école fut fondée par Dupont. Suite.",
       {
         claim: "Cette école fut fondée par Dupont.",
         suggestedText: "Cette école fut fondée par Durand.",
@@ -1757,7 +1792,7 @@ describe("PR 56 troisième passage, point 6 : un mot déjà dans le passage n'es
   });
   it("la majuscule ne compte pas dans la comparaison", () => {
     const p = sur(
-      "Début. Le fondateur, dupont, partit. Fin.",
+      "Intro. Le fondateur, dupont, partit. Suite.",
       {
         claim: "Le fondateur, dupont, partit.",
         suggestedText: "Le fondateur, Dupont, partit.",
@@ -1770,7 +1805,7 @@ describe("PR 56 troisième passage, point 6 : un mot déjà dans le passage n'es
   it("« Zarbi » reste refusé partout, nom-propre ou non", () => {
     for (const kind of ["nom-propre", "nombre"] as const) {
       const p = sur(
-        "Début. Cette école fut fondée par Dupont. Fin.",
+        "Intro. Cette école fut fondée par Dupont. Suite.",
         {
           claim: "Cette école fut fondée par Dupont.",
           suggestedText: "Cette école fut fondée par Zarbi.",
@@ -1785,7 +1820,7 @@ describe("PR 56 troisième passage, point 6 : un mot déjà dans le passage n'es
 
 describe("PR 56 troisième passage, point 7 : signe et unité", () => {
   const prix = (avant: string, apres: string, fe: string) =>
-    sur(`Début. ${avant} Fin.`, { claim: avant, suggestedText: apres }, [fait("p", fe)]);
+    sur(`Intro. ${avant} Suite.`, { claim: avant, suggestedText: apres }, [fait("p", fe)]);
   it("un « % » retiré ou ajouté contre un nombre remplacé est refusé s'il n'est pas dans le fait", () => {
     const retire = prix(
       "Le prix a augmenté de 3 %.",
@@ -1821,7 +1856,7 @@ describe("PR 56 troisième passage, point 7 : signe et unité", () => {
   });
   it("le trait d'union d'un intervalle n'est pas un signe", () => {
     const p = sur(
-      "Début. La guerre dura de 1939 à 1945. Fin.",
+      "Intro. La guerre dura de 1939 à 1945. Suite.",
       { claim: "1939 à 1945", suggestedText: "1939-1945" },
       [fait("g", "La guerre dura de 1939-1945.")],
     );
@@ -1832,7 +1867,7 @@ describe("PR 56 troisième passage, point 7 : signe et unité", () => {
 describe("PR 56 troisième passage, point 8 : petits défauts", () => {
   it("un point gardé au milieu d'une phrase est refusé : jamais « . et »", () => {
     const p = sur(
-      "Début. Il a eu 273 voix. et de plus beaucoup d'autres. Fin.",
+      "Intro. Il a eu 273 voix. et de plus beaucoup d'autres. Suite.",
       { claim: "Il a eu 273 voix.", suggestedText: "Il a eu 237 voix." },
       [fait("v", "Il a eu 237 voix.")],
     );
@@ -1841,7 +1876,7 @@ describe("PR 56 troisième passage, point 8 : petits défauts", () => {
   });
   it("le point d'une abréviation reste admis au milieu d'une phrase", () => {
     const p = sur(
-      "Début. César mourut en 45 av. J.-C. et laissa un empire. Fin.",
+      "Intro. César mourut en 45 av. J.-C. et laissa un empire. Suite.",
       { claim: "en 45 av. J.-C.", suggestedText: "en 44 av. J.-C." },
       [fait("c", "César mourut en 44 av. J.-C.")],
     );
@@ -1850,7 +1885,7 @@ describe("PR 56 troisième passage, point 8 : petits défauts", () => {
   it("guillemets et parenthèses restent équilibrés après un remplacement", () => {
     for (const proposition of ["Il a eu (237 voix.", "Il a eu « 237 voix."]) {
       const p = sur(
-        "Début. Il a eu 273 voix. Fin.",
+        "Intro. Il a eu 273 voix. Suite.",
         { claim: "Il a eu 273 voix.", suggestedText: proposition },
         [fait("v", "Il a eu 237 voix.")],
       );
@@ -1861,7 +1896,7 @@ describe("PR 56 troisième passage, point 8 : petits défauts", () => {
     const nfd = "Ouverte le 4 f\u0065\u0301vrier 2021.";
     expect(datesDe(nfd, "fr").map((d) => d.lectures)).toEqual([[{ j: 4, m: 2, a: 2021 }]]);
     const p = sur(
-      "Début. Ouverte le 4 juin 2020. Fin.",
+      "Intro. Ouverte le 4 juin 2020. Suite.",
       { claim: "4 juin 2020", suggestedText: "4 f\u0065\u0301vrier 2021" },
       [fait("d", "Ouverte le 4 février 2021.")],
     );
@@ -1872,7 +1907,7 @@ describe("PR 56 troisième passage, point 8 : petits défauts", () => {
 describe("PR 56 troisième passage, point 9 : tests de garde", () => {
   it("« Martin » n'est pas trouvé dans « Dupont-Martin »", () => {
     const p = sur(
-      "Début. Il rencontra Dupont-Martin hier. Fin.",
+      "Intro. Il rencontra Dupont-Martin hier. Suite.",
       { claim: "Martin", suggestedText: "Durand" },
       [fait("m", "Durand existe.")],
     );
@@ -1880,7 +1915,7 @@ describe("PR 56 troisième passage, point 9 : tests de garde", () => {
     expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("deux corrections dont les zones se recouvrent d'un mot : la seconde n'est pas posée", () => {
-    const livre = "Début. Il a 5 chats noirs et 7 chiens blancs. Fin.";
+    const livre = "Intro. Il a 5 chats noirs et 7 chiens blancs. Suite.";
     const r = rapport([
       constat({ claim: "5 chats noirs", suggestedText: "6 chats noirs", severity: "mineur" }),
       constat({
@@ -1909,7 +1944,7 @@ describe("PR 56 troisième passage, point 10 : saisons et jours en lettres", () 
   ])("« %s » → « %s » : nouveau dans la proposition, refusé", (avant, apres) => {
     const langue = /^Opened/.test(avant) ? "en" : "fr";
     const p = sur(
-      `Début. ${avant} Fin.`,
+      `Intro. ${avant} Suite.`,
       { claim: avant, suggestedText: apres },
       [fait("d", apres)],
       langue,
@@ -1919,9 +1954,9 @@ describe("PR 56 troisième passage, point 10 : saisons et jours en lettres", () 
   });
   it("une saison ou un jour déjà dans le passage reste admis", () => {
     const p = sur(
-      "Début. Ouverte en hiver, le 5 mars 2020. Fin.",
+      "Intro. Ouverte en hiver, le 5 mars 2021. Suite.",
       {
-        claim: "Ouverte en hiver, le 5 mars 2020.",
+        claim: "Ouverte en hiver, le 5 mars 2021.",
         suggestedText: "Ouverte en hiver, le 4 mars 2021.",
       },
       [fait("d", "Ouverte le 4 mars 2021.")],
@@ -2111,7 +2146,7 @@ describe("PR 56 quatrième passage : la porte du temps (D-190)", () => {
 });
 
 describe("PR 56 quatrième passage : borne du chevauchement (point 9 du troisième passage)", () => {
-  const livre = [piece(1, "Début. (5 chats)(15 chiens) Fin.")];
+  const livre = [piece(1, "Intro. (5 chats)(15 chiens) Suite.")];
   const faits = [fait("f", "Il a 6 chats et 16 chiens.")];
   const chats = (severity: FactFinding["severity"]) =>
     constat({ claim: "(5 chats)", suggestedText: "(6 chats)", kind: "nombre", severity });
