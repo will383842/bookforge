@@ -1228,3 +1228,17 @@ Tête relue : `b07df47d`. Relecture Opus : NON. Aucune acceptation indue (4 000 
 5. **Normalisation** : l'empreinte d'un texte retouché dans le Studio, puis enregistré, relu ou restauré, est la même à chaque lecture. Prouver par un test avec espaces finaux, fins de ligne Windows et apostrophes ; sinon normaliser dans `empreinteTexte`, au même endroit pour tous.
 6. **Tests rouges d'abord** : scénarios A et B de D1 ; retouche avec un refus en cours ; D3 dans les deux ordres de lignes ; D2 ; D4. Scénario A : converger en boucle 3, retoucher pendant une pause, reprendre. Scénario B : L12 et H acceptent en boucle 3, quota sur X, retouche, reprise. Puis un test général à graine fixe, au moins 2 000 parcours (refus, quotas, coupures, retouches, accords, restaurations) : aucune convergence avec un juge bloquant en refus ou jamais entendu sur le texte final ; aucun arrêt pour arbitrage sans bouton ; mêmes listes pour le tribunal, l'écran et le script ; aucun appel payé deux fois pour le même juge et la même empreinte ; tout parcours finit.
 7. D-196 mise à jour, courte : relecture d'un texte retouché et règle de départage.
+
+## PR 61, finitions
+
+Tête relue : `8e6f5c0`. Relecture Opus : OUI, aucun défaut bloquant. Ces finitions se font pendant l'attente du contrôle complet, sans rien changer d'autre.
+
+**Arbitrage du pilote.**
+
+1. **Renvoi à un schéma retiré** (`apps/worker/src/clarte/schemas-livre.ts:169-185`) : la phrase n'est supprimée que si elle est SEULE dans son paragraphe, que ce paragraphe n'est pas un élément de liste, et qu'aucune autre balise `{{fig:` ne se trouve dans ce paragraphe ni dans le précédent ou le suivant (hors celle du schéma retiré). Dans tous les autres cas : texte gardé et doute signalé. Tests : « 1. Regarde le schéma ci-dessous. / 2. Débranche… », « Regarde le schéma. Il montre les trois copies. », « Tu hésites ? Regarde le schéma ci-dessous. », deux schémas autour de la même phrase, en français et en anglais.
+2. **Panne de mesure à I2** (`apps/worker/src/execute.ts`, vers 1294-1300, et `rappelDeLEchec`, l. 316) : une panne de l'outil n'est jamais ajoutée à la demande suivante ; la réponse déjà payée est relue. Tests : « panne, bon dessin » et « panne, panne, bon dessin » = 1 appel payé. Reconnaître la panne par un type d'erreur, pas par le texte du message.
+3. **Navigateur mort** (`controle.ts`, `partage ??=`) : oublier le navigateur partagé si son lancement échoue ou s'il se déconnecte ; l'essai suivant en relance un. Test avec un faux lanceur.
+4. **Graphique** (`visuals.ts`, vers 1330) : une régénération coupée relit la réponse payée ; l'`AppEvent` dit « Graphique » pour un graphique.
+5. **`rendreSchemaClarte`** (`visuals.ts:664`) : même règle des trois essais qu'ailleurs avant un retrait.
+6. **Juge de couverture** (`runCoverJudge`, vers 2177) : `passed: true` avec une décision autre que « accepter » = refusé, en `clarte-1` seulement si l'ancienne chaîne en dépend (le dire dans D-197).
+7. **Tests manquants** : police illisible par le VRAI contrôleur (`packages/visuals/src/modeles/controle.ts:153`) ; `approved` remis à faux par `runChartRender` (`visuals.ts:413`) ; empreinte pour `CONTROLE-SCHEMAS`. Chacun doit rougir quand on retire la ligne protégée.
