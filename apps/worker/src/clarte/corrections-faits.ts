@@ -474,11 +474,11 @@ export function preparerCorrections(
     if (proposition !== undefined) {
       // La proposition de W5 passe telle quelle : aucun jugement sur la phrase, tout est « à valider ».
       const alignee = proposition.trimEnd();
-      if (/[.!?…]$/.test(alignee) && contenu.charAt(fin) === ".") {
+      if (/[.!?…]$/.test(alignee) && /[.!?…]/.test(contenu.charAt(fin))) {
         return refuser(
           c,
           "phrase-incomplete",
-          "la proposition finit par une ponctuation et le livre en a déjà une juste après : double point",
+          "la proposition finit par une ponctuation et le livre en a déjà une juste après : double ponctuation",
         );
       }
       const adresse = toucheUneAdresse(contenu, debut, fin, loc.texte, alignee);

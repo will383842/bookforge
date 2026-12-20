@@ -745,6 +745,25 @@ describe("PR 56 point 7 : la ponctuation finale du passage (dixième passage : �
     expect(plan.corrections).toEqual([]);
     expect(plan.nonCorriges[0]?.motif).toBe("phrase-incomplete");
   });
+  it.each(["?", "!", "…"])(
+    "onzième passage, point 3 : proposition avec point, le livre a déjà « %s » : refusé",
+    (suite) => {
+      const plan = prep(
+        rapport([
+          constat({
+            claim: "La tour mesure Dupont  mètres",
+            suggestedText: "La tour mesure Dupont mètres.",
+          }),
+        ]),
+        [piece(1, `Intro. La tour mesure Dupont  mètres${suite} Suite.`)],
+        [fait("f1", "La tour mesure Dupont mètres.")],
+        "fr",
+      );
+      expect(plan.corrections).toEqual([]);
+      expect(plan.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+      expect(plan.nonCorriges[0]?.detail).toContain("double ponctuation");
+    },
+  );
   it("passage sans point, proposition avec point, rien après : proposée telle quelle", () => {
     expect(
       proposer(
