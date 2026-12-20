@@ -6,10 +6,12 @@
  * pas le texte de l'auteur (les messages finissent dans des journaux).
  * Les schémas partagés ne sont pas modifiés.
  */
-import type { BRIEF_ORIGINES } from "@bookforge/shared";
+import type { BRIEF_ORIGINES, BRIEF_PLACES_MARQUE } from "@bookforge/shared";
 import {
+  LIMITES_LANCER,
   MOLD_KEYS,
   commandeSchema,
+  placeMarqueDeLancer,
   launchBriefSchema,
   type Commande,
   type LaunchBrief,
@@ -17,15 +19,26 @@ import {
 import { TRIM_FORMAT_IDS } from "@bookforge/fabrication";
 import { PLAFOND_DEFAUT_CENTIMES, centimesVersUsd, normaliser } from "./commun";
 
-/** Limites du bref 2.1 (`launch-brief.ts`), plus petites que celles de la commande. */
-const MAX_HISTOIRE = 2000;
-const MAX_HISTOIRES = 30;
-const MAX_SUJET_LECTEUR = 500;
-const MAX_AUTEUR = 120;
-const MAX_STYLE = 80;
+/** Limites : celles du bref, lues à la source (`LIMITES_LANCER`), jamais recopiées (D-189). */
+const MAX_HISTOIRE = LIMITES_LANCER.histoire;
+const MAX_HISTOIRES = LIMITES_LANCER.histoires;
+const MAX_SUJET_LECTEUR = LIMITES_LANCER.sujet;
+const MAX_PROMESSE = LIMITES_LANCER.promesse;
+const MAX_AUTEUR = LIMITES_LANCER.auteur;
+const MAX_STYLE = LIMITES_LANCER.style;
 const MAX_BIOGRAPHIE = 4000;
 /** Formats papier connus (docs/04 `trimFormat`). */
 const FORMATS_PAPIER: readonly string[] = TRIM_FORMAT_IDS;
+
+/** Même correspondance que `questionnaireVersLivre` (un test les compare). */
+const MARQUE: Record<
+  (typeof BRIEF_PLACES_MARQUE)[number],
+  Pick<OptionsLancement, "brand" | "brandMentions">
+> = {
+  aucune: { brand: "aucune" },
+  fin: { brand: "mention-discrete", brandMentions: 0 },
+  livre: { brand: "livre-de-marque" },
+};
 
 const MODE_DEPUIS_PAIEMENT = { credits_api: "api", forfait_max: "forfait" } as const;
 const ORIGINE_AUTEUR: (typeof BRIEF_ORIGINES)[number] = "auteur";
@@ -44,8 +57,10 @@ export interface OptionsLancement {
   longueurVisee: number;
   formatPapier: string;
   paiement: "api" | "forfait";
-  /** Marque : `mention-discrete` si l'auteur l'a demandé, sinon `aucune`. */
-  brand: "mention-discrete" | "aucune";
+  /** Marque, selon la place choisie (aucune, fin, livre). */
+  brand: "mention-discrete" | "livre-de-marque" | "aucune";
+  /** Nombre de mentions : 0 pour « à la fin » seulement (comme le questionnaire). */
+  brandMentions?: number;
   /** Plafond en dollars, deux décimales, prêt pour Decimal(12,2). */
   plafondUsd: string;
   plafondCentimes: number;
@@ -54,6 +69,45 @@ export interface OptionsLancement {
 export type ResultatLancer =
   | { ok: true; brief: LaunchBrief; options: OptionsLancement; avis: string[] }
   | { ok: false; erreurs: string[] };
+
+const taille = (v: unknown): number => (typeof v === "string" ? v.length : 0);
+
+/**
+ * Refus nommés des textes trop longs : dits AVANT le schéma, pour que l'auteur sache de
+ * combien il dépasse et où (le message ne recopie jamais le texte).
+ */
+function erreursLongueurs(brut: Record<string, unknown>): string[] {
+  const erreurs: string[] = [];
+  const trop = (nom: string, valeur: unknown, max: number, conseil: string, article = "Le") => {
+    const n = taille(valeur);
+    if (n > max) {
+      erreurs.push(
+        `${article} ${nom} est trop ${article === "La" ? "longue" : "long"} (${n} caractères, ${max} au plus) : ${conseil}`,
+      );
+    }
+  };
+  trop("nom d'auteur", brut.auteur, MAX_AUTEUR, "raccourcis-le.");
+  trop("style", brut.style, MAX_STYLE, "choisis-en un autre.");
+  trop("sujet", brut.sujet, MAX_SUJET_LECTEUR, "raccourcis-le.");
+  trop("lecteur", brut.lecteur, MAX_SUJET_LECTEUR, "raccourcis-le.");
+  trop("promesse", brut.promesse, MAX_PROMESSE, "raccourcis-la.", "La");
+  if (Array.isArray(brut.histoires)) {
+    if (brut.histoires.length > MAX_HISTOIRES) {
+      erreurs.push(
+        `Il y a ${brut.histoires.length} histoires, et le livre en accepte ${MAX_HISTOIRES} au plus : retires-en.`,
+      );
+    }
+    brut.histoires.forEach((h: unknown, i: number) => {
+      const n = taille(h);
+      if (n > MAX_HISTOIRE) {
+        erreurs.push(
+          `L'histoire n° ${i + 1} est trop longue (${n} caractères, 2 000 au plus) : raccourcis-la.`,
+        );
+      }
+    });
+  }
+  return erreurs;
+}
 
 /** Lit une commande `lancer` (plafond par défaut compris). Ne lève jamais. */
 export function lireLancer(
@@ -68,14 +122,21 @@ export function lireLancer(
   }
   const avecDefaut = { ...brut, plafondCentimes: brut.plafondCentimes ?? PLAFOND_DEFAUT_CENTIMES };
   // Texte normalisé UNE seule fois, ici : le bref, les options et l'empreinte partent du même texte.
-  const lue = commandeSchema.safeParse(normaliser(avecDefaut));
+  const normalisee = normaliser(avecDefaut);
+  const trops = erreursLongueurs(normalisee as Record<string, unknown>);
+  if (trops.length > 0) return { ok: false, erreurs: trops };
+  const lue = commandeSchema.safeParse(normalisee);
   if (!lue.success) {
     // Le chemin du champ suffit : le message de zod peut citer une valeur.
     const champs = [...new Set(lue.error.issues.map((i) => i.path.join(".") || "demande"))];
-    return {
-      ok: false,
-      erreurs: [`La demande de lancement est invalide (champs : ${champs.join(", ")}).`],
-    };
+    const erreurs = [`La demande de lancement est invalide (champs : ${champs.join(", ")}).`];
+    // Les deux réponses se contredisent : on le dit, ce n'est pas un texte de l'auteur.
+    if (lue.error.issues.some((i) => i.path[0] === "placeMarque" && i.code === "custom")) {
+      erreurs.push(
+        "La place d'Axion-IA.com et la case « parler d'Axion-IA.com » se contredisent : garde-en une seule.",
+      );
+    }
+    return { ok: false, erreurs };
   }
   if (lue.data.type !== "lancer") {
     return { ok: false, erreurs: ["Ce n'est pas une demande de lancement."] };
@@ -106,53 +167,25 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
   if (!FORMATS_PAPIER.includes(c.formatPapier)) {
     erreurs.push(`Le format papier n'est pas dans la liste (${FORMATS_PAPIER.join(", ")}).`);
   }
-  if (c.auteur.length > MAX_AUTEUR) {
-    erreurs.push(
-      `Le nom d'auteur est trop long (${c.auteur.length} caractères, ${MAX_AUTEUR} au plus) : raccourcis-le.`,
-    );
-  }
-  if (c.style.length > MAX_STYLE) {
-    erreurs.push(
-      `Le style est trop long (${c.style.length} caractères, ${MAX_STYLE} au plus) : choisis-en un autre.`,
-    );
-  }
   if (bioTexte.length > MAX_BIOGRAPHIE) {
     erreurs.push(
       `La biographie de la fiche est trop longue (${bioTexte.length} caractères, 4 000 au plus) : raccourcis-la dans la fiche d'auteur.`,
     );
   }
-  if (c.sujet.length > MAX_SUJET_LECTEUR) {
-    erreurs.push(
-      `Le sujet est trop long (${c.sujet.length} caractères, ${MAX_SUJET_LECTEUR} au plus) : raccourcis-le.`,
-    );
-  }
-  if (c.lecteur.length > MAX_SUJET_LECTEUR) {
-    erreurs.push(
-      `Le lecteur est trop long (${c.lecteur.length} caractères, ${MAX_SUJET_LECTEUR} au plus) : raccourcis-le.`,
-    );
-  }
-  if (c.histoires.length > MAX_HISTOIRES) {
-    erreurs.push(
-      `Il y a ${c.histoires.length} histoires, et le livre en accepte ${MAX_HISTOIRES} au plus : retires-en.`,
-    );
-  }
-  c.histoires.forEach((h, i) => {
-    if (h.length > MAX_HISTOIRE) {
-      erreurs.push(
-        `L'histoire n° ${i + 1} est trop longue (${h.length} caractères, 2 000 au plus) : raccourcis-la.`,
-      );
-    }
-  });
   if (erreurs.length > 0) return { ok: false, erreurs };
 
-  // Le bref exige une promesse que la commande n'a pas : on reprend le sujet, et on le dit.
-  avis.push("Aucune promesse n'a été donnée : le sujet sert de promesse au départ.");
+  // Promesse donnée : telle quelle, sans avis. Sinon le bref exige quand même une promesse :
+  // on reprend le sujet, et on le dit.
+  if (c.promesse === undefined) {
+    avis.push("Aucune promesse n'a été donnée : le sujet sert de promesse au départ.");
+  }
+  const place = placeMarqueDeLancer(c);
 
   const candidat = {
     version: 1 as const,
     sujet: c.sujet,
     lecteur: c.lecteur,
-    promesse: c.sujet,
+    promesse: c.promesse ?? c.sujet,
     style: {
       cle: c.style,
       ...(c.styleModele
@@ -167,6 +200,7 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
       texte: bioTexte,
       versionFiche: String(contexte.biographie.versionFiche),
     },
+    placeMarque: place,
   };
   const verifie = launchBriefSchema.safeParse(candidat);
   if (!verifie.success) {
@@ -187,7 +221,7 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
       longueurVisee: c.longueurVisee,
       formatPapier: c.formatPapier,
       paiement: MODE_DEPUIS_PAIEMENT[c.paiement],
-      brand: c.mentionAxionIa ? "mention-discrete" : "aucune",
+      ...MARQUE[place],
       plafondUsd: centimesVersUsd(c.plafondCentimes),
       plafondCentimes: c.plafondCentimes,
     },
