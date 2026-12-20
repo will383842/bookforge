@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useActionState, useState } from "react";
 import { Bouton } from "@/components/ui";
-import { gestePermis } from "@/lib/source/gestes-permis";
+import { gestePermis } from "@/lib/anciens/gestes-permis";
 import { commanderLeRun, type ResultatCommandeRun } from "./actions";
 
 /**

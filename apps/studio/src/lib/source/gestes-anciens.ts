@@ -5,7 +5,7 @@
  * « Reprendre » relance une dépense : il est refusé, quel que soit l'état du run.
  */
 import { z } from "zod";
-import { gestePermis } from "./gestes-permis";
+import { gestePermis } from "../anciens/gestes-permis";
 import { refuserEcritureAncienne } from "./local";
 
 export interface DepotGestes {
