@@ -1057,3 +1057,39 @@ Trois relectures (une Opus, deux Sonnet) : NON. L'ancien chemin est intact et le
 9. **Solidité.** `figKey` validée par une expression stricte (lettres, chiffres, `_`, `-`, 64 au plus) avant toute écriture de fichier, sans casser les clés existantes. Les fichiers d'un nouveau dessin sont écrits sous un nom temporaire, puis renommés, APRÈS avoir remis `approved` à faux.
 10. **Tests faibles** : poche, vérifier la taille minimale des textes imprimés ; ancienne chaîne, prouver que Mermaid est bien pris ; « Mermaid refusé » avec un vrai format Mermaid ; `replierSurGabarit` jamais appelé en `clarte-1` ; l'ordre I5 avant ASSEMBLAGE vérifie d'abord que les deux existent ; « fabriqué sans l'image » fabrique vraiment ou change de titre.
 11. `packages/shared/src/pipeline/plan-partiel.ts` est autorisé pour le point 6. `tribunal.ts` et `clarte/consignes.ts` restent interdits. `execute.ts` est aussi modifié par la PR 62 dans `controlerFichesA4` : ne pas toucher cette fonction. Mettre D-197 à jour en une seule version.
+
+## PR 63
+
+Audit Opus : NON. Deux défauts d'argent prouvés par simulation, dix mineurs. Sans défaut : rotation, restauration, enveloppe, secrets, injection, relais. Chaque point commence par un test rouge.
+
+**Arbitrage du pilote.**
+
+1. **BLOQUANT. Chaque sauvegarde porte sa marque d'ouverture.** Aujourd'hui `ouvrir()` pose une seule marque, sur l'archive de départ (`scripts/lib/ecrire-livre/sauvegarde-livre.ts:204`) ; les sauvegardes périodiques et celles de l'enveloppe (l.106-126) n'en posent pas, et `ouverturesAProvisionner` (`ouvertures.ts:22-26`) écarte une marque plus ancienne que l'archive restaurée. Après une coupure, jusqu'à 6 $ dépensés sont oubliés. Correctif : après CHAQUE dépôt vérifié et avant `noterSauvegarde`, poser une marque sur la nouvelle archive. Marque impossible = sauvegarde en échec. Les anciennes marques restent ouvertes ; la fin propre les ferme toutes. Une même coupure ne compte qu'UNE provision, pas une par marque. `sauvegardeur.test.ts:201` fige le défaut : le réécrire, et corriger la phrase de `CONSIGNES-VAGUE-5.md` § 3.2-b qui le demandait (dire l'écart dans D-194).
+2. **BLOQUANT. La reprise transmet la bonne archive.** `reprendre` dépose S2 mais le script transmet S1 (`scripts/ecrire-livre.ts:234` ; `sauvegarde-livre.ts:178-202`). Transmettre `sauvegarde.derniere`. Test en deux processus, par `REPRISE` et `lireReprise` : deux coupures de suite, la provision est comptée à chacune.
+3. **Refus conservé** (`ecrire-livre.ts:180-201, 223`) : un refus après ouverture est gardé dans l'archive ou dans l'état publié, pour ne pas être rejoué. Corriger D-194, qui affirme trop.
+4. **Rejet de `piloter`** (l.273) : pause propre, puis sauvegarde de fin, puis sortie en erreur.
+5. **Délais** : `gh`, `docker` et `tar` (`executeur.ts`) ont une durée maximale ; dépassée = échec net avec un message clair.
+6. **Deux échecs, pas un.** Une sauvegarde de garde ratée est retentée une fois ; le passage s'arrête au deuxième échec de suite.
+7. **Réserve unique de plus de 6 $** : sauvegarder APRÈS cette réserve et AVANT l'appel, pour que l'archive la connaisse. Si ce n'est pas faisable sans toucher `packages/llm`, provisionner la plus grande réserve possible du livre, et le dire dans D-194.
+8. **Archive ancienne non effacée** (`depot-sauvegardes.ts:260-265`) : avertissement, jamais un échec de la sauvegarde qui vient de réussir.
+9. **Message « livre tout neuf »** (l.228) : `dejaCommence` se lit dans la base ou les archives, pas dans le numéro de passage.
+10. **Tests** : au moins un test coupe APRÈS une sauvegarde périodique, un autre après une sauvegarde de l'enveloppe, et compare dépense réelle et dépense connue.
+11. À écrire dans D-194 pour la tâche 3.3-b : la raison de la pause n'est pas dans l'archive, ne pas l'y lire ; les gabarits ne sont pas extraits au commit de départ ; la dépense incertaine n'est pas encore affichée.
+
+## PR 64
+
+Quatre relectures : une OUI, trois NON. Migration, sauvegardes et ancienne chaîne sont saines. Les défauts ne touchent que `clarte-1`. Chaque point commence par un test rouge, avec le même scénario en ancienne chaîne comme témoin.
+
+**Arbitrage du pilote.**
+
+1. **BLOQUANT. L'accord de Will débloque vraiment le chapitre.** Après trois refus et la restauration d'une meilleure version, `humanOverride` est posé sur des verdicts d'un autre texte, que `verdictCompte` écarte : le livre reste en `paused_user` pour toujours (`tribunal.ts:376-386, 499-521, 638, 1131-1160, 1285-1310`). Correctif : au moment de l'accord, écrire l'empreinte du texte RÉELLEMENT présenté, et faire compter cet accord à la reprise pour ce texte. Si le texte change après l'accord, l'accord ne vaut plus et le chapitre est rejugé. Ne jamais traiter « aucun refus » comme « accepté ». `scripts/arbitrer-chapitre.ts:72-86` fait pareil, par la même fonction. Cas à tester : accord après restauration, accord sans restauration, texte retouché avant puis après l'accord.
+2. **BLOQUANT. L'empreinte est celle du texte en base.** `appliquerPasse` rend le texte brut alors que `upsertPiece` enregistre `normaliserTypographie(contenu)` : une simple apostrophe droite périme tous les verdicts, la reprise repaie des juges et une boucle est perdue. En `clarte-1`, l'empreinte se calcule sur le contenu réellement enregistré. L'ancienne chaîne reste identique à l'octet. Test avec apostrophe droite, points de suspension et deux-points, quota en boucle 2.
+3. **Pause entre deux passes.** Quota après W1 : W2 est perdue, car les verdicts de la boucle sont périmés. Garder les passes encore dues de la dernière boucle complète et les rejouer avant de juger.
+4. **W3 à l'entrée** (l.328-348) : elle ne repart pas sur un texte qu'elle a déjà traité, ni sur un texte accepté par Will.
+5. **`runRejudgeDiff`** (l.1733-1747) ne consomme pas une boucle du chapitre et ne peut pas, seule, provoquer un arbitrage.
+6. **`contexteHarmonie`** (`clarte/juges.ts:141`) : filtrer par POSITION, pas par rang. Le chapitre n est en position n + 1. Test avec un chapitre absent.
+7. **Rapport qualité** (`packages/tribunal/src/report.ts:82, 102`) : en `clarte-1`, seuils et caractère bloquant des nouveaux juges, lus dans le registre.
+8. **Studio** (`apps/studio/src/lib/verdicts.ts:184-192`, `donnees.ts:305, 368, 839`) : un verdict d'un ancien texte n'est pas affiché comme actuel. Verdict sans empreinte = comme avant.
+9. **Tests** : `L-lecteur` non bloquant prouvé par le seed ; `readingContract` présent pour L12 et `L-lecteur` ; `contexteDuJugeClarte`, `decideLoopClarte` et `substituerFiction` appelés par `runChapterTribunal` ; au moins une passe W jouée (tous les verdicts valent 9 aujourd'hui) ; l.252, jouer l'accord jusqu'au bout.
+10. À écrire dans D-196 : pièces, rejudge, double jury et traduction gardent les douze anciens juges ; `buildJudgePrompt` insère le texte sans délimiteur (ancien, hors périmètre).
+11. **Fusion de la base d'abord.** Conflits attendus : `gate.yml` (garder les lignes des deux côtés), `clarte/chaine.integration.test.ts`, `tribunal.ts`, `DECISIONS.md`. Dans le compte rendu, dire comment `tribunal.ts` a été résolu. Aucune deuxième migration.
