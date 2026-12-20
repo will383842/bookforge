@@ -15,17 +15,22 @@ export function Archiver({ bookId, archive }: { bookId: string; archive: boolean
     restaurerCeLivre,
     undefined,
   );
-  if (!archive) return null;
+  // Après une restauration réussie la page se recharge : le message reste affiché.
+  if (!archive && etat?.message === undefined) return null;
   return (
     <form action={action} className="space-y-2">
       <input type="hidden" name="bookId" value={bookId} />
-      <p className="text-sm text-encre-douce">
-        Ce livre est à la corbeille. Il n'apparaît plus dans la bibliothèque, et rien n'a été
-        effacé.
-      </p>
-      <Bouton type="submit" disabled={enCours} data-testid="restaurer-livre">
-        {enCours ? "Restauration…" : "Restaurer ce livre"}
-      </Bouton>
+      {archive && (
+        <>
+          <p className="text-sm text-encre-douce">
+            Ce livre est à la corbeille. Il n'apparaît plus dans la bibliothèque, et rien n'a été
+            effacé.
+          </p>
+          <Bouton type="submit" disabled={enCours} data-testid="restaurer-livre">
+            {enCours ? "Restauration…" : "Restaurer ce livre"}
+          </Bouton>
+        </>
+      )}
       {etat?.message !== undefined && <p className="text-sm">{etat.message}</p>}
       {etat?.erreur !== undefined && (
         <p className="text-sm text-alerte" role="alert">
