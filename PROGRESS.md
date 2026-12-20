@@ -1163,6 +1163,13 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
 
+## 2026-12-19 · 3.8h Amazon : corrections PR 32
+
+Fait : refusion lot-1-clarte, PR 16, 3.8e ; lien produit ; envoi retrouvé après F5 et nouvel essai
+après refus ; clé par langue ; cache = copie/téléchargement/envoi désactivés ; catégories « 3 au
+plus » ; format de fiche ; avertissements ; déclarations ; empreinte du contrat ; fin du sondage ;
+titre rapproché ; Playwright `amazon-github.spec.ts`. Dette : voir DECISIONS.md.
+
 ### 3.8b — corrections PR 24 (19/12)
 
 Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` « télécharge » réparé
@@ -1204,6 +1211,13 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 6.8 — format poche, côté moteur (branche claude/tache-6-8-format-poche)
 
 Fait : clé `4.33x7.09`, test des minimums KDP pour tous les formats, `A_CONFIRMER` réduit, géométrie de couverture testée, `zoneTexteDuFormat`, lancer.ts. Décision D-174. Dette : `zoneTexteMm` à retirer ; poche de plus de 700 pages = colonne de 49 signes ; pages maximales d'une taille personnalisée non publiées.
+## 3.8g — corrections de la PR 35
+
+Fait : fusions (lot-1-clarte, PR 16, PR 25), suivi jusqu'à l'issue, incertaine gardée, remarque gardée, vues à jour sans rechargement, moitié droite exacte, contrôle d'image (en-tête, pixels), dépôt gardé, e2e resserrés (commande reçue contrôlée). Voir D-169. Dette : aucune connue ; contrôle complet à lire dans la CI.
+
+## 3.8f — corrections de la PR 33
+
+Fait : points 1 à 9 (sélection contre la source, bouton « donnée ancienne » coupé, lien au clavier, verrou seulement pendant l'envoi, sondage lisible, comparaison retirée, e2e sur serveur dédié sans test sauté, texte relu côté serveur, listes d'onglets exactes). Dette : comparaison avant/après (source sans version précédente), `issue.ts` inchangé pour la PR 29.
 
 ## 2.4-b — réponse déjà payée réutilisée, modèles par livre, plafond (branche claude/tache-2-4b-reponse-reutilisee)
 

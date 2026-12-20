@@ -244,6 +244,15 @@ describe("déterminisme et conformité du zip", () => {
     expect(a.epub.equals(b.epub)).toBe(true);
   });
 
+  it("aucune entrée du zip ne porte l'heure courante : ni dossier implicite, ni date libre", async () => {
+    const { epub } = await buildEpub(livreMinimal(), [imageFactice()]);
+    const entrees = Object.values((await JSZip.loadAsync(epub)).files);
+    expect(entrees.filter((e) => e.dir).map((e) => e.name)).toEqual([]);
+    expect(new Set(entrees.map((e) => e.date.toISOString()))).toEqual(
+      new Set(["2026-01-01T00:00:00.000Z"]),
+    );
+  });
+
   it("buildEpub ne MUTE ni les images ni l'entrée : un second appel sur les mêmes objets rend le même octet — tient", async () => {
     const entree = livreMinimal({
       pieces: [
