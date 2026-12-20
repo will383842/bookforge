@@ -1244,7 +1244,7 @@ const regenerateChapter: CommandHandler = async (deps, payload) => {
  * réellement atteint franchirait le checkpoint final d'un livre dont les chapitres ne sont
  * pas écrits.
  */
-function portesFranchissables(
+export function portesFranchissables(
   plan: RunPlan,
   etats: readonly { key: string; status: StepStatus }[],
 ): string[] {
