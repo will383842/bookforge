@@ -9,6 +9,7 @@
  * fichier lit la base, appelle, écrit — rien d'autre.
  */
 
+import type { LlmResult } from "@bookforge/llm";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -87,7 +88,7 @@ import {
   schemaAuDela,
 } from "./clarte/schemas-livre";
 import { erreurQuota } from "./arret-argent";
-import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
+import { exigerPromptConforme, reponseDejaPayee, specialiser, type ExecutorDeps } from "./execute";
 
 /* ================================================================== outillage */
 
@@ -597,6 +598,8 @@ async function regenererSchemaClarte(
   asset: { id: string; figKey: string | null },
   visuel: PlannedVisual,
   brief: string | undefined,
+  /** Clé distincte par essai : la régénération 1 et la 2 ne se confondent jamais au journal. */
+  suffixeCle: string,
 ): Promise<"ok" | "refus"> {
   const template = deps.templates.get("I2-concepteur-schema");
   if (template === undefined || asset.figKey === null) {
@@ -623,14 +626,39 @@ async function regenererSchemaClarte(
     "## Papier du livre",
     `Colonne de ${format.largeurMm.toFixed(1)} mm de large, ${format.hauteurMaxMm.toFixed(1)} mm de haut au plus.`,
   ].join("\n");
-  const result = await deps.gateway.run({
-    promptKey: "I2-concepteur-schema",
-    compiled,
-    model: template.model,
-    outputSchema: sortieSchemaSchema,
-    meta: { runId, stepKey: `${stepCle}:regen`, context: `Régénération J11 — ${visuel.figKey}` },
-    priority: "background",
-  });
+  const stepKey = `${stepCle}:regen:${suffixeCle}`;
+  // Une régénération déjà payée (coupure après la réponse) est relue du journal, pas repayée.
+  const dejaPayee =
+    deps.reutiliserReponses === true
+      ? await reponseDejaPayee(deps.prisma, {
+          runId,
+          stepKey,
+          promptKey: "I2-concepteur-schema",
+          compiled,
+          outputSchema: sortieSchemaSchema,
+        })
+      : undefined;
+  const result: LlmResult<unknown> =
+    dejaPayee !== undefined
+      ? {
+          ok: true,
+          data: dejaPayee,
+          usage: {
+            durationMs: 0,
+            resolvedModel: "reponse-reutilisee",
+            fellBack: false,
+            schemaRetries: 0,
+            networkRetries: 0,
+          },
+        }
+      : await deps.gateway.run({
+          promptKey: "I2-concepteur-schema",
+          compiled,
+          model: template.model,
+          outputSchema: sortieSchemaSchema,
+          meta: { runId, stepKey, context: `Régénération J11 — ${visuel.figKey}` },
+          priority: "background",
+        });
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {
       throw erreurQuota(`Quota atteint (régénération ${visuel.figKey}).`, {}, result.failure);
@@ -663,12 +691,22 @@ async function regenererSchemaClarte(
   return "ok";
 }
 
+/** Le correctif du premier reproche d'un verdict stocké (même texte à la reprise qu'au premier passage). */
+function briefDesCharges(charges: unknown): string | undefined {
+  if (!Array.isArray(charges)) return undefined;
+  const premier = charges[0] as { correction?: unknown } | undefined;
+  return typeof premier?.correction === "string" && premier.correction !== ""
+    ? premier.correction
+    : undefined;
+}
+
 interface AssetAJuger {
   id: string;
   type: string;
   figKey: string | null;
   filePath: string;
   sourceCode: string | null;
+  approved?: boolean;
 }
 
 /**
@@ -690,11 +728,42 @@ async function jugerJusquAuRetrait(
     where: { runId, targetType: "asset", targetId: options.cible },
     orderBy: { loop: "asc" },
   });
+  // Un verdict « passed » déjà en base vaut approbation, même au 3e essai : jamais de nouvel appel.
+  if (dejaRendus.some((v) => v.passed)) {
+    if (!asset.approved) {
+      await prisma.asset.update({ where: { id: asset.id }, data: { approved: true } });
+    }
+    return "approuve";
+  }
   let essai = dejaRendus.reduce((max, v) => Math.max(max, v.loop), 0);
-  let brief: string | undefined = undefined;
-  let renonce = false;
+  // Coupure entre un refus et la régénération : on reprend à la régénération, sans rejuger la
+  // même image ni compter un refus de plus. Le brief vient du verdict stocké, donc la demande est
+  // identique et la réponse déjà payée est relue.
+  let aRegenerer = essai > 0 && essai < MAX_REFUS_SCHEMA;
+  let brief: string | undefined = briefDesCharges(dejaRendus[dejaRendus.length - 1]?.charges);
 
-  while (essai < MAX_REFUS_SCHEMA && !renonce) {
+  while (true) {
+    if (aRegenerer) {
+      const refait =
+        asset.type === "schema"
+          ? await regenererSchemaClarte(
+              deps,
+              runId,
+              ctx,
+              asset,
+              visuel,
+              brief,
+              `${options.cible}:${essai}`,
+            )
+          : (await regenererVisuel(deps, runId, ctx, asset.type, figKey, brief), "ok");
+      options.resultat.regenerated += 1;
+      aRegenerer = false;
+      if (refait === "refus") break;
+      const frais = await prisma.asset.findFirst({ where: { id: asset.id } });
+      if (frais !== null)
+        asset = { ...asset, filePath: frais.filePath, sourceCode: frais.sourceCode };
+    }
+    if (essai >= MAX_REFUS_SCHEMA) break;
     essai += 1;
     // Le juge voit le passage et, pour un schéma, les autres schémas du livre.
     const courant = asset.type === "schema" ? schemaDeLAsset(asset) : undefined;
@@ -725,41 +794,32 @@ async function jugerJusquAuRetrait(
       attempt: essai,
       ...(options.suffixeEtape === undefined ? {} : { suffixeEtape: options.suffixeEtape }),
     });
-    await prisma.verdict.create({
-      data: {
-        runId,
-        judgeKey: "J11-visuel",
-        language: ctx.step.locale ?? "fr",
-        targetType: "asset",
-        targetId: options.cible,
-        loop: essai,
-        score: verdict.overall,
-        charges: verdict.charges as never,
-        passed: verdict.passed,
-      },
-    });
+    const donneesVerdict = {
+      runId,
+      judgeKey: "J11-visuel",
+      language: ctx.step.locale ?? "fr",
+      targetType: "asset",
+      targetId: options.cible,
+      loop: essai,
+      score: verdict.overall,
+      charges: verdict.charges as never,
+      passed: verdict.passed,
+    };
     if (verdict.passed && verdict.decision === "accepter") {
-      await prisma.asset.update({
-        where: { id: asset.id },
-        data: { approved: true, einkChecked: verdict.einkReadable },
-      });
+      // Le verdict et `approved` s'écrivent ensemble : jamais l'un sans l'autre après une coupure.
+      await prisma.$transaction([
+        prisma.verdict.create({ data: donneesVerdict }),
+        prisma.asset.update({
+          where: { id: asset.id },
+          data: { approved: true, einkChecked: verdict.einkReadable },
+        }),
+      ]);
       return "approuve";
     }
+    await prisma.verdict.create({ data: donneesVerdict });
     if (verdict.decision === "replier-sur-gabarit") break;
-    brief = verdict.regenerationBrief ?? verdict.charges[0]?.correction;
-    if (essai < MAX_REFUS_SCHEMA) {
-      const refait =
-        asset.type === "schema"
-          ? await regenererSchemaClarte(deps, runId, ctx, asset, visuel, brief)
-          : (await regenererVisuel(deps, runId, ctx, asset.type, figKey, brief), "ok");
-      options.resultat.regenerated += 1;
-      if (refait === "refus") renonce = true;
-      else {
-        const frais = await prisma.asset.findFirst({ where: { id: asset.id } });
-        if (frais !== null)
-          asset = { ...asset, filePath: frais.filePath, sourceCode: frais.sourceCode };
-      }
-    }
+    brief = briefDesCharges(verdict.charges) ?? verdict.regenerationBrief;
+    aRegenerer = essai < MAX_REFUS_SCHEMA;
   }
   const r = await retirerSchemaDuLivre(prisma, { bookId: ctx.bookId, figKey });
   deps.log.warn(

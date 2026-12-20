@@ -471,3 +471,150 @@ describe("le format du livre", () => {
     expect(await largeur("4.33x7.09")).toBeLessThan(await largeur("6x9"));
   }, 180_000);
 });
+
+/** Le livre `clarte-1` avec le schéma « règle » dessiné (non approuvé), prêt pour le juge. */
+async function livreAvecRegle(client: PrismaClient, titre: string) {
+  const base = await livrePret(client, titre);
+  const { gateway } = passerelle(() => ({ ok: true, data: lire("I2-clarte-regle.json") }));
+  await executeStep({ ...base.deps, gateway }, base.runId, base.etape("I2:visuel:1"));
+  const { ctx: c } = await buildContext(base.deps, base.runId, base.etape("RENDU:visuel:1"));
+  await runVisualRender(base.deps, base.runId, c, 1);
+  const asset = await client.asset.findFirstOrThrow({
+    where: { bookId: base.bookId, figKey: REGLE },
+  });
+  return { ...base, asset };
+}
+
+const semerVerdict = (
+  client: PrismaClient,
+  runId: string,
+  cible: string,
+  loop: number,
+  passed: boolean,
+) =>
+  client.verdict.create({
+    data: {
+      runId,
+      judgeKey: "J11-visuel",
+      language: "fr",
+      targetType: "asset",
+      targetId: cible,
+      loop,
+      score: passed ? 90 : 40,
+      charges: passed ? [] : [{ correction: "Raccourcir les étiquettes." }],
+      passed,
+    },
+  });
+
+describe("reprise du juge d'image (PR 61, point 1)", () => {
+  it("un verdict « passed » déjà en base = approuvé sans appel, même au 3e essai", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise passed");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    await semerVerdict(client, runId, REGLE, 2, false);
+    await semerVerdict(client, runId, REGLE, 3, true);
+    const muet = passerelle(() => {
+      throw new Error("aucun appel attendu");
+    });
+    const { ctx: c5 } = await buildContext({ ...deps, gateway: muet.gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway: muet.gateway }, runId, c5)) as {
+      retires?: string[];
+    };
+    expect(muet.appels).toHaveLength(0);
+    expect(r.retires).toEqual([]);
+    const asset = await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } });
+    expect(asset.approved).toBe(true);
+    expect(asset.type).toBe("schema");
+  }, 180_000);
+
+  it("une coupure entre un refus et la régénération reprend à la régénération, sans rejuger", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise refus");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    const { gateway, appels } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    await runJ11Control({ ...deps, gateway }, runId, c5);
+    expect(appels.map((a) => a.promptKey)).toEqual(["I2-concepteur-schema", "I5-juge-visuel"]);
+    expect(appels[0]?.stepKey).toMatch(/:regen:.*:1$/);
+    expect(appels[1]?.stepKey).toBe(`J11:${REGLE}:essai:2`);
+    const verdicts = await client.verdict.findMany({
+      where: { runId, targetId: REGLE },
+      orderBy: { loop: "asc" },
+    });
+    expect(verdicts.map((v) => [v.loop, v.passed])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+    expect(
+      (await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).approved,
+    ).toBe(true);
+  }, 180_000);
+
+  it("deux refus déjà rendus : un seul jugement de plus, puis le retrait (jamais un refus de plus compté)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise deux");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    await semerVerdict(client, runId, REGLE, 2, false);
+    const { gateway, appels } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, false) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway }, runId, c5)) as { retires?: string[] };
+    expect(appels.filter((a) => a.promptKey === "I5-juge-visuel")).toHaveLength(1);
+    expect(appels.filter((a) => a.promptKey === "I2-concepteur-schema")).toHaveLength(1);
+    expect(r.retires).toEqual([REGLE]);
+    expect(await client.verdict.count({ where: { runId, targetId: REGLE } })).toBe(3);
+    expect((await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).type).toBe(
+      "schema_ecarte",
+    );
+  }, 180_000);
+
+  it("une régénération déjà payée est relue, pas repayée (clé distincte par essai)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise payée");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    const premiere = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const { ctx: c5 } = await buildContext(
+      { ...deps, gateway: premiere.gateway },
+      runId,
+      etape("I5"),
+    );
+    await runJ11Control({ ...deps, gateway: premiere.gateway }, runId, c5);
+    const regen = premiere.appels[0] as Appel;
+    // La régénération a été payée (journal), puis le programme s'arrête avant le jugement 2.
+    await client.llmCall.create({
+      data: {
+        runId,
+        stepKey: regen.stepKey,
+        promptKey: regen.promptKey,
+        model: "simule",
+        request: regen.compiled,
+        response: JSON.stringify(lire("I2-clarte-regle.json")),
+        durationMs: 1,
+        outcome: "ok",
+      },
+    });
+    await client.verdict.deleteMany({ where: { runId, targetId: REGLE, loop: 2 } });
+    await client.asset.updateMany({ where: { bookId, figKey: REGLE }, data: { approved: false } });
+    const seconde = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const reprise = { ...deps, gateway: seconde.gateway, reutiliserReponses: true };
+    const { ctx: c5b } = await buildContext(reprise, runId, etape("I5"));
+    await runJ11Control(reprise, runId, c5b);
+    expect(seconde.appels.filter((a) => a.promptKey === "I2-concepteur-schema")).toHaveLength(0);
+    expect(seconde.appels.filter((a) => a.promptKey === "I5-juge-visuel")).toHaveLength(1);
+  }, 240_000);
+});
