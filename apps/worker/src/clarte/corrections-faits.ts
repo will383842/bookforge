@@ -99,23 +99,7 @@ export interface ResultatCorrections {
 
 /** Espaces d'une phrase ou entre milliers : ordinaire, insécable, fine insécable, fine. */
 const ESP = " \u00a0\u202f\u2009";
-const ESPACES_MILLIERS = /[ \u00a0\u202f\u2009]/g;
 const GRAVITE: Record<FactFinding["severity"], number> = { mineur: 0, important: 1, majeur: 2 };
-const ABREVIATIONS = new Set([
-  "m",
-  "mm",
-  "mme",
-  "mlle",
-  "dr",
-  "pr",
-  "st",
-  "ste",
-  "cf",
-  "etc",
-  "vs",
-  "p",
-  "n",
-]);
 
 function compter(source: string, aiguille: string): number {
   if (aiguille.length === 0) return 0;
@@ -264,8 +248,6 @@ function zoneProtegee(contenu: string, debut: number, fin: number): boolean {
 const ESP_SUITE = new RegExp(`^[${ESP}]+`);
 const ESP_QUEUE = new RegExp(`[${ESP}]+$`);
 
-const nb = (texte: string, c: string): number => texte.split(c).length - 1;
-
 /**
  * Le `before` d'une suppression : le passage cité, plus l'espace qui le suit (ou, en fin de
  * paragraphe, celle qui le précède), pour ne pas laisser de trou. Aucun jugement sur la phrase :
@@ -293,52 +275,6 @@ function ligneAvant(contenu: string, debut: number, fin: number, nouveau: string
   const l1 = contenu.indexOf("\n", fin);
   const finLigne = l1 === -1 ? contenu.length : l1;
   return (contenu.slice(l0, debut) + nouveau + contenu.slice(fin, finLigne)).normalize("NFC");
-}
-
-const FERMANTS_FIN = `((?:[${ESP}]*[»”"’')\\]])*)`;
-const RE_FIN = new RegExp(`^([\\s\\S]*?)([.!?…]*)${FERMANTS_FIN}$`, "u");
-
-/** Sépare un texte en cœur, ponctuation finale et fermants (« » », guillemets, parenthèses). */
-function finale(texte: string): { coeur: string; ponct: string; fermants: string } {
-  const m = RE_FIN.exec(texte.trimEnd());
-  return {
-    coeur: m?.[1] ?? texte,
-    ponct: m?.[2] ?? "",
-    fermants: (m?.[3] ?? "").replace(ESPACES_MILLIERS, ""),
-  };
-}
-
-/** Vrai si le point qui suit `coeur` est celui d'une abréviation (« M. », « av. J.-C. »). */
-function pointAbrege(coeur: string): boolean {
-  const mot = /(\p{L}+)$/u.exec(coeur)?.[1]?.toLowerCase();
-  return (
-    /\p{L}\.-\p{L}+$/u.test(coeur) ||
-    (mot !== undefined && (mot.length === 1 || ABREVIATIONS.has(mot)))
-  );
-}
-
-/** Écart entre ouvrants et fermants : le remplacement ne doit pas le changer. */
-const desequilibre = (t: string): number[] => [
-  nb(t, "«") - nb(t, "»"),
-  nb(t, "“") - nb(t, "”"),
-  nb(t, "(") - nb(t, ")"),
-  nb(t, '"') % 2,
-];
-
-/**
- * La proposition finit comme le passage remplacé : ni « .. », ni point perdu. Rend null en cas
- * de doute (fermants différents, abréviation dont le point serait perdu) : le constat est alors
- * refusé et signalé.
- */
-function garderPonctuationFinale(passage: string, proposition: string): string | null {
-  const pp = finale(passage);
-  const pr = finale(proposition);
-  if (pp.fermants !== pr.fermants) return null;
-  if (pr.fermants !== "") return pr.ponct === pp.ponct ? proposition.trimEnd() : null;
-  if (pr.ponct !== pp.ponct) {
-    if (pr.ponct === "." && pointAbrege(pr.coeur)) return null;
-  }
-  return pr.coeur + pp.ponct;
 }
 
 /** Zone `[a, b[` d'une correction automatique, remplacée par `after`. */
@@ -524,40 +460,13 @@ export function preparerCorrections(
     let raisonAValider: string | null = null;
     let fait: FaitPourPrompt | undefined;
     if (proposition !== undefined) {
-      const alignee = garderPonctuationFinale(loc.texte, proposition);
-      if (alignee === null) {
-        return refuser(
-          c,
-          "phrase-incomplete",
-          "ponctuation finale incertaine (fermants différents ou point d'abréviation perdu)",
-        );
-      }
+      // La proposition de W5 passe telle quelle : aucun jugement sur la phrase, tout est « à valider ».
+      const alignee = proposition.trimEnd();
       if (/[.!?…]$/.test(alignee) && contenu.charAt(fin) === ".") {
         return refuser(
           c,
           "phrase-incomplete",
           "la proposition finit par une ponctuation et le livre en a déjà une juste après : double point",
-        );
-      }
-      if (desequilibre(loc.texte).join() !== desequilibre(alignee).join()) {
-        return refuser(
-          c,
-          "phrase-incomplete",
-          "le remplacement change l'équilibre des guillemets ou des parenthèses",
-        );
-      }
-      const finProp = finale(alignee);
-      const suiteLivre = contenu.slice(fin).replace(ESP_SUITE, "");
-      if (
-        finProp.ponct !== "" &&
-        finProp.fermants === "" &&
-        /^\p{Ll}/u.test(suiteLivre) &&
-        !(finProp.ponct === "." && pointAbrege(finProp.coeur))
-      ) {
-        return refuser(
-          c,
-          "phrase-incomplete",
-          "la proposition finit par un point alors que la phrase continue en minuscule : point au milieu d'une phrase",
         );
       }
       const adresse = toucheUneAdresse(contenu, debut, fin, loc.texte, alignee);

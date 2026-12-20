@@ -717,46 +717,58 @@ describe("PR 56 point 6 : un chiffre ou une lettre qui touche le passage l'écar
   });
 });
 
-describe("PR 56 point 7 : la ponctuation finale reste celle du passage", () => {
-  const appliquer = (contenu: string, claim: string, suggestedText: string, kind = "citation") => {
-    const livre = [piece(1, contenu)];
+describe("PR 56 point 7 : la ponctuation finale du passage (dixième passage : à valider, telle quelle)", () => {
+  const proposer = (contenu: string, claim: string, suggestedText: string) => {
     const plan = prep(
-      rapport([constat({ claim, suggestedText, kind: kind as FactFinding["kind"] })]),
-      livre,
+      rapport([constat({ claim, suggestedText, kind: "citation" })]),
+      [piece(1, contenu)],
       [fait("f1", "La tour mesure Dupont mètres. Elle vit Aldi.")],
       "fr",
     );
-    expect(plan.nonCorriges).toEqual([]);
-    const sortie = appliquerEditions(livre as never, [plan.corrections[0]!.edition], {
-      langue: "fr",
-    });
-    return sortie.updated[0]?.content;
+    expect(plan.corrections).toEqual([]);
+    expect(plan.nonCorriges[0]?.motif).toBe("a-valider");
+    return plan.nonCorriges[0]?.aValider?.proposition;
   };
-  it("passage sans point, proposition avec point : jamais « .. »", () => {
+  it("passage sans point, proposition avec point, le livre en a déjà un : double point refusé", () => {
+    const plan = prep(
+      rapport([
+        constat({
+          claim: "La tour mesure Dupont  mètres",
+          suggestedText: "La tour mesure Dupont mètres.",
+        }),
+      ]),
+      [piece(1, "Intro. La tour mesure Dupont  mètres. Suite.")],
+      [fait("f1", "La tour mesure Dupont mètres.")],
+      "fr",
+    );
+    expect(plan.corrections).toEqual([]);
+    expect(plan.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("passage sans point, proposition avec point, rien après : proposée telle quelle", () => {
     expect(
-      appliquer(
-        "Intro. La tour mesure Dupont  mètres. Suite.",
+      proposer(
+        "Intro. La tour mesure Dupont  mètres de haut",
         "La tour mesure Dupont  mètres",
         "La tour mesure Dupont mètres.",
       ),
-    ).toBe("Intro. La tour mesure Dupont mètres. Suite.");
+    ).toBe("La tour mesure Dupont mètres.");
   });
-  it("passage avec point, proposition sans point : le point n'est pas perdu", () => {
+  it("passage avec point, proposition sans point : proposée telle quelle", () => {
     expect(
-      appliquer(
+      proposer(
         "Intro. La tour mesure Dupont  mètres. Suite.",
         "La tour mesure Dupont  mètres.",
         "La tour mesure Dupont mètres",
       ),
-    ).toBe("Intro. La tour mesure Dupont mètres. Suite.");
+    ).toBe("La tour mesure Dupont mètres");
   });
-  it("garde le « … » ou le « ? » du passage", () => {
-    expect(appliquer("Intro. Elle  vit Aldo… Suite.", "Elle  vit Aldo…", "Elle vit Aldo.")).toBe(
-      "Intro. Elle vit Aldo… Suite.",
+  it("« … » ou « ? » remplacé par un point : proposé tel quel", () => {
+    expect(proposer("Intro. Elle  vit Aldo… Suite.", "Elle  vit Aldo…", "Elle vit Aldo.")).toBe(
+      "Elle vit Aldo.",
     );
     expect(
-      appliquer("Intro. Elle  vit Aldo\u202f? Suite.", "Elle  vit Aldo\u202f?", "Elle vit Aldo."),
-    ).toBe("Intro. Elle vit Aldo\u202f? Suite.");
+      proposer("Intro. Elle  vit Aldo\u202f? Suite.", "Elle  vit Aldo\u202f?", "Elle vit Aldo."),
+    ).toBe("Elle vit Aldo.");
   });
 });
 
@@ -1041,23 +1053,23 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   const faits = [fait("t", "La tour mesure Dupont mètres. Il naquit en 45 av. J.-C.")];
   const remplacer = (contenu: string, claim: string, suggestedText: string) =>
     sur(contenu, { claim, suggestedText }, faits);
-  it("« Dupont mètres. » » suivi d'un point : refusé", () => {
+  it("« Dupont mètres. » » suivi d'un point : à valider", () => {
     const p = remplacer(
       "Intro. Il dit « La tour mesure Dupont  mètres ». Suite.",
       "La tour mesure Dupont  mètres ».",
       "La tour mesure Dupont mètres. »",
     );
     expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
   });
-  it("« J.-C. » dont le point serait perdu : refusé", () => {
+  it("« J.-C. » dont le point serait perdu : à valider", () => {
     const p = remplacer(
       "Intro. Il naquit en 44 av. J.-C, dit-on. Suite.",
       "Il naquit en 44 av. J.-C",
       "Il naquit en 45 av. J.-C.",
     );
     expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
   });
   it("une abréviation (« etc. ») conservée quand le passage la finissait déjà", () => {
     const p = sur(
@@ -1071,14 +1083,14 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
     expect(p.corrections).toHaveLength(1);
     expect(p.corrections[0]?.edition.after).toContain("etc.");
   });
-  it("proposition qui finit par » sans point alors que le passage en avait un : refusée", () => {
+  it("proposition qui finit par » sans point alors que le passage en avait un : à valider", () => {
     const p = remplacer(
       "Intro. Il dit « La tour mesure Dupont  mètres. » Suite.",
       "La tour mesure Dupont  mètres. »",
       "La tour mesure Dupont mètres »",
     );
     expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
   });
   it("même ponctuation et mêmes fermants : posée telle quelle", () => {
     const p = remplacer(
@@ -1773,5 +1785,29 @@ describe("PR 56 dixième passage, point 2 : un morceau d'adresse n'est jamais pa
     expect(n?.motif).toBe("a-valider");
     expect(n?.aValider?.proposition).toBe(suggestedText);
     expect(n?.aValider?.apres).toContain(suggestedText);
+  });
+});
+
+describe("PR 56 dixième passage, point 3 : la proposition de W5 passe telle quelle (D-190)", () => {
+  it.each([
+    [
+      "point au milieu d'une phrase",
+      "Intro. La tour mesure 300 m de haut.",
+      "mesure 300 m",
+      "mesure 330 m.",
+    ],
+    ["abréviation sans point", "Intro. Il vit M. Dupond hier.", "M. Dupond", "M Dupont"],
+    ["parenthèse déséquilibrée", "Intro. Il dit (oui) hier.", "(oui)", "(oui"],
+    ["ponctuation changée", "Intro. Il part ? Elle reste.", "Il part ?", "Il part."],
+  ])("%s : à valider, proposition exacte", (_nom, contenu, claim, suggestedText) => {
+    const p = prep(
+      rapport([constat({ claim, suggestedText, kind: "nom-propre" })]),
+      [piece(1, contenu)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    expect(p.nonCorriges[0]?.aValider?.proposition).toBe(suggestedText);
   });
 });
