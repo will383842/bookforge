@@ -506,3 +506,62 @@ describe("PR 56 point 1 : une édition sans effet n'est jamais une correction", 
     expect(res.positionsARelire).toEqual([]);
   });
 });
+
+describe("PR 56 point 2 : un nom propre inventé n'entre pas dans le livre", () => {
+  const livre = [
+    piece(
+      1,
+      "Début du livre. Dupont a fondé cette école en ville. Le maire a salué M. Martin hier. Il est allé à Paris hier. Fin.",
+    ),
+  ];
+  const essai = (
+    claim: string,
+    suggestedText: string,
+    kind: FactFinding["kind"],
+    faits: FaitPourPrompt[] = [fait("fx", "L'école est ancienne.")],
+  ) => preparerCorrections(rapport([constat({ claim, suggestedText, kind })]), livre, faits, "fr");
+
+  it("« Dupont » → « Zarbi » (nom-propre) : refusé, même en début de phrase", () => {
+    const p = essai("Dupont", "Zarbi", "nom-propre");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("« M. Zarbi » : le point d'abréviation ne commence pas une phrase", () => {
+    for (const kind of ["nom-propre", "citation"] as const) {
+      const p = essai("M. Martin", "M. Zarbi", kind);
+      expect(p.corrections).toEqual([]);
+      expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    }
+  });
+  it("« Zarbi a fondé cette école. » : premier mot inventé refusé, même hors nom-propre", () => {
+    const p = essai(
+      "Dupont a fondé cette école en ville.",
+      "Zarbi a fondé cette école en ville.",
+      "citation",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("« Paris » → « Lyon » : refusé, accepté si le fait nomme Lyon", () => {
+    const refus = essai("Paris", "Lyon", "nom-propre");
+    expect(refus.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    const refusAilleurs = essai("Paris", "Lyon", "citation");
+    expect(refusAilleurs.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    const ok = essai("Paris", "Lyon", "nom-propre", [fait("f9", "L'école est à Lyon.")]);
+    expect(ok.corrections).toHaveLength(1);
+  });
+  it("un mot courant en début de phrase n'est pas un nom propre", () => {
+    const p = essai("Il est allé à Paris hier.", "Elle est allée à Paris hier.", "citation");
+    expect(p.corrections).toHaveLength(1);
+    const q = essai("Il est allé à Paris hier.", "Il y est allé hier.", "citation");
+    expect(q.corrections).toHaveLength(1);
+  });
+  it("un début de phrase à majuscule déjà dans le passage reste accepté", () => {
+    const p = essai(
+      "Dupont a fondé cette école en ville.",
+      "Dupont a bâti cette école en ville.",
+      "citation",
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+});

@@ -102,18 +102,54 @@ function nombresDe(texte: string): Set<string> {
   return new Set(trouves.map((n) => n.replace(ESPACES_MILLIERS, "").replace(",", ".")));
 }
 
-/** Mots à majuscule hors début de phrase (minuscules pour la comparaison). */
-function majusculesInternes(texte: string): string[] {
-  const sortie: string[] = [];
+const COURANTS = new Set(
+  (
+    "le la les l un une des du de d à au aux en et ou mais donc or ni car ce cet cette ces il elle ils " +
+    "elles on nous vous je tu y se sa son ses mon ma mes ton ta tes notre nos votre vos leur leurs " +
+    "dans sur sous par pour avec sans chez vers entre selon si comme quand lorsque puis ensuite alors " +
+    "aussi cependant pourtant ainsi enfin cela ceci ça qui que dont où tout tous toute toutes plus " +
+    "moins très pas ne n peu chaque plusieurs après avant depuis pendant lors " +
+    "the a an and but or so yet he she it they we you i in on at of to for with by from this that " +
+    "these those his her their its our your my there then when while as if because however although " +
+    "after before during since until about each every some many most all no not also still just only"
+  ).split(" "),
+);
+
+/**
+ * Vrai si la position `i` de `texte` commence une phrase. Les espaces, guillemets ouvrants et
+ * fermants avant elle sont ignorés ; un point d'abréviation (« M. », « Dr. ») ne termine pas
+ * la phrase. `parDefaut` vaut pour le début du texte : il se juge à la place réelle du livre.
+ */
+function debutDePhraseA(texte: string, i: number, parDefaut: boolean): boolean {
+  let j = i - 1;
+  while (j >= 0) {
+    const c = texte.charAt(j);
+    if (c === "\n") return true;
+    if (OUVRANTS.test(c) || FERMANTS.test(c)) j -= 1;
+    else break;
+  }
+  if (j < 0) return parDefaut;
+  const c = texte.charAt(j);
+  if (!FIN_PHRASE.test(c)) return false;
+  if (c === ".") {
+    const mot = /(\p{L}+)$/u.exec(texte.slice(0, j))?.[1]?.toLowerCase();
+    if (mot !== undefined && (mot.length === 1 || ABREVIATIONS.has(mot))) return false;
+  }
+  return true;
+}
+
+/** Mots à majuscule (minuscules pour la comparaison), avec leur rang de début de phrase. */
+function motsAMajuscule(
+  texte: string,
+  debutEstPhrase: boolean,
+): { mot: string; initial: boolean }[] {
+  const sortie: { mot: string; initial: boolean }[] = [];
   for (const m of texte.matchAll(MOT)) {
     const mot = m[0];
     const debut = m.index ?? 0;
     const premier = mot.charAt(0);
     if (premier === premier.toLowerCase()) continue;
-    let i = debut - 1;
-    while (i >= 0 && OUVRANTS.test(texte.charAt(i))) i -= 1;
-    const debutDePhrase = i < 0 || FIN_PHRASE.test(texte.charAt(i)) || texte.charAt(i) === "\n";
-    if (!debutDePhrase) sortie.push(mot.toLowerCase());
+    sortie.push({ mot: mot.toLowerCase(), initial: debutDePhraseA(texte, debut, debutEstPhrase) });
   }
   return sortie;
 }
@@ -128,6 +164,7 @@ function controlerValeurs(
   proposition: string,
   passage: string,
   faits: readonly FaitPourPrompt[],
+  debutEstPhrase: boolean,
 ): string | null {
   const pertinents =
     constat.factId === undefined ? faits : faits.filter((f) => f.id === constat.factId);
@@ -140,11 +177,13 @@ function controlerValeurs(
     if (!nombresFaits.has(n)) return `le nombre « ${n} » ne figure dans aucun fait retenu`;
   }
   const motsFaits = motsDe(texteFaits);
-  const motsPassage = constat.kind === "nom-propre" ? new Set<string>() : motsDe(passage);
-  for (const mot of majusculesInternes(proposition)) {
-    if (!motsFaits.has(mot) && !motsPassage.has(mot)) {
-      return `le mot « ${mot} » ne figure ni dans les faits retenus ni dans le passage d'origine`;
-    }
+  const motsPassage = motsDe(passage);
+  const strict = constat.kind === "nom-propre";
+  for (const { mot, initial } of motsAMajuscule(proposition, debutEstPhrase)) {
+    if (motsFaits.has(mot)) continue;
+    if (!strict && motsPassage.has(mot)) continue;
+    if (!strict && initial && COURANTS.has(mot)) continue;
+    return `le mot « ${mot} » ne figure ni dans les faits retenus ni dans le passage d'origine`;
   }
   return null;
 }
@@ -333,7 +372,13 @@ export function preparerCorrections(
     let before = loc.texte;
     let after: string;
     if (proposition !== undefined) {
-      const refus = controlerValeurs(c, proposition, loc.texte, faits);
+      const refus = controlerValeurs(
+        c,
+        proposition,
+        loc.texte,
+        faits,
+        debutDePhraseA(contenu, debut, true),
+      );
       if (refus !== null) return refuser(c, "valeur-absente-des-faits", refus);
       after = normaliserTypographie(proposition, langue);
     } else if (c.recommendation === "supprimer") {
