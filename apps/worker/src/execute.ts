@@ -686,18 +686,30 @@ export async function buildContext(
       })),
       piecesSource,
       remarques,
-      launchBrief: briefValide(run.book.launchBrief),
+      launchBrief: briefValide(run.book.launchBrief, options.chaine === "clarte-1"),
       bookType: run.book.bookType,
       recette: recetteDuProfil(run.book.narration),
     },
   };
 }
 
-/** Le bref de lancement validé, ou `null` (livre d'avant le bref, ou bref illisible). */
-function briefValide(brut: unknown): LaunchBrief | null {
+/**
+ * Le bref de lancement validé, ou `null` (livre d'avant le bref). En `clarte-1`, un bref présent
+ * mais illisible arrête le livre (`CONFIG_INVALID`) : replier sans le dire sur « pas de bref »
+ * ferait écrire un livre sans sa promesse ni son style (PR 51, point 7).
+ */
+export function briefValide(brut: unknown, clarte1 = false): LaunchBrief | null {
   if (brut === null || brut === undefined) return null;
   const lu = launchBriefSchema.safeParse(brut);
-  return lu.success ? lu.data : null;
+  if (lu.success) return lu.data;
+  if (!clarte1) return null;
+  const champs = [...new Set(lu.error.issues.map((i) => i.path.join(".") || "(racine)"))];
+  throw new BookForgeError(
+    "CONFIG_INVALID",
+    `Le bref de lancement de ce livre est illisible (champs en défaut : ${champs.join(", ")}). ` +
+      "La chaîne « clarte-1 » ne s'écrit pas sans lui : corrige le bref du livre, puis relance.",
+    { champs },
+  );
 }
 
 /** La recette de style du profil de narration choisi (`mechanics.recette`), ou `null`. */
