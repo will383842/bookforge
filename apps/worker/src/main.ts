@@ -20,7 +20,13 @@ import { createPrismaJournal } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import type { LlmGateway } from "@bookforge/llm";
 import { executeStep, type ExecutorDeps } from "./execute";
-import { failStep, loadRun, mettreEnPauseSelonSortie, mettreEnPauseSiEnCours } from "./run";
+import {
+  failStep,
+  loadRun,
+  mettreEnPauseSelonSortie,
+  mettreEnPauseSiEnCours,
+  modelesDuRunDepuisBase,
+} from "./run";
 import {
   battementDuWorker,
   dispatchRun,
@@ -315,6 +321,8 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
           journal: createPrismaJournal(prisma, (message) => log.warn(message)),
           // 2.4-a : en `api-key`, plafond et réserve avant chaque appel ; le livre se déduit du run.
           garde: creerGardeParRun(prisma),
+          // 2.4-b : livre neuf = nouveaux modèles, livre commencé = anciens (marqueur du run).
+          modelesDuRun: modelesDuRunDepuisBase(prisma),
         })
       : { mode: "injectée" as const, gateway: options.gateway };
   log.info({ mode: choisie.mode }, "passerelle LLM choisie (docs/05 §1)");
@@ -324,6 +332,8 @@ export async function startWorker(options?: StartWorkerOptions): Promise<WorkerH
     gateway: choisie.gateway,
     templates: new Map(loadTemplates().map((template) => [template.key, template])),
     log,
+    // 2.4-b : en mode réel, une réponse déjà payée n'est pas repayée après une coupure.
+    reutiliserReponses: choisie.mode === "api-key" || choisie.mode === "claude-max",
   };
 
   const workers = QUEUE_NAMES.map(

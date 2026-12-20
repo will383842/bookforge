@@ -711,3 +711,43 @@ Branche : `claude/tache-2-4b-reponse-reutilisee` (2.4-b). Audit « argent » du 
 - Point 7 : reporté à 3.3-b, à écrire dans D-173.
 - Point 8 : reconnaître la langue dans TOUTES les clés de juges et d'étapes existantes. Un test parcourt les vraies clés produites par `tribunal.ts` et par le plan, en français et en anglais, et échoue si une clé d'une langue traduite est comptée en français.
 - Ne pas modifier le reste de `commands.ts` ni de `execute.ts` : 3.5-b les reprend juste après.
+
+## PR 39 · 6.8 format poche (`claude/tache-6-8-format-poche`)
+
+Commit relu : 1acaf8a. Contrôle complet 50553506749 vert, mais il ne mesure pas ce qui suit.
+
+**Verdict : À CORRIGER** (point 1 bloquant).
+
+### 1. Numéro de page trop près du bord : bloquant
+- `packages/fabrication/src/formats.ts:73` (`bottomIn: 0.6`) et `packages/fabrication/themes/print.css:27` (folio dans `@bottom-center`).
+- Mesure sur rendu réel (Paged.js + Chromium) : encre la plus basse à 0,234 po (5,95 mm) au poche, sous le minimum KDP de 0,25 po (6,35 mm). 5×8 : 0,281 po ; 6×9 : 0,302 po.
+- Les tests mesurent l'encre de l'en-tête, jamais celle du folio : un livre refusé par KDP sortirait sans contrôle rouge.
+
+### 2. Poche de plus de 700 pages
+- `packages/fabrication/src/print/pdf.ts:1077` : 49 signes par ligne, contrôle « empagement » (50 à 85) rouge. D-174 ne dit pas que le livre ne sort pas.
+
+### 3. Protection des schémas non branchée
+- `zoneTexteDuFormat` n'est appelée que par des tests. La chaîne en service raisonne en 6×9 : `packages/visuals/src/postprocess.ts:138`, gabarit `I2-concepteur-schema.md:106`, `apps/worker/src/context.ts:833`, `J18-juge-maquette.md:25`. Un schéma conçu pour 4,95 po est réduit à environ 3,46 po.
+
+### 4. Copie des marges conservée
+- `zoneTexteMm` (`packages/visuals/src/modeles/format.ts`) garde des marges en dur ; seuls des tests l'appellent.
+
+### 5. Test des schémas au poche non probant
+- `modeles.test.ts` vers 355-378 : tout `TexteTropLongError` est accepté ; si les quatre modèles étaient refusés partout, le test passerait.
+
+### 6. Mineurs
+- D-174 et le commentaire de `formats.ts` annoncent 55 / 52 / 50 signes ; rendu réel 55 / 53 / 51, puis 49 au-delà de 700 pages.
+- `formats.integration.test.ts` ne vérifie l'absence de contrôle rouge qu'à 120 pages.
+- Liste recopiée dans `scripts/lib/livre-github/lancer.ts:27` et `lancer.test.ts:88`.
+- Poche absent de `apps/worker/src/fabrication-formats.test.ts:12`.
+- Le test « les trois formats d'avant ne bougent pas » ne fige ni les marges du 5,5×8,5 ni `figureMaxIn`.
+- `geometry.formats.test.ts` ne compose pas la quatrième avec de vrais textes.
+- Estimation des pages indépendante du format (`packages/fabrication/src/pages.ts`, antérieur à la PR) : 99 estimées, 84 réelles au poche, 71 en 6×9 pour 18 000 mots, alors que l'écart toléré est de ±8 (`fabrication.ts:964`).
+
+**Arbitrage du pilote.**
+
+- Point 1 : remonter le folio du poche seul (`bottomIn` ou alignement), vérifié par un rendu réel. Nouveau test, pour les QUATRE formats : encre du folio à 6,85 mm du bord au moins (minimum KDP + 0,5 mm). Ne pas toucher aux trois anciens formats : ils passent ce seuil.
+- Point 2 : ne pas relâcher le contrôle. Un livre fait au plus 50 000 mots, donc ce cas n'arrive pas par la console. Message clair si cela arrive (« trop long pour le format poche, choisis un format plus grand »), et l'écrire dans D-174.
+- Point 3 : hors de cette PR. Écrire dans D-174 que la protection n'est pas encore effective ; le branchement est ajouté à la tâche 6.2-B2.
+- Points 4 et 5 : à faire. Les quatre modèles doivent réellement se dessiner au poche avec un jeu de textes courts.
+- Point 6 : tout faire, sauf l'estimation des pages, qui devient une tâche à part (6.10) : la calculer selon le format, et recalculer la couverture si le nombre réel de pages sort de la tolérance.

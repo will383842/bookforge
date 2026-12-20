@@ -81,6 +81,12 @@ export interface PasserelleOptions {
    * Sonnet 5.5, pour un livre neuf). Sans ce choix, un livre neuf partirait sur les anciens.
    */
   modeles?: "anciens" | "nouveaux";
+  /**
+   * Génération de modèles PAR RUN (2.4-b) : lue avant chaque appel dans le marqueur du run
+   * (`run.ts`). Un livre neuf part sur les nouveaux modèles, un livre commencé garde les siens,
+   * une étape reprise garde ceux du début de son livre. Prioritaire sur `modeles` pour « nouveaux ».
+   */
+  modelesDuRun?: (runId: string | undefined) => Promise<"anciens" | "nouveaux">;
   /** Chargeur de module injectable : aucun test ne dépend d'un SDK installé. */
   charger?: (specifier: string) => Promise<Record<string, unknown>>;
 }
@@ -139,7 +145,15 @@ export async function passerelleDuMode(
     // Aucun secret n'est lu ici — c'est la session ouverte de l'utilisateur qui autorise.
     return {
       mode,
-      gateway: createClaudeMaxGateway({ query: query as never, journal: options.journal, env }),
+      gateway: createClaudeMaxGateway({
+        query: query as never,
+        journal: options.journal,
+        env,
+        // Même choix de modèles que `api-key` : deux modèles dans un même livre changeraient
+        // sa voix en cours de route (2.4-b).
+        ...(options.modeles === "nouveaux" ? { modelResolver: resolveModelNouveauLivre } : {}),
+        ...(options.modelesDuRun === undefined ? {} : { modelesDuRun: options.modelesDuRun }),
+      }),
     };
   }
 
@@ -170,6 +184,7 @@ export async function passerelleDuMode(
       journal: options.journal,
       garde: options.garde,
       ...(options.modeles === "nouveaux" ? { modelResolver: resolveModelNouveauLivre } : {}),
+      ...(options.modelesDuRun === undefined ? {} : { modelesDuRun: options.modelesDuRun }),
       // La bascule se voit : le journal ne cite que A, B ou C, jamais une clé.
       log: (message) => console.warn(`[bookforge] clés Anthropic — ${message}`),
     }),

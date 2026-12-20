@@ -1,5 +1,6 @@
 import "server-only";
 import type { EtatLivre } from "@bookforge/shared";
+import { creerSourceE2E } from "../lecture/source-e2e";
 import { choisirSource, creerSourceDeTest, type SourceExemples } from "../source-exemples";
 import { identifiantCommande, source as sourceGithub } from "../source";
 import type { CodeErreur, SourceLivres } from "../source/types";
@@ -12,7 +13,7 @@ import { origineLivre, type OrigineLivre } from "./origine";
  * `BOOKFORGE_E2E=1`. Sinon : la source GitHub de 3.8b. Aucune lecture ni écriture ailleurs.
  */
 
-type Global = typeof globalThis & { __bookforgeExemples?: SourceExemples };
+type Global = typeof globalThis & { __bookforgeExemples?: SourceLivres };
 
 export function modeSource(): "exemples" | "github" {
   return choisirSource(process.env);
@@ -22,7 +23,10 @@ export function sourceConsole(): SourceLivres {
   if (modeSource() === "github") return sourceGithub();
   // Un seul exemplaire par processus : Next peut charger ce module dans plusieurs bundles.
   const g = globalThis as Global;
-  g.__bookforgeExemples ??= creerSourceDeTest();
+  // Les essais de l'écran Lire ont leurs propres textes (accents, texte hostile) ; la garde de
+  // `modeSource()` ci-dessus vaut aussi pour eux.
+  g.__bookforgeExemples ??=
+    process.env.BOOKFORGE_CONSOLE_EXEMPLES === "lire" ? creerSourceE2E() : creerSourceDeTest();
   return g.__bookforgeExemples;
 }
 
