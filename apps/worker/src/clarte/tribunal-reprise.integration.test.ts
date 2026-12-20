@@ -22,7 +22,7 @@ import { createMockGateway, createPrismaJournal, type MockFixture } from "@bookf
 import { loadTemplates } from "@bookforge/prompts";
 import { buildContext, upsertPiece, type ExecutorDeps } from "../execute";
 import { launchRun } from "../run";
-import { arbitrateVerdicts, runChapterTribunal } from "../tribunal";
+import { arbitrateVerdicts, runChapterTribunal, runRejudgeDiff } from "../tribunal";
 import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE, empreinteTexte } from "./juges";
 
 const log = createLogger({ name: "clarte-reprise-integration", level: "error" });
@@ -589,5 +589,51 @@ describe("4. W3 à l'entrée ne repart pas sur un texte déjà traité", () => {
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu);
     // Comportement d'avant, inchangé : la reprise rejoue W3 tant que le texte est hors bornes.
     expect(reprise.deps.gateway.transport.callCount("W3-simplificateur-radical")).toBe(1);
+  }, 120_000);
+});
+
+/* --------------------------------------------------------------- 5. re-jugement sur diff */
+
+describe("5. le re-jugement sur diff ne consomme pas de boucle du chapitre", () => {
+  async function scenario(clarte: boolean): Promise<{
+    rejuge: Awaited<ReturnType<typeof runRejudgeDiff>>;
+    suite: Awaited<ReturnType<typeof jouer>>;
+  }> {
+    const client = prisma as PrismaClient;
+    const cles = clarte ? JUGES_CHAPITRE_CLARTE : JUGES_CHAPITRE_ANCIENS;
+    const runId = await decor(client, clarte, ALPHA);
+    const jeu: Scenario = { note: () => 9 };
+    const premier = await jouer(client, runId, cles, jeu);
+    expect(premier.resultat.converged).toBe(true);
+
+    // Une passe globale (W4) réécrit le chapitre, puis le re-jugement repasse sur le diff.
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA} Une phrase d'harmonie.`);
+    await client.chapterVersion.updateMany({
+      where: { content: { contains: "harmonie" } },
+      data: { producedBy: "W4-harmonisateur" },
+    });
+    const deps = executeur(TOUS_LES_JUGES, jeu);
+    const { ctx } = await buildContext(deps, runId, ETAPE);
+    const rejuge = await runRejudgeDiff(deps, runId, ctx);
+    const suite = await jouer(client, runId, cles, jeu);
+    return { rejuge, suite };
+  }
+
+  it("clarte-1 : le chapitre rejugé est jugé en boucle 2, sans arbitrage", async (ctx) => {
+    exige(ctx, prisma, "base");
+    const { rejuge, suite } = await scenario(true);
+    expect(rejuge.rejudged).toEqual([1]);
+    expect(suite.resultat.converged).toBe(true);
+    expect(suite.resultat.loops).toBe(2);
+    expect(suite.resultat.verdictsRendered).toBe(5);
+  }, 120_000);
+
+  it("TÉMOIN ancienne chaîne : le re-jugement compte comme avant, aucun juge repayé", async (ctx) => {
+    exige(ctx, prisma, "base");
+    const { rejuge, suite } = await scenario(false);
+    expect(rejuge.rejudged).toEqual([1]);
+    expect(suite.resultat.converged).toBe(true);
+    expect(suite.resultat.verdictsRendered).toBe(0);
+    expect(suite.resultat.loops).toBe(4);
   }, 120_000);
 });

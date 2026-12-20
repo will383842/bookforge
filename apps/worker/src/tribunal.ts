@@ -400,10 +400,19 @@ export async function runChapterTribunal(
   // le monde avait parlé : un Tribunal amputé de moitié, silencieusement, l'exact
   // contraire de docs/08. La boucle ci-dessous relit les verdicts existants de CHAQUE
   // boucle et ne rejoue que les juges qui manquent.
-  const tousRendus = await prisma.verdict.findMany({
-    where: { runId, targetType: "chapter_version", targetId },
-    orderBy: { loop: "asc" },
-  });
+  const tousRendus = (
+    await prisma.verdict.findMany({
+      where: { runId, targetType: "chapter_version", targetId },
+      orderBy: { loop: "asc" },
+    })
+  ).filter(
+    // `clarte-1` : seuls comptent les verdicts des juges de la chaîne dans les boucles du
+    // chapitre. Le re-jugement sur diff (juges d'avant, boucle MAX + 1) ne consomme aucune
+    // boucle et ne peut pas, seul, provoquer un arbitrage (PR 64, point 5).
+    (verdict) =>
+      !clarte ||
+      (verdict.loop <= MAX_JUDGE_LOOPS && juges.some((juge) => juge.key === verdict.judgeKey)),
+  );
   // Les verdicts qui COMPTENT pour ce texte. Ancienne chaîne : tous. Les autres restent
   // comptés dans `derniereBoucleTous` : un verdict périmé ne remet pas le compteur à zéro.
   const dejaRendus = tousRendus.filter((verdict) =>
@@ -1376,9 +1385,14 @@ async function reprendreSurAccord(
       textHash: true,
     },
   });
-  const { positif, reste } = accordPourLeTexte(tous, empreinteTexte(texte), juges);
+  // Même périmètre que le tribunal : les juges de la chaîne, dans les boucles du chapitre.
+  const siens = tous.filter(
+    (verdict) =>
+      verdict.loop <= MAX_JUDGE_LOOPS && juges.some((juge) => juge.key === verdict.judgeKey),
+  );
+  const { positif, reste } = accordPourLeTexte(siens, empreinteTexte(texte), juges);
   if (!positif) return undefined;
-  const boucles = tous.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+  const boucles = siens.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
   if (reste.length === 0) {
     return {
       converged: true,
