@@ -565,3 +565,61 @@ describe("PR 56 point 2 : un nom propre inventé n'entre pas dans le livre", () 
     expect(p.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 point 3 : une date se compare entière", () => {
+  const livre = [piece(1, "Début. Le pont a ouvert le 3 mars 2020. Fin.")];
+  const CLAIM = "Le pont a ouvert le 3 mars 2020.";
+  const essai = (suggestedText: string, faits: FaitPourPrompt[], langue = "fr") =>
+    preparerCorrections(rapport([constat({ claim: CLAIM, suggestedText })]), livre, faits, langue);
+  const F1 = fait("f1", "Ouverture du pont.", "2021-04-03");
+  const refuse = (p: ReturnType<typeof essai>) => {
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  };
+
+  it("accepte jour, mois en lettres et année de la même date du fait", () => {
+    expect(essai("Le pont a ouvert le 3 avril 2021.", [F1]).corrections).toHaveLength(1);
+  });
+  it("refuse un jour qui n'est pas celui du fait", () => {
+    refuse(essai("Le pont a ouvert le 4 avril 2021.", [F1]));
+  });
+  it("refuse le mélange de deux dates du fait", () => {
+    const deux = [fait("f1", "Ouverture.", "2021-04-03"), fait("f2", "Fermeture.", "2020-05-04")];
+    refuse(essai("Le pont a ouvert le 3 mai 2021.", deux));
+    refuse(essai("Le pont a ouvert le 4 avril 2020.", deux));
+    expect(essai("Le pont a ouvert le 4 mai 2020.", deux).corrections).toHaveLength(1);
+  });
+  it("« 03 » et « 3 » sont égaux", () => {
+    expect(essai("Le pont a ouvert le 03 avril 2021.", [F1]).corrections).toHaveLength(1);
+    expect(
+      essai("Le pont a ouvert le 3 avril 2021.", [fait("f1", "x", "2021-04-03")]).corrections,
+    ).toHaveLength(1);
+  });
+  it("lit 03/04/2021 en jour/mois dans un livre français", () => {
+    expect(essai("Le pont a ouvert le 03/04/2021.", [F1]).corrections).toHaveLength(1);
+    refuse(essai("Le pont a ouvert le 04/03/2021.", [F1]));
+  });
+  it("refuse une date en chiffres ambiguë dans une autre langue, accepte l'univoque", () => {
+    const en = livre.map((p) => ({ ...p }));
+    const f = (txt: string, faits: FaitPourPrompt[]) =>
+      preparerCorrections(
+        rapport([constat({ claim: CLAIM, suggestedText: txt })]),
+        en,
+        faits,
+        "en",
+      );
+    refuse(f("Le pont a ouvert le 03/04/2021.", [F1]));
+    expect(
+      f("Le pont a ouvert le 13/04/2021.", [fait("f1", "x", "2021-04-13")]).corrections,
+    ).toHaveLength(1);
+  });
+  it("lit les mois anglais en lettres", () => {
+    expect(essai("The bridge opened on April 3, 2021.", [F1], "en").corrections).toHaveLength(1);
+    refuse(essai("The bridge opened on April 4, 2021.", [F1], "en"));
+  });
+  it("prend aussi les dates écrites dans le texte du fait", () => {
+    const f = fait("f1", "Le pont a ouvert le 3 avril 2021.");
+    expect(essai("Le pont a ouvert le 3 avril 2021.", [f]).corrections).toHaveLength(1);
+    refuse(essai("Le pont a ouvert le 3 avril 2022.", [f]));
+  });
+});
