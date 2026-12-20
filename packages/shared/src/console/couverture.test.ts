@@ -128,9 +128,17 @@ describe("commandes de couverture (7.1-B0)", () => {
     expect(commandeSchema.safeParse(depot({ empreinteImage: "xyz" })).success).toBe(false);
     expect(commandeSchema.safeParse(depot({ empreinteDemande: "xyz" })).success).toBe(false);
     expect(commandeSchema.safeParse(depot({ confirmation: { titre: true } })).success).toBe(false);
-    expect(commandeSchema.safeParse(depot({ confirmation: { titre: "oui", sousTitre: true, auteur: true, aucunAutreNom: true } })).success).toBe(false);
+    expect(
+      commandeSchema.safeParse(
+        depot({
+          confirmation: { titre: "oui", sousTitre: true, auteur: true, aucunAutreNom: true },
+        }),
+      ).success,
+    ).toBe(false);
     expect(commandeSchema.safeParse(depot({ extra: 1 })).success).toBe(false);
-    expect(commandeSchema.safeParse(titreOutil({ empreinteDemande: undefined })).success).toBe(false);
+    expect(commandeSchema.safeParse(titreOutil({ empreinteDemande: undefined })).success).toBe(
+      false,
+    );
   });
   it("exige la version et l'identifiant", () => {
     expect(commandeSchema.safeParse(depot({ version: 2 })).success).toBe(false);
