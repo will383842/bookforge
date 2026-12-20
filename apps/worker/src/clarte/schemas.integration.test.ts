@@ -1265,8 +1265,10 @@ describe("juge de couverture : « passed » sans la décision « accepter » est
       notes: "Lisible en quinze secondes.",
     },
   });
+  let dernierRun = "";
   const juger = async (client: PrismaClient, titre: string, decision: string) => {
     const { runId, deps, etape } = await livrePret(client, titre);
+    dernierRun = runId;
     const { ctx: c } = await buildContext(deps, runId, etape("I5"));
     const avecI6 = { ...c, outputs: new Map([...c.outputs, ["I6", i6()]]) };
     const { gateway } = passerelle(() => ({ ok: true, data: verdictCouverture(decision) }));
@@ -1279,6 +1281,22 @@ describe("juge de couverture : « passed » sans la décision « accepter » est
       /J11 refuse le full-wrap/,
     );
   }, 180_000);
+
+  it("PR 61, dernières corrections, point 4 : le verdict enregistré porte la décision EFFECTIVE (passed: false si la couverture est refusée)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    await expect(juger(client, "Livre couverture verdict", "regenerer")).rejects.toThrow(
+      /J11 refuse le full-wrap/,
+    );
+    const refuse = await client.verdict.findFirstOrThrow({
+      where: { runId: dernierRun, targetId: "couverture-depliee" },
+    });
+    expect(refuse.passed).toBe(false);
+    await juger(client, "Livre couverture verdict ok", "accepter");
+    const accepte = await client.verdict.findFirstOrThrow({
+      where: { runId: dernierRun, targetId: "couverture-depliee" },
+    });
+    expect(accepte.passed).toBe(true);
+  }, 240_000);
 
   it("passed: true avec la décision « accepter » : la couverture passe", async (ctx) => {
     const client = exige(ctx, prisma, "base");

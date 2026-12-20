@@ -2233,6 +2233,13 @@ export async function runCoverJudge(
       "niveaux visible (accroche, bénéfices, preuve) ; rien d'important sous le gabarit du " +
       "code-barres ; vignette 80 px lisible côté face.",
   });
+  // En « clarte-1 », la couverture n'est acceptée que si le seuil est franchi ET que la décision est
+  // « accepter » (la même règle que pour les images internes). L'ancienne chaîne garde sa règle
+  // d'avant : ses reprises et ses verdicts déjà en base ne se rejugent pas (D-197).
+  const acceptee = ctx.options.chaine === "clarte-1" ? imageAcceptee(verdict) : verdict.passed;
+  const refusee = !acceptee || verdict.backCoverCheck?.barcodeZoneClear === false;
+  // Le verdict enregistré dit la décision EFFECTIVE en « clarte-1 » (la console compte `passed`).
+  const effective = ctx.options.chaine === "clarte-1" ? !refusee : verdict.passed;
   await deps.prisma.verdict.create({
     data: {
       runId,
@@ -2243,14 +2250,10 @@ export async function runCoverJudge(
       loop: 1,
       score: verdict.overall,
       charges: verdict.charges as never,
-      passed: verdict.passed,
+      passed: effective,
     },
   });
-  // En « clarte-1 », la couverture n'est acceptée que si le seuil est franchi ET que la décision est
-  // « accepter » (la même règle que pour les images internes). L'ancienne chaîne garde sa règle
-  // d'avant : ses reprises et ses verdicts déjà en base ne se rejugent pas (D-197).
-  const acceptee = ctx.options.chaine === "clarte-1" ? imageAcceptee(verdict) : verdict.passed;
-  if (!acceptee || verdict.backCoverCheck?.barcodeZoneClear === false) {
+  if (refusee) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",
       `J11 refuse le full-wrap (note ${verdict.overall}) : ` +
