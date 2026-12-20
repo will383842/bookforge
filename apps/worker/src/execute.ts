@@ -21,6 +21,7 @@
 
 import { consignesClarte, empreinteClarte } from "./clarte/consignes";
 import { controlerFiches } from "./clarte/fiche";
+import { plageHistoires } from "./clarte/recette";
 import {
   consigneDuSchema,
   rendreSchema,
@@ -245,6 +246,16 @@ export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
   const connues = histoiresConnues(ctx);
   const defauts = controlerFiches(lu.data, {
     histoiresConnues: connues,
+    // 4a.3-B : la plage d'histoires de la recette, sans exiger plus que ce que R4 a fourni.
+    ...(ctx.recette
+      ? {
+          nombreHistoires: plageHistoires(
+            ctx.recette.histoiresParChapitre,
+            connues.length,
+            lu.data.briefs.length,
+          ),
+        }
+      : {}),
     tensionEntreChapitres: ctx.mold.structure.allowsCrossChapterTension,
   });
   if (

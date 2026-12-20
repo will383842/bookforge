@@ -7,18 +7,19 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 4 h 15
+## État au 20/12/2026, 4 h 50
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #1 à #45, #47 à #55, #57 à #59, #65 (glossaire, D-201), #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
-- #60 (4b.1-A2) et #62 (4a.3-B, D-195) : relues « OUI », mises à jour avec #65, complets en cours ; fusion dès vert.
-- #56 (5.5-A1) : quatrième passage fait, règle fermée sur les dates (`porte-temps.ts`) ; complet et relecture Opus en cours.
-- #61 (6.2-B2) et #64 (5.2-B, seule migration) : corrections finies, complets et relectures Opus ciblées en cours.
-- #63 (3.2-b, `trig_011MCc2Ezxv8Uk1D2XEP1gJt`) : corrections en cours (points 1 à 4 livrés), puis relecture Opus ciblée.
+- Fusionnées : #1 à #45, #47 à #55, #57 à #60, #62, #65, #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
+- #56 (5.5-A1) : relue NON, SIXIÈME passage en cours (`trig_01N6cxpfJtNiY3zftj4g4KB3`) : toute correction d'un nombre ou d'une date devient une proposition à valider par l'auteur.
+- #63 (3.2-b) : relue NON, deuxième passage en cours (`trig_018F6T9BYaJaEM9D2mnMpLWJ`) : marque posée avant l'envoi de l'archive, 7 points.
+- #61 (6.2-B2) : deuxième passage livré (`8e6f5c0`), relecture Opus en cours. Ensuite : complet vert, fusion.
+- #64 (5.2-B, seule migration) : relue NON, TROISIÈME passage en cours (`trig_01Lfq2VdUj1nAu6YU4wyQH2q`) : deux impasses sans bouton après une retouche à la main.
 - Ensuite : 3.3-b, puis #46 (complet vert, retenue jusqu'à 3.3-b), puis 6.9 ; 4a.2-B, 4a.1-B, 4a.5 ; puis 4b.1-B, 5.3-B, 5.4-B (pièges au § 13 de `CONSIGNES-VAGUE-8.md`).
 - `claude/livre-yml-vers-main` est à rafraîchir après 3.2-b et 3.3-b.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
-- Numéros de décision : suivante libre D-202.
+- Numéros de décision : suivante libre D-203.
+- **Blocage depuis 03:25 UTC : GitHub ne démarre plus aucun contrôle sur ce dépôt privé** (paiement échoué ou plafond de dépense atteint ; les dépôts publics tournent). Rouge en quelques secondes, sans étape = ce blocage, pas le code ; ne pas relancer. Attendu de Will : GitHub, « Billing & plans ». En attendant : `trig_01SuPvHmy4u6ksxPLexpJaS5` (D-202, branche `claude/gate-en-routine`) essaie de jouer le contrôle complet dans une routine. Aucune fusion sans contrôle complet vert. Essai sans navigateur attendu : Chromium refusé par le réseau du conteneur ; `trig_01UEPtQtEjxRjKovF2kS6gsC` joue un contrôle PROVISOIRE (PR 67), qui aide à corriger mais ne vaut pas le vert.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), `CONSIGNES-FORMATS.md` (6.9 après 3.3-b, 6.10 après 6.8 et 3.5-b), `CONSIGNES-FIN-DE-LIVRE.md` (parties B, en série).
 - À décider en route : protéger `main` et créer l'environnement GitHub `livres` limité à `main` AVANT d'y poser une clé ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`).
