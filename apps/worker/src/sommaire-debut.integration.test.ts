@@ -868,6 +868,8 @@ describe("PR 47 point 1 : après le refus du début, le tribunal rejuge le nouve
     });
     for (const stepKey of [
       "W3-simplificateur-radical:chapitre:1:boucle:1",
+      // `clarte-1` : la W3 d'entrée a sa propre clé (PR 64, 3e passage, D2).
+      "W3-simplificateur-radical:chapitre:1:entree",
       "J1:chapitre:1:boucle:1",
     ]) {
       await client.llmCall.create({
@@ -904,6 +906,12 @@ describe("PR 47 point 1 : après le refus du début, le tribunal rejuge le nouve
     expect(
       await client.llmCall.count({
         where: { runId, outcome: "ok", stepKey: { contains: ":chapitre:1:boucle:" } },
+      }),
+    ).toBe(0);
+    // Toute clé d'étape du chapitre 1 est neutralisée, la W3 d'entrée comprise (PR 64, D2).
+    expect(
+      await client.llmCall.count({
+        where: { runId, outcome: "ok", stepKey: { contains: ":chapitre:1:" } },
       }),
     ).toBe(0);
 

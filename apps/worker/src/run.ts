@@ -760,6 +760,8 @@ export async function ecarterChapitreUn(
       outcome: "ok",
       OR: [
         { stepKey: { contains: ":chapitre:1:boucle:" } },
+        // `clarte-1` : la W3 d'entrée a sa propre clé (PR 64, 3e passage, D2).
+        { stepKey: { endsWith: ":chapitre:1:entree" } },
         { stepKey: { contains: ":rediff:chapitre:1:" } },
       ],
     },
