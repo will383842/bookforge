@@ -9,4 +9,4 @@ export {
 } from "./dessiner.js";
 export { controlerSchema, fermerControle, type ResultatControle } from "./controle.js";
 export { TexteTropLongError, couper, largeurTexte } from "./mesure.js";
-export { zoneTexteDuFormat, zoneTexteMm, type ZoneTexte } from "./format.js";
+export { zoneTexteDuFormat, type ZoneTexte } from "./format.js";
