@@ -842,3 +842,13 @@ Commit relu : 118b9d08. **Verdict : À CORRIGER.** Aucune fuite de fichier, aucu
 8. `remove-remark` : contrôle « étape en cours » dans la transaction, avec le même verrou sur le run que le refus.
 9. Noms d'inspiration : « à la manière de Marc Dupont » dans `inspiredBy` doit aussi arrêter « Marc Dupont ». Extraire les suites d'au moins deux mots à majuscule, en plus du texte entier ; pas d'alerte sur un mot seul. Si l'extraction crée de fausses alertes dans les tests existants, le dire dans la PR au lieu de forcer.
 10. `docs/06` : ajouter `CHECKPOINT-DEBUT` et l'exception `done → pending`. Compléter D-182.
+
+## PR 47, second passage
+
+**Arbitrage du pilote.** Les dix premiers points sont faits. Il reste ceci, avec un test rouge avant chaque correction.
+
+1. **Refus venu d'une autre édition** (`apps/worker/src/commands.ts`, juste avant `refuserAuPoint`). Le run attend à CHECKPOINT-1 ou à CHECKPOINT-DEBUT, mais le refus vise une AUTRE édition du même livre : le code continue aujourd'hui vers le chemin du livre fini, annule le run et lance un `update-chapter` payant. Répondre `failed`, avec un message clair, sans rien changer. Test : le run garde son état, aucun run ni aucune commande n'est créé.
+2. **Plan partiel et accord du début** (`packages/shared/src/pipeline/plan-partiel.ts`, `porteUneDonnee`). Les arêtes `TRIBUNAL:chapitre:1 → CHECKPOINT-DEBUT → …` passent pour des données : reprendre le chapitre 1 seul réécrit et fait payer le chapitre 2. Rendre `false` quand `depuis` ou `vers` est `CHECKPOINT-DEBUT`. Tests : `update-chapter` [1], puis `refresh-facts` sur le chapitre 1, donnent le même plan avec et sans `checkpointTrial`, et aucune étape restante n'attend une étape absente.
+3. **Onglet Qualité vide après un refus** (`chargerQualite`, `donnees.ts`) : le choix du run (`verdicts: { some: {} }`) exclut aussi les cibles « :refus: ».
+4. **Nom précédé d'un mot à majuscule** (`packages/shared/src/inspiration.ts`) : « Comme Marc Dupont » doit aussi donner « Marc Dupont » (suite sans son premier mot, quand elle compte au moins trois mots).
+5. **Retrait d'une remarque** : le test de `remove-remark` prend un verrou que le vrai `claimStep` ne prend pas. Ne pas changer `claimStep` ; renommer le test pour qu'il dise ce qu'il prouve, et noter la fenêtre restante dans D-182.
