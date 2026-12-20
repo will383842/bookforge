@@ -658,7 +658,10 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
       ending: piece.content.slice(-LARGEUR_FRONTIERE),
     })),
   chapterBrief: (ctx) => briefDuChapitre(ctx),
-  chapterBriefs: fromStep("A4"),
+  // « clarte-1 » : A5 ne reçoit NI les fiches de clarté, NI le registre, NI `elementsTitre` (ils
+  // ne servent pas à placer des visuels et feraient dépasser sa borne à 20 chapitres).
+  chapterBriefs: (ctx) =>
+    ctx.options.chaine === "clarte-1" ? sansFiches(fromStep("A4")(ctx)) : fromStep("A4")(ctx),
   /**
    * Les visuels que le plan A5 a ARRÊTÉS pour le chapitre courant — clé définitive,
    * placement, message. C'est la liste FERMÉE des `{{fig:…}}` que le rédacteur a le droit
@@ -1587,6 +1590,27 @@ const CONSIGNE_RESERVE_ENTIERE =
 const AUCUNE_HISTOIRE_RESERVEE =
   "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. " +
   "Toute scène imaginée s'annonce (« Imaginez… »).";
+
+/** La sortie d'A4 sans `clarte` (dans chaque brief), `registre` ni `elementsTitre`. */
+function sansFiches(a4: unknown): unknown {
+  if (a4 === null || typeof a4 !== "object" || Array.isArray(a4)) return a4;
+  const {
+    registre: _registre,
+    elementsTitre: _elementsTitre,
+    ...reste
+  } = a4 as Record<string, unknown>;
+  const briefs = reste["briefs"];
+  if (!Array.isArray(briefs)) return reste;
+  return {
+    ...reste,
+    briefs: briefs.map((entree: unknown) => {
+      const e = entree as { brief?: Record<string, unknown> } | null;
+      if (e === null || typeof e !== "object" || e.brief === undefined) return entree;
+      const { clarte: _clarte, ...brief } = e.brief;
+      return { ...e, brief };
+    }),
+  };
+}
 
 /**
  * Les identifiants d'histoires que le livre connaît, lus dans la réserve R4 : LA fonction
