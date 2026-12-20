@@ -176,7 +176,7 @@
      "titre": "Le livre s'écrit sur GitHub et repart seul",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 48,
      "poids": 6,
      "dep": "2.3, 2.4",
      "qui": "Sonnet (cloud), relu par Opus",

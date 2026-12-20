@@ -107,6 +107,12 @@ describe("bookforge up — le worker et le studio démarrent VRAIMENT", () => {
     // La construction dure une centaine de secondes : la refaire à chaque `up` ferait
     // renoncer à `up`.
     const { deps: d, trace } = deps();
+    const etat = { commit: "a".repeat(40), empreinte: "0".repeat(64) };
+    d.etatCompilation = {
+      actuel: async () => etat,
+      lire: async () => etat,
+      ecrire: async () => {},
+    };
     const rapport = await runUp(d);
     expect(trace.commandes.some((c) => c.includes("@bookforge/studio run build"))).toBe(false);
     expect(rapport.steps.find((step) => step.key === "studio-build")?.status).toBe("skipped");
@@ -233,5 +239,104 @@ describe("resoudreSansShell — le lancement sans cmd.exe", () => {
       expect(r.shell).toBe(false);
       expect(r.argv[0]).toMatch(/pnpm\.cjs$/);
     }
+  });
+});
+
+describe("bookforge up — la console compilée suit le code (D-185)", () => {
+  const ETAT = { commit: "a".repeat(40), empreinte: "0".repeat(64) };
+
+  function avecEtat(opts: {
+    enregistre: typeof ETAT | null;
+    actuel: typeof ETAT | null;
+    enCours?: boolean;
+    buildOk?: boolean;
+  }) {
+    const { deps: d, trace } = deps();
+    const ecrits: (typeof ETAT | null)[] = [];
+    d.portEcoute = async () => opts.enCours === true;
+    d.exec = async (command, args) => {
+      trace.commandes.push(`${command} ${args.join(" ")}`);
+      const build = args.join(" ").includes("@bookforge/studio run build");
+      const ok = build ? opts.buildOk !== false : true;
+      return {
+        ok,
+        stdout: "bookforge-postgres  running",
+        stderr: ok ? "" : "erreur de compilation",
+        code: ok ? 0 : 1,
+        notFound: false,
+        timedOut: false,
+      };
+    };
+    d.etatCompilation = {
+      actuel: async () => opts.actuel,
+      lire: async () => opts.enregistre,
+      ecrire: async (e) => {
+        ecrits.push(e);
+      },
+    };
+    return { d, trace, ecrits };
+  }
+
+  const compile = (t: Trace) => t.commandes.some((c) => c.includes("@bookforge/studio run build"));
+
+  it("code inchangé : pas de recompilation", async () => {
+    const { d, trace } = avecEtat({ enregistre: ETAT, actuel: ETAT });
+    await runUp(d);
+    expect(compile(trace)).toBe(false);
+  });
+
+  it("code mis à jour : recompile, enregistre le nouvel état APRÈS la compilation", async () => {
+    const neuf = { ...ETAT, commit: "b".repeat(40) };
+    const { d, trace, ecrits } = avecEtat({ enregistre: ETAT, actuel: neuf });
+    const rapport = await runUp(d);
+    expect(compile(trace)).toBe(true);
+    expect(ecrits.at(-1)).toEqual(neuf);
+    expect(rapport.steps.find((s) => s.key === "studio-build")?.status).toBe("ok");
+  });
+
+  it("état manquant : recompile", async () => {
+    const { d, trace } = avecEtat({ enregistre: null, actuel: ETAT });
+    await runUp(d);
+    expect(compile(trace)).toBe(true);
+  });
+
+  it("git absent : recompile, et n'enregistre aucun état faux", async () => {
+    const { d, trace, ecrits } = avecEtat({ enregistre: ETAT, actuel: null });
+    await runUp(d);
+    expect(compile(trace)).toBe(true);
+    expect(ecrits.filter((e) => e !== null)).toEqual([]);
+  });
+
+  it("console déjà en marche et code changé : ne recompile pas, demande d'arrêter, ne lance rien", async () => {
+    const neuf = { ...ETAT, commit: "b".repeat(40) };
+    const { d, trace } = avecEtat({ enregistre: ETAT, actuel: neuf, enCours: true });
+    const rapport = await runUp(d);
+    expect(compile(trace)).toBe(false);
+    const etape = rapport.steps.find((s) => s.key === "studio-build");
+    expect(etape?.status).toBe("failed");
+    expect(etape?.detail).toContain("arrêt");
+    expect(rapport.ok).toBe(false);
+  });
+
+  it("compilation en échec : erreur claire, état effacé, l'ancienne console n'est PAS servie", async () => {
+    const neuf = { ...ETAT, commit: "b".repeat(40) };
+    const { d, ecrits } = avecEtat({ enregistre: ETAT, actuel: neuf, buildOk: false });
+    const lances: string[] = [];
+    d.startDetached = async (label) => {
+      lances.push(label);
+      return { ok: true };
+    };
+    const navigateur: string[] = [];
+    d.openBrowser = async (url) => {
+      navigateur.push(url);
+    };
+    const rapport = await runUp(d);
+    const etape = rapport.steps.find((s) => s.key === "studio-build");
+    expect(etape?.status).toBe("failed");
+    expect(etape?.detail).toContain("erreur de compilation");
+    expect(lances).not.toContain("studio");
+    expect(navigateur).toEqual([]);
+    expect(ecrits).toEqual([null]);
+    expect(rapport.ok).toBe(false);
   });
 });

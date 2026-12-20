@@ -8009,6 +8009,15 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 **Impact.** Aucune migration (`Book.checkpointTrial` existait). Plans sans `checkpointTrial` identiques. Non fait : texte du Studio pour `CHECKPOINT-DEBUT` (narration.ts), écran de retrait de remarque, introduction provisoire.
 
 **Fenêtre restante (PR 47, second passage, point 5).** `remove-remark` relit les étapes sous le verrou du run (`FOR UPDATE`), mais le vrai `claimStep` ne prend PAS ce verrou : une étape peut passer `running` entre cette lecture et la fin de la transaction de retrait, et la demande en cours aura alors été construite avec la remarque retirée. Le test de point 8 simule un écrivain qui tient le verrou ; il prouve l'attente et la relecture, pas la course avec `claimStep`. `claimStep` n'est pas modifié (arbitrage du pilote). Dette : verrou partagé dans `claimStep`, si la fenêtre devait compter.
+## D-185 — `up` recompile la console quand le code a changé
+
+**Quoi.** Après une compilation réussie, `up` enregistre dans `apps/studio/.next/etat-compile.json` (ignoré par git) le commit git et une empreinte (sha256) des fichiers modifiés ou non suivis de `apps/studio` et `packages`. Au démarrage, la console est recompilée si cet état manque, diffère, ou si git est absent. Si elle tourne déjà (port occupé) et doit être recompilée : `up` s'arrête avec « faites son arrêt puis relancez », sans rien recompiler ni lancer. Si la compilation échoue : état effacé, erreur claire, ni service ni navigateur lancés (l'ancienne version n'est jamais servie). Console en marche et à jour : rien n'est relancé. Logique pure dans `packages/cli/src/lib/etat-compilation.ts`, testée avant le code.
+
+**Pourquoi.** `BUILD_ID` seul servait indéfiniment l'ancienne console après une mise à jour, correctifs de sécurité compris.
+
+**Écart.** Le test « un studio déjà construit n'est pas reconstruit » fournit désormais un état enregistré identique à l'actuel (sans état, `up` recompile par principe) ; son assertion n'est pas affaiblie.
+
+**Impact.** Seul `packages/cli` change. Premier `up` après cette mise à jour : une recompilation. Les modifications hors `apps/studio` et `packages` (ex. `package.json` racine) ne sont pas suivies.
 
 ## D-181 — Écran « Langues » (3.8j)
 
