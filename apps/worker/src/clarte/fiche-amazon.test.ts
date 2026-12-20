@@ -126,6 +126,32 @@ describe("fiche Amazon : aller-retour avec le lecteur de la console", () => {
   });
 });
 
+describe("fiche Amazon : nom d'inspiration coupé par du HTML", () => {
+  const avec = (descriptionHtml: string) =>
+    erreurs(entree({ descriptionHtml, nomsInspiration: ["Alba Voisin"] })).join(" ");
+  it.each([
+    ["balise en ligne au milieu", "<p>Méthode Alba <b>Voisin</b> en pratique.</p>"],
+    ["espace insécable", "<p>Méthode Alba&nbsp;Voisin en pratique.</p>"],
+    ["saut de ligne", "<p>Méthode Alba<br>Voisin en pratique.</p>"],
+    ["saut de ligne fermé", "<p>Méthode Alba<br/>Voisin en pratique.</p>"],
+    ["balise en ligne dans un mot", "<p>Méthode Al<b>ba</b> Voisin en pratique.</p>"],
+    ["entité décimale", "<p>Méthode Alba&#32;Voisin, Al&#98;a Voisin.</p>"],
+    ["entité hexadécimale", "<p>Méthode Alba&#x20;Voisin.</p>"],
+    ["entité nommée de lettre", "<p>Méthode Alba Vois&#x69;n.</p>"],
+    ["blocs voisins", "<p>Alba</p><p>Voisin</p>"],
+  ])("%s : refusé", (_nom, html) => {
+    expect(avec(html)).toMatch(/Alba Voisin/);
+  });
+
+  it("un autre nom ne déclenche rien", () => {
+    expect(
+      composerFicheAmazon(
+        entree({ descriptionHtml: "<p>Alba <b>Martin</b>.</p>", nomsInspiration: ["Alba Voisin"] }),
+      ).ok,
+    ).toBe(true);
+  });
+});
+
 describe("fiche Amazon : refus", () => {
   it("titre, auteur et description vides", () => {
     const e = erreurs(entree({ titre: "  ", auteur: "", descriptionHtml: null }));

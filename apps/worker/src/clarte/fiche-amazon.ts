@@ -70,6 +70,53 @@ function erreursHtml(nom: string, texte: string): string[] {
   return sortie;
 }
 
+const ENTITES_NOMMEES: Record<string, string> = {
+  nbsp: "\u00a0",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  shy: "",
+  ndash: "–",
+  mdash: "—",
+  lsquo: "‘",
+  rsquo: "’",
+  laquo: "«",
+  raquo: "»",
+  hellip: "…",
+  eacute: "é",
+  egrave: "è",
+  ecirc: "ê",
+  agrave: "à",
+  acirc: "â",
+  ccedil: "ç",
+  ocirc: "ô",
+  icirc: "î",
+  ucirc: "û",
+  ugrave: "ù",
+};
+const INLINE = new Set(["b", "i", "em", "u"]);
+
+function pointDeCode(n: number): string {
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "";
+}
+
+/** Texte lu par un humain : blocs et <br> = espace, balises en ligne retirées, entités décodées. */
+function sansBalises(texte: string): string {
+  return texte
+    .replace(/<\/?([A-Za-z][A-Za-z0-9-]*)[^>]*>/g, (_m, nom: string) =>
+      INLINE.has(nom.toLowerCase()) ? "" : " ",
+    )
+    .replace(/&(?:#(\d+)|#[xX]([0-9A-Fa-f]+)|([A-Za-z][A-Za-z0-9]*));/g, (m, d, h, n) => {
+      if (d !== undefined) return pointDeCode(Number.parseInt(d as string, 10));
+      if (h !== undefined) return pointDeCode(Number.parseInt(h as string, 16));
+      return ENTITES_NOMMEES[n as string] ?? m;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function aLigneTitre(texte: string): boolean {
   return texte.split("\n").some((l) => l.startsWith("##"));
 }
@@ -209,7 +256,11 @@ export function composerFicheAmazon(entree: EntreeFicheAmazon): ResultatFicheAma
     ...motsCles.map((t, i) => ({ ou: `mot-clé ${i + 1}`, texte: t })),
     ...categories.map((t, i) => ({ ou: `catégorie ${i + 1}`, texte: t })),
   ];
-  const insp = chercherInspirations(textes, entree.nomsInspiration);
+  // Un nom coupé par du HTML (`Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`) doit aussi être vu.
+  const lisibles = textes
+    .map((t) => ({ ou: `${t.ou}, sans balises`, texte: sansBalises(t.texte) }))
+    .filter((t, i) => t.texte !== (textes[i] as TexteAControler).texte);
+  const insp = chercherInspirations([...textes, ...lisibles], entree.nomsInspiration);
   if (insp.etat !== "reussi") {
     erreurs.push(
       `Inspiration : contrôle ${insp.etat === "echoue" ? "échoué" : "non fait"} (${insp.detail}).`,
