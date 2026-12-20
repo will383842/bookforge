@@ -170,9 +170,9 @@
     "state": "MERGED"
   },
   "bookforge#42": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-20T00:40:49Z",
+    "state": "MERGED"
   },
   "bookforge#41": {
     "isDraft": false,
@@ -180,9 +180,9 @@
     "state": "MERGED"
   },
   "bookforge#43": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-20T00:38:59Z",
+    "state": "MERGED"
   },
   "bookforge#39": {
     "isDraft": false,
@@ -200,6 +200,11 @@
     "state": "OPEN"
   },
   "bookforge#46": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#48": {
     "isDraft": true,
     "mergedAt": null,
     "state": "OPEN"
