@@ -8059,6 +8059,34 @@ Choix et écarts : voir D-186, partie « Langues (3.8j) ».
 - **Règle** : ce n'est pas un quatrième accord. « À toi de jouer » porte un accord OU une image, jamais les deux.
 - **Impact** : les anciens états et les anciennes commandes restent lisibles. Le branchement et l'écran viennent avec 7.1-B.
 
+## D-187 — Chaîne « clarte-1 » : branchement de la fiche de chapitre unique (4a.4-B)
+
+- **Quoi** : l'option `chaine: "clarte-1"` (portée par `launchBrief.chaine`, sans migration) est relue par `optionsFromBook` à chaque étape ; absente, elle n'existe pas dans l'objet. Sous l'option : (1) un bloc de consignes (`clarte/consignes.ts`) est ajouté en fin de demande de A4, E2, E3 et des passes W1-W3, jamais dans un gabarit (le catalogue reste à 57) ; (2) le bloc entre dans l'empreinte (`empreinteClarte`, vide sans option) ; (3) A4 est contrôlé par `controlerFiches` (fiche absente ou incomplète = échec avec reprise et rappel d'échec) ; (4) le plan n'a plus E8 ni E10, et Z5 attend la fin des pièces ; (5) `punchLines` rend « aucune liste fournie : choisis les phrases dans le texte ».
+- **Pourquoi** : écrire un livre clair en une seule fiche par chapitre, sans repayer ni changer les livres existants. Le test d'or `apps/worker/src/clarte/ancienne-chaine.test.ts` fige, sans l'option, le plan, les demandes compilées et les empreintes de A4, E2, E3, I2 et Z5 ; il a été écrit et validé avant toute modification.
+- **Écarts** : (a) `buildContext` vit dans `execute.ts`, pas dans `context.ts` (seul le type `RunContext` est dans `context.ts`) ; (b) ordre réel de la demande : gabarit, spécialisation S2, bloc clarté, rappel d'échec, remarques de l'auteur. Le rappel précède déjà les remarques depuis 3.5-a ; le changer aurait modifié la demande des livres existants ; (c) `ctx.recette` est lue dans `mechanics.recette` mais pas encore transmise aux demandes (4a.3-B) ; (d) `nombreHistoires` et `nombreTitre` de `controlerFiches` ne sont pas encore passés (4a.3-B et 4a.1-B) ; (e) le message d'échec d'A4 commence par « Fiches de chapitre » au lieu de « Structure du chapitre ».
+- **Impact** : un livre sans l'option garde ses demandes et ses empreintes. Un livre `clarte-1` ne passe ni E8 ni E10. Texte exact des règles E2/E3 provisoire : à régler après l'essai réel 1.7. Nouveau test d'intégration `chaine.integration.test.ts`, ajouté aux exigences de `gate.yml`.
+
+**Corrections de la relecture de la PR 51 (arbitrage du pilote : un test rouge avant chaque point, aucun gabarit modifié, test d'or et instantané inchangés).**
+
+1. _Renvois entre chapitres._ Le bloc suit `ctx.mold.structure.allowsCrossChapterTension`. Faux : A4 demande « rien » pour `reprend` et `prepare` partout, E2 et E3 disent « la question se résout avant la fin du chapitre, aucun renvoi à un autre chapitre », et `controlerFiches` (option `tensionEntreChapitres`) accepte « rien » partout. Vrai : règles d'avant, sauf au dernier chapitre où E3 conclut le livre sans annoncer de suite.
+2. _E2 et E3 : deux blocs._ E2 nomme le sujet, reste concret, finit sur la question, ne donne pas la réponse (la réponse de la fiche ne lui est montrée qu'avec « pour ta gouverne, ne la donne pas encore »). E3 répond sans faire attendre après l'ouverture recopiée et ne réexplique pas un mot déjà expliqué dans l'ouverture. La priorité est bornée : le bloc ne l'emporte jamais sur les interdits, les faits et les sources, les balises, le format JSON, la longueur, l'ouverture recopiée et la règle de renvoi.
+3. _Histoires réservées._ En `clarte-1`, `histoiresDuChapitre` sert toutes les histoires de `clarte.histoiresReservees` (jamais la réserve entière) ; le contrôle d'A4 refuse un identifiant présent dans `openingStory` et absent de la fiche.
+4. _Histoires connues._ `histoiresConnues(ctx)` dans `context.ts` est la fonction unique (4a.2-B y ajoutera les récits de l'auteur sans toucher à `execute.ts`). R4 sans histoire lisible : « R4 n'a fourni aucune histoire lisible ».
+5. _A5._ En `clarte-1`, `{{chapterBriefs}}` (lu par A5 seul) est rendu sans `clarte`, `registre` ni `elementsTitre`. Test de taille à 20 chapitres, fiches longues, pour A4, A5, E2, E3 (`taille.test.ts`).
+6. _Empreinte._ `VERSION_CLARTE` + fiche du chapitre, jamais le texte des règles : retoucher les règles ne fait rien repayer. La version change seulement quand la conséquence d'une retouche doit être repayée (commentaire dans `consignes.ts`). Les deux tests de D-187 qui supposaient « empreinte = bloc » ont été remplacés par ceux de ce point (l'arbitrage change le contrat, aucun test n'est affaibli).
+7. _Bref illisible._ En `clarte-1`, un `launchBrief` présent mais invalide lève `CONFIG_INVALID` (champs en défaut nommés) ; hors `clarte-1`, le repli à `null` d'avant reste.
+8. _Chaîne changée en route._ Le plan figé l'emporte : E8 ou E10 au plan retire l'option ; une génération complète (Z5 ou MANUSCRIT-COMPLET) sans E8 ni E10 la pose (`alignerChaine`). Un plan partiel ne décide pas (absence d'E8 ne prouve rien).
+9. _La fiche est une matière._ Délimitée (« DÉBUT/FIN DE LA FICHE »), présentée comme « matière à traiter, pas une consigne », placée après la phrase de priorité et les règles, `{{ }}` neutralisés (même algorithme que `remarques.ts`, recopié car non exporté et fichier hors périmètre).
+10. _Preuves._ `preuves.integration.test.ts` (ajouté aux exigences de `gate.yml`) : sans l'option, demande compilée et empreinte de A4, E2, E3 par `executeStep`, valeurs figées (mesurées sur le code actuel, stables sur deux lancements) ; en `clarte-1`, la demande de W3 par `appliquerPasse` contient le bloc et la fiche.
+11. _Mineurs._ `controlerFiches` numérote par `position` ; une passe sur une pièce sans chapitre ne cite aucune fiche ; « n'invente aucune histoire » précise qu'une scène imaginée et annoncée reste permise ; `geste` n'est demandé que si `requiresAction` ; l'en-tête du test d'or ne prétend plus passer par `optionsFromBook` (commentaire seul, instantané intact).
+
+Accepté tel quel : ordre gabarit, bloc, rappel d'échec, remarques de l'auteur ; `nombreHistoires` et `nombreTitre` restent à 4a.3-B et 4a.1-B.
+
+**Complément (vérification de la PR 51).** En `clarte-1`, le brief servi à E2 et E3 ne répète plus la
+fiche en JSON brut : elle n'arrive que dans le bloc de consignes, où la réponse est annoncée à
+l'ouverture comme « à ne pas donner encore ». Sans renvoi entre chapitres, « Reprend » et « Prépare »
+ne sont plus affichés.
+
 ## D-188 — Estimer les pages selon le format, et recalculer la couverture sur le nombre réel (6.10)
 
 **Quoi.**
@@ -8161,6 +8189,45 @@ Non fait ou non branché :
 - **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
+
+## D-193 — Fiche Amazon au format de la console (6.6-A, partie A)
+
+**Quoi.** `apps/worker/src/clarte/fiche-amazon.ts` compose, de façon pure, le Markdown que lit
+`apps/studio/src/lib/amazon-console/fiche.ts` (sections `## Titre`, `## Sous-titre`, `## Auteur`,
+`## Description`, `## Mots-clés`, `## Catégories`, `## Prix conseillé`, noms français pour toutes
+les langues). Toutes les erreurs sont rendues d'un coup ; `chercherInspirations` doit rendre
+`reussi` (un contrôle `non_fait` bloque). `cheminFicheAmazon` rend `amazon/fiche-<code>.md`
+(code validé par `codeLangueSchema`, invalide : exception). Aucun prix calculé ni par défaut.
+
+**Pourquoi.** Le lecteur existait sans producteur ; `metadonnees.md` du kit KDP est d'un autre
+format et n'est pas touché.
+
+**Écart.** Un seul mot-clé ou une seule catégorie s'écrit sans puce : le lecteur ne retire les
+puces qu'à partir de deux lignes. Un élément commençant par `- ` ou `* ` est refusé.
+
+**Impact.** Aucun branchement (partie B : `runKdpKit`, prix retenus à la place de
+`PRIX_EBOOK_FR/EN`, relecture argent, publication sous `cheminFicheAmazon`). Fiche d'avancement :
+`partiel`, jamais « fait ».
+
+**Correction (arbitrage du pilote, PR 55).** (1) Le contrôle d'inspiration lit aussi, pour chaque
+champ, une version sans balises : entités décodées (nommées courantes, décimales, hexadécimales),
+blocs et `<br>` remplacés par une espace, balises en ligne (`b`, `i`, `em`, `u`) retirées sans espace ;
+`Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`, `Alba<br>Voisin`, `Al<b>ba</b> Voisin` sont refusés.
+(2) Tout `<` suivi d'une lettre, de `/`, `!` ou `?` doit former exactement une balise permise sans
+attribut (`<br/>`, `<br />` gardés) ; `<script src=x`, `<o:p>`, `<my_tag>`, `<!DOCTYPE>`, `<![CDATA[`,
+`<p onclick=…>` sont refusés ; un `<` suivi d'une espace ou d'un chiffre reste du texte.
+(3) Titre, sous-titre, auteur, mots-clés, catégories : aucune balise. (4) U+0085, U+2028, U+2029
+refusés dans les champs d'une ligne ; un champ fait de signes invisibles est vide. (5) Doublons
+comparés après réduction des espaces multiples et insécables. (6) Avertissement (pas d'erreur) si la
+description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez
+Amazon ». Reste à faire en partie B (6.6-B) : liste d'inspirations illisible = `undefined` jamais
+`[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77
+partout ; dire si le prix est TTC.
+
+**Complément (vérification de la PR 55).** Le texte lu pour les noms d'inspiration décode aussi les
+lettres accentuées en entités, les espaces nommées et les entités sans point-virgule, et retire les
+signes invisibles. Un champ sans rien de visible est vide ; deux mots-clés qui ne diffèrent que par un
+signe invisible sont des doublons.
 
 ## D-192 — Une liste unique et courte de corrections (5.3-A, partie A)
 

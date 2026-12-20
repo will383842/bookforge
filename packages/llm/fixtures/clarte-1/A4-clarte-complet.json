@@ -1,0 +1,118 @@
+{
+  "briefs": [
+    {
+      "position": 1,
+      "workingTitle": "Ce qui disparaît pendant que vous travaillez",
+      "brief": {
+        "objective": "Faire voir au lecteur ce qu'il perdrait ce soir et pourquoi il ne le voit pas.",
+        "promise": "Voir en une lecture ce que vous perdriez ce soir, et pourquoi vous ne le voyez pas.",
+        "factIds": ["f04", "f05", "f08", "f10"],
+        "openingStory": "Le long-métrage effacé en 1998 et sauvé par la copie ramenée à la maison (s01).",
+        "plannedVisuals": [
+          {
+            "figKey": "graphique-causes-de-perte",
+            "type": "chart",
+            "message": "Les causes silencieuses de perte pèsent plus lourd que la panne matérielle visible."
+          }
+        ],
+        "transition": "Annonce le chapitre 2 : la règle qui rend la réponse possible.",
+        "targetWords": 1500,
+        "transformation": "Le lecteur sait distinguer une synchronisation d'une sauvegarde et sait trier ses fichiers par coût de reconstitution.",
+        "clarte": {
+          "principe": "Une sauvegarde qui n'a jamais été relue ne protège rien.",
+          "questionLecteur": "Pourquoi mes fichiers peuvent-ils disparaître sans que je m'en aperçoive ?",
+          "reponse": "Parce que la copie semble exister alors qu'elle n'enregistre plus rien.",
+          "reprend": "rien",
+          "prepare": "La règle qui rend la réponse vérifiable : trois copies.",
+          "histoiresReservees": ["s01"],
+          "motsExpliques": [
+            {
+              "mot": "synchronisation",
+              "explication": "Une copie qui suit tout ce que vous faites, erreurs comprises.",
+              "exempleLocal": false
+            }
+          ],
+          "ideeRecue": "Mes fichiers sont dans le nuage, donc ils sont en sécurité.",
+          "geste": "Ouvrir aujourd'hui un fichier de la copie."
+        }
+      }
+    },
+    {
+      "position": 2,
+      "workingTitle": "La règle 3-2-1, une fois pour toutes",
+      "brief": {
+        "objective": "Donner la règle des trois copies et la rendre vérifiable en une minute.",
+        "promise": "Retenir la seule règle de sauvegarde qui survit à tous les changements de matériel.",
+        "factIds": ["f02", "f03", "f06", "f07"],
+        "openingStory": "Les cinq sauvegardes inutilisables de l'incident de 2017 (s02).",
+        "plannedVisuals": [
+          {
+            "figKey": "schema-regle-3-2-1",
+            "type": "schema",
+            "message": "Trois copies, deux types de supports, un lieu différent : une seule figure suffit à la règle."
+          }
+        ],
+        "transition": "Annonce le chapitre 3 : trois copies deviennent trois presse-papiers si le retour échoue.",
+        "targetWords": 1400,
+        "transformation": "Le lecteur sait compter ses copies et nommer celle qui lui manque.",
+        "clarte": {
+          "principe": "Trois copies, deux supports, un lieu différent.",
+          "questionLecteur": "Combien de copies me faut-il, et où ?",
+          "reponse": "Trois copies, sur deux types de supports, dont une ailleurs.",
+          "reprend": "Une copie qui n'enregistre plus rien ne se voit pas.",
+          "prepare": "Le seul test qui prouve que la règle fonctionne : restaurer.",
+          "histoiresReservees": ["s02"],
+          "motsExpliques": [
+            {
+              "mot": "support",
+              "explication": "L'objet qui garde la copie : disque, clé, serveur.",
+              "exempleLocal": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "position": 3,
+      "workingTitle": "Restaurer, le seul test qui compte",
+      "brief": {
+        "objective": "Faire exécuter un test de restauration complet et en tirer trois chiffres.",
+        "promise": "Faire une fois, en quarante minutes, le chemin du retour que personne ne fait jamais.",
+        "factIds": ["f01", "f03", "f04", "f09"],
+        "openingStory": "Le serveur du Ghana resté hors tension pendant l'attaque de 2017 (s04).",
+        "plannedVisuals": [
+          {
+            "figKey": "schema-cycle-de-restauration",
+            "type": "schema",
+            "message": "Le test de restauration est un cycle en quatre temps qui se termine par l'ouverture du fichier."
+          }
+        ],
+        "targetWords": 1400,
+        "transformation": "Le lecteur sait mener un test de restauration et consigner durée, taux de récupération et ancienneté.",
+        "clarte": {
+          "principe": "Une copie ne vaut que par le retour qu'on a testé.",
+          "questionLecteur": "Comment savoir que je pourrai vraiment retrouver mes fichiers ?",
+          "reponse": "En restaurant un fichier réel et en notant le temps que cela prend.",
+          "reprend": "La règle des trois copies.",
+          "prepare": "rien",
+          "histoiresReservees": ["s04"],
+          "motsExpliques": [
+            {
+              "mot": "restauration",
+              "explication": "Remettre un fichier de la copie à sa place d'origine.",
+              "exempleLocal": false
+            }
+          ],
+          "geste": "Noter la durée, le taux de récupération et l'ancienneté."
+        }
+      }
+    }
+  ],
+  "totalTargetWords": 4300,
+  "wordBudgetNote": "Longueur visée 4 500 mots, somme des briefs 4 300 mots, soit un écart de 4,4 %, sous la tolérance de 10 %. Le format court du mode test élargit volontairement la fourchette du moule guide, exception documentée par docs/16.",
+  "registre": {
+    "personnages": ["La responsable technique"],
+    "motsMaison": ["la règle 3-2-1"],
+    "filsSuivis": ["Le retour testé"]
+  }
+}
