@@ -21,6 +21,7 @@
 
 import { consignesClarte, empreinteClarte } from "./clarte/consignes";
 import { controlerFiches } from "./clarte/fiche";
+import { plageHistoires } from "./clarte/recette";
 import {
   collecterRemarques,
   empreinteRemarques,
@@ -227,6 +228,16 @@ export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
   const connues = histoiresConnues(ctx);
   const defauts = controlerFiches(lu.data, {
     histoiresConnues: connues,
+    // 4a.3-B : la plage d'histoires de la recette, sans exiger plus que ce que R4 a fourni.
+    ...(ctx.recette
+      ? {
+          nombreHistoires: plageHistoires(
+            ctx.recette.histoiresParChapitre,
+            connues.length,
+            lu.data.briefs.length,
+          ),
+        }
+      : {}),
     tensionEntreChapitres: ctx.mold.structure.allowsCrossChapterTension,
   });
   if (
@@ -564,7 +575,12 @@ export async function buildContext(
           persona: true,
           narration: true,
           series: { select: { sharedBible: true } },
-          glossary: { select: { term: true, approved: true, definition: true, language: true } },
+          glossary: {
+            // Ordre explicite : sans lui la demande, son empreinte et la relecture d'une réponse
+            // déjà payée dépendent du plan choisi par Postgres (D-201).
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { term: true, approved: true, definition: true, language: true },
+          },
         },
       },
     },

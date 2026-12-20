@@ -1093,3 +1093,124 @@ Quatre relectures : une OUI, trois NON. Migration, sauvegardes et ancienne chaî
 9. **Tests** : `L-lecteur` non bloquant prouvé par le seed ; `readingContract` présent pour L12 et `L-lecteur` ; `contexteDuJugeClarte`, `decideLoopClarte` et `substituerFiction` appelés par `runChapterTribunal` ; au moins une passe W jouée (tous les verdicts valent 9 aujourd'hui) ; l.252, jouer l'accord jusqu'au bout.
 10. À écrire dans D-196 : pièces, rejudge, double jury et traduction gardent les douze anciens juges ; `buildJudgePrompt` insère le texte sans délimiteur (ancien, hors périmètre).
 11. **Fusion de la base d'abord.** Conflits attendus : `gate.yml` (garder les lignes des deux côtés), `clarte/chaine.integration.test.ts`, `tribunal.ts`, `DECISIONS.md`. Dans le compte rendu, dire comment `tribunal.ts` a été résolu. Aucune deuxième migration.
+
+## PR 56, quatrième passage
+
+**Arbitrage du pilote.** On n'allonge plus aucune liste d'exceptions. On inverse la règle : une correction qui touche au temps n'est acceptée que sous UNE forme exacte ; tout le reste est refusé et signalé. Une correction refusée se voit, une date fausse non. Cette porte passe AVANT tous les autres contrôles, et les anciens contrôles de date devenus inutiles sont retirés (`refusDate`, repérage en vrac, années lues comme quantités).
+
+**La porte, dans une fonction pure à part (`porteDuTemps`, fichier `porte-temps.ts`)**
+
+1. Comparer la ligne avant et la ligne après mot à mot (préfixe et suffixe communs, puis plus longue suite commune). On obtient des blocs remplacés : mots retirés, mots ajoutés.
+2. « Mot du temps » = tout mois (toutes langues servies, entier ou abrégé, avec ou sans point, majuscule ou non), tout nombre de 1000 à 2100 écrit en chiffres, toute date en chiffres, tout nombre ordinal ou romain suivi ou non de « siècle », et le lexique : siècle, décennie, année, an, trimestre, semestre, mois, semaine, jour, saison, début, fin, mi-, avant, après, vers, dès, depuis, jusque, veille, lendemain, hier, demain, dernier, prochain, il y a, av., apr., J.-C. et leurs équivalents anglais (century, decade, year, ago, late, early, before, after, since, until, last, next, BC, AD). Les nombres écrits en lettres comptent comme des nombres.
+3. Si un bloc contient un mot du temps ou un nombre, avant ou après, et que l'une des deux lignes contient un mot du temps, alors la correction n'est acceptée que si TOUT ceci est vrai :
+   - un seul bloc dans la ligne ;
+   - élargi à la date entière, le bloc remplace UNE date canonique par UNE date canonique de la MÊME forme, parmi quatre : « jour mois année », « mois année », « en année », et l'ordre anglais « month day, year » ; jour en chiffres (ou « 1er »), année à quatre chiffres ;
+   - les deux mots avant et les deux mots après la date sont identiques, et aucun n'est un mot du temps ni un nombre (hors « le », « en », « in », « on ») ;
+   - la nouvelle date est ENTIÈREMENT celle d'un fait, et ce fait ne contient qu'une seule date, lisible d'une seule façon. Un fait écrit « 03/04/2021 » ne prouve rien. Un nombre d'un fait ne vaut année que dans une date canonique.
+4. Si un bloc ne contient ni nombre ni mot du temps, les dates de la ligne doivent rester identiques et au même rang, et les deux mots de chaque côté de chaque date doivent être inchangés. Sinon, refus.
+5. Si aucune des deux lignes ne contient de mot du temps, un nombre ajouté doit se trouver dans un fait, suivi du MÊME mot (« 1950 élèves » prouve « 1950 élèves », jamais « ouvert en 1950 »).
+6. Un seul motif de refus nouveau : « date ou durée à vérifier à la main ».
+
+**Tests rouges d'abord, un par exemple, tous refusés.** Fait « ouvert le 4 mars 2021 » : « le trois mars 2021 », « le premier mars 2021 », « la veille du 4 mars 2021 », « fin 2021 », « second semestre 2021 », « avant 2021 », « l'an dernier », « deux mille vingt », « the fifth of March 2021 », « late 2021 », « en juill. 2021 », « en fév. 2021 », « in may 2021 ». « début 2021 » vers « fin 2021 » sans fait. Faits « Mar 4, 2021 » et « Mar 9, 2018 » : « Mar 9, 2021 ». Fait « 3 salles, le 5 mai 2021 » : « le 3 et le 5 mai 2021 », « du 3 au 5 mai 2021 », « 3-5 mai 2021 ». « 12 salles » : « 12/2021 ». « 1950 élèves » : « ouvert en 1950 ». « 1500 élèves » vers « 2021 élèves », avec un fait « En 2021 ». « Ouverte en 1990, fermée en 2001 » inversées. Fait « 03/04/2021 » : « April 3, 2021 » et « March 4, 2021 ». « 17e » vers « 18e siècle », « xviiie siècle », « 1200 av. J.-C. » vers « 1200 », « années 80 » avec « 80 salles », « il y a 4 ans », « en 476 » avec « 476 tours ». « oct. de 2020 » vers « dic. de 2020 » (es), « Okt. » vers « Dez. » (de).
+
+**Acceptés, à prouver aussi** : « le 3 mars 2021 » vers « le 4 mars 2021 » ; « en 2019 » vers « en 2021 » avec un fait « en 2021 » ; « mars 2019 » vers « mars 2021 » avec un fait « mars 2021 » ; « March 3, 2021 » vers « March 4, 2021 » ; « 1500 élèves » vers « 1950 élèves » avec un fait « 1950 élèves », sans date dans la ligne ; un nom propre corrigé loin d'une date inchangée.
+
+**Test général** : engendrer au moins 2 000 lignes à partir de gabarits (date, quantité, lexique du temps, français et anglais) et vérifier que toute correction acceptée qui change une date donne exactement la date d'un fait. Graine fixe, aucune dépendance nouvelle.
+
+**Reste du troisième passage** : ajouter le test de borne du point 9 (`g.debut <= cand.fin`, qui rougit avec `<`). D-190 est réécrite en une seule version. Le module n'est toujours branché nulle part.
+
+## PR 64, deuxième passage
+
+Relecture Opus de `09868f24` : points 2, 4, 5, 6, 7, 10, 11 bons. Trois défauts bloquants rejoués avec des juges simulés, plus trois mineurs. Cause commune : `accordPourLeTexte` conclut dès qu'un accord existe et qu'aucun refus ne porte sur le texte courant.
+
+**Arbitrage du pilote.** Tout ce qui suit vaut pour `clarte-1` seulement ; l'ancienne chaîne reste strictement identique.
+
+1. **Règle fermée : l'état de chaque juge BLOQUANT**, calculé par UNE fonction pure testée :
+   - `accepte` : son dernier verdict sur l'empreinte du texte courant a passé ou porte l'accord de Will ; ou, sans verdict sur ce texte, son dernier verdict (toutes empreintes) a passé.
+   - `refuse` : son dernier verdict (sur ce texte, sinon toutes empreintes) est un refus sans accord qui vaille pour le texte courant. Un accord donné sur un AUTRE texte ne vaut rien.
+   - `jamais_entendu` : aucun verdict.
+   - Seul l'accord donné sur un juge bloquant compte ; un accord sur `L-lecteur` ne change rien à la décision.
+2. **Quand conclure.** Tant que la dernière boucle permise n'est pas complète (tous les juges bloquants entendus), l'accord ne conclut JAMAIS : le flux normal reprend, les verdicts du même texte et de la même boucle sont repris sans repayer, un verdict accepté par Will y compte comme passé, et seuls les juges manquants sont appelés. Boucles épuisées et complètes : tous `accepte` → convergence avec `arbitrated: true` ; sinon arbitrage redemandé pour les seuls juges `refuse`, sans appel payé.
+3. **Jamais d'arbitrage sans bouton.** La liste des verdicts arbitrables vient de la même fonction pour le tribunal, la page qualité du Studio et `scripts/arbitrer-chapitre.ts`. Un accord périmé (texte changé depuis) redevient arbitrable. Chaque juge nommé dans une demande d'arbitrage doit avoir un verdict que l'écran ET le script savent accepter : à prouver par un test. Si le Studio ne peut pas importer la fonction du worker, la mettre dans un module pur de `packages/shared` (import relatif, jamais la racine côté navigateur).
+4. **M1** : en `clarte-1`, la W3 de fin de boucle a une clé distincte de la W3 d'entrée ; une coupure sur elle la fait rejouer avant de rejuger.
+5. **M2** : réglé par le point 3 (version restaurée d'une boucle antérieure : même réponse à l'écran et dans le script).
+6. **M3** : réglé par le point 2 (texte réécrit après l'accord : il est rejugé).
+7. **`readingContract`** : l'écart est ACCEPTÉ. L12 et `L-lecteur` lisent le texte seul, comme un vrai lecteur. Retirer « à confirmer » de D-196.
+8. **`runRejudgeDiff`** : vérifier s'il pose `paused_user` en cours de passage ; si oui et si `clarte-1` peut y arriver, même correction qu'au point 5 du premier passage ; sinon l'écrire dans D-196.
+
+**Tests rouges d'abord**, sur `runChapterTribunal` avec juges et base simulés :
+- B1 : boucle 1, L12 passe, H refuse, quota sur X ; OUI sur H ; reprise → X, V appelés, pas de convergence avant.
+- B2 : boucles épuisées, H et V refusent, texte retouché ; OUI sur V seul → H redemandé. Même cas avec un OUI sur `L-lecteur` seul → H et V redemandés.
+- B3 : OUI sur H, puis texte changé → arbitrage redemandé, ET un verdict arbitrable existe pour l'écran et pour le script ; le second OUI fait converger.
+- M1, M2, M3, un test chacun.
+- Un test général : toutes les combinaisons d'états de trois juges (passé, refusé, accepté sur ce texte, accepté sur un autre texte, jamais entendu) et de boucle (en cours, épuisée) ; invariants : jamais de convergence avec un juge bloquant refusé ou jamais entendu ; jamais d'arbitrage sans verdict arbitrable.
+
+## PR 56, cinquième passage
+
+Relecture Opus de `ae2a0982` : les 51 anciens contre-exemples sont refusés, les corrections banales passent. Trois trous restent, rejoués.
+
+**Arbitrage du pilote.** On ne rallonge pas les listes : on ferme. Un refus de trop est accepté, une date fausse non.
+
+1. **Le fait subit la même rigueur que le livre** (`datesDuFait`, `preuveDeDate`). Un fait ne prouve une date que si, cette date ôtée, il ne contient AUCUN mot du temps, AUCUN autre nombre de 1000 à 2100, et si `voisinFautif` appliqué au fait rend null. À refuser : « s'est tenu du 3 au 5 mai 2021 » ; « from May 3 to May 5, 2021 » ; « avant mars 2021 » ; « fin mars 2021 » ; « la veille du 4 mars 2021 » ; « après le 4 mars 2021 » ; « Fermé en 1990, le musée avait ouvert vers 1985 » ; « en 1250 av. J.-C. » ; « 1250 BC ».
+2. **Un nombre de 1000 à 2100 sans séparateur de milliers est TOUJOURS une année**, jamais une quantité, quel que soit le mot qui suit. Le changer hors d'une date canonique prouvée = refus. À refuser : « de 1914 à 1917 » → 1919 ; « from 1914 to 1917 » ; « entre 1850 et 1860, » ; « La Constitution de 1958 » → 1962 ; « tiré en 1500 exemplaires » → 2000. Pour les autres quantités, le mot qui suit doit être non vide, ni ponctuation, et identique dans le fait : mot vide = jamais une preuve.
+3. **Tout mot du temps gèle son voisinage** : la règle 4 s'applique aux deux mots de chaque côté de tout mot du temps reconnu, pas seulement des dates canoniques. À refuser : « Dix ans plus tard » → « plus tôt » ; « Two years later » → « earlier » ; « une dizaine d'années » → « une vingtaine d'années » ; « une dizaine de jours » → « une quinzaine de jours ».
+4. **Lexique** : ajouter « yesterday » et « tomorrow », plus, une seule fois et sans chercher l'exhaustivité : matin, soir, midi, minuit, morning, evening, noon, midnight, récemment, jadis, recently ; heure(s), minute(s), seconde(s), hour(s), minute(s), second(s) comme unités de durée.
+5. **Tests trompeurs** : `porte-temps.test.ts` (« deux dates dans un fait ») et `corrections-faits.test.ts` (« Mar 9, 2021 mêle deux faits ») sont refusés pour « plus d'un bloc ». Ne changer qu'un morceau (« 3 mars 2021 » → « 4 mars 2021 » ; « Mar 4, 2021 » → « Mar 9, 2021 ») et vérifier le DÉTAIL du refus.
+6. **Test général** : ajouter des gabarits de faits avec plage, qualificatif, année en « de AAAA », seconde année, et des phrases « plus tard / plus tôt ». Il doit rougir si on retire le point 1, 2 ou 3.
+7. **D-190** : écrire les limites restantes, sans les corriger : Moyen Âge/Renaissance, fêtes, nineties, mensuel/annuel, « centaine » → « dizaine », « moitié » → « quart », « mètres » → « kilomètres » quand seule l'unité est citée, champ `date` d'un fait dont la phrase ne parle pas de l'événement. Pour 5.5-B : `factId` obligatoire dès qu'une correction touche un nombre.
+
+Les corrections banales déjà acceptées par les tests le restent, sauf celles que les points 1 à 4 refusent expressément : les lister dans le compte rendu.
+
+## PR 61, deuxième passage
+
+Relecture Opus de `976afca8` : points 1, 2, 5, 6, 7, 8, 10, 11 bons. Restent les points 3, 4 et 9.
+
+**Arbitrage du pilote.**
+
+0. **D'abord** : fusionner `origin/lot-1-clarte` ; conflit attendu dans `execute.ts`, bloc `glossary` de `buildContext` : garder le `orderBy` de la PR 65, aussi dans `fabrication.ts`.
+1. **Une panne n'est pas un dessin impossible** (`execute.ts:1372`). Compter les seuls dessins refusés de l'étape, jamais `attempt`. Le compte doit survivre à une reprise (relu dans ce qui est déjà enregistré ; aucune migration). Test rouge : panne, panne, dessin impossible → nouvel essai, pas de retrait. Une police non chargée (`packages/visuals/src/modeles/controle.ts`) est une panne, pas un texte illisible.
+2. **Renvoi pur : règle fermée** (`schemas-livre.ts:63-70`). Une phrase n'est supprimée que si elle est ENTIÈREMENT un renvoi. Toute virgule, « et », « puis », « pour », « avant », « après », deux-points, point-virgule, second verbe ou mot hors de la forme exacte → la phrase est GARDÉE et signalée. Remplacer les « 12 à 20 mots quelconques » par des formes exactes de renvoi. Tests : « Regarde le schéma et débranche ton disque avant de continuer. » et « Regarde le schéma puis note tes trois copies sur une feuille. » restent, avec un signalement ; les quatre phrases du premier rapport gardent leur résultat. En cas de doute : garder.
+3. **Régénération** (`visuals.ts:741, 745, 830`) : un dessin impossible ou une mauvaise figKey compte un essai ; retrait après trois seulement.
+4. **Tout retrait laisse une trace lisible** : un AppEvent à CHAQUE retrait, avec la raison, en phrase simple ; adapter le test `:871`. Ajouter une phrase pour `CONTROLE-SCHEMAS` dans `apps/studio/src/lib/narration.ts`, plus un test qui vérifie que toute étape du plan `clarte-1` a sa phrase.
+5. **Graphiques** (`visuals.ts:220-233`) : même ordre sûr que les schémas (fichier temporaire, `approved` remis à faux, renommage), avec test.
+6. **Reprise juste après « replier-sur-gabarit »** (`visuals.ts:811`) : retirer sans régénérer, donc sans repayer.
+7. **Empreinte** (`visuals.ts:979`) : calculée sur le texte APRÈS les retraits de l'étape, pour ne pas rejuger un schéma non ciblé.
+8. **Verdict `passed: true` avec une décision autre que « accepter »** : même réponse sur le moment et à la reprise, par une seule fonction : refusé.
+9. Figure refusée par I2 puis reproposée en nouvelle édition : limite acceptée, l'écrire dans D-197. Corriger le corps de la PR (le piège chiffre-schéma est fait).
+
+## PR 63, deuxième passage
+
+Tête relue : `c6c79a84`. Relecture Opus : NON. Les points 2 et 4 à 11 sont faits ; le point 1 est partiel. Simulation : réel 6 $, connu 1 $ dans trois cas.
+
+**Arbitrage du pilote.** Principe : après une coupure, l'argent connu n'est jamais inférieur à l'argent dépensé. Trop compter est accepté dans des bornes écrites ; oublier ne l'est pas.
+
+1. **Bloquant. La marque est posée AVANT l'envoi de l'archive** (`scripts/lib/ecrire-livre/sauvegarde-livre.ts:160-169`). Aujourd'hui l'archive est envoyée, relue, puis marquée : si la machine meurt entre les deux, si la marque est refusée une fois ou si la relecture échoue une fois, l'archive reste restaurable sans marque et la reprise ajoute 0 $. Marque impossible = pas d'envoi et sauvegarde en échec. Une marque sans archive reste ignorée. Trois tests rouges d'abord (mort entre envoi et fin, marque refusée une fois, relecture impossible une fois), chacun allant JUSQU'À la restauration et comparant l'argent réel à l'argent connu. Le test « marque impossible = sauvegarde en échec » doit lui aussi aller jusque-là. Adapter le test « la première sauvegarde est déposée AVANT la marque » et D-194 : c'est un changement de règle décidé ici, pas un affaiblissement.
+2. **Base de l'enveloppe trop haute** (`sauvegarde-livre.ts:148`, `garde-depense.ts:238-240`). Un appel soldé entre la mesure et la copie de la base fait que l'archive contient moins que la base notée. Relire après la copie et garder, ligne par ligne, le plus petit des deux montants ; une ligne absente d'une des deux lectures compte 0. Test rouge : réserve de 5 $ soldée à 1 $ pendant la copie. Corriger la phrase de D-194 et de l'en-tête du fichier.
+3. **Archive récente illisible** (`ouvertures.ts:26-37`). La règle « une coupure = une provision » devient : une provision par archive PRÉSENTE dans le dépôt, marquée ouverte, à partir de l'archive restaurée (comprise). Retour de S2 illisible à S1 = deux provisions. Le test qui fige l'ancienne règle est changé, avec la raison dans D-194. Vérifier que les coupures successives restent couvertes et qu'une même marque n'est jamais comptée deux fois.
+4. **Reprise sans aucun appel payant** (`ecrire-livre.ts:186-208`, dépôt de l. 229). Si l'étape sort sans avoir lancé d'appel payant depuis la marque, sa marque est fermée, sinon dix reprises vides épuisent 60 $ fictifs. Fermer seulement quand c'est prouvé par le compteur de la garde ; dans le doute, laisser ouverte. Test : cinq reprises vides après une coupure = une seule provision ; test inverse : un appel lancé = marque laissée ouverte.
+5. **Un refus qui termine le travail** (`ecrire-livre.ts` l. 189, 207, 229) : le sauvegarder si c'est simple, sinon l'écrire clairement dans D-194 comme limite.
+6. `docker` et `tar` ne reçoivent plus `GH_TOKEN` (`executeur.ts:11-16`).
+7. Test général : suites tirées au hasard à graine fixe (appel réservé, soldé, sauvegarde, échec d'envoi, de marque, de relecture, coupure, archive illisible, reprise), au moins 2 000 suites, qui vérifie après chaque reprise : argent connu ≥ argent réel. Il doit rougir si l'on retire le point 1, 2 ou 3.
+
+## PR 56, sixième passage
+
+Tête relue : `cc8aa89f`. Relecture Opus : NON (huit familles de dates ou durées fausses encore acceptées). Cinq passages ont élargi une règle qui tente de PROUVER une date à partir d'une phrase libre ; chaque passage laisse un trou. On change donc de méthode, et on simplifie.
+
+**Arbitrage du pilote. Aucune correction qui touche un nombre ou le temps n'est posée automatiquement.** Elle devient une proposition claire, que l'auteur accepte ou refuse. Ce passage remplace les quatrième et cinquième.
+
+1. **Règle unique.** On compare la ligne avant et après, mot à mot (la comparaison existante est gardée). Une correction est « à valider » dès que l'une de ces conditions est vraie :
+   - un mot retiré, ajouté ou remplacé contient un chiffre, est un nombre en lettres, un nombre romain, un symbole de quantité (%, €, °…) ou un mot du temps ;
+   - la même PHRASE (avant ou après) contient un mot du temps et le changement porte sur autre chose qu'un nom propre ou la typographie ;
+   - un mot ajouté qui n'est pas un mot-outil (article, préposition, conjonction, auxiliaire : liste courte et fermée) n'est pas présent dans le fait cité ;
+   - un mot-outil de temps, d'ordre ou de négation change (avant, après, depuis, jusqu'à, ne, pas, plus, sans, jamais ; before, after, since, until, not, no, never…) : ces mots ne font PAS partie des mots-outils libres ;
+   - aucun fait n'est cité, ou la langue du livre n'est ni le français ni l'anglais.
+   Dans le doute : « à valider ».
+2. **Ce qui reste automatique** : un nom propre ou un terme corrigé d'après le fait cité, la typographie, et la suppression d'une phrase entière selon les règles existantes (inchangées).
+3. **Nouveau motif `a-valider`.** Il ne se confond pas avec un échec. `ConstatNonCorrige` porte alors, en champs et pas seulement dans une phrase : position du chapitre, passage exact, proposition, identifiant et phrase du fait cité (ou « aucun »), source si connue. Tout ce qu'il faut pour qu'un écran affiche « avant / après / preuve » et deux boutons. Une proposition impossible à poser telle quelle (passage introuvable, zone protégée) garde son motif actuel.
+4. `verifierCorrections` : un constat `a-valider` reste dans `restants` et l'état n'est jamais `reussi` tant qu'il n'est pas tranché.
+5. **Supprimer le code devenu inutile** : `porteDuTemps`, dates canoniques, lecture du fait, gel des voisins, règles d'années. Garder le lexique du temps et des nombres (union de toutes les langues servies, quelle que soit la langue du livre ; heures abrégées « h », « min », nuits, siècles, « ans », quinquennat et semblables compris) : il ne sert plus qu'à envoyer vers « à valider », un oubli y est donc moins grave, car la condition « mot ajouté absent du fait » reste derrière. Si un fichier devient vide, le retirer.
+6. **Tests.** Tous les contre-exemples accumulés depuis le premier passage, dont B1 à B8 et les « plus rares » ci-dessous, rendent `a-valider`. Les anciens tests qui attendaient une date posée automatiquement attendent maintenant `a-valider` : changement de règle décidé ici, à écrire dans D-190, pas un affaiblissement. Test général à graine fixe, au moins 2 000 lignes françaises et anglaises : aucune correction posée ne change un nombre ni un mot du temps, aucune n'ajoute un mot plein absent du fait. Il doit rougir si l'on retire une seule condition du point 1 ; le vérifier condition par condition et l'écrire dans PROGRESS.md.
+   Contre-exemples du sixième passage : « en 1450 » → « en 1500 » avec « tiré en 1500 exemplaires » ; « le 4 mai » → « le 5 mai » avec « du lundi 3 au mercredi 5 mai 2021 » ; « mars 2019 » → « mars 2021 » avec « opened before March 2021 » ; « en 1205 » → « en 1250 » avec « built in 1250 BC », « B.C. », « BCE », « en -1250 » ; « Deux ans et demi plus tard » → « plus tôt » ; « Ten years or so later » → « earlier » ; « une dizaine de longues années » → « une trentaine » ; « n'a pas ouvert en mars 2021 » ; « Bulletin 4 (mars 2021) » ; « Du 3 au 2021-03-04 » ; « en 799 » → « en 800 » ; « mil neuf cent douze » → « treize » ; « 2 h » → « 3 h » ; « 90 min » → « 95 min » ; « trois nuits » → « cinq nuits » ; « quinquennat » → « septennat » ; « Zehn Jahre später » → « früher » ; « 30 salles » → « 40 salles ».
+7. **D-190 réécrite, courte** : règle, motif, ce qui reste automatique, limites. Retirer de DECISIONS.md et PROGRESS.md les trois lignes hors sujet changées par le formateur.
+
+**Pour 5.5-B** : les constats `a-valider` sont enregistrés avec leurs champs et montrés dans la page de qualité du livre (avant, après, preuve, « Accepter » / « Garder mon texte »). Accepter pose le texte exact affiché, puis fait relire le chapitre. Un livre n'est pas déclaré prêt tant qu'il en reste.

@@ -343,3 +343,7 @@ Will a demandé de décider selon les recommandations, sans l'interrompre. Plus 
 - `schemasNonPlaces` et un livre vide rendent les points 14 et 15 non réussis : c'est à l'appelant de le faire.
 - L'avis de `L-lecteur` ne compte qu'au point 12.
 - L'état s'écrit `echoue`, jamais `echec`.
+
+**Première tâche qui touche `tribunal.ts` après 5.2-B (4a.2-B)**
+
+- Deux lectures sans ordre, même défaut que le glossaire (D-201) : `artifactTest.findMany({ distinct: ["input"] })` (vers l.2047, l'ordre des cas entre dans la demande et son empreinte) et `bookArtifact.findMany` (vers l.2028). Ajouter `orderBy: [{ createdAt: "asc" }, { id: "asc" }]`, avec un test rouge avant.
