@@ -9,6 +9,8 @@
 
 ## État au 20/12/2026, 9 h 20
 
+- **Dépôt PUBLIC depuis le 20/12, 08:37 UTC (D-204)** : quota de minutes privées épuisé. Plus jamais de clé, d'extrait de livre ni de donnée personnelle dans le dépôt. Contrôles relancés sur #56, #61, #63, #64, #46.
+
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47 à #55, #57 à #60, #62, #65, #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
 - #56 (5.5-A1) : 10e passage relu NON (débuts d'adresse git:, tel:). 11e passage lancé : `trig_01CkdvG31jbZjAz5BPBMezs7`, session `cse_01Qdj3f8PxqZnKEQbsZGaBNb`.
