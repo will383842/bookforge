@@ -11,3 +11,4 @@ export * from "./evenement";
 export * from "./sauvegardeur";
 export * from "./ouvertures";
 export * from "./sauvegarde-livre";
+export * from "./executeur";

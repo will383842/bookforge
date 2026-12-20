@@ -115,6 +115,8 @@ jobs:
             ["vitest.json", "scripts/lib/ecrire-livre/sauvegardeur.test.ts"],
             ["vitest.json", "packages/db/src/depot-ouvertures.test.ts"],
             ["vitest.json", "tests/integration/sauvegarde-livre.test.ts"],
+            ["vitest.json", "tests/integration/ecrire-livre-sortie.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/executeur.test.ts"],
             ["livre-dor.json", "tests/livre-dor/livre-dor.test.ts"],
           ];
           let erreurs = 0;

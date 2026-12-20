@@ -54,3 +54,31 @@ export function lireDebutMs(
   }
   return { ok: true, debutMs: Number(brut) };
 }
+
+/** Nom d'une archive de sauvegarde : `sauvegarde-…tar.gz` ou `finale-…tar.gz`. */
+export const NOM_ARCHIVE_RE = /^(sauvegarde|finale)-[A-Za-z0-9._-]{1,150}\.tar\.gz$/;
+
+/**
+ * Ce que l'étape « reprendre » a dit à l'étape d'écriture : l'archive restaurée et le commit de
+ * départ du livre (3.2-b). Une valeur absente est acceptée (livre tout neuf) ; une valeur qui ne
+ * respecte pas sa forme stricte est refusée, jamais corrigée.
+ */
+export function lireReprise(
+  env: Environnement,
+):
+  | { ok: true; derniere: string | null; commitLivre: string | null }
+  | { ok: false; raison: string } {
+  const nom = env["REPRISE"] ?? "";
+  const commit = env["COMMIT_LIVRE"] ?? "";
+  if (nom !== "" && !NOM_ARCHIVE_RE.test(nom)) {
+    return { ok: false, raison: "L'archive restaurée est illisible." };
+  }
+  if (commit !== "" && !/^[0-9a-f]{40}$/.test(commit)) {
+    return { ok: false, raison: "Le commit de départ du livre est illisible." };
+  }
+  return {
+    ok: true,
+    derniere: nom === "" ? null : nom,
+    commitLivre: commit === "" ? null : commit,
+  };
+}

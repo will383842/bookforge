@@ -29,6 +29,10 @@ import {
   envoyerRelais,
   journalFiltre,
   sortiesSures,
+  codeDeSortie,
+  MESSAGE_SAUVEGARDE,
+  MESSAGE_OUVERTURE,
+  type PortSauvegarde,
   type DepsEcrireLivre,
   type Moteur,
   type ResultatPilotage,
@@ -1306,5 +1310,370 @@ describe("arrêt forcé : le pilotage a au plus 30 secondes pour finir avant la 
     await new Promise((r) => setTimeout(r, 40));
     process.off("unhandledRejection", ecoute);
     expect(rejets).toEqual([]);
+  });
+});
+
+/* ------------------------------------------------------------------------------------------
+ * 3.2-b (D-194) : la sauvegarde automatique du passage, et les restes de la PR 48.
+ * ---------------------------------------------------------------------------------------- */
+
+function sauvegardeFictive(
+  journal: string[],
+  options: {
+    ouvrirEchoue?: boolean;
+    fin?: (appel: number) => boolean;
+    abandonnee?: () => boolean;
+  } = {},
+): PortSauvegarde & { fins: { finale: boolean; propre: boolean }[] } {
+  const fins: { finale: boolean; propre: boolean }[] = [];
+  return {
+    fins,
+    async ouvrir() {
+      journal.push("ouvrir");
+      if (options.ouvrirEchoue === true) throw new Error("marque impossible");
+    },
+    demarrer: () => journal.push("demarrer"),
+    arreter: async () => {
+      journal.push("arreter");
+    },
+    abandonnee: () => options.abandonnee?.() ?? false,
+    async sauvegarderFin(o) {
+      fins.push(o);
+      journal.push("sauvegarde");
+      return options.fin?.(fins.length) ?? true;
+    },
+  };
+}
+
+describe("sauvegarde du passage : ouverture, minuteur, fin", () => {
+  const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
+
+  it("ouvre APRÈS la reprise des étapes coupées et AVANT le premier pilotage ; arrête le minuteur après", async () => {
+    const m = moteurSimule({ pilotages: [async () => termine] });
+    const s = sauvegardeFictive(m.journal);
+    await ecrireLivre(deps(m, { sauvegarde: s }), entree);
+    const ordre = m.journal.filter((j) =>
+      ["recuperer", "ouvrir", "demarrer", "piloter", "arreter", "sauvegarde"].includes(j),
+    );
+    expect(ordre).toEqual(["recuperer", "ouvrir", "demarrer", "piloter", "arreter", "sauvegarde"]);
+  });
+
+  it("l'ouverture échoue : aucun pilotage, donc aucun appel payant", async () => {
+    const m = moteurSimule({ pilotages: [async () => termine] });
+    const s = sauvegardeFictive(m.journal, { ouvrirEchoue: true });
+    const r = await ecrireLivre(deps(m, { sauvegarde: s }), entree);
+    expect(r.issue).toBe("panne");
+    expect(r.message).toBe(MESSAGE_OUVERTURE);
+    expect(m.journal).not.toContain("piloter");
+    expect(m.journal).not.toContain("demarrer");
+  });
+
+  it("livre fini : sauvegarde FINALE et propre ; si elle échoue, ce n'est pas un succès", async () => {
+    const m = moteurSimule({ pilotages: [async () => termine] });
+    const s = sauvegardeFictive(m.journal);
+    const r = await ecrireLivre(deps(m, { sauvegarde: s }), entree);
+    expect(r.issue).toBe("termine");
+    expect(s.fins).toEqual([{ finale: true, propre: true }]);
+    const m2 = moteurSimule({ pilotages: [async () => termine] });
+    const r2 = await ecrireLivre(
+      deps(m2, { sauvegarde: sauvegardeFictive(m2.journal, { fin: () => false }) }),
+      entree,
+    );
+    expect(r2.issue).toBe("panne");
+    expect(r2.message).toBe(MESSAGE_SAUVEGARDE);
+  });
+
+  for (const [nom, motif, issue] of [
+    ["plafond", "plafond", "plafond"],
+    ["commande en attente", "commande_en_attente", "commande_en_attente"],
+    ["crédits épuisés", null, "credits"],
+  ] as const) {
+    it(`pause « ${nom} » : sauvegarde de fin ordinaire avant de rendre la main`, async () => {
+      const m = moteurSimule({ pilotages: [async () => quota] });
+      const s = sauvegardeFictive(m.journal);
+      const r = await ecrireLivre(
+        deps(m, { sauvegarde: s, garde: gardeFictive(() => motif) }),
+        entree,
+      );
+      expect(r.issue).toBe(issue);
+      expect(s.fins).toHaveLength(1);
+      expect(s.fins[0]!.finale).toBe(false);
+      expect(s.fins[0]!.propre).toBe(true);
+    });
+  }
+
+  it("attente de l'auteur : sauvegarde de fin ordinaire", async () => {
+    const m = moteurSimule({
+      pilotages: [async () => coupe],
+      statut: () => ({ status: "paused_user", pausedReason: "À toi de jouer." }),
+    });
+    const s = sauvegardeFictive(m.journal);
+    const r = await ecrireLivre(deps(m, { sauvegarde: s }), entree);
+    expect(r.issue).toBe("attend_auteur");
+    expect(s.fins).toHaveLength(1);
+  });
+
+  it("« arrêter » : la pause est sauvegardée (le passage suivant la retrouve), sans ouverture ni pilotage", async () => {
+    const m = moteurSimule({ pilotages: [async () => termine] });
+    const s = sauvegardeFictive(m.journal);
+    const r = await ecrireLivre(deps(m, { sauvegarde: s }), {
+      ...entree,
+      commande: commande({ type: "arreter" }),
+    });
+    expect(r.issue).toBe("arrete");
+    expect(m.journal).not.toContain("piloter");
+    expect(m.journal).not.toContain("ouvrir");
+    expect(s.fins).toEqual([{ finale: false, propre: true }]);
+  });
+
+  it("une demande refusée ou déjà traitée ne sauvegarde rien", async () => {
+    // Le run attend l'auteur (ni orphelin ni pause de relais) : la demande en double n'y change rien.
+    const m = moteurSimule({
+      pilotages: [async () => termine],
+      deja: true,
+      statut: () => ({ status: "paused_user", pausedReason: "À toi de jouer." }),
+    });
+    const s = sauvegardeFictive(m.journal);
+    const r = await ecrireLivre(deps(m, { sauvegarde: s }), entree);
+    expect(r.issue).toBe("arrete");
+    expect(m.journal).not.toContain("piloter");
+    expect(s.fins).toEqual([]);
+  });
+
+  it("deux échecs de suite (abandonnée) : arrêt propre, pause posée, aucun relais", async () => {
+    let abandonnee = false;
+    const m = moteurSimule({
+      pilotages: [
+        async (o) => {
+          abandonnee = true;
+          o.stopBefore("E3:chapitre:2");
+          return coupe;
+        },
+      ],
+      progres: (() => {
+        let n = 0;
+        return () => n++ * 3;
+      })(),
+    });
+    const s = sauvegardeFictive(m.journal, { abandonnee: () => abandonnee });
+    const d = deps(m, { sauvegarde: s });
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("panne");
+    expect(r.message).toBe(MESSAGE_SAUVEGARDE);
+    expect(d.relais).toEqual([]);
+    expect(m.pauses).toHaveLength(1);
+    expect(codeDeRaison(m.pauses[0])).toBe("sauvegarde_impossible");
+  });
+});
+
+describe("relais : sauvegarder, PUIS marquer en pause, PUIS relayer (PR 48, point 6)", () => {
+  const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
+
+  it("limite d'étape : l'ordre est sauvegarde, pause, relais", async () => {
+    let n = 0;
+    const m = moteurSimule({ pilotages: [async () => coupe], progres: () => n++ * 4 });
+    const s = sauvegardeFictive(m.journal);
+    const d = deps(m, {
+      sauvegarde: s,
+      maintenant: () => ech.etape + 1,
+      relayer: async (p) => {
+        m.journal.push(`relais ${p}`);
+      },
+    });
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("a_relancer");
+    const apresPilotage = m.journal.slice(m.journal.indexOf("piloter"));
+    expect(apresPilotage.filter((j) => ["sauvegarde", "pause", "relais 2"].includes(j))).toEqual([
+      "sauvegarde",
+      "pause",
+      "relais 2",
+    ]);
+    expect(s.fins).toEqual([{ finale: false, propre: true }]);
+  });
+
+  it("échéance de la garde (motif echeance) : même ordre, la raison est posée après la sauvegarde", async () => {
+    let n = 0;
+    const m = moteurSimule({ pilotages: [async () => quota], progres: () => n++ * 4 });
+    const s = sauvegardeFictive(m.journal);
+    const poses: string[] = [];
+    const base = m.poserRaison.bind(m);
+    m.poserRaison = async (r, raison) => {
+      m.journal.push("raison");
+      poses.push(raison);
+      return base(r, raison);
+    };
+    const d = deps(m, {
+      sauvegarde: s,
+      garde: gardeFictive(() => "echeance"),
+      relayer: async (p) => {
+        m.journal.push(`relais ${p}`);
+      },
+    });
+    await ecrireLivre(d, entree);
+    const apres = m.journal.filter((j) => ["sauvegarde", "raison", "relais 2"].includes(j));
+    expect(apres).toEqual(["sauvegarde", "raison", "relais 2"]);
+    expect(codeDeRaison(poses[0])).toBe("echeance");
+  });
+
+  it("une sauvegarde ratée EMPÊCHE le relais : le livre est mis en pause, le relais ne part pas", async () => {
+    let n = 0;
+    const m = moteurSimule({ pilotages: [async () => coupe], progres: () => n++ * 4 });
+    const s = sauvegardeFictive(m.journal, { fin: () => false });
+    const d = deps(m, { sauvegarde: s, maintenant: () => ech.etape + 1 });
+    const r = await ecrireLivre(d, entree);
+    expect(d.relais).toEqual([]);
+    expect(r.issue).toBe("panne");
+    expect(r.message).toBe(MESSAGE_SAUVEGARDE);
+    expect(m.pauses).toHaveLength(1);
+    expect(codeDeRaison(m.pauses[0])).toBe("sauvegarde_impossible");
+  });
+});
+
+describe("pause sans relais : la raison dit « Reprendre » (PR 48, point 1)", () => {
+  const entree = { livre: "livre-essai", commande: commande(), echeance: ech };
+
+  function raisonDe(pauses: string[], raisons: string[]): string {
+    return [...pauses, ...raisons][0] ?? "";
+  }
+
+  it("sans progrès : jamais « le livre reprend seul », mais « Reprendre »", async () => {
+    const m = moteurSimule({ pilotages: [async () => coupe], progres: () => 7 });
+    const d = deps(m, { maintenant: () => ech.etape + 1 });
+    const r = await ecrireLivre(d, { ...entree, passage: 1 });
+    expect(r.issue).toBe("panne");
+    expect(d.relais).toEqual([]);
+    const raison = raisonDe(m.pauses, m.raisons);
+    expect(raison).toMatch(/Reprendre/);
+    expect(raison).not.toMatch(/reprend seul/i);
+    expect(codeDeRaison(raison)).toBe("echeance_sans_relais");
+  });
+
+  it("6e passage : même raison, aucun relais", async () => {
+    let n = 0;
+    const m = moteurSimule({ pilotages: [async () => coupe], progres: () => n++ * 5 });
+    const d = deps(m, { maintenant: () => ech.etape + 1 });
+    const r = await ecrireLivre(d, { ...entree, passage: PASSAGES_MAX });
+    expect(r.issue).toBe("panne");
+    expect(raisonDe(m.pauses, m.raisons)).toMatch(/Reprendre/);
+  });
+
+  it("relais en échec : la raison est corrigée, le passage échoue", async () => {
+    let n = 0;
+    const m = moteurSimule({ pilotages: [async () => coupe], progres: () => n++ * 5 });
+    const d = deps(m, {
+      maintenant: () => ech.etape + 1,
+      relayer: async () => {
+        throw new Error("gh");
+      },
+    });
+    const r = await ecrireLivre(d, { ...entree, passage: 1 });
+    expect(r.issue).toBe("panne");
+    // La première pause promettait un relais ; la dernière raison écrite ne le promet plus.
+    const dernieres = [...m.pauses, ...m.raisons];
+    expect(codeDeRaison(dernieres[dernieres.length - 1])).toBe("echeance_sans_relais");
+  });
+
+  it("avec relais : la raison dit que le livre reprend seul", async () => {
+    let n = 0;
+    const m = moteurSimule({ pilotages: [async () => coupe], progres: () => n++ * 5 });
+    const d = deps(m, { maintenant: () => ech.etape + 1 });
+    await ecrireLivre(d, { ...entree, passage: 1 });
+    expect(codeDeRaison(raisonDe(m.pauses, m.raisons))).toBe("echeance");
+    expect(raisonDe(m.pauses, m.raisons)).toMatch(/reprend seul/);
+  });
+});
+
+describe("arrêt forcé à 5 h 35 : le run ne reste jamais « running » sans passage vivant (point 2)", () => {
+  const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
+  const force = { force: Promise.resolve() as never, attendre: async () => {} };
+
+  it("sans relais possible (aucun progrès) : mis en pause avec sa raison", async () => {
+    const m = moteurSimule({
+      pilotages: [() => new Promise<ResultatPilotage>(() => {})],
+      progres: () => 3,
+    });
+    const r = await ecrireLivre(deps(m, force), entree);
+    expect(r.issue).toBe("panne");
+    expect(m.pauses).toHaveLength(1);
+    expect(codeDeRaison(m.pauses[0])).toBe("echeance_sans_relais");
+  });
+
+  it("avec relais : pause d'échéance posée aussi", async () => {
+    let n = 0;
+    const m = moteurSimule({
+      pilotages: [() => new Promise<ResultatPilotage>(() => {})],
+      progres: () => n++ * 3,
+    });
+    const d = deps(m, force);
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("a_relancer");
+    expect(m.pauses).toHaveLength(1);
+    expect(codeDeRaison(m.pauses[0])).toBe("echeance");
+  });
+
+  it("l'appel en vol n'est pas fini : la sauvegarde n'est PAS propre (l'ouverture reste ouverte)", async () => {
+    let n = 0;
+    const m = moteurSimule({
+      pilotages: [() => new Promise<ResultatPilotage>(() => {})],
+      progres: () => n++ * 3,
+    });
+    const s = sauvegardeFictive(m.journal);
+    await ecrireLivre(deps(m, { ...force, sauvegarde: s }), entree);
+    expect(s.fins).toEqual([{ finale: false, propre: false }]);
+  });
+});
+
+describe("livre terminé avant le relais : succès et sauvegarde finale (point 3)", () => {
+  const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
+
+  it("la limite d'étape tombe sur la dernière étape : « termine », jamais « le livre n'avance plus »", async () => {
+    const m = moteurSimule({
+      pilotages: [async () => coupe],
+      statut: () => ({ status: "completed", pausedReason: null }),
+      progres: () => 4,
+    });
+    const s = sauvegardeFictive(m.journal);
+    const d = deps(m, { sauvegarde: s, maintenant: () => ech.etape + 1 });
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("termine");
+    expect(r.message).toBeUndefined();
+    expect(d.relais).toEqual([]);
+    expect(s.fins).toEqual([{ finale: true, propre: true }]);
+  });
+
+  it("l'arrêt forcé tombe quand le livre vient de se terminer : « termine »", async () => {
+    const m = moteurSimule({
+      pilotages: [() => new Promise<ResultatPilotage>(() => {})],
+      statut: () => ({ status: "completed", pausedReason: null }),
+      progres: () => 4,
+    });
+    const s = sauvegardeFictive(m.journal);
+    const d = deps(m, {
+      sauvegarde: s,
+      force: Promise.resolve() as never,
+      attendre: async () => {},
+    });
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("termine");
+    expect(s.fins.map((f) => f.finale)).toEqual([true]);
+  });
+});
+
+describe("code de sortie du job (point 5)", () => {
+  it("« refusee » et « panne » font échouer le job, toute autre issue reste verte", () => {
+    expect(codeDeSortie("refusee")).toBe(1);
+    expect(codeDeSortie("panne")).toBe(1);
+    for (const issue of [
+      "termine",
+      "attend_auteur",
+      "a_relancer",
+      "commande_en_attente",
+      "arrete",
+      "plafond",
+      "credits",
+      "fenetre_fermee",
+    ] as const) {
+      expect(codeDeSortie(issue)).toBe(0);
+    }
   });
 });

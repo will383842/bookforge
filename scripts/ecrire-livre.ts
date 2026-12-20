@@ -4,6 +4,8 @@
  *   preparer : première tâche, SANS secret. Valide `inputs` (fichier d'événement) et le passage,
  *              signale (simple avis) une demande déjà passée, n'écrit dans `GITHUB_OUTPUT` que des
  *              valeurs strictes (livre, type, commande, passage, paiement).
+ *   reprendre: restaure la sauvegarde du livre (Release GitHub privée) AVANT toute lecture de la base,
+ *              ajoute les provisions des ouvertures non fermées (3.2-b, D-194). Aucune clé.
  *   arreter  : « arrêter » (pause dans la base), sans clé ni jeton.
  *   paiement : lit le paiement dans le bref enregistré du livre ; échoue s'il est introuvable.
  *   ecrire   : tâche d'écriture (clés « api » ou jeton du forfait). Lit `inputs` dans le fichier
@@ -16,17 +18,29 @@
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
-import { createPrismaClient } from "@bookforge/db";
+import { DepotGitHub, createPrismaClient } from "@bookforge/db";
 import { createPrismaJournal, type GardeDepense } from "@bookforge/llm";
 import { createLogger, getRuntime, type BookForgeConfig } from "@bookforge/shared";
 import { loadTemplates } from "@bookforge/prompts";
-import { creerGardeDepense } from "../apps/worker/src/garde-depense";
+import {
+  creerGardeDepense,
+  type GardeDepenseAvecEnveloppe,
+} from "../apps/worker/src/garde-depense";
 import { passerelleDuMode } from "../apps/worker/src/passerelle";
 import { modelesDuRunDepuisBase } from "../apps/worker/src/run";
 import type { ExecutorDeps } from "../apps/worker/src/execute";
 import {
   COMMIT_RE,
+  CODES_RAISON,
   ECHEANCE_FORCE_MS,
+  RAISON_SANS_RELAIS,
+  codeDeSortie,
+  creerExecuteur,
+  creerSauvegardeLivre,
+  environnementGhSobre,
+  environnementSansSecrets,
+  lireReprise,
+  type SauvegardeLivre,
   PAIEMENTS,
   creerGardeLivre,
   creerSondeAttente,
@@ -47,7 +61,6 @@ import {
   type LignePassage,
   sortiesSures,
   verifierPaiement,
-  type Issue,
   type Paiement,
 } from "./lib/ecrire-livre";
 import { creerMoteurPrisma } from "./lib/ecrire-livre/moteur-prisma";
@@ -59,15 +72,7 @@ const execFileAsync = promisify(execFile);
  * workflow). L'étape d'écriture porte les clés, ses enfants non.
  */
 function environnementGh(): Record<string, string> {
-  const sobre: Record<string, string> = {};
-  for (const nom of ["PATH", "HOME", "GH_TOKEN", "GITHUB_REPOSITORY", "GH_REPO"]) {
-    const v = process.env[nom];
-    if (v !== undefined) sobre[nom] = v;
-  }
-  if (sobre["GH_REPO"] === undefined && sobre["GITHUB_REPOSITORY"] !== undefined) {
-    sobre["GH_REPO"] = sobre["GITHUB_REPOSITORY"];
-  }
-  return sobre;
+  return environnementGhSobre(process.env);
 }
 function gh(commande: string, args: string[], options: { timeout: number }) {
   return execFileAsync(commande, args, { ...options, env: environnementGh() });
@@ -140,6 +145,102 @@ function ecrireSorties(texte: string): void {
   if (fichier !== "") appendFileSync(fichier, texte);
 }
 
+/** Le paiement du bref ENREGISTRÉ du livre (après restauration) ; sans bref lisible : « api » (le plus prudent). */
+async function paiementEnregistre(
+  prisma: ReturnType<typeof createPrismaClient>,
+  livre: string,
+): Promise<"api" | "forfait"> {
+  const ligne = await prisma.book.findUnique({
+    where: { id: livre },
+    select: { launchBrief: true },
+  });
+  const brief = (ligne?.launchBrief ?? null) as { mode?: string } | null;
+  return brief?.mode === "forfait" ? "forfait" : "api";
+}
+
+/**
+ * La sauvegarde du livre (3.2-b, D-194) : dépôt GitHub PRIVÉ (une Release par livre), archive, minuteur.
+ * `gh` reçoit un environnement sobre ; `docker`, `tar` et le reste, tout sauf les clés.
+ */
+function monterSauvegarde(options: {
+  prisma: ReturnType<typeof createPrismaClient>;
+  livre: string;
+  passage: number;
+  paiement: () => Promise<"api" | "forfait">;
+  noterSauvegarde: (depenseNano: bigint) => void;
+  derniere?: string | null;
+  commitEnregistre?: string | null;
+}): SauvegardeLivre {
+  const runtime = getRuntime();
+  const depot = new DepotGitHub({
+    depot: env("GITHUB_REPOSITORY"),
+    exec: creerExecuteur(environnementGh()),
+  });
+  return creerSauvegardeLivre({
+    prisma: options.prisma,
+    livre: options.livre,
+    passage: options.passage,
+    commit: env("GITHUB_SHA"),
+    commitEnregistre: options.commitEnregistre ?? null,
+    derniere: options.derniere ?? null,
+    depot,
+    options: {
+      paths: runtime.paths,
+      databaseUrl: env("DATABASE_URL"),
+      repoRoot: process.cwd(),
+      exec: creerExecuteur(environnementSansSecrets(process.env)),
+    },
+    paiement: options.paiement,
+    noterSauvegarde: options.noterSauvegarde,
+    avertir: (m) => process.stderr.write(`Avertissement : ${m}\n`),
+  });
+}
+
+/**
+ * Reprise : restaure la plus récente archive valide du livre (AVANT toute lecture de la base),
+ * ajoute les provisions des ouvertures non fermées. Aucune clé ici. Dit à l'étape d'écriture
+ * quelle archive est restaurée et quel est le commit de départ du livre.
+ */
+async function reprendre(): Promise<number> {
+  const e = lireEntrees(lireEv());
+  if (!e.ok) {
+    process.stderr.write(`Refus : ${e.raison}\n`);
+    return 1;
+  }
+  const autorise = controlerExecution(e.passage, process.env);
+  if (!autorise.ok) {
+    process.stderr.write(`Refus : ${autorise.raison}\n`);
+    return 1;
+  }
+  if (!COMMIT_RE.test(env("GITHUB_SHA"))) {
+    process.stderr.write("Refus : commit courant illisible.\n");
+    return 1;
+  }
+  const prisma = createPrismaClient();
+  try {
+    const sauvegarde = monterSauvegarde({
+      prisma,
+      livre: e.livre,
+      passage: e.passage,
+      paiement: () => paiementEnregistre(prisma, e.livre),
+      noterSauvegarde: () => {},
+    });
+    const r = await sauvegarde.reprendre({ dejaCommence: e.passage > 1 });
+    if (r.nom === null) {
+      process.stdout.write("Livre tout neuf : aucune sauvegarde à restaurer.\n");
+      return 0;
+    }
+    // Le nom et le commit sont revalidés par `lireReprise` à l'étape suivante ; ici, forme stricte.
+    ecrireSorties(`reprise=${r.nom}\ncommit_livre=${sauvegarde.commitDuLivre()}\n`);
+    process.stdout.write(
+      `Sauvegarde restaurée (${r.provisions} provision(s) de dépense incertaine, ${r.avertissements.length} avertissement(s)).\n`,
+    );
+    return 0;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 async function preparer(): Promise<number> {
   const e = lireEntrees(lireEv());
   if (!e.ok) {
@@ -208,6 +309,11 @@ async function ecrire(): Promise<number> {
     process.stderr.write(`Refus : ${autorise.raison}\n`);
     return 1;
   }
+  const reprise = lireReprise(process.env);
+  if (!reprise.ok) {
+    process.stderr.write(`Refus : ${reprise.raison}\n`);
+    return 1;
+  }
   const demande = (PAIEMENTS as readonly string[]).includes(env("PAIEMENT"))
     ? (env("PAIEMENT") as Paiement)
     : null;
@@ -236,10 +342,27 @@ async function ecrire(): Promise<number> {
     const config = { ...runtime.config, llm: { ...runtime.config.llm, mode: MODES[p.paiement] } };
     // Forfait : rien ne se paie à l'appel, donc aucune réserve ni plafond ; la garde du livre
     // (échéance, demande en attente) entoure pourtant chaque appel.
-    const interne: GardeDepense =
+    // Sauvegarde du livre : l'enveloppe de 6 $ de la garde demande une sauvegarde par ce port.
+    let sauvegarde: SauvegardeLivre | null = null;
+    const interne: GardeDepense & Partial<Pick<GardeDepenseAvecEnveloppe, "noterSauvegarde">> =
       p.paiement === "forfait"
         ? { dernierRefus: null, reserver: async () => "forfait", solder: async () => {} }
-        : creerGardeDepense(prisma, { bookId: e.livre, echeance: new Date(echeance.garde) });
+        : creerGardeDepense(prisma, {
+            bookId: e.livre,
+            echeance: new Date(echeance.garde),
+            sauvegarde: {
+              demander: async () => (await sauvegarde?.sauvegardeur.demander()) === true,
+            },
+          });
+    sauvegarde = monterSauvegarde({
+      prisma,
+      livre: e.livre,
+      passage: e.passage,
+      paiement: async () => (p.paiement === "forfait" ? "forfait" : "api"),
+      noterSauvegarde: (n) => interne.noterSauvegarde?.(n),
+      derniere: reprise.derniere,
+      commitEnregistre: reprise.commitLivre,
+    });
     const garde = creerGardeLivre(interne, { echeance, maintenant: Date.now, sonde });
     const log = journalFiltre(createLogger({ name: "ecrire-livre", level: "info" }));
     const choisie = await passerelleDuMode(config, {
@@ -271,6 +394,7 @@ async function ecrire(): Promise<number> {
         garde,
         sonde,
         maintenant: Date.now,
+        sauvegarde,
         // Le relais n'est PAS envoyé d'ici (cette étape porte les clés) : la sortie `relais` dit
         // quel passage lancer, et l'étape « Relayer le livre » le fait sans aucune clé.
         relayer: async (passage) => {
@@ -291,18 +415,23 @@ async function ecrire(): Promise<number> {
       `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,
     );
     // « panne » et « refusee » font échouer le job : les autres issues sont des fins normales.
-    return (["panne", "refusee"] as Issue[]).includes(sortie.issue) ? 1 : 0;
+    return codeDeSortie(sortie.issue);
   } finally {
     await prisma.$disconnect();
   }
 }
 
-/** « Arrêter » : une pause posée dans la base. Aucune passerelle, aucune clé. */
+/** « Arrêter » : une pause posée dans la base, puis sauvegardée. Aucune passerelle, aucune clé. */
 async function arreter(): Promise<number> {
   const evenement = lireEv();
   const e = lireEntrees(evenement);
   if (!e.ok || e.type !== "arreter") {
     process.stderr.write("Refus : demande d'arrêt illisible.\n");
+    return 1;
+  }
+  const reprise = lireReprise(process.env);
+  if (!reprise.ok) {
+    process.stderr.write(`Refus : ${reprise.raison}\n`);
     return 1;
   }
   const prisma = createPrismaClient();
@@ -313,6 +442,15 @@ async function arreter(): Promise<number> {
         garde: { dernierMotif: () => null },
         sonde: { signal: () => false, verifier: async () => false },
         maintenant: Date.now,
+        sauvegarde: monterSauvegarde({
+          prisma,
+          livre: e.livre,
+          passage: e.passage,
+          paiement: () => paiementEnregistre(prisma, e.livre),
+          noterSauvegarde: () => {},
+          derniere: reprise.derniere,
+          commitEnregistre: reprise.commitLivre,
+        }),
         relayer: async () => {},
         force: new Promise<void>(() => {}),
         log: (m) => process.stdout.write(`${m}\n`),
@@ -327,7 +465,7 @@ async function arreter(): Promise<number> {
     process.stdout.write(
       `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,
     );
-    return (["panne", "refusee"] as Issue[]).includes(sortie.issue) ? 1 : 0;
+    return codeDeSortie(sortie.issue);
   } finally {
     await prisma.$disconnect();
   }
@@ -387,6 +525,23 @@ async function relayerMode(): Promise<number> {
   });
   if (!r.ok) {
     process.stderr.write(`${MESSAGE_RELAIS_IMPOSSIBLE} (${r.code})\n`);
+    // La pause d'échéance promettait « le livre reprend seul » : elle dit maintenant la vérité.
+    // Au mieux : la base de ce job n'est pas la source de vérité, la sauvegarde l'est.
+    const prisma = createPrismaClient();
+    try {
+      await prisma.pipelineRun.updateMany({
+        where: {
+          bookId: e.livre,
+          status: "paused_quota",
+          pausedReason: { startsWith: `${CODES_RAISON.echeance} ` },
+        },
+        data: { pausedReason: RAISON_SANS_RELAIS },
+      });
+    } catch {
+      process.stderr.write("Avertissement : la raison de la pause n'a pas pu être corrigée.\n");
+    } finally {
+      await prisma.$disconnect();
+    }
     return 1;
   }
   process.stdout.write(`Relais envoyé : passage ${suivant}.\n`);
@@ -399,15 +554,17 @@ try {
   code =
     mode === "preparer"
       ? await preparer()
-      : mode === "ecrire"
-        ? await ecrire()
-        : mode === "arreter"
-          ? await arreter()
-          : mode === "paiement"
-            ? await paiement()
-            : mode === "relayer"
-              ? await relayerMode()
-              : 2;
+      : mode === "reprendre"
+        ? await reprendre()
+        : mode === "ecrire"
+          ? await ecrire()
+          : mode === "arreter"
+            ? await arreter()
+            : mode === "paiement"
+              ? await paiement()
+              : mode === "relayer"
+                ? await relayerMode()
+                : 2;
 } catch (erreur) {
   // Jamais le message brut (Prisma, zod, modèle) : un code seul, ou rien.
   const c = (erreur as { code?: unknown } | null)?.code;

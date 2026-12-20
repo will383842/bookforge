@@ -7,6 +7,10 @@ export const CODES_RAISON = {
   plafond: "[plafond]",
   plafond_absent: "[plafond_absent]",
   echeance: "[echeance]",
+  /** Pause d'échéance ou d'arrêt SANS relais : seul « Reprendre » continue le livre (3.2-b). */
+  echeance_sans_relais: "[echeance_sans_relais]",
+  /** La sauvegarde du livre a échoué deux fois de suite : arrêt propre (3.2-b). */
+  sauvegarde_impossible: "[sauvegarde_impossible]",
   commande_en_attente: "[commande_en_attente]",
   reserve_impossible: "[reserve_impossible]",
   modele_sans_prix: "[modele_sans_prix]",
