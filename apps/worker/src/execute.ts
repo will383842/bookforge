@@ -19,6 +19,8 @@
  *   artefact dupliqué » (docs/06 §5).
  */
 
+import { consignesClarte, empreinteClarte } from "./clarte/consignes";
+import { controlerFiches } from "./clarte/fiche";
 import {
   collecterRemarques,
   empreinteRemarques,
@@ -33,14 +35,19 @@ import {
   computeInputHash,
   errorMessage,
   isBookForgeError,
+  launchBriefSchema,
   moldConfigSchema,
   needsRerun,
+  chapterBriefsSchema,
+  recetteStyleSchema,
   countWords,
   normaliserTypographie,
   parsePivot,
   wordsPerChapter,
   validateChapterStructure,
+  type LaunchBrief,
   type MoldConfig,
+  type RecetteStyle,
   type createLogger,
   type RunPlanStep,
 } from "@bookforge/shared";
@@ -66,6 +73,8 @@ import type { PrismaClient } from "@bookforge/db";
 import {
   budgetDOuverture,
   exigencesDuLivre,
+  histoiresConnues,
+  identifiantsCites,
   narrationPourPrompt,
   premierePage,
   resolveVariables,
@@ -142,6 +151,9 @@ function moldForbidden(ctx: RunContext, template: PromptTemplate): string[] {
  * un peu court reste un chapitre.
  */
 function controlerStructure(ctx: RunContext, promptKey: string, output: unknown): string[] {
+  // « clarte-1 » : les fiches de chapitre d'A4 sont contrôlées avant tout chapitre payé
+  // (4a.4-B). Un défaut = échec avec reprise, et le rappel d'échec le redit à A4.
+  if (promptKey === "A4-briefs-chapitres") return controlerFichesA4(ctx, output);
   if (promptKey !== "E3-redacteur-chapitre") return [];
   const contenu = (output as { content?: unknown }).content;
   if (typeof contenu !== "string") return [];
@@ -201,6 +213,43 @@ function controlerStructure(ctx: RunContext, promptKey: string, output: unknown)
               `recommence pas de zéro — chaque reprise partie de zéro a rendu plus court.`
             : `Coupe ce qui délaye, sans retirer ni exemple ni étape.`),
       );
+    }
+  }
+  return defauts;
+}
+
+/** Contrôle des fiches de clarté d'A4 ; rien à contrôler sans l'option. */
+export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
+  if (ctx.options.chaine !== "clarte-1") return [];
+  const lu = chapterBriefsSchema.safeParse(output);
+  // Une sortie hors schéma a déjà été refusée par la passerelle ; on ne double pas son message.
+  if (!lu.success) return [];
+  const connues = histoiresConnues(ctx);
+  const defauts = controlerFiches(lu.data, {
+    histoiresConnues: connues,
+    tensionEntreChapitres: ctx.mold.structure.allowsCrossChapterTension,
+  });
+  if (
+    connues.length === 0 &&
+    lu.data.briefs.some((b) => (b.brief.clarte?.histoiresReservees.length ?? 0) > 0)
+  ) {
+    defauts.unshift(
+      "R4 n'a fourni aucune histoire lisible : aucune histoire ne peut être réservée, " +
+        "laisse `histoiresReservees` vide dans tous les chapitres.",
+    );
+  }
+  // Une seule source (fiche) : une histoire citée en ouverture doit être réservée au chapitre.
+  for (const entree of lu.data.briefs) {
+    const ouverture = entree.brief.openingStory;
+    const reservees = entree.brief.clarte?.histoiresReservees;
+    if (typeof ouverture !== "string" || reservees === undefined) continue;
+    for (const id of identifiantsCites(ouverture, connues)) {
+      if (!reservees.includes(id)) {
+        defauts.push(
+          `Chapitre ${entree.position} : l'histoire « ${id} » est citée dans l'ouverture ` +
+            `mais absente de \`histoiresReservees\` : la fiche est la seule source.`,
+        );
+      }
     }
   }
   return defauts;
@@ -266,6 +315,14 @@ function rappelDeLEchec(
     "l'identique — le contrôle est mécanique, il ne change pas d'avis.",
   ].join("\n");
   return { ...compiled, content: compiled.content + bloc };
+}
+
+/** Ajoute le bloc de consignes de clarté à la fin de la demande ; `null` : demande intacte. */
+export function avecBloc(
+  compiled: ReturnType<typeof compilePrompt>,
+  bloc: string | null,
+): ReturnType<typeof compilePrompt> {
+  return bloc === null ? compiled : { ...compiled, content: compiled.content + bloc };
 }
 
 /* ============================================================ spécialisation S2 */
@@ -499,6 +556,8 @@ export async function buildContext(
           checkpointToc: true,
           coverMode: true,
           trimFormat: true,
+          launchBrief: true,
+          bookType: true,
           title: true,
           subtitle: true,
           mold: true,
@@ -627,8 +686,38 @@ export async function buildContext(
       })),
       piecesSource,
       remarques,
+      launchBrief: briefValide(run.book.launchBrief, options.chaine === "clarte-1"),
+      bookType: run.book.bookType,
+      recette: recetteDuProfil(run.book.narration),
     },
   };
+}
+
+/**
+ * Le bref de lancement validé, ou `null` (livre d'avant le bref). En `clarte-1`, un bref présent
+ * mais illisible arrête le livre (`CONFIG_INVALID`) : replier sans le dire sur « pas de bref »
+ * ferait écrire un livre sans sa promesse ni son style (PR 51, point 7).
+ */
+export function briefValide(brut: unknown, clarte1 = false): LaunchBrief | null {
+  if (brut === null || brut === undefined) return null;
+  const lu = launchBriefSchema.safeParse(brut);
+  if (lu.success) return lu.data;
+  if (!clarte1) return null;
+  const champs = [...new Set(lu.error.issues.map((i) => i.path.join(".") || "(racine)"))];
+  throw new BookForgeError(
+    "CONFIG_INVALID",
+    `Le bref de lancement de ce livre est illisible (champs en défaut : ${champs.join(", ")}). ` +
+      "La chaîne « clarte-1 » ne s'écrit pas sans lui : corrige le bref du livre, puis relance.",
+    { champs },
+  );
+}
+
+/** La recette de style du profil de narration choisi (`mechanics.recette`), ou `null`. */
+function recetteDuProfil(narration: { mechanics: unknown } | null): RecetteStyle | null {
+  const m = narration?.mechanics;
+  if (m === null || typeof m !== "object") return null;
+  const lue = recetteStyleSchema.safeParse((m as { recette?: unknown }).recette);
+  return lue.success ? lue.data : null;
 }
 
 /** Plan et options relus en base — factorisé pour que `buildContext` reste lisible. */
@@ -641,8 +730,16 @@ async function loadRunPlanAndOptions(
     where: { id: snapshot.bookId },
     include: { mold: true },
   });
-  const { optionsFromBook } = await import("./run");
-  return { plan: snapshot.plan, options: optionsFromBook(book) };
+  const { optionsFromBook, alignerChaine } = await import("./run");
+  const run = await deps.prisma.pipelineRun.findUnique({
+    where: { id: runId },
+    select: { kind: true },
+  });
+  // Le plan est figé, les options sont relues : en cas de désaccord sur la chaîne, le plan gagne.
+  return {
+    plan: snapshot.plan,
+    options: alignerChaine(optionsFromBook(book), snapshot.plan, run?.kind ?? "full"),
+  };
 }
 
 /**
@@ -801,9 +898,13 @@ export async function executeStep(
   // ------------------------------------------------------------- idempotence
   const values = resolveVariables(template.variables, ctx);
   const remarquesDeLEtape = remarquesPour(step.key, ctx.remarques ?? []);
+  // « clarte-1 » (4a.4-B) : bloc de consignes ajouté à la demande. `null` sans l'option, et
+  // alors ni la demande ni l'empreinte ne changent d'un octet.
+  const blocClarte = consignesClarte(step.key, ctx);
   const inputHash = computeInputHash(step.key, {
     ...values,
     ...empreinteRemarques(remarquesDeLEtape),
+    ...empreinteClarte(step.key, ctx),
   });
   const existant = await prisma.stepState.findUnique({
     where: { runId_stepKey: { runId, stepKey: step.key } },
@@ -832,8 +933,10 @@ export async function executeStep(
   if (prise === "taken") return dejaPrise(deps, step);
 
   // ------------------------------------------------- compilation + VÉRIF-PROMPTS
+  // Ordre : gabarit, spécialisation S2, bloc clarté, rappel d'échec, remarques de l'auteur
+  // (D-187 : l'ordre d'avant est gardé, le bloc se glisse après la compilation).
   const sansRemarques = rappelDeLEchec(
-    specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2")),
+    avecBloc(specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2")), blocClarte),
     existant,
   );
   // Remarques de l'auteur (3.5-a) : bloc ajouté à la FIN de la demande, lint de longueur
@@ -955,7 +1058,7 @@ export async function executeStep(
     // chapitre sans « À retenir », avec un `{{lexique:…}}` mort ou une figure non planifiée,
     // c'est faire payer au Tribunal — donc à un appel LLM — ce qu'un contrôle gratuit
     // attrapait. Trois tentatives, comme tout échec d'étape : le modèle peut se reprendre.
-    const message = `Structure du chapitre — ${defautsStructure.join(" | ")}`;
+    const message = `${template.key === "A4-briefs-chapitres" ? "Fiches de chapitre" : "Structure du chapitre"} — ${defautsStructure.join(" | ")}`;
     // La réponse est payée mais REFUSÉE : sa ligne de journal ne doit plus être relue (2.4-b).
     await neutraliserReponses(prisma, runId, step.key, {
       promptKey: template.key,
