@@ -7,8 +7,23 @@
 # Ce n'est pas un allègement : si un outil manque, l'étape échoue et le script sort en erreur.
 #
 # Usage : bash scripts/gate-en-routine.sh        (depuis n'importe où ; rejouable)
+#         bash scripts/gate-en-routine.sh --navigateur-preinstalle
+#   Option explicite, PROVISOIRE : quand le téléchargement de Chromium est refusé par le réseau,
+#   utilise le Chromium déjà présent (PLAYWRIGHT_BROWSERS_PATH, défaut /opt/pw-browsers) en le
+#   présentant à Playwright sous la révision qu'il attend (liens symboliques dans un dossier
+#   temporaire hors dépôt). Le navigateur n'est PAS celui que la CI utilise : le résultat s'appelle
+#   « provisoire réussi » / « provisoire en échec », jamais « gate vert ». Rien d'autre ne change.
 # Aucun secret, aucun appel payant. Ne lance aucun workflow GitHub.
 set -uo pipefail
+
+PROVISOIRE=0
+for a in "$@"; do
+  case "$a" in
+    --navigateur-preinstalle) PROVISOIRE=1 ;;
+    *) echo "Option inconnue : $a (seule --navigateur-preinstalle existe)"; exit 2 ;;
+  esac
+done
+CHROMIUM_ATTENDU=""; CHROMIUM_PRESENT=""; PW_PARCOURS_ORIGINE="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
@@ -122,12 +137,39 @@ garde_integration() {
   rm -f "$js"; return $rc
 }
 
+# Option --navigateur-preinstalle : révision attendue par le Playwright installé (browsers.json)
+# vs révision présente dans le conteneur ; dossier temporaire de liens symboliques, hors dépôt.
+navigateur_preinstalle() {
+  local bj; bj="$(find node_modules/.pnpm -path '*playwright-core/browsers.json' 2>/dev/null | head -1)"
+  [ -n "$bj" ] || { echo "browsers.json de playwright-core introuvable."; return 1; }
+  CHROMIUM_ATTENDU="$(node -e 'const b=require(process.argv[1]).browsers;console.log(b.find(x=>x.name==="chromium").revision+" ("+b.find(x=>x.name==="chromium").browserVersion+")")' "$PWD/$bj")"
+  local rev_att="${CHROMIUM_ATTENDU%% *}"
+  local plein; plein="$(ls -d "$PW_PARCOURS_ORIGINE"/chromium-[0-9]* 2>/dev/null | head -1)"
+  local shell; shell="$(ls -d "$PW_PARCOURS_ORIGINE"/chromium_headless_shell-[0-9]* 2>/dev/null | head -1)"
+  [ -n "$plein" ] || { echo "Aucun Chromium préinstallé dans $PW_PARCOURS_ORIGINE."; return 1; }
+  local rev_pres="${plein##*-}" exe; exe="$(ls "$plein"/chrome-linux*/chrome 2>/dev/null | head -1)"
+  CHROMIUM_PRESENT="$rev_pres ($("$exe" --version 2>/dev/null | sed 's/^[^0-9]*//;s/ .*//'))"
+  local tmp="${GATE_NAVIGATEURS:-${TMPDIR:-/var/tmp}/bookforge-navigateurs-gate}"
+  rm -rf "$tmp"; mkdir -p "$tmp"
+  ln -s "$plein" "$tmp/chromium-$rev_att"
+  [ -z "$shell" ] || ln -s "$shell" "$tmp/chromium_headless_shell-$rev_att"
+  for d in "$PW_PARCOURS_ORIGINE"/*; do case "$(basename "$d")" in chromium-*|chromium_headless_shell-*) ;; *) ln -s "$d" "$tmp/$(basename "$d")" ;; esac; done
+  export PLAYWRIGHT_BROWSERS_PATH="$tmp"
+  echo "PROVISOIRE : Chromium attendu $CHROMIUM_ATTENDU, présent $CHROMIUM_PRESENT, présenté sous la révision $rev_att via $tmp."
+  node -e 'const {chromium}=require(require.resolve("playwright-core",{paths:[require.resolve("@playwright/test")]}));(async()=>{const b=await chromium.launch();console.log("lancement OK, version "+b.version());await b.close()})().catch(e=>{console.error(e.message);process.exit(1)})'
+}
+
 recapitulatif() {
   local fin; fin=$(date +%s)
   local sha propre="PROPRE"
   sha="$(git rev-parse HEAD)"
   [ -z "$(git status --porcelain)" ] || propre="SALE ($(git status --porcelain | wc -l) fichier(s) modifié(s)/non suivi(s))"
   echo; echo "════════ RÉCAPITULATIF gate-en-routine ════════"
+  if [ "$PROVISOIRE" = 1 ]; then
+    echo "PROVISOIRE : Chromium différent de celui attendu par Playwright"
+    echo "  Chromium attendu par Playwright : ${CHROMIUM_ATTENDU:-?}"
+    echo "  Chromium réellement utilisé     : ${CHROMIUM_PRESENT:-?}"
+  fi
   echo "SHA testé        : $sha ($(git rev-parse --abbrev-ref HEAD))"
   echo "Arbre au début   : ${ARBRE_DEBUT}"
   echo "Arbre à la fin   : $propre"
@@ -136,7 +178,12 @@ recapitulatif() {
   local i
   for i in "${!NOMS[@]}"; do printf '  %-14s %-52s %5ss\n' "${ETATS[$i]}" "${NOMS[$i]}" "${DUREES[$i]}"; done
   echo "Durée totale     : $(( fin - DEBUT )) s"
-  if [ "$ECHEC" = 0 ] && [ "${#NOMS[@]}" -ge 9 ]; then echo "RÉSULTAT : VERT"; else echo "RÉSULTAT : ROUGE"; ECHEC=1; fi
+  if [ "$ECHEC" = 0 ] && [ "${#NOMS[@]}" -ge 9 ]; then
+    if [ "$PROVISOIRE" = 1 ]; then echo "RÉSULTAT : PROVISOIRE RÉUSSI (navigateur différent : ce n'est pas un gate vert)"; else echo "RÉSULTAT : VERT"; fi
+  else
+    if [ "$PROVISOIRE" = 1 ]; then echo "RÉSULTAT : PROVISOIRE EN ÉCHEC"; else echo "RÉSULTAT : ROUGE"; fi
+    ECHEC=1
+  fi
 }
 
 ARBRE_DEBUT="PROPRE"
@@ -148,7 +195,11 @@ if [ "$BLOQUE" = 0 ]; then prerequis "2. Postgres + Redis démarrés"  demarrer_
 if [ "$BLOQUE" = 0 ]; then prerequis "2b. garde : Postgres et Redis répondent" garde_services; else saute "2b. garde : Postgres et Redis répondent" "prérequis en échec"; fi
 if [ "$BLOQUE" = 0 ]; then prerequis "3a. Java"                         installer_java; else saute "3a. Java" "prérequis en échec"; fi
 if [ "$BLOQUE" = 0 ]; then prerequis "3b. outils (install-tools.mjs)"   node scripts/install-tools.mjs; else saute "3b. outils (install-tools.mjs)" "prérequis en échec"; fi
-if [ "$BLOQUE" = 0 ]; then prerequis "3c. Chromium Playwright"          pnpm exec playwright install --with-deps chromium; else saute "3c. Chromium Playwright" "prérequis en échec"; fi
+if [ "$PROVISOIRE" = 1 ]; then
+  if [ "$BLOQUE" = 0 ]; then prerequis "3c. Chromium préinstallé (PROVISOIRE)" navigateur_preinstalle; else saute "3c. Chromium préinstallé (PROVISOIRE)" "prérequis en échec"; fi
+else
+  if [ "$BLOQUE" = 0 ]; then prerequis "3c. Chromium Playwright"          pnpm exec playwright install --with-deps chromium; else saute "3c. Chromium Playwright" "prérequis en échec"; fi
+fi
 if [ "$BLOQUE" = 0 ]; then etape "4. pnpm gate (complet, rien sauté)"   pnpm gate; else saute "4. pnpm gate (complet, rien sauté)" "prérequis en échec"; fi
 if [ "$BLOQUE" = 0 ]; then etape "5. garde : intégration jouée, aucun ignoré" garde_integration; else saute "5. garde : intégration jouée, aucun ignoré" "prérequis en échec"; fi
 
