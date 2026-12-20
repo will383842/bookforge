@@ -13,6 +13,27 @@ import {
   langueDeLEtape,
 } from "./garde-depense";
 import { depenseDuLivre } from "./editions";
+import {
+  buildRunPlan,
+  launchOptionsSchema,
+  moldConfigSchema,
+  moldStructureSchema,
+} from "@bookforge/shared";
+import {
+  cleBancJ16,
+  cleCorrectionNative,
+  cleJugeChapitre,
+  cleJugeDeLangue,
+  cleJugeJ16,
+  cleJugeJury2,
+  cleJugePieces,
+  cleJugeRejugement,
+  cleMaquetteDeLangue,
+  clePasseChapitre,
+  clePassePiece,
+  cleTourNatif,
+} from "./cles-etapes";
+import { CLES_DE_JUGES } from "./tribunal";
 
 describe("transaction de la réserve : délais explicites", () => {
   it("`timeout` et `maxWait` sont passés à $transaction, bien au-dessus des défauts de Prisma", async () => {
@@ -88,6 +109,76 @@ describe("langueDeLEtape : chaque étape est rangée dans SA langue", () => {
 
   it("plafond par défaut d'une langue autre que le français : 20 $", () => {
     expect(PLAFOND_LANGUE_DEFAUT_NANO).toBe(20n * 1_000_000_000n);
+  });
+});
+
+describe("langueDeLEtape : TOUTES les clés réelles, dans leur langue (2.4-b, point 8)", () => {
+  const LANGUES = ["en", "nb", "de", "pt-BR"] as const;
+
+  it("les clés de juges produites par tribunal.ts : français sans langue, langue traduite sinon", () => {
+    expect(CLES_DE_JUGES.length).toBeGreaterThan(15);
+    const erreurs: string[] = [];
+    const verifie = (cle: string, attendu: string) => {
+      const lu = langueDeLEtape(null, cle);
+      if (lu !== attendu) erreurs.push(`${cle} : ${lu} au lieu de ${attendu}`);
+    };
+    for (const juge of [...CLES_DE_JUGES, "J16-banc-essai"]) {
+      // Clés du livre français : jamais une langue traduite.
+      for (const cle of [
+        cleJugeChapitre(juge, 3, 1),
+        cleJugePieces(juge, 2),
+        cleJugeRejugement(juge, 4),
+        cleJugeJury2(juge),
+        clePasseChapitre("E3", 2, 1),
+        clePassePiece("E3", "preface", 1),
+        cleBancJ16("art1"),
+        cleJugeJ16("art1", 1),
+        cleJugeDeLangue(juge, "fr"),
+      ]) {
+        verifie(cle, "fr");
+      }
+      // Clés d'une langue traduite : celle de la clé, pour chaque juge et chaque langue.
+      for (const langue of LANGUES) verifie(cleJugeDeLangue(juge, langue), langue);
+    }
+    for (const langue of LANGUES) {
+      verifie(cleMaquetteDeLangue(langue), langue);
+      verifie(cleTourNatif(langue, 2), langue);
+      verifie(cleCorrectionNative(langue, 1), langue);
+    }
+    expect(erreurs).toEqual([]);
+  });
+
+  it("les clés du plan : chaque étape d'une langue traduite est comptée dans SA langue", () => {
+    const plan = buildRunPlan({
+      options: launchOptionsSchema.parse({
+        title: "Livre en deux langues",
+        forcedChapters: 3,
+        locales: ["fr", "en"],
+        formats: ["ebook", "print", "audio"],
+      }),
+      mold: moldConfigSchema.parse({
+        key: "essai",
+        structure: moldStructureSchema.parse({
+          items: [
+            { kind: "introduction", presence: "required", targetWords: 900 },
+            { kind: "chapitre", presence: "required" },
+            { kind: "conclusion", presence: "required", targetWords: 800 },
+          ],
+        }),
+        wordsPerChapter: { min: 2_200, max: 3_000 },
+      }),
+    });
+    const erreurs: string[] = [];
+    let traduites = 0;
+    for (const etape of plan.steps) {
+      const attendu = etape.locale ?? "fr";
+      if (attendu !== "fr") traduites += 1;
+      const lu = langueDeLEtape(null, etape.key);
+      if (lu !== attendu) erreurs.push(`${etape.key} : ${lu} au lieu de ${attendu}`);
+    }
+    // Le plan porte bien des étapes en anglais (sinon le test ne prouve rien).
+    expect(traduites).toBeGreaterThan(10);
+    expect(erreurs).toEqual([]);
   });
 });
 

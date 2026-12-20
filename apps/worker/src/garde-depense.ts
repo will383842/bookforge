@@ -38,8 +38,15 @@ export const TRANSACTION_MAX_WAIT_MS = 20_000;
 export const TRANSACTION_TIMEOUT_MS = 30_000;
 
 const LANGUE = /^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$/;
-const ETAPE_DE_LANGUE =
-  /^(?:T[1-5]|J18|TRIBUNAL|FABRICATION):([a-z]{2,3}(?:-[A-Za-z0-9]+)*)(?::|$)/;
+/**
+ * TOUTE clé d'étape ou de juge qui porte sa langue en deuxième segment : `T2:en:chapitre:3`,
+ * `J1:en:boucle:1`, `COUVERTURE:en`, `KIT-KDP:en`, `FABRICATION:pt-BR:print`… Le préfixe n'est
+ * plus une liste (elle avait oublié les juges `J1`…`J17`, `COUVERTURE` et `KIT-KDP`, comptés en
+ * français) : une clé du livre français n'a jamais de code de langue en deuxième segment
+ * (`J6:chapitre:2`, `E3:chapitre:1`, `I2:visuel:1`), et `garde-depense.test.ts` parcourt les
+ * clés réelles du plan et de `cles-etapes.ts` pour le prouver.
+ */
+const ETAPE_DE_LANGUE = /^[A-Z][A-Za-z0-9-]*:([a-z]{2,3}(?:-[A-Za-z0-9]+)*)(?::|$)/;
 
 /**
  * La langue d'une ligne : sa colonne si elle est valide, sinon celle de l'étape (`T4:en:tour:1`,
