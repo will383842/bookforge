@@ -554,6 +554,18 @@ function dernierUtile(texte: string, i: number): number {
   return j;
 }
 
+const nb = (texte: string, c: string): number => texte.split(c).length - 1;
+
+/** Guillemets (« », “ ”, ") et parenthèses équilibrés dans le texte. */
+function equilibre(texte: string): boolean {
+  return (
+    nb(texte, "«") === nb(texte, "»") &&
+    nb(texte, "“") === nb(texte, "”") &&
+    nb(texte, '"') % 2 === 0 &&
+    nb(texte, "(") === nb(texte, ")")
+  );
+}
+
 /** Étend le passage à une phrase entière et rend le `before` de suppression, ou un détail de refus. */
 function avantDeSuppression(
   contenu: string,
@@ -569,6 +581,9 @@ function avantDeSuppression(
   const apres = contenu.slice(fin, p1);
   const span = contenu.slice(debut, fin);
 
+  if (!equilibre(span)) {
+    return "guillemets ou parenthèses non équilibrés dans le passage supprimé : la suppression en laisserait un seul";
+  }
   if (avant.trim() === "" && apres.trim() === "") return "seule phrase du paragraphe";
   if (avant !== "" && !ESP_FIN.test(avant)) return "le passage ne commence pas une phrase";
   if (avant.trim() !== "") {

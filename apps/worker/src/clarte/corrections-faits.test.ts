@@ -1160,3 +1160,37 @@ describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est po
     expect(p.nonCorriges[0]?.motif).toBe("sans-effet");
   });
 });
+
+describe("PR 56 second passage, point 3 : guillemets et parenthèses équilibrés dans une suppression", () => {
+  const livre = "Début. « Phrase fausse. Suite saine. » Fin.";
+  const supprimer = (contenu: string, claim: string) =>
+    sur(contenu, { claim, recommendation: "supprimer" }, FAITS);
+  it("guillemet ouvrant seul : refusé", () => {
+    const p = supprimer(livre, "« Phrase fausse.");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("guillemet fermant seul : refusé", () => {
+    const p = supprimer(livre, "Suite saine. »");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("guillemets anglais et droits : refusés de même", () => {
+    expect(
+      supprimer("Début. “Phrase fausse. Suite saine.” Fin.", "“Phrase fausse.").nonCorriges[0]
+        ?.motif,
+    ).toBe("phrase-incomplete");
+    expect(
+      supprimer('Début. "Phrase fausse. Suite saine." Fin.', '"Phrase fausse.').nonCorriges[0]
+        ?.motif,
+    ).toBe("phrase-incomplete");
+  });
+  it("parenthèse ouvrante seule : refusée", () => {
+    const p = supprimer("Début. (Phrase fausse. Suite saine.) Fin.", "(Phrase fausse.");
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("une phrase entre guillemets complets reste supprimable", () => {
+    const p = supprimer("Début. « Phrase fausse. » Fin saine.", "« Phrase fausse. »");
+    expect(p.corrections).toHaveLength(1);
+  });
+});
