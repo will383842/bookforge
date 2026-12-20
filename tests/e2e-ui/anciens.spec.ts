@@ -4,7 +4,8 @@
  *
  * Preuves : l'écran répond dans les trois cas ; l'ancien lancement est fermé (plus de bouton,
  * ancien formulaire redirigé) ; un export déjà produit se télécharge ; et le NOMBRE DE LIGNES
- * de chaque table est identique avant et après tout le parcours.
+ * de chaque table est identique avant et après tout le parcours en lecture. Seules exceptions
+ * (D-178) : arrêter, mettre en pause, restaurer et l'import de couverture.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -178,6 +179,85 @@ test.describe("base vide", () => {
     await expect(page).toHaveURL(/\/anciens$/);
     expect(erreurs).toEqual([]);
     expect(await compter(prisma as PrismaClient)).toEqual(avant);
+  });
+});
+
+test.describe("gestes permis sur un ancien livre", () => {
+  const racineDonnees = mkdtempSync(join(tmpdir(), "bookforge-anciens-gestes-"));
+  const prisma = clientDeScene();
+
+  test.beforeAll(async () => {
+    await demarrer({ DATABASE_URL: testDatabaseUrl() ?? "", BOOKFORGE_HOME: racineDonnees });
+  });
+  test.afterAll(async () => {
+    await arreter();
+    await prisma.$disconnect();
+  });
+
+  test("pause et arrêt seulement si une écriture est en cours, jamais de reprise ; restaurer", async ({
+    page,
+  }) => {
+    const erreurs = surveiller(page);
+    const run = await prisma.pipelineRun.findUniqueOrThrow({ where: { id: scene.runId } });
+    const livre = await prisma.book.findUniqueOrThrow({ where: { id: scene.bookId } });
+    try {
+      // Rien en cours : aucun des trois boutons.
+      await prisma.pipelineRun.update({
+        where: { id: scene.runId },
+        data: { status: "paused_user" },
+      });
+      await page.goto(`/run/${scene.runId}`);
+      for (const id of ["bouton-pause", "bouton-arret", "bouton-reprise"]) {
+        await expect(page.getByTestId(id)).toHaveCount(0);
+      }
+
+      // Écriture en cours : « Mettre en pause » et « Arrêter », pas « Reprendre ».
+      await prisma.pipelineRun.update({ where: { id: scene.runId }, data: { status: "running" } });
+      await page.goto(`/run/${scene.runId}`);
+      await expect(page.getByTestId("bouton-pause")).toBeVisible();
+      await expect(page.getByTestId("bouton-arret")).toBeVisible();
+      await expect(page.getByTestId("bouton-reprise")).toHaveCount(0);
+
+      const reprisesAvant = await prisma.commandQueue.count({ where: { command: "resume-run" } });
+      const avant = await prisma.commandQueue.count({ where: { command: "pause-run" } });
+      await page.getByTestId("bouton-pause").click();
+      await expect(page.getByRole("status")).toContainText(/pause demandée/i);
+      expect(await prisma.commandQueue.count({ where: { command: "pause-run" } })).toBe(avant + 1);
+
+      const avantArret = await prisma.commandQueue.count({ where: { command: "cancel-run" } });
+      await page.getByTestId("bouton-arret").click();
+      await page.getByTestId("bouton-arret-confirme").click();
+      await expect(page.getByRole("status").first()).toContainText(/arrêt demandé/i);
+      expect(await prisma.commandQueue.count({ where: { command: "cancel-run" } })).toBe(
+        avantArret + 1,
+      );
+      expect(await prisma.commandQueue.count({ where: { command: "resume-run" } })).toBe(
+        reprisesAvant,
+      );
+
+      // Restaurer un livre archivé : le seul geste de la corbeille.
+      await prisma.book.update({ where: { id: scene.bookId }, data: { deletedAt: new Date() } });
+      await page.goto(`/livre/${scene.bookId}`);
+      await page.getByTestId("restaurer-livre").click();
+      await expect(page.getByText("Livre restauré.")).toBeVisible();
+      expect(
+        (await prisma.book.findUniqueOrThrow({ where: { id: scene.bookId } })).deletedAt,
+      ).toBeNull();
+      // Un livre qui n'est pas archivé n'offre ni « archiver » ni « restaurer ».
+      await page.goto(`/livre/${scene.bookId}`);
+      await expect(page.getByTestId("restaurer-livre")).toHaveCount(0);
+      await expect(page.getByTestId("archiver-livre")).toHaveCount(0);
+      expect(erreurs.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+    } finally {
+      await prisma.commandQueue.deleteMany({
+        where: { command: { in: ["pause-run", "cancel-run"] } },
+      });
+      await prisma.pipelineRun.update({ where: { id: scene.runId }, data: { status: run.status } });
+      await prisma.book.update({
+        where: { id: scene.bookId },
+        data: { deletedAt: livre.deletedAt },
+      });
+    }
   });
 });
 
