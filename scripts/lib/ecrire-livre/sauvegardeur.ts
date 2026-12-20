@@ -22,6 +22,11 @@ export interface Sauvegardeur {
    * APRÈS la demande est terminée. Abandonnée : faux, sans rien tenter.
    */
   demander(): Promise<boolean>;
+  /**
+   * Sauvegarde demandée par la garde d'argent (enveloppe de 6 $) : un échec est retenté UNE fois,
+   * tout de suite. Deux échecs de suite : `abandonnee`, le passage s'arrête (PR 63, point 6).
+   */
+  demanderPourGarde(): Promise<boolean>;
   /** Sauvegarde de fin de passage : jusqu'à 3 essais, même si le sauvegardeur est abandonné. */
   fin(options: { finale: boolean }): Promise<boolean>;
   /** Arrête le minuteur et attend la sauvegarde en cours (la suivante, programmée, est annulée). */
@@ -103,6 +108,10 @@ export function creerSauvegardeur(options: OptionsSauvegardeur): Sauvegardeur {
         });
       }
       return suivante;
+    },
+    async demanderPourGarde(): Promise<boolean> {
+      if (await this.demander()) return true;
+      return this.demander();
     },
     async fin({ finale }): Promise<boolean> {
       // Une sauvegarde déjà en route se termine d'abord : jamais deux dépôts en même temps.

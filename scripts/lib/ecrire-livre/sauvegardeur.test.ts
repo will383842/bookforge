@@ -114,6 +114,28 @@ describe("sauvegardeur", () => {
     expect(i).toBe(avant);
   });
 
+  it("PR 63 point 6 : une sauvegarde demandée par la garde est retentée UNE fois ; le deuxième échec de suite arrête le passage", async () => {
+    const sorts = [false, true, false, false];
+    let i = 0;
+    const s = creerSauvegardeur({
+      executer: async () => {
+        if (!sorts[i++]) throw new Error("envoi coupé");
+      },
+    });
+    // Premier échec, retentée : réussie. Un seul échec n'arrête rien.
+    expect(await s.demanderPourGarde()).toBe(true);
+    expect(i).toBe(2);
+    expect(s.abandonnee).toBe(false);
+    // Deux échecs de suite : rendue fausse, et le passage s'arrête (abandonnée).
+    expect(await s.demanderPourGarde()).toBe(false);
+    expect(i).toBe(4);
+    expect(s.echecsDeSuite).toBe(2);
+    expect(s.abandonnee).toBe(true);
+    // Abandonnée : plus aucune tentative.
+    expect(await s.demanderPourGarde()).toBe(false);
+    expect(i).toBe(4);
+  });
+
   it("n'avertit jamais avec le message de l'erreur (il peut citer un chemin ou un jeton)", async () => {
     const vus: string[] = [];
     const s = creerSauvegardeur({

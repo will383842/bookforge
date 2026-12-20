@@ -352,7 +352,7 @@ async function ecrire(): Promise<number> {
             bookId: e.livre,
             echeance: new Date(echeance.garde),
             sauvegarde: {
-              demander: async () => (await sauvegarde?.sauvegardeur.demander()) === true,
+              demander: async () => (await sauvegarde?.sauvegardeur.demanderPourGarde()) === true,
             },
           });
     sauvegarde = monterSauvegarde({
