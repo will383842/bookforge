@@ -9,6 +9,7 @@
 import type { Commande } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
 import { createLogger } from "@bookforge/shared";
+import { journalFiltre } from "./journal";
 import { driveRun } from "../../../apps/worker/src/drive";
 import { executerCommande, type CommandDeps } from "../../../apps/worker/src/commands";
 import type { ExecutorDeps } from "../../../apps/worker/src/execute";
@@ -23,7 +24,7 @@ export function creerMoteurPrisma(
   executeur: ExecutorDeps | null,
   options: { maintenant?: () => Date; onProgress?: (cle: string, statut: string) => void } = {},
 ): Moteur {
-  const log = createLogger({ name: "ecrire-livre", level: "info" });
+  const log = journalFiltre(createLogger({ name: "ecrire-livre", level: "info" }));
   const deps: CommandDeps = { prisma, log };
 
   async function dernierRun(livre: string): Promise<string | null> {

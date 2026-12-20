@@ -31,6 +31,7 @@ import {
   envoyerRelais,
   MESSAGE_RELAIS_IMPOSSIBLE,
   estDoublon,
+  journalFiltre,
   lireEntrees,
   nomDePassage,
   passageAutorise,
@@ -230,10 +231,12 @@ async function ecrire(): Promise<number> {
       echeance: new Date(echeance.garde),
     });
     const garde = creerGardeLivre(interne, { echeance, maintenant: Date.now, sonde });
-    const log = createLogger({ name: "ecrire-livre", level: "info" });
+    const log = journalFiltre(createLogger({ name: "ecrire-livre", level: "info" }));
     const choisie = await passerelleDuMode(config, {
       secretsDir: runtime.paths.secrets,
-      journal: createPrismaJournal(prisma, (m) => log.warn(m)),
+      journal: createPrismaJournal(prisma, () =>
+        log.warn("Journal des appels : écriture impossible."),
+      ),
       garde,
       modelesDuRun: modelesDuRunDepuisBase(prisma),
     });
@@ -368,16 +371,26 @@ async function relayerMode(): Promise<number> {
 }
 
 const mode = process.argv[2];
-const code =
-  mode === "preparer"
-    ? await preparer()
-    : mode === "ecrire"
-      ? await ecrire()
-      : mode === "arreter"
-        ? await arreter()
-        : mode === "paiement"
-          ? await paiement()
-          : mode === "relayer"
-            ? await relayerMode()
-            : 2;
+let code: number;
+try {
+  code =
+    mode === "preparer"
+      ? await preparer()
+      : mode === "ecrire"
+        ? await ecrire()
+        : mode === "arreter"
+          ? await arreter()
+          : mode === "paiement"
+            ? await paiement()
+            : mode === "relayer"
+              ? await relayerMode()
+              : 2;
+} catch (erreur) {
+  // Jamais le message brut (Prisma, zod, modèle) : un code seul, ou rien.
+  const c = (erreur as { code?: unknown } | null)?.code;
+  process.stderr.write(
+    `Erreur interne du passage${typeof c === "string" && /^[A-Za-z0-9_]{1,40}$/.test(c) ? ` (${c})` : ""}.\n`,
+  );
+  code = 1;
+}
 process.exit(code);

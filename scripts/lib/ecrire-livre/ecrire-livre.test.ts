@@ -23,6 +23,7 @@ import {
   lireEntrees,
   passageAutorise,
   envoyerRelais,
+  journalFiltre,
   sortiesSures,
   type DepsEcrireLivre,
   type Moteur,
@@ -892,5 +893,51 @@ describe("relais par l'entrée standard", () => {
     expect(n).toBe(3);
     expect(r).toEqual({ ok: false, code: "relais_impossible" });
     expect(JSON.stringify(r)).not.toContain("ghs_SECRET");
+  });
+});
+
+describe("journaux par liste blanche", () => {
+  const TEMOIN = "TEXTE-TEMOIN-NE-DOIT-PAS-SORTIR";
+  function capturer() {
+    const lignes: unknown[][] = [];
+    const base = Object.fromEntries(
+      ["trace", "debug", "info", "warn", "error", "fatal"].map((n) => [
+        n,
+        (...a: unknown[]) => lignes.push([n, ...a]),
+      ]),
+    );
+    return { lignes, log: journalFiltre(base as never) };
+  }
+  it("un message d'erreur brut, `message` ou `pausedReason` ne sortent jamais", () => {
+    const { lignes, log } = capturer();
+    log.error(
+      {
+        runId: "run-1",
+        step: "E3:chapitre:1",
+        err: new Error(TEMOIN),
+        message: TEMOIN,
+        pausedReason: TEMOIN,
+        autre: TEMOIN,
+        tour: 3,
+      },
+      "étape en échec",
+    );
+    expect(JSON.stringify(lignes)).not.toContain(TEMOIN);
+    expect(lignes[0]).toEqual([
+      "error",
+      { runId: "run-1", step: "E3:chapitre:1", tour: 3 },
+      "étape en échec",
+    ]);
+  });
+  it("une erreur seule ne laisse passer que son code", () => {
+    const { lignes, log } = capturer();
+    log.warn(Object.assign(new Error(TEMOIN), { code: "P2002" }));
+    expect(JSON.stringify(lignes)).not.toContain(TEMOIN);
+    expect(lignes[0]).toEqual(["warn", { code: "P2002" }, undefined]);
+  });
+  it("une valeur de texte libre sous une clé autorisée est refusée", () => {
+    const { lignes, log } = capturer();
+    log.info({ code: `${TEMOIN} avec des espaces`, status: "done" });
+    expect(JSON.stringify(lignes)).not.toContain(TEMOIN);
   });
 });

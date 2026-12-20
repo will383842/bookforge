@@ -6,3 +6,4 @@ export * from "./ecrire-livre";
 export * from "./raisons";
 export * from "./passages";
 export * from "./relais";
+export * from "./journal";
