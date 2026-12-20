@@ -27,7 +27,7 @@ import { createMockGateway, type MockFixture } from "@bookforge/llm";
 import { JUDGE_SEEDS } from "@bookforge/db/seed";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun, loadRun, markRun, rejouerEtapes } from "./run";
-import { traiterProchaineCommande, type CommandDeps } from "./commands";
+import { executerCommande, traiterProchaineCommande, type CommandDeps } from "./commands";
 import {
   buildContext,
   executeStep,
@@ -924,5 +924,79 @@ describe("PR 47 point 2 : une réponse refusée n'est jamais resservie", () => {
 
     // La demande est de nouveau celle d'avant le refus : l'ancienne réponse ne doit pas revenir.
     expect(await reponseDejaPayee(client, { ...demande, outputSchema: schema })).toBeUndefined();
+  });
+});
+
+describe("PR 47 point 3 : commande rejouée, second clic", () => {
+  const rejouer = (client: PrismaClient, id: string, payload: CommandPayload) =>
+    executerCommande(deps(), { id, command: payload.command, payload });
+
+  it("la même commande rejouée après sa transaction répond « déjà pris en compte », avec ou sans `targets`", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const base: CommandPayload = {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Plus court.",
+    };
+    const premiere = await rejouer(client, "cmd-rejeu-1", base);
+    expect(premiere.status).toBe("done");
+    relances = [];
+
+    for (const payload of [base, { ...base, targets: ["inconnu-1"] }]) {
+      const seconde = await rejouer(client, "cmd-rejeu-1", payload);
+      expect(seconde.status).toBe("done");
+      expect(seconde.message).toMatch(/déjà été pris en compte/);
+    }
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+    expect((await scopeDe(client, runId))?.remarques).toHaveLength(1);
+    expect(relances).toEqual([]);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).not.toBe(
+      "cancelled",
+    );
+  });
+
+  it("second clic (autre commande) pendant la réécriture : refusé, le run n'est pas annulé, aucun update-chapter", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await upsertPiece(
+      { prisma: client },
+      {
+        bookId,
+        locale: "fr",
+        position: 2,
+        kind: "chapitre",
+        title: "C1",
+        content: "Texte. ".repeat(30),
+        producedBy: "E3-redacteur-chapitre",
+      },
+    );
+    const payload: CommandPayload = {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Plus court.",
+    };
+    expect((await rejouer(client, "cmd-clic-1", payload)).status).toBe("done");
+    relances = [];
+
+    const clic2 = await rejouer(client, "cmd-clic-2", {
+      ...payload,
+      note: "Encore plus court.",
+      targets: [
+        (await client.chapter.findFirstOrThrow({ where: { bookId, kind: "chapitre" } })).id,
+      ],
+    });
+    expect(clic2.status).toBe("failed");
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).not.toBe(
+      "cancelled",
+    );
+    expect(relances).toEqual([]);
   });
 });
