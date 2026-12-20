@@ -1,0 +1,204 @@
+/**
+ * LE PILOTE D'UN PASSAGE : écrire (ou reprendre) un livre dans un job GitHub (tâche 3.1, D-184).
+ *
+ * Tout ce qui touche la base ou GitHub passe par des PORTS injectés (`Moteur`, `relayer`,
+ * `sonde`) : le déroulé se prouve sans base, sans réseau et sans appel payant. Le branchement
+ * réel est dans `moteur-prisma.ts` et `scripts/ecrire-livre.ts`.
+ *
+ * Journaux : clés d'étapes, durées, montants. Jamais un titre, une remarque ni un texte.
+ */
+import { lireCommande, type Commande } from "@bookforge/shared";
+import { LIVRE_RE } from "./entrees";
+import { PASSAGES_MAX, type Echeances } from "./echeances";
+import type { MotifLivre } from "./garde-livre";
+import type { SondeAttente } from "./attente";
+
+export type Issue =
+  | "termine"
+  | "attend_auteur"
+  | "a_relancer"
+  | "commande_en_attente"
+  | "arrete"
+  | "plafond"
+  | "credits"
+  | "panne";
+
+export const MESSAGE_DEJA_TRAITEE = "Cette demande a déjà été traitée.";
+export const MESSAGE_PANNE = "Le livre n'avance plus : je m'arrête pour ne pas dépenser pour rien.";
+const MESSAGE_PASSAGES =
+  "Le livre a déjà eu le maximum de passages : je m'arrête pour ne pas dépenser pour rien.";
+
+export interface ResultatPilotage {
+  status: "completed" | "failed" | "paused_quota" | undefined;
+  interrupted: boolean;
+  failed: { stepKey: string; message: string }[];
+}
+
+export interface Moteur {
+  /** Applique la commande UNE fois (`CommandQueue.id` = identifiant de la commande). */
+  appliquer(
+    commande: Commande,
+    passage: number,
+  ): Promise<{ deja: boolean; message: string; runId: string | null; refusee?: boolean }>;
+  /** `recoverRun(prisma, runId, { leaseMs: 0 })`, AVANT `driveRun`. */
+  recuperer(runId: string): Promise<void>;
+  piloter(
+    runId: string,
+    options: { stopBefore: (stepKey: string) => boolean },
+  ): Promise<ResultatPilotage>;
+  lireRun(runId: string): Promise<{ status: string; pausedReason: string | null }>;
+  /** `updateMany` conditionné à `status: "paused_quota"` : la vraie raison de la pause. */
+  poserRaison(runId: string, raison: string): Promise<void>;
+  /** Étapes terminées + verdicts enregistrés du run (croît avec le travail, jamais ailleurs). */
+  compterProgres(runId: string): Promise<number>;
+}
+
+export interface DepsEcrireLivre {
+  moteur: Moteur;
+  garde: { dernierMotif(): MotifLivre | null };
+  sonde: SondeAttente;
+  maintenant: () => number;
+  /** `gh workflow run livre.yml` avec `passage`. */
+  relayer: (passage: number) => Promise<void>;
+  /** Se résout à l'arrêt forcé (5 h 35). */
+  force: Promise<void>;
+  log?: (message: string) => void;
+}
+
+export interface EntreePassage {
+  livre: string;
+  commande: string;
+  echeance: Echeances;
+  passage: number;
+}
+
+export interface SortiePassage {
+  issue: Issue;
+  progres: boolean;
+  message?: string;
+}
+
+const RAISONS: Record<string, string> = {
+  plafond: "Plafond de dépense atteint : augmente le plafond pour reprendre.",
+  plafond_absent: "Aucun plafond n'est défini pour ce livre : fixe un plafond pour reprendre.",
+  echeance: "Passage terminé à l'échéance : le livre reprend seul au passage suivant.",
+  commande_en_attente: "Une demande attend : ce passage s'est arrêté pour la laisser passer.",
+  reserve_impossible: "La réserve d'argent n'a pas pu être enregistrée : aucun appel envoyé.",
+  modele_sans_prix: "Un modèle n'a pas de prix connu : aucun appel envoyé.",
+  credits: "Crédits épuisés chez le fournisseur : recharge-les pour reprendre.",
+};
+
+export async function ecrireLivre(
+  deps: DepsEcrireLivre,
+  entree: EntreePassage,
+): Promise<SortiePassage> {
+  const log = deps.log ?? (() => {});
+  const fin = (issue: Issue, progres: boolean, message?: string): SortiePassage => ({
+    issue,
+    progres,
+    ...(message === undefined ? {} : { message }),
+  });
+
+  // 1. Valider la commande.
+  let brut: unknown;
+  try {
+    brut = JSON.parse(entree.commande);
+  } catch {
+    return fin("panne", false, "La demande est illisible.");
+  }
+  const commande = lireCommande(brut);
+  if (commande === null) return fin("panne", false, "La demande est invalide.");
+  if (!LIVRE_RE.test(entree.livre) || commande.livre !== entree.livre) {
+    return fin("panne", false, "Cette demande ne concerne pas ce livre.");
+  }
+
+  // 2. L'appliquer une seule fois.
+  const appliquee = await deps.moteur.appliquer(commande, entree.passage);
+  if (appliquee.deja && entree.passage === 1) {
+    log("commande déjà traitée");
+    return fin("arrete", false, MESSAGE_DEJA_TRAITEE);
+  }
+  if (appliquee.refusee === true || appliquee.runId === null) {
+    return fin("arrete", false, appliquee.message);
+  }
+  const runId = appliquee.runId;
+
+  // 3. Reprendre les étapes coupées (bail 0 : un seul passage existe par livre), puis piloter.
+  await deps.moteur.recuperer(runId);
+  const avant = await deps.moteur.compterProgres(runId);
+
+  let cause: "etape" | "attente" | null = null;
+  const stopBefore = (stepKey: string): boolean => {
+    void stepKey;
+    if (deps.sonde.signal()) {
+      cause = "attente";
+      return true;
+    }
+    void deps.sonde.verifier();
+    if (deps.maintenant() >= entree.echeance.etape) {
+      cause = "etape";
+      return true;
+    }
+    return false;
+  };
+
+  const FORCE = Symbol("force");
+  const course = await Promise.race([
+    deps.moteur.piloter(runId, { stopBefore }),
+    deps.force.then(() => FORCE),
+  ]);
+  const apres = await deps.moteur.compterProgres(runId);
+  const progres = apres > avant;
+
+  const relais = async (raisonPanne: string): Promise<SortiePassage> => {
+    if (!progres) return fin("panne", false, MESSAGE_PANNE);
+    if (entree.passage >= PASSAGES_MAX) return fin("panne", true, MESSAGE_PASSAGES);
+    void raisonPanne;
+    await deps.relayer(entree.passage + 1);
+    return fin("a_relancer", true);
+  };
+
+  if (course === FORCE) {
+    log("arrêt forcé à l'échéance");
+    return relais("force");
+  }
+  const r = course;
+  if (cause === null && r.interrupted && deps.maintenant() >= entree.echeance.etape)
+    cause = "etape";
+
+  if (r.status === "completed") return fin("termine", progres);
+  if (r.status === "failed") {
+    return fin("panne", progres, `Une étape a échoué (${r.failed[0]?.stepKey ?? "?"}).`);
+  }
+
+  const motif = deps.garde.dernierMotif();
+  if (r.status === "paused_quota") {
+    if (motif === "commande_en_attente") {
+      await deps.moteur.poserRaison(runId, RAISONS["commande_en_attente"]!);
+      return fin("commande_en_attente", progres);
+    }
+    if (motif === "plafond" || motif === "plafond_absent") {
+      await deps.moteur.poserRaison(runId, RAISONS[motif]!);
+      return fin("plafond", progres);
+    }
+    if (motif === "echeance") {
+      await deps.moteur.poserRaison(runId, RAISONS["echeance"]!);
+      return relais("echeance");
+    }
+    if (motif !== null) {
+      await deps.moteur.poserRaison(runId, RAISONS[motif] ?? RAISONS["reserve_impossible"]!);
+      return fin("panne", progres, MESSAGE_PANNE);
+    }
+    await deps.moteur.poserRaison(runId, RAISONS["credits"]!);
+    return fin("credits", progres);
+  }
+
+  // Interrompu : par la limite d'étape, par un passage en attente, ou par le run lui-même.
+  if (cause === "attente") return fin("commande_en_attente", progres);
+  const run = await deps.moteur.lireRun(runId);
+  if (run.status === "cancelled") return fin("arrete", progres);
+  if (run.status === "paused_user")
+    return fin("attend_auteur", progres, run.pausedReason ?? undefined);
+  if (cause === "etape") return relais("etape");
+  return fin("panne", progres, MESSAGE_PANNE);
+}
