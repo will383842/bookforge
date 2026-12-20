@@ -42,27 +42,68 @@ function chromiumPreinstalle(): string | undefined {
   return undefined;
 }
 
-async function navigateur(): Promise<Browser> {
-  partage ??= (async () => {
-    try {
-      return await chromium.launch({ headless: true, executablePath: cheminChromium() });
-    } catch (erreur) {
-      const repli = chromiumPreinstalle();
-      if (repli === undefined) throw erreur;
-      return chromium.launch({ headless: true, executablePath: repli });
-    }
-  })();
+async function lancerReel(): Promise<Browser> {
+  try {
+    return await chromium.launch({ headless: true, executablePath: cheminChromium() });
+  } catch (erreur) {
+    const repli = chromiumPreinstalle();
+    if (repli === undefined) throw erreur;
+    return chromium.launch({ headless: true, executablePath: repli });
+  }
+}
+
+let lanceur: () => Promise<Browser> = lancerReel;
+
+/** Pour les tests seulement : un faux lanceur ; `undefined` remet le vrai et oublie le partagé. */
+export function utiliserLanceur(faux: (() => Promise<Browser>) | undefined): void {
+  lanceur = faux ?? lancerReel;
+  partage = undefined;
+}
+
+/**
+ * Le navigateur partagé. Un navigateur dont le lancement a échoué, ou qui s'est déconnecté (il a
+ * planté), est OUBLIÉ : l'essai suivant en relance un au lieu de rejouer la même panne.
+ */
+export async function navigateur(): Promise<Browser> {
+  if (partage === undefined) {
+    const lancement: Promise<Browser> = lanceur().then(
+      (b) => {
+        b.on("disconnected", () => {
+          if (partage === lancement) partage = undefined;
+        });
+        return b;
+      },
+      (erreur: unknown) => {
+        if (partage === lancement) partage = undefined;
+        throw erreur;
+      },
+    );
+    partage = lancement;
+  }
   return partage;
 }
 
 export async function fermerControle(): Promise<void> {
   if (partage === undefined) return;
-  const b = await partage;
+  const b = await partage.catch(() => undefined);
   partage = undefined;
-  await b.close();
+  await b?.close();
+}
+
+/**
+ * La police des schémas n'a pas pu être chargée dans le navigateur : la mesure serait fausse.
+ * C'est une PANNE de l'outil, pas un défaut du dessin : l'appelant la rejoue, il ne retire
+ * jamais un schéma pour elle (PR 61, deuxième passage, point 1).
+ */
+export class PoliceNonChargeeError extends Error {
+  constructor(message = "police des schémas non chargée : mesure impossible") {
+    super(message);
+    this.name = "PoliceNonChargeeError";
+  }
 }
 
 interface Mesure {
+  policeAbsente?: boolean;
   textes: number;
   problemes: Probleme[];
 }
@@ -77,7 +118,7 @@ const SCRIPT_MESURE = String.raw`(async () => {
   const police = [400, 600, 700].every((p) => document.fonts.check(p + ' 10px "IBM Plex Sans"', "aé"));
   const TOL = 0.15;
   const problemes = [];
-  if (!police) problemes.push({ type: "illisible", detail: "police des schémas non chargée : mesure impossible" });
+  if (!police) return { policeAbsente: true, textes: 0, problemes };
   const racine = document.querySelector("svg");
   if (racine === null) return { textes: 0, problemes: [{ type: "illisible", detail: "pas de <svg>" }] };
   const vb = racine.viewBox.baseVal;
@@ -137,6 +178,7 @@ export async function controlerSchema(svg: string): Promise<ResultatControle> {
   try {
     await page.setContent(`<!doctype html><body style="margin:0">${svg}</body>`);
     const mesure = (await page.evaluate(SCRIPT_MESURE)) as Mesure;
+    if (mesure.policeAbsente === true) throw new PoliceNonChargeeError();
     return {
       ok: mesure.problemes.length === 0,
       textesMesures: mesure.textes,

@@ -1371,6 +1371,18 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Lot A2 (vague 8, passages entre chapitres) : partiel — `clarte/passages.ts` et son test, purs, numérotation par position ; non branché.
 - 4b.1-A1 (partiel) : `clarte/groupes.ts` + test (groupes de trois, vagues, arrêt prioritaire), module pur non branché ; reste A2-A4 et 4b.1-B.
 
+## 6.2-B2 — schémas de « clarte-1 » dans le worker
+
+- Fait : I2 sur son chemin dédié (consigne en code, schéma ou refus, contrôle mécanique immédiat), rendu par le modèle de 6.2-A au format réel du livre, trois refus = retrait (texte et asset en une transaction, sans orpheline), schémas jugés avant l'assemblage, étape `CONTROLE-SCHEMAS` (seuls les passages modifiés sont rejugés), images EPUB approuvées seulement, figures retirées exclues des figures attendues, plafond de 8. Tests rouges avant le code ; `schemas.integration.test.ts` inscrit dans `gate.yml`. D-197.
+- Décisions : voir D-197.
+- Dette : libellé Studio de la source « modele » ; PNG imprimé réutilisé pour l'EPUB ; `preuves.integration.test.ts` échoue ici sur E2/E3 même sur la base (cause non élucidée en local, à lire dans le contrôle complet).
+
+## 6.2-B2 — corrections PR 61
+
+- Fait : les onze points, un test rouge avant chaque correction. Reprise du juge (verdict `passed` relu, reprise à la régénération, régénération payée relue) ; figure écartée jamais reproposée (`chapterVisuals`, I2, rendu, Studio) ; dessin impossible trois fois = retrait, une panne ne retire rien ; retrait prudent du renvoi (liste fermée, avant et après la balise) et doute écrit au journal du livre ; `update-visuals` sans W4-W6 ni jury (arête I5 vers ASSEMBLAGE = ordre) ; autres langues (T1 attend `CONTROLE-SCHEMAS`, balise et légende ôtées partout) ; piège `chiffre-schema` branché (simulé) ; `figKey` validée et fichiers écrits sous nom temporaire ; tests faibles renforcés. D-197 mise à jour en une seule version.
+- Décisions : D-197 (dont le lexique lu dans l'ordre d'insertion, cause d'un rouge intermittent de `preuves.integration.test.ts`).
+- Dette : la phrase de renvoi n'est cherchée qu'en français ; légende d'une autre langue reconnue seulement au format « Figure N — » ; une décision « replier-sur-gabarit » n'est pas conservée au verdict (une reprise après elle repasse par la régénération) ; le piège `chiffre-schema` n'est pas étalonné.
+
 ## 5.5-A1 — corrections PR 56, quatrième passage (la porte du temps)
 
 - Fait : section « PR 56, quatrième passage ». Tests rouges d'abord (32 refus, accepts, borne `g.debut <= cand.fin` du point 9, qui rougit avec `<`), puis `porte-temps.ts` (`porteDuTemps`, branchée avant tous les contrôles de valeurs de `corrections-faits.ts`), puis le test général (2 400 lignes engendrées, graine fixe, sans dépendance). Retirés : `refusDate`, repérage en vrac des mois, années lues comme quantités.
@@ -1385,6 +1397,26 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
 - Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
+
+## 6.2-B2 — corrections PR 61, deuxième passage
+
+- Fait : les points 0 à 9 de « PR 61, deuxième passage », un test rouge avant chaque correction, un commit par point (points 6 et 8 ensemble, même fonction). Fusion de `lot-1-clarte` (conflit `execute.ts` réglé en gardant l'`orderBy` de la PR 65, présent aussi dans `fabrication.ts`). Panne ≠ dessin impossible (compte des seuls dessins refusés dans `StepState.output`, police non chargée = panne). Renvoi pur en forme exacte, toute phrase mixte gardée et signalée. Régénération impossible = un essai. Un `AppEvent` à chaque retrait. Phrases de narration pour tout le plan `clarte-1`. Graphiques en nom temporaire. Reprise après repli sans régénérer. Empreinte après retraits. Une seule fonction d'acceptation du verdict.
+- Décisions : D-197 (point 12, une seule version), dont la limite acceptée d'une figure refusée par I2 puis reproposée en nouvelle édition.
+- Dette : le repli du juge est conservé en marque dans les reproches stockés (pas de colonne) ; les verdicts d'avant ce passage, `passed` avec une autre décision que « accepter », ne sont pas corrigés rétroactivement.
+
+## 6.2-B2 — PR 61, finitions
+
+- Fait : les sept points, un test rouge avant chaque correction, un commit par point, tout poussé sur `claude/tache-6-2b2-schemas` (PR en brouillon, aucune nouvelle PR). Fusion préalable de `lot-1-clarte`. Renvoi à un schéma retiré (phrase seule, hors liste, sans autre figure voisine) ; panne de mesure jamais ajoutée à la demande suivante ; navigateur mort ou non lancé oublié ; graphique relu après coupure et journal « Graphique » ; rendu impossible = trois essais avant retrait ; juge de couverture strict en `clarte-1` ; trois tests manquants (rougissent sans la ligne protégée). D-197 mise à jour (point 13).
+- Non fait : aucun des sept points.
+- Vérifié en local : typecheck, eslint et prettier sur tous les fichiers touchés ; suite `vitest` complète avec PostgreSQL et Redis locaux : 5889 réussis, 13 échecs hors périmètre (2 de `recette.integration.test.ts`, déjà rouges avant mes changements ; 8 de restauration PostgreSQL, `pg_dump` hors du PATH ; 3 d'epubcheck, outil absent).
+- Non vérifié : `pnpm gate` complet et workflows GitHub (non lancés, facturation) ; les 13 échecs ci-dessus n'ont pas été élucidés ; Chromium préinstallé de révision différente de celle attendue par Playwright (lien symbolique hors dépôt), donc résultat provisoire.
+
+## 6.2-B2 — PR 61, dernières corrections
+
+- Fait : les six points, un test rouge avant chaque correction (point 5 : test réel, rouge sans le garde `policeAbsente`, vérifié par mutation), un commit par point, tout poussé sur `claude/tache-6-2b2-schemas` (PR en brouillon, aucune nouvelle PR). Fusion préalable de `origin/lot-1-clarte`. Graphique régénéré : une clé par essai en `clarte-1`, réponse aux chiffres non sourcés neutralisée, ancienne chaîne inchangée ; renvoi gardé près d'une autre balise du même paragraphe ou sous une puce (la garde `ELEMENT_DE_LISTE` directe, inutile, est retirée) ; trois essais au rendu comptés dans `output` ; verdict de couverture = décision effective ; police absente relevée dans un vrai Chromium. D-197 mise à jour (point 14).
+- Non fait : rien des six points.
+- Vérifié en local : typecheck, eslint et prettier sur les fichiers touchés ; `schemas.integration.test.ts` sur PostgreSQL 16 et Redis locaux : 55 tests exécutés, 55 réussis, 0 ignoré ; `vitest` sur `apps/worker` et `packages/visuals` : 1815 réussis, 3 ignorés, 2 échecs (`recette.integration.test.ts`, « MANUSCRIT-COMPLET » absent), identiques sur `d9c2007` avant mes changements, cause non élucidée.
+- Non vérifié : `pnpm gate` complet, suite des autres paquets, workflows GitHub (non lancés, facturation) ; les 2 échecs ci-dessus ; Chromium préinstallé de révision différente de celle attendue par Playwright (liens symboliques hors dépôt), donc résultat provisoire.
 
 ## PR 64 — quatrième passage (D-196 mise à jour)
 
@@ -1449,3 +1481,4 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : `context.ts` (faits filtrés avec réserve, histoires avec statut, récits de l'auteur dans `histoiresConnues`, `faitsEcartes`), `clarte/consignes.ts` (blocs R1-R4, W5, règles E2/E3, empreinte), `clarte/fiche.ts` (`faitsEcartes`), tests `clarte/faits-histoires.test.ts` écrits rouges d'abord. D-161 provisoire.
 - Dette : (l'appel `faitsEcartes(ctx)` dans `controlerFichesA4` est branché par le pilote) ; le brief n'a pas de nature « inventée » pour les récits.
 - Vérifié en local : tests worker et prompts (test d'or inchangé), typecheck, eslint, prettier. Échecs d'environnement seulement (Chromium, Redis, pg_dump). Pas de base Postgres, pas de `pnpm gate`, aucun workflow lancé.
+- PR 61, recette : fusion de lot-1-clarte ; `recette.integration.test.ts` rouge car le manuscrit complet passe désormais par I1→I5 (D-197) — test aligné sur `chaine.integration.test.ts` (arrêt avant I6, fixtures I2/I5), pas de code touché. Vérifié en local sur base Postgres : recette + chaîne 19/19.

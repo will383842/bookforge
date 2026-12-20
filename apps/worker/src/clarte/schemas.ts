@@ -231,3 +231,15 @@ export function contexteDuJugeSchema(e: EntreeContexteJuge): string {
     autres.length === 0 ? "Aucun autre schéma dans ce livre." : autres.map(resume).join("\n\n"),
   ].join("\n");
 }
+
+/**
+ * Le dessin d'un schéma est refusé au RENDU : l'étape est rejouée (même règle des trois essais
+ * qu'ailleurs, PR 61 finitions point 5), le retrait ne vient qu'au troisième. Reconnue par son
+ * type, jamais par le texte du message.
+ */
+export class DessinARefaireError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DessinARefaireError";
+  }
+}

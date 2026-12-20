@@ -753,17 +753,16 @@
         {
           "id": "6.2",
           "titre": "Schémas clairs et accordés au texte",
-          "statut": "en_audit",
+          "statut": "fait",
           "repo": "bookforge",
-          "pr": 28,
+          "pr": 61,
           "poids": 10,
           "dep": "6.1, 2.1",
           "qui": "Sonnet (cloud)",
           "concretement": "Mêmes mots et chiffres que le passage, lisibles sur papier et téléphone, retirés proprement si besoin.",
           "pourquoi": "Un schéma doit aider à comprendre.",
-          "date_fait": null,
-          "date_prevue": "2026-12-26",
-          "partiel": true
+          "date_fait": "2026-12-20",
+          "date_prevue": "2026-12-26"
         },
         {
           "id": "6.3",

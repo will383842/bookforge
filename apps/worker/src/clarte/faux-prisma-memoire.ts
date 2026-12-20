@@ -256,6 +256,8 @@ export function creerFauxPrisma(): FauxPrisma {
     book: modele("book"),
     mold: modele("mold"),
     judgeDefinition: modele("judgeDefinition"),
+    // 6.2-B2 : les schémas lisent et écrivent les visuels du livre.
+    asset: modele("asset"),
   };
 
   // Le moule « guide » et la persona des seeds, comme en base après `runSeeds`.
