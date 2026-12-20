@@ -83,13 +83,19 @@ describe("les onglets d'un livre", () => {
     ];
     const { nouveaux, anciens: gardes } = ongletsVisibles(anciens);
     // « couverture » est déjà un ancien onglet : pas de doublon ; les autres sont neufs.
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "lire", "amazon"]);
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "lire", "schemas", "amazon"]);
     expect(gardes).toEqual(anciens);
   });
 
   it("affiche un onglet neuf disponible qui n'existait pas avant", () => {
     const { nouveaux } = ongletsVisibles([{ cle: "", libelle: "Manuscrit" }]);
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "lire", "couverture", "amazon"]);
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual([
+      "suivi",
+      "lire",
+      "schemas",
+      "couverture",
+      "amazon",
+    ]);
   });
 });
 
