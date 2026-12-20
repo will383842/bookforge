@@ -204,6 +204,31 @@ describe("source d'exemples : traces des commandes (commandesTraitees)", () => {
   });
 });
 
+describe("source d'exemples : refus tardif d'une langue", () => {
+  const ajout = (id: string, code: string): Commande => ({
+    version: 1,
+    id,
+    livre: "ex-termine",
+    type: "ajouter_langues",
+    langues: [{ code, titreTraduit: null, plafondCentimes: 2000 }],
+  });
+  const trace = async (s: ReturnType<typeof creerSourceExemples>, id: string) => {
+    const r = await s.lireLivre("ex-termine");
+    return r.ok ? r.valeur.commandesTraitees.find((t) => t.id === id) : undefined;
+  };
+
+  it("la langue refusée par le moteur : envoyée, puis refusée avec une raison ; les autres passent", async () => {
+    const s = creerSourceDeTest();
+    const refusee = "cmd-00000000-0000-4000-8000-0000000000a1";
+    const bonne = "cmd-00000000-0000-4000-8000-0000000000a2";
+    expect((await s.envoyer(ajout(refusee, "nl"))).statut).toBe("envoyee");
+    expect((await s.envoyer(ajout(bonne, "es"))).statut).toBe("envoyee");
+    expect(await trace(s, refusee)).toBeUndefined();
+    expect(await trace(s, refusee)).toMatchObject({ resultat: "refusee" });
+    expect(await trace(s, bonne)).toMatchObject({ resultat: "acceptee" });
+  });
+});
+
 describe("source d'exemples : livre du cache", () => {
   it("rend la donnée avec sa date, marquée « du cache » et hors ligne", async () => {
     const r = await creerSourceDeTest().lireLivre("ex-credits-epuises");
