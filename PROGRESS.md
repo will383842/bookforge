@@ -1163,6 +1163,13 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
 
+## 2026-12-19 · 3.8h Amazon : corrections PR 32
+
+Fait : refusion lot-1-clarte, PR 16, 3.8e ; lien produit ; envoi retrouvé après F5 et nouvel essai
+après refus ; clé par langue ; cache = copie/téléchargement/envoi désactivés ; catégories « 3 au
+plus » ; format de fiche ; avertissements ; déclarations ; empreinte du contrat ; fin du sondage ;
+titre rapproché ; Playwright `amazon-github.spec.ts`. Dette : voir DECISIONS.md.
+
 ### 3.8b — corrections PR 24 (19/12)
 
 Fait : points 1 à 20 de CORRECTIONS-PR.md (voir D-161b). Test `source.test.ts` « télécharge » réparé
