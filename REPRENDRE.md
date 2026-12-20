@@ -7,14 +7,14 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 4 h
+## État au 20/12/2026, 4 h 15
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #1 à #45, #47 à #55, #57. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
-- **#65 (D-201), à fusionner en premier** : le glossaire était lu sans ordre, ce qui rendait `preuves.integration.test.ts` instable ; corrige aussi un essai « Langues » qui agissait avant que la page réponde.
-- Vague 8, modules purs relus « OUI » : #58 (5.3-A), #59 (5.4-A), #60 (4b.1-A2), #66 (4b.1-A1). Fusion dès que le contrôle complet est vert ; rouge sur un des deux tests ci-dessus = fusionner la base après #65 et relancer.
-- #56 (5.5-A1) et #61 (6.2-B2) : corrections en cours, puis complet vert sur la tête finale et relecture Opus ciblée. #62 (4a.3-B) : complet en cours, puis vérification courte.
-- #63 (3.2-b, `trig_011MCc2Ezxv8Uk1D2XEP1gJt`) et #64 (5.2-B, seule migration, `trig_01X4xxnm2yLjYpCcetZuyF7B`) : refusées par Opus, corrections en cours, puis relecture Opus ciblée.
+- Fusionnées : #1 à #45, #47 à #55, #57 à #59, #65 (glossaire, D-201), #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
+- #60 (4b.1-A2) et #62 (4a.3-B, D-195) : relues « OUI », mises à jour avec #65, complets en cours ; fusion dès vert.
+- #56 (5.5-A1) : quatrième passage fait, règle fermée sur les dates (`porte-temps.ts`) ; complet et relecture Opus en cours.
+- #61 (6.2-B2) et #64 (5.2-B, seule migration) : corrections finies, complets et relectures Opus ciblées en cours.
+- #63 (3.2-b, `trig_011MCc2Ezxv8Uk1D2XEP1gJt`) : corrections en cours (points 1 à 4 livrés), puis relecture Opus ciblée.
 - Ensuite : 3.3-b, puis #46 (complet vert, retenue jusqu'à 3.3-b), puis 6.9 ; 4a.2-B, 4a.1-B, 4a.5 ; puis 4b.1-B, 5.3-B, 5.4-B (pièges au § 13 de `CONSIGNES-VAGUE-8.md`).
 - `claude/livre-yml-vers-main` est à rafraîchir après 3.2-b et 3.3-b.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.

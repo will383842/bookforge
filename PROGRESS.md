@@ -1305,6 +1305,7 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : les 6 points de « PR 48, second passage » et la note finale (D-184), un test rouge avant chaque correction. Relais en objet plat de textes ; pause posée avant le relais et run « running » orphelin repris ; issue `refusee` (job en échec) ; contrôle du passage refait par l'exécution en cours ; test de bout en bout sur la vraie base (vraie garde, vrai `driveRun`) ; mineurs (journal par code, `poserRaison` des arrêts durs, `GH_TOKEN` retiré de « Arrêter », `DEBUT_MS` sans repli, tests `lireEvenement` et `avantForfait`, rejet non géré rouge sans correctif, commentaires et écart (a) de D-184).
 - Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
 - Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.
+- 4b.1-A1 (partiel) : `clarte/groupes.ts` + test (groupes de trois, vagues, arrêt prioritaire), module pur non branché ; reste A2-A4 et 4b.1-B.
 
 ## 6.2-B2 — schémas de « clarte-1 » dans le worker
 

@@ -8293,3 +8293,11 @@ Sous l'option `chaine: "clarte-1"` seulement. Sans elle : Mermaid, plan et empre
 9. _Solidité._ `figKey` validée (lettres, chiffres, `_`, `-`, 64 signes au plus) avant toute écriture de fichier ; les fichiers d'un nouveau dessin sont écrits sous un nom temporaire puis renommés, APRÈS avoir remis `approved` à faux. La sortie d'I2 est revérifiée par `sortieSchemaSchema` (un format Mermaid n'est jamais accepté).
 10. _Piège `chiffre-schema`._ Branché : jugé par `J3-exactitude` et `X-exactitude`, qui reçoivent le schéma lié en contexte. Simulé seulement, aucun appel payant ; à étalonner après l'essai 1.7. Le PNG du schéma est dessiné en mode imprimé pour l'EPUB aussi (pas de rendu liseuse séparé).
 11. _Ordre du lexique (écart, `execute.ts`, `buildContext`)._ Le lexique du livre est lu avec `orderBy: createdAt, id` : sans lui, Postgres rendait l'ordre alphabétique ou l'ordre d'insertion selon les statistiques de la base, et la demande figée de `preuves.integration.test.ts` (E2/E3 sans l'option) changeait d'empreinte une fois la base « sale » (contrôle complet rouge sur cette seule cause, valeurs identiques en local avec une base déjà utilisée). L'ordre choisi est l'ordre d'insertion, celui des valeurs figées : aucun instantané touché.
+
+## D-201 — Le glossaire est lu dans un ordre fixe
+
+**Quoi.** Les trois lectures du glossaire (`buildContext` dans `execute.ts`, deux dans `fabrication.ts`) trient par date de création puis par identifiant.
+
+**Pourquoi.** Sans tri, Postgres rendait tantôt l'ordre d'insertion, tantôt celui de l'index. La demande envoyée et son empreinte changeaient donc sans raison : `preuves.integration.test.ts` échouait par moments, et un livre repris après une coupure pouvait repayer une réponse déjà payée.
+
+**Impact.** Valeurs figées inchangées, aucune migration. Un test impose un ordre différent de l'insertion et de l'alphabet.

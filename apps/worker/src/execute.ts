@@ -587,12 +587,11 @@ export async function buildContext(
           persona: true,
           narration: true,
           series: { select: { sharedBible: true } },
-          // Ordre d'INSERTION, dit explicitement : sans `orderBy`, le planificateur de Postgres choisit
-          // l'ordre (balayage de l'index unique = ordre alphabétique) selon les statistiques de la base,
-          // et le même livre produisait deux demandes (donc deux empreintes) différentes.
           glossary: {
-            select: { term: true, approved: true, definition: true, language: true },
+            // Ordre explicite : sans lui la demande, son empreinte et la relecture d'une réponse
+            // déjà payée dépendent du plan choisi par Postgres (D-201).
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { term: true, approved: true, definition: true, language: true },
           },
         },
       },

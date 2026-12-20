@@ -163,6 +163,45 @@ describe("sans l'option : demande et empreinte figées, par executeStep", () => 
   }
 });
 
+describe("le glossaire arrive toujours dans le même ordre (D-201)", () => {
+  it("suit la date de création, jamais l'ordre de lecture de la base", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, "Guide au glossaire");
+    const { runId } = await launchRun(client, { bookId });
+    // Ni l'ordre d'insertion (a, b, c) ni l'ordre alphabétique (a, b, c) : seul le tri le donne.
+    for (const [term, minute] of [
+      ["a", 2],
+      ["b", 3],
+      ["c", 1],
+    ] as const) {
+      await client.glossaryEntry.create({
+        data: {
+          bookId,
+          language: "fr",
+          term,
+          definition: `Définition de ${term}.`,
+          firstChapter: 1,
+          createdAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+        },
+      });
+    }
+    const gateway = createMockGateway({ fixtures: {}, loadFromDisk: false });
+    const deps: ExecutorDeps = { prisma: client, gateway, templates: TEMPLATES, log };
+    const etape: RunPlanStep = {
+      key: "E2:chapitre:1",
+      dependsOn: [],
+      cost: 1,
+      queue: "llm",
+      mechanical: false,
+      humanGate: false,
+      chapterIndex: 1,
+    };
+    const { ctx: contexte } = await buildContext(deps, runId, etape);
+    expect(contexte.glossary).toEqual(["c", "a", "b"]);
+    expect(contexte.glossaryEntries.map((entree) => entree.term)).toEqual(["c", "a", "b"]);
+  }, 60_000);
+});
+
 describe("clarte-1 : la passe de réécriture reçoit le bloc par appliquerPasse", () => {
   it("la demande de W3 contient le bloc et la fiche du chapitre", async (ctx) => {
     const client = exige(ctx, prisma, "base");
