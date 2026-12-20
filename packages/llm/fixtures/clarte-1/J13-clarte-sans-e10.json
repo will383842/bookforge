@@ -1,0 +1,49 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "surlignabilite",
+      "score": 9.2,
+      "reason": "Deux à trois phrases marquantes par chapitre, intégrées naturellement au raisonnement plutôt que posées en exergue."
+    },
+    {
+      "criterion": "promesse",
+      "score": 9.0,
+      "reason": "Promesse nette (prouver sa sauvegarde), ennemi commun identifié (le dispositif silencieux), idée contre-intuitive assumée (tout se joue au retour)."
+    },
+    {
+      "criterion": "partage",
+      "score": 8.9,
+      "reason": "Trois idées se racontent le soir même : le nuage recopie vos erreurs, trois copies dont l'original, le test des quarante minutes."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "surlignabilite",
+      "severity": "mineur",
+      "quote": "Une sauvegarde jamais restaurée est une hypothèse, pas une protection.",
+      "location": "chapitre 3, récapitulatif",
+      "explanation": "La meilleure phrase du livre n'apparaît sous sa forme la plus frappante que dans un récapitulatif de fin, où on la surligne moins qu'en plein texte.",
+      "suggestion": "La faire porter une fois par le corps du texte du premier chapitre."
+    },
+    {
+      "criterion": "partage",
+      "severity": "mineur",
+      "quote": "Elle tient en trois chiffres.",
+      "location": "chapitre 2, ouverture",
+      "explanation": "La formule la plus partageable est attribuée à « la profession » : l'approprier à la voix de l'auteur la rendrait plus citable.",
+      "suggestion": "Assumer la formule en voix propre, la source en note."
+    },
+    {
+      "criterion": "promesse",
+      "severity": "mineur",
+      "quote": "Les dispositifs de sauvegarde ne préviennent pas quand ils s'arrêtent.",
+      "location": "chapitre 1, l'ennemi commun",
+      "explanation": "L'ennemi commun (le silence des dispositifs) est nommé au chapitre 1 puis moins ravivé dans le chapitre 2, où la promesse marketing s'appuie surtout sur la règle.",
+      "suggestion": "Rappeler l'ennemi commun en une phrase au cœur du chapitre 2."
+    }
+  ],
+  "strengths": [
+    "Le renversement final donne au lecteur une histoire à raconter, pas seulement un conseil."
+  ],
+  "summary": "Les ingrédients du bouche-à-oreille sont réunis ; trois placements de phrases-choc peuvent encore monter d'un cran."
+}
