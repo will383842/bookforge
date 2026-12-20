@@ -544,6 +544,29 @@ function passageDuVisuel(ctx: RunContext, visuel: PlannedVisual): string {
   return passageDeLaFigure(piece?.content ?? "", visuel.figKey);
 }
 
+/**
+ * Le passage d'une figure tel qu'il est EN BASE maintenant. Les retraits de l'étape réécrivent
+ * des chapitres : l'empreinte d'un schéma gardé se calcule sur ce texte-là, sinon CONTROLE-SCHEMAS
+ * rejugerait un schéma que personne n'a ciblé (PR 61, 2e passage, point 7).
+ */
+async function passageApresRetraits(
+  deps: ExecutorDeps,
+  ctx: RunContext,
+  visuel: PlannedVisual,
+): Promise<string> {
+  const chapitre = await deps.prisma.chapter.findFirst({
+    where: {
+      bookId: ctx.bookId,
+      language: "fr",
+      position: POSITION_CHAPITRE_1 + visuel.chapterPosition - 1,
+    },
+    select: { currentVersion: { select: { content: true } } },
+  });
+  return chapitre?.currentVersion === null || chapitre === null
+    ? passageDuVisuel(ctx, visuel)
+    : passageDeLaFigure(chapitre.currentVersion?.content ?? "", visuel.figKey);
+}
+
 /** Le schéma du modèle gardé dans `Asset.sourceCode` (JSON), ou `undefined` si illisible. */
 function schemaDeLAsset(asset: { sourceCode: string | null }): SchemaVisuel | undefined {
   if (asset.sourceCode === null) return undefined;
@@ -996,6 +1019,12 @@ async function runJ11ControlClarte(
       resultat.passages[figKey] = empreintePassage(passage);
     }
   }
+  for (const figKey of Object.keys(resultat.passages)) {
+    const visuel = visuels.find((candidate) => candidate.figKey === figKey);
+    if (visuel !== undefined) {
+      resultat.passages[figKey] = empreintePassage(await passageApresRetraits(deps, ctx, visuel));
+    }
+  }
   resultat.retires = await figKeysEcartees(prisma, ctx.bookId);
   return resultat;
 }
@@ -1049,6 +1078,12 @@ export async function runControleSchemas(
       resultat,
     });
     if (issue === "approuve") sortie.passages[figKey] = empreinte;
+  }
+  for (const figKey of Object.keys(sortie.passages)) {
+    const visuel = visuels.find((candidate) => candidate.figKey === figKey);
+    if (visuel !== undefined) {
+      sortie.passages[figKey] = empreintePassage(await passageApresRetraits(deps, ctx, visuel));
+    }
   }
   sortie.retires = await figKeysEcartees(prisma, ctx.bookId);
   return sortie;

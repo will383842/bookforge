@@ -37,7 +37,13 @@ import {
   runJ11Control,
   runVisualRender,
 } from "../visuals";
-import { figKeysEcartees, figKeysRetirees, retirerSchemaDuLivre } from "./schemas-livre";
+import {
+  empreintePassage,
+  figKeysEcartees,
+  figKeysRetirees,
+  passageDeLaFigure,
+  retirerSchemaDuLivre,
+} from "./schemas-livre";
 import { figKeysAttendues, imagesPourEpub } from "../fabrication";
 
 const log = createLogger({ name: "clarte-schemas-integration", level: "error" });
@@ -772,6 +778,55 @@ describe("reprise après « replier-sur-gabarit » et verdict ambigu (PR 61, 2e 
       (await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).approved,
     ).toBe(false);
   }, 240_000);
+});
+
+describe("empreinte après les retraits (PR 61, 2e passage, point 7)", () => {
+  it("l'empreinte d'un schéma gardé est calculée sur le texte APRÈS les retraits : pas de rejugement inutile", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre empreinte");
+    for (const [n, fixture] of [
+      [1, "I2-clarte-regle.json"],
+      [2, "I2-clarte-cycle.json"],
+    ] as const) {
+      const { gateway } = passerelle(() => ({ ok: true, data: lire(fixture) }));
+      await executeStep({ ...deps, gateway }, runId, etape(`I2:visuel:${n}`));
+      const { ctx: c } = await buildContext(deps, runId, etape(`RENDU:visuel:${n}`));
+      await runVisualRender(deps, runId, c, n);
+    }
+    // La balise de « règle » se retrouve juste avant celle du cycle, dans le chapitre du cycle.
+    const chap = await client.chapter.findFirstOrThrow({
+      where: { bookId, language: "fr", position: 4 },
+      select: { id: true, currentVersion: true },
+    });
+    const cur = chap.currentVersion!;
+    const v = await client.chapterVersion.create({
+      data: {
+        chapterId: chap.id,
+        number: cur.number + 9,
+        content: cur.content.replace(
+          `{{fig:${CYCLE}}}`,
+          `{{fig:${CYCLE}}}\n\nVoir le schéma ci-dessous.\n\n{{fig:${REGLE}}}\n\nUn mot.`,
+        ),
+        wordCount: cur.wordCount,
+        producedBy: "test",
+        diffFromId: cur.id,
+      },
+    });
+    await client.chapter.update({ where: { id: chap.id }, data: { currentVersionId: v.id } });
+    const { gateway } = passerelle((appel) => {
+      if (appel.promptKey === "I2-concepteur-schema")
+        return { ok: true, data: lire("I2-clarte-regle.json") };
+      const refuse = appel.stepKey.includes(REGLE);
+      return { ok: true, data: verdict(refuse ? REGLE : CYCLE, !refuse) };
+    });
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway }, runId, c5)) as {
+      passages?: Record<string, string>;
+    };
+    const final = await contenuDuChapitre(client, bookId, 4);
+    expect(final).not.toContain(`{{fig:${REGLE}}}`);
+    expect(r.passages?.[CYCLE]).toBe(empreintePassage(passageDeLaFigure(final, CYCLE)));
+  }, 300_000);
 });
 
 describe("une figure écartée ne revient pas (PR 61, point 2)", () => {
