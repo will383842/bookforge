@@ -243,6 +243,25 @@ describe("ouvertures à provisionner", () => {
     ).toEqual([o(C, 2), o(B, 2)]);
   });
 
+  it("repli sur une archive plus ancienne : les marques fermées comptent aussi (la fin propre s'appuyait sur l'archive illisible)", () => {
+    // C est illisible : la fin propre qui a fermé les marques de B et de C s'appuyait sur C.
+    expect(
+      ouverturesAProvisionner({
+        ouvertures: [o(B, 2, true), o(C, 2, true)],
+        restauree: B,
+        sauvegardes: liste,
+      }),
+    ).toEqual([o(C, 2, true), o(B, 2, true)]);
+    // Sans repli (B est la plus récente), une marque fermée n'ajoute rien.
+    expect(
+      ouverturesAProvisionner({
+        ouvertures: [o(C, 3, true)],
+        restauree: C,
+        sauvegardes: liste,
+      }),
+    ).toEqual([]);
+  });
+
   it("une même marque n'est jamais comptée deux fois", () => {
     expect(
       ouverturesAProvisionner({

@@ -27,10 +27,14 @@ export function ouverturesAProvisionner(options: {
   // de l'archive restaurée (comprise) à la plus récente. Retour de S2 illisible à S1 = deux
   // provisions (S1 et S2). Une même marque (archive + passage) n'est jamais comptée deux fois. Une
   // marque sur une archive absente du dépôt est ignorée. Ordre : la plus récente d'abord.
+  // Repli (rang > 0 : une archive plus récente existe mais n'est pas lisible) : la fin propre qui
+  // fermait les marques s'appuyait sur ELLE. Une marque fermée ne prouve plus rien : elle compte
+  // comme ouverte (borne : une provision par marque, au plus une par archive gardée).
+  const repli = rang > 0;
   const vues = new Set<string>();
   const retenues: Ouverture[] = [];
   for (const o of options.ouvertures) {
-    if (o.fermee || !concernees.has(o.sauvegarde)) continue;
+    if ((o.fermee && !repli) || !concernees.has(o.sauvegarde)) continue;
     const cle = `${o.passage}|${o.sauvegarde}`;
     if (vues.has(cle)) continue;
     vues.add(cle);
