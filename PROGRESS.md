@@ -1317,6 +1317,14 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-194 complétée (points 1 à 11, dont deux écarts dits : numéro de passage gardé en plus au point 9, test « réserve unique » réécrit au point 7).
 - Dette : gabarits non extraits au commit de départ, `depenseIncertaine` non affichée, raison de pause hors archive (3.3-b) ; `livre.yml` jamais exécuté.
 
+## 3.2-b — corrections PR 63, deuxième passage (D-194)
+
+- Fait : les 7 points de « PR 63, deuxième passage » (CORRECTIONS-PR.md), test rouge avant chaque correction, un commit par point, poussés un à un après fusion de `lot-1-clarte`. (1) marque posée AVANT l'envoi de l'archive, quatre tests jusqu'à la restauration ; (2) base de l'enveloppe = plus petit des montants lus avant et après la copie, ligne par ligne ; (3) une provision par archive présente et marquée ouverte ; (4) une reprise sans appel payant (compteur de la garde à 0) ferme ses marques ; (5) refus qui termine le travail : limite écrite dans D-194, pas de code ; (6) `docker` et `tar` sans `GH_TOKEN` ; (7) simulation de 2 000 suites à graine fixe (argent connu >= dépensé après chaque reprise), qui rougit sans le point 1, 2 ou 3 (vérifié par mutation). La simulation a trouvé un trou, corrigé : après une fin propre dont l'archive est illisible, le repli oubliait la dépense ; en repli, les marques fermées comptent.
+- Décisions : D-194 complétée (règle de la marque changée, limites dites).
+- Local : prettier, eslint, typecheck (racine et studio), vitest `scripts` et `tests/integration/sauvegarde-livre` verts avec PostgreSQL 16 et Redis locaux ; aucun workflow lancé.
+- Non vérifié : suite complète rouge sur 10 fichiers sans lien avec ces changements (Chromium Playwright absent, epubcheck/Java, `restore.integration`, `etat-livre.integration`, `visuals.casseur` : constaté aussi sans mes changements pour ce dernier) ; `livre.yml` jamais exécuté ; build du worker et e2e non joués.
+- Dette : une provision vaut 6 $ : une réserve unique de plus de 6 $ cumulée avec l'illisibilité de l'archive suivante peut être sous-comptée (D-194) ; refus qui termine le travail non sauvegardé.
+
 ## 4a.3-B — la recette de style dans les demandes (D-195)
 
 - Fait : `clarte/recette.ts` (`recettePourPrompt`, `plageHistoires`, `neutraliser` déplacée), blocs recette dans A1, A3, A4, E2, E3, E5 ; E2 remplace la règle de scène concrète ; règles d'E3 réécrites (réponse dans le chapitre, tension seulement entre chapitres) ; recette dans l'empreinte ; plage d'histoires contrôlée sur les fiches d'A4 ; tests des raccordements `alignerChaine` et `briefValide` de la PR 51 (mutation vérifiée) ; tests rouges avant le code.
