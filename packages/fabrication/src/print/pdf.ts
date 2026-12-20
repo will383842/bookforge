@@ -304,6 +304,7 @@ export function buildPrintHtml(
       livre.pieces.reduce((total, piece) => total + piece.content.split(/\s+/).length, 0),
       // + faux-titre/page de titre + copyright, composés par ce générateur.
       livre.pieces.length + 2,
+      options.format?.id,
     );
   const reglages =
     options.format === undefined

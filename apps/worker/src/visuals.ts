@@ -30,7 +30,7 @@ import {
   type VisualVerdict,
   plafondDeMentions,
 } from "@bookforge/shared";
-import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
+import { DEFAULT_TRIM, estimatePageCount, formatDuLivre } from "@bookforge/fabrication";
 import {
   applyCharteToSvg,
   buildFallbackSvg,
@@ -1408,7 +1408,11 @@ function geometriePourCouverture(
   const mots = ctx.pieces.reduce((total, piece) => total + piece.wordCount, 0);
   const pageCount =
     compteReel ??
-    estimatePageCount(mots > 0 ? mots : ctx.options.targetWords, ctx.pieces.length + 6);
+    estimatePageCount(
+      mots > 0 ? mots : ctx.options.targetWords,
+      ctx.pieces.length + 6,
+      formatDuLivre(ctx.trimFormat)?.id,
+    );
   const { geometry: attendue } = expectedCoverGeometryForFormat({
     trimFormat: ctx.trimFormat,
     paper: DEFAULT_TRIM.paper,
