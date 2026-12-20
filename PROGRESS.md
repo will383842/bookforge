@@ -1276,6 +1276,12 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
 
+## 3.3-c — accord de la commande « lancer » et du bref (D-189)
+
+- Fait : limites lues dans le bref ; promesse et place d'Axion-IA.com (commande, bref, assistant, récapitulatif) ; anciens brouillons toujours lus ; types de l'assistant acceptés par le moteur ; test d'accord aux limites exactes (dans les `exigences` de `gate.yml`) ; parcours Playwright mis à jour.
+- Décisions : D-189.
+- Dette : Playwright non exécuté hors du contrôle complet (pas de base ici) ; branchement du lancement = 3.3-b.
+
 ## 4a.4-B — branchement de la chaîne « clarte-1 »
 
 - Fait : test d'or de l'ancienne chaîne (avant tout code), option `chaine` relue par `optionsFromBook`, bloc de consignes A4/E2/E3/passes, contrôle des fiches d'A4 avec reprise, plan sans E8/E10, `punchLines` sans liste, `ctx.launchBrief`/`bookType`/`recette`. D-187.
@@ -1311,3 +1317,7 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : fusion de `lot-1-clarte` ; E3 : la Fin de la recette règle la conclusion puis une seule phrase ouvre sur la suite (dernier chapitre : aucune) ; E2 : « Place du principe » concerne le chapitre, phrase d'ouverture à un seul sens ; E3 ne reçoit pas le champ « Ouverture » ; tests des textes complets d'E2 et d'E3 pour chaque style, test d'empreinte à règle réécrite, test d'intégration pour deux styles. `execute.ts`, `VERSION_CLARTE`, gabarits et ancienne chaîne inchangés.
 - Décisions : D-195 complétée.
 - Dette : test d'intégration non exécuté hors CI (pas de base locale) ; texte des règles toujours provisoire (essai 1.7).
+- 4b.1-A1 (partiel) : `clarte/groupes.ts` + test (groupes de trois, vagues, arrêt prioritaire), module pur non branché ; reste A2-A4 et 4b.1-B.
+
+- Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
+- Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
