@@ -1929,3 +1929,213 @@ describe("PR 56 troisième passage, point 10 : saisons et jours en lettres", () 
     expect(p.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 quatrième passage : la porte du temps (D-190)", () => {
+  const MSG = "date ou durée à vérifier à la main";
+  const essai = (avant: string, apres: string, faits: FaitPourPrompt[], langue = "fr") =>
+    preparerCorrections(
+      rapport([constat({ claim: avant, suggestedText: apres, kind: "nombre" })]),
+      [piece(1, avant)],
+      faits,
+      langue,
+    );
+  const OUVERT = [fait("o", "Ouvert le 4 mars 2021.")];
+
+  const refus: [string, string, string, FaitPourPrompt[], string?][] = [
+    ["le trois mars", "Ouverte le 3 mars 2020.", "Ouverte le trois mars 2021.", OUVERT],
+    ["le premier mars", "Ouverte le 3 mars 2020.", "Ouverte le premier mars 2021.", OUVERT],
+    ["la veille du", "Ouverte le 3 mars 2020.", "Ouverte la veille du 4 mars 2021.", OUVERT],
+    ["fin 2021", "Ouverte le 3 mars 2020.", "Ouverte fin 2021.", OUVERT],
+    ["second semestre", "Ouverte le 3 mars 2020.", "Ouverte au second semestre 2021.", OUVERT],
+    ["avant 2021", "Ouverte le 3 mars 2020.", "Ouverte avant 2021.", OUVERT],
+    ["l'an dernier", "Ouverte le 3 mars 2020.", "Ouverte l'an dernier.", OUVERT],
+    ["deux mille vingt", "Ouverte le 3 mars 2020.", "Ouverte en deux mille vingt.", OUVERT],
+    [
+      "the fifth of March",
+      "Opened on March 3, 2020.",
+      "Opened on the fifth of March 2021.",
+      OUVERT,
+      "en",
+    ],
+    ["late 2021", "Opened on March 3, 2020.", "Opened late 2021.", OUVERT, "en"],
+    ["juill. 2021", "Ouverte le 3 mars 2020.", "Ouverte en juill. 2021.", OUVERT],
+    ["fév. 2021", "Ouverte le 3 mars 2020.", "Ouverte en fév. 2021.", OUVERT],
+    ["in may 2021", "Opened on March 3, 2020.", "Opened in may 2021.", OUVERT, "en"],
+    ["début vers fin, sans fait", "Ouverte début 2021.", "Ouverte fin 2021.", [fait("x", "Rien.")]],
+    [
+      "Mar 9, 2021 mêle deux faits",
+      "Opened Mar 3, 2020.",
+      "Opened Mar 9, 2021.",
+      [fait("a", "Opened Mar 4, 2021."), fait("b", "Closed Mar 9, 2018.")],
+      "en",
+    ],
+    [
+      "le 3 et le 5 mai",
+      "Ouverte le 5 mai 2020.",
+      "Ouverte le 3 et le 5 mai 2021.",
+      [fait("s", "3 salles, le 5 mai 2021.")],
+    ],
+    [
+      "du 3 au 5 mai",
+      "Ouverte le 5 mai 2020.",
+      "Ouverte du 3 au 5 mai 2021.",
+      [fait("s", "3 salles, le 5 mai 2021.")],
+    ],
+    [
+      "3-5 mai",
+      "Ouverte le 5 mai 2020.",
+      "Ouverte le 3-5 mai 2021.",
+      [fait("s", "3 salles, le 5 mai 2021.")],
+    ],
+    ["12/2021", "Elle a 10 salles.", "Elle a 12/2021.", [fait("s", "12 salles.")]],
+    [
+      "ouvert en 1950",
+      "Elle compte 1500 élèves.",
+      "Elle est ouverte en 1950.",
+      [fait("e", "1950 élèves.")],
+    ],
+    [
+      "2021 élèves",
+      "Elle compte 1500 élèves.",
+      "Elle compte 2021 élèves.",
+      [fait("e", "En 2021.")],
+    ],
+    [
+      "inversées",
+      "Ouverte en 1990, fermée en 2001.",
+      "Ouverte en 2001, fermée en 1990.",
+      [fait("a", "Ouverte en 2001, fermée en 1990.")],
+    ],
+    [
+      "03/04/2021 en avril",
+      "Opened on May 5, 2020.",
+      "Opened on April 3, 2021.",
+      [fait("n", "Opened 03/04/2021.")],
+      "en",
+    ],
+    [
+      "03/04/2021 en mars",
+      "Opened on May 5, 2020.",
+      "Opened on March 4, 2021.",
+      [fait("n", "Opened 03/04/2021.")],
+      "en",
+    ],
+    [
+      "17e vers 18e siècle",
+      "Bâti au 17e siècle.",
+      "Bâti au 18e siècle.",
+      [fait("s", "Bâti au 18e siècle.")],
+    ],
+    [
+      "xviiie siècle",
+      "Bâti au xviie siècle.",
+      "Bâti au xviiie siècle.",
+      [fait("s", "Bâti au xviiie siècle.")],
+    ],
+    [
+      "1200 av. J.-C.",
+      "Fondée en 1200 av. J.-C.",
+      "Fondée en 1200.",
+      [fait("a", "Fondée en 1200.")],
+    ],
+    [
+      "années 80",
+      "Bâti dans les années 70.",
+      "Bâti dans les années 80.",
+      [fait("a", "80 salles.")],
+    ],
+    ["il y a 4 ans", "Ouverte il y a 5 ans.", "Ouverte il y a 4 ans.", [fait("a", "4 ans.")]],
+    ["en 476", "Fondée en 400.", "Fondée en 476.", [fait("t", "476 tours.")]],
+    [
+      "oct. vers dic. (es)",
+      "Abrió en oct. de 2020.",
+      "Abrió en dic. de 2020.",
+      [fait("a", "Abrió en dic. de 2020.")],
+      "es",
+    ],
+    [
+      "Okt. vers Dez. (de)",
+      "Eröffnet im Okt. 2020.",
+      "Eröffnet im Dez. 2020.",
+      [fait("a", "Eröffnet im Dez. 2020.")],
+      "de",
+    ],
+  ];
+  it.each(refus)("refusé : %s", (_nom, avant, apres, faits, langue = "fr") => {
+    const p = essai(avant, apres, faits, langue);
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges).toHaveLength(1);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    expect(p.nonCorriges[0]?.detail).toContain(MSG);
+  });
+
+  const accepte: [string, string, string, FaitPourPrompt[], string?][] = [
+    [
+      "jour mois année",
+      "Ouverte le 3 mars 2021.",
+      "Ouverte le 4 mars 2021.",
+      [fait("o", "Ouverte le 4 mars 2021.")],
+    ],
+    ["en année", "Ouverte en 2019.", "Ouverte en 2021.", [fait("o", "Ouverte en 2021.")]],
+    [
+      "mois année",
+      "Ouverte en mars 2019.",
+      "Ouverte en mars 2021.",
+      [fait("o", "Ouverte en mars 2021.")],
+    ],
+    [
+      "ordre anglais",
+      "Opened on March 3, 2021.",
+      "Opened on March 4, 2021.",
+      [fait("o", "Opened on March 4, 2021.")],
+      "en",
+    ],
+    [
+      "quantité sans date, même mot",
+      "Elle compte 1500 élèves.",
+      "Elle compte 1950 élèves.",
+      [fait("e", "1950 élèves.")],
+    ],
+    [
+      "nom propre loin d'une date inchangée",
+      "Dupont a ouvert l'école à Lyon puis a longtemps attendu, le 3 mars 2021.",
+      "Dupont a ouvert l'école à Paris puis a longtemps attendu, le 3 mars 2021.",
+      [fait("p", "L'école est à Paris.")],
+    ],
+  ];
+  it.each(accepte)("accepté : %s", (_nom, avant, apres, faits, langue = "fr") => {
+    const p = essai(avant, apres, faits, langue);
+    expect(p.nonCorriges).toEqual([]);
+    expect(p.corrections).toHaveLength(1);
+  });
+});
+
+describe("PR 56 quatrième passage : borne du chevauchement (point 9 du troisième passage)", () => {
+  const livre = [piece(1, "Début. (5 chats)(15 chiens) Fin.")];
+  const faits = [fait("f", "Il a 6 chats et 16 chiens.")];
+  const chats = (severity: FactFinding["severity"]) =>
+    constat({ claim: "(5 chats)", suggestedText: "(6 chats)", kind: "nombre", severity });
+  const chiens = (severity: FactFinding["severity"]) =>
+    constat({ claim: "(15 chiens)", suggestedText: "(16 chiens)", kind: "nombre", severity });
+
+  it("zone gardée avant celle qui la suit sans espace : la seconde n'est pas posée", () => {
+    const p = preparerCorrections(
+      rapport([chats("important"), chiens("mineur")]),
+      livre,
+      faits,
+      "fr",
+    );
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["(5 chats)"]);
+    expect(p.nonCorriges.map((n) => n.motif)).toEqual(["chevauchement"]);
+  });
+  it("zone gardée après celle qui la précède sans espace : la seconde n'est pas posée", () => {
+    const p = preparerCorrections(
+      rapport([chats("mineur"), chiens("important")]),
+      livre,
+      faits,
+      "fr",
+    );
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["(15 chiens)"]);
+    expect(p.nonCorriges.map((n) => n.motif)).toEqual(["chevauchement"]);
+  });
+});
