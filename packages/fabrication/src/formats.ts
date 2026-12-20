@@ -70,7 +70,7 @@ export const TRIM_FORMATS: Readonly<Record<TrimFormatId, TrimFormat>> = {
     libelle: "Poche, 11 × 18 cm",
     widthIn: 4.33,
     heightIn: 7.09,
-    marges: { topIn: 0.5, bottomIn: 0.6, outerIn: 0.375 },
+    marges: { topIn: 0.5, bottomIn: 0.65, outerIn: 0.375 },
     corpsPt: 9,
     lignePt: 14.5,
     figureMaxIn: 3.9,

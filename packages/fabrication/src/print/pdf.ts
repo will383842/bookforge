@@ -356,6 +356,11 @@ export interface PrintPdfResult {
    * 4 verso portant un en-tête ; vide s'il n'y en a pas.
    */
   enTetes: { page: number; hautMm: number }[];
+  /**
+   * L'ENCRE du folio, mesurée sur des pixels : distance, en mm, entre la ligne d'encre la
+   * plus basse et le bord BAS de la page. Au plus 4 recto et 4 verso portant un folio.
+   */
+  folios: { page: number; basMm: number }[];
 }
 
 /**
@@ -1166,8 +1171,9 @@ export async function renderPrintPdf(
     }
 
     const enTetes = await mesurerEnTetes(page);
+    const folios = await mesurerFolios(page);
 
-    return { pdf, pageCount: mesures.total, checks, apercus, geometrie, enTetes };
+    return { pdf, pageCount: mesures.total, checks, apercus, geometrie, enTetes, folios };
   } finally {
     await page.close();
   }
@@ -1227,6 +1233,58 @@ async function mesurerEnTetes(
       return -1;
     })()`);
     if (hautPx >= 0) mesures.push({ page: index + 1, hautMm: (hautPx / 96) * 25.4 });
+  }
+  return mesures;
+}
+
+/**
+ * Mesure l'ENCRE du folio sur la page paginée : capture, puis ligne d'encre la plus basse
+ * dans la bande basse. Le minimum KDP (6,35 mm) vaut pour le chiffre, pas pour le cadre.
+ */
+async function mesurerFolios(
+  page: Awaited<ReturnType<Browser["newPage"]>>,
+): Promise<{ page: number; basMm: number }[]> {
+  const candidates = await page.evaluate<{ index: number }[]>(`(() => {
+    const pages = [...document.querySelectorAll(".pagedjs_page")];
+    const sortie = [];
+    let recto = 0, verso = 0;
+    pages.forEach((p, index) => {
+      const marge = p.querySelector(".pagedjs_margin-bottom-center");
+      const m = marge && marge.querySelector(".pagedjs_margin-content");
+      if (!m) return;
+      const contenu = getComputedStyle(m, "::after").content;
+      if (contenu === "none" || contenu === "normal" || contenu === '""') return;
+      if (getComputedStyle(marge).visibility === "hidden") return;
+      const estRecto = (index + 1) % 2 === 1;
+      if (estRecto ? recto >= 4 : verso >= 4) return;
+      if (estRecto) recto += 1; else verso += 1;
+      sortie.push({ index });
+    });
+    return sortie;
+  })()`);
+  const mesures: { page: number; basMm: number }[] = [];
+  const elements = await page.$$(".pagedjs_page");
+  for (const { index } of candidates) {
+    const element = elements[index];
+    if (element === undefined) continue;
+    const png = (await element.screenshot({ type: "png" })) as Buffer;
+    const basPx = await page.evaluate<number>(`(async () => {
+      const img = new Image();
+      img.src = "data:image/png;base64,${png.toString("base64")}";
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const bande = Math.round(img.height * 0.12);
+      const d = ctx.getImageData(0, img.height - bande, img.width, bande).data;
+      for (let y = bande - 1; y >= 0; y--) for (let x = 0; x < img.width; x++) {
+        const o = (y * img.width + x) * 4;
+        if (d[o + 3] > 0 && (d[o] < 200 || d[o + 1] < 200 || d[o + 2] < 200)) return bande - 1 - y;
+      }
+      return -1;
+    })()`);
+    if (basPx >= 0) mesures.push({ page: index + 1, basMm: ((basPx + 1) / 96) * 25.4 });
   }
   return mesures;
 }

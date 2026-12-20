@@ -207,6 +207,26 @@ describe.each(TRIM_FORMAT_IDS)(
   },
 );
 
+describe.each(TRIM_FORMAT_IDS)("folio, format %s (rendu réel)", (id) => {
+  it("l'encre du folio est à 6,85 mm du bord bas au moins (minimum KDP + 0,5 mm)", async () => {
+    const browser = await getRenderBrowser();
+    const html = buildPrintHtml(LIVRE, new Map(), {
+      format: TRIM_FORMATS[id],
+      pageCountOverride: 120,
+    });
+    const { folios } = await renderPrintPdf(browser, html);
+    expect(folios.length, "aucun folio mesuré : le test ne prouverait rien").toBeGreaterThan(2);
+    expect(
+      folios.some((f) => f.page % 2 === 1) && folios.some((f) => f.page % 2 === 0),
+      "recto ET verso mesurés",
+    ).toBe(true);
+    console.log(`FOLIO ${id}: ${Math.min(...folios.map((f) => f.basMm)).toFixed(2)} mm`);
+    for (const f of folios) {
+      expect(f.basMm, `page ${String(f.page)}`).toBeGreaterThanOrEqual(6.85);
+    }
+  }, 240_000);
+});
+
 describe.each(TRIM_FORMAT_IDS)("gouttière au-delà de 150 pages, format %s (rendu réel)", (id) => {
   const format = TRIM_FORMATS[id];
 
