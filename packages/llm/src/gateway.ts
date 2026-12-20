@@ -14,7 +14,7 @@ import type { LlmJournal } from "./journal";
 import { noopJournal, tolerantJournal } from "./journal";
 import { getSharedQueue, type LlmQueue } from "./queue";
 import { isQuotaExhausted, parseResetHint, quotaRetryAt } from "./quota";
-import { resolveModel, type ResolvedModel } from "./models";
+import { resolveModel, resolveModelNouveauLivre, type ResolvedModel } from "./models";
 import { DEFAULT_TIMEOUT_MS, estPassagere, isTransient, withRetry, withTimeout } from "./retry";
 import type { LlmFailure, LlmGateway, LlmRequest, LlmResult, LlmTokens, LlmUsage } from "./types";
 
@@ -93,6 +93,14 @@ export interface GatewayOptions {
    * délais, retries, sortie structurée, journal) qui est mutualisée, jamais les noms.
    */
   modelResolver?: (intent: LlmRequest["model"], available?: readonly string[]) => ResolvedModel;
+  /**
+   * Génération de modèles d'un RUN (2.4-b) : « nouveaux » (Opus 5.5, Sonnet 5.5) pour un livre
+   * créé après le changement, « anciens » pour un livre déjà commencé. Lue avant chaque appel,
+   * donc une étape reprise garde le modèle du début de son livre. Absent, sans run, ou en
+   * panne : anciens modèles (le comportement d'avant). Prioritaire sur `modelResolver`
+   * seulement quand il rend « nouveaux ».
+   */
+  modelesDuRun?: (runId: string | undefined) => Promise<"anciens" | "nouveaux">;
   timeoutMs?: number;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
@@ -268,6 +276,7 @@ export class Gateway implements LlmGateway {
   readonly #journal: LlmJournal;
   readonly #available?: readonly string[];
   readonly #resolveModel: NonNullable<GatewayOptions["modelResolver"]>;
+  readonly #modelesDuRun: GatewayOptions["modelesDuRun"];
   readonly #timeoutMs: number;
   readonly #now: () => Date;
   readonly #sleep?: (ms: number) => Promise<void>;
@@ -291,6 +300,7 @@ export class Gateway implements LlmGateway {
     this.#journal = tolerantJournal(options.journal ?? noopJournal);
     this.#available = options.availableModels;
     this.#resolveModel = options.modelResolver ?? resolveModel;
+    this.#modelesDuRun = options.modelesDuRun;
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#now = options.now ?? (() => new Date());
     this.#sleep = options.sleep;
@@ -302,7 +312,19 @@ export class Gateway implements LlmGateway {
 
   async #execute<T>(request: LlmRequest): Promise<LlmResult<T>> {
     const started = this.#now().getTime();
-    const resolved = this.#resolveModel(request.model, this.#available);
+    // Choix par livre (2.4-b). Une panne de lecture ne coûte jamais l'appel : anciens modèles.
+    let generation: "anciens" | "nouveaux" = "anciens";
+    if (this.#modelesDuRun !== undefined && request.meta.runId !== undefined) {
+      try {
+        generation = await this.#modelesDuRun(request.meta.runId);
+      } catch {
+        generation = "anciens";
+      }
+    }
+    const resolved =
+      generation === "nouveaux"
+        ? resolveModelNouveauLivre(request.model, this.#available)
+        : this.#resolveModel(request.model, this.#available);
 
     let schemaRetries = 0;
     let networkRetries = 0;
@@ -372,6 +394,7 @@ export class Gateway implements LlmGateway {
         await this.#journal({
           runId: request.meta.runId,
           stepKey: request.meta.stepKey,
+          ...(request.meta.language === undefined ? {} : { language: request.meta.language }),
           promptKey: request.promptKey,
           model: resolved.id,
           request: request.compiled,
@@ -402,97 +425,7 @@ export class Gateway implements LlmGateway {
     text: string,
     devinerCoupure = true,
   ): { ok: true; data: unknown } | { ok: false; correction: string } {
-    let payload: unknown;
-    try {
-      payload = extractJson(text, { devinerCoupure });
-    } catch (error) {
-      return {
-        ok: false,
-        correction: `La réponse précédente n'était pas du JSON exploitable (${
-          error instanceof Error ? error.message : String(error)
-        }). Réponds UNIQUEMENT avec un objet JSON conforme au schéma demandé.`,
-      };
-    }
-
-    const result = request.outputSchema.safeParse(payload);
-    if (result.success) {
-      // docs/05 §2 : « La passerelle EXIGE alors dans le schéma de sortie les URL et
-      // citations exactes des sources. » C'est une responsabilité de la PASSERELLE, pas du
-      // prompt : une recherche web dont la sortie ne cite rien est invérifiable, et c'est
-      // exactement ce que le Juge Exactitude (N.1) doit pouvoir recouper.
-      const missing = this.#missingSources(request, result.data);
-      if (missing) return { ok: false, correction: missing };
-      return { ok: true, data: result.data };
-    }
-
-    /**
-     * UNE CLÉ EN TROP N'EST PAS UNE RÉPONSE FAUTIVE.
-     *
-     * Quand les SEULS reproches du schéma sont des clés non reconnues, tous les champs
-     * attendus sont là et valides : la réponse est bonne, elle est seulement bavarde. La
-     * jeter coûte un appel entier — mesuré deux fois en production, le 2026-08-10 (S5) et le
-     * 2026-08-12 (`T4:en:tour:2`, un jugement de 50 000 caractères perdu pour un
-     * `level: "high"` que personne ne lit). Et la relance ne rattrape pas toujours : face à
-     * « Unrecognized key », le modèle RENOMME la clé aussi souvent qu'il la supprime.
-     *
-     * On retire donc les clés inconnues et on revalide. Le contrat ne bouge pas pour autant :
-     * un champ manquant, vide ou hors bornes reste une non-conformité relancée, y compris
-     * quand il cohabite avec une clé en trop.
-     */
-    if (result.error.issues.every((issue) => issue.code === "unrecognized_keys")) {
-      const nettoye = retirerClesInconnues(payload, result.error.issues);
-      const second = request.outputSchema.safeParse(nettoye);
-      if (second.success) {
-        const missing = this.#missingSources(request, second.data);
-        if (missing) return { ok: false, correction: missing };
-        return { ok: true, data: second.data };
-      }
-    }
-
-    // La relance CITE l'erreur de validation (docs/05 §2) : sans elle, le modèle reproduit
-    // la même sortie et la relance est du quota jeté par la fenêtre.
-    const issues = result.error.issues
-      .map((issue) => `${issue.path.join(".") || "(racine)"} : ${issue.message}`)
-      .join(" ; ");
-    // « Corrige ces points » ne suffit pas pour une clé INVENTÉE : vu en production
-    // (2026-08-10, S5), le modèle répond à « Unrecognized key » en RENOMMANT la clé —
-    // trois tentatives payées, zéro livre. Face à une clé inconnue, le geste attendu est
-    // unique et il faut le dire : supprimer, sans renommer, sans compenser ailleurs.
-    const clesInventees = result.error.issues.some((issue) => issue.code === "unrecognized_keys");
-    const gesteCles = clesInventees
-      ? " Les clés non reconnues sont à SUPPRIMER purement et simplement — sans les renommer, et sans en ajouter d'autres : le schéma liste déjà toutes les clés permises."
-      : "";
-    return {
-      ok: false,
-      correction: `La réponse précédente ne respecte pas le schéma attendu — ${issues}. Corrige EXACTEMENT ces points et réponds uniquement avec le JSON conforme.${gesteCles}`,
-    };
-  }
-
-  /**
-   * Rend une consigne de correction si un appel avec recherche web ne cite aucune source,
-   * `undefined` sinon. Le contrôle est volontairement structurel (présence d'une liste non
-   * vide) : la FORME des sources appartient au schéma du prompt, leur EXISTENCE à la
-   * passerelle.
-   */
-  #missingSources(request: LlmRequest, data: unknown): string | undefined {
-    if (!request.tools?.includes("web_search")) return undefined;
-    if (typeof data !== "object" || data === null) return undefined;
-
-    // On n'exige des sources QUE si le schéma du prompt en prévoit. Exiger un champ que le
-    // schéma ne peut pas porter — a fortiori s'il est `.strict()` — condamnait l'appel :
-    // passe 1 rejetée, relance, passe 2 rejetée, DEUX appels réellement payés pour zéro
-    // résultat, à chaque exécution. Avec 57 schémas au lot 3, un seul oubli aurait doublé
-    // le coût de chaque étape de recherche. Que les schémas de R1-R5/S3/N.1 déclarent bien
-    // `sources` est un contrôle de RÉDACTION des prompts (docs/07, VÉRIF-PROMPTS), pas une
-    // sanction payante à l'exécution.
-    if (!("sources" in data)) return undefined;
-
-    const sources = (data as { sources?: unknown }).sources;
-    if (Array.isArray(sources) && sources.length > 0) return undefined;
-    return (
-      "Cet appel utilise la recherche web : la réponse DOIT porter un tableau `sources` non " +
-      "vide, chaque entrée citant l'URL exacte et le passage cité. Recommence en citant tes sources."
-    );
+    return validerReponse(request, text, devinerCoupure);
   }
 
   #usage(
@@ -536,6 +469,7 @@ export class Gateway implements LlmGateway {
     await this.#journal({
       runId: request.meta.runId,
       stepKey: request.meta.stepKey,
+      ...(request.meta.language === undefined ? {} : { language: request.meta.language }),
       promptKey: request.promptKey,
       model: resolved.id,
       request: request.compiled,
@@ -606,4 +540,108 @@ function retirerClesInconnues(payload: unknown, issues: readonly { code: string 
 /** Fabrique une passerelle à partir d'un transport (mock, Claude Max, clé API). */
 export function createGateway(options: GatewayOptions): LlmGateway {
   return new Gateway(options);
+}
+
+/**
+ * LA validation d'une réponse brute — celle de la passerelle ET celle de la réutilisation d'une
+ * réponse déjà payée (2.4-b). Une seule définition : une clé en trop que la passerelle accepte
+ * en la retirant doit être acceptée de la même façon quand on relit la réponse du journal, sinon
+ * une réponse payée et acceptée serait repayée après une coupure.
+ */
+export function validerReponse(
+  request: Pick<LlmRequest, "outputSchema" | "tools">,
+  text: string,
+  devinerCoupure = true,
+): { ok: true; data: unknown } | { ok: false; correction: string } {
+  let payload: unknown;
+  try {
+    payload = extractJson(text, { devinerCoupure });
+  } catch (error) {
+    return {
+      ok: false,
+      correction: `La réponse précédente n'était pas du JSON exploitable (${
+        error instanceof Error ? error.message : String(error)
+      }). Réponds UNIQUEMENT avec un objet JSON conforme au schéma demandé.`,
+    };
+  }
+
+  const result = request.outputSchema.safeParse(payload);
+  if (result.success) {
+    // docs/05 §2 : « La passerelle EXIGE alors dans le schéma de sortie les URL et
+    // citations exactes des sources. » C'est une responsabilité de la PASSERELLE, pas du
+    // prompt : une recherche web dont la sortie ne cite rien est invérifiable, et c'est
+    // exactement ce que le Juge Exactitude (N.1) doit pouvoir recouper.
+    const missing = sourcesManquantes(request, result.data);
+    if (missing) return { ok: false, correction: missing };
+    return { ok: true, data: result.data };
+  }
+
+  /**
+   * UNE CLÉ EN TROP N'EST PAS UNE RÉPONSE FAUTIVE.
+   *
+   * Quand les SEULS reproches du schéma sont des clés non reconnues, tous les champs
+   * attendus sont là et valides : la réponse est bonne, elle est seulement bavarde. La
+   * jeter coûte un appel entier — mesuré deux fois en production, le 2026-08-10 (S5) et le
+   * 2026-08-12 (`T4:en:tour:2`, un jugement de 50 000 caractères perdu pour un
+   * `level: "high"` que personne ne lit). Et la relance ne rattrape pas toujours : face à
+   * « Unrecognized key », le modèle RENOMME la clé aussi souvent qu'il la supprime.
+   *
+   * On retire donc les clés inconnues et on revalide. Le contrat ne bouge pas pour autant :
+   * un champ manquant, vide ou hors bornes reste une non-conformité relancée, y compris
+   * quand il cohabite avec une clé en trop.
+   */
+  if (result.error.issues.every((issue) => issue.code === "unrecognized_keys")) {
+    const nettoye = retirerClesInconnues(payload, result.error.issues);
+    const second = request.outputSchema.safeParse(nettoye);
+    if (second.success) {
+      const missing = sourcesManquantes(request, second.data);
+      if (missing) return { ok: false, correction: missing };
+      return { ok: true, data: second.data };
+    }
+  }
+
+  // La relance CITE l'erreur de validation (docs/05 §2) : sans elle, le modèle reproduit
+  // la même sortie et la relance est du quota jeté par la fenêtre.
+  const issues = result.error.issues
+    .map((issue) => `${issue.path.join(".") || "(racine)"} : ${issue.message}`)
+    .join(" ; ");
+  // « Corrige ces points » ne suffit pas pour une clé INVENTÉE : vu en production
+  // (2026-08-10, S5), le modèle répond à « Unrecognized key » en RENOMMANT la clé —
+  // trois tentatives payées, zéro livre. Face à une clé inconnue, le geste attendu est
+  // unique et il faut le dire : supprimer, sans renommer, sans compenser ailleurs.
+  const clesInventees = result.error.issues.some((issue) => issue.code === "unrecognized_keys");
+  const gesteCles = clesInventees
+    ? " Les clés non reconnues sont à SUPPRIMER purement et simplement — sans les renommer, et sans en ajouter d'autres : le schéma liste déjà toutes les clés permises."
+    : "";
+  return {
+    ok: false,
+    correction: `La réponse précédente ne respecte pas le schéma attendu — ${issues}. Corrige EXACTEMENT ces points et réponds uniquement avec le JSON conforme.${gesteCles}`,
+  };
+}
+
+/**
+ * Rend une consigne de correction si un appel avec recherche web ne cite aucune source,
+ * `undefined` sinon. Le contrôle est volontairement structurel (présence d'une liste non
+ * vide) : la FORME des sources appartient au schéma du prompt, leur EXISTENCE à la
+ * passerelle.
+ */
+function sourcesManquantes(request: Pick<LlmRequest, "tools">, data: unknown): string | undefined {
+  if (!request.tools?.includes("web_search")) return undefined;
+  if (typeof data !== "object" || data === null) return undefined;
+
+  // On n'exige des sources QUE si le schéma du prompt en prévoit. Exiger un champ que le
+  // schéma ne peut pas porter — a fortiori s'il est `.strict()` — condamnait l'appel :
+  // passe 1 rejetée, relance, passe 2 rejetée, DEUX appels réellement payés pour zéro
+  // résultat, à chaque exécution. Avec 57 schémas au lot 3, un seul oubli aurait doublé
+  // le coût de chaque étape de recherche. Que les schémas de R1-R5/S3/N.1 déclarent bien
+  // `sources` est un contrôle de RÉDACTION des prompts (docs/07, VÉRIF-PROMPTS), pas une
+  // sanction payante à l'exécution.
+  if (!("sources" in data)) return undefined;
+
+  const sources = (data as { sources?: unknown }).sources;
+  if (Array.isArray(sources) && sources.length > 0) return undefined;
+  return (
+    "Cet appel utilise la recherche web : la réponse DOIT porter un tableau `sources` non " +
+    "vide, chaque entrée citant l'URL exacte et le passage cité. Recommence en citant tes sources."
+  );
 }

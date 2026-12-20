@@ -20,6 +20,7 @@ import { getPaths, DEFAULT_JUDGE_THRESHOLD, errorMessage, BookForgeError } from 
 import { compilePrompt } from "@bookforge/prompts";
 import { resolveVariables, type RunContext } from "./context";
 import { erreurQuota } from "./arret-argent";
+import { cleMaquetteDeLangue } from "./cles-etapes";
 import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 
 export interface ApercuMaquette {
@@ -92,7 +93,7 @@ export async function jugerMaquette(
     pagesDecrites: roles,
   };
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
-  const stepKey = `J18:${locale}`;
+  const stepKey = cleMaquetteDeLangue(locale);
   exigerPromptConforme(template, compiled, stepKey);
 
   const result = await deps.gateway.run({

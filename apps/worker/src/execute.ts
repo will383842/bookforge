@@ -53,7 +53,14 @@ import {
   type PromptFinding,
   type PromptTemplate,
 } from "@bookforge/prompts";
-import type { LlmGateway, LlmTool, MotifGarde } from "@bookforge/llm";
+import {
+  validerReponse,
+  type LlmGateway,
+  type LlmRequest,
+  type LlmResult,
+  type LlmTool,
+  type MotifGarde,
+} from "@bookforge/llm";
 import { motifDeLErreur } from "./arret-argent";
 import type { PrismaClient } from "@bookforge/db";
 import {
@@ -66,7 +73,7 @@ import {
   type PieceEcrite,
   type RunContext,
 } from "./context";
-import { claimStep, failStep, loadRun, markStep, stepOutputs } from "./run";
+import { claimStep, failStep, loadRun, markStep, neutraliserReponses, stepOutputs } from "./run";
 import { persistStepOutput } from "./persist";
 
 /* ================================================================== outillage */
@@ -400,6 +407,62 @@ export interface ExecutorDeps {
   /** Les 57 gabarits + ceux des moules, chargés une fois par processus. */
   templates: ReadonlyMap<string, PromptTemplate>;
   log: ReturnType<typeof createLogger>;
+  /**
+   * Réutiliser une réponse DÉJÀ PAYÉE (2.4-b) : si le programme s'est arrêté entre la réponse
+   * du modèle et l'enregistrement de l'étape, la reprise relit la réponse du journal au lieu de
+   * la repayer. Faux par défaut : le mode simulé ne change pas. `main.ts` l'active en mode réel.
+   */
+  reutiliserReponses?: boolean;
+}
+
+/**
+ * La réponse déjà payée de CETTE demande, ou `undefined` (2.4-b).
+ *
+ * Quatre garde-fous, tous prouvés par `reponse-reutilisee.test.ts` :
+ *  - même run, même étape, même gabarit, `outcome: "ok"` ;
+ *  - demande STRICTEMENT identique (égalité de texte côté base) — un caractère de différence,
+ *    ou le bloc de rappel d'un échec (`rappelDeLEchec`), et c'est un nouvel appel ;
+ *  - la réponse passe encore le schéma de sortie (sinon : appel) ;
+ *  - toute panne de lecture = pas de réutilisation (on repaie plutôt que de se tromper).
+ */
+export async function reponseDejaPayee(
+  prisma: PrismaClient,
+  demande: {
+    runId: string | undefined;
+    stepKey: string;
+    promptKey: string;
+    compiled: string;
+    outputSchema: LlmRequest["outputSchema"];
+    /** Outils de l'appel : la passerelle exige des sources quand il y a recherche web. */
+    tools?: LlmTool[] | undefined;
+  },
+): Promise<unknown> {
+  if (demande.runId === undefined) return undefined;
+  try {
+    const ligne = await prisma.llmCall.findFirst({
+      where: {
+        runId: demande.runId,
+        stepKey: demande.stepKey,
+        promptKey: demande.promptKey,
+        outcome: "ok",
+        request: demande.compiled,
+      },
+      orderBy: { createdAt: "desc" },
+      select: { response: true },
+    });
+    if (ligne === null) return undefined;
+    // LA validation de la passerelle (`validerReponse`), pas une copie plus stricte : une clé en
+    // trop qu'elle accepte en la retirant ne doit pas faire repayer (2.4-b, point 5). Une
+    // réponse coupée n'est jamais devinée.
+    const lu = validerReponse(
+      { outputSchema: demande.outputSchema, tools: demande.tools },
+      ligne.response,
+      false,
+    );
+    return lu.ok ? lu.data : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -815,15 +878,49 @@ export async function executeStep(
   }
 
   // ------------------------------------------------------------------- appel
-  const result = await deps.gateway.run({
-    promptKey: template.key,
-    compiled: compiled.content,
-    model: template.model,
-    outputSchema,
-    tools: toolsFor(template.key),
-    meta: { runId, stepKey: step.key, context: `run ${runId} — étape ${step.key}` },
-    priority: "background",
-  });
+  // 2.4-b : une étape rejouée volontairement (`done` → repart) veut une réponse neuve ; seule
+  // une étape que la coupure a laissée inachevée relit la réponse déjà payée.
+  const dejaPayee =
+    deps.reutiliserReponses === true && existant?.status !== "done"
+      ? await reponseDejaPayee(prisma, {
+          runId,
+          stepKey: step.key,
+          promptKey: template.key,
+          compiled: compiled.content,
+          outputSchema,
+          tools: toolsFor(template.key),
+        })
+      : undefined;
+  if (dejaPayee !== undefined) {
+    log.info({ step: step.key }, "réponse déjà payée relue dans le journal : aucun appel");
+  }
+  const result: LlmResult<unknown> =
+    dejaPayee !== undefined
+      ? {
+          ok: true,
+          data: dejaPayee,
+          usage: {
+            durationMs: 0,
+            resolvedModel: "reponse-reutilisee",
+            fellBack: false,
+            schemaRetries: 0,
+            networkRetries: 0,
+          },
+        }
+      : await deps.gateway.run({
+          promptKey: template.key,
+          compiled: compiled.content,
+          model: template.model,
+          outputSchema,
+          tools: toolsFor(template.key),
+          meta: {
+            runId,
+            stepKey: step.key,
+            context: `run ${runId} — étape ${step.key}`,
+            ...(step.locale === undefined ? {} : { language: step.locale }),
+          },
+          priority: "background",
+        });
 
   if (!result.ok) {
     if (result.failure.kind === "quota_exhausted") {
@@ -859,6 +956,11 @@ export async function executeStep(
     // c'est faire payer au Tribunal — donc à un appel LLM — ce qu'un contrôle gratuit
     // attrapait. Trois tentatives, comme tout échec d'étape : le modèle peut se reprendre.
     const message = `Structure du chapitre — ${defautsStructure.join(" | ")}`;
+    // La réponse est payée mais REFUSÉE : sa ligne de journal ne doit plus être relue (2.4-b).
+    await neutraliserReponses(prisma, runId, step.key, {
+      promptKey: template.key,
+      request: compiled.content,
+    });
     const statut = await failStep(prisma, runId, step.key, message);
     return { status: statut === "pending" ? "retry" : "failed", reused: false, message };
   }
@@ -891,6 +993,11 @@ export async function executeStep(
   } catch (error) {
     // Une sortie valide mais impossible à ranger est un défaut du code, pas du modèle.
     // Le dire franchement évite de croire l'étape faite alors que rien n'a été écrit.
+    // Et la réponse, payée mais impossible à ranger, ne doit plus être relue (2.4-b).
+    await neutraliserReponses(prisma, runId, step.key, {
+      promptKey: template.key,
+      request: compiled.content,
+    });
     const statut = await failStep(
       prisma,
       runId,
