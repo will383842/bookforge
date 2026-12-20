@@ -7,7 +7,15 @@
  * Les chapitres sont désignés par leur NUMÉRO (celui de la console), jamais par `Chapter.position` :
  * la conversion en index se fait à l'exécution, avec `indexDuChapitre` du moteur.
  */
-import { commandeSchema, empreintePerimee, type Commande, type EtatLivre } from "@bookforge/shared";
+import {
+  MESSAGE_PLAFOND_MAX,
+  PLAFOND_LANGUE_MAX_CENTIMES,
+  PLAFOND_TOTAL_MAX_CENTIMES,
+  commandeSchema,
+  empreintePerimee,
+  type Commande,
+  type EtatLivre,
+} from "@bookforge/shared";
 import { MESSAGE_TEXTE_CHANGE, centimesVersUsd } from "./commun";
 
 export const MESSAGE_INDISPONIBLE = "Cette action n'est pas encore disponible.";
@@ -37,7 +45,8 @@ export type CommandeMoteur =
       numeroChapitre: number;
       remarque: string;
     }
-  | { commande: "cancel-run"; idCommande: string; livre: string }
+  /** « Arrêter » est une pause (D-184, D-194), jamais une annulation. */
+  | { commande: "pause-run"; idCommande: string; livre: string }
   | { commande: "resume-run"; idCommande: string; livre: string }
   | {
       commande: "changer-plafond";
@@ -141,7 +150,7 @@ export function versCommandeMoteur(inconnu: unknown, contexte: ContexteMoteur): 
     }
     case "arreter": {
       if (!ARRETABLE.includes(etat.etat)) return refus("Ce livre n'est pas en cours d'écriture.");
-      return { ok: true, commande: { commande: "cancel-run", idCommande: c.id, livre: c.livre } };
+      return { ok: true, commande: { commande: "pause-run", idCommande: c.id, livre: c.livre } };
     }
     case "reprendre": {
       if (!REPRENABLE.includes(etat.etat)) return refus("Ce livre n'a rien à reprendre.");
@@ -151,12 +160,20 @@ export function versCommandeMoteur(inconnu: unknown, contexte: ContexteMoteur): 
       if (c.plafondCentimes === 0) {
         return refus("Le plafond de dépense ne peut pas être de 0 $ : choisis un montant.");
       }
-      if (
-        c.langue !== undefined &&
-        c.langue !== "fr" &&
-        !etat.langues.some((l) => l.code === c.langue)
-      ) {
+      const parLangue = c.langue !== undefined && c.langue !== "fr";
+      if (parLangue && !etat.langues.some((l) => l.code === c.langue)) {
         return refus("Cette langue n'est pas dans ce livre.");
+      }
+      const maximum = parLangue ? PLAFOND_LANGUE_MAX_CENTIMES : PLAFOND_TOTAL_MAX_CENTIMES;
+      if (c.plafondCentimes > maximum) return refus(MESSAGE_PLAFOND_MAX);
+      if (!parLangue) {
+        // Le total change, pas les autres langues : le français garde le reste, qui doit rester > 0.
+        const autres = etat.langues.reduce((s, l) => s + l.plafondCentimes, 0);
+        if (c.plafondCentimes - autres <= 0) {
+          return refus(
+            "Ce plafond est plus petit que celui des autres langues : augmente-le ou baisse d'abord une langue.",
+          );
+        }
       }
       return {
         ok: true,

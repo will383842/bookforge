@@ -231,6 +231,13 @@ export async function ecrireLivre(
     return clore("arrete", false, appliquee.message);
   }
 
+  // « Changer le plafond » ne relance RIEN (D-203 §4 point 8) : un livre en pause y reste. Seul un
+  // run `running` (orphelin d'un passage mort) continue, comme au début de tout passage.
+  if (commande.type === "changer_plafond" && appliquee.refusee !== true) {
+    const apres = await deps.moteur.lireRun(runId);
+    if (apres.status !== "running") return clore("arrete", false, appliquee.message);
+  }
+
   // 3. Reprendre les étapes coupées (bail 0 : un seul passage existe par livre), puis piloter.
   await deps.moteur.recuperer(runId);
   const avant = await deps.moteur.compterProgres(runId);

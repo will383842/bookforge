@@ -10,6 +10,7 @@ import type { Commande } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
 import { createLogger } from "@bookforge/shared";
 import { journalFiltre } from "./journal";
+import { centimesVersUsd } from "../livre-github/commun";
 import { driveRun } from "../../../apps/worker/src/drive";
 import { executerCommande, type CommandDeps } from "../../../apps/worker/src/commands";
 import type { ExecutorDeps } from "../../../apps/worker/src/execute";
@@ -66,16 +67,31 @@ export function creerMoteurPrisma(
       // « Arrêter » est une PAUSE, pas une fin : `pause-run` (le run finit en `paused_user`, et
       // « reprendre » le continue, sans repayer). Le `runId` du DERNIER run du livre est transmis
       // dans les deux cas : un run `failed` n'est plus « actif » et ne se retrouverait pas par le livre.
+      // « Changer le plafond » : `set-cap`, sous le verrou du livre (D-203 §4). Sans langue, le
+      // montant est le nouveau TOTAL ; avec une langue, celui de cette langue seulement.
       const nom =
         commande.type === "arreter"
           ? "pause-run"
           : commande.type === "reprendre"
             ? "resume-run"
-            : null;
+            : commande.type === "changer_plafond"
+              ? "set-cap"
+              : null;
+      const montantUsd =
+        commande.type === "changer_plafond" ? centimesVersUsd(commande.plafondCentimes) : null;
+      const parLangue =
+        commande.type === "changer_plafond" &&
+        commande.langue !== undefined &&
+        commande.langue !== "fr";
       const payload = {
         command: nom ?? "resume-run",
         bookId: commande.livre,
         ...(runId === null ? {} : { runId }),
+        ...(montantUsd === null
+          ? {}
+          : parLangue && commande.type === "changer_plafond"
+            ? { langue: commande.langue, capUsd: montantUsd }
+            : { totalUsd: montantUsd }),
       };
       try {
         await prisma.commandQueue.create({

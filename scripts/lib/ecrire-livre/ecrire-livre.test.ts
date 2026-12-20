@@ -3,6 +3,12 @@
  * Tout est simulé : aucun appel payant, aucun réseau, aucune base (le passage de bout en bout
  * contre une vraie base est dans `tests/integration/ecrire-livre.test.ts`).
  */
+import {
+  MAX_ENVOI_GITHUB,
+  MESSAGE_ENVOI_TROP_LONG,
+  MESSAGE_PLAFOND_MAX,
+  tailleEnvoiGithub,
+} from "@bookforge/shared";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -1729,5 +1735,81 @@ describe("code de sortie du job (point 5)", () => {
     ] as const) {
       expect(codeDeSortie(issue)).toBe(0);
     }
+  });
+});
+
+describe("taille de l'envoi (D-203 §6) et plafonds de `preparer`", () => {
+  const lancerCmd = (histoires: string[], extra: Record<string, unknown> = {}): string =>
+    JSON.stringify({
+      version: 1,
+      id: "cmd-lancer-001",
+      livre: "livre-essai",
+      type: "lancer",
+      titre: "Dormir mieux",
+      sousTitre: null,
+      auteur: "Camille Exemple",
+      sujet: "Retrouver un sommeil réparateur",
+      lecteur: "Des adultes fatigués",
+      typeLivre: "guide",
+      style: "conversation",
+      histoires,
+      longueurVisee: 40000,
+      formatPapier: "6x9",
+      paiement: "credits_api",
+      plafondCentimes: 6000,
+      ...extra,
+    });
+  /**
+   * Une commande valide dont la taille d'envoi vaut exactement `cible` : des histoires pleines
+   * (2 000 « a », au plus 30), la dernière ajustée au caractère près.
+   */
+  const detaille = (cible: number): string => {
+    const pleines: string[] = [];
+    while (tailleEnvoiGithub(lancerCmd([...pleines, "a".repeat(2000)])) < cible) {
+      pleines.push("a".repeat(2000));
+    }
+    let r = 1;
+    const faire = (n: number): string => lancerCmd([...pleines, "a".repeat(n)]);
+    while (tailleEnvoiGithub(faire(r)) < cible) r += 1;
+    expect(tailleEnvoiGithub(faire(r))).toBe(cible);
+    return faire(r);
+  };
+
+  it("59 999 passe, 60 000 passe, 60 001 est refusé avec la phrase de la console", () => {
+    for (const taille of [59_999, 60_000]) {
+      const c = detaille(taille);
+      expect(tailleEnvoiGithub(c)).toBe(taille);
+      const r = lireEntrees({ commande: c, passage: "1" });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    const trop = detaille(60_001);
+    expect(tailleEnvoiGithub(trop)).toBeGreaterThan(MAX_ENVOI_GITHUB);
+    const r = lireEntrees({ commande: trop, passage: "1" });
+    expect(r).toEqual({ ok: false, raison: MESSAGE_ENVOI_TROP_LONG });
+  });
+
+  it("une histoire pleine de guillemets et de retours à la ligne est mesurée ÉCHAPPÉE (second échappement)", () => {
+    const histoire = '"\n'.repeat(1000);
+    const c = lancerCmd(Array.from({ length: 9 }, () => histoire));
+    // Le texte brut fait environ 36 000 ; échappé deux fois il dépasse 60 000.
+    expect(c.length).toBeLessThan(60_000);
+    expect(tailleEnvoiGithub(c)).toBeGreaterThan(60_000);
+    expect(lireEntrees({ commande: c, passage: "1" })).toEqual({
+      ok: false,
+      raison: MESSAGE_ENVOI_TROP_LONG,
+    });
+  });
+
+  it("plafond à 0 ou au-dessus du maximum : refusé AVANT toute tâche à secret", () => {
+    const zero = lireEntrees({ commande: lancerCmd(["x"], { plafondCentimes: 0 }), passage: "1" });
+    expect(zero.ok).toBe(false);
+    const trop = lireEntrees({
+      commande: lancerCmd(["x"], { plafondCentimes: 100_001 }),
+      passage: "1",
+    });
+    expect(trop).toEqual({ ok: false, raison: MESSAGE_PLAFOND_MAX });
+    expect(
+      lireEntrees({ commande: lancerCmd(["x"], { plafondCentimes: 100_000 }), passage: "1" }).ok,
+    ).toBe(true);
   });
 });

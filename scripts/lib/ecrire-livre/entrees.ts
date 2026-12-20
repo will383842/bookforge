@@ -3,7 +3,15 @@
  * entrées (`commande`, `passage`), les valide, et n'écrit dans `GITHUB_OUTPUT` que des valeurs
  * d'une liste fermée ou conformes à une expression stricte. Rien du JSON n'est recopié.
  */
-import { MAX_LANCER_JSON, lireCommande } from "@bookforge/shared";
+import {
+  MAX_ENVOI_GITHUB,
+  MAX_LANCER_JSON,
+  MESSAGE_ENVOI_TROP_LONG,
+  MESSAGE_PLAFOND_MAX,
+  PLAFOND_TOTAL_MAX_CENTIMES,
+  lireCommande,
+  tailleEnvoiGithub,
+} from "@bookforge/shared";
 import { PASSAGES_MAX } from "./echeances";
 
 export const LIVRE_RE = /^[a-z0-9-]{1,40}$/;
@@ -30,6 +38,8 @@ export function lireEntrees(entrees: { commande: string; passage: string }): Res
   if (entrees.commande.length === 0 || entrees.commande.length > MAX_LANCER_JSON + 5_000) {
     return refus("La demande est vide ou trop longue.");
   }
+  // La règle unique de l'envoi (D-203 §6) : GitHub refuse au-delà de 65 535 caractères d'entrées.
+  if (tailleEnvoiGithub(entrees.commande) > MAX_ENVOI_GITHUB) return refus(MESSAGE_ENVOI_TROP_LONG);
   const passageTexte = entrees.passage.trim();
   let passage = 1;
   if (passageTexte !== "") {
@@ -49,6 +59,11 @@ export function lireEntrees(entrees: { commande: string; passage: string }): Res
   if (!LIVRE_RE.test(c.livre)) return refus("Identifiant de livre refusé.");
   if (!ID_RE.test(c.id)) return refus("Identifiant de demande refusé.");
   if (!TYPE_RE.test(c.type)) return refus("Type de demande refusé.");
+  // Contrôle sans secret (point C de 3-8B) : jamais de dépense à 0 ni au-dessus du maximum.
+  if (c.type === "lancer") {
+    if (c.plafondCentimes <= 0) return refus("Le plafond de dépense ne peut pas être de 0 $.");
+    if (c.plafondCentimes > PLAFOND_TOTAL_MAX_CENTIMES) return refus(MESSAGE_PLAFOND_MAX);
+  }
   let paiement: Paiement | null = null;
   if (c.type === "lancer") paiement = c.paiement === "credits_api" ? "api" : "forfait";
   return { ok: true, livre: c.livre, type: c.type, idCommande: c.id, passage, paiement };

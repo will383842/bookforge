@@ -298,15 +298,15 @@ describe("ecrireLivre contre une vraie base", () => {
     expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
       "paused_user",
     );
-    // Une demande « changer_plafond » est refusée (pas encore disponible) : sans effet, le run reste en pause.
+    // Une demande « ajouter_langues » est refusée (pas encore disponible) : sans effet, le run reste en pause.
     const r = await ecrireLivre(dependances(moteur, [], { t: 0 }), {
       livre,
       commande: JSON.stringify({
         version: 1,
         id: `cmd-sans-${compteur}x`,
         livre,
-        type: "changer_plafond",
-        plafondCentimes: 1000,
+        type: "ajouter_langues",
+        langues: [{ code: "en", titreTraduit: null, plafondCentimes: 1000 }],
       }),
       echeance: echeancesDepuis(0),
       passage: 1,
@@ -315,6 +315,65 @@ describe("ecrireLivre contre une vraie base", () => {
     expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
       "paused_user",
     );
+  });
+
+  it("« changer_plafond » écrit le plafond du dernier run, ne relance rien, et un livre en pause y reste (D-203 §4)", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await db.pipelineRun.update({
+      where: { id: runId },
+      data: { status: "paused_quota", pausedReason: "[plafond] x", maxCostUsd: "10.00" },
+    });
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    const r = await ecrireLivre(dependances(moteur, [], { t: 0 }), {
+      livre,
+      commande: JSON.stringify({
+        version: 1,
+        id: `cmd-plaf-${compteur}x`,
+        livre,
+        type: "changer_plafond",
+        plafondCentimes: 8000,
+      }),
+      echeance: echeancesDepuis(0),
+      passage: 1,
+    });
+    expect(r.issue).toBe("arrete");
+    const run = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.maxCostUsd?.toString()).toBe("80");
+    expect(run.status).toBe("paused_quota");
+    expect(await db.llmCall.count({ where: { runId } })).toBe(0);
+    expect(
+      (await db.commandQueue.findUniqueOrThrow({ where: { id: `cmd-plaf-${compteur}x` } })).status,
+    ).toBe("done");
+  });
+
+  it("« changer_plafond » d'une langue : seule cette langue change, le français est intact", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await db.book.update({ where: { id: livre }, data: { locales: ["fr", "en"] } });
+    await db.pipelineRun.update({
+      where: { id: runId },
+      data: { status: "paused_user", pausedReason: "À toi de jouer.", maxCostUsd: "60.00" },
+    });
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    const r = await ecrireLivre(dependances(moteur, [], { t: 0 }), {
+      livre,
+      commande: JSON.stringify({
+        version: 1,
+        id: `cmd-plafen-${compteur}x`,
+        livre,
+        type: "changer_plafond",
+        plafondCentimes: 1500,
+        langue: "en",
+      }),
+      echeance: echeancesDepuis(0),
+      passage: 1,
+    });
+    expect(r.issue).toBe("arrete");
+    const run = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.maxCostUsd?.toString()).toBe("60");
+    expect((run.costTokens as { plafondsLangues?: unknown }).plafondsLangues).toEqual({ en: 1500 });
+    expect(run.status).toBe("paused_user");
   });
 
   it("« arrêter » un livre terminé ou déjà arrêté : issue « arrete » (vert) ; sans livre : « refusee »", async (ctx) => {
@@ -446,8 +505,8 @@ describe("ecrireLivre contre une vraie base", () => {
       version: 1,
       id,
       livre,
-      type: "changer_plafond",
-      plafondCentimes: 8000,
+      type: "ajouter_langues",
+      langues: [{ code: "en", titreTraduit: null, plafondCentimes: 8000 }],
     });
     const entree = { livre, commande: demande, echeance: echeancesDepuis(0), passage: 1 };
     const premier = await ecrireLivre(dependances(moteur, [], { t: 0 }), entree);

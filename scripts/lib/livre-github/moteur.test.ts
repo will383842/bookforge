@@ -165,7 +165,7 @@ describe("versCommandeMoteur : refaire un chapitre", () => {
 describe("versCommandeMoteur : arrêter, reprendre, plafond", () => {
   it("arrêter un livre en cours", () => {
     const r = versCommandeMoteur(entete("arreter", enCours.id), { etat: enCours });
-    expect(r.ok && r.commande.commande).toBe("cancel-run");
+    expect(r.ok && r.commande.commande).toBe("pause-run");
   });
 
   it("arrêter un livre déjà arrêté ou terminé : refus", () => {
@@ -194,6 +194,66 @@ describe("versCommandeMoteur : arrêter, reprendre, plafond", () => {
       expect(r.commande.plafondUsd).toBe("75.05");
       expect(r.commande.langue).toBeNull();
     }
+  });
+
+  it("arrêter est une PAUSE, jamais une annulation (D-184, D-194)", () => {
+    const r = versCommandeMoteur(entete("arreter", enCours.id), { etat: enCours });
+    expect(r.ok && r.commande.commande).not.toBe("cancel-run");
+  });
+
+  it("plafond total au-dessus de 1 000 $ refusé ; 1 000 $ pile accepté", () => {
+    const trop = versCommandeMoteur(
+      { ...entete("changer_plafond", enCours.id), plafondCentimes: 100_001 },
+      { etat: enCours },
+    );
+    expect(trop.ok).toBe(false);
+    if (!trop.ok) expect(trop.message).toMatch(/maximum permis/);
+    expect(
+      versCommandeMoteur(
+        { ...entete("changer_plafond", enCours.id), plafondCentimes: 100_000 },
+        { etat: enCours },
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("plafond d'une langue au-dessus de 200 $ refusé, 200 $ pile accepté", () => {
+    const avecEn = {
+      ...enCours,
+      langues: [
+        {
+          code: "en",
+          nom: "Anglais",
+          etat: "en_cours",
+          titreTraduit: null,
+          empreinteFrancaisTraduit: null,
+          avancement: 0,
+          plafondCentimes: 2000,
+          depenseCentimes: 0,
+          estimationMiseAJourCentimes: null,
+          ficheAmazon: null,
+        },
+      ],
+    } as unknown as typeof enCours;
+    const demande = (plafondCentimes: number) =>
+      versCommandeMoteur(
+        { ...entete("changer_plafond", avecEn.id), plafondCentimes, langue: "en" },
+        { etat: avecEn },
+      );
+    expect(demande(20_001).ok).toBe(false);
+    expect(demande(20_000).ok).toBe(true);
+  });
+
+  it("plafond total plus petit que celui des autres langues : refusé", () => {
+    const avecEn = {
+      ...enCours,
+      langues: [{ code: "en", plafondCentimes: 3000 }],
+    } as unknown as typeof enCours;
+    const r = versCommandeMoteur(
+      { ...entete("changer_plafond", avecEn.id), plafondCentimes: 3000 },
+      { etat: avecEn },
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/plus petit que celui des autres langues/);
   });
 
   it("plafond 0 refusé", () => {
