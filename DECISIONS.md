@@ -8318,3 +8318,15 @@ signe invisible sont des doublons.
 **Pourquoi.** Sans tri, Postgres rendait tantôt l'ordre d'insertion, tantôt celui de l'index. La demande envoyée et son empreinte changeaient donc sans raison : `preuves.integration.test.ts` échouait par moments, et un livre repris après une coupure pouvait repayer une réponse déjà payée.
 
 **Impact.** Valeurs figées inchangées, aucune migration. Un test impose un ordre différent de l'insertion et de l'alphabet.
+
+## D-204 — Le dépôt passe en public (20/12/2026)
+
+**Quoi.** `will383842/bookforge` est public depuis le 20/12/2026, 08:37 UTC, sur ordre de Will.
+
+**Pourquoi.** Le quota de minutes GitHub Actions des dépôts privés était épuisé : plus aucun contrôle ne démarrait depuis 03:22 UTC. En public, les minutes sont gratuites et illimitées.
+
+**Vérifié avant.** Tout l'historique (144 refs), les PR et leurs commentaires : aucune vraie clé (les 20 trouvées sont des valeurs de test), aucun `.env`, bases en localhost seulement, aucun déclencheur `pull_request_target`. Will a accepté en connaissance de cause que les extraits du Second (fichiers `reviews/le-second-*`) et les adresses des commits deviennent visibles.
+
+**Protections.** Jeton des workflows en lecture seule ; toute PR venue de l'extérieur attend une approbation avant de lancer un contrôle ; analyse des secrets et blocage des envois contenant une clé ; signalement privé des failles ; wiki fermé. Les secrets du dépôt ne sont jamais passés aux PR de forks.
+
+**Impact.** Ne plus jamais pousser de clé, d'extrait de livre d'un tiers ni de donnée personnelle : tout est public.
