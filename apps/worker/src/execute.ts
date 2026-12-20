@@ -1335,9 +1335,14 @@ async function executerConcepteurSchema(
     };
   }
 
-  const sortie = result.data as SortieSchema;
+  // La passerelle valide déjà la forme ; on la revérifie ici : une sortie au format Mermaid
+  // (ancienne chaîne) ne doit JAMAIS être acceptée comme un schéma du modèle (PR 61, point 10).
+  const lue = sortieSchemaSchema.safeParse(result.data);
+  const sortie = (lue.success ? lue.data : { figKey: visuel.figKey }) as SortieSchema;
   let defaut: string | undefined;
-  if (sortie.figKey !== visuel.figKey) {
+  if (!lue.success) {
+    defaut = `La sortie n'est ni un schéma du modèle ni un refus motivé : ${lue.error.issues[0]?.message ?? "forme inattendue"}.`;
+  } else if (sortie.figKey !== visuel.figKey) {
     defaut = `Le schéma porte la clé « ${sortie.figKey} » : ce créneau est celui de « ${visuel.figKey} ».`;
   } else if ("schema" in sortie) {
     const rendu = await rendreSchema(sortie.schema, format, {

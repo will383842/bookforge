@@ -57,6 +57,10 @@ describe("plan clarte-1 : schémas avant l'assemblage", () => {
   });
 
   it("I2, RENDU et I5 précèdent ASSEMBLAGE (qui attend I5), et suivent la dernière pièce", () => {
+    // D'abord : les deux étapes existent au plan (sinon « avant » ne veut rien dire).
+    const cles = p.steps.map((x) => x.key);
+    expect(cles).toContain("I5");
+    expect(cles).toContain("ASSEMBLAGE");
     const avantAssemblage = ancetres(p.steps, "ASSEMBLAGE");
     expect(avantAssemblage.has("I5")).toBe(true);
     expect(avantAssemblage.has("I2:visuel:1")).toBe(true);
