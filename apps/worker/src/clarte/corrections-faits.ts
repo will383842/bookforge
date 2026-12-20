@@ -419,13 +419,30 @@ function zoneProtegee(contenu: string, debut: number, fin: number): boolean {
   return false;
 }
 
+/** Espaces d'une phrase : ordinaire, insécable, fine insécable. */
+const ESP = " \u00a0\u202f";
+const ESP_FIN = new RegExp(`[${ESP}]$`);
+const ESP_DEBUT = new RegExp(`^[${ESP}]`);
+const ESP_SUITE = new RegExp(`^[${ESP}]+`);
+const ESP_QUEUE = new RegExp(`[${ESP}]+$`);
+const FERMETURE_PHRASE = new RegExp(`[.!?…](?:[${ESP}]*[»”"’')\\]])*[${ESP}]+[\\p{Lu}«“]`, "u");
+
+/** Indice du dernier caractère « utile » avant `i` : fermants et espaces sautés. */
+function dernierUtile(texte: string, i: number): number {
+  let j = i;
+  while (j >= 0 && (FERMANTS.test(texte.charAt(j)) || ESP.includes(texte.charAt(j)))) j -= 1;
+  return j;
+}
+
 /** Étend le passage à une phrase entière et rend le `before` de suppression, ou un détail de refus. */
 function avantDeSuppression(
   contenu: string,
   debut: number,
   fin: number,
 ): { before: string; debut: number; fin: number } | string {
-  const p0 = Math.max(contenu.lastIndexOf("\n\n", debut - 1) + 2, 0);
+  // `lastIndexOf` rend -1 en début de pièce : le paragraphe commence alors à 0, pas à 1.
+  const sep = contenu.lastIndexOf("\n\n", debut - 1);
+  const p0 = sep === -1 ? 0 : sep + 2;
   const suiv = contenu.indexOf("\n\n", fin);
   const p1 = suiv === -1 ? contenu.length : suiv;
   const avant = contenu.slice(p0, debut);
@@ -433,10 +450,9 @@ function avantDeSuppression(
   const span = contenu.slice(debut, fin);
 
   if (avant.trim() === "" && apres.trim() === "") return "seule phrase du paragraphe";
-  if (avant !== "" && !/[ \u00a0]$/.test(avant)) return "le passage ne commence pas une phrase";
+  if (avant !== "" && !ESP_FIN.test(avant)) return "le passage ne commence pas une phrase";
   if (avant.trim() !== "") {
-    let i = avant.trimEnd().length - 1;
-    while (i >= 0 && FERMANTS.test(avant.charAt(i))) i -= 1;
+    const i = dernierUtile(avant, avant.length - 1);
     if (i < 0 || !FIN_PHRASE.test(avant.charAt(i))) return "le passage ne commence pas une phrase";
     if (avant.charAt(i) === ".") {
       const mot = /([\p{L}]+)$/u.exec(avant.slice(0, i))?.[1]?.toLowerCase();
@@ -445,24 +461,31 @@ function avantDeSuppression(
       }
     }
   }
-  if (apres !== "" && !/^[ \u00a0]/.test(apres))
-    return "le passage ne se termine pas avec la phrase";
-  let j = span.length - 1;
-  while (j >= 0 && FERMANTS.test(span.charAt(j))) j -= 1;
+  if (apres !== "" && !ESP_DEBUT.test(apres)) return "le passage ne se termine pas avec la phrase";
+  const j = dernierUtile(span, span.length - 1);
   if (j < 0 || !FIN_PHRASE.test(span.charAt(j)))
     return "le passage ne se termine pas par une fin de phrase";
   const premier = /[\p{L}\d]/u.exec(span)?.[0];
   if (premier === undefined || (premier === premier.toLowerCase() && /\p{L}/u.test(premier))) {
     return "le passage ne commence pas par une majuscule";
   }
-  if (/[.!?…][»”"’')\]]*[ \u00a0]+[\p{Lu}«“]/u.test(span.slice(0, j)))
-    return "le passage couvre plusieurs phrases";
-
-  const suite = /^[ \u00a0]+/.exec(apres)?.[0] ?? "";
-  if (suite !== "" && apres.slice(suite.length) !== "") {
-    return { before: span + suite, debut, fin: fin + suite.length };
+  if (FERMETURE_PHRASE.test(span.slice(0, j))) return "le passage couvre plusieurs phrases";
+  // La phrase suivante doit commencer par une majuscule : « … puis partit », « ! » cria-t-il »
+  // ne sont pas des phrases finies, et la retirer laisserait une suite sans sujet.
+  const suite = apres
+    .replace(ESP_SUITE, "")
+    .replace(/^[«“"‘'(\[]+/u, "")
+    .trimStart();
+  const initiale = suite.charAt(0);
+  if (initiale !== "" && /\p{Ll}/u.test(initiale)) {
+    return "la suite du paragraphe commence par une minuscule : la phrase n'est pas indépendante";
   }
-  const prefixe = /[ \u00a0]+$/.exec(avant)?.[0] ?? "";
+
+  const espaces = ESP_SUITE.exec(apres)?.[0] ?? "";
+  if (espaces !== "" && apres.slice(espaces.length) !== "") {
+    return { before: span + espaces, debut, fin: fin + espaces.length };
+  }
+  const prefixe = ESP_QUEUE.exec(avant)?.[0] ?? "";
   if (prefixe !== "") return { before: prefixe + span, debut: debut - prefixe.length, fin };
   return "aucune espace voisine à retirer sans laisser de trou";
 }

@@ -623,3 +623,82 @@ describe("PR 56 point 3 : une date se compare entière", () => {
     refuse(essai("Le pont a ouvert le 3 avril 2022.", [f]));
   });
 });
+
+describe("PR 56 point 4 : pas de suppression avant une suite en minuscule", () => {
+  const supprimer = (contenu: string, claim: string) =>
+    preparerCorrections(
+      rapport([constat({ claim, recommendation: "supprimer" })]),
+      [piece(1, contenu)],
+      FAITS,
+      "fr",
+    );
+  it.each([
+    ["…", "Début. Il hésita… puis partit. Fin.", "Il hésita…"],
+    ["…", "Début. Il hésita… « puis partit ». Fin.", "Il hésita…"],
+    ["!", "Début. Stop ! cria-t-il. Fin.", "Stop !"],
+    ["?", "Début. Vraiment ? dit-il. Fin.", "Vraiment ?"],
+    ["anglais", 'Début. "Run away!" she said. Fin.', '"Run away!"'],
+  ])("refuse quand la suite commence par une minuscule : %s", (_nom, contenu, claim) => {
+    const p = supprimer(contenu, claim);
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("accepte quand la suite commence par une majuscule", () => {
+    expect(supprimer("Début. Il hésita… Puis partit. Fin.", "Il hésita…").corrections).toHaveLength(
+      1,
+    );
+    expect(supprimer('Début. "Run away!" She said. Fin.', '"Run away!"').corrections).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe("PR 56 point 5 : guillemet fermant français", () => {
+  it.each([
+    ["ordinaire", " "],
+    ["insécable", "\u00a0"],
+    ["fine", "\u202f"],
+  ])("espace %s avant « » » : la phrase citée se supprime", (_nom, e) => {
+    const claim = `«${e}Il est parti${e}!${e}»`;
+    const livre = [piece(1, `Début. ${claim} Fin.`)];
+    const plan = preparerCorrections(
+      rapport([constat({ claim, recommendation: "supprimer" })]),
+      livre,
+      FAITS,
+      "fr",
+    );
+    expect(plan.nonCorriges).toEqual([]);
+    const sortie = appliquerEditions(livre as never, [plan.corrections[0]!.edition], {
+      langue: "fr",
+    });
+    expect(sortie.updated[0]?.content).toBe("Début. Fin.");
+  });
+  it.each([
+    ["ordinaire", " "],
+    ["insécable", "\u00a0"],
+    ["fine", "\u202f"],
+  ])("espace %s : la phrase qui suit une citation fermée se supprime", (_nom, e) => {
+    const livre = [piece(1, `Début. «${e}Oh${e}!${e}» Phrase fausse. Fin.`)];
+    const plan = preparerCorrections(
+      rapport([constat({ claim: "Phrase fausse.", recommendation: "supprimer" })]),
+      livre,
+      FAITS,
+      "fr",
+    );
+    expect(plan.nonCorriges).toEqual([]);
+    expect(plan.corrections).toHaveLength(1);
+  });
+});
+
+describe("PR 56 point 8 : début de pièce", () => {
+  it("une phrase qui suit un seul caractère n'est pas un début de phrase", () => {
+    const p = preparerCorrections(
+      rapport([constat({ claim: "Faux.", recommendation: "supprimer" })]),
+      [piece(1, "X Faux. Reste du texte.")],
+      FAITS,
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+});
