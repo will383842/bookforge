@@ -1009,3 +1009,87 @@ Fin : `origin/lot-1-clarte` fusionnée dans la branche, contrôle complet vert, 
 10. Tests manquants, à prouver en retirant la règle puis en la remettant : balises `{{…}}`, `date` du fait, `!ancienPresent`, tri de `positionsARelire`, abréviation, minuscule initiale, plusieurs phrases, saut de ligne proposé, unicité du `before`. Le test « occurrence unique même si `location` dit autre chose » doit avoir une vraie attente. Le rapport du test de départ passe par `factCheckReportSchema.parse`.
 
 Limites à écrire en tête du module : espace entre deux nombres lue comme un seul nombre ; variantes typographiques ailleurs dans le livre non signalées.
+
+## PR 56, troisième passage
+
+Deux passages ont bouché des cas un par un, et chaque relecture en a trouvé d'autres. **Arbitrage du pilote : on change de méthode.** Au lieu de lister ce qui est interdit, le module n'accepte une date que si elle est ENTIÈREMENT celle d'un fait ; tout le reste est refusé et signalé. Cette section l'emporte sur les deux précédentes pour les dates et les nombres. Les exemples ci-dessous sont les tests rouges à écrire d'abord.
+
+1. **Une seule règle pour les dates.** Fabriquer une fonction pure `datesDe(texte, langue)` qui rend les expressions de date entières (jour, mois, année, chaque partie pouvant manquer). Comparer les dates de la ligne AVANT et APRÈS le remplacement. Si elles diffèrent, chaque date nouvelle doit être celle d'UN fait de la correction, lue d'un seul bloc : jour + mois + année, mois + année, ou année seule, identique au fait ou plus courte que lui. Un mois seul, un jour seul, un jour + mois sans année, ou une date mêlant deux faits : refusé.
+2. **« mars », « mai » et « sept ».** En français, « mars » et « mai » en minuscules sont TOUJOURS un mois, quel que soit le mot d'avant (« depuis mars », « début mars », « de janvier à mars » : refusés). « Mars » avec majuscule n'est un mois que voisin d'un nombre de date (jour avant, année après) ; « Le rayon de Mars vaut 3 000 km » → « 3 390 km » doit passer. « sept » sans point n'est un mois que suivi d'une année ; « sept amis » n'en est pas un. En anglais, « march » et « may » en minuscules ne sont pas des mois ; « March » et « May » en sont un.
+3. **Autres langues que le français et l'anglais.** Refuser tout constat de type `date`, et toute correction dont le passage, la proposition, ou les mots voisins de la zone remplacée contiennent un nom de mois de cette langue (petite table pour de, es, it, nl, pt, nb), ou dans laquelle une année (quatre chiffres sans séparateur, de 1000 à 2100) apparaît ou disparaît. Langue inconnue de la table : même refus pour les années, et tout mot nouveau voisin d'un nombre est refusé. « 5 Katzen » → « 6 Katzen » et « 12 pisos » → « 15 pisos » restent acceptés.
+4. **Une année n'est pas une quantité.** Un nombre qui ne vient que de la date d'un fait ne prouve qu'une date : « 300 salariés » → « 2021 salariés » avec le fait « Ouverte le 4 mars 2021 » est refusé. Il n'est accepté que si le nombre qu'il remplace est lui-même une année de date. Même chose pour le jour.
+5. **Nombres comparés entiers, selon la langue.** Lire « 1,200,000 » d'un seul bloc en anglais ; « 1,200 residents » ne correspond pas à « 1,200,000 », et « 1.200 » n'est pas « 1,200 ». Ajouter U+2009 aux espaces admises entre milliers.
+6. **Un mot déjà présent dans le passage n'est jamais « nouveau »**, constats `nom-propre` compris, comparé sans tenir compte de la majuscule : « Cette école fut fondée par Dupont. » → « Cette école fut fondée par Durand. » doit passer. « Zarbi » reste refusé partout.
+7. **Signe et unité.** Un « - » ou un « % » ajouté ou retiré contre un nombre remplacé doit figurer ainsi dans le fait ; sinon refus.
+8. **Petits défauts.** Pas de point ajouté ou gardé au milieu d'une phrase (« en 52 av. J.-C. et laisse » → aucun « . et ») ; guillemets et parenthèses équilibrés aussi après un remplacement ; texte mis en forme NFC avant de chercher les mois.
+9. **Tests de garde manquants** : « Martin » dans « Dupont-Martin », et corrections voisines exactement sur la borne.
+10. Les cas de refus de trop NON cités ici restent refusés et signalés : c'est voulu. Ne pas ajouter d'autre exception. Les saisons et les jours en lettres : refusés s'ils sont nouveaux dans la proposition.
+11. Supprimer les règles des passages précédents devenues inutiles, au lieu de les empiler ; réécrire D-190 en une seule version à jour. Garder tous les tests existants ; si l'un contredit cette section, le dire dans le compte rendu avant de le changer.
+
+## PR 62
+
+Relecture Sonnet : la recette entre bien dans l'empreinte, l'ancienne chaîne est intacte, aucun nom d'inspiration ne passe. Contrôle complet 50569120478 vert. Reste ceci.
+
+**Arbitrage du pilote.**
+
+1. `execute.ts` : l'écart (+11 lignes, D-195 point 7) est ACCEPTÉ, car `histoiresParChapitre` ne se branche pas sans lui. N'y toucher à rien d'autre.
+2. **Deux fins contraires dans E3.** La règle demande une dernière phrase qui donne envie de lire la suite, la recette demande de finir par une leçon, une chute ou une action. Écrire l'ordre dans la règle d'E3, chapitre non final : le champ « Fin » de la recette règle la conclusion du chapitre ; APRÈS elle vient une seule phrase, la toute dernière, qui ouvre sur le chapitre suivant. Dernier chapitre : la fin de la recette est la dernière chose lue, aucune phrase d'ouverture.
+3. **Place du principe contre règle d'E2.** Écrire dans E2 que le champ « Place du principe » concerne le chapitre, pas l'ouverture : l'ouverture pose la question et ne donne pas la réponse, quel que soit le style.
+4. **Phrase ambiguë d'E2** (« remplace la règle d'ouverture par une scène concrète ») : la réécrire pour qu'elle n'ait qu'un sens.
+5. **E3 ne reçoit pas le champ « Ouverture »** : l'ouverture est déjà écrite et recopiée.
+6. **Tests.** Assembler le texte complet d'E2 et d'E3 (chapitre du milieu et dernier) pour CHAQUE style de la liste unique, et vérifier les points 2 à 5. Le test d'intégration sur les noms d'inspiration tourne pour deux styles. Remplacer le test « règle reformulée = même empreinte » par un test qui change vraiment le texte d'une règle.
+7. `VERSION_CLARTE`, les gabarits et l'ancienne chaîne ne bougent pas.
+
+## PR 61
+
+Trois relectures (une Opus, deux Sonnet) : NON. L'ancien chemin est intact et le retrait tient en une transaction. La reprise, le retrait du texte et le plan sont à corriger. Chaque point commence par un test rouge ; les points 1, 2, 3 et 7 demandent un test d'intégration sur base réelle.
+
+**Arbitrage du pilote.**
+
+1. **Reprise du juge** (`visuals.ts` l.693-746, l.861). Un verdict `passed` déjà en base pour la même cible rend « approuvé » sans appel, même au 3e essai. Le verdict et `asset.approved` s'écrivent dans une seule transaction. Une coupure entre un refus et la régénération reprend à la régénération, sans rejuger la même image ni compter un refus de plus. Une régénération déjà payée est relue, pas repayée (clé distincte par essai).
+2. **Une figure écartée ne revient pas.** `chapterVisuals` (`context.ts` l.679, autorisé pour cela) ne propose plus les figures écartées en `clarte-1`. La branche « déjà écarté » de `visuals.ts` l.532 rappelle `retirerSchemaDuLivre`, qui est sans effet si la balise est absente. Couvrir `update-chapter` et `new-edition-full`. Si A5 reprend la clé pour un schéma réellement nouveau (autre message), il repart comme neuf. Le Studio (`donnees-mises-a-jour.ts` l.97) ne propose plus les schémas écartés à rafraîchir.
+3. **Dessin impossible trois fois : le schéma est retiré, le livre continue**, comme pour trois refus du juge, et le retrait est signalé. Une panne (réseau, quota, plafond, réponse absente) n'est PAS un dessin impossible : elle suit la reprise normale et ne retire jamais rien.
+4. **Retrait du texte : prudent.** Ne supprimer une phrase entière que si elle ne fait que renvoyer au schéma : liste fermée de tournures (« voir / regarde / observe le schéma… », « le schéma (ci-dessous, ci-dessus, suivant)… montre / résume / illustre… ») et déterminant + nom du dessin en sujet ou complément direct. Jamais sur le seul mot « figure » ou « dessin ». Le découpage en phrases ne coupe pas « 1.5 » ni une abréviation. Balise au milieu d'une phrase : ôter la balise seule, garder la phrase, signaler. Les quatre phrases du rapport (« Le courage figure parmi les vertus utiles. », « Elle avait le dessin dans la peau depuis l'enfance. », « Avec 1.5 heure par jour, le schéma devient une habitude. », « Comme le montre le schéma {{fig:f}} chaque étape compte. ») sont des tests.
+5. **Doute signalé.** Chercher le renvoi avant ET après la balise. Plusieurs phrases candidates ou aucune : garder le texte et rendre `renvoiIntrouvable` vrai ; TOUS les appelants, dont `visuals.ts` l.536 et l.550, l'écrivent au journal du livre avec le chapitre et le schéma.
+6. **`update-visuals` ne relance pas tout le livre.** L'arête `I5 → ASSEMBLAGE` est une arête d'ORDRE, pas de donnée. Le plan d'une mise à jour de schémas contient seulement le rendu, I5, CONTROLE-SCHEMAS, la traduction des étiquettes si elle existe déjà, et la fabrication : ni W4, W5, W6, ni jury, ni correction globale. Test : la liste exacte des étapes, pour une figure sur trois chapitres, dans les deux chaînes.
+7. **Autres langues.** En `clarte-1`, `T1:<langue>` dépend aussi de CONTROLE-SCHEMAS. Le retrait ôte la balise et la légende dans toutes les langues déjà écrites du livre ; la phrase de renvoi n'est cherchée qu'en français, ailleurs elle est signalée.
+8. **Piège `chiffre-schema`** : `packages/cli/calibration/piege-chiffre-schema.json`, le code de calibration qui le charge et `calibrate.pieges.test.ts` sont AUTORISÉS. Le brancher, sans aucun appel payant.
+9. **Solidité.** `figKey` validée par une expression stricte (lettres, chiffres, `_`, `-`, 64 au plus) avant toute écriture de fichier, sans casser les clés existantes. Les fichiers d'un nouveau dessin sont écrits sous un nom temporaire, puis renommés, APRÈS avoir remis `approved` à faux.
+10. **Tests faibles** : poche, vérifier la taille minimale des textes imprimés ; ancienne chaîne, prouver que Mermaid est bien pris ; « Mermaid refusé » avec un vrai format Mermaid ; `replierSurGabarit` jamais appelé en `clarte-1` ; l'ordre I5 avant ASSEMBLAGE vérifie d'abord que les deux existent ; « fabriqué sans l'image » fabrique vraiment ou change de titre.
+11. `packages/shared/src/pipeline/plan-partiel.ts` est autorisé pour le point 6. `tribunal.ts` et `clarte/consignes.ts` restent interdits. `execute.ts` est aussi modifié par la PR 62 dans `controlerFichesA4` : ne pas toucher cette fonction. Mettre D-197 à jour en une seule version.
+
+## PR 63
+
+Audit Opus : NON. Deux défauts d'argent prouvés par simulation, dix mineurs. Sans défaut : rotation, restauration, enveloppe, secrets, injection, relais. Chaque point commence par un test rouge.
+
+**Arbitrage du pilote.**
+
+1. **BLOQUANT. Chaque sauvegarde porte sa marque d'ouverture.** Aujourd'hui `ouvrir()` pose une seule marque, sur l'archive de départ (`scripts/lib/ecrire-livre/sauvegarde-livre.ts:204`) ; les sauvegardes périodiques et celles de l'enveloppe (l.106-126) n'en posent pas, et `ouverturesAProvisionner` (`ouvertures.ts:22-26`) écarte une marque plus ancienne que l'archive restaurée. Après une coupure, jusqu'à 6 $ dépensés sont oubliés. Correctif : après CHAQUE dépôt vérifié et avant `noterSauvegarde`, poser une marque sur la nouvelle archive. Marque impossible = sauvegarde en échec. Les anciennes marques restent ouvertes ; la fin propre les ferme toutes. Une même coupure ne compte qu'UNE provision, pas une par marque. `sauvegardeur.test.ts:201` fige le défaut : le réécrire, et corriger la phrase de `CONSIGNES-VAGUE-5.md` § 3.2-b qui le demandait (dire l'écart dans D-194).
+2. **BLOQUANT. La reprise transmet la bonne archive.** `reprendre` dépose S2 mais le script transmet S1 (`scripts/ecrire-livre.ts:234` ; `sauvegarde-livre.ts:178-202`). Transmettre `sauvegarde.derniere`. Test en deux processus, par `REPRISE` et `lireReprise` : deux coupures de suite, la provision est comptée à chacune.
+3. **Refus conservé** (`ecrire-livre.ts:180-201, 223`) : un refus après ouverture est gardé dans l'archive ou dans l'état publié, pour ne pas être rejoué. Corriger D-194, qui affirme trop.
+4. **Rejet de `piloter`** (l.273) : pause propre, puis sauvegarde de fin, puis sortie en erreur.
+5. **Délais** : `gh`, `docker` et `tar` (`executeur.ts`) ont une durée maximale ; dépassée = échec net avec un message clair.
+6. **Deux échecs, pas un.** Une sauvegarde de garde ratée est retentée une fois ; le passage s'arrête au deuxième échec de suite.
+7. **Réserve unique de plus de 6 $** : sauvegarder APRÈS cette réserve et AVANT l'appel, pour que l'archive la connaisse. Si ce n'est pas faisable sans toucher `packages/llm`, provisionner la plus grande réserve possible du livre, et le dire dans D-194.
+8. **Archive ancienne non effacée** (`depot-sauvegardes.ts:260-265`) : avertissement, jamais un échec de la sauvegarde qui vient de réussir.
+9. **Message « livre tout neuf »** (l.228) : `dejaCommence` se lit dans la base ou les archives, pas dans le numéro de passage.
+10. **Tests** : au moins un test coupe APRÈS une sauvegarde périodique, un autre après une sauvegarde de l'enveloppe, et compare dépense réelle et dépense connue.
+11. À écrire dans D-194 pour la tâche 3.3-b : la raison de la pause n'est pas dans l'archive, ne pas l'y lire ; les gabarits ne sont pas extraits au commit de départ ; la dépense incertaine n'est pas encore affichée.
+
+## PR 64
+
+Quatre relectures : une OUI, trois NON. Migration, sauvegardes et ancienne chaîne sont saines. Les défauts ne touchent que `clarte-1`. Chaque point commence par un test rouge, avec le même scénario en ancienne chaîne comme témoin.
+
+**Arbitrage du pilote.**
+
+1. **BLOQUANT. L'accord de Will débloque vraiment le chapitre.** Après trois refus et la restauration d'une meilleure version, `humanOverride` est posé sur des verdicts d'un autre texte, que `verdictCompte` écarte : le livre reste en `paused_user` pour toujours (`tribunal.ts:376-386, 499-521, 638, 1131-1160, 1285-1310`). Correctif : au moment de l'accord, écrire l'empreinte du texte RÉELLEMENT présenté, et faire compter cet accord à la reprise pour ce texte. Si le texte change après l'accord, l'accord ne vaut plus et le chapitre est rejugé. Ne jamais traiter « aucun refus » comme « accepté ». `scripts/arbitrer-chapitre.ts:72-86` fait pareil, par la même fonction. Cas à tester : accord après restauration, accord sans restauration, texte retouché avant puis après l'accord.
+2. **BLOQUANT. L'empreinte est celle du texte en base.** `appliquerPasse` rend le texte brut alors que `upsertPiece` enregistre `normaliserTypographie(contenu)` : une simple apostrophe droite périme tous les verdicts, la reprise repaie des juges et une boucle est perdue. En `clarte-1`, l'empreinte se calcule sur le contenu réellement enregistré. L'ancienne chaîne reste identique à l'octet. Test avec apostrophe droite, points de suspension et deux-points, quota en boucle 2.
+3. **Pause entre deux passes.** Quota après W1 : W2 est perdue, car les verdicts de la boucle sont périmés. Garder les passes encore dues de la dernière boucle complète et les rejouer avant de juger.
+4. **W3 à l'entrée** (l.328-348) : elle ne repart pas sur un texte qu'elle a déjà traité, ni sur un texte accepté par Will.
+5. **`runRejudgeDiff`** (l.1733-1747) ne consomme pas une boucle du chapitre et ne peut pas, seule, provoquer un arbitrage.
+6. **`contexteHarmonie`** (`clarte/juges.ts:141`) : filtrer par POSITION, pas par rang. Le chapitre n est en position n + 1. Test avec un chapitre absent.
+7. **Rapport qualité** (`packages/tribunal/src/report.ts:82, 102`) : en `clarte-1`, seuils et caractère bloquant des nouveaux juges, lus dans le registre.
+8. **Studio** (`apps/studio/src/lib/verdicts.ts:184-192`, `donnees.ts:305, 368, 839`) : un verdict d'un ancien texte n'est pas affiché comme actuel. Verdict sans empreinte = comme avant.
+9. **Tests** : `L-lecteur` non bloquant prouvé par le seed ; `readingContract` présent pour L12 et `L-lecteur` ; `contexteDuJugeClarte`, `decideLoopClarte` et `substituerFiction` appelés par `runChapterTribunal` ; au moins une passe W jouée (tous les verdicts valent 9 aujourd'hui) ; l.252, jouer l'accord jusqu'au bout.
+10. À écrire dans D-196 : pièces, rejudge, double jury et traduction gardent les douze anciens juges ; `buildJudgePrompt` insère le texte sans délimiteur (ancien, hors périmètre).
+11. **Fusion de la base d'abord.** Conflits attendus : `gate.yml` (garder les lignes des deux côtés), `clarte/chaine.integration.test.ts`, `tribunal.ts`, `DECISIONS.md`. Dans le compte rendu, dire comment `tribunal.ts` a été résolu. Aucune deuxième migration.

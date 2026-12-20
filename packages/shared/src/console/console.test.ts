@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   commandeSchema,
+  placeMarqueDeLancer,
   etatLivreSchema,
   lireEtat,
   lireEtatJson,
@@ -522,7 +523,8 @@ describe("commandes", () => {
       plafondCentimes: 6000,
     };
     const r = commandeSchema.parse(base);
-    expect(r.type === "lancer" && r.mentionAxionIa).toBe(false);
+    expect(r.type === "lancer" && r.mentionAxionIa).toBeUndefined();
+    expect(r.type === "lancer" && placeMarqueDeLancer(r)).toBe("aucune");
     expect(r.type === "lancer" && r.styleModele).toBeNull();
     const m = commandeSchema.parse({
       ...base,
@@ -717,17 +719,17 @@ describe("commandes : défauts, publication, taille de lancer", () => {
   });
   it("valeurs par défaut de lancer", () => {
     const c = commandeSchema.parse(lancer());
-    expect(c).toMatchObject({ styleModele: null, mentionAxionIa: false });
+    expect(c).toMatchObject({ styleModele: null });
+    expect(c.type === "lancer" && placeMarqueDeLancer(c)).toBe("aucune");
   });
-  it("lancer : plus de 60 000 caractères refusé, « raccourcis tes histoires »", () => {
+  it("lancer : des histoires trop longues ou trop nombreuses sont refusées par leurs limites", () => {
     const grosses = Array.from({ length: 13 }, () => "x".repeat(5000));
-    const r = commandeSchema.safeParse(lancer({ histoires: grosses }));
-    expect(r.success).toBe(false);
-    if (!r.success)
-      expect(r.error.issues.some((i) => i.message === "raccourcis tes histoires")).toBe(true);
-    expect(commandeSchema.safeParse(lancer({ histoires: grosses.slice(0, 10) })).success).toBe(
-      true,
+    expect(commandeSchema.safeParse(lancer({ histoires: grosses })).success).toBe(false);
+    expect(commandeSchema.safeParse(lancer({ histoires: grosses.slice(0, 1) })).success).toBe(
+      false,
     );
+    const permises = Array.from({ length: 30 }, () => "x\n".repeat(1000));
+    expect(commandeSchema.safeParse(lancer({ histoires: permises })).success).toBe(true);
   });
   it("publication : identifiant, mot de passe ou jeton dans la requête refusés", () => {
     const pub = (lien: string) => ({
