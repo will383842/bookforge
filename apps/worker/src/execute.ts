@@ -730,8 +730,16 @@ async function loadRunPlanAndOptions(
     where: { id: snapshot.bookId },
     include: { mold: true },
   });
-  const { optionsFromBook } = await import("./run");
-  return { plan: snapshot.plan, options: optionsFromBook(book) };
+  const { optionsFromBook, alignerChaine } = await import("./run");
+  const run = await deps.prisma.pipelineRun.findUnique({
+    where: { id: runId },
+    select: { kind: true },
+  });
+  // Le plan est figé, les options sont relues : en cas de désaccord sur la chaîne, le plan gagne.
+  return {
+    plan: snapshot.plan,
+    options: alignerChaine(optionsFromBook(book), snapshot.plan, run?.kind ?? "full"),
+  };
 }
 
 /**

@@ -214,6 +214,36 @@ export function optionsFromBook(book: {
   });
 }
 
+/**
+ * Le plan est FIGÉ à la création du run ; les options, elles, sont relues dans le livre à chaque
+ * étape. Si le livre a changé de chaîne entre-temps, le plan figé l'emporte (PR 51, point 8) :
+ * - E8 ou E10 au plan : le run suit l'ancienne chaîne, l'option `clarte-1` est retirée ;
+ * - génération complète (Z5 ou MANUSCRIT-COMPLET au plan) sans E8 ni E10 : le run suit
+ *   `clarte-1`, l'option est posée. Un plan partiel (mise à jour, `until` court) n'a pas
+ *   forcément E8 ni E10 sans être « clarte-1 » : il ne décide pas.
+ */
+export function alignerChaine(
+  options: LaunchOptions,
+  plan: { steps: readonly { key: string }[] },
+  kind: string,
+): LaunchOptions {
+  const cles = new Set(plan.steps.map((s) => s.key));
+  if (cles.has("E8") || cles.has("E10")) {
+    if (options.chaine === undefined) return options;
+    const { chaine: _retiree, ...sans } = options;
+    return sans;
+  }
+  const complet = kind === "full" || kind === "new-edition-full";
+  if (
+    complet &&
+    (cles.has("Z5") || cles.has("MANUSCRIT-COMPLET")) &&
+    options.chaine === undefined
+  ) {
+    return { ...options, chaine: CHAINE_CLARTE_1 };
+  }
+  return options;
+}
+
 /** L'option `chaine` du bref, si le bref la porte avec une valeur connue. */
 function chaineDuBref(brief: unknown): typeof CHAINE_CLARTE_1 | undefined {
   if (brief === null || typeof brief !== "object" || Array.isArray(brief)) return undefined;
