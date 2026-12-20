@@ -19,7 +19,7 @@ export interface SchemaLu {
   etiquettes: readonly string[];
 }
 
-/** Occurrences (sans chevauchement nécessaire) d'une ancre dans un texte. */
+/** Occurrences (chevauchements compris) d'une ancre dans un texte. */
 function positionsAncre(texte: string, ancre: string): number[] {
   const res: number[] = [];
   if (ancre === "") return res;
@@ -57,8 +57,10 @@ export function livreALire(
       return;
     }
     const texte = cible[0]!.texte;
-    const fin = /\n[ \t]*\n/.exec(texte.slice(pos[0]!));
-    const decalage = fin ? pos[0]! + fin.index : texte.length;
+    // Fin du paragraphe où l'ancre se TERMINE : une ancre sur deux paragraphes n'est pas coupée.
+    const finAncre = pos[0]! + s.ancre.trimEnd().length;
+    const fin = /\r?\n[ \t]*\r?\n/.exec(texte.slice(finAncre));
+    const decalage = fin ? finAncre + fin.index : texte.length;
     const liste = parPiece.get(s.position) ?? [];
     liste.push({ decalage, ordre, desc: description(s) });
     parPiece.set(s.position, liste);
@@ -101,8 +103,14 @@ export interface ResultatPoint {
   detail: string;
 }
 
+const SEPARATEUR = " ; ";
 const GRAVITE: Record<EtatControle, number> = { reussi: 0, non_fait: 1, echoue: 2 };
 const POINT_QUI_AVERTIT = "passages-decrochage";
+
+/** Au point 12, un échec avertit seulement : le contrôle non fait, qui bloque, passe devant. */
+function gravite(r: ResultatPoint): number {
+  return r.cle === POINT_QUI_AVERTIT && r.etat === "non_fait" ? 3 : GRAVITE[r.etat];
+}
 
 function detailParDefaut(etat: EtatControle, libelle: string): string {
   return etat === "non_fait"
@@ -112,8 +120,9 @@ function detailParDefaut(etat: EtatControle, libelle: string): string {
 
 /**
  * Bilan des 16 points, toujours rendus dans l'ordre. Point absent : `non_fait`. Clé en double :
- * le pire état gagne (`echoue`, puis `non_fait`, puis `reussi`), avec son détail. Clé inconnue :
- * `RangeError`. `non_fait` et `echoue` bloquent, sauf le point 12 en `echoue` (avertit seulement).
+ * le pire état gagne (`echoue`, puis `non_fait`, puis `reussi` ; au point 12, `non_fait` d'abord),
+ * avec les détails de cet état. Clé ou état inconnu : `RangeError`. Tout ce qui n'est pas
+ * `reussi` bloque, sauf le point 12 en `echoue` (avertit seulement).
  */
 export function bilanFinal(recus: readonly ResultatPoint[]): {
   pret: boolean;
@@ -124,17 +133,27 @@ export function bilanFinal(recus: readonly ResultatPoint[]): {
   const pires = new Map<string, ResultatPoint>();
   for (const r of recus) {
     if (!connues.has(r.cle)) throw new RangeError(`Point de contrôle inconnu : ${r.cle}`);
+    // Les états viennent de la base : le type ne suffit pas à écarter une valeur inconnue.
+    if (!Object.hasOwn(GRAVITE, r.etat)) {
+      throw new RangeError(`État de contrôle inconnu (${r.cle}) : ${String(r.etat)}`);
+    }
     const actuel = pires.get(r.cle);
-    if (!actuel || GRAVITE[r.etat] > GRAVITE[actuel.etat]) pires.set(r.cle, r);
+    if (!actuel || gravite(r) > gravite(actuel)) {
+      pires.set(r.cle, { ...r, detail: r.detail.trim() });
+    } else if (r.etat === actuel.etat) {
+      const details = new Set([...actuel.detail.split(SEPARATEUR), r.detail.trim()]);
+      pires.set(r.cle, { ...actuel, detail: [...details].filter(Boolean).join(SEPARATEUR) });
+    }
   }
   const points: ResultatPoint[] = [];
   const bloquants: string[] = [];
   for (const { cle, libelle } of POINTS_CONTROLE) {
     const r = pires.get(cle) ?? { cle, etat: "non_fait" as const, detail: "" };
     const detail =
-      r.etat !== "reussi" && r.detail.trim() === "" ? detailParDefaut(r.etat, libelle) : r.detail;
+      r.etat !== "reussi" && r.detail === "" ? detailParDefaut(r.etat, libelle) : r.detail;
     points.push({ cle, etat: r.etat, detail });
-    const bloque = r.etat === "non_fait" || (r.etat === "echoue" && cle !== POINT_QUI_AVERTIT);
+    const avertit = r.etat === "echoue" && cle === POINT_QUI_AVERTIT;
+    const bloque = r.etat !== "reussi" && !avertit;
     if (bloque) bloquants.push(`${libelle} : ${detail}`);
   }
   return { pret: bloquants.length === 0, points, bloquants };
