@@ -174,7 +174,7 @@
     {
      "id": "3.1",
      "titre": "Le livre s'écrit sur GitHub et repart seul",
-     "statut": "en_cours",
+     "statut": "en_audit",
      "repo": "bookforge",
      "pr": 48,
      "poids": 6,
@@ -232,7 +232,7 @@
     {
      "id": "3.5",
      "titre": "Réponses aujourd'hui sans effet",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 47,
      "poids": 4,
@@ -240,9 +240,8 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Tes notes arrivent au rédacteur. Refuser le sommaire refait le sommaire.",
      "pourquoi": "L'écran et le moteur doivent dire la même chose.",
-     "date_fait": null,
-     "date_prevue": "2026-12-22",
-     "partiel": true
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-22"
     },
     {
      "id": "3.6",
@@ -429,7 +428,7 @@
     {
      "id": "3.8k",
      "titre": "Console : anciens livres consultables",
-     "statut": "en_audit",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": 46,
      "poids": 2,
@@ -854,7 +853,7 @@
     {
      "id": "6.10",
      "titre": "Nombre de pages estimé selon la taille",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 1,

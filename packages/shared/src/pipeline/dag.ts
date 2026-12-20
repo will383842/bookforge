@@ -105,6 +105,13 @@ export function readySteps(plan: readonly PlanStep[], states: readonly StepView[
     const s = status.get(key) ?? "pending";
     return s === "pending" || s === "running";
   };
+  // PR 47, point 5 : un ancêtre tombé (`failed`/`skipped`) bloque aussi une étape remise en
+  // attente. Dans un run ordinaire, une dépendance `done` n'a jamais d'ancêtre tombé : rien ne
+  // change.
+  const tombe = (key: string): boolean => {
+    const s = status.get(key);
+    return s === "failed" || s === "skipped";
+  };
   const memo = new Map<string, boolean>();
   /** Vrai si un ancêtre (direct ou non) de `key` attend encore. */
   const ancetreEnAttente = (key: string): boolean => {
@@ -112,7 +119,7 @@ export function readySteps(plan: readonly PlanStep[], states: readonly StepView[
     if (connu !== undefined) return connu;
     memo.set(key, false); // coupe les cycles éventuels ; `validatePlan` les refuse déjà
     const resultat = (byKey.get(key)?.dependsOn ?? []).some(
-      (dependance) => attend(dependance) || ancetreEnAttente(dependance),
+      (dependance) => attend(dependance) || tombe(dependance) || ancetreEnAttente(dependance),
     );
     memo.set(key, resultat);
     return resultat;

@@ -56,6 +56,7 @@ import {
   markStep,
   neutraliserReponses,
   rejouerEtapes,
+  ecarterChapitreUn,
 } from "./run";
 import {
   assignerCodeCampagne,
@@ -752,6 +753,31 @@ async function controlerRemarques(
   return { remarques };
 }
 
+/**
+ * La commande a-t-elle déjà posé sa remarque ? Cherche `<commandId>:` dans les remarques de
+ * TOUS les runs du livre (PR 47, point 3), pas seulement des `update-chapter`.
+ */
+async function commandeDejaPrise(
+  deps: CommandDeps,
+  bookId: string,
+): Promise<{ runId: string } | undefined> {
+  if (deps.commandId === undefined) return undefined;
+  const runs = await deps.prisma.pipelineRun.findMany({
+    where: { bookId },
+    select: { id: true, scope: true },
+  });
+  for (const run of runs) {
+    const lu = runScopeSchema.safeParse(run.scope);
+    if (
+      lu.success &&
+      (lu.data.remarques ?? []).some((r) => r.id.startsWith(`${deps.commandId}:`))
+    ) {
+      return { runId: run.id };
+    }
+  }
+  return undefined;
+}
+
 /** Le run qu'une exécution précédente de CETTE commande a déjà lancé, s'il existe. */
 async function reprisePourCommande(
   deps: CommandDeps,
@@ -1364,12 +1390,15 @@ async function refuserCheckpoint(
   payload: CommandPayload,
   edition: { id: string; bookId: string; versionLabel: string },
 ): Promise<CommandOutcome> {
-  const dejaLance = await reprisePourCommande(deps, edition.bookId);
-  if (dejaLance !== undefined) {
+  // Avant de choisir la porte (PR 47, point 3) : la remarque de CETTE commande est cherchée dans
+  // les runs de TOUT le livre, quel que soit leur `kind`. Rejouée après sa transaction, avec ou
+  // sans `targets`, elle ne refait rien.
+  const dejaPris = await commandeDejaPrise(deps, edition.bookId);
+  if (dejaPris !== undefined) {
     return {
       status: "done",
-      message: `Ce refus a déjà lancé la reprise (run ${dejaLance.runId}) : rien n'est relancé.`,
-      details: { runId: dejaLance.runId },
+      message: "Ce refus a déjà été pris en compte : rien n'est rejoué une seconde fois.",
+      details: { runId: dejaPris.runId },
     };
   }
   // Un refus à CHECKPOINT-1 (sommaire, promesse) ou à CHECKPOINT-DEBUT (chapitre 1) reprend
@@ -1378,14 +1407,36 @@ async function refuserCheckpoint(
   if (actifAuPoint !== null) {
     const snapshot = await loadRun(deps.prisma, actifAuPoint.id);
     const porte = portesFranchissables(snapshot.plan, snapshot.states)[0];
+    // Hors porte finale, un run complet actif (réécriture en cours, second clic) n'est ni annulé
+    // ni remplacé par un `update-chapter` (PR 47, point 3).
+    const surPorteFinale = porte === "CHECKPOINT-FINAL";
+    const surPorteReprise = porte === "CHECKPOINT-1" || porte === "CHECKPOINT-DEBUT";
+    if (!surPorteFinale && !surPorteReprise) {
+      return {
+        status: "failed",
+        message:
+          `Un run est déjà en cours sur ce livre (${actifAuPoint.kind}) : ce refus n'a rien ` +
+          `annulé ni relancé. Attends qu'il s'arrête à un point de contrôle, puis renvoie-le.`,
+        details: { runId: actifAuPoint.id },
+      };
+    }
     const duRun = await deps.prisma.pipelineRun.findUniqueOrThrow({
       where: { id: actifAuPoint.id },
       select: { editionId: true },
     });
-    if (
-      duRun.editionId === edition.id &&
-      (porte === "CHECKPOINT-1" || porte === "CHECKPOINT-DEBUT")
-    ) {
+    if (surPorteReprise && duRun.editionId !== edition.id) {
+      // Le run attend à CHECKPOINT-1 ou CHECKPOINT-DEBUT, mais ce refus vise une AUTRE édition
+      // du livre : continuer annulerait ce run et lancerait un `update-chapter` payant (PR 47,
+      // second passage, point 1). Rien n'est changé.
+      return {
+        status: "failed",
+        message:
+          "Ce refus vise une autre édition du livre que celle dont le run attend ta décision : " +
+          "rien n'a été annulé ni relancé. Réponds depuis l'édition en cours.",
+        details: { runId: actifAuPoint.id },
+      };
+    }
+    if (surPorteReprise) {
       return refuserAuPoint(deps, payload, edition, actifAuPoint, snapshot.plan, porte);
     }
   }
@@ -1499,7 +1550,7 @@ async function refuserCheckpoint(
   };
 }
 
-/** Les étapes du sommaire : A1 (les trois candidats), A2, A3, A4, A5 et E1 (le sommaire retenu vient de A1 et A2). */
+/** Les étapes du sommaire : A1 (les trois candidats), A2, A3, A4, A5, E1 et I1 (le sommaire retenu vient de A1 et A2). */
 function etapesDuSommaire(plan: RunPlan, avecPromesse: boolean): string[] {
   const cles = new Set(plan.steps.map((etape) => etape.key));
   return [
@@ -1510,6 +1561,9 @@ function etapesDuSommaire(plan: RunPlan, avecPromesse: boolean): string[] {
     "A4",
     "A5",
     "E1",
+    // Le directeur artistique lit le sommaire (A5) : un sommaire refait périme son travail
+    // (PR 47, point 4).
+    "I1",
   ].filter((cle) => cles.has(cle));
 }
 
@@ -1590,6 +1644,7 @@ async function refuserAuPoint(
   const issue = await deps.prisma.$transaction(async (tx) => {
     const remises = await rejouerEtapes(tx, actif.id, cles);
     if (!remises.ok) return { tag: "encours" as const, enCours: remises.enCours };
+    if (porte === "CHECKPOINT-DEBUT") await ecarterChapitreUn(tx, actif.id);
     const run = await tx.pipelineRun.findUniqueOrThrow({
       where: { id: actif.id },
       select: { scope: true, status: true },
@@ -1679,18 +1734,18 @@ const removeRemark: CommandHandler = async (deps, payload) => {
       message: "Cette remarque n'existe pas (ou plus) dans ce livre : rien n'a été retiré.",
     };
   }
-  const enCours = await deps.prisma.stepState.count({
-    where: { status: "running", run: { bookId } },
-  });
-  if (enCours > 0) {
-    return {
-      status: "failed",
-      message:
-        "Une étape est en cours : sa demande est déjà partie avec cette remarque. " +
-        "Attends sa fin, puis retire-la.",
-    };
-  }
-  await deps.prisma.$transaction(async (tx) => {
+  // PR 47, point 8 : le contrôle « étape en cours » est fait DANS la transaction, sous le même
+  // verrou de run que le refus (`rejouerEtapes`) : une étape prise entre-temps est vue.
+  const issue = await deps.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM "PipelineRun"
+       WHERE "bookId" = ${bookId}
+         AND (id = ${porteuse.id} OR "status"::text = ANY(${[...ACTIVE_RUN_STATUSES]}::text[]))
+       ORDER BY id FOR UPDATE`;
+    const enCours = await tx.stepState.count({
+      where: { status: "running", run: { bookId } },
+    });
+    if (enCours > 0) return "encours" as const;
     const run = await tx.pipelineRun.findUniqueOrThrow({
       where: { id: porteuse.id },
       select: { scope: true },
@@ -1704,7 +1759,16 @@ const removeRemark: CommandHandler = async (deps, payload) => {
         scope: (restantes.length === 0 ? autres : { ...autres, remarques: restantes }) as never,
       },
     });
+    return "ok" as const;
   });
+  if (issue === "encours") {
+    return {
+      status: "failed",
+      message:
+        "Une étape est en cours : sa demande est déjà partie avec cette remarque. " +
+        "Attends sa fin, puis retire-la.",
+    };
+  }
   return {
     status: "done",
     message:

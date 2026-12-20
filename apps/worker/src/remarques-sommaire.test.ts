@@ -57,6 +57,9 @@ describe("noms d'inspiration interdits dans une remarque", () => {
       "Atomic Habits",
       "James Clear",
       "à la manière de Marc Dupont",
+      // PR 47, point 9 : la suite de mots à majuscule de la référence s'ajoute (aucune fausse
+      // alerte : les noms du livre modèle, eux, ne sont pas redécoupés).
+      "Marc Dupont",
     ]);
   });
 
@@ -92,6 +95,23 @@ describe("noms d'inspiration interdits dans une remarque", () => {
         launchBrief: { style: { cle: "x", livreModele: { titre: "Clear", auteur: "Z Z" } } },
       }),
     ).toBeUndefined();
+  });
+
+  it("PR 47 point 9 : « à la manière de Marc Dupont » dans inspiredBy arrête aussi « Marc Dupont »", () => {
+    const profil = { narration: { inspiredBy: "à la manière de Marc Dupont" } };
+    expect(refusInspiration("Écris comme Marc Dupont.", profil)).toBe(MESSAGE_INSPIRATION);
+    expect(refusInspiration("Un ton à la manière de Marc Dupont.", profil)).toBe(
+      MESSAGE_INSPIRATION,
+    );
+    // Un mot seul ne donne aucune alerte, ni le prénom, ni les mots courants de la phrase.
+    expect(refusInspiration("Marc a raison, sois plus direct.", profil)).toBeUndefined();
+    expect(refusInspiration("Dupont aurait fait court.", profil)).toBeUndefined();
+    expect(refusInspiration("Sois à la manière d'une conversation.", profil)).toBeUndefined();
+    // Une référence sans suite de mots à majuscule : seul le texte entier compte.
+    expect(refusInspiration("Écris comme Dupont.", { narration: { inspiredBy: "Dupont" } })).toBe(
+      MESSAGE_INSPIRATION,
+    );
+    expect(nomsInterditsDuLivre(profil)).toEqual(["à la manière de Marc Dupont", "Marc Dupont"]);
   });
 
   it("une remarque sans nom interdit passe", () => {

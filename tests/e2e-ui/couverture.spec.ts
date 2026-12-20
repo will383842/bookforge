@@ -109,7 +109,8 @@ test.beforeAll(async () => {
 
 test.afterAll(() => {
   serveur?.kill();
-  if (dossier !== "") rmSync(dossier, { recursive: true, force: true });
+  if (dossier !== "")
+    rmSync(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 function surveillerConsole(page: Page): string[] {

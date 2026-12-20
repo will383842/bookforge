@@ -6,6 +6,7 @@
  * la porte `gate.yml` exige qu'il ne le soit pas.
  */
 
+import { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import {
   createLogger,
@@ -22,12 +23,21 @@ import {
   migrateTestDatabase,
   resetTestDatabase,
 } from "@bookforge/db/testing";
+import { createMockGateway, type MockFixture } from "@bookforge/llm";
+import { JUDGE_SEEDS } from "@bookforge/db/seed";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun, loadRun, markRun, rejouerEtapes } from "./run";
-import { traiterProchaineCommande, type CommandDeps } from "./commands";
-import { buildContext, executeStep, upsertPiece, type ExecutorDeps } from "./execute";
+import { executerCommande, traiterProchaineCommande, type CommandDeps } from "./commands";
+import {
+  buildContext,
+  executeStep,
+  reponseDejaPayee,
+  upsertPiece,
+  type ExecutorDeps,
+} from "./execute";
 import { persistStepOutput } from "./persist";
 import { MESSAGE_INSPIRATION } from "./remarques";
+import { runChapterTribunal } from "./tribunal";
 
 const log = createLogger({ name: "sommaire-debut-integration", level: "fatal" });
 
@@ -729,4 +739,451 @@ describe("l'auteur peut retirer une remarque", () => {
     expect(sortie.message).toMatch(/en cours/i);
     expect((await scopeDe(client, runId))?.remarques).toHaveLength(1);
   });
+});
+
+describe("PR 47 point 8 : remove-remark relit les étapes SOUS le verrou du run, quand un autre écrivain le tient", () => {
+  // Ce que ce test PROUVE : `remove-remark` prend le verrou du run (`FOR UPDATE`) avant de lire
+  // les étapes, donc il attend un écrivain qui le tient et voit son état validé. Ce qu'il ne
+  // prouve PAS : le vrai `claimStep` ne prend pas ce verrou ; ici l'« autre exécuteur » le prend
+  // lui-même. La fenêtre restante est notée dans D-182.
+  it("un écrivain tient le verrou du run et passe une étape `running` : le retrait attend ce verrou, voit l'étape validée, et refuse", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "À RETIRER",
+    });
+    const remarqueId = (await scopeDe(client, runId))?.remarques?.[0]?.id ?? "";
+
+    let liberer: () => void = () => {};
+    const attente = new Promise<void>((resolve) => {
+      liberer = resolve;
+    });
+    let verrouPris: () => void = () => {};
+    const pris = new Promise<void>((resolve) => {
+      verrouPris = resolve;
+    });
+    // L'autre exécuteur : tient le verrou du run et passe une étape `running`, sans valider encore.
+    const autre = client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PipelineRun" WHERE id = ${runId} FOR UPDATE`;
+      await tx.stepState.update({
+        where: { runId_stepKey: { runId, stepKey: "A1:candidat:1" } },
+        data: { status: "running" },
+      });
+      verrouPris();
+      await attente;
+    });
+    await pris;
+    const retrait = commande(client, { command: "remove-remark", bookId, remarqueId });
+    await new Promise((r) => setTimeout(r, 300));
+    liberer();
+    await autre;
+    const sortie = await retrait;
+    expect(sortie.status).toBe("failed");
+    expect(sortie.message).toMatch(/en cours/i);
+    expect((await scopeDe(client, runId))?.remarques).toHaveLength(1);
+  });
+});
+
+/* ------------------------------------------------ correction PR 47, point 1 : tribunal rappelé */
+
+const JUGES_CH = [
+  "J1-enfant",
+  "J2-anti-jargon",
+  "J3-exactitude",
+  "J4-coherence",
+  "J5-anti-redondance",
+  "J6-ennui",
+  "J7-originalite",
+  "J8-voix-auteur",
+  "J9-langue",
+  "J10-structure",
+  "J14-transformation",
+  "J15-tension",
+] as const;
+
+function fixtureJuge(judgeKey: string): MockFixture {
+  const seed = JUDGE_SEEDS.find((s) => s.key === judgeKey && s.language === "fr");
+  if (seed === undefined) throw new Error(`seed absent : ${judgeKey}`);
+  return {
+    criterionScores: seed.rubric.criteria.map((c) => ({
+      criterion: c.key,
+      score: 9,
+      reason: "Ancré sur la grille.",
+    })),
+    charges: Array.from({ length: seed.rubric.minCharges }, () => ({
+      criterion: seed.rubric.criteria[0]?.key ?? "clarte",
+      severity: "mineur" as const,
+      quote: "je fais une copie",
+      location: "paragraphe 1",
+      explanation: "Reproche mineur, cité verbatim.",
+    })),
+    strengths: ["Concret."],
+    summary: "Verdict de fixture.",
+  };
+}
+
+const TEXTE_CH1 =
+  "Je garde mes photos sur deux disques. Le premier reste dans la maison. " +
+  "Le second dort chez ma mère. Chaque semaine je fais une copie. Cela prend cinq minutes. " +
+  "Si mon ordinateur tombe en panne je ne perds rien. Ma famille fait pareil depuis deux ans. " +
+  "Personne ne pleure ses fichiers perdus.";
+
+describe("PR 47 point 1 : après le refus du début, le tribunal rejuge le nouveau chapitre 1", () => {
+  it("les anciens verdicts (arbitrés compris) sont écartés sans être effacés, les juges sont rappelés, les anciennes réponses ne sont plus relues", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointTrial: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-DEBUT");
+    await upsertPiece(
+      { prisma: client },
+      {
+        bookId,
+        locale: "fr",
+        position: 2,
+        kind: "chapitre",
+        title: "Chapitre 1 — Les deux disques",
+        content: TEXTE_CH1,
+        producedBy: "E3-redacteur-chapitre",
+        summary: "Deux copies.",
+      },
+    );
+    // L'ancien chapitre 1 : une salve complète, J1 refusé puis arbitré par l'humain.
+    await client.verdict.createMany({
+      data: JUGES_CH.map((judgeKey) => ({
+        runId,
+        judgeKey,
+        language: "fr",
+        targetType: "chapter_version",
+        targetId: "chapitre:1",
+        loop: 1,
+        score: judgeKey === "J1-enfant" ? 4 : 9,
+        charges: [],
+        passed: judgeKey !== "J1-enfant",
+        humanOverride: judgeKey === "J1-enfant",
+      })),
+    });
+    for (const stepKey of [
+      "W3-simplificateur-radical:chapitre:1:boucle:1",
+      "J1:chapitre:1:boucle:1",
+    ]) {
+      await client.llmCall.create({
+        data: {
+          runId,
+          stepKey,
+          promptKey: "x",
+          model: "m",
+          request: "r",
+          response: "ancienne",
+          durationMs: 1,
+          outcome: "ok",
+        },
+      });
+    }
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Ouvre sur une scène.",
+    });
+    expect(sortie.status).not.toBe("failed");
+
+    // Rien n'est effacé : les 12 verdicts existent, renommés, humanOverride compris.
+    expect(await client.verdict.count({ where: { runId, targetId: "chapitre:1" } })).toBe(0);
+    const ecartes = await client.verdict.findMany({
+      where: { runId, targetId: "chapitre:1:refus:1" },
+    });
+    expect(ecartes).toHaveLength(12);
+    expect(ecartes.filter((v) => v.humanOverride).map((v) => v.judgeKey)).toEqual(["J1-enfant"]);
+    // Les anciennes réponses payées ne sont plus relues.
+    expect(
+      await client.llmCall.count({
+        where: { runId, outcome: "ok", stepKey: { contains: ":chapitre:1:boucle:" } },
+      }),
+    ).toBe(0);
+
+    // Dérouler jusqu'au tribunal : les 12 juges sont rappelés.
+    const fixtures: Record<string, MockFixture> = {};
+    for (const k of JUGES_CH) fixtures[k] = fixtureJuge(k);
+    const gateway = createMockGateway({
+      fixtures,
+      loadFromDisk: false,
+      sleep: () => Promise.resolve(),
+    });
+    const exec = {
+      prisma: client,
+      gateway,
+      templates: new Map(loadTemplates().map((t) => [t.key, t])),
+      log,
+    } as ExecutorDeps;
+    const tribunal = await etape(client, runId, "TRIBUNAL:chapitre:1");
+    const { ctx: runCtx } = await buildContext(exec, runId, tribunal);
+    const resultat = await runChapterTribunal(exec, runId, runCtx, 1);
+    expect(resultat.verdictsRendered).toBe(12);
+    expect(gateway.transport.callCount("J1-enfant")).toBeGreaterThan(0);
+    expect(await client.verdict.count({ where: { runId, targetId: "chapitre:1" } })).toBe(12);
+  }, 60_000);
+});
+
+describe("PR 47 point 2 : une réponse refusée n'est jamais resservie", () => {
+  it("refus « X » puis retrait de X : la réponse payée avant le refus ne revient pas (reutiliserReponses)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    // Le sommaire refusé : A4 a été payé AVANT le refus, avec la demande sans remarque.
+    const demande = {
+      runId,
+      stepKey: "A4",
+      promptKey: "A4-test",
+      compiled: "demande sans remarque",
+    };
+    const schema = z.object({ titre: z.string() });
+    await client.llmCall.create({
+      data: {
+        runId,
+        stepKey: "A4",
+        promptKey: "A4-test",
+        model: "m",
+        request: "demande sans remarque",
+        response: '{"titre":"sommaire refusé"}',
+        durationMs: 1,
+        outcome: "ok",
+      },
+    });
+    const avant = await reponseDejaPayee(client, { ...demande, outputSchema: schema });
+    expect(avant).toEqual({ titre: "sommaire refusé" });
+
+    const refus = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "X",
+    });
+    expect(refus.status).not.toBe("failed");
+    const remarqueId = (await scopeDe(client, runId))?.remarques?.[0]?.id ?? "";
+    const retrait = await commande(client, { command: "remove-remark", bookId, remarqueId });
+    expect(retrait.status).toBe("done");
+
+    // La demande est de nouveau celle d'avant le refus : l'ancienne réponse ne doit pas revenir.
+    expect(await reponseDejaPayee(client, { ...demande, outputSchema: schema })).toBeUndefined();
+  });
+});
+
+describe("PR 47 point 3 : commande rejouée, second clic", () => {
+  const rejouer = (_client: PrismaClient, id: string, payload: CommandPayload) =>
+    executerCommande(deps(), { id, command: payload.command, payload });
+
+  it("la même commande rejouée après sa transaction répond « déjà pris en compte », avec ou sans `targets`", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const base: CommandPayload = {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Plus court.",
+    };
+    const premiere = await rejouer(client, "cmd-rejeu-1", base);
+    expect(premiere.status).toBe("done");
+    relances = [];
+
+    for (const payload of [base, { ...base, targets: ["inconnu-1"] }]) {
+      const seconde = await rejouer(client, "cmd-rejeu-1", payload);
+      expect(seconde.status).toBe("done");
+      expect(seconde.message).toMatch(/déjà été pris en compte/);
+    }
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+    expect((await scopeDe(client, runId))?.remarques).toHaveLength(1);
+    expect(relances).toEqual([]);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).not.toBe(
+      "cancelled",
+    );
+  });
+
+  it("second clic (autre commande) pendant la réécriture : refusé, le run n'est pas annulé, aucun update-chapter", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await upsertPiece(
+      { prisma: client },
+      {
+        bookId,
+        locale: "fr",
+        position: 2,
+        kind: "chapitre",
+        title: "C1",
+        content: "Texte. ".repeat(30),
+        producedBy: "E3-redacteur-chapitre",
+      },
+    );
+    const payload: CommandPayload = {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Plus court.",
+    };
+    expect((await rejouer(client, "cmd-clic-1", payload)).status).toBe("done");
+    relances = [];
+
+    const clic2 = await rejouer(client, "cmd-clic-2", {
+      ...payload,
+      note: "Encore plus court.",
+      targets: [
+        (await client.chapter.findFirstOrThrow({ where: { bookId, kind: "chapitre" } })).id,
+      ],
+    });
+    expect(clic2.status).toBe("failed");
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).not.toBe(
+      "cancelled",
+    );
+    expect(relances).toEqual([]);
+  });
+});
+
+describe("PR 47 point 4 : l'étape I1 (directeur artistique) est remise en attente", () => {
+  it("I1 `done` avant le refus du sommaire redevient `pending`", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    for (const partie of ["sommaire", "promesse"] as const) {
+      const bookId = await livre(client, { checkpointToc: true });
+      const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+      await client.stepState.update({
+        where: { runId_stepKey: { runId, stepKey: "I1" } },
+        data: { status: "done", attempt: 1, inputHash: "h-I1", output: { x: 1 } as never },
+      });
+      const sortie = await commande(client, {
+        command: "approve-checkpoint",
+        bookId,
+        editionId,
+        decision: "reject",
+        note: "Autre angle.",
+        partie,
+      });
+      expect(sortie.status).toBe("done");
+      expect((await etats(client, runId, ["I1"]))[0]).toMatchObject({
+        status: "pending",
+        attempt: 0,
+        output: null,
+        inputHash: null,
+      });
+    }
+  });
+});
+
+describe("PR 47 point 7 : A3 ne vide pas le lexique sur un glossaire vide, et reste atomique", () => {
+  it("un glossaire absent ou vide ne retire aucun terme ; une panne en cours de route ne change rien", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, plan } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const base = { prisma: client, runId, bookId, locale: "fr", pieces: [], chapterCount: 3 };
+    const stepA3 = plan.find((s) => s.key === "A3") as RunPlanStep;
+    const persister = (output: unknown) =>
+      persistStepOutput({
+        ...base,
+        step: stepA3,
+        template: { key: "A3-bible-du-livre" } as never,
+        output,
+      });
+    const termes = async () =>
+      (await client.glossaryEntry.findMany({ where: { bookId }, orderBy: { term: "asc" } })).map(
+        (g) => g.term,
+      );
+
+    await persister({
+      glossary: ["a", "b"].map((term) => ({
+        term,
+        definition: `def ${term}`,
+        chapterPositions: [1],
+      })),
+    });
+    expect(await termes()).toEqual(["a", "b"]);
+
+    await persister({ glossary: [] });
+    expect(await termes()).toEqual(["a", "b"]);
+    await persister({});
+    expect(await termes()).toEqual(["a", "b"]);
+
+    // Une panne au second terme : ni ajout du premier, ni retrait de « a » et « b ».
+    await expect(
+      persister({
+        glossary: ["neuf", "mauvais\u0000"].map((term) => ({
+          term,
+          definition: "d",
+          chapterPositions: [1],
+        })),
+      }),
+    ).rejects.toThrow();
+    expect(await termes()).toEqual(["a", "b"]);
+  });
+});
+
+describe("PR 47, second passage, point 1 : refus venu d'une AUTRE édition du livre", () => {
+  const rejouer = (id: string, payload: CommandPayload) =>
+    executerCommande(deps(), { id, command: payload.command, payload });
+
+  for (const ctx_porte of ["CHECKPOINT-1", "CHECKPOINT-DEBUT"] as const) {
+    it(`run à ${ctx_porte} sur l'édition A, refus visant l'édition B : refusé, rien n'est changé, aucun run ni commande créé`, async (ctx) => {
+      const client = exige(ctx, prisma, "base");
+      const bookId = await livre(client, {
+        checkpointToc: ctx_porte === "CHECKPOINT-1",
+        checkpointTrial: ctx_porte === "CHECKPOINT-DEBUT",
+      });
+      const { runId } = await runALaPorte(client, bookId, ctx_porte);
+      const autre = await client.edition.create({
+        data: { bookId, language: "fr", versionLabel: "9.9", status: "ready" },
+        select: { id: true },
+      });
+      await upsertPiece(
+        { prisma: client },
+        {
+          bookId,
+          locale: "fr",
+          position: 2,
+          kind: "chapitre",
+          title: "C1",
+          content: "Texte. ".repeat(30),
+          producedBy: "E3-redacteur-chapitre",
+        },
+      );
+      const chapitreId = (
+        await client.chapter.findFirstOrThrow({ where: { bookId, kind: "chapitre" } })
+      ).id;
+      const avant = await client.stepState.findMany({
+        where: { runId },
+        orderBy: { stepKey: "asc" },
+      });
+      const scopeAvant = await scopeDe(client, runId);
+      const commandesAvant = await client.commandQueue.count();
+      relances = [];
+
+      const sortie = await rejouer(`cmd-autre-edition-${ctx_porte}`, {
+        command: "approve-checkpoint",
+        bookId,
+        editionId: autre.id,
+        decision: "reject",
+        note: "Plus court.",
+        targets: [chapitreId],
+      });
+
+      expect(sortie.status).toBe("failed");
+      expect(sortie.message).toMatch(/autre édition/);
+      expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+      const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+      expect(run.status).toBe("paused_user");
+      expect(
+        await client.stepState.findMany({ where: { runId }, orderBy: { stepKey: "asc" } }),
+      ).toEqual(avant);
+      expect(await scopeDe(client, runId)).toEqual(scopeAvant);
+      expect(await client.commandQueue.count()).toBe(commandesAvant);
+      expect(relances).toEqual([]);
+    });
+  }
 });

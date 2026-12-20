@@ -13,7 +13,7 @@
  */
 
 import { z } from "zod";
-import { controleInspiration, runScopeSchema, type Remarque } from "@bookforge/shared";
+import { controleInspiration, nomsPropres, runScopeSchema, type Remarque } from "@bookforge/shared";
 import type { CompiledPrompt, LintIssue } from "@bookforge/prompts";
 
 /** Nombre de remarques gardées par cible : les plus récentes. */
@@ -218,7 +218,11 @@ export function nomsInterditsDuLivre(livre: {
   const modele = bref.success ? bref.data.style.livreModele : undefined;
   if (modele !== undefined) noms.push(modele.titre, modele.auteur);
   const reference = livre.narration?.inspiredBy;
-  if (typeof reference === "string" && reference.trim() !== "") noms.push(reference);
+  if (typeof reference === "string" && reference.trim() !== "") {
+    noms.push(reference);
+    // Le texte entier ET les suites de mots à majuscule qu'il contient (PR 47, point 9).
+    for (const propre of nomsPropres(reference)) if (propre !== reference) noms.push(propre);
+  }
   return noms;
 }
 
