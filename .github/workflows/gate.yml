@@ -109,6 +109,10 @@ jobs:
             ["vitest.json", "scripts/lib/livre-github/accord-lancer.integration.test.ts"],
             ["vitest.json", "apps/worker/src/clarte/chaine.integration.test.ts"],
             ["vitest.json", "apps/worker/src/clarte/preuves.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/clarte/tribunal.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/clarte/tribunal-reprise.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/clarte/parcours.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/clarte/parcours.memoire.test.ts"],
             ["vitest.json", "apps/worker/src/clarte/recette.integration.test.ts"],
             ["vitest.json", "packages/fabrication/src/print/etalonnage-pages.integration.test.ts"],
             ["vitest.json", "apps/worker/src/clarte/schemas.integration.test.ts"],
@@ -118,6 +122,12 @@ jobs:
             ["vitest.json", "scripts/lib/ecrire-livre/ecrire-livre.test.ts"],
             ["vitest.json", "scripts/lib/ecrire-livre/passages.test.ts"],
             ["vitest.json", "scripts/lib/ecrire-livre/evenement.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/sauvegardeur.test.ts"],
+            ["vitest.json", "packages/db/src/depot-ouvertures.test.ts"],
+            ["vitest.json", "tests/integration/sauvegarde-livre.test.ts"],
+            ["vitest.json", "tests/integration/ecrire-livre-sortie.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/executeur.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/simulation-argent.test.ts"],
             ["livre-dor.json", "tests/livre-dor/livre-dor.test.ts"],
           ];
           let erreurs = 0;

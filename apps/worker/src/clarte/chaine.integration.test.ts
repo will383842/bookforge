@@ -128,6 +128,12 @@ beforeAll(async () => {
           ...(lire("J11-clarte-accepte.json") as object),
           figKey: "schema-cycle-de-restauration",
         } as never,
+        // Les cinq juges de chapitre de la chaîne (5.2-B) : verdicts de jeu d'essai.
+        "L12-clarte": lire("L12-clarte.json") as never,
+        "H-harmonie": lire("H-harmonie.json") as never,
+        "X-exactitude": lire("X-exactitude.json") as never,
+        "V-voix": lire("V-voix.json") as never,
+        "L-lecteur": lire("L-lecteur.json") as never,
       },
     });
     const gateway: LlmGateway = {

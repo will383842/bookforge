@@ -8,3 +8,7 @@ export * from "./passages";
 export * from "./relais";
 export * from "./journal";
 export * from "./evenement";
+export * from "./sauvegardeur";
+export * from "./ouvertures";
+export * from "./sauvegarde-livre";
+export * from "./executeur";

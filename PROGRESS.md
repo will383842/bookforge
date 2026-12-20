@@ -1149,7 +1149,7 @@ Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus ch
 
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
-Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+Fait : motifs de secrets longs, finale-\* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
 
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
@@ -1306,6 +1306,57 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
 - Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.
 
+## 3.2-b — sauvegarde automatique et enveloppe de dépense (D-194)
+
+- Fait : sauvegardeur (20 min, une seule à la fois, deux échecs = arrêt propre), reprise depuis la Release privée avant toute lecture de la base, marque d'ouverture avant le premier appel, provisions de 6 $ par ouverture non fermée, enveloppe de 6 $ dans la garde (attente hors transaction), sauvegarde à chaque pause, avant le relais et à la fin (`finale`) ; restes de la PR 48 (raison « Reprendre » sans relais, arrêt forcé = pause, livre terminé avant le relais, refus rejoué, tests de sortie, ordre sauvegarde → pause → relais). Tests écrits d'abord ; dump et restauration réels sur une base réelle.
+- Décisions : D-194. Dette : gabarits extraits au commit de départ enregistré (non fait), création du livre par « lancer » (3.3-b), affichage de `depenseIncertaine` (3.3), `livre.yml` jamais exécuté sur GitHub.
+
+## 3.2-b — corrections PR 63 (sauvegarde automatique, argent)
+
+- Fait : les 11 points de « PR 63 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction, un commit par point. Une marque d'ouverture sur chaque sauvegarde (une provision par coupure), la reprise transmet la plus récente archive, refus conservé dans l'archive, rejet de `piloter` = pause + sauvegarde + erreur, durées maximales de `gh`/`docker`/`tar`, sauvegarde de garde retentée une fois, grosse réserve unique sauvegardée avant l'appel, ménage d'archive = avertissement, « déjà commencé » lu dans la base et les archives. Les tests d'argent montrent la dépense réelle et la connue après coupure.
+- Décisions : D-194 complétée (points 1 à 11, dont deux écarts dits : numéro de passage gardé en plus au point 9, test « réserve unique » réécrit au point 7).
+- Dette : gabarits non extraits au commit de départ, `depenseIncertaine` non affichée, raison de pause hors archive (3.3-b) ; `livre.yml` jamais exécuté.
+
+## 3.2-b — corrections PR 63, deuxième passage (D-194)
+
+- Fait : les 7 points de « PR 63, deuxième passage » (CORRECTIONS-PR.md), test rouge avant chaque correction, un commit par point, poussés un à un après fusion de `lot-1-clarte`. (1) marque posée AVANT l'envoi de l'archive, quatre tests jusqu'à la restauration ; (2) base de l'enveloppe = plus petit des montants lus avant et après la copie, ligne par ligne ; (3) une provision par archive présente et marquée ouverte ; (4) une reprise sans appel payant (compteur de la garde à 0) ferme ses marques ; (5) refus qui termine le travail : limite écrite dans D-194, pas de code ; (6) `docker` et `tar` sans `GH_TOKEN` ; (7) simulation de 2 000 suites à graine fixe (argent connu >= dépensé après chaque reprise), qui rougit sans le point 1, 2 ou 3 (vérifié par mutation). La simulation a trouvé un trou, corrigé : après une fin propre dont l'archive est illisible, le repli oubliait la dépense ; en repli, les marques fermées comptent.
+- Décisions : D-194 complétée (règle de la marque changée, limites dites).
+- Local : prettier, eslint, typecheck (racine et studio), vitest `scripts` et `tests/integration/sauvegarde-livre` verts avec PostgreSQL 16 et Redis locaux ; aucun workflow lancé.
+- Non vérifié : suite complète rouge sur 10 fichiers sans lien avec ces changements (Chromium Playwright absent, epubcheck/Java, `restore.integration`, `etat-livre.integration`, `visuals.casseur` : constaté aussi sans mes changements pour ce dernier) ; `livre.yml` jamais exécuté ; build du worker et e2e non joués.
+- Dette : une provision vaut 6 $ : une réserve unique de plus de 6 $ cumulée avec l'illisibilité de l'archive suivante peut être sous-comptée (D-194) ; refus qui termine le travail non sauvegardé.
+
+## 3.2-b — finitions PR 63 (D-194)
+
+- Fait : fusion de `lot-1-clarte`, puis les points de « PR 63, finitions », test rouge d'abord, un commit par point, poussés un à un. M1 : `reprendre` ferme ses propres marques (seulement avec la preuve : provisions sauvegardées, archive présente) ; 11 relances sorties avant `ouvrir` = provisions constantes (avant : 66 $ pour 5 $ réels) ; une relance qui écrit puis est coupée reste couverte ; `ouvrir` dépose toujours une archive fraîche et marquée. Point 4 : trois tests de reprise à vide (sauvegarde échouée, mort après l'envoi, aucune provision : aucune fermeture). Point 3 : simulation étendue (pannes pendant `reprendre` et `ouvrir`, même numéro de passage, relances avant `ouvrir`, vrai arrêt, bornes hautes), toujours 2 000 suites, environ 45 s, rouge sans M1 (vérifié par mutation). M2 : la simulation est dans `exigences` de `gate.yml`. M6 : liste AUTORISÉE pour `docker` et `tar`, test d'un secret au nom inconnu. D-194 à jour (marque avant dépôt, une provision par marque ouverte, limite chiffrée avec calcul : un appel de plus de 12 $ est possible sur le papier, jusqu'à environ 21 $ pour Opus avec recherche web).
+- Décisions : D-194 complétée ; la borne de la simulation est « une provision par marque (passage + archive) », pas « par archive » (deux passages sur la même archive ont chacun pu dépenser) ; la consigne « point 5 » de D-194 est ambiguë, voir D-194 (h).
+- Local : PostgreSQL 16 et Redis en paquets locaux (`PGPASSWORD` indispensable pour `pg_dump`) ; prettier, typecheck, eslint et vitest des fichiers touchés ; aucun workflow lancé.
+- Non vérifié : suite complète du dépôt et `pnpm gate` ; `gate.yml` non exécuté (garde d'intégration relue seulement) ; `livre.yml` jamais exécuté.
+- Dette : appel unique de plus de 12 $ avec dernière archive illisible (D-194 g) ; refus qui termine le travail non sauvegardé.
+
+## 5.2-B — tribunal de chapitre en clarte-1 (D-196)
+
+- Fait : migration `Verdict.textHash` (seule migration ouverte) ; `clarte/juges.ts` (juges, contextes, empreinte unique, passes) ; `runChapterTribunal` : verdict valable seulement pour le texte jugé, reprise exacte, compteur de boucles conservé, arbitrage sans appel payé après trois boucles ; `textHash` aussi sur pièces, re-jugement et double jury ; tests rouges avant le code, `tribunal.integration.test.ts` ajouté à la liste de `gate.yml`.
+- Décisions : D-196 (écarts : table des passes reportée par équivalence, recette locale en attendant 4a.3-B).
+- Dette : `PASS_BY_JUDGE` à compléter dans `packages/tribunal` ; `recettePourPrompt` à brancher après 4a.3-B ; seuils réels et `L-lecteur` bloquant ou non après l'étalonnage 1.7.
+
+## 5.2-B — corrections de la PR 64 (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (conflits `gate.yml`, `DECISIONS.md`, `PROGRESS.md`, `tribunal.ts`, `chaine.integration.test.ts` : les deux côtés gardés) ; accord de Will daté par le texte présenté ; empreinte sur le texte enregistré ; passes dues rejouées après une pause ; W3 d'entrée sans reprise sur texte traité ; re-jugement hors boucles du chapitre ; harmonie par position ; rapport qualité et Studio qui connaissent les juges et les textes de `clarte-1` ; tests de branchement. Un test rouge avant chaque correction, le scénario joué aussi en ancienne chaîne (témoin). `tribunal-reprise.integration.test.ts` ajouté aux exigences de `gate.yml`.
+- Décisions : D-196 complétée (dont l'interprétation du point 9 sur `readingContract`).
+- Dette : `PASS_BY_JUDGE` et `recettePourPrompt` comme avant ; si Will retouche le texte après son accord, le chapitre revient à l'arbitrage (pas de quatrième boucle).
+
+## 5.2-B — corrections de la PR 64, deuxième passage (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (seul `PROGRESS.md` en conflit, les deux côtés gardés) ; état de chaque juge bloquant en fonction pure (`packages/shared`), l'accord ne conclut que boucles épuisées et complètes, arbitrables communs au tribunal, au Studio et au script, W3 d'entrée à clé distincte ; tests B1, B2 (deux cas), B3, M1, M2, M3 et test général des 375 combinaisons, chacun avec son témoin ancienne chaîne quand il existe.
+- Décisions : D-196 complétée (`readingContract` accepté, `runRejudgeDiff`, périmètre des douze anciens juges).
+- Dette : aucune nouvelle ; `PASS_BY_JUDGE` et `recettePourPrompt` comme avant.
+
+## 5.2-B — corrections de la PR 64, troisième passage (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (aucun conflit) ; D2 (`ecarterChapitreUn` neutralise `W3:chapitre:1:entree`) ; empreinte unique normalisée (fins de ligne, espaces finaux, typographie) ; D3 (un seul départage `decideAvant`, accord posé sur le verdict offert par `verdictsArbitrables`, sinon refus avec message) ; D1 (relecture d'un texte retouché, sans correction, jamais d'arbitrage sans bouton) et D4 (message d'arbitrage = juges du texte gardé) ; 2 000 parcours à graine fixe sur `runChapterTribunal` (rouge si D1 est désactivé ; ils ont aussi trouvé et fait corriger un juge payé deux fois pour un même texte entre deux boucles) ; D-196 mise à jour. Tests rouges d'abord ; aucune migration.
+- Décisions : D-196 complétée. Anciens tests B2, B3 et « retouché avant/après l'accord » réécrits : la règle du 3e passage remplace celle du 2e (un texte retouché est relu, pas arbitré sans appel).
+- Dette : le test de parcours dure ~7 min (2 000 parcours) : à découper en plusieurs fichiers si le gate dépasse son budget ; ses aides de test copient celles de `tribunal-reprise.integration.test.ts`. Les D1 et D4 sont dans un même commit.
+
 ## 4a.3-B — la recette de style dans les demandes (D-195)
 
 - Fait : `clarte/recette.ts` (`recettePourPrompt`, `plageHistoires`, `neutraliser` déplacée), blocs recette dans A1, A3, A4, E2, E3, E5 ; E2 remplace la règle de scène concrète ; règles d'E3 réécrites (réponse dans le chapitre, tension seulement entre chapitres) ; recette dans l'empreinte ; plage d'histoires contrôlée sur les fiches d'A4 ; tests des raccordements `alignerChaine` et `briefValide` de la PR 51 (mutation vérifiée) ; tests rouges avant le code.
@@ -1366,6 +1417,17 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Non fait : rien des six points.
 - Vérifié en local : typecheck, eslint et prettier sur les fichiers touchés ; `schemas.integration.test.ts` sur PostgreSQL 16 et Redis locaux : 55 tests exécutés, 55 réussis, 0 ignoré ; `vitest` sur `apps/worker` et `packages/visuals` : 1815 réussis, 3 ignorés, 2 échecs (`recette.integration.test.ts`, « MANUSCRIT-COMPLET » absent), identiques sur `d9c2007` avant mes changements, cause non élucidée.
 - Non vérifié : `pnpm gate` complet, suite des autres paquets, workflows GitHub (non lancés, facturation) ; les 2 échecs ci-dessus ; Chromium préinstallé de révision différente de celle attendue par Playwright (liens symboliques hors dépôt), donc résultat provisoire.
+## PR 64 — quatrième passage (D-196 mise à jour)
+
+- Fait : fusion de `lot-1-clarte`. B1 : en `clarte-1`, un verdict resservi d'une autre boucle est recopié à la boucle courante (aucun appel), une reprise ne repaie plus W1 ni W3 (test rouge d'abord : L12 et H refusent, W1 et W3 s'abstiennent, arbitrage, trois reprises, OUI sur un seul juge : 0 appel, texte inchangé). Parcours : abstentions tirées, APPELS comptés par juge et par texte, passes payées après arbitrage = 0 ; 200 parcours par défaut sur PostgreSQL (~40 s), 2 000 rejoués une fois en local (368 s, verts) et 600 (122 s). m1 (relecture limitée à `clarte`), m2 (pas de rejeu de passes au retour à un ancien texte), m5 (message « après 3 boucles et une relecture du texte retouché ») avec tests rouges d'abord. Typecheck du worker, eslint et prettier sur les fichiers touchés : propres. Tests worker + shared : 2 376 verts, 3 échecs de `visuals.casseur.test.ts` (Chromium absent à la révision attendue, identiques avant mes changements) ; tests clarte et tribunal verts en local (PostgreSQL 16 et Redis en paquets locaux).
+- Non fait : la base simulée en mémoire (2 000 parcours ou plus en test unitaire, mêmes assertions que PostgreSQL) — elle exige de simuler `buildContext`, la passerelle simulée et ses journaux ; le test PostgreSQL à 200 parcours est en place. m3 et m4 : leur détail n'est pas dans le dépôt, la ligne de limite connue reste à rédiger. Un commit par point n'a pas été tenu à la lettre pour m1, m2, m5 (un seul commit, trois tests rouges d'abord).
+- Non vérifié : le gate complet (`gate-en-routine.sh`, lint et typecheck de tout le dépôt, autres paquets) n'a pas été joué ; aucun workflow GitHub lancé.
+
+## PR 64 — cinquième passage (D-196 mise à jour)
+
+- Fait : fusion de `lot-1-clarte`. Point 2 (m1) : le témoin « ancienne chaîne » crée ses `deps` hors du `try`, attend exactement `ILLEGAL_TRANSITION` (« Boucle de Tribunal épuisée »), zéro appel, `pausedReason` et statut inchangés. Point 5 (m5) : la branche « `derniereBoucle >= MAX_JUDGE_LOOPS` » dit « et une relecture du texte retouché » (test rouge d'abord : relecture complète refusée, puis reprise simple). Point 3 : m3 et m4 en limites connues dans D-196. Point 6 : en `clarte-1`, si les passes laissent le texte identique, l'arbitrage est demandé tout de suite (une seule boucle payée) et une reprise simple ne repaie rien ; ancienne chaîne inchangée (témoin). Le test B1 existant (L12 et H, abstentions) attend maintenant 1 boucle au lieu de 3 : c'est la conséquence voulue de la décision, pas un affaiblissement. Points 1 et 4 : parcours et assertions sortis dans `parcours-commun.ts` ; banc en mémoire (`parcours.memoire.test.ts` + faux client Prisma `faux-prisma-memoire.ts`, 2 000 parcours, graine 20261220, ~20 s) et banc PostgreSQL à 200 parcours (délai 90 000 ms, ~55 s). Le banc en mémoire rougit si l'on casse l'idempotence par juge (mutation essayée). Point 4 : clé `juge|empreinte du texte du chapitre`, texte pris entre les bornes du gabarit, 5 tests unitaires. `parcours.memoire.test.ts` ajouté aux exigences de `gate.yml`. Typecheck, eslint, prettier propres ; PostgreSQL 16 et Redis locaux.
+- Non fait : un commit par point n'est pas tenu pour 1 et 4 (un seul commit, le point 4 vit dans le module commun). Le test rouge du point 2 n'est pas un test rouge au sens strict (il durcit un témoin déjà vert).
+- Non vérifié : le gate complet (`gate-en-routine.sh`, Playwright, epubcheck) ; aucun workflow GitHub lancé.
 
 ## 5.5-A1 — corrections PR 56, cinquième passage (on ferme, on ne rallonge pas)
 

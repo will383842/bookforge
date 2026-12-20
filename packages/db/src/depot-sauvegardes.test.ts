@@ -250,6 +250,8 @@ describe("choisirReprise", () => {
       lister: (l) => depot.lister(l),
       supprimer: (l, n) => depot.supprimer(l, n),
       marquerOuverture: (l, s, p) => depot.marquerOuverture(l, s, p),
+      listerOuvertures: (l) => depot.listerOuvertures(l),
+      fermerOuverture: (l, s, p) => depot.fermerOuverture(l, s, p),
       telecharger: async (_l, nom) => {
         demandes.push(nom);
         throw new Error("ECONNRESET");
@@ -278,6 +280,8 @@ describe("choisirReprise", () => {
       lister: (l) => depot.lister(l),
       supprimer: (l, n) => depot.supprimer(l, n),
       marquerOuverture: (l, s, p) => depot.marquerOuverture(l, s, p),
+      listerOuvertures: (l) => depot.listerOuvertures(l),
+      fermerOuverture: (l, s, p) => depot.fermerOuverture(l, s, p),
       telecharger: async (l, n, d) => {
         essais += 1;
         if (essais === 1) throw new Error("ETIMEDOUT");

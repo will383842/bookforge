@@ -78,8 +78,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     environment: livres
+    # `contents: write` : les sauvegardes du livre sont déposées dans une Release GitHub PRIVÉE
+    # (3.2-b, D-194). Le dépôt public est refusé par le code avant tout envoi.
     permissions:
-      contents: read
+      contents: write
       actions: write
     steps:
       # TOUTE première étape : l'heure de départ du passage, avant même l'extraction du code.
@@ -113,9 +115,22 @@ jobs:
       - name: Appliquer les migrations
         run: pnpm --filter @bookforge/db run migrate:deploy
 
-      # « Arrêter » : une pause posée dans la base, rien d'autre. AUCUN secret.
+      # La reprise : restaure la plus récente sauvegarde VALIDE du livre (Release privée) AVANT toute
+      # lecture de la base, et ajoute les provisions des ouvertures non fermées. AUCUN secret, jamais
+      # de clé : seulement le jeton du workflow. Le script dit ce qu'il a restauré par deux sorties.
+      - name: Reprendre le livre depuis sa sauvegarde
+        id: reprise
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm exec tsx scripts/ecrire-livre.ts reprendre
+
+      # « Arrêter » : une pause posée dans la base, puis sauvegardée. AUCUN secret.
       - name: Arrêter le livre
         if: needs.preparer.outputs.type == 'arreter'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPRISE: ${{ steps.reprise.outputs.reprise }}
+          COMMIT_LIVRE: ${{ steps.reprise.outputs.commit_livre }}
         run: pnpm exec tsx scripts/ecrire-livre.ts arreter
 
       # Le paiement est lu dans le bref ENREGISTRÉ du livre (reprendre et relais), sans secret.
@@ -135,6 +150,8 @@ jobs:
           PAIEMENT: ${{ steps.paiement.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}
           GH_TOKEN: ${{ github.token }}
+          REPRISE: ${{ steps.reprise.outputs.reprise }}
+          COMMIT_LIVRE: ${{ steps.reprise.outputs.commit_livre }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_API_KEY_2: ${{ secrets.ANTHROPIC_API_KEY_2 }}
           ANTHROPIC_API_KEY_3: ${{ secrets.ANTHROPIC_API_KEY_3 }}
@@ -148,6 +165,8 @@ jobs:
           PAIEMENT: ${{ steps.paiement.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}
           GH_TOKEN: ${{ github.token }}
+          REPRISE: ${{ steps.reprise.outputs.reprise }}
+          COMMIT_LIVRE: ${{ steps.reprise.outputs.commit_livre }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: pnpm exec tsx scripts/ecrire-livre.ts ecrire
 

@@ -1,0 +1,39 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "faits",
+      "score": 9,
+      "reason": "Grille « Faits conformes aux faits utilisables » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    },
+    {
+      "criterion": "histoires",
+      "score": 9,
+      "reason": "Grille « Histoires honnêtes selon leur statut » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    },
+    {
+      "criterion": "promesses",
+      "score": 9,
+      "reason": "Grille « Promesses tenues » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "faits",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "chapitre",
+      "explanation": "Remarque mineure, citée mot pour mot.",
+      "suggestion": "Aucune urgence."
+    },
+    {
+      "criterion": "faits",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "chapitre",
+      "explanation": "Remarque mineure, citée mot pour mot.",
+      "suggestion": "Aucune urgence."
+    }
+  ],
+  "strengths": ["Texte clair et concret."],
+  "summary": "Verdict de jeu d'essai, sans valeur de qualité."
+}

@@ -460,6 +460,7 @@ model Verdict {
   charges       Json // reproches AVEC citations exactes localisées (N.12)
   passed        Boolean
   humanOverride Boolean     @default(false) // arbitrage humain après 3 boucles (N.12)
+  textHash      String? // sha256 du texte jugé (5.2-B) ; nul = verdict d'avant, texte non daté
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
