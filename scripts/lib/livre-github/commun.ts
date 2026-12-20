@@ -7,6 +7,10 @@ import { createHash } from "node:crypto";
 /** Phrase que la console affiche pour une demande qui répond à un texte que le livre a quitté. */
 export const MESSAGE_TEXTE_CHANGE = "Ce texte a changé depuis ta lecture. Recharge la page.";
 
+/** Une commande `lancer` sans la biographie de la fiche d'auteur est refusée (D-203 §3 point 2). */
+export const MESSAGE_BIOGRAPHIE_MANQUE =
+  "La biographie de l'auteur manque : ouvre sa fiche, relis-la, puis relance.";
+
 /** Plafond par défaut d'un livre : 60 $. */
 export const PLAFOND_DEFAUT_CENTIMES = 6000;
 

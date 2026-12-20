@@ -55,6 +55,8 @@ export interface OptionsLancement {
   titre: string;
   sousTitre: string | null;
   typeLivre: string;
+  /** Le type choisi à l'écran de lancement (enregistré dans `Book.bookType`). */
+  typeEcran: string;
   longueurVisee: number;
   formatPapier: string;
   paiement: "api" | "forfait";
@@ -223,6 +225,7 @@ export function briefDepuisLancer(inconnu: unknown, contexte: ContexteLancer): R
       titre: c.titre,
       sousTitre: c.sousTitre,
       typeLivre: moule ?? c.typeLivre,
+      typeEcran: c.typeLivre,
       longueurVisee: c.longueurVisee,
       formatPapier: c.formatPapier,
       paiement: MODE_DEPUIS_PAIEMENT[c.paiement],

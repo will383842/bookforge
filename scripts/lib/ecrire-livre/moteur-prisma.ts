@@ -10,7 +10,10 @@ import type { Commande } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
 import { createLogger } from "@bookforge/shared";
 import { journalFiltre } from "./journal";
-import { centimesVersUsd } from "../livre-github/commun";
+import { runSeeds } from "@bookforge/db";
+import { MESSAGE_BIOGRAPHIE_MANQUE, centimesVersUsd } from "../livre-github/commun";
+import { briefDepuisLancer } from "../livre-github/lancer";
+import { RefusCreation, creerLivre, entreeDepuisLancement } from "../livre-github/creer-livre";
 import { driveRun } from "../../../apps/worker/src/drive";
 import { executerCommande, type CommandDeps } from "../../../apps/worker/src/commands";
 import type { ExecutorDeps } from "../../../apps/worker/src/execute";
@@ -18,6 +21,7 @@ import { recoverRun } from "../../../apps/worker/src/run";
 import type { Moteur } from "./ecrire-livre";
 
 const MESSAGE_PAS_ENCORE = "Cette action n'est pas encore disponible.";
+const MESSAGE_LIVRE_EXISTE = "Ce livre existe déjà.";
 const MESSAGE_REFUS_PERDU = "Cette demande a été refusée.";
 
 /** Le message du refus gardé dans la ligne de file (sinon un message fixe : jamais du texte libre). */
@@ -56,6 +60,47 @@ export function creerMoteurPrisma(
     });
   }
 
+  /**
+   * `lancer` : tout ce qui précède l'ordre `start-run` (D-203 §3). Refuse sans biographie, lit la
+   * demande, pose les graines sur une base SANS livre (jamais sinon), puis crée le livre dans UNE
+   * transaction. Rejeu : le livre présent n'est pas recréé ; son run, s'il existe, est repris.
+   */
+  async function preparerLancement(
+    commande: Extract<Commande, { type: "lancer" }>,
+    neuve: boolean,
+  ): Promise<{ refus: string } | { runExistant: string | null; maxCostUsd: string }> {
+    if (commande.biographie === undefined) return { refus: MESSAGE_BIOGRAPHIE_MANQUE };
+    const lue = briefDepuisLancer(commande, { biographie: commande.biographie });
+    if (!lue.ok) return { refus: lue.erreurs.join(" ") };
+    const existe = await prisma.book.findUnique({
+      where: { id: commande.livre },
+      select: { id: true },
+    });
+    if (existe !== null) {
+      if (neuve) return { refus: MESSAGE_LIVRE_EXISTE };
+      return { runExistant: await dernierRun(commande.livre), maxCostUsd: lue.options.plafondUsd };
+    }
+    // Base neuve (première écriture sur une machine vide) : le référentiel d'abord. Jamais sur une
+    // base qui contient déjà un livre : les graines remettraient à zéro ce qui a été réglé à la main.
+    if ((await prisma.book.count()) === 0) {
+      await runSeeds(prisma, { onWarning: () => {} });
+    }
+    try {
+      await prisma.$transaction((tx) =>
+        creerLivre(tx, {
+          bookId: commande.livre,
+          ...entreeDepuisLancement(lue.options),
+          brief: lue.brief,
+          auteur: commande.auteur,
+        }),
+      );
+    } catch (erreur) {
+      if (erreur instanceof RefusCreation) return { refus: erreur.message };
+      throw erreur;
+    }
+    return { runExistant: null, maxCostUsd: lue.options.plafondUsd };
+  }
+
   return {
     async appliquer(commande: Commande) {
       if (!("livre" in commande)) {
@@ -76,7 +121,9 @@ export function creerMoteurPrisma(
             ? "resume-run"
             : commande.type === "changer_plafond"
               ? "set-cap"
-              : null;
+              : commande.type === "lancer"
+                ? "start-run"
+                : null;
       const montantUsd =
         commande.type === "changer_plafond" ? centimesVersUsd(commande.plafondCentimes) : null;
       const parLangue =
@@ -86,6 +133,7 @@ export function creerMoteurPrisma(
       const payload = {
         command: nom ?? "resume-run",
         bookId: commande.livre,
+        ...(commande.type === "lancer" ? { runKind: "full" as const } : {}),
         ...(runId === null ? {} : { runId }),
         ...(montantUsd === null
           ? {}
@@ -93,6 +141,7 @@ export function creerMoteurPrisma(
             ? { langue: commande.langue, capUsd: montantUsd }
             : { totalUsd: montantUsd }),
       };
+      let neuve = true;
       try {
         await prisma.commandQueue.create({
           data: {
@@ -105,6 +154,7 @@ export function creerMoteurPrisma(
         });
       } catch (erreur) {
         if ((erreur as { code?: string }).code !== "P2002") throw erreur;
+        neuve = false;
         // Les passages d'un même livre sont EN SÉRIE : une ligne restée `processing` est celle
         // d'un passage mort en route. Elle est rejouée ; `done` et `failed` sont définitifs.
         const ligne = await prisma.commandQueue.findUnique({
@@ -123,6 +173,27 @@ export function creerMoteurPrisma(
       if (nom === null) {
         await refuserCommande(commande.id, payload, MESSAGE_PAS_ENCORE);
         return { deja: false, message: MESSAGE_PAS_ENCORE, runId, refusee: true };
+      }
+      let payloadExecute: Record<string, unknown> = payload;
+      if (commande.type === "lancer") {
+        const prepare = await preparerLancement(commande, neuve);
+        if ("refus" in prepare) {
+          await refuserCommande(commande.id, payload, prepare.refus);
+          return { deja: false, message: prepare.refus, runId: null, refusee: true };
+        }
+        if (prepare.runExistant !== null) {
+          // Rejeu : le livre et son run existent déjà, rien n'est recréé ; le pilotage reprend.
+          await prisma.commandQueue.update({
+            where: { id: commande.id },
+            data: { status: "done" },
+          });
+          return {
+            deja: false,
+            message: "Le livre est déjà lancé : l'écriture reprend.",
+            runId: prepare.runExistant,
+          };
+        }
+        payloadExecute = { ...payload, maxCostUsd: prepare.maxCostUsd };
       }
       if (commande.type === "arreter" && runId !== null) {
         // `paused_quota → paused_user` n'existe pas dans la machine à états : l'arrêt demandé par
@@ -158,15 +229,17 @@ export function creerMoteurPrisma(
       }
       const sortie = await executerCommande(
         { ...deps, commandId: commande.id },
-        { id: commande.id, command: payload.command, payload },
+        { id: commande.id, command: payload.command, payload: payloadExecute },
       );
       if (sortie.status === "failed") await refuserCommande(commande.id, payload, sortie.message);
       else
         await prisma.commandQueue.update({ where: { id: commande.id }, data: { status: "done" } });
+      // Un livre qui vient d'être lancé n'avait aucun run au début de l'appel : on relit le dernier.
+      const runFinal = commande.type === "lancer" ? await dernierRun(commande.livre) : runId;
       if (sortie.status === "failed") {
-        return { deja: false, message: sortie.message, runId, refusee: true };
+        return { deja: false, message: sortie.message, runId: runFinal, refusee: true };
       }
-      return { deja: false, message: sortie.message, runId };
+      return { deja: false, message: sortie.message, runId: runFinal };
     },
 
     async recuperer(runId) {

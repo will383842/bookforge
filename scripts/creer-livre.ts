@@ -43,15 +43,9 @@
  *       narration="Frontal provocateur"
  */
 
-import {
-  chapterCount,
-  launchOptionsSchema,
-  lirePromesseChiffree,
-  longueurPourChapitres,
-  moldConfigSchema,
-  plafondDeMentions,
-} from "@bookforge/shared";
+import { launchOptionsSchema, plafondDeMentions } from "@bookforge/shared";
 import { disconnectPrisma, getPrisma } from "@bookforge/db";
+import { creerLivre, RefusCreation } from "./lib/livre-github/creer-livre";
 
 function lireArguments(argv: string[]): Record<string, string> {
   const paires: Record<string, string> = {};
@@ -119,88 +113,26 @@ async function principal(): Promise<void> {
 
   const prisma = getPrisma();
   try {
-    const moule = await prisma.mold.findUnique({
-      where: { key: options.mold },
-      select: { id: true, config: true },
-    });
-    if (moule === null) {
-      throw new Error(`Le moule « ${options.mold} » n'existe pas dans le référentiel.`);
-    }
-
-    // LE REFUS DE LA PROMESSE NON TENUE — même contrôle, même raison que le wizard : un
-    // titre qui annonce un nombre et une longueur qui en produit un autre se retournent
-    // contre l'auteur sur la fiche Amazon, et le Tribunal ne juge jamais la couverture.
-    const configMoule = moldConfigSchema.safeParse(moule.config);
-    const promesse = lirePromesseChiffree(options.title, options.subtitle);
-    if (promesse !== null && configMoule.success) {
-      const prevus = chapterCount(configMoule.data, options.targetWords, options.forcedChapters);
-      if (prevus !== promesse.nombre) {
-        const requise = longueurPourChapitres(configMoule.data, promesse.nombre);
-        throw new Error(
-          `Votre titre promet « ${promesse.expression} », mais ${options.targetWords} mots ` +
-            `produiront ${prevus} chapitre(s). Deux sorties : viser ${requise} mots, ou ` +
-            `retirer le nombre du titre.`,
-        );
-      }
-    }
-
-    // Le persona et le profil de narration se désignent ici par leur NOM et non par leur
-    // identifiant : un script se relit, et un cuid ne se relit pas. La résolution reste
-    // stricte — un nom inconnu arrête le lancement plutôt que de rattacher le livre à un
-    // auteur qui n'existe pas, panne que le wizard ne découvrait qu'à la compilation.
+    // Le même chemin que la commande « lancer » de la console : `creerLivre` valide, refuse la
+    // promesse non tenue, choisit persona et narration (par leur NOM, strict : un nom inconnu arrête
+    // le lancement) puis écrit le livre, dans une seule transaction.
     const nomPersona = texteOuIndefini(args.persona);
-    const persona =
-      nomPersona === undefined
-        ? await prisma.authorPersona.findFirst({
-            where: { deletedAt: null },
-            orderBy: { penName: "asc" },
-            select: { id: true, penName: true },
-          })
-        : await prisma.authorPersona.findFirst({
-            where: { penName: nomPersona, deletedAt: null },
-            select: { id: true, penName: true },
-          });
-    if (persona === null) {
-      throw new Error(`L'auteur « ${nomPersona ?? "(défaut)"} » n'existe pas au référentiel.`);
-    }
-
     const nomNarration = texteOuIndefini(args.narration);
-    let narration: { id: string; name: string } | null = null;
-    if (nomNarration !== undefined) {
-      narration = await prisma.narrationProfile.findFirst({
-        where: { name: nomNarration },
-        select: { id: true, name: true },
+    const cree = await prisma
+      .$transaction((tx) =>
+        creerLivre(tx, {
+          options,
+          auteurStrict: true,
+          ...(nomPersona === undefined ? {} : { auteur: nomPersona }),
+          ...(nomNarration === undefined ? {} : { narration: nomNarration }),
+        }),
+      )
+      .catch((erreur: unknown) => {
+        if (erreur instanceof RefusCreation) throw new Error(erreur.message);
+        throw erreur;
       });
-      if (narration === null) {
-        const connus = await prisma.narrationProfile.findMany({ select: { name: true } });
-        throw new Error(
-          `Le profil de narration « ${nomNarration} » n'existe pas. ` +
-            `Profils connus : ${connus.map((profil) => profil.name).join(", ")}.`,
-        );
-      }
-    }
-
-    const livre = await prisma.book.create({
-      data: {
-        title: options.title,
-        subtitle: options.subtitle ?? null,
-        moldId: moule.id,
-        personaId: persona.id,
-        narrationId: narration?.id ?? null,
-        audience: options.audience,
-        sliders: options.sliders,
-        brand: options.brand,
-        brandMentions: options.brandMentions ?? null,
-        targetWords: options.targetWords,
-        forcedChapters: options.forcedChapters ?? null,
-        checkpointToc: options.checkpointToc,
-        coverMode: options.cover ?? null,
-        locales: options.locales,
-        formats: options.formats,
-        status: "draft",
-      },
-      select: { id: true },
-    });
+    const livre = { id: cree.livre };
+    const { persona, narration, chapitres } = cree;
 
     // `start-run` sans autre paramètre : le worker lance le run complet du livre nommé.
     await prisma.commandQueue.create({
@@ -211,10 +143,6 @@ async function principal(): Promise<void> {
         updatedAt: new Date(),
       },
     });
-
-    const chapitres = configMoule.success
-      ? chapterCount(configMoule.data, options.targetWords, options.forcedChapters)
-      : undefined;
 
     process.stdout.write(
       [

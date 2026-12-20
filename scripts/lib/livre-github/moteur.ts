@@ -16,7 +16,9 @@ import {
   type Commande,
   type EtatLivre,
 } from "@bookforge/shared";
-import { MESSAGE_TEXTE_CHANGE, centimesVersUsd } from "./commun";
+import { MESSAGE_BIOGRAPHIE_MANQUE, MESSAGE_TEXTE_CHANGE, centimesVersUsd } from "./commun";
+
+export { MESSAGE_BIOGRAPHIE_MANQUE };
 
 export const MESSAGE_INDISPONIBLE = "Cette action n'est pas encore disponible.";
 
