@@ -281,7 +281,7 @@ describe("ouvertures à provisionner", () => {
 
   it("une ouverture fermée n'ajoute rien", () => {
     expect(
-      ouverturesAProvisionner({ ouvertures: [o(B, 2, true)], restauree: B, sauvegardes: liste }),
+      ouverturesAProvisionner({ ouvertures: [o(C, 2, true)], restauree: C, sauvegardes: liste }),
     ).toEqual([]);
   });
 
