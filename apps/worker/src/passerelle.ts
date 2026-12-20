@@ -37,6 +37,7 @@ import {
   verifierEnvironnementForfait,
   resolveModelNouveauLivre,
   type CleAnthropic,
+  type DemandeReserve,
   type GardeDepense,
   type LlmGateway,
   type LlmJournal,
@@ -76,6 +77,11 @@ export interface PasserelleOptions {
    * En forfait (`claude-max`) rien ne se paie à l'appel : aucune réserve, 0 $.
    */
   garde?: GardeDepense;
+  /**
+   * Garde du FORFAIT (PR 48, point 10) : appelée avant chaque appel du mode `claude-max`
+   * (échéance, demande en attente). Elle ne règle aucune dépense ; un refus empêche l'envoi.
+   */
+  avantForfait?: (demande: DemandeReserve) => Promise<void>;
   /**
    * Modèles : `anciens` (défaut, un livre déjà lancé garde les siens) ou `nouveaux` (Opus 5.5 et
    * Sonnet 5.5, pour un livre neuf). Sans ce choix, un livre neuf partirait sur les anciens.
@@ -149,6 +155,20 @@ export async function passerelleDuMode(
         query: query as never,
         journal: options.journal,
         env,
+        ...(options.avantForfait === undefined
+          ? {}
+          : {
+              avant: async ({ request, model }) => {
+                await options.avantForfait?.({
+                  ...(request.meta.runId === undefined ? {} : { runId: request.meta.runId }),
+                  ...(request.meta.stepKey === undefined ? {} : { stepKey: request.meta.stepKey }),
+                  promptKey: request.promptKey,
+                  compte: "forfait",
+                  model,
+                  montantMax: 0n,
+                });
+              },
+            }),
         // Même choix de modèles que `api-key` : deux modèles dans un même livre changeraient
         // sa voix en cours de route (2.4-b).
         ...(options.modeles === "nouveaux" ? { modelResolver: resolveModelNouveauLivre } : {}),
