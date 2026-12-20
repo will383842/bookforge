@@ -275,29 +275,25 @@ describe("suppression", () => {
 
   it("retire proprement une phrase entière", () => {
     const plan = supprimer("Phrase fausse du livre.");
-    expect(plan.corrections).toHaveLength(1);
-    const e = plan.corrections[0]!.edition;
-    expect(e.after).toBe("");
-    const sortie = appliquerEditions(livre as never, [e], { langue: "fr" });
-    expect(sortie.updated[0]?.content).toBe("Première phrase ici. Dernière phrase là.");
+    attendAValider(plan, "Phrase fausse du livre.");
+    expect(appliquerAValider(livre[0]!.content, plan)).toBe(
+      "Première phrase ici. Dernière phrase là.",
+    );
   });
   it("retire la dernière phrase sans espace traînante", () => {
     const plan = supprimer("Dernière phrase là.");
-    const sortie = appliquerEditions(livre as never, [plan.corrections[0]!.edition], {
-      langue: "fr",
-    });
-    expect(sortie.updated[0]?.content).toBe("Première phrase ici. Phrase fausse du livre.");
+    attendAValider(plan, "Dernière phrase là.");
+    expect(appliquerAValider(livre[0]!.content, plan)).toBe(
+      "Première phrase ici. Phrase fausse du livre.",
+    );
   });
   it("ne retire pas la moitié d'une phrase", () => {
     const plan = supprimer("fausse du livre.");
-    expect(plan.corrections).toEqual([]);
-    expect(plan.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+    attendAValider(plan, "fausse du livre.");
   });
   it("ne retire pas la seule phrase d'un paragraphe", () => {
     const seul = [piece(1, "Un.\n\nSeule phrase du paragraphe.\n\nTrois.")];
-    expect(supprimer("Seule phrase du paragraphe.", seul).nonCorriges[0]?.motif).toBe(
-      "phrase-incomplete",
-    );
+    attendAValider(supprimer("Seule phrase du paragraphe.", seul), "Seule phrase du paragraphe.");
   });
 });
 
@@ -506,7 +502,7 @@ describe("verifierCorrections", () => {
   it("bout en bout : préparer, appliquer, vérifier", () => {
     const livre = [
       piece(2, "Autre. Suite."),
-      piece(1, "Introduction. La tour mesure Dupont  mètres de haut. Phrase fausse. Suite."),
+      piece(1, "Introduction. La tour mesure Dupont  mètres de haut.\n\nPhrase fausse. Suite."),
     ];
     const r = rapport([
       constat({
@@ -516,7 +512,8 @@ describe("verifierCorrections", () => {
       constat({ claim: "Phrase fausse.", recommendation: "supprimer", severity: "mineur" }),
     ]);
     const plan = prep(r, livre, FAITS, "fr");
-    expect(plan.corrections).toHaveLength(2);
+    expect(plan.corrections).toHaveLength(1);
+    attendAValider({ ...plan, corrections: [] }, "Phrase fausse.");
     const sortie = appliquerEditions(
       livre as never,
       plan.corrections.map((c) => c.edition),
@@ -526,12 +523,13 @@ describe("verifierCorrections", () => {
       ...p,
       content: sortie.updated.find((u) => u.position === p.position)?.content ?? p.content,
     }));
-    expect(apres[1]?.content).toBe("Introduction. La tour mesure Dupont mètres de haut. Suite.");
-    expect(verifierCorrections(plan, apres, "fr")).toEqual({
-      etat: "reussi",
-      restants: [],
-      positionsARelire: [1],
-    });
+    expect(apres[1]?.content).toBe(
+      "Introduction. La tour mesure Dupont mètres de haut.\n\nPhrase fausse. Suite.",
+    );
+    // La suppression reste à valider : le plan n'est pas « reussi ».
+    const res = verifierCorrections(plan, apres, "fr");
+    expect(res.etat).toBe("echoue");
+    expect(res.restants.map((r) => r.motif)).toEqual(["a-valider"]);
   });
   it("correction absente : echoue", () => {
     const r = rapport([
@@ -623,18 +621,12 @@ describe("PR 56 point 4 : pas de suppression avant une suite en minuscule", () =
     ["!", "Intro. Stop ! cria-t-il. Suite.", "Stop !"],
     ["?", "Intro. Vraiment ? dit-il. Suite.", "Vraiment ?"],
     ["anglais", 'Intro. "Run away!" she said. Suite.', '"Run away!"'],
-  ])("refuse quand la suite commence par une minuscule : %s", (_nom, contenu, claim) => {
-    const p = supprimer(contenu, claim);
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  ])("suite en minuscule : à valider, jamais posée seule : %s", (_nom, contenu, claim) => {
+    attendAValider(supprimer(contenu, claim), claim);
   });
-  it("accepte quand la suite commence par une majuscule", () => {
-    expect(
-      supprimer("Intro. Il hésita… Puis partit. Suite.", "Il hésita…").corrections,
-    ).toHaveLength(1);
-    expect(
-      supprimer('Intro. "Run away!" She said. Suite.', '"Run away!"').corrections,
-    ).toHaveLength(1);
+  it("suite en majuscule : à valider aussi", () => {
+    attendAValider(supprimer("Intro. Il hésita… Puis partit. Suite.", "Il hésita…"), "Il hésita…");
+    attendAValider(supprimer('Intro. "Run away!" She said. Suite.', '"Run away!"'), '"Run away!"');
   });
 });
 
@@ -652,11 +644,8 @@ describe("PR 56 point 5 : guillemet fermant français", () => {
       FAITS,
       "fr",
     );
-    expect(plan.nonCorriges).toEqual([]);
-    const sortie = appliquerEditions(livre as never, [plan.corrections[0]!.edition], {
-      langue: "fr",
-    });
-    expect(sortie.updated[0]?.content).toBe("Intro. Suite.");
+    attendAValider(plan, claim);
+    expect(appliquerAValider(livre[0]!.content, plan)).toBe("Intro. Suite.");
   });
   it.each([
     ["ordinaire", " "],
@@ -670,8 +659,7 @@ describe("PR 56 point 5 : guillemet fermant français", () => {
       FAITS,
       "fr",
     );
-    expect(plan.nonCorriges).toEqual([]);
-    expect(plan.corrections).toHaveLength(1);
+    attendAValider(plan, "Phrase fausse.");
   });
 });
 
@@ -683,8 +671,7 @@ describe("PR 56 point 8 : début de pièce", () => {
       FAITS,
       "fr",
     );
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+    attendAValider(p, "Faux.");
   });
 });
 
@@ -898,25 +885,21 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
       claim: "Une phrase fausse.",
       recommendation: "supprimer",
     });
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
-    expect(p.nonCorriges[0]?.detail).toContain("abréviation");
+    attendAValider(p, "Une phrase fausse.");
   });
   it("suppression d'un passage à initiale minuscule : refusée", () => {
     const p = un("Intro. une phrase fausse. Suite.", {
       claim: "une phrase fausse.",
       recommendation: "supprimer",
     });
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.detail).toContain("majuscule");
+    attendAValider(p, "une phrase fausse.");
   });
   it("suppression de plusieurs phrases à la fois : refusée", () => {
     const p = un("Intro. Phrase une. Phrase deux. Suite.", {
       claim: "Phrase une. Phrase deux.",
       recommendation: "supprimer",
     });
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.detail).toContain("plusieurs phrases");
+    attendAValider(p, "Phrase une. Phrase deux.");
   });
   it("passage présent deux fois dans la même pièce : ambigu", () => {
     const p = un(
@@ -1000,58 +983,62 @@ describe("PR 56 second passage, point 3 : guillemets et parenthèses équilibré
   const livre = "Intro. « Phrase fausse. Suite saine. » Suite.";
   const supprimer = (contenu: string, claim: string) =>
     sur(contenu, { claim, recommendation: "supprimer" }, FAITS);
-  it("guillemet ouvrant seul : refusé", () => {
-    const p = supprimer(livre, "« Phrase fausse.");
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  it("guillemet ouvrant seul : à valider", () => {
+    attendAValider(supprimer(livre, "« Phrase fausse."), "« Phrase fausse.");
   });
-  it("guillemet fermant seul : refusé", () => {
-    const p = supprimer(livre, "Suite saine. »");
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  it("guillemet fermant seul : à valider", () => {
+    attendAValider(supprimer(livre, "Suite saine. »"), "Suite saine. »");
   });
-  it("guillemets anglais et droits : refusés de même", () => {
-    expect(
-      supprimer("Intro. “Phrase fausse. Suite saine.” Suite.", "“Phrase fausse.").nonCorriges[0]
-        ?.motif,
-    ).toBe("phrase-incomplete");
-    expect(
-      supprimer('Intro. "Phrase fausse. Suite saine." Suite.', '"Phrase fausse.').nonCorriges[0]
-        ?.motif,
-    ).toBe("phrase-incomplete");
+  it("guillemets anglais et droits : à valider de même", () => {
+    attendAValider(
+      supprimer("Intro. “Phrase fausse. Suite saine.” Suite.", "“Phrase fausse."),
+      "“Phrase fausse.",
+    );
+    attendAValider(
+      supprimer('Intro. "Phrase fausse. Suite saine." Suite.', '"Phrase fausse.'),
+      '"Phrase fausse.',
+    );
   });
-  it("parenthèse ouvrante seule : refusée", () => {
-    const p = supprimer("Intro. (Phrase fausse. Suite saine.) Suite.", "(Phrase fausse.");
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  it("parenthèse ouvrante seule : à valider", () => {
+    attendAValider(
+      supprimer("Intro. (Phrase fausse. Suite saine.) Suite.", "(Phrase fausse."),
+      "(Phrase fausse.",
+    );
   });
-  it("une phrase entre guillemets complets reste supprimable", () => {
-    const p = supprimer("Intro. « Phrase fausse. » Fin saine.", "« Phrase fausse. »");
-    expect(p.corrections).toHaveLength(1);
+  it("une phrase entre guillemets complets : à valider", () => {
+    attendAValider(
+      supprimer("Intro. « Phrase fausse. » Fin saine.", "« Phrase fausse. »"),
+      "« Phrase fausse. »",
+    );
   });
 });
 
 describe("PR 56 second passage, point 5 : pas de suppression avant une incise", () => {
   const supprimer = (contenu: string, claim: string, langue = "fr") =>
     sur(contenu, { claim, recommendation: "supprimer" }, FAITS, langue);
-  it.each(["—", "–", "-"])("la suite commence par un tiret « %s » : refusé", (tiret) => {
-    const p = supprimer(`Intro. Phrase fausse. ${tiret} dit-il. Suite.`, "Phrase fausse.");
-    expect(p.corrections).toEqual([]);
-    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  it.each(["—", "–", "-"])("la suite commence par un tiret « %s » : à valider", (tiret) => {
+    attendAValider(
+      supprimer(`Intro. Phrase fausse. ${tiret} dit-il. Suite.`, "Phrase fausse."),
+      "Phrase fausse.",
+    );
   });
-  it("citation finissant par « ! » ou « ? » hors français : refusée", () => {
+  it("citation finissant par « ! » ou « ? » hors français : à valider", () => {
     for (const fin of ["!", "?"]) {
-      const p = supprimer(`Start. "Is it false${fin}" She left. End.`, `"Is it false${fin}"`, "en");
-      expect(p.corrections).toEqual([]);
-      expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+      const claim = `"Is it false${fin}"`;
+      attendAValider(supprimer(`Start. ${claim} She left. End.`, claim, "en"), claim);
     }
   });
-  it("en français, la même citation entre guillemets est supprimable", () => {
-    const p = supprimer("Intro. « Est-ce faux ? » Elle partit. Suite.", "« Est-ce faux ? »");
-    expect(p.corrections).toHaveLength(1);
+  it("en français, la même citation entre guillemets : à valider", () => {
+    attendAValider(
+      supprimer("Intro. « Est-ce faux ? » Elle partit. Suite.", "« Est-ce faux ? »"),
+      "« Est-ce faux ? »",
+    );
   });
-  it("hors français, une phrase sans guillemets finissant par « ! » reste supprimable", () => {
-    const p = supprimer("Start. It is false! She left. End.", "It is false!", "en");
-    expect(p.corrections).toHaveLength(1);
+  it("hors français, une phrase sans guillemets finissant par « ! » : à valider", () => {
+    attendAValider(
+      supprimer("Start. It is false! She left. End.", "It is false!", "en"),
+      "It is false!",
+    );
   });
 });
 
@@ -1437,7 +1424,7 @@ describe("PR 56 huitième passage : paragraphe, bords incertains, ancre après c
     expect(p.nonCorriges[0]?.aValider?.proposition).toBe("");
   });
 
-  it("une correction automatique qui rend l'ancre d'une autre double est élargie ou retenue", () => {
+  it("une suppression « à valider » retient la correction automatique de son paragraphe", () => {
     const contenu = "Intro. La  fin. Milieu fixe. La fin. Suite.";
     const p = prep(
       rapport([
@@ -1448,22 +1435,8 @@ describe("PR 56 huitième passage : paragraphe, bords incertains, ancre après c
       LIEN,
       "fr",
     );
-    const editions = p.corrections.map((c) => c.edition);
-    const res = appliquerEditions(
-      [
-        {
-          position: 1,
-          kind: "chapitre",
-          title: "C",
-          content: contenu,
-          wordCount: 0,
-          summary: null,
-        },
-      ],
-      editions,
-    );
-    expect(res.rejected).toEqual([]);
-    expect(res.updated[0]?.content).toBe("Intro. La fin. Milieu fixe. Suite.");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges.map((n) => n.motif)).toEqual(["a-valider", "a-valider"]);
   });
   it("l'ancre d'une proposition en attente reste unique après les corrections automatiques", () => {
     const contenu = "Intro. Voir Dupond ici. Suite.\n\nVoir  Dupond ici.";
@@ -1533,3 +1506,64 @@ describe("PR 56 huitième passage : tous les contre-exemples jouent aussi par pr
     }
   });
 });
+
+describe("PR 56 neuvième passage, points 1 et 5 : toute suppression est à valider (D-190)", () => {
+  const FAITS9 = [fait("f", "Rien.")];
+  const CAS_RELECTURE = [
+    ["Mr.", "Intro. Mr. Martin partit hier. Suite saine.", "Mr. Martin partit hier."],
+    ["Prof.", "Intro. Il vit le Prof. Durand hier. Suite saine.", "Il vit le Prof. Durand hier."],
+    [
+      "av.",
+      "Intro. Il naquit en 300 av. J.-C. à Rome. Suite saine.",
+      "Il naquit en 300 av. J.-C. à Rome.",
+    ],
+    ["Le 3.", "Intro. Le 3. Il partit. Suite saine.", "Il partit."],
+    ["points de suspension", "Intro. Il hésita… Puis partit. Suite saine.", "Il hésita…"],
+    ["tiret de dialogue", "Intro.\n\n— Phrase fausse. Suite saine.", "— Phrase fausse."],
+    ["gras non refermé", "Intro. **Phrase fausse. Suite** saine. Fin.", "Phrase fausse."],
+    ["phrase simple", "Intro. Phrase fausse. Suite saine.", "Phrase fausse."],
+  ] as const;
+
+  it.each(CAS_RELECTURE)("%s : à valider, rien de posé seul", (_nom, contenu, claim) => {
+    const p = prep(
+      rapport([constat({ claim, recommendation: "supprimer" })]),
+      [piece(1, contenu)],
+      FAITS9,
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    const n = p.nonCorriges[0];
+    expect(n?.motif).toBe("a-valider");
+    expect(n?.detail).toContain("suppression");
+    expect(n?.aValider?.passage).toBe(claim);
+    expect(n?.aValider?.proposition).toBe("");
+    expect(contenu).toContain(n?.aValider?.avant ?? "§");
+  });
+
+  it("puce : jamais posée seule (zone protégée)", () => {
+    const p = prep(
+      rapport([constat({ claim: "Phrase fausse.", recommendation: "supprimer" })]),
+      [piece(1, "Intro.\n\n- Phrase fausse. Suite saine.")],
+      FAITS9,
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+  });
+});
+
+/** Le plan ne pose rien seul : la suppression de `passage` est « à valider » avec le passage exact. */
+function attendAValider(p: PlanCorrections, passage: string): void {
+  expect(p.corrections).toEqual([]);
+  const n = p.nonCorriges.find((x) => x.aValider?.passage === passage);
+  expect(n?.motif).toBe("a-valider");
+  expect(n?.detail).toContain("suppression");
+  expect(n?.aValider?.proposition).toBe("");
+}
+
+/** Le texte du livre quand l'auteur accepte l'unique proposition du plan. */
+function appliquerAValider(contenu: string, p: PlanCorrections): string {
+  const av = p.nonCorriges[0]?.aValider;
+  expect(av).toBeDefined();
+  expect(contenu.split(av?.avant ?? "§")).toHaveLength(2);
+  return contenu.replace(av?.avant ?? "§", av?.apres ?? "");
+}

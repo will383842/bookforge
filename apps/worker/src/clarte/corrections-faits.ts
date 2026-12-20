@@ -103,8 +103,6 @@ export interface ResultatCorrections {
 const ESP = " \u00a0\u202f\u2009";
 const ESPACES_MILLIERS = /[ \u00a0\u202f\u2009]/g;
 const GRAVITE: Record<FactFinding["severity"], number> = { mineur: 0, important: 1, majeur: 2 };
-const FIN_PHRASE = /[.!?…]/;
-const FERMANTS = /[»”"’')\]]/;
 const ABREVIATIONS = new Set([
   "m",
   "mm",
@@ -239,115 +237,30 @@ function zoneProtegee(contenu: string, debut: number, fin: number): boolean {
   return false;
 }
 
-const ESP_FIN = new RegExp(`[${ESP}]$`);
-const ESP_DEBUT = new RegExp(`^[${ESP}]`);
 const ESP_SUITE = new RegExp(`^[${ESP}]+`);
 const ESP_QUEUE = new RegExp(`[${ESP}]+$`);
-const FERMETURE_PHRASE = new RegExp(`[.!?…](?:[${ESP}]*[»”"’')\\]])*[${ESP}]+[\\p{Lu}«“]`, "u");
-
-/** Indice du dernier caractère « utile » avant `i` : fermants et espaces sautés. */
-function dernierUtile(texte: string, i: number): number {
-  let j = i;
-  while (j >= 0 && (FERMANTS.test(texte.charAt(j)) || ESP.includes(texte.charAt(j)))) j -= 1;
-  return j;
-}
 
 const nb = (texte: string, c: string): number => texte.split(c).length - 1;
 
-/** Guillemets (« », “ ”, ") et parenthèses équilibrés dans le texte. */
-function equilibre(texte: string): boolean {
-  return (
-    nb(texte, "«") === nb(texte, "»") &&
-    nb(texte, "“") === nb(texte, "”") &&
-    nb(texte, '"') % 2 === 0 &&
-    nb(texte, "(") === nb(texte, ")")
-  );
-}
-
-/** Étend le passage à une phrase entière et rend le `before` de suppression, ou un détail de refus. */
+/**
+ * Le `before` d'une suppression : le passage cité, plus l'espace qui le suit (ou, en fin de
+ * paragraphe, celle qui le précède), pour ne pas laisser de trou. Aucun jugement sur la phrase :
+ * toute suppression est « à valider » et l'auteur voit le passage exact (PR 56 neuvième passage).
+ */
 function avantDeSuppression(
   contenu: string,
   debut: number,
   fin: number,
-  langue: string,
-): { before: string; debut: number; fin: number; incertain?: string } | string {
-  // `lastIndexOf` rend -1 en début de pièce : le paragraphe commence alors à 0, pas à 1.
-  const sep = contenu.lastIndexOf("\n\n", debut - 1);
-  const p0 = sep === -1 ? 0 : sep + 2;
-  const suiv = contenu.indexOf("\n\n", fin);
-  const p1 = suiv === -1 ? contenu.length : suiv;
-  const avant = contenu.slice(p0, debut);
-  const apres = contenu.slice(fin, p1);
-  const span = contenu.slice(debut, fin);
-
-  if (!equilibre(span)) {
-    return "guillemets ou parenthèses non équilibrés dans le passage supprimé : la suppression en laisserait un seul";
+): { before: string; debut: number; fin: number } {
+  const p1 = contenu.indexOf("\n", fin);
+  const reste = contenu.slice(fin, p1 === -1 ? undefined : p1);
+  const espaces = ESP_SUITE.exec(reste)?.[0] ?? "";
+  if (espaces !== "" && reste.slice(espaces.length) !== "") {
+    return { before: contenu.slice(debut, fin + espaces.length), debut, fin: fin + espaces.length };
   }
-  if (avant.trim() === "" && apres.trim() === "") return "seule phrase du paragraphe";
-  if (avant !== "" && !ESP_FIN.test(avant)) return "le passage ne commence pas une phrase";
-  // Bords incertains (PR 56 huitième passage) : une abréviation ou une lettre seule suivie d'un
-  // point, dans la phrase ou juste avant, et la phrase passe chez l'auteur au lieu d'être retirée.
-  let incertain: string | undefined;
-  if (avant.trim() !== "") {
-    const i = dernierUtile(avant, avant.length - 1);
-    if (i < 0 || !FIN_PHRASE.test(avant.charAt(i))) return "le passage ne commence pas une phrase";
-    if (avant.charAt(i) === "." && pointAbrege(avant.slice(0, i))) {
-      incertain = "le passage suit une abréviation : début de phrase incertain";
-    }
-  }
-  if (incertain === undefined && pointsIncertains(span)) {
-    incertain =
-      "le passage contient une abréviation ou une lettre seule suivie d'un point : bords incertains";
-  }
-  if (apres !== "" && !ESP_DEBUT.test(apres)) return "le passage ne se termine pas avec la phrase";
-  const j = dernierUtile(span, span.length - 1);
-  if (j < 0 || !FIN_PHRASE.test(span.charAt(j)))
-    return "le passage ne se termine pas par une fin de phrase";
-  const premier = /[\p{L}\d]/u.exec(span)?.[0];
-  if (premier === undefined || (premier === premier.toLowerCase() && /\p{L}/u.test(premier))) {
-    return "le passage ne commence pas par une majuscule";
-  }
-  if (incertain === undefined && FERMETURE_PHRASE.test(span.slice(0, j))) {
-    return "le passage couvre plusieurs phrases";
-  }
-  // La phrase suivante doit commencer par une majuscule : « … puis partit », « ! » cria-t-il »
-  // ne sont pas des phrases finies, et la retirer laisserait une suite sans sujet.
-  const suite = apres
-    .replace(ESP_SUITE, "")
-    .replace(/^[«“"‘'(\[]+/u, "")
-    .trimStart();
-  if (/^[—–-]/u.test(suite)) {
-    return "la suite du paragraphe commence par un tiret : incise (« dit-il ») qui perdrait sa phrase";
-  }
-  if (
-    !langue.toLowerCase().startsWith("fr") &&
-    /[!?]/u.test(span.charAt(j)) &&
-    /["“”«»]/u.test(span)
-  ) {
-    return "citation finissant par « ! » ou « ? » : la suite (« she said ») en dépend hors français";
-  }
-  const initiale = suite.charAt(0);
-  if (initiale !== "" && /\p{Ll}/u.test(initiale)) {
-    return "la suite du paragraphe commence par une minuscule : la phrase n'est pas indépendante";
-  }
-
-  const espaces = ESP_SUITE.exec(apres)?.[0] ?? "";
-  if (espaces !== "" && apres.slice(espaces.length) !== "") {
-    return { before: span + espaces, debut, fin: fin + espaces.length, incertain };
-  }
-  const prefixe = ESP_QUEUE.exec(avant)?.[0] ?? "";
-  if (prefixe !== "") {
-    return { before: prefixe + span, debut: debut - prefixe.length, fin, incertain };
-  }
-  return "aucune espace voisine à retirer sans laisser de trou";
-}
-
-/** Vrai si un point du texte suit une abréviation ou une lettre seule. */
-function pointsIncertains(texte: string): boolean {
-  for (const m of texte.matchAll(/\./g)) {
-    if (pointAbrege(texte.slice(0, m.index ?? 0))) return true;
-  }
-  return false;
+  const prefixe = ESP_QUEUE.exec(contenu.slice(contenu.lastIndexOf("\n", debut - 1) + 1, debut));
+  const p = prefixe?.[0] ?? "";
+  return { before: p + contenu.slice(debut, fin), debut: debut - p.length, fin };
 }
 
 /** La ligne du livre (NFC) avec `nouveau` à la place de `[debut, fin[`. */
@@ -631,13 +544,12 @@ export function preparerCorrections(
       );
       fait = cites[0];
     } else if (c.recommendation === "supprimer") {
-      const r = avantDeSuppression(contenu, debut, fin, langue);
-      if (typeof r === "string") return refuser(c, "phrase-incomplete", r);
+      const r = avantDeSuppression(contenu, debut, fin);
       before = r.before;
       debut = r.debut;
       fin = r.fin;
       after = "";
-      if (r.incertain !== undefined) raisonAValider = `${MOTIF_A_VALIDER} : ${r.incertain}`;
+      raisonAValider = `${MOTIF_A_VALIDER} : suppression du passage « ${loc.texte} »`;
     } else {
       return refuser(
         c,
