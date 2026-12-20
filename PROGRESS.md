@@ -1287,3 +1287,5 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : les 6 points de « PR 48, second passage » et la note finale (D-184), un test rouge avant chaque correction. Relais en objet plat de textes ; pause posée avant le relais et run « running » orphelin repris ; issue `refusee` (job en échec) ; contrôle du passage refait par l'exécution en cours ; test de bout en bout sur la vraie base (vraie garde, vrai `driveRun`) ; mineurs (journal par code, `poserRaison` des arrêts durs, `GH_TOKEN` retiré de « Arrêter », `DEBUT_MS` sans repli, tests `lireEvenement` et `avantForfait`, rejet non géré rouge sans correctif, commentaires et écart (a) de D-184).
 - Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
 - Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.
+
+- Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
