@@ -1311,3 +1311,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : migration `Verdict.textHash` (seule migration ouverte) ; `clarte/juges.ts` (juges, contextes, empreinte unique, passes) ; `runChapterTribunal` : verdict valable seulement pour le texte jugé, reprise exacte, compteur de boucles conservé, arbitrage sans appel payé après trois boucles ; `textHash` aussi sur pièces, re-jugement et double jury ; tests rouges avant le code, `tribunal.integration.test.ts` ajouté à la liste de `gate.yml`.
 - Décisions : D-196 (écarts : table des passes reportée par équivalence, recette locale en attendant 4a.3-B).
 - Dette : `PASS_BY_JUDGE` à compléter dans `packages/tribunal` ; `recettePourPrompt` à brancher après 4a.3-B ; seuils réels et `L-lecteur` bloquant ou non après l'étalonnage 1.7.
+
+## 5.2-B — corrections de la PR 64 (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (conflits `gate.yml`, `DECISIONS.md`, `PROGRESS.md`, `tribunal.ts`, `chaine.integration.test.ts` : les deux côtés gardés) ; accord de Will daté par le texte présenté ; empreinte sur le texte enregistré ; passes dues rejouées après une pause ; W3 d'entrée sans reprise sur texte traité ; re-jugement hors boucles du chapitre ; harmonie par position ; rapport qualité et Studio qui connaissent les juges et les textes de `clarte-1` ; tests de branchement. Un test rouge avant chaque correction, le scénario joué aussi en ancienne chaîne (témoin). `tribunal-reprise.integration.test.ts` ajouté aux exigences de `gate.yml`.
+- Décisions : D-196 complétée (dont l'interprétation du point 9 sur `readingContract`).
+- Dette : `PASS_BY_JUDGE` et `recettePourPrompt` comme avant ; si Will retouche le texte après son accord, le chapitre revient à l'arbitrage (pas de quatrième boucle).
