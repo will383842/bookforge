@@ -271,7 +271,7 @@ function avantDeSuppression(
   debut: number,
   fin: number,
   langue: string,
-): { before: string; debut: number; fin: number } | string {
+): { before: string; debut: number; fin: number; incertain?: string } | string {
   // `lastIndexOf` rend -1 en début de pièce : le paragraphe commence alors à 0, pas à 1.
   const sep = contenu.lastIndexOf("\n\n", debut - 1);
   const p0 = sep === -1 ? 0 : sep + 2;
@@ -286,15 +286,19 @@ function avantDeSuppression(
   }
   if (avant.trim() === "" && apres.trim() === "") return "seule phrase du paragraphe";
   if (avant !== "" && !ESP_FIN.test(avant)) return "le passage ne commence pas une phrase";
+  // Bords incertains (PR 56 huitième passage) : une abréviation ou une lettre seule suivie d'un
+  // point, dans la phrase ou juste avant, et la phrase passe chez l'auteur au lieu d'être retirée.
+  let incertain: string | undefined;
   if (avant.trim() !== "") {
     const i = dernierUtile(avant, avant.length - 1);
     if (i < 0 || !FIN_PHRASE.test(avant.charAt(i))) return "le passage ne commence pas une phrase";
-    if (avant.charAt(i) === ".") {
-      const mot = /([\p{L}]+)$/u.exec(avant.slice(0, i))?.[1]?.toLowerCase();
-      if (mot !== undefined && (mot.length === 1 || ABREVIATIONS.has(mot))) {
-        return "le passage suit une abréviation : début de phrase incertain";
-      }
+    if (avant.charAt(i) === "." && pointAbrege(avant.slice(0, i))) {
+      incertain = "le passage suit une abréviation : début de phrase incertain";
     }
+  }
+  if (incertain === undefined && pointsIncertains(span)) {
+    incertain =
+      "le passage contient une abréviation ou une lettre seule suivie d'un point : bords incertains";
   }
   if (apres !== "" && !ESP_DEBUT.test(apres)) return "le passage ne se termine pas avec la phrase";
   const j = dernierUtile(span, span.length - 1);
@@ -304,7 +308,9 @@ function avantDeSuppression(
   if (premier === undefined || (premier === premier.toLowerCase() && /\p{L}/u.test(premier))) {
     return "le passage ne commence pas par une majuscule";
   }
-  if (FERMETURE_PHRASE.test(span.slice(0, j))) return "le passage couvre plusieurs phrases";
+  if (incertain === undefined && FERMETURE_PHRASE.test(span.slice(0, j))) {
+    return "le passage couvre plusieurs phrases";
+  }
   // La phrase suivante doit commencer par une majuscule : « … puis partit », « ! » cria-t-il »
   // ne sont pas des phrases finies, et la retirer laisserait une suite sans sujet.
   const suite = apres
@@ -328,11 +334,21 @@ function avantDeSuppression(
 
   const espaces = ESP_SUITE.exec(apres)?.[0] ?? "";
   if (espaces !== "" && apres.slice(espaces.length) !== "") {
-    return { before: span + espaces, debut, fin: fin + espaces.length };
+    return { before: span + espaces, debut, fin: fin + espaces.length, incertain };
   }
   const prefixe = ESP_QUEUE.exec(avant)?.[0] ?? "";
-  if (prefixe !== "") return { before: prefixe + span, debut: debut - prefixe.length, fin };
+  if (prefixe !== "") {
+    return { before: prefixe + span, debut: debut - prefixe.length, fin, incertain };
+  }
   return "aucune espace voisine à retirer sans laisser de trou";
+}
+
+/** Vrai si un point du texte suit une abréviation ou une lettre seule. */
+function pointsIncertains(texte: string): boolean {
+  for (const m of texte.matchAll(/\./g)) {
+    if (pointAbrege(texte.slice(0, m.index ?? 0))) return true;
+  }
+  return false;
 }
 
 /** La ligne du livre (NFC) avec `nouveau` à la place de `[debut, fin[`. */
@@ -389,30 +405,49 @@ function garderPonctuationFinale(passage: string, proposition: string): string |
   return pr.coeur + pp.ponct;
 }
 
+/** Zone `[a, b[` d'une correction automatique, remplacée par `after`. */
+interface Zone {
+  a: number;
+  b: number;
+  after: string;
+}
+
 /**
  * Rend le couple `before`/`after` à poser dans l'édition : le passage `[debut, fin[` et son
- * remplacement, élargis au besoin du texte voisin (même ligne) jusqu'à ce que `before` soit
- * unique dans la pièce. Rend null si aucun voisinage ne suffit.
+ * remplacement, élargis au besoin du texte voisin (même ligne, sans entrer dans une zone de
+ * `autres`) jusqu'à ce que `before` soit unique. L'unicité est vérifiée sur le texte APRÈS les
+ * corrections automatiques `autres` (PR 56 huitième passage). Rend null si aucun voisinage ne suffit.
  */
 function ancrerSansAmbiguite(
   contenu: string,
   debut: number,
   fin: number,
   after: string,
+  autres: readonly Zone[] = [],
 ): { before: string; after: string; a: number; b: number } | null {
-  const ligne0 = contenu.lastIndexOf("\n", debut - 1) + 1;
+  const ordre = [...autres].sort((x, y) => y.a - x.a);
+  let base = contenu;
+  for (const z of ordre) base = base.slice(0, z.a) + z.after + base.slice(z.b);
+  const decalage = (p: number): number =>
+    autres.filter((z) => z.b <= p).reduce((t, z) => t + z.after.length - (z.b - z.a), 0);
+  const l0 = contenu.lastIndexOf("\n", debut - 1) + 1;
   const l1 = contenu.indexOf("\n", fin);
-  const ligne1 = l1 === -1 ? contenu.length : l1;
+  const ligne0 = Math.max(l0, ...autres.filter((z) => z.b <= debut).map((z) => z.b));
+  const ligne1 = Math.min(
+    l1 === -1 ? contenu.length : l1,
+    ...autres.filter((z) => z.a >= fin).map((z) => z.a),
+  );
   let a = debut;
   let b = fin;
   for (let tour = 0; tour <= 160; tour += 1) {
     const before = contenu.slice(a, b);
+    const d = decalage(a);
     const rejouee =
-      contenu.slice(0, a) +
+      base.slice(0, a + d) +
       (contenu.slice(a, debut) + after + contenu.slice(fin, b)) +
-      contenu.slice(b);
+      base.slice(b + d);
     // Unique avant, et absent après : rejouer l'édition sur le texte corrigé ne retrouve rien.
-    if (compter(contenu, before) === 1 && !rejouee.includes(before)) {
+    if (compter(base, before) === 1 && !rejouee.includes(before)) {
       return { before, after: contenu.slice(a, debut) + after + contenu.slice(fin, b), a, b };
     }
     if (tour % 2 === 0 && b < ligne1) b += 1;
@@ -464,25 +499,33 @@ function enValider(
 interface Candidate {
   rang: number;
   correction: CorrectionFait;
+  /** Zone ancrée (`before`) dans la pièce. */
   debut: number;
   fin: number;
-  /** Passage cité et fait cité : de quoi la rendre « à valider » si une proposition la touche. */
+  /** Passage cité (ou phrase supprimée) et proposition d'origine, avant tout élargissement. */
+  pDebut: number;
+  pFin: number;
   passage: string;
   proposition: string;
+  /** Première et dernière position de la ligne (le paragraphe) du passage. */
+  ligne: [number, number];
   fait: FaitPourPrompt | undefined;
 }
 
-/** Début et fin de la phrase du contenu qui contient `[debut, fin[` (limites de ligne comprises). */
-function phraseAutour(contenu: string, debut: number, fin: number): [number, number] {
-  const l0 = contenu.lastIndexOf("\n", debut - 1) + 1;
+/** Une proposition « à valider » : son ancre doit rester unique après les corrections automatiques. */
+interface EnAttente {
+  position: number;
+  pDebut: number;
+  pFin: number;
+  proposition: string;
+  ligne: [number, number];
+  entree: ConstatNonCorrige;
+}
+
+/** Début et fin de la ligne (le paragraphe) qui contient `[debut, fin[`. */
+function ligneAutour(contenu: string, debut: number, fin: number): [number, number] {
   const l1 = contenu.indexOf("\n", fin);
-  let a = l0;
-  for (const m of contenu.slice(l0, debut).matchAll(/[.!?…](?=[\s"»”’')\]]|$)/g)) {
-    a = l0 + (m.index ?? 0) + 1;
-  }
-  const apres = /[.!?…](?=[\s"»”’')\]]|$)/.exec(contenu.slice(fin, l1 === -1 ? undefined : l1));
-  const b = apres === null ? (l1 === -1 ? contenu.length : l1) : fin + apres.index + 1;
-  return [a, b];
+  return [contenu.lastIndexOf("\n", debut - 1) + 1, l1 === -1 ? contenu.length : l1];
 }
 
 export function preparerCorrections(
@@ -494,7 +537,7 @@ export function preparerCorrections(
   const nonCorriges: ConstatNonCorrige[] = [];
   const avertissements: string[] = [];
   const candidats: Candidate[] = [];
-  const enAttente: { position: number; a: number; b: number; phrase: [number, number] }[] = [];
+  const enAttente: EnAttente[] = [];
 
   const refuser = (c: FactFinding, motif: MotifNonCorrige, detail: string): void => {
     nonCorriges.push({ claim: c.claim, location: c.location, motif, detail });
@@ -595,6 +638,7 @@ export function preparerCorrections(
       debut = r.debut;
       fin = r.fin;
       after = "";
+      if (r.incertain !== undefined) raisonAValider = `${MOTIF_A_VALIDER} : ${r.incertain}`;
     } else {
       return refuser(
         c,
@@ -623,25 +667,38 @@ export function preparerCorrections(
       return refuser(c, "passage-ambigu", "le passage à remplacer n'est pas unique dans la pièce");
     }
     if (raisonAValider !== null) {
-      nonCorriges.push(
-        enValider(c, raisonAValider, loc.piece.position, loc.texte, after, ancre, fait),
+      const entree = enValider(
+        c,
+        raisonAValider,
+        loc.piece.position,
+        loc.texte,
+        after,
+        ancre,
+        fait,
       );
+      nonCorriges.push(entree);
       enAttente.push({
         position: loc.piece.position,
-        a: ancre.a,
-        b: ancre.b,
-        phrase: phraseAutour(contenu, debut, fin),
+        pDebut: debut,
+        pFin: fin,
+        proposition: after,
+        ligne: ligneAutour(contenu, debut, fin),
+        entree,
       });
       return;
     }
+    const apresPur = after;
     before = ancre.before;
     after = ancre.after;
     candidats.push({
       rang,
       debut: ancre.a,
       fin: ancre.b,
+      pDebut: debut,
+      pFin: fin,
+      ligne: ligneAutour(contenu, debut, fin),
       passage: loc.texte,
-      proposition: after,
+      proposition: apresPur,
       fait,
       correction: {
         position: loc.piece.position,
@@ -651,39 +708,38 @@ export function preparerCorrections(
     });
   });
 
-  // Une correction automatique qui touche la phrase d'une proposition en attente est retenue et
-  // devient elle aussi « à valider » (de proche en proche : une retenue en retient d'autres).
+  // Une correction automatique, suppression comprise, dans un paragraphe (une ligne) qui porte
+  // une proposition en attente est retenue et devient elle aussi « à valider ». Une seule passe
+  // suffit : une correction retenue est dans le paragraphe d'une proposition déjà en attente.
   const libres: Candidate[] = [];
-  let restantes = [...candidats];
-  for (let change = true; change;) {
-    change = false;
-    for (const cand of restantes) {
-      const touche = enAttente.some(
-        (w) =>
-          w.position === cand.correction.position &&
-          Math.min(w.phrase[0], w.a) <= cand.fin &&
-          cand.debut <= Math.max(w.phrase[1], w.b),
-      );
-      if (!touche) continue;
-      const { edition, constat, position } = cand.correction;
-      nonCorriges.push(
-        enValider(
-          constat,
-          `${MOTIF_A_VALIDER} : une proposition en attente porte sur la même phrase`,
-          position,
-          cand.passage,
-          cand.proposition,
-          { before: edition.before, after: edition.after },
-          cand.fait,
-        ),
-      );
-      enAttente.push({ position, a: cand.debut, b: cand.fin, phrase: [cand.debut, cand.fin] });
-      restantes = restantes.filter((x) => x !== cand);
-      change = true;
-      break;
+  for (const cand of candidats) {
+    const { edition, constat, position } = cand.correction;
+    const touche = enAttente.some(
+      (w) => w.position === position && w.ligne[0] <= cand.ligne[1] && cand.ligne[0] <= w.ligne[1],
+    );
+    if (!touche) {
+      libres.push(cand);
+      continue;
     }
+    const entree = enValider(
+      constat,
+      `${MOTIF_A_VALIDER} : une proposition en attente porte sur le même paragraphe`,
+      position,
+      cand.passage,
+      cand.proposition,
+      { before: edition.before, after: edition.after },
+      cand.fait,
+    );
+    nonCorriges.push(entree);
+    enAttente.push({
+      position,
+      pDebut: cand.pDebut,
+      pFin: cand.pFin,
+      proposition: cand.proposition,
+      ligne: cand.ligne,
+      entree,
+    });
   }
-  libres.push(...restantes);
   candidats.length = 0;
   candidats.push(...libres);
 
@@ -711,6 +767,76 @@ export function preparerCorrections(
     } else gardes.push(cand);
   }
   gardes.sort((a, b) => a.rang - b.rang);
+
+  // Ancres : l'unicité se vérifie sur le texte APRÈS les corrections automatiques. Une ancre qui
+  // devient double est élargie ; sinon la correction automatique qui la rend ambiguë n'est pas
+  // posée (motif `passage-ambigu`). On recommence tant qu'une ancre change.
+  const contenuDe = (position: number): string =>
+    pieces.find((p) => p.position === position)?.content ?? "";
+  const zones = (position: number, sauf?: Candidate): Zone[] =>
+    gardes
+      .filter((g) => g !== sauf && g.correction.position === position)
+      .map((g) => ({ a: g.debut, b: g.fin, after: g.correction.edition.after }));
+  for (let tour = 0; tour <= candidats.length + enAttente.length + 2; tour += 1) {
+    let change = false;
+    for (const cand of gardes) {
+      const { position, edition } = cand.correction;
+      const r = ancrerSansAmbiguite(
+        contenuDe(position),
+        cand.pDebut,
+        cand.pFin,
+        cand.correction.edition.after.slice(
+          cand.pDebut - cand.debut,
+          cand.correction.edition.after.length - (cand.fin - cand.pFin),
+        ),
+        zones(position, cand),
+      );
+      if (r === null) {
+        refuser(
+          cand.correction.constat,
+          "passage-ambigu",
+          "le passage n'est plus unique une fois les autres corrections automatiques posées",
+        );
+        gardes.splice(gardes.indexOf(cand), 1);
+        change = true;
+        break;
+      }
+      if (r.before !== edition.before || r.after !== edition.after) {
+        edition.before = r.before;
+        edition.after = r.after;
+        cand.debut = r.a;
+        cand.fin = r.b;
+        change = true;
+      }
+    }
+    if (change) continue;
+    for (const w of enAttente) {
+      const r = ancrerSansAmbiguite(
+        contenuDe(w.position),
+        w.pDebut,
+        w.pFin,
+        w.proposition,
+        zones(w.position),
+      );
+      const victime = gardes.find((g) => g.correction.position === w.position);
+      if (r === null && victime !== undefined) {
+        refuser(
+          victime.correction.constat,
+          "passage-ambigu",
+          "elle rend ambiguë l'ancre d'une proposition en attente",
+        );
+        gardes.splice(gardes.indexOf(victime), 1);
+        change = true;
+        break;
+      }
+      if (r !== null && w.entree.aValider !== undefined && w.entree.aValider.avant !== r.before) {
+        w.entree.aValider.avant = r.before;
+        w.entree.aValider.apres = r.after;
+        change = true;
+      }
+    }
+    if (!change) break;
+  }
 
   for (const u of rapport.unverifiable) {
     nonCorriges.push({
