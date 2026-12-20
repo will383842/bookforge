@@ -1581,6 +1581,9 @@ describe("PR 56 neuvième passage, point 3 : aucune typographie dans une adresse
     ["web", "Voir http://a.fr  ici.", "Voir http://a.fr ici."],
     ["web sécurisé", "Voir https://a.fr/x?q=1;b=2  ici.", "Voir https://a.fr/x?q=1;b=2 ici."],
     ["e-mail", "Écrire à a@b.fr  ici !", "Écrire à a@b.fr ici !"],
+    ["git", "Voir git://depot.fr/x  ici.", "Voir git://depot.fr/x ici."],
+    ["tel", "Appeler tel:+33123  ici.", "Appeler tel:+33123 ici."],
+    ["mailto", "Écrire mailto:a@b.fr  ici.", "Écrire mailto:a@b.fr ici."],
   ] as const;
   it.each(CAS_ADRESSE)("%s : à valider, l'adresse reste intacte", (_nom, claim, proposition) => {
     const contenu = `Intro. ${claim} Suite.`;
@@ -1593,8 +1596,28 @@ describe("PR 56 neuvième passage, point 3 : aucune typographie dans une adresse
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("a-valider");
     const apres = p.nonCorriges[0]?.aValider?.apres ?? "";
-    expect(apres).not.toMatch(/http ?s? :|http :\/\//);
-    expect(apres).toContain(proposition.match(/https?:\/\/\S+|\S+@\S+/)?.[0] ?? "§");
+    expect(apres).not.toMatch(/\w :(?:\/\/|[+\w])/);
+    expect(apres).toContain(
+      proposition.match(/\w+:\/\/\S+|(?:mailto|tel):\S+|\S+@\S+/)?.[0] ?? "§",
+    );
+  });
+});
+
+describe("PR 56 onzième passage, point 1 : débuts d'adresse élargis, « : » collé au bord", () => {
+  it.each([
+    ["tel", "Appeler tel:+33123 ici.", "Appeler tel", "Appeler  tel"],
+    ["schéma inconnu", "Voir git://depot/x ici.", "Voir git", "Voir  git"],
+    ["mailto", "Écrire mailto:a@b.fr ici.", "Écrire mailto", "Écrire  mailto"],
+  ])("%s : le passage s'arrête contre « : », à valider", (_nom, ligne, claim, proposition) => {
+    const p = prep(
+      rapport([constat({ claim, suggestedText: proposition })]),
+      [piece(1, `Intro. ${ligne} Suite.`)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    expect(p.nonCorriges[0]?.detail).toContain("adresse");
   });
 });
 

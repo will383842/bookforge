@@ -119,7 +119,7 @@ function compter(source: string, aiguille: string): number {
  * d'un chemin (« exemple.fr/page?ref=abc ») compte aussi.
  */
 const ADRESSE =
-  /\b(?:https?|ftp):\/\/\S+|\bwww\.\S+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\/\S*/giu;
+  /\b\p{L}[\p{L}\p{N}+.-]*:\/\/\S+|\b(?:mailto|tel|sms|geo|urn|data|magnet|xmpp):\S+|\bwww\.\S+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\/\S*/giu;
 
 /** Vrai si une adresse de la ligne touche `[debut, fin[` (ou si `texte` en contient une). */
 function toucheUneAdresse(
@@ -134,6 +134,18 @@ function toucheUneAdresse(
   for (const m of ligne.matchAll(ADRESSE)) {
     const a = l0 + (m.index ?? 0);
     if (a < fin && a + m[0].length > debut) return true;
+  }
+  // Un « : » collé à un caractère autre qu'une espace au bord du passage : on est au milieu d'un
+  // schéma ou d'une adresse que l'expression ne connaît pas.
+  const collee = (c: string): boolean => c !== "" && !/\s/u.test(c);
+  const avant = contenu.charAt(debut - 1);
+  const apres = contenu.charAt(fin);
+  if (
+    (avant === ":" && collee(contenu.charAt(debut - 2))) ||
+    (apres === ":" && collee(contenu.charAt(fin + 1))) ||
+    (apres === ":" && collee(contenu.charAt(fin - 1)))
+  ) {
+    return true;
   }
   return textes.some((t) => [...t.matchAll(ADRESSE)].length > 0);
 }

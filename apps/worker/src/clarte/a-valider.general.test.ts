@@ -421,7 +421,7 @@ describe("aValider : l'oracle durci (neuvième passage)", () => {
 /* ------------------------------------- dixième passage : l'oracle par preparerCorrections */
 
 const ADRESSES =
-  /\b(?:https?|ftp):\/\/\S+|\bwww\.\S+|[\w.%+-]+@[\w.-]+\.\w{2,}|\b[\w-]+(?:\.[\w-]+)*\.\w{2,}\/\S*/gu;
+  /\b\p{L}[\p{L}\p{N}+.-]*:\/\/\S+|\b(?:mailto|tel|sms|geo|urn|data|magnet|xmpp):\S+|\bwww\.\S+|[\w.%+-]+@[\w.-]+\.\w{2,}|\b[\w-]+(?:\.[\w-]+)*\.\w{2,}\/\S*/gu;
 
 /** Joue une correction par `preparerCorrections`, pose les corrections automatiques, rend le livre. */
 function jouer(contenu: string, claim: string, suggestedText: string, langue: string): string {
@@ -464,6 +464,9 @@ describe("preparerCorrections : l'oracle durci jouée de bout en bout (dixième 
     ["nom@exemple.fr  ici", "nom@exemple.fr ici", "Écrire à nom@exemple.fr  ici."],
     ["page?ref=abc", "page?ref=abd", "Voir http://a.fr/page?ref=abc ici."],
     ["http://a.fr  ici", "http://a.fr ici", "Voir http://a.fr  ici."],
+    ["git://depot.fr/x  ici", "git://depot.fr/x ici", "Voir git://depot.fr/x  ici."],
+    ["tel:+33123  ici", "tel:+33123 ici", "Appeler tel:+33123  ici."],
+    ["mailto:a@b.fr  ici", "mailto:a@b.fr ici", "Écrire mailto:a@b.fr  ici."],
   ])("adresse partielle « %s » : rien ne change dans le livre", (claim, sug, ligne) => {
     const livre = `Intro.\n\n${ligne}`;
     identiques(livre, jouer(livre, claim, sug, "fr"));
