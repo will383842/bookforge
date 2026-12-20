@@ -1010,6 +1010,71 @@ describe("dessin impossible trois fois : le schéma est retiré, une panne ne re
     expect(JSON.stringify(etat.output ?? null)).not.toContain("refus");
   }, 180_000);
 
+  /** Une passerelle qui, comme la vraie, écrit chaque réponse payée au journal des appels. */
+  const payante = (client: PrismaClient, runId: string, data: unknown) => {
+    const appels: Appel[] = [];
+    const gateway = {
+      run: async (req: { promptKey: string; compiled: string; meta: { stepKey: string } }) => {
+        appels.push({
+          promptKey: req.promptKey,
+          stepKey: req.meta.stepKey,
+          compiled: req.compiled,
+        });
+        await client.llmCall.create({
+          data: {
+            runId,
+            stepKey: req.meta.stepKey,
+            promptKey: req.promptKey,
+            model: "simule",
+            request: req.compiled,
+            response: JSON.stringify(data),
+            durationMs: 1,
+            outcome: "ok",
+          },
+        });
+        return { ok: true, data };
+      },
+    };
+    return { gateway: gateway as unknown as LlmGateway, appels };
+  };
+  const tomber = async () => {
+    throw new PoliceNonChargeeError("police des schémas non chargée");
+  };
+
+  it.each([1, 2])(
+    "%i panne(s) de l'outil de mesure, puis un bon dessin : la réponse déjà payée est relue, UN seul appel payé (PR 61 finitions, point 2)",
+    async (pannes, ctx) => {
+      const client = exige(ctx, prisma, "base");
+      const { runId, deps, etape } = await livrePret(client, `Livre panne de mesure ${pannes}`);
+      const { gateway, appels } = payante(client, runId, lire("I2-clarte-regle.json"));
+      const statuts: string[] = [];
+      for (let i = 0; i < pannes; i += 1) {
+        statuts.push(
+          (
+            await executeStep(
+              { ...deps, gateway, reutiliserReponses: true, controlerSchema: tomber },
+              runId,
+              etape("I2:visuel:1"),
+            )
+          ).status,
+        );
+      }
+      statuts.push(
+        (
+          await executeStep(
+            { ...deps, gateway, reutiliserReponses: true },
+            runId,
+            etape("I2:visuel:1"),
+          )
+        ).status,
+      );
+      expect(statuts).toEqual([...Array(pannes).fill("retry"), "done"]);
+      expect(appels).toHaveLength(1);
+      expect(appels[0]?.compiled).not.toContain("TA TENTATIVE PRÉCÉDENTE");
+    },
+    180_000,
+  );
+
   it("une panne (réseau, quota) n'est PAS un dessin impossible : elle ne retire jamais rien", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId, deps, etape, bookId } = await livrePret(client, "Livre panne");

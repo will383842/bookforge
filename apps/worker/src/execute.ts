@@ -1220,6 +1220,13 @@ function dessinsRefusesDe(sortie: unknown): number {
   return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
 }
 
+/** Le motif du dernier dessin refusé (pas d'une panne), relu de `StepState.output`. */
+function dernierRefusDe(sortie: unknown): string | undefined {
+  if (typeof sortie !== "object" || sortie === null) return undefined;
+  const m = (sortie as { dernierRefus?: unknown }).dernierRefus;
+  return typeof m === "string" && m !== "" ? m : undefined;
+}
+
 async function executerConcepteurSchema(
   deps: ExecutorDeps,
   runId: string,
@@ -1294,7 +1301,13 @@ async function executerConcepteurSchema(
     `Le schéma est dessiné pour une colonne de ${format.largeurMm.toFixed(1)} mm de large et ` +
       `${format.hauteurMaxMm.toFixed(1)} mm de haut au plus : des textes courts, lisibles en petit.`,
   ].join("\n");
-  const compiled = rappelDeLEchec({ content: consigne } as never, existant).content;
+  // Seul un dessin REFUSÉ est rappelé au modèle, et il l'est depuis `output.dernierRefus` (écrit
+  // à ce moment-là), jamais depuis `error` : une panne de l'outil de mesure ne change donc pas la
+  // demande suivante, et la réponse déjà payée est relue au lieu d'être repayée (finitions, point 2).
+  const dernierRefus = dernierRefusDe(existant?.output);
+  const compiled = rappelDeLEchec({ content: consigne } as never, {
+    error: dernierRefus ?? null,
+  }).content;
   if (
     compiled.length > (template.maxChars ?? Infinity) ||
     compiled.length < (template.minChars ?? 0)
@@ -1407,9 +1420,10 @@ async function executerConcepteurSchema(
       return { status: "done", reused: false };
     }
     // Nouvel essai : le dessin refusé est noté, et l'essai ne grève pas le budget des pannes.
+    const motif = `Dessin impossible ${refuses}/${STEP_FAILURE_THRESHOLD} — ${defaut}`;
     await markStep(prisma, runId, step.key, "pending", {
-      output: { figKey: visuel.figKey, dessinsRefuses: refuses },
-      error: `Dessin impossible ${refuses}/${STEP_FAILURE_THRESHOLD} — ${defaut}`,
+      output: { figKey: visuel.figKey, dessinsRefuses: refuses, dernierRefus: motif },
+      error: motif,
       decrementAttempt: true,
     });
     return { status: "retry", reused: false, message: defaut };
