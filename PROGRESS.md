@@ -1332,6 +1332,7 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Local : PostgreSQL 16 et Redis en paquets locaux (`PGPASSWORD` indispensable pour `pg_dump`) ; prettier, typecheck, eslint et vitest des fichiers touchés ; aucun workflow lancé.
 - Non vérifié : suite complète du dépôt et `pnpm gate` ; `gate.yml` non exécuté (garde d'intégration relue seulement) ; `livre.yml` jamais exécuté.
 - Dette : appel unique de plus de 12 $ avec dernière archive illisible (D-194 g) ; refus qui termine le travail non sauvegardé.
+
 ## 5.2-B — tribunal de chapitre en clarte-1 (D-196)
 
 - Fait : migration `Verdict.textHash` (seule migration ouverte) ; `clarte/juges.ts` (juges, contextes, empreinte unique, passes) ; `runChapterTribunal` : verdict valable seulement pour le texte jugé, reprise exacte, compteur de boucles conservé, arbitrage sans appel payé après trois boucles ; `textHash` aussi sur pièces, re-jugement et double jury ; tests rouges avant le code, `tribunal.integration.test.ts` ajouté à la liste de `gate.yml`.
