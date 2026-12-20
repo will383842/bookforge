@@ -21,7 +21,9 @@ const mots = (n: number, prefixe = "mot") =>
 describe("controlerCitations : citations", () => {
   it("citation exacte malgré apostrophe, guillemets et espaces différents", () => {
     const r = controlerCitations(
-      t("Il écrit : « Les  abeilles butinent de très nombreuses fleurs au cours d’une seule journée d’été »."),
+      t(
+        "Il écrit : « Les  abeilles butinent de très nombreuses fleurs au cours d’une seule journée d’été ».",
+      ),
       [src(QUOTE)],
     );
     expect(r.exactes).toBe(1);
@@ -54,10 +56,9 @@ describe("controlerCitations : citations", () => {
 
   it("« pas » retiré : déformée", () => {
     const q = "Le miel ne se conserve pas dans un endroit humide et chaud";
-    const r = controlerCitations(
-      t("« Le miel ne se conserve dans un endroit humide et chaud »"),
-      [src(q)],
-    );
+    const r = controlerCitations(t("« Le miel ne se conserve dans un endroit humide et chaud »"), [
+      src(q),
+    ]);
     expect(r.deformees).toHaveLength(1);
     expect(r.deformees[0]?.attendu).toBe(q);
   });
@@ -72,7 +73,8 @@ describe("controlerCitations : citations", () => {
   });
 
   it("[…] : morceaux dans l'ordre exacts ; en désordre : pas exacte", () => {
-    const long = "Premier morceau de la phrase citée ici. Au milieu du texte on ne cite rien. Dernier morceau bien précis";
+    const long =
+      "Premier morceau de la phrase citée ici. Au milieu du texte on ne cite rien. Dernier morceau bien précis";
     const ok = controlerCitations(
       t("« Premier morceau de la phrase citée ici […] Dernier morceau bien précis »"),
       [src(long)],
@@ -207,9 +209,7 @@ describe("controlerCitations : robustesse", () => {
   });
 
   it("livre de 25 000 mots et 100 sources : moins de 5 secondes", () => {
-    const sources = Array.from({ length: 100 }, (_, i) =>
-      src(`${mots(60, `s${i}x`)}`, `f${i}`),
-    );
+    const sources = Array.from({ length: 100 }, (_, i) => src(`${mots(60, `s${i}x`)}`, `f${i}`));
     const paragraphes: string[] = [];
     for (let i = 0; i < 1000; i++) {
       paragraphes.push(`${mots(24, `l${i}y`)}. « ${mots(8, `d${i}z`)} » dit-il.`);
