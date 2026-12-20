@@ -154,7 +154,7 @@
     {
      "id": "2.4",
      "titre": "Dépense réelle et plafond par livre",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 38,
      "poids": 5,
@@ -162,9 +162,8 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Montant réservé avant chaque appel, alerte, arrêt au plafond.",
      "pourquoi": "Aucun dépassement surprise.",
-     "date_fait": null,
-     "date_prevue": "2026-12-21",
-     "partiel": true
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-21"
     }
    ]
   },
@@ -175,7 +174,7 @@
     {
      "id": "3.1",
      "titre": "Le livre s'écrit sur GitHub et repart seul",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 6,
@@ -235,7 +234,7 @@
      "titre": "Réponses aujourd'hui sans effet",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 22,
+     "pr": 47,
      "poids": 4,
      "dep": "1.1, 2.1",
      "qui": "Sonnet (cloud)",
@@ -318,7 +317,7 @@
     {
      "id": "3.8c",
      "titre": "Console : menu à gauche et messages clairs",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 16,
      "poids": 2,
@@ -326,13 +325,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Menu à gauche : Mes livres, Nouveau livre, Styles d'écriture, Dépenses, Réglages. Un message clair pour chaque arrêt ou panne.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-23"
     },
     {
      "id": "3.8d",
      "titre": "Console : questionnaire en 9 étapes",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 36,
      "poids": 3,
@@ -340,13 +339,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Titre, lecteur, type, style, histoires, Axion-IA.com, longueur, plafond, récapitulatif. Le brouillon est gardé.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-25"
     },
     {
      "id": "3.8e",
      "titre": "Console : mes livres, suivi et trois accords",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 25,
      "poids": 3,
@@ -354,13 +353,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Une carte par livre, les étapes, la dépense, et les boutons « Oui, continue » ou « À revoir ».",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-25"
     },
     {
      "id": "3.8f",
      "titre": "Console : lire et corriger",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 33,
      "poids": 3,
@@ -368,13 +367,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Lire chaque chapitre, commenter, refaire un chapitre, comparer avant et après.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-25"
     },
     {
      "id": "3.8g",
      "titre": "Console : schémas et couverture",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 35,
      "poids": 2,
@@ -382,13 +381,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Voir les schémas, demander à en refaire un, déposer l'image de couverture.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-26"
     },
     {
      "id": "3.8h",
      "titre": "Console : mise en vente sur Amazon",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 32,
      "poids": 2,
@@ -396,7 +395,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Tous les champs Amazon prêts à copier et les fichiers à télécharger.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-26"
     },
     {
@@ -430,9 +429,9 @@
     {
      "id": "3.8k",
      "titre": "Console : anciens livres consultables",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 46,
      "poids": 2,
      "dep": "3.8b",
      "qui": "Sonnet (cloud)",
@@ -705,16 +704,17 @@
     {
      "id": "5.7",
      "titre": "Orthographe finale",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 42,
      "poids": 1,
      "dep": "5.4",
      "qui": "Sonnet (cloud)",
      "concretement": "Dernière passe après toutes les retouches.",
      "pourquoi": "Une correction peut créer une faute.",
      "date_fait": null,
-     "date_prevue": "2026-12-29"
+     "date_prevue": "2026-12-29",
+     "partiel": true
     }
    ]
   },
@@ -768,30 +768,32 @@
     {
      "id": "6.4",
      "titre": "Contrôle de toutes les pages",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 41,
      "poids": 3,
      "dep": "6.2, 6.3",
      "qui": "Sonnet (cloud)",
      "concretement": "Papier et numérique. Une erreur bloque la livraison.",
      "pourquoi": "Aujourd'hui, quatre pages au plus sont regardées.",
      "date_fait": null,
-     "date_prevue": "2026-12-27"
+     "date_prevue": "2026-12-27",
+     "partiel": true
     },
     {
      "id": "6.5",
      "titre": "Page légale et page Sources",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 43,
      "poids": 1,
      "dep": "5.5",
      "qui": "Sonnet (cloud)",
      "concretement": "Produites sans texte inventé, règles officielles vérifiées avant.",
      "pourquoi": "Livre sérieux et conforme.",
      "date_fait": null,
-     "date_prevue": "2026-12-27"
+     "date_prevue": "2026-12-27",
+     "partiel": true
     },
     {
      "id": "6.6",
@@ -826,7 +828,7 @@
      "titre": "Format poche (11 × 18 cm)",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 39,
      "poids": 2,
      "dep": "6.3",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -848,6 +850,20 @@
      "pourquoi": "La taille peut se décider après l'écriture.",
      "date_fait": null,
      "date_prevue": "2026-12-27"
+    },
+    {
+     "id": "6.10",
+     "titre": "Nombre de pages estimé selon la taille",
+     "statut": "a_faire",
+     "repo": "bookforge",
+     "pr": null,
+     "poids": 1,
+     "dep": "6.8, 3.5",
+     "qui": "Sonnet (cloud), relu par Opus",
+     "concretement": "Avant de lancer, la console annonce un nombre de pages juste pour la taille choisie.",
+     "pourquoi": "Un petit format donne plus de pages qu'un grand.",
+     "date_fait": null,
+     "date_prevue": "2026-12-27"
     }
    ]
   },
@@ -858,30 +874,32 @@
     {
      "id": "7.1",
      "titre": "Couverture ChatGPT, dos et arrière",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 44,
      "poids": 5,
      "dep": "6.3, 1.2",
      "qui": "Sonnet (cloud)",
      "concretement": "Tu crées l'image dans ChatGPT avec la demande préparée. Si elle est refusée : autre image, ou titre posé par l'outil. Dos et arrière ajoutés.",
      "pourquoi": "Fond blanc, image forte, texte sans faute.",
      "date_fait": null,
-     "date_prevue": "2026-12-28"
+     "date_prevue": "2026-12-28",
+     "partiel": true
     },
     {
      "id": "7.2",
      "titre": "Déclaration IA exacte",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 43,
      "poids": 1,
      "dep": "7.1",
      "qui": "Sonnet (cloud)",
      "concretement": "Ce qui est déclaré à Amazon correspond au vrai livre.",
      "pourquoi": "Éviter un refus.",
      "date_fait": null,
-     "date_prevue": "2026-12-29"
+     "date_prevue": "2026-12-29",
+     "partiel": true
     }
    ]
   },
