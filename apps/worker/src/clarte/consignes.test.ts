@@ -115,6 +115,53 @@ describe("renvois entre chapitres (D-187 PR 51, point 1)", () => {
   });
 });
 
+describe("E2 et E3 : deux blocs distincts (PR 51, point 2)", () => {
+  const e2 = () => consignesClarte("E2:chapitre:1", contexte("E2:chapitre:1", true)) ?? "";
+  const e3 = () => consignesClarte("E3:chapitre:1", contexte("E3:chapitre:1", true)) ?? "";
+
+  it("E2 : nomme le sujet, reste concret, finit sur la question, ne donne pas la réponse", () => {
+    const bloc = e2();
+    expect(bloc).toMatch(/nomme le sujet/i);
+    expect(bloc).toMatch(/concret/);
+    expect(bloc).toMatch(/finis sur la question du lecteur/i);
+    expect(bloc).toMatch(/ne donne pas la réponse/i);
+  });
+
+  it("E2 ne voit la réponse de la fiche qu'avec « pour ta gouverne, ne la donne pas encore »", () => {
+    const bloc = e2();
+    expect(bloc).toContain("Parce qu'aucune copie n'existe ailleurs.");
+    expect(bloc).toContain("pour ta gouverne, ne la donne pas encore");
+  });
+
+  it("E3 : répond sans faire attendre après l'ouverture, ne réexplique pas un mot déjà expliqué", () => {
+    const bloc = e3();
+    expect(bloc).toMatch(/ouverture recopiée/);
+    expect(bloc).toMatch(/sans faire attendre/i);
+    expect(bloc).toMatch(/ne réexplique pas un mot déjà expliqué dans l'ouverture/i);
+    expect(bloc).not.toContain("pour ta gouverne");
+    expect(bloc).not.toMatch(/finis sur la question du lecteur/i);
+  });
+
+  it("la priorité est bornée, dans A4, E2, E3 et les passes", () => {
+    for (const cle of ["A4", "E2:chapitre:1", "E3:chapitre:1", "W1:chapitre:1:boucle:1"]) {
+      const bloc =
+        consignesClarte(cle, contexte(cle === "A4" ? "A4" : "E3:chapitre:1", true)) ?? "";
+      for (const borne of [
+        "les interdits",
+        "les faits et les sources",
+        "les balises",
+        "le format JSON",
+        "la longueur",
+        "l'ouverture recopiée",
+        "la règle de renvoi entre chapitres",
+      ]) {
+        expect(bloc, `${cle} : ${borne}`).toContain(borne);
+      }
+      expect(bloc, cle).toMatch(/ne l'emportent jamais sur/);
+    }
+  });
+});
+
 describe("consignesClarte", () => {
   it("sans l'option : aucun bloc, empreinte vide", () => {
     for (const cle of ["A4", "E2:chapitre:1", "E3:chapitre:1", "W1:chapitre:1:boucle:1"]) {

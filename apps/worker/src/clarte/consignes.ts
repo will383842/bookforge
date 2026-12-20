@@ -11,8 +11,15 @@
 import { CHAINE_CLARTE_1, ficheClarteSchema, type FicheClarte } from "@bookforge/shared";
 import type { RunContext } from "../context";
 
+/**
+ * La priorité est BORNÉE : le bloc corrige le style, jamais le cadre. Il ne l'emporte pas sur
+ * les interdits, les faits et les sources, les balises, le format JSON, la longueur,
+ * l'ouverture recopiée ni la règle de renvoi entre chapitres.
+ */
 const PRIORITE =
-  "CONSIGNES DE CE LIVRE : elles l'emportent sur les règles précédentes en cas de désaccord.";
+  "CONSIGNES DE CE LIVRE : elles l'emportent sur les règles précédentes en cas de désaccord sur le style, " +
+  "mais ne l'emportent jamais sur les interdits, les faits et les sources, les balises, le format JSON, " +
+  "la longueur, l'ouverture recopiée et la règle de renvoi entre chapitres.";
 
 const FORME_FICHE = (tension: boolean): string => `"clarte": {
   "principe": "une phrase : l'idée à retenir du chapitre",
@@ -55,11 +62,31 @@ const BLOC_A4 = (tension: boolean): string =>
     `"elementsTitre": ["un élément par nombre annoncé par le titre (par exemple 7 règles : 7 éléments), dans l'ordre"] — facultatif si le titre n'annonce aucun nombre.`,
   ].join("\n");
 
-const REGLES_ECRITURE = (tension: boolean, dernier: boolean): string[] => [
-  "- Réponds d'abord à la question du lecteur de ce chapitre, puis suis la fiche, sans t'en écarter.",
-  "- Rappelle le sujet du livre dès le début du chapitre.",
-  "- Explique chaque mot de la fiche à sa première apparition, avec les mots de la fiche, sans jargon.",
-  "- N'utilise que les histoires réservées à ce chapitre ; n'en invente aucune et ne reprends pas celles d'un autre chapitre.",
+const REGLE_12_ANS =
+  "- Le texte doit être facile à lire dès 12 ans : phrases courtes, mots simples, un exemple concret par idée.";
+
+/** Règles de l'ouverture (E2) : elle pose la question, elle ne la résout pas. */
+const REGLES_OUVERTURE = (tension: boolean): string[] => [
+  "- Nomme le sujet du livre dès les premières phrases.",
+  "- Reste concret : une situation, un geste, un objet que le lecteur reconnaît.",
+  "- Finis sur la question du lecteur de ce chapitre.",
+  "- Ne donne pas la réponse : le chapitre la donne.",
+  "- Explique chaque mot de la fiche à sa première apparition, sans jargon.",
+  "- N'utilise que les histoires réservées à ce chapitre ; n'en invente aucune (une scène imaginée et annoncée comme telle reste permise).",
+  ...(tension
+    ? []
+    : [
+        "- Dans ce livre, la question se résout avant la fin du chapitre : aucun renvoi à un autre chapitre.",
+      ]),
+  REGLE_12_ANS,
+];
+
+/** Règles du chapitre (E3) : il part de l'ouverture recopiée et répond tout de suite. */
+const REGLES_CHAPITRE = (tension: boolean, dernier: boolean): string[] => [
+  "- Après l'ouverture recopiée, réponds à la question du lecteur sans faire attendre, puis suis la fiche, sans t'en écarter.",
+  "- Ne réexplique pas un mot déjà expliqué dans l'ouverture.",
+  "- Explique chaque autre mot de la fiche à sa première apparition, avec les mots de la fiche, sans jargon.",
+  "- N'utilise que les histoires réservées à ce chapitre ; n'en invente aucune (une scène imaginée et annoncée comme telle reste permise) et ne reprends pas celles d'un autre chapitre.",
   ...(!tension
     ? [
         "- Dans ce livre, la question se résout avant la fin du chapitre : aucun renvoi à un autre chapitre, ni en arrière ni en avant.",
@@ -72,7 +99,7 @@ const REGLES_ECRITURE = (tension: boolean, dernier: boolean): string[] => [
           "- Garde la tension : une question posée tôt, résolue plus loin ; termine en préparant le suivant et en donnant envie de lire la suite.",
         ]),
   "- Place au moins une phrase courte et mémorable qui dit le principe ; une seule idée par paragraphe.",
-  "- Le texte doit être facile à lire dès 12 ans : phrases courtes, mots simples, un exemple concret par idée.",
+  REGLE_12_ANS,
 ];
 
 const REGLES_PASSE = [
@@ -97,12 +124,14 @@ function ficheDuChapitre(ctx: RunContext, n: number): FicheClarte | undefined {
   return lue.success ? lue.data : undefined;
 }
 
-function texteFiche(fiche: FicheClarte): string {
+function texteFiche(fiche: FicheClarte, pourOuverture: boolean): string {
   const lignes = [
     `FICHE DE CE CHAPITRE`,
-    `- Principe : ${fiche.principe}`,
+    ...(pourOuverture ? [] : [`- Principe : ${fiche.principe}`]),
     `- Question du lecteur : ${fiche.questionLecteur}`,
-    `- Réponse : ${fiche.reponse}`,
+    pourOuverture
+      ? `- Réponse (pour ta gouverne, ne la donne pas encore) : ${fiche.reponse}`
+      : `- Réponse : ${fiche.reponse}`,
     `- Reprend : ${fiche.reprend}`,
     `- Prépare : ${fiche.prepare}`,
     `- Histoires réservées : ${fiche.histoiresReservees.length === 0 ? "aucune" : fiche.histoiresReservees.join(", ")}`,
@@ -124,17 +153,23 @@ export function consignesClarte(stepKey: string, ctx: RunContext): string | null
   const tension = ctx.mold.structure.allowsCrossChapterTension;
   if (stepKey === "A4") return `\n\n${BLOC_A4(tension)}`;
 
-  const estEcriture = /^E[23]:chapitre:\d+$/.test(stepKey);
+  const estOuverture = /^E2:chapitre:\d+$/.test(stepKey);
+  const estChapitre = /^E3:chapitre:\d+$/.test(stepKey);
+  const estEcriture = estOuverture || estChapitre;
   const estPasse = /^W[123]:/.test(stepKey);
   if (!estEcriture && !estPasse) return null;
 
   const n = chapitreDeLaCle(stepKey);
   const fiche = n === undefined ? undefined : ficheDuChapitre(ctx, n);
   const lignes = [PRIORITE, ""];
-  if (fiche !== undefined) lignes.push(texteFiche(fiche), "");
+  if (fiche !== undefined) lignes.push(texteFiche(fiche, estOuverture), "");
   lignes.push(
     "Règles :",
-    ...(estEcriture ? REGLES_ECRITURE(tension, n === ctx.plan.chapterCount) : REGLES_PASSE),
+    ...(estOuverture
+      ? REGLES_OUVERTURE(tension)
+      : estChapitre
+        ? REGLES_CHAPITRE(tension, n === ctx.plan.chapterCount)
+        : REGLES_PASSE),
   );
   return `\n\n${lignes.join("\n")}`;
 }
