@@ -1447,5 +1447,5 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 ## 4a.2-B — faits sûrs et histoires honnêtes (clarte-1)
 
 - Fait : `context.ts` (faits filtrés avec réserve, histoires avec statut, récits de l'auteur dans `histoiresConnues`, `faitsEcartes`), `clarte/consignes.ts` (blocs R1-R4, W5, règles E2/E3, empreinte), `clarte/fiche.ts` (`faitsEcartes`), tests `clarte/faits-histoires.test.ts` écrits rouges d'abord. D-161 provisoire.
-- Dette : l'appel `faitsEcartes(ctx)` dans `controlerFichesA4` (`execute.ts`, hors périmètre) reste à brancher ; le brief n'a pas de nature « inventée » pour les récits.
+- Dette : (l'appel `faitsEcartes(ctx)` dans `controlerFichesA4` est branché par le pilote) ; le brief n'a pas de nature « inventée » pour les récits.
 - Vérifié en local : tests worker et prompts (test d'or inchangé), typecheck, eslint, prettier. Échecs d'environnement seulement (Chromium, Redis, pg_dump). Pas de base Postgres, pas de `pnpm gate`, aucun workflow lancé.

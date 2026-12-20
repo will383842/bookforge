@@ -8374,6 +8374,6 @@ signe invisible sont des doublons.
 
 **Pourquoi.** Un fait réfuté ne doit jamais atteindre le lecteur, et un récit vécu ne doit pas être enjolivé ni présenté comme une histoire sourcée.
 
-**Écarts et dette.** (a) Le brief de lancement n'a pas de champ « nature » : tous les récits de l'auteur sont « racontée », « inventée » n'est atteint que par le module pur. (b) Le contrôle d'un fait écarté dans A4 est prêt dans `controlerFiches` et `faitsEcartes(ctx)` (context.ts), mais l'appel dans `controlerFichesA4` vit dans `execute.ts`, hors des fichiers autorisés : une ligne à ajouter (`faitsEcartes: faitsEcartes(ctx)`) par le pilote ou une tâche suivante. (c) L'empreinte de R1 à R3 contient les faits de l'auteur et celle de R4 le nombre de récits, jamais le texte des règles (VERSION_CLARTE inchangée). (d) Les gabarits restent intacts ; l'ancienne chaîne ne change pas (test d'or inchangé).
+**Écarts et dette.** (a) Le brief de lancement n'a pas de champ « nature » : tous les récits de l'auteur sont « racontée », « inventée » n'est atteint que par le module pur. (b) Le contrôle d'un fait écarté dans A4 (`controlerFiches`, `faitsEcartes(ctx)`) est appelé par `controlerFichesA4` dans `execute.ts` : ligne ajoutée par le pilote. (c) L'empreinte de R1 à R3 contient les faits de l'auteur et celle de R4 le nombre de récits, jamais le texte des règles (VERSION_CLARTE inchangée). (d) Les gabarits restent intacts ; l'ancienne chaîne ne change pas (test d'or inchangé).
 
 **Impact.** Aucun texte d'histoire ni de fait dans les journaux (aucun nouvel appel au journal).
