@@ -1260,6 +1260,7 @@ Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, enc
 ## Finitions console (D-186)
 
 Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, « Réessayer ») ; essais Langues (refus avec raison, nouvelle demande, réseau coupé) ; essais du format poche 11 × 18 cm (Nouveau livre, Réglages) ; décisions de 3.8d et 3.8j reportées dans DECISIONS.md, « trois formats » corrigé en quatre, deux fichiers de notes supprimés. Décisions : D-186. Dette : aucune nouvelle ; contrôle complet (gate.yml) à lire sur la PR.
+
 ## 3.5-b — corrections PR 47 (sommaire et début refusés dans le même run)
 
 - Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
