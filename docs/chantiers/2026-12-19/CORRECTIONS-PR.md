@@ -968,3 +968,20 @@ Complète D-187 avec ces choix.
 4. Relancer un job dont la demande a été refusée redonne le même refus avec un code de sortie non nul, maintenant que la base est conservée.
 5. Tests manquants : code de sortie 1 pour une issue `refusee` ; résultat de `controlerExecution` réellement pris en compte ; une coupure par `stopBefore` sur vraie base.
 6. `choisirCommit` : l'ordre « sauvegarder, puis marquer en pause, puis relayer » est vérifié par un test ; une sauvegarde ratée empêche le relais.
+
+## PR 56
+
+**Arbitrage du pilote.** Module `corrections-faits.ts`, branche `claude/tache-5-5a1-corrections-faits`. Principe : au moindre doute, ne pas corriger et le dire dans `nonCorriges`. Chaque cas cité devient un test, joué de bout en bout (`preparerCorrections`, `appliquerEditions`, `verifierCorrections`).
+
+1. BLOQUANT. Proposition identique au passage, ou différente seulement par la typographie : le constat va dans `nonCorriges` avec son motif. `verifierCorrections` ne rend jamais `reussi` pour une édition sans effet.
+2. BLOQUANT. Nom propre inventé. Le début de phrase se juge à la place réelle dans le livre, pas dans la proposition seule ; un point d'abréviation (« M. », « Dr. ») ne commence pas une phrase. Pour un constat `nom-propre`, tous les mots à majuscule sont contrôlés, le premier compris. Pour les autres constats, un premier mot de phrase à majuscule absent du passage d'origine et du fait est refusé, sauf mot courant d'une courte liste (articles, pronoms, prépositions…). Cas : « Dupont » → « Zarbi » ; « M. Zarbi » ; « Zarbi a fondé cette école. » ; « Paris » → « Lyon ».
+3. IMPORTANT. Une date se compare entière. Jour, mois et année de la proposition doivent venir de la MÊME date du fait ; mois en lettres compris ; `03/04/2021` se lit en jour/mois si le livre est en français, et une date en chiffres ambiguë dans une autre langue est refusée. « 03 » et « 3 » sont égaux.
+4. IMPORTANT. Suppression refusée si la suite du paragraphe commence par une minuscule (guillemet ouvrant éventuel ignoré). Couvrir « … », « ! », « ? » et le cas anglais `"…!" she said.`.
+5. IMPORTANT. Guillemet fermant français : reconnaître une espace ordinaire, insécable ou fine avant « » ».
+6. IMPORTANT. Aucun remplacement si un chiffre ou une lettre touche le passage, ni si un nombre plus long l'englobe (« 200 euros » dans « 1 200 euros », « 5 salariés » dans « 15 salariés »). Une telle occurrence ne compte pas non plus dans la recherche d'unicité.
+7. Ponctuation finale : la proposition garde celle du passage remplacé ; jamais « .. » ni point perdu.
+8. Début de pièce : `lastIndexOf` à -1 donne la position 0.
+9. Double application : avant d'appliquer, une pièce qui contient déjà le nouveau texte à cet endroit n'est pas modifiée ; rejouer le même plan ne change rien (« 5 chats » → « 5 chats noirs »).
+10. Tests manquants, à prouver en retirant la règle puis en la remettant : balises `{{…}}`, `date` du fait, `!ancienPresent`, tri de `positionsARelire`, abréviation, minuscule initiale, plusieurs phrases, saut de ligne proposé, unicité du `before`. Le test « occurrence unique même si `location` dit autre chose » doit avoir une vraie attente. Le rapport du test de départ passe par `factCheckReportSchema.parse`.
+
+Limites à écrire en tête du module : espace entre deux nombres lue comme un seul nombre ; variantes typographiques ailleurs dans le livre non signalées.
