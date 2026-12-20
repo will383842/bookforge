@@ -8161,3 +8161,11 @@ Non fait ou non branché :
 - **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
+
+## D-191 — 5.5-A2 : citations et copies comparées aux sources enregistrées
+
+- **Quoi** : `apps/worker/src/clarte/citations-sources.ts`, module pur. Il compare les passages cités du livre (guillemets `«»`, `“”`, `""`, blocs `>`, au moins 5 mots) aux citations enregistrées des sources (`Fact.sourceQuote`). Un passage est exact, déformé (4 mots consécutifs communs et 70 % de sous-suite commune) ou non rattaché. Il cherche aussi les copies hors guillemets (25 mots consécutifs).
+- **Pourquoi** : Z5 ne vérifie que les citations du livre, pas leur fidélité aux sources. Une citation déformée ou une copie longue d'une source doit bloquer la fin du livre.
+- **Règles** : un dialogue ou une citation sans source (`nonRattachees`) est une information, jamais un échec. Sans source lisible, sans texte, ou si toutes les sources n'ont pas de citation : `non_fait`, jamais `reussi`. Le seuil de 25 mots est un paramètre (`seuilCopieMots`), valeur de départ à revoir après le premier livre ; 70 % et 4 mots ne sont mesurés sur aucun livre.
+- **Impact** : aucun fichier existant modifié hors ce journal. Partie B plus tard (après W6, lecture de `Fact.sourceQuote`, blocage R32, envoi de `nonRattachees` au juge `X-exactitude`). Livré `partiel`.
+- **Correction (arbitrage du pilote, PR 54)** : (1) le test de performance construit désormais les fenêtres (50 000 mots en longs paragraphes, 100 sources de 60 mots, moins de 5 s) ; les fenêtres des sources sont indexées une seule fois dans une `Map` globale, puis le texte est parcouru une seule fois (plus de construction par source). (2) Une copie n'est signalée qu'une fois : un passage inclus dans une copie plus longue au même endroit est écarté ; deux copies à deux endroits restent deux constats, même identiques (l'ancienne déduplication par texte du passage est retirée). (3) `seuilCopieMots` non entier, inférieur à 1, `NaN` ou infini : `RangeError` en français (avant : arrondi silencieux).
