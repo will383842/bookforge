@@ -1,0 +1,263 @@
+import { describe, expect, it } from "vitest";
+import { analyserFiche } from "../../../studio/src/lib/amazon-console/fiche";
+import {
+  cheminFicheAmazon,
+  composerFicheAmazon,
+  type EntreeFicheAmazon,
+  type PrixFiche,
+} from "./fiche-amazon";
+
+const prixFr: PrixFiche = {
+  marketplace: "fr",
+  listPrice: 6.99,
+  currency: "EUR",
+  royaltyRate: 0.7,
+  deliveryCost: 0,
+  netRoyalty: 4.89,
+};
+const prixCom: PrixFiche = {
+  marketplace: "com",
+  listPrice: 7.5,
+  currency: "USD",
+  royaltyRate: 0.7,
+  deliveryCost: 0,
+  netRoyalty: 5.25,
+};
+
+const MOTS = ["jardin", "potager", "semis", "compost", "saison", "outils", "terre"];
+const CATS = ["Jardinage", "Maison, jardin et bricolage", "Nature et animaux"];
+
+function entree(sur: Partial<EntreeFicheAmazon> = {}): EntreeFicheAmazon {
+  return {
+    titre: "Un potager pour débutants",
+    sousTitre: "Cultiver sans se tromper",
+    auteur: "Camille Exemple",
+    descriptionHtml: "<p>Premier paragraphe.</p>\n<p>Second paragraphe avec <b>gras</b>.</p>",
+    motsCles: MOTS,
+    categories: CATS,
+    prix: [prixFr],
+    nomsInspiration: [],
+    ...sur,
+  };
+}
+
+function composerOk(e: EntreeFicheAmazon): { markdown: string; avertissements: string[] } {
+  const r = composerFicheAmazon(e);
+  if (!r.ok) throw new Error(`refus inattendu : ${r.erreurs.join(" | ")}`);
+  return r;
+}
+
+function erreurs(e: EntreeFicheAmazon): string[] {
+  const r = composerFicheAmazon(e);
+  if (r.ok) throw new Error("accepté à tort");
+  return r.erreurs;
+}
+
+const valeur = (md: string, cle: string) =>
+  analyserFiche(md).champs.find((c) => c.cle === cle)?.valeur;
+
+describe("fiche Amazon : aller-retour avec le lecteur de la console", () => {
+  it("le lecteur rend les mêmes valeurs, sans manque ni avertissement", () => {
+    const e = entree();
+    const { markdown, avertissements } = composerOk(e);
+    expect(avertissements).toEqual([]);
+    const lue = analyserFiche(markdown);
+    expect(lue.manquants).toEqual([]);
+    expect(lue.avertissements).toEqual([]);
+    expect(lue.champs.map((c) => c.cle)).toEqual([
+      "titre",
+      "sous-titre",
+      "auteur",
+      "description",
+      "mots-cles",
+      "categories",
+      "prix",
+    ]);
+    expect(valeur(markdown, "titre")).toBe(e.titre);
+    expect(valeur(markdown, "sous-titre")).toBe(e.sousTitre);
+    expect(valeur(markdown, "auteur")).toBe(e.auteur);
+    expect(valeur(markdown, "description")).toBe(e.descriptionHtml);
+    expect(lue.champs.find((c) => c.cle === "mots-cles")?.elements).toEqual(MOTS);
+    expect(lue.champs.find((c) => c.cle === "categories")?.elements).toEqual(CATS);
+    expect(valeur(markdown, "prix")).toBe("Amazon.fr, ebook : 6,99 EUR");
+  });
+
+  it("un seul mot-clé : relu tel quel", () => {
+    const { markdown } = composerOk(entree({ motsCles: ["jardin"] }));
+    expect(analyserFiche(markdown).champs.find((c) => c.cle === "mots-cles")?.elements).toEqual([
+      "jardin",
+    ]);
+  });
+
+  it("une seule catégorie avec virgule : relue telle quelle", () => {
+    const { markdown } = composerOk(entree({ categories: ["Santé, forme et diététique"] }));
+    expect(analyserFiche(markdown).champs.find((c) => c.cle === "categories")?.elements).toEqual([
+      "Santé, forme et diététique",
+    ]);
+  });
+
+  it("description HTML sur plusieurs lignes rendue au caractère près", () => {
+    const d = "<p>Ligne un.</p>\n\n<ul>\n<li>un</li>\n  <li>deux</li>\n</ul>";
+    const { markdown } = composerOk(entree({ descriptionHtml: d }));
+    expect(valeur(markdown, "description")).toBe(d);
+  });
+
+  it("retours Windows ramenés à \\n et bords vides retirés", () => {
+    const { markdown } = composerOk(
+      entree({ descriptionHtml: "\r\n<p>a</p>\r\n<p>b</p>\r\n\r\n" }),
+    );
+    expect(markdown).not.toContain("\r");
+    expect(valeur(markdown, "description")).toBe("<p>a</p>\n<p>b</p>");
+  });
+
+  it("sans sous-titre : section absente, avertissement, aucun remplissage", () => {
+    const { markdown, avertissements } = composerOk(entree({ sousTitre: null }));
+    expect(markdown).not.toMatch(/^## Sous-titre/m);
+    expect(avertissements.join(" ")).toMatch(/sous-titre/i);
+    const lue = analyserFiche(markdown);
+    expect(lue.manquants).toEqual(["Sous-titre"]);
+  });
+
+  it("deux marchés : une ligne chacun, dans l'ordre reçu, deux décimales", () => {
+    const { markdown } = composerOk(entree({ prix: [prixCom, prixFr] }));
+    expect(valeur(markdown, "prix")).toBe(
+      "Amazon.com, ebook : 7,50 USD\nAmazon.fr, ebook : 6,99 EUR",
+    );
+  });
+});
+
+describe("fiche Amazon : refus", () => {
+  it("titre, auteur et description vides", () => {
+    const e = erreurs(entree({ titre: "  ", auteur: "", descriptionHtml: null }));
+    expect(e.length).toBeGreaterThanOrEqual(3);
+    expect(e.join(" ")).toMatch(/titre/i);
+    expect(e.join(" ")).toMatch(/auteur/i);
+    expect(e.join(" ")).toMatch(/description/i);
+  });
+
+  it("description vide (chaîne) refusée", () => {
+    expect(erreurs(entree({ descriptionHtml: "  \n " })).join(" ")).toMatch(/description/i);
+  });
+
+  it("## dans la description : refusé", () => {
+    expect(erreurs(entree({ descriptionHtml: "<p>a</p>\n## Titre\n<p>b</p>" })).join(" ")).toMatch(
+      /##/,
+    );
+  });
+
+  it("balise script, commentaire et balise inconnue : refusés", () => {
+    expect(erreurs(entree({ descriptionHtml: "<p>a</p><script>x()</script>" })).join(" ")).toMatch(
+      /script/i,
+    );
+    expect(erreurs(entree({ descriptionHtml: "<p>a</p><!-- note -->" })).join(" ")).toMatch(
+      /commentaire/i,
+    );
+    expect(erreurs(entree({ descriptionHtml: "<div>a</div>" })).join(" ")).toMatch(/div/i);
+  });
+
+  it("balises permises acceptées, majuscules comprises", () => {
+    expect(composerFicheAmazon(entree({ descriptionHtml: "<P>a</P><BR/><h4>t</h4>" })).ok).toBe(
+      true,
+    );
+  });
+
+  it("200 signes acceptés, 201 refusés, emoji compté pour un", () => {
+    const base = "é".repeat(198);
+    expect(composerFicheAmazon(entree({ titre: `${base}😀x` })).ok).toBe(true); // 200
+    const e = erreurs(entree({ titre: `${base}😀xy` })); // 201
+    expect(e.join(" ")).toMatch(/200/);
+    expect(composerFicheAmazon(entree({ sousTitre: "a".repeat(200) })).ok).toBe(true);
+    expect(erreurs(entree({ sousTitre: "a".repeat(201) })).join(" ")).toMatch(/sous-titre/i);
+  });
+
+  it("retour à la ligne ou caractère de contrôle dans un champ d'une ligne", () => {
+    expect(erreurs(entree({ titre: "a\nb" })).join(" ")).toMatch(/titre/i);
+    expect(erreurs(entree({ auteur: "a\u0007b" })).join(" ")).toMatch(/auteur/i);
+    expect(erreurs(entree({ motsCles: ["a\tb", ...MOTS.slice(1)] })).join(" ")).toMatch(/mot/i);
+  });
+
+  it("## en tête d'un champ d'une ligne", () => {
+    expect(erreurs(entree({ sousTitre: "## Auteur" })).join(" ")).toMatch(/##/);
+  });
+
+  it("trop de mots-clés ou de catégories", () => {
+    expect(erreurs(entree({ motsCles: [...MOTS, "huit"] })).join(" ")).toMatch(/7/);
+    expect(erreurs(entree({ categories: [...CATS, "Quatre"] })).join(" ")).toMatch(/3/);
+  });
+
+  it("doublon sans casse ni accents", () => {
+    expect(erreurs(entree({ motsCles: ["Été", "ete", "a"] })).join(" ")).toMatch(/doublon/i);
+    expect(erreurs(entree({ categories: ["Jardin", "JARDIN"] })).join(" ")).toMatch(/doublon/i);
+  });
+
+  it("élément contenant · • ou |", () => {
+    for (const c of ["a·b", "a•b", "a|b"]) {
+      expect(erreurs(entree({ motsCles: [c, "b"] })).join(" ")).toMatch(/séparateur|coup/i);
+    }
+  });
+
+  it("élément commençant par une puce : refusé", () => {
+    expect(erreurs(entree({ motsCles: ["- a", "b"] })).join(" ")).toMatch(/puce/i);
+  });
+
+  it("zéro mot-clé ou zéro catégorie : erreur ; moins que le plein : avertissement", () => {
+    expect(erreurs(entree({ motsCles: [] })).join(" ")).toMatch(/mot/i);
+    expect(erreurs(entree({ categories: [] })).join(" ")).toMatch(/cat/i);
+    const { avertissements } = composerOk(entree({ motsCles: ["a", "b"], categories: ["Jardin"] }));
+    expect(avertissements.join(" ")).toMatch(/2 mots-clés/);
+    expect(avertissements.join(" ")).toMatch(/1 cat/);
+  });
+
+  it("aucun prix, prix invalide, deux prix pour un marché", () => {
+    expect(erreurs(entree({ prix: [] })).join(" ")).toMatch(/prix/i);
+    const mauvais: PrixFiche = { ...prixFr, currency: "USD" };
+    expect(erreurs(entree({ prix: [mauvais] })).join(" ")).toMatch(/prix/i);
+    const trop: PrixFiche = { ...prixFr, listPrice: 0.5 };
+    expect(erreurs(entree({ prix: [trop] })).join(" ")).toMatch(/prix/i);
+    expect(erreurs(entree({ prix: [prixFr, { ...prixFr, listPrice: 7.99 }] })).join(" ")).toMatch(
+      /deux prix|plusieurs prix|un seul prix/i,
+    );
+  });
+
+  it("nom d'inspiration dans un mot-clé : refusé", () => {
+    const e = erreurs(
+      entree({ motsCles: ["méthode Alba Voisin", "b"], nomsInspiration: ["Alba Voisin"] }),
+    );
+    expect(e.join(" ")).toMatch(/Alba Voisin/);
+  });
+
+  it("liste d'inspirations indéfinie : refusé", () => {
+    expect(erreurs(entree({ nomsInspiration: undefined })).join(" ")).toMatch(/inspiration/i);
+  });
+
+  it("plusieurs erreurs rendues d'un coup", () => {
+    const e = erreurs(
+      entree({ titre: "", motsCles: [], prix: [], descriptionHtml: "<script></script>" }),
+    );
+    expect(e.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("entrées non modifiées", () => {
+    const e = entree({ descriptionHtml: "\r\n<p>x</p>\r\n" });
+    const copie = JSON.parse(JSON.stringify(e)) as EntreeFicheAmazon;
+    composerFicheAmazon(e);
+    expect(e).toEqual(copie);
+  });
+
+  it("même entrée, même sortie", () => {
+    const e = entree();
+    expect(composerFicheAmazon(e)).toEqual(composerFicheAmazon(e));
+  });
+});
+
+describe("cheminFicheAmazon", () => {
+  it("fr et pt-BR acceptés", () => {
+    expect(cheminFicheAmazon("fr")).toBe("amazon/fiche-fr.md");
+    expect(cheminFicheAmazon("pt-BR")).toBe("amazon/fiche-pt-BR.md");
+  });
+  it("code invalide refusé", () => {
+    expect(() => cheminFicheAmazon("../x")).toThrow();
+    expect(() => cheminFicheAmazon("")).toThrow();
+    expect(() => cheminFicheAmazon("fr/../x")).toThrow();
+  });
+});
