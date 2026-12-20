@@ -126,7 +126,6 @@ interface SourceIndexee {
   mots: string[];
   chaine: string;
   quadrigrammes: Set<string>;
-  fenetresCopie: Map<string, number[]> | null;
 }
 
 function indexer(source: SourceEnregistree): SourceIndexee | null {
@@ -143,7 +142,6 @@ function indexer(source: SourceEnregistree): SourceIndexee | null {
     mots: m,
     chaine: ` ${m.join(" ")} `,
     quadrigrammes: quad,
-    fenetresCopie: null,
   };
 }
 
@@ -180,45 +178,72 @@ function partageQuatreMots(a: readonly string[], s: SourceIndexee): boolean {
   return false;
 }
 
-/** Suites de `k` mots, par clé de texte, pour trouver les suites communes en temps linéaire. */
-function fenetres(m: readonly string[], k: number): Map<string, number[]> {
-  const out = new Map<string, number[]>();
-  for (let i = 0; i + k <= m.length; i++) {
-    const cle = m.slice(i, i + k).join(" ");
-    const l = out.get(cle);
-    if (l) l.push(i);
-    else out.set(cle, [i]);
-  }
+/** Index global : suite de `k` mots d'une source → (source, position). Construit une seule fois. */
+type IndexFenetres = Map<string, { source: number; position: number }[]>;
+
+function indexerFenetres(indexees: readonly SourceIndexee[], k: number): IndexFenetres {
+  const out: IndexFenetres = new Map();
+  indexees.forEach((s, source) => {
+    for (let i = 0; i + k <= s.mots.length; i++) {
+      const cle = s.mots.slice(i, i + k).join(" ");
+      const l = out.get(cle);
+      if (l) l.push({ source, position: i });
+      else out.set(cle, [{ source, position: i }]);
+    }
+  });
   return out;
 }
 
-function plusLongueCopie(
+interface CopieTrouvee {
+  source: number;
+  debut: number;
+  mots: number;
+}
+
+/**
+ * Copies d'une suite de mots libres : un seul parcours du texte contre l'index global.
+ * Une copie plus courte incluse dans une plus longue au même endroit est écartée ; des copies
+ * à des endroits différents restent distinctes, même identiques.
+ */
+function copiesDuLibre(
   libre: readonly string[],
-  s: SourceIndexee,
+  indexees: readonly SourceIndexee[],
+  index: IndexFenetres,
   k: number,
-): { debut: number; mots: number } | null {
-  if (libre.length < k || s.mots.length < k) return null;
-  s.fenetresCopie ??= fenetres(s.mots, k);
-  const dansSource = s.fenetresCopie;
-  let meilleur: { debut: number; mots: number } | null = null;
-  let i = 0;
-  while (i + k <= libre.length) {
-    const positions = dansSource.get(libre.slice(i, i + k).join(" "));
-    if (positions === undefined) {
-      i++;
-      continue;
-    }
-    // Étendre vers la droite pour chaque position possible dans la source.
-    let longueur = k;
-    for (const p of positions) {
+): CopieTrouvee[] {
+  if (libre.length < k) return [];
+  const trouvees: CopieTrouvee[] = [];
+  const fin = new Array<number>(indexees.length).fill(-1);
+  for (let i = 0; i + k <= libre.length; i++) {
+    const hits = index.get(libre.slice(i, i + k).join(" "));
+    if (hits === undefined) continue;
+    const meilleure = new Map<number, number>();
+    for (const { source, position } of hits) {
+      if (i < (fin[source] as number)) continue; // suite d'une copie déjà mesurée
+      const s = indexees[source] as SourceIndexee;
       let n = k;
-      while (i + n < libre.length && p + n < s.mots.length && libre[i + n] === s.mots[p + n]) n++;
-      longueur = Math.max(longueur, n);
+      while (
+        i + n < libre.length &&
+        position + n < s.mots.length &&
+        libre[i + n] === s.mots[position + n]
+      )
+        n++;
+      if (n > (meilleure.get(source) ?? 0)) meilleure.set(source, n);
     }
-    if (meilleur === null || longueur > meilleur.mots) meilleur = { debut: i, mots: longueur };
-    i += longueur - k + 1;
+    for (const [source, n] of meilleure) {
+      fin[source] = i + n;
+      trouvees.push({ source, debut: i, mots: n });
+    }
   }
-  return meilleur;
+  const parLongueur = [...trouvees].sort(
+    (a, b) => b.mots - a.mots || a.debut - b.debut || a.source - b.source,
+  );
+  const gardees: CopieTrouvee[] = [];
+  for (const c of parLongueur) {
+    const incluse = gardees.some((g) => c.debut >= g.debut && c.debut + c.mots <= g.debut + g.mots);
+    if (!incluse) gardees.push(c);
+  }
+  return gardees.sort((a, b) => a.debut - b.debut || a.source - b.source);
 }
 
 export function controlerCitations(
@@ -226,6 +251,12 @@ export function controlerCitations(
   sources: readonly SourceEnregistree[] | undefined,
   options?: { seuilCopieMots?: number },
 ): ResultatCitations {
+  const seuil = options?.seuilCopieMots ?? SEUIL_COPIE_MOTS;
+  if (!Number.isInteger(seuil) || seuil < 1) {
+    throw new RangeError(
+      `seuilCopieMots doit être un entier supérieur ou égal à 1 (reçu : ${String(seuil)})`,
+    );
+  }
   const vide = (etat: EtatControle, detail: string, sansCitation: string[] = []) => ({
     etat,
     exactes: 0,
@@ -256,7 +287,7 @@ export function controlerCitations(
     );
   }
 
-  const seuil = Math.max(1, Math.floor(options?.seuilCopieMots ?? SEUIL_COPIE_MOTS));
+  const indexFenetres = indexerFenetres(indexees, seuil);
   let exactes = 0;
   const deformees: CitationDeformee[] = [];
   const copies: CopieLongue[] = [];
@@ -292,15 +323,15 @@ export function controlerCitations(
       }
     }
 
-    const dejaVues = new Set<string>();
     for (const libre of decoupe.libres) {
-      for (const s of indexees) {
-        const c = plusLongueCopie(libre, s, seuil);
-        if (c === null) continue;
+      for (const c of copiesDuLibre(libre, indexees, indexFenetres, seuil)) {
         const passage = libre.slice(c.debut, c.debut + c.mots).join(" ");
-        if (dejaVues.has(passage)) continue;
-        dejaVues.add(passage);
-        copies.push({ ou, passage, factId: s.factId, mots: c.mots });
+        copies.push({
+          ou,
+          passage,
+          factId: (indexees[c.source] as SourceIndexee).factId,
+          mots: c.mots,
+        });
       }
     }
   }

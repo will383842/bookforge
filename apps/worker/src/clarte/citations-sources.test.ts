@@ -220,4 +220,62 @@ describe("controlerCitations : robustesse", () => {
     expect(Date.now() - debut).toBeLessThan(5000);
     expect(r.exactes).toBe(1);
   });
+
+  it("50 000 mots de texte libre en longs paragraphes et 100 sources de 60 mots : moins de 5 secondes", () => {
+    const sources = Array.from({ length: 100 }, (_, i) => src(mots(60, `s${i}x`), `f${i}`));
+    const paragraphes: string[] = [];
+    for (let i = 0; i < 100; i++) paragraphes.push(`${mots(500, `p${i}q`)}.`);
+    paragraphes.push(mots(60, "s42x"));
+    const debut = Date.now();
+    const r = controlerCitations(t(paragraphes.join("\n\n")), sources);
+    expect(Date.now() - debut).toBeLessThan(5000);
+    expect(r.copies).toHaveLength(1);
+    expect(r.copies[0]).toMatchObject({ factId: "f42", mots: 60 });
+  });
+});
+
+describe("controlerCitations : une copie, un constat", () => {
+  it("un passage inclus dans une copie plus longue au même endroit n'est pas signalé en plus", () => {
+    const longue = mots(40, "aa");
+    const courte = longue.split(" ").slice(5, 35).join(" ");
+    const r = controlerCitations(t(`Début. ${longue}. Fin.`), [
+      src(courte, "court"),
+      src(longue, "long"),
+    ]);
+    expect(r.copies).toHaveLength(1);
+    expect(r.copies[0]).toMatchObject({ factId: "long", mots: 40 });
+  });
+
+  it("deux copies de la même source à deux endroits restent deux constats", () => {
+    const s = mots(30, "bb");
+    const r = controlerCitations(t(`${s}. Un texte libre au milieu.\n\n${s}. Fin.`), [src(s)]);
+    expect(r.copies).toHaveLength(2);
+  });
+
+  it("deux copies de deux sources dans le même paragraphe : deux constats", () => {
+    const a = mots(30, "cc");
+    const b = mots(30, "dd");
+    const r = controlerCitations(t(`${a}. Milieu libre. ${b}.`), [src(a, "fa"), src(b, "fb")]);
+    expect(r.copies.map((c) => c.factId).sort()).toEqual(["fa", "fb"]);
+  });
+});
+
+describe("controlerCitations : seuilCopieMots invalide", () => {
+  it.each([0, -3, 2.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "%s : RangeError en français",
+    (v) => {
+      expect(() => controlerCitations(t("un texte"), [src(QUOTE)], { seuilCopieMots: v })).toThrow(
+        RangeError,
+      );
+      expect(() => controlerCitations(t("un texte"), [src(QUOTE)], { seuilCopieMots: v })).toThrow(
+        /seuilCopieMots/,
+      );
+    },
+  );
+
+  it("l'erreur est levée même sans source lisible", () => {
+    expect(() => controlerCitations(t("un texte"), undefined, { seuilCopieMots: 0 })).toThrow(
+      RangeError,
+    );
+  });
 });
