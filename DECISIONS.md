@@ -7524,6 +7524,8 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
+## D-175 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
 ## 3.8e — Mes livres, Suivi, accords (écarts et choix)
 
 - **Source choisie dans `lib/livres/serveur.ts`, pas dans `lib/source/index.ts`.** `BOOKFORGE_CONSOLE_SOURCE=exemples` (refusée en production sauf `BOOKFORGE_E2E=1`) est lue par `choisirSource` (`lib/source-exemples/`). `index.ts` et `actions.ts` de 3.8b ne sont pas dans la liste de 3.8e : les écrans passent par `lib/livres/actions.ts`, qui appelle `envoyerCommande` en production et la source factice seulement en mode exemples.
@@ -7834,6 +7836,14 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 **Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
 
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
+
+## D-3.8f-corr — Corrections de la PR 33 (Lire et commenter)
+
+- **Passage évalué contre la SOURCE.** La sélection est cherchée dans le texte source du chapitre (celui que le moteur relit). Une sélection qui traverse du balisage (gras, lien, lexique) est refusée avec une phrase claire ; un bloc entier sélectionné envoie son texte source exact (`lib/lecture/correspondance.ts`, serveur seulement : le pivot ne va pas dans le navigateur).
+- **Le serveur relit le texte** avant de valider (`soumission.ts`) : texte et empreinte du navigateur ne sont jamais crus ; chapitre changé = phrase « Le texte a changé… ».
+- **Comparaison avant/après retirée** : `SourceLivres.lireTexte` ne sait servir qu'une version (pas de version précédente). Code mort supprimé (`comparaison.ts`). À rebrancher quand la source saura rendre une version précédente.
+- **Écart de périmètre (nécessaire au point 7)** : `app/livre/[id]/layout.tsx` ne renvoie plus 404 pour un identifiant qui n'est pas un cuid (livre GitHub), et `lib/source/index.ts` choisit une source factice en mémoire (`lib/lecture/source-e2e.ts`) si `BOOKFORGE_CONSOLE_SOURCE=exemples`, refusée en production sans `BOOKFORGE_E2E=1`. 3.8e livrera sa propre version de ces deux points : elle prime à la fusion.
+- **Hérités de 3.8b remis d'accord avec le contrat fusionné** : fixture de pièce avec empreinte réelle ; phrase « Commande trop longue » quand le contrat refuse un « lancer » trop gros.
 
 ## D-173 — Réponse déjà payée réutilisée, modèles par livre, plafond toujours posé (tâche 2.4-b)
 
