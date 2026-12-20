@@ -143,6 +143,9 @@ function phrasesDuParagraphe(paragraphe: string): string[] {
   return phrases.map((p) => p.trim()).filter((p) => p !== "");
 }
 
+/** Puce ou numéro en tête : l'élément d'une liste n'est jamais supprimé. */
+const ELEMENT_DE_LISTE = /^\s*(?:[-*+•–—]|\d+[.)])\s/u;
+
 const LIGNE_LEGENDE = /^\s*[*_]*\s*(?:Figure|Fig\.)\s*\d*\s*[—–:-]/u;
 
 export interface RenvoiCherche {
@@ -166,17 +169,27 @@ export function chercherRenvoi(contenu: string, figKey: string): RenvoiCherche {
   const lignes = (paragraphes[rang] as string).split("\n");
   const seule = lignes.some((l) => l.trim() === balise);
   if (!seule) return { doute: true, baliseDansPhrase: true };
-  const voisins = [paragraphes[rang - 1], paragraphes[rang + 1]].filter(
-    (p): p is string => p !== undefined,
-  );
   const candidates: string[] = [];
-  for (const paragraphe of voisins) {
+  for (const j of [rang - 1, rang + 1]) {
+    const paragraphe = paragraphes[j];
+    if (paragraphe === undefined) continue;
     const sansLegende = paragraphe
       .split("\n")
       .filter((l) => !LIGNE_LEGENDE.test(l))
-      .join("\n");
-    for (const phrase of phrasesDuParagraphe(sansLegende)) {
-      if (estRenvoiPur(phrase)) candidates.push(phrase);
+      .join("\n")
+      .trim();
+    // PR 61, finitions, point 1 : la phrase doit être SEULE dans son paragraphe, ce paragraphe ne
+    // doit pas être un élément de liste, et aucune autre balise de figure ne doit se trouver dans
+    // ce paragraphe ni dans le précédent ou le suivant (hors celle du schéma retiré).
+    if (ELEMENT_DE_LISTE.test(sansLegende)) continue;
+    const autreBalise = [j - 1, j, j + 1].some(
+      (k) => k !== rang && (paragraphes[k] ?? "").includes("{{fig:"),
+    );
+    if (autreBalise) continue;
+    const phrases = phrasesDuParagraphe(sansLegende);
+    const [phrase] = phrases;
+    if (phrases.length === 1 && phrase !== undefined && estRenvoiPur(phrase)) {
+      candidates.push(phrase);
     }
   }
   const [unique] = candidates;

@@ -103,7 +103,7 @@ describe("passage jugé et empreinte", () => {
 describe("phraseDeRenvoiProbable : une seule candidate, sinon rien (on ne devine pas)", () => {
   it("trouve l'unique phrase qui renvoie au schéma dans le paragraphe d'avant", () => {
     const t =
-      "Intro.\n\nLe schéma ci-dessous résume les trois gestes. Essaie-le.\n\n{{fig:fig-prepare}}\n\nSuite.";
+      "Intro.\n\nLe schéma ci-dessous résume les trois gestes.\n\n{{fig:fig-prepare}}\n\nSuite.";
     expect(phraseDeRenvoiProbable(t, "fig-prepare")).toBe(
       "Le schéma ci-dessous résume les trois gestes.",
     );
@@ -175,17 +175,18 @@ describe("retrait prudent du texte (PR 61, points 4 et 5)", () => {
   });
 
   it("cherche aussi APRÈS la balise (sous la légende)", () => {
-    const t = `Intro.\n\n{{fig:${F}}}\nFigure 3 — Les trois gestes.\n\nLe schéma ci-dessus résume la méthode. Reste à l'appliquer.\n\nSuite.`;
+    const t = `Intro.\n\n{{fig:${F}}}\nFigure 3 — Les trois gestes.\n\nLe schéma ci-dessus résume la méthode.\n\nSuite.`;
     const r = chercherRenvoi(t, F);
     expect(r.phrase).toBe("Le schéma ci-dessus résume la méthode.");
     expect(r.doute).toBe(false);
   });
 
-  it("le découpage ne coupe ni « 1.5 » ni une abréviation", () => {
+  it("le découpage ne coupe ni « 1.5 » ni une abréviation : le paragraphe reste à plusieurs phrases, gardé", () => {
     const t = avant(
       "Il faut 1.5 heure, selon M. Durand et le Dr. Martin. Voir le schéma ci-dessous.",
     );
-    expect(chercherRenvoi(t, F).phrase).toBe("Voir le schéma ci-dessous.");
+    expect(chercherRenvoi(t, F).phrase).toBeUndefined();
+    expect(chercherRenvoi(t, F).doute).toBe(true);
   });
 
   it("plusieurs candidates (avant et après) : on ne devine pas, doute signalé", () => {
@@ -193,5 +194,43 @@ describe("retrait prudent du texte (PR 61, points 4 et 5)", () => {
     const r = chercherRenvoi(t, F);
     expect(r.phrase).toBeUndefined();
     expect(r.doute).toBe(true);
+  });
+});
+
+describe("PR 61 finitions, point 1 : la phrase de renvoi n'est ôtée que si elle est seule", () => {
+  const F = "fig-f";
+  const garde = (t: string) => {
+    const r = chercherRenvoi(t, F);
+    expect(r.phrase).toBeUndefined();
+    expect(r.doute).toBe(true);
+  };
+  it("élément de liste numérotée : gardé", () => {
+    garde(`1. Regarde le schéma ci-dessous.\n2. Débranche le disque.\n\n{{fig:${F}}}\n\nSuite.`);
+    garde(`Intro.\n\n1. Regarde le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`);
+  });
+  it("élément de liste à puces : gardé", () => {
+    garde(`Intro.\n\n- Regarde le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`);
+    garde(`Intro.\n\n{{fig:${F}}}\n\n* Regarde le schéma ci-dessous.\n\nSuite.`);
+  });
+  it("phrase suivie d'une autre dans le même paragraphe : gardée", () => {
+    garde(`Intro.\n\nRegarde le schéma. Il montre les trois copies.\n\n{{fig:${F}}}\n\nSuite.`);
+  });
+  it("phrase précédée d'une autre dans le même paragraphe : gardée", () => {
+    garde(`Intro.\n\nTu hésites ? Regarde le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`);
+  });
+  it("deux schémas autour de la même phrase : gardée", () => {
+    garde(`Intro.\n\n{{fig:autre}}\n\nRegarde le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`);
+    garde(`Intro.\n\n{{fig:${F}}}\n\nRegarde le schéma ci-dessous.\n\n{{fig:autre}}`);
+  });
+  it("même phrase en anglais : gardée", () => {
+    garde(`Intro.\n\nSee the diagram below.\n\n{{fig:${F}}}\n\nSuite.`);
+    garde(`Intro.\n\nLook at the diagram below. It shows three copies.\n\n{{fig:${F}}}\n\nSuite.`);
+  });
+  it("seule, hors liste, sans autre balise : toujours retirée", () => {
+    const r = chercherRenvoi(
+      `Intro.\n\nRegarde le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`,
+      F,
+    );
+    expect(r.phrase).toBe("Regarde le schéma ci-dessous.");
   });
 });
