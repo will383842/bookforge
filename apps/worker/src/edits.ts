@@ -150,7 +150,11 @@ export function appliquerEditions(
       continue;
     }
 
-    contenus.set(piece.position, courant.replace(ancre, pose));
+    // `() => pose` : une chaîne de remplacement interprète `$&`, `$$`, `` $` `` et `$'`.
+    contenus.set(
+      piece.position,
+      courant.replace(ancre, () => pose),
+    );
     applied += 1;
   }
 
