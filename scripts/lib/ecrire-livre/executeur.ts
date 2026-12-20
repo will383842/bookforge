@@ -1,7 +1,7 @@
 /**
  * Les exécuteurs de commandes du passage (tâche 3.2-b, D-194). La sauvegarde lance `docker`,
  * `tar` et `gh` : aucun de ces processus ne reçoit jamais une clé du fournisseur ni le jeton du
- * forfait. `gh` reçoit même un environnement reconstruit (chemin, maison, jeton du workflow).
+ * forfait ; `docker` et `tar` ne reçoivent pas non plus le jeton GitHub (PR 63, 2e passage, point 6). `gh` reçoit même un environnement reconstruit (chemin, maison, jeton du workflow).
  */
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
@@ -15,14 +15,18 @@ export const NOMS_SECRETS = [
   "CLAUDE_CODE_OAUTH_TOKEN",
 ] as const;
 
+/** Les jetons GitHub : seul `gh` en reçoit un (environnement sobre) ; `docker` et `tar` jamais. */
+export const NOMS_JETONS_GITHUB = ["GH_TOKEN", "GITHUB_TOKEN"] as const;
+
 type Env = Record<string, string | undefined>;
 
-/** Tout l'environnement, sauf les secrets. */
+/** Tout l'environnement, sauf les secrets et les jetons GitHub (pour `docker`, `tar` et le reste). */
 export function environnementSansSecrets(env: Env): Record<string, string> {
   const sortie: Record<string, string> = {};
   for (const [nom, valeur] of Object.entries(env)) {
     if (valeur === undefined) continue;
     if ((NOMS_SECRETS as readonly string[]).includes(nom)) continue;
+    if ((NOMS_JETONS_GITHUB as readonly string[]).includes(nom)) continue;
     sortie[nom] = valeur;
   }
   return sortie;

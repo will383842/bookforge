@@ -31,6 +31,13 @@ describe("environnement des processus enfants", () => {
     expect(e["PATH"]).toBe("/usr/bin");
   });
 
+  it("`docker` et `tar` ne reçoivent plus le jeton du workflow (PR 63, 2e passage, point 6)", () => {
+    const e = environnementSansSecrets({ ...ENV, GITHUB_TOKEN: "autre-jeton" });
+    expect(e).not.toHaveProperty("GH_TOKEN");
+    expect(e).not.toHaveProperty("GITHUB_TOKEN");
+    expect(e["DATABASE_URL"]).toBe("postgresql://x");
+  });
+
   it("`gh` : seulement chemin, maison, jeton du workflow et dépôt", () => {
     const e = environnementGhSobre(ENV);
     expect(Object.keys(e).sort()).toEqual([
