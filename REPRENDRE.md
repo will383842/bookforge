@@ -12,13 +12,13 @@
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47, #49, #50. Dernier contrôle complet VERT de la base : `74118956`.
 - #48 (3.1, D-184) : relue, bonne ; fusion dès que le complet 50565707667 est vert, puis refaire `claude/livre-yml-vers-main`.
-- #52 (3.3-c, D-189) : relue, bonne ; fusion dès que le complet 50566170708 est vert.
+- #52 (3.3-c, D-189) : relue, mais complet ROUGE : `brouillon.ts` (navigateur) importe `LIMITES_LANCER` depuis la racine de `@bookforge/shared`, qui tire `node:fs`. Correctif : entrée d’export dédiée aux limites, puis complet vert et fusion.
 - #46 (3.8k, D-178) : complet 50565936431 à lire. **Fusion retenue jusqu'à celle de 3.3-b.**
-- #51 (4a.4-B, D-187) : 11 points en correction (`trig_01XrFnywrgMAhEJCPmLS3tFJ`), puis relecture Opus ciblée.
-- #53 (5.3-A, D-192), #54 (5.5-A2, D-191), #55 (6.6-A, D-193) : en correction (`trig_01Bxe7ujwGcQCm36uE9iZtNj`), puis une vérification ciblée.
+- #51 (4a.4-B, D-187) : 11 points corrigés (`53e8bd27`), relecture Opus ciblée et complet 50567317577 en cours.
+- #53 (5.3-A, D-192), #54 (5.5-A2, D-191), #55 (6.6-A, D-193) : corrigées, vérification ciblée et contrôles complets en cours.
 - #56 (5.5-A1, D-190) : refusée par Opus, en correction (`trig_01TgRXWhHSWogakm6oyM6oyP`), puis vérification Opus.
 - 3.2-b (D-194) : routine `trig_019bA2sTRy5fHVcZ9hGT94SM`, branche `claude/tache-3-2b-sauvegarde-auto`. Ensuite 3.3-b, puis #46, puis 6.9.
-- 6.10 (D-188) : routine `trig_01AqVFbFWSS5XEzunQzj6Vu2`, branche `claude/tache-6-10-estimation-pages`.
+- 6.10 (D-188) : code livré sur `claude/tache-6-10-estimation-pages` (`4aac0033`), relecture Sonnet et complet 50566267598 en cours, PR pas encore ouverte.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
 - Numéros de décision : suivante libre D-195.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
