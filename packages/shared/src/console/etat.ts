@@ -67,6 +67,7 @@ export const ETATS_LANGUE = [
   "prete",
   "a_mettre_a_jour",
 ] as const;
+export const MODES_FACE = ["texte-incorpore", "fond-sans-texte"] as const;
 export const COMPTES = ["A", "B", "C"] as const;
 
 /** Empreinte de contenu : SHA-256 en hexadécimal minuscule. */
@@ -182,6 +183,10 @@ const schemaFigureSchema = z
 const depenseSchema = z
   .object({
     totalCentimes: centimesSchema,
+    /**
+     * Plafond de TOUT le livre, toutes langues confondues (arbitrage du pilote, 3.8i). Le plafond
+     * du français = ce total moins la somme des `langues[].plafondCentimes` ; négatif = « non mesuré ».
+     */
     plafondCentimes: centimesSchema,
     parEtape: z
       .array(z.object({ etape: z.enum(ETAPES), centimes: centimesSchema }).strict())
@@ -238,6 +243,25 @@ const commandeTraiteeSchema = z
   })
   .strict();
 
+/**
+ * Pause « dépose l'image de la couverture » (7.1-B0, D-183). Ce n'est PAS un quatrième accord :
+ * elle n'a ni parties ni défauts. L'empreinte de la demande permet de refuser une image
+ * déposée pour une demande périmée (titre, sous-titre, auteur, mode ou cotes changés).
+ */
+const attenteCouvertureSchema = z
+  .object({
+    mode: z.enum(MODES_FACE),
+    empreinteDemande: empreinteSchema,
+    demandeImage: cheminRelatifSchema,
+    cotes: z
+      .object({
+        largeurPx: z.number().int().positive().max(20_000),
+        hauteurPx: z.number().int().positive().max(20_000),
+      })
+      .strict(),
+  })
+  .strict();
+
 const nouvelleSchema = z.object({ texte: uneLigne(200), le: dateIsoSchema }).strict();
 
 const base = z
@@ -262,6 +286,8 @@ const base = z
     controles: z.array(controleSchema).max(100).default([]),
     chapitres: z.array(chapitreSchema).max(200),
     accordAttendu: accordAttenduSchema.nullable(),
+    /** Facultatif : un ancien état sans ce champ reste lisible. */
+    attenteCouverture: attenteCouvertureSchema.nullable().optional(),
     defauts: z.array(defautSchema).max(200),
     /** Empreinte du livre français actuel, `null` tant qu'il n'est pas terminé. */
     empreinteLivre: empreinteSchema.nullable(),
@@ -292,11 +318,24 @@ export const etatLivreSchema = base.superRefine((e, ctx) => {
   const refuser = (path: (string | number)[], message: string) =>
     ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
 
-  if (e.etat === "a_toi_de_jouer" && e.accordAttendu === null) {
-    refuser(["accordAttendu"], "« à toi de jouer » exige un accord attendu");
+  const image = e.attenteCouverture ?? null;
+  if (e.etat === "a_toi_de_jouer" && e.accordAttendu === null && image === null) {
+    refuser(
+      ["accordAttendu"],
+      "« à toi de jouer » exige un accord attendu (ou l'image de la couverture)",
+    );
   }
   if (e.etat !== "a_toi_de_jouer" && e.accordAttendu !== null) {
     refuser(["accordAttendu"], "un accord n'est attendu que si l'état est « à toi de jouer »");
+  }
+  if (e.etat !== "a_toi_de_jouer" && image !== null) {
+    refuser(
+      ["attenteCouverture"],
+      "l'image de la couverture n'est attendue que si l'état est « à toi de jouer »",
+    );
+  }
+  if (e.accordAttendu !== null && image !== null) {
+    refuser(["attenteCouverture"], "un accord et une image ne s'attendent pas en même temps");
   }
   const traitees = new Set<string>();
   e.commandesTraitees.forEach((c, i) => {

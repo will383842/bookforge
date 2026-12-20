@@ -9,9 +9,12 @@ describe("réglages d'impression selon Book.trimFormat (tâche 6.3)", () => {
     expect(reglagesImpression(undefined)).toEqual({ debutAllege: false });
   });
 
-  it.each(["5x8", "5.5x8.5", "6x9"] as const)("%s : format de la table et début allégé", (id) => {
-    expect(reglagesImpression(id)).toEqual({ format: TRIM_FORMATS[id], debutAllege: true });
-  });
+  it.each(["5x8", "5.5x8.5", "6x9", "4.33x7.09"] as const)(
+    "%s : format de la table et début allégé",
+    (id) => {
+      expect(reglagesImpression(id)).toEqual({ format: TRIM_FORMATS[id], debutAllege: true });
+    },
+  );
 
   it("inconnu : refus clair typé, jamais un repli sur le 6×9", () => {
     expect(() => reglagesImpression("7x10")).toThrow(BookForgeError);

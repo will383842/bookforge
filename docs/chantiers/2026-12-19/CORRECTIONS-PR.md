@@ -751,3 +751,137 @@ Commit relu : 1acaf8a. Contrôle complet 50553506749 vert, mais il ne mesure pas
 - Point 3 : hors de cette PR. Écrire dans D-174 que la protection n'est pas encore effective ; le branchement est ajouté à la tâche 6.2-B2.
 - Points 4 et 5 : à faire. Les quatre modèles doivent réellement se dessiner au poche avec un jeu de textes courts.
 - Point 6 : tout faire, sauf l'estimation des pages, qui devient une tâche à part (6.10) : la calculer selon le format, et recalculer la couverture si le nombre réel de pages sort de la tolérance.
+
+## PR 41 (6.4-A, pages et QR)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point. Fichiers de la PR seulement.
+
+1. `juger-pages.ts` : l'absence de `corpsMinPt` ne compte comme « non mesuré » que pour le papier. Test avec un EPUB sans cette mesure.
+2. `juger-pages.ts` : un nombre non fini (`NaN`, `Infinity`) vaut « non mesuré », jamais « réussi ».
+3. `juger-qr.ts` : comparer des adresses normalisées (`new URL().href`, sans barre finale superflue du chemin) et par comptage : deux QR attendus avec la même adresse doivent être lus deux fois.
+4. `juger-pages.ts` : un débordement nul ou négatif ne bloque pas ; une page `blancheVoulue` qui porte de l'encre est signalée.
+5. `verifier-lien.ts` : annuler le corps de chaque réponse ; mettre en minuscules les hôtes permis ; HEAD refusé en 403, 405 ou 501 → un essai en GET ; 408 et 429 se réessaient ; courte pause entre essais (injectable dans les tests), `Retry-After` respecté avec un plafond de 10 s.
+6. `verifier-lien.ts` : refuser une adresse qui porte un identifiant ou un port, une adresse IP et `localhost`, même si la liste les contient. Test de la redirection de HTTPS vers HTTP.
+
+## PR 42 (COMMUN-A et 5.7-A, orthographe)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point. Les points 1 à 4 sont prouvés par un script.
+
+1. **Bloquant : rejeu.** `chat` → `chats` rejoué donne « chatss ». L'ancre doit tomber sur des mots entiers (bornes de lettres et chiffres Unicode, accents compris) et une retouche déjà faite doit rester sans effet. Tests de rejeu avec `chat` → `chats`, et avec un ajout de mot en fin d'ancre (`il va` → `il va bien`). La garde vit dans `orthographe.ts` ; `edits.ts` appartient à 3.5-b, ne pas le modifier.
+2. Un point après une abréviation ou une initiale (« M. », « Mme. », « Dr. », « J. K. ») n'est pas une fin de phrase : le nom propre qui suit est protégé.
+3. Une retouche placée à l'intérieur d'une adresse ou d'un nombre collé du texte est refusée, en regardant le contexte et pas seulement la retouche.
+4. Les guillemets droits se comptent par paragraphe ; si leur nombre y est impair, la retouche est refusée dans ce paragraphe. Gérer aussi `„ “ ”` et `‹ ›`.
+5. Une retouche dont l'ancre ou le remplacement contient un retour à la ligne est refusée.
+6. Négations : ajouter « ni », « aucunement », « nullement ». « Point » n'est pas ajouté (nom courant).
+7. `wordCount` : reprendre le compteur de mots déjà utilisé par le moteur ; s'il n'est pas importable, le dire dans la PR.
+8. `inspiration.ts` : des textes tous vides donnent « non fait », jamais « réussi ». Unifier les tirets et « œ »/« oe », « æ »/« ae ». « Marc » dans « Marc-Antoine » n'est pas une alerte ; « Jean Paul » et « Jean-Paul » sont le même nom.
+
+## PR 43 (6.5-A et 7.2-A, pages légales et kit)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point.
+
+1. `declaration-ia.ts` : retirer toute mention d'un contrôle humain (« dirigé, jugé et validé par un humain », « sous direction et supervision éditoriales humaines »). Aucun fait enregistré ne la prouve. La déclaration dit seulement ce qui est généré par IA et ce qui ne l'est pas.
+2. `declaration-ia.ts` : accorder chaque phrase (« Images : non générées par IA », « Traduction : non générée par IA »).
+3. `page-legale.ts`, `page-sources.ts` : échapper aussi `&` et les débuts de ligne qui deviennent un titre ou une liste (`#`, `-`, `+`, `1.`). Prouver par un essai sur la vraie conversion Markdown du dépôt que le texte affiché reste identique, sans double échappement.
+4. ISBN-13 : préfixe 978 ou 979 exigé.
+5. `page-sources.ts` : un même fait avec un verdict nul et un verdict rendu garde le verdict rendu ; pour deux faits de même adresse, garder les renseignements présents de l'un ou de l'autre, sans dépendre de l'ordre ; une adresse avec identifiant ou mot de passe n'est jamais imprimée.
+6. Papier : l'imprimeur ou le pays d'impression, et la date d'achèvement du tirage, figurent dans `absents` quand ils ne sont pas fournis. Ne pas bloquer (arbitrage D4).
+
+## PR 44 (7.1-A, face seule)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point.
+
+1. **Bloquant : arrondi.** Une image 5×8 aux cotes exactes (1538×2475) est refusée, car le calcul donne 299,99999999999994. Comparer après arrondi au millième. Test « image exacte acceptée » pour TOUS les formats de `TRIM_FORMAT_IDS`, et `toBeGreaterThanOrEqual(300)`.
+2. `assembler-face.ts` : recevoir les dimensions de l'image et appeler `jugerFace` avant d'assembler ; une image refusée n'est jamais assemblée ni recadrée en silence.
+3. Contraste du mode « fond sans texte » : reporté à 7.1-B, à écrire dans la description de la PR.
+4. `demande-image.ts` : normaliser titre, sous-titre et auteur (espaces, vide = absent) avant l'empreinte ; refuser un retour à la ligne dans ces champs.
+5. `demande-image.ts` : « Jean Paul » et « Jean-Paul » sont le même nom interdit.
+
+## PR 45 · 7.1-B0 contrat de la couverture (`claude/tache-7-1b0-contrat-couverture`)
+
+Commit relu : bda9e2d0. **Verdict : conforme.** Texte de D-183 ajouté à DECISIONS.md à la fusion.
+
+## PR 46 · 3.8k anciens livres (`claude/tache-3-8k-anciens-livres`)
+
+Commit relu : 118b9d08. **Verdict : À CORRIGER.** Aucune fuite de fichier, aucune donnée supprimée, aucun conflit.
+
+### 1. Fonctions fermées qui ne lancent rien
+- `app/run/[id]/commandes.tsx` et `actions.ts` : plus moyen d'arrêter ou de mettre en pause une écriture en cours.
+- `app/livre/[id]/archiver.tsx` : un livre archivé ne peut plus être restauré.
+
+### 2. Import de couverture encore ouvert
+- `app/livre/[id]/couverture/import-actions.ts:23-206` écrit un fichier, une ligne et une commande.
+
+### 3. Textes contraires à la lecture seule
+- `lib/livres/ancienne-bibliotheque.tsx` : « Elles ont continué », « attend votre validation », « tant que vous ne videz pas la corbeille », « lancez la traduction, depuis son onglet Traduction ».
+- `app/livre/[id]/mises-a-jour/page.tsx:20-36` : « compose une commande start-run », renvoi « docs/15 ».
+
+### 4. Test des actions fermées fragile
+- `lib/source/anciens-fermes.test.ts` lit le texte des fichiers et ne couvre pas les actions hors liste.
+
+**Arbitrage du pilote.**
+
+- La lecture seule est confirmée : validation d'étape, arbitrage, faits, éditeur, publication, mises à jour, personas et lancement restent fermés. Ces gestes passent par les nouveaux livres.
+- Point 1 : remettre « Arrêter » et « Mettre en pause » (jamais « Reprendre », qui relance une dépense), visibles seulement si une écriture est en cours, et « Restaurer » pour un livre archivé. Tests : ces trois gestes marchent, la reprise est refusée.
+- Point 2 : l'import reste ouvert (demande de 3.8g). L'écrire dans D-178 comme seule autre exception, et compter les tables avant et après sur tout le reste du parcours.
+- Point 3 : reformuler au tutoiement, sans promettre un geste fermé. Un livre qui attendait une validation affiche « en attente, consultable seulement ».
+- Point 4 : la liste des actions est lue dans les fichiers `actions.ts` de `app/livre`, `app/run`, `app/personas`, `app/nouveau` ; toute action exportée est refusée ou inscrite dans la liste des exceptions (arrêter, pause, restaurer, import, lecture).
+- **Fusion retenue jusqu'à celle de 3.3-b** : tant que le nouveau lancement n'est pas branché, l'ancien reste disponible.
+
+## PR 47 (3.5-b, refus du sommaire et du début)
+
+**Arbitrage du pilote.** Audit Opus sur `849e6193`. Un test rouge d'abord pour chaque point. Aucune migration.
+
+1. **Bloquant : nouveau chapitre 1 jamais jugé.** Après un refus du début, `runChapterTribunal` relit les anciens verdicts (`tribunal.ts:363-398`) et rend « convergé » sans appeler les juges. Dans la transaction du refus, écarter les verdicts du chapitre 1 de ce run en renommant leur `targetId` (`chapitre:1:refus:<n>`), sans rien effacer, `humanOverride` compris. Vérifier d'abord tous les lecteurs de `Verdict` (worker, `apps/studio/.../donnees.ts`, rapport de qualité) : aucun ne doit compter ces verdicts écartés ni planter. Neutraliser aussi les réponses des passes `W1/W2/W3:chapitre:1:boucle:*`. Test : refuser le début, dérouler jusqu'au tribunal, les juges sont rappelés et un ancien refus arbitré ne vaut plus.
+2. **Réponse refusée resservie.** `rejouerEtapes` neutralise les réponses `ok` de toutes les clés remises en attente, dans la même transaction (même fonction que `retry-step`). Test avec `reutiliserReponses: true` : refus « X », retrait de X, le sommaire refusé ne revient pas.
+3. **Commande rejouée.** Chercher l'identifiant `<commandId>:` dans les remarques de TOUS les runs du livre, avant de choisir la porte ; s'il y est, répondre « déjà pris en compte » sans rien refaire. Hors porte finale, si un run complet est actif, refuser sans l'annuler et sans lancer d'`update-chapter`. Tests : commande rejouée après la transaction, avec et sans `targets` ; second clic pendant la réécriture.
+4. **Étape I1 (directeur artistique)** : l'ajouter aux étapes remises en attente après un refus du sommaire ou de la promesse. Test : I1 `done` avant le refus redevient `pending`.
+5. `dag.ts` : une étape remise en attente ne part pas si un de ses ancêtres est `failed` ou `skipped`, seulement quand cela ne change rien à un run ordinaire (test d'un run ordinaire inchangé).
+6. Avec l'accord du début actif, les étapes `MOULE:*:chapitre:1` attendent `CHECKPOINT-DEBUT`. Sans l'option, plan identique à l'ancien (test d'égalité existant à garder vert).
+7. `persist.ts` : ne retirer des termes non approuvés que si le glossaire reçu n'est pas vide ; retrait et ajouts dans une seule transaction.
+8. `remove-remark` : contrôle « étape en cours » dans la transaction, avec le même verrou sur le run que le refus.
+9. Noms d'inspiration : « à la manière de Marc Dupont » dans `inspiredBy` doit aussi arrêter « Marc Dupont ». Extraire les suites d'au moins deux mots à majuscule, en plus du texte entier ; pas d'alerte sur un mot seul. Si l'extraction crée de fausses alertes dans les tests existants, le dire dans la PR au lieu de forcer.
+10. `docs/06` : ajouter `CHECKPOINT-DEBUT` et l'exception `done → pending`. Compléter D-182.
+
+## PR 47, second passage
+
+**Arbitrage du pilote.** Les dix premiers points sont faits. Il reste ceci, avec un test rouge avant chaque correction.
+
+1. **Refus venu d'une autre édition** (`apps/worker/src/commands.ts`, juste avant `refuserAuPoint`). Le run attend à CHECKPOINT-1 ou à CHECKPOINT-DEBUT, mais le refus vise une AUTRE édition du même livre : le code continue aujourd'hui vers le chemin du livre fini, annule le run et lance un `update-chapter` payant. Répondre `failed`, avec un message clair, sans rien changer. Test : le run garde son état, aucun run ni aucune commande n'est créé.
+2. **Plan partiel et accord du début** (`packages/shared/src/pipeline/plan-partiel.ts`, `porteUneDonnee`). Les arêtes `TRIBUNAL:chapitre:1 → CHECKPOINT-DEBUT → …` passent pour des données : reprendre le chapitre 1 seul réécrit et fait payer le chapitre 2. Rendre `false` quand `depuis` ou `vers` est `CHECKPOINT-DEBUT`. Tests : `update-chapter` [1], puis `refresh-facts` sur le chapitre 1, donnent le même plan avec et sans `checkpointTrial`, et aucune étape restante n'attend une étape absente.
+3. **Onglet Qualité vide après un refus** (`chargerQualite`, `donnees.ts`) : le choix du run (`verdicts: { some: {} }`) exclut aussi les cibles « :refus: ».
+4. **Nom précédé d'un mot à majuscule** (`packages/shared/src/inspiration.ts`) : « Comme Marc Dupont » doit aussi donner « Marc Dupont » (suite sans son premier mot, quand elle compte au moins trois mots).
+5. **Retrait d'une remarque** : le test de `remove-remark` prend un verrou que le vrai `claimStep` ne prend pas. Ne pas changer `claimStep` ; renommer le test pour qu'il dise ce qu'il prouve, et noter la fenêtre restante dans D-182.
+
+## PR 48
+
+**Arbitrage du pilote.** Deux relectures : non fusionnable en l'état. Les quatre premiers points ont été revérifiés dans le code. Test rouge avant chaque correction, un commit par point. Cet arbitrage l'emporte sur `CONSIGNES-VAGUE-5.md` § 3.1. Aucune migration.
+
+1. **Le relais doit vraiment reprendre.** `echeance` est un arrêt dur : le run passe en `paused_user`, et le passage suivant ne fait rien.
+   - Ajouter le motif `commande_en_attente` à `MotifGarde` (`packages/llm`) et l'utiliser dans `garde-livre.ts` à la place de `echeance`.
+   - Retirer `echeance` de `MOTIFS_ARRET_DUR` (`apps/worker/src/arret-argent.ts`) et ne pas y mettre `commande_en_attente` : ces deux motifs donnent `paused_quota`. `plafond`, `plafond_absent` et `modele_sans_prix` restent des arrêts durs.
+   - La raison enregistrée commence par un code fixe (une constante par motif, dans un seul module) ; le code est lu par égalité de préfixe, jamais par recherche de mots.
+   - Test d'intégration avec la VRAIE garde (`creerGardeLivre`) et une horloge simulée : passage 1 arrêté par l'échéance, passage 2 qui finit le livre ; aucune tentative perdue, aucun appel payé deux fois.
+2. **Arrêter et Reprendre doivent agir.** Aujourd'hui `paiement` est vide et le job finit vert sans rien faire.
+   - `arreter` : étape à part, sans aucun secret.
+   - `reprendre` et relais : `paiement` lu dans le bref enregistré du livre par une étape sans secret de la tâche `ecrire`, après les migrations (et, en 3.2-b, après la restauration), puis `verifierPaiement`.
+   - Paiement introuvable, ou aucune étape d'écriture exécutée : le job ÉCHOUE avec un message fixe. Jamais un job vert qui n'a rien fait. Test sur le YAML.
+3. **La commande ne doit plus apparaître dans les journaux.** GitHub imprime les variables `env:` d'une étape `run:`. Retirer `COMMANDE` de tous les `env:` ; le script lit `inputs` dans le fichier `GITHUB_EVENT_PATH`. La règle devient : aucune entrée dans un `run:` NI dans un `env:`, sauf `passage` après validation. Test : le YAML ne contient `inputs.commande` que dans `run-name` et `concurrency`, et seulement pour `.livre` et `.id`.
+4. **« Arrêter » est une pause, pas une fin.** Remplacer `cancel-run` par `pause-run` : le run finit en `paused_user`. Un run déjà en `paused_quota` passe aussi en `paused_user`. Test : arrêter puis reprendre continue le MÊME run, sans repayer.
+5. **Reprendre après un échec** : transmettre le `runId` du dernier run du livre, pour `reprendre` comme pour `arreter`.
+6. **Doublon et demande sans effet.**
+   - Un passage ne compte comme doublon que si un passage de numéro (`databaseId`) INFÉRIEUR porte le même nom et n'a pas échoué avant d'appliquer la commande. La preuve finale reste la ligne `CommandQueue`.
+   - La sonde ignore les passages en attente qui portent le nom de la commande en cours.
+   - Les passages d'un même livre étant en série, une ligne `CommandQueue` restée `processing` est orpheline : elle est rejouée.
+   - Une demande en double, refusée ou sans effet ne laisse jamais le livre figé : si le run est en `paused_quota` avec le code `echeance` ou `commande_en_attente`, le passage continue l'écriture. S'il est en `paused_user`, ou en pause pour une autre raison, il n'écrit rien.
+   - Seule une commande illisible, ou d'un livre invalide, fait échouer `preparer`.
+7. **`passage` réservé au relais** : si `passage` dépasse 1, exiger `github.actor == 'github-actions[bot]'` et `github.run_attempt == 1` ; sinon refus.
+8. **Relais** : étape à part, APRÈS l'écriture, sans aucune clé, commandée par une sortie de l'étape d'écriture. Commande transmise par l'entrée standard (`gh workflow run --json`), trois essais, erreur réduite à un code ; jamais `error.message` de `gh`. Relais impossible : issue `panne`, message fixe, livre reprenable.
+9. **Journaux par liste blanche** : identifiants, clés d'étape, statuts, compteurs, codes. Jamais un message d'erreur brut de Prisma, de zod ou du modèle, ni `pausedReason`. Le journal remis à `driveRun` passe par ce filtre. Test avec un texte témoin dans une erreur.
+10. **Forfait** : la garde (échéance, demande en attente) entoure aussi les appels en mode forfait. Le message d'une fenêtre fermée ne dit pas « Crédits épuisés ». Le motif mémorisé est remis à zéro au début de chaque étape. `GH_TOKEN` est retiré de l'environnement du processus lancé par le SDK.
+11. **Heure de départ** prise à la toute première étape de la tâche `ecrire`, avant l'extraction du code.
+12. **Arrêt forcé** : attendre la fin du pilotage au plus 30 secondes avant de fermer la base, sans rejet non géré.
+13. **Noms de tests honnêtes** : « l'arrêt demandé met le run en pause utilisateur » doit le prouver ; « arrêt forcé : sauvegarde puis relais » ne doit pas promettre une sauvegarde absente. Ajouter les trois fichiers de test de 3.1 à `exigences` de `gate.yml`.
+14. **D-184** : noter que les quatre empreintes d'actions ont été vérifiées, et ce qui reste à faire avant tout vrai livre : commit de départ gardé d'un passage à l'autre et base sauvegardée (3.2-b), empreinte et plafond contrôlés dès la première tâche (3.3-b), environnement `livres` limité à `main` créé AVANT d'y poser une clé, aucune clé au niveau du dépôt.
+
+La branche `claude/livre-yml-vers-main` n'est pas à toucher : le pilote la refera.

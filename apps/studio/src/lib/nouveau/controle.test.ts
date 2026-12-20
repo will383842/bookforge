@@ -21,7 +21,7 @@ const complet = {
   sujet: "Apprendre à négocier.",
   lecteur: "Un indépendant.",
   typeCle: "histoires-et-lecons",
-  styleCle: "williams-jullin",
+  styleCle: "voix-de-l-auteur",
 };
 
 describe("contrôle du contrat avant « Ton livre est prêt »", () => {

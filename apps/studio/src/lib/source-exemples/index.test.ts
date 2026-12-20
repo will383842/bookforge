@@ -211,3 +211,15 @@ describe("source d'exemples : livre du cache", () => {
     expect(r.ok && r.alerte).toBe("hors_ligne");
   });
 });
+
+describe("fiche Amazon fictive (3.8h)", () => {
+  it("sert une fiche lisible en français et en anglais, rien pour une autre langue", async () => {
+    const src = creerSourceDeTest();
+    const fr = await src.lireTexte("ex-termine", { nature: "fiche", cle: "amazon" });
+    expect(fr.ok && fr.valeur.texte).toContain("## Titre\nTenir un petit potager");
+    const en = await src.lireTexte("ex-termine", { nature: "fiche", cle: "en" });
+    expect(en.ok).toBe(true);
+    const de = await src.lireTexte("ex-termine", { nature: "fiche", cle: "de" });
+    expect(de.ok).toBe(false);
+  });
+});

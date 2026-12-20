@@ -44,16 +44,14 @@ describe("les sections du menu", () => {
 
   it("masque les entrées dont la page n'existe pas encore", () => {
     const visibles = sectionsVisibles().map((section) => section.cle);
-    expect(visibles).toEqual(["livres", "nouveau", "reglages"]);
-    for (const absente of ["styles", "auteurs", "depenses"]) {
-      expect(visibles).not.toContain(absente);
-    }
+    expect(visibles).toEqual(SECTIONS.filter((x) => x.disponible).map((x) => x.cle));
+    expect(visibles).toEqual(["livres", "nouveau", "styles", "auteurs", "depenses", "reglages"]);
   });
 
-  it("n'allume jamais une section masquée", () => {
-    expect(sectionActive("/auteurs")).toBeUndefined();
-    expect(sectionActive("/styles")).toBeUndefined();
-    expect(sectionActive("/depenses")).toBeUndefined();
+  it("allume la section de chaque page livrée", () => {
+    expect(sectionActive("/auteurs")).toBe("auteurs");
+    expect(sectionActive("/styles")).toBe("styles");
+    expect(sectionActive("/depenses")).toBe("depenses");
   });
 
   it("garde Journal et les anciens écrans joignables, sous Réglages", () => {
@@ -82,14 +80,27 @@ describe("les onglets d'un livre", () => {
       { cle: "couverture", libelle: "Couverture" },
     ];
     const { nouveaux, anciens: gardes } = ongletsVisibles(anciens);
-    // « couverture » est déjà un ancien onglet : pas de doublon ; « suivi » (3.8e) et « lire » (3.8f) sont neufs.
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "lire"]);
+    // « couverture » est déjà un ancien onglet : pas de doublon ; les autres sont neufs.
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual([
+      "suivi",
+      "lire",
+      "schemas",
+      "amazon",
+      "langues",
+    ]);
     expect(gardes).toEqual(anciens);
   });
 
   it("affiche un onglet neuf disponible qui n'existait pas avant", () => {
     const { nouveaux } = ongletsVisibles([{ cle: "", libelle: "Manuscrit" }]);
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "lire", "couverture"]);
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual([
+      "suivi",
+      "lire",
+      "schemas",
+      "couverture",
+      "amazon",
+      "langues",
+    ]);
   });
 });
 

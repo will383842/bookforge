@@ -4,7 +4,7 @@ import type { Route } from "next";
 import { EtatVide } from "@/components/ui";
 import { listerAuteurs } from "@/lib/auteurs/service";
 import { identifiantValide } from "@/lib/depot-local";
-import { lireBrouillon } from "@/lib/nouveau/depot";
+import { AVIS_REGLAGES_ILLISIBLES, lireBrouillon } from "@/lib/nouveau/depot";
 import { Assistant } from "./assistant";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +14,13 @@ const lien =
 
 export default async function EcranBrouillon({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ reglages?: string }>;
 }): Promise<ReactNode> {
   const { id } = await params;
+  const { reglages } = await searchParams;
   const brouillon = identifiantValide(id)
     ? await lireBrouillon(id).catch(() => "indisponible" as const)
     : "absent";
@@ -63,5 +66,14 @@ export default async function EcranBrouillon({
     .then((l) => l.fiches.filter((f) => !f.archive).map((f) => ({ id: f.id, nom: f.nom })))
     .catch(() => []);
 
-  return <Assistant brouillonInitial={brouillon} auteurs={auteurs} />;
+  return (
+    <>
+      {reglages === "illisibles" && (
+        <p role="status" data-testid="avis-reglages" className="mb-4 font-medium text-danger">
+          {AVIS_REGLAGES_ILLISIBLES}
+        </p>
+      )}
+      <Assistant brouillonInitial={brouillon} auteurs={auteurs} />
+    </>
+  );
 }
