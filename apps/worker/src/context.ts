@@ -19,6 +19,7 @@
 import {
   BookForgeError,
   chapterBodyWords,
+  ficheClarteSchema,
   DEFAULT_JUDGE_THRESHOLD,
   pieceWordBudget,
   TARGET_WORDS_DEFAULT,
@@ -28,12 +29,14 @@ import {
   visualPlanSchema,
   walkPivot,
   wordsPerChapter,
+  type LaunchBrief,
   type LaunchOptions,
   type MoldConfig,
   type PlannedVisual,
   type RunPlan,
   type RunPlanStep,
   plafondDeMentions,
+  type RecetteStyle,
   type Remarque,
 } from "@bookforge/shared";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
@@ -111,6 +114,19 @@ export interface RunContext {
    */
   remarques?: readonly Remarque[];
   /**
+   * Bref de lancement VALIDÉ (4a.4-B), ou `null` : livre lancé avant le bref, ou bref illisible.
+   * Absent du contexte = non lu (tests). Jamais une raison de changer de chaîne : seule
+   * `options.chaine` en décide.
+   */
+  launchBrief?: LaunchBrief | null;
+  /** Type de livre choisi à l'écran de lancement (`Book.bookType`), `null` = ancien livre. */
+  bookType?: string | null;
+  /**
+   * Recette de style du profil de narration, lue dans `mechanics.recette` (4a.4-B). Elle n'est
+   * PAS dans `CHAMPS_DE_NARRATION` : sa transmission aux demandes est l'affaire de 4a.3-B.
+   */
+  recette?: RecetteStyle | null;
+  /**
    * Journal facultatif pour les défauts de correspondance. Jamais de texte du livre dedans :
    * des compteurs et des clés d'étape seulement.
    */
@@ -161,6 +177,9 @@ const LARGEUR_EXTRAIT = 1_200;
  * deux chaînes divergentes que son commentaire d'origine interdisait.
  */
 export const EDITEUR = "SAS AXION-IA";
+
+/** Ce que Z5 reçoit à la place des phrases-choc d'E10 dans la chaîne « clarte-1 ». */
+export const PHRASES_CHOC_SANS_LISTE = "aucune liste fournie : choisis les phrases dans le texte";
 
 /**
  * Débit de narration retenu pour toutes les durées estimées du plan de pistes (U3).
@@ -638,8 +657,16 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
       opening: piece.content.slice(0, LARGEUR_FRONTIERE),
       ending: piece.content.slice(-LARGEUR_FRONTIERE),
     })),
-  chapterBrief: (ctx) => briefDuChapitre(ctx),
-  chapterBriefs: fromStep("A4"),
+  // « clarte-1 » : E2 et E3 reçoivent la fiche dans leur bloc de consignes, délimitée, et E2 avec
+  // « ne donne pas encore la réponse ». Le brief ne la répète donc pas en JSON brut.
+  chapterBrief: (ctx) =>
+    ctx.options.chaine === "clarte-1" && /^E[23]:chapitre:\d+$/.test(ctx.step.key)
+      ? sansFiche(briefDuChapitre(ctx))
+      : briefDuChapitre(ctx),
+  // « clarte-1 » : A5 ne reçoit NI les fiches de clarté, NI le registre, NI `elementsTitre` (ils
+  // ne servent pas à placer des visuels et feraient dépasser sa borne à 20 chapitres).
+  chapterBriefs: (ctx) =>
+    ctx.options.chaine === "clarte-1" ? sansFiches(fromStep("A4")(ctx)) : fromStep("A4")(ctx),
   /**
    * Les visuels que le plan A5 a ARRÊTÉS pour le chapitre courant — clé définitive,
    * placement, message. C'est la liste FERMÉE des `{{fig:…}}` que le rédacteur a le droit
@@ -935,7 +962,9 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
       ctx.plan.steps.map((s) => s.promptKey).filter((cle): cle is string => cle !== undefined),
     ),
   ],
-  punchLines: fromStep("E10"),
+  // « clarte-1 » : E10 n'existe plus, Z5 choisit ses phrases dans le texte (4a.4-B).
+  punchLines: (ctx) =>
+    ctx.options.chaine === "clarte-1" ? PHRASES_CHOC_SANS_LISTE : fromStep("E10")(ctx),
   quotes: fromStep("Z5"),
   readingContract: fromStep("S5"),
   // `referenceCorpus` (l'étude allégée entière) a été retiré le 2026-08-10 : son unique
@@ -1567,6 +1596,49 @@ const AUCUNE_HISTOIRE_RESERVEE =
   "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. " +
   "Toute scène imaginée s'annonce (« Imaginez… »).";
 
+/** La sortie d'A4 sans `clarte` (dans chaque brief), `registre` ni `elementsTitre`. */
+function sansFiches(a4: unknown): unknown {
+  if (a4 === null || typeof a4 !== "object" || Array.isArray(a4)) return a4;
+  const {
+    registre: _registre,
+    elementsTitre: _elementsTitre,
+    ...reste
+  } = a4 as Record<string, unknown>;
+  const briefs = reste["briefs"];
+  if (!Array.isArray(briefs)) return reste;
+  return {
+    ...reste,
+    briefs: briefs.map(sansFiche),
+  };
+}
+
+/** Un brief de chapitre sans sa fiche `clarte` ; toute autre forme est rendue telle quelle. */
+function sansFiche(entree: unknown): unknown {
+  const e = entree as { brief?: Record<string, unknown> } | null;
+  if (e === null || typeof e !== "object" || e.brief === undefined) return entree;
+  const { clarte: _clarte, ...brief } = e.brief;
+  return { ...e, brief };
+}
+
+/**
+ * Les identifiants d'histoires que le livre connaît, lus dans la réserve R4 : LA fonction
+ * unique (PR 51, point 4). Le contrôle d'A4 l'appelle ; la tâche 4a.2-B y ajoutera les récits
+ * de l'auteur sans toucher à `execute.ts`. Vide si R4 n'a aucune histoire lisible.
+ */
+export function histoiresConnues(ctx: RunContext): string[] {
+  const reserve = (ctx.outputs.get("R4") as { stories?: unknown } | null | undefined)?.stories;
+  if (!Array.isArray(reserve)) return [];
+  return (reserve as { id?: unknown }[])
+    .map((h) => h?.id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+/** Parmi `ids`, ceux que `texte` cite par leur identifiant (casse, accents et ponctuation tolérés). */
+export function identifiantsCites(texte: string, ids: readonly string[]): string[] {
+  const t = normaliser(texte);
+  return ids.filter((id) => contientMots(t, normaliser(id)));
+}
+
 /** Les `openingStory` de TOUS les briefs du livre, quelle que soit la forme de la sortie A4. */
 function ouverturesDuLivre(ctx: RunContext): string[] {
   const a4 = fromStep("A4")(ctx) as { briefs?: unknown; chapters?: unknown } | unknown[] | null;
@@ -1591,9 +1663,20 @@ function ouverturesDuLivre(ctx: RunContext): string[] {
  * donnerait au chapitre l'histoire d'un autre.
  */
 function histoiresDuChapitre(ctx: RunContext): string {
-  const brief = briefDuChapitre(ctx) as { brief?: { openingStory?: unknown } } | null;
+  const brief = briefDuChapitre(ctx) as {
+    brief?: { openingStory?: unknown; clarte?: unknown };
+  } | null;
   const reserve = (fromStep("R4")(ctx) as { stories?: unknown } | undefined)?.stories;
   const liste = Array.isArray(reserve) ? (reserve as { id?: unknown; title?: unknown }[]) : [];
+  // « clarte-1 » : UNE seule source, la fiche du chapitre. Toutes ses histoires réservées sont
+  // servies, citées en ouverture ou non ; une fiche sans histoire n'en sert aucune, jamais la
+  // réserve entière (PR 51, point 3).
+  if (ctx.options.chaine === "clarte-1") {
+    const reservees = ficheClarteSchema.safeParse(brief?.brief?.clarte);
+    const ids = reservees.success ? reservees.data.histoiresReservees : [];
+    const servies = liste.filter((h) => typeof h.id === "string" && ids.includes(h.id));
+    return servies.length === 0 ? AUCUNE_HISTOIRE_RESERVEE : JSON.stringify(servies, null, 2);
+  }
   const ouverture = brief?.brief?.openingStory;
   if (typeof ouverture !== "string" || ouverture.trim().length === 0) {
     return AUCUNE_HISTOIRE_RESERVEE;

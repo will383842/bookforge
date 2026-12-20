@@ -107,6 +107,8 @@ jobs:
             ["vitest.json", "apps/worker/src/reponse-reutilisee.integration.test.ts"],
             ["vitest.json", "apps/worker/src/reponse-refusee.integration.test.ts"],
             ["vitest.json", "scripts/lib/livre-github/accord-lancer.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/clarte/chaine.integration.test.ts"],
+            ["vitest.json", "apps/worker/src/clarte/preuves.integration.test.ts"],
             ["vitest.json", "packages/fabrication/src/print/etalonnage-pages.integration.test.ts"],
             ["vitest.json", "tests/integration/ecrire-livre.test.ts"],
             ["vitest.json", "tests/integration/ecrire-livre-workflow.test.ts"],
