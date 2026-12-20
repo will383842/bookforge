@@ -522,15 +522,22 @@ describe("enveloppe de dépense : 6 $ depuis la dernière sauvegarde vérifiée"
     expect(await depenseTotaleNano(db, livre)).toBe(4n * D);
   });
 
-  it("une seule réserve plus grande que l'enveloppe passe quand rien n'est en attente de sauvegarde", async (ctx) => {
+  it("une seule réserve plus grande que l'enveloppe passe, après UNE sauvegarde faite avant l'appel (PR 63, point 7)", async (ctx) => {
     const { db } = pret(ctx);
     const { livre, runId } = await livreEtRun(db, "100.00");
+    let demandes = 0;
     const garde = creerGardeDepense(db, {
       bookId: livre,
-      sauvegarde: { demander: async () => false },
+      sauvegarde: {
+        demander: async () => {
+          demandes += 1;
+          return true;
+        },
+      },
     });
     garde.noterSauvegarde(0n);
     await expect(garde.reserver(demande(runId, 8n * D))).resolves.toEqual(expect.any(String));
+    expect(demandes).toBe(1);
   });
 
   it("le plafond du run passe avant l'enveloppe : plafond atteint = refus `plafond`, sans sauvegarde", async (ctx) => {
@@ -772,4 +779,85 @@ describe("PR 63 point 3 : un refus conservé est dans l'archive", () => {
     await p1.ouvrir(); // sans état nouveau : rien de plus
     expect((await depot.lister(livre)).length).toBe(2);
   }, 240_000);
+});
+
+/**
+ * PR 63, point 7 : une réserve UNIQUE de plus de 6 $ est sauvegardée APRÈS son écriture et AVANT
+ * l'appel : l'archive la connaît. Sans cela, une seule grosse réserve passait sans archive et une
+ * coupure ensuite oubliait toute la dépense au-delà de la provision de 6 $.
+ */
+describe("PR 63 point 7 : une grosse réserve unique est sauvegardée avant l'appel", () => {
+  function monter(db: PrismaClient, options: BackupOptions, livre: string, depot: DepotMemoire) {
+    let garde: ReturnType<typeof creerGardeDepense> | undefined;
+    const p1 = glue(db, options, livre, 1, depot, {
+      noterSauvegarde: (n) => garde?.noterSauvegarde(n),
+    });
+    garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: { demander: () => p1.sauvegardeur.demander() },
+    });
+    return { p1, garde };
+  }
+
+  it("coupure après une réserve unique de 8 $ : la dépense connue couvre la dépense réelle", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const { p1, garde } = monter(db, options, livre, depot);
+    await p1.ouvrir();
+    const archivesAvant = (await depot.lister(livre)).length;
+    const reel = await payer(garde, runId, 8n * D, 8n * D);
+    // Une archive de plus, déposée entre la réserve et l'appel.
+    expect((await depot.lister(livre)).length).toBe(archivesAvant + 1);
+
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot);
+    await p2.reprendre({ dejaCommence: true });
+    const connue = await depenseTotaleNano(db, livre);
+    // L'archive connaît la réserve de 8 $ ; la provision de 6 $ s'y ajoute.
+    expect(reel).toBe(8n * D);
+    expect(connue).toBe(8n * D + ENVELOPPE_SAUVEGARDE_NANO);
+    expect(connue >= reel).toBe(true);
+  }, 300_000);
+
+  it("sauvegarde impossible : la réserve est rendue, aucun appel, rien de dépensé", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: { demander: async () => false },
+    });
+    garde.noterSauvegarde(0n);
+    const refus = await garde
+      .reserver({
+        runId,
+        stepKey: "E3:chapitre:1",
+        promptKey: "E3-test",
+        compte: "A",
+        model: "claude-sonnet-5-5",
+        montantMax: 8n * D,
+      })
+      .catch((e: unknown) => e);
+    expect(refus).toBeInstanceOf(ErreurGarde);
+    expect((refus as ErreurGarde).motifGarde).toBe("reserve_impossible");
+    expect(await depenseTotaleNano(db, livre)).toBe(0n);
+  });
+
+  it("une réserve de 6 $ ou moins ne déclenche aucune sauvegarde", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    let demandes = 0;
+    const garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: {
+        demander: async () => {
+          demandes += 1;
+          return true;
+        },
+      },
+    });
+    garde.noterSauvegarde(0n);
+    await payer(garde, runId, 6n * D, 6n * D);
+    expect(demandes).toBe(0);
+  });
 });

@@ -279,7 +279,29 @@ export function creerGardeDepense(
       }
       for (let tour = 1; ; tour += 1) {
         try {
-          return await reserverUneFois(demande);
+          const id = await reserverUneFois(demande);
+          // PR 63, point 7 : une réserve UNIQUE plus grande que l'enveloppe passe sans archive
+          // (rien n'était à sauvegarder). Elle est donc sauvegardée APRÈS son écriture et AVANT
+          // l'appel : l'archive la connaît. Sauvegarde impossible : la réserve est rendue, aucun appel.
+          if (
+            options.sauvegarde !== undefined &&
+            demande.montantMax > (options.sauvegarde.limiteNano ?? ENVELOPPE_SAUVEGARDE_NANO)
+          ) {
+            let sauvee = false;
+            try {
+              sauvee = await options.sauvegarde.demander();
+            } catch {
+              sauvee = false;
+            }
+            if (!sauvee) {
+              await prisma.llmCall.update({
+                where: { id },
+                data: { outcome: "annulee", costUsd: nanoVersDecimal(0n) },
+              });
+              throw erreurMotif("reserve_impossible");
+            }
+          }
+          return id;
         } catch (erreur) {
           if (erreur instanceof SauvegardeRequise && options.sauvegarde !== undefined) {
             // Hors transaction : le verrou du livre est libre pendant que la sauvegarde se fait.
