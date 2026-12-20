@@ -8,7 +8,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DailyBackupReport } from "@bookforge/db/backup";
 import {
@@ -21,6 +21,7 @@ import {
   type BookForgePaths,
 } from "@bookforge/shared";
 import { execCommand, type ExecFn } from "../lib/exec";
+import { decisionCompilation, empreinteFichiers, type EtatCode } from "../lib/etat-compilation";
 
 /**
  * Prépare un lancement SANS shell sur Windows.
@@ -115,6 +116,82 @@ export interface UpDeps {
    * lancer un `pg_dump` ni écrire hors de son répertoire temporaire.
    */
   dailyBackup?: () => Promise<DailyBackupReport>;
+  /**
+   * L'état du code compilé (D-185). Absent = on ne peut rien prouver = on recompile.
+   * `ecrire(null)` efface l'état (avant une compilation, ou après son échec).
+   */
+  etatCompilation?: {
+    actuel: () => Promise<EtatCode | null>;
+    lire: () => Promise<EtatCode | null>;
+    ecrire: (etat: EtatCode | null) => Promise<void>;
+  };
+}
+
+const FICHIER_ETAT_COMPILATION = ["apps", "studio", ".next", "etat-compile.json"] as const;
+
+/** Lecture/écriture de l'état dans `apps/studio/.next` (ignoré par git) et lecture de git. */
+function etatCompilationReel(repoRoot: string): NonNullable<UpDeps["etatCompilation"]> {
+  const fichier = join(repoRoot, ...FICHIER_ETAT_COMPILATION);
+  const git = (args: string[]): string | null => {
+    const r = spawnSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    return r.status === 0 && typeof r.stdout === "string" ? r.stdout : null;
+  };
+  return {
+    async actuel() {
+      const commit = git(["rev-parse", "HEAD"])?.trim();
+      if (commit === undefined || !/^[0-9a-f]{40,64}$/.test(commit)) return null;
+      const statut = git([
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "-uall",
+        "--",
+        "apps/studio",
+        "packages",
+      ]);
+      if (statut === null) return null;
+      const fichiers: { chemin: string; contenu: Buffer | null }[] = [];
+      for (const entree of statut.split("\0")) {
+        if (entree.length < 4) continue;
+        const code = entree.slice(0, 2);
+        // Renommage : l'ancien chemin arrive comme entrée suivante, lue comme un fichier
+        // absent ; il entre dans l'empreinte, ce qui est voulu.
+        const chemin = entree.slice(3);
+        let contenu: Buffer | null = null;
+        try {
+          contenu = readFileSync(join(repoRoot, chemin));
+        } catch {
+          contenu = null;
+        }
+        fichiers.push({ chemin: `${code}${chemin}`, contenu });
+      }
+      return { commit, empreinte: empreinteFichiers(fichiers) };
+    },
+    async lire() {
+      try {
+        const brut: unknown = JSON.parse(readFileSync(fichier, "utf8"));
+        if (typeof brut !== "object" || brut === null) return null;
+        const { commit, empreinte } = brut as Record<string, unknown>;
+        return typeof commit === "string" && typeof empreinte === "string"
+          ? { commit, empreinte }
+          : null;
+      } catch {
+        return null;
+      }
+    },
+    async ecrire(etat) {
+      if (etat === null) {
+        rmSync(fichier, { force: true });
+        return;
+      }
+      mkdirSync(join(repoRoot, "apps", "studio", ".next"), { recursive: true });
+      writeFileSync(fichier, JSON.stringify(etat), "utf8");
+    },
+  };
 }
 
 export function realUpDeps(
@@ -127,6 +204,7 @@ export function realUpDeps(
     repoRoot,
     paths,
     fileExists: existsSync,
+    etatCompilation: etatCompilationReel(repoRoot),
     /**
      * `@bookforge/db` n'est chargé QUE si la sauvegarde a lieu : il tire le client Prisma,
      * et `bookforge up` doit pouvoir dire « docker est éteint » sans l'avoir instancié.
@@ -465,28 +543,63 @@ export async function runUp(deps: UpDeps): Promise<{ steps: UpStepResult[]; ok: 
      * `next dev` alors qu'il ne contient rien de servable en production.
      */
     const buildId = join(deps.repoRoot, "apps", "studio", ".next", "BUILD_ID");
-    if (deps.fileExists(buildId)) {
+    const consoleEnCours = (await deps.portEcoute?.(PORTS.studio)) === true;
+    const etat = deps.etatCompilation;
+    const [actuel, enregistre] = etat ? [await etat.actuel(), await etat.lire()] : [null, null];
+    const decision = decisionCompilation({
+      buildIdPresent: deps.fileExists(buildId),
+      consoleEnCours,
+      enregistre,
+      actuel,
+    });
+
+    if (decision.action === "arreter-d-abord") {
+      steps.push({
+        key: "studio-build",
+        label: "construction du studio",
+        status: "failed",
+        detail: decision.message,
+      });
+      return { steps, ok: false };
+    }
+
+    if (decision.action === "garder") {
       steps.push({
         key: "studio-build",
         label: "construction du studio",
         status: "skipped",
-        detail: "déjà construit — `pnpm --filter @bookforge/studio run build` pour le refaire",
+        detail: "déjà compilée avec le code actuel",
       });
     } else {
-      // Elle dure une centaine de secondes, et c'est la première impression du produit :
-      // elle a donc sa propre ligne plutôt que d'allonger « studio » sans explication.
+      // L'ancien état est effacé AVANT : une compilation interrompue ne doit jamais laisser
+      // croire que l'ancienne console correspond encore au code.
+      await etat?.ecrire(null);
       const build = await deps.exec("pnpm", ["--filter", "@bookforge/studio", "run", "build"], {
         cwd: deps.repoRoot,
         timeoutMs: 600_000,
       });
+      if (build.ok && actuel !== null) await etat?.ecrire(actuel);
       steps.push({
         key: "studio-build",
-        label: "construction du studio (première fois — comptez une à deux minutes)",
+        label: "construction du studio",
         status: build.ok ? "ok" : "failed",
         detail: build.ok
-          ? "interface construite"
-          : (build.stderr || build.stdout).trim().slice(-300),
+          ? `interface construite — ${decision.message}`
+          : `la compilation de la console a échoué, l'ancienne version n'est pas servie : ` +
+            (build.stderr || build.stdout).trim().slice(-300),
       });
+      // Jamais servir l'ancienne version : on s'arrête ici, sans lancer ni ouvrir le navigateur.
+      if (!build.ok) return { steps, ok: false };
+    }
+
+    if (consoleEnCours) {
+      steps.push({
+        key: "studio",
+        label: "studio (UI Next.js)",
+        status: "skipped",
+        detail: `déjà en cours sur http://localhost:${PORTS.studio} — RIEN n'a été relancé`,
+      });
+      return { steps, ok: steps.every((s) => s.status !== "failed") };
     }
 
     const lance = await deps.startDetached("studio", "pnpm", [
