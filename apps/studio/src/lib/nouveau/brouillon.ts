@@ -10,6 +10,9 @@
  * `erreursEcran` qui nomme le dépassement ; le texte saisi n'est jamais coupé ni réécrit.
  */
 import { z } from "zod";
+// Import relatif : `@bookforge/shared` tire `node:fs` et casse le build du navigateur ;
+// `commandes.ts` est pur (même repli que `langues-console/shared-pur.ts`, D-186).
+import { LIMITES_LANCER } from "../../../../../packages/shared/src/console/commandes";
 import {
   BORNES_LONGUEUR,
   CLE_STYLE_MODELE,
@@ -23,16 +26,33 @@ import {
 } from "./registres";
 import { migrerCleStyle, presentationStyle } from "../styles-presentation";
 
+/**
+ * Ce que la commande accepte. Les nombres du bref viennent de `LIMITES_LANCER` (une seule
+ * source, D-189) ; titre, sous-titre et livre modèle suivent la commande.
+ */
 export const LIMITES = {
   titre: 200,
   sousTitre: 200,
+  auteurNom: LIMITES_LANCER.auteur,
+  sujet: LIMITES_LANCER.sujet,
+  lecteur: LIMITES_LANCER.lecteur,
+  promesse: LIMITES_LANCER.promesse,
+  styleModele: 200,
+  histoire: LIMITES_LANCER.histoire,
+  histoires: LIMITES_LANCER.histoires,
+  plafondMax: 100_000_000,
+} as const;
+
+/**
+ * Ce que le brouillon accepte de LIRE : les anciennes limites, plus larges. Un brouillon écrit
+ * avant D-189 doit encore s'ouvrir ; c'est `erreursEcran` qui dit de combien il dépasse.
+ */
+const LECTURE = {
   auteurNom: 200,
   sujet: 2000,
   lecteur: 2000,
-  styleModele: 200,
   histoire: 5000,
   histoires: 50,
-  plafondMax: 100_000_000,
 } as const;
 
 export const ECRANS = [
@@ -68,15 +88,17 @@ export const brouillonSchema = z
     titre: large(LIMITES.titre),
     sousTitre: large(LIMITES.sousTitre),
     auteurId: z.string().max(80).nullable(),
-    auteurNom: large(LIMITES.auteurNom),
-    sujet: large(LIMITES.sujet),
-    lecteur: large(LIMITES.lecteur),
+    auteurNom: large(LECTURE.auteurNom),
+    sujet: large(LECTURE.sujet),
+    lecteur: large(LECTURE.lecteur),
+    /** Ce que le lecteur saura faire à la fin. Vide = le sujet sert de promesse. */
+    promesse: large(LIMITES.promesse).default(""),
     typeCle: z.string().max(80).nullable(),
     styleCle: z.string().max(80).nullable(),
     styleModele: z
       .object({ titre: large(LIMITES.styleModele), auteur: large(LIMITES.styleModele) })
       .strict(),
-    histoires: z.array(large(LIMITES.histoire)).max(LIMITES.histoires + 20),
+    histoires: z.array(large(LECTURE.histoire)).max(LECTURE.histoires + 20),
     axion: z.object({ actif: z.boolean(), place: z.string().max(80).nullable() }).strict(),
     longueur: z.number().int().min(0).max(10_000_000),
     formatPapier: z.string().max(40),
@@ -126,6 +148,7 @@ export function brouillonVide(
     auteurNom: defauts.auteurNom ?? "",
     sujet: "",
     lecteur: "",
+    promesse: "",
     typeCle: null,
     styleCle: null,
     styleModele: { titre: "", auteur: "" },
@@ -204,6 +227,7 @@ export function erreursEcran(b: Brouillon, ecran: CleEcran): Record<string, stri
         "Dis en quelques phrases de quoi parle le livre.",
       );
       verifierTexte(e, "lecteur", b.lecteur, LIMITES.lecteur, true, "Dis qui va lire ce livre.");
+      verifierTexte(e, "promesse", b.promesse, LIMITES.promesse, false, "");
       break;
     case "type":
       if (b.typeCle === null || !TYPES_LIVRE.some((t) => t.cle === b.typeCle)) {
@@ -248,7 +272,10 @@ export function erreursEcran(b: Brouillon, ecran: CleEcran): Record<string, stri
       break;
     case "axion":
       if (b.axion.actif && !PLACES_AXION.some((p) => p.cle === b.axion.place)) {
-        e.axionPlace = "Choisis où parler d'Axion-IA.com.";
+        e.axionPlace =
+          b.axion.place === null
+            ? "Choisis où parler d'Axion-IA.com."
+            : "Choisis où parler d'Axion-IA.com : la place que tu avais choisie n'existe plus.";
       }
       break;
     case "longueur":
