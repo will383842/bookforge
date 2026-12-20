@@ -8282,3 +8282,13 @@ signe invisible sont des doublons.
 **Pourquoi.** Sans tri, Postgres rendait tantôt l'ordre d'insertion, tantôt celui de l'index. La demande envoyée et son empreinte changeaient donc sans raison : `preuves.integration.test.ts` échouait par moments, et un livre repris après une coupure pouvait repayer une réponse déjà payée.
 
 **Impact.** Valeurs figées inchangées, aucune migration. Un test impose un ordre différent de l'insertion et de l'alphabet.
+
+## D-202 — Contrôle complet hors GitHub Actions : une preuve de remplacement, jamais un allègement
+
+**Quoi.** `scripts/gate-en-routine.sh` rejoue le passage complet de `gate.yml` sur une machine ordinaire : mêmes versions (Postgres 16, Redis 7, pnpm 10.33.4, Node 22, Chromium Playwright), mêmes ports et identifiants publics, `pnpm gate` sans étape sautée, puis la même garde « intégration réellement jouée, aucun test ignoré ». La garde est extraite de `gate.yml` à l'exécution : la liste `exigences` n'est pas recopiée.
+
+**Pourquoi.** GitHub Actions ne démarre plus sur ce dépôt privé (minutes ou plafond). Sans remplacement, plus aucune preuve de gate.
+
+**Règles.** Aucun seuil, test ou garde affaibli. Un outil inaccessible fait échouer l'étape et le script (rouge), sans contournement ; les étapes suivantes sont affichées « NON EXÉCUTÉE », jamais omises. Rapports écrits hors du dépôt et vidés à chaque passage. `gate.yml` inchangé ; ce script ne remplace pas la CI quand elle fonctionne.
+
+**Impact.** Un fichier ajouté. Un vert du script vaut preuve de remplacement pour le SHA affiché, arbre propre.

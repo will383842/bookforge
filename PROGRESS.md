@@ -1309,3 +1309,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
 - Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
+
+## gate-en-routine — contrôle complet hors GitHub Actions (D-202)
+
+- Fait : `scripts/gate-en-routine.sh` (dépendances, Postgres 16 + Redis 7 aux ports 5433/6380 par Docker sinon paquets locaux, Java, outils, Chromium, `pnpm gate` complet, garde lue dans `gate.yml`, récapitulatif).
+- Résultat brut, joué sur `62d6a37` (origin/lot-1-clarte + le script), arbre propre avant et après, 28 s : **ROUGE**. OK : dépendances + Prisma, Postgres + Redis (Docker inutilisable → paquets locaux), garde de santé, Java 21, outils. ÉCHEC : Chromium Playwright — `cdn.playwright.dev` refusé (403, réseau du conteneur) ; Playwright 1.62.1 veut chromium-1234, seul le 1243 est préinstallé, non substitué volontairement. `pnpm gate` et la garde d'intégration : NON EXÉCUTÉS. Aucune preuve de gate vert n'est donc produite par cette exécution.
+- Dette : rejouer là où `cdn.playwright.dev` est joignable (ou avec chromium-1234 en place).
