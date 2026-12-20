@@ -7871,3 +7871,12 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 **Pourquoi.** Relecture de la PR 37 : un oubli de paramètre ou un ordre de verdicts ne doit jamais laisser passer du faux.
 
 **Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.
+
+## D-3.8i-c — Styles et papiers à source unique, Nouveau livre lit les Réglages (PR 31)
+
+- **Styles** : un module de présentation pour le studio (`apps/studio/src/lib/styles-presentation.ts` : nom affiché, description, exemple écrit pour l'outil), indexé par les clés du registre commun `packages/shared/src/questionnaire/styles.ts` (non modifié). Les deux listes locales (écran Styles, `STYLES_PRETS`) sont supprimées. Le module garde les clés EN LOCAL : l'index de `@bookforge/shared` tire le journal et d'autres modules serveur, que le navigateur ne doit pas recevoir. Un test devient rouge si une clé du registre n'a pas de présentation. La commande ne porte que la clé.
+- **Anciens brouillons** : `williams-jullin` → `voix-de-l-auteur`, `direct-et-chiffre` → `frontal-provocateur`, `dialogue-qui-enseigne` → `fable-a-deux-mentors`, `chaleureux` → `anecdotes-bienveillantes`, remplacés à la lecture (jamais perdus). `franc-qui-bouscule` n'a pas d'équivalent : la clé reste dans le fichier, l'écran Style dit « n'existe plus, choisis-en un autre ».
+- **Papiers** : une liste (`apps/studio/src/lib/papiers.ts`), lue par Réglages et Nouveau livre ; `papiers.test.ts` la garde contre `TRIM_FORMAT_IDS` (moteur). « 11 × 18 cm, format poche » NON ajouté : la PR 39 n'est pas fusionnée.
+- **Nouveau livre lit les Réglages** : `creerBrouillonAvecAvis()` (serveur) passe papier, paiement, plafond, auteur à `brouillonVide()`. Aucun réglage « nombre de mots » n'existe : la longueur reste à 25 000. Réglages absents : valeurs actuelles. Illisibles : valeurs actuelles et message à l'écran (`?reglages=illisibles`). Un brouillon déjà créé ne change jamais.
+- La note de la page Réglages « pas encore branché » ne vise plus que l'e-mail d'alerte, lu par aucun code.
+- Numérotation : l'entrée D-161 de DECISIONS.md est celle de la tâche 3.8b (fusionnée dans cette branche), pas celle de cette PR ; elle n'est pas renumérotée.

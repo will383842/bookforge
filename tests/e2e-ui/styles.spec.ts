@@ -1,5 +1,6 @@
 /** L'écran « Styles d'écriture » (tâche 3.8i) : sans base ni réseau. */
 import { expect, test } from "@playwright/test";
+import { NOMS_STYLES } from "./noms-styles";
 
 test("cartes de styles : exemple court, aucun bouton « livre modèle », pas d'erreur console", async ({
   page,
@@ -24,6 +25,8 @@ test("cartes de styles : exemple court, aucun bouton « livre modèle », pas d'
   const cartes = page.getByTestId("cartes-styles").getByRole("listitem");
   await expect(cartes).toHaveCount(5);
   await expect(page.getByText("Exemple écrit pour l'outil").first()).toBeVisible();
+  // Mêmes noms que l'assistant « Nouveau livre », dans le même ordre.
+  await expect(cartes.getByRole("heading", { level: 2 })).toHaveText(NOMS_STYLES);
   await expect(page.getByText(/Ajouter un livre modèle/)).toHaveCount(0);
   await expect(page.getByTestId("lien-styles")).toHaveAttribute("aria-current", "page");
   expect(erreurs).toEqual([]);

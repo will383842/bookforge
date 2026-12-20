@@ -43,8 +43,9 @@ export default async function Reglages(): Promise<ReactNode> {
           className="max-w-prose rounded-[var(--radius-carte)] border border-bord bg-fond-doux px-4 py-2 text-sm"
           data-testid="pas-branche"
         >
-          <Badge ton="neutre">pas encore branché</Badge> Le nouveau livre ne lit pas encore ces
-          réglages : les enregistrer n'a, pour l'instant, aucun effet sur un livre.
+          Le nouveau livre part de ces réglages (auteur, paiement, plafond, papier). Un brouillon
+          déjà commencé ne change jamais. <Badge ton="neutre">pas encore branché</Badge> L'e-mail
+          d'alerte : aucun message n'est encore envoyé.
         </p>
       </div>
       {lecture.etat === "abime" && (

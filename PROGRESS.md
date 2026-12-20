@@ -1215,3 +1215,7 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 3.8e — corrections PR 25 (routine)
 
 Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
+
+## 3.8i — raccordement styles, papiers et Réglages (PR 31)
+
+Fait : source unique des styles (registre commun) et des papiers (gardée contre le moteur), anciennes clés de brouillon migrées, Nouveau livre lit les Réglages (message si illisibles), essais Playwright complétés. Décisions : D-3.8i-c. Dette : pas de réglage « nombre de mots » ; format poche en attente de la PR 39 ; e-mail d'alerte toujours non branché.

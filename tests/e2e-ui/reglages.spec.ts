@@ -31,7 +31,9 @@ test("enregistre, relit, « Actuellement » suit, plafond faux refusé, aucun ch
   await expect(page.getByTestId("commande-connexion")).toContainText("connexion:github");
   await expect(page.getByLabel(/clé|jeton|token/i)).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  // L'e-mail d'alerte n'est lu par aucun code : toujours annoncé « pas encore branché ».
   await expect(page.getByTestId("pas-branche")).toContainText("pas encore branché");
+  await expect(page.getByTestId("pas-branche")).toContainText("brouillon déjà commencé");
 
   for (const mauvais of ["12,5x", "1e3", "0x10"]) {
     await plafond(page).fill(mauvais);
