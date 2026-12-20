@@ -15,10 +15,14 @@ import {
 } from "./arret-argent";
 
 describe("arrêts d'argent : liste fermée", () => {
-  it("plafond, plafond_absent, modele_sans_prix et echeance sont durs ; reserve_impossible non", () => {
+  it("plafond, plafond_absent et modele_sans_prix sont durs ; echeance, commande_en_attente, reserve_impossible non", () => {
     expect([...MOTIFS_ARRET_DUR].sort()).toEqual(
-      ["echeance", "modele_sans_prix", "plafond", "plafond_absent"].sort(),
+      ["modele_sans_prix", "plafond", "plafond_absent"].sort(),
     );
+    expect(estArretDur("echeance")).toBe(false);
+    expect(estArretDur("commande_en_attente")).toBe(false);
+    expect(statutDePause("echeance")).toBe("paused_quota");
+    expect(statutDePause("commande_en_attente")).toBe("paused_quota");
     expect(estArretDur("reserve_impossible")).toBe(false);
     expect(estArretDur(undefined)).toBe(false);
     expect(estArretDur("n'importe quoi")).toBe(false);

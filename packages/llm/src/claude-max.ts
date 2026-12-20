@@ -130,7 +130,33 @@ export function verifierEnvironnementForfait(
   }
 }
 
+/** Jetons GitHub que le processus lancé par le SDK ne doit jamais recevoir (PR 48, point 10). */
+const JETONS_GITHUB = ["GH_TOKEN", "GITHUB_TOKEN"] as const;
+
+/** Copie de l'environnement SANS les jetons GitHub, et sans valeur absente. */
+export function environnementDuSdk(
+  env: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const sortie: Record<string, string> = {};
+  for (const [cle, valeur] of Object.entries(env)) {
+    if (valeur === undefined || (JETONS_GITHUB as readonly string[]).includes(cle)) continue;
+    sortie[cle] = valeur;
+  }
+  return sortie;
+}
+
+/** Ce que la garde voit d'un appel : elle peut le refuser en levant une erreur. */
+export interface AppelForfait {
+  request: LlmRequest;
+  model: string;
+}
+
 export interface ClaudeMaxOptions {
+  /**
+   * Garde appelée AVANT chaque appel du forfait (échéance du passage, demande en attente). Elle
+   * ne règle aucune dépense : en forfait rien ne se paie à l'appel. Un refus empêche l'envoi.
+   */
+  avant?: (appel: AppelForfait) => Promise<void>;
   /** Environnement vérifié au démarrage (défaut : `process.env`). Injectable pour les tests. */
   env?: Readonly<Record<string, string | undefined>>;
   /** `query` du Claude Agent SDK. Injectable pour les tests. */
@@ -153,10 +179,19 @@ export class ClaudeMaxTransport implements LlmTransport {
   readonly name = "claude-max";
   readonly #query: AgentSdkQuery;
   readonly #cwd?: string;
+  readonly #env: Readonly<Record<string, string | undefined>>;
+  readonly #avant?: (appel: AppelForfait) => Promise<void>;
 
-  constructor(options: { query: AgentSdkQuery; cwd?: string }) {
+  constructor(options: {
+    query: AgentSdkQuery;
+    cwd?: string;
+    env?: Readonly<Record<string, string | undefined>>;
+    avant?: (appel: AppelForfait) => Promise<void>;
+  }) {
     this.#query = options.query;
     this.#cwd = options.cwd;
+    this.#env = options.env ?? process.env;
+    this.#avant = options.avant;
   }
 
   async send(input: { request: LlmRequest; model: string; correction?: string }): Promise<{
@@ -164,6 +199,8 @@ export class ClaudeMaxTransport implements LlmTransport {
     approxTokens?: number;
   }> {
     const { request } = input;
+    // La garde passe AVANT tout : un refus (échéance, demande en attente) n'envoie rien.
+    await this.#avant?.({ request, model: input.model });
     const prompt = input.correction
       ? `${request.compiled}\n\n---\nCORRECTION EXIGÉE : ${input.correction}`
       : request.compiled;
@@ -256,6 +293,8 @@ export class ClaudeMaxTransport implements LlmTransport {
         allowDangerouslySkipPermissions: true,
         // Pas de persistance de session : « un appel = une session éphémère ».
         persistSession: false,
+        // Le processus lancé par le SDK ne reçoit jamais un jeton GitHub.
+        env: environnementDuSdk(this.#env),
         ...(request.effort ? { effort: request.effort } : {}),
         ...(this.#cwd ? { cwd: this.#cwd } : {}),
       },
@@ -318,7 +357,12 @@ async function* streamOf(
 
 export function createClaudeMaxGateway(options: ClaudeMaxOptions): LlmGateway {
   verifierEnvironnementForfait(options.env ?? process.env);
-  const base = new ClaudeMaxTransport({ query: options.query, cwd: options.cwd });
+  const base = new ClaudeMaxTransport({
+    query: options.query,
+    cwd: options.cwd,
+    env: options.env ?? process.env,
+    avant: options.avant,
+  });
   // Mode RECORD (docs/05 §5) : il n'a de sens qu'ici, sur des réponses RÉELLES.
   const transport =
     (options.record ?? recordingRequested()) ? new RecordingTransport({ transport: base }) : base;
