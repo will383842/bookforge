@@ -30,7 +30,10 @@ describe("choisirCorrections", () => {
       "Chaque caisse porte un numéro",
       "Le dernier camion quitte le quai",
     ];
-    const r = choisirCorrections([juge("V-voix", ...quotes.map((q) => charge(q, "important")))], TEXTE);
+    const r = choisirCorrections(
+      [juge("V-voix", ...quotes.map((q) => charge(q, "important")))],
+      TEXTE,
+    );
     expect(REPROCHES_MAX).toBe(5);
     expect(r.retenus).toHaveLength(5);
     expect(r.reportes).toHaveLength(1);
@@ -74,7 +77,10 @@ describe("choisirCorrections", () => {
   });
 
   it("trois citations emboîtées : même résultat quel que soit l'ordre des juges", () => {
-    const a = juge("X-exactitude", charge("Le poisson est pesé puis vendu. Chaque caisse", "majeur"));
+    const a = juge(
+      "X-exactitude",
+      charge("Le poisson est pesé puis vendu. Chaque caisse", "majeur"),
+    );
     const b = juge("L12-clarte", charge("Le poisson est pesé puis vendu", "important"));
     const c = juge("V-voix", charge("poisson est pesé", "mineur"));
     const ordres = [
@@ -93,18 +99,30 @@ describe("choisirCorrections", () => {
 
   it("citation disparue : écartée et signalée", () => {
     const r = choisirCorrections(
-      [juge("V-voix", charge("phrase qui n'existe plus", "majeur"), charge("Le poisson est pesé", "mineur"))],
+      [
+        juge(
+          "V-voix",
+          charge("phrase qui n'existe plus", "majeur"),
+          charge("Le poisson est pesé", "mineur"),
+        ),
+      ],
       TEXTE,
     );
     expect(r.retenus).toHaveLength(1);
-    expect(r.citationsIntrouvables).toEqual([{ judgeKey: "V-voix", quote: "phrase qui n'existe plus" }]);
+    expect(r.citationsIntrouvables).toEqual([
+      { judgeKey: "V-voix", quote: "phrase qui n'existe plus" },
+    ]);
   });
 
   it("bloquantsSeulement : seuls les majeurs hors L-lecteur sont retenus", () => {
     const r = choisirCorrections(
       [
         juge("L-lecteur", charge("Le poisson est pesé", "majeur")),
-        juge("V-voix", charge("Chaque caisse porte un numéro", "majeur"), charge("Le café du coin", "important")),
+        juge(
+          "V-voix",
+          charge("Chaque caisse porte un numéro", "majeur"),
+          charge("Le café du coin", "important"),
+        ),
       ],
       TEXTE,
       { bloquantsSeulement: true },
@@ -114,7 +132,11 @@ describe("choisirCorrections", () => {
   });
 
   it("entrée vide : trois listes vides", () => {
-    expect(choisirCorrections([], TEXTE)).toEqual({ retenus: [], reportes: [], citationsIntrouvables: [] });
+    expect(choisirCorrections([], TEXTE)).toEqual({
+      retenus: [],
+      reportes: [],
+      citationsIntrouvables: [],
+    });
     expect(choisirCorrections([juge("V-voix")], "")).toEqual({
       retenus: [],
       reportes: [],
@@ -136,14 +158,23 @@ describe("choisirCorrections", () => {
 
   it("à égalité de juge et de gravité : position dans le texte, puis ordre reçu", () => {
     const r = choisirCorrections(
-      [juge("V-voix", charge("Le café du coin", "important"), charge("Le port ouvre", "important"))],
+      [
+        juge(
+          "V-voix",
+          charge("Le café du coin", "important"),
+          charge("Le port ouvre", "important"),
+        ),
+      ],
       TEXTE,
     );
     expect(r.retenus.map((c) => c.quote)).toEqual(["Le port ouvre", "Le café du coin"]);
   });
 
   it("normalise apostrophes et espaces pour retrouver la citation", () => {
-    const r = choisirCorrections([juge("V-voix", charge("L’été   est  là", "mineur"))], "Voici : l'été est là.");
+    const r = choisirCorrections(
+      [juge("V-voix", charge("L’été   est  là", "mineur"))],
+      "Voici : l'été est là.",
+    );
     expect(r.retenus).toHaveLength(1);
   });
 

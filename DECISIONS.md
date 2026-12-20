@@ -8119,3 +8119,18 @@ Non fait ou non branché :
 - **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
+
+## D-192 — Une liste unique et courte de corrections (5.3-A, partie A)
+
+- **Quoi** : `apps/worker/src/clarte/choix-corrections.ts` (module pur, non branché) : reçoit les
+  reproches de tous les juges refusants, écarte ceux dont la citation a disparu du texte, fusionne
+  les doublons (citations normalisées égales ou emboîtées ; le mieux classé garde le reproche, les
+  autres vont dans `aussi`), classe et retient au plus 5 reproches (`REPROCHES_MAX`), le reste est
+  reporté sans perte.
+- **Ordre** : `X-exactitude` majeur puis important d'abord ; ensuite tous les autres par gravité ;
+  à égalité : `X-exactitude`, `L12-clarte`, `H-harmonie`, `V-voix`, `L-lecteur`, juge inconnu en
+  dernier ; puis position de la citation, puis ordre reçu. Un fait `mineur` n'est pas prioritaire.
+- **`bloquantsSeulement`** : seuls les `majeur` d'un juge autre que `L-lecteur` sont retenus.
+- **Pourquoi** : `chargesDesVerdicts` sert huit reproches sans dédoublonner, dans l'ordre des juges.
+- **Impact** : aucun (aucun fichier existant modifié hors ce journal). Le nombre de tours se lit en
+  base (partie B, après 5.2-B et 4b.1). Fiche d'avancement : `partiel`, jamais « fait ».
