@@ -104,4 +104,37 @@ describe("jugerPages", () => {
     expect(r.etat).toBe("echoue");
     expect(r.defauts.map((d) => d.code)).toEqual(["figure_absente"]);
   });
+
+  it("EPUB sans corpsMinPt : pas « non mesuré » ; papier sans corpsMinPt : non mesuré", () => {
+    const m = [{ ...saine(1), corpsMinPt: null }];
+    expect(jugerPages("epub", 1, m).etat).toBe("reussi");
+    expect(jugerPages("papier", 1, m).etat).toBe("non_fait");
+  });
+
+  it("nombre non fini : non mesuré, jamais réussi", () => {
+    for (const v of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(jugerPages("papier", 1, [{ ...saine(1), corpsMinPt: v }]).etat).toBe("non_fait");
+      expect(jugerPages("papier", 1, [{ ...saine(1), tauxEncre: v }]).etat).toBe("non_fait");
+      const f = [{ figKey: "f", chargee: true, dpi: v, texteMinPt: 9 }];
+      expect(jugerPages("papier", 1, [{ ...saine(1), figures: f }]).etat).toBe("non_fait");
+      const t = [{ figKey: "f", chargee: true, dpi: 300, texteMinPt: v }];
+      expect(jugerPages("papier", 1, [{ ...saine(1), figures: t }]).etat).toBe("non_fait");
+      const d = [{ element: "p", depassementMm: v }];
+      expect(jugerPages("papier", 1, [{ ...saine(1), debordements: d }]).etat).toBe("non_fait");
+    }
+  });
+
+  it("débordement nul ou négatif : ne bloque pas", () => {
+    const d = [
+      { element: "a", depassementMm: 0 },
+      { element: "b", depassementMm: -2 },
+    ];
+    expect(jugerPages("papier", 1, [{ ...saine(1), debordements: d }]).etat).toBe("reussi");
+  });
+
+  it("page blanche voulue qui porte de l'encre : signalée", () => {
+    const r = jugerPages("papier", 1, [{ ...saine(1), blancheVoulue: true, tauxEncre: 0.3 }]);
+    expect(r.etat).toBe("echoue");
+    expect(r.defauts.map((x) => x.code)).toEqual(["page_blanche_encree"]);
+  });
 });

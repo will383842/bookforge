@@ -41,6 +41,9 @@ export interface SeuilsPages {
 }
 export const SEUILS_PAGES_DEFAUT: SeuilsPages = { dpiMin: 300, policeMinPt: 7, encreVideMax: 0 };
 
+/** Un nombre absent ou non fini (NaN, ±Infinity) est « non mesuré », jamais une valeur. */
+const mesure = (v: number | null): number | null => (v !== null && Number.isFinite(v) ? v : null);
+
 export function jugerPages(
   support: "papier" | "epub",
   pagesAttendues: number,
@@ -67,25 +70,31 @@ export function jugerPages(
 
   for (const m of mesures) {
     for (const d of m.debordements) {
-      bloquant(m.numero, "debordement", `${d.element} dépasse de ${d.depassementMm} mm`);
+      if (!Number.isFinite(d.depassementMm)) {
+        nonMesure.push(`page ${m.numero} : débordement de ${d.element}`);
+      } else if (d.depassementMm > 0) {
+        bloquant(m.numero, "debordement", `${d.element} dépasse de ${d.depassementMm} mm`);
+      }
     }
-    if (m.tauxEncre === null) {
+    const encre = mesure(m.tauxEncre);
+    if (encre === null) {
       nonMesure.push(`page ${m.numero} : taux d'encre`);
-    } else if (m.tauxEncre <= s.encreVideMax && !m.blancheVoulue) {
+    } else if (encre <= s.encreVideMax && !m.blancheVoulue) {
       bloquant(m.numero, "page_vide", "page vide non voulue");
+    } else if (encre > s.encreVideMax && m.blancheVoulue) {
+      bloquant(m.numero, "page_blanche_encree", "page blanche voulue mais elle porte de l'encre");
     }
     if (support === "papier") {
       if (m.enTeteDansMarge === null) nonMesure.push(`page ${m.numero} : en-tête`);
       else if (!m.enTeteDansMarge)
         bloquant(m.numero, "en_tete_hors_marge", "en-tête hors de la marge");
     }
-    if (m.corpsMinPt === null) nonMesure.push(`page ${m.numero} : corps du texte`);
-    else if (support === "papier" && m.corpsMinPt < s.policeMinPt) {
-      bloquant(
-        m.numero,
-        "police_trop_petite",
-        `corps à ${m.corpsMinPt} pt (minimum ${s.policeMinPt})`,
-      );
+    if (support === "papier") {
+      const corps = mesure(m.corpsMinPt);
+      if (corps === null) nonMesure.push(`page ${m.numero} : corps du texte`);
+      else if (corps < s.policeMinPt) {
+        bloquant(m.numero, "police_trop_petite", `corps à ${corps} pt (minimum ${s.policeMinPt})`);
+      }
     }
     for (const f of m.figures) {
       if (!f.chargee) {
@@ -93,16 +102,21 @@ export function jugerPages(
         continue;
       }
       if (support !== "papier") continue;
-      if (f.dpi === null) nonMesure.push(`page ${m.numero} : résolution de ${f.figKey}`);
-      else if (f.dpi < s.dpiMin) {
+      const dpi = mesure(f.dpi);
+      const texte = mesure(f.texteMinPt);
+      if (f.texteMinPt !== null && texte === null) {
+        nonMesure.push(`page ${m.numero} : taille du texte de ${f.figKey}`);
+      }
+      if (dpi === null) nonMesure.push(`page ${m.numero} : résolution de ${f.figKey}`);
+      else if (dpi < s.dpiMin) {
         bloquant(
           m.numero,
           "image_basse_resolution",
-          `${f.figKey} à ${f.dpi} DPI (minimum ${s.dpiMin})`,
+          `${f.figKey} à ${dpi} DPI (minimum ${s.dpiMin})`,
         );
       }
-      if (f.texteMinPt !== null && f.texteMinPt < s.policeMinPt) {
-        bloquant(m.numero, "police_trop_petite", `texte de ${f.figKey} à ${f.texteMinPt} pt`);
+      if (texte !== null && texte < s.policeMinPt) {
+        bloquant(m.numero, "police_trop_petite", `texte de ${f.figKey} à ${texte} pt`);
       }
     }
   }
