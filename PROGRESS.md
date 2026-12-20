@@ -1262,3 +1262,9 @@ Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, enc
 - Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
+
+## 6.10 — estimer les pages selon le format (branche claude/tache-6-10-estimation-pages)
+
+- Fait : `estimatePageCount` prend le format (modèle par chapitres pairs, étalonné sur 60 rendus réels des quatre formats à 5 000 à 50 000 mots) ; recalcul de la couverture sur le nombre réel, une seule fois, sans appel payant, tolérance ±8 inchangée ; test d'intégration d'étalonnage dans la liste « exigences » du gate.
+- Décisions : D-188 (mesures, limites chiffrées).
+- Dette : `context.ts` garde l'ancien calcul (hors périmètre) ; texte d'étalonnage synthétique, deux vrais livres hors tolérance (+8 à +9 et −10 à −28) ; recalcul non essayé de bout en bout sur une vraie base.

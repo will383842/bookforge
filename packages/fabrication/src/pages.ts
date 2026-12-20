@@ -16,6 +16,7 @@
  */
 
 import { z } from "zod";
+import { FormatInconnuError, type TrimFormatId } from "./formats.js";
 import { KDP_SPECS, type PaperType } from "./kdp-specs.js";
 
 /**
@@ -63,16 +64,55 @@ export const DEFAULT_TRIM: { trimWidthIn: number; trimHeightIn: number; paper: P
 };
 
 /**
+ * Estimation PAR FORMAT (tâche 6.10, D-188), étalonnée sur 60 rendus réels (`pages.mesures.ts`).
+ *
+ * Ce que les rendus ont montré : un chapitre s'ouvre sur un recto, donc il occupe un nombre
+ * PAIR de pages. Le modèle « mots ÷ mots par page + pièces × coût moyen » (celui d'avant)
+ * ne tient pas : à mots égaux, le nombre de pages saute de 40 selon la longueur des
+ * chapitres. Le modèle retenu compte, pour des chapitres de taille égale,
+ * `2 × ⌈mots du chapitre ÷ (2 × mots par page)⌉` pages par chapitre, plus un forfait de pages
+ * fixes (liminaires et fin). Sur les 15 rendus de chaque format, l'écart maximal est de 3
+ * pages (5×8 et 6×9), 7 (poche) et 8 (5,5×8,5).
+ *
+ * `motsParPage` : mots de texte courant d'une page pleine du format. `pagesFixes` : pages
+ * hors chapitres (faux-titre, copyright, avertissement, message, fin).
+ */
+export interface ParametresPages {
+  motsParPage: number;
+  pagesFixes: number;
+}
+
+export const PARAMETRES_PAGES: Readonly<Record<TrimFormatId, ParametresPages>> = {
+  "5x8": { motsParPage: 225, pagesFixes: 9 },
+  "5.5x8.5": { motsParPage: 248, pagesFixes: 4 },
+  "6x9": { motsParPage: 263, pagesFixes: 9 },
+  "4.33x7.09": { motsParPage: 225, pagesFixes: 13 },
+};
+
+/**
+ * Pièces qui ne sont pas des chapitres dans le compte `assembledPieceCount` : faux-titre,
+ * copyright, avertissement, message aux lecteurs (les quatre du livre de test).
+ */
+export const PIECES_HORS_CHAPITRES = 4;
+/** Mots des pièces hors chapitres (avertissement et message du livre de test). */
+const MOTS_HORS_CHAPITRES = 300;
+
+/**
  * Estimation, bornée par le minimum KDP. `assembledPieceCount` est le nombre de pièces
  * du livre ASSEMBLÉ (liminaires comprises — docs/09 §1) : chacune ouvre sur un recto et
  * pèse bien plus qu'une simple page de texte.
+ *
+ * `trimFormat` absent = livre d'avant le choix du format : le calcul historique (6×9, D-157),
+ * inchangé. Un format inconnu est refusé, jamais ramené au 6×9.
  */
 export function estimatePageCount(
   totalWords: number,
   assembledPieceCount: number = DEFAULT_ASSEMBLED_PIECES,
+  trimFormat?: TrimFormatId,
 ): number {
   const mots = z.number().finite().nonnegative().parse(totalWords);
   const pieces = z.number().int().finite().nonnegative().parse(assembledPieceCount);
+  if (trimFormat !== undefined) return estimerParFormat(mots, pieces, trimFormat);
   // `ceil` sur la SOMME : le coût d'ouverture est fractionnaire depuis D-089 (1,2 page
   // par pièce en moyenne), et un compte de pages n'est jamais une fraction.
   return Math.max(
@@ -81,4 +121,13 @@ export function estimatePageCount(
       Math.ceil(mots / WORDS_PER_PRINT_PAGE) + pieces * PAGES_PER_PIECE_OPENING + FIXED_FRONT_PAGES,
     ),
   );
+}
+
+function estimerParFormat(mots: number, pieces: number, trimFormat: TrimFormatId): number {
+  if (!Object.hasOwn(PARAMETRES_PAGES, trimFormat)) throw new FormatInconnuError(trimFormat);
+  const { motsParPage, pagesFixes } = PARAMETRES_PAGES[trimFormat];
+  const chapitres = Math.max(1, pieces - PIECES_HORS_CHAPITRES);
+  const motsParChapitre = Math.max(0, mots - MOTS_HORS_CHAPITRES) / chapitres;
+  const pagesParChapitre = 2 * Math.ceil(motsParChapitre / (2 * motsParPage));
+  return Math.max(KDP_SPECS.minPageCount, pagesFixes + chapitres * pagesParChapitre);
 }
