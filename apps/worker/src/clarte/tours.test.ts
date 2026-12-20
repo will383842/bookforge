@@ -89,6 +89,12 @@ describe("meilleureVersion", () => {
   it("à égalité, la plus ancienne, quel que soit l'ordre", () => {
     expect(meilleureVersion([v(3, 1, 7), v(1, 1, 7), v(2, 1, 7)])?.version).toBe(1);
   });
+  it("une note illisible est refusée, jamais choisie en silence", () => {
+    for (const mauvaise of [v(1, Number.NaN, 7), v(1, -1, 7), v(1, 0.5, 7), v(1, 0, Number.NaN)]) {
+      expect(() => meilleureVersion([mauvaise, v(2, 0, 9)])).toThrow(RangeError);
+      expect(() => meilleureVersion([v(2, 0, 9), mauvaise])).toThrow(RangeError);
+    }
+  });
   it("ne modifie pas l'entrée", () => {
     const e = [v(2, 1, 7), v(1, 1, 7)];
     const copie = structuredClone(e);
@@ -117,6 +123,19 @@ describe("marques et correctionsFaites", () => {
       marqueRestauration("r1"),
     ]);
     expect(m.size).toBe(5);
+  });
+
+  it("refuse un numéro de correction qui ne serait jamais compté", () => {
+    for (const n of [0, -1, 1.5, Number.NaN]) {
+      expect(() => marqueCorrection("chapitre", n, "r1")).toThrow(RangeError);
+    }
+  });
+
+  it("ignore une marque dont le numéro n'est pas un entier à partir de 1", () => {
+    for (const n of ["0", "-1", "1.5", "x", ""]) {
+      const vs = [ecrit(1), { version: 2, producedBy: `correction:chapitre:${n}:r1` }];
+      expect(correctionsFaites(vs, "chapitre", "r1")).toBe(0);
+    }
   });
 
   it("compte les corrections de l'étage et du run", () => {
@@ -179,6 +198,8 @@ describe("defautRepete", () => {
   });
   it("même juge et même critère exigés", () => {
     expect(defautRepete([r(1, "J", "c"), r(2, "K", "c"), r(3, "J", "d")])).toBeUndefined();
+    expect(defautRepete([r(1, "J", "c"), r(2, "K", "c"), r(3, "L", "c")])).toBeUndefined();
+    expect(defautRepete([r(1, "J", "c"), r(2, "J", "d"), r(3, "J", "e")])).toBeUndefined();
   });
   it("à plusieurs candidats, le plus répandu puis l'ordre alphabétique", () => {
     const refus = [
@@ -192,5 +213,7 @@ describe("defautRepete", () => {
     ];
     expect(defautRepete(refus)?.judgeKey).toBe("A");
     expect(defautRepete(refus.slice(0, 3))?.judgeKey).toBe("B");
+    expect(defautRepete(refus.slice(0, 6))?.judgeKey).toBe("A");
+    expect(defautRepete(refus.slice(0, 6).reverse())?.judgeKey).toBe("A");
   });
 });

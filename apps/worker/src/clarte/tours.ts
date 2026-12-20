@@ -57,10 +57,17 @@ export interface VersionJugee {
   moyenne: number;
 }
 
-/** Moins de bloquants, puis meilleure moyenne ; à égalité, la plus ANCIENNE. */
+/**
+ * Moins de bloquants, puis meilleure moyenne ; à égalité, la plus ANCIENNE.
+ * Une note illisible lève `RangeError` : elle ne doit jamais faire gagner une version.
+ */
 export function meilleureVersion(versions: readonly VersionJugee[]): VersionJugee | undefined {
   let meilleure: VersionJugee | undefined;
   for (const v of versions) {
+    entierPositif(v.bloquants, "bloquants");
+    if (!Number.isFinite(v.moyenne)) {
+      throw new RangeError(`moyenne doit être un nombre (reçu ${String(v.moyenne)})`);
+    }
     if (
       meilleure === undefined ||
       v.bloquants < meilleure.bloquants ||
@@ -83,7 +90,11 @@ export interface VersionEcrite {
 const PREFIXE_CORRECTION = "correction:";
 const PREFIXE_RESTAURATION = "restauration:";
 
+/** `numero` commence à 1 : un autre numéro ne serait pas compté par `correctionsFaites`. */
 export function marqueCorrection(etage: Etage, numero: number, runId: string): string {
+  if (!Number.isInteger(numero) || numero < 1) {
+    throw new RangeError(`numero doit être un entier à partir de 1 (reçu ${String(numero)})`);
+  }
   return `${PREFIXE_CORRECTION}${etage}:${String(numero)}:${runId}`;
 }
 
@@ -115,7 +126,7 @@ export function correctionsFaites(
     const m = v.producedBy;
     if (!m.startsWith(debut) || !m.endsWith(fin)) continue;
     const numero = m.slice(debut.length, m.length - fin.length);
-    if (/^\d+$/.test(numero)) total++;
+    if (/^[1-9]\d*$/.test(numero)) total++;
   }
   return total;
 }
