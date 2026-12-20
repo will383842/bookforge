@@ -2,11 +2,9 @@
  * Une correction est-elle posée toute seule, ou proposée à l'auteur ? (5.5-A1, PR 56 huitième
  * passage, D-190.)
  *
- * LISTE FERMÉE de deux cas automatiques ; tout le reste est « à valider » :
- *
- * 1. Typographie : après `normaliserLigne` (une seule fonction), l'avant et l'après sont
- *    identiques caractère par caractère, et aucun caractère modifié ne touche un chiffre.
- * 2. Suppression d'une phrase entière : traitée par `corrections-faits.ts`, sans passer ici.
+ * UN SEUL cas automatique, la typographie : après `normaliserLigne` (une seule fonction), l'avant
+ * et l'après sont identiques caractère par caractère, et aucun caractère modifié ne touche un
+ * chiffre. Tout le reste, toute suppression comprise, est « à valider » (neuvième passage).
  *
  * Plus aucun lexique, aucune liste de mots : un nom propre, un mot commun, un nombre ou un signe
  * corrigé est toujours proposé à l'auteur. Fonction pure : ni base, ni réseau, ni horloge.
