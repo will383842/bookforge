@@ -567,6 +567,33 @@ test("« Ton livre est prêt » apparaît quand le contrat accepte la commande, 
   await expect(page.getByTestId("lancement-absent")).toBeVisible();
 });
 
+test("une commande que le contrat refuse montre la raison, jamais « Ton livre est prêt »", async ({
+  page,
+}) => {
+  await commencer(page);
+  await page.getByLabel("Titre du livre").fill("Contrat refusé");
+  await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
+  await continuer(page);
+  await page.getByLabel("De quoi parle le livre ?").fill("Un sujet.");
+  await page.getByLabel("Pour qui est ce livre ?").fill("Un lecteur.");
+  await continuer(page);
+  await page.getByRole("radio", { name: /Guide pratique/ }).check();
+  await continuer(page);
+  await page.getByRole("radio", { name: /Williams Jullin/ }).check();
+  await continuer(page);
+  // Filet de sécurité (D-189) : chaque histoire est permise, mais un caractère de contrôle
+  // s'écrit sur six caractères en JSON, donc l'ensemble dépasse la taille de la commande.
+  for (let i = 1; i <= 12; i++) {
+    await page.getByRole("button", { name: "Ajouter une histoire" }).click();
+    await page.getByLabel(`Histoire ${i}`, { exact: true }).fill("\u0001".repeat(2000));
+  }
+  await expect(statut(page)).toHaveAttribute("data-statut", "enregistre");
+  for (let i = 0; i < 4; i++) await continuer(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Tout est bon ?" })).toBeVisible();
+  await expect(page.getByTestId("refus-contrat")).toContainText(/histoires/i);
+  await expect(page.getByTestId("lancement-absent")).toHaveCount(0);
+});
+
 test("un disque qui ne répond pas n'est pas annoncé comme un brouillon disparu", async ({
   page,
 }) => {
