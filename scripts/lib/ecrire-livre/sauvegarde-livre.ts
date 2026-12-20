@@ -157,6 +157,30 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
     marques.push(archive);
   };
 
+  /**
+   * PR 63, finitions M1 : à la fin de `reprendre`, l'archive qu'elle vient de déposer porte les
+   * provisions, et aucun appel payant n'est parti depuis. Sa marque n'a donc plus de raison d'être :
+   * la laisser ouverte ferait payer une provision de plus (6 $) à CHAQUE relance sortie avant
+   * `ouvrir`. On ferme les marques posées par CE processus, et elles seules, et seulement avec la
+   * preuve que l'archive est bien dans le dépôt. `ouvrir` redépose toujours une archive fraîche et
+   * marquée avant le premier appel payant (la marque fermée de ce passage compte comme « déjà posée »).
+   * Marque impossible à fermer : elle reste ouverte, au pire une provision de trop, jamais de perte.
+   */
+  const fermerMarquesDeLaReprise = async (): Promise<void> => {
+    if (derniere === null || !marques.includes(derniere)) return;
+    const presentes = new Set((await o.depot.lister(o.livre)).map((a) => a.nom));
+    const aFermer = marques.filter((archive) => presentes.has(archive));
+    if (!aFermer.includes(derniere)) return;
+    for (const archive of aFermer) {
+      try {
+        await o.depot.fermerOuverture(o.livre, archive, o.passage);
+        marques.splice(marques.indexOf(archive), 1);
+      } catch {
+        avertir("Une ouverture de la reprise n'a pas pu être fermée.");
+      }
+    }
+  };
+
   const sauvegardeur = creerSauvegardeur({
     executer: async ({ finale }) => {
       const depense = await depenseTotaleNano(o.prisma, o.livre);
@@ -244,8 +268,12 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
         o.noterSauvegarde(await depenseTotaleNano(o.prisma, o.livre));
         // Les provisions ne sont dans aucune archive : sans cette sauvegarde, une nouvelle coupure
         // les ferait recalculer (c'est sûr, mais l'argent incertain resterait invisible).
-        if (provisions > 0 && !(await sauvegardeur.fin({ finale: false }))) {
-          avertir("Les provisions n'ont pas pu être sauvegardées : elles seront recalculées.");
+        if (provisions > 0) {
+          if (await sauvegardeur.fin({ finale: false })) {
+            await fermerMarquesDeLaReprise();
+          } else {
+            avertir("Les provisions n'ont pas pu être sauvegardées : elles seront recalculées.");
+          }
         }
         return { nom: reprise.nom, manifeste, provisions, avertissements: reprise.avertissements };
       } finally {

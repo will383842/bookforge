@@ -1180,3 +1180,158 @@ describe("PR 63 (2e passage) point 4 : reprise sans aucun appel payant", () => {
     expect((await depot.listerOuvertures(livre)).some((o) => !o.fermee)).toBe(true);
   }, 240_000);
 });
+
+describe("PR 63, finitions M1 : les provisions ne s'empilent pas quand l'écriture sort avant `ouvrir`", () => {
+  it("5 $ réels, une coupure, puis 11 relances sorties avant `ouvrir` : les provisions restent constantes", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    const reel = await payer(creerGardeDepense(db, { bookId: livre }), runId, 5n * D, 5n * D);
+    await perdreLaMachine(db);
+
+    for (let passage = 2; passage <= 12; passage += 1) {
+      const reprise = glue(db, options, livre, passage, depot);
+      const r = await reprise.reprendre({ dejaCommence: true });
+      // La première relance provisionne la coupure (6 $) ; les 10 suivantes n'ajoutent rien.
+      expect(r.provisions).toBe(passage === 2 ? 1 : 0);
+      const connue = await depenseTotaleNano(db, livre);
+      expect(connue).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+      expect(connue >= reel).toBe(true);
+      await perdreLaMachine(db); // l'écriture sort avant `ouvrir`, la machine est perdue
+    }
+  }, 900_000);
+
+  it("relances avec le MÊME numéro de passage : les provisions ne s'empilent pas non plus", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    await glue(db, options, livre, 1, depot).ouvrir();
+    await payer(creerGardeDepense(db, { bookId: livre }), runId, 5n * D, 5n * D);
+    await perdreLaMachine(db);
+    for (let i = 0; i < 4; i += 1) {
+      await glue(db, options, livre, 2, depot).reprendre({ dejaCommence: true });
+      expect(await depenseTotaleNano(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+      await perdreLaMachine(db);
+    }
+  }, 600_000);
+
+  it("une relance qui écrit puis est coupée reste couverte (fermer les marques de la reprise ne retire rien)", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    await glue(db, options, livre, 1, depot).ouvrir();
+    let reel = await payer(creerGardeDepense(db, { bookId: livre }), runId, 5n * D, 5n * D);
+    await perdreLaMachine(db);
+
+    // Deux relances sorties avant `ouvrir`.
+    for (const passage of [2, 3]) {
+      await glue(db, options, livre, passage, depot).reprendre({ dejaCommence: true });
+      await perdreLaMachine(db);
+    }
+    // Une relance qui va jusqu'au bout de `ouvrir`, dépense 4 $, et est coupée.
+    const reprise = glue(db, options, livre, 4, depot);
+    await reprise.reprendre({ dejaCommence: true });
+    const ecrire = glue(db, options, livre, 4, depot, {
+      derniere: reprise.derniere,
+      commitEnregistre: reprise.commitDuLivre(),
+    });
+    await ecrire.ouvrir();
+    reel += await payer(creerGardeDepense(db, { bookId: livre }), runId, 4n * D, 4n * D);
+    await perdreLaMachine(db);
+
+    const suite = glue(db, options, livre, 5, depot);
+    expect((await suite.reprendre({ dejaCommence: true })).provisions).toBe(1);
+    const connue = await depenseTotaleNano(db, livre);
+    expect(connue).toBe(2n * ENVELOPPE_SAUVEGARDE_NANO);
+    expect(connue >= reel).toBe(true);
+  }, 600_000);
+
+  it("`ouvrir` dépose une archive fraîche et marquée après une reprise dont la marque a été fermée (même processus)", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    await glue(db, options, livre, 1, depot).ouvrir();
+    await perdreLaMachine(db);
+    const g = glue(db, options, livre, 2, depot);
+    await g.reprendre({ dejaCommence: true });
+    const avant = (await depot.lister(livre)).length;
+    await g.ouvrir();
+    expect((await depot.lister(livre)).length).toBe(avant + 1);
+    const recente = (await depot.lister(livre))[0]!.nom;
+    const marque = (await depot.listerOuvertures(livre)).find(
+      (o) => o.sauvegarde === recente && o.passage === 2,
+    );
+    expect(marque?.fermee).toBe(false);
+  }, 300_000);
+});
+
+describe("PR 63, finitions point 4 : reprise à vide, jamais de marque fermée sans preuve", () => {
+  function espion(depot: DepotMemoire, regle: { echecDepot: boolean; mortApres: boolean }) {
+    const fermetures: string[] = [];
+    const proxy = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "fermerOuverture") {
+          return async (...a: [string, string, number]) => {
+            fermetures.push(a[1]);
+            return cible.fermerOuverture(...a);
+          };
+        }
+        if (cle === "deposer") {
+          return async (...a: Parameters<DepotMemoire["deposer"]>) => {
+            if (regle.echecDepot) throw new Error("envoi coupé");
+            const r = await cible.deposer(...a);
+            if (regle.mortApres) throw new Error("la machine meurt");
+            return r;
+          };
+        }
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+    return { proxy, fermetures };
+  }
+
+  async function coupure(ctx: TestContext) {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    await glue(db, options, livre, 1, depot).ouvrir();
+    await payer(creerGardeDepense(db, { bookId: livre }), runId, 5n * D, 5n * D);
+    await perdreLaMachine(db);
+    return { db, options, livre, depot };
+  }
+
+  it("la sauvegarde des provisions échoue : aucune marque n'est fermée", async (ctx) => {
+    const { db, options, livre, depot } = await coupure(ctx);
+    const regle = { echecDepot: true, mortApres: false };
+    const { proxy, fermetures } = espion(depot, regle);
+    const r = await glue(db, options, livre, 2, proxy).reprendre({ dejaCommence: true });
+    expect(r.provisions).toBe(1);
+    expect(fermetures).toEqual([]);
+    expect((await depot.listerOuvertures(livre)).every((o) => !o.fermee)).toBe(true);
+  }, 300_000);
+
+  it("l'envoi réussit mais le processus meurt avant la confirmation : la marque reste ouverte", async (ctx) => {
+    const { db, options, livre, depot } = await coupure(ctx);
+    const { proxy, fermetures } = espion(depot, { echecDepot: false, mortApres: true });
+    await glue(db, options, livre, 2, proxy).reprendre({ dejaCommence: true });
+    expect(fermetures).toEqual([]);
+    expect((await depot.listerOuvertures(livre)).some((o) => !o.fermee)).toBe(true);
+  }, 300_000);
+
+  it("reprise sans provision (livre déjà fermé proprement) : aucune fermeture n'est tentée", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    await p1.sauvegarderFin({ finale: false, propre: true });
+    await perdreLaMachine(db);
+    const { proxy, fermetures } = espion(depot, { echecDepot: false, mortApres: false });
+    const r = await glue(db, options, livre, 2, proxy).reprendre({ dejaCommence: true });
+    expect(r.provisions).toBe(0);
+    expect(fermetures).toEqual([]);
+  }, 300_000);
+});
