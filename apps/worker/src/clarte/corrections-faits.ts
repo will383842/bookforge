@@ -289,24 +289,35 @@ const RE_NUM = new RegExp(
   "gu",
 );
 const RE_JOUR_MOIS = new RegExp(
-  `${SANS_LETTRE_AVANT}(\\d{1,2})(?:er|st|nd|rd|th)?\\s+(?:of\\s+)?(${MOIS_RE})\\.?(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
+  `${SANS_LETTRE_AVANT}(\\d{1,2})(?:er|st|nd|rd|th)?\\s+(?:of\\s+)?(${MOIS_RE})(\\.?)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
   "giu",
 );
 const RE_MOIS_ANNEE = new RegExp(
-  `${SANS_LETTRE_AVANT}(${MOIS_RE})\\.?,?\\s+(\\d{4})${SANS_LETTRE_APRES}`,
+  `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?),?\\s+(\\d{4})${SANS_LETTRE_APRES}`,
   "giu",
 );
 const RE_MOIS_JOUR = new RegExp(
-  `${SANS_LETTRE_AVANT}(${MOIS_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
+  `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?)\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
   "giu",
 );
 const RE_MOIS_SEUL = new RegExp(
   `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?)${SANS_LETTRE_APRES}`,
   "giu",
 );
-/** Mots qui sont aussi des mots courants : un mois seulement à côté d'un nombre ou après « en »… */
-const MOIS_AMBIGUS = new Set(["may", "mars", "sept"]);
-const RE_MOIS_ROUTE = /(?:^|[^\p{L}])(?:en|in|de|of|le)\s+$/iu;
+/**
+ * Un nom de mois est-il un mois ? « mars » et « mai » minuscules, oui, toujours. « Mars » et
+ * « Mai » avec majuscule seulement voisins d'un nombre de date (jour avant, année après), ce que
+ * les motifs à jour ou à année garantissent : seul le mois isolé les écarte. « sept » sans point
+ * seulement suivi d'une année. En anglais « march » et « may » minuscules sont des mots.
+ */
+function moisReconnu(brut: string, point: string, annee: boolean, isole: boolean): boolean {
+  const nom = brut.toLowerCase();
+  const majuscule = brut !== nom;
+  if (nom === "march" || nom === "may") return majuscule;
+  if ((nom === "mars" || nom === "mai") && majuscule) return !isole;
+  if (nom === "sept") return point === "." || annee;
+  return true;
+}
 /** Année écrite d'un bloc (1000 à 2100), sans séparateur ni décimale à côté. */
 const RE_ANNEE = new RegExp(
   `(?<![\\d\\p{L}])(?<!\\d[${ESP}.,])(?:1\\d{3}|20\\d{2}|2100)(?!\\d)(?![.,]\\d)(?![${ESP}]\\d{3}(?!\\d))`,
@@ -353,32 +364,30 @@ function lireDates(
     return lectures;
   });
   consommer(RE_JOUR_MOIS, (m) => {
+    if (!moisReconnu(m[2] ?? "", m[3] ?? "", m[4] !== undefined, false)) return null;
     const j = Number(m[1]);
     const mo = MOIS[(m[2] ?? "").toLowerCase()] ?? 0;
-    return valide(j, mo) ? [avecAnnee(j, mo, m[3])] : [];
+    return valide(j, mo) ? [avecAnnee(j, mo, m[4])] : [];
   });
-  consommer(RE_MOIS_ANNEE, (m) => [
-    avecAnnee(undefined, MOIS[(m[1] ?? "").toLowerCase()] ?? 0, m[2]),
-  ]);
+  consommer(RE_MOIS_ANNEE, (m) =>
+    moisReconnu(m[1] ?? "", m[2] ?? "", true, false)
+      ? [avecAnnee(undefined, MOIS[(m[1] ?? "").toLowerCase()] ?? 0, m[3])]
+      : null,
+  );
   if (!francais) {
     consommer(RE_MOIS_JOUR, (m) => {
-      const j = Number(m[2]);
+      if (!moisReconnu(m[1] ?? "", m[2] ?? "", m[4] !== undefined, false)) return null;
+      const j = Number(m[3]);
       const mo = MOIS[(m[1] ?? "").toLowerCase()] ?? 0;
-      return valide(j, mo) ? [avecAnnee(j, mo, m[3])] : [];
+      return valide(j, mo) ? [avecAnnee(j, mo, m[4])] : [];
     });
   }
-  // Mois seul (« en juin », « avr. ») : date partielle, même règle que les dates entières.
-  consommer(RE_MOIS_SEUL, (m) => {
-    const nom = (m[1] ?? "").toLowerCase();
-    if (MOIS_AMBIGUS.has(nom) && !(nom === "sept" && m[2] === ".")) {
-      const deb = m.index ?? 0;
-      const avant = reste.slice(0, deb);
-      const apres = reste.slice(deb + m[0].length);
-      const contexte = /\d\s*$/u.test(avant) || /^\s*\d/u.test(apres) || RE_MOIS_ROUTE.test(avant);
-      if (!contexte) return null;
-    }
-    return [{ m: MOIS[nom] ?? 0 }];
-  });
+  // Mois seul (« en juin », « avr. ») : date partielle, refusée comme toute date incomplète.
+  consommer(RE_MOIS_SEUL, (m) =>
+    moisReconnu(m[1] ?? "", m[2] ?? "", false, true)
+      ? [{ m: MOIS[(m[1] ?? "").toLowerCase()] ?? 0 }]
+      : null,
+  );
   consommer(RE_ANNEE, (m) => [{ a: Number(m[0]) }]);
   dates.sort((x, y) => x.deb - y.deb);
   return { dates, reste, texte };

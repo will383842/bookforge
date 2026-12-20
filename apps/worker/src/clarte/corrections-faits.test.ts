@@ -1499,3 +1499,70 @@ describe("PR 56 troisième passage, point 1 : une seule règle pour les dates", 
     expect(jourMois.corrections).toEqual([]);
   });
 });
+
+describe("PR 56 troisième passage, point 2 : « mars », « mai », « sept », « march », « may »", () => {
+  const FAIT = [fait("d", "Ouverte en mars 2021.")];
+  it.each([
+    ["Il travaille depuis juin.", "Il travaille depuis mars."],
+    ["Il travaille depuis juin.", "Il travaille depuis mai."],
+    ["Fermé début juin.", "Fermé début mars."],
+    ["Ouvert de janvier à juin.", "Ouvert de janvier à mars."],
+  ])(
+    "en français, « %s » → « %s » : mars et mai minuscules sont toujours un mois",
+    (avant, apres) => {
+      const p = sur(`Début. ${avant} Fin.`, { claim: avant, suggestedText: apres }, FAIT);
+      expect(p.corrections).toEqual([]);
+      expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    },
+  );
+  it("« Mars » majuscule n'est un mois que voisin d'un nombre de date", () => {
+    const faits = [fait("m", "Le rayon de Mars vaut 3 390 km.")];
+    const ok = sur(
+      "Début. Le rayon de Mars vaut 3 000 km. Fin.",
+      {
+        claim: "Le rayon de Mars vaut 3 000 km.",
+        suggestedText: "Le rayon de Mars vaut 3 390 km.",
+      },
+      faits,
+    );
+    expect(ok.corrections).toHaveLength(1);
+    const mois = sur(
+      "Début. Ouverte le 4 juin 2020. Fin.",
+      { claim: "4 juin 2020", suggestedText: "4 Mars 2020" },
+      [fait("d", "Ouverte le 4 mars 2021.")],
+    );
+    expect(mois.corrections).toEqual([]);
+  });
+  it("« sept » sans point n'est un mois que suivi d'une année", () => {
+    const amis = sur(
+      "Début. Ils partent en six groupes. Fin.",
+      { claim: "en six groupes", suggestedText: "en sept groupes" },
+      [fait("g", "Ils partent en sept groupes.")],
+    );
+    expect(amis.corrections).toHaveLength(1);
+    const mois = sur(
+      "Début. Ouverte en juin 2020. Fin.",
+      { claim: "Ouverte en juin 2020.", suggestedText: "Ouverte en sept 2020." },
+      [fait("d", "Ouverte en mars 2021.")],
+    );
+    expect(mois.corrections).toEqual([]);
+  });
+  it("en anglais, « march » et « may » minuscules ne sont pas des mois ; « March » et « May » en sont", () => {
+    const sans = sur(
+      "Start. The army can walk. End.",
+      { claim: "The army can walk.", suggestedText: "The army may march." },
+      [fait("a", "The army may march.")],
+      "en",
+    );
+    expect(sans.corrections).toHaveLength(1);
+    for (const mot of ["March", "May"]) {
+      const mois = sur(
+        "Start. It opened in June. End.",
+        { claim: "It opened in June.", suggestedText: `It opened in ${mot}.` },
+        [fait("d", "It opened in April 2021.")],
+        "en",
+      );
+      expect(mois.corrections).toEqual([]);
+    }
+  });
+});
