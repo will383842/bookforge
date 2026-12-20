@@ -1356,3 +1356,17 @@ Relecture Opus de `aba3779` : NON. B1 est corrigé et prouvé, m2 aussi, l'argen
 6. **Boucle sans changement (décision du pilote, argent)** : en `clarte` seulement, si après les passes le texte est identique et qu'aucune passe n'a rien changé (toutes abstenues), ne pas rejouer W1 et W3 sur le même texte : demander l'arbitrage tout de suite. L'ancienne chaîne garde son comportement. Test rouge d'abord (toutes les passes s'abstiennent : une seule boucle payée, puis arbitrage). Une ligne dans D-196.
 
 Un commit par point, test rouge d'abord, aucune nouvelle PR, Prettier sur les fichiers touchés.
+
+## PR 56, onzième passage
+
+Relecture Opus de `fdefbc2` : NON, un seul bloquant. Les 7 points sont faits, 278 tests verts, chaque mutation rougit son test.
+
+**Arbitrage du pilote.**
+
+1. **Bloquant, débuts d'adresse** (`corrections-faits.ts` ~121, `ADRESSE`) : seuls `http`, `https`, `ftp` et `www` sont reconnus. « Voir  git://depot.fr/x ici. » devient « git ://… », « tel:+33123 » devient « tel :+33123 ». Élargir : `\b\p{L}[\p{L}\p{N}+.-]*:\/\/\S+` et `\b(?:mailto|tel|sms|geo|urn|data|magnet|xmpp):\S+`. En plus, dans `toucheUneAdresse` : un `:` collé à un caractère autre qu'une espace (`/`, `+`, chiffre, lettre) au bord du passage → « à valider ». Tests : `git://`, `tel:`, `mailto:` dans les tests du point 2 et dans l'oracle de `a-valider.general.test.ts`.
+2. **Contrôle final des ancres** (boucle ~628-739) : après la boucle, refaire un contrôle de chaque ancre en attente sur le texte corrigé ; si l'une est double, retirer la proposition en `passage-ambigu` (le motif existant). La branche ~711-720, qui ne peut pas s'exécuter, est retirée ou devient ce contrôle final. Test qui force le cas (borne de boucle épuisée, par exemple en la rendant injectable dans le test).
+3. **Double ponctuation** (~465-470) : refuser aussi devant `?`, `!`, `…` (`/[.!?…]/.test(contenu.charAt(fin))`), avec un test ; motif ou détail « double ponctuation » au lieu de `phrase-incomplete` si le type le permet sans toucher `packages/shared`, sinon le détail seulement.
+4. **Point 5 du dixième passage** : ajouter le même cas passé par `preparerCorrections` si c'est simple ; sinon le dire dans PROGRESS.
+5. **D-190 et PROGRESS** : une demi-phrase par point, exactes (débuts d'adresse reconnus, contrôle final des ancres, double ponctuation).
+
+Un commit par point, test rouge d'abord, Prettier sur les fichiers touchés.
