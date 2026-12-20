@@ -1214,3 +1214,116 @@ Tête relue : `cc8aa89f`. Relecture Opus : NON (huit familles de dates ou durée
 7. **D-190 réécrite, courte** : règle, motif, ce qui reste automatique, limites. Retirer de DECISIONS.md et PROGRESS.md les trois lignes hors sujet changées par le formateur.
 
 **Pour 5.5-B** : les constats `a-valider` sont enregistrés avec leurs champs et montrés dans la page de qualité du livre (avant, après, preuve, « Accepter » / « Garder mon texte »). Accepter pose le texte exact affiché, puis fait relire le chapitre. Un livre n'est pas déclaré prêt tant qu'il en reste.
+
+## PR 64, troisième passage
+
+Tête relue : `b07df47d`. Relecture Opus : NON. Aucune acceptation indue (4 000 parcours simulés), migration et ancienne chaîne correctes. Restent deux impasses sans bouton, après une retouche à la main pendant une pause.
+
+**Arbitrage du pilote.** Principe : en `clarte-1`, un texte n'est jugé que par des verdicts portant SON empreinte, et le livre ne s'arrête jamais pour un arbitrage sans au moins un refus réel que l'auteur peut trancher.
+
+1. **D1, relecture d'un texte retouché** (`apps/worker/src/tribunal.ts:625`). Le repli `refus.length > 0 ? refus : derniers` est supprimé. Quand les boucles sont épuisées et qu'au moins un juge bloquant n'a aucun verdict pour l'empreinte du texte courant, on fait UNE boucle de relecture : numéro de boucle suivant, appel des seuls juges qui n'ont pas encore jugé ce texte, AUCUNE correction ni réécriture payée. Cela vaut aussi s'il existait des refus sur l'ancien texte : l'auteur a peut-être retouché pour y répondre, et un accord donné pour l'ancien texte ne compte pas. Ensuite : tous acceptent → convergence ; au moins un refuse → arbitrage des refus de CE texte, avec leurs boutons. Une relecture par empreinte au plus : seule une nouvelle retouche humaine peut en ouvrir une autre. Coupure pendant la relecture : la reprise n'appelle que les juges manquants. Les gardes d'argent et de quota s'appliquent comme ailleurs. Si la liste des refus à arbitrer est vide malgré tout, c'est une erreur de programme : échec explicite de l'étape, jamais une pause qui nomme des juges ayant accepté.
+2. **D3, un seul départage.** Le verdict décisif d'un juge est choisi par UNE fonction de `packages/shared/src/pivot/etat-juges.ts` : empreinte du texte courant d'abord, puis `loop` décroissant, `createdAt` décroissant, `id` décroissant. Utilisée par le tribunal (l.1528), l'écran (`apps/studio/src/lib/verdicts.ts:201`), `scripts/arbitrer-chapitre.ts` et `arbitrateVerdicts`. L'accord est posé sur l'identifiant du verdict rendu par `verdictsArbitrables`, jamais sur un verdict déjà accepté ; un accord visant un verdict qui n'est plus décisif est refusé avec un message clair. L'ancienne chaîne garde ses décisions (test d'or).
+3. **D2** (`apps/worker/src/run.ts:762`) : `ecarterChapitreUn` neutralise aussi `W3:chapitre:1:entree`. Vérifier par recherche que toute clé d'étape du chapitre 1 créée par cette PR est couverte.
+4. **D4** (`tribunal.ts:753-754`) : le message d'arbitrage nomme exactement les juges rendus par `verdictsArbitrables` pour le texte gardé ou restauré.
+5. **Normalisation** : l'empreinte d'un texte retouché dans le Studio, puis enregistré, relu ou restauré, est la même à chaque lecture. Prouver par un test avec espaces finaux, fins de ligne Windows et apostrophes ; sinon normaliser dans `empreinteTexte`, au même endroit pour tous.
+6. **Tests rouges d'abord** : scénarios A et B de D1 ; retouche avec un refus en cours ; D3 dans les deux ordres de lignes ; D2 ; D4. Scénario A : converger en boucle 3, retoucher pendant une pause, reprendre. Scénario B : L12 et H acceptent en boucle 3, quota sur X, retouche, reprise. Puis un test général à graine fixe, au moins 2 000 parcours (refus, quotas, coupures, retouches, accords, restaurations) : aucune convergence avec un juge bloquant en refus ou jamais entendu sur le texte final ; aucun arrêt pour arbitrage sans bouton ; mêmes listes pour le tribunal, l'écran et le script ; aucun appel payé deux fois pour le même juge et la même empreinte ; tout parcours finit.
+7. D-196 mise à jour, courte : relecture d'un texte retouché et règle de départage.
+
+## PR 61, finitions
+
+Tête relue : `8e6f5c0`. Relecture Opus : OUI, aucun défaut bloquant. Ces finitions se font pendant l'attente du contrôle complet, sans rien changer d'autre.
+
+**Arbitrage du pilote.**
+
+1. **Renvoi à un schéma retiré** (`apps/worker/src/clarte/schemas-livre.ts:169-185`) : la phrase n'est supprimée que si elle est SEULE dans son paragraphe, que ce paragraphe n'est pas un élément de liste, et qu'aucune autre balise `{{fig:` ne se trouve dans ce paragraphe ni dans le précédent ou le suivant (hors celle du schéma retiré). Dans tous les autres cas : texte gardé et doute signalé. Tests : « 1. Regarde le schéma ci-dessous. / 2. Débranche… », « Regarde le schéma. Il montre les trois copies. », « Tu hésites ? Regarde le schéma ci-dessous. », deux schémas autour de la même phrase, en français et en anglais.
+2. **Panne de mesure à I2** (`apps/worker/src/execute.ts`, vers 1294-1300, et `rappelDeLEchec`, l. 316) : une panne de l'outil n'est jamais ajoutée à la demande suivante ; la réponse déjà payée est relue. Tests : « panne, bon dessin » et « panne, panne, bon dessin » = 1 appel payé. Reconnaître la panne par un type d'erreur, pas par le texte du message.
+3. **Navigateur mort** (`controle.ts`, `partage ??=`) : oublier le navigateur partagé si son lancement échoue ou s'il se déconnecte ; l'essai suivant en relance un. Test avec un faux lanceur.
+4. **Graphique** (`visuals.ts`, vers 1330) : une régénération coupée relit la réponse payée ; l'`AppEvent` dit « Graphique » pour un graphique.
+5. **`rendreSchemaClarte`** (`visuals.ts:664`) : même règle des trois essais qu'ailleurs avant un retrait.
+6. **Juge de couverture** (`runCoverJudge`, vers 2177) : `passed: true` avec une décision autre que « accepter » = refusé, en `clarte-1` seulement si l'ancienne chaîne en dépend (le dire dans D-197).
+7. **Tests manquants** : police illisible par le VRAI contrôleur (`packages/visuals/src/modeles/controle.ts:153`) ; `approved` remis à faux par `runChartRender` (`visuals.ts:413`) ; empreinte pour `CONTROLE-SCHEMAS`. Chacun doit rougir quand on retire la ligne protégée.
+
+## PR 56, septième passage
+
+Tête relue : `9990293`. Relecture Opus : NON. Ce passage REMPLACE les conditions 1 à 5 du sixième ; le motif `a-valider` et ses champs restent.
+
+**Cause.** Le code cherche ce qui est dangereux et pose tout le reste. Un danger oublié est donc posé en silence (« isn't » retiré, « 5 » devenu « -5 », « peut-être » retiré, « des 1950 » devenu « dès 1950 »). **On inverse : une correction n'est automatique que si elle entre dans une liste fermée de cas sûrs. Tout le reste est « à valider ».** Aucun lexique ne peut plus rendre une correction automatique ; un lexique ne sert qu'à envoyer en plus vers « à valider ».
+
+**Arbitrage du pilote.** Les trois seuls cas automatiques :
+
+1. **Typographie.** Après une normalisation écrite en une seule fonction, l'avant et l'après sont identiques caractère par caractère. La normalisation ne touche que : guillemets droits, courbes et français ; apostrophe droite et courbe ; espaces insécables, fines ou répétées ; espace avant `; : ! ? »` et après `«` ; « ... » et « … » ; « oe » et « œ ». Elle ne touche jamais la casse, les accents, les tirets, la virgule ni le point. Si un caractère modifié touche un caractère `\p{N}` (voisin immédiat, ou séparé par une espace), c'est « à valider ».
+2. **Orthographe d'un nom propre.** UN seul bloc modifié, UN seul mot remplacé par UN seul mot ; les deux commencent par une majuscule, sans chiffre ; ils font au moins 4 lettres ; ils diffèrent d'une seule lettre (ajoutée, retirée ou remplacée), ou seulement par des accents ; le nouveau mot figure tel quel dans la phrase du fait cité et l'ancien n'y figure pas ; le mot n'est pas en début de phrase (abréviations « M. », « Mr. », « Dr. » comprises), ou bien l'ancien mot figure aussi ailleurs dans le chapitre avec sa majuscule hors début de phrase ; aucun des deux n'est dans le lexique du temps. Langue du livre fr ou en, fait cité existant.
+3. **Suppression d'une phrase entière**, avec ses règles actuelles, inchangées.
+
+Un terme commun corrigé, un mot retiré, un accent sur un mot commun, un mot-outil changé : « à valider ».
+
+4. **Contrat `aValider`** : rendre aussi l'ancre unique déjà calculée (`before`, `after`, CF:571), pour que « 250 euros » ne touche jamais « 1 250 euros ». Une correction automatique qui chevauche la phrase d'une proposition en attente est retenue et devient elle aussi « à valider ».
+5. **Code** : supprimer ce que cette règle rend inutile (conditions, `ORDRE_NEGATION`, mots-outils, romains…). Garder le lexique du temps pour le cas 2 seulement. Le module doit devenir nettement plus court.
+6. **Tests.** Un test par contre-exemple B1 à B4, I1, I2 et par mineur de la relecture (tous « à valider »), dont le signe « - » retiré par erreur au sixième passage et le mot du temps hors du passage cité. Des tests positifs : guillemets, apostrophes, « Dupond » → « Dupont ». Test général à graine fixe, au moins 2 000 corrections (remplacer, ajouter, retirer, permuter des mots ; signes, séparateurs, accents, contractions anglaises ; fr et en) : toute correction posée seule doit appartenir à l'un des trois cas selon un oracle écrit à part, sans appeler le module. Chaque condition des cas 1 et 2 retirée seule doit faire rougir au moins un test ; donner la liste des mutations essayées dans PROGRESS.md.
+7. **D-190** réécrite courte : liste fermée, trois cas, limite assumée (« un nom mal orthographié d'une lettre, remplacé par un autre nom voisin présent dans le fait »), et conséquence : plus de propositions à valider, aucune altération silencieuse.
+
+Liste des contre-exemples (à recopier en tests) : « Smith isn't guilty. » → « Smith is guilty. » ; « can't » → « can » ; « He cannot swim » → « He can swim » ; « 5 degrés » → « -5 degrés » et l'inverse ; « 1,5 kg » → « 1-5 kg » ; « 1,200 » → « 1.200 » ; « 30 m² » → « 30 m³ » ; « ½ litre » → « ¼ litre » ; « 10⁶ » → « 10⁹ » ; « ≥ 5 » → « ≤ 5 » ; « Il est peut-être coupable » → « Il est coupable » ; « presque mort » → « mort » ; « La fausse signature » → « La signature » ; « The alleged killer » → « The killer » ; « He hardly spoke » → « He spoke » ; « Environ 300 soldats » → « 300 soldats » ; « La plupart des élèves » → « Les élèves » ; « Nul témoin » → « Un témoin » ; « Il y vit des 1950. » → « Il y vit dès 1950. » ; « pêcheur » → « pécheur » ; « tué » → « tue » ; « En 1450, M. Dupont a ouvert la salle. » → « la halle » ; « En 799 Dupont ouvrit la salle » → « la halle » ; « eleventh » → « twelfth » ; « twenties » → « thirties » ; « Noël » → « Pâques » ; « Moyen Âge » → « Renaissance » ; « des morts » → « des milliers de morts » ; « 30 km » → « 30 m » ; « riche et célèbre » → « riche ou célèbre » ; « Son père » → « Leur père » ; « Dupont a battu Durand » → « Durand a battu Dupont » ; « Paris » → « Lyon ».
+
+## PR 56, huitième passage
+
+**Arbitrage du pilote.** Relecture Opus de `2976619` : NON. Le cas « nom propre » fuit encore (« — Votre frère » devient « — Notre frère », « XVIIe siècle » devient « XVIIIe siècle »). Reconnaître un nom propre à coup sûr demande de comprendre la phrase : on ne répare plus ce cas, **on le supprime**. Cette section remplace le cas 2 du septième passage ; le reste tient.
+
+1. **Deux cas automatiques seulement** : typographie, suppression d'une phrase entière. Toute correction d'un nom propre, même d'une lettre, est « à valider ». Supprimer le code devenu inutile (`nom-un-mot`, `debutDePhrase`, recherche « ailleurs dans le chapitre », lexique du temps s'il ne sert plus) et ses tests ; « Dupond » → « Dupont » devient un test « à valider ».
+2. **Typographie** : retirer l'équivalence « oe » / « œ » (« coefficient », « poem »). Restent guillemets, apostrophes, espaces et « … », jamais à côté d'un chiffre.
+3. **Voisinage d'une proposition en attente** : comparer au PARAGRAPHE entier (la ligne), plus à la phrase. Toute correction automatique, suppression comprise, dans un paragraphe qui porte une proposition en attente est retenue. Plus de découpage à « M. ».
+4. **Suppression d'une phrase** : si les bords de la phrase sont incertains (abréviation ou lettre seule suivie d'un point, dans la phrase ou juste avant), elle est « à valider ».
+5. **Ancre** : unicité vérifiée sur le texte APRÈS les corrections automatiques ; si l'ancre n'y est plus unique, l'élargir, sinon ne pas poser la correction automatique qui la rend ambiguë. Le champ `proposition` garde la proposition d'origine, avant élargissement.
+6. **Tests** : remettre les contre-exemples retirés du fichier (« XIVe » → « XVe », « avant » → « après », allemand, BC…) ; tous les contre-exemples jouent aussi à travers `preparerCorrections` ; ajouter ceux de cette relecture (tiret de dialogue, guillemet fermant, gras, « plan B. », siècles et rois en chiffres romains, « Million » → « Billion », « M. Martin » dans la phrase, ancre rendue double). Oracle du test général réécrit à partir de la règle : hors suppression, les lettres et les chiffres du texte (tout sauf guillemets, apostrophes, espaces et points de suspension) sont identiques avant et après. Combler les cinq trous de mutation : virgule, `{ chapitre: contenu }`, ligne entière plutôt que passage, retenue de proche en proche, position du chapitre.
+7. En-tête de `corrections-faits.ts` (lignes 11 à 15) et D-190 mis à jour, courts. Le module doit nettement raccourcir.
+
+## PR 61, dernières corrections
+
+**Arbitrage du pilote.** Vérification des finitions à `ba43154` : NON, un défaut bloquant créé par la finition 4. Principe : une réponse payée n'est relue que si elle n'a pas déjà été jugée mauvaise.
+
+1. **BLOQUANT, graphique régénéré** (`apps/worker/src/visuals.ts`, `regenererVisuel`, ~1300-1360) : la clé fixe `<étape>:regen` ressert sans fin une réponse au chiffre non sourcé. Une clé par essai, comme `regenererSchemaClarte` (~760) ; `neutraliserReponses` avant de lever l'erreur sur `violations` ; relecture réservée à `clarte-1`, l'ancienne chaîne garde exactement son comportement d'avant. Deux tests rouges d'abord : chiffre non sourcé puis reprise = nouvel appel ; deux reproches identiques de suite = deux appels I3.
+2. **Renvoi à un schéma retiré** (`apps/worker/src/clarte/schemas-livre.ts`, `chercherRenvoi`, ~160-200) : une autre balise `{{fig:` dans le MÊME paragraphe que la balise retirée interdit aussi la suppression. Une phrase indentée sous une puce est dans la liste, donc gardée. Un test pour chaque, plus un qui protège la garde `ELEMENT_DE_LISTE` (ou retirer cette garde si elle ne sert à rien).
+3. **Trois essais au rendu** (`visuals.ts:665-695`) : compter les refus dans `output`, comme à I2, pas `StepState.attempt`. Test : `attempt` déjà à 3, premier vrai refus = pas de retrait.
+4. **Juge de couverture** (`runCoverJudge`) : en `clarte-1`, enregistrer dans le verdict la décision effective (`passed: false` si la couverture est refusée), puisque la console compte `passed`. Test.
+5. **Police absente** (`packages/visuals/src/modeles/controle-police.test.ts`) : un cas réel où la police manque, avec le type `PoliceNonChargeeError` attendu ; il doit rougir si l'on retire le `policeAbsente` du script de mesure.
+6. Jouer `schemas.integration.test.ts` sur un PostgreSQL et un Redis installés en paquets locaux, et dire le nombre de tests exécutés. D-197 mise à jour, courte.
+
+## PR 56, neuvième passage
+
+Relecture Opus de `cd2af2b` : NON, un seul bloquant. La suppression automatique coupe encore au mauvais endroit : « Mr. », « Prof. », « av. », « Le 3. », « … », tiret de dialogue ou puce emportés, gras non refermé.
+
+**Arbitrage du pilote.** Reconnaître une fin de phrase demande de comprendre la phrase : on n'allonge pas la liste, on retire le cas. **Une seule correction automatique : la typographie.** Cette section l'emporte sur les passages précédents.
+
+1. **Toute suppression est « à valider »**, phrase entière comprise. La proposition dit clairement qu'il s'agit d'une suppression et montre le passage exact.
+2. **Supprimer le code devenu inutile** : abréviations, bords de phrase, équilibre des marqueurs, `incertain`, `positionsARelire` s'il ne sert plus. `corrections-faits.ts` (914 lignes) doit vraiment raccourcir ; dire le nombre de lignes avant et après.
+3. **Adresses** : aucune correction typographique dans une adresse web ou un e-mail (« http://a.fr » ne devient jamais « http ://a.fr »). À valider.
+4. **Bonne correction écartée** : quand l'ancre d'une proposition n'est plus unique, retenir la correction automatique dont le retrait rend l'ancre unique, pas la première du chapitre. Le motif nomme la vraie cause.
+5. **Tests** : un test par exemple de la relecture (tous « à valider », texte inchangé après les corrections automatiques) ; virgule ajoutée ou retirée (« Viens manger, Paul. » et « Viens manger Paul. ») ; mutations restées vertes (ancre plus unique, correction retenue, contrôle `rejouee`). L'oracle se durcit : après les corrections automatiques, lettres, chiffres, points, virgules et tirets sont identiques, sans exception. Les anciens tests de suppression automatique deviennent des tests « à valider » ; aucun n'est retiré.
+6. **D-190, en-tête et PROGRESS.md** courts et à jour.
+
+## PR 64, quatrième passage
+
+Relecture Opus de `3da6580` : NON, un bloquant (B1), créé par le dernier commit. Les points du troisième passage restent valables.
+
+**Arbitrage du pilote.** Principe : une boucle jouée laisse toujours sa trace en base, même quand ses verdicts sont resservis.
+
+1. **B1** (`apps/worker/src/tribunal.ts`, branche `archive`, ~775-805) : un verdict resservi depuis une autre boucle n'écrit aucune ligne, donc `derniereBoucleTous` reste à 1 et une reprise repaie W1 et W3, parfois en réécrivant un texte accepté. En `clarte-1`, si `archive.loop < boucle`, écrire une ligne `Verdict` à la boucle courante qui recopie note, charges, `passed`, `humanOverride` et `textHash`, sans appel au modèle. Rejouable sans doublon après une coupure. Vérifier que `decideAvant`, `verdictsArbitrables`, le studio et le calcul de la meilleure version restent justes avec ces lignes recopiées.
+2. **Test rouge d'abord** : L12 et H refusent, W1 et W3 s'abstiennent, arbitrage ; puis trois reprises simples, puis OUI sur un seul juge. Attendu : 0 appel, texte inchangé.
+3. **Parcours** : tirer aussi des abstentions (`unaddressed` non vide, texte identique) ; compter les passes payées après arbitrage (attendu 0) ; adapter le contrôle des doublons aux lignes recopiées, en comptant les APPELS par juge et par texte.
+4. **Durée** : le test actuel dure ~7 min. Jouer les 2 000 parcours ou plus sur une base simulée en mémoire (test unitaire), et au moins 200 sur PostgreSQL, sous 90 secondes. Même graine fixe, mêmes assertions dans les deux. C'est une décision du pilote, à écrire dans D-196.
+5. **m1** : le bloc de relecture (l.666) est limité à `clarte` ; l'ancienne chaîne garde exactement son comportement. Test.
+6. **m2** (l.483-537) : retour exact à un ancien texte. En `clarte`, exiger `derniereBoucle === derniereBoucleTous`. Test.
+7. **m5** : le message d'arbitrage dit le vrai nombre de boucles. m3 et m4 : une ligne chacun dans D-196 comme limites connues.
+
+## PR 63, finitions
+
+Audit Opus de `31bf260` : OUI, aucun bloquant, aucune sous-estimation sur environ 1 300 suites au hasard. Finitions à faire avant le contrôle complet.
+
+**Arbitrage du pilote.**
+
+1. **M1, provisions qui s'empilent** (`scripts/lib/ecrire-livre/sauvegarde-livre.ts`, ~247 et ~256-275) : `reprendre` dépose une archive marquée ouverte et ne ferme jamais cette marque. Si l'étape `ecrire` sort avant `ouvrir`, chaque relance ajoute 6 $ (5 $ réels deviennent 66 $ connus et le livre se bloque au plafond). Correctif : à la fin de `reprendre`, une fois la nouvelle archive déposée, vérifiée et porteuse des provisions, fermer les marques posées par CE processus, et elles seules. Vérifier que `ouvrir` redépose toujours une archive fraîche et marquée avant le premier appel payant du même passage ; sinon, ne pas fermer.
+2. **Test rouge d'abord** : 5 $ réels, une coupure, puis 11 relances sorties avant `ouvrir` : les provisions restent constantes. Et une relance qui écrit puis est coupée reste couverte.
+3. **Simulation** (`simulation-argent.test.ts`) : ajouter des pannes pendant `reprendre` et `ouvrir`, des relances avec le MÊME numéro de passage, un vrai arrêt (plus aucune opération après) et une borne haute du surcoût : au plus une provision par archive présente et ouverte. Garder au moins 2 000 suites : le défaut du point 2 du deuxième passage n'apparaît que vers la 1 400e. Viser moins de 120 secondes en accélérant la base simulée, jamais en réduisant les suites.
+4. **Reprise à vide** : un test à part rougit si les marques sont fermées sans preuve.
+5. **M2** : ajouter `simulation-argent.test.ts` à `exigences` de `gate.yml`.
+6. **M6** (`executeur.ts`) : `environnementSansSecrets` part d'une liste de variables AUTORISÉES (chemin, dossiers, langue, et ce dont `docker` et `tar` ont besoin), au lieu d'une liste d'exclusions. Test : un secret au nom inconnu ne passe pas.
+7. **D-194** à jour : marque avant dépôt, une provision par archive ouverte, point 5 corrigé, et la limite chiffrée (dernière archive illisible ET un appel unique de plus de 12 $ environ : le connu peut manquer). Dire si un appel peut réellement atteindre ce montant avec les réserves actuelles, calcul à l'appui.

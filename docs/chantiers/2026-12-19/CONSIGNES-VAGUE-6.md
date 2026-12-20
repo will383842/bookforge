@@ -366,3 +366,8 @@ Commun aux trois tâches :
 1. `context.ts` est autorisé, seulement pour passer la zone de texte réelle (`zoneTexteDuFormat`).
 2. Elle est la seule à modifier `execute.ts`, `plan.ts`, `visuals.ts`, `fabrication.ts` pendant ce temps 2. Elle ne touche ni à `tribunal.ts` ni à `clarte/consignes.ts`.
 3. Juger les schémas avant `ASSEMBLAGE` ne change le plan que pour `clarte-1` ; un plan archivé sans `CONTROLE-SCHEMAS` finit normalement.
+
+## Ajout à la tâche 4a.5 (restes de la PR 61)
+
+- `jugerJusquAuRetrait` (`apps/worker/src/visuals.ts`) : un refus sans reproche, avec seulement `regenerationBrief`, perd sa consigne et fait repayer une régénération après une coupure. Ranger `regenerationBrief` dans les `charges` du verdict quand elles sont vides. Test rouge d'abord.
+- « Réessayer cette étape » (`apps/worker/src/commands.ts` ~1116-1123) remet `attempt` à 0 mais pas `dessinsRefuses` : le remettre à 0 aussi. Test rouge d'abord.
