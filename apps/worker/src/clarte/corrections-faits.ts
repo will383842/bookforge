@@ -33,7 +33,7 @@ import type { PieceEcrite } from "../context.js";
 import { resoudrePiece, type AnchoredEdit } from "../edits.js";
 import type { FaitPourPrompt } from "./faits.js";
 import type { EtatControle } from "./inspiration.js";
-import { aValider } from "./a-valider.js";
+import { aValider, MOTIF_A_VALIDER } from "./a-valider.js";
 
 export type PieceACorriger = Pick<PieceEcrite, "position" | "kind" | "title" | "content">;
 
@@ -71,6 +71,12 @@ export interface ConstatNonCorrige {
     passage: string;
     /** Le texte exact qui serait posé à la place du passage. */
     proposition: string;
+    /**
+     * L'ancre unique dans le chapitre (voir `ancrerSansAmbiguite`) : « 250 euros » ne touche
+     * jamais « 1 250 euros ». Accepter pose `apres` à la place de `avant`, rien d'autre.
+     */
+    avant: string;
+    apres: string;
     /** Identifiant du fait cité (absent si aucun). */
     factId?: string;
     /** Phrase du fait cité, ou « aucun ». */
@@ -427,11 +433,56 @@ function sansEffet(before: string, after: string, langue: string): boolean {
 
 /* ---------------------------------------------------------- préparation */
 
+/** Le constat « à valider » avec tous ses champs d'écran, ancre unique comprise. */
+function enValider(
+  c: FactFinding,
+  detail: string,
+  position: number,
+  passage: string,
+  proposition: string,
+  ancre: { before: string; after: string },
+  fait: FaitPourPrompt | undefined,
+): ConstatNonCorrige {
+  return {
+    claim: c.claim,
+    location: c.location,
+    motif: "a-valider",
+    detail,
+    aValider: {
+      position,
+      passage,
+      proposition,
+      avant: ancre.before,
+      apres: ancre.after,
+      ...(fait === undefined ? {} : { factId: fait.id }),
+      phraseFait: fait?.claim ?? "aucun",
+      ...(fait === undefined || fait.sourceUrl === "" ? {} : { source: fait.sourceUrl }),
+    },
+  };
+}
+
 interface Candidate {
   rang: number;
   correction: CorrectionFait;
   debut: number;
   fin: number;
+  /** Passage cité et fait cité : de quoi la rendre « à valider » si une proposition la touche. */
+  passage: string;
+  proposition: string;
+  fait: FaitPourPrompt | undefined;
+}
+
+/** Début et fin de la phrase du contenu qui contient `[debut, fin[` (limites de ligne comprises). */
+function phraseAutour(contenu: string, debut: number, fin: number): [number, number] {
+  const l0 = contenu.lastIndexOf("\n", debut - 1) + 1;
+  const l1 = contenu.indexOf("\n", fin);
+  let a = l0;
+  for (const m of contenu.slice(l0, debut).matchAll(/[.!?…](?=[\s"»”’')\]]|$)/g)) {
+    a = l0 + (m.index ?? 0) + 1;
+  }
+  const apres = /[.!?…](?=[\s"»”’')\]]|$)/.exec(contenu.slice(fin, l1 === -1 ? undefined : l1));
+  const b = apres === null ? (l1 === -1 ? contenu.length : l1) : fin + apres.index + 1;
+  return [a, b];
 }
 
 export function preparerCorrections(
@@ -443,6 +494,7 @@ export function preparerCorrections(
   const nonCorriges: ConstatNonCorrige[] = [];
   const avertissements: string[] = [];
   const candidats: Candidate[] = [];
+  const enAttente: { position: number; a: number; b: number; phrase: [number, number] }[] = [];
 
   const refuser = (c: FactFinding, motif: MotifNonCorrige, detail: string): void => {
     nonCorriges.push({ claim: c.claim, location: c.location, motif, detail });
@@ -533,9 +585,10 @@ export function preparerCorrections(
       const cites = faits.filter((f) => f.id === c.factId);
       raisonAValider = aValider(
         ligneAvant(contenu, debut, fin, contenu.slice(debut, fin)),
-        ligneAvant(contenu, debut, fin, alignee),
+        ligneAvant(contenu, debut, fin, after),
         langue,
         cites,
+        { chapitre: contenu },
       );
       fait = cites[0];
     } else if (c.recommendation === "supprimer") {
@@ -573,19 +626,14 @@ export function preparerCorrections(
       return refuser(c, "passage-ambigu", "le passage à remplacer n'est pas unique dans la pièce");
     }
     if (raisonAValider !== null) {
-      nonCorriges.push({
-        claim: c.claim,
-        location: c.location,
-        motif: "a-valider",
-        detail: raisonAValider,
-        aValider: {
-          position: loc.piece.position,
-          passage: loc.texte,
-          proposition: after,
-          ...(fait === undefined ? {} : { factId: fait.id }),
-          phraseFait: fait?.claim ?? "aucun",
-          ...(fait === undefined || fait.sourceUrl === "" ? {} : { source: fait.sourceUrl }),
-        },
+      nonCorriges.push(
+        enValider(c, raisonAValider, loc.piece.position, loc.texte, after, ancre, fait),
+      );
+      enAttente.push({
+        position: loc.piece.position,
+        a: ancre.a,
+        b: ancre.b,
+        phrase: phraseAutour(contenu, debut, fin),
       });
       return;
     }
@@ -595,6 +643,9 @@ export function preparerCorrections(
       rang,
       debut: ancre.a,
       fin: ancre.b,
+      passage: loc.texte,
+      proposition: after,
+      fait,
       correction: {
         position: loc.piece.position,
         edition: { chapterId: String(loc.piece.position), before, after },
@@ -602,6 +653,42 @@ export function preparerCorrections(
       },
     });
   });
+
+  // Une correction automatique qui touche la phrase d'une proposition en attente est retenue et
+  // devient elle aussi « à valider » (de proche en proche : une retenue en retient d'autres).
+  const libres: Candidate[] = [];
+  let restantes = [...candidats];
+  for (let change = true; change;) {
+    change = false;
+    for (const cand of restantes) {
+      const touche = enAttente.some(
+        (w) =>
+          w.position === cand.correction.position &&
+          Math.min(w.phrase[0], w.a) <= cand.fin &&
+          cand.debut <= Math.max(w.phrase[1], w.b),
+      );
+      if (!touche) continue;
+      const { edition, constat, position } = cand.correction;
+      nonCorriges.push(
+        enValider(
+          constat,
+          `${MOTIF_A_VALIDER} : une proposition en attente porte sur la même phrase`,
+          position,
+          cand.passage,
+          cand.proposition,
+          { before: edition.before, after: edition.after },
+          cand.fait,
+        ),
+      );
+      enAttente.push({ position, a: cand.debut, b: cand.fin, phrase: [cand.debut, cand.fin] });
+      restantes = restantes.filter((x) => x !== cand);
+      change = true;
+      break;
+    }
+  }
+  libres.push(...restantes);
+  candidats.length = 0;
+  candidats.push(...libres);
 
   // Chevauchement : la plus grave d'abord, à égalité la première du rapport.
   const gardes: Candidate[] = [];

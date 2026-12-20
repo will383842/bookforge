@@ -6,6 +6,7 @@ import {
   preparerCorrections,
   verifierCorrections,
   type PieceACorriger,
+  type PlanCorrections,
 } from "./corrections-faits.js";
 
 const piece = (
@@ -71,6 +72,24 @@ const prep = (
     faits,
     langue,
   );
+
+/** Plan écrit à la main : `verifierCorrections` ne dépend pas de la façon dont le plan est fait. */
+const planManuel = (
+  position: number,
+  before: string,
+  after: string,
+  claim = before,
+): PlanCorrections => ({
+  corrections: [
+    {
+      position,
+      edition: { chapterId: String(position), before, after },
+      constat: constat({ claim, suggestedText: after }),
+    },
+  ],
+  nonCorriges: [],
+  avertissements: [],
+});
 
 const FAITS = [fait("f1", "La tour mesure Dupont mètres de haut.", "2021-03-04")];
 const LIVRE = [
@@ -286,15 +305,15 @@ describe("suppression", () => {
 describe("localisation", () => {
   const deux = [
     piece(1, "Intro. Le chiffre Aldo revient. Suite.", "Alpha"),
-    piece(2, "Autre intro. Le chiffre Aldo revient. Suite.", "Beta"),
+    piece(2, "Autre intro. Le chiffre Aldo revient. Suite. Et Boris part.", "Beta"),
   ];
   const f = (location: string) =>
     constat({
       claim: "Le chiffre Aldo revient.",
       location,
-      suggestedText: "Le chiffre Berto revient.",
+      suggestedText: "Le chiffre Aldi revient.",
     });
-  const faits = [fait("f6", "Le chiffre Berto revient. Autre intro bien.")];
+  const faits = [fait("f6", "Le chiffre Aldi revient. Et Boria part.")];
 
   it("choisit la pièce par location quand le passage est en double", () => {
     const plan = prep(rapport([f("chapitre 2, paragraphe 1")]), deux, faits, "fr");
@@ -306,7 +325,7 @@ describe("localisation", () => {
   });
   it("une occurrence unique l'emporte sur location", () => {
     const plan = prep(
-      rapport([{ ...f("chapitre 1"), claim: "Autre intro.", suggestedText: "Autre intro bien." }]),
+      rapport([{ ...f("chapitre 1"), claim: "Et Boris part.", suggestedText: "Et Boria part." }]),
       deux,
       faits,
       "fr",
@@ -329,10 +348,10 @@ describe("localisation", () => {
     const livre = [piece(1, "Intro. L’éditeur Aldo vient. Suite.")];
     const plan = prep(
       rapport([
-        constat({ claim: "L'éditeur Aldo vient.", suggestedText: "L'éditeur Berto vient." }),
+        constat({ claim: "L'éditeur Aldo vient.", suggestedText: "L'éditeur Aldi vient." }),
       ]),
       livre,
-      [fait("f7", "Il a Berto salariés.")],
+      [fait("f7", "Il a Aldi salariés.")],
       "fr",
     );
     expect(plan.corrections).toHaveLength(1);
@@ -541,8 +560,7 @@ describe("verifierCorrections", () => {
   });
   it("nouveau texte contenant l'ancien : seule la présence du nouveau compte", () => {
     const livre = [piece(1, "Intro. Il a 5 chats. Suite.")];
-    const r = rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]);
-    const plan = prep(r, livre, [fait("f", "Il a 5 chats noirs.")], "fr");
+    const plan = planManuel(1, "Il a 5 chats", "Il a 5 chats noirs");
     const apres = [piece(1, "Intro. Il a 5 chats noirs. Suite.")];
     expect(verifierCorrections(plan, apres, "fr").etat).toBe("reussi");
     expect(verifierCorrections(plan, livre, "fr").etat).toBe("echoue");
@@ -703,17 +721,17 @@ describe("PR 56 point 6 : un chiffre ou une lettre qui touche le passage l'écar
     expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("une occurrence écartée ne compte pas dans l'unicité, et seule l'autre est remplacée", () => {
-    const livre = [piece(1, "Intro. Il vit à Paris-Nord. Elle vit à Nord. Suite.")];
+    const livre = [piece(1, "Intro. Il vit à Paris-Aldo. Elle vit à Aldo. Suite.")];
     const p = prep(
-      rapport([constat({ claim: "Nord", kind: "nom-propre", suggestedText: "Sud" })]),
+      rapport([constat({ claim: "Aldo", kind: "nom-propre", suggestedText: "Aldi" })]),
       livre,
-      [fait("f1", "Elle vit à Sud.")],
+      [fait("f1", "Elle vit à Aldi.")],
       "fr",
     );
     expect(p.nonCorriges).toEqual([]);
     const sortie = appliquerEditions(livre as never, [p.corrections[0]!.edition], { langue: "fr" });
     expect(sortie.rejected).toEqual([]);
-    expect(sortie.updated[0]?.content).toBe("Intro. Il vit à Paris-Nord. Elle vit à Sud. Suite.");
+    expect(sortie.updated[0]?.content).toBe("Intro. Il vit à Paris-Aldo. Elle vit à Aldi. Suite.");
   });
 });
 
@@ -723,7 +741,7 @@ describe("PR 56 point 7 : la ponctuation finale reste celle du passage", () => {
     const plan = prep(
       rapport([constat({ claim, suggestedText, kind: kind as FactFinding["kind"] })]),
       livre,
-      [fait("f1", "La tour mesure Dupont mètres. Il attendit.")],
+      [fait("f1", "La tour mesure Dupont mètres. Elle vit Aldi.")],
       "fr",
     );
     expect(plan.nonCorriges).toEqual([]);
@@ -751,22 +769,20 @@ describe("PR 56 point 7 : la ponctuation finale reste celle du passage", () => {
     ).toBe("Intro. La tour mesure Dupont mètres. Suite.");
   });
   it("garde le « … » ou le « ? » du passage", () => {
-    expect(appliquer("Intro. Il hésita… Suite.", "Il hésita…", "Il attendit.")).toBe(
-      "Intro. Il attendit… Suite.",
+    expect(appliquer("Intro. Elle vit Aldo… Suite.", "Elle vit Aldo…", "Elle vit Aldi.")).toBe(
+      "Intro. Elle vit Aldi… Suite.",
     );
-    expect(appliquer("Intro. Il hésita\u202f? Suite.", "Il hésita\u202f?", "Il attendit.")).toBe(
-      "Intro. Il attendit\u202f? Suite.",
-    );
+    expect(
+      appliquer("Intro. Elle vit Aldo\u202f? Suite.", "Elle vit Aldo\u202f?", "Elle vit Aldi."),
+    ).toBe("Intro. Elle vit Aldi\u202f? Suite.");
   });
 });
 
 describe("PR 56 point 9 : double application", () => {
   const livre = [piece(1, "Intro. Il a 5 chats. Suite.")];
-  const r = rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]);
-  const faits = [fait("f", "Il a 5 chats noirs.")];
+  const plan = planManuel(1, "5 chats.", "5 chats noirs.");
 
   it("rejouer le même plan ne change rien", () => {
-    const plan = prep(r, livre, faits, "fr");
     expect(plan.corrections).toHaveLength(1);
     const edits = plan.corrections.map((c) => c.edition);
     const une = appliquerEditions(livre as never, edits, { langue: "fr" });
@@ -779,9 +795,14 @@ describe("PR 56 point 9 : double application", () => {
   });
   it("une pièce qui contient déjà le nouveau texte n'est pas modifiée", () => {
     const deja = [piece(1, "Intro. Il a 5 chats noirs. Suite.")];
-    const plan = prep(r, deja, faits, "fr");
-    expect(plan.corrections).toEqual([]);
-    expect(plan.nonCorriges[0]?.motif).toBe("sans-effet");
+    const p = prep(
+      rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]),
+      deja,
+      [fait("f", "Il a 5 chats noirs.")],
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("sans-effet");
   });
 });
 
@@ -910,11 +931,11 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(p.nonCorriges[0]?.motif).toBe("passage-ambigu");
   });
   it("le before posé est unique dans la pièce, même si le passage est une sous-chaîne répétée", () => {
-    const livre = [piece(1, "Intro. Il vit à Sud-Est. Il vit à Est. Suite.")];
+    const livre = [piece(1, "Intro. Il vit à Sud-Aldo. Il vit à Aldo. Suite.")];
     const plan = prep(
-      rapport([constat({ claim: "Est.", kind: "nom-propre", suggestedText: "Ouest." })]),
+      rapport([constat({ claim: "Aldo.", kind: "nom-propre", suggestedText: "Aldi." })]),
       livre,
-      [fait("f", "Il vit à Ouest.")],
+      [fait("f", "Il vit à Aldi.")],
       "fr",
     );
     expect(plan.corrections).toHaveLength(1);
@@ -933,7 +954,7 @@ const sur = (
 ) => prep(rapport([constat(surcharge)]), [piece(1, contenu)], faits, langue);
 
 describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est posée", () => {
-  it("« …, un record mondial » devient « … mètres » (le nouveau texte est un début de l'ancien)", () => {
+  it("« …, un record mondial » devient « … mètres » : proposé à l'auteur, avec une ancre qui s'applique", () => {
     const contenu = "Intro. La tour mesure Dupond mètres, un record mondial. Suite.";
     const p = sur(
       contenu,
@@ -943,8 +964,12 @@ describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est po
       },
       [fait("t", "La tour mesure Dupond mètres.")],
     );
-    expect(p.nonCorriges).toEqual([]);
-    expect(p.corrections).toHaveLength(1);
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges).toHaveLength(1);
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    const av = p.nonCorriges[0]?.aValider;
+    expect(av?.avant).toBe("La tour mesure Dupond mètres, un record mondial");
+    expect(av?.apres).toBe("La tour mesure Dupond mètres");
     const res = appliquerEditions(
       [
         {
@@ -956,7 +981,7 @@ describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est po
           summary: null,
         },
       ],
-      p.corrections.map((c) => c.edition),
+      [{ chapterId: "1", before: av?.avant ?? "", after: av?.apres ?? "" }],
     );
     expect(res.updated[0]?.content).toBe("Intro. La tour mesure Dupond mètres. Suite.");
   });
@@ -1075,9 +1100,9 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("même ponctuation et mêmes fermants : posée telle quelle", () => {
     const p = remplacer(
-      "Intro. Il dit « La tour mesure Dupond mètres. » Suite.",
-      "La tour mesure Dupond mètres. »",
-      "La tour mesure Dupont mètres. »",
+      "Intro. Il dit « La tour mesure Dupond mètres.\u00a0» Suite.",
+      "La tour mesure Dupond mètres.\u00a0»",
+      "La tour mesure Dupont mètres.\u00a0»",
     );
     expect(p.corrections).toHaveLength(1);
     expect(p.corrections[0]?.edition.after).toMatch(/^La tour mesure Dupont mètres\.\s»$/u);
@@ -1114,8 +1139,8 @@ describe("PR 56 second passage, point 7 : mots composés et intervalles", () => 
   it("un mot ou un nombre seul, ou séparé par des espaces, reste trouvé", () => {
     const p = sur(
       "Intro. Pour Aldo - puis pour Berto. Suite.",
-      { claim: "Aldo", kind: "nom-propre", suggestedText: "Carlo" },
-      [fait("g", "Pour Carlo.")],
+      { claim: "Aldo", kind: "nom-propre", suggestedText: "Aldi" },
+      [fait("g", "Pour Aldi.")],
     );
     expect(p.corrections).toHaveLength(1);
   });
@@ -1130,8 +1155,8 @@ describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heur
     ]) {
       const p = sur(
         "Intro. Il a Aldo chats. Suite.",
-        { claim, suggestedText: "Il a Berto chats." },
-        [fait("c", "Il a Berto chats.")],
+        { claim, suggestedText: "Il a Aldi chats." },
+        [fait("c", "Il a Aldi chats.")],
       );
       expect(p.nonCorriges).toEqual([]);
       expect(p.corrections).toHaveLength(1);
@@ -1142,25 +1167,25 @@ describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heur
 describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
   const mk = (claim: string, suggestedText: string) =>
     constat({ claim, suggestedText, kind: "nombre" });
-  const livre = [piece(1, "Intro. Il a ario chats mario chats. Suite.")];
-  const faits = [fait("f", "Il a erio chats merio chats.")];
+  const livre = [piece(1, "Intro. Il a Aria chats MAria chats. Suite.")];
+  const faits = [fait("f", "Il a Arie chats MArie chats.")];
 
   it("zones élargies qui se touchent : la seconde n'est pas posée, elle est signalée", () => {
     const plan = prep(
-      rapport([mk("ario chats", "erio chats"), mk("mario chats", "merio chats")]),
+      rapport([mk("Aria chats", "Arie chats"), mk("MAria chats", "MArie chats")]),
       livre,
       faits,
       "fr",
     );
     expect(plan.corrections).toHaveLength(1);
-    expect(plan.corrections[0]?.constat.claim).toBe("ario chats");
+    expect(plan.corrections[0]?.constat.claim).toBe("Aria chats");
     expect(plan.nonCorriges).toHaveLength(1);
-    expect(plan.nonCorriges[0]?.claim).toBe("mario chats");
+    expect(plan.nonCorriges[0]?.claim).toBe("MAria chats");
     expect(plan.nonCorriges[0]?.motif).toBe("chevauchement");
   });
   it("le plan posé s'applique sans échec et se vérifie « reussi » pour ce qui est posé", () => {
     const plan = prep(
-      rapport([mk("ario chats", "erio chats"), mk("mario chats", "merio chats")]),
+      rapport([mk("Aria chats", "Arie chats"), mk("MAria chats", "MArie chats")]),
       livre,
       faits,
       "fr",
@@ -1173,14 +1198,14 @@ describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
   });
   it("deux corrections éloignées sont posées toutes les deux", () => {
     const plan = prep(
-      rapport([mk("ario chats", "erio chats"), mk("mario chiens", "merio chiens")]),
+      rapport([mk("Aria chats", "Arie chats"), mk("MAria chiens", "MArie chiens")]),
       [
         piece(
           1,
-          "Intro. Il a ario chats. Plus loin, au milieu de rien du tout, il a mario chiens. Suite.",
+          "Intro. Il a Aria chats. Plus loin, au milieu de rien du tout, il a MAria chiens. Suite.",
         ),
       ],
-      [fait("f", "Il a erio chats et merio chiens.")],
+      [fait("f", "Il a Arie chats et MArie chiens.")],
       "fr",
     );
     expect(plan.corrections).toHaveLength(2);
@@ -1214,7 +1239,7 @@ describe("PR 56 troisième passage, point 9 : tests de garde", () => {
 });
 
 describe("PR 56 quatrième passage : borne du chevauchement (point 9 du troisième passage)", () => {
-  const livre = [piece(1, "Intro. (Ario chats)(Mario chiens) Suite.")];
+  const livre = [piece(1, "Intro. Voici (Ario chats)(Mario chiens) Suite.")];
   const faits = [fait("f", "Il a Erio chats et Merio chiens.")];
   const chats = (severity: FactFinding["severity"]) =>
     constat({ claim: "(Ario chats)", suggestedText: "(Erio chats)", kind: "nombre", severity });
@@ -1277,5 +1302,63 @@ describe("PR 56 sixième passage : les contre-exemples accumulés rendent « à 
       factId: "f1",
       phraseFait: claimFait,
     });
+  });
+});
+
+describe("PR 56 septième passage : ancre unique et propositions voisines (D-190)", () => {
+  it("« 250 euros » ne touche jamais « 1 250 euros » : l'ancre rendue est unique", () => {
+    const contenu = "Intro. Il a 1 250 euros et 250 euros. Suite.";
+    const p = sur(contenu, { claim: "250 euros", suggestedText: "300 euros" }, [
+      fait("e", "Il a 1 250 euros et 300 euros."),
+    ]);
+    expect(p.corrections).toEqual([]);
+    const av = p.nonCorriges[0]?.aValider;
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    expect(contenu.split(av?.avant ?? "§")).toHaveLength(2);
+    const res = appliquerEditions(
+      [
+        {
+          position: 1,
+          kind: "chapitre",
+          title: "C",
+          content: contenu,
+          wordCount: 0,
+          summary: null,
+        },
+      ],
+      [{ chapterId: "1", before: av?.avant ?? "", after: av?.apres ?? "" }],
+    );
+    expect(res.updated[0]?.content).toBe("Intro. Il a 1 250 euros et 300 euros. Suite.");
+  });
+
+  const contenu = "Intro. Il a 5 chats et vit avec Boris. Elle vit à Aldo. Suite.";
+  const faitsVoisins = [fait("f", "Il a 6 chats et vit avec Boria. Elle vit à Aldi.")];
+  const trois = [
+    constat({ claim: "Il a 5 chats", suggestedText: "Il a 6 chats" }),
+    constat({ claim: "Boris", kind: "nom-propre", suggestedText: "Boria" }),
+    constat({ claim: "Elle vit à Aldo", kind: "nom-propre", suggestedText: "Elle vit à Aldi" }),
+  ];
+
+  it("une correction automatique dans la phrase d'une proposition en attente devient « à valider »", () => {
+    const p = prep(rapport(trois), [piece(1, contenu)], faitsVoisins, "fr");
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["Elle vit à Aldo"]);
+    expect(p.nonCorriges.map((n) => [n.claim, n.motif])).toEqual([
+      ["Il a 5 chats", "a-valider"],
+      ["Boris", "a-valider"],
+    ]);
+    const retenue = p.nonCorriges[1]?.aValider;
+    expect(retenue?.passage).toBe("Boris");
+    expect(retenue?.proposition).toBe("Boria");
+    expect(retenue?.avant).toBeTruthy();
+  });
+  it("sans proposition en attente, la même correction reste automatique", () => {
+    const p = prep(rapport([trois[1]!]), [piece(1, contenu)], faitsVoisins, "fr");
+    expect(p.corrections).toHaveLength(1);
+    expect(p.nonCorriges).toEqual([]);
+  });
+  it("le plan avec propositions en attente n'est jamais « reussi »", () => {
+    const p = prep(rapport(trois), [piece(1, contenu)], faitsVoisins, "fr");
+    const apres = [piece(1, "Intro. Il a 5 chats et vit avec Boris. Elle vit à Aldi. Suite.")];
+    expect(verifierCorrections(p, apres, "fr").etat).toBe("echoue");
   });
 });
