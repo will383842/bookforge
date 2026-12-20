@@ -1313,3 +1313,17 @@ Relecture Opus de `3da6580` : NON, un bloquant (B1), créé par le dernier commi
 5. **m1** : le bloc de relecture (l.666) est limité à `clarte` ; l'ancienne chaîne garde exactement son comportement. Test.
 6. **m2** (l.483-537) : retour exact à un ancien texte. En `clarte`, exiger `derniereBoucle === derniereBoucleTous`. Test.
 7. **m5** : le message d'arbitrage dit le vrai nombre de boucles. m3 et m4 : une ligne chacun dans D-196 comme limites connues.
+
+## PR 63, finitions
+
+Audit Opus de `31bf260` : OUI, aucun bloquant, aucune sous-estimation sur environ 1 300 suites au hasard. Finitions à faire avant le contrôle complet.
+
+**Arbitrage du pilote.**
+
+1. **M1, provisions qui s'empilent** (`scripts/lib/ecrire-livre/sauvegarde-livre.ts`, ~247 et ~256-275) : `reprendre` dépose une archive marquée ouverte et ne ferme jamais cette marque. Si l'étape `ecrire` sort avant `ouvrir`, chaque relance ajoute 6 $ (5 $ réels deviennent 66 $ connus et le livre se bloque au plafond). Correctif : à la fin de `reprendre`, une fois la nouvelle archive déposée, vérifiée et porteuse des provisions, fermer les marques posées par CE processus, et elles seules. Vérifier que `ouvrir` redépose toujours une archive fraîche et marquée avant le premier appel payant du même passage ; sinon, ne pas fermer.
+2. **Test rouge d'abord** : 5 $ réels, une coupure, puis 11 relances sorties avant `ouvrir` : les provisions restent constantes. Et une relance qui écrit puis est coupée reste couverte.
+3. **Simulation** (`simulation-argent.test.ts`) : ajouter des pannes pendant `reprendre` et `ouvrir`, des relances avec le MÊME numéro de passage, un vrai arrêt (plus aucune opération après) et une borne haute du surcoût : au plus une provision par archive présente et ouverte. Garder au moins 2 000 suites : le défaut du point 2 du deuxième passage n'apparaît que vers la 1 400e. Viser moins de 120 secondes en accélérant la base simulée, jamais en réduisant les suites.
+4. **Reprise à vide** : un test à part rougit si les marques sont fermées sans preuve.
+5. **M2** : ajouter `simulation-argent.test.ts` à `exigences` de `gate.yml`.
+6. **M6** (`executeur.ts`) : `environnementSansSecrets` part d'une liste de variables AUTORISÉES (chemin, dossiers, langue, et ce dont `docker` et `tar` ont besoin), au lieu d'une liste d'exclusions. Test : un secret au nom inconnu ne passe pas.
+7. **D-194** à jour : marque avant dépôt, une provision par archive ouverte, point 5 corrigé, et la limite chiffrée (dernière archive illisible ET un appel unique de plus de 12 $ environ : le connu peut manquer). Dire si un appel peut réellement atteindre ce montant avec les réserves actuelles, calcul à l'appui.
