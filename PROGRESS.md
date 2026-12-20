@@ -1222,3 +1222,8 @@ Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par in
 
 Fait : refus du sommaire / de la promesse à CHECKPOINT-1 dans le même run (`rejouerEtapes`), accord « début » (`CHECKPOINT-DEBUT`), `approve-checkpoint.partie`, commande `remove-remark`, refus d'une remarque citant un nom d'inspiration (règle partagée), `readySteps` attend les ancêtres rejoués, correctif `$&` de edits.ts, routage réel de A1. Test d'intégration `sommaire-debut.integration.test.ts` ajouté à la porte.
 Décisions : D-182. Dette : texte Studio de CHECKPOINT-DEBUT, écran de retrait, introduction provisoire (fiche à part).
+
+## 3.1 — écrire un livre sur GitHub (branche claude/tache-3-1-livre-github)
+
+Fait : `scripts/lib/ecrire-livre/` (échéances, garde d'enveloppe, sonde « un passage attend », entrées strictes, `ecrireLivre`, moteur Prisma), `scripts/ecrire-livre.ts` (preparer / ecrire), `.github/workflows/livre.yml`, tests unitaires (46), test du YAML (11), test d'intégration contre une vraie base (4, ajouté aux exigences de `gate.yml`).
+Décisions : D-184. Dette : sauvegarde/reprise de la base entre passages (3.2), commandes autres que arrêter/reprendre (3.3-b), empreintes des actions et nom du jeton du forfait à vérifier, motif `commande_en_attente` à ajouter au paquet llm.
