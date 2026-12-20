@@ -174,7 +174,7 @@
     {
      "id": "3.1",
      "titre": "Le livre s'écrit sur GitHub et repart seul",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 48,
      "poids": 6,
@@ -182,7 +182,7 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Arrêt propre avant la limite de 6 heures, puis reprise au bon endroit.",
      "pourquoi": "Ton PC ne travaille pas.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-22"
     },
     {
@@ -869,15 +869,15 @@
     {
      "id": "6.10",
      "titre": "Nombre de pages estimé selon la taille",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 57,
      "poids": 1,
      "dep": "6.8, 3.5",
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Avant de lancer, la console annonce un nombre de pages juste pour la taille choisie.",
      "pourquoi": "Un petit format donne plus de pages qu'un grand.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-27"
     }
    ]
