@@ -89,6 +89,8 @@ describe("dépôt des brouillons", () => {
     const a = await creerBrouillon();
     await new Promise((r) => setTimeout(r, 5));
     const b = await creerBrouillon();
+    // Même milliseconde = même date : sans cette attente, l'ordre dépendrait du hasard.
+    await new Promise((r) => setTimeout(r, 5));
     await enregistrerReponses(a.id, a.version, { titre: "Ancien mais retouché" });
     const { brouillons } = await listerBrouillons();
     expect(brouillons.map((x) => x.id)).toEqual([a.id, b.id]);

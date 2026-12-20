@@ -162,6 +162,13 @@ export interface EpubBuildReport {
 /** Date fixe des entrées zip : le déterminisme des golden files (docs/16). */
 const EPOQUE_ZIP = new Date("2026-01-01T00:00:00Z");
 
+/**
+ * `createFolders: false` : sans lui, JSZip ajoute des entrées de dossier datées de l'HEURE
+ * COURANTE. Deux constructions à cheval sur deux secondes rendaient alors deux fichiers
+ * différents (l'échec intermittent du test de déterminisme). Un EPUB n'a pas besoin de ces entrées.
+ */
+const ENTREE_ZIP = { date: EPOQUE_ZIP, createFolders: false } as const;
+
 const slug = (valeur: string): string =>
   valeur
     .toLowerCase()
@@ -196,14 +203,14 @@ export async function buildEpub(
 
   const zip = new JSZip();
   // La conformité EPUB à l'octet près : `mimetype` en PREMIÈRE entrée, NON compressée.
-  zip.file("mimetype", "application/epub+zip", { compression: "STORE", date: EPOQUE_ZIP });
+  zip.file("mimetype", "application/epub+zip", { compression: "STORE", ...ENTREE_ZIP });
   zip.file(
     "META-INF/container.xml",
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
       `<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n` +
       `<rootfiles><rootfile full-path="OEBPS/package.opf" ` +
       `media-type="application/oebps-package+xml"/></rootfiles>\n</container>\n`,
-    { date: EPOQUE_ZIP },
+    ENTREE_ZIP,
   );
 
   const libelles = BUILDER_LABELS[livre.language.slice(0, 2)] ?? BUILDER_LABELS.fr!;
@@ -224,7 +231,7 @@ export async function buildEpub(
   const tocEntrees: { href: string; title: string }[] = [];
 
   const ajouter = (chemin: string, contenu: string | Buffer): void => {
-    zip.file(`OEBPS/${chemin}`, contenu, { date: EPOQUE_ZIP });
+    zip.file(`OEBPS/${chemin}`, contenu, ENTREE_ZIP);
     rapport.files.push(`OEBPS/${chemin}`);
     // Le contrôle porte sur le fichier TEL QU'IL ENTRE dans le zip — pas sur le Markdown
     // d'entrée, pas sur un corps intermédiaire. C'est cette chaîne d'octets qu'epubcheck

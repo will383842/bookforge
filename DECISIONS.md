@@ -7524,6 +7524,8 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
+## D-175 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+
 ## 3.8e — Mes livres, Suivi, accords (écarts et choix)
 
 - **Source choisie dans `lib/livres/serveur.ts`, pas dans `lib/source/index.ts`.** `BOOKFORGE_CONSOLE_SOURCE=exemples` (refusée en production sauf `BOOKFORGE_E2E=1`) est lue par `choisirSource` (`lib/source-exemples/`). `index.ts` et `actions.ts` de 3.8b ne sont pas dans la liste de 3.8e : les écrans passent par `lib/livres/actions.ts`, qui appelle `envoyerCommande` en production et la source factice seulement en mode exemples.
@@ -7535,6 +7537,8 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Aucun lien « Ajouter une langue »** tant que l'onglet Langues n'est pas disponible (règle 10).
 - **Remarques et identifiants** : remarque gardée en `localStorage` (clé avec empreinte) ; un identifiant de commande par intention, créé par le serveur à l'affichage.
 - **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
+
+## D-180 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 ## D-176 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
@@ -7643,6 +7647,27 @@ scripts ; le test Playwright « sans violation » le détecte. Non traités ici 
 Docker, WebSocket du worker, liens symboliques, 3.8c à 3.8k, point F du contrat.
 
 - **Origine effective d'un livre** : sans clé GitHub enregistrée, un identifiant au format du contrat reste traité comme un livre local (layout et accueil du livre), pour ne pas casser les écrans actuels ni le test « coque sans base ».
+
+## 3.8h Amazon : corrections après relecture (PR 32)
+
+- **Onglet Amazon `disponible: true` maintenu** : après la refusion de 3.8e (layout qui choisit
+  d'après l'origine, source d'exemples), un livre GitHub ne donne plus de page introuvable.
+  Preuve de bout en bout : `tests/e2e-ui/amazon-github.spec.ts` (serveur dédié, source factice).
+- **Lien « publié »** : chemin produit exigé (`/dp/<10>`, `/gp/product/<10>`, `/<titre>/dp/<10>`).
+  La console ne peut pas savoir si c'est le livre de Will (dit dans l'aide). La liste de 15
+  domaines Amazon reste **non sourcée dans docs/**.
+- **Dernier envoi gardé dans le navigateur** (`envoi-local.ts`, par livre et par langue) : les
+  `commandesTraitees` du moteur ne portent pas le type de la commande, donc l'identifiant de
+  l'intention doit être retenu côté navigateur. Limite : un autre navigateur ou un stockage vidé
+  ne retrouve pas l'envoi ; la déduplication du moteur reste la seconde garde.
+- **Format de la fiche** écrit en tête de `fiche.ts` : seuls les noms de champs connus ouvrent
+  une section ; une autre ligne `## …` reste dans le texte et lève un avertissement. Séparateurs
+  d'éléments : `·`, `|`, saut de ligne (jamais la virgule). Catégories : 3 au plus.
+- **KDP Select** : plus de chiffre « 90 jours » (non sourcé). **Épreuve papier** : conseil.
+- `lib/source-exemples/textes.ts` (3.8e) : ajout d'une fiche Amazon fictive (nature `fiche`),
+  seul écart hors dossier Amazon, nécessaire à la preuve de bout en bout.
+- Dette : la couverture « donnée du cache, boutons désactivés » est prouvée par la logique
+  (`charger.test.ts`) mais pas encore par Playwright (la source d'exemples ne simule pas le cache).
 
 ## D-172 bis — Corrections de la PR 24 (3.8b) après relecture
 
@@ -7834,6 +7859,91 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 **Corrections après relecture (PR 21).** (1) `refaire_chapitre` : accepté seulement sur un livre terminé, arrêté, sans crédits, au plafond ou en panne (« en pause ») ; refusé en brouillon, en cours, « à toi de jouer » et ancien. (2) Une ventilation qui dépasse le total est refusée dès le moindre dépassement (tolérance : un nano par ligne, arrondi) ; en dessous de plus d'un centime : « ne correspond pas ». (3) Refus nommés : auteur (120), style (80), biographie (4 000). (4) Titre et sous-titre sans NUL ; type de livre dans `MOLD_KEYS` ; format dans 5x8, 5.5x8.5, 6x9. (5) La commande est normalisée NFC une seule fois, dans `lireLancer` ; bref, options et empreinte partent du même texte. (6) 429/529 ne comptent que précédés de « status », « code », « http », « error » ou suivis de « too many » ; un nombre isolé ne dit plus « saturé ».
 
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
+
+## D-179 — Écrans Schémas et Couverture : corrections de la relecture de la PR 35 (3.8g)
+
+**Quoi.** (1) Ordre de fusion : `lot-1-clarte`, puis PR 16 (coque), puis PR 25 (suivi) ; cette PR se fusionne APRÈS la PR 25 (le gabarit `livre/[id]` qui sait lire un livre de la console vient d'elle). Pas de test « dans l'ordre inverse ». (2) « À refaire » passe par `envoyerLaCommande` / `verifierLaCommande` de `lib/livres/actions.ts` ; une commande « incertaine » reste incertaine à l'écran (même identifiant au réessai), jamais « envoyée ». (3) Suivi jusqu'à l'issue par `suivreCommande` (`lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f) : lecture espacée (4 s puis jusqu'à 30 s), arrêtée onglet caché, bornée à 60 lectures ; acceptée → remarque effacée et page relue ; refusée → raison du moteur affichée, remarque gardée. (4) Remarque gardée localement (`lib/livres/remarque.ts`, PR 25) sous une clé par livre et schéma SANS l'empreinte : on préfère restaurer la saisie sur un schéma dont l'empreinte a changé plutôt que la perdre. (5) Source factice unique : `chargerEtat` lit `sourceConsole()` en mode exemples ; la seconde lecture des exemples est supprimée. (6) Image déposée : elle l'emporte dans TOUTES les vues et l'écran dit laquelle est montrée (l'état du livre ne date pas l'image GitHub, on ne peut pas comparer) ; adresse versionnée par empreinte des octets ; vue face = moitié droite exacte. (7) Contrôle d'image : en-tête PNG de 13 octets, au plus 80 millions de points, taille contrôlée avant lecture ; dépôt refusé pour un livre inconnu ou illisible. Écran : « proportions conformes » (seul le rapport est contrôlé). (8) Ports d'essai : 4800 (schémas) et 4801 (couverture), 4794 étant pris par la PR 36 et 4795 par la PR 25.
+
+**Point 12 (deux onglets).** Deux « refaire » de même empreinte et de remarques différentes ne sont pas détectés comme doublons : laissé au moteur, qui décide.
+
+**Impact.** Routes d'essai `schemas/exemple-commandes` (404 hors mode exemples). Aucun seuil de couverture baissé.
+
+## D-3.8f-corr — Corrections de la PR 33 (Lire et commenter)
+
+- **Passage évalué contre la SOURCE.** La sélection est cherchée dans le texte source du chapitre (celui que le moteur relit). Une sélection qui traverse du balisage (gras, lien, lexique) est refusée avec une phrase claire ; un bloc entier sélectionné envoie son texte source exact (`lib/lecture/correspondance.ts`, serveur seulement : le pivot ne va pas dans le navigateur).
+- **Le serveur relit le texte** avant de valider (`soumission.ts`) : texte et empreinte du navigateur ne sont jamais crus ; chapitre changé = phrase « Le texte a changé… ».
+- **Comparaison avant/après retirée** : `SourceLivres.lireTexte` ne sait servir qu'une version (pas de version précédente). Code mort supprimé (`comparaison.ts`). À rebrancher quand la source saura rendre une version précédente.
+- **Écart de périmètre (nécessaire au point 7)** : `app/livre/[id]/layout.tsx` ne renvoie plus 404 pour un identifiant qui n'est pas un cuid (livre GitHub), et `lib/source/index.ts` choisit une source factice en mémoire (`lib/lecture/source-e2e.ts`) si `BOOKFORGE_CONSOLE_SOURCE=exemples`, refusée en production sans `BOOKFORGE_E2E=1`. 3.8e livrera sa propre version de ces deux points : elle prime à la fusion.
+- **Hérités de 3.8b remis d'accord avec le contrat fusionné** : fixture de pièce avec empreinte réelle ; phrase « Commande trop longue » quand le contrat refuse un « lancer » trop gros.
+
+## D-173 — Réponse déjà payée réutilisée, modèles par livre, plafond toujours posé (tâche 2.4-b)
+
+**Quoi.**
+
+1. **Réutilisation.** `ExecutorDeps.reutiliserReponses` (faux par défaut ; `main.ts` l'active en
+   `api-key` et `claude-max`, jamais en simulé ni en passerelle injectée). Avant l'appel,
+   `reponseDejaPayee` cherche dans `LlmCall` la dernière ligne du même `runId`, `stepKey`,
+   `promptKey`, `outcome: "ok"` et `request` STRICTEMENT égale (égalité de texte côté base). Elle
+   n'est utilisée que si sa réponse passe encore le schéma de sortie. Toute panne de lecture =
+   on repaie. `language` (`step.locale`) est transmis à l'appel et écrit dans la ligne de journal.
+2. **Échec de structure ou de persistance : la réponse refusée est MARQUÉE** (correction de
+   l'audit « argent », 20/12 ; le « rien à ajouter » initial était faux). Une réponse refusée par
+   `controlerStructure` ou par la persistance restait `ok` au journal : « Reprendre » efface
+   l'erreur, la demande redevient identique et les réponses refusées étaient relues sans appel.
+   Désormais `neutraliserReponses` (`run.ts`) passe la ligne à `outcome: "refusee"` (colonne
+   texte, sans migration ; la ligne reste au journal, donc dans la dépense) AVANT `failStep`.
+   `retry-step` neutralise de même toutes les lignes `ok` de l'étape : « réessayer » veut un appel
+   neuf, y compris sur une étape `done`. Tests d'intégration sur les vrais chemins
+   (`reponse-refusee.integration.test.ts` : `driveRun`, `resume-run`, `retry-step`, `recoverRun`).
+3. **Modèles par livre, sans migration.** Marqueur `PipelineRun.costTokens.modeles`
+   (`"nouveaux"`/`"anciens"`), posé au lancement : livre sans aucun run = `nouveaux` ; sinon la
+   valeur du PREMIER run du livre, `anciens` s'il n'en porte pas. Les mises à jour héritent donc du
+   début de leur livre, et une étape reprise relit le même run. La passerelle lit le marqueur avant
+   chaque appel (`GatewayOptions.modelesDuRun`, mémorisé par run) ; panne de lecture = anciens.
+4. **Plafond.** `launchRun` et `launchUpdateRun` posent toujours `maxCostUsd` : valeur choisie
+   (`input.maxCostUsd`, jamais écrasée), sinon celle du dernier run du livre, sinon 60,00 $.
+   Nul, négatif ou illisible = refus, aucun run créé. `plafond_absent` ne peut plus venir d'un
+   lancement du moteur.
+
+**Pourquoi `costTokens` et non `scope`.** `scope` a un schéma strict lu par `remarques.ts`,
+`editions.ts` et `commands.ts` : une clé inconnue ferait ignorer tout le périmètre (remarques
+comprises) ou le refuserait. `costTokens` est un JSON libre dont les lecteurs
+(`compterLesPauses`, `incrementerLesPausesQuota`) conservent ou ignorent les clés inconnues (test).
+`costTokensSchema` (strict) n'est appliqué à aucune ligne lue ; il n'a pas été modifié
+(`packages/shared` hors périmètre).
+
+**Écarts de périmètre (minimes, nécessaires).** `packages/llm/src/types.ts` (`LlmMeta.language`
+facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gateway.ts`.
+
+**Limites.**
+
+- Ne couvre pas les passes W ni les juges : ils ont leur propre reprise juge par juge
+  (`tribunal.ts`, `runJudgeLoop`).
+- Une étape déjà `done` rejouée volontairement (entrée changée) ne relit jamais l'ancienne
+  réponse : seule une étape laissée inachevée par une coupure le fait. Deux refus successifs
+  identiques sans remarque produiraient la même demande ; les remarques de 3.5 changent la demande.
+- Un livre créé hors `launchRun` (insertion directe en base) n'a pas de run : son premier
+  lancement est `nouveaux`.
+- Non vérifié ici : un appel réel (aucun appel payant fait).
+
+**D-173, corrections de l'audit « argent » de la PR 38.**
+
+- **Modèles du forfait.** `createClaudeMaxGateway` reçoit `modelResolver` et `modelesDuRun` ;
+  `passerelleDuMode` les lui transmet : un livre n'a plus deux modèles en `claude-max`. Le câblage
+  est prouvé par le `model` réellement demandé au SDK (agent et API), pas par la construction.
+- **Validation partagée.** `validerReponse` (`gateway.ts`) est LA validation, appelée par la
+  passerelle et par `reponseDejaPayee` : une clé en trop retirée par la passerelle est acceptée
+  aussi à la relecture. **Limite écrite :** une réponse acceptée APRÈS une relance de schéma n'est
+  pas réutilisée : elle est journalisée `schema_retry`, que `reponseDejaPayee` ne lit jamais (test) ;
+  après une coupure on la repaie. Limite assumée.
+- **Langue des clés.** `garde-depense.ts` reconnaît la langue dans toute clé `PREFIXE:langue[:…]`
+  (avant : liste de préfixes, `J1:en:boucle:1` était compté en français). Les clés d'étape par
+  langue vivent dans `cles-etapes.ts`, utilisé par `tribunal.ts`, `traduction.ts`, `maquette.ts` ;
+  un test parcourt ces constructeurs et le plan réel, en français et en anglais.
+- **Reporté à 3.3-b : `maxCostUsd` dans les mises à jour** (`commands.ts:801`) et plafond d'un
+  ancien livre sans plafond via cette commande. `launchUpdateRun` en pose déjà un (60 $ par défaut).
+- Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
+  `neutraliserReponses` (3.5-b les reprend).
 
 ## D-3.8e-PR25 — Suivi : corrections de la relecture de la PR 25
 

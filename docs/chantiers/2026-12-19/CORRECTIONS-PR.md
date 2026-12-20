@@ -711,3 +711,119 @@ Branche : `claude/tache-2-4b-reponse-reutilisee` (2.4-b). Audit « argent » du 
 - Point 7 : reporté à 3.3-b, à écrire dans D-173.
 - Point 8 : reconnaître la langue dans TOUTES les clés de juges et d'étapes existantes. Un test parcourt les vraies clés produites par `tribunal.ts` et par le plan, en français et en anglais, et échoue si une clé d'une langue traduite est comptée en français.
 - Ne pas modifier le reste de `commands.ts` ni de `execute.ts` : 3.5-b les reprend juste après.
+
+## PR 39 · 6.8 format poche (`claude/tache-6-8-format-poche`)
+
+Commit relu : 1acaf8a. Contrôle complet 50553506749 vert, mais il ne mesure pas ce qui suit.
+
+**Verdict : À CORRIGER** (point 1 bloquant).
+
+### 1. Numéro de page trop près du bord : bloquant
+- `packages/fabrication/src/formats.ts:73` (`bottomIn: 0.6`) et `packages/fabrication/themes/print.css:27` (folio dans `@bottom-center`).
+- Mesure sur rendu réel (Paged.js + Chromium) : encre la plus basse à 0,234 po (5,95 mm) au poche, sous le minimum KDP de 0,25 po (6,35 mm). 5×8 : 0,281 po ; 6×9 : 0,302 po.
+- Les tests mesurent l'encre de l'en-tête, jamais celle du folio : un livre refusé par KDP sortirait sans contrôle rouge.
+
+### 2. Poche de plus de 700 pages
+- `packages/fabrication/src/print/pdf.ts:1077` : 49 signes par ligne, contrôle « empagement » (50 à 85) rouge. D-174 ne dit pas que le livre ne sort pas.
+
+### 3. Protection des schémas non branchée
+- `zoneTexteDuFormat` n'est appelée que par des tests. La chaîne en service raisonne en 6×9 : `packages/visuals/src/postprocess.ts:138`, gabarit `I2-concepteur-schema.md:106`, `apps/worker/src/context.ts:833`, `J18-juge-maquette.md:25`. Un schéma conçu pour 4,95 po est réduit à environ 3,46 po.
+
+### 4. Copie des marges conservée
+- `zoneTexteMm` (`packages/visuals/src/modeles/format.ts`) garde des marges en dur ; seuls des tests l'appellent.
+
+### 5. Test des schémas au poche non probant
+- `modeles.test.ts` vers 355-378 : tout `TexteTropLongError` est accepté ; si les quatre modèles étaient refusés partout, le test passerait.
+
+### 6. Mineurs
+- D-174 et le commentaire de `formats.ts` annoncent 55 / 52 / 50 signes ; rendu réel 55 / 53 / 51, puis 49 au-delà de 700 pages.
+- `formats.integration.test.ts` ne vérifie l'absence de contrôle rouge qu'à 120 pages.
+- Liste recopiée dans `scripts/lib/livre-github/lancer.ts:27` et `lancer.test.ts:88`.
+- Poche absent de `apps/worker/src/fabrication-formats.test.ts:12`.
+- Le test « les trois formats d'avant ne bougent pas » ne fige ni les marges du 5,5×8,5 ni `figureMaxIn`.
+- `geometry.formats.test.ts` ne compose pas la quatrième avec de vrais textes.
+- Estimation des pages indépendante du format (`packages/fabrication/src/pages.ts`, antérieur à la PR) : 99 estimées, 84 réelles au poche, 71 en 6×9 pour 18 000 mots, alors que l'écart toléré est de ±8 (`fabrication.ts:964`).
+
+**Arbitrage du pilote.**
+
+- Point 1 : remonter le folio du poche seul (`bottomIn` ou alignement), vérifié par un rendu réel. Nouveau test, pour les QUATRE formats : encre du folio à 6,85 mm du bord au moins (minimum KDP + 0,5 mm). Ne pas toucher aux trois anciens formats : ils passent ce seuil.
+- Point 2 : ne pas relâcher le contrôle. Un livre fait au plus 50 000 mots, donc ce cas n'arrive pas par la console. Message clair si cela arrive (« trop long pour le format poche, choisis un format plus grand »), et l'écrire dans D-174.
+- Point 3 : hors de cette PR. Écrire dans D-174 que la protection n'est pas encore effective ; le branchement est ajouté à la tâche 6.2-B2.
+- Points 4 et 5 : à faire. Les quatre modèles doivent réellement se dessiner au poche avec un jeu de textes courts.
+- Point 6 : tout faire, sauf l'estimation des pages, qui devient une tâche à part (6.10) : la calculer selon le format, et recalculer la couverture si le nombre réel de pages sort de la tolérance.
+
+## PR 41 (6.4-A, pages et QR)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point. Fichiers de la PR seulement.
+
+1. `juger-pages.ts` : l'absence de `corpsMinPt` ne compte comme « non mesuré » que pour le papier. Test avec un EPUB sans cette mesure.
+2. `juger-pages.ts` : un nombre non fini (`NaN`, `Infinity`) vaut « non mesuré », jamais « réussi ».
+3. `juger-qr.ts` : comparer des adresses normalisées (`new URL().href`, sans barre finale superflue du chemin) et par comptage : deux QR attendus avec la même adresse doivent être lus deux fois.
+4. `juger-pages.ts` : un débordement nul ou négatif ne bloque pas ; une page `blancheVoulue` qui porte de l'encre est signalée.
+5. `verifier-lien.ts` : annuler le corps de chaque réponse ; mettre en minuscules les hôtes permis ; HEAD refusé en 403, 405 ou 501 → un essai en GET ; 408 et 429 se réessaient ; courte pause entre essais (injectable dans les tests), `Retry-After` respecté avec un plafond de 10 s.
+6. `verifier-lien.ts` : refuser une adresse qui porte un identifiant ou un port, une adresse IP et `localhost`, même si la liste les contient. Test de la redirection de HTTPS vers HTTP.
+
+## PR 42 (COMMUN-A et 5.7-A, orthographe)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point. Les points 1 à 4 sont prouvés par un script.
+
+1. **Bloquant : rejeu.** `chat` → `chats` rejoué donne « chatss ». L'ancre doit tomber sur des mots entiers (bornes de lettres et chiffres Unicode, accents compris) et une retouche déjà faite doit rester sans effet. Tests de rejeu avec `chat` → `chats`, et avec un ajout de mot en fin d'ancre (`il va` → `il va bien`). La garde vit dans `orthographe.ts` ; `edits.ts` appartient à 3.5-b, ne pas le modifier.
+2. Un point après une abréviation ou une initiale (« M. », « Mme. », « Dr. », « J. K. ») n'est pas une fin de phrase : le nom propre qui suit est protégé.
+3. Une retouche placée à l'intérieur d'une adresse ou d'un nombre collé du texte est refusée, en regardant le contexte et pas seulement la retouche.
+4. Les guillemets droits se comptent par paragraphe ; si leur nombre y est impair, la retouche est refusée dans ce paragraphe. Gérer aussi `„ “ ”` et `‹ ›`.
+5. Une retouche dont l'ancre ou le remplacement contient un retour à la ligne est refusée.
+6. Négations : ajouter « ni », « aucunement », « nullement ». « Point » n'est pas ajouté (nom courant).
+7. `wordCount` : reprendre le compteur de mots déjà utilisé par le moteur ; s'il n'est pas importable, le dire dans la PR.
+8. `inspiration.ts` : des textes tous vides donnent « non fait », jamais « réussi ». Unifier les tirets et « œ »/« oe », « æ »/« ae ». « Marc » dans « Marc-Antoine » n'est pas une alerte ; « Jean Paul » et « Jean-Paul » sont le même nom.
+
+## PR 43 (6.5-A et 7.2-A, pages légales et kit)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point.
+
+1. `declaration-ia.ts` : retirer toute mention d'un contrôle humain (« dirigé, jugé et validé par un humain », « sous direction et supervision éditoriales humaines »). Aucun fait enregistré ne la prouve. La déclaration dit seulement ce qui est généré par IA et ce qui ne l'est pas.
+2. `declaration-ia.ts` : accorder chaque phrase (« Images : non générées par IA », « Traduction : non générée par IA »).
+3. `page-legale.ts`, `page-sources.ts` : échapper aussi `&` et les débuts de ligne qui deviennent un titre ou une liste (`#`, `-`, `+`, `1.`). Prouver par un essai sur la vraie conversion Markdown du dépôt que le texte affiché reste identique, sans double échappement.
+4. ISBN-13 : préfixe 978 ou 979 exigé.
+5. `page-sources.ts` : un même fait avec un verdict nul et un verdict rendu garde le verdict rendu ; pour deux faits de même adresse, garder les renseignements présents de l'un ou de l'autre, sans dépendre de l'ordre ; une adresse avec identifiant ou mot de passe n'est jamais imprimée.
+6. Papier : l'imprimeur ou le pays d'impression, et la date d'achèvement du tirage, figurent dans `absents` quand ils ne sont pas fournis. Ne pas bloquer (arbitrage D4).
+
+## PR 44 (7.1-A, face seule)
+
+**Arbitrage du pilote.** Un test rouge d'abord pour chaque point.
+
+1. **Bloquant : arrondi.** Une image 5×8 aux cotes exactes (1538×2475) est refusée, car le calcul donne 299,99999999999994. Comparer après arrondi au millième. Test « image exacte acceptée » pour TOUS les formats de `TRIM_FORMAT_IDS`, et `toBeGreaterThanOrEqual(300)`.
+2. `assembler-face.ts` : recevoir les dimensions de l'image et appeler `jugerFace` avant d'assembler ; une image refusée n'est jamais assemblée ni recadrée en silence.
+3. Contraste du mode « fond sans texte » : reporté à 7.1-B, à écrire dans la description de la PR.
+4. `demande-image.ts` : normaliser titre, sous-titre et auteur (espaces, vide = absent) avant l'empreinte ; refuser un retour à la ligne dans ces champs.
+5. `demande-image.ts` : « Jean Paul » et « Jean-Paul » sont le même nom interdit.
+
+## PR 45 · 7.1-B0 contrat de la couverture (`claude/tache-7-1b0-contrat-couverture`)
+
+Commit relu : bda9e2d0. **Verdict : conforme.** Texte de D-183 ajouté à DECISIONS.md à la fusion.
+
+## PR 46 · 3.8k anciens livres (`claude/tache-3-8k-anciens-livres`)
+
+Commit relu : 118b9d08. **Verdict : À CORRIGER.** Aucune fuite de fichier, aucune donnée supprimée, aucun conflit.
+
+### 1. Fonctions fermées qui ne lancent rien
+- `app/run/[id]/commandes.tsx` et `actions.ts` : plus moyen d'arrêter ou de mettre en pause une écriture en cours.
+- `app/livre/[id]/archiver.tsx` : un livre archivé ne peut plus être restauré.
+
+### 2. Import de couverture encore ouvert
+- `app/livre/[id]/couverture/import-actions.ts:23-206` écrit un fichier, une ligne et une commande.
+
+### 3. Textes contraires à la lecture seule
+- `lib/livres/ancienne-bibliotheque.tsx` : « Elles ont continué », « attend votre validation », « tant que vous ne videz pas la corbeille », « lancez la traduction, depuis son onglet Traduction ».
+- `app/livre/[id]/mises-a-jour/page.tsx:20-36` : « compose une commande start-run », renvoi « docs/15 ».
+
+### 4. Test des actions fermées fragile
+- `lib/source/anciens-fermes.test.ts` lit le texte des fichiers et ne couvre pas les actions hors liste.
+
+**Arbitrage du pilote.**
+
+- La lecture seule est confirmée : validation d'étape, arbitrage, faits, éditeur, publication, mises à jour, personas et lancement restent fermés. Ces gestes passent par les nouveaux livres.
+- Point 1 : remettre « Arrêter » et « Mettre en pause » (jamais « Reprendre », qui relance une dépense), visibles seulement si une écriture est en cours, et « Restaurer » pour un livre archivé. Tests : ces trois gestes marchent, la reprise est refusée.
+- Point 2 : l'import reste ouvert (demande de 3.8g). L'écrire dans D-178 comme seule autre exception, et compter les tables avant et après sur tout le reste du parcours.
+- Point 3 : reformuler au tutoiement, sans promettre un geste fermé. Un livre qui attendait une validation affiche « en attente, consultable seulement ».
+- Point 4 : la liste des actions est lue dans les fichiers `actions.ts` de `app/livre`, `app/run`, `app/personas`, `app/nouveau` ; toute action exportée est refusée ou inscrite dans la liste des exceptions (arrêter, pause, restaurer, import, lecture).
+- **Fusion retenue jusqu'à celle de 3.3-b** : tant que le nouveau lancement n'est pas branché, l'ancien reste disponible.

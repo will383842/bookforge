@@ -336,3 +336,7 @@ Relecture : Sonnet exactitude, Sonnet données/reprise, 1 Opus.
 1. Histoires racontées : noms changés par défaut, vrais noms seulement avec accord. C'est déjà la règle prévue ; à confirmer à l'écran.
 2. Types et moules : quatre types partagent le moule `essai` et se distinguent par la recette. À revoir après lecture de l'essai.
 3. Marque éteinte : la raison sociale de l'éditeur reste dans les mentions légales. Confirmer que cette exception lui convient.
+
+## Ajout à 6.2-B2 (relecture de la PR 39)
+
+Le schéma est conçu et dessiné pour le format de papier du livre, jamais pour un 6×9 supposé. Passer la zone de texte réelle (`zoneTexteDuFormat`) à `packages/visuals/src/postprocess.ts`, au concepteur de schémas (I2), au juge de maquette (J18) et à `apps/worker/src/context.ts`. Test : un livre au format poche reçoit un schéma dont les textes imprimés restent au-dessus du minimum lisible. Les gabarits existants ne changent pas pour un livre lancé sans l'option `chaine`.
