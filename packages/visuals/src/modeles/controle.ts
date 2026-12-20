@@ -42,24 +42,52 @@ function chromiumPreinstalle(): string | undefined {
   return undefined;
 }
 
-async function navigateur(): Promise<Browser> {
-  partage ??= (async () => {
-    try {
-      return await chromium.launch({ headless: true, executablePath: cheminChromium() });
-    } catch (erreur) {
-      const repli = chromiumPreinstalle();
-      if (repli === undefined) throw erreur;
-      return chromium.launch({ headless: true, executablePath: repli });
-    }
-  })();
+async function lancerReel(): Promise<Browser> {
+  try {
+    return await chromium.launch({ headless: true, executablePath: cheminChromium() });
+  } catch (erreur) {
+    const repli = chromiumPreinstalle();
+    if (repli === undefined) throw erreur;
+    return chromium.launch({ headless: true, executablePath: repli });
+  }
+}
+
+let lanceur: () => Promise<Browser> = lancerReel;
+
+/** Pour les tests seulement : un faux lanceur ; `undefined` remet le vrai et oublie le partagé. */
+export function utiliserLanceur(faux: (() => Promise<Browser>) | undefined): void {
+  lanceur = faux ?? lancerReel;
+  partage = undefined;
+}
+
+/**
+ * Le navigateur partagé. Un navigateur dont le lancement a échoué, ou qui s'est déconnecté (il a
+ * planté), est OUBLIÉ : l'essai suivant en relance un au lieu de rejouer la même panne.
+ */
+export async function navigateur(): Promise<Browser> {
+  if (partage === undefined) {
+    const lancement: Promise<Browser> = lanceur().then(
+      (b) => {
+        b.on("disconnected", () => {
+          if (partage === lancement) partage = undefined;
+        });
+        return b;
+      },
+      (erreur: unknown) => {
+        if (partage === lancement) partage = undefined;
+        throw erreur;
+      },
+    );
+    partage = lancement;
+  }
   return partage;
 }
 
 export async function fermerControle(): Promise<void> {
   if (partage === undefined) return;
-  const b = await partage;
+  const b = await partage.catch(() => undefined);
   partage = undefined;
-  await b.close();
+  await b?.close();
 }
 
 /**
