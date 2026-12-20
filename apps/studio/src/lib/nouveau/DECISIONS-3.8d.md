@@ -1,0 +1,23 @@
+# Décisions de la tâche 3.8d (à reporter dans `DECISIONS.md` par l'orchestrateur)
+
+`DECISIONS.md` et `PROGRESS.md` ne sont pas dans la liste des fichiers autorisés de la tâche : ces notes vivent ici pour ne pas créer de conflit avec les tâches parallèles.
+
+1. **Registres des types et des styles.** Le registre partagé (tâches 4a.1 et 4a.3) n'existe pas. `registres.ts` porte les six types et les cinq styles de `CORRECTIONS.md`. Chaque type est relié à un moule de `MOLD_KEYS` et les bornes de longueur sont gardées par un test contre `@bookforge/shared`. À remplacer, dans ce seul fichier, quand le registre existera.
+2. **Place d'Axion-IA.com.** L'écran la fait choisir (consigne 5), mais `commandeSchema` n'a qu'un booléen `mentionAxionIa`. La place est gardée dans le brouillon et montrée au récapitulatif avec la mention « la place n'est pas encore transmise au moteur ». Il faut un champ dans le contrat (`packages/shared`, zone à écrivain unique).
+3. **Titre au caractère près.** Le brouillon garde le titre tel quel. Seule la commande, par `commandeSchema`, retire les espaces au début et à la fin.
+4. **Estimation du coût.** Aucun estimateur n'existe. Repère de `moteur.md` : 35 à 70 $ pour 25 000 mots, marqué supposé, mis à l'échelle de la longueur. Affiché « estimation ». Le plafond reste le garde-fou.
+5. **Lancement non branché.** `lancementBranche()` renvoie `false` : ni `lib/source/actions.ts` (3.8b) ni `livre.yml` n'existent sur cette branche. Aucun bouton « Lancer le livre ». La commande `lancer` est déjà construite et validée (`construireCommandeLancer`, testée) : le branchement ajoutera seulement l'appel à `envoyerCommande` et passera le drapeau à `true`.
+6. **Identifiant de commande.** Créé une seule fois avec le brouillon (`idCommande`) et impossible à changer par l'enregistrement : double clic et nouvel essai ne font qu'une commande.
+7. **Format papier par défaut.** 5,5 × 8,5 pouces, proposé parmi trois formats. Le format habituel de Will est encore à confirmer (PLAN.md, « avant le premier vrai livre »).
+8. **Adresse de l'ancien formulaire.** `/nouveau` devient l'assistant ; l'ancien formulaire est à `/nouveau/ancien` (fichiers `formulaire.tsx` et `actions.ts` inchangés). Les tests `parcours.spec.ts` et `exigences-ux.spec.ts` ouvrent encore `/nouveau` pour l'ancien formulaire : ils ne sont pas dans la liste des fichiers autorisés et doivent viser `/nouveau/ancien` (à faire par l'orchestrateur ou 3.8k).
+9. **Contrôle de version des brouillons.** Comme les fiches auteur : un enregistrement venu d'un onglet qui connaît une version plus ancienne est refusé, le texte saisi reste, et « Garder mon texte » l'enregistre par-dessus.
+
+## Corrections de la relecture de la PR 36
+
+10. **Conflit entre deux onglets.** En conflit, plus aucun envoi (minuterie, « Continuer », départ de la page, démontage) : la version de l'autre onglet n'est adoptée qu'au clic sur « Garder mon texte », qui envoie TOUTES les réponses de l'écran. « Prendre l'autre version » recharge depuis le disque.
+11. **Enregistrement.** Choix : envoi immédiat. Texte : à la sortie du champ, sinon après 600 ms. Au départ de la page : `fetch` « keepalive » vers `/nouveau/enregistrer` (même contrôle que l'action, demande refusée si elle ne vient pas de la même origine) ; alerte `beforeunload` tant que quelque chose attend. Un lot de plus de 60 Ko ne part pas ainsi : l'alerte prend le relais.
+12. **Valeur refusée.** Le serveur trie champ par champ : les bonnes réponses sont enregistrées, les refusées sont nommées à l'écran (`refus`). Si TOUT est refusé, l'enregistrement échoue avec la phrase qui nomme les champs.
+13. **Lecture du disque.** « Absent » (le fichier n'existe pas), « abîmé » (contenu faux, mis de côté) et « indisponible » (le disque n'a pas répondu) sont trois cas distincts ; le troisième dit de réessayer, jamais que le brouillon a disparu.
+14. **Contrat.** Au récapitulatif, `verifierLancement` relit le brouillon SUR LE DISQUE et le passe dans `construireCommandeLancer` (donc `commandeSchema`). « Ton livre est prêt » n'est dit qu'après un « oui » ; sinon la raison est affichée.
+15. **Source unique des styles : à brancher après la fusion de la PR 30** (`packages/shared/src/questionnaire/styles.ts`). `registres.ts` reste la seule source locale d'ici là. Les clés de papier `5x8`, `5.5x8.5`, `6x9` sont celles de la PR 18. La lecture des Réglages (auteur, paiement, plafond et papier par défaut) se fera dans la PR 31, comme décidé.
+16. **Non fait** : `lancement.test.ts` reste figé sur `false` ; il sera complété quand l'envoi sera branché (tâche 3.3-b), avec le test « double clic et rechargement = une seule commande ».

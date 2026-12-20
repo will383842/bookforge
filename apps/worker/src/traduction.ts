@@ -21,6 +21,7 @@ import { resolveVariables, type PieceEcrite, type RunContext } from "./context";
 import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 import { appliquerHarmonisationEn, enregistrerVerdictNatif } from "./persist";
+import { cleCorrectionNative, cleTourNatif } from "./cles-etapes";
 import { mettreEnPauseSiEnCours } from "./run";
 
 /**
@@ -285,7 +286,7 @@ export async function runJugeNatif(
       runId,
       { ...ctx, pieces },
       "T4-juge-natif",
-      `T4:${locale}:tour:${tour}`,
+      cleTourNatif(locale, tour),
       {},
     );
     const verdict = await enregistrerVerdictNatif({
@@ -326,7 +327,7 @@ export async function runJugeNatif(
       runId,
       { ...ctx, pieces },
       "T3-harmonisateur-en",
-      `T3:${locale}:correction:${tour}`,
+      cleCorrectionNative(locale, tour),
       {
         nativeCharges: JSON.stringify(chargesServies(verdict.charges), null, 1),
         contestedTerms: libelleContestes(contestes),
