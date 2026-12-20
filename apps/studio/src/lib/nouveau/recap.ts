@@ -57,6 +57,13 @@ export function resumeReponses(b: Brouillon): LigneRecap[] {
     { cle: "auteur", ecran: "titre", etiquette: "Auteur", valeur: b.auteurNom },
     { cle: "sujet", ecran: "sujet", etiquette: "Sujet", valeur: b.sujet },
     { cle: "lecteur", ecran: "sujet", etiquette: "Lecteur", valeur: b.lecteur },
+    {
+      cle: "promesse",
+      ecran: "sujet",
+      etiquette: "Promesse",
+      valeur:
+        b.promesse.trim() === "" ? "Non donnée : le sujet servira de promesse." : b.promesse.trim(),
+    },
     { cle: "type", ecran: "type", etiquette: "Type", valeur: type?.libelle ?? "à choisir" },
     {
       cle: "style",
@@ -80,7 +87,7 @@ export function resumeReponses(b: Brouillon): LigneRecap[] {
       ecran: "axion",
       etiquette: "Axion-IA.com",
       valeur: b.axion.actif
-        ? `Oui, ${place?.libelle.toLowerCase() ?? "place à choisir"} (la place n'est pas encore transmise au moteur)`
+        ? `Oui, ${place?.libelle.toLowerCase() ?? "place à choisir"}`
         : "Non, le livre n'en parle pas.",
     },
     {

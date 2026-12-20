@@ -320,3 +320,30 @@ Will a demandé de décider selon les recommandations, sans l'interrompre. Plus 
 7. `bilanFinal` : si une clé arrive en double, garder aussi le détail du pire état. Un `reussi` avec un détail vide est permis ; un `echec` ou un `non_fait` sans détail reçoit une phrase par défaut en français simple, jamais une ligne vide.
 8. Le défaut 1 du § 3 dans `contexteHarmonie` est corrigé à la relecture de 5.2-B si possible ; sinon en 4b.1-B.
 9. Les lots A n'écrivent pas dans `DECISIONS.md` ; une ligne dans `PROGRESS.md` suffit.
+
+## 13. Pièges trouvés aux relectures des parties A (à traiter dans les parties B)
+
+**4b.1-B (groupes et passages)**
+
+- `choisirVague` ne vérifie pas les clés déjà lancées : ne lui passer que des étapes vraiment prêtes.
+- `ambigu` se traite comme `demander`.
+- La recherche de passage se fait par sous-chaîne (« aub » trouve « l'aube ») et la typographie est normalisée à la française pour toutes les langues.
+- Les positions non entières sont acceptées en silence : les valider avant l'appel.
+- Tests à ajouter pour `passages.ts` : `deuxCotes.push` sans condition, `dansGroupe.has(couture.vers)`, tri de `texteDesCoutures`, `premiersMots` aplati et non rogné, chapitre en double.
+
+**5.3-B (corrections)**
+
+- Une passe qui s'abstient avec une raison n'écrit pas de version : le tour compte zéro et la boucle ne finit jamais. Compter ce tour, ou s'arrêter.
+- Le compte est par chapitre mais le tour est par groupe ou par livre : prendre le tour le plus avancé de tous les chapitres concernés.
+- `restauration-boucle-N` et `Z2-hook-premiere-page` ressemblent à des écritures : utiliser `marqueRestauration`, et vérifier que Z2 ne passe pas entre deux tours.
+- Après une restauration, comparer `textHash`, pas `version`.
+
+**5.4-B (lecture finale)**
+
+- `schemasNonPlaces` et un livre vide rendent les points 14 et 15 non réussis : c'est à l'appelant de le faire.
+- L'avis de `L-lecteur` ne compte qu'au point 12.
+- L'état s'écrit `echoue`, jamais `echec`.
+
+**Première tâche qui touche `tribunal.ts` après 5.2-B (4a.2-B)**
+
+- Deux lectures sans ordre, même défaut que le glossaire (D-201) : `artifactTest.findMany({ distinct: ["input"] })` (vers l.2047, l'ordre des cas entre dans la demande et son empreinte) et `bookArtifact.findMany` (vers l.2028). Ajouter `orderBy: [{ createdAt: "asc" }, { id: "asc" }]`, avec un test rouge avant.

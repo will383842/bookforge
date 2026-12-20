@@ -190,7 +190,7 @@
      "titre": "Sauvegarde et restauration",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 20,
+     "pr": 63,
      "poids": 2,
      "dep": "3.1",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -205,7 +205,7 @@
      "titre": "Formulaire, suivi et alerte par e-mail",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 21,
+     "pr": 52,
      "poids": 5,
      "dep": "1.2, 3.1",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -521,7 +521,7 @@
      "titre": "Recette de chapitre pour chaque style",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 27,
+     "pr": 62,
      "poids": 3,
      "dep": "1.7, 4a.4",
      "qui": "Sonnet (cloud)",
@@ -534,7 +534,7 @@
     {
      "id": "4a.4",
      "titre": "Fiche détaillée de chaque chapitre",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 51,
      "poids": 3,
@@ -542,9 +542,8 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Ce qu'il apprend, reprend, prépare, et ses histoires réservées.",
      "pourquoi": "Trois équipes écrivent sans se contredire.",
-     "date_fait": null,
-     "date_prevue": "2026-12-23",
-     "partiel": true
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-23"
     },
     {
      "id": "4a.5",
@@ -569,16 +568,17 @@
     {
      "id": "4b.1",
      "titre": "Trois chapitres écrits à la fois",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 66,
      "poids": 8,
      "dep": "4a.4, 3.1",
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Même dossier pour les trois équipes, passages entre chapitres contrôlés avant la suite.",
      "pourquoi": "Aller vite sans perdre la logique.",
      "date_fait": null,
-     "date_prevue": "2026-12-24"
+     "date_prevue": "2026-12-24",
+     "partiel": true
     },
     {
      "id": "4b.2",
@@ -647,7 +647,7 @@
      "titre": "Quatre juges et les lecteurs",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 34,
+     "pr": 64,
      "poids": 7,
      "dep": "5.1, 1.7",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -662,7 +662,7 @@
      "titre": "Corrections limitées",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 53,
+     "pr": 58,
      "poids": 6,
      "dep": "5.2, 4b.1",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -675,16 +675,17 @@
     {
      "id": "5.4",
      "titre": "Lecture complète et contrôle final",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 59,
      "poids": 10,
      "dep": "5.3, 6.2",
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Le livre est lu dans l'ordre, avec ses schémas. Un contrôle non fait bloque.",
      "pourquoi": "Fluidité et logique de bout en bout.",
      "date_fait": null,
-     "date_prevue": "2026-12-28"
+     "date_prevue": "2026-12-28",
+     "partiel": true
     },
     {
      "id": "5.5",

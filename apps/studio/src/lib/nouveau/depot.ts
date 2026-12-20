@@ -50,6 +50,7 @@ const NOMS_CHAMPS: Record<string, string> = {
   auteurNom: "Nom de l'auteur",
   sujet: "Sujet",
   lecteur: "Lecteur",
+  promesse: "Promesse",
   typeCle: "Type de livre",
   styleCle: "Style",
   styleModele: "Livre modèle",
