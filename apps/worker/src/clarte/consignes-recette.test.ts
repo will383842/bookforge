@@ -11,6 +11,7 @@ import {
   type RecetteStyle,
 } from "@bookforge/shared";
 import type { RunContext } from "../context";
+import { controlerFichesA4 } from "../execute";
 import { consignesClarte, empreinteClarte, VERSION_CLARTE } from "./consignes";
 import { plageHistoires, recettePourPrompt } from "./recette";
 
@@ -246,5 +247,55 @@ describe("empreinte : la recette y entre, pas le texte des règles", () => {
 
   it("une recette sans effet sur un bloc absent : pas d'empreinte pour une étape sans bloc", () => {
     expect(empreinteClarte("Z5", contexte("A4", DIALOGUE))).toEqual({});
+  });
+});
+
+describe("la plage d'histoires de la recette contrôle les fiches d'A4", () => {
+  const R4 = {
+    stories: ["s01", "s02", "s03"].map((id) => ({ id, title: id, angle: "a", text: "Texte." })),
+  };
+  const defauts = (recette: RecetteStyle | null, reservees: string[][]): string => {
+    const base = contexte("A4", recette);
+    const sorties = new Map(base.outputs);
+    const ctx: RunContext = { ...base, outputs: sorties };
+    sorties.set("R4", R4);
+    sorties.set("A4", {
+      totalTargetWords: reservees.length * 2_000,
+      wordBudgetNote: "ok",
+      briefs: reservees.map((ids, i) => ({
+        position: i + 1,
+        workingTitle: `C${i + 1}`,
+        brief: {
+          objective: "o",
+          promise: "p",
+          targetWords: 2_000,
+          clarte: {
+            ...FICHE,
+            reprend: i === 0 ? "rien" : "x",
+            prepare: i === 1 ? "rien" : "y",
+            histoiresReservees: ids,
+          },
+        },
+      })),
+    });
+    return controlerFichesA4(ctx, sorties.get("A4")).join("\n");
+  };
+
+  it("trop d'histoires réservées dans un chapitre : défaut cité", () => {
+    expect(defauts(FRONTALE, [["s01", "s02"], []])).toMatch(/Chapitre 1[^\n]*2 histoire/);
+  });
+
+  it("pas assez d'histoires réservées : défaut cité", () => {
+    const exigeUne: RecetteStyle = { ...DIALOGUE, histoiresParChapitre: { min: 1, max: 1 } };
+    expect(defauts(exigeUne, [["s01"], []])).toMatch(/Chapitre 2[^\n]*0 histoire/);
+  });
+
+  it("le minimum baisse quand R4 ne fournit pas assez d'histoires pour tous les chapitres", () => {
+    const exigeTrois: RecetteStyle = { ...DIALOGUE, histoiresParChapitre: { min: 3, max: 5 } };
+    expect(defauts(exigeTrois, [["s01"], ["s02"]])).toBe("");
+  });
+
+  it("sans recette : aucune plage imposée", () => {
+    expect(defauts(null, [["s01", "s02", "s03"], []])).toBe("");
   });
 });

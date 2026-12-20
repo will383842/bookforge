@@ -1293,3 +1293,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : les 6 points de « PR 48, second passage » et la note finale (D-184), un test rouge avant chaque correction. Relais en objet plat de textes ; pause posée avant le relais et run « running » orphelin repris ; issue `refusee` (job en échec) ; contrôle du passage refait par l'exécution en cours ; test de bout en bout sur la vraie base (vraie garde, vrai `driveRun`) ; mineurs (journal par code, `poserRaison` des arrêts durs, `GH_TOKEN` retiré de « Arrêter », `DEBUT_MS` sans repli, tests `lireEvenement` et `avantForfait`, rejet non géré rouge sans correctif, commentaires et écart (a) de D-184).
 - Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
 - Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.
+
+## 4a.3-B — la recette de style dans les demandes (D-195)
+
+- Fait : `clarte/recette.ts` (`recettePourPrompt`, `plageHistoires`, `neutraliser` déplacée), blocs recette dans A1, A3, A4, E2, E3, E5 ; E2 remplace la règle de scène concrète ; règles d'E3 réécrites (réponse dans le chapitre, tension seulement entre chapitres) ; recette dans l'empreinte ; plage d'histoires contrôlée sur les fiches d'A4 ; tests des raccordements `alignerChaine` et `briefValide` de la PR 51 (mutation vérifiée) ; tests rouges avant le code.
+- Décisions : D-195 (dont un écart : une ligne dans `execute.ts`, minimum d'histoires abaissé selon R4).
+- Dette : texte des règles et nombre d'histoires par style à régler après l'essai 1.7 ; style « d'après un livre » sans recette dérivée (profil choisi servi) ; `visuals.casseur.test.ts` et `sauvegarde-battement.test.ts` échouent déjà sans mes changements (environnement local sans navigateur ni `pg_dump`).

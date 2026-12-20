@@ -8166,3 +8166,16 @@ Non fait ou non branché :
 - **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
+
+## D-195 — Chaîne « clarte-1 » : la recette de style part dans les demandes (4a.3-B)
+
+Base : `claude/tache-4a-4b-chaine` (PR 51) ; les recettes des profils (4a.3-A) y sont déjà.
+
+1. **Où elle part.** A1 (les trois candidats), A3, A4, E2, E3 et E5, seulement en `clarte-1` ET quand le profil choisi a une recette (`ctx.recette`). Sans recette : A1, A3 et E5 n'ont aucun bloc ; A4, E2 et E3 gardent le leur, inchangé. Les passes de réécriture (W1 à W3) ne la reçoivent pas : elles gardent le texte tel quel.
+2. **Texte sans nom.** `recettePourPrompt` (`clarte/recette.ts`) ne rend que les cinq éléments de la recette. Les sources d'inspiration restent dans `analysisSources`, qui ne traverse pas la frontière du prompt. Un style « d'après un livre » n'a pas encore de recette dérivée : on sert celle du profil choisi, sans titre ni auteur du livre modèle. Preuve : `recette.integration.test.ts` cherche titre, auteur et sources d'analyse dans TOUTES les demandes d'un livre simulé.
+3. **E2.** Avec recette, elle remplace la règle 1 (« Reste concret ») ; le sujet reste nommé dès les premières phrases. Sans recette, la règle 1 est inchangée.
+4. **Empreinte.** Le contenu de la recette entre dans `empreinteClarte` des étapes où elle est servie (`…|recette:{json}`), jamais le texte des règles. Sans recette : empreinte d'avant, octet pour octet. Deux styles = deux empreintes ; règle reformulée = même empreinte. `VERSION_CLARTE` ne change pas : aucun livre n'est encore écrit en `clarte-1`.
+5. **Règles d'E3 (arbitrage du pilote).** La question du chapitre est posée tôt et reçoit sa réponse claire DANS le chapitre ; seule la tension entre chapitres reste ouverte, par la dernière phrase qui donne envie de lire la suite. Dernier chapitre : aucune tension ouverte, le livre est conclu. Formulation provisoire (essai 1.7).
+6. **Plage d'histoires.** `histoiresParChapitre` est passée à `controlerFiches` (`nombreHistoires`). Écart voulu : le minimum est abaissé à `⌊histoires fournies par R4 ÷ chapitres⌋` (`plageHistoires`), car une histoire ne sert qu'un chapitre : sans cela, une recette à 3 histoires sur un livre où R4 en fournit 4 ferait échouer A4 sans issue. Le maximum ne baisse jamais.
+7. **Écart de périmètre.** Le branchement du point 6 exige UNE modification de `execute.ts` (`controlerFichesA4`, appel de `controlerFiches`), fichier hors de la liste « Autorisés » de la consigne. Elle ne touche ni l'empreinte ni la compilation : sans elle, le point 4 de la consigne (« passe `histoiresParChapitre` à `controlerFiches` ») est impossible. Le raccordement de `alignerChaine` et de `briefValide` n'est pas modifié, seulement couvert.
+8. **Tests manquants de la PR 51.** `recette.integration.test.ts` : `alignerChaine` (le plan figé l'emporte, dans les deux sens) et le second argument de `briefValide` (bref illisible en `clarte-1` = `CONFIG_INVALID`). Vérifié par mutation : les retirer d'`execute.ts` fait rougir les trois tests. Le fichier est ajouté à la liste `exigences` de `gate.yml`.
