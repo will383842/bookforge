@@ -741,6 +741,50 @@ describe("l'auteur peut retirer une remarque", () => {
   });
 });
 
+describe("PR 47 point 8 : remove-remark contrôle « étape en cours » sous le verrou du run", () => {
+  it("une étape passée `running` (transaction pas encore validée) pendant le retrait : le retrait attend le verrou, voit l'étape, et refuse", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "À RETIRER",
+    });
+    const remarqueId = (await scopeDe(client, runId))?.remarques?.[0]?.id ?? "";
+
+    let liberer: () => void = () => {};
+    const attente = new Promise<void>((resolve) => {
+      liberer = resolve;
+    });
+    let verrouPris: () => void = () => {};
+    const pris = new Promise<void>((resolve) => {
+      verrouPris = resolve;
+    });
+    // L'autre exécuteur : tient le verrou du run et passe une étape `running`, sans valider encore.
+    const autre = client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PipelineRun" WHERE id = ${runId} FOR UPDATE`;
+      await tx.stepState.update({
+        where: { runId_stepKey: { runId, stepKey: "A1:candidat:1" } },
+        data: { status: "running" },
+      });
+      verrouPris();
+      await attente;
+    });
+    await pris;
+    const retrait = commande(client, { command: "remove-remark", bookId, remarqueId });
+    await new Promise((r) => setTimeout(r, 300));
+    liberer();
+    await autre;
+    const sortie = await retrait;
+    expect(sortie.status).toBe("failed");
+    expect(sortie.message).toMatch(/en cours/i);
+    expect((await scopeDe(client, runId))?.remarques).toHaveLength(1);
+  });
+});
+
 /* ------------------------------------------------ correction PR 47, point 1 : tribunal rappelé */
 
 const JUGES_CH = [

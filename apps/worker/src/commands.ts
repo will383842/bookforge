@@ -1725,18 +1725,18 @@ const removeRemark: CommandHandler = async (deps, payload) => {
       message: "Cette remarque n'existe pas (ou plus) dans ce livre : rien n'a été retiré.",
     };
   }
-  const enCours = await deps.prisma.stepState.count({
-    where: { status: "running", run: { bookId } },
-  });
-  if (enCours > 0) {
-    return {
-      status: "failed",
-      message:
-        "Une étape est en cours : sa demande est déjà partie avec cette remarque. " +
-        "Attends sa fin, puis retire-la.",
-    };
-  }
-  await deps.prisma.$transaction(async (tx) => {
+  // PR 47, point 8 : le contrôle « étape en cours » est fait DANS la transaction, sous le même
+  // verrou de run que le refus (`rejouerEtapes`) : une étape prise entre-temps est vue.
+  const issue = await deps.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM "PipelineRun"
+       WHERE "bookId" = ${bookId}
+         AND (id = ${porteuse.id} OR "status"::text = ANY(${[...ACTIVE_RUN_STATUSES]}::text[]))
+       ORDER BY id FOR UPDATE`;
+    const enCours = await tx.stepState.count({
+      where: { status: "running", run: { bookId } },
+    });
+    if (enCours > 0) return "encours" as const;
     const run = await tx.pipelineRun.findUniqueOrThrow({
       where: { id: porteuse.id },
       select: { scope: true },
@@ -1750,7 +1750,16 @@ const removeRemark: CommandHandler = async (deps, payload) => {
         scope: (restantes.length === 0 ? autres : { ...autres, remarques: restantes }) as never,
       },
     });
+    return "ok" as const;
   });
+  if (issue === "encours") {
+    return {
+      status: "failed",
+      message:
+        "Une étape est en cours : sa demande est déjà partie avec cette remarque. " +
+        "Attends sa fin, puis retire-la.",
+    };
+  }
   return {
     status: "done",
     message:
