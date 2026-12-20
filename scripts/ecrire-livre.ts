@@ -13,7 +13,7 @@ import { execFile, spawn } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { createPrismaClient } from "@bookforge/db";
-import { createPrismaJournal } from "@bookforge/llm";
+import { createPrismaJournal, type GardeDepense } from "@bookforge/llm";
 import { createLogger, getRuntime, type BookForgeConfig } from "@bookforge/shared";
 import { loadTemplates } from "@bookforge/prompts";
 import { creerGardeDepense } from "../apps/worker/src/garde-depense";
@@ -226,10 +226,12 @@ async function ecrire(): Promise<number> {
     });
     const runtime = getRuntime();
     const config = { ...runtime.config, llm: { ...runtime.config.llm, mode: MODES[p.paiement] } };
-    const interne = creerGardeDepense(prisma, {
-      bookId: e.livre,
-      echeance: new Date(echeance.garde),
-    });
+    // Forfait : rien ne se paie à l'appel, donc aucune réserve ni plafond ; la garde du livre
+    // (échéance, demande en attente) entoure pourtant chaque appel.
+    const interne: GardeDepense =
+      p.paiement === "forfait"
+        ? { dernierRefus: null, reserver: async () => "forfait", solder: async () => {} }
+        : creerGardeDepense(prisma, { bookId: e.livre, echeance: new Date(echeance.garde) });
     const garde = creerGardeLivre(interne, { echeance, maintenant: Date.now, sonde });
     const log = journalFiltre(createLogger({ name: "ecrire-livre", level: "info" }));
     const choisie = await passerelleDuMode(config, {
@@ -238,6 +240,9 @@ async function ecrire(): Promise<number> {
         log.warn("Journal des appels : écriture impossible."),
       ),
       garde,
+      ...(p.paiement === "forfait"
+        ? { avantForfait: async (d) => void (await garde.reserver(d)) }
+        : {}),
       modelesDuRun: modelesDuRunDepuisBase(prisma),
     });
     const executeur: ExecutorDeps = {
@@ -268,7 +273,13 @@ async function ecrire(): Promise<number> {
         force,
         log: (m) => process.stdout.write(`${m}\n`),
       },
-      { livre: e.livre, commande: commandeBrute, echeance, passage: e.passage },
+      {
+        livre: e.livre,
+        commande: commandeBrute,
+        echeance,
+        passage: e.passage,
+        paiement: p.paiement === "forfait" ? "forfait" : "api",
+      },
     );
     process.stdout.write(
       `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,

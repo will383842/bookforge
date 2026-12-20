@@ -11,6 +11,7 @@ export const CODES_RAISON = {
   reserve_impossible: "[reserve_impossible]",
   modele_sans_prix: "[modele_sans_prix]",
   credits: "[credits]",
+  fenetre_fermee: "[fenetre_fermee]",
 } as const;
 
 export type CleRaison = keyof typeof CODES_RAISON;

@@ -22,6 +22,7 @@ export type Issue =
   | "arrete"
   | "plafond"
   | "credits"
+  | "fenetre_fermee"
   | "panne";
 
 export const MESSAGE_DEJA_TRAITEE = "Cette demande a déjà été traitée.";
@@ -56,7 +57,7 @@ export interface Moteur {
 
 export interface DepsEcrireLivre {
   moteur: Moteur;
-  garde: { dernierMotif(): MotifLivre | null };
+  garde: { dernierMotif(): MotifLivre | null; reinitialiser?(): void };
   sonde: SondeAttente;
   maintenant: () => number;
   /** `gh workflow run livre.yml` avec `passage`. */
@@ -71,6 +72,8 @@ export interface EntreePassage {
   commande: string;
   echeance: Echeances;
   passage: number;
+  /** Mode de paiement du livre : « forfait » dit « fenêtre fermée », pas « crédits épuisés ». */
+  paiement?: "api" | "forfait";
 }
 
 export interface SortiePassage {
@@ -87,6 +90,7 @@ const TEXTES: Record<CleRaison, string> = {
   reserve_impossible: "La réserve d'argent n'a pas pu être enregistrée : aucun appel envoyé.",
   modele_sans_prix: "Un modèle n'a pas de prix connu : aucun appel envoyé.",
   credits: "Crédits épuisés chez le fournisseur : recharge-les pour reprendre.",
+  fenetre_fermee: "La fenêtre du forfait est fermée : relance « reprendre » quand elle se rouvre.",
 };
 const RAISONS = Object.fromEntries(
   (Object.keys(TEXTES) as CleRaison[]).map((k) => [k, raisonAvecCode(k, TEXTES[k])]),
@@ -143,6 +147,7 @@ export async function ecrireLivre(
   const arret: { cause: "etape" | "attente" | null } = { cause: null };
   const stopBefore = (stepKey: string): boolean => {
     void stepKey;
+    deps.garde.reinitialiser?.();
     if (deps.sonde.signal()) {
       arret.cause = "attente";
       return true;
@@ -203,6 +208,10 @@ export async function ecrireLivre(
         RAISONS[motif as CleRaison] ?? RAISONS.reserve_impossible,
       );
       return fin("panne", progres, MESSAGE_PANNE);
+    }
+    if (entree.paiement === "forfait") {
+      await deps.moteur.poserRaison(runId, RAISONS.fenetre_fermee);
+      return fin("fenetre_fermee", progres);
     }
     await deps.moteur.poserRaison(runId, RAISONS.credits);
     return fin("credits", progres);

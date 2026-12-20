@@ -941,3 +941,85 @@ describe("journaux par liste blanche", () => {
     expect(JSON.stringify(lignes)).not.toContain(TEMOIN);
   });
 });
+
+describe("motif de la garde et fenêtre du forfait (PR 48, point 10)", () => {
+  const demande: DemandeReserve = {
+    runId: "r",
+    stepKey: "E3:chapitre:1",
+    promptKey: "p",
+    compte: "forfait",
+    model: "m",
+    montantMax: 0n,
+  };
+  it("le motif mémorisé est remis à zéro au début de chaque étape", async () => {
+    const g = creerGardeLivre(
+      {
+        dernierRefus: null,
+        async reserver() {
+          throw erreurMotif("reserve_impossible");
+        },
+        async solder() {},
+      },
+      {
+        echeance: ech,
+        maintenant: () => 0,
+        sonde: { signal: () => false, verifier: async () => false },
+      },
+    );
+    await g.reserver(demande).catch(() => undefined);
+    expect(g.dernierMotif()).toBe("reserve_impossible");
+    g.reinitialiser();
+    expect(g.dernierMotif()).toBeNull();
+  });
+
+  it("stopBefore remet le motif à zéro avant chaque étape", async () => {
+    let remises = 0;
+    const m = moteurSimule({
+      pilotages: [
+        async (o) => {
+          o.stopBefore("E3:1");
+          o.stopBefore("E3:2");
+          return termine;
+        },
+      ],
+    });
+    const d = deps(m, {
+      garde: {
+        dernierMotif: () => null,
+        reinitialiser: () => {
+          remises += 1;
+        },
+      },
+    });
+    await ecrireLivre(d, { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 });
+    expect(remises).toBe(2);
+  });
+
+  it("forfait, fenêtre fermée : la raison ne dit PAS « crédits épuisés »", async () => {
+    const m = moteurSimule({ pilotages: [async () => quota] });
+    const r = await ecrireLivre(deps(m), {
+      livre: "livre-essai",
+      commande: commande(),
+      echeance: ech,
+      passage: 1,
+      paiement: "forfait",
+    });
+    expect(r.issue).toBe("fenetre_fermee");
+    expect(m.raisons).toHaveLength(1);
+    expect(m.raisons[0]).not.toMatch(/crédits/i);
+    expect(m.raisons[0]).toMatch(/^\[fenetre_fermee\] /);
+  });
+
+  it("api, refus sans motif : « crédits épuisés » reste dit", async () => {
+    const m = moteurSimule({ pilotages: [async () => quota] });
+    const r = await ecrireLivre(deps(m), {
+      livre: "livre-essai",
+      commande: commande(),
+      echeance: ech,
+      passage: 1,
+      paiement: "api",
+    });
+    expect(r.issue).toBe("credits");
+    expect(m.raisons[0]).toMatch(/Crédits épuisés/);
+  });
+});

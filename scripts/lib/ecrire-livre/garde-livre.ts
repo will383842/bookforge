@@ -19,6 +19,8 @@ export type MotifLivre = MotifGarde;
 
 export interface GardeLivre extends GardeDepense {
   dernierMotif(): MotifLivre | null;
+  /** Remet le motif mémorisé à zéro : appelé au début de chaque étape. */
+  reinitialiser(): void;
 }
 
 export function creerGardeLivre(
@@ -31,6 +33,9 @@ export function creerGardeLivre(
       return interne.dernierRefus;
     },
     dernierMotif: () => motif,
+    reinitialiser: () => {
+      motif = null;
+    },
     async reserver(demande: DemandeReserve): Promise<string> {
       if (options.maintenant() > options.echeance.garde) {
         motif = "echeance";
