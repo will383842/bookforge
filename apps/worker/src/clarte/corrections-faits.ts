@@ -121,8 +121,13 @@ function occurrences(source: string, forme: string): number[] {
   while (i !== -1) {
     const avant = source.slice(0, i);
     const apres = source.slice(i + forme.length);
+    // Le trait d'union compte comme une lettre ou un chiffre aux bords : « Dupont » n'est pas
+    // dans « Dupont-Martin », ni « 1939 » dans « 1939-1945 ».
     const touche =
-      LETTRE_OU_CHIFFRE.test(avant.slice(-1)) || LETTRE_OU_CHIFFRE.test(apres.slice(0, 1));
+      LETTRE_OU_CHIFFRE.test(avant.slice(-1)) ||
+      LETTRE_OU_CHIFFRE.test(apres.slice(0, 1)) ||
+      /[\p{L}\p{N}]-$/u.test(avant) ||
+      /^-[\p{L}\p{N}]/u.test(apres);
     const debutNombre = /^\d/.test(forme);
     const finNombre = /\d$/.test(forme);
     const plusLong =

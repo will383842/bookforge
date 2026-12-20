@@ -1306,3 +1306,30 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
     expect(p.corrections).toEqual([]);
   });
 });
+
+describe("PR 56 second passage, point 7 : mots composés et intervalles", () => {
+  it("« Dupont » n'est pas trouvé dans « Dupont-Martin »", () => {
+    const p = sur(
+      "Début. Dupont-Martin a ouvert. Fin.",
+      { claim: "Dupont", kind: "nom-propre", suggestedText: "Durand" },
+      [fait("n", "Durand a ouvert.")],
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
+  });
+  it("« 1939 » n'est pas trouvé dans « 1939-1945 »", () => {
+    const p = sur(
+      "Début. La guerre de 1939-1945 fut longue. Fin.",
+      { claim: "1939", suggestedText: "1940" },
+      [fait("g", "La guerre de 1940 fut longue.")],
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
+  });
+  it("un mot ou un nombre seul, ou séparé par des espaces, reste trouvé", () => {
+    const p = sur("Début. En 1939 - puis en 1945. Fin.", { claim: "1939", suggestedText: "1940" }, [
+      fait("g", "En 1940."),
+    ]);
+    expect(p.corrections).toHaveLength(1);
+  });
+});
