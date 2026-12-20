@@ -290,7 +290,7 @@ interface Zone {
  * `autres`) jusqu'à ce que `before` soit unique. L'unicité est vérifiée sur le texte APRÈS les
  * corrections automatiques `autres` (PR 56 huitième passage). Rend null si aucun voisinage ne suffit.
  */
-function ancrerSansAmbiguite(
+export function ancrerSansAmbiguite(
   contenu: string,
   debut: number,
   fin: number,

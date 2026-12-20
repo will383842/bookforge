@@ -3,6 +3,7 @@ import { factCheckReportSchema, type FactCheckReport, type FactFinding } from "@
 import { appliquerEditions, extraireEditions } from "../edits.js";
 import type { FaitPourPrompt } from "./faits.js";
 import {
+  ancrerSansAmbiguite,
   preparerCorrections,
   verifierCorrections,
   type PieceACorriger,
@@ -1809,5 +1810,20 @@ describe("PR 56 dixième passage, point 3 : la proposition de W5 passe telle que
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("a-valider");
     expect(p.nonCorriges[0]?.aValider?.proposition).toBe(suggestedText);
+  });
+});
+
+describe("PR 56 dixième passage, point 5 : le contrôle `rejouee` est prouvé", () => {
+  it("un `after` brut qui contient le `before` est élargi jusqu'à ne plus le contenir", () => {
+    const contenu = "Intro. Alors  « fin.";
+    const debut = contenu.indexOf("Alors");
+    const fin = debut + "Alors  «".length;
+    const apres = "Alors  «\u00a0";
+    // Sans élargissement, le texte posé contient encore l'ancre : rejouer l'édition la retrouve.
+    expect(apres.includes(contenu.slice(debut, fin))).toBe(true);
+    const r = ancrerSansAmbiguite(contenu, debut, fin, apres);
+    expect(r).not.toBeNull();
+    expect(r?.after.includes(r?.before ?? "§")).toBe(false);
+    expect(contenu.split(r?.before ?? "§")).toHaveLength(2);
   });
 });
