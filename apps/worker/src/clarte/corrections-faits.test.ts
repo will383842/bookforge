@@ -2012,13 +2012,6 @@ describe("PR 56 quatrième passage : la porte du temps (D-190)", () => {
     ["in may 2021", "Opened on March 3, 2020.", "Opened in may 2021.", OUVERT, "en"],
     ["début vers fin, sans fait", "Ouverte début 2021.", "Ouverte fin 2021.", [fait("x", "Rien.")]],
     [
-      "Mar 9, 2021 mêle deux faits",
-      "Opened Mar 3, 2020.",
-      "Opened Mar 9, 2021.",
-      [fait("a", "Opened Mar 4, 2021."), fait("b", "Closed Mar 9, 2018.")],
-      "en",
-    ],
-    [
       "le 3 et le 5 mai",
       "Ouverte le 5 mai 2020.",
       "Ouverte le 3 et le 5 mai 2021.",
@@ -2116,6 +2109,17 @@ describe("PR 56 quatrième passage : la porte du temps (D-190)", () => {
     expect(p.nonCorriges).toHaveLength(1);
     expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
     expect(p.nonCorriges[0]?.detail).toContain(MSG);
+  });
+
+  it("« Mar 9, 2021 » mêle deux faits : un seul morceau change, le détail le dit", () => {
+    const p = essai(
+      "Opened Mar 4, 2021.",
+      "Opened Mar 9, 2021.",
+      [fait("a", "Opened Mar 4, 2021."), fait("b", "Closed Mar 9, 2018.")],
+      "en",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.detail).toContain("n'est pas entièrement celle d'un fait");
   });
 
   const accepte: [string, string, string, FaitPourPrompt[], string?][] = [

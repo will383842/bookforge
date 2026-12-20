@@ -53,15 +53,15 @@ describe("porteDuTemps : une fonction pure, une seule forme acceptée", () => {
       ),
     ).toContain(MSG);
   });
-  it("refuse un fait qui contient deux dates", () => {
-    expect(
-      porteDuTemps(
-        "Ouverte le 3 mars 2020.",
-        "Ouverte le 4 mars 2021.",
-        "fr",
-        faits("Ouverte le 4 mars 2021, fermée le 9 juin 2025."),
-      ),
-    ).toContain(MSG);
+  it("refuse un fait qui contient deux dates : on ne change qu'un morceau, le détail le dit", () => {
+    const refus = porteDuTemps(
+      "Ouverte le 3 mars 2021.",
+      "Ouverte le 4 mars 2021.",
+      "fr",
+      faits("Ouverte le 4 mars 2021, fermée le 9 juin 2025."),
+    );
+    expect(refus).toContain(MSG);
+    expect(refus).toContain("n'est pas entièrement celle d'un fait qui ne contient qu'une date");
   });
   it("sans mot du temps : un nombre ajouté doit être suivi du même mot dans un fait", () => {
     expect(
