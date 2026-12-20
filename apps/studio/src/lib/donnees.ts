@@ -827,7 +827,9 @@ export async function chargerEditions(bookId: string) {
 export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
   const db = prisma();
   const run = await db.pipelineRun.findFirst({
-    where: { bookId, verdicts: { some: {} } },
+    // Les cibles « :refus: » (verdicts écartés par un refus du début) ne comptent pas : un run
+    // qui n'en porte que de telles lignes ne doit pas masquer le run qui a vraiment jugé.
+    where: { bookId, verdicts: { some: { NOT: { targetId: { contains: ":refus:" } } } } },
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });
