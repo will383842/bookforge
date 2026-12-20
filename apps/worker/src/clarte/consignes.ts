@@ -102,7 +102,7 @@ const REGLES_OUVERTURE = (tension: boolean, avecRecette: boolean): string[] => [
 ];
 
 /** Règles du chapitre (E3) : il part de l'ouverture recopiée et répond tout de suite. */
-const REGLES_CHAPITRE = (tension: boolean, dernier: boolean): string[] => [
+const REGLES_CHAPITRE = (tension: boolean, dernier: boolean, avecRecette: boolean): string[] => [
   "- Après l'ouverture recopiée, la question du lecteur est posée tôt : donne sa réponse claire DANS le chapitre, sans faire attendre cette réponse, puis suis la fiche sans t'en écarter.",
   "- Ne réexplique pas un mot déjà expliqué dans l'ouverture.",
   "- Explique chaque autre mot de la fiche à sa première apparition, avec les mots de la fiche, sans jargon.",
@@ -114,10 +114,19 @@ const REGLES_CHAPITRE = (tension: boolean, dernier: boolean): string[] => [
     : dernier
       ? [
           "- C'est le dernier chapitre : aucune tension n'est laissée ouverte, conclus le livre. N'annonce aucune suite.",
+          ...(avecRecette
+            ? [
+                "- Dernier chapitre : le champ « Fin » de la recette est la dernière chose lue, aucune phrase d'ouverture sur la suite ne vient après elle.",
+              ]
+            : []),
         ]
-      : [
-          "- Seule la tension entre les chapitres reste ouverte : ta dernière phrase prépare le suivant en donnant envie de lire la suite, sans retarder la réponse du chapitre.",
-        ]),
+      : avecRecette
+        ? [
+            "- Seule la tension entre les chapitres reste ouverte. Le champ « Fin » de la recette règle la conclusion du chapitre ; APRÈS elle vient une seule phrase, la toute dernière, qui ouvre sur le chapitre suivant en donnant envie de lire la suite, sans retarder la réponse du chapitre.",
+          ]
+        : [
+            "- Seule la tension entre les chapitres reste ouverte : ta dernière phrase prépare le suivant en donnant envie de lire la suite, sans retarder la réponse du chapitre.",
+          ]),
   "- Place au moins une phrase courte et mémorable qui dit le principe ; une seule idée par paragraphe.",
   REGLE_12_ANS,
 ];
@@ -204,7 +213,7 @@ export function consignesClarte(stepKey: string, ctx: RunContext): string | null
     ...(estOuverture
       ? REGLES_OUVERTURE(tension, recette !== null)
       : estChapitre
-        ? REGLES_CHAPITRE(tension, n === ctx.plan.chapterCount)
+        ? REGLES_CHAPITRE(tension, n === ctx.plan.chapterCount, recette !== null)
         : n === undefined
           ? REGLES_PASSE_PIECE
           : REGLES_PASSE_CHAPITRE),

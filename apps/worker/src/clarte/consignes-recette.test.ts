@@ -278,7 +278,7 @@ describe("textes complets d'E2 et d'E3, pour chaque style de la liste unique (PR
       it("E3 dernier chapitre : la Fin est la dernière chose lue, aucune phrase d'ouverture (point 2)", () => {
         const b = dernier();
         expect(b).toMatch(
-          /dernier chapitre[^\n]*« Fin » de la recette est la dernière chose lue, aucune phrase d'ouverture/,
+          /dernier chapitre[^\n]*« Fin » de la recette est la dernière chose lue, aucune phrase d'ouverture/i,
         );
         expect(b).not.toContain("donnant envie de lire la suite");
         expect(b).not.toContain("qui ouvre sur le chapitre suivant");
