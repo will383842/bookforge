@@ -1291,12 +1291,13 @@ describe("4e passage, B1 : une boucle jouée laisse sa trace, même quand ses ve
     const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refusLH);
     expect(premier.resultat.converged).toBe(false);
     expect([...premier.resultat.failedJudges].sort()).toEqual(["H-harmonie", "L12-clarte"]);
-    expect(premier.resultat.loops).toBe(3);
+    // 5e passage, point 6 : les passes s'abstiennent, le texte est identique, donc UNE boucle
+    // (avant, trois boucles payées pour rien). La boucle jouée a laissé une ligne par juge.
+    expect(premier.resultat.loops).toBe(1);
     expect(await texteEnBase(client, runId)).toBe(ALPHA);
-    // Chaque boucle jouée a laissé une ligne par juge, même resservie.
     const lignes = await client.verdict.findMany({ where: { runId, targetId: TARGET } });
-    expect(Math.max(...lignes.map((v) => v.loop))).toBe(3);
-    expect(lignes.filter((v) => v.loop === 3)).toHaveLength(JUGES_CHAPITRE_CLARTE.length);
+    expect(Math.max(...lignes.map((v) => v.loop))).toBe(1);
+    expect(lignes.filter((v) => v.loop === 1)).toHaveLength(JUGES_CHAPITRE_CLARTE.length);
 
     for (let i = 0; i < 3; i += 1) {
       const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refusLH);
@@ -1428,5 +1429,47 @@ describe("4e passage, m5 : le message d'arbitrage dit le vrai nombre de boucles"
     const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
     expect(run.pausedReason).toContain("après 3 boucles et une relecture du texte retouché");
     expect(run.pausedReason).not.toContain("4 boucles");
+  }, 240_000);
+});
+
+describe("5e passage, point 6 : une boucle sans aucun changement ne se rejoue pas", () => {
+  const PASSES_W = ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"];
+  const refus: Scenario = {
+    abstention: true,
+    note: (cle) => (cle === "L12-clarte" || cle === "H-harmonie" ? 5 : 9),
+  };
+
+  it("toutes les passes s'abstiennent : UNE boucle payée, puis arbitrage tout de suite", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refus);
+    expect(premier.resultat.converged).toBe(false);
+    expect(premier.resultat.loops).toBe(1);
+    expect([...premier.resultat.failedJudges].sort()).toEqual(["H-harmonie", "L12-clarte"]);
+    // Une seule salve de juges (un appel chacun) et une seule passe de chaque, jamais rejouée.
+    expect(appels(premier.deps, JUGES_CHAPITRE_CLARTE)).toBe(JUGES_CHAPITRE_CLARTE.length);
+    expect(premier.deps.gateway.transport.callCount("W1-chirurgien-du-fond")).toBeLessThanOrEqual(
+      1,
+    );
+    expect(
+      premier.deps.gateway.transport.callCount("W3-simplificateur-radical"),
+    ).toBeLessThanOrEqual(1);
+    expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("paused_user");
+    expect(run.pausedReason).toContain("Arbitrage humain requis");
+    // Reprise simple : rien n'est repayé.
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refus);
+    expect(reprise.resultat.converged).toBe(false);
+    expect(appels(reprise.deps, [...TOUS_LES_JUGES, ...PASSES_W])).toBe(0);
+  }, 240_000);
+
+  it("TÉMOIN ancienne chaîne : les trois boucles se jouent comme avant", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, false, ALPHA);
+    const jeu: Scenario = { abstention: true, note: () => 5 };
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu);
+    expect(premier.resultat.converged).toBe(false);
+    expect(premier.resultat.loops).toBe(3);
   }, 240_000);
 });
