@@ -2,7 +2,9 @@
 # chaque passage peut dépenser de l'argent réel. Seule la console envoie `commande`.
 #
 # Deux entrées seulement : `commande` (JSON, lu par `lireCommande`) et `passage` (réservé au relais).
-# Aucune entrée n'est jamais écrite dans un `run:` : tout passe par `env:`.
+# Aucune entrée n'est écrite dans un `run:` NI dans un `env:` (GitHub imprime les `env:` d'une étape) :
+# le script lit `inputs` dans le fichier `GITHUB_EVENT_PATH`. Seule exception : `passage`, transmis
+# par la sortie de la première tâche, APRÈS validation.
 # GitHub ne propose `workflow_dispatch` que si ce fichier existe sur la branche par défaut (main).
 name: livre
 
@@ -66,8 +68,6 @@ jobs:
       - name: Valider la commande
         id: lire
         env:
-          COMMANDE: ${{ inputs.commande }}
-          PASSAGE: ${{ inputs.passage }}
           GH_TOKEN: ${{ github.token }}
         run: pnpm exec tsx scripts/ecrire-livre.ts preparer
 
@@ -116,7 +116,6 @@ jobs:
       - name: Écrire le livre (api)
         if: needs.preparer.outputs.paiement == 'api'
         env:
-          COMMANDE: ${{ inputs.commande }}
           PASSAGE: ${{ needs.preparer.outputs.passage }}
           PAIEMENT: ${{ needs.preparer.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}
@@ -130,7 +129,6 @@ jobs:
       - name: Écrire le livre (forfait)
         if: needs.preparer.outputs.paiement == 'forfait'
         env:
-          COMMANDE: ${{ inputs.commande }}
           PASSAGE: ${{ needs.preparer.outputs.passage }}
           PAIEMENT: ${{ needs.preparer.outputs.paiement }}
           DEBUT_MS: ${{ steps.debut.outputs.ms }}

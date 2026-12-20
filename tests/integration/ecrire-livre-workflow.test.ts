@@ -34,6 +34,28 @@ describe("livre.yml", () => {
     expect(code).not.toMatch(/run: \|\n(?:(?! {0,7}\S).*\n)*?.*\$\{\{/);
   });
 
+  it("la commande n'apparaît jamais dans un `env:` (GitHub les imprime) : seulement run-name et concurrency, par .livre et .id", () => {
+    const usages = code
+      .split("\n")
+      .filter((l) => l.includes("inputs."))
+      .map((l) => l.trim());
+    for (const l of usages) {
+      const dansRunName = l.startsWith("run-name:");
+      const dansGroupe = l.startsWith("group: livre-");
+      const dansEntrees = /^(commande|passage|description|required|default|type):/.test(l);
+      expect(dansRunName || dansGroupe || dansEntrees, `usage inattendu : ${l}`).toBe(true);
+    }
+    for (const m of code.matchAll(/inputs\.commande\b(?:\)?\.\w+)?/g)) {
+      expect(m[0]).toMatch(/^inputs\.commande\)\.(livre|id)$/);
+    }
+    expect(code).not.toMatch(/^ +COMMANDE:/m);
+    expect(code).not.toContain("inputs.passage");
+    for (const bloc of code.matchAll(/^ +env:\n((?: {10,}.*\n)+)/gm)) {
+      expect(bloc[1]).not.toMatch(/\binputs\b/);
+      expect(bloc[1]).not.toMatch(/COMMANDE/);
+    }
+  });
+
   it("même file par livre, `queue: max`, sans `cancel-in-progress`", () => {
     expect(code).toMatch(
       /concurrency:\n {2}group: livre-\$\{\{ fromJSON\(inputs\.commande\)\.livre \}\}\n {2}queue: max/,

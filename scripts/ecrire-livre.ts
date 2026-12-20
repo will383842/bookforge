@@ -1,16 +1,16 @@
 /**
  * ÉCRIRE UN LIVRE DANS UN JOB GITHUB (tâche 3.1, D-184). Appelé par `.github/workflows/livre.yml`.
  *
- *   preparer : première tâche, SANS secret. Valide `COMMANDE` et `PASSAGE`, refuse un passage
+ *   preparer : première tâche, SANS secret. Valide `inputs` (fichier d'événement), refuse un passage
  *              initial dont la demande a déjà un passage, n'écrit dans `GITHUB_OUTPUT` que des
  *              valeurs strictes (livre, type, commande, passage, paiement).
- *   ecrire   : tâche d'écriture (clés « api » ou jeton du forfait). Lit tout par `env:`.
+ *   ecrire   : tâche d'écriture (clés « api » ou jeton du forfait). Lit `inputs` dans le fichier d'événement.
  *
- * Entrées : variables d'environnement seulement, jamais un argument venu d'une entrée GitHub.
+ * Entrées : fichier d'événement (`GITHUB_EVENT_PATH`) ; jamais un `env:` ni un argument.
  * Journaux : clés d'étapes, durées et montants. Jamais un titre, une remarque ni un texte.
  */
 import { execFile } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { createPrismaClient } from "@bookforge/db";
 import { createPrismaJournal } from "@bookforge/llm";
@@ -115,13 +115,34 @@ async function relayer(commande: string, passage: number): Promise<void> {
   );
 }
 
+/**
+ * Les entrées de l'exécution, lues dans le fichier d'événement de GitHub : jamais dans `env:` ni
+ * dans un `run:` (GitHub imprime les `env:` d'une étape). `passage` : la sortie validée de la
+ * première tâche si elle existe, sinon l'entrée brute (validée ensuite par `lireEntrees`).
+ */
+function lireEvenement(): { commande: string; passage: string } {
+  try {
+    const brut = JSON.parse(readFileSync(env("GITHUB_EVENT_PATH"), "utf8")) as {
+      inputs?: { commande?: unknown; passage?: unknown };
+    };
+    const c = brut.inputs?.commande;
+    const p = brut.inputs?.passage;
+    return {
+      commande: typeof c === "string" ? c : "",
+      passage: env("PASSAGE") !== "" ? env("PASSAGE") : typeof p === "string" ? p : "",
+    };
+  } catch {
+    return { commande: "", passage: "" };
+  }
+}
+
 function ecrireSorties(texte: string): void {
   const fichier = env("GITHUB_OUTPUT");
   if (fichier !== "") appendFileSync(fichier, texte);
 }
 
 async function preparer(): Promise<number> {
-  const e = lireEntrees({ commande: env("COMMANDE"), passage: env("PASSAGE") });
+  const e = lireEntrees(lireEvenement());
   if (!e.ok) {
     process.stderr.write(`Refus : ${e.raison}\n`);
     return 1;
@@ -170,7 +191,9 @@ async function preparer(): Promise<number> {
 
 async function ecrire(): Promise<number> {
   const debut = Number(env("DEBUT_MS")) || Date.now();
-  const e = lireEntrees({ commande: env("COMMANDE"), passage: env("PASSAGE") });
+  const evenement = lireEvenement();
+  const commandeBrute = evenement.commande;
+  const e = lireEntrees(evenement);
   if (!e.ok) {
     process.stderr.write(`Refus : ${e.raison}\n`);
     return 1;
@@ -233,11 +256,11 @@ async function ecrire(): Promise<number> {
         garde,
         sonde,
         maintenant: Date.now,
-        relayer: (passage) => relayer(env("COMMANDE"), passage),
+        relayer: (passage) => relayer(commandeBrute, passage),
         force,
         log: (m) => process.stdout.write(`${m}\n`),
       },
-      { livre: e.livre, commande: env("COMMANDE"), echeance, passage: e.passage },
+      { livre: e.livre, commande: commandeBrute, echeance, passage: e.passage },
     );
     process.stdout.write(
       `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,
