@@ -827,3 +827,18 @@ Commit relu : 118b9d08. **Verdict : À CORRIGER.** Aucune fuite de fichier, aucu
 - Point 3 : reformuler au tutoiement, sans promettre un geste fermé. Un livre qui attendait une validation affiche « en attente, consultable seulement ».
 - Point 4 : la liste des actions est lue dans les fichiers `actions.ts` de `app/livre`, `app/run`, `app/personas`, `app/nouveau` ; toute action exportée est refusée ou inscrite dans la liste des exceptions (arrêter, pause, restaurer, import, lecture).
 - **Fusion retenue jusqu'à celle de 3.3-b** : tant que le nouveau lancement n'est pas branché, l'ancien reste disponible.
+
+## PR 47 (3.5-b, refus du sommaire et du début)
+
+**Arbitrage du pilote.** Audit Opus sur `849e6193`. Un test rouge d'abord pour chaque point. Aucune migration.
+
+1. **Bloquant : nouveau chapitre 1 jamais jugé.** Après un refus du début, `runChapterTribunal` relit les anciens verdicts (`tribunal.ts:363-398`) et rend « convergé » sans appeler les juges. Dans la transaction du refus, écarter les verdicts du chapitre 1 de ce run en renommant leur `targetId` (`chapitre:1:refus:<n>`), sans rien effacer, `humanOverride` compris. Vérifier d'abord tous les lecteurs de `Verdict` (worker, `apps/studio/.../donnees.ts`, rapport de qualité) : aucun ne doit compter ces verdicts écartés ni planter. Neutraliser aussi les réponses des passes `W1/W2/W3:chapitre:1:boucle:*`. Test : refuser le début, dérouler jusqu'au tribunal, les juges sont rappelés et un ancien refus arbitré ne vaut plus.
+2. **Réponse refusée resservie.** `rejouerEtapes` neutralise les réponses `ok` de toutes les clés remises en attente, dans la même transaction (même fonction que `retry-step`). Test avec `reutiliserReponses: true` : refus « X », retrait de X, le sommaire refusé ne revient pas.
+3. **Commande rejouée.** Chercher l'identifiant `<commandId>:` dans les remarques de TOUS les runs du livre, avant de choisir la porte ; s'il y est, répondre « déjà pris en compte » sans rien refaire. Hors porte finale, si un run complet est actif, refuser sans l'annuler et sans lancer d'`update-chapter`. Tests : commande rejouée après la transaction, avec et sans `targets` ; second clic pendant la réécriture.
+4. **Étape I1 (directeur artistique)** : l'ajouter aux étapes remises en attente après un refus du sommaire ou de la promesse. Test : I1 `done` avant le refus redevient `pending`.
+5. `dag.ts` : une étape remise en attente ne part pas si un de ses ancêtres est `failed` ou `skipped`, seulement quand cela ne change rien à un run ordinaire (test d'un run ordinaire inchangé).
+6. Avec l'accord du début actif, les étapes `MOULE:*:chapitre:1` attendent `CHECKPOINT-DEBUT`. Sans l'option, plan identique à l'ancien (test d'égalité existant à garder vert).
+7. `persist.ts` : ne retirer des termes non approuvés que si le glossaire reçu n'est pas vide ; retrait et ajouts dans une seule transaction.
+8. `remove-remark` : contrôle « étape en cours » dans la transaction, avec le même verrou sur le run que le refus.
+9. Noms d'inspiration : « à la manière de Marc Dupont » dans `inspiredBy` doit aussi arrêter « Marc Dupont ». Extraire les suites d'au moins deux mots à majuscule, en plus du texte entier ; pas d'alerte sur un mot seul. Si l'extraction crée de fausses alertes dans les tests existants, le dire dans la PR au lieu de forcer.
+10. `docs/06` : ajouter `CHECKPOINT-DEBUT` et l'exception `done → pending`. Compléter D-182.

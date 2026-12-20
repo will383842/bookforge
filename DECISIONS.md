@@ -7982,3 +7982,10 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 **Pourquoi.** Relecture de la PR 37 : un oubli de paramètre ou un ordre de verdicts ne doit jamais laisser passer du faux.
 
 **Impact.** Module pur, aucun schéma partagé modifié ; 4a.2-B doit passer `{ r2, r3 }`.
+
+## D-183 : l'attente d'image de couverture dans le contrat de la console (7.1-B0)
+
+- **Quoi** : `etat.json` porte un champ facultatif `attenteCouverture` (mode, empreinte et chemin de la demande, cotes). Deux commandes s'ajoutent : `deposer_image_couverture` et `choisir_titre_par_outil`.
+- **Pourquoi** : l'image est créée par l'auteur dans ChatGPT. La console doit dire quelle image est attendue, et refuser une image faite pour une ancienne demande.
+- **Règle** : ce n'est pas un quatrième accord. « À toi de jouer » porte un accord OU une image, jamais les deux.
+- **Impact** : les anciens états et les anciennes commandes restent lisibles. Le branchement et l'écran viennent avec 7.1-B.
