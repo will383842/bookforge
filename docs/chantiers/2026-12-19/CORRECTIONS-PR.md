@@ -796,3 +796,34 @@ Commit relu : 1acaf8a. Contrôle complet 50553506749 vert, mais il ne mesure pas
 3. Contraste du mode « fond sans texte » : reporté à 7.1-B, à écrire dans la description de la PR.
 4. `demande-image.ts` : normaliser titre, sous-titre et auteur (espaces, vide = absent) avant l'empreinte ; refuser un retour à la ligne dans ces champs.
 5. `demande-image.ts` : « Jean Paul » et « Jean-Paul » sont le même nom interdit.
+
+## PR 45 · 7.1-B0 contrat de la couverture (`claude/tache-7-1b0-contrat-couverture`)
+
+Commit relu : bda9e2d0. **Verdict : conforme.** Texte de D-183 ajouté à DECISIONS.md à la fusion.
+
+## PR 46 · 3.8k anciens livres (`claude/tache-3-8k-anciens-livres`)
+
+Commit relu : 118b9d08. **Verdict : À CORRIGER.** Aucune fuite de fichier, aucune donnée supprimée, aucun conflit.
+
+### 1. Fonctions fermées qui ne lancent rien
+- `app/run/[id]/commandes.tsx` et `actions.ts` : plus moyen d'arrêter ou de mettre en pause une écriture en cours.
+- `app/livre/[id]/archiver.tsx` : un livre archivé ne peut plus être restauré.
+
+### 2. Import de couverture encore ouvert
+- `app/livre/[id]/couverture/import-actions.ts:23-206` écrit un fichier, une ligne et une commande.
+
+### 3. Textes contraires à la lecture seule
+- `lib/livres/ancienne-bibliotheque.tsx` : « Elles ont continué », « attend votre validation », « tant que vous ne videz pas la corbeille », « lancez la traduction, depuis son onglet Traduction ».
+- `app/livre/[id]/mises-a-jour/page.tsx:20-36` : « compose une commande start-run », renvoi « docs/15 ».
+
+### 4. Test des actions fermées fragile
+- `lib/source/anciens-fermes.test.ts` lit le texte des fichiers et ne couvre pas les actions hors liste.
+
+**Arbitrage du pilote.**
+
+- La lecture seule est confirmée : validation d'étape, arbitrage, faits, éditeur, publication, mises à jour, personas et lancement restent fermés. Ces gestes passent par les nouveaux livres.
+- Point 1 : remettre « Arrêter » et « Mettre en pause » (jamais « Reprendre », qui relance une dépense), visibles seulement si une écriture est en cours, et « Restaurer » pour un livre archivé. Tests : ces trois gestes marchent, la reprise est refusée.
+- Point 2 : l'import reste ouvert (demande de 3.8g). L'écrire dans D-178 comme seule autre exception, et compter les tables avant et après sur tout le reste du parcours.
+- Point 3 : reformuler au tutoiement, sans promettre un geste fermé. Un livre qui attendait une validation affiche « en attente, consultable seulement ».
+- Point 4 : la liste des actions est lue dans les fichiers `actions.ts` de `app/livre`, `app/run`, `app/personas`, `app/nouveau` ; toute action exportée est refusée ou inscrite dans la liste des exceptions (arrêter, pause, restaurer, import, lecture).
+- **Fusion retenue jusqu'à celle de 3.3-b** : tant que le nouveau lancement n'est pas branché, l'ancien reste disponible.
