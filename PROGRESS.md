@@ -1322,3 +1322,16 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
 - Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
+
+## gate-en-routine — contrôle complet hors GitHub Actions (D-202)
+
+- Fait : `scripts/gate-en-routine.sh` (dépendances, Postgres 16 + Redis 7 aux ports 5433/6380 par Docker sinon paquets locaux, Java, outils, Chromium, `pnpm gate` complet, garde lue dans `gate.yml`, récapitulatif).
+- Résultat brut, joué sur `62d6a37` (origin/lot-1-clarte + le script), arbre propre avant et après, 28 s : **ROUGE**. OK : dépendances + Prisma, Postgres + Redis (Docker inutilisable → paquets locaux), garde de santé, Java 21, outils. ÉCHEC : Chromium Playwright — `cdn.playwright.dev` refusé (403, réseau du conteneur) ; Playwright 1.62.1 veut chromium-1234, seul le 1243 est préinstallé, non substitué volontairement. `pnpm gate` et la garde d'intégration : NON EXÉCUTÉS. Aucune preuve de gate vert n'est donc produite par cette exécution.
+- Dette : rejouer là où `cdn.playwright.dev` est joignable (ou avec chromium-1234 en place).
+
+### gate-en-routine — passage provisoire (`--navigateur-preinstalle`, Chromium 1243 au lieu de 1234)
+
+- Joué sur `ee4940c` (origin/lot-1-clarte fusionné + option), arbre propre avant et après, 346 s : **PROVISOIRE EN ÉCHEC**. Dépendances, Postgres + Redis (paquets locaux), Java, outils, Chromium préinstallé (lancement vérifié, 158.0.8127.88) : OK. `pnpm gate` : prettier, eslint, tsc, tsc studio, build worker : OK ; vitest : 5 704 réussis, 8 échoués, 6 ignorés (fichiers : 334 réussis, 2 en échec, 3 ignorés) ; le gate s'arrête là par conception (groupe suivant non lancé). Garde d'intégration : ÉCHEC (21 exigences lues).
+- Échecs un par un : les 8 viennent du **conteneur** (pas de démon Docker : `docker info` → `/var/run/docker.sock` absent ; `createBackup` lance `pg_dump` via `docker compose exec`, `backup.ts:517`). 7 dans `packages/db/src/restore.integration.test.ts` (7 des 8 tests du fichier) et 1 dans `packages/db/src/etat-livre.integration.test.ts` (« code avec une migration de plus… »), même message « Le dump PostgreSQL a échoué : failed to connect to the docker API ». La garde échoue pour la même raison (ces deux fichiers) et sur `livre-dor.json` absent, conséquence de l'arrêt du gate. Aucun échec du navigateur, aucun du code.
+- Reste du gate, rejoué à part avec les mêmes commandes (`pnpm gate livre-dor build-studio e2e-ui`, 273 s) : Livre d'Or e2e OK, build studio OK, Playwright e2e UI OK sur le Chromium 1243 (incluant le décalage de version). Ce n'est pas un gate vert : la garde et le vitest complet ne sont pas passés dans cette même invocation.
+- Rien d'affaibli (aucun test, seuil ni garde touché). Dette : rejouer là où Docker tourne et où le Chromium attendu est disponible pour obtenir un vrai vert.

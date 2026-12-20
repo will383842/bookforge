@@ -8297,3 +8297,17 @@ signe invisible sont des doublons.
 **Pourquoi.** Sans tri, Postgres rendait tantôt l'ordre d'insertion, tantôt celui de l'index. La demande envoyée et son empreinte changeaient donc sans raison : `preuves.integration.test.ts` échouait par moments, et un livre repris après une coupure pouvait repayer une réponse déjà payée.
 
 **Impact.** Valeurs figées inchangées, aucune migration. Un test impose un ordre différent de l'insertion et de l'alphabet.
+
+## D-202 — Contrôle complet hors GitHub Actions : une preuve de remplacement, jamais un allègement
+
+**Quoi.** `scripts/gate-en-routine.sh` rejoue le passage complet de `gate.yml` sur une machine ordinaire : mêmes versions (Postgres 16, Redis 7, pnpm 10.33.4, Node 22, Chromium Playwright), mêmes ports et identifiants publics, `pnpm gate` sans étape sautée, puis la même garde « intégration réellement jouée, aucun test ignoré ». La garde est extraite de `gate.yml` à l'exécution : la liste `exigences` n'est pas recopiée.
+
+**Pourquoi.** GitHub Actions ne démarre plus sur ce dépôt privé (minutes ou plafond). Sans remplacement, plus aucune preuve de gate.
+
+**Règles.** Aucun seuil, test ou garde affaibli. Un outil inaccessible fait échouer l'étape et le script (rouge), sans contournement ; les étapes suivantes sont affichées « NON EXÉCUTÉE », jamais omises. Rapports écrits hors du dépôt et vidés à chaque passage. `gate.yml` inchangé ; ce script ne remplace pas la CI quand elle fonctionne.
+
+**Impact.** Un fichier ajouté. Un vert du script vaut preuve de remplacement pour le SHA affiché, arbre propre.
+
+**Option `--navigateur-preinstalle` (provisoire).** `cdn.playwright.dev` est refusé par le réseau du conteneur et ce refus n'est pas contourné (ni miroir, ni paquet embarquant un navigateur). Sans l'option, le script reste rouge comme avant. Avec elle, il utilise le Chromium déjà présent (`/opt/pw-browsers`, révision 1243, version 158.0.8127.88) en le présentant à Playwright sous la révision qu'il attend (1234, version 151.0.7922.34) par des liens symboliques dans un dossier temporaire hors dépôt, puis vérifie qu'un lancement réussit. `package.json`, lockfile, tests, seuils et `gate.yml` ne bougent pas. Le récapitulatif affiche en tête « PROVISOIRE : Chromium différent de celui attendu par Playwright » avec les deux versions ; le résultat s'appelle « provisoire réussi » ou « provisoire en échec », jamais « gate vert ». Un provisoire réussi ne vaut PAS preuve de remplacement : seul un passage avec le Chromium attendu le vaut.
+
+**Passage provisoire sur `ee4940c` (arbre propre avant et après).** Voir PROGRESS.md : provisoire EN ÉCHEC, 8 tests, tous dus au conteneur (pas de démon Docker), aucun au navigateur ni au code.
