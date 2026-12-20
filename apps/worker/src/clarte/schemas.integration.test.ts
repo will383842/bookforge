@@ -508,6 +508,26 @@ describe("CONTROLE-SCHEMAS : seuls les passages modifiés sont rejugés", () => 
     expect(juge.appels.length).toBeGreaterThan(0);
     // Le juge a reçu le NOUVEAU passage.
     expect(juge.appels[0]?.compiled).toContain("ce mot change tout");
+
+    // 3. (PR 61 finitions, point 7) Le contrôle rejoué relit SA PROPRE empreinte, pas seulement
+    // celle d'I5 : le passage a changé depuis I5 mais a déjà été rejugé ici, donc aucun appel.
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "CONTROLE-SCHEMAS" } },
+      data: { status: "done", output: out2 as never },
+    });
+    const muet2 = passerelle(() => {
+      throw new Error("aucun appel attendu");
+    });
+    const { ctx: ce } = await buildContext(
+      { ...deps, gateway: muet2.gateway },
+      runId,
+      etape("CONTROLE-SCHEMAS"),
+    );
+    const out3 = (await runControleSchemas({ ...deps, gateway: muet2.gateway }, runId, ce)) as {
+      rejuges: string[];
+    };
+    expect(out3.rejuges).toEqual([]);
+    expect(muet2.appels).toHaveLength(0);
   }, 180_000);
 });
 
@@ -1014,6 +1034,40 @@ describe("un graphique en clarte-1 (PR 61 finitions, points 4 et 7)", () => {
     await runJ11Control(reprise, runId, c5b);
     expect(seconde.appels.filter((a) => a.promptKey === "I3-concepteur-graphique")).toHaveLength(0);
   }, 240_000);
+
+  it("point 7 : le rendu d'un graphique retire l'approbation AVANT de remplacer les pixels (coupure juste après l'écriture)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId, asset } = await livreAvecGraphique(
+      client,
+      "Livre graphique rerendu",
+    );
+    await client.asset.update({ where: { id: asset.id }, data: { approved: true } });
+    // Coupure : la mise à jour de l'asset qui suit l'écriture des fichiers n'a jamais lieu.
+    const coupe = {
+      ...deps,
+      prisma: new Proxy(client, {
+        get(cible, propriete, recepteur) {
+          if (propriete === "asset") {
+            return new Proxy(cible.asset, {
+              get(a, p, r) {
+                if (p === "update" || p === "create") {
+                  return async () => {
+                    throw new Error("coupure après l'écriture des fichiers");
+                  };
+                }
+                return Reflect.get(a, p, r);
+              },
+            });
+          }
+          return Reflect.get(cible, propriete, recepteur);
+        },
+      }) as PrismaClient,
+    };
+    const { ctx: c } = await buildContext(deps, runId, etape("RENDU:graphique:1"));
+    await expect(runChartRender(coupe, runId, c, 1)).rejects.toThrow("coupure");
+    const apres = await client.asset.findFirstOrThrow({ where: { bookId, figKey: GRAPHIQUE } });
+    expect(apres.approved).toBe(false);
+  }, 180_000);
 
   it("point 4 : le retrait d'un graphique s'écrit « Graphique », pas « Schéma »", async (ctx) => {
     const client = exige(ctx, prisma, "base");
