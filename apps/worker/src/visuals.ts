@@ -83,6 +83,7 @@ import {
   MAX_REFUS_SCHEMA,
   empreintePassage,
   figKeysEcartees,
+  memeFigureEcartee,
   passageDeLaFigure,
   retirerSchemaDuLivre,
   schemaAuDela,
@@ -530,11 +531,24 @@ async function rendreSchemaClarte(
     select: { type: true },
   });
   // Déjà écarté : un rejeu du rendu ne ressuscite pas une figure sortie du texte.
-  if (existant?.type === "schema_ecarte") {
+  if (
+    existant?.type === "schema_ecarte" &&
+    memeFigureEcartee(ctx.figuresEcartees, visuel.figKey, visuel.singleMessage)
+  ) {
+    // Si un rédacteur a remis la balise dans le texte, on la retire encore (sans effet sinon).
+    await retirerSchemaDuLivre(prisma, {
+      bookId: ctx.bookId,
+      figKey: visuel.figKey,
+      message: visuel.singleMessage,
+    });
     return { sansObjet: true, retire: true, figKey: visuel.figKey };
   }
   if (schemaAuDela(n)) {
-    await retirerSchemaDuLivre(prisma, { bookId: ctx.bookId, figKey: visuel.figKey });
+    await retirerSchemaDuLivre(prisma, {
+      bookId: ctx.bookId,
+      figKey: visuel.figKey,
+      message: visuel.singleMessage,
+    });
     deps.log.info({ runId, figKey: visuel.figKey }, "schéma au-delà du plafond : retiré du texte");
     return { sansObjet: true, retire: true, figKey: visuel.figKey };
   }
@@ -548,7 +562,11 @@ async function rendreSchemaClarte(
   }
   const sortie: SortieSchema = lu.data;
   if ("refus" in sortie) {
-    await retirerSchemaDuLivre(prisma, { bookId: ctx.bookId, figKey: visuel.figKey });
+    await retirerSchemaDuLivre(prisma, {
+      bookId: ctx.bookId,
+      figKey: visuel.figKey,
+      message: visuel.singleMessage,
+    });
     deps.log.info({ runId, figKey: visuel.figKey }, "schéma refusé par le concepteur : retiré");
     return { sansObjet: true, retire: true, refus: sortie.refus, figKey: visuel.figKey };
   }
@@ -821,7 +839,11 @@ async function jugerJusquAuRetrait(
     brief = briefDesCharges(verdict.charges) ?? verdict.regenerationBrief;
     aRegenerer = essai < MAX_REFUS_SCHEMA;
   }
-  const r = await retirerSchemaDuLivre(prisma, { bookId: ctx.bookId, figKey });
+  const r = await retirerSchemaDuLivre(prisma, {
+    bookId: ctx.bookId,
+    figKey,
+    message: visuel.singleMessage,
+  });
   deps.log.warn(
     { figKey, renvoiIntrouvable: r.renvoiIntrouvable, legendeIncertaine: r.legendeIncertaine },
     "figure retirée du livre après les refus du juge visuel",

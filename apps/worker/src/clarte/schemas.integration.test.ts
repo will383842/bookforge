@@ -29,6 +29,7 @@ import { createMockGateway, createPrismaJournal } from "@bookforge/llm";
 import { fermerControle, closeRenderBrowser } from "@bookforge/visuals";
 import { driveRun } from "../drive";
 import { buildContext, executeStep, type ExecutorDeps } from "../execute";
+import { resolveVariables } from "../context";
 import { launchRun } from "../run";
 import { runControleSchemas, runJ11Control, runVisualRender } from "../visuals";
 import { figKeysEcartees, retirerSchemaDuLivre } from "./schemas-livre";
@@ -617,4 +618,92 @@ describe("reprise du juge d'image (PR 61, point 1)", () => {
     expect(seconde.appels.filter((a) => a.promptKey === "I2-concepteur-schema")).toHaveLength(0);
     expect(seconde.appels.filter((a) => a.promptKey === "I5-juge-visuel")).toHaveLength(1);
   }, 240_000);
+});
+
+describe("une figure écartée ne revient pas (PR 61, point 2)", () => {
+  /** Le livre avec « règle » rendue puis retirée (trois refus), message retenu. */
+  async function livreAvecRegleEcartee(client: PrismaClient, titre: string) {
+    const base = await livreAvecRegle(client, titre);
+    const { bookId, runId, deps, etape } = base;
+    const refus = passerelle((a) =>
+      a.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, false) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway: refus.gateway }, runId, etape("I5"));
+    await runJ11Control({ ...deps, gateway: refus.gateway }, runId, c5);
+    expect((await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).type).toBe(
+      "schema_ecarte",
+    );
+    return base;
+  }
+
+  it("chapterVisuals ne propose plus la figure écartée (update-chapter, new-edition-full)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape } = await livreAvecRegleEcartee(client, "Livre écarté E3");
+    const { ctx: c } = await buildContext(deps, runId, etape("E3:chapitre:2"));
+    const propose = resolveVariables(["chapterVisuals"], c)["chapterVisuals"] ?? "";
+    expect(propose).not.toContain(REGLE);
+    // Le schéma gardé d'un autre chapitre reste proposé.
+    const { ctx: c4 } = await buildContext(deps, runId, etape("E3:chapitre:3"));
+    expect(resolveVariables(["chapterVisuals"], c4)["chapterVisuals"] ?? "").toContain(CYCLE);
+    // A5 reprend la clé pour un schéma réellement nouveau (autre message) : il repart comme neuf.
+    const a5 = c.outputs.get("A5") as { visuals: { figKey: string; singleMessage: string }[] };
+    const neuf = {
+      ...a5,
+      visuals: a5.visuals.map((v) =>
+        v.figKey === REGLE
+          ? { ...v, singleMessage: "Un tout autre message, sur un autre sujet." }
+          : v,
+      ),
+    };
+    const outputs = new Map(c.outputs);
+    outputs.set("A5", neuf);
+    expect(
+      resolveVariables(["chapterVisuals"], { ...c, outputs })["chapterVisuals"] ?? "",
+    ).toContain(REGLE);
+  }, 180_000);
+
+  it("une balise remise par un rédacteur est retirée au rendu, sans nouvel appel payé (I2 ne repaie pas)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegleEcartee(
+      client,
+      "Livre écarté rendu",
+    );
+    // Un rédacteur remet la balise malgré tout.
+    const chap = await client.chapter.findFirstOrThrow({
+      where: { bookId, language: "fr", position: 3 },
+      select: { id: true, currentVersion: true },
+    });
+    const cur = chap.currentVersion!;
+    const neuf = await client.chapterVersion.create({
+      data: {
+        chapterId: chap.id,
+        number: cur.number + 5,
+        content: `${cur.content}\n\n{{fig:${REGLE}}}\n`,
+        wordCount: cur.wordCount,
+        producedBy: "E3",
+        diffFromId: cur.id,
+      },
+    });
+    await client.chapter.update({ where: { id: chap.id }, data: { currentVersionId: neuf.id } });
+    const muet = passerelle(() => {
+      throw new Error("aucun appel attendu");
+    });
+    const issue = await executeStep(
+      { ...deps, gateway: muet.gateway },
+      runId,
+      etape("I2:visuel:1"),
+    );
+    expect(issue.status).toBe("done");
+    expect(muet.appels).toHaveLength(0);
+    const { ctx: c } = await buildContext(
+      { ...deps, gateway: muet.gateway },
+      runId,
+      etape("RENDU:visuel:1"),
+    );
+    const r = await runVisualRender({ ...deps, gateway: muet.gateway }, runId, c, 1);
+    expect(r.sansObjet).toBe(true);
+    expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
+  }, 180_000);
 });

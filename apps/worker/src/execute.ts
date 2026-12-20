@@ -27,7 +27,14 @@ import {
   sortieSchemaSchema,
   type SortieSchema,
 } from "./clarte/schemas";
-import { MAX_SCHEMAS, passageDeLaFigure, schemaAuDela } from "./clarte/schemas-livre";
+import {
+  figKeysRetirees,
+  figuresEcarteesAvecMessage,
+  MAX_SCHEMAS,
+  memeFigureEcartee,
+  passageDeLaFigure,
+  schemaAuDela,
+} from "./clarte/schemas-livre";
 import {
   collecterRemarques,
   empreinteRemarques,
@@ -701,11 +708,30 @@ export async function buildContext(
       })),
       piecesSource,
       remarques,
+      ...(options.chaine === "clarte-1"
+        ? { figuresEcartees: await figuresEcarteesDuLivre(prisma, run.book.id, outputs) }
+        : {}),
       launchBrief: briefValide(run.book.launchBrief, options.chaine === "clarte-1"),
       bookType: run.book.bookType,
       recette: recetteDuProfil(run.book.narration),
     },
   };
+}
+
+/**
+ * Les figures écartées du livre : celles dont l'asset est écarté (avec leur message), plus celles
+ * retirées sans asset (refus du concepteur, plafond) lues dans les sorties héritées (message inconnu).
+ */
+async function figuresEcarteesDuLivre(
+  prisma: PrismaClient,
+  bookId: string,
+  outputs: ReadonlyMap<string, unknown>,
+): Promise<Map<string, string | null>> {
+  const carte = await figuresEcarteesAvecMessage(prisma, bookId);
+  for (const figKey of await figKeysRetirees(prisma, bookId, outputs)) {
+    if (!carte.has(figKey)) carte.set(figKey, null);
+  }
+  return carte;
 }
 
 /**
@@ -1191,6 +1217,22 @@ async function executerConcepteurSchema(
     where: { runId_stepKey: { runId, stepKey: step.key } },
     select: { status: true, inputHash: true, error: true, attempt: true },
   });
+
+  // Une figure déjà écartée ne se redessine pas : aucun appel payé, le rendu la retirera du texte.
+  if (memeFigureEcartee(ctx.figuresEcartees, visuel.figKey, visuel.singleMessage)) {
+    // Déjà faite : on ne la rejoue pas (la passe de rendu retirera la balise remise au texte).
+    if (existant?.status === "done") return { status: "done", reused: true };
+    if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
+    await markStep(prisma, runId, step.key, "done", {
+      output: {
+        figKey: visuel.figKey,
+        refus: "Figure déjà écartée du livre : elle ne revient pas.",
+      },
+      error: null,
+    });
+    return { status: "done", reused: false };
+  }
+
   const inputHash = computeInputHash(step.key, {
     version: VERSION_SCHEMAS,
     figKey: visuel.figKey,

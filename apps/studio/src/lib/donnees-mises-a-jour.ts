@@ -18,6 +18,7 @@ import "server-only";
 import { prisma } from "./donnees";
 import type { PerimetreDisponible } from "./mises-a-jour";
 import { etatDuRappel, type EtatRappel } from "./rappels";
+import { figuresARafraichir } from "./figures-a-rafraichir";
 
 /**
  * Du numéro de chapitre du PLAN à la position en base, et retour.
@@ -91,12 +92,7 @@ export async function chargerContexteMiseAJour(
       // Les fonds et les couvertures finales ne sont pas des figures du manuscrit : elles
       // ne portent pas d'étape `I2:visuel:N` et n'ont rien à faire dans ce menu — c'est le
       // studio de couverture qui les refait.
-      figures: livre.assets
-        .filter(
-          (asset) =>
-            asset.figKey !== null && !asset.type.startsWith("cover_") && asset.type !== "aplus",
-        )
-        .map((asset) => ({ figKey: asset.figKey as string, type: asset.type })),
+      figures: figuresARafraichir(livre.assets),
       // Le français est la langue SOURCE : on ne resynchronise pas ce dont tout part.
       langues: livre.locales.filter((locale) => locale !== "fr"),
       artefacts: livre.artifacts.map((artefact) => ({ id: artefact.id, titre: artefact.title })),

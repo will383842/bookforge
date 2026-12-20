@@ -92,7 +92,13 @@ export interface ResultatRetraitLivre {
  */
 export async function retirerSchemaDuLivre(
   prisma: PrismaClient,
-  entree: { bookId: string; figKey: string; producedBy?: string },
+  entree: {
+    bookId: string;
+    figKey: string;
+    producedBy?: string;
+    /** Le message unique de la figure retirée : retenu pour ne pas la reproposer telle quelle. */
+    message?: string;
+  },
 ): Promise<ResultatRetraitLivre> {
   return prisma.$transaction(async (tx) => {
     let versionCreee = false;
@@ -142,12 +148,14 @@ export async function retirerSchemaDuLivre(
       where: { bookId: entree.bookId, figKey: entree.figKey, type: { in: ["schema", "chart"] } },
       select: { id: true, type: true },
     });
+    const memoire = JSON.stringify({ ecarte: { message: entree.message ?? null } });
     for (const asset of assets) {
       await tx.asset.update({
         where: { id: asset.id },
         data: {
           type: asset.type === "chart" ? TYPE_ECARTE.chart : TYPE_ECARTE.schema,
           approved: false,
+          ...(entree.message === undefined ? {} : { sourceCode: memoire }),
         },
       });
     }
@@ -162,6 +170,45 @@ export async function figKeysEcartees(prisma: PrismaClient, bookId: string): Pro
     select: { figKey: true },
   });
   return rows.flatMap((r) => (r.figKey === null ? [] : [r.figKey]));
+}
+
+/**
+ * Les figures écartées avec le message unique qu'elles portaient (`null` : inconnu). Sert à ne
+ * pas reproposer une figure retirée, sauf si le plan A5 la reprend pour un message nouveau.
+ */
+export async function figuresEcarteesAvecMessage(
+  prisma: PrismaClient,
+  bookId: string,
+): Promise<Map<string, string | null>> {
+  const rows = await prisma.asset.findMany({
+    where: { bookId, type: { in: [TYPE_ECARTE.schema, TYPE_ECARTE.chart] } },
+    select: { figKey: true, sourceCode: true },
+  });
+  const carte = new Map<string, string | null>();
+  for (const r of rows) {
+    if (r.figKey === null) continue;
+    let message: string | null = null;
+    try {
+      const m = (JSON.parse(r.sourceCode ?? "null") as { ecarte?: { message?: unknown } } | null)
+        ?.ecarte?.message;
+      if (typeof m === "string") message = m;
+    } catch {
+      /* mémoire absente ou ancienne : message inconnu */
+    }
+    carte.set(r.figKey, message);
+  }
+  return carte;
+}
+
+/** La figure écartée est-elle encore la même ? Message inconnu = la même (on ne devine pas neuf). */
+export function memeFigureEcartee(
+  ecartees: ReadonlyMap<string, string | null> | undefined,
+  figKey: string,
+  singleMessage: string,
+): boolean {
+  if (ecartees === undefined || !ecartees.has(figKey)) return false;
+  const memorise = ecartees.get(figKey) ?? null;
+  return memorise === null || memorise.trim() === singleMessage.trim();
 }
 
 /**
