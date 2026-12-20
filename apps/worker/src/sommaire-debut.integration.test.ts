@@ -1000,3 +1000,32 @@ describe("PR 47 point 3 : commande rejouée, second clic", () => {
     expect(relances).toEqual([]);
   });
 });
+
+describe("PR 47 point 4 : l'étape I1 (directeur artistique) est remise en attente", () => {
+  it("I1 `done` avant le refus du sommaire redevient `pending`", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    for (const partie of ["sommaire", "promesse"] as const) {
+      const bookId = await livre(client, { checkpointToc: true });
+      const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+      await client.stepState.update({
+        where: { runId_stepKey: { runId, stepKey: "I1" } },
+        data: { status: "done", attempt: 1, inputHash: "h-I1", output: { x: 1 } as never },
+      });
+      const sortie = await commande(client, {
+        command: "approve-checkpoint",
+        bookId,
+        editionId,
+        decision: "reject",
+        note: "Autre angle.",
+        partie,
+      });
+      expect(sortie.status).toBe("done");
+      expect((await etats(client, runId, ["I1"]))[0]).toMatchObject({
+        status: "pending",
+        attempt: 0,
+        output: null,
+        inputHash: null,
+      });
+    }
+  });
+});

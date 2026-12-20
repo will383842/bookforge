@@ -1541,7 +1541,7 @@ async function refuserCheckpoint(
   };
 }
 
-/** Les étapes du sommaire : A1 (les trois candidats), A2, A3, A4, A5 et E1 (le sommaire retenu vient de A1 et A2). */
+/** Les étapes du sommaire : A1 (les trois candidats), A2, A3, A4, A5, E1 et I1 (le sommaire retenu vient de A1 et A2). */
 function etapesDuSommaire(plan: RunPlan, avecPromesse: boolean): string[] {
   const cles = new Set(plan.steps.map((etape) => etape.key));
   return [
@@ -1552,6 +1552,9 @@ function etapesDuSommaire(plan: RunPlan, avecPromesse: boolean): string[] {
     "A4",
     "A5",
     "E1",
+    // Le directeur artistique lit le sommaire (A5) : un sommaire refait périme son travail
+    // (PR 47, point 4).
+    "I1",
   ].filter((cle) => cles.has(cle));
 }
 
