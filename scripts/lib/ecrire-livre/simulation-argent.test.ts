@@ -310,6 +310,10 @@ describe("simulation : argent connu >= argent dépensé après chaque reprise", 
     let reel = 0n;
     let reprises = 0;
     let grosseReserve = false;
+    // Bornes hautes et non-empilement (PR 63, finitions point 3).
+    let connuFinReprise: bigint | null = null;
+    let reprisePropre = false;
+    let appelPossibleDepuis = true;
     const trace: string[] = [];
     // Le temps ne recule jamais, d'une suite à l'autre non plus (les noms d'archives le portent).
     let horloge = Math.max(Date.now(), Date.parse("2026-12-20T00:00:00Z")) + 3_600_000;
@@ -333,6 +337,7 @@ describe("simulation : argent connu >= argent dépensé après chaque reprise", 
         noterSauvegarde: (x) => lien.garde?.noterSauvegarde(x),
         appelsLances: () => lien.garde?.appelsLances() ?? null,
         attendre: async () => {},
+        pause: async () => {},
         programmer: () => () => {},
       });
       const garde = (lien.garde = creerGardeDepense(prisma as never, {
@@ -344,24 +349,52 @@ describe("simulation : argent connu >= argent dépensé après chaque reprise", 
       return { glue, garde, passage: n, enVol: new Map(), actif: true };
     };
 
-    const nouveauJob = async (proc: Processus | null): Promise<Processus | null> => {
+    const nouveauJob = async (
+      proc: Processus | null,
+      sortie: { final?: boolean } = {},
+    ): Promise<Processus | null> => {
       // Ce qui était en vol à la fin du job est perdu : au pire, toute sa réserve a été dépensée.
       if (proc !== null) for (const m of proc.enVol.values()) reel += m;
-      trace.push(`JOB${passage + 1}`);
+      // Une relance du MÊME job (même numéro de passage) arrive dans un cas sur cinq.
+      const memePassage = !sortie.final && passage >= 1 && rng() < 0.2;
+      trace.push(memePassage ? `JOB${passage}bis` : `JOB${passage + 1}`);
       horloge += 3_600_000;
       vi.setSystemTime(new Date(horloge));
       pannes.envoi = pannes.mortApresEnvoi = pannes.marque = pannes.relecture = 0;
       hooks.pendantCopie = null;
       base.vider();
-      passage += 1;
+      if (!memePassage) passage += 1;
+      // Pannes pendant `reprendre` (envoi coupé, mort après l'envoi, marque refusée, relecture).
+      let panneReprise = false;
+      if (!sortie.final && rng() < 0.25) {
+        panneReprise = true;
+        const t = rng();
+        if (t < 0.35) pannes.envoi = entier(1, 2);
+        else if (t < 0.6) pannes.mortApresEnvoi = 1;
+        else if (t < 0.85) pannes.marque = entier(1, 2);
+        else pannes.relecture = 1;
+        trace.push("panne-pendant-reprendre");
+      }
       // Parfois, l'archive la plus récente est illisible (si une plus ancienne existe).
       const liste = await brut.lister(LIVRE);
       // Limite écrite (D-194) : une réserve unique > 6 $ ET l'archive d'après illisible ne sont pas
       // cumulées (la provision d'une marque vaut 6 $, pas la plus grande réserve).
       if (!grosseReserve && liste.length >= 2 && rng() < 0.3) pannes.illisibles.add(liste[0]!.nom);
+      const plusRecenteIllisible = liste.length > 0 && pannes.illisibles.has(liste[0]!.nom);
+      // Bornes : combien de provisions l'état du dépôt autorise-t-il, au plus ? Une provision par
+      // MARQUE (passage + archive) sur une archive présente : deux passages ouverts au-dessus de la
+      // même archive ont chacun pu dépenser, et leur dépense n'est dans aucune archive restaurable.
+      const marquesAvant = await brut.listerOuvertures(LIVRE);
+      const presentes = new Set(liste.map((x) => x.nom));
+      const marquesPresentes = marquesAvant.filter((m) => presentes.has(m.sauvegarde));
+      const nbMarques = new Set(marquesPresentes.map((m) => `${m.passage}|${m.sauvegarde}`)).size;
+      const nbOuvertes = new Set(
+        marquesPresentes.filter((m) => !m.fermee).map((m) => `${m.passage}|${m.sauvegarde}`),
+      ).size;
       const rep = monter(passage, {});
+      let rr: Awaited<ReturnType<SauvegardeLivre["reprendre"]>>;
       try {
-        const rr = await rep.glue.reprendre({ dejaCommence: true });
+        rr = await rep.glue.reprendre({ dejaCommence: true });
         const marquesTxt = (await brut.listerOuvertures(LIVRE))
           .map((o) => `${o.passage}:${o.sauvegarde.slice(-24, -7)}${o.fermee ? "F" : "O"}`)
           .join(",");
@@ -372,7 +405,35 @@ describe("simulation : argent connu >= argent dépensé après chaque reprise", 
         return null; // aucune archive valide : le livre s'arrête, rien à comparer
       }
       reprises += 1;
+      pannes.envoi = pannes.mortApresEnvoi = pannes.marque = pannes.relecture = 0;
       const connu = await depenseTotaleNano(prisma as never, LIVRE);
+      // Borne haute du surcoût : au plus une provision par marque ouverte sur une archive présente
+      // quand on restaure la plus récente ; en repli (plus récente illisible), les marques fermées
+      // comptent aussi (D-194), jamais plus d'une provision par marque présente.
+      const plafondProvisions =
+        liste.length > 0 && rr.nom === liste[0]!.nom ? nbOuvertes : nbMarques;
+      if (rr.provisions > plafondProvisions) {
+        throw new Error(
+          `graine ${graine}, reprise ${reprises} : ${rr.provisions} provisions pour ${plafondProvisions} marque(s) présente(s) autorisée(s) — suite : ${trace.join(" > ")}`,
+        );
+      }
+      // Pas d'empilement : une relance qui suit une relance sortie avant `ouvrir` (aucun appel
+      // possible entre les deux), sans panne ni archive illisible, n'ajoute rien à l'argent connu.
+      if (
+        connuFinReprise !== null &&
+        !appelPossibleDepuis &&
+        reprisePropre &&
+        !panneReprise &&
+        !plusRecenteIllisible &&
+        connu > connuFinReprise
+      ) {
+        throw new Error(
+          `graine ${graine}, reprise ${reprises} : les provisions s'empilent (${nanoVersDecimal(connuFinReprise)} -> ${nanoVersDecimal(connu)}) sans aucun appel — suite : ${trace.join(" > ")}`,
+        );
+      }
+      connuFinReprise = connu;
+      reprisePropre = !panneReprise && !plusRecenteIllisible;
+      appelPossibleDepuis = false;
       if (connu < reel) {
         throw new Error(
           `graine ${graine}, reprise ${reprises} : argent connu ${nanoVersDecimal(connu)} < argent dépensé ${nanoVersDecimal(reel)} — suite : ${trace.join(" > ")}`,
@@ -382,11 +443,27 @@ describe("simulation : argent connu >= argent dépensé après chaque reprise", 
         derniere: rep.glue.derniere,
         commitEnregistre: rep.glue.commitDuLivre(),
       });
+      // Un quart des relances sort avant `ouvrir` (aucun appel, aucune nouvelle archive du livre) ;
+      // `final` : la machine ne repart plus, on ne vérifie que la reprise.
+      if (sortie.final || rng() < 0.25) {
+        ecr.actif = false;
+        return ecr;
+      }
+      // Pannes pendant `ouvrir` : envoi coupé, mort après l'envoi, marque refusée.
+      if (rng() < 0.2) {
+        const t = rng();
+        if (t < 0.4) pannes.envoi = 1;
+        else if (t < 0.7) pannes.mortApresEnvoi = 1;
+        else pannes.marque = 1;
+        trace.push("panne-pendant-ouvrir");
+      }
+      appelPossibleDepuis = true;
       try {
         await ecr.glue.ouvrir();
       } catch {
         ecr.actif = false; // ouverture impossible : aucun appel ne part
       }
+      pannes.envoi = pannes.mortApresEnvoi = pannes.marque = 0;
       return ecr;
     };
 
@@ -476,19 +553,26 @@ describe("simulation : argent connu >= argent dépensé après chaque reprise", 
         // Coupure : la machine est perdue, les appels en vol aussi.
         trace.push("COUPURE");
         proc = await nouveauJob(p);
-      } else if (tirage < 0.97) {
+      } else if (tirage < 0.96) {
         // Fin propre : tout est soldé, sauvegarde de fin, marques fermées.
         for (const id of [...p.enVol.keys()]) await solder(p, id, p.enVol.get(id)! / 2n);
         trace.push(
           `finPropre=${await p.glue.sauvegarderFin({ finale: rng() < 0.3, propre: true })}`,
         );
         proc = await nouveauJob(p);
-      } else {
+      } else if (tirage < 0.98) {
         // Fin sans fin propre (arrêt forcé, relais en échec) : sauvegarde de fin au mieux.
         trace.push(`finImpropre=${await p.glue.sauvegarderFin({ finale: false, propre: false })}`);
         proc = await nouveauJob(p);
+      } else {
+        // VRAI ARRÊT : plus aucune opération ensuite. Ce qui est en vol est perdu.
+        trace.push("ARRÊT");
+        break;
       }
     }
+    // Quoi qu'il arrive (arrêt compris), une dernière relance hypothétique doit retrouver au moins
+    // l'argent réellement dépensé.
+    if (proc !== null) await nouveauJob(proc, { final: true });
     return { reprises };
   }
 

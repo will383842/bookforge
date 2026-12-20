@@ -104,6 +104,8 @@ export interface OptionsSauvegardeLivre {
   avertir?: (message: string) => void;
   programmer?: (fn: () => void, ms: number) => () => void;
   attendre?: (ms: number) => Promise<void>;
+  /** Pause entre deux essais de téléchargement à la reprise (injectable pour les tests). */
+  pause?: (ms: number) => Promise<void>;
 }
 
 export interface SauvegardeLivre extends PortSauvegarde {
@@ -239,6 +241,7 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
           verifier: (fichier) =>
             verifierArchiveLivre(fichier, o.options.exec ? { exec: o.options.exec } : {}),
           dejaCommence,
+          ...(o.pause === undefined ? {} : { pause: o.pause }),
         });
         if (reprise === null)
           return { nom: null, manifeste: null, provisions: 0, avertissements: [] };
