@@ -8411,3 +8411,13 @@ Sous l'option `chaine: "clarte-1"` seulement. Sans elle : Mermaid, plan et empre
 **Protections.** Jeton des workflows en lecture seule ; toute PR venue de l'extérieur attend une approbation avant de lancer un contrôle ; analyse des secrets et blocage des envois contenant une clé ; signalement privé des failles ; wiki fermé. Les secrets du dépôt ne sont jamais passés aux PR de forks.
 
 **Impact.** Ne plus jamais pousser de clé, d'extrait de livre d'un tiers ni de donnée personnelle : tout est public.
+
+## D-206 (provisoire, le pilote renumérote à la fusion) — 4a.2-B : faits sûrs et histoires honnêtes branchés (20/12/2026)
+
+**Quoi.** Sous l'option `chaine: "clarte-1"` seulement : (1) `facts`, `factsDigest`, `factsForVisual` et `researchFindings` passent par `faitsUtilisables` : un fait réfuté par R3 disparaît de E2, E3, E5, W5 et I3, un fait en précaution ou non recoupé porte un champ `reserve` ; le verdict d'un fait écarté sort aussi de `researchFindings.crossCheck`. R3 reçoit toujours tous les faits (`factsToCrossCheck`). (2) `stories` et `chapterStories` passent par `histoiresDuLivre` : chaque histoire porte son `statut` (sourcée, racontée, inventée) et sa `consigne` ; les récits de l'auteur (`auteur-1`, `auteur-2`…) gardent leur statut jusqu'à E3 ; `histoiresConnues` les compte. (3) Blocs de `consignes.ts` : R1 à R3 reçoivent les faits de l'auteur « à vérifier, jamais pour établis » ; R4 apprend que les récits de l'auteur existent (identifiants seulement, sans leur texte) et ne les recherche pas ; E2, E3 et W5 reçoivent les règles de statut et de réserve. (4) `controlerFiches` accepte `faitsEcartes` : un brief A4 qui cite un fait écarté est un défaut.
+
+**Pourquoi.** Un fait réfuté ne doit jamais atteindre le lecteur, et un récit vécu ne doit pas être enjolivé ni présenté comme une histoire sourcée.
+
+**Écarts et dette.** (a) Le brief de lancement n'a pas de champ « nature » : tous les récits de l'auteur sont « racontée », « inventée » n'est atteint que par le module pur. (b) Le contrôle d'un fait écarté dans A4 (`controlerFiches`, `faitsEcartes(ctx)`) est appelé par `controlerFichesA4` dans `execute.ts` : ligne ajoutée par le pilote. (c) L'empreinte de R1 à R3 contient les faits de l'auteur et celle de R4 le nombre de récits, jamais le texte des règles (VERSION_CLARTE inchangée). (d) Les gabarits restent intacts ; l'ancienne chaîne ne change pas (test d'or inchangé).
+
+**Impact.** Aucun texte d'histoire ni de fait dans les journaux (aucun nouvel appel au journal).
