@@ -574,13 +574,17 @@ async function rendreSchemaClarte(
     ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
   });
   if (!rendu.ok) {
-    throw new BookForgeError(
-      "LLM_OUTPUT_INVALID",
-      `Schéma « ${visuel.figKey} » : ${rendu.consigne}`,
-      {
-        step: ctx.step.key,
-      },
+    // Un défaut de dessin (pas une panne) : le schéma est retiré, le livre continue.
+    await retirerSchemaDuLivre(prisma, {
+      bookId: ctx.bookId,
+      figKey: visuel.figKey,
+      message: visuel.singleMessage,
+    });
+    deps.log.warn(
+      { runId, figKey: visuel.figKey },
+      `schéma impossible à dessiner : ${rendu.consigne}`,
     );
+    return { sansObjet: true, retire: true, refus: rendu.consigne, figKey: visuel.figKey };
   }
   const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, visuel.figKey, rendu.svg);
   const assetId = await upsertAsset(deps, {

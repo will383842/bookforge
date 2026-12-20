@@ -707,3 +707,53 @@ describe("une figure écartée ne revient pas (PR 61, point 2)", () => {
     expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
   }, 180_000);
 });
+
+describe("dessin impossible trois fois : le schéma est retiré, une panne ne retire rien (PR 61, point 3)", () => {
+  /** Le schéma « règle » dont un texte est trop long pour tenir : il ne se dessine jamais. */
+  const impossible = () => {
+    const brut = JSON.parse(JSON.stringify(lire("I2-clarte-regle.json")));
+    brut.schema.etapes[0].titre.texte =
+      "Un titre bien trop long pour tenir dans la colonne. ".repeat(12);
+    return brut;
+  };
+
+  it("trois dessins impossibles : l'étape se termine en refus, le rendu retire la figure, le livre continue", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre dessin impossible");
+    const { gateway, appels } = passerelle(() => ({ ok: true, data: impossible() }));
+    const issues: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      issues.push((await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"))).status);
+    }
+    expect(issues).toEqual(["retry", "retry", "done"]);
+    expect(appels).toHaveLength(3);
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "I2:visuel:1" } },
+    });
+    expect(etat.status).toBe("done");
+    expect(JSON.stringify(etat.output)).toContain("refus");
+    const { ctx: c } = await buildContext(deps, runId, etape("RENDU:visuel:1"));
+    const r = await runVisualRender(deps, runId, c, 1);
+    expect(r.sansObjet).toBe(true);
+    expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
+  }, 180_000);
+
+  it("une panne (réseau, quota) n'est PAS un dessin impossible : elle ne retire jamais rien", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre panne");
+    const panne = passerelle(() => ({
+      ok: false,
+      failure: { kind: "network_error", message: "réseau coupé" },
+    }));
+    const statuts: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      statuts.push(
+        (await executeStep({ ...deps, gateway: panne.gateway }, runId, etape("I2:visuel:1")))
+          .status,
+      );
+    }
+    expect(statuts).toEqual(["retry", "retry", "failed"]);
+    expect(await contenuDuChapitre(client, bookId, 3)).toContain(`{{fig:${REGLE}}}`);
+    expect(await client.asset.count({ where: { bookId, figKey: REGLE } })).toBe(0);
+  }, 180_000);
+});

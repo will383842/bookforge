@@ -75,6 +75,7 @@ import {
   type PromptTemplate,
 } from "@bookforge/prompts";
 import {
+  STEP_FAILURE_THRESHOLD,
   validerReponse,
   type LlmGateway,
   type LlmRequest,
@@ -1350,6 +1351,25 @@ async function executerConcepteurSchema(
       promptKey: template.key,
       request: compiled,
     });
+    // Dessin impossible TROIS fois (texte trop long, chevauchement) : le schéma est retiré et le
+    // livre continue, comme après trois refus du juge. Une PANNE (réseau, quota, plafond, réponse
+    // absente) est traitée plus haut et ne passe jamais ici : elle suit la reprise normale.
+    const courant = await prisma.stepState.findUnique({
+      where: { runId_stepKey: { runId, stepKey: step.key } },
+      select: { status: true, attempt: true },
+    });
+    const tentatives =
+      courant?.status === "pending" ? courant.attempt + 1 : (courant?.attempt ?? 1);
+    if (tentatives >= STEP_FAILURE_THRESHOLD) {
+      const refus = `Le schéma n'a pas pu être dessiné après ${tentatives} essais : ${defaut}`;
+      deps.log.warn({ step: step.key, figKey: visuel.figKey }, refus);
+      await markStep(prisma, runId, step.key, "done", {
+        inputHash,
+        output: { figKey: visuel.figKey, refus },
+        error: null,
+      });
+      return { status: "done", reused: false };
+    }
     const statut = await failStep(prisma, runId, step.key, defaut);
     return { status: statut === "pending" ? "retry" : "failed", reused: false, message: defaut };
   }
