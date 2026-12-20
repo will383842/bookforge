@@ -8,10 +8,11 @@
  * Module pur : ni base, ni réseau, ni horloge, ni appel IA. Les entrées ne sont pas modifiées.
  * Principe : en cas de doute, ne pas corriger et le dire. Une correction fausse abîme un livre.
  *
- * À valider (D-190) : seules la typographie pure et la suppression d'une phrase entière (bords
- * sûrs) sont posées seules. Tout le reste, noms propres compris, garde le motif `a-valider` avec
- * tous les champs d'un écran « avant / après / preuve ». Une correction automatique dans le
- * paragraphe d'une proposition en attente est retenue.
+ * À valider (D-190) : une SEULE correction automatique, la typographie pure. Tout le reste,
+ * toute suppression comprise, garde le motif `a-valider` avec tous les champs d'un écran
+ * « avant / après / preuve ». Reconnaître une fin de phrase demande de comprendre la phrase :
+ * ce module ne le tente pas. Une correction automatique dans le paragraphe d'une proposition en
+ * attente est retenue.
  *
  * Corrections voisines : deux corrections dont les zones élargies (le passage et le texte voisin
  * ajouté pour que `before` soit unique) se touchent ou se recouvrent ne sont jamais posées
@@ -20,8 +21,6 @@
  * `verifierCorrections`.
  *
  * Limites :
- * - Supprimer une phrase peut laisser « Ce chiffre… » orphelin dans la suivante : d'où
- *   `positionsARelire`.
  * - Les variantes typographiques ailleurs dans le livre ne sont pas signalées : seul le passage
  *   cité est corrigé.
  */
@@ -94,7 +93,6 @@ export interface PlanCorrections {
 export interface ResultatCorrections {
   etat: EtatControle;
   restants: ConstatNonCorrige[];
-  positionsARelire: number[];
 }
 
 /* ------------------------------------------------------------------ outils */
@@ -783,10 +781,9 @@ export function verifierCorrections(
   piecesApres: readonly PieceACorriger[],
   langue: string,
 ): ResultatCorrections {
-  if (plan === null) return { etat: "non_fait", restants: [], positionsARelire: [] };
+  if (plan === null) return { etat: "non_fait", restants: [] };
 
   const restants: ConstatNonCorrige[] = [...plan.nonCorriges];
-  const relire = new Set<number>();
 
   for (const { position, edition, constat } of plan.corrections) {
     if (sansEffet(edition.before, edition.after, langue)) {
@@ -807,8 +804,7 @@ export function verifierCorrections(
     // Le nouveau texte contient l'ancien : seule la présence du nouveau est vérifiable.
     const contientAncien = nouveau.some((n) => ancien.some((a) => a !== "" && n.includes(a)));
     const applique = nouveauPresent && (contientAncien || !ancienPresent);
-    if (applique) relire.add(position);
-    else {
+    if (!applique) {
       restants.push({
         claim: constat.claim,
         location: constat.location,
@@ -821,6 +817,5 @@ export function verifierCorrections(
   return {
     etat: restants.length === 0 ? "reussi" : "echoue",
     restants,
-    positionsARelire: [...relire].sort((a, b) => a - b),
   };
 }

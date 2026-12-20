@@ -488,7 +488,6 @@ describe("verifierCorrections", () => {
     expect(verifierCorrections(null, LIVRE, "fr")).toEqual({
       etat: "non_fait",
       restants: [],
-      positionsARelire: [],
     });
   });
   it("rapport vide : reussi", () => {
@@ -496,7 +495,6 @@ describe("verifierCorrections", () => {
     expect(verifierCorrections(plan, LIVRE, "fr")).toEqual({
       etat: "reussi",
       restants: [],
-      positionsARelire: [],
     });
   });
   it("bout en bout : préparer, appliquer, vérifier", () => {
@@ -542,7 +540,6 @@ describe("verifierCorrections", () => {
     const res = verifierCorrections(plan, LIVRE, "fr");
     expect(res.etat).toBe("echoue");
     expect(res.restants).toHaveLength(1);
-    expect(res.positionsARelire).toEqual([]);
   });
   it("un constat non corrigé : echoue", () => {
     const plan = prep(
@@ -603,7 +600,6 @@ describe("PR 56 point 1 : une édition sans effet n'est jamais une correction", 
     const res = verifierCorrections(sansEffet, livre, "fr");
     expect(res.etat).toBe("echoue");
     expect(res.restants[0]?.motif).toBe("sans-effet");
-    expect(res.positionsARelire).toEqual([]);
   });
 });
 
@@ -859,7 +855,7 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(res.etat).toBe("echoue");
     expect(res.restants[0]?.motif).toBe("passage-introuvable");
   });
-  it("positionsARelire : triées, sans doublon", () => {
+  it("plusieurs chapitres, plusieurs corrections : toutes vérifiées", () => {
     const mk = (position: number, avant: string, apres: string) => ({
       position,
       edition: { chapterId: String(position), before: avant, after: apres },
@@ -878,7 +874,6 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     const apres = [piece(3, "trois b trois d"), piece(1, "un b"), piece(2, "deux b")];
     const res = verifierCorrections(plan, apres, "fr");
     expect(res.etat).toBe("reussi");
-    expect(res.positionsARelire).toEqual([1, 2, 3]);
   });
   it("suppression après une abréviation : à valider (bords incertains)", () => {
     const p = un("Intro. Il parle à Dr. Une phrase fausse. Suite.", {
