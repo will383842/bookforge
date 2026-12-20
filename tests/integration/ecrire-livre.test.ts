@@ -179,7 +179,7 @@ describe("ecrireLivre contre une vraie base", () => {
 
   it("une commande en double au premier passage est ignorée : « déjà traitée », rien n'est piloté", async (ctx) => {
     const db = exige(ctx);
-    const { livre } = await nouveauLivre(db);
+    const { livre, runId } = await nouveauLivre(db);
     const exec = executeur(db);
     const moteur = creerMoteurPrisma(db, exec);
     const id = `cmd-double-${compteur}x`;
@@ -199,6 +199,9 @@ describe("ecrireLivre contre une vraie base", () => {
       entree,
     );
     expect(premier.issue).not.toBe("arrete");
+    // Un run « running » en début de passage est orphelin et se continue : pour prouver le doublon,
+    // le livre est ici en pause utilisateur (« arrêter » reçu entre-temps).
+    await markRun(db, runId, "paused_user", "Arrêt demandé par l'auteur.");
     const second = await ecrireLivre(dependances(moteur, relais, { t: 0 }), entree);
     expect(second.issue).toBe("arrete");
     expect(second.message).toBe(MESSAGE_DEJA_TRAITEE);
@@ -282,7 +285,7 @@ describe("ecrireLivre contre une vraie base", () => {
       echeance: echeancesDepuis(0),
       passage: 1,
     });
-    expect(r.issue).toBe("arrete");
+    expect(r.issue).toBe("refusee");
     expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
       "paused_user",
     );
