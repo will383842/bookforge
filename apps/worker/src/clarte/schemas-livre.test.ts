@@ -136,6 +136,24 @@ describe("retrait prudent du texte (PR 61, points 4 et 5)", () => {
     expect(r.doute).toBe(true);
   });
 
+  it.each([
+    "Regarde le schéma et débranche ton disque avant de continuer.",
+    "Regarde le schéma puis note tes trois copies sur une feuille.",
+    "Regarde le schéma, puis recommence.",
+    "Regarde le schéma ci-dessous : il résume tout.",
+    "Observe le schéma ci-dessous; ensuite, agis.",
+    "Le schéma ci-dessous résume les gestes et te dit quoi faire.",
+    "Le schéma suivant montre les trois copies à faire avant de partir.",
+    "Voir le schéma pour comprendre.",
+  ])(
+    "« %s » n'est pas un renvoi pur (PR 61, 2e passage, point 2) : la phrase est GARDÉE, le doute est signalé",
+    (phrase) => {
+      const r = chercherRenvoi(avant(phrase), F);
+      expect(r.phrase).toBeUndefined();
+      expect(r.doute).toBe(true);
+    },
+  );
+
   it("balise au milieu d'une phrase : aucune suppression de phrase, signalé", () => {
     const t = `Intro.\n\nComme le montre le schéma {{fig:${F}}} chaque étape compte.\n\nSuite.`;
     const r = chercherRenvoi(t, F);

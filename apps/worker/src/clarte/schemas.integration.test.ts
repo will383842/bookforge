@@ -912,6 +912,26 @@ describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", 
     });
   }, 120_000);
 
+  it("une phrase qui renvoie ET dit autre chose reste, avec un signalement (PR 61, 2e passage, point 2)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre renvoi mixte");
+    const mixtes = [
+      "Regarde le schéma et débranche ton disque avant de continuer.",
+      "Regarde le schéma puis note tes trois copies sur une feuille.",
+    ];
+    for (const phrase of mixtes) {
+      await poserTexte(client, bookId, `Début.\n\n${phrase}\n\n{{fig:${REGLE}}}\n\nSuite.`);
+      const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+      expect(r.renvoiIntrouvable).toBe(true);
+      const texte = await contenuDuChapitre(client, bookId, 3);
+      expect(texte).toContain(phrase);
+      expect(texte).not.toContain(`{{fig:${REGLE}}}`);
+    }
+    const e = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(e.length).toBeGreaterThanOrEqual(2);
+    expect(e[0]?.data).toMatchObject({ figKey: REGLE, renvoiIntrouvable: true });
+  }, 120_000);
+
   it("balise au milieu d'une phrase : la phrase reste, seule la balise part, c'est signalé", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { bookId } = await livreAvecRegle(client, "Livre balise inline");

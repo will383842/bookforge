@@ -55,17 +55,32 @@ const DET_NOM =
   "(?:(?:le|la|ce|cet|cette|les|ces)\\s+|l['’])(?:sch[ée]ma|diagramme|figure|dessin)s?";
 const PLACE = "(?:ci-dessous|ci-dessus|ci-contre|suivante?|que voici)";
 /**
- * LISTE FERMÉE des tournures qui ne font que renvoyer au schéma : « voir / regarde / observe le
- * schéma… » et « le schéma (ci-dessous, ci-dessus, suivant)… montre / résume / illustre… ». Jamais
- * sur le seul mot « figure » ou « dessin » : « Le courage figure parmi les vertus » ou « le dessin
- * dans la peau » ne sont pas des renvois.
+ * FORMES EXACTES de renvoi, rien d'autre (PR 61, deuxième passage, point 2). Une phrase n'est
+ * supprimée que si elle est ENTIÈREMENT l'une de ces formes ; le moindre mot de plus (virgule,
+ * « et », « puis », « pour », « avant », « après », deux-points, point-virgule, second verbe) la
+ * fait garder et signaler. En cas de doute : garder. Jamais sur le seul mot « figure » ou
+ * « dessin » : « Le courage figure parmi les vertus » n'est pas un renvoi.
+ *
+ *  1. « Voir | Regarde | Observe | Consulte (et leurs formes) + le schéma [ci-dessous]. »
+ *  2. « Le schéma [ci-dessous | ci-dessus | suivant] montre | résume | illustre… + [complément
+ *     de la liste fermée]. »
  */
+const IMPERATIF =
+  "(?:voir|regarde|regardez|regarder|regardons|observe|observez|observer|observons|consulte|consultez|consulter)";
+const VERBE_SUJET =
+  "(?:montre|résume|illustre|présente|représente|récapitule|synthétise|schématise)(?:nt)?";
+const NOMBRE = "(?:deux|trois|quatre|cinq|six|sept|huit|grandes|principales)";
+/** Les seuls compléments admis après le verbe : un objet court, de liste fermée. */
+const COMPLEMENT =
+  "(?:tout|l['’]essentiel|l['’]ensemble|l['’]ordre à suivre|le (?:principe|processus|cycle|déroulement|plan|chemin)|la (?:méthode|démarche|règle|procédure|marche à suivre)|les (?:" +
+  NOMBRE +
+  "\\s+)?(?:étapes|gestes|règles|phases|idées|points))";
 const RENVOI_IMPERATIF = new RegExp(
-  `^(?:voir|regarde|regardez|regarder|regardons|observe|observez|observer|observons|consulte|consultez|consulter)\\s+${DET_NOM}(?:\\s+${PLACE})?(?:\\s+[^\\s.!?…]+){0,12}\\s*[.!?…]+$`,
+  `^${IMPERATIF}\\s+${DET_NOM}(?:\\s+${PLACE})?\\s*[.!?…]+$`,
   "iu",
 );
 const RENVOI_SUJET = new RegExp(
-  `^${DET_NOM}(?:\\s+${PLACE})?\\s+(?:(?:te|vous|nous)\\s+)?(?:montre|résume|illustre|présente|représente|récapitule|synthétise|schématise)(?:nt)?\\b(?:\\s+[^\\s.!?…]+){0,20}\\s*[.!?…]+$`,
+  `^${DET_NOM}(?:\\s+${PLACE})?\\s+(?:(?:te|vous|nous)\\s+)?${VERBE_SUJET}(?:\\s+${COMPLEMENT})?\\s*[.!?…]+$`,
   "iu",
 );
 const estRenvoiPur = (phrase: string): boolean =>
