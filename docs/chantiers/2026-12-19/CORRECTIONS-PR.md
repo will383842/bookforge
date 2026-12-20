@@ -1327,3 +1327,17 @@ Audit Opus de `31bf260` : OUI, aucun bloquant, aucune sous-estimation sur enviro
 5. **M2** : ajouter `simulation-argent.test.ts` à `exigences` de `gate.yml`.
 6. **M6** (`executeur.ts`) : `environnementSansSecrets` part d'une liste de variables AUTORISÉES (chemin, dossiers, langue, et ce dont `docker` et `tar` ont besoin), au lieu d'une liste d'exclusions. Test : un secret au nom inconnu ne passe pas.
 7. **D-194** à jour : marque avant dépôt, une provision par archive ouverte, point 5 corrigé, et la limite chiffrée (dernière archive illisible ET un appel unique de plus de 12 $ environ : le connu peut manquer). Dire si un appel peut réellement atteindre ce montant avec les réserves actuelles, calcul à l'appui.
+
+## PR 56, dixième passage
+
+Relecture Opus de `ebd4e23` : NON. Sept points, un commit par point, test rouge d'abord. Les règles du neuvième passage restent en vigueur.
+
+1. **Ancre restée double (bloquant)** : `corrections-faits.ts` l.740-763. Si aucune correction automatique ne rend l'ancre unique en étant retirée seule, `victime` vaut `undefined` et rien n'est écarté. Correctif : écarter en `passage-ambigu` toutes les corrections automatiques du chapitre dont la zone touche l'ancre ou la proposition (sinon la plus proche), recommencer ; s'il ne reste plus de correction et que l'ancre n'est toujours pas unique, retirer la proposition (motif `passage-ambigu`). Test : `"Voir Dupond ici.\n\nVoir  Dupond ici.\n\nVoir Dupond  ici."` avec un nom propre à valider et deux corrections d'espaces.
+2. **Adresse coupée (bloquant)** : l.541. `ADRESSE` ne regarde que le passage et la proposition. Correctif : chercher les adresses (expression globale) sur la ligne entière (`ligneAvant`) ; dès qu'une adresse touche `[debut, fin[`, « à valider » sans typographie. Tests : morceau d'adresse avec `?`, avec `;`, et sans préfixe (`exemple.fr/page?ref=abc`).
+3. **Point 2 du neuvième passage pas fait** : l.104-118, 289-320, 505-540. Retirer `ABREVIATIONS`, `pointAbrege`, `desequilibre`, le refus « point au milieu d'une phrase » et `garderPonctuationFinale` : la proposition de W5 passe telle quelle en « à valider ». Garder seulement le refus du double point s'il sert encore. Donner le nombre de lignes avant/après.
+4. **Documents** : PROGRESS.md et D-190 remis d'accord avec le code (abréviations, équilibre, ancre toujours unique).
+5. **Test sans preuve** : « rejouée, correction automatique » (l.1690 environ). Prendre une correction automatique dont l'`after` brut contient le `before`, et montrer qu'il rougit quand on neutralise `rejouee`.
+6. **Couverture perdue** : remettre un test où une correction automatique rend l'ancre d'une autre double et est élargie (l.721-727), avec deux corrections typographiques dans des paragraphes différents.
+7. **Oracle** : `a-valider.general.test.ts` joue aussi des cas par `preparerCorrections` (adresses partielles, `?` et `;`), avec la même assertion : lettres, chiffres, signes et adresses identiques après les corrections automatiques.
+
+Note pour les tests locaux : `@bookforge/shared` doit être résolu (installer les dépendances à la racine).
