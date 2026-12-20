@@ -411,7 +411,9 @@ describe("trois refus = retrait : texte sans balise ni orpheline, image absente 
           );
       },
     }) as PrismaClient;
-    await expect(retirerSchemaDuLivre(coupe, { bookId, figKey: REGLE })).rejects.toThrow(/coupure/);
+    await expect(
+      retirerSchemaDuLivre(coupe, { bookId, figKey: REGLE, raison: "test" }),
+    ).rejects.toThrow(/coupure/);
     expect(await contenuDuChapitre(client, bookId, 3)).toBe(avant);
     expect(await versions()).toBe(n0);
     expect((await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).type).toBe(
@@ -419,13 +421,13 @@ describe("trois refus = retrait : texte sans balise ni orpheline, image absente 
     );
 
     // Reprise : tout aboutit, une seule version de plus.
-    const r1 = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    const r1 = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
     expect(r1.versionCreee).toBe(true);
     expect(r1.assetEcarte).toBe(true);
     expect(await versions()).toBe(n0 + 1);
     // Rejeu : aucun effet.
     const apres = await contenuDuChapitre(client, bookId, 3);
-    const r2 = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    const r2 = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
     expect(r2.versionCreee).toBe(false);
     expect(await versions()).toBe(n0 + 1);
     expect(await contenuDuChapitre(client, bookId, 3)).toBe(apres);
@@ -1061,7 +1063,7 @@ describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", 
       bookId,
       `${phrases.join(" ")}\n\n{{fig:${REGLE}}}\nFigure 1 — Trois gestes.\n\nSuite.`,
     );
-    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
     expect(r.renvoiIntrouvable).toBe(true);
     const texte = await contenuDuChapitre(client, bookId, 3);
     for (const p of phrases) expect(texte).toContain(p);
@@ -1085,7 +1087,7 @@ describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", 
     ];
     for (const phrase of mixtes) {
       await poserTexte(client, bookId, `Début.\n\n${phrase}\n\n{{fig:${REGLE}}}\n\nSuite.`);
-      const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+      const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
       expect(r.renvoiIntrouvable).toBe(true);
       const texte = await contenuDuChapitre(client, bookId, 3);
       expect(texte).toContain(phrase);
@@ -1104,7 +1106,7 @@ describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", 
       bookId,
       `Comme le montre le schéma {{fig:${REGLE}}} chaque étape compte.\n\nSuite.`,
     );
-    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
     expect(await contenuDuChapitre(client, bookId, 3)).toContain(
       "Comme le montre le schéma chaque étape compte.",
     );
@@ -1112,7 +1114,7 @@ describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", 
     expect(e[0]?.data).toMatchObject({ baliseDansPhrase: true, figKey: REGLE });
   }, 120_000);
 
-  it("un renvoi pur, unique, est retiré avec la balise : aucune ligne orpheline, rien au journal", async (ctx) => {
+  it("un renvoi pur, unique, est retiré avec la balise : aucune ligne orpheline, une trace lisible au journal", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { bookId } = await livreAvecRegle(client, "Livre renvoi pur");
     await poserTexte(
@@ -1120,10 +1122,19 @@ describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", 
       bookId,
       `Début du propos.\n\nVoir le schéma ci-dessous.\n\n{{fig:${REGLE}}}\nFigure 1 — Trois gestes.\n\nSuite.`,
     );
-    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
     expect(r.renvoiIntrouvable).toBe(false);
     expect(await contenuDuChapitre(client, bookId, 3)).toBe("Début du propos.\n\nSuite.");
-    expect(await client.appEvent.count({ where: { scope: `livre:${bookId}` } })).toBe(0);
+    // Tout retrait laisse une trace lisible, même sans doute (PR 61, 2e passage, point 4).
+    const trace = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(trace).toHaveLength(1);
+    expect(trace[0]?.message).toContain("retiré du livre");
+    expect(trace[0]?.message).toContain("test");
+    expect(trace[0]?.data).toMatchObject({
+      figKey: REGLE,
+      raison: "test",
+      renvoiIntrouvable: false,
+    });
   }, 120_000);
 });
 
@@ -1155,7 +1166,7 @@ describe("autres langues : le retrait ôte la balise et la légende partout (PR 
       },
     });
     await client.chapter.update({ where: { id: anglais.id }, data: { currentVersionId: v.id } });
-    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
     const texteEn =
       (
         await client.chapter.findFirstOrThrow({
@@ -1171,7 +1182,7 @@ describe("autres langues : le retrait ôte la balise et la légende partout (PR 
     expect(evenements.some((e) => JSON.stringify(e.data).includes('"langue":"en"'))).toBe(true);
     // Rejeu : rien de plus.
     const avant = await client.chapterVersion.count({ where: { chapter: { bookId } } });
-    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE, raison: "test" });
     expect(await client.chapterVersion.count({ where: { chapter: { bookId } } })).toBe(avant);
   }, 120_000);
 });

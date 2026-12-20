@@ -599,6 +599,7 @@ async function rendreSchemaClarte(
     // Si un rédacteur a remis la balise dans le texte, on la retire encore (sans effet sinon).
     await retirerSchemaDuLivre(prisma, {
       bookId: ctx.bookId,
+      raison: "il avait déjà été écarté du livre et ne revient pas",
       figKey: visuel.figKey,
       message: visuel.singleMessage,
     });
@@ -607,6 +608,7 @@ async function rendreSchemaClarte(
   if (schemaAuDela(n)) {
     await retirerSchemaDuLivre(prisma, {
       bookId: ctx.bookId,
+      raison: "le livre ne garde que huit schémas au plus",
       figKey: visuel.figKey,
       message: visuel.singleMessage,
     });
@@ -625,6 +627,7 @@ async function rendreSchemaClarte(
   if ("refus" in sortie) {
     await retirerSchemaDuLivre(prisma, {
       bookId: ctx.bookId,
+      raison: "le concepteur a jugé que le passage n'en avait pas besoin",
       figKey: visuel.figKey,
       message: visuel.singleMessage,
     });
@@ -638,6 +641,7 @@ async function rendreSchemaClarte(
     // Un défaut de dessin (pas une panne) : le schéma est retiré, le livre continue.
     await retirerSchemaDuLivre(prisma, {
       bookId: ctx.bookId,
+      raison: "le schéma n'a pas pu être dessiné correctement",
       figKey: visuel.figKey,
       message: visuel.singleMessage,
     });
@@ -800,6 +804,8 @@ const imageAcceptee = (v: { passed: boolean; decision: string }): boolean =>
 
 /** Marque, dans les reproches stockés, que le juge a demandé le repli : la reprise retire sans régénérer. */
 const MARQUE_REPLI = { decision: "replier-sur-gabarit" } as const;
+const RAISON_REPLI =
+  "le juge de l'image a demandé un dessin que le modèle ne sait pas faire, et un schéma de secours est exclu";
 const repliDemande = (charges: unknown): boolean =>
   Array.isArray(charges) &&
   charges.some((c) => (c as { decision?: unknown } | null)?.decision === MARQUE_REPLI.decision);
@@ -855,6 +861,9 @@ async function jugerJusquAuRetrait(
   const repliDejaDemande = repliDemande(dejaRendus[dejaRendus.length - 1]?.charges);
   let aRegenerer = essai > 0 && essai < MAX_REFUS_SCHEMA && !repliDejaDemande;
   let brief: string | undefined = briefDesCharges(dejaRendus[dejaRendus.length - 1]?.charges);
+  // Pourquoi la figure partira, si elle part : écrit au journal du livre à chaque retrait.
+  let raisonDuRetrait = "le juge de l'image l'a refusé trois fois de suite";
+  if (repliDejaDemande) raisonDuRetrait = RAISON_REPLI;
 
   while (!repliDejaDemande) {
     if (aRegenerer) {
@@ -872,7 +881,10 @@ async function jugerJusquAuRetrait(
           : (await regenererVisuel(deps, runId, ctx, asset.type, figKey, brief), "ok");
       options.resultat.regenerated += 1;
       aRegenerer = false;
-      if (refait === "refus") break;
+      if (refait === "refus") {
+        raisonDuRetrait = "le concepteur a renoncé à le redessiner";
+        break;
+      }
       if (typeof refait === "object") {
         // Dessin impossible : un essai de plus, écrit comme un verdict refusé (il survit à la
         // coupure et se relit à la reprise, avec son correctif), sans jugement ni appel de juge.
@@ -891,7 +903,10 @@ async function jugerJusquAuRetrait(
             passed: false,
           },
         });
-        if (essai >= MAX_REFUS_SCHEMA) break;
+        if (essai >= MAX_REFUS_SCHEMA) {
+          raisonDuRetrait = "il n'a pas pu être redessiné correctement après trois essais";
+          break;
+        }
         aRegenerer = true;
         continue;
       }
@@ -955,13 +970,17 @@ async function jugerJusquAuRetrait(
       return "approuve";
     }
     await prisma.verdict.create({ data: donneesVerdict });
-    if (verdict.decision === "replier-sur-gabarit") break;
+    if (verdict.decision === "replier-sur-gabarit") {
+      raisonDuRetrait = RAISON_REPLI;
+      break;
+    }
     brief = briefDesCharges(verdict.charges) ?? verdict.regenerationBrief;
     aRegenerer = essai < MAX_REFUS_SCHEMA;
   }
   const r = await retirerSchemaDuLivre(prisma, {
     bookId: ctx.bookId,
     figKey,
+    raison: raisonDuRetrait,
     message: visuel.singleMessage,
   });
   deps.log.warn(

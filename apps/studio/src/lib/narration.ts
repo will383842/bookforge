@@ -56,6 +56,10 @@ const FAMILLES: { motif: RegExp; phrase: (groupes: string[]) => string }[] = [
   { motif: /^RENDU:graphique:(\d+)$/, phrase: (g) => `Rendre le graphique n°${g[0]}` },
   { motif: /^I4:illustration:(\d+)$/, phrase: (g) => `Écrire le prompt d'illustration n°${g[0]}` },
   { motif: /^I5$/, phrase: () => "Le Juge Visuel contrôle les images" },
+  {
+    motif: /^CONTROLE-SCHEMAS$/,
+    phrase: () => "Revérifier les schémas dont le texte autour a changé",
+  },
   { motif: /^I6$/, phrase: () => "Concevoir les directions de couverture" },
   { motif: /^COUVERTURE$/, phrase: () => "Composer et exporter la couverture" },
   { motif: /^J11-COUVERTURE$/, phrase: () => "Le Juge Visuel regarde la couverture dépliée" },
@@ -73,6 +77,10 @@ const FAMILLES: { motif: RegExp; phrase: (groupes: string[]) => string }[] = [
   { motif: /^T2:([a-z]{2}):piece:([a-z-]+)$/, phrase: (g) => `Réécrire « ${g[1]} » en ${g[0]}` },
   { motif: /^T3:([a-z]{2})$/, phrase: (g) => `Harmoniser la version ${g[0]}` },
   { motif: /^T4:([a-z]{2})$/, phrase: (g) => `Le juge natif lit la version ${g[0]}` },
+  { motif: /^U1:chapitre:(\d+)$/, phrase: (g) => `Adapter le chapitre ${g[0]} à l'oral` },
+  { motif: /^U1:piece:([a-z-]+)$/, phrase: (g) => `Adapter « ${g[0]} » à l'oral` },
+  { motif: /^T5:([a-z]{2})$/, phrase: (g) => `Bureau du buzz de la version ${g[0]}` },
+  { motif: /^COUVERTURE:([a-z]{2})$/, phrase: (g) => `Composer la couverture (${g[0]})` },
   { motif: /^U([1-5])$/, phrase: (g) => `Préparer l'audio (U${g[0]})` },
   { motif: /^Z([1-8])$/, phrase: (g) => `Bureau du buzz (Z${g[0]})` },
   { motif: /^VERIF-PROMPTS:(\w+)$/, phrase: (g) => `Vérifier les prompts (${g[0]})` },
@@ -100,7 +108,7 @@ export function phaseDeLEtape(stepKey: string): string {
   if (/^A\d/.test(stepKey)) return "Architecture";
   if (/^(E\d|W\d|LEXIQUE|ASSEMBLAGE|MANUSCRIT)/.test(stepKey)) return "Écriture";
   if (/^(TRIBUNAL|REJUGEMENT|DOUBLE-JURY|BANC-ESSAI)/.test(stepKey)) return "Jugement";
-  if (/^(I\d|RENDU|COUVERTURE|J11)/.test(stepKey)) return "Visuels";
+  if (/^(I\d|RENDU|COUVERTURE|J11|CONTROLE-SCHEMAS)/.test(stepKey)) return "Visuels";
   if (/^(FABRICATION|KIT-KDP|PAQUET-WEB|PLAGIAT)/.test(stepKey)) return "Fabrication";
   if (/^T\d/.test(stepKey)) return "Traduction";
   if (/^U\d/.test(stepKey)) return "Audio";

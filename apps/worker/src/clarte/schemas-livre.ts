@@ -214,6 +214,8 @@ export async function retirerSchemaDuLivre(
     bookId: string;
     figKey: string;
     producedBy?: string;
+    /** Pourquoi la figure part, en phrase simple : écrite au journal du livre à CHAQUE retrait. */
+    raison: string;
     /** Le message unique de la figure retirée : retenu pour ne pas la reproposer telle quelle. */
     message?: string;
   },
@@ -222,6 +224,7 @@ export async function retirerSchemaDuLivre(
     let versionCreee = false;
     let renvoiIntrouvable = false;
     let legendeIncertaine = false;
+    const doutes: Record<string, unknown>[] = [];
     const chapitres = await tx.chapter.findMany({
       where: { bookId: entree.bookId, currentVersionId: { not: null } },
       select: {
@@ -250,24 +253,12 @@ export async function retirerSchemaDuLivre(
       renvoiIntrouvable ||= doute;
       legendeIncertaine ||= r.legendeIncertaine;
       if (doute || renvoi.baliseDansPhrase || r.legendeIncertaine) {
-        // Le doute va au journal du livre, avec le chapitre et le schéma (jamais en silence).
-        await tx.appEvent.create({
-          data: {
-            level: "warn",
-            scope: `livre:${entree.bookId}`,
-            message: renvoi.baliseDansPhrase
-              ? "Schéma retiré : la balise était au milieu d'une phrase, seule la balise est ôtée."
-              : "Schéma retiré : phrase de renvoi introuvable ou ambiguë, le texte est gardé.",
-            data: {
-              bookId: entree.bookId,
-              chapitre: chapitre.position,
-              langue: chapitre.language,
-              figKey: entree.figKey,
-              renvoiIntrouvable: doute,
-              baliseDansPhrase: renvoi.baliseDansPhrase,
-              legendeIncertaine: r.legendeIncertaine,
-            },
-          },
+        doutes.push({
+          chapitre: chapitre.position,
+          langue: chapitre.language,
+          renvoiIntrouvable: doute,
+          baliseDansPhrase: renvoi.baliseDansPhrase,
+          legendeIncertaine: r.legendeIncertaine,
         });
       }
       if (r.texte === courante.content) continue;
@@ -306,6 +297,34 @@ export async function retirerSchemaDuLivre(
           type: asset.type === "chart" ? TYPE_ECARTE.chart : TYPE_ECARTE.schema,
           approved: false,
           ...(entree.message === undefined ? {} : { sourceCode: memoire }),
+        },
+      });
+    }
+    // UN événement à chaque retrait réel (texte changé, asset écarté ou doute) : la raison en phrase
+    // simple, et le doute éventuel avec le chapitre et la langue. Un rejeu sans effet n'écrit rien.
+    if (versionCreee || assets.length > 0 || doutes.length > 0) {
+      const premier = doutes[0];
+      const baliseDansPhrase = doutes.some((d) => d["baliseDansPhrase"] === true);
+      const suite = baliseDansPhrase
+        ? " La balise était au milieu d'une phrase : seule la balise est ôtée, la phrase reste."
+        : renvoiIntrouvable
+          ? " La phrase qui renvoyait au schéma n'a pas pu être identifiée sans doute : le texte est gardé."
+          : "";
+      await tx.appEvent.create({
+        data: {
+          level: doutes.length > 0 ? "warn" : "info",
+          scope: `livre:${entree.bookId}`,
+          message: `Schéma « ${entree.figKey} » retiré du livre : ${entree.raison}${suite}`,
+          data: {
+            bookId: entree.bookId,
+            figKey: entree.figKey,
+            raison: entree.raison,
+            ...(premier === undefined ? {} : { chapitre: premier["chapitre"] }),
+            chapitres: doutes,
+            renvoiIntrouvable,
+            baliseDansPhrase,
+            legendeIncertaine,
+          } as never,
         },
       });
     }
