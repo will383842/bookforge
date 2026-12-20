@@ -182,6 +182,14 @@ describe("rejeu : l'ancre tombe sur des mots entiers, une retouche faite reste s
     expect(direct.attestation.appliquees).toBe(0);
   });
 
+  it("mot doublé : « le le » → « le » est corrigé, et le rejeu ne change rien", () => {
+    const e = [edit("le le", "le")];
+    const un = appliquerOrthographe([piece("Il voit le le chat.")], e, "fr");
+    expect(un.pieces[0]?.content).toBe("Il voit le chat.");
+    const deux = appliquerOrthographe(un.pieces, e, "fr");
+    expect(deux.pieces[0]?.content).toBe("Il voit le chat.");
+  });
+
   it("bornes Unicode : accents et chiffres comptent comme lettres", () => {
     for (const [texte, avant, apres] of [
       ["Un été calme.", "ete", "été"],

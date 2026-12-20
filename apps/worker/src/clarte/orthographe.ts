@@ -227,13 +227,16 @@ function surMotsEntiers(contenu: string, debut: number, fin: number, ancre: stri
   return true;
 }
 
-/** Vrai si `après` se lit déjà dans le texte, en mots entiers, à l'endroit de l'ancre. */
+/**
+ * Vrai si `après` se lit déjà dans le texte, en mots entiers, et RECOUVRE toute l'ancre.
+ * Un simple chevauchement ne suffit pas : « le le » → « le » reste une vraie correction.
+ */
 function dejaFaite(contenu: string, debut: number, fin: number, after: string): boolean {
   if (after === "") return false;
   let i = contenu.indexOf(after);
   while (i !== -1) {
     const j = i + after.length;
-    if (i < fin && j > debut && surMotsEntiers(contenu, i, j, after)) return true;
+    if (i <= debut && j >= fin && surMotsEntiers(contenu, i, j, after)) return true;
     i = contenu.indexOf(after, i + 1);
   }
   return false;
