@@ -25,9 +25,9 @@ import {
   FORMATS_PAPIER,
   PAIEMENTS,
   PLACES_AXION,
-  STYLES_PRETS,
   TYPES_LIVRE,
 } from "@/lib/nouveau/registres";
+import { presentationStyle, STYLES_PRESENTES } from "@/lib/styles-presentation";
 import { relireBrouillon, sauvegarderReponses, verifierLancement } from "../brouillons";
 
 const DELAI_MS = 600;
@@ -487,7 +487,8 @@ export function Assistant({
       );
       break;
     case "style": {
-      const choisi = STYLES_PRETS.find((s) => s.cle === b.styleCle);
+      const choisi =
+        b.styleCle === CLE_STYLE_MODELE ? undefined : presentationStyle(b.styleCle ?? "");
       contenu = (
         <>
           <fieldset
@@ -498,7 +499,7 @@ export function Assistant({
             className="space-y-3"
           >
             <legend className="sr-only">Style d'écriture</legend>
-            {STYLES_PRETS.map((s) => (
+            {STYLES_PRESENTES.map((s) => (
               <label key={s.cle} className={classeChoix}>
                 <input
                   type="radio"
@@ -508,26 +509,11 @@ export function Assistant({
                   onChange={() => noter({ styleCle: s.cle }, true)}
                 />
                 <span>
-                  <span className="block font-bold">{s.libelle}</span>
+                  <span className="block font-bold">{s.nom}</span>
                   <span className="block text-encre-douce">{s.description}</span>
                 </span>
               </label>
             ))}
-            <label className={classeChoix}>
-              <input
-                type="radio"
-                name="style"
-                className="mt-1 size-5 accent-accent"
-                checked={b.styleCle === CLE_STYLE_MODELE}
-                onChange={() => noter({ styleCle: CLE_STYLE_MODELE }, true)}
-              />
-              <span>
-                <span className="block font-bold">D'après un livre</span>
-                <span className="block text-encre-douce">
-                  Tu donnes le titre et l'auteur d'un livre dont tu aimes le ton.
-                </span>
-              </span>
-            </label>
             <Erreur id={`${idErreur}-style-erreur`} texte={affichees.styleCle} />
           </fieldset>
           {choisi !== undefined && (

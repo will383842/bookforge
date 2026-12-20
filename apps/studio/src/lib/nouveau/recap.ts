@@ -8,9 +8,9 @@ import {
   FORMATS_PAPIER,
   PAIEMENTS,
   PLACES_AXION,
-  STYLES_PRETS,
   TYPES_LIVRE,
 } from "./registres";
+import { migrerCleStyle, presentationStyle } from "../styles-presentation";
 
 /**
  * Ordre de grandeur de moteur.md : 35 à 70 $ pour un livre de 25 000 mots, marqué [S]
@@ -41,7 +41,7 @@ const NOMBRE = new Intl.NumberFormat("fr-FR");
 export function resumeReponses(b: Brouillon): LigneRecap[] {
   const type = TYPES_LIVRE.find((t) => t.cle === b.typeCle);
   const modele = b.styleCle === CLE_STYLE_MODELE;
-  const style = STYLES_PRETS.find((s) => s.cle === b.styleCle);
+  const style = presentationStyle(migrerCleStyle(b.styleCle).cle ?? "");
   const place = PLACES_AXION.find((p) => p.cle === b.axion.place);
   const papier = FORMATS_PAPIER.find((f) => f.cle === b.formatPapier);
   const paiement = PAIEMENTS.find((p) => p.cle === b.paiement);
@@ -64,7 +64,7 @@ export function resumeReponses(b: Brouillon): LigneRecap[] {
       etiquette: "Style",
       valeur: modele
         ? `D'après « ${b.styleModele.titre} », de ${b.styleModele.auteur} (jamais cités dans le livre)`
-        : (style?.libelle ?? "à choisir"),
+        : (style?.nom ?? "à choisir"),
     },
     {
       cle: "histoires",

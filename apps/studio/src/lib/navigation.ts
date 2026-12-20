@@ -63,7 +63,7 @@ export const SECTIONS: readonly SectionStudio[] = [
     href: "/styles",
     icone: PenLine,
     aide: "Les styles d'écriture",
-    disponible: false,
+    disponible: true,
   },
   {
     cle: "auteurs",
@@ -71,7 +71,7 @@ export const SECTIONS: readonly SectionStudio[] = [
     href: "/auteurs",
     icone: Users,
     aide: "Les fiches auteur",
-    disponible: false,
+    disponible: true,
   },
   {
     cle: "depenses",
@@ -79,7 +79,7 @@ export const SECTIONS: readonly SectionStudio[] = [
     href: "/depenses",
     icone: Wallet,
     aide: "Ce que chaque livre a coûté",
-    disponible: false,
+    disponible: true,
   },
   {
     cle: "reglages",
@@ -145,7 +145,7 @@ export interface OngletLivre {
 export const ONGLETS_CONSOLE: readonly OngletLivre[] = [
   { cle: "suivi", libelle: "Suivi", segment: "suivi", disponible: true },
   { cle: "lire", libelle: "Lire", segment: "lire", disponible: true },
-  { cle: "schemas", libelle: "Schémas", segment: "schemas", disponible: false },
+  { cle: "schemas", libelle: "Schémas", segment: "schemas", disponible: true },
   { cle: "couverture", libelle: "Couverture", segment: "couverture", disponible: true },
   { cle: "amazon", libelle: "Amazon", segment: "amazon", disponible: true },
   { cle: "langues", libelle: "Langues", segment: "langues", disponible: true },

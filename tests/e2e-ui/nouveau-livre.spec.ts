@@ -8,11 +8,12 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { NOMS_STYLES } from "./noms-styles";
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PORT = process.env.BOOKFORGE_E2E_PORT_NOUVEAU ?? "4794";
@@ -565,4 +566,89 @@ test("un disque qui ne répond pas n'est pas annoncé comme un brouillon disparu
   await expect(page.getByText("pas lisible pour l'instant")).toBeVisible();
   await expect(page.getByText("n'existe plus")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Réessayer" })).toBeVisible();
+});
+
+const retirerReglages = (): void =>
+  rmSync(join(dossier, "reglages"), { recursive: true, force: true });
+
+test("un réglage changé se retrouve dans le NOUVEAU livre, et pas dans un brouillon déjà créé", async ({
+  page,
+}) => {
+  const erreurs = surveillerConsole(page);
+  try {
+    await commencer(page);
+    const adresseAncien = page.url();
+    await page.goto(`${URL_BASE}/reglages`);
+    await page.waitForLoadState("networkidle");
+    await page.getByLabel(/Plafond par défaut/).fill("45,50");
+    await page.getByLabel("Taille du papier par défaut").selectOption("6x9");
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(page.getByTestId("retour-reglages")).toContainText("enregistrés");
+
+    await commencer(page);
+    expect(page.url()).not.toBe(adresseAncien);
+    await expect(page.getByTestId("avis-reglages")).toHaveCount(0);
+    await remplirJusquAuRecap(page, "Réglages");
+    await page.getByRole("button", { name: "Retour" }).click();
+    await expect(page.getByLabel("Plafond de dépense (en dollars)")).toHaveValue("45,50");
+    await page.getByRole("button", { name: "Retour" }).click();
+    await expect(page.getByLabel("Taille du papier")).toHaveValue("6x9");
+
+    // Le brouillon créé AVANT le changement n'a pas bougé.
+    await page.goto(adresseAncien);
+    await expect(page.locator("form[data-pret=oui]")).toBeVisible();
+    await page.getByLabel("Titre du livre").fill("Ancien");
+    await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
+    await continuer(page);
+    await page.getByLabel("De quoi parle le livre ?").fill("Un sujet.");
+    await page.getByLabel("Pour qui est ce livre ?").fill("Un lecteur.");
+    await continuer(page);
+    await page.getByRole("radio", { name: /Guide pratique/ }).check();
+    await continuer(page);
+    await page.getByRole("radio", { name: /Williams Jullin/ }).check();
+    for (let i = 0; i < 4; i++) await continuer(page);
+    await expect(page.getByLabel("Plafond de dépense (en dollars)")).toHaveValue("60");
+    await page.getByRole("button", { name: "Retour" }).click();
+    await expect(page.getByLabel("Taille du papier")).toHaveValue("5.5x8.5");
+  } finally {
+    retirerReglages();
+  }
+  expect(erreurs).toEqual([]);
+});
+
+test("réglages illisibles : valeurs habituelles ET un message simple à l'écran", async ({
+  page,
+}) => {
+  try {
+    mkdirSync(join(dossier, "reglages"), { recursive: true });
+    writeFileSync(join(dossier, "reglages", "console.json"), "{pas du json");
+    await page.goto(`${URL_BASE}/nouveau`);
+    await page.getByRole("button", { name: "Commencer un nouveau livre" }).click();
+    const avis = page.getByTestId("avis-reglages");
+    await expect(avis).toContainText("réglages n'ont pas pu être lus");
+    await expect(avis).not.toContainText(/json|ENOENT|\//i);
+    await expect(page.locator("form[data-pret=oui]")).toBeVisible();
+  } finally {
+    retirerReglages();
+  }
+});
+
+test("le choix du style montre les mêmes noms que l'écran Styles, dans le même ordre", async ({
+  page,
+}) => {
+  await commencer(page);
+  await page.getByLabel("Titre du livre").fill("Styles");
+  await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
+  await continuer(page);
+  await page.getByLabel("De quoi parle le livre ?").fill("Un sujet.");
+  await page.getByLabel("Pour qui est ce livre ?").fill("Un lecteur.");
+  await continuer(page);
+  await page.getByRole("radio", { name: /Guide pratique/ }).check();
+  await continuer(page);
+  const noms = await page
+    .locator('input[name="style"]')
+    .evaluateAll((els) =>
+      els.map((e) => e.closest("label")?.querySelector(".font-bold")?.textContent ?? ""),
+    );
+  expect(noms).toEqual(NOMS_STYLES);
 });
