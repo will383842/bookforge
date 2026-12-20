@@ -61,7 +61,31 @@ import {
   melangeHex,
 } from "@bookforge/visuals";
 import { compilePrompt } from "@bookforge/prompts";
-import { planDesVisuels, resolveVariables, visuelPlanifie, type RunContext } from "./context";
+import {
+  optionsDeDessinDuLivre,
+  planDesVisuels,
+  POSITION_CHAPITRE_1,
+  resolveVariables,
+  visuelPlanifie,
+  type RunContext,
+} from "./context";
+import {
+  consigneDuSchema,
+  contexteDuJugeSchema,
+  rendreSchema,
+  schemaVisuelSchema,
+  sortieSchemaSchema,
+  type SchemaVisuel,
+  type SortieSchema,
+} from "./clarte/schemas";
+import {
+  MAX_REFUS_SCHEMA,
+  empreintePassage,
+  figKeysEcartees,
+  passageDeLaFigure,
+  retirerSchemaDuLivre,
+  schemaAuDela,
+} from "./clarte/schemas-livre";
 import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, type ExecutorDeps } from "./execute";
 
@@ -217,6 +241,9 @@ async function upsertAsset(
 
 export interface RenderResult {
   sansObjet: boolean;
+  /** `clarte-1` : la figure a été retirée du texte (refus du concepteur, ou au-delà du plafond). */
+  retire?: boolean;
+  refus?: string;
   figKey?: string;
   assetId?: string;
   einkContrast?: number;
@@ -238,6 +265,8 @@ export async function runVisualRender(
     // Créneau du plan statique au-delà de ce qu'A5 a planifié (D-028) : sans objet.
     return { sansObjet: true };
   }
+  // « clarte-1 » (6.2-B2) : le modèle de 6.2-A remplace Mermaid.
+  if (ctx.options.chaine === "clarte-1") return rendreSchemaClarte(deps, runId, ctx, n, visuel);
   const spec = exigerSpecSchema(ctx, n);
   const charte = chargerCharte(ctx);
   const browser = await getRenderBrowser();
@@ -380,6 +409,8 @@ export async function runJ11Control(
   runId: string,
   ctx: RunContext,
 ): Promise<J11Result> {
+  // « clarte-1 » (6.2-B2) : jamais de gabarit de secours ; trois refus = retrait de la figure.
+  if (ctx.options.chaine === "clarte-1") return runJ11ControlClarte(deps, runId, ctx);
   const { prisma } = deps;
   const assets = await prisma.asset.findMany({
     where: { bookId: ctx.bookId, type: { in: ["schema", "chart"] } },
@@ -464,6 +495,386 @@ export async function runJ11Control(
   return resultat;
 }
 
+/* ============================================ schémas en « clarte-1 » (6.2-B2, D-197) */
+
+function passageDuVisuel(ctx: RunContext, visuel: PlannedVisual): string {
+  const piece = ctx.pieces.find(
+    (p) => p.position === POSITION_CHAPITRE_1 + visuel.chapterPosition - 1,
+  );
+  return passageDeLaFigure(piece?.content ?? "", visuel.figKey);
+}
+
+/** Le schéma du modèle gardé dans `Asset.sourceCode` (JSON), ou `undefined` si illisible. */
+function schemaDeLAsset(asset: { sourceCode: string | null }): SchemaVisuel | undefined {
+  if (asset.sourceCode === null) return undefined;
+  try {
+    const lu = schemaVisuelSchema.safeParse(JSON.parse(asset.sourceCode));
+    return lu.success ? lu.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `RENDU:visuel:n` en `clarte-1` : le modèle de 6.2-A, dessiné pour le papier réel du livre. */
+async function rendreSchemaClarte(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  n: number,
+  visuel: PlannedVisual,
+): Promise<RenderResult> {
+  const { prisma } = deps;
+  const existant = await prisma.asset.findFirst({
+    where: { bookId: ctx.bookId, figKey: visuel.figKey },
+    select: { type: true },
+  });
+  // Déjà écarté : un rejeu du rendu ne ressuscite pas une figure sortie du texte.
+  if (existant?.type === "schema_ecarte") {
+    return { sansObjet: true, retire: true, figKey: visuel.figKey };
+  }
+  if (schemaAuDela(n)) {
+    await retirerSchemaDuLivre(prisma, { bookId: ctx.bookId, figKey: visuel.figKey });
+    deps.log.info({ runId, figKey: visuel.figKey }, "schéma au-delà du plafond : retiré du texte");
+    return { sansObjet: true, retire: true, figKey: visuel.figKey };
+  }
+  const lu = sortieSchemaSchema.safeParse(ctx.outputs.get(`I2:visuel:${n}`));
+  if (!lu.success) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `La sortie du schéma I2:visuel:${n} est illisible : ${lu.error.issues[0]?.message ?? "?"}.`,
+      { step: ctx.step.key },
+    );
+  }
+  const sortie: SortieSchema = lu.data;
+  if ("refus" in sortie) {
+    await retirerSchemaDuLivre(prisma, { bookId: ctx.bookId, figKey: visuel.figKey });
+    deps.log.info({ runId, figKey: visuel.figKey }, "schéma refusé par le concepteur : retiré");
+    return { sansObjet: true, retire: true, refus: sortie.refus, figKey: visuel.figKey };
+  }
+  const rendu = await rendreSchema(sortie.schema, optionsDeDessinDuLivre(ctx), {
+    ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
+  });
+  if (!rendu.ok) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Schéma « ${visuel.figKey} » : ${rendu.consigne}`,
+      {
+        step: ctx.step.key,
+      },
+    );
+  }
+  const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, visuel.figKey, rendu.svg);
+  const assetId = await upsertAsset(deps, {
+    bookId: ctx.bookId,
+    figKey: visuel.figKey,
+    chapterPosition: visuel.chapterPosition,
+    type: "schema",
+    source: "modele",
+    sourceCode: JSON.stringify(sortie),
+    filePath: fichiers.pngPath,
+    altText: sortie.schema.altText.texte,
+    caption: sortie.schema.legende.texte,
+    einkChecked: fichiers.einkReadable,
+  });
+  deps.log.info({ runId, figKey: visuel.figKey }, "schéma dessiné (modèle, PNG 300 DPI + e-ink)");
+  return {
+    sansObjet: false,
+    figKey: visuel.figKey,
+    assetId,
+    einkContrast: fichiers.einkContrast,
+    einkReadable: fichiers.einkReadable,
+  };
+}
+
+/**
+ * Redemande le schéma avec les correctifs du juge, le dessine et met l'asset à jour.
+ * `refus` : le concepteur renonce, ou le nouveau dessin ne se dessine pas — la figure sera retirée.
+ */
+async function regenererSchemaClarte(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  asset: { id: string; figKey: string | null },
+  visuel: PlannedVisual,
+  brief: string | undefined,
+): Promise<"ok" | "refus"> {
+  const template = deps.templates.get("I2-concepteur-schema");
+  if (template === undefined || asset.figKey === null) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Régénération impossible pour ${visuel.figKey}.`,
+      {},
+    );
+  }
+  const rang = planDesVisuels(ctx)
+    .filter((v) => v.type === "schema")
+    .findIndex((v) => v.figKey === visuel.figKey);
+  const stepCle = `I2:visuel:${rang + 1}`;
+  const format = optionsDeDessinDuLivre(ctx);
+  const compiled = [
+    consigneDuSchema({
+      figKey: visuel.figKey,
+      message: visuel.singleMessage,
+      passage: passageDuVisuel(ctx, visuel),
+      motsDuPassage: [],
+      aRaccourcir: brief ?? "Corriger les reproches du juge visuel.",
+    }),
+    "",
+    "## Papier du livre",
+    `Colonne de ${format.largeurMm.toFixed(1)} mm de large, ${format.hauteurMaxMm.toFixed(1)} mm de haut au plus.`,
+  ].join("\n");
+  const result = await deps.gateway.run({
+    promptKey: "I2-concepteur-schema",
+    compiled,
+    model: template.model,
+    outputSchema: sortieSchemaSchema,
+    meta: { runId, stepKey: `${stepCle}:regen`, context: `Régénération J11 — ${visuel.figKey}` },
+    priority: "background",
+  });
+  if (!result.ok) {
+    if (result.failure.kind === "quota_exhausted") {
+      throw erreurQuota(`Quota atteint (régénération ${visuel.figKey}).`, {}, result.failure);
+    }
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Régénération de ${visuel.figKey} : ${result.failure.message}`,
+      {},
+    );
+  }
+  const sortie = result.data as SortieSchema;
+  if ("refus" in sortie || sortie.figKey !== visuel.figKey) return "refus";
+  const rendu = await rendreSchema(sortie.schema, format, {
+    ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
+  });
+  if (!rendu.ok) return "refus";
+  const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, visuel.figKey, rendu.svg);
+  await deps.prisma.asset.update({
+    where: { id: asset.id },
+    data: {
+      source: "modele",
+      sourceCode: JSON.stringify(sortie),
+      filePath: fichiers.pngPath,
+      altText: sortie.schema.altText.texte,
+      caption: sortie.schema.legende.texte,
+      einkChecked: fichiers.einkReadable,
+      approved: false,
+    },
+  });
+  return "ok";
+}
+
+interface AssetAJuger {
+  id: string;
+  type: string;
+  figKey: string | null;
+  filePath: string;
+  sourceCode: string | null;
+}
+
+/**
+ * Juge UNE image jusqu'à l'approbation ou au retrait. Les verdicts déjà rendus (`cible`) comptent :
+ * une pause au milieu reprend là où elle a coupé. Trois refus (ou « replier-sur-gabarit ») =
+ * retrait de la figure, texte et asset en une transaction ; JAMAIS de gabarit de secours.
+ */
+async function jugerJusquAuRetrait(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+  asset: AssetAJuger,
+  visuel: PlannedVisual,
+  options: { cible: string; suffixeEtape?: string; passage: string; resultat: J11Result },
+): Promise<"approuve" | "retire"> {
+  const { prisma } = deps;
+  const figKey = visuel.figKey;
+  const dejaRendus = await prisma.verdict.findMany({
+    where: { runId, targetType: "asset", targetId: options.cible },
+    orderBy: { loop: "asc" },
+  });
+  let essai = dejaRendus.reduce((max, v) => Math.max(max, v.loop), 0);
+  let brief: string | undefined = undefined;
+  let renonce = false;
+
+  while (essai < MAX_REFUS_SCHEMA && !renonce) {
+    essai += 1;
+    // Le juge voit le passage et, pour un schéma, les autres schémas du livre.
+    const courant = asset.type === "schema" ? schemaDeLAsset(asset) : undefined;
+    let contexteSchema: string | undefined;
+    if (courant !== undefined) {
+      const autres = (
+        await prisma.asset.findMany({
+          where: { bookId: ctx.bookId, type: "schema" },
+          orderBy: { figKey: "asc" },
+        })
+      ).flatMap((a) => (a.id === asset.id ? [] : [schemaDeLAsset(a)]));
+      contexteSchema = contexteDuJugeSchema({
+        passage: options.passage,
+        schema: courant,
+        autres: autres.filter((a): a is SchemaVisuel => a !== undefined),
+      });
+    }
+    const verdict = await jugerImage(deps, runId, ctx, {
+      target: "visuel-interne",
+      figKey,
+      visuel: {
+        ...visuel,
+        passage: options.passage,
+        ...(contexteSchema === undefined ? {} : { contexteSchema }),
+      },
+      imagePath: asset.filePath,
+      einkPath: asset.filePath.replace(/\.png$/, ".eink.png"),
+      attempt: essai,
+      ...(options.suffixeEtape === undefined ? {} : { suffixeEtape: options.suffixeEtape }),
+    });
+    await prisma.verdict.create({
+      data: {
+        runId,
+        judgeKey: "J11-visuel",
+        language: ctx.step.locale ?? "fr",
+        targetType: "asset",
+        targetId: options.cible,
+        loop: essai,
+        score: verdict.overall,
+        charges: verdict.charges as never,
+        passed: verdict.passed,
+      },
+    });
+    if (verdict.passed && verdict.decision === "accepter") {
+      await prisma.asset.update({
+        where: { id: asset.id },
+        data: { approved: true, einkChecked: verdict.einkReadable },
+      });
+      return "approuve";
+    }
+    if (verdict.decision === "replier-sur-gabarit") break;
+    brief = verdict.regenerationBrief ?? verdict.charges[0]?.correction;
+    if (essai < MAX_REFUS_SCHEMA) {
+      const refait =
+        asset.type === "schema"
+          ? await regenererSchemaClarte(deps, runId, ctx, asset, visuel, brief)
+          : (await regenererVisuel(deps, runId, ctx, asset.type, figKey, brief), "ok");
+      options.resultat.regenerated += 1;
+      if (refait === "refus") renonce = true;
+      else {
+        const frais = await prisma.asset.findFirst({ where: { id: asset.id } });
+        if (frais !== null)
+          asset = { ...asset, filePath: frais.filePath, sourceCode: frais.sourceCode };
+      }
+    }
+  }
+  const r = await retirerSchemaDuLivre(prisma, { bookId: ctx.bookId, figKey });
+  deps.log.warn(
+    { figKey, renvoiIntrouvable: r.renvoiIntrouvable, legendeIncertaine: r.legendeIncertaine },
+    "figure retirée du livre après les refus du juge visuel",
+  );
+  return "retire";
+}
+
+export interface J11ResultClarte extends J11Result {
+  /** Empreinte du passage jugé de chaque figure gardée (relue par CONTROLE-SCHEMAS). */
+  passages: Record<string, string>;
+  /** Figures retirées du livre (relues en base : sûr après une coupure). */
+  retires: string[];
+}
+
+async function runJ11ControlClarte(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<J11ResultClarte> {
+  const { prisma } = deps;
+  const assets = await prisma.asset.findMany({
+    where: { bookId: ctx.bookId, type: { in: ["schema", "chart"] } },
+    orderBy: { figKey: "asc" },
+  });
+  const visuels = planDesVisuels(ctx);
+  const resultat: J11ResultClarte = {
+    controlled: 0,
+    approved: 0,
+    regenerated: 0,
+    fallbacks: 0,
+    passages: {},
+    retires: [],
+  };
+  for (const asset of assets) {
+    const figKey = asset.figKey;
+    if (figKey === null) continue;
+    const visuel = visuels.find((candidate) => candidate.figKey === figKey);
+    if (visuel === undefined) continue;
+    const passage = passageDuVisuel(ctx, visuel);
+    if (asset.approved) {
+      resultat.approved += 1;
+      resultat.passages[figKey] = empreintePassage(passage);
+      continue;
+    }
+    resultat.controlled += 1;
+    const issue = await jugerJusquAuRetrait(deps, runId, ctx, asset, visuel, {
+      cible: figKey,
+      passage,
+      resultat,
+    });
+    if (issue === "approuve") {
+      resultat.approved += 1;
+      resultat.passages[figKey] = empreintePassage(passage);
+    }
+  }
+  resultat.retires = await figKeysEcartees(prisma, ctx.bookId);
+  return resultat;
+}
+
+export interface ControleSchemasResult {
+  passages: Record<string, string>;
+  rejuges: string[];
+  retires: string[];
+}
+
+/**
+ * `CONTROLE-SCHEMAS` : après l'assemblage, les passes globales et le double jury, le texte autour
+ * d'un schéma a pu changer. Un schéma dont l'empreinte de passage est celle déjà jugée n'est pas
+ * rejugé (aucun appel) ; les autres repassent devant le juge d'image, avec le nouveau passage.
+ */
+export async function runControleSchemas(
+  deps: ExecutorDeps,
+  runId: string,
+  ctx: RunContext,
+): Promise<ControleSchemasResult> {
+  const { prisma } = deps;
+  const lirePassages = (cle: string): Record<string, string> => {
+    const brut = (ctx.outputs.get(cle) as { passages?: unknown } | undefined)?.passages;
+    return brut !== null && typeof brut === "object" ? (brut as Record<string, string>) : {};
+  };
+  // La dernière empreinte jugée : celle de ce contrôle s'il a déjà tourné, sinon celle d'I5.
+  const jugees = { ...lirePassages("I5"), ...lirePassages("CONTROLE-SCHEMAS") };
+  const assets = await prisma.asset.findMany({
+    where: { bookId: ctx.bookId, type: "schema" },
+    orderBy: { figKey: "asc" },
+  });
+  const visuels = planDesVisuels(ctx);
+  const sortie: ControleSchemasResult = { passages: {}, rejuges: [], retires: [] };
+  const resultat: J11Result = { controlled: 0, approved: 0, regenerated: 0, fallbacks: 0 };
+  for (const asset of assets) {
+    const figKey = asset.figKey;
+    if (figKey === null) continue;
+    const visuel = visuels.find((candidate) => candidate.figKey === figKey);
+    if (visuel === undefined) continue;
+    const passage = passageDuVisuel(ctx, visuel);
+    const empreinte = empreintePassage(passage);
+    if (jugees[figKey] === empreinte && asset.approved) {
+      sortie.passages[figKey] = empreinte;
+      continue;
+    }
+    sortie.rejuges.push(figKey);
+    const issue = await jugerJusquAuRetrait(deps, runId, ctx, asset, visuel, {
+      cible: `${figKey}:controle:${empreinte.slice(0, 12)}`,
+      suffixeEtape: "-controle",
+      passage,
+      resultat,
+    });
+    if (issue === "approuve") sortie.passages[figKey] = empreinte;
+  }
+  sortie.retires = await figKeysEcartees(prisma, ctx.bookId);
+  return sortie;
+}
+
 /** Compile I5 et fait juger UNE image par J11 (multimodal, pièce jointe). */
 async function jugerImage(
   deps: ExecutorDeps,
@@ -472,8 +883,10 @@ async function jugerImage(
   input: {
     target: "visuel-interne" | "couverture-depliee";
     figKey: string;
-    visuel: PlannedVisual | { title: string; singleMessage: string };
+    visuel: PlannedVisual | { title: string; singleMessage: string } | Record<string, unknown>;
     imagePath: string;
+    /** `-controle` : contrôle tardif des schémas (6.2-B2), dont la clé d'étape reste distincte. */
+    suffixeEtape?: string;
     /** Variante niveaux de gris, jointe quand elle existe (annexe F.2). */
     einkPath?: string;
     attempt: number;
@@ -508,7 +921,7 @@ async function jugerImage(
     attempt: String(input.attempt),
   };
   const compiled = specialiser(compilePrompt(template, { values }), ctx.outputs.get("S2"));
-  const stepKey = `J11:${input.figKey}:essai:${input.attempt}`;
+  const stepKey = `J11${input.suffixeEtape ?? ""}:${input.figKey}:essai:${input.attempt}`;
   exigerPromptConforme(template, compiled, stepKey);
   const result = await deps.gateway.run({
     promptKey: "I5-juge-visuel",

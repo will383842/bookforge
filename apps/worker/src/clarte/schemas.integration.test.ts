@@ -81,6 +81,7 @@ async function livrePret(
   client: PrismaClient,
   titre: string,
   trimFormat?: string,
+  ancienneChaine = false,
 ): Promise<{
   runId: string;
   bookId: string;
@@ -117,7 +118,7 @@ async function livrePret(
         mode: "api",
         nomAuteur: "Plume",
         biographie: { texte: "Une biographie.", versionFiche: "v1" },
-        chaine: "clarte-1",
+        ...(ancienneChaine ? {} : { chaine: "clarte-1" }),
       },
     },
     select: { id: true },
@@ -127,10 +128,12 @@ async function livrePret(
   const mock = createMockGateway({
     journal,
     sleep: async () => {},
-    fixtures: {
-      "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
-      "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
-    },
+    fixtures: ancienneChaine
+      ? {}
+      : {
+          "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
+          "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
+        },
   });
   const deps: ExecutorDeps = { prisma: client, gateway: mock, templates: TEMPLATES, log };
   const res = await driveRun(deps, lance.runId, {
@@ -228,12 +231,7 @@ describe("I2 en clarte-1 : consigne en code, schéma ou refus", () => {
 
   it("sans l'option, I2 reste le gabarit Mermaid (ancienne chaîne)", async (ctx) => {
     const client = exige(ctx, prisma, "base");
-    const { runId, deps, etape, bookId } = await livrePret(client, "Livre ancien");
-    const livre = await client.book.findUniqueOrThrow({ where: { id: bookId } });
-    await client.book.update({
-      where: { id: bookId },
-      data: { launchBrief: { ...(livre.launchBrief as object), chaine: undefined } as never },
-    });
+    const { runId, deps, etape } = await livrePret(client, "Livre ancien", undefined, true);
     const { gateway, appels } = passerelle(() => ({
       ok: true,
       data: JSON.parse(
@@ -431,8 +429,8 @@ describe("CONTROLE-SCHEMAS : seuls les passages modifiés sont rejugés", () => 
         chapterId: chap.id,
         number: cur.number + 1,
         content: cur.content.replace(
-          "La règle est volontairement grossière.",
-          "La règle est volontairement simple, et ce mot change tout.",
+          "La règle est volontairement grossière",
+          "La règle est volontairement simple, et ce mot change tout",
         ),
         wordCount: cur.wordCount,
         producedBy: "W4",

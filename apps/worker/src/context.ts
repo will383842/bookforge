@@ -16,6 +16,8 @@
  * vice « une absence traitée comme une valeur » que ce projet traque.
  */
 
+import type { OptionsDessin } from "@bookforge/visuals";
+import { optionsDessinDuLivre } from "./clarte/schemas-livre";
 import {
   BookForgeError,
   chapterBodyWords,
@@ -1276,6 +1278,22 @@ function pagesEstimees(ctx: RunContext): number {
   return estimatePageCount(motsDuManuscrit(ctx), ctx.pieces.length + 6);
 }
 
+/**
+ * Les options de dessin d'un schéma pour le papier RÉEL du livre (6.2-B2, D-197) : zone de
+ * texte du format choisi (`zoneTexteDuFormat`), gouttière du nombre de pages (le compte réel de
+ * la fabrication imprimée s'il existe, l'estimation sinon). Jamais un 6×9 supposé.
+ */
+export function optionsDeDessinDuLivre(
+  ctx: RunContext,
+  mode: "imprime" | "ebook" = "imprime",
+): OptionsDessin {
+  const reel = (ctx.outputs.get("FABRICATION:fr:print") as { pageCount?: unknown } | undefined)
+    ?.pageCount;
+  const pages =
+    typeof reel === "number" && Number.isInteger(reel) && reel > 0 ? reel : pagesEstimees(ctx);
+  return optionsDessinDuLivre(ctx.trimFormat, pages, mode);
+}
+
 /* ------------------------------------------------------- traduction (docs/12) */
 
 /** La bible T1 de la langue de l'étape — `T1:en` pour une étape `en`, jamais en dur. */
@@ -1454,7 +1472,7 @@ function geometrieCouvertureEstimee(ctx: RunContext): unknown {
  * l'inverse créerait un cycle. La constante est vérifiée des deux côtés par le Livre d'Or,
  * qui échouerait aussitôt si les deux divergeaient.
  */
-const POSITION_CHAPITRE_1 = 2;
+export const POSITION_CHAPITRE_1 = 2;
 
 /**
  * Le brief A4 du chapitre courant, retrouvé par sa POSITION et non par son rang de tableau.
