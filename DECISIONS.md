@@ -8087,6 +8087,29 @@ fiche en JSON brut : elle n'arrive que dans le bloc de consignes, où la répons
 l'ouverture comme « à ne pas donner encore ». Sans renvoi entre chapitres, « Reprend » et « Prépare »
 ne sont plus affichés.
 
+## D-188 — Estimer les pages selon le format, et recalculer la couverture sur le nombre réel (6.10)
+
+**Quoi.**
+
+1. `estimatePageCount(mots, pièces, format?)` (`packages/fabrication/src/pages.ts`) prend le format du livre. Sans format (livre d'avant le choix du format), le calcul historique est inchangé au mot près (215 mots par page, 1,2 page par pièce, D-157). Un format inconnu est refusé (`FormatInconnuError`), jamais ramené au 6×9. Branchement : `pdf.ts` (génération du HTML), `fabrication.ts` (première passe du livre à format), `visuals.ts` (couverture avant fabrication). **Non branché : `apps/worker/src/context.ts` (`pagesEstimees`)**, hors périmètre de cette tâche (une autre y travaille) : il garde l'ancien calcul sans format.
+2. Modèle par format : un chapitre s'ouvre sur un recto, donc il occupe un nombre PAIR de pages. Pages = `pagesFixes + chapitres × 2 × ⌈mots du chapitre ÷ (2 × motsParPage)⌉`, avec `chapitres = pièces − 4` et chapitres de taille égale. Paramètres (`PARAMETRES_PAGES`) : 5×8 : 225 mots, 9 pages fixes ; 5,5×8,5 : 248, 4 ; 6×9 : 263, 9 ; poche : 225, 13.
+3. Recalcul (`apps/worker/src/recalcul-couverture.ts`, branché dans `fabrication.ts`) : quand le PDF intérieur sort de la tolérance du dos, la couverture est recomposée UNE fois sur le nombre réel (`runCoverRender` avec le compte mesuré ; la composition I6 déjà payée est relue, aucun appel au modèle ; la gouttière était déjà recalculée sur le compte réel par `stabiliserGouttiere`). Encore hors tolérance, ou recomposition en échec : le contrôle reste rouge, avec la cause.
+4. **La tolérance (±8 pages, `coverPageCountMismatch`) et le contrôle ne sont pas relâchés.** Test : 8 pages d'écart ne recomposent rien, 9 recomposent une fois.
+
+**Pourquoi l'ancien modèle ne pouvait pas marcher.** « mots ÷ 215 + 1,2 × pièces » ignore le format (18 000 mots : 99 pages estimées, 84 réelles au poche, 71 en 6×9, chiffres de la consigne) et la structure : à mots égaux, le nombre de pages change de 40 selon la longueur des chapitres, parce que chaque chapitre arrondit à un nombre pair de pages.
+
+**Mesures (rendus réels : HTML → Paged.js → Chromium → PDF, gouttière stabilisée comme en fabrication).** 60 rendus : quatre formats × 5 000, 12 000, 25 000, 38 000 et 50 000 mots × chapitres d'environ 800, 1 500 et 3 000 mots. Le tableau complet est dans `packages/fabrication/src/pages.mesures.ts` et le test unitaire le rejoue. Écart de l'estimation sur ces 15 rendus par format (nouveau modèle) : 5×8 max 3 (moyenne 1,1) ; 6×9 max 3 (1,5) ; poche max 7 (4,2) ; 5,5×8,5 max 8 (4,4). Chapitres de 1 500 mots, pièces 7 / 21 / 37 (réel → estimé) : 5×8 : 32→33, 145→145, 273→273 ; 6×9 : 30→33, 110→111, 208→207 ; poche : 32→37, 145→149, 274→277 ; 5,5×8,5 : 31→28, 112→106, 267→268. Avec l'ancien calcul, les mêmes rendus donnaient jusqu'à +80 pages d'écart (6×9, 50 000 mots : 208 réels, 285 estimés). Le test d'intégration `etalonnage-pages.integration.test.ts` refait trois de ces rendus par format (5 000, 25 000, 50 000 mots) et exige ±8 ; il est dans la liste « exigences » du gate. Autre mesure : 5 000 mots → 28 à 32 pages selon le format, 50 000 mots → 208 à 274.
+
+**Ce qui n'est PAS mesuré, ou pas prouvé.**
+
+- **Le texte est synthétique** (mots français tirés au hasard, mot moyen d'environ 5 lettres, paragraphes de 40 à 90 mots, un intertitre tous les sept paragraphes). Pas de schéma, de liste, de dialogue, de citation, de glossaire ni de notes : un vrai livre contient tout cela et pagine plus large. Un premier jeu avec des mots trop longs (7,5 signes par mot) donnait des livres 25 % plus longs, ce qui montre la sensibilité.
+- **Deux vrais livres ne tombent pas dans la tolérance.** Le livre de la consigne (18 000 mots, environ 9 pièces) : 71 pages réelles en 6×9 et 84 au poche, contre 79 et 93 estimés (+8 et +9, l'ancien calcul disait 99). « Le Second » (19 405 mots, 19 pièces, 121 pages réelles en 6×9, D-157) : le nouveau modèle estime 93 à 111 selon le nombre de pièces comptées, soit −28 à −10. Les vrais livres varient de ±25 % autour du synthétique ; aucun estimateur par mots et par pièces ne tient ±8 sur eux. C'est pour cela que le recalcul sur le nombre réel (point 3) existe, et que la tolérance du contrôle n'a pas bougé.
+- **5,5×8,5 est le moins bien servi** : à 18 441 mots et 13 pièces, le rendu fait 80 pages et l'estimation 94 (+14), hors des 60 rendus d'étalonnage.
+- **Non mesurés** : les 4 pièces hors chapitres sont celles du livre de test (faux-titre, copyright, avertissement, message) ; un livre à six liminaires gonfle un peu le compte de chapitres. Non mesurés non plus : chapitres de tailles très inégales (le modèle les suppose égaux), livres de plus de 50 000 mots, pas de glossaire ni de schémas, `context.ts`, l'ensemble du recalcul de couverture sur une vraie base (testé par injection du recomposeur, pas de bout en bout avec Postgres ni avec une vraie composition I6).
+- Les paramètres sont un ajustement empirique sur ces rendus (le 5×8 et le poche partagent 225 mots par page sans que la géométrie l'explique entièrement). À refaire si le thème `print.css` change.
+
+**Impact.** Aucun appel payant, aucune migration. Un livre sans format est estimé comme avant. Pour un livre à format, l'estimation n'est plus celle d'avant : première passe de gouttière, dos de la première couverture et reprise des anciennes couvertures changent (la couverture est recomposée sur le compte réel au lieu de rester rouge). Fichiers interdits non touchés (`run`, `context`, `execute`, `tribunal`, `commands`, `packages/shared/src/pipeline/**`, gabarits).
+
 ## D-186 — Finitions de la console : livre illisible, essais Langues, formats, décisions reportées
 
 **Quoi.**
@@ -8173,3 +8196,34 @@ Non fait ou non branché :
 - **Pourquoi** : un verdict ne disait pas quel texte il avait jugé : une reprise sur un chapitre corrigé gardait des verdicts périmés. Et J3 recevait les faits bruts pendant que les rédacteurs recevaient les faits filtrés : la contradiction n'existe plus en `clarte-1`.
 - **Écarts** : (a) `PASS_BY_JUDGE` (`packages/tribunal`) est hors du périmètre de 5.2-B et lève sur un juge inconnu : `passeDuJuge` et `decideLoopClarte` ramènent chaque juge de clarté à un juge d'avant qui répare la même chose (L12→W3, H et X→W1, V→W2) ; à reporter dans la table elle-même plus tard. (b) `loadJudges` ne substitue les juges fiction que pour les listes d'avant (`substituerFiction`). (c) 4a.2-B et 4a.3-B ne sont pas dans la base : X lit `R2`/`R3`/`R4` par `faitsUtilisables` et `histoiresDuLivre` (4a.2-A), V rend la recette par un formateur local sans nom ; à remplacer par `recettePourPrompt` (4a.3-B) une fois fusionnée. (d) Le tribunal de langue, le banc J16 et les pièces écrivent déjà ou n'écrivent pas `textHash` selon la liste de la tâche : le banc J16 et le tribunal de langue restent sans empreinte (nul).
 - **Impact** : ancienne chaîne inchangée (douze juges, même reprise). Il faut `pnpm db:seed` avant le premier livre `clarte-1` (`loadJudges` échoue si une définition manque). Seuils et caractère bloquant de `L-lecteur` à régler après l'étalonnage réel.
+
+## D-192 — Une liste unique et courte de corrections (5.3-A, partie A)
+
+- **Quoi** : `apps/worker/src/clarte/choix-corrections.ts` (module pur, non branché) : reçoit les
+  reproches de tous les juges refusants, écarte ceux dont la citation a disparu du texte, fusionne
+  les doublons (citations normalisées égales ou emboîtées ; le mieux classé garde le reproche, les
+  autres vont dans `aussi`), classe et retient au plus 5 reproches (`REPROCHES_MAX`), le reste est
+  reporté sans perte.
+- **Ordre** : `X-exactitude` majeur puis important d'abord ; ensuite tous les autres par gravité ;
+  à égalité : `X-exactitude`, `L12-clarte`, `H-harmonie`, `V-voix`, `L-lecteur`, juge inconnu en
+  dernier ; puis position de la citation, puis ordre reçu. Un fait `mineur` n'est pas prioritaire.
+- **`bloquantsSeulement`** : seuls les `majeur` d'un juge autre que `L-lecteur` sont retenus.
+- **Pourquoi** : `chargesDesVerdicts` sert huit reproches sans dédoublonner, dans l'ordre des juges.
+- **Correction (arbitrage du pilote, PR 53)** : avec `bloquantsSeulement`, l'éligibilité lit la
+  gravité MAXIMALE du groupe (hôte et `aussi`, hors `L-lecteur`), pas celle de l'hôte seul : un
+  `important` de `X-exactitude` qui absorbe un `majeur` de `V-voix` est retenu au second tour. Deux
+  reproches ne fusionnent que si leurs passages se recouvrent au même endroit du texte normalisé
+  (toutes les positions de chaque citation sont comparées) : une courte citation qui se retrouve
+  ailleurs ne fusionne plus rien. Un recouvrement partiel fusionne désormais aussi. Tests ajoutés :
+  `bloquantsSeulement` avec `maximum`, citation courte à deux endroits, citation contenant deux
+  autres disjointes (résultat déterministe, aucun reproche perdu).
+- **Impact** : aucun (aucun fichier existant modifié hors ce journal). Le nombre de tours se lit en
+  base (partie B, après 5.2-B et 4b.1). Fiche d'avancement : `partiel`, jamais « fait ».
+
+## D-191 — 5.5-A2 : citations et copies comparées aux sources enregistrées
+
+- **Quoi** : `apps/worker/src/clarte/citations-sources.ts`, module pur. Il compare les passages cités du livre (guillemets `«»`, `“”`, `""`, blocs `>`, au moins 5 mots) aux citations enregistrées des sources (`Fact.sourceQuote`). Un passage est exact, déformé (4 mots consécutifs communs et 70 % de sous-suite commune) ou non rattaché. Il cherche aussi les copies hors guillemets (25 mots consécutifs).
+- **Pourquoi** : Z5 ne vérifie que les citations du livre, pas leur fidélité aux sources. Une citation déformée ou une copie longue d'une source doit bloquer la fin du livre.
+- **Règles** : un dialogue ou une citation sans source (`nonRattachees`) est une information, jamais un échec. Sans source lisible, sans texte, ou si toutes les sources n'ont pas de citation : `non_fait`, jamais `reussi`. Le seuil de 25 mots est un paramètre (`seuilCopieMots`), valeur de départ à revoir après le premier livre ; 70 % et 4 mots ne sont mesurés sur aucun livre.
+- **Impact** : aucun fichier existant modifié hors ce journal. Partie B plus tard (après W6, lecture de `Fact.sourceQuote`, blocage R32, envoi de `nonRattachees` au juge `X-exactitude`). Livré `partiel`.
+- **Correction (arbitrage du pilote, PR 54)** : (1) le test de performance construit désormais les fenêtres (50 000 mots en longs paragraphes, 100 sources de 60 mots, moins de 5 s) ; les fenêtres des sources sont indexées une seule fois dans une `Map` globale, puis le texte est parcouru une seule fois (plus de construction par source). (2) Une copie n'est signalée qu'une fois : un passage inclus dans une copie plus longue au même endroit est écarté ; deux copies à deux endroits restent deux constats, même identiques (l'ancienne déduplication par texte du passage est retirée). (3) `seuilCopieMots` non entier, inférieur à 1, `NaN` ou infini : `RangeError` en français (avant : arrondi silencieux).
