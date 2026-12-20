@@ -7,17 +7,18 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 2 h 35
+## État au 20/12/2026, 2 h 50
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #1 à #45, #47, #49, #50. Dernier contrôle complet VERT de la base : `74118956` (toutes ces fusions ensemble).
-- #46 (3.8k) : relecture traitée, tête `b21dc3d`, contrôle complet 50565007196 à lire. **Fusion retenue jusqu'à celle de 3.3-b.**
-- #48 (3.1, D-184) : relecture Opus faite, NON fusionnable en l’état (le relais ne partait jamais). Corrections en cours dans le cloud (`trig_01VcL84daKQvuH95Gpzo3U2Z`), liste dans `CORRECTIONS-PR.md`, « PR 48, second passage ». Ensuite contrôle complet vert, relecture de ces corrections, fusion, puis refaire `claude/livre-yml-vers-main`, puis 3.2-b et 3.3-b.
-- 4a.4-B (D-187) : routine `trig_014viBZxdow6Pi2Lwot4gMAD`, branche `claude/tache-4a-4b-chaine`.
+- Fusionnées : #1 à #45, #47, #49, #50. Dernier contrôle complet VERT de la base : `74118956`.
+- #46 (3.8k) : échec du test de frontière corrigé par sa routine (`3d5d4ff`), contrôle complet 50565936431 à lire. **Fusion retenue jusqu'à celle de 3.3-b.**
+- #48 (3.1, D-184) : second passage de corrections livré, contrôle complet 50565707667 à lire, puis relecture Opus de ces corrections, fusion, refaire `claude/livre-yml-vers-main`, puis 3.2-b et 3.3-b.
+- #51 (4a.4-B, D-187) : relecture Opus négative, 11 points dans `CORRECTIONS-PR.md`, correction dans le cloud (`trig_01XrFnywrgMAhEJCPmLS3tFJ`), même branche.
+- #52 (3.3-c, D-189) : livrée, à contrôler puis relire (une Sonnet).
 - 6.10 (D-188) : routine `trig_01AqVFbFWSS5XEzunQzj6Vu2`, branche `claude/tache-6-10-estimation-pages`.
+- Vague 7, `CONSIGNES-VAGUE-7.md`, quatre routines : 5.5-A1 (D-190, `trig_01R4DRg91d8CG9zeGLw79fMa`), 5.5-A2 (D-191, `trig_01FMSqwmngLB6EKrPi7t8eA4`), 5.3-A (D-192, `trig_011et2WHQbgZdm6pZhLtxZ1L`, PR 53), 6.6-A (D-193, `trig_01S4nZvUbxZiuYpDGf8Jw2a8`).
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
-- 3.3-c (D-189) : accord entre `lancer` et le brief, consigne `CONSIGNES-LANCER.md`, routine `trig_01MGBqZQDW6ozSD3GA5fvqyt`, branche `claude/tache-3-3c-accord-lancer`.
-- Numéros de décision : suivante libre D-190.
+- Numéros de décision : suivante libre D-194.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), `CONSIGNES-FORMATS.md` (6.9 après 3.3-b, 6.10 après 6.8 et 3.5-b), `CONSIGNES-FIN-DE-LIVRE.md` (parties B, en série).
 - À décider en route : protéger `main` et créer l'environnement GitHub `livres` limité à `main` AVANT d'y poser une clé ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`).
