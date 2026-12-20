@@ -757,3 +757,19 @@ describe("PR 63 point 2 : la reprise transmet la bonne archive", () => {
     expect(connue >= reel).toBe(true);
   }, 400_000);
 });
+
+describe("PR 63 point 3 : un refus conservé est dans l'archive", () => {
+  it("ouvrir({ etatNouveau }) dépose une archive fraîche, même si la dernière est déjà marquée", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    expect((await depot.lister(livre)).length).toBe(1);
+    // Le refus d'une demande est écrit dans la ligne de file : l'archive doit le contenir.
+    await p1.ouvrir({ etatNouveau: true });
+    expect((await depot.lister(livre)).length).toBe(2);
+    await p1.ouvrir(); // sans état nouveau : rien de plus
+    expect((await depot.lister(livre)).length).toBe(2);
+  }, 240_000);
+});

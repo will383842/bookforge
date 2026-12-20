@@ -209,16 +209,17 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
       }
     },
 
-    async ouvrir(): Promise<void> {
+    async ouvrir(ouverture?: { etatNouveau?: boolean }): Promise<void> {
+      const etatNouveau = ouverture?.etatNouveau === true;
       // Une archive déposée par ce passage porte déjà sa marque (posée avec le dépôt).
-      if (derniere !== null && marques.includes(derniere)) return;
+      if (!etatNouveau && derniere !== null && marques.includes(derniere)) return;
       const deja =
         derniere === null
           ? []
           : (await o.depot.listerOuvertures(o.livre)).filter(
               (m) => m.sauvegarde === derniere && m.passage === o.passage,
             );
-      if (derniere === null || deja.length > 0) {
+      if (derniere === null || deja.length > 0 || etatNouveau) {
         // Livre tout neuf : sa Release et sa première sauvegarde (qui porte sa marque), AVANT tout
         // appel. Ouverture déjà posée au même endroit (passage rejoué) : une archive fraîche d'abord.
         if (!(await sauvegardeur.fin({ finale: false }))) {

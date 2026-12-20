@@ -76,8 +76,12 @@ export interface Moteur {
  * comporte comme en 3.1 (les tests du déroulé n'ont pas besoin d'archive).
  */
 export interface PortSauvegarde {
-  /** AVANT le premier appel : première sauvegarde (livre neuf) puis marque d'ouverture. Échec = aucun appel. */
-  ouvrir(): Promise<void>;
+  /**
+   * AVANT le premier appel : première sauvegarde (livre neuf) puis marque d'ouverture. Échec = aucun
+   * appel. `etatNouveau` : la base a changé depuis la dernière archive (refus conservé dans la file) :
+   * une archive fraîche d'abord, pour que ce refus ne soit pas rejoué après une coupure.
+   */
+  ouvrir(options?: { etatNouveau?: boolean }): Promise<void>;
   /** Lance la sauvegarde toutes les 20 minutes. */
   demarrer(): void;
   /** Arrête le minuteur et attend la sauvegarde en cours. */
@@ -232,7 +236,7 @@ export async function ecrireLivre(
   // 3 bis. La sauvegarde : ouverture AVANT le premier appel (échec = aucun appel), puis minuteur.
   if (deps.sauvegarde !== undefined) {
     try {
-      await deps.sauvegarde.ouvrir();
+      await deps.sauvegarde.ouvrir(refus === "" ? undefined : { etatNouveau: true });
     } catch {
       return fin("panne", false, MESSAGE_OUVERTURE);
     }

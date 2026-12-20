@@ -1324,11 +1324,17 @@ function sauvegardeFictive(
     fin?: (appel: number) => boolean;
     abandonnee?: () => boolean;
   } = {},
-): PortSauvegarde & { fins: { finale: boolean; propre: boolean }[] } {
+): PortSauvegarde & {
+  fins: { finale: boolean; propre: boolean }[];
+  ouvertures: ({ etatNouveau?: boolean } | undefined)[];
+} {
   const fins: { finale: boolean; propre: boolean }[] = [];
+  const ouvertures: ({ etatNouveau?: boolean } | undefined)[] = [];
   return {
     fins,
-    async ouvrir() {
+    ouvertures,
+    async ouvrir(o?: { etatNouveau?: boolean }) {
+      ouvertures.push(o);
       journal.push("ouvrir");
       if (options.ouvrirEchoue === true) throw new Error("marque impossible");
     },
@@ -1347,6 +1353,30 @@ function sauvegardeFictive(
 
 describe("sauvegarde du passage : ouverture, minuteur, fin", () => {
   const entree = { livre: "livre-essai", commande: commande(), echeance: ech, passage: 1 };
+
+  it("PR 63 point 3 : un refus gardé (l'écriture continue) est mis dans l'archive AVANT l'ouverture", async () => {
+    const m = moteurSimule({
+      pilotages: [async () => termine],
+      statut: () => ({ status: "paused_quota", pausedReason: "[echeance] x" }),
+    });
+    m.appliquer = async () => ({
+      deja: false,
+      message: "Cette action n'est pas encore disponible.",
+      runId: "run-1",
+      refusee: true,
+    });
+    const s = sauvegardeFictive(m.journal);
+    await ecrireLivre(deps(m, { sauvegarde: s }), entree);
+    // L'état de la base a changé (la ligne de file porte le refus) : une archive fraîche d'abord.
+    expect(s.ouvertures).toEqual([{ etatNouveau: true }]);
+  });
+
+  it("PR 63 point 3 : sans refus, l'ouverture n'exige pas d'archive fraîche", async () => {
+    const m = moteurSimule({ pilotages: [async () => termine] });
+    const s = sauvegardeFictive(m.journal);
+    await ecrireLivre(deps(m, { sauvegarde: s }), entree);
+    expect(s.ouvertures).toEqual([undefined]);
+  });
 
   it("ouvre APRÈS la reprise des étapes coupées et AVANT le premier pilotage ; arrête le minuteur après", async () => {
     const m = moteurSimule({ pilotages: [async () => termine] });
