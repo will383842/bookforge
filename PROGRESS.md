@@ -1321,3 +1321,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
 - Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
+
+## 6.2-B2 — corrections PR 61, deuxième passage
+
+- Fait : les points 0 à 9 de « PR 61, deuxième passage », un test rouge avant chaque correction, un commit par point (points 6 et 8 ensemble, même fonction). Fusion de `lot-1-clarte` (conflit `execute.ts` réglé en gardant l'`orderBy` de la PR 65, présent aussi dans `fabrication.ts`). Panne ≠ dessin impossible (compte des seuls dessins refusés dans `StepState.output`, police non chargée = panne). Renvoi pur en forme exacte, toute phrase mixte gardée et signalée. Régénération impossible = un essai. Un `AppEvent` à chaque retrait. Phrases de narration pour tout le plan `clarte-1`. Graphiques en nom temporaire. Reprise après repli sans régénérer. Empreinte après retraits. Une seule fonction d'acceptation du verdict.
+- Décisions : D-197 (point 12, une seule version), dont la limite acceptée d'une figure refusée par I2 puis reproposée en nouvelle édition.
+- Dette : le repli du juge est conservé en marque dans les reproches stockés (pas de colonne) ; les verdicts d'avant ce passage, `passed` avec une autre décision que « accepter », ne sont pas corrigés rétroactivement.
