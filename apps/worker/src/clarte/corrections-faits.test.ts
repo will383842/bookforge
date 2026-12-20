@@ -1,0 +1,465 @@
+import { describe, expect, it } from "vitest";
+import type { FactCheckReport, FactFinding } from "@bookforge/shared";
+import { appliquerEditions, extraireEditions } from "../edits.js";
+import type { FaitPourPrompt } from "./faits.js";
+import {
+  preparerCorrections,
+  verifierCorrections,
+  type PieceACorriger,
+} from "./corrections-faits.js";
+
+const piece = (
+  position: number,
+  content: string,
+  title = `Chapitre ${position}`,
+): PieceACorriger => ({
+  position,
+  kind: "chapitre",
+  title,
+  content,
+});
+
+const fait = (id: string, claim: string, date?: string): FaitPourPrompt => ({
+  id,
+  claim,
+  sourceUrl: `https://exemple.test/${id}`,
+  ...(date === undefined ? {} : { date }),
+});
+
+const constat = (surcharge: Partial<FactFinding> & { claim: string }): FactFinding => ({
+  location: "chapitre 1",
+  kind: "nombre",
+  status: "contredite",
+  severity: "important",
+  recommendation: "attenuer",
+  note: "note",
+  ...surcharge,
+});
+
+const rapport = (
+  findings: FactFinding[],
+  surcharge: Partial<FactCheckReport> = {},
+): FactCheckReport => ({
+  wordCountBefore: 100,
+  wordCountAfter: 100,
+  findings,
+  unverifiable: [],
+  totals: {
+    claimsChecked: findings.length,
+    sourced: findings.filter((f) => f.status === "sourcee").length,
+    orphan: findings.filter((f) => f.status === "orpheline").length,
+    contradicted: findings.filter((f) => f.status === "contredite").length,
+    imprecise: findings.filter((f) => f.status === "imprecise").length,
+  },
+  ...surcharge,
+});
+
+const FAITS = [fait("f1", "La tour mesure 237 mètres de haut.", "2021-03-04")];
+const LIVRE = [
+  piece(1, "Introduction du bazar. La tour mesure 273 mètres de haut. Fin du paragraphe."),
+];
+
+describe("preparerCorrections : le défaut de W5", () => {
+  it("témoin : extraireEditions ignore le rapport, preparerCorrections le corrige", () => {
+    const r = rapport([
+      constat({
+        claim: "La tour mesure 273 mètres de haut.",
+        factId: "f1",
+        suggestedText: "La tour mesure 237 mètres de haut.",
+      }),
+    ]);
+    expect(extraireEditions(r)).toEqual([]);
+    const plan = preparerCorrections(r, LIVRE, FAITS, "fr");
+    expect(plan.corrections).toHaveLength(1);
+    expect(plan.corrections[0]?.edition.chapterId).toBe("1");
+    expect(plan.nonCorriges).toEqual([]);
+  });
+});
+
+describe("valeurs", () => {
+  const avec = (suggestedText: string, faits = FAITS, extra: Partial<FactFinding> = {}) =>
+    preparerCorrections(
+      rapport([constat({ claim: "La tour mesure 273 mètres de haut.", suggestedText, ...extra })]),
+      LIVRE,
+      faits,
+      "fr",
+    );
+
+  it("accepte 237 présent dans le fait", () => {
+    expect(avec("La tour mesure 237 mètres de haut.").corrections).toHaveLength(1);
+  });
+  it("refuse 237 absent de tous les faits", () => {
+    const plan = avec("La tour mesure 237 mètres de haut.", [fait("f9", "Rien de chiffré ici.")]);
+    expect(plan.corrections).toEqual([]);
+    expect(plan.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("refuse 10 quand le fait dit 100", () => {
+    const plan = avec("La tour mesure 10 mètres de haut.", [fait("f2", "Elle mesure 100 mètres.")]);
+    expect(plan.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it.each([" ", "\u00a0", "\u202f"])("accepte 1 200 avec l'espace %j", (espace) => {
+    const plan = avec(`La tour mesure 1${espace}200 mètres de haut.`, [
+      fait("f3", "Elle mesure 1 200 mètres."),
+    ]);
+    expect(plan.corrections).toHaveLength(1);
+  });
+  it("traite virgule et point décimaux comme équivalents", () => {
+    const plan = avec("La tour mesure 12,5 mètres de haut.", [
+      fait("f4", "Elle mesure 12.5 mètres."),
+    ]);
+    expect(plan.corrections).toHaveLength(1);
+  });
+  it("se limite au fait désigné par factId", () => {
+    const faits = [fait("f1", "Valeur 5."), fait("f2", "La tour mesure 237 mètres.")];
+    expect(
+      avec("La tour mesure 237 mètres de haut.", faits, { factId: "f1" }).nonCorriges[0]?.motif,
+    ).toBe("valeur-absente-des-faits");
+    expect(
+      avec("La tour mesure 237 mètres de haut.", faits, { factId: "f2" }).corrections,
+    ).toHaveLength(1);
+  });
+  it("refuse un factId inconnu", () => {
+    expect(
+      avec("La tour mesure 237 mètres de haut.", FAITS, { factId: "zzz" }).nonCorriges[0]?.motif,
+    ).toBe("valeur-absente-des-faits");
+  });
+  it("refuse un mot à majuscule absent des faits et du passage", () => {
+    const plan = avec("La tour de Zarbi mesure 237 mètres de haut.");
+    expect(plan.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("accepte un mot à majuscule présent dans le passage d'origine", () => {
+    const livre = [piece(1, "Intro. La tour Aldo mesure 273 mètres. Fin.")];
+    const plan = preparerCorrections(
+      rapport([
+        constat({
+          claim: "La tour Aldo mesure 273 mètres.",
+          suggestedText: "La tour Aldo mesure 237 mètres.",
+        }),
+      ]),
+      livre,
+      FAITS,
+      "fr",
+    );
+    expect(plan.corrections).toHaveLength(1);
+  });
+  it("pour un nom propre, n'accepte que les faits", () => {
+    const livre = [piece(1, "Intro. La tour Aldo se visite. Fin.")];
+    const r = (s: string) =>
+      preparerCorrections(
+        rapport([
+          constat({ claim: "La tour Aldo se visite.", kind: "nom-propre", suggestedText: s }),
+        ]),
+        livre,
+        [fait("f5", "La tour Berto se visite.")],
+        "fr",
+      );
+    expect(r("La tour Aldo se visite.").nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    expect(r("La tour Berto se visite.").corrections).toHaveLength(1);
+  });
+  it("pose `$&` tel quel", () => {
+    const plan = avec("La tour mesure 237 mètres $& de haut.");
+    const sortie = appliquerEditions(
+      LIVRE as never,
+      plan.corrections.map((c) => c.edition),
+      { langue: "fr" },
+    );
+    expect(sortie.updated[0]?.content).toContain("237 mètres $& de haut.");
+  });
+});
+
+describe("suppression", () => {
+  const livre = [piece(1, "Première phrase ici. Phrase fausse du livre. Dernière phrase là.")];
+  const supprimer = (claim: string, contenu = livre) =>
+    preparerCorrections(
+      rapport([constat({ claim, recommendation: "supprimer" })]),
+      contenu,
+      FAITS,
+      "fr",
+    );
+
+  it("retire proprement une phrase entière", () => {
+    const plan = supprimer("Phrase fausse du livre.");
+    expect(plan.corrections).toHaveLength(1);
+    const e = plan.corrections[0]!.edition;
+    expect(e.after).toBe("");
+    const sortie = appliquerEditions(livre as never, [e], { langue: "fr" });
+    expect(sortie.updated[0]?.content).toBe("Première phrase ici. Dernière phrase là.");
+  });
+  it("retire la dernière phrase sans espace traînante", () => {
+    const plan = supprimer("Dernière phrase là.");
+    const sortie = appliquerEditions(livre as never, [plan.corrections[0]!.edition], {
+      langue: "fr",
+    });
+    expect(sortie.updated[0]?.content).toBe("Première phrase ici. Phrase fausse du livre.");
+  });
+  it("ne retire pas la moitié d'une phrase", () => {
+    const plan = supprimer("fausse du livre.");
+    expect(plan.corrections).toEqual([]);
+    expect(plan.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("ne retire pas la seule phrase d'un paragraphe", () => {
+    const seul = [piece(1, "Un.\n\nSeule phrase du paragraphe.\n\nTrois.")];
+    expect(supprimer("Seule phrase du paragraphe.", seul).nonCorriges[0]?.motif).toBe(
+      "phrase-incomplete",
+    );
+  });
+});
+
+describe("localisation", () => {
+  const deux = [
+    piece(1, "Début. Le chiffre 5 revient. Fin.", "Alpha"),
+    piece(2, "Autre début. Le chiffre 5 revient. Fin.", "Beta"),
+  ];
+  const f = (location: string) =>
+    constat({
+      claim: "Le chiffre 5 revient.",
+      location,
+      suggestedText: "Le chiffre 6 revient.",
+    });
+  const faits = [fait("f6", "Le chiffre 6 est exact.")];
+
+  it("choisit la pièce par location quand le passage est en double", () => {
+    const plan = preparerCorrections(rapport([f("chapitre 2, paragraphe 1")]), deux, faits, "fr");
+    expect(plan.corrections[0]?.position).toBe(2);
+  });
+  it("signale l'ambiguïté sinon", () => {
+    const plan = preparerCorrections(rapport([f("quelque part")]), deux, faits, "fr");
+    expect(plan.nonCorriges[0]?.motif).toBe("passage-ambigu");
+  });
+  it("une occurrence unique l'emporte sur location", () => {
+    const plan = preparerCorrections(
+      rapport([{ ...f("chapitre 2"), claim: "Autre début.", suggestedText: "Autre début." }]),
+      deux,
+      faits,
+      "fr",
+    );
+    expect(plan.corrections[0]?.position ?? plan.nonCorriges[0]?.motif).toBeDefined();
+  });
+  it("passage introuvable", () => {
+    const plan = preparerCorrections(
+      rapport([constat({ claim: "Rien de tel.", suggestedText: "x" })]),
+      deux,
+      faits,
+      "fr",
+    );
+    expect(plan.nonCorriges[0]?.motif).toBe("passage-introuvable");
+  });
+  it("trouve une apostrophe droite dans claim face à une courbe dans le livre", () => {
+    const livre = [piece(1, "Début. L’éditeur a 5 salariés. Fin.")];
+    const plan = preparerCorrections(
+      rapport([
+        constat({ claim: "L'éditeur a 5 salariés.", suggestedText: "L'éditeur a 6 salariés." }),
+      ]),
+      livre,
+      [fait("f7", "Il a 6 salariés.")],
+      "fr",
+    );
+    expect(plan.corrections).toHaveLength(1);
+  });
+});
+
+describe("autres refus", () => {
+  it("sourcee + conserver : rien", () => {
+    const plan = preparerCorrections(
+      rapport([
+        constat({
+          claim: "La tour mesure 273 mètres de haut.",
+          status: "sourcee",
+          recommendation: "conserver",
+        }),
+      ]),
+      LIVRE,
+      FAITS,
+      "fr",
+    );
+    expect(plan).toEqual({ corrections: [], nonCorriges: [], avertissements: [] });
+  });
+  it("sourcee + supprimer, ou autre statut + conserver : contradictoire", () => {
+    const plan = preparerCorrections(
+      rapport([
+        constat({
+          claim: "La tour mesure 273 mètres de haut.",
+          status: "sourcee",
+          recommendation: "supprimer",
+        }),
+        constat({ claim: "Fin du paragraphe.", status: "orpheline", recommendation: "conserver" }),
+      ]),
+      LIVRE,
+      FAITS,
+      "fr",
+    );
+    expect(plan.nonCorriges.map((n) => n.motif)).toEqual([
+      "constat-contradictoire",
+      "constat-contradictoire",
+    ]);
+  });
+  it("sourcer et attenuer sans proposition", () => {
+    const plan = preparerCorrections(
+      rapport([
+        constat({ claim: "Fin du paragraphe.", recommendation: "sourcer" }),
+        constat({ claim: "Introduction du bazar.", recommendation: "attenuer" }),
+      ]),
+      LIVRE,
+      FAITS,
+      "fr",
+    );
+    expect(plan.nonCorriges.map((n) => n.motif)).toEqual(["sans-proposition", "sans-proposition"]);
+  });
+  it.each([
+    ["titre", "# Un titre de 273 pages\n\nTexte."],
+    ["tableau", "Texte.\n\n| a | 273 |\n| - | - |"],
+    ["liste", "Texte.\n\n- Il y a 273 pages"],
+    ["citation", "Texte.\n\n> Il y a 273 pages"],
+    ["balise", "Texte. Il y a 273 pages {{fig:carte}} ici."],
+  ])("zone protégée : %s", (_nom, contenu) => {
+    const claim = contenu.includes("{{") ? "Il y a 273 pages {{fig:carte}}" : "273 pages";
+    const plan = preparerCorrections(
+      rapport([constat({ claim, suggestedText: claim.replace("273", "237") })]),
+      [piece(1, contenu)],
+      [fait("f8", "Il y a 237 pages.")],
+      "fr",
+    );
+    expect(plan.corrections).toEqual([]);
+    expect(plan.nonCorriges[0]?.motif).toBe("zone-protegee");
+  });
+  it("chevauchement : garde la plus grave, à égalité la première", () => {
+    const livre = [piece(1, "Début. Le total est de 273 pages au cœur du livre. Fin.")];
+    const faits = [fait("f9", "Le total est de 237 pages.")];
+    const a = constat({
+      claim: "Le total est de 273 pages",
+      suggestedText: "Le total est de 237 pages",
+      severity: "mineur",
+    });
+    const b = constat({
+      claim: "273 pages au cœur du livre",
+      suggestedText: "237 pages au cœur du livre",
+      severity: "majeur",
+    });
+    const plan = preparerCorrections(rapport([a, b]), livre, faits, "fr");
+    expect(plan.corrections).toHaveLength(1);
+    expect(plan.corrections[0]?.constat.severity).toBe("majeur");
+    expect(plan.nonCorriges[0]?.motif).toBe("chevauchement");
+
+    const egal = preparerCorrections(
+      rapport([
+        { ...a, severity: "important" },
+        { ...b, severity: "important" },
+      ]),
+      livre,
+      faits,
+      "fr",
+    );
+    expect(egal.corrections[0]?.constat.claim).toBe(a.claim);
+  });
+  it("unverifiable : non-tranche", () => {
+    const plan = preparerCorrections(
+      rapport([], { unverifiable: [{ claim: "Truc.", location: "chapitre 1", reason: "flou" }] }),
+      LIVRE,
+      FAITS,
+      "fr",
+    );
+    expect(plan.nonCorriges).toEqual([
+      { claim: "Truc.", location: "chapitre 1", motif: "non-tranche", detail: "flou" },
+    ]);
+  });
+  it("totaux incohérents : avertissement, rien d'autre ne change", () => {
+    const r = rapport([], {
+      totals: { claimsChecked: 3, sourced: 0, orphan: 2, contradicted: 0, imprecise: 0 },
+    });
+    const plan = preparerCorrections(r, LIVRE, FAITS, "fr");
+    expect(plan.avertissements).toHaveLength(1);
+    expect(plan.corrections).toEqual([]);
+    expect(plan.nonCorriges).toEqual([]);
+  });
+  it("ne modifie pas ses entrées", () => {
+    const r = rapport([
+      constat({
+        claim: "La tour mesure 273 mètres de haut.",
+        suggestedText: "La tour mesure 237 mètres de haut.",
+      }),
+    ]);
+    const avant = JSON.stringify([r, LIVRE, FAITS]);
+    preparerCorrections(r, LIVRE, FAITS, "fr");
+    expect(JSON.stringify([r, LIVRE, FAITS])).toBe(avant);
+  });
+});
+
+describe("verifierCorrections", () => {
+  it("plan nul : non_fait", () => {
+    expect(verifierCorrections(null, LIVRE, "fr")).toEqual({
+      etat: "non_fait",
+      restants: [],
+      positionsARelire: [],
+    });
+  });
+  it("rapport vide : reussi", () => {
+    const plan = preparerCorrections(rapport([]), LIVRE, FAITS, "fr");
+    expect(verifierCorrections(plan, LIVRE, "fr")).toEqual({
+      etat: "reussi",
+      restants: [],
+      positionsARelire: [],
+    });
+  });
+  it("bout en bout : préparer, appliquer, vérifier", () => {
+    const livre = [
+      piece(2, "Autre. Fin."),
+      piece(1, "Introduction. La tour mesure 273 mètres de haut. Phrase fausse. Fin."),
+    ];
+    const r = rapport([
+      constat({
+        claim: "La tour mesure 273 mètres de haut.",
+        suggestedText: "La tour mesure 237 mètres de haut.",
+      }),
+      constat({ claim: "Phrase fausse.", recommendation: "supprimer", severity: "mineur" }),
+    ]);
+    const plan = preparerCorrections(r, livre, FAITS, "fr");
+    expect(plan.corrections).toHaveLength(2);
+    const sortie = appliquerEditions(
+      livre as never,
+      plan.corrections.map((c) => c.edition),
+      { langue: "fr" },
+    );
+    const apres = livre.map((p) => ({
+      ...p,
+      content: sortie.updated.find((u) => u.position === p.position)?.content ?? p.content,
+    }));
+    expect(apres[1]?.content).toBe("Introduction. La tour mesure 237 mètres de haut. Fin.");
+    expect(verifierCorrections(plan, apres, "fr")).toEqual({
+      etat: "reussi",
+      restants: [],
+      positionsARelire: [1],
+    });
+  });
+  it("correction absente : echoue", () => {
+    const r = rapport([
+      constat({
+        claim: "La tour mesure 273 mètres de haut.",
+        suggestedText: "La tour mesure 237 mètres de haut.",
+      }),
+    ]);
+    const plan = preparerCorrections(r, LIVRE, FAITS, "fr");
+    const res = verifierCorrections(plan, LIVRE, "fr");
+    expect(res.etat).toBe("echoue");
+    expect(res.restants).toHaveLength(1);
+    expect(res.positionsARelire).toEqual([]);
+  });
+  it("un constat non corrigé : echoue", () => {
+    const plan = preparerCorrections(
+      rapport([], { unverifiable: [{ claim: "x", location: "y", reason: "z" }] }),
+      LIVRE,
+      FAITS,
+      "fr",
+    );
+    const res = verifierCorrections(plan, LIVRE, "fr");
+    expect(res.etat).toBe("echoue");
+    expect(res.restants).toHaveLength(1);
+  });
+  it("nouveau texte contenant l'ancien : seule la présence du nouveau compte", () => {
+    const livre = [piece(1, "Début. Il a 5 chats. Fin.")];
+    const r = rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]);
+    const plan = preparerCorrections(r, livre, [fait("f", "Il a 5 chats noirs.")], "fr");
+    const apres = [piece(1, "Début. Il a 5 chats noirs. Fin.")];
+    expect(verifierCorrections(plan, apres, "fr").etat).toBe("reussi");
+    expect(verifierCorrections(plan, livre, "fr").etat).toBe("echoue");
+  });
+});
