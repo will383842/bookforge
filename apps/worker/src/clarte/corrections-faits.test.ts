@@ -1828,3 +1828,74 @@ describe("PR 56 troisième passage, point 7 : signe et unité", () => {
     expect(p.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 troisième passage, point 8 : petits défauts", () => {
+  it("un point gardé au milieu d'une phrase est refusé : jamais « . et »", () => {
+    const p = sur(
+      "Début. Il a eu 273 voix. et de plus beaucoup d'autres. Fin.",
+      { claim: "Il a eu 273 voix.", suggestedText: "Il a eu 237 voix." },
+      [fait("v", "Il a eu 237 voix.")],
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("le point d'une abréviation reste admis au milieu d'une phrase", () => {
+    const p = sur(
+      "Début. César mourut en 45 av. J.-C. et laissa un empire. Fin.",
+      { claim: "en 45 av. J.-C.", suggestedText: "en 44 av. J.-C." },
+      [fait("c", "César mourut en 44 av. J.-C.")],
+    );
+    expect(p.corrections.map((c) => c.edition.after).join()).not.toContain(". et");
+  });
+  it("guillemets et parenthèses restent équilibrés après un remplacement", () => {
+    for (const proposition of ["Il a eu (237 voix.", "Il a eu « 237 voix."]) {
+      const p = sur(
+        "Début. Il a eu 273 voix. Fin.",
+        { claim: "Il a eu 273 voix.", suggestedText: proposition },
+        [fait("v", "Il a eu 237 voix.")],
+      );
+      expect(p.corrections).toEqual([]);
+    }
+  });
+  it("un mois écrit en forme décomposée (NFD) est lu comme en NFC", () => {
+    const nfd = "Ouverte le 4 f\u0065\u0301vrier 2021.";
+    expect(datesDe(nfd, "fr").map((d) => d.lectures)).toEqual([[{ j: 4, m: 2, a: 2021 }]]);
+    const p = sur(
+      "Début. Ouverte le 4 juin 2020. Fin.",
+      { claim: "4 juin 2020", suggestedText: "4 f\u0065\u0301vrier 2021" },
+      [fait("d", "Ouverte le 4 février 2021.")],
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+});
+
+describe("PR 56 troisième passage, point 9 : tests de garde", () => {
+  it("« Martin » n'est pas trouvé dans « Dupont-Martin »", () => {
+    const p = sur(
+      "Début. Il rencontra Dupont-Martin hier. Fin.",
+      { claim: "Martin", suggestedText: "Durand" },
+      [fait("m", "Durand existe.")],
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
+  });
+  it("deux corrections dont les zones se recouvrent d'un mot : la seconde n'est pas posée", () => {
+    const livre = "Début. Il a 5 chats noirs et 7 chiens blancs. Fin.";
+    const r = rapport([
+      constat({ claim: "5 chats noirs", suggestedText: "6 chats noirs", severity: "mineur" }),
+      constat({
+        claim: "noirs et 7 chiens",
+        suggestedText: "noirs et 8 chiens",
+        severity: "mineur",
+      }),
+    ]);
+    const p = preparerCorrections(
+      r,
+      [piece(1, livre)],
+      [fait("a", "6 chats noirs et 8 chiens.")],
+      "fr",
+    );
+    expect(p.corrections).toHaveLength(1);
+    expect(p.nonCorriges.map((n) => n.motif)).toContain("chevauchement");
+  });
+});

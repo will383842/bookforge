@@ -821,6 +821,23 @@ function finale(texte: string): { coeur: string; ponct: string; fermants: string
   };
 }
 
+/** Vrai si le point qui suit `coeur` est celui d'une abréviation (« M. », « av. J.-C. »). */
+function pointAbrege(coeur: string): boolean {
+  const mot = /(\p{L}+)$/u.exec(coeur)?.[1]?.toLowerCase();
+  return (
+    /\p{L}\.-\p{L}+$/u.test(coeur) ||
+    (mot !== undefined && (mot.length === 1 || ABREVIATIONS.has(mot)))
+  );
+}
+
+/** Écart entre ouvrants et fermants : le remplacement ne doit pas le changer. */
+const desequilibre = (t: string): number[] => [
+  nb(t, "«") - nb(t, "»"),
+  nb(t, "“") - nb(t, "”"),
+  nb(t, "(") - nb(t, ")"),
+  nb(t, '"') % 2,
+];
+
 /**
  * La proposition finit comme le passage remplacé : ni « .. », ni point perdu. Rend null en cas
  * de doute (fermants différents, abréviation dont le point serait perdu) : le constat est alors
@@ -832,12 +849,7 @@ function garderPonctuationFinale(passage: string, proposition: string): string |
   if (pp.fermants !== pr.fermants) return null;
   if (pr.fermants !== "") return pr.ponct === pp.ponct ? proposition.trimEnd() : null;
   if (pr.ponct !== pp.ponct) {
-    const mot = /(\p{L}+)$/u.exec(pr.coeur)?.[1]?.toLowerCase();
-    const abrege =
-      pr.ponct === "." &&
-      (/\p{L}\.-\p{L}+$/u.test(pr.coeur) ||
-        (mot !== undefined && (mot.length === 1 || ABREVIATIONS.has(mot))));
-    if (abrege) return null;
+    if (pr.ponct === "." && pointAbrege(pr.coeur)) return null;
   }
   return pr.coeur + pp.ponct;
 }
@@ -963,6 +975,27 @@ export function preparerCorrections(
           c,
           "phrase-incomplete",
           "la proposition finit par une ponctuation et le livre en a déjà une juste après : double point",
+        );
+      }
+      if (desequilibre(loc.texte).join() !== desequilibre(alignee).join()) {
+        return refuser(
+          c,
+          "phrase-incomplete",
+          "le remplacement change l'équilibre des guillemets ou des parenthèses",
+        );
+      }
+      const finProp = finale(alignee);
+      const suiteLivre = contenu.slice(fin).replace(ESP_SUITE, "");
+      if (
+        finProp.ponct !== "" &&
+        finProp.fermants === "" &&
+        /^\p{Ll}/u.test(suiteLivre) &&
+        !(finProp.ponct === "." && pointAbrege(finProp.coeur))
+      ) {
+        return refuser(
+          c,
+          "phrase-incomplete",
+          "la proposition finit par un point alors que la phrase continue en minuscule : point au milieu d'une phrase",
         );
       }
       const refus = controlerValeurs(
