@@ -56,6 +56,7 @@ import {
   markStep,
   neutraliserReponses,
   rejouerEtapes,
+  ecarterChapitreUn,
 } from "./run";
 import {
   assignerCodeCampagne,
@@ -1590,6 +1591,7 @@ async function refuserAuPoint(
   const issue = await deps.prisma.$transaction(async (tx) => {
     const remises = await rejouerEtapes(tx, actif.id, cles);
     if (!remises.ok) return { tag: "encours" as const, enCours: remises.enCours };
+    if (porte === "CHECKPOINT-DEBUT") await ecarterChapitreUn(tx, actif.id);
     const run = await tx.pipelineRun.findUniqueOrThrow({
       where: { id: actif.id },
       select: { scope: true, status: true },

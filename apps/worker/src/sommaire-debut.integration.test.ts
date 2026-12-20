@@ -22,12 +22,15 @@ import {
   migrateTestDatabase,
   resetTestDatabase,
 } from "@bookforge/db/testing";
+import { createMockGateway, type MockFixture } from "@bookforge/llm";
+import { JUDGE_SEEDS } from "@bookforge/db/seed";
 import { loadTemplates } from "@bookforge/prompts";
 import { launchRun, loadRun, markRun, rejouerEtapes } from "./run";
 import { traiterProchaineCommande, type CommandDeps } from "./commands";
 import { buildContext, executeStep, upsertPiece, type ExecutorDeps } from "./execute";
 import { persistStepOutput } from "./persist";
 import { MESSAGE_INSPIRATION } from "./remarques";
+import { runChapterTribunal } from "./tribunal";
 
 const log = createLogger({ name: "sommaire-debut-integration", level: "fatal" });
 
@@ -729,4 +732,145 @@ describe("l'auteur peut retirer une remarque", () => {
     expect(sortie.message).toMatch(/en cours/i);
     expect((await scopeDe(client, runId))?.remarques).toHaveLength(1);
   });
+});
+
+/* ------------------------------------------------ correction PR 47, point 1 : tribunal rappelé */
+
+const JUGES_CH = [
+  "J1-enfant",
+  "J2-anti-jargon",
+  "J3-exactitude",
+  "J4-coherence",
+  "J5-anti-redondance",
+  "J6-ennui",
+  "J7-originalite",
+  "J8-voix-auteur",
+  "J9-langue",
+  "J10-structure",
+  "J14-transformation",
+  "J15-tension",
+] as const;
+
+function fixtureJuge(judgeKey: string): MockFixture {
+  const seed = JUDGE_SEEDS.find((s) => s.key === judgeKey && s.language === "fr");
+  if (seed === undefined) throw new Error(`seed absent : ${judgeKey}`);
+  return {
+    criterionScores: seed.rubric.criteria.map((c) => ({
+      criterion: c.key,
+      score: 9,
+      reason: "Ancré sur la grille.",
+    })),
+    charges: Array.from({ length: seed.rubric.minCharges }, () => ({
+      criterion: seed.rubric.criteria[0]?.key ?? "clarte",
+      severity: "mineur" as const,
+      quote: "je fais une copie",
+      location: "paragraphe 1",
+      explanation: "Reproche mineur, cité verbatim.",
+    })),
+    strengths: ["Concret."],
+    summary: "Verdict de fixture.",
+  };
+}
+
+const TEXTE_CH1 =
+  "Je garde mes photos sur deux disques. Le premier reste dans la maison. " +
+  "Le second dort chez ma mère. Chaque semaine je fais une copie. Cela prend cinq minutes. " +
+  "Si mon ordinateur tombe en panne je ne perds rien. Ma famille fait pareil depuis deux ans. " +
+  "Personne ne pleure ses fichiers perdus.";
+
+describe("PR 47 point 1 : après le refus du début, le tribunal rejuge le nouveau chapitre 1", () => {
+  it("les anciens verdicts (arbitrés compris) sont écartés sans être effacés, les juges sont rappelés, les anciennes réponses ne sont plus relues", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointTrial: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-DEBUT");
+    await upsertPiece(
+      { prisma: client },
+      {
+        bookId,
+        locale: "fr",
+        position: 2,
+        kind: "chapitre",
+        title: "Chapitre 1 — Les deux disques",
+        content: TEXTE_CH1,
+        producedBy: "E3-redacteur-chapitre",
+        summary: "Deux copies.",
+      },
+    );
+    // L'ancien chapitre 1 : une salve complète, J1 refusé puis arbitré par l'humain.
+    await client.verdict.createMany({
+      data: JUGES_CH.map((judgeKey) => ({
+        runId,
+        judgeKey,
+        language: "fr",
+        targetType: "chapter_version",
+        targetId: "chapitre:1",
+        loop: 1,
+        score: judgeKey === "J1-enfant" ? 4 : 9,
+        charges: [],
+        passed: judgeKey !== "J1-enfant",
+        humanOverride: judgeKey === "J1-enfant",
+      })),
+    });
+    for (const stepKey of [
+      "W3-simplificateur-radical:chapitre:1:boucle:1",
+      "J1:chapitre:1:boucle:1",
+    ]) {
+      await client.llmCall.create({
+        data: {
+          runId,
+          stepKey,
+          promptKey: "x",
+          model: "m",
+          request: "r",
+          response: "ancienne",
+          durationMs: 1,
+          outcome: "ok",
+        },
+      });
+    }
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Ouvre sur une scène.",
+    });
+    expect(sortie.status).not.toBe("failed");
+
+    // Rien n'est effacé : les 12 verdicts existent, renommés, humanOverride compris.
+    expect(await client.verdict.count({ where: { runId, targetId: "chapitre:1" } })).toBe(0);
+    const ecartes = await client.verdict.findMany({
+      where: { runId, targetId: "chapitre:1:refus:1" },
+    });
+    expect(ecartes).toHaveLength(12);
+    expect(ecartes.filter((v) => v.humanOverride).map((v) => v.judgeKey)).toEqual(["J1-enfant"]);
+    // Les anciennes réponses payées ne sont plus relues.
+    expect(
+      await client.llmCall.count({
+        where: { runId, outcome: "ok", stepKey: { contains: ":chapitre:1:boucle:" } },
+      }),
+    ).toBe(0);
+
+    // Dérouler jusqu'au tribunal : les 12 juges sont rappelés.
+    const fixtures: Record<string, MockFixture> = {};
+    for (const k of JUGES_CH) fixtures[k] = fixtureJuge(k);
+    const gateway = createMockGateway({
+      fixtures,
+      loadFromDisk: false,
+      sleep: () => Promise.resolve(),
+    });
+    const exec = {
+      prisma: client,
+      gateway,
+      templates: new Map(loadTemplates().map((t) => [t.key, t])),
+      log,
+    } as ExecutorDeps;
+    const tribunal = await etape(client, runId, "TRIBUNAL:chapitre:1");
+    const { ctx: runCtx } = await buildContext(exec, runId, tribunal);
+    const resultat = await runChapterTribunal(exec, runId, runCtx, 1);
+    expect(resultat.verdictsRendered).toBe(12);
+    expect(gateway.transport.callCount("J1-enfant")).toBeGreaterThan(0);
+    expect(await client.verdict.count({ where: { runId, targetId: "chapitre:1" } })).toBe(12);
+  }, 60_000);
 });

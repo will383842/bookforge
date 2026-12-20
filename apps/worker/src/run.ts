@@ -684,6 +684,43 @@ export async function rejouerEtapes(
 }
 
 /**
+ * Après le refus du début (PR 47, point 1) : le nouveau chapitre 1 doit être jugé de nouveau.
+ * Les verdicts du chapitre 1 de CE run sont écartés en renommant leur `targetId`
+ * (`chapitre:1:refus:<n>`) — rien n'est effacé, `humanOverride` compris : le tribunal ne les
+ * relit plus (il filtre sur `chapitre:1`), le rapport qualité et le Studio les ignorent
+ * (filtre `NOT contains ":refus:"`). Les réponses payées des passes et des juges du chapitre 1 sont
+ * neutralisées, pour qu'aucune ancienne réponse ne soit resservie. À appeler DANS la
+ * transaction du refus, après `rejouerEtapes` (qui tient le verrou du run).
+ */
+export async function ecarterChapitreUn(
+  tx: ClientTransaction,
+  runId: string,
+): Promise<{ ecartes: number; numero: number }> {
+  const deja = await tx.verdict.findMany({
+    where: { runId, targetId: { startsWith: "chapitre:1:refus:" } },
+    select: { targetId: true },
+    distinct: ["targetId"],
+  });
+  const numero = deja.length + 1;
+  const { count } = await tx.verdict.updateMany({
+    where: { runId, targetType: "chapter_version", targetId: "chapitre:1" },
+    data: { targetId: `chapitre:1:refus:${numero}` },
+  });
+  await tx.llmCall.updateMany({
+    where: {
+      runId,
+      outcome: "ok",
+      OR: [
+        { stepKey: { contains: ":chapitre:1:boucle:" } },
+        { stepKey: { contains: ":rediff:chapitre:1:" } },
+      ],
+    },
+    data: { outcome: REPONSE_REFUSEE },
+  });
+  return { ecartes: count, numero };
+}
+
+/**
  * PREND une étape de façon atomique, ou déclare qu'un autre l'a déjà prise.
  *
  * Deux moteurs sur le même run — un worker relancé pendant que le premier tourne encore, deux
@@ -740,7 +777,7 @@ export const REPONSE_REFUSEE = "refusee";
  * Rend le nombre de lignes marquées. Une panne remonte : se taire laisserait la boucle ouverte.
  */
 export async function neutraliserReponses(
-  prisma: PrismaClient,
+  prisma: PrismaClient | ClientTransaction,
   runId: string,
   stepKey: string,
   restreindre: { promptKey?: string; request?: string } = {},
