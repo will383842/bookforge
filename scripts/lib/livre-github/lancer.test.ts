@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TRIM_FORMAT_IDS } from "@bookforge/fabrication";
-import { launchBriefSchema } from "@bookforge/shared";
+import { launchBriefSchema, questionnaireVersLivre } from "@bookforge/shared";
 import { briefDepuisLancer } from "./lancer";
 import { resumeAvantLancement } from "./resume";
 
@@ -340,5 +340,97 @@ describe("resumeAvantLancement", () => {
 
   it("le résumé ne contient pas le texte des histoires", () => {
     expect(JSON.stringify(resume)).not.toContain("Une nuit de février");
+  });
+});
+
+describe("place d'Axion-IA.com et promesse (3.3-c, D-189)", () => {
+  const brief = (extra: Record<string, unknown>) => {
+    const r = briefDepuisLancer(lancer(extra), ctx);
+    if (!r.ok) throw new Error(`attendu : ok (${r.erreurs.join(" ")})`);
+    return r;
+  };
+
+  it.each<[Record<string, unknown>, string, number | undefined]>([
+    [{ placeMarque: "aucune" }, "aucune", undefined],
+    [{ placeMarque: "fin" }, "mention-discrete", 0],
+    [{ placeMarque: "livre" }, "livre-de-marque", undefined],
+    [{ mentionAxionIa: true }, "mention-discrete", 0],
+    [{ mentionAxionIa: false }, "aucune", undefined],
+    [{}, "aucune", undefined],
+  ])("%j : brand %s, brandMentions %s, comme le questionnaire", (extra, brand, mentions) => {
+    const r = brief(extra);
+    expect(r.options.brand).toBe(brand);
+    expect(r.options.brandMentions).toBe(mentions);
+    expect(r.brief.placeMarque).toBe(
+      "placeMarque" in extra ? extra.placeMarque : extra.mentionAxionIa === true ? "fin" : "aucune",
+    );
+  });
+
+  it.each(["aucune", "fin", "livre"] as const)(
+    "la correspondance place %s est celle de questionnaireVersLivre",
+    (placeMarque) => {
+      const q = questionnaireVersLivre({
+        titre: "Un titre",
+        type: "guide-pratique",
+        style: { cle: "voix-de-l-auteur" },
+        sujet: "Un sujet",
+        lecteur: "Un lecteur",
+        promesse: "Une promesse",
+        mode: "api",
+        nomAuteur: "Camille",
+        biographie: { texte: "Bio", versionFiche: "1" },
+        placeMarque,
+      } as never);
+      const r = brief({ placeMarque });
+      expect(r.options.brand).toBe(q.options.brand);
+      expect(r.options.brandMentions).toBe(q.options.brandMentions);
+    },
+  );
+
+  it("place et case contraires : refus clair", () => {
+    const r = briefDepuisLancer(lancer({ placeMarque: "fin", mentionAxionIa: false }), ctx);
+    expect(r.ok).toBe(false);
+    expect(erreurs(r).join(" ")).toMatch(/Axion-IA/);
+  });
+
+  it("sans promesse : le sujet sert de promesse, l'avis reste", () => {
+    const r = brief({});
+    expect(r.brief.promesse).toBe(r.brief.sujet);
+    expect(r.avis.join(" ")).toMatch(/promesse/i);
+  });
+
+  it("promesse donnée : passe telle quelle au bref, sans avis", () => {
+    const r = brief({ promesse: "Négocier un tarif sans s'excuser." });
+    expect(r.brief.promesse).toBe("Négocier un tarif sans s'excuser.");
+    expect(r.avis.join(" ")).not.toMatch(/promesse/i);
+  });
+
+  it("promesse de 500 caractères acceptée, 501 refusée avant le bref", () => {
+    expect(briefDepuisLancer(lancer({ promesse: "p".repeat(500) }), ctx).ok).toBe(true);
+    expect(briefDepuisLancer(lancer({ promesse: "p".repeat(501) }), ctx).ok).toBe(false);
+  });
+
+  it("ancienne commande sans promesse ni place : toujours lue", () => {
+    expect(briefDepuisLancer(lancer(), ctx).ok).toBe(true);
+  });
+});
+
+describe("type de livre : le moteur lit aussi les six types de l'assistant (3.3-c, D-189)", () => {
+  it.each([
+    ["guide-pratique", "guide"],
+    ["business-direct", "guide"],
+    ["histoires-et-lecons", "essai"],
+    ["principes-de-vie", "essai"],
+    ["changer-sa-facon-de-voir", "essai"],
+    ["histoire-vraie", "essai"],
+    ["guide", "guide"],
+    ["essai", "essai"],
+  ])("%s devient le moule %s", (typeLivre, moule) => {
+    const r = briefDepuisLancer(lancer({ typeLivre }), ctx);
+    if (!r.ok) throw new Error(`attendu : ok (${r.erreurs.join(" ")})`);
+    expect(r.options.typeLivre).toBe(moule);
+  });
+  it("un type inconnu reste refusé", () => {
+    expect(briefDepuisLancer(lancer({ typeLivre: "roman" }), ctx).ok).toBe(false);
   });
 });

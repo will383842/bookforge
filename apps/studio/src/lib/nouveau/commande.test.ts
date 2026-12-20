@@ -102,7 +102,7 @@ describe("commande « lancer »", () => {
   });
 
   it("refuse un texte trop long avec son dépassement", () => {
-    const r = construireCommandeLancer(livre({ sujet: "s".repeat(2050) }));
+    const r = construireCommandeLancer(livre({ sujet: "s".repeat(550) }));
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.raison).toContain("50 de trop");
@@ -157,7 +157,7 @@ describe("récapitulatif", () => {
 
 describe("commande « lancer » : messages de refus", () => {
   it("nomme l'écran et le champ pour une histoire trop longue", () => {
-    const r = construireCommandeLancer(livre({ histoires: ["ok", "h".repeat(5004)] }));
+    const r = construireCommandeLancer(livre({ histoires: ["ok", "h".repeat(2004)] }));
     expect(!r.ok && r.ecran).toBe("histoires");
     expect(!r.ok && r.raison).toMatch(/^Histoires : .*4 de trop/);
   });

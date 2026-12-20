@@ -4,6 +4,7 @@
  * l'empreinte de ce texte. Longueurs maximales partout.
  */
 import { z } from "zod";
+import { BRIEF_PLACES_MARQUE, launchBriefSchema } from "../schemas/launch-brief";
 import {
   ACCORDS,
   VERSION_ETAT,
@@ -15,11 +16,47 @@ import {
   identifiantSchema,
 } from "./etat";
 
+/**
+ * Limites de « lancer » : LUES dans le schéma du bref (une seule source, D-189), jamais
+ * recopiées. Un test fige les valeurs pour qu'un changement du bref se voie.
+ */
+interface ChampBorne {
+  _def: { in?: { _def: { schema?: { _def: { checks: { kind: string; value: number }[] } } } } };
+}
+function maxDeTexte(champ: unknown): number {
+  const checks = (champ as ChampBorne)._def.in?._def.schema?._def.checks ?? [];
+  const max = checks.find((c) => c.kind === "max")?.value;
+  if (max === undefined) throw new Error("Limite introuvable dans le schéma du bref.");
+  return max;
+}
+const formeBrief = launchBriefSchema.shape;
+const tableauBrief = formeBrief.histoires._def.innerType._def;
+export const LIMITES_LANCER = {
+  sujet: maxDeTexte(formeBrief.sujet),
+  lecteur: maxDeTexte(formeBrief.lecteur),
+  promesse: maxDeTexte(formeBrief.promesse),
+  auteur: maxDeTexte(formeBrief.nomAuteur),
+  style: maxDeTexte(formeBrief.style.shape.cle),
+  histoire: maxDeTexte(tableauBrief.type.shape.texte),
+  histoires: tableauBrief.maxLength?.value ?? 0,
+} as const;
+
 /** Valeurs par défaut de `lancer` : écrites ici, une seule fois. */
 const DEFAUT_STYLE_MODELE = null;
-const DEFAUT_MENTION_AXION_IA = false;
-/** Taille maximale de la commande « lancer » une fois écrite en JSON. */
-export const MAX_LANCER_JSON = 60_000;
+/**
+ * Taille maximale de la commande « lancer » une fois écrite en JSON : le double des textes
+ * permis (un retour à la ligne s'écrit sur deux caractères) plus une marge pour les champs
+ * courts. Filet de sécurité : les limites de chaque champ refusent d'abord.
+ */
+export const MAX_LANCER_JSON =
+  2 *
+    (LIMITES_LANCER.histoire * LIMITES_LANCER.histoires +
+      LIMITES_LANCER.sujet +
+      LIMITES_LANCER.lecteur +
+      LIMITES_LANCER.promesse +
+      LIMITES_LANCER.auteur +
+      LIMITES_LANCER.style) +
+  5000;
 
 /** Noms de paramètres d'adresse qui portent un identifiant, un mot de passe ou un jeton. */
 const PARAM_SECRET =
@@ -42,26 +79,40 @@ const lancer = z
     type: z.literal("lancer"),
     titre: court,
     sousTitre: court.nullable(),
-    auteur: court,
-    sujet: z.string().trim().min(1).max(2000),
-    lecteur: z.string().trim().min(1).max(2000),
+    auteur: z.string().trim().min(1).max(LIMITES_LANCER.auteur),
+    sujet: z.string().trim().min(1).max(LIMITES_LANCER.sujet),
+    lecteur: z.string().trim().min(1).max(LIMITES_LANCER.lecteur),
+    /** Ce que le lecteur saura faire à la fin. Absente : le sujet sert de promesse. */
+    promesse: z.string().trim().min(1).max(LIMITES_LANCER.promesse).optional(),
     typeLivre: court,
-    style: court,
+    style: z.string().trim().min(1).max(LIMITES_LANCER.style),
     /** Style « d'après un livre » : titre et auteur saisis, jamais imprimés dans le livre. */
     styleModele: z
       .object({ titre: court, auteur: court })
       .strict()
       .nullable()
       .default(DEFAUT_STYLE_MODELE),
-    /** Mention d'Axion-IA.com dans le livre : éteinte par défaut. */
-    mentionAxionIa: z.boolean().default(DEFAUT_MENTION_AXION_IA),
-    histoires: z.array(z.string().trim().min(1).max(5000)).max(50),
+    /** Ancienne case : mention d'Axion-IA.com. Absente = éteinte (voir `placeMarqueDeLancer`). */
+    mentionAxionIa: z.boolean().optional(),
+    /** Place d'Axion-IA.com. Absente : se déduit de `mentionAxionIa`. */
+    placeMarque: z.enum(BRIEF_PLACES_MARQUE).optional(),
+    histoires: z
+      .array(z.string().trim().min(1).max(LIMITES_LANCER.histoire))
+      .max(LIMITES_LANCER.histoires),
     longueurVisee: z.number().int().positive().max(2_000_000),
     formatPapier: court,
     paiement: z.enum(["credits_api", "forfait_max"]),
     plafondCentimes: centimesSchema,
   })
   .strict();
+
+/** La place de la marque d'une commande « lancer » : celle donnée, sinon déduite de la case. */
+export function placeMarqueDeLancer(c: {
+  placeMarque?: (typeof BRIEF_PLACES_MARQUE)[number] | undefined;
+  mentionAxionIa?: boolean | undefined;
+}): (typeof BRIEF_PLACES_MARQUE)[number] {
+  return c.placeMarque ?? (c.mentionAxionIa === true ? "fin" : "aucune");
+}
 
 const defautSchema = z
   .object({
@@ -265,6 +316,19 @@ export const commandeSchema = z
     choisirTitreParOutil,
   ])
   .superRefine((c, ctx) => {
+    if (
+      c.type === "lancer" &&
+      c.placeMarque !== undefined &&
+      c.mentionAxionIa !== undefined &&
+      c.mentionAxionIa !== (c.placeMarque !== "aucune")
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["placeMarque"],
+        message:
+          "La place d'Axion-IA.com et la case « parler d'Axion-IA.com » se contredisent : garde-en une seule.",
+      });
+    }
     if (c.type === "lancer" && JSON.stringify(c).length > MAX_LANCER_JSON) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

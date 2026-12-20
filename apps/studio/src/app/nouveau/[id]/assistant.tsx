@@ -346,7 +346,7 @@ export function Assistant({
   const lienFiche = nomAuteurConnu ? `/auteurs/${nomAuteurConnu.id}` : "/auteurs/nouveau";
 
   function champTexte(
-    cleChamp: "titre" | "sousTitre" | "sujet" | "lecteur",
+    cleChamp: "titre" | "sousTitre" | "sujet" | "lecteur" | "promesse",
     libelle: string,
     options: { long?: boolean; aide?: string } = {},
   ): ReactNode {
@@ -455,6 +455,14 @@ export function Assistant({
             long: true,
             aide: "Qui va le lire, et ce qu'il cherche.",
           })}
+          {champTexte(
+            "promesse",
+            "À la fin du livre, qu'est-ce que le lecteur saura faire ? (facultatif)",
+            {
+              long: true,
+              aide: "Une phrase ou deux. Si tu ne dis rien, le sujet sert de promesse.",
+            },
+          )}
         </>
       );
       break;
