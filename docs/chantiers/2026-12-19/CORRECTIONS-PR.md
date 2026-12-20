@@ -957,3 +957,14 @@ Complète D-187 avec ces choix.
 6. Longueurs : avertissement (pas d'erreur) si la description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez Amazon ».
 
 À reprendre dans la partie B (6.6-B) : liste d'inspirations illisible = `undefined`, jamais `[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77 partout ; dire si le prix est TTC.
+
+## Complément à la tâche 3.2-b (restes de la PR 48)
+
+**Arbitrage du pilote.** La relecture de la PR 48 est favorable. Ces restes se traitent dans 3.2-b (D-194), en plus de la section 3.2-b de `CONSIGNES-VAGUE-5.md`.
+
+1. Pause à la limite d'étape : si aucun relais ne part (pas de progrès, 6e passage, relais en échec), la raison enregistrée le dit et demande « Reprendre » ; elle ne dit jamais « le livre reprend seul ».
+2. Arrêt forcé à 5 h 35 sans relais possible : le run passe en pause avec sa raison, il ne reste pas `running` sans passage vivant.
+3. Livre terminé avant le relais : succès et sauvegarde finale, jamais « le livre n'avance plus ».
+4. Relancer un job dont la demande a été refusée redonne le même refus avec un code de sortie non nul, maintenant que la base est conservée.
+5. Tests manquants : code de sortie 1 pour une issue `refusee` ; résultat de `controlerExecution` réellement pris en compte ; une coupure par `stopBefore` sur vraie base.
+6. `choisirCommit` : l'ordre « sauvegarder, puis marquer en pause, puis relayer » est vérifié par un test ; une sauvegarde ratée empêche le relais.
