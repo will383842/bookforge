@@ -7,18 +7,18 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 4 h 15
+## État au 20/12/2026, 4 h
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #1 à #45, #47 à #50, #54, #57. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le lot de fusions en cours.
-- Relues et bonnes, fusion dès que leur contrôle complet est vert : #52 (3.3-c, D-189, conflit simple dans `gate.yml` et `PROGRESS.md`), #53 (5.3-A, D-192), #55 (6.6-A, D-193, `17550dab`), #51 (4a.4-B, D-187, `930fa64d`).
-- #46 (3.8k, D-178) : complet vert. **Fusion retenue jusqu'à celle de 3.3-b.**
-- #56 (5.5-A1, D-190) : refusée par Opus, en correction (`trig_01TgRXWhHSWogakm6oyM6oyP`), puis vérification Opus.
-- 3.2-b (D-194) : routine `trig_019bA2sTRy5fHVcZ9hGT94SM`, branche `claude/tache-3-2b-sauvegarde-auto`, puis audit Opus. Ensuite 3.3-b, puis #46, puis 6.9.
-- Vague 6, temps 2, en cours dans le cloud, parties de la branche de #51 : 4a.3-B (D-195, `trig_018toqg17pCD42XwWk3bHgs2`), 5.2-B (D-196, seule migration, `trig_0182HkQDt9PqAyK4PfEuDwWQ`), 6.2-B2 (D-197, `trig_01QDTYi5vpzfx2t7A6jumQAH`). Consigne de 4b.1, 5.3-B et 5.4 en conception (`CONSIGNES-VAGUE-8.md`).
+- Fusionnées : #1 à #45, #47 à #55, #57. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
+- **#65 (D-201), à fusionner en premier** : le glossaire était lu sans ordre, ce qui rendait `preuves.integration.test.ts` instable ; corrige aussi un essai « Langues » qui agissait avant que la page réponde.
+- Vague 8, modules purs relus « OUI » : #58 (5.3-A), #59 (5.4-A), #60 (4b.1-A2), #66 (4b.1-A1). Fusion dès que le contrôle complet est vert ; rouge sur un des deux tests ci-dessus = fusionner la base après #65 et relancer.
+- #56 (5.5-A1) et #61 (6.2-B2) : corrections en cours, puis complet vert sur la tête finale et relecture Opus ciblée. #62 (4a.3-B) : complet en cours, puis vérification courte.
+- #63 (3.2-b, `trig_011MCc2Ezxv8Uk1D2XEP1gJt`) et #64 (5.2-B, seule migration, `trig_01X4xxnm2yLjYpCcetZuyF7B`) : refusées par Opus, corrections en cours, puis relecture Opus ciblée.
+- Ensuite : 3.3-b, puis #46 (complet vert, retenue jusqu'à 3.3-b), puis 6.9 ; 4a.2-B, 4a.1-B, 4a.5 ; puis 4b.1-B, 5.3-B, 5.4-B (pièges au § 13 de `CONSIGNES-VAGUE-8.md`).
 - `claude/livre-yml-vers-main` est à rafraîchir après 3.2-b et 3.3-b.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
-- Numéros de décision : suivante libre D-198.
+- Numéros de décision : suivante libre D-202.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), `CONSIGNES-FORMATS.md` (6.9 après 3.3-b, 6.10 après 6.8 et 3.5-b), `CONSIGNES-FIN-DE-LIVRE.md` (parties B, en série).
 - À décider en route : protéger `main` et créer l'environnement GitHub `livres` limité à `main` AVANT d'y poser une clé ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`).
