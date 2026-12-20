@@ -66,6 +66,12 @@ import {
   type QrDuLivre,
 } from "./qr-pages";
 import { planDesVisuels, type RunContext } from "./context";
+import {
+  alerteHomonymes,
+  controlerMarqueFinale,
+  nomAuteurAffiche,
+  placeMarqueDuLivre,
+} from "./clarte/controles-marque";
 import { figKeysRetirees } from "./clarte/schemas-livre";
 import { reserverCodeCampagne } from "./editions";
 import { controlerLaCouverture } from "./recalcul-couverture";
@@ -85,7 +91,36 @@ interface Edition {
  * n+6, décodage au plus petit corps) n'est PAS implémentée — le check est ROUGE et
  * bloquant, jamais un vert par omission (D-030).
  */
-function checkQr(
+/** `{ place }` pour `composerLesQrDuLivre` sous l'option « clarte-1 », `{}` sinon. */
+function placeDuQr(ctx: RunContext): { place?: "aucune" | "fin" | "livre" } {
+  const place = placeMarqueDuLivre(ctx);
+  return place === null ? {} : { place };
+}
+
+/**
+ * Contrôles de « clarte-1 » communs aux fabrications : marque absente des fichiers finaux
+ * (place « aucune », bloquant) et alerte d'homonyme (jamais bloquante, le titre ne change pas).
+ */
+function controlesClarte(
+  ctx: RunContext,
+  fichiers: readonly { nom: string; contenu: string }[],
+): { check: string; ok: boolean; detail: string; blocking: boolean }[] {
+  const sortie: { check: string; ok: boolean; detail: string; blocking: boolean }[] = [];
+  const marque = controlerMarqueFinale(ctx, fichiers, EDITEUR);
+  if (marque !== null) sortie.push(marque);
+  const homonymes = alerteHomonymes(ctx);
+  if (homonymes.length > 0) {
+    sortie.push({
+      check: "titre : livre de même titre",
+      ok: false,
+      detail: homonymes.join(" | "),
+      blocking: false,
+    });
+  }
+  return sortie;
+}
+
+export function checkQr(
   ctx: RunContext,
   qr: QrDuLivre,
 ): {
@@ -115,7 +150,8 @@ function checkQr(
    * le code rastérisé à sa taille d'impression. Ce contrôle constate donc un fait déjà
    * établi ; il ne le remplace pas.
    */
-  const attendus = ["page-5", "axion-ia"];
+  // Place « fin » (« clarte-1 ») : seule la page finale porte un QR.
+  const attendus = placeMarqueDuLivre(ctx) === "fin" ? ["axion-ia"] : ["page-5", "axion-ia"];
   const presents = qr.pages.map((page) => page.cle);
   const manquants = attendus.filter((cle) => !presents.includes(cle as "page-5"));
   return {
@@ -123,7 +159,7 @@ function checkQr(
     ok: manquants.length === 0,
     detail:
       manquants.length === 0
-        ? `niveau « ${ctx.options.brand} » : les deux QR (page 5 et page Axion-IA) sont ` +
+        ? `niveau « ${ctx.options.brand} » : ${attendus.length === 1 ? "le QR de la page finale est" : "les deux QR (page 5 et page Axion-IA) sont"} ` +
           `composés en vectoriel et RELUS par un décodeur à ${qr.pages[0]?.tailleMm ?? 0} mm, ` +
           `correction ${qr.pages[0]?.correction ?? "?"} — ils rendent l'URL attendue`
         : `niveau « ${ctx.options.brand} » : QR manquant(s) — ${manquants.join(", ")}`,
@@ -461,10 +497,10 @@ export function assemblerPieces(
     content: en
       ? `Thank you for choosing this book. It was designed to be useful fast: read it one ` +
         `chapter at a time, and take the suggested actions as you go.\n\n` +
-        `Happy reading,\n\n${ctx.persona.penName}`
+        `Happy reading,\n\n${nomAuteurAffiche(ctx)}`
       : `Merci d'avoir choisi ce livre. Il a été conçu pour être utile vite : lisez-le un ` +
         `chapitre à la fois, et faites les gestes proposés au fil des pages.\n\n` +
-        `Bonne lecture,\n\n${ctx.persona.penName}`,
+        `Bonne lecture,\n\n${nomAuteurAffiche(ctx)}`,
   });
 
   /**
@@ -605,6 +641,7 @@ export async function runEbookFabrication(
     select: { campaignCode: true },
   });
   const qr = await composerLesQrDuLivre({
+    ...placeDuQr(ctx),
     brand: ctx.options.brand,
     campaignCode: editionQr.campaignCode ?? undefined,
     siteBaseUrl: baseDuSite(),
@@ -702,7 +739,7 @@ export async function runEbookFabrication(
           : ctx.options.subtitle === undefined
             ? {}
             : { subtitle: ctx.options.subtitle }),
-        author: ctx.persona.penName,
+        author: nomAuteurAffiche(ctx),
         language: ctx.step.locale ?? "fr",
         description,
         publisher: EDITEUR,
@@ -752,6 +789,15 @@ export async function runEbookFabrication(
   writeFileSync(filePath, epub);
 
   checks.push(checkQr(ctx, qr));
+  checks.push(
+    ...controlesClarte(ctx, [
+      ...piecesAssemblees.map((p) => ({
+        nom: `epub:${p.kind}`,
+        contenu: `${p.title}\n${p.content}`,
+      })),
+      { nom: "epub:description", contenu: description ?? "" },
+    ]),
+  );
   // Le contrôle de longueur porte sur les pièces REMISES au générateur EPUB — celles de la
   // ligne `pieces:` ci-dessus — et non sur les `Chapter` en base : c'est le livre livré.
   const longueur = checkLongueur(ctx, piecesAssemblees);
@@ -848,7 +894,7 @@ function entreesPrint(
   return {
     title: ctx.options.title,
     ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
-    author: ctx.persona.penName,
+    author: nomAuteurAffiche(ctx),
     publisher: EDITEUR,
     language: ctx.step.locale ?? "fr",
     year: ctx.runDate.toISOString().slice(0, 4),
@@ -1016,6 +1062,7 @@ export async function runPrintFabrication(
     select: { campaignCode: true },
   });
   const qrPrint = await composerLesQrDuLivre({
+    ...placeDuQr(ctx),
     brand: ctx.options.brand,
     campaignCode: editionQrPrint.campaignCode ?? undefined,
     siteBaseUrl: baseDuSite(),
@@ -1026,6 +1073,15 @@ export async function runPrintFabrication(
   // Les mêmes pièces que celles remises à la chaîne print (`entreesPrint`) : le PDF
   // intérieur est un livre livré au même titre que l'EPUB, et il part au même kit.
   controles.push(checkLongueur(ctx, entreesPrint(ctx, glossaire).pieces));
+  controles.push(
+    ...controlesClarte(
+      ctx,
+      entreesPrint(ctx, glossaire).pieces.map((p) => ({
+        nom: `pdf:${p.kind}`,
+        contenu: `${p.title}\n${p.content}`,
+      })),
+    ),
+  );
 
   const dossierExports = getPaths().bookExports(ctx.bookId, edition.dossierLabel);
   mkdirSync(dossierExports, { recursive: true });
@@ -1483,6 +1539,23 @@ export async function runKdpKit(
     ...(rapportEink === undefined ? {} : { visualsBlackAndWhite: rapportEink.ok }),
   });
 
+  // Place « aucune » : la marque ne doit paraître dans AUCUN texte du kit (fiche Amazon, mots-clés,
+  // page auteur, plan de lancement, citations). Le kit ne s'écrit pas sinon.
+  const controleKit = controlesClarte(ctx, [
+    { nom: "kit:description", contenu: descriptionZ3 ?? "" },
+    { nom: "kit:mots-cles", contenu: motsCles.map((m) => m.phrase).join("\n") },
+    { nom: "kit:page-auteur", contenu: JSON.stringify(pageAuteur ?? {}) },
+    { nom: "kit:plan-de-lancement", contenu: JSON.stringify(plan ?? {}) },
+    { nom: "kit:citations", contenu: JSON.stringify(citations ?? {}) },
+  ]).filter((c) => c.blocking && !c.ok);
+  if (controleKit.length > 0) {
+    throw new BookForgeError(
+      "LLM_OUTPUT_INVALID",
+      `Kit refusé : ${controleKit.map((c) => `${c.check} — ${c.detail}`).join(" | ")}`,
+      { checks: controleKit },
+    );
+  }
+
   const manifeste = writeKdpKit(getPaths().kdpKit(ctx.bookId, edition.dossierLabel), {
     // Les pièces copiées dans le kit doivent VENIR de la racine des données : leurs chemins
     // sortent de la colonne libre `Export.filePath`, et le kit est le dossier que le README
@@ -1508,7 +1581,7 @@ export async function runKdpKit(
         : enFrancais && ctx.options.subtitle !== undefined
           ? { subtitle: ctx.options.subtitle }
           : {}),
-      author: ctx.persona.penName,
+      author: nomAuteurAffiche(ctx),
       publisher: EDITEUR,
       language: locale,
       editionLabel: edition.versionLabel,
@@ -1663,7 +1736,7 @@ export async function runWebPackage(
       // de titre et Author Central, ET la page d'autorité qui gouverne le `@id` du `Person`
       // (docs/13 §3 ter). Sans `pageUrl`, le `@id` retombe sur le slug dérivé du nom.
       author: {
-        name: ctx.persona.penName,
+        name: nomAuteurAffiche(ctx),
         ...(ctx.persona.pageUrl == null ? {} : { pageUrl: ctx.persona.pageUrl }),
         ...(ctx.persona.sameAs === undefined ? {} : { sameAs: [...ctx.persona.sameAs] }),
       },

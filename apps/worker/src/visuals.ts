@@ -70,6 +70,7 @@ import {
   visuelPlanifie,
   type RunContext,
 } from "./context";
+import { chapitresSansMarque, compterMarque, nomAuteurAffiche } from "./clarte/controles-marque";
 import {
   DessinARefaireError,
   consigneDuSchema,
@@ -1609,11 +1610,15 @@ function texteDeBloc(
  * couverture est le genre de faute qui ne se rattrape pas après impression.
  */
 function nomDePlume(ctx: RunContext): string {
+  // « clarte-1 » : le nom d'auteur du bref passe avant tout (4a.1-B).
+  if (ctx.options.chaine === "clarte-1" && ctx.launchBrief?.nomAuteur !== undefined) {
+    return nomAuteurAffiche(ctx);
+  }
   const z7 = ctx.outputs.get("Z7") as { authorName?: unknown } | undefined;
   if (typeof z7?.authorName === "string" && z7.authorName.trim().length > 0) {
     return z7.authorName.trim();
   }
-  return ctx.persona.penName;
+  return nomAuteurAffiche(ctx);
 }
 
 /**
@@ -1927,7 +1932,7 @@ export async function runCoverRender(
   const identite = {
     title: ctx.options.title,
     ...(ctx.options.subtitle === undefined ? {} : { subtitle: ctx.options.subtitle }),
-    penName: ctx.persona.penName,
+    penName: nomAuteurAffiche(ctx),
   };
 
   const violations = await runCoverInvariants({
@@ -2282,15 +2287,20 @@ const BRAND_PATTERN = /axion[\s-]?ia(?:\.com)?/gi;
  */
 export function runBrandControl(ctx: RunContext): BrandControlResult {
   let occurrences = 0;
+  // « clarte-1 », places « aucune » et « fin » : plafond 0 dans les chapitres, et un scan qui
+  // ne se laisse pas tromper par la casse, les tirets ou les espaces (insécables compris).
+  const sansMarque = chapitresSansMarque(ctx);
   for (const piece of ctx.pieces) {
-    occurrences += piece.content.match(BRAND_PATTERN)?.length ?? 0;
+    occurrences += sansMarque
+      ? compterMarque(piece.content, "")
+      : (piece.content.match(BRAND_PATTERN)?.length ?? 0);
   }
   const level = ctx.options.brand;
   // Le plafond vient de `plafondDeMentions` et de nulle part ailleurs : c'est la MÊME
   // fonction qui écrit la consigne envoyée au modèle (`interdits()`). Il valait 2 en dur
   // ici et 2 en dur là-bas ; le jour où l'un des deux bouge sans l'autre, le pipeline
   // demande une chose au modèle et en refuse une autre au scan.
-  const plafond = plafondDeMentions(level, ctx.options.brandMentions);
+  const plafond = sansMarque ? 0 : plafondDeMentions(level, ctx.options.brandMentions);
   if (occurrences > plafond) {
     throw new BookForgeError(
       "LLM_OUTPUT_INVALID",

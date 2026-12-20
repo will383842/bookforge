@@ -66,6 +66,7 @@ import {
   type RecetteStyle,
   type createLogger,
   type RunPlanStep,
+  nombreAnnonce,
 } from "@bookforge/shared";
 import {
   compilePrompt,
@@ -238,6 +239,12 @@ function controlerStructure(ctx: RunContext, promptKey: string, output: unknown)
   return defauts;
 }
 
+/** `{ nombreTitre }` quand le titre annonce un nombre, `{}` sinon (exactOptionalPropertyTypes). */
+function nombreDuTitre(titre: string): { nombreTitre?: number } {
+  const nombre = nombreAnnonce(titre);
+  return nombre === null ? {} : { nombreTitre: nombre };
+}
+
 /** Contrôle des fiches de clarté d'A4 ; rien à contrôler sans l'option. */
 export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
   if (ctx.options.chaine !== "clarte-1") return [];
@@ -247,6 +254,8 @@ export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
   const connues = histoiresConnues(ctx);
   const defauts = controlerFiches(lu.data, {
     histoiresConnues: connues,
+    // 4a.1-B : le nombre que le titre annonce (« 7 règles ») doit se retrouver dans `elementsTitre`.
+    ...nombreDuTitre(ctx.options.title),
     // 4a.3-B : la plage d'histoires de la recette, sans exiger plus que ce que R4 a fourni.
     ...(ctx.recette
       ? {

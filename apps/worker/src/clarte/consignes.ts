@@ -15,6 +15,7 @@ import {
   type RecetteStyle,
 } from "@bookforge/shared";
 import type { RunContext } from "../context";
+import { blocHomonymes } from "./controles-marque";
 import { neutraliser, recettePourPrompt } from "./recette";
 
 /**
@@ -189,6 +190,7 @@ export function consignesClarte(stepKey: string, ctx: RunContext): string | null
   if (ctx.options.chaine !== CHAINE_CLARTE_1) return null;
   const tension = ctx.mold.structure.allowsCrossChapterTension;
   const recette = ctx.recette ?? null;
+  if (stepKey === "S3") return `\n\n${blocHomonymes(ctx.options.title)}`;
   if (stepKey === "A4") {
     return `\n\n${BLOC_A4(tension, ctx.mold.structure.requiresAction, recette)}`;
   }
