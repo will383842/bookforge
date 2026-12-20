@@ -20,13 +20,49 @@ export const NOMS_JETONS_GITHUB = ["GH_TOKEN", "GITHUB_TOKEN"] as const;
 
 type Env = Record<string, string | undefined>;
 
-/** Tout l'environnement, sauf les secrets et les jetons GitHub (pour `docker`, `tar` et le reste). */
+/**
+ * Les variables AUTORISÉES pour `docker` et `tar` (PR 63, finitions point 6) : chemin, dossiers,
+ * langue, et ce que `docker` (CLI et compose) lit pour trouver son démon et sa configuration. Tout
+ * le reste est écarté, y compris un secret dont le nom n'existait pas encore : une liste d'exclusions
+ * laisserait passer le premier jeton ajouté plus tard au workflow.
+ */
+export const NOMS_AUTORISES = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "TZ",
+  "LANG",
+  "LANGUAGE",
+  "XDG_RUNTIME_DIR",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
+  "DOCKER_HOST",
+  "DOCKER_CONFIG",
+  "DOCKER_CONTEXT",
+  "DOCKER_TLS_VERIFY",
+  "DOCKER_CERT_PATH",
+  "DOCKER_API_VERSION",
+  "COMPOSE_PROJECT_NAME",
+  "COMPOSE_FILE",
+  "COMPOSE_PROFILES",
+  "COMPOSE_PATH_SEPARATOR",
+  "COMPOSE_ENV_FILES",
+] as const;
+
+/** Les réglages de langue `LC_*` (LC_ALL, LC_CTYPE, …) : jamais de secret sous ce préfixe. */
+const PREFIXE_LANGUE = /^LC_[A-Z_]+$/;
+
+/** L'environnement de `docker` et `tar` : la liste autorisée, rien d'autre (aucun secret, aucun jeton). */
 export function environnementSansSecrets(env: Env): Record<string, string> {
   const sortie: Record<string, string> = {};
   for (const [nom, valeur] of Object.entries(env)) {
     if (valeur === undefined) continue;
-    if ((NOMS_SECRETS as readonly string[]).includes(nom)) continue;
-    if ((NOMS_JETONS_GITHUB as readonly string[]).includes(nom)) continue;
+    if (!(NOMS_AUTORISES as readonly string[]).includes(nom) && !PREFIXE_LANGUE.test(nom)) continue;
     sortie[nom] = valeur;
   }
   return sortie;

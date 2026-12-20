@@ -24,18 +24,54 @@ const ENV = {
 };
 
 describe("environnement des processus enfants", () => {
-  it("sans secrets : tout le reste passe, aucune clé ni jeton du forfait", () => {
+  it("sans secrets : aucune clé ni jeton du forfait, le chemin et la maison passent", () => {
     const e = environnementSansSecrets(ENV);
     for (const nom of NOMS_SECRETS) expect(e).not.toHaveProperty(nom);
-    expect(e["DATABASE_URL"]).toBe("postgresql://x");
     expect(e["PATH"]).toBe("/usr/bin");
+    expect(e["HOME"]).toBe("/home/x");
+  });
+
+  it("liste AUTORISÉE (PR 63, finitions point 6) : un secret au nom inconnu ne passe pas", () => {
+    const e = environnementSansSecrets({
+      ...ENV,
+      STRIPE_SECRET_KEY: "sk_live_inconnu",
+      MON_NOUVEAU_JETON: "x",
+      OPENAI_API_KEY: "sk-autre",
+      AWS_SECRET_ACCESS_KEY: "aws",
+      NPM_TOKEN: "npm",
+    });
+    for (const nom of [
+      "STRIPE_SECRET_KEY",
+      "MON_NOUVEAU_JETON",
+      "OPENAI_API_KEY",
+      "AWS_SECRET_ACCESS_KEY",
+      "NPM_TOKEN",
+      "DATABASE_URL",
+    ]) {
+      expect(e).not.toHaveProperty(nom);
+    }
+  });
+
+  it("ce dont `docker` et `tar` ont besoin passe : chemin, dossiers, langue, contexte docker", () => {
+    const attendu = {
+      PATH: "/usr/bin",
+      HOME: "/home/x",
+      TMPDIR: "/tmp",
+      LANG: "fr_FR.UTF-8",
+      LC_ALL: "C.UTF-8",
+      TZ: "UTC",
+      XDG_RUNTIME_DIR: "/run/user/1000",
+      DOCKER_HOST: "unix:///var/run/docker.sock",
+      DOCKER_CONFIG: "/home/x/.docker",
+      COMPOSE_PROJECT_NAME: "bookforge",
+    };
+    expect(environnementSansSecrets({ ...ENV, ...attendu })).toMatchObject(attendu);
   });
 
   it("`docker` et `tar` ne reçoivent plus le jeton du workflow (PR 63, 2e passage, point 6)", () => {
     const e = environnementSansSecrets({ ...ENV, GITHUB_TOKEN: "autre-jeton" });
     expect(e).not.toHaveProperty("GH_TOKEN");
     expect(e).not.toHaveProperty("GITHUB_TOKEN");
-    expect(e["DATABASE_URL"]).toBe("postgresql://x");
   });
 
   it("`gh` : seulement chemin, maison, jeton du workflow et dépôt", () => {
