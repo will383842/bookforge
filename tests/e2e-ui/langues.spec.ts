@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PORT = process.env.BOOKFORGE_E2E_LANGUES ?? "4799";
@@ -55,6 +55,19 @@ test.beforeAll(async () => {
     await new Promise((r) => setTimeout(r, 500));
   }
 });
+
+/** Ouvre le choix des langues. Un geste fait avant l'hydratation est perdu : on le refait. */
+async function ouvrirAjout(
+  page: Page,
+  geste: (bouton: Locator) => Promise<void> = (bouton) => bouton.click(),
+): Promise<void> {
+  const bouton = page.getByTestId("ajouter-langue");
+  await expect(async () => {
+    if (await bouton.isVisible()) await geste(bouton);
+    await expect(page.getByLabel(/anglais/i)).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 test.afterAll(() => {
   if (serveur?.pid !== undefined) {
     try {
@@ -115,7 +128,7 @@ test.describe("langues", () => {
   }) => {
     const erreurs = surveillerConsole(page);
     await page.goto(TERMINE);
-    await page.getByTestId("ajouter-langue").press("Enter");
+    await ouvrirAjout(page, (bouton) => bouton.press("Enter"));
     // Déjà présentes ou pas prêtes : non sélectionnables.
     await expect(page.getByLabel(/anglais/i)).toBeDisabled();
     await page.getByLabel(/espagnol/i).check();
@@ -144,7 +157,7 @@ test.describe("langues", () => {
 
   test("titre non validé : refus nommé, texte saisi gardé", async ({ page }) => {
     await page.goto(TERMINE);
-    await page.getByTestId("ajouter-langue").click();
+    await ouvrirAjout(page);
     await page.getByLabel(/espagnol/i).check();
     await page.locator("#titre-es").fill("x".repeat(215));
     await page.getByTestId("lancer-langues").click();
@@ -161,7 +174,7 @@ test.describe("langues", () => {
     code: string,
     attendu: string,
   ): Promise<void> {
-    await page.getByTestId("ajouter-langue").click();
+    await ouvrirAjout(page);
     await page.getByLabel(langue).check();
     await page
       .getByTestId(`choix-${code}`)
@@ -217,7 +230,7 @@ test.describe("langues", () => {
     context,
   }) => {
     await page.goto(TERMINE);
-    await page.getByTestId("ajouter-langue").click();
+    await ouvrirAjout(page);
     await page.getByLabel(/espagnol/i).check();
     await page.locator("#titre-es").fill("Cultivar un huerto pequeño");
     await page.getByTestId("choix-es").getByLabel("Je valide ce titre.").check();
@@ -239,7 +252,7 @@ test.describe("langues", () => {
   test("390 px : aucun défilement horizontal, cibles tactiles", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(TERMINE);
-    await page.getByTestId("ajouter-langue").click();
+    await ouvrirAjout(page);
     await sansDebordement(page);
     await page.screenshot({ path: "test-results/langues-390.png", fullPage: true });
   });
