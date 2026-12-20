@@ -1317,6 +1317,7 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : fusion de `lot-1-clarte` ; E3 : la Fin de la recette règle la conclusion puis une seule phrase ouvre sur la suite (dernier chapitre : aucune) ; E2 : « Place du principe » concerne le chapitre, phrase d'ouverture à un seul sens ; E3 ne reçoit pas le champ « Ouverture » ; tests des textes complets d'E2 et d'E3 pour chaque style, test d'empreinte à règle réécrite, test d'intégration pour deux styles. `execute.ts`, `VERSION_CLARTE`, gabarits et ancienne chaîne inchangés.
 - Décisions : D-195 complétée.
 - Dette : test d'intégration non exécuté hors CI (pas de base locale) ; texte des règles toujours provisoire (essai 1.7).
+- Lot A2 (vague 8, passages entre chapitres) : partiel — `clarte/passages.ts` et son test, purs, numérotation par position ; non branché.
 - 4b.1-A1 (partiel) : `clarte/groupes.ts` + test (groupes de trois, vagues, arrêt prioritaire), module pur non branché ; reste A2-A4 et 4b.1-B.
 
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.

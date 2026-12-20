@@ -1118,3 +1118,62 @@ Quatre relectures : une OUI, trois NON. Migration, sauvegardes et ancienne chaî
 **Test général** : engendrer au moins 2 000 lignes à partir de gabarits (date, quantité, lexique du temps, français et anglais) et vérifier que toute correction acceptée qui change une date donne exactement la date d'un fait. Graine fixe, aucune dépendance nouvelle.
 
 **Reste du troisième passage** : ajouter le test de borne du point 9 (`g.debut <= cand.fin`, qui rougit avec `<`). D-190 est réécrite en une seule version. Le module n'est toujours branché nulle part.
+
+## PR 64, deuxième passage
+
+Relecture Opus de `09868f24` : points 2, 4, 5, 6, 7, 10, 11 bons. Trois défauts bloquants rejoués avec des juges simulés, plus trois mineurs. Cause commune : `accordPourLeTexte` conclut dès qu'un accord existe et qu'aucun refus ne porte sur le texte courant.
+
+**Arbitrage du pilote.** Tout ce qui suit vaut pour `clarte-1` seulement ; l'ancienne chaîne reste strictement identique.
+
+1. **Règle fermée : l'état de chaque juge BLOQUANT**, calculé par UNE fonction pure testée :
+   - `accepte` : son dernier verdict sur l'empreinte du texte courant a passé ou porte l'accord de Will ; ou, sans verdict sur ce texte, son dernier verdict (toutes empreintes) a passé.
+   - `refuse` : son dernier verdict (sur ce texte, sinon toutes empreintes) est un refus sans accord qui vaille pour le texte courant. Un accord donné sur un AUTRE texte ne vaut rien.
+   - `jamais_entendu` : aucun verdict.
+   - Seul l'accord donné sur un juge bloquant compte ; un accord sur `L-lecteur` ne change rien à la décision.
+2. **Quand conclure.** Tant que la dernière boucle permise n'est pas complète (tous les juges bloquants entendus), l'accord ne conclut JAMAIS : le flux normal reprend, les verdicts du même texte et de la même boucle sont repris sans repayer, un verdict accepté par Will y compte comme passé, et seuls les juges manquants sont appelés. Boucles épuisées et complètes : tous `accepte` → convergence avec `arbitrated: true` ; sinon arbitrage redemandé pour les seuls juges `refuse`, sans appel payé.
+3. **Jamais d'arbitrage sans bouton.** La liste des verdicts arbitrables vient de la même fonction pour le tribunal, la page qualité du Studio et `scripts/arbitrer-chapitre.ts`. Un accord périmé (texte changé depuis) redevient arbitrable. Chaque juge nommé dans une demande d'arbitrage doit avoir un verdict que l'écran ET le script savent accepter : à prouver par un test. Si le Studio ne peut pas importer la fonction du worker, la mettre dans un module pur de `packages/shared` (import relatif, jamais la racine côté navigateur).
+4. **M1** : en `clarte-1`, la W3 de fin de boucle a une clé distincte de la W3 d'entrée ; une coupure sur elle la fait rejouer avant de rejuger.
+5. **M2** : réglé par le point 3 (version restaurée d'une boucle antérieure : même réponse à l'écran et dans le script).
+6. **M3** : réglé par le point 2 (texte réécrit après l'accord : il est rejugé).
+7. **`readingContract`** : l'écart est ACCEPTÉ. L12 et `L-lecteur` lisent le texte seul, comme un vrai lecteur. Retirer « à confirmer » de D-196.
+8. **`runRejudgeDiff`** : vérifier s'il pose `paused_user` en cours de passage ; si oui et si `clarte-1` peut y arriver, même correction qu'au point 5 du premier passage ; sinon l'écrire dans D-196.
+
+**Tests rouges d'abord**, sur `runChapterTribunal` avec juges et base simulés :
+- B1 : boucle 1, L12 passe, H refuse, quota sur X ; OUI sur H ; reprise → X, V appelés, pas de convergence avant.
+- B2 : boucles épuisées, H et V refusent, texte retouché ; OUI sur V seul → H redemandé. Même cas avec un OUI sur `L-lecteur` seul → H et V redemandés.
+- B3 : OUI sur H, puis texte changé → arbitrage redemandé, ET un verdict arbitrable existe pour l'écran et pour le script ; le second OUI fait converger.
+- M1, M2, M3, un test chacun.
+- Un test général : toutes les combinaisons d'états de trois juges (passé, refusé, accepté sur ce texte, accepté sur un autre texte, jamais entendu) et de boucle (en cours, épuisée) ; invariants : jamais de convergence avec un juge bloquant refusé ou jamais entendu ; jamais d'arbitrage sans verdict arbitrable.
+
+## PR 56, cinquième passage
+
+Relecture Opus de `ae2a0982` : les 51 anciens contre-exemples sont refusés, les corrections banales passent. Trois trous restent, rejoués.
+
+**Arbitrage du pilote.** On ne rallonge pas les listes : on ferme. Un refus de trop est accepté, une date fausse non.
+
+1. **Le fait subit la même rigueur que le livre** (`datesDuFait`, `preuveDeDate`). Un fait ne prouve une date que si, cette date ôtée, il ne contient AUCUN mot du temps, AUCUN autre nombre de 1000 à 2100, et si `voisinFautif` appliqué au fait rend null. À refuser : « s'est tenu du 3 au 5 mai 2021 » ; « from May 3 to May 5, 2021 » ; « avant mars 2021 » ; « fin mars 2021 » ; « la veille du 4 mars 2021 » ; « après le 4 mars 2021 » ; « Fermé en 1990, le musée avait ouvert vers 1985 » ; « en 1250 av. J.-C. » ; « 1250 BC ».
+2. **Un nombre de 1000 à 2100 sans séparateur de milliers est TOUJOURS une année**, jamais une quantité, quel que soit le mot qui suit. Le changer hors d'une date canonique prouvée = refus. À refuser : « de 1914 à 1917 » → 1919 ; « from 1914 to 1917 » ; « entre 1850 et 1860, » ; « La Constitution de 1958 » → 1962 ; « tiré en 1500 exemplaires » → 2000. Pour les autres quantités, le mot qui suit doit être non vide, ni ponctuation, et identique dans le fait : mot vide = jamais une preuve.
+3. **Tout mot du temps gèle son voisinage** : la règle 4 s'applique aux deux mots de chaque côté de tout mot du temps reconnu, pas seulement des dates canoniques. À refuser : « Dix ans plus tard » → « plus tôt » ; « Two years later » → « earlier » ; « une dizaine d'années » → « une vingtaine d'années » ; « une dizaine de jours » → « une quinzaine de jours ».
+4. **Lexique** : ajouter « yesterday » et « tomorrow », plus, une seule fois et sans chercher l'exhaustivité : matin, soir, midi, minuit, morning, evening, noon, midnight, récemment, jadis, recently ; heure(s), minute(s), seconde(s), hour(s), minute(s), second(s) comme unités de durée.
+5. **Tests trompeurs** : `porte-temps.test.ts` (« deux dates dans un fait ») et `corrections-faits.test.ts` (« Mar 9, 2021 mêle deux faits ») sont refusés pour « plus d'un bloc ». Ne changer qu'un morceau (« 3 mars 2021 » → « 4 mars 2021 » ; « Mar 4, 2021 » → « Mar 9, 2021 ») et vérifier le DÉTAIL du refus.
+6. **Test général** : ajouter des gabarits de faits avec plage, qualificatif, année en « de AAAA », seconde année, et des phrases « plus tard / plus tôt ». Il doit rougir si on retire le point 1, 2 ou 3.
+7. **D-190** : écrire les limites restantes, sans les corriger : Moyen Âge/Renaissance, fêtes, nineties, mensuel/annuel, « centaine » → « dizaine », « moitié » → « quart », « mètres » → « kilomètres » quand seule l'unité est citée, champ `date` d'un fait dont la phrase ne parle pas de l'événement. Pour 5.5-B : `factId` obligatoire dès qu'une correction touche un nombre.
+
+Les corrections banales déjà acceptées par les tests le restent, sauf celles que les points 1 à 4 refusent expressément : les lister dans le compte rendu.
+
+## PR 61, deuxième passage
+
+Relecture Opus de `976afca8` : points 1, 2, 5, 6, 7, 8, 10, 11 bons. Restent les points 3, 4 et 9.
+
+**Arbitrage du pilote.**
+
+0. **D'abord** : fusionner `origin/lot-1-clarte` ; conflit attendu dans `execute.ts`, bloc `glossary` de `buildContext` : garder le `orderBy` de la PR 65, aussi dans `fabrication.ts`.
+1. **Une panne n'est pas un dessin impossible** (`execute.ts:1372`). Compter les seuls dessins refusés de l'étape, jamais `attempt`. Le compte doit survivre à une reprise (relu dans ce qui est déjà enregistré ; aucune migration). Test rouge : panne, panne, dessin impossible → nouvel essai, pas de retrait. Une police non chargée (`packages/visuals/src/modeles/controle.ts`) est une panne, pas un texte illisible.
+2. **Renvoi pur : règle fermée** (`schemas-livre.ts:63-70`). Une phrase n'est supprimée que si elle est ENTIÈREMENT un renvoi. Toute virgule, « et », « puis », « pour », « avant », « après », deux-points, point-virgule, second verbe ou mot hors de la forme exacte → la phrase est GARDÉE et signalée. Remplacer les « 12 à 20 mots quelconques » par des formes exactes de renvoi. Tests : « Regarde le schéma et débranche ton disque avant de continuer. » et « Regarde le schéma puis note tes trois copies sur une feuille. » restent, avec un signalement ; les quatre phrases du premier rapport gardent leur résultat. En cas de doute : garder.
+3. **Régénération** (`visuals.ts:741, 745, 830`) : un dessin impossible ou une mauvaise figKey compte un essai ; retrait après trois seulement.
+4. **Tout retrait laisse une trace lisible** : un AppEvent à CHAQUE retrait, avec la raison, en phrase simple ; adapter le test `:871`. Ajouter une phrase pour `CONTROLE-SCHEMAS` dans `apps/studio/src/lib/narration.ts`, plus un test qui vérifie que toute étape du plan `clarte-1` a sa phrase.
+5. **Graphiques** (`visuals.ts:220-233`) : même ordre sûr que les schémas (fichier temporaire, `approved` remis à faux, renommage), avec test.
+6. **Reprise juste après « replier-sur-gabarit »** (`visuals.ts:811`) : retirer sans régénérer, donc sans repayer.
+7. **Empreinte** (`visuals.ts:979`) : calculée sur le texte APRÈS les retraits de l'étape, pour ne pas rejuger un schéma non ciblé.
+8. **Verdict `passed: true` avec une décision autre que « accepter »** : même réponse sur le moment et à la reprise, par une seule fonction : refusé.
+9. Figure refusée par I2 puis reproposée en nouvelle édition : limite acceptée, l'écrire dans D-197. Corriger le corps de la PR (le piège chiffre-schéma est fait).
