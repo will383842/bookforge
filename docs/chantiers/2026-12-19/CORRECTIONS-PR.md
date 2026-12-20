@@ -1327,3 +1327,46 @@ Audit Opus de `31bf260` : OUI, aucun bloquant, aucune sous-estimation sur enviro
 5. **M2** : ajouter `simulation-argent.test.ts` à `exigences` de `gate.yml`.
 6. **M6** (`executeur.ts`) : `environnementSansSecrets` part d'une liste de variables AUTORISÉES (chemin, dossiers, langue, et ce dont `docker` et `tar` ont besoin), au lieu d'une liste d'exclusions. Test : un secret au nom inconnu ne passe pas.
 7. **D-194** à jour : marque avant dépôt, une provision par archive ouverte, point 5 corrigé, et la limite chiffrée (dernière archive illisible ET un appel unique de plus de 12 $ environ : le connu peut manquer). Dire si un appel peut réellement atteindre ce montant avec les réserves actuelles, calcul à l'appui.
+
+## PR 56, dixième passage
+
+Relecture Opus de `ebd4e23` : NON. Sept points, un commit par point, test rouge d'abord. Les règles du neuvième passage restent en vigueur.
+
+1. **Ancre restée double (bloquant)** : `corrections-faits.ts` l.740-763. Si aucune correction automatique ne rend l'ancre unique en étant retirée seule, `victime` vaut `undefined` et rien n'est écarté. Correctif : écarter en `passage-ambigu` toutes les corrections automatiques du chapitre dont la zone touche l'ancre ou la proposition (sinon la plus proche), recommencer ; s'il ne reste plus de correction et que l'ancre n'est toujours pas unique, retirer la proposition (motif `passage-ambigu`). Test : `"Voir Dupond ici.\n\nVoir  Dupond ici.\n\nVoir Dupond  ici."` avec un nom propre à valider et deux corrections d'espaces.
+2. **Adresse coupée (bloquant)** : l.541. `ADRESSE` ne regarde que le passage et la proposition. Correctif : chercher les adresses (expression globale) sur la ligne entière (`ligneAvant`) ; dès qu'une adresse touche `[debut, fin[`, « à valider » sans typographie. Tests : morceau d'adresse avec `?`, avec `;`, et sans préfixe (`exemple.fr/page?ref=abc`).
+3. **Point 2 du neuvième passage pas fait** : l.104-118, 289-320, 505-540. Retirer `ABREVIATIONS`, `pointAbrege`, `desequilibre`, le refus « point au milieu d'une phrase » et `garderPonctuationFinale` : la proposition de W5 passe telle quelle en « à valider ». Garder seulement le refus du double point s'il sert encore. Donner le nombre de lignes avant/après.
+4. **Documents** : PROGRESS.md et D-190 remis d'accord avec le code (abréviations, équilibre, ancre toujours unique).
+5. **Test sans preuve** : « rejouée, correction automatique » (l.1690 environ). Prendre une correction automatique dont l'`after` brut contient le `before`, et montrer qu'il rougit quand on neutralise `rejouee`.
+6. **Couverture perdue** : remettre un test où une correction automatique rend l'ancre d'une autre double et est élargie (l.721-727), avec deux corrections typographiques dans des paragraphes différents.
+7. **Oracle** : `a-valider.general.test.ts` joue aussi des cas par `preparerCorrections` (adresses partielles, `?` et `;`), avec la même assertion : lettres, chiffres, signes et adresses identiques après les corrections automatiques.
+
+Note pour les tests locaux : `@bookforge/shared` doit être résolu (installer les dépendances à la racine).
+
+## PR 64, cinquième passage
+
+Relecture Opus de `aba3779` : NON. B1 est corrigé et prouvé, m2 aussi, l'argent est sûr. Restent 6 points.
+
+**Arbitrage du pilote.**
+
+1. **Durée (point 4 du quatrième passage, pas fait)** : remettre 2000 parcours par défaut dans `parcours.integration.test.ts` tant que la version en mémoire n'existe pas. Puis sortir la fonction `parcours` et ses assertions dans un module commun ; l'utiliser (a) dans un test UNITAIRE avec un faux client Prisma en mémoire (`verdict` findMany/create/updateMany, `llmCall`, `stepState`, `pipelineRun`, sauvegarde du chapitre, même passerelle simulée), 2 000 parcours ou plus, graine 20261220 ; (b) dans le test PostgreSQL avec 200 parcours et un délai de 90 000 ms. Mêmes assertions des deux côtés. Le test unitaire va dans `exigences` de `gate.yml` s'il y a une liste pour les unitaires, sinon rien.
+2. **m1, test sans preuve** (`tribunal-reprise.integration.test.ts` ~1371) : créer les `deps` hors du `try`, attendre exactement `ILLEGAL_TRANSITION` (« Boucle de Tribunal épuisée »), puis `appels(deps, TOUS_LES_JUGES) === 0` sur ces `deps`, `pausedReason` et statut du run inchangés.
+3. **m3 et m4 dans D-196**, une ligne chacun, comme limites connues : m3 = si l'auteur revient exactement à l'ancien texte après un accord, le juge concerné peut être repayé (l'accord change d'empreinte) ; m4 = si le worker s'arrête entre l'accord et la relance, la commande rejouée échoue (« déjà accepté ») et le run reste en pause ; `resume-run` accepte `paused_user`, donc pas d'impasse.
+4. **Contrôle « un appel par juge et par texte »** (`parcours.integration.test.ts` ~548) : isoler exactement le texte du chapitre dans le prompt (bornes du gabarit) et prendre la clé `${juge}|${empreinteTexte(texteDuChapitre)}`, sans signature ni suite du prompt. Test : il rougit si un juge est payé deux fois sur le même texte.
+5. **m5, cas restant** (`tribunal.ts` ~457) : passer `clarte && derniereBoucle > MAX_JUDGE_LOOPS` à `demanderArbitrage` dans la branche « `derniereBoucle >= MAX_JUDGE_LOOPS` ». Test : relecture complète refusée, puis reprise simple : le message garde « et une relecture du texte retouché ».
+6. **Boucle sans changement (décision du pilote, argent)** : en `clarte` seulement, si après les passes le texte est identique et qu'aucune passe n'a rien changé (toutes abstenues), ne pas rejouer W1 et W3 sur le même texte : demander l'arbitrage tout de suite. L'ancienne chaîne garde son comportement. Test rouge d'abord (toutes les passes s'abstiennent : une seule boucle payée, puis arbitrage). Une ligne dans D-196.
+
+Un commit par point, test rouge d'abord, aucune nouvelle PR, Prettier sur les fichiers touchés.
+
+## PR 56, onzième passage
+
+Relecture Opus de `fdefbc2` : NON, un seul bloquant. Les 7 points sont faits, 278 tests verts, chaque mutation rougit son test.
+
+**Arbitrage du pilote.**
+
+1. **Bloquant, débuts d'adresse** (`corrections-faits.ts` ~121, `ADRESSE`) : seuls `http`, `https`, `ftp` et `www` sont reconnus. « Voir  git://depot.fr/x ici. » devient « git ://… », « tel:+33123 » devient « tel :+33123 ». Élargir : `\b\p{L}[\p{L}\p{N}+.-]*:\/\/\S+` et `\b(?:mailto|tel|sms|geo|urn|data|magnet|xmpp):\S+`. En plus, dans `toucheUneAdresse` : un `:` collé à un caractère autre qu'une espace (`/`, `+`, chiffre, lettre) au bord du passage → « à valider ». Tests : `git://`, `tel:`, `mailto:` dans les tests du point 2 et dans l'oracle de `a-valider.general.test.ts`.
+2. **Contrôle final des ancres** (boucle ~628-739) : après la boucle, refaire un contrôle de chaque ancre en attente sur le texte corrigé ; si l'une est double, retirer la proposition en `passage-ambigu` (le motif existant). La branche ~711-720, qui ne peut pas s'exécuter, est retirée ou devient ce contrôle final. Test qui force le cas (borne de boucle épuisée, par exemple en la rendant injectable dans le test).
+3. **Double ponctuation** (~465-470) : refuser aussi devant `?`, `!`, `…` (`/[.!?…]/.test(contenu.charAt(fin))`), avec un test ; motif ou détail « double ponctuation » au lieu de `phrase-incomplete` si le type le permet sans toucher `packages/shared`, sinon le détail seulement.
+4. **Point 5 du dixième passage** : ajouter le même cas passé par `preparerCorrections` si c'est simple ; sinon le dire dans PROGRESS.
+5. **D-190 et PROGRESS** : une demi-phrase par point, exactes (débuts d'adresse reconnus, contrôle final des ancres, double ponctuation).
+
+Un commit par point, test rouge d'abord, Prettier sur les fichiers touchés.

@@ -1,0 +1,31 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "envie",
+      "score": 9,
+      "reason": "Grille « Envie de continuer » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    },
+    {
+      "criterion": "passage-ennuyeux",
+      "score": 9,
+      "reason": "Grille « Passage ennuyeux » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    },
+    {
+      "criterion": "rythme",
+      "score": 9,
+      "reason": "Grille « Rythme » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "envie",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "chapitre",
+      "explanation": "Remarque mineure, citée mot pour mot.",
+      "suggestion": "Aucune urgence."
+    }
+  ],
+  "strengths": ["Texte clair et concret."],
+  "summary": "Verdict de jeu d'essai, sans valeur de qualité."
+}

@@ -1815,12 +1815,22 @@ const arbitrateVerdict: CommandHandler = async (deps, payload) => {
     };
   }
 
-  const { overridden } = await arbitrateVerdicts(deps.prisma, {
-    runId: verdict.runId,
-    targetId: verdict.targetId,
-    judgeKeys: [verdict.judgeKey],
-    accept: true,
-  });
+  let overridden: number;
+  try {
+    ({ overridden } = await arbitrateVerdicts(deps.prisma, {
+      runId: verdict.runId,
+      targetId: verdict.targetId,
+      judgeKeys: [verdict.judgeKey],
+      verdictId: verdict.id,
+      accept: true,
+    }));
+  } catch (error) {
+    // Un accord visant un verdict qui n'est plus décisif : refus clair, rien n'est posé.
+    if (isBookForgeError(error) && error.code === "ILLEGAL_TRANSITION") {
+      return { status: "failed", message: error.message };
+    }
+    throw error;
+  }
 
   const run = await deps.prisma.pipelineRun.findUniqueOrThrow({
     where: { id: verdict.runId },

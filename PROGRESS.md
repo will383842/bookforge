@@ -1149,7 +1149,7 @@ Fait : seed à 56 ; pire cas sans continuation pour un juge sans outil, refus ch
 
 ## 2026-12-19 — 3.2-a, corrections de la PR 20
 
-Fait : motifs de secrets longs, finale-* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
+Fait : motifs de secrets longs, finale-\* protégée, réessais réseau, schéma vidé à la restauration, base limitée au livre annoncé, 404 vérifié, marque rejouable, dump tronqué, tar relatif, migrations lues en base (voir D-164). Dette : test PostgreSQL réel non exécuté localement (contrôle complet).
 
 ## 3.8b — Source GitHub de la console (branche claude/tache-3-8b-source-github)
 
@@ -1332,6 +1332,29 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Local : PostgreSQL 16 et Redis en paquets locaux (`PGPASSWORD` indispensable pour `pg_dump`) ; prettier, typecheck, eslint et vitest des fichiers touchés ; aucun workflow lancé.
 - Non vérifié : suite complète du dépôt et `pnpm gate` ; `gate.yml` non exécuté (garde d'intégration relue seulement) ; `livre.yml` jamais exécuté.
 - Dette : appel unique de plus de 12 $ avec dernière archive illisible (D-194 g) ; refus qui termine le travail non sauvegardé.
+## 5.2-B — tribunal de chapitre en clarte-1 (D-196)
+
+- Fait : migration `Verdict.textHash` (seule migration ouverte) ; `clarte/juges.ts` (juges, contextes, empreinte unique, passes) ; `runChapterTribunal` : verdict valable seulement pour le texte jugé, reprise exacte, compteur de boucles conservé, arbitrage sans appel payé après trois boucles ; `textHash` aussi sur pièces, re-jugement et double jury ; tests rouges avant le code, `tribunal.integration.test.ts` ajouté à la liste de `gate.yml`.
+- Décisions : D-196 (écarts : table des passes reportée par équivalence, recette locale en attendant 4a.3-B).
+- Dette : `PASS_BY_JUDGE` à compléter dans `packages/tribunal` ; `recettePourPrompt` à brancher après 4a.3-B ; seuils réels et `L-lecteur` bloquant ou non après l'étalonnage 1.7.
+
+## 5.2-B — corrections de la PR 64 (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (conflits `gate.yml`, `DECISIONS.md`, `PROGRESS.md`, `tribunal.ts`, `chaine.integration.test.ts` : les deux côtés gardés) ; accord de Will daté par le texte présenté ; empreinte sur le texte enregistré ; passes dues rejouées après une pause ; W3 d'entrée sans reprise sur texte traité ; re-jugement hors boucles du chapitre ; harmonie par position ; rapport qualité et Studio qui connaissent les juges et les textes de `clarte-1` ; tests de branchement. Un test rouge avant chaque correction, le scénario joué aussi en ancienne chaîne (témoin). `tribunal-reprise.integration.test.ts` ajouté aux exigences de `gate.yml`.
+- Décisions : D-196 complétée (dont l'interprétation du point 9 sur `readingContract`).
+- Dette : `PASS_BY_JUDGE` et `recettePourPrompt` comme avant ; si Will retouche le texte après son accord, le chapitre revient à l'arbitrage (pas de quatrième boucle).
+
+## 5.2-B — corrections de la PR 64, deuxième passage (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (seul `PROGRESS.md` en conflit, les deux côtés gardés) ; état de chaque juge bloquant en fonction pure (`packages/shared`), l'accord ne conclut que boucles épuisées et complètes, arbitrables communs au tribunal, au Studio et au script, W3 d'entrée à clé distincte ; tests B1, B2 (deux cas), B3, M1, M2, M3 et test général des 375 combinaisons, chacun avec son témoin ancienne chaîne quand il existe.
+- Décisions : D-196 complétée (`readingContract` accepté, `runRejudgeDiff`, périmètre des douze anciens juges).
+- Dette : aucune nouvelle ; `PASS_BY_JUDGE` et `recettePourPrompt` comme avant.
+
+## 5.2-B — corrections de la PR 64, troisième passage (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (aucun conflit) ; D2 (`ecarterChapitreUn` neutralise `W3:chapitre:1:entree`) ; empreinte unique normalisée (fins de ligne, espaces finaux, typographie) ; D3 (un seul départage `decideAvant`, accord posé sur le verdict offert par `verdictsArbitrables`, sinon refus avec message) ; D1 (relecture d'un texte retouché, sans correction, jamais d'arbitrage sans bouton) et D4 (message d'arbitrage = juges du texte gardé) ; 2 000 parcours à graine fixe sur `runChapterTribunal` (rouge si D1 est désactivé ; ils ont aussi trouvé et fait corriger un juge payé deux fois pour un même texte entre deux boucles) ; D-196 mise à jour. Tests rouges d'abord ; aucune migration.
+- Décisions : D-196 complétée. Anciens tests B2, B3 et « retouché avant/après l'accord » réécrits : la règle du 3e passage remplace celle du 2e (un texte retouché est relu, pas arbitré sans appel).
+- Dette : le test de parcours dure ~7 min (2 000 parcours) : à découper en plusieurs fichiers si le gate dépasse son budget ; ses aides de test copient celles de `tribunal-reprise.integration.test.ts`. Les D1 et D4 sont dans un même commit.
 
 ## 4a.3-B — la recette de style dans les demandes (D-195)
 
@@ -1347,5 +1370,75 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Lot A2 (vague 8, passages entre chapitres) : partiel — `clarte/passages.ts` et son test, purs, numérotation par position ; non branché.
 - 4b.1-A1 (partiel) : `clarte/groupes.ts` + test (groupes de trois, vagues, arrêt prioritaire), module pur non branché ; reste A2-A4 et 4b.1-B.
 
+## 5.5-A1 — corrections PR 56, quatrième passage (la porte du temps)
+
+- Fait : section « PR 56, quatrième passage ». Tests rouges d'abord (32 refus, accepts, borne `g.debut <= cand.fin` du point 9, qui rougit avec `<`), puis `porte-temps.ts` (`porteDuTemps`, branchée avant tous les contrôles de valeurs de `corrections-faits.ts`), puis le test général (2 400 lignes engendrées, graine fixe, sans dépendance). Retirés : `refusDate`, repérage en vrac des mois, années lues comme quantités.
+- Décisions : D-190 réécrite en une seule version (porte du temps, lectures retenues). Tests anciens changés parce que la section les contredit : mots de remplissage « Début »/« Fin »/« il y a » (mots du temps), dates en chiffres, « en année » et « mois année » sans fait de même forme, « Mars », « sept », « march », « may », « J.-C. », deux blocs dans une date.
+- Dette : branchement (partie B) ; refus de trop assumés (paragraphe entier = ligne, mots courants du lexique comme « an », « jour », « fin ») ; `datesDe` à retirer au branchement.
+
+## 5.5-A1 — corrections PR 56, troisième passage (une règle pour les dates)
+
+- Fait : les 11 points de « PR 56, troisième passage », un test rouge avant chaque correction, un commit par point. `datesDe` et une seule règle (dates de la ligne avant/après, chaque date nouvelle = UN fait) ; mars/mai/sept/march/may selon la langue et la casse ; autres langues refusées pour les dates, mois et années ; année ≠ quantité ; nombres lus d'un bloc selon la langue, signe et « % » ; mot déjà dans le passage jamais nouveau ; point au milieu d'une phrase, équilibre, NFC ; saisons et jours en lettres.
+- Décisions : D-190 réécrite en une seule version. Deux tests anciens contredisaient la section et ont été changés : « mois seul des faits accepté » (devenu refusé) et « nom propre gardé du passage refusé » (devenu : un mot du passage n'est jamais nouveau, un nom inventé reste refusé).
+- Dette : branchement (partie B) ; refus de trop assumés (voir D-190).
+
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
 - Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
+
+## PR 64 — quatrième passage (D-196 mise à jour)
+
+- Fait : fusion de `lot-1-clarte`. B1 : en `clarte-1`, un verdict resservi d'une autre boucle est recopié à la boucle courante (aucun appel), une reprise ne repaie plus W1 ni W3 (test rouge d'abord : L12 et H refusent, W1 et W3 s'abstiennent, arbitrage, trois reprises, OUI sur un seul juge : 0 appel, texte inchangé). Parcours : abstentions tirées, APPELS comptés par juge et par texte, passes payées après arbitrage = 0 ; 200 parcours par défaut sur PostgreSQL (~40 s), 2 000 rejoués une fois en local (368 s, verts) et 600 (122 s). m1 (relecture limitée à `clarte`), m2 (pas de rejeu de passes au retour à un ancien texte), m5 (message « après 3 boucles et une relecture du texte retouché ») avec tests rouges d'abord. Typecheck du worker, eslint et prettier sur les fichiers touchés : propres. Tests worker + shared : 2 376 verts, 3 échecs de `visuals.casseur.test.ts` (Chromium absent à la révision attendue, identiques avant mes changements) ; tests clarte et tribunal verts en local (PostgreSQL 16 et Redis en paquets locaux).
+- Non fait : la base simulée en mémoire (2 000 parcours ou plus en test unitaire, mêmes assertions que PostgreSQL) — elle exige de simuler `buildContext`, la passerelle simulée et ses journaux ; le test PostgreSQL à 200 parcours est en place. m3 et m4 : leur détail n'est pas dans le dépôt, la ligne de limite connue reste à rédiger. Un commit par point n'a pas été tenu à la lettre pour m1, m2, m5 (un seul commit, trois tests rouges d'abord).
+- Non vérifié : le gate complet (`gate-en-routine.sh`, lint et typecheck de tout le dépôt, autres paquets) n'a pas été joué ; aucun workflow GitHub lancé.
+
+## PR 64 — cinquième passage (D-196 mise à jour)
+
+- Fait : fusion de `lot-1-clarte`. Point 2 (m1) : le témoin « ancienne chaîne » crée ses `deps` hors du `try`, attend exactement `ILLEGAL_TRANSITION` (« Boucle de Tribunal épuisée »), zéro appel, `pausedReason` et statut inchangés. Point 5 (m5) : la branche « `derniereBoucle >= MAX_JUDGE_LOOPS` » dit « et une relecture du texte retouché » (test rouge d'abord : relecture complète refusée, puis reprise simple). Point 3 : m3 et m4 en limites connues dans D-196. Point 6 : en `clarte-1`, si les passes laissent le texte identique, l'arbitrage est demandé tout de suite (une seule boucle payée) et une reprise simple ne repaie rien ; ancienne chaîne inchangée (témoin). Le test B1 existant (L12 et H, abstentions) attend maintenant 1 boucle au lieu de 3 : c'est la conséquence voulue de la décision, pas un affaiblissement. Points 1 et 4 : parcours et assertions sortis dans `parcours-commun.ts` ; banc en mémoire (`parcours.memoire.test.ts` + faux client Prisma `faux-prisma-memoire.ts`, 2 000 parcours, graine 20261220, ~20 s) et banc PostgreSQL à 200 parcours (délai 90 000 ms, ~55 s). Le banc en mémoire rougit si l'on casse l'idempotence par juge (mutation essayée). Point 4 : clé `juge|empreinte du texte du chapitre`, texte pris entre les bornes du gabarit, 5 tests unitaires. `parcours.memoire.test.ts` ajouté aux exigences de `gate.yml`. Typecheck, eslint, prettier propres ; PostgreSQL 16 et Redis locaux.
+- Non fait : un commit par point n'est pas tenu pour 1 et 4 (un seul commit, le point 4 vit dans le module commun). Le test rouge du point 2 n'est pas un test rouge au sens strict (il durcit un témoin déjà vert).
+- Non vérifié : le gate complet (`gate-en-routine.sh`, Playwright, epubcheck) ; aucun workflow GitHub lancé.
+
+## 5.5-A1 — corrections PR 56, cinquième passage (on ferme, on ne rallonge pas)
+
+- Fait : les 7 points de « PR 56, cinquième passage », un test rouge avant chaque correction, un commit par point. Le fait subit la même rigueur que le livre (`faitNet`) ; un nombre de 1000 à 2100 sans séparateur est toujours une année ; un mot vide ne prouve jamais une quantité ; tout mot du temps gèle ses deux voisins ; lexique élargi ; deux tests trompeurs refaits (détail vérifié) ; test général étendu, il rougit sans les points 1, 2 ou 3 (vérifié par mutation).
+- Décisions : D-190 complétée en une seule version, avec les limites restantes (Moyen Âge, fêtes, fréquences, centaine/dizaine, unités citées seules, champ `date` hors sujet) et la consigne pour 5.5-B (`factId` obligatoire dès qu'un nombre change). Tests anciens changés parce que la section les refuse expressément : « 1500 élèves » vers « 1950 élèves » devenu « 500 » vers « 950 » (2 tests) ; « Paris » / « il est allé à Paris hier », « He may leave » et « Mars attaque la Terre » : mot corrigé éloigné du mot du temps (4 tests).
+- Dette : branchement (partie B) ; refus de trop assumés (voir D-190).
+
+## 5.5-A1 — corrections PR 56, sixième passage (simplification : « à valider »)
+
+- Fait : les 7 points de « PR 56, sixième passage ». Tests d'abord (`a-valider.test.ts`, contre-exemples B1 à B8 et « plus rares »), puis `a-valider.ts` (règle unique en cinq conditions, lexique du temps et des nombres de toutes les langues). Nouveau motif `a-valider` avec ses champs (`aValider`: position, passage, proposition, factId, phraseFait, source) ; `verifierCorrections` garde ces constats dans `restants`. Code retiré : `porte-temps.ts` et ses deux fichiers de tests, dates canoniques, `datesDe`, contrôle des nombres, mots à majuscule, refus des autres langues (devenu la condition 5). Les « Pour 5.5-B » ne sont pas codés.
+- Preuve condition par condition : `a-valider.general.test.ts` (2 400 lignes, graine 190) donne 0 violation avec les cinq conditions ; en retirant UNE condition (paramètre de test `sans`), il rougit : condition 1 → 684 violations, 2 → 317, 3 → 48, 4 → 39, 5 → 37. Le test bascule sur ces cinq cas tous les jours : il échoue si une condition devient sans effet.
+- Décisions : D-190 réécrite, courte (règle, motif, automatique, limites). Anciens tests qui attendaient une date, un nombre ou une durée posés attendent `a-valider` (changement de règle décidé, pas un affaiblissement) ; les tests de règles supprimées (dates canoniques, mots courants, nombres un à un, saisons) sont retirés avec leur code ; les tests de structure (ponctuation, chevauchement, ancrage) utilisent un nom propre comme véhicule et citent le premier fait par défaut (`prep`). Trois lignes hors sujet changées par le formateur (`back.*`, `J-F*`, `finale-*`) rétablies.
+- Dette : branchement (partie B) et écran de qualité (5.5-B) ; beaucoup de corrections partent chez l'auteur (voulu) ; 24 tests déjà ignorés dans `apps/worker/src/clarte` avant ce passage, non touchés.
+
+## 5.5-A1 — corrections PR 56, septième passage (liste fermée : trois cas automatiques)
+
+- Fait : les 7 points. Tests rouges d'abord (`a-valider.test.ts`, tous les contre-exemples de la section, positifs guillemets/apostrophes/« Dupond » → « Dupont »), puis `a-valider.ts` réécrit en liste fermée (217 lignes au lieu de 358 ; conditions, `ORDRE_NEGATION`, mots-outils, romains, nombres en lettres retirés ; le lexique du temps ne sert plus qu'au cas 2). `corrections-faits.ts` : `aValider` rend aussi `avant`/`apres` (ancre unique) ; une correction automatique dans la phrase d'une proposition en attente est retenue en « à valider » ; la proposition normalisée (`after`) est jugée, pas le texte brut. D-190 réécrite.
+- Preuve : `a-valider.general.test.ts`, 3 000 corrections (graine 190, fr/en/de), oracle écrit à part ; 0 violation, et rien de permis n'est perdu. Mutations essayées (chaque condition retirée seule rougit le test) : `typo-identique`, `typo-chiffre`, `nom-un-mot`, `nom-majuscule`, `nom-sans-chiffre`, `nom-longueur`, `nom-une-lettre`, `nom-dans-fait`, `nom-ancien-absent`, `nom-pas-debut`, `nom-pas-temps`, `nom-langue`. La condition « un fait existe » n'est pas une mutation à part : elle est impliquée par « le nouveau mot figure dans le fait ».
+- Tests dont l'attente a changé (consigne) : « …, un record mondial » (atténuation d'un nom) attend maintenant `a-valider` avec ancre appliquée. Tests gardés automatiques en changeant leurs données vers un nom propre à une lettre (Aldo → Aldi, Ario → Aria…) : localisation, apostrophe, ponctuation finale, chevauchements, ancre unique. Tests de `verifierCorrections` (nouveau texte contenant l'ancien, double application) : plan écrit à la main, car cette correction n'est plus automatique.
+- Vérifié en local : tsc (apps/worker), eslint (clarte), prettier, vitest `apps/worker/src/clarte` (840 verts, 24 ignorés déjà avant : base absente).
+- Non fait : branchement (partie B) et écran de qualité (5.5-B). Non vérifié : `pnpm gate` complet, tests des autres paquets, aucun workflow GitHub lancé.
+
+## 5.5-A1 — corrections PR 56, huitième passage (le nom propre n'est plus automatique)
+
+- Fait : les 7 points. Deux cas automatiques seulement (typographie, suppression d'une phrase) ; `a-valider.ts` passe de 217 à 94 lignes (plus de nom propre, lexique du temps, `debutDePhrase`, « oe »/« œ »). Retenue au paragraphe (la ligne) au lieu de la phrase, sans découpage à « M. » ; suppression à bords incertains (abréviation, lettre seule + point) « à valider » ; ancre vérifiée sur le texte après les corrections automatiques, élargie, sinon la correction automatique est refusée (`passage-ambigu`) ; `proposition` garde la proposition d'origine. Contre-exemples remis (XIVe, avant/après, allemand, BC…) et nouveaux (tiret de dialogue, guillemet fermant, gras, « plan B. », siècles et rois, Million/Billion, « M. Martin », ancre double), tous aussi par `preparerCorrections`. « Dupond » → « Dupont » est un test « à valider ».
+- Mutations essayées, toutes rouges : virgule dans la normalisation, « oe » rétabli, retenue par phrase au lieu de la ligne, position du chapitre ignorée, ancre sans les corrections automatiques (pour une proposition et pour une correction), bords incertains ignorés ; plus chaque condition du cas 1 retirée seule (général). Deux trous de la liste n'existent plus : `{ chapitre: contenu }` (option supprimée) et la retenue de proche en proche (une passe suffit au niveau du paragraphe).
+- Décisions : D-190 mise à jour, courte (aucune nouvelle PR). Anciens tests qui posaient « Dupond » → « Dupont » seul : refaits avec une espace en double (typographie pure).
+- Vérifié en local : tsc (apps/worker), eslint, prettier, vitest `apps/worker` (voir fin de session). Non fait : branchement (partie B), écran de qualité (5.5-B). Non vérifié : `pnpm gate` complet, tests des autres paquets, aucun workflow GitHub lancé.
+
+## 5.5-A1 — corrections PR 56, neuvième passage (une seule correction automatique : la typographie)
+
+- Fait : les 6 points. Toute suppression est « à valider » avec le passage exact ; code de fin de phrase, abréviations, équilibre, `incertain` et `positionsARelire` retirés (`corrections-faits.ts` : 914 → 821 lignes, 844 avec les nouveaux garde-fous). Adresses web et e-mails : jamais de typographie, à valider. Ancre plus unique : on écarte la correction dont le retrait la rend unique, le motif nomme la proposition. Tests : exemples de la relecture, virgules, oracle durci (points, virgules, tirets identiques), mutations rouges (retenue au paragraphe, boucle d'ancre, choix de la victime, `rejouee`) ; aucun ancien test retiré.
+- Décisions : D-190 mise à jour (aucune nouvelle PR). Le contrôle « ancre unique » est redondant avec `rejouee` : mutation équivalente, assumée.
+- Vérifié en local : voir fin de session. Non fait : branchement (partie B), écran 5.5-B. Non vérifié : `pnpm gate` complet, aucun workflow GitHub lancé.
+
+## 5.5-A1 — corrections PR 56, dixième passage (ancre double, adresses, code retiré pour de bon)
+
+- Fait : les 7 points, un commit par point, test rouge d'abord. (1) Ancre restée double : on écarte toutes les corrections automatiques qui touchent l'ancre ou la proposition (sinon la plus proche), puis la proposition elle-même s'il n'en reste aucune (`passage-ambigu`). (2) Adresses cherchées sur la ligne entière, avec ou sans préfixe : un morceau d'adresse (`?`, `;`) est « à valider » sans typographie. (3) Retirés pour de bon : `ABREVIATIONS`, `pointAbrege`, `desequilibre`, `garderPonctuationFinale`, refus « point au milieu d'une phrase » (le neuvième passage ne l'avait pas fait) ; la proposition de W5 passe telle quelle ; `corrections-faits.ts` : 844 → 813 lignes. Seul reste le refus du double point. Les anciens tests de ponctuation finale deviennent des tests « à valider », aucun retiré. (4) D-190 et ce journal remis d'accord. (5) `rejouee` : test direct d'`ancrerSansAmbiguite` ; neutralisé, il rougit (vérifié). (6) Test d'une correction automatique qui double l'ancre d'une autre, élargie. (7) L'oracle joue aussi des cas par `preparerCorrections` (adresses partielles, 3 000 cas engendrés) ; il rougit sans la détection par ligne (vérifié).
+- Décisions : D-190 mise à jour, aucune nouvelle PR.
+- Vérifié en local : typecheck, eslint, prettier, tests de `apps/worker/src/clarte`. Non fait : branchement (partie B), écran 5.5-B. Non vérifié : `pnpm gate` complet, tests d'intégration sur base (24 ignorés faute de base), aucun workflow GitHub lancé.
+
+## 5.5-A1 — corrections PR 56, onzième passage (débuts d'adresse, contrôle final des ancres)
+
+- Fait : points 1, 2, 3 et 5, un commit chacun, test rouge d'abord. (1) Débuts d'adresse élargis (`schéma://`, `mailto:`, `tel:`, `sms:`, `geo:`, `urn:`, `data:`, `magnet:`, `xmpp:`) et « : » collé au bord du passage = « à valider » ; oracle `a-valider.general.test.ts` élargi (git, tel, mailto). (2) Contrôle final des ancres après la boucle (proposition retirée en `passage-ambigu` si l'ancre est double) ; la branche inatteignable est retirée ; borne de boucle injectable (`options.tours`) pour le test. (3) Double ponctuation refusée aussi devant `?`, `!`, `…` (détail « double ponctuation », motif `phrase-incomplete`, `packages/shared` intact). (5) D-190 et ce journal remis d'accord.
+- Non fait : point 4 (cas `rejouee` par `preparerCorrections`) : le seul cas simple essayé (« Alors « fin. ») ne rougit pas quand `rejouee` est neutralisé, la typographie ne produit pas d'`after` brut contenant l'ancre ; test non gardé faute de preuve, le test direct du dixième passage reste. Point 1 : « git:// » et « tel: » passaient déjà le test de typographie (la normalisation ne les modifie pas) ; la preuve rouge porte sur le passage arrêté contre « : ».
+- Vérifié en local : tests `apps/worker/src/clarte`, prettier. Non vérifié : `pnpm gate` complet, tests d'intégration sur base (24 ignorés), aucun workflow GitHub lancé.

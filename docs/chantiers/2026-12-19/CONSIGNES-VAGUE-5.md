@@ -262,3 +262,158 @@ Tests : sans confirmation = zéro appel, zéro livre ; confirmation fausse ; lan
 8. **Commandes traitées.** `etat.json` porte `commandesTraitees` (branche `claude/tache-3-8a-reprises`) : identifiant et résultat de chaque commande, refus compris.
 9. **Outil d'essai (1.5).** Il garde son plafond ; s'il passe par `passerelleDuMode`, lui fournir une garde en mémoire alimentée par ce plafond.
 10. **Introduction provisoire** de l'accord « début » : fiche à part, après 4b.
+
+## Complément du pilote pour 3.3-b (D-203)
+
+Ce complément l'emporte sur le texte 3.3-b d'origine et sur les arbitrages 1 à 10, seulement pour les points qu'il traite. Pour le reste, ils restent valables. Tout écart s'inscrit dans DECISIONS.md, sous D-203.
+
+### 1. Trois tâches à la suite
+
+1. **b1 « moteur et argent »** : branche `claude/tache-3-3b-lancement`, partie de `origin/claude/tache-3-2b-sauvegarde-auto` (PR 63, finitions comprises).
+2. **b2 « lecture et prévenir »** : branche `claude/tache-3-3b-lecture`, partie de b1.
+3. **b3 « console »** : branche `claude/tache-3-3b-console`, partie de b1. b2 et b3 ne touchent aucun fichier commun.
+4. Une PR par tâche, en brouillon, vers `lot-1-clarte`. b1 est fusionnée la première. Ensuite : `git rebase --onto origin/lot-1-clarte <b1> <branche>`.
+5. Pendant b1, b1 est le seul écrivain de `packages/shared`.
+
+### 2. Commandes branchées par b1
+
+1. `lancer` : le cœur de 3.3-b.
+2. `changer_plafond` : sans elle, un livre arrêté par son plafond ne repart jamais (point A de 3-8B).
+3. `accord` et `refaire_chapitre` : sans `accord`, un livre reste bloqué au sommaire. Les gestionnaires `approve-checkpoint` et `regenerate-chapter` existent et sont testés (3.5-b). Passer par `versCommandeMoteur` (`scripts/lib/livre-github/moteur.ts`).
+4. `arreter` et `reprendre` restent branchées.
+5. Restent refusées par `MESSAGE_PAS_ENCORE` : `commenter`, `remplacer_phrase`, `refaire_schema`, `ajouter_langues`, `mettre_langue_a_jour`, `mettre_biographie_a_jour`, `declarer_publication`, `deposer_image_couverture`, `choisir_titre_par_outil`. Chacune demande un gestionnaire ou une donnée qui n'existe pas encore.
+6. Contradiction : `moteur.ts` traduit `arreter` en `cancel-run`, `moteur-prisma.ts` en `pause-run`. D-184 et D-194 veulent la pause. Aligner `versCommandeMoteur` sur `pause-run`, test qui rougit avec `cancel-run`.
+7. Dans `scripts/lib/ecrire-livre/moteur-prisma.ts` (`creerMoteurPrisma`), toutes les commandes branchées passent par `versCommandeMoteur`. Supprimer le `switch` qui ne servait qu'à `arreter` et `reprendre`.
+
+### 3. `lancer` : création du livre
+
+Dans le mode `ecrire` de `scripts/ecrire-livre.ts`, via le moteur.
+
+1. Lire la commande avec `lireLancer`, puis `briefDepuisLancer(commande, { biographie })` (`scripts/lib/livre-github/lancer.ts`).
+2. **Biographie** : ajouter au contrat `lancer` de `packages/shared/src/console/commandes.ts` un champ `biographie: { texte: 1 à 4000 caractères, versionFiche: entier ≥ 0 }`.
+   - Le moteur refuse un `lancer` sans ce champ : « La biographie de l'auteur manque : ouvre sa fiche, relis-la, puis relance. »
+   - Le texte passe par `normaliser` (NFC).
+3. **Base neuve** : si la table `Book` est vide, `runSeeds` (`packages/db/src/seed.ts`) avant de créer le livre. Jamais sur une base qui contient déjà un livre.
+4. **Fonction commune** : sortir de `scripts/creer-livre.ts` une fonction `creerLivre(tx, { bookId, options, brief })`, dans `scripts/lib/livre-github/creer-livre.ts`.
+   - Elle reprend : la validation `launchOptionsSchema`, le contrôle de la promesse chiffrée (`lirePromesseChiffree`, `chapterCount`), la persona choisie par `penName === commande.auteur` (sinon la première) et le moule choisi par `typeLivre`.
+   - `scripts/creer-livre.ts` l'appelle sans changer son comportement. La ligne `start-run` `pending` reste dans `creer-livre.ts`.
+5. `creerLivre` pose, dans UNE `prisma.$transaction` :
+   - `Book.id = commande.livre` (l'identifiant console, que `dernierRun` lit déjà) ;
+   - titre, sous-titre et reste de `launchBrief`, avec `chaine: "clarte-1"` ;
+   - `checkpointToc: true`, `checkpointTrial` selon les options, `trimFormat`, `bookType`.
+6. **Titre intact** : `Book.title` vaut exactement `normaliser(commande.titre).trim()`. Promesse chiffrée fausse : refus clair, jamais une correction du titre.
+7. **Lancement** : après la transaction, `start-run` avec `{ bookId, runKind: "full", maxCostUsd }`, `maxCostUsd = centimesVersUsd(options.plafondCentimes)`.
+   - Ajouter `maxCostUsd` (facultatif, décimal en texte) au payload `start-run` de `packages/shared/src/schemas/pipeline.ts` (`commandPayloadSchema`).
+   - `startRun` (`apps/worker/src/commands.ts`) le transmet à `launchRun`.
+   - `launchRun` ouvre déjà sa transaction : pas de transaction imbriquée.
+8. **Rejeu** : ligne `CommandQueue` en `processing` et livre présent : rien recréé ; run existant = reprendre le pilotage, sinon refaire seulement le point 7. Ligne neuve et livre présent : « Ce livre existe déjà. »
+9. **Résumé** : `resumeAvantLancement` et `empreinteDemande` (`resume.ts`) dans `GITHUB_STEP_SUMMARY` pendant `preparer`. Une commande `lancer` valide vaut confirmation (arbitrage 4).
+10. **Contrôle sans secret** (point C de 3-8B) : `preparer` revalide avec `lireLancer`, refuse un plafond à 0, un plafond au-dessus du maximum (§ 15) et une taille au-dessus de la limite (§ 6), avant toute tâche qui a un secret.
+
+### 4. Plafond par langue (argent : tests d'abord)
+
+1. Stockage sans migration, dans `PipelineRun.costTokens.plafondsLangues` : `{ [langue]: centimes }` sans `fr`, sur le précédent de `costTokens.modeles` (D-173).
+2. `launchRun` et `launchUpdateRun` (`apps/worker/src/run.ts`, `apps/worker/src/editions.ts`) recopient `plafondsLangues` du dernier run.
+3. Le français reste `run.maxCostUsd`.
+4. `apps/worker/src/garde-depense.ts` : pour une autre langue, comparer la dépense de CETTE langue (`depenseParLangue`) à `plafondsLangues[langue]`, sinon `PLAFOND_LANGUE_DEFAUT_NANO` (20 $). Garder le verrou `Book ... FOR UPDATE`.
+5. `construireEtat` (`scripts/lib/livre-github/etat.ts`) : `langues[].plafondCentimes` = valeur stockée, sinon 2000 ; `depense.plafondCentimes` = français + somme des langues. `plafondFrancais` (`apps/studio/src/lib/depenses/agregat.ts`) ne change pas.
+6. **`changer_plafond` sans langue** : `plafondCentimes` = nouveau TOTAL ; français = total − somme des langues. Français ≤ 0 : « Ce plafond est plus petit que celui des autres langues : augmente-le ou baisse d'abord une langue. » (sens de `actions-suivi.tsx` l.185-191).
+7. **`changer_plafond` avec langue** : remplace le plafond de cette langue seulement ; langue absente du livre refusée.
+8. **Gestionnaire** `set-cap` dans `apps/worker/src/plafond.ts` (nouveau), inscrit dans `HANDLERS` et `commandPayloadSchema`. Payload : `bookId`, `totalUsd` ou `langue` + `capUsd`.
+   - Une transaction, sous le même verrou `Book` que la garde.
+   - Écrit dans le DERNIER run du livre ; aucun run : « Aucune écriture n'a encore été lancée. »
+   - Ne relance rien. Un run en `paused_quota` reste en pause.
+9. **Ancien livre sans plafond** (`maxCostUsd` nul) : `set-cap` le pose (point 7 de D-173).
+10. Baisser sous la dépense déjà faite est permis : la garde met en pause à l'étape suivante, la console le dit.
+
+### 5. Chaîne `clarte-1`
+
+1. Posée UNIQUEMENT dans le bref enregistré (`launchBrief.chaine`), par `creerLivre`.
+2. Ni `briefDepuisLancer` ni la commande ne la portent.
+3. `optionsFromBook` la lit avec `chaineDuBref`, `alignerChaine` fait le reste ; ne pas toucher ces deux fonctions.
+4. Test d'intégration : un livre créé par `lancer` a un plan avec les étapes de `clarte-1`.
+
+### 6. Taille de l'envoi
+
+1. Constat : `MAX_LANCER_JSON` vaut 128 400 ; GitHub refuse au-delà de 65 535 caractères d'entrées ; `lireEntrees` (`scripts/lib/ecrire-livre/entrees.ts`) accepte environ 133 400. Les trois se contredisent.
+2. Règle unique dans `packages/shared/src/console/commandes.ts` : `MAX_ENVOI_GITHUB = 60_000` et `tailleEnvoiGithub(texteCommande: string): number` = `JSON.stringify({ commande: texteCommande }).length`.
+3. Console : `envoyer` (`apps/studio/src/lib/source/commandes.ts`) mesure `tailleEnvoiGithub(JSON.stringify(commande))`, message actuel gardé. `MAX_COMMANDE_CARACTERES` de `constantes.ts` remplacé par la constante partagée.
+4. L'assistant (`apps/studio/src/lib/nouveau/`, `erreursEcran`) affiche AVANT l'envoi : « Tes histoires sont trop longues pour un seul envoi : raccourcis-les. » ; bouton Lancer inactif.
+5. Workflow : `lireEntrees` refuse si `tailleEnvoiGithub(entreeBrute) > MAX_ENVOI_GITHUB`, même phrase.
+6. `MAX_LANCER_JSON` reste comme filet ; le test D-189 reste vert.
+7. Les tests qui supposaient l'ancien maximum s'adaptent ; aucun test désactivé.
+
+### 7. Facturation GitHub bloquée (b3)
+
+1. Symptôme réel depuis le 20/12, 03:25 UTC : dispatch 204, passage en échec en quelques secondes sans étape, annotation « recent account payments have failed or your spending limit needs to be increased ».
+2. Jamais de sondage en boucle : la détection ne tourne qu'à `verifierEnvoi`, « Actualiser » et la lecture des 60 s au plus (CONSOLE.md § 3).
+3. `chercherPassage` lit en plus `id`, `status`, `conclusion`, `run_started_at`, `updated_at`.
+4. Trois niveaux, un appel chacun au plus : passage `completed`/`failure` de moins de 60 s ; `/actions/runs/{id}/jobs` (toutes les tâches sans étape) ; `/check-runs/{job_id}/annotations` sur la première tâche.
+5. Message « facturation » seulement si l'annotation contient « spending limit » ou « payments have failed ».
+6. Cache par identifiant de passage (Map limitée à 50).
+7. Code `facturation_github` dans `apps/studio/src/lib/source/types.ts`, message : « GitHub n'a pas lancé l'écriture : le paiement du compte GitHub est bloqué (paiement refusé ou limite de dépense atteinte). Règle-le dans GitHub, Paramètres, Facturation, puis appuie sur Renvoyer. Rien n'a été dépensé. »
+8. Sans annotation reconnue : « GitHub a refusé de lancer l'écriture sans dire pourquoi. Ouvre le passage dans GitHub. »
+9. Aucun renvoi automatique. « Renvoyer » réutilise le même `id` de commande.
+10. Mode exemples : `BOOKFORGE_EXEMPLES_FACTURATION=bloquee` fait rendre cet état à `verifierEnvoi` (pour l'e2e).
+
+### 8. Console : lancement (b3)
+
+1. `lancementBranche()` (`apps/studio/src/lib/nouveau/lancement.ts`) renvoie `true`.
+2. Biographie remplie CÔTÉ SERVEUR dans `envoyerCommande` (`apps/studio/src/lib/source/actions.ts`) : `lireAuteur(auteurId)`, puis `apercu(fiche, aRelire).fin` ; `versionFiche` = `fiche.version`.
+3. Pas d'auteur, fiche à relire ou texte vide : « Relis la fiche de l'auteur avant de lancer : sa biographie part avec le livre. »
+
+### 9. b2 : lecture et prévenir
+
+1. Points 4, 5 et 6 du texte 3.3-b d'origine : branche `lecture/<livre>` avec `etat.json` (`construireEtat`), issues (`issues: write` sur la seule tâche qui en a besoin), étape finale `if: always()`.
+2. `etat.json` suit le § 4 point 5 ; `commandesTraitees` respecte `MAX_COMMANDES_TRAITEES`.
+3. D-194 reste valable : la raison de la pause n'est pas lue dans l'archive.
+
+### 10. Fichiers autorisés
+
+1. b1 : `scripts/ecrire-livre.ts`, `scripts/creer-livre.ts`, `scripts/lib/ecrire-livre/**`, `scripts/lib/livre-github/**` ; `packages/shared/src/console/commandes.ts`, `packages/shared/src/schemas/pipeline.ts` ; `apps/worker/src/run.ts`, `editions.ts`, `commands.ts` (`startRun` et `HANDLERS` seulement), `garde-depense.ts`, `plafond.ts` (nouveau) ; leurs tests, `tests/integration/livre-github*.test.ts`, `.github/workflows/livre.yml` (contrôles de `preparer` seulement) ; `DECISIONS.md`, `PROGRESS.md`.
+2. b2 : `.github/workflows/livre.yml`, `scripts/lib/livre-github/**`, `scripts/lib/ecrire-livre/**`, leurs tests, `DECISIONS.md`, `PROGRESS.md`.
+3. b3 : `apps/studio/src/lib/source/**`, `apps/studio/src/lib/source-exemples/**`, `apps/studio/src/lib/nouveau/**`, `apps/studio/src/app/nouveau/[id]/assistant.tsx`, `tests/e2e-ui/lancer.spec.ts` (nouveau), leurs tests, `DECISIONS.md`, `PROGRESS.md`.
+4. Interdit : `schema.prisma`, migrations, configuration du monorepo, tout autre endroit de `commands.ts`, `execute.ts`.
+
+### 11. Tests exigés (rouges d'abord pour l'argent et la sécurité)
+
+1. Plafond par langue : l'anglais à 15 $ s'arrête à 15 $ ; le français ignore la dépense de l'anglais ; `plafondsLangues` hérité par une mise à jour.
+2. `changer_plafond` : total − langues = français ; français ≤ 0 refusé ; langue inconnue refusée ; ancien run sans `maxCostUsd` reçoit son plafond ; rien ne repart seul ; au-dessus du maximum refusé.
+3. `lancer` : `maxCostUsd` = plafond choisi ; `Book.title` identique octet pour octet (accents, emoji, apostrophe typographique, forme NFD en entrée) ; `chaine` = `clarte-1` ; base neuve seedée ; base avec un livre non seedée.
+4. Rejeu : un seul livre, un seul run ; autre id pour le même livre refusé.
+5. Biographie absente : refus, rien créé.
+6. Taille : 59 999 passe, 60 001 refusé, console ET `lireEntrees` ; histoire pleine de guillemets et retours à la ligne mesurée échappée ; D-189 vert.
+7. `arreter` donne `pause-run` (rougit avec `cancel-run`).
+8. Facturation : faux `fetch` : 3 appels au plus, puis 0 au deuxième passage ; échec sans annotation ≠ message facturation.
+9. E2E Playwright (`BOOKFORGE_CONSOLE_SOURCE=exemples`, `demarrerServeurDedie`) : port 4804 (`BOOKFORGE_E2E_PORT_LANCER`) : assistant rempli, biographie issue de la fiche, envoi, écran « envoyée » ; histoires trop longues : phrase de refus, bouton inactif, aucun envoi. Port 4805 (`BOOKFORGE_E2E_PORT_FACTURATION`, `BOOKFORGE_EXEMPLES_FACTURATION=bloquee`) : message facturation, aucun renvoi seul. Un geste fait avant l'hydratation se répète avec `toPass`.
+10. Tout nouveau test d'intégration ajouté à `exigences` de `gate.yml`.
+
+### 12. Pièges
+
+1. `launchRun` ouvre sa propre transaction : jamais avec un `tx`.
+2. `runSeeds` sur une base avec un livre changerait les gabarits d'un livre en cours.
+3. Un `Book.id` généré au lieu de `commande.livre` rend le suivi aveugle.
+4. Mesurer la chaîne envoyée (second échappement), pas l'objet.
+5. Jamais « facturation » sans l'annotation.
+6. `set-cap` hors du verrou `Book` : course avec la garde.
+7. Valeur absente = « non mesuré », jamais 0.
+8. Ni secret ni texte d'histoire dans `run-name` ou les journaux.
+
+### 13. Non prouvable sans GitHub Actions ni Docker
+
+1. Vrai dispatch, limite exacte de 65 535, annotation réelle de facturation, environnement `livres`, issues et e-mails, poussée de `lecture/<livre>` : relèvent de 3.7 et 3.4.
+2. Sans Docker, les tests d'intégration Postgres sont écrits mais notés « non exécutés en local » dans PROGRESS.md.
+
+### 14. Ordre ensuite
+
+1. Fusion de b1, puis b2 et b3 en parallèle, rebasées sur `lot-1-clarte`.
+2. #46 (3.8k) fusionnée seulement APRÈS b3.
+3. Ensuite 6.9 (`changer_format`), qui attend aussi 3.8d et 3.8e.
+4. Rafraîchir `claude/livre-yml-vers-main` après b2.
+
+### 15. Arbitrages du pilote
+
+1. **Plafond maximal** : `preparer` et `set-cap` refusent un total au-dessus de 1 000 $ (100 000 centimes) et une langue au-dessus de 200 $ : « Ce plafond dépasse le maximum permis (1 000 $ pour le livre, 200 $ par langue). » Choix modifiable par Will ; constantes `PLAFOND_TOTAL_MAX_CENTIMES` et `PLAFOND_LANGUE_MAX_CENTIMES` dans `packages/shared/src/console/commandes.ts`, reprises par `brouillon.ts` en b3.
+2. **Persona** : choisie par `penName === auteur`, sinon la première ; à noter dans D-203.
+3. **Taille de b1** : si la routine sature, couper en deux PR : d'abord le plafond (§ 4), puis le lancement (§ 2, 3, 5, 6).
+4. Les adresses d'API `jobs` et `annotations` et le texte de l'annotation viennent d'un forum GitHub, pas de la documentation officielle : le code doit tolérer leur absence (§ 7, point 8).
