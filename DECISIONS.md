@@ -8133,12 +8133,13 @@ Non fait ou non branché :
 **Impact / dette.** Partie A seulement : aucun branchement (`persist.ts`, `execute.ts`), donc le livre n'est toujours pas corrigé ; fiche d'avancement : `partiel`. Partie B : persisteur propre à W5 en `clarte-1`, vérifier que les identifiants de faits donnés à W5 sont ceux de `faits` (pas ceux de la table `Fact`), et compter dans le plafond les appels de `runRejudgeDiff` sur les chapitres touchés.
 
 **Complément (arbitrage de la PR 56).** Au moindre doute, ne pas corriger et le dire. Dix points, chacun d'abord un test rouge, puis la règle ; les règles sont prouvées une à une en les retirant puis en les remettant (voir le dernier bloc de tests).
+
 1. Une proposition identique au passage, ou qui n'en diffère que par la typographie, va dans `nonCorriges` avec le motif **`sans-effet`** (motif ajouté à l'interface, écart noté) ; `verifierCorrections` ne rend jamais `reussi` pour une telle édition. Même motif si le texte proposé est déjà en place.
 2. Nom propre : le début de phrase se juge à la place réelle dans le livre, et un point d'abréviation (« M. », « Dr. ») ne commence pas de phrase. Pour un constat `nom-propre`, tous les mots à majuscule, le premier compris, doivent figurer dans les faits. Pour les autres, un mot à majuscule absent du passage d'origine et des faits est refusé, sauf mot courant en début de phrase (courte liste d'articles, pronoms, prépositions…).
 3. Une date se compare entière : jour, mois et année doivent venir de la même date d'un fait (champ `date` ou date écrite dans la phrase du fait), mois en lettres compris (fr/en) ; `03/04/2021` se lit jour/mois en français ; en chiffres ambiguë dans une autre langue : refusée ; « 03 » = « 3 ».
-4-5. Suppression refusée si la suite du paragraphe commence par une minuscule (guillemet ouvrant ignoré) ; guillemet fermant précédé d'une espace ordinaire, insécable ou fine reconnu.
-6. Aucun remplacement si une lettre ou un chiffre touche le passage ou si un nombre plus long l'englobe ; une telle occurrence ne compte pas dans l'unicité. Le `before` est élargi au texte voisin de la même ligne quand il faut qu'il soit unique pour `appliquerEditions`.
-7. Ponctuation finale : celle du passage remplacé.
-8. Début de pièce : `lastIndexOf` à -1 donne la position 0.
-9. Double application : le `before` posé n'existe plus après application (élargi au besoin), donc rejouer le plan ne change rien.
-10. Tests ajoutés pour toutes les règles listées ; limites écrites en tête du module (espace entre nombres, variantes typographiques non signalées). Limite connue : deux corrections très proches dont les `before` élargis se recouvrent peuvent échouer à l'application ; `verifierCorrections` le signale (`echoue`).
+   4-5. Suppression refusée si la suite du paragraphe commence par une minuscule (guillemet ouvrant ignoré) ; guillemet fermant précédé d'une espace ordinaire, insécable ou fine reconnu.
+4. Aucun remplacement si une lettre ou un chiffre touche le passage ou si un nombre plus long l'englobe ; une telle occurrence ne compte pas dans l'unicité. Le `before` est élargi au texte voisin de la même ligne quand il faut qu'il soit unique pour `appliquerEditions`.
+5. Ponctuation finale : celle du passage remplacé.
+6. Début de pièce : `lastIndexOf` à -1 donne la position 0.
+7. Double application : le `before` posé n'existe plus après application (élargi au besoin), donc rejouer le plan ne change rien.
+8. Tests ajoutés pour toutes les règles listées ; limites écrites en tête du module (espace entre nombres, variantes typographiques non signalées). Limite connue : deux corrections très proches dont les `before` élargis se recouvrent peuvent échouer à l'application ; `verifierCorrections` le signale (`echoue`).
