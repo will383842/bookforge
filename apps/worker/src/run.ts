@@ -15,6 +15,7 @@
  * écrire.
  */
 
+import { costTokensAvecPlafondsLangues, plafondsLanguesDuRun } from "./plafond";
 import {
   BookForgeError,
   buildRunPlan,
@@ -284,9 +285,11 @@ export async function launchRun(prisma: PrismaClient, input: LaunchRunInput): Pr
   const dernierRun = await prisma.pipelineRun.findFirst({
     where: { bookId: book.id },
     orderBy: { createdAt: "desc" },
-    select: { maxCostUsd: true },
+    select: { maxCostUsd: true, costTokens: true },
   });
   const maxCostUsd = plafondDuRun(input.maxCostUsd, dernierRun?.maxCostUsd);
+  // Les plafonds de langue suivent le livre (D-203 §4) ; le français reste `maxCostUsd`.
+  const plafondsLangues = plafondsLanguesDuRun(dernierRun?.costTokens);
 
   const run = await prisma.$transaction(async (tx) => {
     // Le premier run du livre décide de ses modèles ; les suivants l'héritent.
@@ -316,7 +319,10 @@ export async function launchRun(prisma: PrismaClient, input: LaunchRunInput): Pr
         status: "running",
         plan,
         maxCostUsd,
-        costTokens: costTokensAvecModeles(null, generation) as never,
+        costTokens: costTokensAvecPlafondsLangues(
+          costTokensAvecModeles(null, generation),
+          plafondsLangues,
+        ) as never,
       },
     });
     await tx.stepState.createMany({

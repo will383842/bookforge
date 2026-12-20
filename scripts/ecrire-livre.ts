@@ -65,6 +65,7 @@ import {
   type Paiement,
 } from "./lib/ecrire-livre";
 import { creerMoteurPrisma } from "./lib/ecrire-livre/moteur-prisma";
+import { controlerLancement } from "./lib/livre-github/resume";
 
 const execFileAsync = promisify(execFile);
 
@@ -255,6 +256,16 @@ async function preparer(): Promise<number> {
   if (!autorise.ok) {
     process.stderr.write(`Refus : ${autorise.raison}\n`);
     return 1;
+  }
+  // Contrôle d'un lancement SANS secret : plafond, biographie, bref. Le résumé (sans les histoires)
+  // va dans le journal du passage ; une demande `lancer` valide vaut confirmation.
+  const controle = controlerLancement(lireEv().commande);
+  if (!controle.ok) {
+    process.stderr.write(`Refus : ${controle.raison}\n`);
+    return 1;
+  }
+  if (controle.resume !== null && env("GITHUB_STEP_SUMMARY") !== "") {
+    appendFileSync(env("GITHUB_STEP_SUMMARY"), controle.resume);
   }
   // Une demande déjà passée une fois (premier passage) n'est PAS un échec : le livre ne doit jamais
   // rester figé par une demande en double. La preuve est la ligne `CommandQueue` (tâche d'écriture,

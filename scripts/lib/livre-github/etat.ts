@@ -84,13 +84,21 @@ export interface DonneesEtat {
   depense: {
     /** Dollars, tels que le moteur les a comptés. */
     totalUsd: number;
-    plafondCentimes: number;
+    /** Le plafond TOTAL déjà additionné. Exclusif avec `plafondFrancaisCentimes`. */
+    plafondCentimes?: number;
+    /**
+     * Le plafond du français (`run.maxCostUsd`) : le total publié est alors ce plafond plus celui de
+     * chaque langue (valeur stockée, sinon 2 000 centimes) (D-203 §4 point 5).
+     */
+    plafondFrancaisCentimes?: number;
     parEtape: Partial<Record<NomEtape, number>>;
     parLangue: Record<string, number>;
     parCompte: Partial<Record<(typeof COMPTES)[number], number>>;
   };
   /** La dépense de chaque langue vient de `depense.parLangue`, pas d'ici. */
-  langues: Omit<Etat["langues"][number], "depenseCentimes">[];
+  langues: (Omit<Etat["langues"][number], "depenseCentimes" | "plafondCentimes"> & {
+    plafondCentimes?: number;
+  })[];
   schemas: Etat["schemas"];
   couverture: string | null;
   ficheAmazon: string | null;
@@ -101,6 +109,9 @@ export interface DonneesEtat {
   /** Texte brut de l'erreur : JAMAIS recopié, il ne sert qu'à choisir une phrase simple. */
   cause: string | null;
 }
+
+/** Le plafond d'une langue sans valeur propre : 20 $. */
+export const PLAFOND_LANGUE_PAR_DEFAUT_CENTIMES = 2000;
 
 const nano = (usd: number): number => {
   if (!Number.isFinite(usd) || usd < 0) throw new RangeError("dépense : montant positif attendu");
@@ -203,6 +214,21 @@ export function construireEtat(d: DonneesEtat): EtatLivre {
     return { nom: f.nom, chemin: f.chemin, empreinte };
   });
 
+  const languesPlafonnees = d.langues.map((l) => ({
+    ...l,
+    plafondCentimes: l.plafondCentimes ?? PLAFOND_LANGUE_PAR_DEFAUT_CENTIMES,
+  }));
+  if (
+    (d.depense.plafondCentimes === undefined) ===
+    (d.depense.plafondFrancaisCentimes === undefined)
+  ) {
+    throw new Error("Le plafond est donné de deux façons ou d'aucune : une seule est permise.");
+  }
+  const plafondTotalCentimes =
+    d.depense.plafondCentimes ??
+    (d.depense.plafondFrancaisCentimes ?? 0) +
+      languesPlafonnees.reduce((s, l) => s + l.plafondCentimes, 0);
+
   const brut = {
     version: 1 as const,
     id: d.id,
@@ -229,7 +255,7 @@ export function construireEtat(d: DonneesEtat): EtatLivre {
     empreinteLivre: d.empreinteLivre,
     depense: {
       totalCentimes,
-      plafondCentimes: d.depense.plafondCentimes,
+      plafondCentimes: plafondTotalCentimes,
       parEtape: parEtape.map(([etape, centimes]) => ({ etape, centimes })),
       parLangue: parLangue.map(([langue, centimes]) => ({ langue, centimes })),
       parCompte: parCompte.map(([compte, centimes]) => ({ compte, centimes })),
@@ -241,7 +267,10 @@ export function construireEtat(d: DonneesEtat): EtatLivre {
     fichiersPublies,
     commandesTraitees: d.commandesTraitees.slice(-MAX_COMMANDES_TRAITEES),
     causePanne: etat === "en_panne" ? phraseDePanne(d.cause) : null,
-    langues: d.langues.map((l) => ({ ...l, depenseCentimes: centimesLangue.get(l.code) ?? 0 })),
+    langues: languesPlafonnees.map((l) => ({
+      ...l,
+      depenseCentimes: centimesLangue.get(l.code) ?? 0,
+    })),
   };
   return etatLivreSchema.parse(brut);
 }

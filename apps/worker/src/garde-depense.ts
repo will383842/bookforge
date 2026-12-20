@@ -25,6 +25,7 @@ import {
 } from "@bookforge/llm";
 import { BookForgeError } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
+import { plafondLangueNano } from "./plafond";
 
 /** Plafond d'une langue autre que le français : 20 $. Réglable par langue en 2.4-b (console). */
 export const PLAFOND_LANGUE_DEFAUT_NANO = 20_000_000_000n;
@@ -265,15 +266,18 @@ export function creerGardeDepense(
         if (demande.runId === undefined) throw erreurMotif("reserve_impossible");
         const run = await tx.pipelineRun.findFirst({
           where: { id: demande.runId, bookId: options.bookId },
-          select: { maxCostUsd: true },
+          select: { maxCostUsd: true, costTokens: true },
         });
         if (run === null) throw erreurMotif("reserve_impossible");
         if (run.maxCostUsd === null) throw erreurMotif("plafond_absent");
 
         const langue = langueDeLEtape(null, demande.stepKey ?? null);
-        // Français : le plafond du run. Autre langue : son propre plafond, plus bas.
+        // Français : le plafond du run. Autre langue : SON plafond (`costTokens.plafondsLangues`,
+        // D-203 §4), sinon 20 $. La dépense comparée est celle de CETTE langue seulement.
         let plafond =
-          langue === "fr" ? decimalVersNano(run.maxCostUsd.toString()) : PLAFOND_LANGUE_DEFAUT_NANO;
+          langue === "fr"
+            ? decimalVersNano(run.maxCostUsd.toString())
+            : plafondLangueNano(run.costTokens, langue);
         if (plafond === null) throw erreurMotif("reserve_impossible");
         if (options.enveloppe !== undefined && options.enveloppe < plafond) {
           plafond = options.enveloppe;

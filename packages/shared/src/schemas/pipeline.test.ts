@@ -653,12 +653,13 @@ describe("COMMAND_NAMES / commandPayloadSchema — `CommandQueue.payload` (docs/
     expect(result.success && result.data).toEqual(VALIDE);
   });
 
-  it("accepte les onze noms de commande, et seulement eux", () => {
+  it("accepte les douze noms de commande, et seulement eux", () => {
     // Neuf jusqu'au lot 10 ; `import-cover-background` est le dixième — l'import manuel de
     // fond de couverture de docs/11 §3, que le Studio pose et que le worker exécute ;
-    // `remove-remark` (3.5-b) est le onzième.
-    expect(COMMAND_NAMES).toHaveLength(11);
-    expect(new Set(COMMAND_NAMES).size).toBe(11);
+    // `remove-remark` (3.5-b) est le onzième ; `set-cap` (3.3-b, D-203) le douzième.
+    expect(COMMAND_NAMES).toHaveLength(12);
+    expect(new Set(COMMAND_NAMES).size).toBe(12);
+    expect(COMMAND_NAMES).toContain("set-cap");
     expect(COMMAND_NAMES).toContain("remove-remark");
     expect(COMMAND_NAMES).toContain("import-cover-background");
     for (const command of COMMAND_NAMES) {

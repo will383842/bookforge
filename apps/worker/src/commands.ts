@@ -58,6 +58,7 @@ import {
   rejouerEtapes,
   ecarterChapitreUn,
 } from "./run";
+import { setCap } from "./plafond";
 import {
   assignerCodeCampagne,
   indexDuChapitre,
@@ -863,7 +864,11 @@ const startRun: CommandHandler = async (deps, payload) => {
   const kind = payload.runKind ?? "full";
 
   if (kind === "full") {
-    const lance = await launchRun(deps.prisma, { bookId, kind });
+    const lance = await launchRun(deps.prisma, {
+      bookId,
+      kind,
+      ...(payload.maxCostUsd === undefined ? {} : { maxCostUsd: payload.maxCostUsd }),
+    });
     // L'édition `1.0` naît dans `launchRun` sans code de campagne : on le pose ici, parce
     // que docs/15 §2 bis veut que CHAQUE édition en porte un — la première comprise.
     const run = await deps.prisma.pipelineRun.findUniqueOrThrow({
@@ -1239,7 +1244,7 @@ const regenerateChapter: CommandHandler = async (deps, payload) => {
  * réellement atteint franchirait le checkpoint final d'un livre dont les chapitres ne sont
  * pas écrits.
  */
-function portesFranchissables(
+export function portesFranchissables(
   plan: RunPlan,
   etats: readonly { key: string; status: StepStatus }[],
 ): string[] {
@@ -2047,7 +2052,7 @@ const importCoverBackground: CommandHandler = async (deps, payload) => {
 };
 
 /**
- * Les ONZE commandes de `COMMAND_NAMES`, et exactement elles.
+ * Les DOUZE commandes de `COMMAND_NAMES`, et exactement elles.
  *
  * Le type `Record<CommandName, …>` est ce qui rend la couverture obligatoire : ajouter un
  * nom au contrat partagé sans écrire son gestionnaire ne compile pas. Un `switch` avec
@@ -2066,4 +2071,5 @@ export const HANDLERS: Readonly<Record<CommandName, CommandHandler>> = Object.fr
   "rebuild-exports": rebuildExports,
   "import-cover-background": importCoverBackground,
   "remove-remark": removeRemark,
+  "set-cap": setCap,
 });

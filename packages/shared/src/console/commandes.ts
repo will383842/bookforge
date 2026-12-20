@@ -58,6 +58,24 @@ export const MAX_LANCER_JSON =
       LIMITES_LANCER.style) +
   5000;
 
+/**
+ * Ce que GitHub accepte pour l'ensemble des entrées d'un lancement : 65 535 caractères. Au-delà de
+ * 60 000, la console, `preparer` et `lireEntrees` refusent AVANT l'envoi (D-203 §6). Règle unique.
+ */
+export const MAX_ENVOI_GITHUB = 60_000;
+/** La taille mesurée : la commande déjà écrite en texte, puis échappée dans l'entrée (second échappement). */
+export function tailleEnvoiGithub(texteCommande: string): number {
+  return JSON.stringify({ commande: texteCommande }).length;
+}
+export const MESSAGE_ENVOI_TROP_LONG =
+  "Tes histoires sont trop longues pour un seul envoi : raccourcis-les.";
+
+/** Plafonds maximaux permis (D-203 §15) : 1 000 $ pour le livre, 200 $ par langue. */
+export const PLAFOND_TOTAL_MAX_CENTIMES = 100_000;
+export const PLAFOND_LANGUE_MAX_CENTIMES = 20_000;
+export const MESSAGE_PLAFOND_MAX =
+  "Ce plafond dépasse le maximum permis (1 000 $ pour le livre, 200 $ par langue).";
+
 /** Noms de paramètres d'adresse qui portent un identifiant, un mot de passe ou un jeton. */
 const PARAM_SECRET =
   /(^|[_-])(id|uid|user|username|login|pass|password|passwd|pwd|token|secret|key|apikey|auth|session|sid|sig|signature|code|credential)s?($|[_-])|token|passw|secret|apikey/i;
@@ -103,6 +121,14 @@ const lancer = z
     formatPapier: court,
     paiement: z.enum(["credits_api", "forfait_max"]),
     plafondCentimes: centimesSchema,
+    /** La biographie de l'auteur, relue dans sa fiche (D-203 §3) : elle part avec le livre. */
+    biographie: z
+      .object({
+        texte: z.string().min(1).max(4000),
+        versionFiche: z.number().int().min(0),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

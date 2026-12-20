@@ -231,6 +231,18 @@ export async function ecrireLivre(
     return clore("arrete", false, appliquee.message);
   }
 
+  // « Changer le plafond » ne relance RIEN (D-203 §4 point 8) : un livre en pause y reste. Continuent
+  // seulement un run `running` (orphelin d'un passage mort) et une pause de RELAIS (échéance,
+  // demande en attente), que le relais doit reprendre : sinon le livre resterait figé. Une pause
+  // `[plafond]` (ou toute autre) reste une pause.
+  if (commande.type === "changer_plafond" && appliquee.refusee !== true) {
+    const apres = await deps.moteur.lireRun(runId);
+    const continuer =
+      apres.status === "running" ||
+      (apres.status === "paused_quota" && estPauseDeRelais(apres.pausedReason));
+    if (!continuer) return clore("arrete", false, appliquee.message);
+  }
+
   // 3. Reprendre les étapes coupées (bail 0 : un seul passage existe par livre), puis piloter.
   await deps.moteur.recuperer(runId);
   const avant = await deps.moteur.compterProgres(runId);

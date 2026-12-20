@@ -1476,6 +1476,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Non fait : point 4 (cas `rejouee` par `preparerCorrections`) : le seul cas simple essayé (« Alors « fin. ») ne rougit pas quand `rejouee` est neutralisé, la typographie ne produit pas d'`after` brut contenant l'ancre ; test non gardé faute de preuve, le test direct du dixième passage reste. Point 1 : « git:// » et « tel: » passaient déjà le test de typographie (la normalisation ne les modifie pas) ; la preuve rouge porte sur le passage arrêté contre « : ».
 - Vérifié en local : tests `apps/worker/src/clarte`, prettier. Non vérifié : `pnpm gate` complet, tests d'intégration sur base (24 ignorés), aucun workflow GitHub lancé.
 
+- 3.3-b b1 (D-203) : terminé. `creerLivre` commun (script et `lancer`), mode `lancer` du moteur (biographie obligatoire côté moteur et `preparer`, `runSeeds` sur base neuve, chaîne `clarte-1`, rejeu), `etatPourDecision` recalculé depuis la base, `accord`/`refaire_chapitre` branchés par `versCommandeMoteur`, `switch` supprimé, résumé sans secret dans `preparer`. Dette : décisions sur les défauts du livre fini non branchées, `etat.json` complet (b2), console (b3), `pnpm gate` non lancé. Vérifié : tests ciblés (Postgres local), tsc, eslint, prettier.
+- 3.3-b b1, correctif de relecture : `changer_plafond` continue le pilotage si le run est `running` ou en pause de relais (`[commande_en_attente]`, `[echeance]`) ; une pause `[plafond]` reste une pause. Tests d'intégration rouges d'abord (relais, passage 2), test du titre NFC/NFD/emoji à `lancer`.
+
 ## 4a.2-B — faits sûrs et histoires honnêtes (clarte-1)
 
 - Fait : `context.ts` (faits filtrés avec réserve, histoires avec statut, récits de l'auteur dans `histoiresConnues`, `faitsEcartes`), `clarte/consignes.ts` (blocs R1-R4, W5, règles E2/E3, empreinte), `clarte/fiche.ts` (`faitsEcartes`), tests `clarte/faits-histoires.test.ts` écrits rouges d'abord. D-161 provisoire.
