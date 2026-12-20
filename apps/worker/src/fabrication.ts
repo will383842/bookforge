@@ -620,6 +620,7 @@ export async function runEbookFabrication(
 
   const glossaire = await prisma.glossaryEntry.findMany({
     where: { bookId: ctx.bookId, language: ctx.step.locale ?? "fr", approved: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { term: true, definition: true },
   });
   /**
@@ -878,6 +879,7 @@ export async function runPrintFabrication(
 
   const glossaire = await prisma.glossaryEntry.findMany({
     where: { bookId: ctx.bookId, language: ctx.step.locale ?? "fr", approved: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { term: true, definition: true },
   });
 
