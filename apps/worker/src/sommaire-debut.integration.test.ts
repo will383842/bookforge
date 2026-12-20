@@ -1120,3 +1120,66 @@ describe("PR 47 point 7 : A3 ne vide pas le lexique sur un glossaire vide, et re
     expect(await termes()).toEqual(["a", "b"]);
   });
 });
+
+describe("PR 47, second passage, point 1 : refus venu d'une AUTRE édition du livre", () => {
+  const rejouer = (id: string, payload: CommandPayload) =>
+    executerCommande(deps(), { id, command: payload.command, payload });
+
+  for (const ctx_porte of ["CHECKPOINT-1", "CHECKPOINT-DEBUT"] as const) {
+    it(`run à ${ctx_porte} sur l'édition A, refus visant l'édition B : refusé, rien n'est changé, aucun run ni commande créé`, async (ctx) => {
+      const client = exige(ctx, prisma, "base");
+      const bookId = await livre(client, {
+        checkpointToc: ctx_porte === "CHECKPOINT-1",
+        checkpointTrial: ctx_porte === "CHECKPOINT-DEBUT",
+      });
+      const { runId } = await runALaPorte(client, bookId, ctx_porte);
+      const autre = await client.edition.create({
+        data: { bookId, language: "fr", versionLabel: "9.9", status: "ready" },
+        select: { id: true },
+      });
+      await upsertPiece(
+        { prisma: client },
+        {
+          bookId,
+          locale: "fr",
+          position: 2,
+          kind: "chapitre",
+          title: "C1",
+          content: "Texte. ".repeat(30),
+          producedBy: "E3-redacteur-chapitre",
+        },
+      );
+      const chapitreId = (
+        await client.chapter.findFirstOrThrow({ where: { bookId, kind: "chapitre" } })
+      ).id;
+      const avant = await client.stepState.findMany({
+        where: { runId },
+        orderBy: { stepKey: "asc" },
+      });
+      const scopeAvant = await scopeDe(client, runId);
+      const commandesAvant = await client.commandQueue.count();
+      relances = [];
+
+      const sortie = await rejouer(`cmd-autre-edition-${ctx_porte}`, {
+        command: "approve-checkpoint",
+        bookId,
+        editionId: autre.id,
+        decision: "reject",
+        note: "Plus court.",
+        targets: [chapitreId],
+      });
+
+      expect(sortie.status).toBe("failed");
+      expect(sortie.message).toMatch(/autre édition/);
+      expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+      const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+      expect(run.status).toBe("paused_user");
+      expect(
+        await client.stepState.findMany({ where: { runId }, orderBy: { stepKey: "asc" } }),
+      ).toEqual(avant);
+      expect(await scopeDe(client, runId)).toEqual(scopeAvant);
+      expect(await client.commandQueue.count()).toBe(commandesAvant);
+      expect(relances).toEqual([]);
+    });
+  }
+});

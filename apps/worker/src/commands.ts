@@ -1424,10 +1424,19 @@ async function refuserCheckpoint(
       where: { id: actifAuPoint.id },
       select: { editionId: true },
     });
-    if (
-      duRun.editionId === edition.id &&
-      (porte === "CHECKPOINT-1" || porte === "CHECKPOINT-DEBUT")
-    ) {
+    if (surPorteReprise && duRun.editionId !== edition.id) {
+      // Le run attend à CHECKPOINT-1 ou CHECKPOINT-DEBUT, mais ce refus vise une AUTRE édition
+      // du livre : continuer annulerait ce run et lancerait un `update-chapter` payant (PR 47,
+      // second passage, point 1). Rien n'est changé.
+      return {
+        status: "failed",
+        message:
+          "Ce refus vise une autre édition du livre que celle dont le run attend ta décision : " +
+          "rien n'a été annulé ni relancé. Réponds depuis l'édition en cours.",
+        details: { runId: actifAuPoint.id },
+      };
+    }
+    if (surPorteReprise) {
       return refuserAuPoint(deps, payload, edition, actifAuPoint, snapshot.plan, porte);
     }
   }
