@@ -76,8 +76,10 @@ export interface ResultatCorrections {
 
 /* ------------------------------------------------------------------ outils */
 
-const ESPACES_MILLIERS = /[ \u00a0\u202f]/g;
-const NOMBRE = /\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?/g;
+/** Espaces d'une phrase ou entre milliers : ordinaire, insécable, fine insécable, fine. */
+const ESP = " \u00a0\u202f\u2009";
+const ESPACES_MILLIERS = /[ \u00a0\u202f\u2009]/g;
+const NOMBRE = /\d+(?:[ \u00a0\u202f\u2009]\d{3})*(?:[.,]\d+)?/g;
 const MOT = /[\p{L}\p{M}]+/gu;
 const GRAVITE: Record<FactFinding["severity"], number> = { mineur: 0, important: 1, majeur: 2 };
 const FIN_PHRASE = /[.!?…]/;
@@ -211,13 +213,20 @@ function motsDe(texte: string): Set<string> {
 
 /* ------------------------------------------------------------------ dates */
 
-interface DateLue {
+/** Une façon de lire une date : chaque partie peut manquer. */
+export interface LectureDate {
   j?: number;
   m?: number;
   a?: number;
-  /** Position dans le texte lu (début inclus, fin exclue), pour savoir si la date touche une zone. */
-  deb?: number;
-  fin?: number;
+}
+
+/** Une expression de date entière, avec sa place dans le texte (début inclus, fin exclue). */
+export interface ExprDate {
+  texte: string;
+  /** Vide : date impossible. Deux lectures ou plus : date en chiffres ambiguë. */
+  lectures: LectureDate[];
+  deb: number;
+  fin: number;
 }
 
 const MOIS: Record<string, number> = {
@@ -287,6 +296,10 @@ const RE_MOIS_ANNEE = new RegExp(
   `${SANS_LETTRE_AVANT}(${MOIS_RE})\\.?,?\\s+(\\d{4})${SANS_LETTRE_APRES}`,
   "giu",
 );
+const RE_MOIS_JOUR = new RegExp(
+  `${SANS_LETTRE_AVANT}(${MOIS_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
+  "giu",
+);
 const RE_MOIS_SEUL = new RegExp(
   `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?)${SANS_LETTRE_APRES}`,
   "giu",
@@ -294,111 +307,136 @@ const RE_MOIS_SEUL = new RegExp(
 /** Mots qui sont aussi des mots courants : un mois seulement à côté d'un nombre ou après « en »… */
 const MOIS_AMBIGUS = new Set(["may", "mars", "sept"]);
 const RE_MOIS_ROUTE = /(?:^|[^\p{L}])(?:en|in|de|of|le)\s+$/iu;
-const RE_MOIS_JOUR = new RegExp(
-  `${SANS_LETTRE_AVANT}(${MOIS_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
-  "giu",
+/** Année écrite d'un bloc (1000 à 2100), sans séparateur ni décimale à côté. */
+const RE_ANNEE = new RegExp(
+  `(?<![\\d\\p{L}])(?<!\\d[${ESP}.,])(?:1\\d{3}|20\\d{2}|2100)(?!\\d)(?![.,]\\d)(?![${ESP}]\\d{3}(?!\\d))`,
+  "gu",
 );
 
 const blanchir = (texte: string, debut: number, longueur: number): string =>
   texte.slice(0, debut) + " ".repeat(longueur) + texte.slice(debut + longueur);
 
-/**
- * Lit les dates d'un texte. `souple` (faits) garde les deux lectures d'une date en chiffres
- * ambiguë ; sinon (proposition) une telle date est un refus. `reste` est le texte sans dates.
- */
 function lireDates(
-  texte: string,
+  brut: string,
   langue: string,
-  souple: boolean,
-): { dates: DateLue[]; refus: string[]; reste: string } {
-  const dates: DateLue[] = [];
-  const refus: string[] = [];
+): { dates: ExprDate[]; reste: string; texte: string } {
+  const texte = brut.normalize("NFC");
+  const dates: ExprDate[] = [];
   let reste = texte;
   const francais = langue.toLowerCase().startsWith("fr");
-  const consommer = (re: RegExp, lire: (m: RegExpExecArray) => DateLue[] | string): void => {
+  const valide = (j: number, m: number): boolean => m >= 1 && m <= 12 && j >= 1 && j <= 31;
+  const consommer = (re: RegExp, lire: (m: RegExpExecArray) => LectureDate[] | null): void => {
     for (const m of [...reste.matchAll(re)] as RegExpExecArray[]) {
-      const lu = lire(m);
-      if (typeof lu === "string") {
-        if (!souple) refus.push(lu);
-      } else {
-        const deb = m.index ?? 0;
-        dates.push(...lu.map((d) => ({ ...d, deb, fin: deb + m[0].length })));
-      }
-      reste = blanchir(reste, m.index ?? 0, m[0].length);
+      const lectures = lire(m);
+      if (lectures === null) continue;
+      const deb = m.index ?? 0;
+      dates.push({ texte: m[0], lectures, deb, fin: deb + m[0].length });
+      reste = blanchir(reste, deb, m[0].length);
     }
   };
-  const valide = (j: number, m: number): boolean => m >= 1 && m <= 12 && j >= 1 && j <= 31;
+  const avecAnnee = (j: number | undefined, mo: number, a: string | undefined): LectureDate =>
+    ({
+      ...(j === undefined ? {} : { j }),
+      m: mo,
+      ...(a === undefined ? {} : { a: Number(a) }),
+    }) as LectureDate;
 
   consommer(RE_ISO, (m) => {
     const [a, mo, j] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    return valide(j, mo) ? [{ j, m: mo, a }] : `date impossible « ${m[0]} »`;
+    return valide(j, mo) ? [{ j, m: mo, a }] : [];
   });
   consommer(RE_NUM, (m) => {
     const [x, y, a] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    const lectures: DateLue[] = [];
-    if (francais) {
-      if (valide(x, y)) lectures.push({ j: x, m: y, a });
-    } else {
-      if (valide(x, y)) lectures.push({ j: x, m: y, a });
-      if (valide(y, x) && x !== y) lectures.push({ j: y, m: x, a });
-    }
-    if (lectures.length === 0) return `date impossible « ${m[0]} »`;
-    if (lectures.length > 1 && !souple) {
-      return `date en chiffres ambiguë « ${m[0]} » : jour/mois ou mois/jour`;
-    }
+    const lectures: LectureDate[] = [];
+    if (valide(x, y)) lectures.push({ j: x, m: y, a });
+    if (!francais && valide(y, x) && x !== y) lectures.push({ j: y, m: x, a });
     return lectures;
   });
   consommer(RE_JOUR_MOIS, (m) => {
     const j = Number(m[1]);
     const mo = MOIS[(m[2] ?? "").toLowerCase()] ?? 0;
-    return valide(j, mo)
-      ? [{ j, m: mo, ...(m[3] === undefined ? {} : { a: Number(m[3]) }) }]
-      : `date impossible « ${m[0]} »`;
+    return valide(j, mo) ? [avecAnnee(j, mo, m[3])] : [];
   });
-  consommer(RE_MOIS_ANNEE, (m) => [{ m: MOIS[(m[1] ?? "").toLowerCase()] ?? 0, a: Number(m[2]) }]);
+  consommer(RE_MOIS_ANNEE, (m) => [
+    avecAnnee(undefined, MOIS[(m[1] ?? "").toLowerCase()] ?? 0, m[2]),
+  ]);
   if (!francais) {
     consommer(RE_MOIS_JOUR, (m) => {
       const j = Number(m[2]);
       const mo = MOIS[(m[1] ?? "").toLowerCase()] ?? 0;
-      return valide(j, mo)
-        ? [{ j, m: mo, ...(m[3] === undefined ? {} : { a: Number(m[3]) }) }]
-        : `date impossible « ${m[0]} »`;
+      return valide(j, mo) ? [avecAnnee(j, mo, m[3])] : [];
     });
   }
   // Mois seul (« en juin », « avr. ») : date partielle, même règle que les dates entières.
-  for (const m of [...reste.matchAll(RE_MOIS_SEUL)] as RegExpExecArray[]) {
+  consommer(RE_MOIS_SEUL, (m) => {
     const nom = (m[1] ?? "").toLowerCase();
-    const deb = m.index ?? 0;
     if (MOIS_AMBIGUS.has(nom) && !(nom === "sept" && m[2] === ".")) {
+      const deb = m.index ?? 0;
       const avant = reste.slice(0, deb);
       const apres = reste.slice(deb + m[0].length);
       const contexte = /\d\s*$/u.test(avant) || /^\s*\d/u.test(apres) || RE_MOIS_ROUTE.test(avant);
-      if (!contexte) continue;
+      if (!contexte) return null;
     }
-    dates.push({ m: MOIS[nom] ?? 0, deb, fin: deb + m[0].length });
-    reste = blanchir(reste, deb, m[0].length);
-  }
-  return { dates, refus, reste };
+    return [{ m: MOIS[nom] ?? 0 }];
+  });
+  consommer(RE_ANNEE, (m) => [{ a: Number(m[0]) }]);
+  dates.sort((x, y) => x.deb - y.deb);
+  return { dates, reste, texte };
+}
+
+/**
+ * Les expressions de date entières d'un texte (jour, mois, année, chaque partie pouvant
+ * manquer). Une date en chiffres ambiguë hors français a deux lectures ; impossible, aucune.
+ */
+export function datesDe(texte: string, langue: string): ExprDate[] {
+  return lireDates(texte, langue).dates;
 }
 
 /** Date portée par le champ `date` d'un fait : `2021-04-03`, `2021-04` ou `2021`. */
-function dateDuChamp(texte: string, langue: string): DateLue[] {
+function dateDuChamp(texte: string, langue: string): LectureDate[] {
   const t = texte.trim();
   const mois = /^(\d{4})-(\d{1,2})$/.exec(t);
   if (mois !== null) return [{ a: Number(mois[1]), m: Number(mois[2]) }];
-  const annee = /^(\d{4})$/.exec(t);
-  if (annee !== null) return [{ a: Number(annee[1]) }];
-  return lireDates(t, langue, true).dates;
+  return datesDe(t, langue).flatMap((d) => d.lectures);
 }
 
-/** Une date proposée tient si chacun de ses éléments vient de la MÊME date d'un fait. */
-function dateConnue(proposee: DateLue, connues: readonly DateLue[]): boolean {
-  return connues.some(
+const cleLectures = (d: ExprDate): string => JSON.stringify(d.lectures);
+
+/** Dates de `a` qui ne sont pas dans `b` (chaque date de `b` n'en retire qu'une). */
+function datesEnPlus(a: readonly ExprDate[], b: readonly ExprDate[]): ExprDate[] {
+  const restantes = b.map(cleLectures);
+  return a.filter((d) => {
+    const i = restantes.indexOf(cleLectures(d));
+    if (i === -1) return true;
+    restantes.splice(i, 1);
+    return false;
+  });
+}
+
+/**
+ * Une date nouvelle doit être celle d'UN fait, lue d'un seul bloc : jour + mois + année, mois +
+ * année, ou année seule, identique au fait. Un mois seul, un jour sans année ou une date mêlant
+ * deux faits est refusé.
+ */
+function refusDate(d: ExprDate, connues: readonly LectureDate[]): string | null {
+  if (d.lectures.length === 0) return `date impossible « ${d.texte} »`;
+  if (d.lectures.length > 1) {
+    return `date en chiffres ambiguë « ${d.texte} » : jour/mois ou mois/jour`;
+  }
+  const l = d.lectures[0] ?? {};
+  const forme = l.a !== undefined && (l.j === undefined || l.m !== undefined);
+  if (!forme) {
+    return `la date « ${d.texte} » est incomplète : seuls jour + mois + année, mois + année ou l'année seule d'un fait sont admis`;
+  }
+  const connue = connues.some(
     (f) =>
-      (proposee.j === undefined || proposee.j === f.j) &&
-      (proposee.m === undefined || proposee.m === f.m) &&
-      (proposee.a === undefined || proposee.a === f.a),
+      (l.j === undefined || l.j === f.j) &&
+      (l.m === undefined || l.m === f.m) &&
+      (l.a === undefined || l.a === f.a),
   );
+  return connue
+    ? null
+    : `la date « ${d.texte} » ne figure dans aucun fait retenu (jour, mois et année doivent venir de la même date)`;
 }
 
 /** Contrôle des valeurs d'une proposition. Rend le motif de refus, ou null. */
@@ -409,48 +447,32 @@ function controlerValeurs(
   faits: readonly FaitPourPrompt[],
   debutEstPhrase: boolean,
   langue: string,
-  ligne?: { texte: string; deb: number; fin: number },
+  lignes: { avant: LigneRemplacee; apres: LigneRemplacee },
 ): string | null {
   const pertinents =
     constat.factId === undefined ? faits : faits.filter((f) => f.id === constat.factId);
   if (constat.factId !== undefined && pertinents.length === 0) {
     return `le fait « ${constat.factId} » n'existe pas dans les faits fournis`;
   }
-  const datesConnues: DateLue[] = [];
-  const anneesDesDates: string[] = [];
+  const datesConnues: LectureDate[] = [];
   let texteFaits = "";
   for (const f of pertinents) {
     // Les nombres d'une date ne prouvent pas un nombre qui n'est pas une date : on lit les
-    // faits sans leurs dates, et seules les années des dates restent utilisables comme années.
-    const lue = lireDates(f.claim, langue, true);
-    datesConnues.push(...lue.dates);
+    // faits sans leurs dates.
+    const lue = lireDates(f.claim, langue);
+    datesConnues.push(...lue.dates.flatMap((d) => d.lectures));
     texteFaits += ` \n ${lue.reste}`;
-    for (const d of lue.dates) if (d.a !== undefined) anneesDesDates.push(String(d.a));
-    if (f.date !== undefined) {
-      const champ = dateDuChamp(f.date, langue);
-      datesConnues.push(...champ);
-      for (const d of champ) if (d.a !== undefined) anneesDesDates.push(String(d.a));
-    }
+    if (f.date !== undefined) datesConnues.push(...dateDuChamp(f.date, langue));
   }
   const motsFaits = motsDe(pertinents.map((f) => f.claim).join(" \n "));
-  const lues = lireDates(proposition, langue, false);
-  if (lues.refus.length > 0) return lues.refus[0] ?? "date refusée";
-  const inconnue = (d: DateLue): string => {
-    const texte = [d.j, d.m, d.a].filter((x) => x !== undefined).join("/");
-    return `la date « ${texte} » ne figure dans aucun fait retenu (jour, mois et année doivent venir de la même date)`;
-  };
-  for (const d of lues.dates) {
-    if (!dateConnue(d, datesConnues)) return inconnue(d);
-  }
-  // La ligne après remplacement : toute date qui touche la zone remplacée est lue en entier.
-  if (ligne !== undefined) {
-    const sur = lireDates(ligne.texte, langue, true).dates.filter(
-      (d) => (d.fin ?? 0) >= ligne.deb && (d.deb ?? 0) <= ligne.fin,
-    );
-    for (const d of sur) {
-      const memePlace = sur.filter((x) => x.deb === d.deb && x.fin === d.fin);
-      if (memePlace.some((x) => !dateConnue(x, datesConnues))) return inconnue(d);
-    }
+
+  // Une seule règle : les dates de la ligne avant et après le remplacement. Chaque date nouvelle
+  // doit être celle d'un fait, lue d'un seul bloc.
+  const ligneApres = lireDates(lignes.apres.texte, langue);
+  const nouvelles = datesEnPlus(ligneApres.dates, datesDe(lignes.avant.texte, langue));
+  for (const d of nouvelles) {
+    const refus = refusDate(d, datesConnues);
+    if (refus !== null) return refus;
   }
   if (!/^(fr|en)/i.test(langue)) {
     // Limite : les mois d'une autre langue ne sont pas lus ; un nombre de jour ou une année à côté
@@ -467,14 +489,15 @@ function controlerValeurs(
       }
     }
   }
+  // Les nombres de la zone remplacée, une fois les dates de la ligne retirées.
+  const resteZone = ligneApres.reste.slice(lignes.apres.deb, lignes.apres.fin);
   const nombresFaits = nombresDe(texteFaits);
-  for (const a of anneesDesDates) nombresFaits.add(a);
-  for (const n of nombresDe(lues.reste)) {
+  for (const n of nombresDe(resteZone)) {
     if (!nombresFaits.has(n)) return `le nombre « ${n} » ne figure dans aucun fait retenu`;
   }
   const motsPassage = motsDe(passage);
   const strict = constat.kind === "nom-propre";
-  for (const { mot, initial } of motsAMajuscule(lues.reste, debutEstPhrase)) {
+  for (const { mot, initial } of motsAMajuscule(resteZone, debutEstPhrase)) {
     if (motsFaits.has(mot)) continue;
     if (!strict && motsPassage.has(mot)) continue;
     if (!strict && initial && COURANTS.has(mot)) continue;
@@ -552,8 +575,6 @@ function zoneProtegee(contenu: string, debut: number, fin: number): boolean {
   return false;
 }
 
-/** Espaces d'une phrase : ordinaire, insécable, fine insécable. */
-const ESP = " \u00a0\u202f";
 const ESP_FIN = new RegExp(`[${ESP}]$`);
 const ESP_DEBUT = new RegExp(`^[${ESP}]`);
 const ESP_SUITE = new RegExp(`^[${ESP}]+`);
@@ -649,20 +670,28 @@ function avantDeSuppression(
   return "aucune espace voisine à retirer sans laisser de trou";
 }
 
-/** La ligne du livre après remplacement, et la zone remplacée dans cette ligne. */
+interface LigneRemplacee {
+  texte: string;
+  deb: number;
+  fin: number;
+}
+
+/** La ligne du livre (NFC) avec `nouveau` à la place de `[debut, fin[`, et la zone dans cette ligne. */
 function ligneApresRemplacement(
   contenu: string,
   debut: number,
   fin: number,
   nouveau: string,
-): { texte: string; deb: number; fin: number } {
+): LigneRemplacee {
   const l0 = contenu.lastIndexOf("\n", debut - 1) + 1;
   const l1 = contenu.indexOf("\n", fin);
   const finLigne = l1 === -1 ? contenu.length : l1;
+  const avant = contenu.slice(l0, debut).normalize("NFC");
+  const zone = nouveau.normalize("NFC");
   return {
-    texte: contenu.slice(l0, debut) + nouveau + contenu.slice(fin, finLigne),
-    deb: debut - l0,
-    fin: debut - l0 + nouveau.length,
+    texte: avant + zone + contenu.slice(fin, finLigne).normalize("NFC"),
+    deb: avant.length,
+    fin: avant.length + zone.length,
   };
 }
 
@@ -830,7 +859,10 @@ export function preparerCorrections(
         faits,
         debutDePhraseA(contenu, debut, true),
         langue,
-        ligneApresRemplacement(contenu, debut, fin, alignee),
+        {
+          avant: ligneApresRemplacement(contenu, debut, fin, contenu.slice(debut, fin)),
+          apres: ligneApresRemplacement(contenu, debut, fin, alignee),
+        },
       );
       if (refus !== null) return refuser(c, "valeur-absente-des-faits", refus);
       after = normaliserTypographie(alignee, langue);

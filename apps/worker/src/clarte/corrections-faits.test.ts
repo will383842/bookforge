@@ -3,6 +3,7 @@ import { factCheckReportSchema, type FactCheckReport, type FactFinding } from "@
 import { appliquerEditions, extraireEditions } from "../edits.js";
 import type { FaitPourPrompt } from "./faits.js";
 import {
+  datesDe,
   preparerCorrections,
   verifierCorrections,
   type PieceACorriger,
@@ -1028,7 +1029,7 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
   });
-  it("la date entière des faits passe, et un mois seul des faits aussi", () => {
+  it("la date entière des faits passe ; un mois seul, même celui des faits, est refusé (troisième passage)", () => {
     const entiere = sur(
       "Début. Ouverte le 4 juin 2020. Fin.",
       { claim: "4 juin 2020", suggestedText: "4 mars 2021" },
@@ -1040,7 +1041,8 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
       { claim: "Ouverte en juin.", suggestedText: "Ouverte en mars." },
       [fait("m", "Ouverte en mars.")],
     );
-    expect(mois.corrections).toHaveLength(1);
+    expect(mois.corrections).toEqual([]);
+    expect(mois.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
   });
   it.each(["Ouverte en avr.", "Ouverte en Avr.", "Ouverte en janv."])(
     "mois abrégé : « %s » refusé",
@@ -1438,5 +1440,62 @@ describe("PR 56 second passage, point 10 : tests qui rougissent quand on retire 
       fait("g", "Il mesure 6 mètres."),
     ]);
     expect(p.corrections).toEqual([]);
+  });
+});
+
+describe("PR 56 troisième passage, point 1 : une seule règle pour les dates", () => {
+  const OUVERTE = [fait("d", "Ouverte le 4 mars 2021.")];
+
+  it("datesDe rend les expressions entières, chaque partie pouvant manquer", () => {
+    const lectures = (t: string, l = "fr") => datesDe(t, l).map((d) => d.lectures);
+    expect(lectures("Ouverte le 4 mars 2021.")).toEqual([[{ j: 4, m: 3, a: 2021 }]]);
+    expect(lectures("En mars 2021.")).toEqual([[{ m: 3, a: 2021 }]]);
+    expect(lectures("Le 4 juin.")).toEqual([[{ j: 4, m: 6 }]]);
+    expect(lectures("Ouverte en juin.")).toEqual([[{ m: 6 }]]);
+    expect(lectures("Ouverte en 2021.")).toEqual([[{ a: 2021 }]]);
+    expect(lectures("Opened on 4 April 2021.", "en")).toEqual([[{ j: 4, m: 4, a: 2021 }]]);
+    expect(lectures("Il y a 300 salariés.")).toEqual([]);
+  });
+  it("une date écrite en chiffres ambiguë a deux lectures hors français", () => {
+    expect(datesDe("03/04/2021", "en").map((d) => d.lectures.length)).toEqual([2]);
+    expect(datesDe("03/04/2021", "fr").map((d) => d.lectures.length)).toEqual([1]);
+  });
+  it("« 4 mars » sans année est refusé quand le fait dit « 4 mars 2021 »", () => {
+    const p = sur(
+      "Début. Ouverte le 4 juin 2020. Fin.",
+      { claim: "4 juin 2020", suggestedText: "4 mars" },
+      OUVERTE,
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("une date mêlant deux faits est refusée, l'année seule du fait passe", () => {
+    const deux = [fait("a", "Ouverte le 4 mars 2021."), fait("b", "Fermée le 9 juin 2019.")];
+    const melee = sur(
+      "Début. Ouverte le 4 juin 2020. Fin.",
+      { claim: "4 juin 2020", suggestedText: "4 juin 2019" },
+      deux,
+    );
+    expect(melee.corrections).toEqual([]);
+    const annee = sur(
+      "Début. Ouverte en 2020. Fin.",
+      { claim: "Ouverte en 2020.", suggestedText: "Ouverte en 2021." },
+      OUVERTE,
+    );
+    expect(annee.corrections).toHaveLength(1);
+  });
+  it("mois + année, plus courts que le fait, passent ; le jour sans l'année non", () => {
+    const ok = sur(
+      "Début. Ouverte en juin 2020. Fin.",
+      { claim: "Ouverte en juin 2020.", suggestedText: "Ouverte en mars 2021." },
+      OUVERTE,
+    );
+    expect(ok.corrections).toHaveLength(1);
+    const jourMois = sur(
+      "Début. Ouverte en juin 2020. Fin.",
+      { claim: "Ouverte en juin 2020.", suggestedText: "Ouverte le 4 mars." },
+      OUVERTE,
+    );
+    expect(jourMois.corrections).toEqual([]);
   });
 });
