@@ -44,6 +44,8 @@ import {
 import {
   ENVELOPPE_SAUVEGARDE_NANO,
   creerSauvegardeLivre,
+  lireReprise,
+  sortiesDeReprise,
   type SauvegardeLivre,
 } from "../../scripts/lib/ecrire-livre";
 
@@ -692,4 +694,66 @@ describe("PR 63 point 1 : une marque d'ouverture sur chaque sauvegarde", () => {
     expect((await p2.reprendre({ dejaCommence: true })).provisions).toBe(1);
     expect(await depenseIncertaine(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
   }, 300_000);
+});
+
+/**
+ * PR 63, point 2 : la reprise transmet la BONNE archive. L'étape « Reprendre » dépose parfois une
+ * archive de plus (S2, qui porte les provisions) mais disait « S1 » à l'étape d'écriture. Test en
+ * deux processus : le premier écrit ses sorties (`sortiesDeReprise`), le second les relit comme
+ * `livre.yml` les lui passe (`REPRISE`, `COMMIT_LIVRE`, `lireReprise`).
+ */
+describe("PR 63 point 2 : la reprise transmet la bonne archive", () => {
+  /** Ce que l'étape « Reprendre » écrit dans GITHUB_OUTPUT, relu comme le fait l'étape suivante. */
+  function relire(sorties: string) {
+    const env: Record<string, string> = {};
+    for (const ligne of sorties.split("\n")) {
+      const i = ligne.indexOf("=");
+      if (i > 0) env[ligne.slice(0, i).toUpperCase()] = ligne.slice(i + 1);
+    }
+    const r = lireReprise(env);
+    if (!r.ok) throw new Error(r.raison);
+    return r;
+  }
+
+  it("deux coupures de suite : l'archive transmise est la plus récente, la provision est comptée à chaque coupure", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+
+    // Passage 1 : ouvre, dépense 3 $, la machine meurt.
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    let reel = await payer(creerGardeDepense(db, { bookId: livre }), runId, 3n * D, 3n * D);
+    await perdreLaMachine(db);
+
+    // Passage 2, processus « reprendre » : restaure S1, provisionne, dépose S2.
+    const reprise2 = glue(db, options, livre, 2, depot);
+    const r2 = await reprise2.reprendre({ dejaCommence: true });
+    expect(r2.provisions).toBe(1);
+    const recente2 = (await depot.lister(livre))[0]!.nom;
+    expect(recente2).not.toBe(r2.nom); // S2 existe et n'est pas S1
+    const lue2 = relire(sortiesDeReprise(r2, reprise2.commitDuLivre(), reprise2.derniere));
+    expect(lue2.derniere).toBe(recente2);
+
+    // Passage 2, processus « écrire » : repart de ce que la reprise a transmis, dépense 2 $, meurt.
+    const ecrire2 = glue(db, options, livre, 2, depot, {
+      derniere: lue2.derniere,
+      commitEnregistre: lue2.commitLivre,
+    });
+    await ecrire2.ouvrir();
+    reel += await payer(creerGardeDepense(db, { bookId: livre }), runId, 2n * D, 2n * D);
+    await perdreLaMachine(db);
+
+    // Passage 3 : la provision de la coupure 1 est dans S2 ; celle de la coupure 2 s'y ajoute.
+    const reprise3 = glue(db, options, livre, 3, depot);
+    const r3 = await reprise3.reprendre({ dejaCommence: true });
+    expect(r3.provisions).toBe(1);
+    const lue3 = relire(sortiesDeReprise(r3, reprise3.commitDuLivre(), reprise3.derniere));
+    expect(lue3.derniere).toBe((await depot.lister(livre))[0]!.nom);
+    // Dépense réelle : 5 $ (3 + 2). Connue : deux provisions de 6 $ (une par coupure).
+    const connue = await depenseTotaleNano(db, livre);
+    expect(reel).toBe(5n * D);
+    expect(connue).toBe(2n * ENVELOPPE_SAUVEGARDE_NANO);
+    expect(connue >= reel).toBe(true);
+  }, 400_000);
 });

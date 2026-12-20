@@ -40,6 +40,19 @@ export interface ResultatReprise {
   avertissements: string[];
 }
 
+/**
+ * Ce que l'étape « Reprendre » dit à l'étape d'écriture (sorties du job, relues par `lireReprise`).
+ * L'archive transmise est la PLUS RÉCENTE connue de ce job (`derniere`) : si la reprise a déposé une
+ * archive de plus (celle qui porte les provisions), c'est elle, pas l'archive restaurée (PR 63, point 2).
+ */
+export function sortiesDeReprise(
+  r: ResultatReprise,
+  commitLivre: string,
+  derniere: string | null,
+): string {
+  return `reprise=${derniere ?? r.nom ?? ""}\ncommit_livre=${commitLivre}\n`;
+}
+
 export interface OptionsSauvegardeLivre {
   prisma: PrismaClient;
   livre: string;

@@ -40,6 +40,7 @@ import {
   environnementGhSobre,
   environnementSansSecrets,
   lireReprise,
+  sortiesDeReprise,
   type SauvegardeLivre,
   PAIEMENTS,
   creerGardeLivre,
@@ -231,7 +232,7 @@ async function reprendre(): Promise<number> {
       return 0;
     }
     // Le nom et le commit sont revalidés par `lireReprise` à l'étape suivante ; ici, forme stricte.
-    ecrireSorties(`reprise=${r.nom}\ncommit_livre=${sauvegarde.commitDuLivre()}\n`);
+    ecrireSorties(sortiesDeReprise(r, sauvegarde.commitDuLivre(), sauvegarde.derniere));
     process.stdout.write(
       `Sauvegarde restaurée (${r.provisions} provision(s) de dépense incertaine, ${r.avertissements.length} avertissement(s)).\n`,
     );
