@@ -34,7 +34,8 @@ describe("deduireDeclarationIa : table des provenances", () => {
     it(`une image intérieure « ${p} »`, () => {
       const f = { ...base, texte: "humain" as const, imagesInterieures: [p] };
       const r = deduireDeclarationIa(f);
-      if (p === "inconnue") return expect(r).toEqual({ ok: false, inconnus: ["image intérieure 1"] });
+      if (p === "inconnue")
+        return expect(r).toEqual({ ok: false, inconnus: ["image intérieure 1"] });
       expect(ok(f).declaration.images).toBe(estIa(p) ? "ai-generated" : "human");
     });
     it(`traduction « ${p} »`, () => {
@@ -46,7 +47,11 @@ describe("deduireDeclarationIa : table des provenances", () => {
   }
 
   it("une seule image IA suffit pour le champ images", () => {
-    const f = { ...base, texte: "humain" as const, imagesInterieures: ["code", "humain", "ia"] as Provenance[] };
+    const f = {
+      ...base,
+      texte: "humain" as const,
+      imagesInterieures: ["code", "humain", "ia"] as Provenance[],
+    };
     expect(ok(f).declaration.images).toBe("ai-generated");
   });
 
@@ -92,7 +97,9 @@ describe("deduireDeclarationIa : cohérence texte et valeurs", () => {
     for (const f of combinaisons.filter((c) => c.traduction === "aucune")) {
       const r = ok(f);
       expect(r.declaration.translation).toBe("none");
-      expect(`${r.declaration.statement}\n${r.mentionLivre}`).not.toMatch(/traduction|translation/i);
+      expect(`${r.declaration.statement}\n${r.mentionLivre}`).not.toMatch(
+        /traduction|translation/i,
+      );
     }
   });
 

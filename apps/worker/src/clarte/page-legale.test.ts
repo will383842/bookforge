@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { composerPageLegale, type DonneesLegales } from "./page-legale.js";
 
-const MENTION = "Texte généré avec l'assistance d'une intelligence artificielle, sous supervision humaine.";
+const MENTION =
+  "Texte généré avec l'assistance d'une intelligence artificielle, sous supervision humaine.";
 const complet: DonneesLegales = {
   support: "papier",
   langue: "fr",

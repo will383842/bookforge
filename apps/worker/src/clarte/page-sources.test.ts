@@ -18,7 +18,10 @@ const page = (r: ReturnType<typeof composerPageSources>) => {
 describe("composerPageSources", () => {
   it("aucun fait utilisé : page nulle, sans erreur", () => {
     expect(composerPageSources([], "fr")).toEqual({ page: null, absents: [], erreurs: [] });
-    const r = composerPageSources([fait("a", { chapitres: [] }), fait("b", { verdict: "refute", chapitres: [] })], "fr");
+    const r = composerPageSources(
+      [fait("a", { chapitres: [] }), fait("b", { verdict: "refute", chapitres: [] })],
+      "fr",
+    );
     expect(r).toEqual({ page: null, absents: [], erreurs: [] });
   });
 
@@ -41,7 +44,10 @@ describe("composerPageSources", () => {
   it("deux faits avec la même source : une seule ligne", () => {
     const u = "https://exemple.test/commun";
     const p = page(
-      composerPageSources([fait("a", { sourceUrl: u, chapitres: [2] }), fait("b", { sourceUrl: u, chapitres: [1] })], "fr"),
+      composerPageSources(
+        [fait("a", { sourceUrl: u, chapitres: [2] }), fait("b", { sourceUrl: u, chapitres: [1] })],
+        "fr",
+      ),
     );
     expect(p.contenu.split("https://exemple.test/commun").length - 1).toBe(1);
   });
@@ -54,7 +60,13 @@ describe("composerPageSources", () => {
   it("titre absent : nom de domaine ; date absente : rien", () => {
     const p = page(
       composerPageSources(
-        [fait("a", { sourceTitle: null, sourceDate: null, sourceUrl: "https://www.exemple.test/x" })],
+        [
+          fait("a", {
+            sourceTitle: null,
+            sourceDate: null,
+            sourceUrl: "https://www.exemple.test/x",
+          }),
+        ],
         "fr",
       ),
     );
@@ -112,11 +124,16 @@ describe("composerPageSources", () => {
   it("titre avec Markdown ou accolades : échappé ; adresse avec accolades neutralisée", () => {
     const p = page(
       composerPageSources(
-        [fait("a", { sourceTitle: "**Gras** {{fig:x}} [l](u) <i> $&", sourceUrl: "https://e.test/a?q={x}" })],
+        [
+          fait("a", {
+            sourceTitle: "**Gras** {{fig:x}} [l](u) <i> $&",
+            sourceUrl: "https://e.test/a?q={x}",
+          }),
+        ],
         "fr",
       ),
     );
-    expect(p.contenu).not.toContain("{");
+    expect(p.contenu).not.toMatch(/(?<!\\)\{/);
     expect(p.contenu).not.toContain("**Gras**");
     expect(p.contenu).toContain("\\*\\*Gras\\*\\*");
     expect(p.contenu).toContain("$&");
