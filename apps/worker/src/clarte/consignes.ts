@@ -174,7 +174,30 @@ export function consignesClarte(stepKey: string, ctx: RunContext): string | null
   return `\n\n${lignes.join("\n")}`;
 }
 
-/** Entrée supplémentaire de `computeInputHash` : vide sans bloc (empreinte d'avant intacte). */
-export function empreinteClarte(bloc: string | null): { clarte?: string } {
-  return bloc === null ? {} : { clarte: bloc };
+/**
+ * Version des règles de clarté, dans l'empreinte à la place de leur texte (PR 51, point 6).
+ *
+ * Le texte des règles est PROVISOIRE : le retoucher ne doit pas faire repayer un livre en cours.
+ * La version ne change que lorsque la CONSÉQUENCE d'une retouche doit être payée de nouveau :
+ * une règle qui change ce que les chapitres déjà écrits devraient contenir (nouvelle exigence
+ * de fond, borne de longueur, forme de la fiche). Une reformulation, une faute corrigée ou un
+ * exemple ajouté ne la changent PAS. Un changement de version fait repartir toutes les étapes
+ * à bloc de tous les livres `clarte-1` déjà commencés : à décider en connaissance de cause.
+ */
+export const VERSION_CLARTE = "clarte-v1";
+
+/**
+ * Entrée supplémentaire de `computeInputHash` : vide sans l'option ou sans bloc (empreinte
+ * d'avant intacte) ; sinon la version, et la fiche du chapitre pour E2, E3 et les passes.
+ * Jamais le texte des règles.
+ */
+export function empreinteClarte(
+  stepKey: string,
+  ctx: RunContext,
+  version: string = VERSION_CLARTE,
+): { clarte?: string } {
+  if (consignesClarte(stepKey, ctx) === null) return {};
+  const n = chapitreDeLaCle(stepKey);
+  const fiche = n === undefined ? undefined : ficheDuChapitre(ctx, n);
+  return { clarte: fiche === undefined ? version : `${version}|${JSON.stringify(fiche)}` };
 }

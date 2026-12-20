@@ -7,7 +7,7 @@ import {
   moldStructureSchema,
 } from "@bookforge/shared";
 import type { RunContext } from "../context";
-import { consignesClarte, empreinteClarte } from "./consignes";
+import { consignesClarte, empreinteClarte, VERSION_CLARTE } from "./consignes";
 
 const moule = moldConfigSchema.parse({
   key: "essai",
@@ -162,12 +162,50 @@ describe("E2 et E3 : deux blocs distincts (PR 51, point 2)", () => {
   });
 });
 
+describe("empreinte : version et fiche, pas le texte des règles (PR 51, point 6)", () => {
+  const cle = "E3:chapitre:1";
+
+  it("même empreinte quand seules les règles changent (autre moule : autres règles)", () => {
+    const avec = contexte(cle, true, true, true);
+    const sans = contexte(cle, true, true, false);
+    expect(consignesClarte(cle, avec)).not.toBe(consignesClarte(cle, sans));
+    expect(empreinteClarte(cle, avec)).toEqual(empreinteClarte(cle, sans));
+    expect(empreinteClarte("A4", avec)).toEqual(empreinteClarte("A4", sans));
+  });
+
+  it("l'empreinte ne contient aucune phrase des règles", () => {
+    const e = JSON.stringify(empreinteClarte(cle, contexte(cle, true)));
+    expect(e).not.toContain("facile à lire dès 12 ans");
+    expect(e).not.toContain("CONSIGNES DE CE LIVRE");
+  });
+
+  it("empreinte différente si la fiche change", () => {
+    const a = contexte(cle, true);
+    const b = contexte(cle, true);
+    const a4 = b.outputs.get("A4") as { briefs: { brief: { clarte: { reponse: string } } }[] };
+    const [premier] = a4.briefs;
+    if (premier === undefined) throw new Error("brief");
+    premier.brief.clarte = { ...premier.brief.clarte, reponse: "Une autre réponse." };
+    expect(empreinteClarte(cle, a)).not.toEqual(empreinteClarte(cle, b));
+  });
+
+  it("empreinte différente si la version change", () => {
+    const ctx = contexte(cle, true);
+    expect(empreinteClarte(cle, ctx, "clarte-v2")).not.toEqual(empreinteClarte(cle, ctx));
+  });
+
+  it("A4 et les étapes sans fiche : la version seule ; les autres étapes : rien", () => {
+    expect(empreinteClarte("A4", contexte("A4", true)).clarte).toBe(VERSION_CLARTE);
+    expect(empreinteClarte("Z5", contexte("A4", true))).toEqual({});
+  });
+});
+
 describe("consignesClarte", () => {
   it("sans l'option : aucun bloc, empreinte vide", () => {
     for (const cle of ["A4", "E2:chapitre:1", "E3:chapitre:1", "W1:chapitre:1:boucle:1"]) {
       expect(consignesClarte(cle, contexte("A4", false))).toBeNull();
     }
-    expect(empreinteClarte(null)).toEqual({});
+    expect(empreinteClarte("A4", contexte("A4", false))).toEqual({});
   });
 
   it("le bloc commence par la phrase de priorité", () => {
@@ -224,7 +262,9 @@ describe("consignesClarte", () => {
     expect(consignesClarte("Z5", contexte("A4", true))).toBeNull();
   });
 
-  it("l'empreinte porte le bloc", () => {
-    expect(empreinteClarte("bloc")).toEqual({ clarte: "bloc" });
+  it("l'empreinte porte la version et la fiche du chapitre", () => {
+    const e = empreinteClarte("E3:chapitre:1", contexte("E3:chapitre:1", true)).clarte ?? "";
+    expect(e).toContain(VERSION_CLARTE);
+    expect(e).toContain("Pourquoi perdre ses fichiers ?");
   });
 });

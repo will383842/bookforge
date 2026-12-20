@@ -884,7 +884,7 @@ export async function executeStep(
   const inputHash = computeInputHash(step.key, {
     ...values,
     ...empreinteRemarques(remarquesDeLEtape),
-    ...empreinteClarte(blocClarte),
+    ...empreinteClarte(step.key, ctx),
   });
   const existant = await prisma.stepState.findUnique({
     where: { runId_stepKey: { runId, stepKey: step.key } },
