@@ -419,7 +419,7 @@ describe("issues d'un pilotage interrompu", () => {
     expect(r.issue).toBe("panne");
   });
 
-  it("arrêt forcé à 5 h 35 : sauvegarde puis relais si progrès", async () => {
+  it("arrêt forcé à 5 h 35 : relais si progrès (aucune sauvegarde de la base ici : elle vient avec 3.2-b)", async () => {
     let n = 0;
     const m = moteurSimule({
       pilotages: [() => new Promise<ResultatPilotage>(() => {})],
