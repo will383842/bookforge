@@ -7,7 +7,7 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 5 h 55
+## État au 20/12/2026, 8 h 35
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47 à #55, #57 à #60, #62, #65, #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
@@ -20,6 +20,7 @@
 - `claude/livre-yml-vers-main` est à rafraîchir après 3.2-b et 3.3-b.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
 - Numéros de décision : suivante libre D-203.
+- **Compte Claude changé le 20/12 vers 8 h (compte « AXION »)** : les anciennes routines ne sont plus visibles. Environnement cloud valable : `env_013kWJpxbAiaR5sdVHL57eaB`. Reprises lancées à 8 h 30 : #63 finitions `trig_01SgqmMCCeVfCSa9YRjsgrK1`, #56 neuvième passage `trig_01Fm5U9gHNL6U6sSTuB9Bt6w`, #64 quatrième passage `trig_0179hVo362w6W9nLQX4rSXRV` (Sonnet, cron éteint).
 - **Blocage depuis 03:25 UTC : GitHub ne démarre plus aucun contrôle sur ce dépôt privé** (paiement échoué ou plafond de dépense atteint ; les dépôts publics tournent). Rouge en quelques secondes, sans étape = ce blocage, pas le code ; ne pas relancer. Attendu de Will : GitHub, « Billing & plans ». En attendant : `trig_01SuPvHmy4u6ksxPLexpJaS5` (D-202, branche `claude/gate-en-routine`) essaie de jouer le contrôle complet dans une routine. Aucune fusion sans contrôle complet vert. Essai sans navigateur attendu : Chromium refusé par le réseau du conteneur ; `trig_01UEPtQtEjxRjKovF2kS6gsC` joue un contrôle PROVISOIRE (PR 67), qui aide à corriger mais ne vaut pas le vert.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), `CONSIGNES-FORMATS.md` (6.9 après 3.3-b, 6.10 après 6.8 et 3.5-b), `CONSIGNES-FIN-DE-LIVRE.md` (parties B, en série).
