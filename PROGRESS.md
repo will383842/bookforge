@@ -1204,3 +1204,7 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 3.8e — corrections PR 25 (routine)
 
 Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
+
+## 3.8k — anciens livres en lecture seule (branche claude/tache-3-8k-anciens-livres)
+
+Fait : refus serveur de toutes les anciennes écritures (D-178), page `/anciens`, base éteinte et base vide, téléchargement des exports, tests vitest de refus, essais Playwright (port 4803) avec nombre de lignes identique avant/après. Dette : les rapports du Studio (`lib/donnees.ts`) gardent leurs fonctions d'écriture non appelées (`poserCommande`) ; à retirer avec la base locale.

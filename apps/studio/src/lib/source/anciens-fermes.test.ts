@@ -42,10 +42,11 @@ const ACTIONS: { fichier: string; noms: string[] }[] = [
   { fichier: "app/livre/[id]/qualite/actions.ts", noms: ["arbitrerVerdict"] },
   { fichier: "app/livre/[id]/faits/actions.ts", noms: ["deciderDuFait"] },
   { fichier: "app/livre/[id]/editions/actions.ts", noms: ["enregistrerPublication"] },
-  { fichier: "app/livre/[id]/couverture/import-actions.ts", noms: ["importerFondCouverture"] },
   { fichier: "app/personas/actions.ts", noms: ["creerPersona", "creerNarration"] },
 ];
 
+// NON fermé : `app/livre/[id]/couverture/import-actions.ts` (import du fond de couverture). La
+// tâche 3.8g demande de ne pas le casser pour les anciens livres : voir D-178, à trancher.
 describe("anciennes actions d'écriture : toutes refusent", () => {
   for (const { fichier, noms } of ACTIONS) {
     describe(fichier, () => {

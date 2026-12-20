@@ -19,7 +19,7 @@ import {
   testDatabaseUrl,
 } from "@bookforge/db/testing";
 import type { PrismaClient } from "@bookforge/db";
-import { lireScene } from "./scene";
+import { lireScene, PORT_WS_TESTS } from "./scene";
 import { clientDeScene } from "./fixture";
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -53,6 +53,7 @@ async function demarrer(env: Record<string, string>): Promise<void> {
         BOOKFORGE_CONSOLE_SOURCE: "exemples",
         BOOKFORGE_E2E: "1",
         REDIS_URL: "redis://127.0.0.1:1",
+        BOOKFORGE_WS_PORT: PORT_WS_TESTS,
         ...env,
       },
     },
@@ -218,7 +219,6 @@ test.describe("ancien livre complet", () => {
       "/qualite",
       "/faits",
       "/editions",
-      "/couverture",
       "/mises-a-jour",
       "/exports",
       "/visuels",

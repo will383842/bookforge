@@ -43,7 +43,7 @@ test("mise à jour — l'onglet se lit, mais ne propose plus aucun lancement ni 
 }) => {
   const avant = await compter();
   await page.goto(`/livre/${scene.bookId}/mises-a-jour`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mettre à jour", level: 1 })).toBeVisible();
   await expect(page.getByTestId("menu-mises-a-jour")).toHaveCount(0);
   await expect(page.getByTestId("champ-rappel")).toHaveCount(0);
   await expect(page.getByTestId("enregistrer-rappel")).toHaveCount(0);
