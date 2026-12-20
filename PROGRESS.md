@@ -1208,6 +1208,10 @@ Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests
 
 Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.
 
+## 6.8 — format poche, côté moteur (branche claude/tache-6-8-format-poche)
+
+Fait : clé `4.33x7.09`, test des minimums KDP pour tous les formats, `A_CONFIRMER` réduit, géométrie de couverture testée, `zoneTexteDuFormat`, lancer.ts. Décision D-174. Dette : `zoneTexteMm` à retirer ; poche de plus de 700 pages = colonne de 49 signes ; pages maximales d'une taille personnalisée non publiées.
+
 ## 3.8g — corrections de la PR 35
 
 Fait : fusions (lot-1-clarte, PR 16, PR 25), suivi jusqu'à l'issue, incertaine gardée, remarque gardée, vues à jour sans rechargement, moitié droite exacte, contrôle d'image (en-tête, pixels), dépôt gardé, e2e resserrés (commande reçue contrôlée). Voir D-169. Dette : aucune connue ; contrôle complet à lire dans la CI.
@@ -1228,3 +1232,7 @@ Décisions : D-173 corrigé et complété. Dette : point 7 (`maxCostUsd` dans le
 ## 3.8e — corrections PR 25 (routine)
 
 Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
+
+## 6.8 — corrections PR 39 (routine)
+
+Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, encre à 7,14 mm) avec test d'encre du folio sur les quatre formats ; message clair au-delà de 700 pages ; contrôles rouges aux paliers 200 et 450 pages ; `zoneTexteMm` supprimée ; quatre modèles dessinés au poche (textes courts, aucun refus toléré) ; liste des formats non recopiée (`lancer`) ; poche ajouté au test worker ; marges et `figureMaxIn` figés pour les trois anciens formats ; quatrième du poche composée avec de vrais textes. Décisions : D-174 complété. Dette : protection des schémas non branchée (6.2-B2) ; estimation des pages selon le format (6.10).
