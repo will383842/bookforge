@@ -97,6 +97,39 @@ function compter(source: string, aiguille: string): number {
   return total;
 }
 
+const LETTRE_OU_CHIFFRE = /[\p{L}\p{N}]/u;
+
+/**
+ * Occurrences de `forme` qui ne sont pas un morceau d'un mot ou d'un nombre plus long : aucune
+ * lettre ni chiffre ne touche le passage, et un nombre ne fait pas partie d'un nombre plus long
+ * (« 200 euros » dans « 1 200 euros », « 5 » dans « 2,5 »).
+ *
+ * Limite : une espace entre deux nombres est lue comme un seul nombre (« 1 200 »), même si le
+ * livre écrit deux nombres de suite.
+ */
+function occurrences(source: string, forme: string): number[] {
+  const trouvees: number[] = [];
+  if (forme.length === 0) return trouvees;
+  let i = source.indexOf(forme);
+  while (i !== -1) {
+    const avant = source.slice(0, i);
+    const apres = source.slice(i + forme.length);
+    const touche =
+      LETTRE_OU_CHIFFRE.test(avant.slice(-1)) || LETTRE_OU_CHIFFRE.test(apres.slice(0, 1));
+    const debutNombre = /^\d/.test(forme);
+    const finNombre = /\d$/.test(forme);
+    const plusLong =
+      (debutNombre &&
+        (new RegExp(`\\d[${ESP}]$`).test(avant) && /^\d{3}(?!\d)/.test(forme)
+          ? true
+          : /\d[.,]$/.test(avant))) ||
+      (finNombre && (new RegExp(`^[${ESP}]\\d{3}(?!\\d)`).test(apres) || /^[.,]\d/.test(apres)));
+    if (!touche && !plusLong) trouvees.push(i);
+    i = source.indexOf(forme, i + 1);
+  }
+  return trouvees;
+}
+
 function nombresDe(texte: string): Set<string> {
   const trouves = texte.match(NOMBRE) ?? [];
   return new Set(trouves.map((n) => n.replace(ESPACES_MILLIERS, "").replace(",", ".")));
@@ -367,7 +400,7 @@ function localiser(
   | { ok: false; motif: MotifNonCorrige; detail: string } {
   const formes = [constat.claim, normaliserTypographie(constat.claim, langue)];
   for (const forme of formes) {
-    const parPiece = pieces.map((p) => ({ p, n: compter(p.content, forme) }));
+    const parPiece = pieces.map((p) => ({ p, n: occurrences(p.content, forme).length }));
     const total = parPiece.reduce((s, x) => s + x.n, 0);
     if (total === 0) continue;
     let cible: PieceACorriger | undefined;
@@ -379,7 +412,7 @@ function localiser(
       const resolue = resoudrePiece(complete, tete);
       cible =
         resolue === undefined ? undefined : pieces.find((p) => p.position === resolue.position);
-      if (cible === undefined || compter(cible.content, forme) !== 1) {
+      if (cible === undefined || occurrences(cible.content, forme).length !== 1) {
         return {
           ok: false,
           motif: "passage-ambigu",
@@ -388,7 +421,12 @@ function localiser(
       }
     }
     if (cible === undefined) break;
-    return { ok: true, piece: cible, texte: forme, debut: cible.content.indexOf(forme) };
+    return {
+      ok: true,
+      piece: cible,
+      texte: forme,
+      debut: occurrences(cible.content, forme)[0] ?? 0,
+    };
   }
   return {
     ok: false,
@@ -488,6 +526,35 @@ function avantDeSuppression(
   const prefixe = ESP_QUEUE.exec(avant)?.[0] ?? "";
   if (prefixe !== "") return { before: prefixe + span, debut: debut - prefixe.length, fin };
   return "aucune espace voisine à retirer sans laisser de trou";
+}
+
+/**
+ * Rend le couple `before`/`after` à poser dans l'édition : le passage `[debut, fin[` et son
+ * remplacement, élargis au besoin du texte voisin (même ligne) jusqu'à ce que `before` soit
+ * unique dans la pièce. Rend null si aucun voisinage ne suffit.
+ */
+function ancrerSansAmbiguite(
+  contenu: string,
+  debut: number,
+  fin: number,
+  after: string,
+): { before: string; after: string } | null {
+  const ligne0 = contenu.lastIndexOf("\n", debut - 1) + 1;
+  const l1 = contenu.indexOf("\n", fin);
+  const ligne1 = l1 === -1 ? contenu.length : l1;
+  let a = debut;
+  let b = fin;
+  for (let tour = 0; tour <= 160; tour += 1) {
+    const before = contenu.slice(a, b);
+    if (compter(contenu, before) === 1) {
+      return { before, after: contenu.slice(a, debut) + after + contenu.slice(fin, b) };
+    }
+    if (tour % 2 === 0 && b < ligne1) b += 1;
+    else if (a > ligne0) a -= 1;
+    else if (b < ligne1) b += 1;
+    else return null;
+  }
+  return null;
 }
 
 /** Vrai si `after` ne change rien à `before`, typographie normalisée comprise. */
@@ -596,9 +663,12 @@ export function preparerCorrections(
         "la proposition est identique au passage, ou n'en diffère que par la typographie",
       );
     }
-    if (compter(contenu, before) !== 1) {
+    const ancre = ancrerSansAmbiguite(contenu, debut, fin, after);
+    if (ancre === null) {
       return refuser(c, "passage-ambigu", "le passage à remplacer n'est pas unique dans la pièce");
     }
+    before = ancre.before;
+    after = ancre.after;
     candidats.push({
       rang,
       debut,

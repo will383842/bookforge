@@ -702,3 +702,46 @@ describe("PR 56 point 8 : début de pièce", () => {
     expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
   });
 });
+
+describe("PR 56 point 6 : un chiffre ou une lettre qui touche le passage l'écarte", () => {
+  const essai = (contenu: string, claim: string, suggestedText: string, fait_: string) =>
+    preparerCorrections(
+      rapport([constat({ claim, suggestedText })]),
+      [piece(1, contenu)],
+      [fait("f1", fait_)],
+      "fr",
+    );
+  it.each([
+    ["nombre plus long (milliers)", "Début. Il gagne 1 200 euros. Fin.", "200 euros", "300 euros"],
+    [
+      "nombre plus long (insécable)",
+      "Début. Il gagne 1\u00a0200 euros. Fin.",
+      "200 euros",
+      "300 euros",
+    ],
+    ["chiffre collé avant", "Début. Il a 15 salariés. Fin.", "5 salariés", "6 salariés"],
+    ["chiffre collé après", "Début. Il a 25 salariés. Fin.", "Il a 2", "Il a 3"],
+    ["décimale", "Début. Il mesure 2,5 mètres. Fin.", "5 mètres", "6 mètres"],
+    ["lettre collée avant", "Début. Un achat récent. Fin.", "chat récent", "chien récent"],
+    ["lettre collée après", "Début. Un chatte noire. Fin.", "Un chat", "Un chien"],
+  ])("aucun remplacement : %s", (_nom, contenu, claim, nouveau) => {
+    const p = essai(contenu, claim, nouveau, "300 euros 6 salariés 3 chien chien récent");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
+  });
+  it("une occurrence écartée ne compte pas dans l'unicité, et seule l'autre est remplacée", () => {
+    const livre = [piece(1, "Début. Il gagne 1 200 euros. Elle gagne 200 euros. Fin.")];
+    const p = preparerCorrections(
+      rapport([constat({ claim: "200 euros", suggestedText: "300 euros" })]),
+      livre,
+      [fait("f1", "Elle gagne 300 euros.")],
+      "fr",
+    );
+    expect(p.nonCorriges).toEqual([]);
+    const sortie = appliquerEditions(livre as never, [p.corrections[0]!.edition], { langue: "fr" });
+    expect(sortie.rejected).toEqual([]);
+    expect(sortie.updated[0]?.content).toBe(
+      "Début. Il gagne 1 200 euros. Elle gagne 300 euros. Fin.",
+    );
+  });
+});
