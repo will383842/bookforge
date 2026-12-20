@@ -480,7 +480,17 @@ export async function runChapterTribunal(
   // d'arbitrer un chapitre qu'on n'a jamais laissé se corriger (2026-08-11 — c'est arrivé,
   // deux fois). Les reproches sont en base (`Verdict.charges`) : on rejoue les passes de
   // la dernière boucle complète AVANT d'ouvrir la suivante.
-  if (derniereBoucle > 0 && derniereBoucle < MAX_JUDGE_LOOPS && boucleComplete(derniereBoucle)) {
+  //
+  // 4e passage, m2 : en `clarte-1`, un retour exact à un ancien texte (version restaurée, Will qui
+  // remet l'ancien texte) donne des verdicts à jour d'une boucle antérieure alors que le compteur
+  // est plus loin : les passes de cette boucle-là ne sont pas à rejouer. On ne rejoue que si la
+  // dernière boucle du texte est aussi la dernière boucle tous textes confondus.
+  if (
+    derniereBoucle > 0 &&
+    derniereBoucle < MAX_JUDGE_LOOPS &&
+    (!clarte || derniereBoucle === derniereBoucleTous) &&
+    boucleComplete(derniereBoucle)
+  ) {
     const finals = dejaRendus.filter((verdict) => verdict.loop === derniereBoucle);
     const refusAReecrire = finals.filter((verdict) => {
       const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
@@ -663,7 +673,7 @@ export async function runChapterTribunal(
     derniereBoucle > 0 && derniereBoucle === derniereBoucleTous && !boucleComplete(derniereBoucle)
       ? derniereBoucle
       : derniereBoucleTous + 1;
-  if (premiereBoucle > MAX_JUDGE_LOOPS) {
+  if (clarte && premiereBoucle > MAX_JUDGE_LOOPS) {
     // `clarte-1` seulement : trois boucles sont consommées (verdicts périmés compris) et le texte
     // a changé depuis, ou une relecture est en cours. Le compteur ne repart pas de zéro.
     //
@@ -743,7 +753,14 @@ export async function runChapterTribunal(
       };
     }
     const aArbitrer = refus.map((verdict) => verdict.judgeKey);
-    await demanderArbitrage(deps, runId, targetId, aArbitrer);
+    await demanderArbitrage(
+      deps,
+      runId,
+      targetId,
+      aArbitrer,
+      derniereBoucleTous,
+      boucleFinale > MAX_JUDGE_LOOPS,
+    );
     return {
       converged: false,
       loops: boucleFinale,
@@ -1559,7 +1576,7 @@ async function reprendreSurAccord(
       arbitrated: true,
     };
   }
-  await demanderArbitrage(deps, runId, targetId, suite.juges);
+  await demanderArbitrage(deps, runId, targetId, suite.juges, boucles);
   return {
     converged: false,
     loops: boucles,
@@ -1606,13 +1623,16 @@ async function demanderArbitrage(
   runId: string,
   targetId: string,
   failedJudges: readonly string[],
+  /** Le vrai nombre de boucles consommées, et si une relecture du texte retouché a eu lieu. */
+  boucles: number = MAX_JUDGE_LOOPS,
+  relecture = false,
 ): Promise<void> {
   deps.log.warn({ runId, targetId, failedJudges }, "non-convergence : arbitrage humain requis");
   await markRun(
     deps.prisma,
     runId,
     "paused_user",
-    `Arbitrage humain requis sur ${targetId} : ${failedJudges.join(", ")} refusent après ${MAX_JUDGE_LOOPS} boucles (docs/08 §2.3).`,
+    `Arbitrage humain requis sur ${targetId} : ${failedJudges.join(", ")} refusent après ${Math.min(boucles, MAX_JUDGE_LOOPS)} boucles${relecture ? " et une relecture du texte retouché" : ""} (docs/08 §2.3).`,
   );
 }
 

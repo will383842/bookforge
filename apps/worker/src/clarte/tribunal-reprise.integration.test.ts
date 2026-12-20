@@ -1318,3 +1318,82 @@ describe("4e passage, B1 : une boucle jouée laisse sa trace, même quand ses ve
     expect(await arbitrables(client, runId)).toEqual(["H-harmonie"]);
   }, 240_000);
 });
+
+describe("4e passage, m2 : retour exact à un ancien texte, aucune passe rejouée", () => {
+  it("version restaurée, journal des passes perdu : la reprise ne rejoue pas les passes de la boucle 1", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const jeu: Scenario = {
+      note: (cle, compiled) => {
+        if (cle === "H-harmonie") return compiled.includes("marque charlie") ? 9 : 5;
+        if (cle === "V-voix") return compiled.includes("marque charlie") ? 3 : 9;
+        return 9;
+      },
+    };
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    // Le texte du chapitre est revenu à alpha (boucle 1) alors que le compteur est à la boucle 3 :
+    // les passes de la boucle 1 ne sont pas à rejouer, quoi que dise le journal.
+    await client.llmCall.deleteMany({ where: { runId, stepKey: { startsWith: "W" } } });
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(
+      appels(reprise.deps, ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"]),
+    ).toBe(0);
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    expect(reprise.resultat.converged).toBe(false);
+  }, 240_000);
+});
+
+describe("4e passage, m1 : la relecture par empreinte est propre à clarte-1", () => {
+  it("TÉMOIN ancienne chaîne : un verdict de re-jugement en boucle 4 et un texte retouché ne font payer aucun juge", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, false, ALPHA);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, { note: NOTE_PAR_DEFAUT });
+    expect(premier.resultat.converged).toBe(true);
+    // Le re-jugement sur diff écrit une ligne en boucle MAX + 1 pour un seul juge.
+    const un = await client.verdict.findFirstOrThrow({ where: { runId, targetId: TARGET } });
+    await client.verdict.create({
+      data: {
+        runId,
+        judgeKey: un.judgeKey,
+        language: un.language,
+        targetType: un.targetType,
+        targetId: TARGET,
+        loop: 4,
+        score: un.score,
+        charges: un.charges as never,
+        passed: true,
+        textHash: un.textHash,
+      },
+    });
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA}${" Une phrase de Will."}`);
+    let appelsPayes = -1;
+    try {
+      const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, { note: NOTE_PAR_DEFAUT });
+      appelsPayes = appels(reprise.deps, TOUS_LES_JUGES);
+    } catch {
+      appelsPayes = 0;
+    }
+    expect(appelsPayes).toBe(0);
+  }, 240_000);
+});
+
+describe("4e passage, m5 : le message d'arbitrage dit le vrai nombre de boucles", () => {
+  it("relecture du texte retouché refusée : « après 3 boucles et une relecture », jamais « 4 boucles »", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, CONVERGE_EN_3);
+    await ecrire(
+      client,
+      await livreDuRun(client, runId),
+      `${await texteEnBase(client, runId)}${RETOUCHE}`,
+    );
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, {
+      note: (cle) => (cle === "V-voix" ? 4 : 9),
+    });
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.pausedReason).toContain("après 3 boucles et une relecture du texte retouché");
+    expect(run.pausedReason).not.toContain("4 boucles");
+  }, 240_000);
+});
