@@ -36,6 +36,8 @@ export const MESSAGE_SAUVEGARDE =
 export const MESSAGE_OUVERTURE = "La sauvegarde du livre n'est pas prête : aucun appel envoyé.";
 export const MESSAGE_RELAIS =
   "Le relais n'a pas pu partir : le livre est en pause, relance « Reprendre » depuis la console.";
+export const MESSAGE_PILOTAGE =
+  "Le pilotage du livre a échoué : le livre est en pause, relance « Reprendre » depuis la console.";
 export const MESSAGE_PANNE = "Le livre n'avance plus : je m'arrête pour ne pas dépenser pour rien.";
 const MESSAGE_PASSAGES =
   "Le livre a déjà eu le maximum de passages : je m'arrête pour ne pas dépenser pour rien.";
@@ -274,10 +276,10 @@ export async function ecrireLivre(
       pilotageFini = true;
     },
   );
-  const course: ResultatPilotage | "force" = await Promise.race([
+  const course: ResultatPilotage | "force" | "rejet" = await Promise.race([
     pilotage,
     deps.force.then((): "force" => "force"),
-  ]);
+  ]).catch((): "rejet" => "rejet");
   if (course === "force") {
     // `stopBefore` refuse désormais toute nouvelle étape : on laisse AU PLUS 30 secondes à
     // l'étape en cours pour finir avant que l'appelant ferme la base.
@@ -285,6 +287,16 @@ export async function ecrireLivre(
     await Promise.race([fin_pilotage, attendre(DELAI_FIN_PILOTAGE_MS)]);
   }
   await deps.sauvegarde?.arreter();
+  if (course === "rejet") {
+    // PR 63, point 4 : le pilotage a levé (base fermée, étape coupée). Pause propre, puis sauvegarde
+    // de fin (un appel a pu rester en vol : l'ouverture reste ouverte), puis sortie en erreur.
+    // Jamais le message de l'erreur : il peut citer un chemin ou un jeton.
+    await deps.moteur
+      .mettreEnPause(runId, RAISONS.echeance_sans_relais)
+      .catch(() => log("pause impossible après l'échec du pilotage"));
+    await deps.sauvegarde?.sauvegarderFin({ finale: false, propre: false });
+    return fin("panne", false, MESSAGE_PILOTAGE);
+  }
   const apres = await deps.moteur.compterProgres(runId);
   const progres = apres > avant;
   // Un appel encore en vol (arrêt forcé) : la sauvegarde de fin ne ferme pas l'ouverture.

@@ -24,6 +24,7 @@ import {
   ecrireLivre,
   lireEntrees,
   codeDeRaison,
+  RAISON_SANS_RELAIS,
   brancherAvantForfait,
   passageAutorise,
   envoyerRelais,
@@ -1285,7 +1286,8 @@ describe("arrêt forcé : le pilotage a au plus 30 secondes pour finir avant la 
       pilotages: [() => Promise.reject(new Error("base fermée"))],
       progres: () => 0,
     });
-    await expect(ecrireLivre(deps(m), entree)).rejects.toThrow("base fermée");
+    // PR 63, point 4 : le rejet n'est plus relancé, il devient une pause propre et une issue « panne ».
+    expect((await ecrireLivre(deps(m), entree)).issue).toBe("panne");
     await new Promise((r) => setTimeout(r, 40));
     process.off("unhandledRejection", ecoute);
     expect(rejets).toEqual([]);
@@ -1369,6 +1371,28 @@ describe("sauvegarde du passage : ouverture, minuteur, fin", () => {
     await ecrireLivre(deps(m, { sauvegarde: s }), entree);
     // L'état de la base a changé (la ligne de file porte le refus) : une archive fraîche d'abord.
     expect(s.ouvertures).toEqual([{ etatNouveau: true }]);
+  });
+
+  it("PR 63 point 4 : le pilotage lève : pause propre, puis sauvegarde de fin (non propre), puis erreur", async () => {
+    const m = moteurSimule({
+      pilotages: [
+        async () => {
+          throw new Error("base fermée");
+        },
+      ],
+    });
+    const s = sauvegardeFictive(m.journal);
+    const d = deps(m, { sauvegarde: s });
+    const r = await ecrireLivre(d, entree);
+    expect(r.issue).toBe("panne");
+    expect(r.message).not.toContain("base fermée");
+    // Pause d'abord (la base du job), puis la sauvegarde de fin ; jamais de relais.
+    expect(m.pauses).toEqual([RAISON_SANS_RELAIS]);
+    const ordre = m.journal.filter((j) => ["pause", "arreter", "sauvegarde"].includes(j));
+    expect(ordre).toEqual(["arreter", "pause", "sauvegarde"]);
+    // Un appel a pu rester en vol : la fin ne ferme pas l'ouverture.
+    expect(s.fins).toEqual([{ finale: false, propre: false }]);
+    expect(d.relais).toEqual([]);
   });
 
   it("PR 63 point 3 : sans refus, l'ouverture n'exige pas d'archive fraîche", async () => {
