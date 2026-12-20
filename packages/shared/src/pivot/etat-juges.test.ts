@@ -88,13 +88,17 @@ describe("suiteApresAccord : quand l'accord conclut", () => {
     const verdicts = [v("L12", 3, "passe"), v("H", 3, "accord"), v("V", 3, "passe")];
     expect(suiteApresAccord(verdicts, T, BLOQUANTS, 3)).toEqual({ kind: "converge" });
   });
-  it("accord sur V seul : H redemandé", () => {
+  it("accord sur V seul, tous les juges entendus sur CE texte : H redemandé", () => {
+    const verdicts = [v("L12", 3, "passe"), v("H", 3, "refuse"), v("V", 3, "accord", T)];
+    expect(suiteApresAccord(verdicts, T, BLOQUANTS, 3)).toEqual({ kind: "arbitrer", juges: ["H"] });
+  });
+  it("3e passage, D1 : un juge bloquant sans verdict sur CE texte → relecture, jamais d'arbitrage", () => {
     const verdicts = [
       v("L12", 3, "passe", AUTRE),
       v("H", 3, "refuse", AUTRE),
       v("V", 3, "accord", T),
     ];
-    expect(suiteApresAccord(verdicts, T, BLOQUANTS, 3)).toEqual({ kind: "arbitrer", juges: ["H"] });
+    expect(suiteApresAccord(verdicts, T, BLOQUANTS, 3)).toEqual({ kind: "continuer" });
   });
   it("tous acceptés sans aucun accord de Will : on ne conclut pas", () => {
     const verdicts = [v("L12", 3, "passe"), v("H", 3, "passe"), v("V", 3, "passe")];

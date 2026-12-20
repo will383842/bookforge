@@ -27,6 +27,7 @@ import {
   calibrationFileSegments,
   getPaths,
   normaliserTypographie,
+  etatsDesJuges,
   suiteApresAccord,
   verdictsArbitrables,
 } from "@bookforge/shared";
@@ -411,12 +412,11 @@ export async function runChapterTribunal(
       orderBy: { loop: "asc" },
     })
   ).filter(
-    // `clarte-1` : seuls comptent les verdicts des juges de la chaîne dans les boucles du
-    // chapitre. Le re-jugement sur diff (juges d'avant, boucle MAX + 1) ne consomme aucune
-    // boucle et ne peut pas, seul, provoquer un arbitrage (PR 64, point 5).
-    (verdict) =>
-      !clarte ||
-      (verdict.loop <= MAX_JUDGE_LOOPS && juges.some((juge) => juge.key === verdict.judgeKey)),
+    // `clarte-1` : seuls comptent les verdicts des juges de la chaîne. Le re-jugement sur diff
+    // (juges d'avant, boucle MAX + 1) ne consomme aucune boucle et ne peut pas, seul, provoquer
+    // un arbitrage (PR 64, point 5) ; ses clés de juges ne sont pas celles de la chaîne. Les
+    // relectures d'un texte retouché (3e passage, D1) portent des boucles au-delà de MAX.
+    (verdict) => !clarte || juges.some((juge) => juge.key === verdict.judgeKey),
   );
   // Les verdicts qui COMPTENT pour ce texte. Ancienne chaîne : tous. Les autres restent
   // comptés dans `derniereBoucleTous` : un verdict périmé ne remet pas le compteur à zéro.
@@ -603,6 +603,58 @@ export async function runChapterTribunal(
     }
   }
 
+  /**
+   * Un juge rend son verdict sur le texte courant, à cette boucle : appel, garde « un juge qui
+   * n'a pas PU juger n'est pas un juge satisfait » (quota : pause du run, sinon l'étape échoue),
+   * puis verdict écrit avec l'empreinte du texte jugé. Commun aux boucles et à la relecture
+   * d'un texte retouché (3e passage, D1).
+   */
+  const rendreVerdict = async (juge: (typeof juges)[number], boucle: number) => {
+    const outcome = await runJudge(gateway, {
+      judge: juge,
+      target: {
+        targetType: "chapter_version",
+        targetId,
+        text: texte,
+        // `clarte-1` : L12 et le lecteur lisent le texte seul ; la promesse va à X seulement.
+        readingContract: !clarte || juge.key === "X-exactitude" ? readingContract(ctx) : undefined,
+        calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
+        extraContext: clarte
+          ? contexteDuJugeClarte(juge.key, ctx, chapterIndex)
+          : contexteDuJuge(juge.key, ctx),
+      },
+      meta: { runId, stepKey: cleJugeChapitre(juge.key, chapterIndex, boucle) },
+      threshold: juge.threshold,
+    });
+
+    // Un juge qui n'a pas PU juger n'est pas un juge satisfait : l'étape échoue (trois
+    // tentatives, docs/06 §5) — SAUF sur quota, où le run se met en pause via le garde.
+    exigerVerdict(
+      outcome,
+      `Le juge ${juge.key} n'a pas rendu de verdict exploitable (chapitre ${chapterIndex}, boucle ${boucle})`,
+    );
+    if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
+      /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
+      throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
+    }
+
+    await prisma.verdict.create({
+      data: {
+        runId,
+        judgeKey: juge.key,
+        language: juge.language,
+        targetType: "chapter_version",
+        targetId,
+        loop: boucle,
+        score: outcome.score,
+        charges: outcome.payload.charges as never,
+        passed: outcome.passed === true,
+        textHash: empreinteTexte(texte),
+      },
+    });
+    return { score: outcome.score, passed: outcome.passed === true, payload: outcome.payload };
+  };
+
   // ------------------------------------------------------------------- les boucles
   //
   // Le point de départ est la dernière boucle INCOMPLÈTE s'il y en a une (salve coupée par
@@ -613,23 +665,91 @@ export async function runChapterTribunal(
       : derniereBoucleTous + 1;
   if (premiereBoucle > MAX_JUDGE_LOOPS) {
     // `clarte-1` seulement : trois boucles sont consommées (verdicts périmés compris) et le texte
-    // a changé depuis. Le compteur ne repart pas de zéro : arbitrage humain, aucun appel payé.
-    const derniers = tousRendus.filter((verdict) => verdict.loop === derniereBoucleTous);
-    // Les juges nommés sont ceux dont l'état est `refuse` (fonction partagée avec l'écran et le
-    // script) : chacun a un verdict qu'un humain peut accepter.
-    const refus = verdictsArbitrables(
-      tousRendus,
-      empreinteCourante,
-      juges.filter((juge) => juge.blocking).map((juge) => juge.key),
-    );
-    const aArbitrer = (refus.length > 0 ? refus : derniers).map((verdict) => verdict.judgeKey);
+    // a changé depuis, ou une relecture est en cours. Le compteur ne repart pas de zéro.
+    //
+    // 3e passage, D1 : un texte n'est jugé que par des verdicts portant SON empreinte. Si un juge
+    // bloquant n'a aucun verdict pour ce texte, UNE boucle de relecture, au numéro de boucle
+    // suivant, appelle les seuls juges qui n'ont pas encore jugé ce texte — aucune correction ni
+    // réécriture payée. Même s'il existait des refus sur l'ancien texte (Will a pu retoucher pour
+    // y répondre) : un accord donné pour l'ancien texte ne compte pas. Une relecture par
+    // empreinte au plus : seule une nouvelle retouche humaine peut en ouvrir une autre.
+    const bloquants = juges.filter((juge) => juge.blocking).map((juge) => juge.key);
+    const jugeSurCeTexte = (cle: string): boolean =>
+      tousRendus.some(
+        (verdict) => verdict.judgeKey === cle && verdict.textHash === empreinteCourante,
+      );
+    let boucleFinale = derniereBoucleTous;
+    let rendusRelecture = 0;
+    if (bloquants.some((cle) => !jugeSurCeTexte(cle))) {
+      // Une relecture déjà entamée pour CE texte garde son numéro (reprise après coupure) ;
+      // sinon c'est la boucle qui suit la dernière, tous textes confondus.
+      const dejaOuverte = tousRendus
+        .filter(
+          (verdict) => verdict.textHash === empreinteCourante && verdict.loop > MAX_JUDGE_LOOPS,
+        )
+        .reduce((max, verdict) => Math.max(max, verdict.loop), 0);
+      boucleFinale = dejaOuverte > 0 ? dejaOuverte : derniereBoucleTous + 1;
+      log.info(
+        { runId, targetId, boucle: boucleFinale },
+        "tribunal : relecture du texte retouché (aucune correction)",
+      );
+      for (const juge of juges) {
+        if (jugeSurCeTexte(juge.key)) continue;
+        await rendreVerdict(juge, boucleFinale);
+        rendusRelecture += 1;
+      }
+    }
+    const apres = (
+      await prisma.verdict.findMany({
+        where: { runId, targetType: "chapter_version", targetId },
+        orderBy: { loop: "asc" },
+      })
+    ).filter((verdict) => juges.some((juge) => juge.key === verdict.judgeKey));
+    // Les juges nommés sont ceux dont l'état est `refuse` pour CE texte (fonction partagée avec
+    // l'écran et le script) : chacun a un verdict qu'un humain peut accepter.
+    const refus = verdictsArbitrables(apres, empreinteCourante, bloquants);
+    if (refus.length === 0) {
+      const etats = etatsDesJuges(apres, empreinteCourante, bloquants);
+      if (!bloquants.every((cle) => etats[cle] === "accepte")) {
+        // Ni refus à trancher ni accord complet : jamais une pause qui nomme des juges ayant
+        // accepté. C'est une erreur de programme, dite comme telle.
+        throw new BookForgeError(
+          "ILLEGAL_TRANSITION",
+          `Chapitre ${chapterIndex} : arbitrage demandé sans aucun refus à trancher (état des juges : ${JSON.stringify(etats)}).`,
+          { chapterIndex, etats },
+        );
+      }
+      const finale = checkReadability(
+        measureReadability({
+          content: texte,
+          chapterPosition: chapitre.position,
+          glossaryTerms: ctx.glossary,
+        }),
+        bounds,
+      );
+      return {
+        converged: true,
+        loops: boucleFinale,
+        readability: finale.metrics,
+        readabilityBreaches: finale.breaches,
+        verdictsRendered: rendusRelecture,
+        failedJudges: [],
+        arbitrated: apres.some(
+          (verdict) =>
+            verdict.humanOverride &&
+            verdict.textHash === empreinteCourante &&
+            bloquants.includes(verdict.judgeKey),
+        ),
+      };
+    }
+    const aArbitrer = refus.map((verdict) => verdict.judgeKey);
     await demanderArbitrage(deps, runId, targetId, aArbitrer);
     return {
       converged: false,
-      loops: derniereBoucleTous,
+      loops: boucleFinale,
       readability: lisibilite.metrics,
       readabilityBreaches: lisibilite.breaches,
-      verdictsRendered: 0,
+      verdictsRendered: rendusRelecture,
       failedJudges: aArbitrer,
       arbitrated: false,
     };
@@ -667,53 +787,11 @@ export async function runChapterTribunal(
         continue;
       }
 
-      const outcome = await runJudge(gateway, {
-        judge: juge,
-        target: {
-          targetType: "chapter_version",
-          targetId,
-          text: texte,
-          // `clarte-1` : L12 et le lecteur lisent le texte seul ; la promesse va à X seulement.
-          readingContract:
-            !clarte || juge.key === "X-exactitude" ? readingContract(ctx) : undefined,
-          calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
-          extraContext: clarte
-            ? contexteDuJugeClarte(juge.key, ctx, chapterIndex)
-            : contexteDuJuge(juge.key, ctx),
-        },
-        meta: { runId, stepKey: cleJugeChapitre(juge.key, chapterIndex, boucle) },
-        threshold: juge.threshold,
-      });
-
-      // Un juge qui n'a pas PU juger n'est pas un juge satisfait : l'étape échoue (trois
-      // tentatives, docs/06 §5) — SAUF sur quota, où le run se met en pause via le garde.
-      exigerVerdict(
-        outcome,
-        `Le juge ${juge.key} n'a pas rendu de verdict exploitable (chapitre ${chapterIndex}, boucle ${boucle})`,
-      );
-      if (!outcome.ok || outcome.payload === undefined || outcome.score === undefined) {
-        /* c8 ignore next 2 — `exigerVerdict` a déjà levé sur tout échec. */
-        throw new BookForgeError("LLM_OUTPUT_INVALID", "Verdict incomplet.", {});
-      }
-
-      await prisma.verdict.create({
-        data: {
-          runId,
-          judgeKey: juge.key,
-          language: juge.language,
-          targetType: "chapter_version",
-          targetId,
-          loop: boucle,
-          score: outcome.score,
-          charges: outcome.payload.charges as never,
-          passed: outcome.passed === true,
-          textHash: empreinteTexte(texte),
-        },
-      });
+      const rendu = await rendreVerdict(juge, boucle);
       verdictsRendered += 1;
-      notes.push(outcome.score);
-      vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: outcome.passed === true });
-      payloads.set(juge.key, outcome.payload);
+      notes.push(rendu.score);
+      vues.push({ judgeKey: juge.key, blocking: juge.blocking, passed: rendu.passed });
+      payloads.set(juge.key, rendu.payload);
     }
 
     if (notes.length > 0) {
@@ -745,20 +823,44 @@ export async function runChapterTribunal(
         readabilityBreaches: finale.breaches,
         verdictsRendered,
         failedJudges: [],
-        arbitrated: false,
+        // `clarte-1` : un accord de Will repris dans cette boucle reste dit « arbitré ».
+        arbitrated: clarte && [...dejaCetteBoucle.values()].some((v) => v.humanOverride),
       };
     }
     if (decision.kind === "arbitration") {
       // D-120 : on rend à l'arbitre la MEILLEURE version, pas la dernière.
       texte = await restaurerMeilleureVersion(deps, ctx, chapterIndex, texte, notesParBoucle);
-      await demanderArbitrage(deps, runId, targetId, decision.failedJudges);
+      // `clarte-1` (3e passage, D4) : la demande nomme exactement les juges dont le verdict peut
+      // être accepté pour le texte GARDÉ ou restauré — pas ceux qui ont refusé la dernière boucle,
+      // dont le texte n'est peut-être plus celui qu'on présente.
+      let aArbitrer: string[] = decision.failedJudges;
+      if (clarte) {
+        const chaine = (
+          await prisma.verdict.findMany({
+            where: { runId, targetType: "chapter_version", targetId },
+          })
+        ).filter((verdict) => juges.some((juge) => juge.key === verdict.judgeKey));
+        aArbitrer = verdictsArbitrables(
+          chaine,
+          empreinteTexte(texte),
+          juges.filter((juge) => juge.blocking).map((juge) => juge.key),
+        ).map((verdict) => verdict.judgeKey);
+        if (aArbitrer.length === 0) {
+          throw new BookForgeError(
+            "ILLEGAL_TRANSITION",
+            `Chapitre ${chapterIndex} : arbitrage demandé sans aucun refus à trancher sur le texte gardé.`,
+            { chapterIndex },
+          );
+        }
+      }
+      await demanderArbitrage(deps, runId, targetId, aArbitrer);
       return {
         converged: false,
         loops: boucle,
         readability: lisibilite.metrics,
         readabilityBreaches: lisibilite.breaches,
         verdictsRendered,
-        failedJudges: decision.failedJudges,
+        failedJudges: aArbitrer,
         arbitrated: false,
       };
     }
@@ -1403,11 +1505,8 @@ async function reprendreSurAccord(
       textHash: true,
     },
   });
-  // Même périmètre que le tribunal : les juges de la chaîne, dans les boucles du chapitre.
-  const siens = tous.filter(
-    (verdict) =>
-      verdict.loop <= MAX_JUDGE_LOOPS && juges.some((juge) => juge.key === verdict.judgeKey),
-  );
+  // Même périmètre que le tribunal : les juges de la chaîne.
+  const siens = tous.filter((verdict) => juges.some((juge) => juge.key === verdict.judgeKey));
   // Aucun accord de Will nulle part : rien à reprendre ici, le flux normal décide.
   if (!siens.some((verdict) => verdict.humanOverride)) return undefined;
   const bloquants = juges.filter((juge) => juge.blocking).map((juge) => juge.key);
@@ -1551,7 +1650,6 @@ export async function arbitrateVerdicts(
         runId: input.runId,
         targetId: input.targetId,
         judgeKey: { in: [...CLES_CLARTE] },
-        loop: { lte: MAX_JUDGE_LOOPS },
       },
     });
     const definitions = await prisma.judgeDefinition.findMany({

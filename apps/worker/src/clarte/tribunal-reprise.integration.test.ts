@@ -28,7 +28,6 @@ import {
   runChapterTribunal,
   runRejudgeDiff,
 } from "../tribunal";
-import { MAX_JUDGE_LOOPS } from "@bookforge/tribunal";
 import { etatsDesJuges, verdictsArbitrables } from "@bookforge/shared";
 import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE, empreinteTexte } from "./juges";
 
@@ -419,7 +418,9 @@ describe("1. l'accord de Will débloque vraiment le chapitre", () => {
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
     expect(reprise.resultat.converged).toBe(true);
     expect(reprise.resultat.arbitrated).toBe(true);
-    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    // 3e passage, D1 : les juges sans verdict sur CE texte le relisent (H a l'accord de Will).
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(4);
+    expect(appels(reprise.deps, ["H-harmonie"])).toBe(0);
   }, 120_000);
 
   it("texte retouché APRÈS l'accord : l'accord ne vaut plus, le chapitre redemande l'arbitrage", async (ctx) => {
@@ -435,10 +436,13 @@ describe("1. l'accord de Will débloque vraiment le chapitre", () => {
     await ecrire(client, await livreDuRun(client, runId), `${ALPHA} Une phrase après coup.`);
 
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
-    // « Aucun refus » n'est pas « accepté » : le texte a changé, l'accord est tombé.
+    // « Aucun refus » n'est pas « accepté » : le texte a changé, l'accord est tombé, le nouveau
+    // texte est relu (3e passage, D1) et H le refuse : arbitrage, avec son bouton.
     expect(reprise.resultat.converged).toBe(false);
     expect(reprise.resultat.arbitrated).toBe(false);
-    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(5);
+    expect(reprise.resultat.failedJudges).toEqual(["H-harmonie"]);
+    expect(await arbitrables(client, runId)).toEqual(["H-harmonie"]);
   }, 120_000);
 
   it("TÉMOIN ancienne chaîne : même histoire, l'accord débloque comme avant", async (ctx) => {
@@ -839,7 +843,7 @@ const BLOQUANTS = ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix"];
 
 async function arbitrables(client: PrismaClient, runId: string): Promise<string[]> {
   const verdicts = await client.verdict.findMany({
-    where: { runId, targetId: TARGET, loop: { lte: MAX_JUDGE_LOOPS } },
+    where: { runId, targetId: TARGET },
   });
   const empreinte = empreinteTexte(await texteEnBase(client, runId));
   return verdictsArbitrables(verdicts, empreinte, BLOQUANTS).map((verdict) => verdict.judgeKey);
@@ -904,10 +908,13 @@ describe("2e passage, B2 : boucles épuisées, seul l'accord sur un juge bloquan
       judgeKeys: ["V-voix"],
       accept: true,
     });
+    // L'accord sur V vaut pour le texte retouché (donné après la retouche) : V n'est pas rappelé.
+    // H n'a aucun verdict sur ce texte : relecture (3e passage, D1), il refuse, il a son bouton.
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
     expect(reprise.resultat.converged).toBe(false);
     expect(reprise.resultat.failedJudges).toEqual(["H-harmonie"]);
-    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(4);
+    expect(appels(reprise.deps, ["V-voix"])).toBe(0);
     expect(await arbitrables(client, runId)).toEqual(["H-harmonie"]);
   }, 120_000);
 
@@ -925,7 +932,8 @@ describe("2e passage, B2 : boucles épuisées, seul l'accord sur un juge bloquan
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
     expect(reprise.resultat.converged).toBe(false);
     expect(reprise.resultat.failedJudges).toEqual(["H-harmonie", "V-voix"]);
-    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    // Le lecteur porte l'accord posé à la main : il n'est pas rappelé ; les quatre autres, si.
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(4);
     expect(await arbitrables(client, runId)).toEqual(["H-harmonie", "V-voix"]);
   }, 120_000);
 });
@@ -946,7 +954,8 @@ describe("2e passage, B3 : un accord périmé redevient arbitrable", () => {
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
     expect(reprise.resultat.converged).toBe(false);
     expect(reprise.resultat.failedJudges).toEqual(["H-harmonie"]);
-    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    // 3e passage, D1 : le texte changé est relu (cinq juges), H le refuse encore.
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(5);
     // Chaque juge nommé a un verdict que l'écran ET le script (même fonction) savent accepter.
     expect(await arbitrables(client, runId)).toEqual(reprise.resultat.failedJudges);
 
@@ -1079,4 +1088,171 @@ describe("3e passage, D3 : un accord n'est posé que sur un verdict que le bouto
       }),
     ).rejects.toThrow(/aucun verdict/);
   }, 120_000);
+});
+
+/* ------------------------------ PR 64, 3e passage, D1 : la relecture d'un texte retouché */
+
+const PASSES = ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"];
+const RETOUCHE = " Une phrase de Will.";
+
+/** H ne passe que sur « charlie » : le chapitre converge en boucle 3. */
+const CONVERGE_EN_3: Scenario = {
+  note: (cle, compiled) => (cle === "H-harmonie" && !compiled.includes("marque charlie") ? 5 : 9),
+};
+
+async function verdictsDeLaCible(client: PrismaClient, runId: string) {
+  return client.verdict.findMany({ where: { runId, targetId: TARGET } });
+}
+
+describe("3e passage, D1 : relecture d'un texte retouché, jamais d'arbitrage sans bouton", () => {
+  it("scénario A : converger en boucle 3, retoucher pendant une pause, reprendre : UNE relecture, aucune correction payée", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, CONVERGE_EN_3);
+    expect(premier.resultat.converged).toBe(true);
+    expect(premier.resultat.loops).toBe(3);
+    const retouche = `${await texteEnBase(client, runId)}${RETOUCHE}`;
+    await ecrire(client, await livreDuRun(client, runId), retouche);
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, CONVERGE_EN_3);
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.loops).toBe(4);
+    expect(appels(reprise.deps, JUGES_CHAPITRE_CLARTE)).toBe(5);
+    expect(appels(reprise.deps, PASSES)).toBe(0);
+    expect(await texteEnBase(client, runId)).toBe(await texteEnBase(client, runId));
+    expect(empreinteTexte(await texteEnBase(client, runId))).toBe(empreinteTexte(retouche));
+
+    // Une relecture par empreinte au plus : rejouer ne paie plus rien.
+    const encore = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, CONVERGE_EN_3);
+    expect(encore.resultat.converged).toBe(true);
+    expect(appels(encore.deps, TOUS_LES_JUGES)).toBe(0);
+  }, 240_000);
+
+  it("scénario A, la relecture refuse : arbitrage des refus de CE texte, avec leur bouton, sans second paiement", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, CONVERGE_EN_3);
+    const retouche = `${await texteEnBase(client, runId)}${RETOUCHE}`;
+    await ecrire(client, await livreDuRun(client, runId), retouche);
+    const refuse: Scenario = {
+      note: (cle) => (cle === "V-voix" ? 4 : 9),
+    };
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refuse);
+    expect(reprise.resultat.converged).toBe(false);
+    expect(reprise.resultat.failedJudges).toEqual(["V-voix"]);
+    expect(await arbitrables(client, runId)).toEqual(["V-voix"]);
+    expect(appels(reprise.deps, PASSES)).toBe(0);
+
+    const encore = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refuse);
+    expect(encore.resultat.failedJudges).toEqual(["V-voix"]);
+    expect(appels(encore.deps, TOUS_LES_JUGES)).toBe(0);
+
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["V-voix"],
+      accept: true,
+    });
+    const fin = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refuse);
+    expect(fin.resultat.converged).toBe(true);
+    expect(fin.resultat.arbitrated).toBe(true);
+    expect(appels(fin.deps, TOUS_LES_JUGES)).toBe(0);
+  }, 240_000);
+
+  it("scénario B : L12 et H acceptent en boucle 3, quota sur X, retouche, reprise : relecture complète du nouveau texte", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const jeu: Scenario = {
+      ...CONVERGE_EN_3,
+      quotaSi: (cle, compiled) => cle === "X-exactitude" && compiled.includes("marque charlie"),
+    };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+    const retouche = `${await texteEnBase(client, runId)}${RETOUCHE}`;
+    await ecrire(client, await livreDuRun(client, runId), retouche);
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.loops).toBe(4);
+    expect(appels(reprise.deps, JUGES_CHAPITRE_CLARTE)).toBe(5);
+    expect(appels(reprise.deps, PASSES)).toBe(0);
+  }, 240_000);
+
+  it("retouche avec un refus en cours : l'ancien refus ne décide pas, le texte retouché est relu et converge", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    expect(premier.resultat.failedJudges).toEqual(["H-harmonie"]);
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA}${RETOUCHE}`);
+    // Will a retouché pour répondre à H : H est content du nouveau texte.
+    const content: Scenario = {
+      note: (cle, compiled) => (cle === "H-harmonie" && !compiled.includes("de Will") ? 5 : 9),
+    };
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, content);
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.arbitrated).toBe(false);
+    expect(reprise.resultat.loops).toBe(4);
+    expect(appels(reprise.deps, PASSES)).toBe(0);
+  }, 240_000);
+
+  it("coupure pendant la relecture : la reprise n'appelle que les juges manquants", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, CONVERGE_EN_3);
+    await ecrire(
+      client,
+      await livreDuRun(client, runId),
+      `${await texteEnBase(client, runId)}${RETOUCHE}`,
+    );
+    const jeu: Scenario = {
+      ...CONVERGE_EN_3,
+      quotaSi: (cle, compiled) => cle === "X-exactitude" && compiled.includes("de Will"),
+    };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(reprise.resultat.converged).toBe(true);
+    // Rendus avant la coupure : L12 et H. Manquants : X, V, le lecteur.
+    expect(appels(reprise.deps, ["X-exactitude", "V-voix", "L-lecteur"])).toBe(3);
+    expect(appels(reprise.deps, ["L12-clarte", "H-harmonie"])).toBe(0);
+    const rendus = await verdictsDeLaCible(client, runId);
+    const relecture = rendus.filter((v) => v.loop === 4).map((v) => v.judgeKey);
+    expect([...relecture].sort()).toEqual([...JUGES_CHAPITRE_CLARTE].sort());
+  }, 240_000);
+
+  it("TÉMOIN ancienne chaîne : un texte retouché après trois boucles garde sa décision d'avant", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, false, ALPHA);
+    const refus = (cle: string, compiled: string): number =>
+      cle === "J4-coherence" ? 5 : NOTE_PAR_DEFAUT(cle, compiled);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, { note: refus });
+    expect(premier.resultat.converged).toBe(false);
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA}${RETOUCHE}`);
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, { note: refus });
+    expect(reprise.resultat.converged).toBe(false);
+    expect(reprise.resultat.failedJudges).toEqual(premier.resultat.failedJudges);
+    expect(appels(reprise.deps, JUGES_CHAPITRE_ANCIENS)).toBe(0);
+  }, 240_000);
+});
+
+describe("3e passage, D4 : le message d'arbitrage nomme les juges du texte gardé", () => {
+  it("version restaurée : seuls les juges à accepter sur CE texte sont nommés", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    // H refuse alpha et bravo ; sur charlie H passe mais V refuse : la boucle 3 nomme V, la
+    // meilleure version (alpha) est restaurée, et c'est H qu'il faut accepter.
+    const jeu: Scenario = {
+      note: (cle, compiled) => {
+        if (cle === "H-harmonie") return compiled.includes("marque charlie") ? 9 : 5;
+        if (cle === "V-voix") return compiled.includes("marque charlie") ? 3 : 9;
+        return 9;
+      },
+    };
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    expect(premier.resultat.converged).toBe(false);
+    expect(await arbitrables(client, runId)).toEqual(["H-harmonie"]);
+    expect(premier.resultat.failedJudges).toEqual(["H-harmonie"]);
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.pausedReason).toContain("H-harmonie");
+    expect(run.pausedReason).not.toContain("V-voix");
+  }, 240_000);
 });

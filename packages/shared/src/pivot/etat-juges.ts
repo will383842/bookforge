@@ -120,7 +120,8 @@ export type SuiteApresAccord =
  *
  * L'accord ne conclut JAMAIS tant que la dernière boucle permise n'est pas épuisée ET complète
  * (tous les juges bloquants entendus dans la dernière boucle) : le flux normal reprend, et
- * seuls les juges manquants sont appelés. Boucles épuisées et complètes : tous `accepte` avec
+ * seuls les juges manquants sont appelés. Boucles épuisées et complètes, et tous les juges bloquants
+ * entendus SUR CE TEXTE : tous `accepte` avec
  * au moins un accord de Will valable pour ce texte → convergence ; sinon l'arbitrage est
  * redemandé pour les seuls juges `refuse`, sans aucun appel payé.
  */
@@ -138,6 +139,14 @@ export function suiteApresAccord(
       .map((verdict) => verdict.judgeKey),
   );
   if (!jugesBloquants.every((cle) => entendusALaFin.has(cle))) return { kind: "continuer" };
+
+  // 3e passage, D1 : un texte n'est jugé que par des verdicts portant SON empreinte. Un juge
+  // bloquant sans verdict pour ce texte → relecture (flux normal), jamais un arbitrage ni une
+  // convergence sur le verdict d'un ancien texte.
+  const entendusSurCeTexte = new Set(
+    verdicts.filter((verdict) => verdict.textHash === empreinte).map((verdict) => verdict.judgeKey),
+  );
+  if (!jugesBloquants.every((cle) => entendusSurCeTexte.has(cle))) return { kind: "continuer" };
 
   const etats = etatsDesJuges(verdicts, empreinte, jugesBloquants);
   const refus = jugesBloquants.filter((cle) => etats[cle] === "refuse");

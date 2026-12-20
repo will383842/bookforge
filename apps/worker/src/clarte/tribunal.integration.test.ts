@@ -90,17 +90,23 @@ function verdictPour(cle: string, score: number): MockFixture {
   };
 }
 
-function fixtures(cles: readonly string[]): Record<string, MockFixture> {
-  return Object.fromEntries(cles.map((c) => [c, verdictPour(c, 9)]));
+function fixtures(
+  cles: readonly string[],
+  refuses: readonly string[] = [],
+): Record<string, MockFixture> {
+  return Object.fromEntries(cles.map((c) => [c, verdictPour(c, refuses.includes(c) ? 4 : 9)]));
 }
 
-function executeur(cles: readonly string[]): ExecutorDeps & {
+function executeur(
+  cles: readonly string[],
+  refuses: readonly string[] = [],
+): ExecutorDeps & {
   gateway: ReturnType<typeof createMockGateway>;
 } {
   return {
     prisma: prisma as PrismaClient,
     gateway: createMockGateway({
-      fixtures: fixtures(cles),
+      fixtures: fixtures(cles, refuses),
       loadFromDisk: false,
       sleep: () => Promise.resolve(),
     }),
@@ -249,10 +255,9 @@ describe("tribunal de chapitre, clarte-1", () => {
 });
 
 describe("tribunal de chapitre, limite de boucles", () => {
-  it("trois boucles consommées sur un autre texte : arbitrage, aucun juge repayé", async (ctx) => {
-    const client = exige(ctx, prisma, "base");
+  /** Trois boucles de verdicts PÉRIMÉS (autre empreinte), la dernière avec un refus de V. */
+  async function troisBouclesSurUnAutreTexte(client: PrismaClient): Promise<string> {
     const runId = await decor(client, true);
-    // Trois boucles de verdicts PÉRIMÉS (autre empreinte), la dernière avec un refus de V.
     for (let boucle = 1; boucle <= 3; boucle += 1) {
       for (const cle of JUGES_CHAPITRE_CLARTE) {
         await client.verdict.create({
@@ -271,16 +276,41 @@ describe("tribunal de chapitre, limite de boucles", () => {
         });
       }
     }
+    return runId;
+  }
+
+  it("trois boucles consommées sur un autre texte : UNE relecture du texte courant, sans correction (3e passage, D1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await troisBouclesSurUnAutreTexte(client);
     const deps = executeur(JUGES_CHAPITRE_CLARTE);
     const { ctx: runCtx } = await buildContext(deps, runId, ETAPE);
     const r = await runChapterTribunal(deps, runId, runCtx, 1);
-    expect(r.converged).toBe(false);
-    expect(r.verdictsRendered).toBe(0);
-    expect(r.failedJudges).toEqual(["V-voix"]);
-    expect(await client.verdict.count({ where: { runId } })).toBe(15);
+    expect(r.converged).toBe(true);
+    expect(r.loops).toBe(4);
+    expect(r.verdictsRendered).toBe(5);
+    expect(await client.verdict.count({ where: { runId } })).toBe(20);
+    expect(deps.gateway.transport.callCount("W1-chirurgien-du-fond")).toBe(0);
 
-    // Et l'accord de Will est joué JUSQU'AU BOUT (PR 64, point 9) : il vaut pour le texte
-    // présenté, la reprise converge sans repayer un seul juge.
+    // Une relecture par empreinte : rejouer ne paie plus rien.
+    const encore = executeur(JUGES_CHAPITRE_CLARTE);
+    const { ctx: ctxEncore } = await buildContext(encore, runId, ETAPE);
+    const fin = await runChapterTribunal(encore, runId, ctxEncore, 1);
+    expect(fin.converged).toBe(true);
+    expect(fin.verdictsRendered).toBe(0);
+  });
+
+  it("la relecture refuse : arbitrage des refus de CE texte, puis l'accord de Will joué JUSQU'AU BOUT", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await troisBouclesSurUnAutreTexte(client);
+    const deps = executeur(JUGES_CHAPITRE_CLARTE, ["V-voix"]);
+    const { ctx: runCtx } = await buildContext(deps, runId, ETAPE);
+    const r = await runChapterTribunal(deps, runId, runCtx, 1);
+    expect(r.converged).toBe(false);
+    expect(r.verdictsRendered).toBe(5);
+    expect(r.failedJudges).toEqual(["V-voix"]);
+    expect(await client.verdict.count({ where: { runId } })).toBe(20);
+
+    // L'accord vaut pour le texte présenté ; la reprise converge sans repayer un seul juge.
     await arbitrateVerdicts(client, {
       runId,
       targetId: "chapitre:1",
@@ -291,13 +321,13 @@ describe("tribunal de chapitre, limite de boucles", () => {
       where: { id: runId },
       data: { status: "running", pausedReason: null },
     });
-    const reprise = executeur(JUGES_CHAPITRE_CLARTE);
+    const reprise = executeur(JUGES_CHAPITRE_CLARTE, ["V-voix"]);
     const { ctx: ctxReprise } = await buildContext(reprise, runId, ETAPE);
     const fin = await runChapterTribunal(reprise, runId, ctxReprise, 1);
     expect(fin.converged).toBe(true);
     expect(fin.arbitrated).toBe(true);
     expect(fin.verdictsRendered).toBe(0);
-    expect(await client.verdict.count({ where: { runId } })).toBe(15);
+    expect(await client.verdict.count({ where: { runId } })).toBe(20);
   });
 });
 
