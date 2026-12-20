@@ -8119,3 +8119,22 @@ Non fait ou non branché :
 - **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
+
+## D-193 — Fiche Amazon au format de la console (6.6-A, partie A)
+
+**Quoi.** `apps/worker/src/clarte/fiche-amazon.ts` compose, de façon pure, le Markdown que lit
+`apps/studio/src/lib/amazon-console/fiche.ts` (sections `## Titre`, `## Sous-titre`, `## Auteur`,
+`## Description`, `## Mots-clés`, `## Catégories`, `## Prix conseillé`, noms français pour toutes
+les langues). Toutes les erreurs sont rendues d'un coup ; `chercherInspirations` doit rendre
+`reussi` (un contrôle `non_fait` bloque). `cheminFicheAmazon` rend `amazon/fiche-<code>.md`
+(code validé par `codeLangueSchema`, invalide : exception). Aucun prix calculé ni par défaut.
+
+**Pourquoi.** Le lecteur existait sans producteur ; `metadonnees.md` du kit KDP est d'un autre
+format et n'est pas touché.
+
+**Écart.** Un seul mot-clé ou une seule catégorie s'écrit sans puce : le lecteur ne retire les
+puces qu'à partir de deux lignes. Un élément commençant par `- ` ou `* ` est refusé.
+
+**Impact.** Aucun branchement (partie B : `runKdpKit`, prix retenus à la place de
+`PRIX_EBOOK_FR/EN`, relecture argent, publication sous `cheminFicheAmazon`). Fiche d'avancement :
+`partiel`, jamais « fait ».
