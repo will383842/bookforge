@@ -9,7 +9,7 @@
  * Entrées : fichier d'événement (`GITHUB_EVENT_PATH`) ; jamais un `env:` ni un argument.
  * Journaux : clés d'étapes, durées et montants. Jamais un titre, une remarque ni un texte.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { createPrismaClient } from "@bookforge/db";
@@ -28,6 +28,8 @@ import {
   creerSondeAttente,
   echeancesDepuis,
   ecrireLivre,
+  envoyerRelais,
+  MESSAGE_RELAIS_IMPOSSIBLE,
   estDoublon,
   lireEntrees,
   nomDePassage,
@@ -47,7 +49,7 @@ const execFileAsync = promisify(execFile);
  * `gh` ne reçoit JAMAIS les clés : son environnement est reconstruit (chemin, maison, jeton du
  * workflow). L'étape d'écriture porte les clés, ses enfants non.
  */
-function gh(commande: string, args: string[], options: { timeout: number }) {
+function environnementGh(): Record<string, string> {
   const sobre: Record<string, string> = {};
   for (const nom of ["PATH", "HOME", "GH_TOKEN", "GITHUB_REPOSITORY", "GH_REPO"]) {
     const v = process.env[nom];
@@ -56,7 +58,10 @@ function gh(commande: string, args: string[], options: { timeout: number }) {
   if (sobre["GH_REPO"] === undefined && sobre["GITHUB_REPOSITORY"] !== undefined) {
     sobre["GH_REPO"] = sobre["GITHUB_REPOSITORY"];
   }
-  return execFileAsync(commande, args, { ...options, env: sobre });
+  return sobre;
+}
+function gh(commande: string, args: string[], options: { timeout: number }) {
+  return execFileAsync(commande, args, { ...options, env: environnementGh() });
 }
 const WORKFLOW = "livre.yml";
 const MODES: Record<Paiement, BookForgeConfig["llm"]["mode"]> = {
@@ -98,22 +103,18 @@ async function passageEnAttente(livre: string, nom: string): Promise<boolean> {
   return false;
 }
 
-async function relayer(commande: string, passage: number): Promise<void> {
-  await gh(
-    "gh",
-    [
-      "workflow",
-      "run",
-      WORKFLOW,
-      "--ref",
-      env("GITHUB_REF_NAME") || "main",
-      "-f",
-      `commande=${commande}`,
-      "-f",
-      `passage=${passage}`,
-    ],
-    { timeout: 30_000 },
-  );
+/** `gh workflow run --json` : la commande arrive par l'entrée standard, jamais en argument. */
+function lancerRelais(stdin: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const enfant = spawn(
+      "gh",
+      ["workflow", "run", WORKFLOW, "--ref", env("GITHUB_REF_NAME") || "main", "--json"],
+      { env: environnementGh(), stdio: ["pipe", "ignore", "ignore"], timeout: 30_000 },
+    );
+    enfant.on("error", () => reject(new Error("relais")));
+    enfant.on("close", (code) => (code === 0 ? resolve() : reject(new Error("relais"))));
+    enfant.stdin.end(stdin);
+  });
 }
 
 /**
@@ -256,7 +257,11 @@ async function ecrire(): Promise<number> {
         garde,
         sonde,
         maintenant: Date.now,
-        relayer: (passage) => relayer(commandeBrute, passage),
+        // Le relais n'est PAS envoyé d'ici (cette étape porte les clés) : la sortie `relais` dit
+        // quel passage lancer, et l'étape « Relayer le livre » le fait sans aucune clé.
+        relayer: async (passage) => {
+          ecrireSorties(`relais=${passage}\n`);
+        },
         force,
         log: (m) => process.stdout.write(`${m}\n`),
       },
@@ -272,6 +277,107 @@ async function ecrire(): Promise<number> {
   }
 }
 
+/** « Arrêter » : une pause posée dans la base. Aucune passerelle, aucune clé. */
+async function arreter(): Promise<number> {
+  const evenement = lireEvenement();
+  const e = lireEntrees(evenement);
+  if (!e.ok || e.type !== "arreter") {
+    process.stderr.write("Refus : demande d'arrêt illisible.\n");
+    return 1;
+  }
+  const prisma = createPrismaClient();
+  try {
+    const sortie = await ecrireLivre(
+      {
+        moteur: creerMoteurPrisma(prisma, null),
+        garde: { dernierMotif: () => null },
+        sonde: { signal: () => false, verifier: async () => false },
+        maintenant: Date.now,
+        relayer: async () => {},
+        force: new Promise<void>(() => {}),
+        log: (m) => process.stdout.write(`${m}\n`),
+      },
+      {
+        livre: e.livre,
+        commande: evenement.commande,
+        echeance: echeancesDepuis(Date.now()),
+        passage: e.passage,
+      },
+    );
+    process.stdout.write(
+      `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,
+    );
+    return sortie.issue === "panne" ? 1 : 0;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/** Le paiement, lu dans le bref ENREGISTRÉ du livre ; introuvable = échec au message fixe. */
+async function paiement(): Promise<number> {
+  const e = lireEntrees(lireEvenement());
+  if (!e.ok) {
+    process.stderr.write(`Refus : ${e.raison}\n`);
+    return 1;
+  }
+  const demande = (PAIEMENTS as readonly string[]).includes(env("PAIEMENT_DEMANDE"))
+    ? (env("PAIEMENT_DEMANDE") as Paiement)
+    : null;
+  const prisma = createPrismaClient();
+  try {
+    const livre = await prisma.book.findUnique({
+      where: { id: e.livre },
+      select: { launchBrief: true },
+    });
+    const brief = (livre?.launchBrief ?? null) as { mode?: string } | null;
+    const enregistre: Paiement | null =
+      brief?.mode === "api" || brief?.mode === "forfait" ? brief.mode : null;
+    const p = verifierPaiement(demande, enregistre);
+    if (!p.ok || p.paiement === "simule") {
+      process.stderr.write("Refus : le mode de paiement du livre est introuvable ou refusé.\n");
+      return 1;
+    }
+    ecrireSorties(`paiement=${p.paiement}\n`);
+    process.stdout.write(`Paiement : ${p.paiement}\n`);
+    return 0;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/** Le relais : aucune clé ici. Un échec ne dit qu'un code et fait échouer le job (livre reprenable). */
+async function relayerMode(): Promise<number> {
+  const evenement = lireEvenement();
+  const suivant = Number(env("PASSAGE_SUIVANT"));
+  const e = lireEntrees(evenement);
+  if (!e.ok || !/^[2-6]$/.test(env("PASSAGE_SUIVANT")) || suivant !== e.passage + 1) {
+    process.stderr.write("Refus : passage suivant illisible.\n");
+    return 1;
+  }
+  const r = await envoyerRelais({
+    commande: evenement.commande,
+    passage: suivant,
+    executer: lancerRelais,
+  });
+  if (!r.ok) {
+    process.stderr.write(`${MESSAGE_RELAIS_IMPOSSIBLE} (${r.code})\n`);
+    return 1;
+  }
+  process.stdout.write(`Relais envoyé : passage ${suivant}.\n`);
+  return 0;
+}
+
 const mode = process.argv[2];
-const code = mode === "preparer" ? await preparer() : mode === "ecrire" ? await ecrire() : 2;
+const code =
+  mode === "preparer"
+    ? await preparer()
+    : mode === "ecrire"
+      ? await ecrire()
+      : mode === "arreter"
+        ? await arreter()
+        : mode === "paiement"
+          ? await paiement()
+          : mode === "relayer"
+            ? await relayerMode()
+            : 2;
 process.exit(code);

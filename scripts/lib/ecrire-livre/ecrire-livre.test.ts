@@ -22,6 +22,7 @@ import {
   ecrireLivre,
   lireEntrees,
   passageAutorise,
+  envoyerRelais,
   sortiesSures,
   type DepsEcrireLivre,
   type Moteur,
@@ -853,5 +854,43 @@ describe("`passage` est réservé au relais", () => {
     expect(passageAutorise(3, "une-personne", "1").ok).toBe(false);
     expect(passageAutorise(2, bot, "2").ok).toBe(false);
     expect(passageAutorise(2, "", "").ok).toBe(false);
+  });
+});
+
+describe("relais par l'entrée standard", () => {
+  it("transmet la commande par l'entrée standard, jamais en argument ; réussit au deuxième essai", async () => {
+    const vus: string[] = [];
+    let n = 0;
+    const r = await envoyerRelais({
+      commande: commande(),
+      passage: 2,
+      executer: async (stdin) => {
+        vus.push(stdin);
+        n += 1;
+        if (n === 1) throw new Error("jeton ghs_SECRET refusé");
+      },
+      attendre: async () => {},
+    });
+    expect(r).toEqual({ ok: true });
+    expect(n).toBe(2);
+    const corps = JSON.parse(vus[0]!) as { inputs: { commande: string; passage: string } };
+    expect(corps.inputs.passage).toBe("2");
+    expect(corps.inputs.commande).toBe(commande());
+  });
+
+  it("trois essais, puis un CODE seul : jamais le message de `gh`", async () => {
+    let n = 0;
+    const r = await envoyerRelais({
+      commande: commande(),
+      passage: 2,
+      executer: async () => {
+        n += 1;
+        throw new Error("jeton ghs_SECRET refusé");
+      },
+      attendre: async () => {},
+    });
+    expect(n).toBe(3);
+    expect(r).toEqual({ ok: false, code: "relais_impossible" });
+    expect(JSON.stringify(r)).not.toContain("ghs_SECRET");
   });
 });

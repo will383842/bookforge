@@ -19,7 +19,8 @@ const MESSAGE_PAS_ENCORE = "Cette action n'est pas encore disponible.";
 
 export function creerMoteurPrisma(
   prisma: PrismaClient,
-  executeur: ExecutorDeps,
+  /** Nul pour « arrêter » : cette tâche n'écrit rien et n'a ni passerelle ni clé. */
+  executeur: ExecutorDeps | null,
   options: { maintenant?: () => Date; onProgress?: (cle: string, statut: string) => void } = {},
 ): Moteur {
   const log = createLogger({ name: "ecrire-livre", level: "info" });
@@ -120,6 +121,7 @@ export function creerMoteurPrisma(
     },
 
     async piloter(runId, o) {
+      if (executeur === null) throw new Error("Ce moteur ne pilote pas.");
       const r = await driveRun(executeur, runId, {
         stopBefore: (step) => o.stopBefore(step.key),
         ...(options.maintenant === undefined ? {} : { now: options.maintenant }),

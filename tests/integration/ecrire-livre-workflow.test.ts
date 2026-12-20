@@ -18,7 +18,75 @@ function tache(nom: string): string {
   return lignes.slice(debut, suite === -1 ? undefined : debut + 1 + suite).join("\n");
 }
 
+/** Le texte d'UNE étape de la tâche `ecrire`, repérée par son nom. */
+function etape(nom: string): string {
+  const ecrire = tache("ecrire").split("\n");
+  const debut = ecrire.findIndex((l) => l.startsWith(`      - name: ${nom}`));
+  expect(debut, `étape « ${nom} »`).toBeGreaterThan(-1);
+  const suite = ecrire.slice(debut + 1).findIndex((l) => /^ {6}- /.test(l));
+  return ecrire.slice(debut, suite === -1 ? undefined : debut + 1 + suite).join("\n");
+}
+
+/** Les noms des étapes de `ecrire`, dans l'ordre. */
+function ordre(): string[] {
+  return [...tache("ecrire").matchAll(/^ {6}- (?:name: (.+)|uses: (\S+))/gm)].map(
+    (m) => (m[1] ?? m[2])!,
+  );
+}
+
 describe("livre.yml", () => {
+  it("l'heure de départ est prise à la TOUTE première étape, avant l'extraction du code", () => {
+    const noms = ordre();
+    expect(noms[0]).toBe("Heure de départ");
+    expect(tache("ecrire")).toMatch(/- name: Heure de départ\n {8}id: debut/);
+  });
+
+  it("« arrêter » est une étape à part, sans aucun secret ni clé", () => {
+    const e = etape("Arrêter le livre");
+    expect(e).toContain("needs.preparer.outputs.type == 'arreter'");
+    expect(e).not.toMatch(/secrets\.|API_KEY|OAUTH/);
+    expect(e).toContain("scripts/ecrire-livre.ts arreter");
+  });
+
+  it("le paiement est lu dans le bref du livre par une étape sans secret, après les migrations et avant toute écriture", () => {
+    const noms = ordre();
+    const i = noms.indexOf("Lire le paiement du livre");
+    expect(i).toBeGreaterThan(noms.indexOf("Appliquer les migrations"));
+    expect(i).toBeLessThan(noms.indexOf("Écrire le livre (api)"));
+    const e = etape("Lire le paiement du livre");
+    expect(e).toContain("needs.preparer.outputs.type != 'arreter'");
+    expect(e).toMatch(/id: paiement/);
+    expect(e).not.toMatch(/secrets\./);
+    expect(e).toContain("scripts/ecrire-livre.ts paiement");
+  });
+
+  it("aucune étape d'écriture exécutée : le job ÉCHOUE avec un message fixe, jamais vert sans rien faire", () => {
+    const e = etape("Contrôler qu'une écriture a eu lieu");
+    expect(e).toContain("steps.ecrire_api.outcome == 'skipped'");
+    expect(e).toContain("steps.ecrire_forfait.outcome == 'skipped'");
+    expect(e).toContain("needs.preparer.outputs.type != 'arreter'");
+    expect(e).toMatch(/exit 1/);
+    expect(e).toContain("Aucune étape d'écriture n'a été exécutée");
+    const noms = ordre();
+    expect(noms.indexOf("Contrôler qu'une écriture a eu lieu")).toBeGreaterThan(
+      noms.indexOf("Écrire le livre (forfait)"),
+    );
+  });
+
+  it("le relais est une étape à part, APRÈS l'écriture, sans aucune clé, commandée par une sortie de l'écriture", () => {
+    const noms = ordre();
+    const i = noms.indexOf("Relayer le livre");
+    expect(i).toBeGreaterThan(noms.indexOf("Écrire le livre (forfait)"));
+    const e = etape("Relayer le livre");
+    expect(e).not.toMatch(/secrets\.|API_KEY|OAUTH/);
+    expect(e).toContain("steps.ecrire_api.outputs.relais");
+    expect(e).toContain("steps.ecrire_forfait.outputs.relais");
+    expect(e).toContain("scripts/ecrire-livre.ts relayer");
+    for (const nom of ["Écrire le livre (api)", "Écrire le livre (forfait)"]) {
+      expect(etape(nom)).toMatch(/id: ecrire_(api|forfait)/);
+    }
+  });
+
   it("deux entrées seulement : commande et passage", () => {
     const entrees = code.slice(code.indexOf("inputs:"), code.indexOf("concurrency:"));
     const noms = [...entrees.matchAll(/^ {6}([a-z]+):$/gm)].map((m) => m[1]);
@@ -95,12 +163,8 @@ describe("livre.yml", () => {
   });
 
   it("secrets séparés : « api » reçoit les trois clés, « forfait » seulement le jeton du forfait", () => {
-    const ecrire = tache("ecrire");
-    const api = ecrire.slice(
-      ecrire.indexOf("Écrire le livre (api)"),
-      ecrire.indexOf("Écrire le livre (forfait)"),
-    );
-    const forfait = ecrire.slice(ecrire.indexOf("Écrire le livre (forfait)"));
+    const api = etape("Écrire le livre (api)");
+    const forfait = etape("Écrire le livre (forfait)");
     expect([...api.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1])).toEqual([
       "ANTHROPIC_API_KEY",
       "ANTHROPIC_API_KEY_2",
@@ -109,8 +173,8 @@ describe("livre.yml", () => {
     expect([...forfait.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1])).toEqual([
       "CLAUDE_CODE_OAUTH_TOKEN",
     ]);
-    expect(api).toContain("needs.preparer.outputs.paiement == 'api'");
-    expect(forfait).toContain("needs.preparer.outputs.paiement == 'forfait'");
+    expect(api).toContain("steps.paiement.outputs.paiement == 'api'");
+    expect(forfait).toContain("steps.paiement.outputs.paiement == 'forfait'");
     // Aucun autre secret nulle part dans le fichier.
     expect(new Set([...code.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]))).toEqual(
       new Set([
