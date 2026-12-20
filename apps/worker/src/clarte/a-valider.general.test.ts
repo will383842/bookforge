@@ -78,13 +78,16 @@ function oracleTypo(a: string, b: string): boolean {
   return !chiffreProche(a.normalize("NFC"), p, ea) && !chiffreProche(b.normalize("NFC"), p, eb);
 }
 
-/** La règle brute : tout sauf guillemets, apostrophes, espaces et points de suspension. */
+/**
+ * La règle brute, sans exception (PR 56 neuvième passage) : lettres, chiffres, points, virgules,
+ * tirets et points de suspension restent ; seuls guillemets, apostrophes et espaces sont ignorés.
+ */
 function lettresEtChiffres(t: string): string {
   return t
     .normalize("NFC")
     .split("...")
-    .join("")
-    .replace(/[«»“”„"'’…\s\u00a0\u202f\u2009]/gu, "");
+    .join("…")
+    .replace(/[«»“”„"'’\s\u00a0\u202f\u2009]/gu, "");
 }
 
 /* --------------------------------------------------------- le générateur */
@@ -390,5 +393,24 @@ describe("aValider : preuve générale à graine fixe", () => {
     const sans = new Set<Condition>([condition]);
     const fautes = cas.filter((c) => decide(c, sans) === null && !permis(c));
     expect(fautes.length).toBeGreaterThan(0);
+  });
+});
+
+describe("aValider : l'oracle durci (neuvième passage)", () => {
+  const cas = engendrer(3000);
+  it("après les corrections automatiques, lettres, chiffres, points, virgules et tirets sont identiques", () => {
+    const seules = cas.filter((c) => decide(c) === null);
+    expect(seules.length).toBeGreaterThan(100);
+    expect(seules.filter((c) => lettresEtChiffres(c.avant) !== lettresEtChiffres(c.apres))).toEqual(
+      [],
+    );
+  });
+  it.each([
+    ["virgule ajoutée", "Viens manger Paul.", "Viens manger, Paul."],
+    ["virgule retirée", "Viens manger, Paul.", "Viens manger Paul."],
+    ["point retiré", "Il part. Elle reste.", "Il part Elle reste."],
+    ["tiret retiré", "Un porte-clés.", "Un porte clés."],
+  ])("%s : jamais posée seule", (_nom, avant, apres) => {
+    expect(aValider(avant, apres)).not.toBeNull();
   });
 });

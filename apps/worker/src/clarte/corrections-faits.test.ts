@@ -1620,3 +1620,107 @@ describe("PR 56 neuvième passage, point 4 : la bonne correction est écartée, 
     expect(apresAuto.split(av?.avant ?? "§")).toHaveLength(2);
   });
 });
+
+describe("PR 56 neuvième passage, point 5 : virgule ajoutée ou retirée, texte inchangé", () => {
+  it.each([
+    ["Viens manger Paul.", "Viens manger, Paul."],
+    ["Viens manger, Paul.", "Viens manger Paul."],
+  ])("« %s » → « %s » : à valider, rien de posé seul", (claim, suggestedText) => {
+    const contenu = `Intro. ${claim} Suite.`;
+    const p = prep(
+      rapport([constat({ claim, suggestedText })]),
+      [piece(1, contenu)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    expect(p.nonCorriges[0]?.aValider?.proposition).toBe(suggestedText);
+  });
+
+  it("les exemples de la relecture : après les corrections automatiques, le texte est inchangé", () => {
+    const cas9 = [
+      ["Mr. Martin partit hier.", "Intro. Mr. Martin partit hier. Suite saine."],
+      ["Il vit le Prof. Durand hier.", "Intro. Il vit le Prof. Durand hier. Suite saine."],
+      ["Le 3.", "Intro. Le 3. Il partit. Suite saine."],
+      ["Il hésita…", "Intro. Il hésita… Puis partit. Suite saine."],
+      ["— Phrase fausse.", "Intro.\n\n— Phrase fausse. Suite saine."],
+      ["Phrase fausse.", "Intro. **Phrase fausse. Suite** saine. Fin."],
+    ] as const;
+    for (const [claim, contenu] of cas9) {
+      const p = prep(
+        rapport([constat({ claim, recommendation: "supprimer" })]),
+        [piece(1, contenu)],
+        [fait("f", "Rien.")],
+        "fr",
+      );
+      const res = appliquerEditions(
+        [
+          {
+            position: 1,
+            kind: "chapitre",
+            title: "C",
+            content: contenu,
+            wordCount: 0,
+            summary: null,
+          },
+        ],
+        p.corrections.map((c) => c.edition),
+      );
+      expect(res.updated[0]?.content ?? contenu).toBe(contenu);
+      expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    }
+  });
+});
+
+describe("PR 56 neuvième passage, point 5 : mutations restées vertes", () => {
+  it("rejouée : l'ancre n'est jamais contenue dans le texte posé à sa place", () => {
+    const contenu = "Intro. Il a 5 chats. Suite.";
+    const p = prep(
+      rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]),
+      [piece(1, contenu)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    const av = p.nonCorriges[0]?.aValider;
+    expect(av?.avant).toBeDefined();
+    expect(av?.apres.includes(av?.avant ?? "§")).toBe(false);
+    const une = contenu.replace(av?.avant ?? "§", av?.apres ?? "");
+    expect(une.split(av?.avant ?? "§")).toHaveLength(1);
+  });
+
+  it("rejouée, correction automatique : rejouer l'édition sur le texte corrigé ne change plus rien", () => {
+    const contenu = "Intro. La  tour. Suite.";
+    const p = prep(
+      rapport([constat({ claim: "La  tour", suggestedText: "La tour" })]),
+      [piece(1, contenu)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    const e = p.corrections[0]?.edition;
+    expect(e).toBeDefined();
+    expect(e?.after.includes(e?.before ?? "§")).toBe(false);
+    const une = contenu.replace(e?.before ?? "§", e?.after ?? "");
+    expect(une.includes(e?.before ?? "§")).toBe(false);
+  });
+});
+
+describe("PR 56 neuvième passage, point 5 : l'ancre n'est plus unique après une autre correction", () => {
+  it("la seconde correction n'est pas posée, le motif nomme la cause", () => {
+    const contenu = "Elle   vit.\n\nElle  vit.";
+    const p = prep(
+      rapport([
+        constat({ claim: "Elle   vit.", suggestedText: "Elle  vit." }),
+        constat({ claim: "Elle  vit.", suggestedText: "Elle vit." }),
+      ]),
+      [piece(1, contenu)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    expect(p.corrections).toHaveLength(1);
+    const ecartee = p.nonCorriges.find((n) => n.motif === "passage-ambigu");
+    expect(ecartee?.detail).toContain("plus unique");
+    const e = p.corrections[0]?.edition;
+    expect(contenu.split(e?.before ?? "§")).toHaveLength(2);
+  });
+});
