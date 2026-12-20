@@ -1057,3 +1057,64 @@ Trois relectures (une Opus, deux Sonnet) : NON. L'ancien chemin est intact et le
 9. **Solidité.** `figKey` validée par une expression stricte (lettres, chiffres, `_`, `-`, 64 au plus) avant toute écriture de fichier, sans casser les clés existantes. Les fichiers d'un nouveau dessin sont écrits sous un nom temporaire, puis renommés, APRÈS avoir remis `approved` à faux.
 10. **Tests faibles** : poche, vérifier la taille minimale des textes imprimés ; ancienne chaîne, prouver que Mermaid est bien pris ; « Mermaid refusé » avec un vrai format Mermaid ; `replierSurGabarit` jamais appelé en `clarte-1` ; l'ordre I5 avant ASSEMBLAGE vérifie d'abord que les deux existent ; « fabriqué sans l'image » fabrique vraiment ou change de titre.
 11. `packages/shared/src/pipeline/plan-partiel.ts` est autorisé pour le point 6. `tribunal.ts` et `clarte/consignes.ts` restent interdits. `execute.ts` est aussi modifié par la PR 62 dans `controlerFichesA4` : ne pas toucher cette fonction. Mettre D-197 à jour en une seule version.
+
+## PR 63
+
+Audit Opus : NON. Deux défauts d'argent prouvés par simulation, dix mineurs. Sans défaut : rotation, restauration, enveloppe, secrets, injection, relais. Chaque point commence par un test rouge.
+
+**Arbitrage du pilote.**
+
+1. **BLOQUANT. Chaque sauvegarde porte sa marque d'ouverture.** Aujourd'hui `ouvrir()` pose une seule marque, sur l'archive de départ (`scripts/lib/ecrire-livre/sauvegarde-livre.ts:204`) ; les sauvegardes périodiques et celles de l'enveloppe (l.106-126) n'en posent pas, et `ouverturesAProvisionner` (`ouvertures.ts:22-26`) écarte une marque plus ancienne que l'archive restaurée. Après une coupure, jusqu'à 6 $ dépensés sont oubliés. Correctif : après CHAQUE dépôt vérifié et avant `noterSauvegarde`, poser une marque sur la nouvelle archive. Marque impossible = sauvegarde en échec. Les anciennes marques restent ouvertes ; la fin propre les ferme toutes. Une même coupure ne compte qu'UNE provision, pas une par marque. `sauvegardeur.test.ts:201` fige le défaut : le réécrire, et corriger la phrase de `CONSIGNES-VAGUE-5.md` § 3.2-b qui le demandait (dire l'écart dans D-194).
+2. **BLOQUANT. La reprise transmet la bonne archive.** `reprendre` dépose S2 mais le script transmet S1 (`scripts/ecrire-livre.ts:234` ; `sauvegarde-livre.ts:178-202`). Transmettre `sauvegarde.derniere`. Test en deux processus, par `REPRISE` et `lireReprise` : deux coupures de suite, la provision est comptée à chacune.
+3. **Refus conservé** (`ecrire-livre.ts:180-201, 223`) : un refus après ouverture est gardé dans l'archive ou dans l'état publié, pour ne pas être rejoué. Corriger D-194, qui affirme trop.
+4. **Rejet de `piloter`** (l.273) : pause propre, puis sauvegarde de fin, puis sortie en erreur.
+5. **Délais** : `gh`, `docker` et `tar` (`executeur.ts`) ont une durée maximale ; dépassée = échec net avec un message clair.
+6. **Deux échecs, pas un.** Une sauvegarde de garde ratée est retentée une fois ; le passage s'arrête au deuxième échec de suite.
+7. **Réserve unique de plus de 6 $** : sauvegarder APRÈS cette réserve et AVANT l'appel, pour que l'archive la connaisse. Si ce n'est pas faisable sans toucher `packages/llm`, provisionner la plus grande réserve possible du livre, et le dire dans D-194.
+8. **Archive ancienne non effacée** (`depot-sauvegardes.ts:260-265`) : avertissement, jamais un échec de la sauvegarde qui vient de réussir.
+9. **Message « livre tout neuf »** (l.228) : `dejaCommence` se lit dans la base ou les archives, pas dans le numéro de passage.
+10. **Tests** : au moins un test coupe APRÈS une sauvegarde périodique, un autre après une sauvegarde de l'enveloppe, et compare dépense réelle et dépense connue.
+11. À écrire dans D-194 pour la tâche 3.3-b : la raison de la pause n'est pas dans l'archive, ne pas l'y lire ; les gabarits ne sont pas extraits au commit de départ ; la dépense incertaine n'est pas encore affichée.
+
+## PR 64
+
+Quatre relectures : une OUI, trois NON. Migration, sauvegardes et ancienne chaîne sont saines. Les défauts ne touchent que `clarte-1`. Chaque point commence par un test rouge, avec le même scénario en ancienne chaîne comme témoin.
+
+**Arbitrage du pilote.**
+
+1. **BLOQUANT. L'accord de Will débloque vraiment le chapitre.** Après trois refus et la restauration d'une meilleure version, `humanOverride` est posé sur des verdicts d'un autre texte, que `verdictCompte` écarte : le livre reste en `paused_user` pour toujours (`tribunal.ts:376-386, 499-521, 638, 1131-1160, 1285-1310`). Correctif : au moment de l'accord, écrire l'empreinte du texte RÉELLEMENT présenté, et faire compter cet accord à la reprise pour ce texte. Si le texte change après l'accord, l'accord ne vaut plus et le chapitre est rejugé. Ne jamais traiter « aucun refus » comme « accepté ». `scripts/arbitrer-chapitre.ts:72-86` fait pareil, par la même fonction. Cas à tester : accord après restauration, accord sans restauration, texte retouché avant puis après l'accord.
+2. **BLOQUANT. L'empreinte est celle du texte en base.** `appliquerPasse` rend le texte brut alors que `upsertPiece` enregistre `normaliserTypographie(contenu)` : une simple apostrophe droite périme tous les verdicts, la reprise repaie des juges et une boucle est perdue. En `clarte-1`, l'empreinte se calcule sur le contenu réellement enregistré. L'ancienne chaîne reste identique à l'octet. Test avec apostrophe droite, points de suspension et deux-points, quota en boucle 2.
+3. **Pause entre deux passes.** Quota après W1 : W2 est perdue, car les verdicts de la boucle sont périmés. Garder les passes encore dues de la dernière boucle complète et les rejouer avant de juger.
+4. **W3 à l'entrée** (l.328-348) : elle ne repart pas sur un texte qu'elle a déjà traité, ni sur un texte accepté par Will.
+5. **`runRejudgeDiff`** (l.1733-1747) ne consomme pas une boucle du chapitre et ne peut pas, seule, provoquer un arbitrage.
+6. **`contexteHarmonie`** (`clarte/juges.ts:141`) : filtrer par POSITION, pas par rang. Le chapitre n est en position n + 1. Test avec un chapitre absent.
+7. **Rapport qualité** (`packages/tribunal/src/report.ts:82, 102`) : en `clarte-1`, seuils et caractère bloquant des nouveaux juges, lus dans le registre.
+8. **Studio** (`apps/studio/src/lib/verdicts.ts:184-192`, `donnees.ts:305, 368, 839`) : un verdict d'un ancien texte n'est pas affiché comme actuel. Verdict sans empreinte = comme avant.
+9. **Tests** : `L-lecteur` non bloquant prouvé par le seed ; `readingContract` présent pour L12 et `L-lecteur` ; `contexteDuJugeClarte`, `decideLoopClarte` et `substituerFiction` appelés par `runChapterTribunal` ; au moins une passe W jouée (tous les verdicts valent 9 aujourd'hui) ; l.252, jouer l'accord jusqu'au bout.
+10. À écrire dans D-196 : pièces, rejudge, double jury et traduction gardent les douze anciens juges ; `buildJudgePrompt` insère le texte sans délimiteur (ancien, hors périmètre).
+11. **Fusion de la base d'abord.** Conflits attendus : `gate.yml` (garder les lignes des deux côtés), `clarte/chaine.integration.test.ts`, `tribunal.ts`, `DECISIONS.md`. Dans le compte rendu, dire comment `tribunal.ts` a été résolu. Aucune deuxième migration.
+
+## PR 56, quatrième passage
+
+**Arbitrage du pilote.** On n'allonge plus aucune liste d'exceptions. On inverse la règle : une correction qui touche au temps n'est acceptée que sous UNE forme exacte ; tout le reste est refusé et signalé. Une correction refusée se voit, une date fausse non. Cette porte passe AVANT tous les autres contrôles, et les anciens contrôles de date devenus inutiles sont retirés (`refusDate`, repérage en vrac, années lues comme quantités).
+
+**La porte, dans une fonction pure à part (`porteDuTemps`, fichier `porte-temps.ts`)**
+
+1. Comparer la ligne avant et la ligne après mot à mot (préfixe et suffixe communs, puis plus longue suite commune). On obtient des blocs remplacés : mots retirés, mots ajoutés.
+2. « Mot du temps » = tout mois (toutes langues servies, entier ou abrégé, avec ou sans point, majuscule ou non), tout nombre de 1000 à 2100 écrit en chiffres, toute date en chiffres, tout nombre ordinal ou romain suivi ou non de « siècle », et le lexique : siècle, décennie, année, an, trimestre, semestre, mois, semaine, jour, saison, début, fin, mi-, avant, après, vers, dès, depuis, jusque, veille, lendemain, hier, demain, dernier, prochain, il y a, av., apr., J.-C. et leurs équivalents anglais (century, decade, year, ago, late, early, before, after, since, until, last, next, BC, AD). Les nombres écrits en lettres comptent comme des nombres.
+3. Si un bloc contient un mot du temps ou un nombre, avant ou après, et que l'une des deux lignes contient un mot du temps, alors la correction n'est acceptée que si TOUT ceci est vrai :
+   - un seul bloc dans la ligne ;
+   - élargi à la date entière, le bloc remplace UNE date canonique par UNE date canonique de la MÊME forme, parmi quatre : « jour mois année », « mois année », « en année », et l'ordre anglais « month day, year » ; jour en chiffres (ou « 1er »), année à quatre chiffres ;
+   - les deux mots avant et les deux mots après la date sont identiques, et aucun n'est un mot du temps ni un nombre (hors « le », « en », « in », « on ») ;
+   - la nouvelle date est ENTIÈREMENT celle d'un fait, et ce fait ne contient qu'une seule date, lisible d'une seule façon. Un fait écrit « 03/04/2021 » ne prouve rien. Un nombre d'un fait ne vaut année que dans une date canonique.
+4. Si un bloc ne contient ni nombre ni mot du temps, les dates de la ligne doivent rester identiques et au même rang, et les deux mots de chaque côté de chaque date doivent être inchangés. Sinon, refus.
+5. Si aucune des deux lignes ne contient de mot du temps, un nombre ajouté doit se trouver dans un fait, suivi du MÊME mot (« 1950 élèves » prouve « 1950 élèves », jamais « ouvert en 1950 »).
+6. Un seul motif de refus nouveau : « date ou durée à vérifier à la main ».
+
+**Tests rouges d'abord, un par exemple, tous refusés.** Fait « ouvert le 4 mars 2021 » : « le trois mars 2021 », « le premier mars 2021 », « la veille du 4 mars 2021 », « fin 2021 », « second semestre 2021 », « avant 2021 », « l'an dernier », « deux mille vingt », « the fifth of March 2021 », « late 2021 », « en juill. 2021 », « en fév. 2021 », « in may 2021 ». « début 2021 » vers « fin 2021 » sans fait. Faits « Mar 4, 2021 » et « Mar 9, 2018 » : « Mar 9, 2021 ». Fait « 3 salles, le 5 mai 2021 » : « le 3 et le 5 mai 2021 », « du 3 au 5 mai 2021 », « 3-5 mai 2021 ». « 12 salles » : « 12/2021 ». « 1950 élèves » : « ouvert en 1950 ». « 1500 élèves » vers « 2021 élèves », avec un fait « En 2021 ». « Ouverte en 1990, fermée en 2001 » inversées. Fait « 03/04/2021 » : « April 3, 2021 » et « March 4, 2021 ». « 17e » vers « 18e siècle », « xviiie siècle », « 1200 av. J.-C. » vers « 1200 », « années 80 » avec « 80 salles », « il y a 4 ans », « en 476 » avec « 476 tours ». « oct. de 2020 » vers « dic. de 2020 » (es), « Okt. » vers « Dez. » (de).
+
+**Acceptés, à prouver aussi** : « le 3 mars 2021 » vers « le 4 mars 2021 » ; « en 2019 » vers « en 2021 » avec un fait « en 2021 » ; « mars 2019 » vers « mars 2021 » avec un fait « mars 2021 » ; « March 3, 2021 » vers « March 4, 2021 » ; « 1500 élèves » vers « 1950 élèves » avec un fait « 1950 élèves », sans date dans la ligne ; un nom propre corrigé loin d'une date inchangée.
+
+**Test général** : engendrer au moins 2 000 lignes à partir de gabarits (date, quantité, lexique du temps, français et anglais) et vérifier que toute correction acceptée qui change une date donne exactement la date d'un fait. Graine fixe, aucune dépendance nouvelle.
+
+**Reste du troisième passage** : ajouter le test de borne du point 9 (`g.debut <= cand.fin`, qui rougit avec `<`). D-190 est réécrite en une seule version. Le module n'est toujours branché nulle part.
