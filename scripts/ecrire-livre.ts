@@ -31,6 +31,7 @@ import {
   estDoublon,
   lireEntrees,
   nomDePassage,
+  passageAutorise,
   passageEnAttenteParmi,
   type LignePassage,
   sortiesSures,
@@ -145,6 +146,11 @@ async function preparer(): Promise<number> {
   const e = lireEntrees(lireEvenement());
   if (!e.ok) {
     process.stderr.write(`Refus : ${e.raison}\n`);
+    return 1;
+  }
+  const autorise = passageAutorise(e.passage, env("GITHUB_ACTOR"), env("GITHUB_RUN_ATTEMPT"));
+  if (!autorise.ok) {
+    process.stderr.write(`Refus : ${autorise.raison}\n`);
     return 1;
   }
   // Une demande déjà passée une fois (premier passage) n'est PAS un échec : le livre ne doit jamais

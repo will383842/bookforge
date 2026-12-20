@@ -21,6 +21,7 @@ import {
   echeancesDepuis,
   ecrireLivre,
   lireEntrees,
+  passageAutorise,
   sortiesSures,
   type DepsEcrireLivre,
   type Moteur,
@@ -838,5 +839,19 @@ describe("demande en double, refusée ou sans effet : le livre n'est jamais fig�
     m.appliquer = async (c, p) => ({ ...(await base(c, p)), refusee: true, message: "refusée" });
     const r = await ecrireLivre(deps(m), entree);
     expect(r.issue).toBe("termine");
+  });
+});
+
+describe("`passage` est réservé au relais", () => {
+  const bot = "github-actions[bot]";
+  it("le premier passage est libre", () => {
+    expect(passageAutorise(1, "une-personne", "1")).toEqual({ ok: true });
+    expect(passageAutorise(1, "une-personne", "2")).toEqual({ ok: true });
+  });
+  it("au-delà de 1 : seulement le bot, à la première tentative", () => {
+    expect(passageAutorise(2, bot, "1")).toEqual({ ok: true });
+    expect(passageAutorise(3, "une-personne", "1").ok).toBe(false);
+    expect(passageAutorise(2, bot, "2").ok).toBe(false);
+    expect(passageAutorise(2, "", "").ok).toBe(false);
   });
 });

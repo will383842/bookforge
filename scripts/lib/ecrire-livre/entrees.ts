@@ -54,6 +54,22 @@ export function lireEntrees(entrees: { commande: string; passage: string }): Res
   return { ok: true, livre: c.livre, type: c.type, idCommande: c.id, passage, paiement };
 }
 
+/**
+ * `passage` est réservé au relais : au-delà du premier, seul le jeton du workflow
+ * (`github-actions[bot]`) peut le poser, et jamais lors d'une relance manuelle (`run_attempt` > 1).
+ */
+export function passageAutorise(
+  passage: number,
+  acteur: string,
+  tentative: string,
+): { ok: true } | { ok: false; raison: string } {
+  if (passage <= 1) return { ok: true };
+  if (acteur !== "github-actions[bot]" || tentative !== "1") {
+    return { ok: false, raison: "Le numéro de passage est réservé au relais." };
+  }
+  return { ok: true };
+}
+
 /** Le `paiement` d'une demande ne peut pas différer de celui du bref enregistré du livre. */
 export function verifierPaiement(
   demande: Paiement | null,
