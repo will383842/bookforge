@@ -8132,3 +8132,5 @@ Quoi : ce que l'assistant « Nouveau livre » accepte, `briefDepuisLancer` l'acc
 6. **Textes trop longs, côté moteur** : refus nommés (champ, longueur, maximum, sans recopier le texte) faits avant le schéma ; mêmes phrases qu'avant.
 
 Impact : `commandes.ts`, `lancer.ts`, `apps/studio/src/lib/nouveau/**`, assistant, `tests/e2e-ui/nouveau-livre.spec.ts`. Test d'accord `accord-lancer.integration.test.ts` ajouté aux `exigences` de `gate.yml`. Le lancement n'est pas branché (3.3-b).
+
+D-189, suite (parcours Playwright) : le test « Ton livre est prêt n'apparaît que si le contrat accepte la commande » remplissait 20 histoires de 4 000 caractères pour faire refuser la commande après l'assistant. Avec des limites alignées, ce cas n'existe plus (l'assistant refuse d'abord) ; le test vérifie maintenant l'inverse aux limites exactes (30 × 2 000, textes de 500). Le refus du contrat reste couvert par les tests unitaires de `commande.test.ts`. Le test « texte trop long » est repris avec les nouveaux nombres (550 caractères, maximum 500).
