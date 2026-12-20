@@ -1324,6 +1324,12 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-196 complétée (`readingContract` accepté, `runRejudgeDiff`, périmètre des douze anciens juges).
 - Dette : aucune nouvelle ; `PASS_BY_JUDGE` et `recettePourPrompt` comme avant.
 
+## 5.2-B — corrections de la PR 64, troisième passage (D-196, suite)
+
+- Fait : fusion de `origin/lot-1-clarte` (aucun conflit) ; D2 (`ecarterChapitreUn` neutralise `W3:chapitre:1:entree`) ; empreinte unique normalisée (fins de ligne, espaces finaux, typographie) ; D3 (un seul départage `decideAvant`, accord posé sur le verdict offert par `verdictsArbitrables`, sinon refus avec message) ; D1 (relecture d'un texte retouché, sans correction, jamais d'arbitrage sans bouton) et D4 (message d'arbitrage = juges du texte gardé) ; 2 000 parcours à graine fixe sur `runChapterTribunal` (rouge si D1 est désactivé ; ils ont aussi trouvé et fait corriger un juge payé deux fois pour un même texte entre deux boucles) ; D-196 mise à jour. Tests rouges d'abord ; aucune migration.
+- Décisions : D-196 complétée. Anciens tests B2, B3 et « retouché avant/après l'accord » réécrits : la règle du 3e passage remplace celle du 2e (un texte retouché est relu, pas arbitré sans appel).
+- Dette : le test de parcours dure ~7 min (2 000 parcours) : à découper en plusieurs fichiers si le gate dépasse son budget ; ses aides de test copient celles de `tribunal-reprise.integration.test.ts`. Les D1 et D4 sont dans un même commit.
+
 ## 4a.3-B — la recette de style dans les demandes (D-195)
 
 - Fait : `clarte/recette.ts` (`recettePourPrompt`, `plageHistoires`, `neutraliser` déplacée), blocs recette dans A1, A3, A4, E2, E3, E5 ; E2 remplace la règle de scène concrète ; règles d'E3 réécrites (réponse dans le chapitre, tension seulement entre chapitres) ; recette dans l'empreinte ; plage d'histoires contrôlée sur les fiches d'A4 ; tests des raccordements `alignerChaine` et `briefValide` de la PR 51 (mutation vérifiée) ; tests rouges avant le code.

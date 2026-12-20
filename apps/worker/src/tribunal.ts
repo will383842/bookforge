@@ -766,11 +766,26 @@ export async function runChapterTribunal(
     const notes: number[] = [];
     const vues: VerdictView[] = [];
     const payloads = new Map<string, unknown>();
-    const dejaCetteBoucle = new Map(
-      dejaRendus
-        .filter((verdict) => verdict.loop === boucle)
-        .map((verdict) => [verdict.judgeKey, verdict]),
-    );
+    // Ancienne chaîne : les verdicts de CETTE boucle. `clarte-1` (3e passage, point 6) : tout
+    // verdict portant l'empreinte du texte courant, de n'importe quelle boucle (le plus récent
+    // par juge) — un juge n'est jamais payé deux fois pour le même texte.
+    //
+    // Le texte a pu changer depuis le début de l'appel (une passe l'a réécrit) : en `clarte-1`
+    // on relit donc en base les verdicts de l'empreinte du texte AU DÉBUT de cette boucle.
+    const dejaCetteBoucle = new Map<string, (typeof dejaRendus)[number]>();
+    const candidats = clarte
+      ? await prisma.verdict.findMany({
+          where: {
+            runId,
+            targetType: "chapter_version",
+            targetId,
+            textHash: empreinteTexte(texte),
+            judgeKey: { in: juges.map((juge) => juge.key) },
+          },
+          orderBy: { loop: "asc" },
+        })
+      : dejaRendus.filter((verdict) => verdict.loop === boucle);
+    for (const verdict of candidats) dejaCetteBoucle.set(verdict.judgeKey, verdict);
 
     for (const juge of juges) {
       // Idempotence par JUGE : un verdict déjà rendu dans cette boucle est relu, jamais

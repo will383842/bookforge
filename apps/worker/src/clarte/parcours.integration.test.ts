@@ -487,10 +487,24 @@ async function parcours(client: PrismaClient, runId: string, numero: number): Pr
       alea() < 0.2 ? { cle: choix(PASSES), appel: 1 + Math.floor(alea() * 3) } : undefined,
   };
   const rapport: Rapport = { graine, actions: [] };
+  let etat = "";
   const echec = (message: string): never => {
     throw new Error(
-      `parcours ${numero} (graine ${graine}) : ${message}\n${rapport.actions.join("\n")}`,
+      `parcours ${numero} (graine ${graine}) : ${message}\n${rapport.actions.join("\n")}\n${etat}`,
     );
+  };
+  const releverEtat = async (): Promise<void> => {
+    const lu = await lectures(client, runId);
+    etat =
+      `texte courant ${lu.empreinte.slice(0, 6)} : ${JSON.stringify(lu.texte.slice(-90))}\n` +
+      [...lu.verdicts]
+        .sort((a, b) => a.loop - b.loop || a.judgeKey.localeCompare(b.judgeKey))
+        .map(
+          (v) =>
+            `  boucle ${v.loop} ${v.judgeKey} texte ${v.textHash?.slice(0, 6)} ` +
+            `${v.passed ? "passé" : "refusé"}${v.humanOverride ? " + accord" : ""}`,
+        )
+        .join("\n");
   };
   await remettreAZero(client, runId);
   let retouches = 0;
@@ -522,6 +536,7 @@ async function parcours(client: PrismaClient, runId: string, numero: number): Pr
         `reprise ${reprises} : ${converge ? "converge" : `arbitrage ${resultat.failedJudges.join("+")}`} (boucle ${resultat.loops})`,
       );
       const lu = await lectures(client, runId);
+      await releverEtat();
       if (converge) {
         // 1. aucune convergence avec un juge bloquant en refus ou jamais entendu sur le texte final
         const etats = etatsDesJuges(lu.verdicts, lu.empreinte, BLOQUANTS);
