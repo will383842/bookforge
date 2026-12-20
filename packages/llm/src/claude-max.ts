@@ -14,7 +14,7 @@
 
 import { readFile } from "node:fs/promises";
 import { BookForgeError } from "@bookforge/shared";
-import { createGateway, type LlmTransport } from "./gateway";
+import { createGateway, type GatewayOptions, type LlmTransport } from "./gateway";
 import type { LlmJournal } from "./journal";
 import type { LlmQueue } from "./queue";
 import { RecordingTransport, recordingRequested } from "./record";
@@ -138,6 +138,10 @@ export interface ClaudeMaxOptions {
   journal?: LlmJournal;
   queue?: LlmQueue;
   availableModels?: readonly string[];
+  /** Résolution intention → modèle (défaut : anciens modèles). Voir `GatewayOptions`. */
+  modelResolver?: GatewayOptions["modelResolver"];
+  /** Génération de modèles par run (2.4-b) : voir `GatewayOptions.modelesDuRun`. */
+  modelesDuRun?: GatewayOptions["modelesDuRun"];
   timeoutMs?: number;
   /** Répertoire de travail de la session éphémère. */
   cwd?: string;
@@ -323,6 +327,8 @@ export function createClaudeMaxGateway(options: ClaudeMaxOptions): LlmGateway {
     journal: options.journal,
     queue: options.queue,
     availableModels: options.availableModels,
+    modelResolver: options.modelResolver,
+    modelesDuRun: options.modelesDuRun,
     timeoutMs: options.timeoutMs,
   });
 }

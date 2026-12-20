@@ -2,26 +2,20 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import type { Route } from "next";
 import { usePathname } from "next/navigation";
-import { SECTIONS, sectionActive } from "@/lib/navigation";
+import { ANCIENS_ECRANS, sectionActive, sectionsVisibles } from "@/lib/navigation";
 import { cn } from "./ui";
 
 /**
- * La navigation permanente du Studio (docs/14 §2, écrans « Autres »).
+ * Le menu de la console, à gauche (CONSOLE.md § 2) : Mes livres, Nouveau livre, Styles,
+ * Auteurs, Dépenses, Réglages — seulement ceux dont la page existe (`disponible`).
  *
- * Avant, ces écrans vivaient dans trois liens texte serrés en haut à droite : on ne savait
- * ni où on était, ni ce qui existait. Une barre latérale montre les deux en permanence —
- * c'est la différence entre un site et un poste de travail.
- *
- * Ce sont de vrais LIENS et l'actif se déduit du CHEMIN (même parti pris que les onglets de
- * l'atelier) : une URL par écran se partage, se recharge, et le retour arrière fait ce qu'on
- * attend. La règle de position vit dans `lib/navigation`, pure et testée — ici on rend.
- *
- * Sur écran étroit, la barre devient une rangée horizontale défilante : la navigation ne
- * disparaît jamais derrière un bouton hamburger, qui est exactement l'endroit où l'on cache
- * ce qu'on n'ose pas montrer.
+ * De vrais LIENS : une adresse par écran, le retour arrière fait ce qu'on attend. L'entrée
+ * active se déduit du CHEMIN, par la fonction pure `sectionActive` (testée). Sous Réglages,
+ * quand cette section est active, les anciens écrans restent joignables.
  */
-export function BarreLaterale(): ReactNode {
+export function BarreLaterale({ onNavigate }: { onNavigate?: () => void }): ReactNode {
   const chemin = usePathname();
   const active = sectionActive(chemin);
 
@@ -31,29 +25,53 @@ export function BarreLaterale(): ReactNode {
       data-testid="navigation-principale"
       className="lg:flex-1"
     >
-      <ul className="flex gap-1 overflow-x-auto px-3 pb-2 lg:flex-col lg:overflow-visible lg:px-3 lg:pb-0">
-        {SECTIONS.map((section) => {
+      <ul className="grid gap-1">
+        {sectionsVisibles().map((section) => {
           const estActive = section.cle === active;
+          const neuf = section.cle === "nouveau";
           return (
-            <li key={section.cle} className="shrink-0 lg:shrink">
+            <li key={section.cle}>
               <Link
-                href={section.href}
+                href={section.href as Route}
                 title={section.aide}
+                onClick={onNavigate}
                 aria-current={estActive ? "page" : undefined}
                 data-testid={`lien-${section.cle}`}
                 className={cn(
-                  "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-                  estActive
-                    ? "bg-accent-doux font-medium text-accent"
-                    : "text-encre-douce hover:bg-fond-doux hover:text-encre",
+                  "flex min-h-12 items-center gap-3.5 rounded-xl px-3.5 text-base font-semibold transition-colors",
+                  neuf &&
+                    !estActive &&
+                    "justify-center bg-accent font-extrabold text-white hover:bg-accent-fort",
+                  !neuf && !estActive && "text-menu-encre hover:bg-menu-survol",
+                  estActive && "bg-menu-encre font-extrabold text-accent-fort",
                 )}
               >
-                <section.icone
-                  aria-hidden
-                  className={cn("size-4 shrink-0", estActive ? "text-accent" : "text-encre-douce")}
-                />
-                <span className="whitespace-nowrap">{section.libelle}</span>
+                <section.icone aria-hidden className="size-5 shrink-0" />
+                <span>{section.libelle}</span>
               </Link>
+              {section.cle === "reglages" && estActive && (
+                <ul
+                  aria-label="Anciens écrans"
+                  data-testid="anciens-ecrans"
+                  className="mt-1 grid gap-1 pl-6"
+                >
+                  {ANCIENS_ECRANS.map((ecran) => (
+                    <li key={ecran.cle}>
+                      <Link
+                        href={ecran.href as Route}
+                        onClick={onNavigate}
+                        aria-current={
+                          chemin.replace(/\/+$/, "") === ecran.href ? "page" : undefined
+                        }
+                        data-testid={`lien-ancien-${ecran.cle}`}
+                        className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-menu-doux hover:bg-menu-survol hover:text-menu-encre aria-[current=page]:text-menu-encre aria-[current=page]:underline"
+                      >
+                        {ecran.libelle}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           );
         })}

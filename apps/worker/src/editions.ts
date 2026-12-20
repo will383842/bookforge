@@ -43,7 +43,7 @@ import {
 import { decimalVersNano } from "@bookforge/llm";
 import type { Prisma, PrismaClient } from "@bookforge/db";
 import { langueDeLEtape } from "./garde-depense";
-import { optionsFromBook } from "./run";
+import { costTokensAvecModeles, generationDeModeles, optionsFromBook, plafondDuRun } from "./run";
 import { POSITION_PREMIER_CHAPITRE } from "./persist";
 
 /**
@@ -629,6 +629,8 @@ export interface LaunchUpdateRunInput {
   kind: Exclude<RunKind, "full">;
   scope?: Partial<RunScope>;
   language?: string;
+  /** Plafond choisi (dollars). Absent : celui du dernier run du livre, sinon 60,00 $ (2.4-b). */
+  maxCostUsd?: string | number;
 }
 
 export interface LaunchedUpdateRun {
@@ -726,6 +728,15 @@ export async function launchUpdateRun(
     select: { maxCostUsd: true },
   });
 
+  // 2.4-b : une mise à jour garde les modèles du DÉBUT de son livre, et pose toujours un plafond.
+  const premierRun = await prisma.pipelineRun.findFirst({
+    where: { bookId: book.id },
+    orderBy: { createdAt: "asc" },
+    select: { costTokens: true },
+  });
+  const generation = generationDeModeles(premierRun);
+  const maxCostUsd = plafondDuRun(input.maxCostUsd, dernierRun?.maxCostUsd);
+
   return prisma.$transaction(async (tx) => {
     const edition = await creerEditionSuivante(tx, {
       bookId: book.id,
@@ -745,7 +756,8 @@ export async function launchUpdateRun(
         scope: scope as never,
         plan: plan as never,
         status: "running",
-        ...(dernierRun?.maxCostUsd == null ? {} : { maxCostUsd: dernierRun.maxCostUsd }),
+        maxCostUsd,
+        costTokens: costTokensAvecModeles(null, generation) as never,
       },
       select: { id: true },
     });

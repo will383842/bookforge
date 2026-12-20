@@ -1134,6 +1134,10 @@ anti-régression. Notes J18 finales : FR 6,8-7,4 / EN 7,4 (seuil 7,5, bruit ±0,
 paires identiques) — vérifié à l'œil : plus une troncature, plus un titre dans l'image,
 plus une lettrine fantôme. Le livre attend Will au CHECKPOINT-FINAL.
 
+## 3.8e — Mes livres, Suivi, accords (branche claude/tache-3-8e-suivi)
+
+Fait : `lib/source-exemples/` (source factice partagée), `lib/livres/` (logique pure testée), Mes livres, Suivi (arrêter/reprendre/plafond avec confirmation), trois accords, tests Playwright des trois écrans (lancés avec un serveur d'exemples, sans base). Décisions : voir DECISIONS.md « 3.8e ». Dette : `commandesTraitees`, livre illisible côté vraie source, favicon, audit manuel de contraste.
+
 ## 6.2-B1 — corrections PR 28
 
 - Fait : sortie {figKey, refus}, résumé du juge étiqueté, texte rendu octet pour octet si rien à retirer, légende/renvoi prudents (doute = rien retiré + signalé), consigne complétée (identifiants générés), tests resserrés ; fusion de lot-1-clarte et 6.2A.
@@ -1200,3 +1204,15 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 6.8 — format poche, côté moteur (branche claude/tache-6-8-format-poche)
 
 Fait : clé `4.33x7.09`, test des minimums KDP pour tous les formats, `A_CONFIRMER` réduit, géométrie de couverture testée, `zoneTexteDuFormat`, lancer.ts. Décision D-174. Dette : `zoneTexteMm` à retirer ; poche de plus de 700 pages = colonne de 49 signes ; pages maximales d'une taille personnalisée non publiées.
+## 2.4-b — réponse déjà payée réutilisée, modèles par livre, plafond (branche claude/tache-2-4b-reponse-reutilisee)
+
+Fait : après une coupure entre la réponse payée et l'enregistrement, la reprise relit la réponse du journal au lieu de la repayer (demande strictement identique, schéma revalidé, mode réel seulement) ; `language` transmis ; livre neuf = nouveaux modèles, livre commencé = anciens (marqueur `costTokens.modeles`, sans migration) ; tout lancement de run pose `maxCostUsd` (60 $ par défaut, valeur choisie jamais écrasée). Tests : 8 + 14 + 4 + 12 (dont intégration ajoutée à `gate.yml`). Décision D-173. Dette : passes W et juges hors périmètre (reprise propre) ; plafond par langue toujours non réglable par livre.
+
+## 2.4-b — corrections de l'audit « argent » de la PR 38 (branche claude/tache-2-4b-reponse-reutilisee)
+
+Fait : (1) une réponse refusée par la structure ou la persistance est marquée `refusee` au journal AVANT `failStep` (fin du livre coincé après « Reprendre ») ; (2) `retry-step` neutralise les réponses `ok` de l'étape ; (3) modèles du livre transmis au forfait `claude-max` ; (4) câblage prouvé par le modèle réellement envoyé (mutations vérifiées rouges) ; (5) `reponseDejaPayee` partage `validerReponse` avec la passerelle ; (6) tests sur les vrais chemins (`driveRun`, `resume-run`, `retry-step`, `recoverRun`), plus aucun état écrit à la main ; (8) langue reconnue dans toutes les clés d'étape et de juge (`cles-etapes.ts`, test sur le plan réel et les constructeurs de clés).
+Décisions : D-173 corrigé et complété. Dette : point 7 (`maxCostUsd` dans les mises à jour) reporté à 3.3-b ; réponse acceptée après relance de schéma jamais réutilisée (limite écrite).
+
+## 3.8e — corrections PR 25 (routine)
+
+Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
