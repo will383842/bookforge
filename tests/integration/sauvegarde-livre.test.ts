@@ -348,8 +348,9 @@ describe("sauvegarde automatique : coupure, restauration, plafond", () => {
     const reprise = await p2.reprendre({ dejaCommence: true });
     expect(reprise.nom).toBe(ancienne!.nom);
     expect(reprise.avertissements.length).toBeGreaterThan(0);
-    // L'ouverture (B1, 1) est sur la restaurée : une provision.
-    expect(reprise.provisions).toBe(1);
+    // Les ouvertures (B1, 1) et (B2, 1) sont sur des archives présentes, de la restaurée à la plus
+    // récente : une provision chacune (PR 63, 2e passage, point 3).
+    expect(reprise.provisions).toBe(2);
   }, 300_000);
 
   it("aucune archive valide alors que le livre a commencé : arrêt, jamais un départ de zéro", async (ctx) => {
@@ -686,7 +687,7 @@ describe("PR 63 point 1 : une marque d'ouverture sur chaque sauvegarde", () => {
     expect((await depot.listerOuvertures(livre)).every((o) => o.fermee)).toBe(true);
   }, 240_000);
 
-  it("une coupure = UNE provision, même avec plusieurs marques du même passage", async (ctx) => {
+  it("archive récente illisible : une provision par archive présente et marquée, de la restaurée (comprise) à la plus récente", async (ctx) => {
     const { db, options } = pret(ctx);
     const { livre } = await livreEtRun(db, "100.00");
     const depot = new DepotMemoire();
@@ -709,8 +710,9 @@ describe("PR 63 point 1 : une marque d'ouverture sur chaque sauvegarde", () => {
     }) as DepotMemoire;
     await perdreLaMachine(db);
     const p2 = glue(db, options, livre, 2, abimee);
-    expect((await p2.reprendre({ dejaCommence: true })).provisions).toBe(1);
-    expect(await depenseIncertaine(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+    // Retour de S3 (illisible) à S2 : les marques de S2 et de S3 valent DEUX provisions.
+    expect((await p2.reprendre({ dejaCommence: true })).provisions).toBe(2);
+    expect(await depenseIncertaine(db, livre)).toBe(2n * ENVELOPPE_SAUVEGARDE_NANO);
   }, 300_000);
 });
 

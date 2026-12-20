@@ -232,14 +232,32 @@ describe("ouvertures à provisionner", () => {
     ).toEqual([]);
   });
 
-  it("une coupure = une provision : plusieurs marques du même passage n'en comptent qu'une (PR 63)", () => {
+  it("une provision par archive PRÉSENTE marquée ouverte, même du même passage (PR 63, 2e passage, point 3)", () => {
+    // Retour de C illisible à B : les marques de B et de C (même passage) valent DEUX provisions.
     expect(
       ouverturesAProvisionner({
         ouvertures: [o(B, 2), o(C, 2)],
         restauree: B,
         sauvegardes: liste,
       }),
-    ).toEqual([o(C, 2)]);
+    ).toEqual([o(C, 2), o(B, 2)]);
+  });
+
+  it("une même marque n'est jamais comptée deux fois", () => {
+    expect(
+      ouverturesAProvisionner({
+        ouvertures: [o(B, 2), o(B, 2), o(C, 2)],
+        restauree: B,
+        sauvegardes: liste,
+      }),
+    ).toEqual([o(C, 2), o(B, 2)]);
+  });
+
+  it("une marque sur une archive absente du dépôt est ignorée", () => {
+    const D = "sauvegarde-l-2026-12-19T130000-p4.tar.gz";
+    expect(
+      ouverturesAProvisionner({ ouvertures: [o(D, 4)], restauree: B, sauvegardes: liste }),
+    ).toEqual([]);
   });
 
   it("une ouverture fermée n'ajoute rien", () => {

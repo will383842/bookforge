@@ -11,8 +11,8 @@ export { ENVELOPPE_SAUVEGARDE_NANO } from "../../../apps/worker/src/garde-depens
 
 /**
  * Les ouvertures non fermées posées sur la sauvegarde RESTAURÉE, ou sur une plus récente devenue
- * illisible. Une ouverture sur une sauvegarde plus ancienne n'ajoute rien : son travail est dans
- * celle qu'on restaure. `sauvegardes` : la plus récente d'abord (ordre de `lister`).
+ * illisible (UNE provision par archive présente et marquée). Une ouverture sur une sauvegarde plus
+ * ancienne n'ajoute rien : son travail est dans celle qu'on restaure. `sauvegardes` : la plus récente d'abord (ordre de `lister`).
  */
 export function ouverturesAProvisionner(options: {
   ouvertures: Ouverture[];
@@ -23,16 +23,19 @@ export function ouverturesAProvisionner(options: {
   const rang = options.sauvegardes.findIndex((s) => s.nom === options.restauree);
   if (rang < 0) return [];
   const concernees = new Set(options.sauvegardes.slice(0, rang + 1).map((s) => s.nom));
-  // Chaque sauvegarde d'un passage porte sa marque (PR 63) : une coupure ne compte qu'UNE provision
-  // par passage (la marque la plus récente), jamais une par marque.
-  const parPassage = new Map<number, Ouverture>();
+  // PR 63 (2e passage), point 3 : UNE provision par archive PRÉSENTE dans le dépôt, marquée ouverte,
+  // de l'archive restaurée (comprise) à la plus récente. Retour de S2 illisible à S1 = deux
+  // provisions (S1 et S2). Une même marque (archive + passage) n'est jamais comptée deux fois. Une
+  // marque sur une archive absente du dépôt est ignorée. Ordre : la plus récente d'abord.
+  const vues = new Set<string>();
+  const retenues: Ouverture[] = [];
   for (const o of options.ouvertures) {
     if (o.fermee || !concernees.has(o.sauvegarde)) continue;
-    const vue = parPassage.get(o.passage);
-    const rangO = options.sauvegardes.findIndex((s) => s.nom === o.sauvegarde);
-    const rangVue =
-      vue === undefined ? Infinity : options.sauvegardes.findIndex((s) => s.nom === vue.sauvegarde);
-    if (rangO < rangVue) parPassage.set(o.passage, o);
+    const cle = `${o.passage}|${o.sauvegarde}`;
+    if (vues.has(cle)) continue;
+    vues.add(cle);
+    retenues.push(o);
   }
-  return [...parPassage.values()];
+  const rangDe = (nom: string): number => options.sauvegardes.findIndex((s) => s.nom === nom);
+  return retenues.sort((x, y) => rangDe(x.sauvegarde) - rangDe(y.sauvegarde));
 }
