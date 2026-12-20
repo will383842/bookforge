@@ -245,9 +245,9 @@
     "state": "OPEN"
   },
   "bookforge#62": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-20T03:33:19Z",
+    "state": "MERGED"
   },
   "bookforge#66": {
     "isDraft": false,
