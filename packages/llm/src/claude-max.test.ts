@@ -314,3 +314,32 @@ describe("mode forfait : refuse de démarrer si une clé d'API est présente", (
     expect(() => createClaudeMaxGateway({ query, env: { ANTHROPIC_API_KEY: "  " } })).not.toThrow();
   });
 });
+
+describe("forfait : environnement du processus du SDK et garde (PR 48, point 10)", () => {
+  it("GH_TOKEN et GITHUB_TOKEN ne sont jamais transmis au processus lancé par le SDK", async () => {
+    const { query, vu } = faussSdk([{ type: "result", subtype: "success", result: "{}" }]);
+    const transport = new ClaudeMaxTransport({
+      query,
+      env: { PATH: "/usr/bin", GH_TOKEN: "ghs_SECRET", GITHUB_TOKEN: "ghs_AUTRE", HOME: "/h" },
+    });
+    await transport.send({ request: requete(), model: "sonnet" });
+    const env = vu.options?.["env"] as Record<string, string> | undefined;
+    expect(env).toBeDefined();
+    expect(env).toMatchObject({ PATH: "/usr/bin", HOME: "/h" });
+    expect(env).not.toHaveProperty("GH_TOKEN");
+    expect(env).not.toHaveProperty("GITHUB_TOKEN");
+  });
+
+  it("la garde est consultée AVANT chaque appel ; un refus empêche l'envoi", async () => {
+    const { query, vu } = faussSdk([{ type: "result", subtype: "success", result: "{}" }]);
+    const refus = new Error("refusé par la garde");
+    const transport = new ClaudeMaxTransport({
+      query,
+      avant: async () => {
+        throw refus;
+      },
+    });
+    await expect(transport.send({ request: requete(), model: "sonnet" })).rejects.toBe(refus);
+    expect(vu.prompt).toBeUndefined();
+  });
+});

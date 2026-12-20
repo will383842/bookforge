@@ -77,6 +77,7 @@ export {
   DEFAULT_ASSEMBLED_PIECES,
   FIXED_FRONT_PAGES,
   PAGES_PER_PIECE_OPENING,
+  PARAMETRES_PAGES,
   WORDS_PER_PRINT_PAGE,
   estimatePageCount,
 } from "./pages.js";

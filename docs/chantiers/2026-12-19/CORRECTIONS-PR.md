@@ -957,3 +957,55 @@ Complète D-187 avec ces choix.
 6. Longueurs : avertissement (pas d'erreur) si la description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez Amazon ».
 
 À reprendre dans la partie B (6.6-B) : liste d'inspirations illisible = `undefined`, jamais `[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77 partout ; dire si le prix est TTC.
+
+## Complément à la tâche 3.2-b (restes de la PR 48)
+
+**Arbitrage du pilote.** La relecture de la PR 48 est favorable. Ces restes se traitent dans 3.2-b (D-194), en plus de la section 3.2-b de `CONSIGNES-VAGUE-5.md`.
+
+1. Pause à la limite d'étape : si aucun relais ne part (pas de progrès, 6e passage, relais en échec), la raison enregistrée le dit et demande « Reprendre » ; elle ne dit jamais « le livre reprend seul ».
+2. Arrêt forcé à 5 h 35 sans relais possible : le run passe en pause avec sa raison, il ne reste pas `running` sans passage vivant.
+3. Livre terminé avant le relais : succès et sauvegarde finale, jamais « le livre n'avance plus ».
+4. Relancer un job dont la demande a été refusée redonne le même refus avec un code de sortie non nul, maintenant que la base est conservée.
+5. Tests manquants : code de sortie 1 pour une issue `refusee` ; résultat de `controlerExecution` réellement pris en compte ; une coupure par `stopBefore` sur vraie base.
+6. `choisirCommit` : l'ordre « sauvegarder, puis marquer en pause, puis relayer » est vérifié par un test ; une sauvegarde ratée empêche le relais.
+
+## PR 56
+
+### Second passage (20/12/2026) : SEULS ces points restent à faire, les dix points plus bas sont acquis
+
+**Arbitrage du pilote.** Principe : dans le doute, le module refuse et signale. Une correction refusée se voit, une date fausse dans le livre ne se voit pas. Tête de départ : `77c24ecc`. Un test rouge avant chaque correction.
+
+1. **Date inventée (bloquant).** Faits : « Ouverte le 4 mars 2021 ». Aujourd'hui « Ouverte en juin » devient « Ouverte en avril » ; « 4 juin 2020 » avec un passage réduit à « 2020 » devient « 4 juin 2021 » ; « 4 juin 2019 » avec un passage « 4 juin » devient « 4 mars 2019 ». À faire :
+   - lire les dates sur la LIGNE APRÈS remplacement, pas seulement dans la proposition ; toute date qui touche la zone remplacée est contrôlée en entier : chacun de ses éléments écrits (jour, mois, année) doit venir d'UNE MÊME date des faits ;
+   - un mois seul, abrégé (« avr. », « Apr. ») ou avec l'année seule compte comme une date partielle et suit la même règle ; « may » et « mars » ne comptent que s'ils sont à côté d'un nombre ou après « en », « in », « de », « of », « le » ;
+   - les nombres d'une date des faits ne servent pas de preuve pour un nombre qui n'est pas une date (« 4 salariés » n'est pas prouvé par « 4 mars ») ;
+   - langue du livre autre que le français ou l'anglais : toute proposition où un nombre de jour ou une année est à côté d'un mot en lettres qui ne figure pas dans le passage d'origine est refusée ; limite écrite en tête du module.
+2. **Atténuation refusée à tort (bloquant).** « La tour mesure 273 mètres, un record mondial. » vers « La tour mesure 273 mètres » doit être posée. La garde « déjà en place » ne vaut que si `after.length > before.length`.
+3. **Guillemet orphelin (bloquant).** Refuser (`phrase-incomplete`) toute suppression dont les guillemets (« », “ ”, ") ou les parenthèses ne sont pas équilibrés dans le passage supprimé. Deux tests : ouvrant seul et fermant seul.
+4. **Nom propre en début de phrase.** Les mots de `COURANTS` sont admis en début de phrase ; compléter avec les élisions (c, s, j, m, t, qu, d, l, n). « Zarbi » reste refusé dans les trois positions.
+5. **Incise après suppression.** Refuser si la suite commence par un tiret, ou si la citation supprimée finit par « ! » ou « ? » hors français.
+6. **Ponctuation finale.** Ni double ni perdue : « 237 mètres. » » suivi d'un point, « J.-C. », et proposition qui finit par » sans point. En cas de doute, refuser.
+7. **Mots composés et intervalles.** Le trait d'union compte comme une lettre ou un chiffre aux bords : « Dupont » n'est pas trouvé dans « Dupont-Martin », ni « 1939 » dans « 1939-1945 ».
+8. **Bords du passage.** Les espaces au début et à la fin du passage cité sont ignorés. Une date de fait au format `2021-03-04T00:00:00Z` est lue.
+9. **Corrections voisines.** Deux corrections dont les zones élargies se touchent : la seconde n'est PAS posée et reste signalée, au lieu d'être posée avec un état `echoue`. Écris cette règle en tête du module.
+10. **Tests manquants.** Date en chiffres ambiguë refusée (`03/04/2021`) ; nombre prolongé à droite (« 1 » dans « 1 200 »). Chacun doit rougir quand on retire sa règle.
+11. **D-190** : remettre la numérotation du complément en ordre.
+
+Fin : `origin/lot-1-clarte` fusionnée dans la branche, contrôle complet vert, plus aucun envoi ensuite.
+
+### Premier passage (fait)
+
+**Arbitrage du pilote.** Module `corrections-faits.ts`, branche `claude/tache-5-5a1-corrections-faits`. Principe : au moindre doute, ne pas corriger et le dire dans `nonCorriges`. Chaque cas cité devient un test, joué de bout en bout (`preparerCorrections`, `appliquerEditions`, `verifierCorrections`).
+
+1. BLOQUANT. Proposition identique au passage, ou différente seulement par la typographie : le constat va dans `nonCorriges` avec son motif. `verifierCorrections` ne rend jamais `reussi` pour une édition sans effet.
+2. BLOQUANT. Nom propre inventé. Le début de phrase se juge à la place réelle dans le livre, pas dans la proposition seule ; un point d'abréviation (« M. », « Dr. ») ne commence pas une phrase. Pour un constat `nom-propre`, tous les mots à majuscule sont contrôlés, le premier compris. Pour les autres constats, un premier mot de phrase à majuscule absent du passage d'origine et du fait est refusé, sauf mot courant d'une courte liste (articles, pronoms, prépositions…). Cas : « Dupont » → « Zarbi » ; « M. Zarbi » ; « Zarbi a fondé cette école. » ; « Paris » → « Lyon ».
+3. IMPORTANT. Une date se compare entière. Jour, mois et année de la proposition doivent venir de la MÊME date du fait ; mois en lettres compris ; `03/04/2021` se lit en jour/mois si le livre est en français, et une date en chiffres ambiguë dans une autre langue est refusée. « 03 » et « 3 » sont égaux.
+4. IMPORTANT. Suppression refusée si la suite du paragraphe commence par une minuscule (guillemet ouvrant éventuel ignoré). Couvrir « … », « ! », « ? » et le cas anglais `"…!" she said.`.
+5. IMPORTANT. Guillemet fermant français : reconnaître une espace ordinaire, insécable ou fine avant « » ».
+6. IMPORTANT. Aucun remplacement si un chiffre ou une lettre touche le passage, ni si un nombre plus long l'englobe (« 200 euros » dans « 1 200 euros », « 5 salariés » dans « 15 salariés »). Une telle occurrence ne compte pas non plus dans la recherche d'unicité.
+7. Ponctuation finale : la proposition garde celle du passage remplacé ; jamais « .. » ni point perdu.
+8. Début de pièce : `lastIndexOf` à -1 donne la position 0.
+9. Double application : avant d'appliquer, une pièce qui contient déjà le nouveau texte à cet endroit n'est pas modifiée ; rejouer le même plan ne change rien (« 5 chats » → « 5 chats noirs »).
+10. Tests manquants, à prouver en retirant la règle puis en la remettant : balises `{{…}}`, `date` du fait, `!ancienPresent`, tri de `positionsARelire`, abréviation, minuscule initiale, plusieurs phrases, saut de ligne proposé, unicité du `before`. Le test « occurrence unique même si `location` dit autre chose » doit avoir une vraie attente. Le rapport du test de départ passe par `factCheckReportSchema.parse`.
+
+Limites à écrire en tête du module : espace entre deux nombres lue comme un seul nombre ; variantes typographiques ailleurs dans le livre non signalées.

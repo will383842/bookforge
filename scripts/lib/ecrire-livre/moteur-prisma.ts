@@ -1,0 +1,190 @@
+/**
+ * Le `Moteur` réel : base PostgreSQL et boucle `driveRun` (tâche 3.1, D-184).
+ *
+ * Pas de BullMQ ici : `executerCommande` est appelé directement, sans `relancer`, et `driveRun`
+ * ne lit pas la file. Les commandes de la console branchées à ce jour : « arrêter » et
+ * « reprendre » (les autres, dont « lancer », sont branchées par 3.3-b : elles répondent
+ * « pas encore disponible » au lieu de dépenser).
+ */
+import type { Commande } from "@bookforge/shared";
+import type { PrismaClient } from "@bookforge/db";
+import { createLogger } from "@bookforge/shared";
+import { journalFiltre } from "./journal";
+import { driveRun } from "../../../apps/worker/src/drive";
+import { executerCommande, type CommandDeps } from "../../../apps/worker/src/commands";
+import type { ExecutorDeps } from "../../../apps/worker/src/execute";
+import { recoverRun } from "../../../apps/worker/src/run";
+import type { Moteur } from "./ecrire-livre";
+
+const MESSAGE_PAS_ENCORE = "Cette action n'est pas encore disponible.";
+
+export function creerMoteurPrisma(
+  prisma: PrismaClient,
+  /** Nul pour « arrêter » : cette tâche n'écrit rien et n'a ni passerelle ni clé. */
+  executeur: ExecutorDeps | null,
+  options: { maintenant?: () => Date; onProgress?: (cle: string, statut: string) => void } = {},
+): Moteur {
+  const log = journalFiltre(createLogger({ name: "ecrire-livre", level: "info" }));
+  const deps: CommandDeps = { prisma, log };
+
+  async function dernierRun(livre: string): Promise<string | null> {
+    const run = await prisma.pipelineRun.findFirst({
+      where: { bookId: livre },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+    return run?.id ?? null;
+  }
+
+  return {
+    async appliquer(commande: Commande) {
+      if (!("livre" in commande)) {
+        return { deja: false, message: MESSAGE_PAS_ENCORE, runId: null, refusee: true };
+      }
+      const runId = await dernierRun(commande.livre);
+      // Une ligne par commande : l'identifiant de la commande EST la clé primaire. Un doublon
+      // (même identifiant) viole la clé : il est ignoré, jamais rejoué.
+      // « Arrêter » est une PAUSE, pas une fin : `pause-run` (le run finit en `paused_user`, et
+      // « reprendre » le continue, sans repayer). Le `runId` du DERNIER run du livre est transmis
+      // dans les deux cas : un run `failed` n'est plus « actif » et ne se retrouverait pas par le livre.
+      const nom =
+        commande.type === "arreter"
+          ? "pause-run"
+          : commande.type === "reprendre"
+            ? "resume-run"
+            : null;
+      const payload = {
+        command: nom ?? "resume-run",
+        bookId: commande.livre,
+        ...(runId === null ? {} : { runId }),
+      };
+      try {
+        await prisma.commandQueue.create({
+          data: {
+            id: commande.id,
+            command: payload.command,
+            payload,
+            status: "processing",
+            startedAt: new Date(),
+          },
+        });
+      } catch (erreur) {
+        if ((erreur as { code?: string }).code !== "P2002") throw erreur;
+        // Les passages d'un même livre sont EN SÉRIE : une ligne restée `processing` est celle
+        // d'un passage mort en route. Elle est rejouée ; `done` et `failed` sont définitifs.
+        const ligne = await prisma.commandQueue.findUnique({
+          where: { id: commande.id },
+          select: { status: true },
+        });
+        if (ligne?.status !== "processing") {
+          return { deja: true, message: "Cette demande a déjà été traitée.", runId };
+        }
+      }
+      if (nom === null) {
+        await prisma.commandQueue.update({
+          where: { id: commande.id },
+          data: { status: "failed" },
+        });
+        return { deja: false, message: MESSAGE_PAS_ENCORE, runId, refusee: true };
+      }
+      if (commande.type === "arreter" && runId !== null) {
+        // `paused_quota → paused_user` n'existe pas dans la machine à états : l'arrêt demandé par
+        // l'auteur passe pourtant devant une attente de quota (sinon le battement la réveillerait).
+        const posee = await prisma.pipelineRun.updateMany({
+          where: { id: runId, status: "paused_quota" },
+          data: { status: "paused_user", pausedReason: "Arrêt demandé par l'auteur." },
+        });
+        if (posee.count > 0) {
+          await prisma.commandQueue.update({
+            where: { id: commande.id },
+            data: { status: "done" },
+          });
+          return { deja: false, message: "Run mis en pause à ta demande.", runId };
+        }
+      }
+      if (commande.type === "arreter" && runId !== null) {
+        // Un livre déjà arrêté ou terminé : « arrêter » n'a rien à faire, et ce n'est pas un refus.
+        const run = await prisma.pipelineRun.findUnique({
+          where: { id: runId },
+          select: { status: true },
+        });
+        if (
+          run !== null &&
+          ["paused_user", "completed", "cancelled", "failed"].includes(run.status)
+        ) {
+          await prisma.commandQueue.update({
+            where: { id: commande.id },
+            data: { status: "done" },
+          });
+          return { deja: false, message: "Ce livre est déjà arrêté ou terminé.", runId };
+        }
+      }
+      const sortie = await executerCommande(
+        { ...deps, commandId: commande.id },
+        { id: commande.id, command: payload.command, payload },
+      );
+      await prisma.commandQueue.update({
+        where: { id: commande.id },
+        data: { status: sortie.status === "failed" ? "failed" : "done" },
+      });
+      if (sortie.status === "failed") {
+        return { deja: false, message: sortie.message, runId, refusee: true };
+      }
+      return { deja: false, message: sortie.message, runId };
+    },
+
+    async recuperer(runId) {
+      // Bail 0 : un seul passage existe par livre, donc toute étape `running` est orpheline.
+      await recoverRun(prisma, runId, { leaseMs: 0 });
+    },
+
+    async piloter(runId, o) {
+      if (executeur === null) throw new Error("Ce moteur ne pilote pas.");
+      const r = await driveRun(executeur, runId, {
+        stopBefore: (step) => o.stopBefore(step.key),
+        ...(options.maintenant === undefined ? {} : { now: options.maintenant }),
+        onProgress: (e) => options.onProgress?.(e.stepKey, e.status),
+      });
+      return { status: r.status, interrupted: r.interrupted, failed: r.failed };
+    },
+
+    async lireRun(runId) {
+      const run = await prisma.pipelineRun.findUniqueOrThrow({
+        where: { id: runId },
+        select: { status: true, pausedReason: true },
+      });
+      return { status: run.status, pausedReason: run.pausedReason };
+    },
+
+    async poserRaison(runId, raison) {
+      // `paused_quota` (attentes) ou `paused_user` posé par la garde pour un arrêt d'argent
+      // (`phraseArretArgent`) : dans les deux cas le CODE est écrit. Un arrêt demandé par
+      // l'auteur n'est jamais réécrit.
+      await prisma.pipelineRun.updateMany({
+        where: {
+          id: runId,
+          OR: [
+            { status: "paused_quota" },
+            { status: "paused_user", pausedReason: { startsWith: "Arrêt d'argent" } },
+          ],
+        },
+        data: { pausedReason: raison },
+      });
+    },
+
+    async mettreEnPause(runId, raison) {
+      await prisma.pipelineRun.updateMany({
+        where: { id: runId, status: "running" },
+        data: { status: "paused_quota", pausedReason: raison },
+      });
+    },
+
+    async compterProgres(runId) {
+      const [etapes, verdicts] = await Promise.all([
+        prisma.stepState.count({ where: { runId, status: "done" } }),
+        prisma.verdict.count({ where: { runId } }),
+      ]);
+      return etapes + verdicts;
+    },
+  };
+}

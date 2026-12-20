@@ -447,7 +447,7 @@ describe("garde d'argent contre une vraie base", () => {
       expect(encore.status).toBe("paused_user");
     });
 
-    for (const motif of ["plafond_absent", "modele_sans_prix", "echeance"] as const) {
+    for (const motif of ["plafond_absent", "modele_sans_prix"] as const) {
       it(`motif ${motif} : paused_user, motif enregistré`, async (ctx) => {
         const db = exige(ctx);
         const { runId } = await livreEtRun(db, "10.00");
@@ -461,6 +461,22 @@ describe("garde d'argent contre une vraie base", () => {
         const apres = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
         expect(apres.status).toBe("paused_user");
         expect(apres.pausedReason).toContain(motif);
+      });
+    }
+
+    for (const motif of ["echeance", "commande_en_attente"] as const) {
+      it(`motif ${motif} : paused_quota (le relais reprend, PR 48 point 1)`, async (ctx) => {
+        const db = exige(ctx);
+        const { runId } = await livreEtRun(db, "10.00");
+        await db.pipelineRun.update({ where: { id: runId }, data: { status: "running" } });
+        await mettreEnPauseSelonSortie(db, runId, {
+          status: "paused_quota",
+          reused: false,
+          message: "refus",
+          motifGarde: motif,
+        });
+        const apres = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+        expect(apres.status).toBe("paused_quota");
       });
     }
 
