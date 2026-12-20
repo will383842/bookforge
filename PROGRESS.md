@@ -1247,6 +1247,7 @@ Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par in
 ## 3.8i — raccordement styles, papiers et Réglages (PR 31)
 
 Fait : source unique des styles (registre commun) et des papiers (gardée contre le moteur), anciennes clés de brouillon migrées, Nouveau livre lit les Réglages (message si illisibles), essais Playwright complétés. Décisions : D-3.8i-c. Dette : pas de réglage « nombre de mots » ; format poche en attente de la PR 39 ; e-mail d'alerte toujours non branché.
+
 ## 6.8 — corrections PR 39 (routine)
 
 Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, encre à 7,14 mm) avec test d'encre du folio sur les quatre formats ; message clair au-delà de 700 pages ; contrôles rouges aux paliers 200 et 450 pages ; `zoneTexteMm` supprimée ; quatre modèles dessinés au poche (textes courts, aucun refus toléré) ; liste des formats non recopiée (`lancer`) ; poche ajouté au test worker ; marges et `figureMaxIn` figés pour les trois anciens formats ; quatrième du poche composée avec de vrais textes. Décisions : D-174 complété. Dette : protection des schémas non branchée (6.2-B2) ; estimation des pages selon le format (6.10).

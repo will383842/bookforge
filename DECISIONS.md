@@ -7872,6 +7872,7 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
 
 ## D-175 — Corrections de la PR 33 (Lire et commenter)
+
 ## D-174 — Format poche 11 × 18 cm côté moteur (6.8)
 
 **Quoi.** Clé `4.33x7.09` (« Poche, 11 × 18 cm ») ajoutée à `TRIM_FORMAT_IDS` et `TRIM_FORMATS` ; acceptée par `scripts/lib/livre-github/lancer.ts`. Marges haute 0,5, basse 0,65, extérieure 0,375 po ; corps 9 pt, interligne 14,5 pt ; figure 3,9 po au plus.
@@ -8003,6 +8004,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 - **Nouveau livre lit les Réglages** : `creerBrouillonAvecAvis()` (serveur) passe papier, paiement, plafond, auteur à `brouillonVide()`. Aucun réglage « nombre de mots » n'existe : la longueur reste à 25 000. Réglages absents : valeurs actuelles. Illisibles : valeurs actuelles et message à l'écran (`?reglages=illisibles`). Un brouillon déjà créé ne change jamais.
 - La note de la page Réglages « pas encore branché » ne vise plus que l'e-mail d'alerte, lu par aucun code.
 - Numérotation : l'entrée D-161 de DECISIONS.md est celle de la tâche 3.8b (fusionnée dans cette branche), pas celle de cette PR ; elle n'est pas renumérotée.
+
 ## D-183 : l'attente d'image de couverture dans le contrat de la console (7.1-B0)
 
 - **Quoi** : `etat.json` porte un champ facultatif `attenteCouverture` (mode, empreinte et chemin de la demande, cotes). Deux commandes s'ajoutent : `deposer_image_couverture` et `choisir_titre_par_outil`.
