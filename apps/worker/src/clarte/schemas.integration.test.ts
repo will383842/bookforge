@@ -9,7 +9,7 @@
  * Aucun appel payant : passerelle simulée. Sans base joignable chaque test s'arrête par
  * `ctx.skip` et apparaît IGNORÉ ; la porte `gate.yml` exige qu'il ne le soit pas.
  */
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,9 +29,16 @@ import { createMockGateway, createPrismaJournal } from "@bookforge/llm";
 import { fermerControle, closeRenderBrowser } from "@bookforge/visuals";
 import { driveRun } from "../drive";
 import { buildContext, executeStep, type ExecutorDeps } from "../execute";
+import { planDesVisuels, resolveVariables } from "../context";
 import { launchRun } from "../run";
-import { runControleSchemas, runJ11Control, runVisualRender } from "../visuals";
-import { figKeysEcartees, retirerSchemaDuLivre } from "./schemas-livre";
+import {
+  ecrireFichiersDepuisSvg,
+  runControleSchemas,
+  runJ11Control,
+  runVisualRender,
+} from "../visuals";
+import { figKeysEcartees, figKeysRetirees, retirerSchemaDuLivre } from "./schemas-livre";
+import { figKeysAttendues, imagesPourEpub } from "../fabrication";
 
 const log = createLogger({ name: "clarte-schemas-integration", level: "error" });
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -219,19 +226,33 @@ describe("I2 en clarte-1 : consigne en code, schéma ou refus", () => {
     expect(appels).toHaveLength(1);
   }, 60_000);
 
-  it("une sortie Mermaid (ancien format) est refusée : le chemin dédié n'accepte que schéma ou refus", async (ctx) => {
+  it("une sortie au vrai format Mermaid (ancienne chaîne) est refusée : le chemin dédié n'accepte que schéma ou refus", async (ctx) => {
     const client = exige(ctx, prisma, "base");
-    const { runId, deps, etape } = await livrePret(client, "Livre I2 mermaid");
-    const { gateway } = passerelle(() => ({ ok: true, data: lire("I2-schema-etapes.json") }));
-    // figKey inconnu du plan : le schéma est bien formé mais n'est pas celui de ce créneau.
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre I2 mermaid");
+    const mermaid = JSON.parse(
+      readFileSync(
+        join(FIXTURES, "..", "livre-dor", "I2-concepteur-schema@I2-visuel-1.json"),
+        "utf8",
+      ),
+    );
+    // C'est bien du Mermaid (et pas un schéma du modèle de 6.2-A) : la preuve que le test teste.
+    expect(typeof mermaid.mermaid).toBe("string");
+    expect(mermaid.mermaid).toMatch(/^flowchart/);
+    expect(mermaid.schema).toBeUndefined();
+    const { gateway, appels } = passerelle(() => ({ ok: true, data: mermaid }));
     const issue = await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"));
+    expect(appels).toHaveLength(1);
     expect(issue.status).not.toBe("done");
-    expect(issue.message ?? "").toContain(REGLE);
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "I2:visuel:1" } },
+    });
+    expect(etat.status).not.toBe("done");
+    expect(await client.asset.count({ where: { bookId, figKey: REGLE } })).toBe(0);
   }, 60_000);
 
-  it("sans l'option, I2 reste le gabarit Mermaid (ancienne chaîne)", async (ctx) => {
+  it("sans l'option, I2 reste le gabarit Mermaid : demande, sortie et rendu sont du Mermaid", async (ctx) => {
     const client = exige(ctx, prisma, "base");
-    const { runId, deps, etape } = await livrePret(client, "Livre ancien", undefined, true);
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre ancien", undefined, true);
     const { gateway, appels } = passerelle(() => ({
       ok: true,
       data: JSON.parse(
@@ -241,9 +262,22 @@ describe("I2 en clarte-1 : consigne en code, schéma ou refus", () => {
         ),
       ),
     }));
-    await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"));
+    const issue = await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"));
+    expect(issue.status).toBe("done");
     expect(appels[0]?.compiled).not.toContain("## Message unique");
-  }, 60_000);
+    // La demande du gabarit d'origine parle de Mermaid ; la sortie acceptée est du Mermaid.
+    expect(appels[0]?.compiled).toMatch(/mermaid/i);
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "I2:visuel:1" } },
+    });
+    expect(JSON.stringify(etat.output)).toContain("flowchart");
+    // Le rendu pose un asset Mermaid, jamais « modele ».
+    const { ctx: c } = await buildContext(deps, runId, etape("RENDU:visuel:1"));
+    await runVisualRender(deps, runId, c, 1);
+    const asset = await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } });
+    expect(asset.source).toBe("mermaid");
+    expect(asset.sourceCode).toMatch(/^flowchart/);
+  }, 120_000);
 });
 
 describe("rendu d'un schéma en clarte-1", () => {
@@ -279,7 +313,7 @@ describe("rendu d'un schéma en clarte-1", () => {
   }, 120_000);
 });
 
-describe("trois refus = retrait : le livre est fabriqué sans l'image, sans balise, sans orpheline", () => {
+describe("trois refus = retrait : texte sans balise ni orpheline, image absente de la fabrication", () => {
   it("J11 refuse trois fois : nouvelle version du chapitre, asset écarté, autres balises intactes", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const { runId, deps, etape, bookId } = await livrePret(client, "Livre retrait");
@@ -315,6 +349,18 @@ describe("trois refus = retrait : le livre est fabriqué sans l'image, sans bali
     const cycle = await client.asset.findFirstOrThrow({ where: { bookId, figKey: CYCLE } });
     expect(cycle.approved).toBe(true);
     expect(await figKeysEcartees(client, bookId)).toEqual([REGLE]);
+    // « Fabriqué sans l'image » : l'EPUB ne reçoit que le schéma gardé, la validation n'attend plus
+    // la figure retirée (sinon elle bloquerait un livre pourtant complet).
+    const { ctx: cf } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const epub = await imagesPourEpub({ ...deps, gateway }, cf);
+    expect(epub.images.map((i) => i.figKey)).toEqual([CYCLE]);
+    const retirees = await figKeysRetirees(client, bookId, cf.outputs);
+    expect(retirees).toEqual([REGLE]);
+    const attendues = figKeysAttendues(planDesVisuels(cf), retirees);
+    expect(attendues).toContain(CYCLE);
+    expect(attendues).not.toContain(REGLE);
+    // Aucun gabarit de secours : ni asset « svg_template », ni verdict de repli.
+    expect(await client.asset.count({ where: { bookId, source: "svg_template" } })).toBe(0);
     expect(await client.chapterVersion.count({ where: { chapter: { bookId } } })).toBe(
       versionsAvant + 1,
     );
@@ -469,5 +515,522 @@ describe("le format du livre", () => {
       );
     };
     expect(await largeur("4.33x7.09")).toBeLessThan(await largeur("6x9"));
+  }, 180_000);
+});
+
+/** Le livre `clarte-1` avec le schéma « règle » dessiné (non approuvé), prêt pour le juge. */
+async function livreAvecRegle(client: PrismaClient, titre: string) {
+  const base = await livrePret(client, titre);
+  const { gateway } = passerelle(() => ({ ok: true, data: lire("I2-clarte-regle.json") }));
+  await executeStep({ ...base.deps, gateway }, base.runId, base.etape("I2:visuel:1"));
+  const { ctx: c } = await buildContext(base.deps, base.runId, base.etape("RENDU:visuel:1"));
+  await runVisualRender(base.deps, base.runId, c, 1);
+  const asset = await client.asset.findFirstOrThrow({
+    where: { bookId: base.bookId, figKey: REGLE },
+  });
+  return { ...base, asset };
+}
+
+const semerVerdict = (
+  client: PrismaClient,
+  runId: string,
+  cible: string,
+  loop: number,
+  passed: boolean,
+) =>
+  client.verdict.create({
+    data: {
+      runId,
+      judgeKey: "J11-visuel",
+      language: "fr",
+      targetType: "asset",
+      targetId: cible,
+      loop,
+      score: passed ? 90 : 40,
+      charges: passed ? [] : [{ correction: "Raccourcir les étiquettes." }],
+      passed,
+    },
+  });
+
+describe("reprise du juge d'image (PR 61, point 1)", () => {
+  it("un verdict « passed » déjà en base = approuvé sans appel, même au 3e essai", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise passed");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    await semerVerdict(client, runId, REGLE, 2, false);
+    await semerVerdict(client, runId, REGLE, 3, true);
+    const muet = passerelle(() => {
+      throw new Error("aucun appel attendu");
+    });
+    const { ctx: c5 } = await buildContext({ ...deps, gateway: muet.gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway: muet.gateway }, runId, c5)) as {
+      retires?: string[];
+    };
+    expect(muet.appels).toHaveLength(0);
+    expect(r.retires).toEqual([]);
+    const asset = await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } });
+    expect(asset.approved).toBe(true);
+    expect(asset.type).toBe("schema");
+  }, 180_000);
+
+  it("une coupure entre un refus et la régénération reprend à la régénération, sans rejuger", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise refus");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    const { gateway, appels } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    await runJ11Control({ ...deps, gateway }, runId, c5);
+    expect(appels.map((a) => a.promptKey)).toEqual(["I2-concepteur-schema", "I5-juge-visuel"]);
+    expect(appels[0]?.stepKey).toMatch(/:regen:.*:1$/);
+    expect(appels[1]?.stepKey).toBe(`J11:${REGLE}:essai:2`);
+    const verdicts = await client.verdict.findMany({
+      where: { runId, targetId: REGLE },
+      orderBy: { loop: "asc" },
+    });
+    expect(verdicts.map((v) => [v.loop, v.passed])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+    expect(
+      (await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).approved,
+    ).toBe(true);
+  }, 180_000);
+
+  it("deux refus déjà rendus : un seul jugement de plus, puis le retrait (jamais un refus de plus compté)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise deux");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    await semerVerdict(client, runId, REGLE, 2, false);
+    const { gateway, appels } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, false) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway }, runId, c5)) as { retires?: string[] };
+    expect(appels.filter((a) => a.promptKey === "I5-juge-visuel")).toHaveLength(1);
+    expect(appels.filter((a) => a.promptKey === "I2-concepteur-schema")).toHaveLength(1);
+    expect(r.retires).toEqual([REGLE]);
+    expect(await client.verdict.count({ where: { runId, targetId: REGLE } })).toBe(3);
+    expect((await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).type).toBe(
+      "schema_ecarte",
+    );
+  }, 180_000);
+
+  it("une régénération déjà payée est relue, pas repayée (clé distincte par essai)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre reprise payée");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    const premiere = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const { ctx: c5 } = await buildContext(
+      { ...deps, gateway: premiere.gateway },
+      runId,
+      etape("I5"),
+    );
+    await runJ11Control({ ...deps, gateway: premiere.gateway }, runId, c5);
+    const regen = premiere.appels[0] as Appel;
+    // La régénération a été payée (journal), puis le programme s'arrête avant le jugement 2.
+    await client.llmCall.create({
+      data: {
+        runId,
+        stepKey: regen.stepKey,
+        promptKey: regen.promptKey,
+        model: "simule",
+        request: regen.compiled,
+        response: JSON.stringify(lire("I2-clarte-regle.json")),
+        durationMs: 1,
+        outcome: "ok",
+      },
+    });
+    await client.verdict.deleteMany({ where: { runId, targetId: REGLE, loop: 2 } });
+    await client.asset.updateMany({ where: { bookId, figKey: REGLE }, data: { approved: false } });
+    const seconde = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const reprise = { ...deps, gateway: seconde.gateway, reutiliserReponses: true };
+    const { ctx: c5b } = await buildContext(reprise, runId, etape("I5"));
+    await runJ11Control(reprise, runId, c5b);
+    expect(seconde.appels.filter((a) => a.promptKey === "I2-concepteur-schema")).toHaveLength(0);
+    expect(seconde.appels.filter((a) => a.promptKey === "I5-juge-visuel")).toHaveLength(1);
+  }, 240_000);
+});
+
+describe("une figure écartée ne revient pas (PR 61, point 2)", () => {
+  /** Le livre avec « règle » rendue puis retirée (trois refus), message retenu. */
+  async function livreAvecRegleEcartee(client: PrismaClient, titre: string) {
+    const base = await livreAvecRegle(client, titre);
+    const { bookId, runId, deps, etape } = base;
+    const refus = passerelle((a) =>
+      a.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: verdict(REGLE, false) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway: refus.gateway }, runId, etape("I5"));
+    await runJ11Control({ ...deps, gateway: refus.gateway }, runId, c5);
+    expect((await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).type).toBe(
+      "schema_ecarte",
+    );
+    return base;
+  }
+
+  it("chapterVisuals ne propose plus la figure écartée (update-chapter, new-edition-full)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape } = await livreAvecRegleEcartee(client, "Livre écarté E3");
+    const { ctx: c } = await buildContext(deps, runId, etape("E3:chapitre:2"));
+    const propose = resolveVariables(["chapterVisuals"], c)["chapterVisuals"] ?? "";
+    expect(propose).not.toContain(REGLE);
+    // Le schéma gardé d'un autre chapitre reste proposé.
+    const { ctx: c4 } = await buildContext(deps, runId, etape("E3:chapitre:3"));
+    expect(resolveVariables(["chapterVisuals"], c4)["chapterVisuals"] ?? "").toContain(CYCLE);
+    // A5 reprend la clé pour un schéma réellement nouveau (autre message) : il repart comme neuf.
+    const a5 = c.outputs.get("A5") as { visuals: { figKey: string; singleMessage: string }[] };
+    const neuf = {
+      ...a5,
+      visuals: a5.visuals.map((v) =>
+        v.figKey === REGLE
+          ? { ...v, singleMessage: "Un tout autre message, sur un autre sujet." }
+          : v,
+      ),
+    };
+    const outputs = new Map(c.outputs);
+    outputs.set("A5", neuf);
+    expect(
+      resolveVariables(["chapterVisuals"], { ...c, outputs })["chapterVisuals"] ?? "",
+    ).toContain(REGLE);
+  }, 180_000);
+
+  it("une balise remise par un rédacteur est retirée au rendu, sans nouvel appel payé (I2 ne repaie pas)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegleEcartee(
+      client,
+      "Livre écarté rendu",
+    );
+    // Un rédacteur remet la balise malgré tout.
+    const chap = await client.chapter.findFirstOrThrow({
+      where: { bookId, language: "fr", position: 3 },
+      select: { id: true, currentVersion: true },
+    });
+    const cur = chap.currentVersion!;
+    const neuf = await client.chapterVersion.create({
+      data: {
+        chapterId: chap.id,
+        number: cur.number + 5,
+        content: `${cur.content}\n\n{{fig:${REGLE}}}\n`,
+        wordCount: cur.wordCount,
+        producedBy: "E3",
+        diffFromId: cur.id,
+      },
+    });
+    await client.chapter.update({ where: { id: chap.id }, data: { currentVersionId: neuf.id } });
+    const muet = passerelle(() => {
+      throw new Error("aucun appel attendu");
+    });
+    const issue = await executeStep(
+      { ...deps, gateway: muet.gateway },
+      runId,
+      etape("I2:visuel:1"),
+    );
+    expect(issue.status).toBe("done");
+    expect(muet.appels).toHaveLength(0);
+    const { ctx: c } = await buildContext(
+      { ...deps, gateway: muet.gateway },
+      runId,
+      etape("RENDU:visuel:1"),
+    );
+    const r = await runVisualRender({ ...deps, gateway: muet.gateway }, runId, c, 1);
+    expect(r.sansObjet).toBe(true);
+    expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
+  }, 180_000);
+});
+
+describe("dessin impossible trois fois : le schéma est retiré, une panne ne retire rien (PR 61, point 3)", () => {
+  /** Le schéma « règle » dont un texte est trop long pour tenir : il ne se dessine jamais. */
+  const impossible = () => {
+    const brut = JSON.parse(JSON.stringify(lire("I2-clarte-regle.json")));
+    brut.schema.etapes[0].titre.texte =
+      "Un titre bien trop long pour tenir dans la colonne. ".repeat(12);
+    return brut;
+  };
+
+  it("trois dessins impossibles : l'étape se termine en refus, le rendu retire la figure, le livre continue", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre dessin impossible");
+    const { gateway, appels } = passerelle(() => ({ ok: true, data: impossible() }));
+    const issues: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      issues.push((await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"))).status);
+    }
+    expect(issues).toEqual(["retry", "retry", "done"]);
+    expect(appels).toHaveLength(3);
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "I2:visuel:1" } },
+    });
+    expect(etat.status).toBe("done");
+    expect(JSON.stringify(etat.output)).toContain("refus");
+    const { ctx: c } = await buildContext(deps, runId, etape("RENDU:visuel:1"));
+    const r = await runVisualRender(deps, runId, c, 1);
+    expect(r.sansObjet).toBe(true);
+    expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
+  }, 180_000);
+
+  it("une panne (réseau, quota) n'est PAS un dessin impossible : elle ne retire jamais rien", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre panne");
+    const panne = passerelle(() => ({
+      ok: false,
+      failure: { kind: "network_error", message: "réseau coupé" },
+    }));
+    const statuts: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      statuts.push(
+        (await executeStep({ ...deps, gateway: panne.gateway }, runId, etape("I2:visuel:1")))
+          .status,
+      );
+    }
+    expect(statuts).toEqual(["retry", "retry", "failed"]);
+    expect(await contenuDuChapitre(client, bookId, 3)).toContain(`{{fig:${REGLE}}}`);
+    expect(await client.asset.count({ where: { bookId, figKey: REGLE } })).toBe(0);
+  }, 180_000);
+});
+
+describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", () => {
+  /** Remplace le texte du chapitre 3 par `contenu` (nouvelle version courante). */
+  async function poserTexte(client: PrismaClient, bookId: string, contenu: string) {
+    const chap = await client.chapter.findFirstOrThrow({
+      where: { bookId, language: "fr", position: 3 },
+      select: { id: true, currentVersion: true },
+    });
+    const cur = chap.currentVersion!;
+    const v = await client.chapterVersion.create({
+      data: {
+        chapterId: chap.id,
+        number: cur.number + 9,
+        content: contenu,
+        wordCount: 20,
+        producedBy: "test",
+        diffFromId: cur.id,
+      },
+    });
+    await client.chapter.update({ where: { id: chap.id }, data: { currentVersionId: v.id } });
+  }
+
+  it("les phrases du rapport restent, le doute est écrit au journal avec le chapitre et le schéma", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre doute");
+    const phrases = [
+      "Le courage figure parmi les vertus utiles.",
+      "Elle avait le dessin dans la peau depuis l'enfance.",
+      "Avec 1.5 heure par jour, le schéma devient une habitude.",
+    ];
+    await poserTexte(
+      client,
+      bookId,
+      `${phrases.join(" ")}\n\n{{fig:${REGLE}}}\nFigure 1 — Trois gestes.\n\nSuite.`,
+    );
+    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(r.renvoiIntrouvable).toBe(true);
+    const texte = await contenuDuChapitre(client, bookId, 3);
+    for (const p of phrases) expect(texte).toContain(p);
+    expect(texte).not.toContain(`{{fig:${REGLE}}}`);
+    expect(texte).not.toContain("Figure 1 —");
+    const evenements = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(evenements).toHaveLength(1);
+    expect(evenements[0]?.data).toMatchObject({
+      figKey: REGLE,
+      chapitre: 3,
+      renvoiIntrouvable: true,
+    });
+  }, 120_000);
+
+  it("balise au milieu d'une phrase : la phrase reste, seule la balise part, c'est signalé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre balise inline");
+    await poserTexte(
+      client,
+      bookId,
+      `Comme le montre le schéma {{fig:${REGLE}}} chaque étape compte.\n\nSuite.`,
+    );
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(await contenuDuChapitre(client, bookId, 3)).toContain(
+      "Comme le montre le schéma chaque étape compte.",
+    );
+    const e = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(e[0]?.data).toMatchObject({ baliseDansPhrase: true, figKey: REGLE });
+  }, 120_000);
+
+  it("un renvoi pur, unique, est retiré avec la balise : aucune ligne orpheline, rien au journal", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre renvoi pur");
+    await poserTexte(
+      client,
+      bookId,
+      `Début du propos.\n\nVoir le schéma ci-dessous.\n\n{{fig:${REGLE}}}\nFigure 1 — Trois gestes.\n\nSuite.`,
+    );
+    const r = await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(r.renvoiIntrouvable).toBe(false);
+    expect(await contenuDuChapitre(client, bookId, 3)).toBe("Début du propos.\n\nSuite.");
+    expect(await client.appEvent.count({ where: { scope: `livre:${bookId}` } })).toBe(0);
+  }, 120_000);
+});
+
+describe("autres langues : le retrait ôte la balise et la légende partout (PR 61, point 7)", () => {
+  it("balise et légende ôtées en anglais aussi ; la phrase de renvoi n'y est pas cherchée, elle est signalée", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre deux langues");
+    const fr = await client.chapter.findFirstOrThrow({
+      where: { bookId, language: "fr", position: 3 },
+      select: { id: true },
+    });
+    const anglais = await client.chapter.create({
+      data: {
+        bookId,
+        language: "en",
+        sourceChapterId: fr.id,
+        position: 3,
+        kind: "chapitre",
+        title: "Chapter",
+      },
+    });
+    const v = await client.chapterVersion.create({
+      data: {
+        chapterId: anglais.id,
+        number: 1,
+        content: `Start.\n\nSee the diagram below.\n\n{{fig:${REGLE}}}\nFigure 1 — Three gestures.\n\nNext.`,
+        wordCount: 8,
+        producedBy: "T2",
+      },
+    });
+    await client.chapter.update({ where: { id: anglais.id }, data: { currentVersionId: v.id } });
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    const texteEn =
+      (
+        await client.chapter.findFirstOrThrow({
+          where: { bookId, language: "en", position: 3 },
+          select: { currentVersion: { select: { content: true } } },
+        })
+      ).currentVersion?.content ?? "";
+    expect(texteEn).not.toContain(`{{fig:${REGLE}}}`);
+    expect(texteEn).not.toContain("Figure 1 —");
+    // La phrase de renvoi n'est cherchée qu'en français : ici elle reste, et c'est signalé.
+    expect(texteEn).toContain("See the diagram below.");
+    const evenements = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(evenements.some((e) => JSON.stringify(e.data).includes('"langue":"en"'))).toBe(true);
+    // Rejeu : rien de plus.
+    const avant = await client.chapterVersion.count({ where: { chapter: { bookId } } });
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(await client.chapterVersion.count({ where: { chapter: { bookId } } })).toBe(avant);
+  }, 120_000);
+});
+
+describe("solidité des fichiers d'un schéma (PR 61, point 9)", () => {
+  const svg = (couleur: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="${couleur}"/></svg>`;
+
+  it.each(["../evil", "a/b", "a\\b", "", "x".repeat(65), "é", "a b", "."])(
+    "la clé %j est refusée AVANT toute écriture de fichier",
+    async (cle) => {
+      let hook = false;
+      await expect(
+        ecrireFichiersDepuisSvg("livre-test-cle", cle, svg("red"), async () => {
+          hook = true;
+        }),
+      ).rejects.toThrow(/figKey|clé/i);
+      expect(hook).toBe(false);
+    },
+    30_000,
+  );
+
+  it("les clés existantes (minuscules, chiffres, tirets) et les `_` passent", async () => {
+    for (const cle of ["schema-regle-3-2-1", "ok_cle-1", "A1", "x".repeat(64)]) {
+      const f = await ecrireFichiersDepuisSvg("livre-test-cle", cle, svg("blue"));
+      expect(existsSync(f.pngPath)).toBe(true);
+    }
+  }, 60_000);
+
+  it("nom temporaire puis renommage, APRÈS que l'approbation est retirée", async () => {
+    const premier = await ecrireFichiersDepuisSvg("livre-test-ordre", "fig-ordre", svg("red"));
+    const ancien = readFileSync(premier.pngPath);
+    let vuAuMomentDuHook: Buffer | undefined;
+    let temporairesVus: string[] = [];
+    const second = await ecrireFichiersDepuisSvg(
+      "livre-test-ordre",
+      "fig-ordre",
+      svg("lime"),
+      async () => {
+        // L'ancienne image est encore en place : rien n'a été écrasé avant le hook.
+        vuAuMomentDuHook = readFileSync(premier.pngPath);
+        temporairesVus = readdirSync(dirname(premier.pngPath)).filter((n) => n.includes(".tmp-"));
+      },
+    );
+    expect(vuAuMomentDuHook?.equals(ancien)).toBe(true);
+    expect(temporairesVus.length).toBeGreaterThan(0);
+    expect(readFileSync(second.pngPath).equals(ancien)).toBe(false);
+    // Aucun fichier temporaire ne traîne après le renommage.
+    expect(readdirSync(dirname(second.pngPath)).filter((n) => n.includes(".tmp-"))).toEqual([]);
+  }, 60_000);
+});
+
+describe("jamais de gabarit de secours en clarte-1 (PR 61, point 10)", () => {
+  it("un juge qui demande « replier-sur-gabarit » retire la figure : replierSurGabarit n'est jamais appelé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre sans gabarit");
+    const repli = { ...(verdict(REGLE, false) as object), decision: "replier-sur-gabarit" };
+    const { gateway } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: lire("I2-clarte-regle.json") }
+        : { ok: true, data: repli },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const r = (await runJ11Control({ ...deps, gateway }, runId, c5)) as {
+      retires?: string[];
+      fallbacks?: number;
+    };
+    expect(r.retires).toEqual([REGLE]);
+    expect(r.fallbacks ?? 0).toBe(0);
+    expect(await client.asset.count({ where: { bookId, source: "svg_template" } })).toBe(0);
+    expect((await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).type).toBe(
+      "schema_ecarte",
+    );
+    expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
+  }, 180_000);
+});
+
+describe("le format du livre : taille imprimée (PR 61, point 10)", () => {
+  it("au poche, le schéma RENDU garde des textes imprimés d'au moins 8 pt, dans la colonne annoncée", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(
+      client,
+      "Livre poche rendu",
+      "4.33x7.09",
+    );
+    const { gateway, appels } = passerelle(() => ({
+      ok: true,
+      data: lire("I2-clarte-regle.json"),
+    }));
+    await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"));
+    const largeur = Number(
+      /colonne de (\d+(?:[.,]\d+)?) mm/.exec(appels[0]?.compiled ?? "")?.[1]?.replace(",", "."),
+    );
+    const { ctx: c } = await buildContext(deps, runId, etape("RENDU:visuel:1"));
+    await runVisualRender(deps, runId, c, 1);
+    const asset = await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } });
+    const svg = readFileSync(asset.filePath.replace(/\.png$/, ".svg"), "utf8");
+    const boite = /viewBox="0 0 ([\d.]+) ([\d.]+)" width="([\d.]+)mm"/.exec(svg);
+    expect(boite).not.toBeNull();
+    const echelle = Number(boite?.[3]) / Number(boite?.[1]);
+    expect(Number(boite?.[3])).toBeLessThanOrEqual(largeur + 0.05);
+    const tailles = [...svg.matchAll(/font-size="([\d.]+)"/g)].map((m) => Number(m[1]) * echelle);
+    expect(tailles.length).toBeGreaterThan(0);
+    for (const t of tailles) expect(t).toBeGreaterThanOrEqual(8 * (25.4 / 72) - 0.01);
   }, 180_000);
 });

@@ -17,7 +17,7 @@
  */
 
 import type { OptionsDessin } from "@bookforge/visuals";
-import { optionsDessinDuLivre } from "./clarte/schemas-livre";
+import { memeFigureEcartee, optionsDessinDuLivre } from "./clarte/schemas-livre";
 import {
   BookForgeError,
   chapterBodyWords,
@@ -84,6 +84,11 @@ export interface RunContext {
   sharedBible: unknown;
   /** Sorties des étapes déjà terminées, par clé d'étape. */
   outputs: ReadonlyMap<string, unknown>;
+  /**
+   * Figures écartées du livre (« clarte-1 », 6.2-B2) avec le message qu'elles portaient, `null` si
+   * inconnu. Absent = aucune. Une figure écartée n'est plus proposée aux rédacteurs.
+   */
+  figuresEcartees?: ReadonlyMap<string, string | null>;
   /** Pièces du manuscrit déjà écrites, dans l'ordre du livre. */
   pieces: readonly PieceEcrite[];
   /**
@@ -680,6 +685,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     const index = exigeChapitre(ctx);
     return planDesVisuels(ctx)
       .filter((v) => v.chapterPosition === index)
+      .filter((v) => !memeFigureEcartee(ctx.figuresEcartees, v.figKey, v.singleMessage))
       .map((v) => ({
         figKey: v.figKey,
         type: v.type,

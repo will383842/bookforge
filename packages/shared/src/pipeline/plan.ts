@@ -791,7 +791,16 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     // jury et le contrôle de marque, pas seulement le manuscrit assemblé. Traduire un
     // texte que le double jury va refuser dépenserait du quota sur une version morte
     // (relecture lot 7, I5) — et docs/06 §2 place la traduction après la fabrication FR.
-    push(llm(`T1:${locale}`, "T1-bible-traduction", [...avantVisuels], { locale }));
+    // « clarte-1 » : un schéma peut être retiré ou rejugé jusqu'à CONTROLE-SCHEMAS ; la bible de
+    // traduction attend donc aussi lui (PR 61, point 7).
+    push(
+      llm(
+        `T1:${locale}`,
+        "T1-bible-traduction",
+        [...avantVisuels, ...(schemasAvantAssemblage ? ["CONTROLE-SCHEMAS"] : [])],
+        { locale },
+      ),
+    );
     const chapitresTraduits: string[] = [];
     // Les chapitres se traduisent EN SÉQUENCE, comme ils s'écrivent (docs/06 §2) :
     // docs/12 §1.2 exige « des résumés de continuité EN », et des T2 tous parallèles sur
