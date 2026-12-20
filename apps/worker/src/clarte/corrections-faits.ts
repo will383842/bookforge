@@ -8,6 +8,10 @@
  * Module pur : ni base, ni réseau, ni horloge, ni appel IA. Les entrées ne sont pas modifiées.
  * Principe : en cas de doute, ne pas corriger et le dire. Une correction fausse abîme un livre.
  *
+ * Dates : une seule règle. Les dates de la ligne avant et après le remplacement sont comparées
+ * (`datesDe`) ; chaque date nouvelle doit être celle d'UN fait, lue d'un seul bloc (jour + mois +
+ * année, mois + année, ou année seule). Tout le reste est refusé et signalé.
+ *
  * Corrections voisines : deux corrections dont les zones élargies (le passage et le texte voisin
  * ajouté pour que `before` soit unique) se touchent ou se recouvrent ne sont jamais posées
  * ensemble. La plus grave, à égalité la première du rapport, est posée ; l'autre reste signalée
