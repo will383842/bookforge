@@ -7,16 +7,16 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 1 h 50
+## État au 20/12/2026, 2 h 15
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
-- Fusionnées : #1 à #45 et #49. Dernier contrôle complet VERT de la base : `165b55b1`. Les fusions suivantes sont à prouver ensemble par un nouveau contrôle complet.
-- #46 (3.8k) : corrections relues, conformes. **Fusion retenue jusqu'à celle de 3.3-b.**
-- #47 (3.5-b, D-182) : second passage, 5 points, `trig_01JuyrqpWqF5fdTHcMVKWaKx`. Ensuite relecture des 5 points, contrôle complet vert, fusion, puis 4a.4-B et 6.10.
-- #48 (3.1, D-184) : **non fusionnable**, 14 points en correction, `trig_01Kx7Pp3wrUhsE7rnrGWrMDM`. Ensuite relecture Opus, contrôle vert, fusion, puis refaire `claude/livre-yml-vers-main`.
-- Finitions de la console (D-186) : `trig_01EtTfKdcK9MtemrqfZ5frwW`, branche `claude/tache-finitions-console`.
+- Fusionnées : #1 à #45, #47, #49, #50. Dernier contrôle complet VERT de la base : `165b55b1`. Un nouveau contrôle complet est lancé sur `74118956` pour prouver les fusions suivantes ensemble.
+- #46 (3.8k) : routine encore en correction (`tests/e2e-ui/anciens.spec.ts`). **Fusion retenue jusqu'à celle de 3.3-b.**
+- #48 (3.1, D-184) : 14 points livrés, relecture Opus et contrôle complet en cours. Ensuite fusion, puis refaire `claude/livre-yml-vers-main`, puis 3.2-b et 3.3-b.
+- 4a.4-B (D-187) : routine `trig_014viBZxdow6Pi2Lwot4gMAD`, branche `claude/tache-4a-4b-chaine`.
+- 6.10 (D-188) : routine `trig_01AqVFbFWSS5XEzunQzj6Vu2`, branche `claude/tache-6-10-estimation-pages`.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
-- Numéros de décision : suivante libre D-187.
+- Numéros de décision : suivante libre D-189.
 - Piège de fusion : pour #18, #21, #22, #23, « garder la version de `lot-1-clarte` » peut effacer un vrai apport dans un fichier venu de 2.1. Avant de fusionner, comparer `git diff 2d5a6ed0...<branche d'avant>` fichier par fichier.
 - Ensuite : `CONSIGNES-VAGUE-5.md` (3.1, 3.2-b, 3.3-b), puis `CONSIGNES-VAGUE-6.md` (temps 1 à 5), `CONSIGNES-FORMATS.md` (6.9 après 3.3-b, 6.10 après 6.8 et 3.5-b), `CONSIGNES-FIN-DE-LIVRE.md` (parties B, en série).
 - À décider en route : protéger `main` et créer l'environnement GitHub `livres` limité à `main` AVANT d'y poser une clé ; petite PR de `livre.yml` vers `main` ; livre fini accepté sans rapport de qualité (`commands.ts`) ; aligner `lancer` sur le brief.
