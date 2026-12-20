@@ -1754,3 +1754,24 @@ describe("PR 56 dixième passage, point 1 : ancre restée double (D-190)", () =>
     expect(ecartees.length).toBeGreaterThan(0);
   });
 });
+
+describe("PR 56 dixième passage, point 2 : un morceau d'adresse n'est jamais passé à la typographie (D-190)", () => {
+  it.each([
+    ["avec ?", "Voir http://a.fr/page?ref=abc ici.", "page?ref=abc", "page?ref=abd"],
+    ["avec ;", "Voir http://a.fr/x;jsessionid=1 ici.", "x;jsessionid=1", "x;jsessionid=2"],
+    ["sans préfixe", "Voir exemple.fr/page?ref=abc ici.", "page?ref=abc", "page?ref=abd"],
+    ["e-mail partiel", "Écrire à nom@exemple.fr ici.", "nom@exemple", "nom@exemple2"],
+  ])("%s : à valider, proposition posée telle quelle", (_nom, ligne, claim, suggestedText) => {
+    const p = prep(
+      rapport([constat({ claim, suggestedText, kind: "nom-propre" })]),
+      [piece(1, `Intro.\n\n${ligne}`)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    const n = p.nonCorriges[0];
+    expect(n?.motif).toBe("a-valider");
+    expect(n?.aValider?.proposition).toBe(suggestedText);
+    expect(n?.aValider?.apres).toContain(suggestedText);
+  });
+});

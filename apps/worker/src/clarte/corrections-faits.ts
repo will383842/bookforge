@@ -128,9 +128,31 @@ function compter(source: string, aiguille: string): number {
   return total;
 }
 
-/** Adresse web ou e-mail : la typographie n'y touche jamais (« http://a.fr » ≠ « http ://a.fr »). */
+/**
+ * Adresse web ou e-mail : la typographie n'y touche jamais (« http://a.fr » ≠ « http ://a.fr »).
+ * Expression globale, jouée sur la ligne entière : un morceau d'adresse (« page?ref=abc ») est
+ * reconnu parce que l'adresse qui le contient touche le passage. Sans préfixe, un domaine suivi
+ * d'un chemin (« exemple.fr/page?ref=abc ») compte aussi.
+ */
 const ADRESSE =
-  /\b(?:https?|ftp):\/\/\S+|\bwww\.\S+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/iu;
+  /\b(?:https?|ftp):\/\/\S+|\bwww\.\S+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\/\S*/giu;
+
+/** Vrai si une adresse de la ligne touche `[debut, fin[` (ou si `texte` en contient une). */
+function toucheUneAdresse(
+  contenu: string,
+  debut: number,
+  fin: number,
+  ...textes: string[]
+): boolean {
+  const l0 = contenu.lastIndexOf("\n", debut - 1) + 1;
+  const l1 = contenu.indexOf("\n", fin);
+  const ligne = contenu.slice(l0, l1 === -1 ? undefined : l1);
+  for (const m of ligne.matchAll(ADRESSE)) {
+    const a = l0 + (m.index ?? 0);
+    if (a < fin && a + m[0].length > debut) return true;
+  }
+  return textes.some((t) => [...t.matchAll(ADRESSE)].length > 0);
+}
 
 const LETTRE_OU_CHIFFRE = /[\p{L}\p{N}]/u;
 
@@ -538,7 +560,7 @@ export function preparerCorrections(
           "la proposition finit par un point alors que la phrase continue en minuscule : point au milieu d'une phrase",
         );
       }
-      const adresse = ADRESSE.test(loc.texte) || ADRESSE.test(alignee);
+      const adresse = toucheUneAdresse(contenu, debut, fin, loc.texte, alignee);
       // Une adresse n'est jamais passée à la typographie : la proposition est posée telle quelle.
       after = adresse ? alignee : normaliserTypographie(alignee, langue);
       const cites = faits.filter((f) => f.id === c.factId);
