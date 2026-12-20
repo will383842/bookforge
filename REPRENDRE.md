@@ -7,15 +7,15 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 9 h 15
+## État au 20/12/2026, 9 h 20
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47 à #55, #57 à #60, #62, #65, #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
-- #56 (5.5-A1) : neuvième passage livré (`ebd4e23`), relecture Opus en cours. UNE seule correction automatique, la typographie ; toute suppression et tout nom propre sont proposés à l'auteur.
+- #56 (5.5-A1) : 10e passage livré (`fdefbc2`, 7 points), relecture Opus en cours.
 - #67 (contrôle en routine) : passage provisoire, 5 704 tests réussis, 8 échecs dus à Docker absent du conteneur ; seuil d'étapes corrigé (`228c363`). Ce n'est pas un contrôle vert, il n'autorise aucune fusion.
-- #63 (3.2-b) : audit Opus argent et données = OUI à `31bf260`. Finitions en cours dans le cloud, puis relecture ciblée, complet vert, fusion.
+- #63 (3.2-b) : audit Opus argent et données = OUI à `31bf260`. Finitions en cours dans le cloud (1er commit `268751b`), puis relecture ciblée, complet vert, fusion.
 - #61 (6.2-B2) : relecture Opus = OUI à `c73a6ef`. Il ne manque qu'un contrôle complet vert, puis fusion.
-- #64 (5.2-B) : troisième passage refusé (un point, B1) ; quatrième en cours dans le cloud.
+- #64 (5.2-B) : 4e passage livré (`aba3779`), relecture Opus en cours.
 - 3.3-b : consigne écrite (« Complément du pilote pour 3.3-b (D-203) », fin de `CONSIGNES-VAGUE-5.md`), en trois tâches b1 (partie de #63 après ses finitions), b2, b3 ; routine b1 à lancer dès que #63 a ses finitions.
 - Ensuite : 3.3-b, puis #46 (complet vert, retenue jusqu'à 3.3-b), puis 6.9 ; 4a.2-B, 4a.1-B, 4a.5 ; puis 4b.1-B, 5.3-B, 5.4-B (pièges au § 13 de `CONSIGNES-VAGUE-8.md`).
 - `claude/livre-yml-vers-main` est à rafraîchir après 3.2-b et 3.3-b.
