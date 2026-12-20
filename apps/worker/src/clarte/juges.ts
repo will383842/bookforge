@@ -76,44 +76,6 @@ export function verdictCompte(
   return !estClarte(options) || verdict.textHash === empreinte;
 }
 
-/**
- * L'accord de Will vaut-il POUR CE TEXTE ? (PR 64, point 1.)
- *
- * Il faut une trace POSITIVE : un verdict passé outre (`humanOverride`) dont l'empreinte est
- * celle du texte jugé. « Aucun refus » n'est jamais « accepté » : un texte que personne n'a
- * encore jugé n'a aucun refus. Pour chaque juge bloquant, le dernier verdict qui compte pour
- * ce texte doit avoir passé ou avoir été passé outre ; `reste` nomme ceux qui refusent encore
- * sans accord. Un juge qui n'a jamais parlé sur ce texte n'y refuse rien : Will a accepté le
- * texte qu'il avait sous les yeux, retouché ou restauré.
- */
-export function accordPourLeTexte(
-  verdicts: readonly {
-    judgeKey: string;
-    loop: number;
-    passed: boolean;
-    humanOverride: boolean;
-    textHash: string | null;
-  }[],
-  empreinte: string,
-  juges: readonly { key: string; blocking: boolean }[],
-): { positif: boolean; reste: string[] } {
-  const comptes = verdicts.filter((verdict) => verdict.textHash === empreinte);
-  const positif = comptes.some((verdict) => verdict.humanOverride);
-  const reste: string[] = [];
-  for (const juge of juges) {
-    if (!juge.blocking) continue;
-    const dernier = comptes
-      .filter((verdict) => verdict.judgeKey === juge.key)
-      .reduce<(typeof comptes)[number] | undefined>(
-        (meilleur, verdict) =>
-          meilleur === undefined || verdict.loop > meilleur.loop ? verdict : meilleur,
-        undefined,
-      );
-    if (dernier !== undefined && !(dernier.passed || dernier.humanOverride)) reste.push(juge.key);
-  }
-  return { positif, reste };
-}
-
 /* ------------------------------------------------------------------ la boucle */
 
 /**

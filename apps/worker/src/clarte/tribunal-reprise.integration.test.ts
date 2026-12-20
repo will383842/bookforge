@@ -28,6 +28,8 @@ import {
   runChapterTribunal,
   runRejudgeDiff,
 } from "../tribunal";
+import { MAX_JUDGE_LOOPS } from "@bookforge/tribunal";
+import { etatsDesJuges, verdictsArbitrables } from "@bookforge/shared";
 import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE, empreinteTexte } from "./juges";
 
 const log = createLogger({ name: "clarte-reprise-integration", level: "error" });
@@ -164,6 +166,9 @@ interface Scenario {
   espion?: { cle: string; compiled: string }[];
   /** Posé par le test lui-même quand le quota a été tiré : il ne l'est qu'une fois. */
   quotaTire?: boolean;
+  /** Quota épuisé (une fois) à cet appel d'une passe (1 = premier appel de la passe dans la gateway). */
+  quotaPasse?: { cle: string; appel: number };
+  quotaPasseTire?: boolean;
 }
 
 /** Notes par défaut : H refuse toujours ; le lecteur aime alpha seulement. */
@@ -193,8 +198,21 @@ function executeur(
     "W2-styliste": "W2",
     "W3-simplificateur-radical": "W3",
   } as const;
+  const comptes = new Map<string, number>();
   for (const [cle, pass] of Object.entries(passes)) {
-    fixtures[cle] = (request: { compiled: string }) => passe(pass, request.compiled);
+    fixtures[cle] = (request: { compiled: string }) => {
+      const n = (comptes.get(cle) ?? 0) + 1;
+      comptes.set(cle, n);
+      if (
+        scenario.quotaPasseTire !== true &&
+        scenario.quotaPasse?.cle === cle &&
+        scenario.quotaPasse.appel === n
+      ) {
+        scenario.quotaPasseTire = true;
+        throw new Error("Claude AI usage limit reached (simulé)");
+      }
+      return passe(pass, request.compiled);
+    };
   }
   return {
     prisma: prisma as PrismaClient,
@@ -812,5 +830,204 @@ describe("9. runChapterTribunal branche les juges, les contextes et les passes d
     const { deps } = await jouer(client, runId, cles, { note: () => 9 });
     expect(appels(deps, fiction)).toBe(5);
     expect(appels(deps, ["J1-enfant", "J3-exactitude", "J14-transformation"])).toBe(0);
+  }, 120_000);
+});
+
+/* ----------------------------------------- PR 64, deuxième passage : l'état des juges */
+
+const BLOQUANTS = ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix"];
+
+async function arbitrables(client: PrismaClient, runId: string): Promise<string[]> {
+  const verdicts = await client.verdict.findMany({
+    where: { runId, targetId: TARGET, loop: { lte: MAX_JUDGE_LOOPS } },
+  });
+  const empreinte = empreinteTexte(await texteEnBase(client, runId));
+  return verdictsArbitrables(verdicts, empreinte, BLOQUANTS).map((verdict) => verdict.judgeKey);
+}
+
+describe("2e passage, B1 : l'accord ne conclut pas tant que tous les juges bloquants n'ont pas parlé", () => {
+  it("boucle 1 : L12 passe, H refuse, quota sur X ; OUI sur H ; la reprise appelle X et V", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const jeu: Scenario = { note: NOTE_PAR_DEFAUT, quotaSi: (cle) => cle === "X-exactitude" };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["H-harmonie"],
+      accept: true,
+    });
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    // X et V sont ENTENDUS avant toute convergence ; L12 et H ne sont pas repayés.
+    expect(appels(reprise.deps, ["X-exactitude", "V-voix"])).toBe(2);
+    expect(appels(reprise.deps, ["L12-clarte", "H-harmonie"])).toBe(0);
+    expect(reprise.resultat.verdictsRendered).toBe(3);
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.loops).toBe(1);
+  }, 120_000);
+
+  it("TÉMOIN ancienne chaîne : même histoire, les juges manquants sont appelés", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, false, ALPHA);
+    const jeu: Scenario = {
+      note: (cle, compiled) => (cle === "J4-coherence" ? 5 : NOTE_PAR_DEFAUT(cle, compiled)),
+      quotaSi: (cle) => cle === "J7-originalite",
+    };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu)).rejects.toThrow(/quota/i);
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["J4-coherence"],
+      accept: true,
+    });
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu);
+    expect(reprise.deps.gateway.transport.callCount("J7-originalite")).toBe(1);
+    expect(reprise.resultat.converged).toBe(true);
+  }, 180_000);
+});
+
+describe("2e passage, B2 : boucles épuisées, seul l'accord sur un juge bloquant compte", () => {
+  const deuxRefus: Scenario = {
+    note: (cle, compiled) =>
+      cle === "H-harmonie" || cle === "V-voix" ? 5 : NOTE_PAR_DEFAUT(cle, compiled),
+  };
+
+  it("OUI sur V seul, texte retouché : H est redemandé, aucun appel payé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
+    expect(premier.resultat.failedJudges.sort()).toEqual(["H-harmonie", "V-voix"]);
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA} Une phrase de Will.`);
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["V-voix"],
+      accept: true,
+    });
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
+    expect(reprise.resultat.converged).toBe(false);
+    expect(reprise.resultat.failedJudges).toEqual(["H-harmonie"]);
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    expect(await arbitrables(client, runId)).toEqual(["H-harmonie"]);
+  }, 120_000);
+
+  it("OUI sur L-lecteur seul : H et V sont redemandés", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA} Une phrase de Will.`);
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["L-lecteur"],
+      accept: true,
+    });
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
+    expect(reprise.resultat.converged).toBe(false);
+    expect(reprise.resultat.failedJudges).toEqual(["H-harmonie", "V-voix"]);
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    expect(await arbitrables(client, runId)).toEqual(["H-harmonie", "V-voix"]);
+  }, 120_000);
+});
+
+describe("2e passage, B3 : un accord périmé redevient arbitrable", () => {
+  it("OUI sur H, texte changé : arbitrage redemandé avec un verdict arbitrable ; le second OUI converge", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["H-harmonie"],
+      accept: true,
+    });
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA} Une phrase après coup.`);
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    expect(reprise.resultat.converged).toBe(false);
+    expect(reprise.resultat.failedJudges).toEqual(["H-harmonie"]);
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    // Chaque juge nommé a un verdict que l'écran ET le script (même fonction) savent accepter.
+    expect(await arbitrables(client, runId)).toEqual(reprise.resultat.failedJudges);
+
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["H-harmonie"],
+      accept: true,
+    });
+    const fin = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    expect(fin.resultat.converged).toBe(true);
+    expect(fin.resultat.arbitrated).toBe(true);
+    expect(appels(fin.deps, TOUS_LES_JUGES)).toBe(0);
+  }, 180_000);
+});
+
+describe("2e passage, M1 : la W3 de fin de boucle n'a pas la clé de la W3 d'entrée", () => {
+  const PHRASE =
+    "Quand je garde mes photos de famille sur deux disques durs séparés, que je range l'un dans la maison et l'autre chez ma mère, je sais que chaque semaine une copie complète les protège contre une panne.";
+  const LONG = `${BASE} ${PHRASE} ${PHRASE} ${PHRASE} ${PHRASE} La marque alpha est posée.`;
+
+  it("coupure sur la W3 de fin de boucle 1 : elle est rejouée avant de rejuger", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, LONG);
+    const jeu: Scenario = {
+      // L12 refuse tant que la marque n'est pas passée à charlie.
+      note: (cle, compiled) =>
+        cle === "L12-clarte" && !compiled.includes("marque charlie") ? 5 : 9,
+      quotaPasse: { cle: "W3-simplificateur-radical", appel: 2 },
+    };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+    expect(await texteEnBase(client, runId)).toContain("marque bravo");
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(reprise.deps.gateway.transport.callCount("W3-simplificateur-radical")).toBe(1);
+    expect(await texteEnBase(client, runId)).toContain("marque charlie");
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.resultat.loops).toBe(2);
+  }, 180_000);
+});
+
+describe("2e passage, M2 : version restaurée d'une boucle antérieure", () => {
+  it("l'écran et le script nomment les mêmes juges que le tribunal, et l'accord fait converger", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const premier = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    expect(await texteEnBase(client, runId)).toBe(ALPHA);
+    expect(await arbitrables(client, runId)).toEqual(premier.resultat.failedJudges);
+    const verdicts = await client.verdict.findMany({ where: { runId, targetId: TARGET } });
+    const etats = etatsDesJuges(verdicts, empreinteTexte(ALPHA), BLOQUANTS);
+    expect(etats["H-harmonie"]).toBe("refuse");
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: await arbitrables(client, runId),
+      accept: true,
+    });
+    const fin = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    expect(fin.resultat.converged).toBe(true);
+  }, 120_000);
+});
+
+describe("2e passage, M3 : un texte réécrit après l'accord est rejugé", () => {
+  it("boucle 1 coupée, OUI sur H, texte retouché : les quatre juges bloquants rejugent le nouveau texte", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const jeu: Scenario = {
+      note: (cle, compiled) =>
+        cle === "H-harmonie" && !compiled.includes("Une phrase de Will") ? 5 : 9,
+      quotaSi: (cle) => cle === "X-exactitude",
+    };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["H-harmonie"],
+      accept: true,
+    });
+    await ecrire(client, await livreDuRun(client, runId), `${ALPHA} Une phrase de Will.`);
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(appels(reprise.deps, BLOQUANTS)).toBe(4);
+    expect(reprise.resultat.converged).toBe(true);
   }, 120_000);
 });

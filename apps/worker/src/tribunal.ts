@@ -23,7 +23,13 @@ import {
   type MoldConfig,
   type ReadabilityMetrics as SharedReadabilityMetrics,
 } from "@bookforge/shared";
-import { calibrationFileSegments, getPaths, normaliserTypographie } from "@bookforge/shared";
+import {
+  calibrationFileSegments,
+  getPaths,
+  normaliserTypographie,
+  suiteApresAccord,
+  verdictsArbitrables,
+} from "@bookforge/shared";
 import {
   DEFAULT_READABILITY_BOUNDS,
   MAX_JUDGE_LOOPS,
@@ -69,7 +75,6 @@ import { consignesClarte } from "./clarte/consignes";
 import {
   JUGES_CHAPITRE_ANCIENS,
   JUGES_CHAPITRE_CLARTE,
-  accordPourLeTexte,
   contexteDuJugeClarte,
   decideLoopClarte,
   empreinteTexte,
@@ -610,10 +615,13 @@ export async function runChapterTribunal(
     // `clarte-1` seulement : trois boucles sont consommées (verdicts périmés compris) et le texte
     // a changé depuis. Le compteur ne repart pas de zéro : arbitrage humain, aucun appel payé.
     const derniers = tousRendus.filter((verdict) => verdict.loop === derniereBoucleTous);
-    const refus = derniers.filter((verdict) => {
-      const juge = juges.find((candidate) => candidate.key === verdict.judgeKey);
-      return (juge?.blocking ?? false) && !verdict.passed && !verdict.humanOverride;
-    });
+    // Les juges nommés sont ceux dont l'état est `refuse` (fonction partagée avec l'écran et le
+    // script) : chacun a un verdict qu'un humain peut accepter.
+    const refus = verdictsArbitrables(
+      tousRendus,
+      empreinteCourante,
+      juges.filter((juge) => juge.blocking).map((juge) => juge.key),
+    );
     const aArbitrer = (refus.length > 0 ? refus : derniers).map((verdict) => verdict.judgeKey);
     await demanderArbitrage(deps, runId, targetId, aArbitrer);
     return {
@@ -1358,12 +1366,16 @@ export function extraireEditionsDePasse(output: unknown, chapterId: string): Anc
 }
 
 /**
- * `clarte-1` : la reprise après un accord de Will (PR 64, point 1).
+ * `clarte-1` : la reprise après un accord de Will (PR 64, point 1, puis deuxième passage).
  *
- * L'accord compte pour le texte dont l'empreinte est posée sur le verdict passé outre ; si le
- * texte a changé depuis, rien ne compte et le flux normal reprend (trois boucles consommées :
- * arbitrage de nouveau, aucun appel payé). Si l'accord laisse des juges bloquants sans verdict
- * qui vaille pour ce texte et que les boucles sont épuisées, ils sont redemandés tels quels.
+ * L'accord ne conclut qu'à travers `suiteApresAccord` (packages/shared, fonction pure testée) :
+ * - tant que la dernière boucle permise n'est pas épuisée et complète, le flux normal reprend
+ *   (verdicts du même texte repris sans repayer, accord compté comme passé, seuls les juges
+ *   manquants appelés) ;
+ * - épuisée et complète, tous les juges bloquants `accepte` (dont un accord de Will valable pour
+ *   ce texte) : convergence arbitrée ; sinon l'arbitrage est redemandé pour les seuls juges
+ *   `refuse`, sans appel payé. Un accord donné sur un autre texte, ou sur un juge non bloquant,
+ *   ne vaut rien.
  */
 async function reprendreSurAccord(
   deps: ExecutorDeps,
@@ -1390,10 +1402,13 @@ async function reprendreSurAccord(
     (verdict) =>
       verdict.loop <= MAX_JUDGE_LOOPS && juges.some((juge) => juge.key === verdict.judgeKey),
   );
-  const { positif, reste } = accordPourLeTexte(siens, empreinteTexte(texte), juges);
-  if (!positif) return undefined;
+  // Aucun accord de Will nulle part : rien à reprendre ici, le flux normal décide.
+  if (!siens.some((verdict) => verdict.humanOverride)) return undefined;
+  const bloquants = juges.filter((juge) => juge.blocking).map((juge) => juge.key);
+  const suite = suiteApresAccord(siens, empreinteTexte(texte), bloquants, MAX_JUDGE_LOOPS);
+  if (suite.kind === "continuer") return undefined;
   const boucles = siens.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
-  if (reste.length === 0) {
+  if (suite.kind === "converge") {
     return {
       converged: true,
       loops: boucles,
@@ -1402,13 +1417,12 @@ async function reprendreSurAccord(
       arbitrated: true,
     };
   }
-  if (boucles < MAX_JUDGE_LOOPS) return undefined;
-  await demanderArbitrage(deps, runId, targetId, reste);
+  await demanderArbitrage(deps, runId, targetId, suite.juges);
   return {
     converged: false,
     loops: boucles,
     verdictsRendered: 0,
-    failedJudges: reste,
+    failedJudges: suite.juges,
     arbitrated: false,
   };
 }
