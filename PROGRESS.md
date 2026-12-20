@@ -1276,6 +1276,12 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
 
+## 3.3-c — accord de la commande « lancer » et du bref (D-189)
+
+- Fait : limites lues dans le bref ; promesse et place d'Axion-IA.com (commande, bref, assistant, récapitulatif) ; anciens brouillons toujours lus ; types de l'assistant acceptés par le moteur ; test d'accord aux limites exactes (dans les `exigences` de `gate.yml`) ; parcours Playwright mis à jour.
+- Décisions : D-189.
+- Dette : Playwright non exécuté hors du contrôle complet (pas de base ici) ; branchement du lancement = 3.3-b.
+
 ## 4a.4-B — branchement de la chaîne « clarte-1 »
 
 - Fait : test d'or de l'ancienne chaîne (avant tout code), option `chaine` relue par `optionsFromBook`, bloc de consignes A4/E2/E3/passes, contrôle des fiches d'A4 avec reprise, plan sans E8/E10, `punchLines` sans liste, `ctx.launchBrief`/`bookType`/`recette`. D-187.
