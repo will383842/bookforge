@@ -494,6 +494,8 @@ function datesInchangees(
   A: readonly Tok[],
   B: readonly Tok[],
   blocs: readonly Bloc[],
+  tempsA: ReadonlySet<number>,
+  tempsB: ReadonlySet<number>,
 ): string | null {
   const liste = (
     texte: string,
@@ -513,6 +515,9 @@ function datesInchangees(
       .map((x) => ({ deb: x.i, fin: x.i + 1, cle: x.k.t }));
     return [...canon, ...chiffres].sort((x, y) => x.deb - y.deb);
   };
+  // Tout mot du temps gèle ses deux mots voisins de chaque côté, comme une date.
+  const gels = (temps: ReadonlySet<number>): { deb: number; fin: number }[] =>
+    [...temps].map((i) => ({ deb: i, fin: i + 1 }));
   const dA = liste(avant.normalize("NFC"), A);
   const dB = liste(apres.normalize("NFC"), B);
   if (dA.length !== dB.length || dA.some((d, i) => d.cle !== dB[i]?.cle)) {
@@ -529,15 +534,15 @@ function datesInchangees(
     );
   if (
     touche(
-      dA,
+      [...dA, ...gels(tempsA)],
       blocs.map((b) => [b.a0, b.a1]),
     ) ||
     touche(
-      dB,
+      [...dB, ...gels(tempsB)],
       blocs.map((b) => [b.b0, b.b1]),
     )
   ) {
-    return refus("un mot voisin d'une date a changé");
+    return refus("un mot voisin d'une date ou d'un mot du temps a changé");
   }
   return null;
 }
@@ -579,7 +584,7 @@ export function porteDuTemps(
 
   if (!touche) {
     if (!ligneTemporelle) return null;
-    return datesInchangees(avant, apres, A, B, blocs);
+    return datesInchangees(avant, apres, A, B, blocs, tempsA, tempsB);
   }
   if (!ligneTemporelle) return nombresProuves(apres, B, blocs, faits);
 

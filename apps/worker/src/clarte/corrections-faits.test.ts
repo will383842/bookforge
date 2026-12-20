@@ -523,7 +523,7 @@ describe("PR 56 point 2 : un nom propre inventé n'entre pas dans le livre", () 
   const livre = [
     piece(
       1,
-      "Début du livre. Dupont a fondé cette école en ville. Le maire a salué M. Martin hier. Il est allé à Paris hier. Suite.",
+      "Début du livre. Dupont a fondé cette école en ville. Le maire a salué M. Martin en public. Il est allé à Paris voir la tour hier. Suite.",
     ),
   ];
   const essai = (
@@ -563,9 +563,17 @@ describe("PR 56 point 2 : un nom propre inventé n'entre pas dans le livre", () 
     expect(ok.corrections).toHaveLength(1);
   });
   it("un mot courant en début de phrase n'est pas un nom propre", () => {
-    const p = essai("Il est allé à Paris hier.", "Elle est allée à Paris hier.", "citation");
+    const p = essai(
+      "Il est allé à Paris voir la tour hier.",
+      "Elle est allée à Paris voir la tour hier.",
+      "citation",
+    );
     expect(p.corrections).toHaveLength(1);
-    const q = essai("Il est allé à Paris hier.", "Il y est allé hier.", "citation");
+    const q = essai(
+      "Il est allé à Paris voir la tour hier.",
+      "Il y est allé voir la tour hier.",
+      "citation",
+    );
     expect(q.corrections).toHaveLength(1);
   });
   it("un début de phrase à majuscule déjà dans le passage reste accepté", () => {
@@ -1096,18 +1104,24 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
     );
     expect(apr.corrections).toEqual([]);
     const modal = sur(
-      "Start. He may leave. End.",
-      { claim: "He may leave.", suggestedText: "He may stay." },
-      [fait("s", "He may stay.")],
+      "Start. He may leave, said the old doctor. End.",
+      {
+        claim: "He may leave, said the old doctor.",
+        suggestedText: "He may leave, said the old nurse.",
+      },
+      [fait("s", "The nurse spoke.")],
       "en",
     );
     expect(modal.corrections).toHaveLength(1);
   });
   it("« Mars » seul, hors contexte de date, n'est pas une date", () => {
     const p = sur(
-      "Intro. Mars attaque la Terre. Suite.",
-      { claim: "Mars attaque la Terre.", suggestedText: "Mars attaque Vénus." },
-      [fait("v", "Mars attaque Vénus.")],
+      "Intro. Mars attaque la Terre avec des rayons verts. Suite.",
+      {
+        claim: "Mars attaque la Terre avec des rayons verts.",
+        suggestedText: "Mars attaque la Terre avec des rayons rouges.",
+      },
+      [fait("v", "Des rayons rouges.")],
     );
     expect(p.corrections).toHaveLength(1);
   });

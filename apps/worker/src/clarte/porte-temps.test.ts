@@ -187,3 +187,34 @@ describe("PR 56 cinquième passage, point 2 : 1000 à 2100 sans séparateur est 
     ).toBeNull();
   });
 });
+
+describe("PR 56 cinquième passage, point 3 : tout mot du temps gèle son voisinage", () => {
+  it.each([
+    ["Dix ans plus tard", "Dix ans plus tard, il part.", "Dix ans plus tôt, il part.", "fr"],
+    ["Two years later", "Two years later, he left.", "Two years earlier, he left.", "en"],
+    [
+      "une dizaine d'années",
+      "Il y est resté une dizaine d'années.",
+      "Il y est resté une vingtaine d'années.",
+      "fr",
+    ],
+    [
+      "une dizaine de jours",
+      "Il est resté une dizaine de jours.",
+      "Il est resté une quinzaine de jours.",
+      "fr",
+    ],
+  ])("refuse : %s", (_nom, avant, apres, langue) => {
+    expect(porteDuTemps(avant, apres, langue, [])).toContain(MSG);
+  });
+  it("un mot loin de tout mot du temps reste corrigeable", () => {
+    expect(
+      porteDuTemps(
+        "Dupont a fondé à Lyon une école longtemps célèbre, puis après un détour il s'est tu.",
+        "Dupont a fondé à Paris une école longtemps célèbre, puis après un détour il s'est tu.",
+        "fr",
+        [],
+      ),
+    ).toBeNull();
+  });
+});
