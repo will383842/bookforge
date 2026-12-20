@@ -534,7 +534,7 @@
     {
      "id": "4a.4",
      "titre": "Fiche détaillée de chaque chapitre",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 51,
      "poids": 3,
@@ -542,9 +542,8 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Ce qu'il apprend, reprend, prépare, et ses histoires réservées.",
      "pourquoi": "Trois équipes écrivent sans se contredire.",
-     "date_fait": null,
-     "date_prevue": "2026-12-23",
-     "partiel": true
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-23"
     },
     {
      "id": "4a.5",
@@ -569,7 +568,7 @@
     {
      "id": "4b.1",
      "titre": "Trois chapitres écrits à la fois",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 8,
@@ -578,7 +577,8 @@
      "concretement": "Même dossier pour les trois équipes, passages entre chapitres contrôlés avant la suite.",
      "pourquoi": "Aller vite sans perdre la logique.",
      "date_fait": null,
-     "date_prevue": "2026-12-24"
+     "date_prevue": "2026-12-24",
+     "partiel": true
     },
     {
      "id": "4b.2",
@@ -675,7 +675,7 @@
     {
      "id": "5.4",
      "titre": "Lecture complète et contrôle final",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 10,
@@ -684,7 +684,8 @@
      "concretement": "Le livre est lu dans l'ordre, avec ses schémas. Un contrôle non fait bloque.",
      "pourquoi": "Fluidité et logique de bout en bout.",
      "date_fait": null,
-     "date_prevue": "2026-12-28"
+     "date_prevue": "2026-12-28",
+     "partiel": true
     },
     {
      "id": "5.5",
