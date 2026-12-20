@@ -7,12 +7,12 @@
 - **Mode** : codage en routines cloud Sonnet (forfait Max). Écriture des livres par les crédits API, compte A, puis B, puis C, bascule automatique.
 - **Branche de base** : `lot-1-clarte`. Une PR par tâche vers cette branche.
 
-## État au 20/12/2026, 2 h 15
+## État au 20/12/2026, 2 h 20
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47, #49, #50. Dernier contrôle complet VERT de la base : `165b55b1`. Un nouveau contrôle complet est lancé sur `74118956` pour prouver les fusions suivantes ensemble.
 - #46 (3.8k) : routine encore en correction (`tests/e2e-ui/anciens.spec.ts`). **Fusion retenue jusqu'à celle de 3.3-b.**
-- #48 (3.1, D-184) : 14 points livrés, relecture Opus et contrôle complet en cours. Ensuite fusion, puis refaire `claude/livre-yml-vers-main`, puis 3.2-b et 3.3-b.
+- #48 (3.1, D-184) : relecture Opus faite, NON fusionnable en l’état (le relais ne partait jamais). Corrections en cours dans le cloud (`trig_01VcL84daKQvuH95Gpzo3U2Z`), liste dans `CORRECTIONS-PR.md`, « PR 48, second passage ». Ensuite contrôle complet vert, relecture de ces corrections, fusion, puis refaire `claude/livre-yml-vers-main`, puis 3.2-b et 3.3-b.
 - 4a.4-B (D-187) : routine `trig_014viBZxdow6Pi2Lwot4gMAD`, branche `claude/tache-4a-4b-chaine`.
 - 6.10 (D-188) : routine `trig_01AqVFbFWSS5XEzunQzj6Vu2`, branche `claude/tache-6-10-estimation-pages`.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
