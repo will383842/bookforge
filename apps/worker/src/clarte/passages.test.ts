@@ -229,7 +229,7 @@ describe("chapitreDuReproche", () => {
     const chapitres = [
       corps(1, "Un", "Deux"),
       corps(2, "Elle n’avait rien dit à l’aube", "Clôture deux"),
-      corps(3, "Ouverture trois", "L'ombre l'attendait"),
+      corps(3, "L'ombre l'attendait", "Clôture trois"),
     ];
     const cs = coutures(chapitres, [2, 3]);
     expect(chapitreDuReproche("Elle n'avait rien dit à l'aube", cs, [2, 3])).toEqual({
