@@ -1341,3 +1341,18 @@ Relecture Opus de `ebd4e23` : NON. Sept points, un commit par point, test rouge 
 7. **Oracle** : `a-valider.general.test.ts` joue aussi des cas par `preparerCorrections` (adresses partielles, `?` et `;`), avec la même assertion : lettres, chiffres, signes et adresses identiques après les corrections automatiques.
 
 Note pour les tests locaux : `@bookforge/shared` doit être résolu (installer les dépendances à la racine).
+
+## PR 64, cinquième passage
+
+Relecture Opus de `aba3779` : NON. B1 est corrigé et prouvé, m2 aussi, l'argent est sûr. Restent 6 points.
+
+**Arbitrage du pilote.**
+
+1. **Durée (point 4 du quatrième passage, pas fait)** : remettre 2000 parcours par défaut dans `parcours.integration.test.ts` tant que la version en mémoire n'existe pas. Puis sortir la fonction `parcours` et ses assertions dans un module commun ; l'utiliser (a) dans un test UNITAIRE avec un faux client Prisma en mémoire (`verdict` findMany/create/updateMany, `llmCall`, `stepState`, `pipelineRun`, sauvegarde du chapitre, même passerelle simulée), 2 000 parcours ou plus, graine 20261220 ; (b) dans le test PostgreSQL avec 200 parcours et un délai de 90 000 ms. Mêmes assertions des deux côtés. Le test unitaire va dans `exigences` de `gate.yml` s'il y a une liste pour les unitaires, sinon rien.
+2. **m1, test sans preuve** (`tribunal-reprise.integration.test.ts` ~1371) : créer les `deps` hors du `try`, attendre exactement `ILLEGAL_TRANSITION` (« Boucle de Tribunal épuisée »), puis `appels(deps, TOUS_LES_JUGES) === 0` sur ces `deps`, `pausedReason` et statut du run inchangés.
+3. **m3 et m4 dans D-196**, une ligne chacun, comme limites connues : m3 = si l'auteur revient exactement à l'ancien texte après un accord, le juge concerné peut être repayé (l'accord change d'empreinte) ; m4 = si le worker s'arrête entre l'accord et la relance, la commande rejouée échoue (« déjà accepté ») et le run reste en pause ; `resume-run` accepte `paused_user`, donc pas d'impasse.
+4. **Contrôle « un appel par juge et par texte »** (`parcours.integration.test.ts` ~548) : isoler exactement le texte du chapitre dans le prompt (bornes du gabarit) et prendre la clé `${juge}|${empreinteTexte(texteDuChapitre)}`, sans signature ni suite du prompt. Test : il rougit si un juge est payé deux fois sur le même texte.
+5. **m5, cas restant** (`tribunal.ts` ~457) : passer `clarte && derniereBoucle > MAX_JUDGE_LOOPS` à `demanderArbitrage` dans la branche « `derniereBoucle >= MAX_JUDGE_LOOPS` ». Test : relecture complète refusée, puis reprise simple : le message garde « et une relecture du texte retouché ».
+6. **Boucle sans changement (décision du pilote, argent)** : en `clarte` seulement, si après les passes le texte est identique et qu'aucune passe n'a rien changé (toutes abstenues), ne pas rejouer W1 et W3 sur le même texte : demander l'arbitrage tout de suite. L'ancienne chaîne garde son comportement. Test rouge d'abord (toutes les passes s'abstiennent : une seule boucle payée, puis arbitrage). Une ligne dans D-196.
+
+Un commit par point, test rouge d'abord, aucune nouvelle PR, Prettier sur les fichiers touchés.
