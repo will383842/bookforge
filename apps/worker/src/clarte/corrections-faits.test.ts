@@ -1121,3 +1121,42 @@ describe("PR 56 second passage, point 1 : une date inventée ne passe pas", () =
     expect(ok.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est posée", () => {
+  it("« …, un record mondial » devient « … mètres » (le nouveau texte est un début de l'ancien)", () => {
+    const contenu = "Début. La tour mesure 273 mètres, un record mondial. Fin.";
+    const p = sur(
+      contenu,
+      {
+        claim: "La tour mesure 273 mètres, un record mondial",
+        suggestedText: "La tour mesure 273 mètres",
+      },
+      [fait("t", "La tour mesure 273 mètres.")],
+    );
+    expect(p.nonCorriges).toEqual([]);
+    expect(p.corrections).toHaveLength(1);
+    const res = appliquerEditions(
+      [
+        {
+          position: 1,
+          kind: "chapitre",
+          title: "C",
+          content: contenu,
+          wordCount: 0,
+          summary: null,
+        },
+      ],
+      p.corrections.map((c) => c.edition),
+    );
+    expect(res.updated[0]?.content).toBe("Début. La tour mesure 273 mètres. Fin.");
+  });
+  it("le texte déjà en place plus long reste refusé", () => {
+    const p = sur(
+      "Début. Il a 5 chats noirs. Fin.",
+      { claim: "5 chats", suggestedText: "5 chats noirs" },
+      [fait("c", "Il a 5 chats noirs.")],
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("sans-effet");
+  });
+});

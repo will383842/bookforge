@@ -779,6 +779,7 @@ export function preparerCorrections(
     }
     if (
       proposition !== undefined &&
+      after.length > before.length &&
       contenu.slice(debut, debut + after.length) === after &&
       after !== before
     ) {
