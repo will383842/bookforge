@@ -367,11 +367,8 @@ describe("issues d'un pilotage interrompu", () => {
     expect(d.relais).toEqual([]);
   });
 
-  it("l'arrêt demandé met le run en pause utilisateur : issue « arrete »", async () => {
-    const m = moteurSimule({
-      pilotages: [async () => coupe],
-      statut: () => ({ status: "cancelled", pausedReason: null }),
-    });
+  it("l'arrêt demandé met le run en pause utilisateur : le moteur applique la pause, rien n'est piloté", async () => {
+    const m = moteurSimule({ pilotages: [async () => coupe] });
     const r = await ecrireLivre(deps(m), {
       livre: "livre-essai",
       commande: commande({ type: "arreter" }),
@@ -379,6 +376,9 @@ describe("issues d'un pilotage interrompu", () => {
       passage: 1,
     });
     expect(r.issue).toBe("arrete");
+    // Le passage ne pilote pas : `appliquer` a posé la pause (prouvée contre une vraie base,
+    // tests/integration/ecrire-livre.test.ts : le run finit en `paused_user`).
+    expect(m.journal).toEqual(["appliquer"]);
   });
 
   it("run gelé en attente de l'auteur : issue « attend_auteur », pas de relais", async () => {

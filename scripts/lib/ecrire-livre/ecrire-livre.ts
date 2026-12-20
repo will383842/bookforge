@@ -126,6 +126,8 @@ export async function ecrireLivre(
     return fin("arrete", false, appliquee.message);
   }
   const runId = appliquee.runId;
+  // « Arrêter » est une pause posée par `appliquer` : rien n'est piloté, rien n'est dépensé.
+  if (commande.type === "arreter") return fin("arrete", false, appliquee.message);
 
   // 3. Reprendre les étapes coupées (bail 0 : un seul passage existe par livre), puis piloter.
   await deps.moteur.recuperer(runId);

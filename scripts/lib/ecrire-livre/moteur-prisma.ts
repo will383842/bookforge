@@ -42,13 +42,20 @@ export function creerMoteurPrisma(
       const runId = await dernierRun(commande.livre);
       // Une ligne par commande : l'identifiant de la commande EST la clé primaire. Un doublon
       // (même identifiant) viole la clé : il est ignoré, jamais rejoué.
+      // « Arrêter » est une PAUSE, pas une fin : `pause-run` (le run finit en `paused_user`, et
+      // « reprendre » le continue, sans repayer). Le `runId` du DERNIER run du livre est transmis
+      // dans les deux cas : un run `failed` n'est plus « actif » et ne se retrouverait pas par le livre.
       const nom =
         commande.type === "arreter"
-          ? "cancel-run"
+          ? "pause-run"
           : commande.type === "reprendre"
             ? "resume-run"
             : null;
-      const payload = { command: nom ?? "resume-run", bookId: commande.livre };
+      const payload = {
+        command: nom ?? "resume-run",
+        bookId: commande.livre,
+        ...(runId === null ? {} : { runId }),
+      };
       try {
         await prisma.commandQueue.create({
           data: {
@@ -71,6 +78,21 @@ export function creerMoteurPrisma(
           data: { status: "failed" },
         });
         return { deja: false, message: MESSAGE_PAS_ENCORE, runId, refusee: true };
+      }
+      if (commande.type === "arreter" && runId !== null) {
+        // `paused_quota → paused_user` n'existe pas dans la machine à états : l'arrêt demandé par
+        // l'auteur passe pourtant devant une attente de quota (sinon le battement la réveillerait).
+        const posee = await prisma.pipelineRun.updateMany({
+          where: { id: runId, status: "paused_quota" },
+          data: { status: "paused_user", pausedReason: "Arrêt demandé par l'auteur." },
+        });
+        if (posee.count > 0) {
+          await prisma.commandQueue.update({
+            where: { id: commande.id },
+            data: { status: "done" },
+          });
+          return { deja: false, message: "Run mis en pause à ta demande.", runId };
+        }
       }
       const sortie = await executerCommande(
         { ...deps, commandId: commande.id },

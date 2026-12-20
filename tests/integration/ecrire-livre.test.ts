@@ -205,11 +205,12 @@ describe("ecrireLivre contre une vraie base", () => {
     expect(await db.commandQueue.count({ where: { id } })).toBe(1);
   });
 
-  it("« arrêter » met le run en `cancelled` : issue « arrete », rien n'est repayé", async (ctx) => {
+  it("« arrêter » met le run en pause utilisateur (pas une fin) : issue « arrete », rien n'est repayé", async (ctx) => {
     const db = exige(ctx);
     const { livre, runId } = await nouveauLivre(db);
     const exec = executeur(db);
     const moteur = creerMoteurPrisma(db, exec);
+    const avant = await db.llmCall.count();
     const r = await ecrireLivre(dependances(moteur, [], { t: 0 }), {
       livre,
       commande: commande(livre, `cmd-arret-${compteur}x`, "arreter"),
@@ -218,8 +219,82 @@ describe("ecrireLivre contre une vraie base", () => {
     });
     expect(r.issue).toBe("arrete");
     const run = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
-    expect(run.status).toBe("cancelled");
+    expect(run.status).toBe("paused_user");
+    expect(await db.llmCall.count()).toBe(avant);
   });
+
+  it("« arrêter » sur un run déjà en pause de quota le met aussi en pause utilisateur", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await markRun(db, runId, "paused_quota", "fenêtre fermée");
+    const r = await ecrireLivre(dependances(creerMoteurPrisma(db, executeur(db)), [], { t: 0 }), {
+      livre,
+      commande: commande(livre, `cmd-arretq-${compteur}x`, "arreter"),
+      echeance: echeancesDepuis(0),
+      passage: 1,
+    });
+    expect(r.issue).toBe("arrete");
+    const run = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("paused_user");
+  });
+
+  it("arrêter puis reprendre continue le MÊME run, sans repayer ce qui est fait", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    // Du travail d'abord : quelques étapes, puis l'arrêt demandé.
+    let vues = 0;
+    await moteur.piloter(runId, { stopBefore: () => ++vues > 4 });
+    const faites = await db.stepState.findMany({
+      where: { runId, status: "done" },
+      select: { stepKey: true },
+    });
+    expect(faites.length).toBeGreaterThan(0);
+    const parCle = async () =>
+      Object.fromEntries(
+        (
+          await db.llmCall.groupBy({ by: ["stepKey"], where: { runId }, _count: { _all: true } })
+        ).map((g) => [g.stepKey ?? "", g._count._all]),
+      );
+    const avant = await parCle();
+    const entree = (cmd: string) => ({
+      livre,
+      commande: cmd,
+      echeance: echeancesDepuis(0),
+      passage: 1,
+    });
+    const arret = await ecrireLivre(
+      dependances(moteur, [], { t: 0 }),
+      entree(commande(livre, `cmd-ar1-${compteur}x`, "arreter")),
+    );
+    expect(arret.issue).toBe("arrete");
+    expect((await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+    expect(await parCle()).toEqual(avant);
+    const fini = await ecrireLivre(
+      dependances(moteur, [], { t: 0 }),
+      entree(commande(livre, `cmd-re1-${compteur}x`)),
+    );
+    expect(fini.issue).toBe("termine");
+    expect(await db.pipelineRun.count({ where: { bookId: livre } })).toBe(1);
+    const apres = await parCle();
+    for (const { stepKey } of faites) expect(apres[stepKey]).toBe(avant[stepKey]);
+  }, 240_000);
+
+  it("reprendre après un échec : le dernier run du livre repart (même run)", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await markRun(db, runId, "failed", "panne");
+    const r = await ecrireLivre(dependances(creerMoteurPrisma(db, executeur(db)), [], { t: 0 }), {
+      livre,
+      commande: commande(livre, `cmd-echec-${compteur}x`),
+      echeance: echeancesDepuis(0),
+      passage: 1,
+    });
+    expect(r.issue).toBe("termine");
+    expect(await db.pipelineRun.count({ where: { bookId: livre } })).toBe(1);
+  }, 240_000);
 
   it("« reprendre » réveille un run en pause utilisateur", async (ctx) => {
     const db = exige(ctx);
