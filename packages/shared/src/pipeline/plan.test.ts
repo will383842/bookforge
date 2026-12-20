@@ -290,6 +290,28 @@ describe("les options du wizard changent le plan, et rien d'autre (docs/10 §1)"
     validatePlan(avec.steps);
   });
 
+  it("avec l'accord du début, les étapes MOULE du chapitre 1 attendent CHECKPOINT-DEBUT ; sans l'option, plan identique (PR 47, point 6)", () => {
+    const avecMoule = mold({
+      key: "prompts",
+      templates: [
+        { key: "P1-fiche-artefact", phase: "moule", description: "Fiche complète d'un prompt" },
+        { key: "P2-cas-de-test", phase: "moule", description: "Cas d'entrée pour le banc" },
+      ],
+      artifactBench: true,
+    });
+    const avec = buildRunPlan({ options: options({ checkpointTrial: true }), mold: avecMoule });
+    for (const gabarit of ["P1-fiche-artefact", "P2-cas-de-test"]) {
+      expect(dependDe(avec.steps, `MOULE:${gabarit}:chapitre:1`, "CHECKPOINT-DEBUT")).toBe(true);
+    }
+    // Le chapitre 2 n'a pas à attendre l'accord pour ses gabarits au-delà de sa propre chaîne.
+    validatePlan(avec.steps);
+
+    const sans = buildRunPlan({ options: options(), mold: avecMoule });
+    const faux = buildRunPlan({ options: options({ checkpointTrial: false }), mold: avecMoule });
+    expect(faux.steps).toEqual(sans.steps);
+    expect(cles(sans.steps)).not.toContain("CHECKPOINT-DEBUT");
+  });
+
   it("CHECKPOINT-1 et CHECKPOINT-DEBUT se combinent : le début vient après le sommaire", () => {
     const les2 = buildRunPlan({
       options: options({ checkpointToc: true, checkpointTrial: true }),

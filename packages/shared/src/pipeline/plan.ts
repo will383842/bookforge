@@ -467,10 +467,13 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   let ficheMerePrecedente: string | undefined;
   for (let i = 1; i <= chapitres; i += 1) {
     const tribunalDuChapitre = `TRIBUNAL:chapitre:${i}`;
+    // PR 47, point 6 : avec l'accord du début, rien du chapitre 1 ne part avant que l'auteur
+    // ait dit oui à son début. Sans l'option, aucune arête de plus.
+    const attendLeDebut = options.checkpointTrial && i === 1 ? ["CHECKPOINT-DEBUT"] : [];
     let amont =
       ficheMerePrecedente === undefined
-        ? [tribunalDuChapitre]
-        : [tribunalDuChapitre, ficheMerePrecedente];
+        ? [tribunalDuChapitre, ...attendLeDebut]
+        : [tribunalDuChapitre, ficheMerePrecedente, ...attendLeDebut];
     for (const [rang, template] of mold.templates.entries()) {
       const key = `MOULE:${template.key}:chapitre:${i}`;
       push(llm(key, template.key, amont, { chapterIndex: i, cost: 1.5 }));
