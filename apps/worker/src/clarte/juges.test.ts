@@ -203,9 +203,11 @@ describe("contexteDuJugeClarte", () => {
 });
 
 describe("empreinteTexte et verdictCompte", () => {
-  it("empreinte = sha256 hexadécimal du texte tel quel", () => {
+  it("empreinte = sha256 hexadécimal du texte normalisé (3e passage, point 5)", () => {
     expect(empreinteTexte("Bonjour")).toBe(createHash("sha256").update("Bonjour").digest("hex"));
-    expect(empreinteTexte("Bonjour")).not.toBe(empreinteTexte("Bonjour "));
+    // Les espaces finaux ne distinguent plus deux textes ; un mot de plus, si.
+    expect(empreinteTexte("Bonjour")).toBe(empreinteTexte("Bonjour "));
+    expect(empreinteTexte("Bonjour")).not.toBe(empreinteTexte("Bonjour à tous"));
   });
 
   it("ancienne chaîne : tout verdict compte, avec ou sans empreinte", () => {
