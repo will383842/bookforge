@@ -837,3 +837,52 @@ describe("retrait prudent et doute au journal du livre (PR 61, points 4 et 5)", 
     expect(await client.appEvent.count({ where: { scope: `livre:${bookId}` } })).toBe(0);
   }, 120_000);
 });
+
+describe("autres langues : le retrait ôte la balise et la légende partout (PR 61, point 7)", () => {
+  it("balise et légende ôtées en anglais aussi ; la phrase de renvoi n'y est pas cherchée, elle est signalée", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId } = await livreAvecRegle(client, "Livre deux langues");
+    const fr = await client.chapter.findFirstOrThrow({
+      where: { bookId, language: "fr", position: 3 },
+      select: { id: true },
+    });
+    const anglais = await client.chapter.create({
+      data: {
+        bookId,
+        language: "en",
+        sourceChapterId: fr.id,
+        position: 3,
+        kind: "chapitre",
+        title: "Chapter",
+      },
+    });
+    const v = await client.chapterVersion.create({
+      data: {
+        chapterId: anglais.id,
+        number: 1,
+        content: `Start.\n\nSee the diagram below.\n\n{{fig:${REGLE}}}\nFigure 1 — Three gestures.\n\nNext.`,
+        wordCount: 8,
+        producedBy: "T2",
+      },
+    });
+    await client.chapter.update({ where: { id: anglais.id }, data: { currentVersionId: v.id } });
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    const texteEn =
+      (
+        await client.chapter.findFirstOrThrow({
+          where: { bookId, language: "en", position: 3 },
+          select: { currentVersion: { select: { content: true } } },
+        })
+      ).currentVersion?.content ?? "";
+    expect(texteEn).not.toContain(`{{fig:${REGLE}}}`);
+    expect(texteEn).not.toContain("Figure 1 —");
+    // La phrase de renvoi n'est cherchée qu'en français : ici elle reste, et c'est signalé.
+    expect(texteEn).toContain("See the diagram below.");
+    const evenements = await client.appEvent.findMany({ where: { scope: `livre:${bookId}` } });
+    expect(evenements.some((e) => JSON.stringify(e.data).includes('"langue":"en"'))).toBe(true);
+    // Rejeu : rien de plus.
+    const avant = await client.chapterVersion.count({ where: { chapter: { bookId } } });
+    await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
+    expect(await client.chapterVersion.count({ where: { chapter: { bookId } } })).toBe(avant);
+  }, 120_000);
+});

@@ -208,10 +208,11 @@ export async function retirerSchemaDuLivre(
     let renvoiIntrouvable = false;
     let legendeIncertaine = false;
     const chapitres = await tx.chapter.findMany({
-      where: { bookId: entree.bookId, language: "fr", currentVersionId: { not: null } },
+      where: { bookId: entree.bookId, currentVersionId: { not: null } },
       select: {
         id: true,
         position: true,
+        language: true,
         currentVersion: {
           select: { id: true, number: true, content: true, wordCount: true, summary: true },
         },
@@ -220,7 +221,15 @@ export async function retirerSchemaDuLivre(
     for (const chapitre of chapitres) {
       const courante = chapitre.currentVersion;
       if (courante === null || !courante.content.includes(`{{fig:${entree.figKey}}}`)) continue;
-      const renvoi = chercherRenvoi(courante.content, entree.figKey);
+      // La phrase de renvoi n'est cherchée qu'en français ; dans une autre langue la balise et la
+      // légende partent, la phrase reste et le doute est signalé.
+      const francais = chapitre.language === "fr";
+      const renvoi: RenvoiCherche = francais
+        ? chercherRenvoi(courante.content, entree.figKey)
+        : {
+            doute: true,
+            baliseDansPhrase: chercherRenvoi(courante.content, entree.figKey).baliseDansPhrase,
+          };
       const r = retirerSchemaDetaille(courante.content, entree.figKey, renvoi.phrase);
       const doute = r.renvoiIntrouvable || (renvoi.doute && !renvoi.baliseDansPhrase);
       renvoiIntrouvable ||= doute;
@@ -237,6 +246,7 @@ export async function retirerSchemaDuLivre(
             data: {
               bookId: entree.bookId,
               chapitre: chapitre.position,
+              langue: chapitre.language,
               figKey: entree.figKey,
               renvoiIntrouvable: doute,
               baliseDansPhrase: renvoi.baliseDansPhrase,

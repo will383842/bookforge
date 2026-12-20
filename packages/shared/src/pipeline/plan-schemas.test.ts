@@ -145,3 +145,15 @@ describe("update-visuals : une mise à jour de schémas ne relance pas tout le l
     expect(etapes.filter((k) => /^(ASSEMBLAGE|W4|W5|W6|DOUBLE-JURY|U1|U5)/.test(k))).toEqual([]);
   });
 });
+
+describe("autres langues en clarte-1 (PR 61, point 7)", () => {
+  it("T1:<langue> attend aussi CONTROLE-SCHEMAS : on ne traduit pas un schéma qui va changer", () => {
+    const p = plan({ chaine: "clarte-1", locales: ["fr", "en"] });
+    expect(p.steps.find((s) => s.key === "T1:en")?.dependsOn).toContain("CONTROLE-SCHEMAS");
+    expect(() => validatePlan(p.steps)).not.toThrow();
+  });
+  it("sans l'option, T1:<langue> garde ses dépendances d'avant", () => {
+    const a = plan({ locales: ["fr", "en"] });
+    expect(a.steps.find((s) => s.key === "T1:en")?.dependsOn).not.toContain("CONTROLE-SCHEMAS");
+  });
+});
