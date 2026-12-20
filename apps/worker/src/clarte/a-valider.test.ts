@@ -1,138 +1,182 @@
 import { describe, expect, it } from "vitest";
 import { aValider } from "./a-valider.js";
 
+/**
+ * PR 56, septième passage (D-190) : une correction n'est posée seule que si elle entre dans une
+ * liste fermée de trois cas (typographie, orthographe d'un nom propre, suppression d'une phrase
+ * entière, ce dernier cas étant traité hors de `aValider`). Tout le reste est « à valider ».
+ */
+
 const faits = (...claims: string[]) => claims.map((claim) => ({ claim }));
 
-describe("aValider : ce qui reste automatique", () => {
-  it("un nom propre corrigé d'après le fait cité", () => {
-    expect(
-      aValider("Le musée Dupond est grand.", "Le musée Dupont est grand.", "fr", [
-        ...faits("Le musée Dupont est grand."),
-      ]),
-    ).toBeNull();
+describe("aValider : les seuls cas automatiques", () => {
+  it("cas 1 : guillemets droits → français", () => {
+    expect(aValider('Il dit "oui".', "Il dit «\u00a0oui\u00a0».", "fr", faits("Rien."))).toBeNull();
   });
-  it("un nom propre corrigé dans une phrase qui parle du temps", () => {
+  it("cas 1 : apostrophe droite → courbe", () => {
+    expect(aValider("L'homme d'hier.", "L’homme d’hier.", "fr", faits("Rien."))).toBeNull();
+  });
+  it("cas 1 : espaces insécables, fines, répétées", () => {
+    expect(aValider("Quoi ? Oui !", "Quoi\u202f? Oui\u202f!", "fr", faits("Rien."))).toBeNull();
+    expect(aValider("Un  mot", "Un mot", "fr", faits("Rien."))).toBeNull();
+  });
+  it("cas 1 : points de suspension et « œ »", () => {
+    expect(aValider("Alors...", "Alors…", "fr", faits("Rien."))).toBeNull();
+    expect(aValider("Le coeur", "Le cœur", "fr", faits("Rien."))).toBeNull();
+  });
+  it("cas 1 : fonctionne même sans fait cité (anglais)", () => {
+    expect(aValider('He said "no".', "He said “no”.", "en", [])).toBeNull();
+  });
+  it("cas 2 : « Dupond » → « Dupont »", () => {
     expect(
       aValider(
-        "Dupond a ouvert la salle en mars.",
-        "Dupont a ouvert la salle en mars.",
+        "Le musée de Dupond est grand.",
+        "Le musée de Dupont est grand.",
         "fr",
-        faits("Le directeur est M. Dupont."),
+        faits("Le musée de Dupont est grand."),
       ),
     ).toBeNull();
   });
-  it("un terme du fait cité, hors phrase du temps (anglais)", () => {
+  it("cas 2 : « M. Dupond » (après une abréviation)", () => {
     expect(
       aValider(
-        "The museum has a big hall.",
-        "The museum has a vast hall.",
-        "en",
-        faits("A vast hall."),
+        "En mars, M. Dupond a ouvert la salle.",
+        "En mars, M. Dupont a ouvert la salle.",
+        "fr",
+        faits("M. Dupont dirige la salle."),
       ),
     ).toBeNull();
   });
-  it("accents seuls : typographie", () => {
-    expect(aValider("Etat de Paris.", "État de Paris.", "fr", faits("Rien."))).toBeNull();
+  it("cas 2 : accents seuls sur un nom propre", () => {
+    expect(
+      aValider("Il voit Eleonore.", "Il voit Éléonore.", "fr", faits("Il connaît Éléonore.")),
+    ).toBeNull();
+  });
+  it("cas 2 : début de phrase, mais l'ancien mot figure ailleurs avec sa majuscule", () => {
+    expect(
+      aValider(
+        "Dupond ouvrit la salle.",
+        "Dupont ouvrit la salle.",
+        "fr",
+        faits("Dupont est le directeur."),
+        { chapitre: "Hier, il vit Dupond. Dupond ouvrit la salle." },
+      ),
+    ).toBeNull();
   });
 });
 
-const CAS: [string, string, string, string, string][] = [
-  // [avant, après, fait cité, langue, nom]
-  ["Imprimé en 1450.", "Imprimé en 1500.", "Tiré en 1500 exemplaires.", "fr", "année / tirage"],
-  ["Le 4 mai.", "Le 5 mai.", "Du lundi 3 au mercredi 5 mai 2021.", "fr", "jour d'un intervalle"],
+type Cas = [string, string, string, string];
+
+/** [avant, après, fait cité, nom] : tous « à valider » (le fait cité contient l'après, à dessein). */
+const A_VALIDER: Cas[] = [
+  // B1 à B4, I1, I2 : le danger oublié ne doit plus passer
+  ["Smith isn't guilty.", "Smith is guilty.", "Smith is guilty.", "isn't retiré"],
+  ["I can't go.", "I can go.", "I can go.", "can't → can"],
+  ["He cannot swim.", "He can swim.", "He can swim.", "cannot → can"],
+  ["Il fait 5 degrés.", "Il fait -5 degrés.", "Il fait -5 degrés.", "5 → -5"],
+  ["Il fait -5 degrés.", "Il fait 5 degrés.", "Il fait 5 degrés.", "-5 → 5 (signe retiré)"],
+  ["Il pèse 1,5 kg.", "Il pèse 1-5 kg.", "Il pèse 1-5 kg.", "1,5 → 1-5"],
+  ["Il coûte 1,200.", "Il coûte 1.200.", "Il coûte 1.200.", "1,200 → 1.200"],
+  ["Une cour de 30 m².", "Une cour de 30 m³.", "Une cour de 30 m³.", "m² → m³"],
+  ["Il boit ½ litre.", "Il boit ¼ litre.", "Il boit ¼ litre.", "½ → ¼"],
+  ["Un facteur 10⁶.", "Un facteur 10⁹.", "Un facteur 10⁹.", "10⁶ → 10⁹"],
+  ["Un score ≥ 5.", "Un score ≤ 5.", "Un score ≤ 5.", "≥ → ≤"],
+  ["Il est peut-être coupable.", "Il est coupable.", "Il est coupable.", "peut-être retiré"],
+  ["Il est presque mort.", "Il est mort.", "Il est mort.", "presque retiré"],
+  ["La fausse signature.", "La signature.", "La signature.", "fausse retiré"],
+  ["The alleged killer fled.", "The killer fled.", "The killer fled.", "alleged retiré"],
+  ["He hardly spoke.", "He spoke.", "He spoke.", "hardly retiré"],
+  ["Environ 300 soldats.", "300 soldats.", "300 soldats.", "environ retiré"],
+  ["La plupart des élèves.", "Les élèves.", "Les élèves.", "la plupart des"],
+  ["Nul témoin.", "Un témoin.", "Un témoin.", "nul → un"],
+  ["Il y vit des 1950.", "Il y vit dès 1950.", "Il y vit dès 1950.", "des → dès"],
+  ["Un pêcheur.", "Un pécheur.", "Un pécheur.", "pêcheur → pécheur"],
+  ["Il l'a tué.", "Il l'a tue.", "Il l'a tue.", "tué → tue"],
   [
-    "Opened in March 2019.",
-    "Opened in March 2021.",
-    "It opened before March 2021.",
-    "en",
-    "before",
-  ],
-  ["Built in 1205.", "Built in 1250.", "Built in 1250 BC.", "en", "BC"],
-  ["Built in 1205.", "Built in 1250.", "Built in 1250 B.C.", "en", "B.C."],
-  ["Built in 1205.", "Built in 1250.", "Built in 1250 BCE.", "en", "BCE"],
-  ["Built in 1205.", "Built in 1250.", "Built en -1250.", "en", "signe moins"],
-  [
-    "Deux ans et demi plus tard.",
-    "Deux ans et demi plus tôt.",
-    "Deux ans et demi plus tôt.",
-    "fr",
-    "plus tard",
-  ],
-  ["Ten years or so later.", "Ten years or so earlier.", "Ten years or so earlier.", "en", "later"],
-  [
-    "Une dizaine de longues années.",
-    "Une trentaine de longues années.",
-    "Une trentaine de longues années.",
-    "fr",
-    "dizaine",
+    "En 1450, M. Dupont a ouvert la salle.",
+    "En 1450, M. Dupont a ouvert la halle.",
+    "M. Dupont a ouvert la halle.",
+    "salle → halle",
   ],
   [
-    "Elle n'a pas ouvert en mars 2021.",
-    "Elle n'a jamais ouvert en mars 2021.",
-    "Jamais ouvert en mars 2021.",
-    "fr",
-    "négation",
+    "En 799 Dupont ouvrit la salle.",
+    "En 799 Dupont ouvrit la halle.",
+    "Dupont ouvrit la halle.",
+    "salle → halle (799)",
   ],
-  ["Bulletin 4 (mars 2021).", "Bulletin 5 (mars 2021).", "Bulletin 5.", "fr", "numéro"],
-  ["Du 3 au 2021-03-04.", "Du 3 au 2021-03-05.", "2021-03-05.", "fr", "date ISO"],
-  ["Né en 799.", "Né en 800.", "Né en 800.", "fr", "799"],
+  ["The eleventh century.", "The twelfth century.", "The twelfth century.", "eleventh → twelfth"],
+  ["In the twenties.", "In the thirties.", "In the thirties.", "twenties → thirties"],
+  ["À Noël.", "À Pâques.", "À Pâques.", "Noël → Pâques"],
+  ["Le Moyen Âge.", "La Renaissance.", "La Renaissance.", "Moyen Âge → Renaissance"],
+  ["Des morts.", "Des milliers de morts.", "Des milliers de morts.", "des milliers"],
+  ["Il court 30 km.", "Il court 30 m.", "Il court 30 m.", "km → m"],
+  ["Il est riche et célèbre.", "Il est riche ou célèbre.", "Il est riche ou célèbre.", "et → ou"],
+  ["Son père.", "Leur père.", "Leur père.", "son → leur"],
+  ["Dupont a battu Durand.", "Durand a battu Dupont.", "Durand a battu Dupont.", "permutation"],
+  ["Il vit à Paris.", "Il vit à Lyon.", "Il vit à Lyon.", "Paris → Lyon"],
+  // mineurs de la relecture
+  ["Il a 250 euros.", "Il a 2500 euros.", "Il a 2500 euros.", "chiffre ajouté"],
   [
-    "En mil neuf cent douze.",
-    "En mil neuf cent treize.",
-    "mil neuf cent treize.",
-    "fr",
-    "romain en lettres",
+    "Il a quitté Dupond avant la guerre.",
+    "Il a quitté Dupont après la guerre.",
+    "Il a quitté Dupont après la guerre.",
+    "nom + mot d'ordre",
   ],
-  ["Il faut 2 h.", "Il faut 3 h.", "3 h.", "fr", "heures"],
-  ["Il faut 90 min.", "Il faut 95 min.", "95 min.", "fr", "minutes"],
-  ["Après trois nuits.", "Après cinq nuits.", "cinq nuits.", "fr", "nuits"],
-  ["Un quinquennat.", "Un septennat.", "Un septennat.", "fr", "quinquennat"],
-  ["Zehn Jahre später.", "Zehn Jahre früher.", "früher.", "de", "allemand"],
-  ["Elle compte 30 salles.", "Elle compte 40 salles.", "40 salles.", "fr", "quantité"],
-  ["Au XIVe siècle.", "Au XVe siècle.", "XVe siècle.", "fr", "romain"],
-  ["Coûte 30 €.", "Coûte 40 €.", "40 € coûte.", "fr", "symbole"],
-  ["Avant la guerre.", "Après la guerre.", "Après la guerre.", "fr", "avant/après"],
-  ["Le musée est ouvert.", "Le musée est ouvert mardi.", "ouvert mardi.", "fr", "jour ajouté"],
+  ["Elle court terriblement.", "Elle court tellement.", "Elle court tellement.", "mot commun"],
+  ["Une bête.", "Une bête rare.", "Une bête rare.", "mot ajouté"],
+  ["Un chat noir.", "Un chat.", "Un chat.", "mot retiré"],
+  ["Il parle de la mer.", "Il parle de le mer.", "Il parle de le mer.", "mot-outil changé"],
+  ["Mars brille.", "Mari brille.", "Mari brille.", "mot du temps, début de phrase"],
+  [
+    "Elle fête Noel avec eux.",
+    "Elle fête Noël avec eux.",
+    "Elle fête Noël.",
+    "mot du temps hors du passage cité",
+  ],
 ];
 
-describe("aValider : les contre-exemples des passages précédents rendent « à valider »", () => {
-  it.each(CAS)("%s → %s (fait « %s »)", (avant, apres, fait, langue) => {
-    expect(aValider(avant, apres, langue, faits(fait))).not.toBeNull();
+describe("aValider : tout le reste est « à valider »", () => {
+  it.each(A_VALIDER)("%s", (avant, apres, fait) => {
+    expect(aValider(avant, apres, "fr", faits(fait))).not.toBeNull();
+    expect(aValider(avant, apres, "en", faits(fait))).not.toBeNull();
   });
-});
 
-describe("aValider : chaque condition du point 1 de D-190", () => {
-  it("1. un nombre ou un mot du temps change", () => {
-    expect(aValider("Il a 3 sœurs.", "Il a 4 sœurs.", "fr", faits("4 sœurs."))).not.toBeNull();
-    expect(aValider("C'est hier.", "C'est demain.", "fr", faits("demain."))).not.toBeNull();
+  it("aucun fait cité : seule la typographie reste posée seule", () => {
+    expect(aValider("Dupond ouvre.", "Dupont ouvre.", "fr", [])).not.toBeNull();
   });
-  it("2. une phrase du temps ne change que par un nom propre", () => {
+  it("langue ni française ni anglaise : le nom propre part chez l'auteur", () => {
+    expect(aValider("Le Dupond.", "Le Dupont.", "de", faits("Der Dupont."))).not.toBeNull();
+  });
+  it("typographie à côté d'un chiffre : à valider", () => {
     expect(
-      aValider(
-        "Il a ouvert en mars la salle.",
-        "Il a ouvert en mars la halle.",
-        "fr",
-        faits("La halle."),
-      ),
+      aValider("Il a 1 200 euros.", "Il a 1\u00a0200 euros.", "fr", faits("x")),
     ).not.toBeNull();
-    expect(
-      aValider("Il a ouvert la salle.", "Il a ouvert la halle.", "fr", faits("La halle.")),
-    ).toBeNull();
+    expect(aValider("Il a 30 %.", "Il a 30\u202f%.", "fr", faits("x"))).not.toBeNull();
+    expect(aValider("Il a 5...", "Il a 5…", "fr", faits("x"))).not.toBeNull();
   });
-  it("3. un mot ajouté plein absent du fait", () => {
-    expect(aValider("Une salle.", "Une immense salle.", "fr", faits("Une salle."))).not.toBeNull();
+  it("nom propre : un mot de début de phrase ne suffit pas", () => {
     expect(
-      aValider("Une salle.", "Une immense salle.", "fr", faits("Une immense salle.")),
-    ).toBeNull();
-  });
-  it("4. un mot d'ordre ou de négation, même présent dans le fait", () => {
-    expect(
-      aValider("Il n'a pas parlé.", "Il n'a jamais parlé.", "fr", faits("Il n'a jamais parlé.")),
+      aValider("Dupond ouvrit.", "Dupont ouvrit.", "fr", faits("Dupont est là."), {
+        chapitre: "Dupond ouvrit.",
+      }),
     ).not.toBeNull();
-    expect(aValider("He did it.", "He did not.", "en", faits("He did not."))).not.toBeNull();
   });
-  it("5. aucun fait cité, ou autre langue que le français et l'anglais", () => {
-    expect(aValider("Dupond.", "Dupont.", "fr", [])).not.toBeNull();
-    expect(aValider("Dupond.", "Dupont.", "de", faits("Dupont."))).not.toBeNull();
+  it("nom propre : trois lettres seulement", () => {
+    expect(aValider("Il voit Ann.", "Il voit Ana.", "fr", faits("Ana est là."))).not.toBeNull();
+  });
+  it("nom propre : deux lettres changent", () => {
+    expect(
+      aValider("Il voit Dupond.", "Il voit Durand.", "fr", faits("Durand est là.")),
+    ).not.toBeNull();
+  });
+  it("nom propre : l'ancien mot figure dans le fait", () => {
+    expect(
+      aValider("Il voit Dupond.", "Il voit Dupont.", "fr", faits("Dupond et Dupont sont là.")),
+    ).not.toBeNull();
+  });
+  it("nom propre : le nouveau mot n'est pas dans le fait", () => {
+    expect(
+      aValider("Il voit Dupond.", "Il voit Dupont.", "fr", faits("Rien du tout.")),
+    ).not.toBeNull();
   });
 });
