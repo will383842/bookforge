@@ -139,6 +139,28 @@ describe("point 5 : A5 ne reçoit pas les fiches de clarté", () => {
   });
 });
 
+describe("la fiche n'est servie qu'une fois à E2 et E3", () => {
+  for (const cle of ["E2:chapitre:1", "E3:chapitre:1"]) {
+    const servir = () => {
+      const ctx = contexte(cle, true);
+      const gabarit = GABARITS.get(ctx.step.promptKey ?? "");
+      if (gabarit === undefined) throw new Error(cle);
+      const values = resolveVariables(gabarit.variables, ctx);
+      const demande =
+        compilePrompt(gabarit, { values }).content + (consignesClarte(cle, ctx) ?? "");
+      return { demande, texte: String(values.chapterBrief) };
+    };
+
+    it(`${cle}, clarte-1 : aucune fiche en JSON brut dans la demande complète`, () => {
+      const { demande, texte } = servir();
+      expect(demande).not.toContain('"clarte"');
+      expect(demande).not.toContain('"reponse"');
+      expect(demande.split("DÉBUT DE LA FICHE DE CE CHAPITRE")).toHaveLength(2);
+      expect(texte).toContain("Chapitre 1");
+    });
+  }
+});
+
 describe("point 5 : 20 chapitres, fiches longues, aucune demande hors borne", () => {
   for (const cle of ["A4", "A5", "E2:chapitre:1", "E3:chapitre:1"]) {
     it(`${cle} reste sous maxChars`, () => {

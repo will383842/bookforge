@@ -657,7 +657,12 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
       opening: piece.content.slice(0, LARGEUR_FRONTIERE),
       ending: piece.content.slice(-LARGEUR_FRONTIERE),
     })),
-  chapterBrief: (ctx) => briefDuChapitre(ctx),
+  // « clarte-1 » : E2 et E3 reçoivent la fiche dans leur bloc de consignes, délimitée, et E2 avec
+  // « ne donne pas encore la réponse ». Le brief ne la répète donc pas en JSON brut.
+  chapterBrief: (ctx) =>
+    ctx.options.chaine === "clarte-1" && /^E[23]:chapitre:\d+$/.test(ctx.step.key)
+      ? sansFiche(briefDuChapitre(ctx))
+      : briefDuChapitre(ctx),
   // « clarte-1 » : A5 ne reçoit NI les fiches de clarté, NI le registre, NI `elementsTitre` (ils
   // ne servent pas à placer des visuels et feraient dépasser sa borne à 20 chapitres).
   chapterBriefs: (ctx) =>
@@ -1603,13 +1608,16 @@ function sansFiches(a4: unknown): unknown {
   if (!Array.isArray(briefs)) return reste;
   return {
     ...reste,
-    briefs: briefs.map((entree: unknown) => {
-      const e = entree as { brief?: Record<string, unknown> } | null;
-      if (e === null || typeof e !== "object" || e.brief === undefined) return entree;
-      const { clarte: _clarte, ...brief } = e.brief;
-      return { ...e, brief };
-    }),
+    briefs: briefs.map(sansFiche),
   };
+}
+
+/** Un brief de chapitre sans sa fiche `clarte` ; toute autre forme est rendue telle quelle. */
+function sansFiche(entree: unknown): unknown {
+  const e = entree as { brief?: Record<string, unknown> } | null;
+  if (e === null || typeof e !== "object" || e.brief === undefined) return entree;
+  const { clarte: _clarte, ...brief } = e.brief;
+  return { ...e, brief };
 }
 
 /**

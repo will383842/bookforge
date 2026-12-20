@@ -98,6 +98,7 @@ describe("renvois entre chapitres (D-187 PR 51, point 1)", () => {
       expect(bloc, cle).toMatch(SANS_RENVOI);
       expect(bloc, cle).not.toContain("donnant envie de lire la suite");
       expect(bloc, cle).not.toContain("prépare le suivant");
+      expect(bloc, cle).not.toMatch(/- (Reprend|Prépare) :/);
     }
   });
 

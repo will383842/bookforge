@@ -8082,6 +8082,11 @@ Choix et écarts : voir D-186, partie « Langues (3.8j) ».
 
 Accepté tel quel : ordre gabarit, bloc, rappel d'échec, remarques de l'auteur ; `nombreHistoires` et `nombreTitre` restent à 4a.3-B et 4a.1-B.
 
+**Complément (vérification de la PR 51).** En `clarte-1`, le brief servi à E2 et E3 ne répète plus la
+fiche en JSON brut : elle n'arrive que dans le bloc de consignes, où la réponse est annoncée à
+l'ouverture comme « à ne pas donner encore ». Sans renvoi entre chapitres, « Reprend » et « Prépare »
+ne sont plus affichés.
+
 ## D-186 — Finitions de la console : livre illisible, essais Langues, formats, décisions reportées
 
 **Quoi.**
