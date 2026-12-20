@@ -406,37 +406,50 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
     await prisma.book.update({ where: { id: bookId }, data: { bible: output as never } });
 
     const glossaire = (output as { glossary?: unknown }).glossary;
-    const ids: string[] = [];
-    if (Array.isArray(glossaire)) {
-      for (const brut of glossaire) {
-        const terme = brut as {
-          term?: unknown;
-          definition?: unknown;
-          chapterPositions?: unknown;
-        };
-        if (typeof terme.term !== "string" || typeof terme.definition !== "string") continue;
-        const positions = Array.isArray(terme.chapterPositions)
-          ? terme.chapterPositions.filter((p): p is number => typeof p === "number")
-          : [];
-        const ligne = await prisma.glossaryEntry.upsert({
-          where: { bookId_language_term: { bookId, language: locale, term: terme.term } },
-          // La définition est mise à jour, mais PAS `approved` : l'approbation appartient au
-          // Tribunal et à l'humain (ADR-9). La réinitialiser à chaque passe ferait perdre
-          // une validation déjà donnée ; la forcer à `true` mettrait dans le livre un terme
-          // que personne n'a relu.
-          update: { definition: terme.definition },
-          create: {
-            bookId,
-            language: locale,
-            term: terme.term,
-            definition: terme.definition,
-            firstChapter: positions.length > 0 ? Math.min(...positions) : 1,
-          },
-          select: { id: true },
-        });
-        ids.push(ligne.id);
+    // PR 47, point 7 : ajouts ET retrait dans UNE transaction (une panne en route ne laisse ni
+    // demi-lexique ni lexique vidé), et rien n'est retiré si le glossaire reçu est vide ou absent.
+    const ids = await prisma.$transaction(async (tx) => {
+      const ids: string[] = [];
+      if (Array.isArray(glossaire)) {
+        for (const brut of glossaire) {
+          const terme = brut as {
+            term?: unknown;
+            definition?: unknown;
+            chapterPositions?: unknown;
+          };
+          if (typeof terme.term !== "string" || typeof terme.definition !== "string") continue;
+          const positions = Array.isArray(terme.chapterPositions)
+            ? terme.chapterPositions.filter((p): p is number => typeof p === "number")
+            : [];
+          const ligne = await tx.glossaryEntry.upsert({
+            where: { bookId_language_term: { bookId, language: locale, term: terme.term } },
+            // La définition est mise à jour, mais PAS `approved` : l'approbation appartient au
+            // Tribunal et à l'humain (ADR-9). La réinitialiser à chaque passe ferait perdre
+            // une validation déjà donnée ; la forcer à `true` mettrait dans le livre un terme
+            // que personne n'a relu.
+            update: { definition: terme.definition },
+            create: {
+              bookId,
+              language: locale,
+              term: terme.term,
+              definition: terme.definition,
+              firstChapter: positions.length > 0 ? Math.min(...positions) : 1,
+            },
+            select: { id: true },
+          });
+          ids.push(ligne.id);
+        }
       }
-    }
+      // Une bible REFAITE (refus du sommaire, 3.5-b) remplace l'ancienne : un terme que la
+      // nouvelle bible n'a plus ne reste pas dans le lexique. Un terme déjà APPROUVÉ par
+      // l'humain (ADR-9) n'est jamais retiré en silence, et un glossaire vide ne retire rien.
+      if (ids.length > 0) {
+        await tx.glossaryEntry.deleteMany({
+          where: { bookId, language: locale, approved: false, id: { notIn: ids } },
+        });
+      }
+      return ids;
+    });
     return { type: "bible", ids: [bookId, ...ids] };
   },
 

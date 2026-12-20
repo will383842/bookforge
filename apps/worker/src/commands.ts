@@ -44,10 +44,20 @@ import {
   runScopeSchema,
   type RunStatus,
   type StepStatus,
+  transitionRun,
 } from "@bookforge/shared";
 import type { createLogger } from "@bookforge/shared";
 import type { PrismaClient } from "@bookforge/db";
-import { claimStep, launchRun, loadRun, markRun, markStep, neutraliserReponses } from "./run";
+import {
+  claimStep,
+  launchRun,
+  loadRun,
+  markRun,
+  markStep,
+  neutraliserReponses,
+  rejouerEtapes,
+  ecarterChapitreUn,
+} from "./run";
 import {
   assignerCodeCampagne,
   indexDuChapitre,
@@ -56,7 +66,14 @@ import {
   supersederLesPrecedentes,
 } from "./editions";
 import { arbitrateVerdicts } from "./tribunal";
-import { LIMITE_BLOC_REMARQUES, collecterRemarques, tailleMaxBloc } from "./remarques";
+import {
+  LIMITE_BLOC_REMARQUES,
+  blocRemarques,
+  collecterRemarques,
+  refusInspiration,
+  remarquesPour,
+  tailleMaxBloc,
+} from "./remarques";
 
 /* ================================================================== le contrat */
 
@@ -452,7 +469,7 @@ export function startCommandConsumer(
 /** Exige un champ de la charge utile, ou rend l'échec qui explique ce qui manque. */
 function exiger(
   payload: CommandPayload,
-  champ: "bookId" | "runId" | "stepKey" | "verdictId" | "editionId",
+  champ: "bookId" | "runId" | "stepKey" | "verdictId" | "editionId" | "remarqueId",
 ): string | CommandOutcome {
   const valeur = payload[champ];
   if (typeof valeur === "string" && valeur.length > 0) return valeur;
@@ -646,6 +663,8 @@ async function reserveDeTraductionDesynchronisee(
 const LIMITE_REMARQUE = 5000;
 /** `PipelineRun.scope.remarques` porte 50 remarques au plus (une par chapitre visé). */
 const LIMITE_CHAPITRES_PAR_REMARQUE = 50;
+/** `runScopeSchema` : 50 remarques au plus par run. */
+const LIMITE_REMARQUES_PAR_RUN = 50;
 function remarquesDeChapitres(
   note: string | undefined,
   chapitres: readonly number[],
@@ -668,6 +687,25 @@ const REFUS_NOTE_TROP_LONGUE: CommandOutcome = {
 };
 
 /**
+ * Le refus d'une remarque qui cite un auteur ou un livre d'inspiration du livre (3.5-b) :
+ * la règle de l'essai (`controleInspiration`), partagée, appliquée au texte de l'auteur.
+ */
+async function refusInspirationDuLivre(
+  deps: CommandDeps,
+  bookId: string,
+  note: string | undefined,
+): Promise<CommandOutcome | undefined> {
+  if (note === undefined || note.trim() === "") return undefined;
+  const livre = await deps.prisma.book.findUnique({
+    where: { id: bookId },
+    select: { launchBrief: true, narration: { select: { inspiredBy: true } } },
+  });
+  if (livre === null) return undefined;
+  const message = refusInspiration(note, livre);
+  return message === undefined ? undefined : { status: "failed", message };
+}
+
+/**
  * Tout ce qu'une remarque peut refuser, vu AVANT la moindre écriture (ni run annulé, ni run
  * lancé, ni édition basculée) : longueur de la note, nombre de chapitres, taille du bloc que
  * recevrait chaque chapitre une fois les remarques déjà gardées ajoutées.
@@ -680,6 +718,8 @@ async function controlerRemarques(
   commandId: string,
 ): Promise<{ refus: CommandOutcome } | { remarques: Remarque[] }> {
   if ((note?.length ?? 0) > LIMITE_REMARQUE) return { refus: REFUS_NOTE_TROP_LONGUE };
+  const inspiration = await refusInspirationDuLivre(deps, bookId, note);
+  if (inspiration !== undefined) return { refus: inspiration };
   const remarques = remarquesDeChapitres(note, positions, commandId);
   if (remarques.length > LIMITE_CHAPITRES_PAR_REMARQUE) {
     return {
@@ -711,6 +751,31 @@ async function controlerRemarques(
     }
   }
   return { remarques };
+}
+
+/**
+ * La commande a-t-elle déjà posé sa remarque ? Cherche `<commandId>:` dans les remarques de
+ * TOUS les runs du livre (PR 47, point 3), pas seulement des `update-chapter`.
+ */
+async function commandeDejaPrise(
+  deps: CommandDeps,
+  bookId: string,
+): Promise<{ runId: string } | undefined> {
+  if (deps.commandId === undefined) return undefined;
+  const runs = await deps.prisma.pipelineRun.findMany({
+    where: { bookId },
+    select: { id: true, scope: true },
+  });
+  for (const run of runs) {
+    const lu = runScopeSchema.safeParse(run.scope);
+    if (
+      lu.success &&
+      (lu.data.remarques ?? []).some((r) => r.id.startsWith(`${deps.commandId}:`))
+    ) {
+      return { runId: run.id };
+    }
+  }
+  return undefined;
 }
 
 /** Le run qu'une exécution précédente de CETTE commande a déjà lancé, s'il existe. */
@@ -1325,12 +1390,63 @@ async function refuserCheckpoint(
   payload: CommandPayload,
   edition: { id: string; bookId: string; versionLabel: string },
 ): Promise<CommandOutcome> {
-  const dejaLance = await reprisePourCommande(deps, edition.bookId);
-  if (dejaLance !== undefined) {
+  // Avant de choisir la porte (PR 47, point 3) : la remarque de CETTE commande est cherchée dans
+  // les runs de TOUT le livre, quel que soit leur `kind`. Rejouée après sa transaction, avec ou
+  // sans `targets`, elle ne refait rien.
+  const dejaPris = await commandeDejaPrise(deps, edition.bookId);
+  if (dejaPris !== undefined) {
     return {
       status: "done",
-      message: `Ce refus a déjà lancé la reprise (run ${dejaLance.runId}) : rien n'est relancé.`,
-      details: { runId: dejaLance.runId },
+      message: "Ce refus a déjà été pris en compte : rien n'est rejoué une seconde fois.",
+      details: { runId: dejaPris.runId },
+    };
+  }
+  // Un refus à CHECKPOINT-1 (sommaire, promesse) ou à CHECKPOINT-DEBUT (chapitre 1) reprend
+  // dans le MÊME run, sans annuler ni remplacer l'édition (3.5-b).
+  const actifAuPoint = await runActif(deps.prisma, edition.bookId);
+  if (actifAuPoint !== null) {
+    const snapshot = await loadRun(deps.prisma, actifAuPoint.id);
+    const porte = portesFranchissables(snapshot.plan, snapshot.states)[0];
+    // Hors porte finale, un run complet actif (réécriture en cours, second clic) n'est ni annulé
+    // ni remplacé par un `update-chapter` (PR 47, point 3).
+    const surPorteFinale = porte === "CHECKPOINT-FINAL";
+    const surPorteReprise = porte === "CHECKPOINT-1" || porte === "CHECKPOINT-DEBUT";
+    if (!surPorteFinale && !surPorteReprise) {
+      return {
+        status: "failed",
+        message:
+          `Un run est déjà en cours sur ce livre (${actifAuPoint.kind}) : ce refus n'a rien ` +
+          `annulé ni relancé. Attends qu'il s'arrête à un point de contrôle, puis renvoie-le.`,
+        details: { runId: actifAuPoint.id },
+      };
+    }
+    const duRun = await deps.prisma.pipelineRun.findUniqueOrThrow({
+      where: { id: actifAuPoint.id },
+      select: { editionId: true },
+    });
+    if (surPorteReprise && duRun.editionId !== edition.id) {
+      // Le run attend à CHECKPOINT-1 ou CHECKPOINT-DEBUT, mais ce refus vise une AUTRE édition
+      // du livre : continuer annulerait ce run et lancerait un `update-chapter` payant (PR 47,
+      // second passage, point 1). Rien n'est changé.
+      return {
+        status: "failed",
+        message:
+          "Ce refus vise une autre édition du livre que celle dont le run attend ta décision : " +
+          "rien n'a été annulé ni relancé. Réponds depuis l'édition en cours.",
+        details: { runId: actifAuPoint.id },
+      };
+    }
+    if (surPorteReprise) {
+      return refuserAuPoint(deps, payload, edition, actifAuPoint, snapshot.plan, porte);
+    }
+  }
+  // Au livre fini, un refus nomme les chapitres à reprendre : sans choix, tout le livre serait
+  // réécrit — et payé — sur une simple impression (3.5-b).
+  if (payload.targets === undefined) {
+    return {
+      status: "failed",
+      message:
+        "Choisis les chapitres à reprendre : sans choix, tout le livre serait réécrit et payé.",
     };
   }
   // Les cibles sont des identifiants de `Chapter` (le Studio les coche depuis la liste des
@@ -1433,6 +1549,234 @@ async function refuserCheckpoint(
     },
   };
 }
+
+/** Les étapes du sommaire : A1 (les trois candidats), A2, A3, A4, A5, E1 et I1 (le sommaire retenu vient de A1 et A2). */
+function etapesDuSommaire(plan: RunPlan, avecPromesse: boolean): string[] {
+  const cles = new Set(plan.steps.map((etape) => etape.key));
+  return [
+    ...(avecPromesse ? ["S5"] : []),
+    ...plan.steps.map((e) => e.key).filter((cle) => cle.startsWith("A1:candidat:")),
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "E1",
+    // Le directeur artistique lit le sommaire (A5) : un sommaire refait périme son travail
+    // (PR 47, point 4).
+    "I1",
+  ].filter((cle) => cles.has(cle));
+}
+
+/** Toute la chaîne du chapitre 1 (écriture, résumé, tribunal, gabarits du moule…). */
+function etapesDuChapitreUn(plan: RunPlan): string[] {
+  return plan.steps.filter((etape) => etape.chapterIndex === 1).map((etape) => etape.key);
+}
+
+/**
+ * Refus à un point de contrôle qui n'est PAS le dernier : CHECKPOINT-1 (le sommaire ou la
+ * promesse) et CHECKPOINT-DEBUT (le chapitre 1). Dans le MÊME run et UNE transaction : la
+ * remarque est ajoutée au périmètre du run, les étapes concernées sont remises en attente
+ * (`rejouerEtapes`), le run repart. L'édition n'est pas remplacée, aucun run n'est annulé.
+ * La recherche (R1 à R6) n'est jamais refaite : c'est dit dans le message.
+ */
+async function refuserAuPoint(
+  deps: CommandDeps,
+  payload: CommandPayload,
+  edition: { id: string; bookId: string; versionLabel: string },
+  actif: { id: string; status: RunStatus },
+  plan: RunPlan,
+  porte: "CHECKPOINT-1" | "CHECKPOINT-DEBUT",
+): Promise<CommandOutcome> {
+  const note = payload.note?.trim() ?? "";
+  if (note === "") {
+    return {
+      status: "failed",
+      message:
+        "Dis ce que tu veux changer : sans remarque, la reprise redonnerait la même chose " +
+        "et ferait payer pour rien.",
+    };
+  }
+  if (note.length > LIMITE_REMARQUE) return REFUS_NOTE_TROP_LONGUE;
+  const inspiration = await refusInspirationDuLivre(deps, edition.bookId, note);
+  if (inspiration !== undefined) return inspiration;
+
+  const cible: Remarque["cible"] =
+    porte === "CHECKPOINT-DEBUT" ? "chapitre" : (payload.partie ?? "sommaire");
+  const cles =
+    porte === "CHECKPOINT-DEBUT"
+      ? etapesDuChapitreUn(plan)
+      : etapesDuSommaire(plan, cible === "promesse");
+  const remarque: Remarque = {
+    id: `${deps.commandId ?? randomUUID()}:${cible}`,
+    cible,
+    ...(cible === "chapitre" ? { chapitre: 1 } : {}),
+    texte: note,
+    le: new Date().toISOString(),
+  };
+
+  const runs = await deps.prisma.pipelineRun.findMany({
+    where: { bookId: edition.bookId },
+    select: { kind: true, createdAt: true, scope: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const gardees = collecterRemarques(runs, (m) => deps.log.warn({ bookId: edition.bookId }, m));
+  if (gardees.some((r) => r.id === remarque.id)) {
+    return {
+      status: "done",
+      message: "Ce refus a déjà été pris en compte : rien n'est rejoué une seconde fois.",
+      details: { runId: actif.id },
+    };
+  }
+  // Même garde que pour un chapitre : refuser AVANT d'écrire si une étape recevrait un bloc hors borne.
+  const toutes = [...gardees, remarque];
+  const pire = Math.max(
+    ...cles.map((cle) => blocRemarques(remarquesPour(cle, toutes), "passe").length),
+  );
+  if (pire > LIMITE_BLOC_REMARQUES) {
+    return {
+      status: "failed",
+      message:
+        `Avec les remarques déjà gardées, celles-ci dépasseraient ${LIMITE_BLOC_REMARQUES} ` +
+        `caractères pour une même étape : raccourcis ta note, puis renvoie-la.`,
+    };
+  }
+
+  const issue = await deps.prisma.$transaction(async (tx) => {
+    const remises = await rejouerEtapes(tx, actif.id, cles);
+    if (!remises.ok) return { tag: "encours" as const, enCours: remises.enCours };
+    if (porte === "CHECKPOINT-DEBUT") await ecarterChapitreUn(tx, actif.id);
+    const run = await tx.pipelineRun.findUniqueOrThrow({
+      where: { id: actif.id },
+      select: { scope: true, status: true },
+    });
+    const scope = runScopeSchema.parse(run.scope ?? {});
+    const existantes = scope.remarques ?? [];
+    if (existantes.length >= LIMITE_REMARQUES_PAR_RUN) return { tag: "plein" as const };
+    await tx.pipelineRun.update({
+      where: { id: actif.id },
+      data: { scope: { ...scope, remarques: [...existantes, remarque] } as never },
+    });
+    if (run.status === "paused_user" || run.status === "paused_quota") {
+      transitionRun(run.status, "running", actif.id);
+      await tx.pipelineRun.update({
+        where: { id: actif.id },
+        data: { status: "running", pausedReason: null },
+      });
+    }
+    return { tag: "ok" as const, remises: remises.remises };
+  });
+
+  if (issue.tag === "encours") {
+    return {
+      status: "failed",
+      message:
+        `Une étape est en cours (${issue.enCours.join(", ")}) : rien n'a été changé. ` +
+        `Attends sa fin, puis renvoie ton refus.`,
+    };
+  }
+  if (issue.tag === "plein") {
+    return {
+      status: "failed",
+      message: `Ce run porte déjà ${LIMITE_REMARQUES_PAR_RUN} remarques : retire-en une avant d'en ajouter.`,
+    };
+  }
+  await deps.relancer?.(actif.id);
+
+  const quoi =
+    porte === "CHECKPOINT-DEBUT"
+      ? "Le chapitre 1 est réécrit avec ta remarque."
+      : cible === "promesse"
+        ? "La promesse est refaite, puis le sommaire."
+        : "Le sommaire est refait avec ta remarque.";
+  return {
+    status: "done",
+    message:
+      `${quoi} La recherche (R1 à R6) n'est pas refaite. L'édition ${edition.versionLabel} ` +
+      `n'est pas remplacée : le travail reprend dans le même run.`,
+    details: { runId: actif.id, remises: issue.remises.length, cible },
+  };
+}
+
+/**
+ * `remove-remark` — l'auteur retire une remarque (3.5-b). Elle sort du périmètre du run qui la
+ * porte : les demandes SUIVANTES ne la contiennent plus. Rien n'est rejoué, rien n'est payé ;
+ * ce qui a déjà été écrit avec elle reste écrit (une nouvelle reprise le changerait).
+ *
+ * Refusée : pendant qu'une étape tourne (la demande en cours ne doit pas changer en route),
+ * et pour une remarque dérivée d'un ancien motif (`reason:…`), qui n'est portée par aucune
+ * entrée de `remarques` que l'on puisse enlever.
+ */
+const removeRemark: CommandHandler = async (deps, payload) => {
+  const bookId = exiger(payload, "bookId");
+  if (estEchec(bookId)) return bookId;
+  const remarqueId = exiger(payload, "remarqueId");
+  if (estEchec(remarqueId)) return remarqueId;
+
+  if (remarqueId.startsWith("reason:")) {
+    return {
+      status: "failed",
+      message:
+        "Cette remarque vient d'une ancienne reprise : elle ne peut pas être retirée. " +
+        "Une nouvelle remarque la remplace.",
+    };
+  }
+  const runs = await deps.prisma.pipelineRun.findMany({
+    where: { bookId },
+    select: { id: true, scope: true },
+  });
+  const porteuse = runs.find((run) => {
+    const lu = runScopeSchema.safeParse(run.scope);
+    return lu.success && (lu.data.remarques ?? []).some((r) => r.id === remarqueId);
+  });
+  if (porteuse === undefined) {
+    return {
+      status: "failed",
+      message: "Cette remarque n'existe pas (ou plus) dans ce livre : rien n'a été retiré.",
+    };
+  }
+  // PR 47, point 8 : le contrôle « étape en cours » est fait DANS la transaction, sous le même
+  // verrou de run que le refus (`rejouerEtapes`) : une étape prise entre-temps est vue.
+  const issue = await deps.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM "PipelineRun"
+       WHERE "bookId" = ${bookId}
+         AND (id = ${porteuse.id} OR "status"::text = ANY(${[...ACTIVE_RUN_STATUSES]}::text[]))
+       ORDER BY id FOR UPDATE`;
+    const enCours = await tx.stepState.count({
+      where: { status: "running", run: { bookId } },
+    });
+    if (enCours > 0) return "encours" as const;
+    const run = await tx.pipelineRun.findUniqueOrThrow({
+      where: { id: porteuse.id },
+      select: { scope: true },
+    });
+    const scope = runScopeSchema.parse(run.scope ?? {});
+    const restantes = (scope.remarques ?? []).filter((r) => r.id !== remarqueId);
+    const { remarques: _retirees, ...autres } = scope;
+    await tx.pipelineRun.update({
+      where: { id: porteuse.id },
+      data: {
+        scope: (restantes.length === 0 ? autres : { ...autres, remarques: restantes }) as never,
+      },
+    });
+    return "ok" as const;
+  });
+  if (issue === "encours") {
+    return {
+      status: "failed",
+      message:
+        "Une étape est en cours : sa demande est déjà partie avec cette remarque. " +
+        "Attends sa fin, puis retire-la.",
+    };
+  }
+  return {
+    status: "done",
+    message:
+      "Remarque retirée : les prochaines demandes ne la contiennent plus. Ce qui a déjà été " +
+      "écrit avec elle n'est pas réécrit ; demande une reprise pour le changer.",
+    details: { runId: porteuse.id },
+  };
+};
 
 /**
  * `arbitrate-verdict` — « l'UI montre le désaccord et vous tranchez (`humanOverride`).
@@ -1693,7 +2037,7 @@ const importCoverBackground: CommandHandler = async (deps, payload) => {
 };
 
 /**
- * Les DIX commandes de `COMMAND_NAMES`, et exactement elles.
+ * Les ONZE commandes de `COMMAND_NAMES`, et exactement elles.
  *
  * Le type `Record<CommandName, …>` est ce qui rend la couverture obligatoire : ajouter un
  * nom au contrat partagé sans écrire son gestionnaire ne compile pas. Un `switch` avec
@@ -1711,4 +2055,5 @@ export const HANDLERS: Readonly<Record<CommandName, CommandHandler>> = Object.fr
   "arbitrate-verdict": arbitrateVerdict,
   "rebuild-exports": rebuildExports,
   "import-cover-background": importCoverBackground,
+  "remove-remark": removeRemark,
 });

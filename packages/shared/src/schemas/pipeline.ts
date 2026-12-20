@@ -330,6 +330,11 @@ export const COMMAND_NAMES = [
    * après changement de couverture est un run partiel de 2 minutes » (docs/11 §3, docs/15 §1).
    */
   "import-cover-background",
+  /**
+   * Retirer une remarque de l'auteur (3.5-b). Elle disparaît du périmètre du run qui la
+   * porte : les demandes SUIVANTES ne la contiennent plus. Rien n'est rejoué ni payé.
+   */
+  "remove-remark",
 ] as const;
 export const commandNameSchema = z.enum(COMMAND_NAMES);
 export type CommandName = z.output<typeof commandNameSchema>;
@@ -367,6 +372,13 @@ export const commandPayloadSchema = z
      * quota dépensé là où personne ne l'a demandé.
      */
     targets: z.array(z.string().min(1)).min(1).optional(),
+    /**
+     * Ce que l'auteur refuse à CHECKPOINT-1 (3.5-b) : la promesse du livre ou son sommaire.
+     * Absent = le sommaire (le cas le plus courant). Sans effet ailleurs.
+     */
+    partie: z.enum(["promesse", "sommaire"]).optional(),
+    /** Remarque visée par `remove-remark`. */
+    remarqueId: z.string().min(1).max(100).optional(),
     /** Décision d'arbitrage humain (docs/08 §2 : aucun abaissement de seuil). */
     decision: z.enum(["accept", "reject", "rewrite"]).optional(),
     note: z.string().optional(),

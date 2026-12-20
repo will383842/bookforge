@@ -1906,7 +1906,9 @@ async function ecrireRapportQualite(
    * traduction, suffit à le rompre. La fonction sœur filtrait déjà ; celle-ci ne le faisait
    * pas, et deux agrégats du même document ne peuvent pas répondre à deux règles.
    */
-  const verdicts = await prisma.verdict.findMany({ where: { runId, language: locale } });
+  const verdicts = await prisma.verdict.findMany({
+    where: { runId, language: locale, NOT: { targetId: { contains: ":refus:" } } },
+  });
 
   const tous = await loadJudges(
     prisma,
@@ -2246,7 +2248,7 @@ async function archiverRapportLocale(
   const { editionPourLocale } = await import("./fabrication");
   const edition = await editionPourLocale(deps, runId, ctx);
   const verdicts = await prisma.verdict.findMany({
-    where: { runId, language: locale },
+    where: { runId, language: locale, NOT: { targetId: { contains: ":refus:" } } },
     orderBy: { createdAt: "asc" },
   });
   const report = buildQualityReport({

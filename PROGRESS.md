@@ -1244,6 +1244,11 @@ Décisions : D-173 corrigé et complété. Dette : point 7 (`maxCostUsd` dans le
 
 Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
 
+## 3.5-b — sommaire, promesse, début, retrait (branche claude/tache-3-5b-sommaire-debut)
+
+Fait : refus du sommaire / de la promesse à CHECKPOINT-1 dans le même run (`rejouerEtapes`), accord « début » (`CHECKPOINT-DEBUT`), `approve-checkpoint.partie`, commande `remove-remark`, refus d'une remarque citant un nom d'inspiration (règle partagée), `readySteps` attend les ancêtres rejoués, correctif `$&` de edits.ts, routage réel de A1. Test d'intégration `sommaire-debut.integration.test.ts` ajouté à la porte.
+Décisions : D-182. Dette : texte Studio de CHECKPOINT-DEBUT, écran de retrait, introduction provisoire (fiche à part).
+
 ## 3.8i — raccordement styles, papiers et Réglages (PR 31)
 
 Fait : source unique des styles (registre commun) et des papiers (gardée contre le moteur), anciennes clés de brouillon migrées, Nouveau livre lit les Réglages (message si illisibles), essais Playwright complétés. Décisions : D-3.8i-c. Dette : pas de réglage « nombre de mots » ; format poche en attente de la PR 39 ; e-mail d'alerte toujours non branché.
@@ -1251,3 +1256,9 @@ Fait : source unique des styles (registre commun) et des papiers (gardée contre
 ## 6.8 — corrections PR 39 (routine)
 
 Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, encre à 7,14 mm) avec test d'encre du folio sur les quatre formats ; message clair au-delà de 700 pages ; contrôles rouges aux paliers 200 et 450 pages ; `zoneTexteMm` supprimée ; quatre modèles dessinés au poche (textes courts, aucun refus toléré) ; liste des formats non recopiée (`lancer`) ; poche ajouté au test worker ; marges et `figureMaxIn` figés pour les trois anciens formats ; quatrième du poche composée avec de vrais textes. Décisions : D-174 complété. Dette : protection des schémas non branchée (6.2-B2) ; estimation des pages selon le format (6.10).
+
+## 3.5-b — corrections PR 47 (sommaire et début refusés dans le même run)
+
+- Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
+- Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
+- Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.

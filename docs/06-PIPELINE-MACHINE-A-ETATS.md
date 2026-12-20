@@ -12,6 +12,8 @@ pending ──► running ──► done
 Run : running ──► paused_quota | paused_user ──► running ──► completed | failed | cancelled
 ```
 
+Exception `done → pending` : refuser le sommaire, la promesse (à CHECKPOINT-1) ou le début (à CHECKPOINT-DEBUT) remet en attente, dans le MÊME run et une seule transaction, les étapes concernées (`rejouerEtapes`), même `done`, `failed` ou `skipped` ; leurs réponses déjà payées sont neutralisées, et une étape remise en attente ne part pas tant qu'un ancêtre attend, tourne, est `failed` ou `skipped`. Aucune étape `running` ne peut être remise en attente (le refus est alors rejeté, rien n'est changé).
+
 Règles : une étape ne démarre que si ses dépendances sont `done` ; toute étape est idempotente par `inputHash` (doc 04) ; le worker qui redémarre remet les `running` orphelins en `pending` puis reprend le DAG — c'est le test de robustesse n°1 (doc 16).
 
 ## 2. Le DAG type (génération complète, moule non-fiction)
@@ -29,6 +31,9 @@ S1 carte-identité → S2 compilation des 57 prompts → VÉRIF-PROMPTS (doc 07 
   → pour chaque chapitre i (SÉQUENTIEL) :
         E2 ouverture → E3 rédaction → E4 résumé continuité
         → boucle qualité : [juges du chapitre en ∥] → si échec : W1/W2/W3 ciblées → re-juges (max 3)
+        → [CHECKPOINT-DEBUT optionnel, après le chapitre 1 seulement (accord « début », `checkpointTrial`) :
+           validation humaine du début ; les gabarits de moule du chapitre 1 et le chapitre 2 l'attendent ;
+           absent du plan par défaut]
   → E7 titres ∥ E8 tension narrative ∥ E10 phrases-choc (passes globales)
   → E5 introduction → E6 conclusion → E0 préambule → E9 essentiel
   → LEXIQUE (généré depuis GlossaryEntry approuvées) → juges sur les nouvelles pièces
