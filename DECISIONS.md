@@ -8186,6 +8186,19 @@ Non fait ou non branché :
 8. Double application : le `before` posé n'existe plus après application (élargi au besoin), donc rejouer le plan ne change rien.
 9. Tests ajoutés pour toutes les règles listées ; limites écrites en tête du module (espace entre nombres, variantes typographiques non signalées). Limite connue : deux corrections très proches dont les `before` élargis se recouvrent peuvent échouer à l'application ; `verifierCorrections` le signale (`echoue`).
 
+**Second passage (PR 56, 20/12/2026).** Principe : dans le doute, le module refuse et signale.
+
+1. Dates lues sur la ligne après remplacement ; toute date qui touche la zone remplacée est contrôlée en entier (jour, mois, année d'une même date des faits). Mois seul ou abrégé = date partielle ; « may », « mars » (et « sept », écart : mot courant en français, sauf avec un point) ne comptent que près d'un nombre ou après en/in/de/of/le. Les nombres d'une date des faits ne prouvent pas un nombre hors date (seules leurs années restent utilisables). Autre langue que fr/en : nombre de jour ou année à côté d'un mot nouveau refusé.
+2. Garde « déjà en place » seulement si `after.length > before.length`.
+3. Suppression refusée (`phrase-incomplete`) si guillemets (« », “ ”, ") ou parenthèses non équilibrés dans le passage supprimé.
+4. Élisions c, s, j, m, t, qu admises en début de phrase.
+5. Suppression refusée avant un tiret (incise), et pour une citation finissant par « ! » ou « ? » hors français.
+6. Ponctuation finale : fermants différents, point d'abréviation perdu (« J.-C. »), double point : refusé (`phrase-incomplete`).
+7. Le trait d'union compte comme une lettre aux bords (« Dupont-Martin », « 1939-1945 »).
+8. Espaces aux bords du passage ignorées ; date ISO avec heure lue.
+9. Zones élargies qui se touchent : la seconde n'est pas posée, signalée en `chevauchement`.
+10. Tests ajoutés, prouvés en retirant la règle (ambiguïté de date, nombre prolongé à droite).
+
 ## D-191 — 5.5-A2 : citations et copies comparées aux sources enregistrées
 
 - **Quoi** : `apps/worker/src/clarte/citations-sources.ts`, module pur. Il compare les passages cités du livre (guillemets `«»`, `“”`, `""`, blocs `>`, au moins 5 mots) aux citations enregistrées des sources (`Fact.sourceQuote`). Un passage est exact, déformé (4 mots consécutifs communs et 70 % de sous-suite commune) ou non rattaché. Il cherche aussi les copies hors guillemets (25 mots consécutifs).

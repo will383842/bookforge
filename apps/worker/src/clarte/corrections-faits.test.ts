@@ -1412,3 +1412,31 @@ describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
     expect(plan.corrections).toHaveLength(2);
   });
 });
+
+describe("PR 56 second passage, point 10 : tests qui rougissent quand on retire leur règle", () => {
+  it("date en chiffres ambiguë (03/04/2021) hors français : refusée, motif valeur-absente", () => {
+    const faits = [fait("d", "The bridge opened on 3 April 2021.")];
+    const p = sur(
+      "Start. The bridge opened on 05/06/2020. End.",
+      { claim: "05/06/2020", suggestedText: "03/04/2021" },
+      faits,
+      "en",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    expect(p.nonCorriges[0]?.detail).toContain("ambiguë");
+  });
+  it("nombre prolongé à droite : « 1 » dans « 1 200 » n'est pas trouvé", () => {
+    const p = sur("Début. Il gagne 1 200 euros. Fin.", { claim: "1", suggestedText: "2" }, [
+      fait("g", "Il gagne 2 euros."),
+    ]);
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
+  });
+  it("nombre prolongé à droite par une décimale : « 5 » dans « 5,5 »", () => {
+    const p = sur("Début. Il mesure 5,5 mètres. Fin.", { claim: "5", suggestedText: "6" }, [
+      fait("g", "Il mesure 6 mètres."),
+    ]);
+    expect(p.corrections).toEqual([]);
+  });
+});
