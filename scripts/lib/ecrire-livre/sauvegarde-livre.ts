@@ -95,6 +95,12 @@ export interface OptionsSauvegardeLivre {
   paiement: () => Promise<"api" | "forfait">;
   /** La dépense de la sauvegarde vérifiée, lue avant et après la copie (base de l'enveloppe). */
   noterSauvegarde: (depenseNano: bigint) => void;
+  /**
+   * Nombre de réserves (donc d'appels payants possibles) faites par CE processus, lu à la garde ;
+   * `null` ou absent = inconnu. Zéro prouve qu'aucun appel n'est parti depuis la marque : la fin du
+   * passage ferme alors ses marques même sans fin « propre » (PR 63, 2e passage, point 4).
+   */
+  appelsLances?: () => number | null;
   avertir?: (message: string) => void;
   programmer?: (fn: () => void, ms: number) => () => void;
   attendre?: (ms: number) => Promise<void>;
@@ -274,8 +280,11 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
 
     async sauvegarderFin({ finale, propre }): Promise<boolean> {
       const ok = await sauvegardeur.fin({ finale });
-      if (ok && propre) {
-        // Fin propre (aucun appel en vol) : TOUTES les marques du passage se ferment.
+      // Fin propre (aucun appel en vol), OU preuve par le compteur de la garde qu'aucun appel payant
+      // n'est parti depuis la marque. Dans le doute (compteur absent), la marque reste ouverte.
+      const aucunAppel = o.appelsLances?.() === 0;
+      if (ok && (propre || aucunAppel)) {
+        // TOUTES les marques du passage se ferment.
         for (const archive of marques) {
           try {
             await o.depot.fermerOuverture(o.livre, archive, o.passage);

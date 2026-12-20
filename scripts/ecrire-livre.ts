@@ -169,6 +169,7 @@ function monterSauvegarde(options: {
   passage: number;
   paiement: () => Promise<"api" | "forfait">;
   noterSauvegarde: (depenseNano: bigint) => void;
+  appelsLances?: () => number | null;
   derniere?: string | null;
   commitEnregistre?: string | null;
 }): SauvegardeLivre {
@@ -193,6 +194,7 @@ function monterSauvegarde(options: {
     },
     paiement: options.paiement,
     noterSauvegarde: options.noterSauvegarde,
+    ...(options.appelsLances === undefined ? {} : { appelsLances: options.appelsLances }),
     avertir: (m) => process.stderr.write(`Avertissement : ${m}\n`),
   });
 }
@@ -346,7 +348,8 @@ async function ecrire(): Promise<number> {
     // (échéance, demande en attente) entoure pourtant chaque appel.
     // Sauvegarde du livre : l'enveloppe de 6 $ de la garde demande une sauvegarde par ce port.
     let sauvegarde: SauvegardeLivre | null = null;
-    const interne: GardeDepense & Partial<Pick<GardeDepenseAvecEnveloppe, "noterSauvegarde">> =
+    const interne: GardeDepense &
+      Partial<Pick<GardeDepenseAvecEnveloppe, "noterSauvegarde" | "appelsLances">> =
       p.paiement === "forfait"
         ? { dernierRefus: null, reserver: async () => "forfait", solder: async () => {} }
         : creerGardeDepense(prisma, {
@@ -362,6 +365,8 @@ async function ecrire(): Promise<number> {
       passage: e.passage,
       paiement: async () => (p.paiement === "forfait" ? "forfait" : "api"),
       noterSauvegarde: (n) => interne.noterSauvegarde?.(n),
+      // Forfait : pas de réserve, donc pas de compteur (inconnu = marques laissées ouvertes).
+      appelsLances: () => interne.appelsLances?.() ?? null,
       derniere: reprise.derniere,
       commitEnregistre: reprise.commitLivre,
     });

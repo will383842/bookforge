@@ -1115,3 +1115,68 @@ describe("PR 63 (2e passage) point 2 : la base de l'enveloppe suit le plus petit
     expect(notee <= contenu).toBe(true);
   }, 300_000);
 });
+
+/**
+ * PR 63, deuxième passage, point 4 : une reprise qui ne lance AUCUN appel payant ferme ses marques,
+ * même si elle sort sans fin « propre » ; sinon dix reprises vides épuisent 60 $ fictifs. La preuve
+ * est le compteur de la garde (réservations faites par ce processus) ; dans le doute, la marque
+ * reste ouverte.
+ */
+describe("PR 63 (2e passage) point 4 : reprise sans aucun appel payant", () => {
+  it("cinq reprises vides après une coupure = une seule provision", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    await payer(creerGardeDepense(db, { bookId: livre }), runId, 3n * D, 3n * D);
+    await perdreLaMachine(db); // coupure
+
+    for (let n = 2; n <= 6; n += 1) {
+      // Étape « Reprendre », puis étape « Écrire » qui sort sans fin propre et sans appel.
+      const rep = glue(db, options, livre, n, depot);
+      await rep.reprendre({ dejaCommence: true });
+      const gardeVide = creerGardeDepense(db, { bookId: livre });
+      const ecr = glue(db, options, livre, n, depot, {
+        derniere: rep.derniere,
+        commitEnregistre: rep.commitDuLivre(),
+        appelsLances: () => gardeVide.appelsLances(),
+      });
+      await ecr.ouvrir();
+      expect(await ecr.sauvegarderFin({ finale: false, propre: false })).toBe(true);
+      await perdreLaMachine(db); // le job suivant repart d'une base vide
+    }
+    const dernier = glue(db, options, livre, 7, depot);
+    await dernier.reprendre({ dejaCommence: true });
+    expect(await depenseIncertaine(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+    // Dépense réelle 3 $ (perdue avec la coupure), connue : la provision unique de 6 $.
+    expect(await depenseTotaleNano(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+  }, 600_000);
+
+  it("un appel lancé : les marques restent ouvertes, la coupure suivante est provisionnée", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const garde = creerGardeDepense(db, { bookId: livre });
+    const p1 = glue(db, options, livre, 1, depot, { appelsLances: () => garde.appelsLances() });
+    await p1.ouvrir();
+    const reel = await payer(garde, runId, 3n * D, 3n * D);
+    expect(await p1.sauvegarderFin({ finale: false, propre: false })).toBe(true);
+    expect((await depot.listerOuvertures(livre)).some((o) => !o.fermee)).toBe(true);
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot);
+    await p2.reprendre({ dejaCommence: true });
+    expect((await depenseTotaleNano(db, livre)) >= reel).toBe(true);
+    expect(await depenseIncertaine(db, livre)).toBeGreaterThan(0n);
+  }, 300_000);
+
+  it("compteur inconnu : dans le doute, les marques restent ouvertes", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    expect(await p1.sauvegarderFin({ finale: false, propre: false })).toBe(true);
+    expect((await depot.listerOuvertures(livre)).some((o) => !o.fermee)).toBe(true);
+  }, 240_000);
+});

@@ -234,6 +234,12 @@ export async function ajouterProvisions(
 export type GardeDepenseAvecEnveloppe = GardeDepense & {
   /** La base de l'enveloppe : le plus petit des montants lus avant et après la copie, ligne par ligne (`baseSure`). */
   noterSauvegarde(depenseNano: bigint): void;
+  /**
+   * Le nombre de réserves faites par ce processus (un appel payant peut avoir été lancé pour chacune ;
+   * une réserve dont le résultat est inconnu compte aussi). Zéro prouve qu'aucun appel n'est parti
+   * depuis le démarrage : la fin du passage peut alors fermer ses marques (PR 63, 2e passage, point 4).
+   */
+  appelsLances(): number;
 };
 
 export function creerGardeDepense(
@@ -243,6 +249,7 @@ export function creerGardeDepense(
   let depenseALaSauvegarde: bigint | null = null;
   const maintenant = options.now ?? ((): Date => new Date());
   let dernierRefus: MotifGarde | null = null;
+  let reservesFaites = 0;
 
   const refuser = (erreur: ErreurGarde): ErreurGarde => {
     dernierRefus = erreur.motifGarde;
@@ -318,6 +325,8 @@ export function creerGardeDepense(
       depenseALaSauvegarde = depenseNano;
     },
 
+    appelsLances: () => reservesFaites,
+
     async reserver(demande: DemandeReserve): Promise<string> {
       if (options.echeance !== undefined && maintenant() > options.echeance) {
         throw refuser(erreurMotif("echeance"));
@@ -325,6 +334,7 @@ export function creerGardeDepense(
       for (let tour = 1; ; tour += 1) {
         try {
           const id = await reserverUneFois(demande);
+          reservesFaites += 1;
           // PR 63, point 7 : une réserve UNIQUE plus grande que l'enveloppe passe sans archive
           // (rien n'était à sauvegarder). Elle est donc sauvegardée APRÈS son écriture et AVANT
           // l'appel : l'archive la connaît. Sauvegarde impossible : la réserve est rendue, aucun appel.
@@ -361,6 +371,8 @@ export function creerGardeDepense(
             if (sauvee) continue;
             throw refuser(erreurMotif("reserve_impossible"));
           }
+          // Une erreur qui n'est pas un refus de la garde : on ne sait pas si la réserve est écrite.
+          if (!(erreur instanceof ErreurGarde)) reservesFaites += 1;
           throw refuser(erreur instanceof ErreurGarde ? erreur : erreurMotif("reserve_impossible"));
         }
       }
