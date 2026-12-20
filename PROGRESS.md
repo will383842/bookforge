@@ -1217,3 +1217,8 @@ Décisions : D-173 corrigé et complété. Dette : point 7 (`maxCostUsd` dans le
 ## 3.8e — corrections PR 25 (routine)
 
 Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
+
+## 3.5-b — sommaire, promesse, début, retrait (branche claude/tache-3-5b-sommaire-debut)
+
+Fait : refus du sommaire / de la promesse à CHECKPOINT-1 dans le même run (`rejouerEtapes`), accord « début » (`CHECKPOINT-DEBUT`), `approve-checkpoint.partie`, commande `remove-remark`, refus d'une remarque citant un nom d'inspiration (règle partagée), `readySteps` attend les ancêtres rejoués, correctif `$&` de edits.ts, routage réel de A1. Test d'intégration `sommaire-debut.integration.test.ts` ajouté à la porte.
+Décisions : D-182. Dette : texte Studio de CHECKPOINT-DEBUT, écran de retrait, introduction provisoire (fiche à part).

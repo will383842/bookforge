@@ -631,6 +631,58 @@ export async function markStep(
   });
 }
 
+/** Le client d'une transaction Prisma (ce que reçoit `$transaction(async (tx) => …)`). */
+export type ClientTransaction = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+
+/**
+ * REJOUE des étapes : `done`, `failed` ou `skipped` redeviennent `pending`, avec `attempt: 0`,
+ * `error`, `inputHash` et `output` nuls (3.5-b).
+ *
+ * C'est la SEULE fonction autorisée à faire `done → pending` (docs/06 §1 : la machine à états
+ * l'interdit, et `markStep` le refuse toujours). Elle ne le fait que dans la transaction de
+ * l'appelant, sous un verrou sur le run, et jamais s'il reste une étape `running` dans ce
+ * run : on ne remet pas en attente ce qu'un exécuteur est en train de produire.
+ *
+ * Rend `{ ok: false, enCours }` sans rien écrire, ou `{ ok: true, remises }` (les clés
+ * réellement remises, dans l'ordre demandé, sans les clés absentes du run).
+ */
+export async function rejouerEtapes(
+  tx: ClientTransaction,
+  runId: string,
+  cles: readonly string[],
+): Promise<{ ok: true; remises: string[] } | { ok: false; enCours: string[] }> {
+  await tx.$queryRaw`SELECT id FROM "PipelineRun" WHERE id = ${runId} FOR UPDATE`;
+  const enCours = await tx.stepState.findMany({
+    where: { runId, status: "running" },
+    select: { stepKey: true },
+    orderBy: { stepKey: "asc" },
+  });
+  if (enCours.length > 0) return { ok: false, enCours: enCours.map((e) => e.stepKey) };
+
+  const presentes = new Set(
+    (
+      await tx.stepState.findMany({
+        where: { runId, stepKey: { in: [...cles] } },
+        select: { stepKey: true },
+      })
+    ).map((e) => e.stepKey),
+  );
+  const remises = cles.filter((cle) => presentes.has(cle));
+  // SQL direct : mettre une colonne `Json` à NULL passe par `Prisma.DbNull`, que ce paquet
+  // n'exporte pas ; et l'écriture reste ainsi lisible d'un seul regard.
+  if (remises.length > 0) {
+    await tx.$executeRaw`
+      UPDATE "StepState"
+         SET "status" = 'pending', "attempt" = 0, "error" = NULL, "inputHash" = NULL,
+             "output" = NULL, "artifactRef" = NULL, "startedAt" = NULL, "endedAt" = NULL,
+             "updatedAt" = now()
+       WHERE "runId" = ${runId}
+         AND "stepKey" = ANY(${remises}::text[])
+         AND "status" IN ('done', 'failed', 'skipped')`;
+  }
+  return { ok: true, remises };
+}
+
 /**
  * PREND une étape de façon atomique, ou déclare qu'un autre l'a déjà prise.
  *

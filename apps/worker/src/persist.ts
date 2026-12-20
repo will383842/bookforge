@@ -437,6 +437,12 @@ const PERSISTEURS: Readonly<Record<string, Persister>> = Object.freeze({
         ids.push(ligne.id);
       }
     }
+    // Une bible REFAITE (refus du sommaire, 3.5-b) remplace l'ancienne : un terme que la
+    // nouvelle bible n'a plus ne reste pas dans le lexique. Un terme déjà APPROUVÉ par
+    // l'humain (ADR-9) n'est jamais retiré en silence.
+    await prisma.glossaryEntry.deleteMany({
+      where: { bookId, language: locale, approved: false, id: { notIn: ids } },
+    });
     return { type: "bible", ids: [bookId, ...ids] };
   },
 

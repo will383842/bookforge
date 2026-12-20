@@ -1,0 +1,732 @@
+/**
+ * 3.5-b — REFUSER LE SOMMAIRE, LA PROMESSE OU LE DÉBUT, DANS LE MÊME RUN — contre une vraie base,
+ * avec une passerelle ESPION (aucun appel payant : elle ne rend jamais de réponse).
+ *
+ * Sans base joignable, chaque test s'arrête par `ctx.skip` et apparaît IGNORÉ (docs/16 §1) ;
+ * la porte `gate.yml` exige qu'il ne le soit pas.
+ */
+
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
+import {
+  createLogger,
+  errorMessage,
+  readySteps,
+  type CommandPayload,
+  type RunPlanStep,
+} from "@bookforge/shared";
+import type { LlmGateway, LlmRequest, LlmResult } from "@bookforge/llm";
+import { runSeeds, type PrismaClient } from "@bookforge/db";
+import {
+  createTestClient,
+  ensureTestDatabase,
+  migrateTestDatabase,
+  resetTestDatabase,
+} from "@bookforge/db/testing";
+import { loadTemplates } from "@bookforge/prompts";
+import { launchRun, loadRun, markRun, rejouerEtapes } from "./run";
+import { traiterProchaineCommande, type CommandDeps } from "./commands";
+import { buildContext, executeStep, upsertPiece, type ExecutorDeps } from "./execute";
+import { persistStepOutput } from "./persist";
+import { MESSAGE_INSPIRATION } from "./remarques";
+
+const log = createLogger({ name: "sommaire-debut-integration", level: "fatal" });
+
+let prisma: PrismaClient | undefined;
+let socleErreur: string | undefined;
+let personaId: string | undefined;
+let moldId: string | undefined;
+let compteur = 0;
+let relances: string[] = [];
+
+function exige<T>(ctx: TestContext, valeur: T | undefined, quoi: string): T {
+  if (socleErreur !== undefined) ctx.skip(socleErreur);
+  if (valeur === undefined) ctx.skip(`${quoi} indisponible`);
+  return valeur as T;
+}
+
+function deps(): CommandDeps {
+  if (prisma === undefined) throw new Error("base annoncée disponible mais client absent");
+  return {
+    prisma,
+    log,
+    relancer: async (runId) => {
+      relances.push(runId);
+    },
+  };
+}
+
+beforeAll(async () => {
+  if (!(await ensureTestDatabase())) {
+    socleErreur = "base de test injoignable (docker compose up -d)";
+    return;
+  }
+  try {
+    migrateTestDatabase();
+    prisma = createTestClient();
+    await resetTestDatabase(prisma);
+    await runSeeds(prisma, { onWarning: () => {} });
+    personaId = (await prisma.authorPersona.findFirstOrThrow({ select: { id: true } })).id;
+    moldId = (await prisma.mold.findFirstOrThrow({ where: { key: "guide" }, select: { id: true } }))
+      .id;
+  } catch (erreur) {
+    socleErreur = `socle de test indisponible : ${errorMessage(erreur)}`;
+  }
+}, 240_000);
+
+afterAll(async () => {
+  await prisma?.$disconnect();
+});
+
+/** Passerelle espion : enregistre chaque demande, ne rend jamais de réponse (aucun coût). */
+function espion(): { gateway: LlmGateway; demandes: { stepKey: string; texte: string }[] } {
+  const demandes: { stepKey: string; texte: string }[] = [];
+  const gateway: LlmGateway = {
+    async run<T>(request: LlmRequest): Promise<LlmResult<T>> {
+      demandes.push({ stepKey: request.meta?.stepKey ?? "?", texte: request.compiled });
+      return {
+        ok: false,
+        failure: { kind: "quota_exhausted", message: "espion : aucune réponse" },
+        usage: { durationMs: 0, resolvedModel: "espion", fellBack: false, schemaRetries: 0 },
+      } as LlmResult<T>;
+    },
+  };
+  return { gateway, demandes };
+}
+
+function executeur(client: PrismaClient, gateway: LlmGateway): ExecutorDeps {
+  return {
+    prisma: client,
+    gateway,
+    templates: new Map(loadTemplates().map((t) => [t.key, t])),
+    log,
+  };
+}
+
+interface Options {
+  checkpointToc?: boolean;
+  checkpointTrial?: boolean;
+  launchBrief?: unknown;
+}
+
+async function livre(client: PrismaClient, options: Options = {}): Promise<string> {
+  compteur += 1;
+  const book = await client.book.create({
+    data: {
+      title: `Livre sommaire-début n°${compteur}`,
+      personaId: personaId ?? "",
+      moldId: moldId ?? "",
+      audience: "grand-public",
+      sliders: { technicite: 40, ton: 55, densite: 50, humour: 25 },
+      brand: "aucune",
+      targetWords: 6_000,
+      forcedChapters: 3,
+      locales: ["fr"],
+      formats: ["ebook"],
+      status: "draft",
+      checkpointToc: options.checkpointToc ?? false,
+      checkpointTrial: options.checkpointTrial ?? false,
+      ...(options.launchBrief === undefined ? {} : { launchBrief: options.launchBrief as never }),
+    },
+    select: { id: true },
+  });
+  return book.id;
+}
+
+/** Les clés d'étape d'où dépend `cle` (fermeture), `cle` comprise. */
+function amont(steps: readonly RunPlanStep[], cle: string): Set<string> {
+  const parCle = new Map(steps.map((s) => [s.key, s]));
+  const vus = new Set<string>();
+  const descendre = (k: string): void => {
+    if (vus.has(k)) return;
+    vus.add(k);
+    for (const d of parCle.get(k)?.dependsOn ?? []) descendre(d);
+  };
+  descendre(cle);
+  return vus;
+}
+
+/** Un run arrêté à une porte : tout ce qui la précède est `done` (avec une sortie), la porte attend. */
+async function runALaPorte(
+  client: PrismaClient,
+  bookId: string,
+  porte: string,
+): Promise<{ runId: string; editionId: string; plan: RunPlanStep[] }> {
+  const { runId, plan } = await launchRun(client, { bookId });
+  const avant = amont(plan.steps, porte);
+  avant.delete(porte);
+  for (const cle of avant) {
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: cle } },
+      data: {
+        status: "done",
+        attempt: 1,
+        inputHash: `h-${cle}`,
+        output: { texte: `sortie de ${cle}` } as never,
+      },
+    });
+  }
+  await markRun(client, runId, "paused_user", "attente de validation humaine (ADR-9)");
+  const run = await client.pipelineRun.findUniqueOrThrow({
+    where: { id: runId },
+    select: { editionId: true },
+  });
+  return { runId, editionId: run.editionId ?? "", plan: plan.steps };
+}
+
+async function commande(client: PrismaClient, payload: CommandPayload) {
+  await client.commandQueue.create({
+    data: { command: payload.command, payload: payload as never, status: "pending" },
+  });
+  const traitee = await traiterProchaineCommande(deps());
+  if (traitee === undefined) throw new Error("aucune commande traitée");
+  return traitee.outcome;
+}
+
+const SOMMAIRE = ["A1:candidat:1", "A1:candidat:2", "A1:candidat:3", "A2", "A3", "A4", "A5", "E1"];
+const etats = async (client: PrismaClient, runId: string, cles: readonly string[]) =>
+  client.stepState.findMany({ where: { runId, stepKey: { in: [...cles] } } });
+const scopeDe = async (client: PrismaClient, runId: string) =>
+  (await client.pipelineRun.findUniqueOrThrow({ where: { id: runId }, select: { scope: true } }))
+    .scope as {
+    remarques?: { id: string; cible: string; chapitre?: number; texte: string }[];
+  } | null;
+
+async function etape(client: PrismaClient, runId: string, key: string): Promise<RunPlanStep> {
+  const snapshot = await loadRun(client, runId);
+  const trouvee = snapshot.plan.steps.find((s) => s.key === key);
+  if (trouvee === undefined) throw new Error(`étape ${key} absente du plan`);
+  return trouvee;
+}
+
+describe("refuser le SOMMAIRE à CHECKPOINT-1 : même run, une transaction", () => {
+  it("remet A1 (les trois), A2, A3, A4, A5 et E1 en attente ; la recherche reste intacte ; rien n'est annulé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    relances = [];
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+      note: "Plus de chapitres pratiques, moins de théorie.",
+    });
+    expect(sortie.status).not.toBe("failed");
+    // Le message dit ce qui n'est PAS refait : la recherche n'est pas payée deux fois.
+    expect(sortie.message).toMatch(/recherche/i);
+
+    // Même run, repris ; aucun autre run ; l'édition n'est pas remplacée.
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("running");
+    expect((await client.edition.findUniqueOrThrow({ where: { id: editionId } })).status).not.toBe(
+      "superseded",
+    );
+    expect(relances).toEqual([runId]);
+
+    for (const e of await etats(client, runId, SOMMAIRE)) {
+      expect(e.status, e.stepKey).toBe("pending");
+      expect(e.attempt, e.stepKey).toBe(0);
+      expect(e.inputHash, e.stepKey).toBeNull();
+      expect(e.output, e.stepKey).toBeNull();
+      expect(e.error, e.stepKey).toBeNull();
+    }
+    for (const e of await etats(client, runId, ["R1", "R2", "R3", "R4", "R5", "S5", "S3"])) {
+      expect(e.status, e.stepKey).toBe("done");
+      expect(e.inputHash, e.stepKey).toBe(`h-${e.stepKey}`);
+    }
+    const remarques = (await scopeDe(client, runId))?.remarques ?? [];
+    expect(remarques).toHaveLength(1);
+    expect(remarques[0]).toMatchObject({
+      cible: "sommaire",
+      texte: "Plus de chapitres pratiques, moins de théorie.",
+    });
+  });
+
+  it("la remarque figure dans la demande réellement envoyée à A1 et à A4, et la recherche n'est pas rappelée", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const texte = "Garde sept chapitres, pas dix.";
+    await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+      note: texte,
+    });
+
+    // Le moteur a refait A2 et A3 entre-temps : A4 lit leurs sorties neuves.
+    for (const [cle, sortie] of [
+      ["A2", { toc: [] }],
+      ["A3", { bible: "bible" }],
+    ] as const) {
+      await client.stepState.update({
+        where: { runId_stepKey: { runId, stepKey: cle } },
+        data: { status: "done", output: sortie as never },
+      });
+    }
+    const { gateway, demandes } = espion();
+    const d = executeur(client, gateway);
+    for (const cle of ["A1:candidat:1", "A4"]) {
+      try {
+        await executeStep(d, runId, await etape(client, runId, cle));
+      } catch {
+        // une sortie amont fictive peut manquer : seule la demande envoyée compte ici
+      }
+    }
+    const par = (cle: string) => demandes.find((x) => x.stepKey === cle)?.texte;
+    expect(par("A1:candidat:1"), "A1 a été envoyée").toBeDefined();
+    expect(par("A1:candidat:1")).toContain(`« ${texte} »`);
+    expect(par("A4"), "A4 a été envoyée").toBeDefined();
+    expect(par("A4")).toContain(`« ${texte} »`);
+    // La recherche n'est pas rappelée : R1 est `done`, donc jamais choisie par le moteur.
+    const snapshot = await loadRun(client, runId);
+    const prets = readySteps(snapshot.plan.steps, snapshot.states).map((e) => e.key);
+    expect(prets.some((cle) => /^R\d/.test(cle))).toBe(false);
+  });
+
+  it("deux refus de suite : les deux remarques sont gardées, les étapes sont remises une seconde fois", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+      note: "PREMIÈRE",
+    });
+    // Le moteur refait le sommaire : tout est de nouveau `done`, puis le run attend la porte.
+    await client.stepState.updateMany({
+      where: { runId, stepKey: { in: SOMMAIRE } },
+      data: { status: "done", attempt: 1, inputHash: "neuf", output: { ok: true } as never },
+    });
+    await markRun(client, runId, "paused_user", "attente de validation humaine (ADR-9)");
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+      note: "SECONDE",
+    });
+    expect(sortie.status).not.toBe("failed");
+    expect((await scopeDe(client, runId))?.remarques?.map((r) => r.texte)).toEqual([
+      "PREMIÈRE",
+      "SECONDE",
+    ]);
+    for (const e of await etats(client, runId, SOMMAIRE))
+      expect(e.status, e.stepKey).toBe("pending");
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+  });
+
+  it("refus pendant une étape en cours : refus propre, rien n'est touché", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "R5" } },
+      data: { status: "running" },
+    });
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+      note: "Trop long.",
+    });
+    expect(sortie.status).toBe("failed");
+    expect(sortie.message).toMatch(/en cours/i);
+    expect((await scopeDe(client, runId))?.remarques ?? []).toEqual([]);
+    expect((await etats(client, runId, ["A2"]))[0]?.status).toBe("done");
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+  });
+
+  it("refuser sans dire quoi changer est refusé : rien ne serait différent", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+    });
+    expect(sortie.status).toBe("failed");
+    expect((await etats(client, runId, ["A2"]))[0]?.status).toBe("done");
+  });
+});
+
+describe("refuser la PROMESSE à CHECKPOINT-1", () => {
+  it("remet S5 et le sommaire en attente ; R1 à R6 ne sont pas refaites ; A1 attend la nouvelle promesse", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "promesse",
+      note: "La promesse doit parler d'argent gagné, pas de temps gagné.",
+    });
+    expect(sortie.status).not.toBe("failed");
+    expect(sortie.message).toMatch(/recherche/i);
+
+    for (const e of await etats(client, runId, ["S5", ...SOMMAIRE])) {
+      expect(e.status, e.stepKey).toBe("pending");
+      expect(e.output, e.stepKey).toBeNull();
+    }
+    for (const e of await etats(client, runId, ["R1", "R2", "R3", "R4", "R5"])) {
+      expect(e.status, e.stepKey).toBe("done");
+    }
+    expect((await scopeDe(client, runId))?.remarques?.[0]).toMatchObject({ cible: "promesse" });
+
+    // Ordre : tant que S5 attend, aucune étape qui en descend (A1 ne dépend que de R1 à R6) ne part.
+    const snapshot = await loadRun(client, runId);
+    const prets = readySteps(snapshot.plan.steps, snapshot.states).map((s) => s.key);
+    expect(prets).toEqual(["S5"]);
+  });
+});
+
+describe("rejouerEtapes (run.ts)", () => {
+  it("remet `done`, `failed` et `skipped` à `pending`, vide tout, refuse s'il y a une étape en cours", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "A2" } },
+      data: { status: "failed", error: "boum" },
+    });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "A3" } },
+      data: { status: "skipped" },
+    });
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "R5" } },
+      data: { status: "running" },
+    });
+
+    const refus = await client.$transaction((tx) => rejouerEtapes(tx, runId, ["A2", "A3", "A4"]));
+    expect(refus).toEqual({ ok: false, enCours: ["R5"] });
+    expect((await etats(client, runId, ["A4"]))[0]?.status).toBe("done");
+
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "R5" } },
+      data: { status: "done" },
+    });
+    const ok = await client.$transaction((tx) => rejouerEtapes(tx, runId, ["A2", "A3", "A4"]));
+    expect(ok).toEqual({ ok: true, remises: ["A2", "A3", "A4"] });
+    for (const e of await etats(client, runId, ["A2", "A3", "A4"])) {
+      expect(e).toMatchObject({
+        status: "pending",
+        attempt: 0,
+        inputHash: null,
+        output: null,
+        error: null,
+      });
+    }
+  });
+});
+
+describe("les persisteurs de A3 et A4 REMPLACENT leurs lignes au lieu de les doubler", () => {
+  it("A4 deux fois = trois chapitres ; A3 deux fois = le lexique du second passage, sans terme périmé (sauf approuvé)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, plan } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const base = { prisma: client, runId, bookId, locale: "fr", pieces: [], chapterCount: 3 };
+    const tpl = (key: string) => ({ key }) as never;
+    const brief = (t: string) => ({
+      briefs: [1, 2, 3].map((p) => ({
+        position: p,
+        workingTitle: `${t} ${p}`,
+        brief: { objectif: t },
+      })),
+    });
+    await persistStepOutput({
+      ...base,
+      step: plan.find((s) => s.key === "A4") as RunPlanStep,
+      template: tpl("A4-briefs-chapitres"),
+      output: brief("Ancien"),
+    });
+    await persistStepOutput({
+      ...base,
+      step: plan.find((s) => s.key === "A4") as RunPlanStep,
+      template: tpl("A4-briefs-chapitres"),
+      output: brief("Nouveau"),
+    });
+    const chapitres = await client.chapter.findMany({
+      where: { bookId, language: "fr" },
+      orderBy: { position: "asc" },
+    });
+    expect(chapitres).toHaveLength(3);
+    expect(chapitres.map((c) => c.title)).toEqual(["Nouveau 1", "Nouveau 2", "Nouveau 3"]);
+
+    const a3 = (termes: string[]) => ({
+      glossary: termes.map((term) => ({ term, definition: `def ${term}`, chapterPositions: [1] })),
+    });
+    const stepA3 = plan.find((s) => s.key === "A3") as RunPlanStep;
+    await persistStepOutput({
+      ...base,
+      step: stepA3,
+      template: tpl("A3-bible-du-livre"),
+      output: a3(["ancien", "gardé", "approuvé"]),
+    });
+    await client.glossaryEntry.updateMany({
+      where: { bookId, term: "approuvé" },
+      data: { approved: true },
+    });
+    await persistStepOutput({
+      ...base,
+      step: stepA3,
+      template: tpl("A3-bible-du-livre"),
+      output: a3(["gardé", "neuf"]),
+    });
+    const termes = (
+      await client.glossaryEntry.findMany({ where: { bookId }, orderBy: { term: "asc" } })
+    ).map((g) => g.term);
+    expect(termes).toEqual(["approuvé", "gardé", "neuf"]);
+  });
+});
+
+describe("l'accord « début » (checkpointTrial)", () => {
+  it("le plan porte CHECKPOINT-DEBUT ; l'accepter franchit la porte et fait repartir le run", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointTrial: true });
+    const { runId, editionId, plan } = await runALaPorte(client, bookId, "CHECKPOINT-DEBUT");
+    expect(plan.some((s) => s.key === "CHECKPOINT-DEBUT")).toBe(true);
+    relances = [];
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "accept",
+    });
+    expect(sortie.status).not.toBe("failed");
+    expect((await etats(client, runId, ["CHECKPOINT-DEBUT"]))[0]?.status).toBe("done");
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "running",
+    );
+    expect(relances).toEqual([runId]);
+    // CHECKPOINT-DEBUT n'est pas la porte finale : l'édition n'est pas prête.
+    expect((await client.edition.findUniqueOrThrow({ where: { id: editionId } })).status).not.toBe(
+      "ready",
+    );
+  });
+
+  it("le refuser = remarque « chapitre 1 » et toute la chaîne du chapitre 1 rejouée, dans le même run", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointTrial: true });
+    const { runId, editionId, plan } = await runALaPorte(client, bookId, "CHECKPOINT-DEBUT");
+
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Ouvre sur une scène, pas sur une définition.",
+    });
+    expect(sortie.status).not.toBe("failed");
+    expect(await client.pipelineRun.count({ where: { bookId } })).toBe(1);
+
+    const chaine = plan
+      .filter((s) => s.chapterIndex === 1 && /^(E2|E3|E4|TRIBUNAL):/.test(s.key))
+      .map((s) => s.key);
+    expect(chaine).toEqual([
+      "E2:chapitre:1",
+      "E3:chapitre:1",
+      "E4:chapitre:1",
+      "TRIBUNAL:chapitre:1",
+    ]);
+    for (const e of await etats(client, runId, chaine)) {
+      expect(e).toMatchObject({ status: "pending", attempt: 0, output: null, inputHash: null });
+    }
+    // Ce qui précède (recherche, sommaire) n'est pas refait.
+    expect((await etats(client, runId, ["A4", "E1", "R1"])).every((e) => e.status === "done")).toBe(
+      true,
+    );
+    expect((await scopeDe(client, runId))?.remarques?.[0]).toMatchObject({
+      cible: "chapitre",
+      chapitre: 1,
+      texte: "Ouvre sur une scène, pas sur une définition.",
+    });
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "running",
+    );
+  });
+});
+
+describe("le livre fini : le comportement d'avant, avec ses garde-fous", () => {
+  it("un refus sans chapitre désigné est refusé avec la phrase exacte, et rien n'est annulé", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client);
+    for (let i = 1; i <= 3; i += 1) {
+      await upsertPiece(
+        { prisma: client },
+        {
+          bookId,
+          locale: "fr",
+          position: i + 1,
+          kind: "chapitre",
+          title: `C${i}`,
+          content: "Texte. ".repeat(30),
+          producedBy: "E3-redacteur-chapitre",
+        },
+      );
+    }
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-FINAL");
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      note: "Tout est à revoir.",
+    });
+    expect(sortie.status).toBe("failed");
+    expect(sortie.message).toBe(
+      "Choisis les chapitres à reprendre : sans choix, tout le livre serait réécrit et payé.",
+    );
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+    expect(await client.pipelineRun.count({ where: { bookId, kind: "update-chapter" } })).toBe(0);
+  });
+});
+
+describe("une remarque qui cite un nom d'inspiration interdit est refusée", () => {
+  const brief = {
+    style: {
+      cle: "d-apres-un-livre",
+      livreModele: { titre: "Atomic Habits", auteur: "James Clear" },
+    },
+  };
+
+  it("au sommaire : refus avec la phrase exacte, rien n'est remis en attente", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { checkpointToc: true, launchBrief: brief });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+      note: "Fais comme James Clear.",
+    });
+    expect(sortie.status).toBe("failed");
+    expect(sortie.message).toBe(MESSAGE_INSPIRATION);
+    expect((await etats(client, runId, ["A2"]))[0]?.status).toBe("done");
+    expect((await scopeDe(client, runId))?.remarques ?? []).toEqual([]);
+  });
+
+  it("sur un chapitre (livre fini) : refus avant d'annuler quoi que ce soit", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const bookId = await livre(client, { launchBrief: brief });
+    const ids: string[] = [];
+    for (let i = 1; i <= 3; i += 1) {
+      const p = await upsertPiece(
+        { prisma: client },
+        {
+          bookId,
+          locale: "fr",
+          position: i + 1,
+          kind: "chapitre",
+          title: `C${i}`,
+          content: "Texte. ".repeat(30),
+          producedBy: "E3-redacteur-chapitre",
+        },
+      );
+      ids.push(p.chapterId);
+    }
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-FINAL");
+    const sortie = await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      targets: [ids[1] ?? ""],
+      note: "Écris dans le style d'Atomic Habits.",
+    });
+    expect(sortie.status).toBe("failed");
+    expect(sortie.message).toBe(MESSAGE_INSPIRATION);
+    expect((await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe(
+      "paused_user",
+    );
+  });
+});
+
+describe("l'auteur peut retirer une remarque", () => {
+  async function avecUneRemarque(client: PrismaClient) {
+    const bookId = await livre(client, { checkpointToc: true });
+    const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
+    await commande(client, {
+      command: "approve-checkpoint",
+      bookId,
+      editionId,
+      decision: "reject",
+      partie: "sommaire",
+      note: "À RETIRER",
+    });
+    const remarqueId = (await scopeDe(client, runId))?.remarques?.[0]?.id ?? "";
+    return { bookId, runId, remarqueId };
+  }
+
+  it("la remarque disparaît du run et de la demande suivante ; aucun appel, aucun rejeu", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId, runId, remarqueId } = await avecUneRemarque(client);
+    const sortie = await commande(client, { command: "remove-remark", bookId, remarqueId });
+    expect(sortie.status).toBe("done");
+    expect((await scopeDe(client, runId))?.remarques ?? []).toEqual([]);
+
+    const { gateway, demandes } = espion();
+    const d = executeur(client, gateway);
+    const { ctx: c } = await buildContext(d, runId, await etape(client, runId, "A4"));
+    expect(c.remarques ?? []).toEqual([]);
+    expect(demandes).toEqual([]);
+  });
+
+  it("une remarque inconnue, ou d'un autre livre, est refusée ; retirer deux fois ne casse rien", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId, remarqueId } = await avecUneRemarque(client);
+    const autre = await livre(client);
+    expect(
+      (await commande(client, { command: "remove-remark", bookId: autre, remarqueId })).status,
+    ).toBe("failed");
+    expect(
+      (await commande(client, { command: "remove-remark", bookId, remarqueId: "nexistepas" }))
+        .status,
+    ).toBe("failed");
+    expect((await commande(client, { command: "remove-remark", bookId, remarqueId })).status).toBe(
+      "done",
+    );
+    expect((await commande(client, { command: "remove-remark", bookId, remarqueId })).status).toBe(
+      "failed",
+    );
+  });
+
+  it("pas pendant qu'une étape tourne : la demande en cours ne doit pas changer en route", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { bookId, runId, remarqueId } = await avecUneRemarque(client);
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "A1:candidat:1" } },
+      data: { status: "running" },
+    });
+    const sortie = await commande(client, { command: "remove-remark", bookId, remarqueId });
+    expect(sortie.status).toBe("failed");
+    expect(sortie.message).toMatch(/en cours/i);
+    expect((await scopeDe(client, runId))?.remarques).toHaveLength(1);
+  });
+});
