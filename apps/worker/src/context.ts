@@ -39,6 +39,8 @@ import {
   type RecetteStyle,
   type Remarque,
 } from "@bookforge/shared";
+import { faitsUtilisables, type FaitR2, type FaitR3 } from "./clarte/faits";
+import { histoiresDuLivre, type HistoireR4, type RecitAuteur } from "./clarte/histoires";
 import { DEFAULT_TRIM, estimatePageCount } from "@bookforge/fabrication";
 import { expectedCoverGeometryForFormat } from "@bookforge/visuals";
 
@@ -759,7 +761,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
     analogies: listeDigest(ctx.outputs.get("R5"), "analogies", ["id", "concept", "analogy"]),
   }),
   exerciseStatement: ficheDuMoule,
-  facts: fromStep("R2"),
+  facts: (ctx) => faitsPourEcriture(ctx),
   /**
    * La base de faits TAILLÉE pour le recoupement (R3). Le vérificateur croisé n'a besoin,
    * par fait, que de l'affirmation, de sa criticité et de la source d'ORIGINE — sa règle 1
@@ -788,7 +790,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   // pas la FactBase entière — qui faisait dépasser sa borne de gabarit (TROP_LONG).
   factsForVisual: (ctx) => {
     const voulus = new Set(visuelCourant(ctx).factIds);
-    const r2 = fromStep("R2")(ctx) as { facts?: unknown } | null;
+    const r2 = faitsPourEcriture(ctx) as { facts?: unknown } | null;
     if (!Array.isArray(r2?.facts)) return [];
     return r2.facts.filter((fait) => {
       const id = (fait as { id?: unknown } | null)?.id;
@@ -978,7 +980,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   // manque. DETTE : une passe de recherche par idée reste à écrire (docs/15, refresh-facts).
   researchFindings: (ctx) => ({
     facts: digestDesFaits(ctx),
-    crossCheck: fromStep("R3")(ctx),
+    crossCheck: recoupementPourEcriture(ctx),
     consultedPages: sourcesARelire(ctx),
   }),
   researchIntent: (ctx) => anglesDeRecherche(ctx),
@@ -993,7 +995,7 @@ const SOURCES: Readonly<Record<string, Resolver>> = Object.freeze({
   skillFormatRules: () => REGLES_FORMAT_SKILL,
   sliders: (ctx) => ctx.options.sliders,
   sourceUrl: (ctx) => sourcesARelire(ctx),
-  stories: fromStep("R4"),
+  stories: (ctx) => histoiresPourEcriture(ctx),
   chapterStories: (ctx) => histoiresDuChapitre(ctx),
   storyWordLimit: (ctx) => limiteHistoire(ctx),
   styleGuide: fromStep("E1"),
@@ -1626,11 +1628,146 @@ function sansFiche(entree: unknown): unknown {
  * de l'auteur sans toucher à `execute.ts`. Vide si R4 n'a aucune histoire lisible.
  */
 export function histoiresConnues(ctx: RunContext): string[] {
+  if (ctx.options.chaine === "clarte-1") {
+    // 4a.2-B : les histoires que le livre peut servir (récits de l'auteur compris), sans celles
+    // qui reposent sur un fait réfuté.
+    return histoiresClarte(ctx).flatMap((h) => (typeof h["id"] === "string" ? [h["id"]] : []));
+  }
   const reserve = (ctx.outputs.get("R4") as { stories?: unknown } | null | undefined)?.stories;
   if (!Array.isArray(reserve)) return [];
   return (reserve as { id?: unknown }[])
     .map((h) => h?.id)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+/* ------------------- faits sûrs et histoires honnêtes (4a.2-B, « clarte-1 ») ---- */
+
+const estObjet = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Les faits R2 bien formés, vus par `faitsUtilisables` ; les autres n'y entrent pas. */
+function faitsR2Lisibles(ctx: RunContext): FaitR2[] {
+  const r2 = ctx.outputs.get("R2");
+  const liste = estObjet(r2) && Array.isArray(r2["facts"]) ? (r2["facts"] as unknown[]) : [];
+  return liste.flatMap((brut) => {
+    if (!estObjet(brut) || typeof brut["id"] !== "string") return [];
+    const source = estObjet(brut["source"]) ? brut["source"] : {};
+    return [
+      {
+        id: brut["id"],
+        claim: typeof brut["claim"] === "string" ? brut["claim"] : "",
+        // Adresse propre au fait : jamais de fausse égalité entre deux faits sans adresse.
+        source: { url: typeof source["url"] === "string" ? source["url"] : `r2:${brut["id"]}` },
+      },
+    ];
+  });
+}
+
+function verdictsR3Lisibles(ctx: RunContext): FaitR3[] {
+  const r3 = ctx.outputs.get("R3");
+  const liste = estObjet(r3) && Array.isArray(r3["facts"]) ? (r3["facts"] as unknown[]) : [];
+  return liste.flatMap((v) =>
+    estObjet(v) &&
+    typeof v["factId"] === "string" &&
+    (v["status"] === "confirme" || v["status"] === "precaution" || v["status"] === "refute")
+      ? [{ factId: v["factId"], status: v["status"], note: String(v["note"] ?? "") }]
+      : [],
+  );
+}
+
+/**
+ * Identifiants des faits que R3 a réfutés ; vide hors `clarte-1` (l'ancienne chaîne ne filtre
+ * rien). Sert au contrôle d'A4 : un brief ne cite pas un fait écarté.
+ */
+export function faitsEcartes(ctx: RunContext): string[] {
+  if (ctx.options.chaine !== "clarte-1") return [];
+  return faitsUtilisables({ facts: faitsR2Lisibles(ctx) }, { facts: verdictsR3Lisibles(ctx) })
+    .ecartes;
+}
+
+/**
+ * La sortie R2 telle que les rédacteurs la lisent. Ancienne chaîne : R2 tel quel. `clarte-1` :
+ * sans les faits réfutés, et chaque fait non confirmé porte sa `reserve` (précaution, ou non
+ * recoupé). R3, lui, reçoit toujours tous les faits (`factsToCrossCheck`).
+ */
+function faitsPourEcriture(ctx: RunContext): unknown {
+  const r2 = fromStep("R2")(ctx);
+  if (ctx.options.chaine !== "clarte-1" || !estObjet(r2) || !Array.isArray(r2["facts"])) return r2;
+  const { faits, ecartes } = faitsUtilisables(
+    { facts: faitsR2Lisibles(ctx) },
+    { facts: verdictsR3Lisibles(ctx) },
+  );
+  const reserves = new Map(faits.map((f) => [f.id, f.reserve]));
+  const out: unknown[] = [];
+  for (const brut of r2["facts"] as unknown[]) {
+    const id = estObjet(brut) ? brut["id"] : undefined;
+    if (typeof id === "string" && ecartes.includes(id)) continue;
+    const reserve = typeof id === "string" ? reserves.get(id) : undefined;
+    out.push(reserve === undefined || !estObjet(brut) ? brut : { ...brut, reserve });
+  }
+  return { ...r2, facts: out };
+}
+
+/** Le recoupement R3 sans les verdicts des faits écartés (`clarte-1`) ; tel quel sinon. */
+function recoupementPourEcriture(ctx: RunContext): unknown {
+  const r3 = fromStep("R3")(ctx);
+  if (ctx.options.chaine !== "clarte-1" || !estObjet(r3) || !Array.isArray(r3["facts"])) return r3;
+  const ecartes = faitsEcartes(ctx);
+  return {
+    ...r3,
+    facts: (r3["facts"] as unknown[]).filter(
+      (v) => !(estObjet(v) && typeof v["factId"] === "string" && ecartes.includes(v["factId"])),
+    ),
+  };
+}
+
+/** Récits de l'auteur (brief de lancement), dans l'ordre : `auteur-1`, `auteur-2`… */
+function recitsDeLAuteur(ctx: RunContext): RecitAuteur[] {
+  return (ctx.launchBrief?.histoires ?? []).map((h) => ({
+    texte: h.texte,
+    ...(h.accordPublication === undefined ? {} : { accordPublication: h.accordPublication }),
+    ...(h.nomsChanges === undefined ? {} : { nomsChanges: h.nomsChanges }),
+  }));
+}
+
+/**
+ * Toutes les histoires servables du livre en `clarte-1`, chacune avec son statut et sa consigne :
+ * R4 (sans celles qui reposent sur un fait réfuté) puis les récits de l'auteur, qui gardent
+ * leur statut jusqu'à E3. Les objets R4 gardent tous leurs champs.
+ */
+function histoiresClarte(ctx: RunContext): Record<string, unknown>[] {
+  const r4 = ctx.outputs.get("R4");
+  const brutes = estObjet(r4) && Array.isArray(r4["stories"]) ? (r4["stories"] as unknown[]) : [];
+  const lisibles = brutes.filter(estObjet).filter((h) => typeof h["id"] === "string");
+  const entree: HistoireR4[] = lisibles.map((h) => {
+    const source = estObjet(h["source"]) ? h["source"] : {};
+    return {
+      id: h["id"] as string,
+      title: typeof h["title"] === "string" ? h["title"] : "",
+      summary: typeof h["summary"] === "string" ? h["summary"] : "",
+      source: {
+        url: typeof source["url"] === "string" ? source["url"] : `r4:${h["id"] as string}`,
+      },
+    };
+  });
+  const rendues = histoiresDuLivre({ stories: entree }, recitsDeLAuteur(ctx), {
+    r2: { facts: faitsR2Lisibles(ctx) },
+    r3: { facts: verdictsR3Lisibles(ctx) },
+  });
+  const parId = new Map(lisibles.map((h) => [h["id"] as string, h]));
+  return rendues.map((h) => {
+    const origine = parId.get(h.id);
+    return origine === undefined
+      ? { id: h.id, statut: h.statut, texte: h.texte, consigne: h.consigne }
+      : { ...origine, statut: h.statut, consigne: h.consigne };
+  });
+}
+
+/** `stories` (A4, E5) : R4 tel quel hors `clarte-1` ; sinon la liste enrichie, même enveloppe. */
+function histoiresPourEcriture(ctx: RunContext): unknown {
+  const r4 = fromStep("R4")(ctx);
+  if (ctx.options.chaine !== "clarte-1") return r4;
+  return { ...(estObjet(r4) ? r4 : {}), stories: histoiresClarte(ctx) };
 }
 
 /** Parmi `ids`, ceux que `texte` cite par leur identifiant (casse, accents et ponctuation tolérés). */
@@ -1674,7 +1811,9 @@ function histoiresDuChapitre(ctx: RunContext): string {
   if (ctx.options.chaine === "clarte-1") {
     const reservees = ficheClarteSchema.safeParse(brief?.brief?.clarte);
     const ids = reservees.success ? reservees.data.histoiresReservees : [];
-    const servies = liste.filter((h) => typeof h.id === "string" && ids.includes(h.id));
+    const servies = histoiresClarte(ctx).filter(
+      (h) => typeof h["id"] === "string" && ids.includes(h["id"]),
+    );
     return servies.length === 0 ? AUCUNE_HISTOIRE_RESERVEE : JSON.stringify(servies, null, 2);
   }
   const ouverture = brief?.brief?.openingStory;
@@ -2132,7 +2271,7 @@ function architectureRetenue(ctx: RunContext): unknown {
  * identifiants aurait fait des faits une matière anonyme, invérifiable en aval.
  */
 function digestDesFaits(ctx: RunContext): unknown {
-  const sortie = fromStep("R2")(ctx) as { facts?: unknown };
+  const sortie = faitsPourEcriture(ctx) as { facts?: unknown };
   if (!Array.isArray(sortie.facts)) return sortie;
   return sortie.facts.map((brut) => {
     const fait = brut as {
@@ -2140,12 +2279,16 @@ function digestDesFaits(ctx: RunContext): unknown {
       claim?: unknown;
       reliability?: unknown;
       critical?: unknown;
+      reserve?: unknown;
     };
     return {
       id: fait.id,
       claim: fait.claim,
       reliability: fait.reliability,
       critical: fait.critical === true,
+      // Seulement en `clarte-1` et seulement si le fait n'est pas confirmé : l'ancienne chaîne
+      // garde exactement la forme (et l'empreinte) d'avant.
+      ...(typeof fait.reserve === "string" ? { reserve: fait.reserve } : {}),
     };
   });
 }
