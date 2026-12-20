@@ -11,6 +11,7 @@ export interface FormatPapier {
 }
 
 export const FORMATS_PAPIER = [
+  { cle: "4.33x7.09", libelle: "4,33 × 7,09 pouces (11 × 18 cm), format poche" },
   { cle: "5x8", libelle: "5 × 8 pouces (12,7 × 20,3 cm), petit livre" },
   { cle: "5.5x8.5", libelle: "5,5 × 8,5 pouces (14 × 21,6 cm), le plus courant" },
   { cle: "6x9", libelle: "6 × 9 pouces (15,2 × 22,9 cm), grand format" },

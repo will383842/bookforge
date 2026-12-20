@@ -10,7 +10,8 @@ describe("formats de papier du studio : une seule liste, gardée contre le moteu
     expect(new Set(FORMATS_PAPIER.map((f) => f.cle)).size).toBe(FORMATS_PAPIER.length);
     expect(FORMATS_PAPIER.map((f) => f.cle)).toContain(FORMAT_PAPIER_DEFAUT);
   });
-  it("les trois formats du moteur actuel sont proposés", () => {
-    expect(FORMATS_PAPIER.map((f) => f.cle)).toEqual(["5x8", "5.5x8.5", "6x9"]);
+  it("tous les formats du moteur sont proposés, du plus petit au plus grand, poche compris", () => {
+    expect(FORMATS_PAPIER.map((f) => f.cle)).toEqual(["4.33x7.09", "5x8", "5.5x8.5", "6x9"]);
+    expect(FORMATS_PAPIER.map((f) => f.cle as string).sort()).toEqual([...TRIM_FORMAT_IDS].sort());
   });
 });

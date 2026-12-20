@@ -37,8 +37,8 @@ describe("schéma des réglages", () => {
       reglagesSchema.safeParse({ ...REGLAGES_PAR_DEFAUT, plafondCentimes: 6000 }).success,
     ).toBe(true);
   });
-  it("papier : les clés de la PR 18, 5x8, 5.5x8.5 et 6x9, et rien d'autre", () => {
-    expect([...PAPIERS]).toEqual(["5x8", "5.5x8.5", "6x9"]);
+  it("papier : les clés du moteur (poche 11 × 18 cm, 5x8, 5.5x8.5, 6x9), et rien d'autre", () => {
+    expect([...PAPIERS]).toEqual(["4.33x7.09", "5x8", "5.5x8.5", "6x9"]);
   });
   it("un ancien fichier (libellé en cm) est relu avec la clé la plus proche, sans être mis de côté", () => {
     const vieux = { ...REGLAGES_PAR_DEFAUT, papier: "15,24 x 22,86 cm" };
