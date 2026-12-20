@@ -7538,7 +7538,7 @@ lieu de `/donnees`). Leurs assertions sont inchangées.
 - **Remarques et identifiants** : remarque gardée en `localStorage` (clé avec empreinte) ; un identifiant de commande par intention, créé par le serveur à l'affichage.
 - **Favicon** absent de la coque : 404 ignoré dans les contrôles de console de 3.8e (hors périmètre).
 
-## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+## D-180 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 ## D-176 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
