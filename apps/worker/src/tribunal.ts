@@ -315,6 +315,7 @@ export async function runChapterTribunal(
   log.info({ runId, targetId }, "tribunal : entrée");
 
   // ------------------------------------------------- garde-fou de lisibilité (§1 bis)
+  const clarte = estClarte(ctx.options);
   let texte = chapitre.content;
   const bounds = ctx.mold.judges.some((j) => j.judgeKey === "J1-enfant" && (j.threshold ?? 0) > 8.5)
     ? tightenBounds(DEFAULT_READABILITY_BOUNDS)
@@ -322,7 +323,7 @@ export async function runChapterTribunal(
 
   // `clarte-1` : l'accord de Will vaut pour le texte QU'IL A VU, avant que quoi que ce soit
   // (W3 d'entrée compris) ne le touche. Il tombe si le texte change ensuite (PR 64, point 1).
-  if (estClarte(ctx.options)) {
+  if (clarte) {
     const accorde = await reprendreSurAccord(deps, runId, ctx, targetId, texte);
     if (accorde !== undefined) {
       const lecture = checkReadability(
@@ -348,7 +349,11 @@ export async function runChapterTribunal(
     }),
     bounds,
   );
-  if (!lisibilite.ok) {
+  // `clarte-1` : W3 d'entrée ne repart jamais sur un texte qu'elle a déjà traité (appel `ok` à
+  // la clé d'entrée) ni sur un chapitre déjà entamé (un verdict existe : le réécrire périmerait
+  // la boucle en cours). Le texte accepté par Will est sorti plus haut (PR 64, point 4).
+  const w3DEntreeDejaFaite = clarte && (await w3DEntreeDejaTraitee(deps, runId, chapterIndex));
+  if (!lisibilite.ok && !w3DEntreeDejaFaite) {
     // Hors bornes ⇒ W3 SANS consommer de boucle (docs/08 §1 bis) : trois allers-retours de
     // Tribunal sur un texte mécaniquement trop dense seraient trois allers-retours payés.
     log.info(
@@ -380,7 +385,6 @@ export async function runChapterTribunal(
   }
 
   // `clarte-1` : cinq juges (quatre bloquants et le lecteur), sans substitution fiction.
-  const clarte = estClarte(ctx.options);
   const juges = await loadJudges(prisma, jugesDuChapitre(ctx.options), ctx.mold, locale, !clarte);
   const passeDe = clarte ? passeDuJuge : passForJudge;
   const decider = clarte ? decideLoopClarte : decideLoop;
@@ -1393,6 +1397,28 @@ async function reprendreSurAccord(
     failedJudges: reste,
     arbitrated: false,
   };
+}
+
+/**
+ * `clarte-1` : W3 d'entrée a-t-elle déjà joué pour ce chapitre dans ce run ? Vrai si son appel
+ * est `ok` à la clé d'entrée, ou si le chapitre a déjà un verdict (la boucle est entamée).
+ */
+async function w3DEntreeDejaTraitee(
+  deps: ExecutorDeps,
+  runId: string,
+  chapterIndex: number,
+): Promise<boolean> {
+  const { prisma } = deps;
+  const passe = await prisma.llmCall.findFirst({
+    where: { runId, stepKey: clePasseChapitre("W3", chapterIndex, 1), outcome: "ok" },
+    select: { id: true },
+  });
+  if (passe !== null) return true;
+  const verdict = await prisma.verdict.findFirst({
+    where: { runId, targetType: "chapter_version", targetId: `chapitre:${chapterIndex}` },
+    select: { id: true },
+  });
+  return verdict !== null;
 }
 
 /* ================================================================== l'arbitrage */

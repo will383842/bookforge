@@ -67,7 +67,13 @@ const BASE =
 const CITATIONS = ["je fais une copie", "cinq minutes", "mes photos"] as const;
 const texteAvec = (mot: string): string => `${BASE} La marque ${mot} est posée.`;
 const ALPHA = texteAvec("alpha");
-const SUITE: Record<string, string> = { alpha: "bravo", bravo: "charlie" };
+const SUITE: Record<string, string> = {
+  alpha: "bravo",
+  bravo: "charlie",
+  charlie: "delta",
+  delta: "echo",
+  echo: "foxtrot",
+};
 
 function verdictPour(cle: string, score: number): MockFixture {
   const seed = JUDGE_SEEDS.find((s) => s.key === cle && s.language === "fr");
@@ -92,7 +98,7 @@ function verdictPour(cle: string, score: number): MockFixture {
 
 /** Une passe de réécriture : fait avancer la marque (alpha → bravo → charlie). */
 function passe(pass: "W1" | "W2" | "W3", compiled: string): MockFixture {
-  const mot = /marque (alpha|bravo)/.exec(compiled)?.[1] ?? "alpha";
+  const mot = /marque (alpha|bravo|charlie|delta|echo) est posée/.exec(compiled)?.[1] ?? "alpha";
   const suivant = SUITE[mot] ?? "charlie";
   const avant = `La marque ${mot} est posée.`;
   // Le texte écrit par la passe porte ce que la typographie réécrit à l'enregistrement :
@@ -520,5 +526,68 @@ describe("3. pause quota entre deux passes d'une même boucle", () => {
 
   it("TÉMOIN ancienne chaîne : même scénario, même comportement", async (ctx) => {
     await scenarioPause(exige(ctx, prisma, "base"), false, ["J4-coherence", "J8-voix-auteur"]);
+  }, 120_000);
+});
+
+/* ------------------------------------------------------------ 4. W3 à l'entrée */
+
+describe("4. W3 à l'entrée ne repart pas sur un texte déjà traité", () => {
+  const PHRASE =
+    "Quand je garde mes photos de famille sur deux disques durs séparés, que je range l'un dans la maison et l'autre chez ma mère, je sais que chaque semaine une copie complète les protège contre une panne.";
+  const LONG = `${BASE} ${PHRASE} ${PHRASE} ${PHRASE} ${PHRASE} La marque alpha est posée.`;
+  const sansRefus: Scenario = { note: () => 9 };
+
+  it("clarte-1 : une pause avant tout verdict ne repaie pas W3, et ne change pas le texte", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, LONG);
+    const jeu: Scenario = { ...sansRefus, quotaSi: (cle) => cle === "L12-clarte" };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+    const apresW3 = await texteEnBase(client, runId);
+    expect(apresW3).toContain("marque bravo");
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(reprise.deps.gateway.transport.callCount("W3-simplificateur-radical")).toBe(0);
+    expect(await texteEnBase(client, runId)).toBe(apresW3);
+    expect(reprise.resultat.converged).toBe(true);
+  }, 120_000);
+
+  it("clarte-1 : une pause en pleine salve ne périme pas les verdicts déjà rendus", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, LONG);
+    const jeu: Scenario = { ...sansRefus, quotaSi: (cle) => cle === "H-harmonie" };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu)).rejects.toThrow(/quota/i);
+    expect(await client.verdict.count({ where: { runId } })).toBe(1);
+
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(reprise.deps.gateway.transport.callCount("W3-simplificateur-radical")).toBe(0);
+    expect(reprise.resultat.verdictsRendered).toBe(4);
+    expect(reprise.resultat.loops).toBe(1);
+  }, 120_000);
+
+  it("clarte-1 : un texte accepté par Will n'est pas retouché par W3", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, LONG);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["H-harmonie"],
+      accept: true,
+    });
+    const accepte = await texteEnBase(client, runId);
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    expect(reprise.resultat.converged).toBe(true);
+    expect(reprise.deps.gateway.transport.callCount("W3-simplificateur-radical")).toBe(0);
+    expect(await texteEnBase(client, runId)).toBe(accepte);
+  }, 120_000);
+
+  it("TÉMOIN ancienne chaîne : W3 d'entrée repart comme avant", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, false, LONG);
+    const jeu: Scenario = { ...sansRefus, quotaSi: (cle) => cle === "J1-enfant" };
+    await expect(jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu)).rejects.toThrow(/quota/i);
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, jeu);
+    // Comportement d'avant, inchangé : la reprise rejoue W3 tant que le texte est hors bornes.
+    expect(reprise.deps.gateway.transport.callCount("W3-simplificateur-radical")).toBe(1);
   }, 120_000);
 });
