@@ -745,3 +745,71 @@ describe("PR 56 point 6 : un chiffre ou une lettre qui touche le passage l'écar
     );
   });
 });
+
+describe("PR 56 point 7 : la ponctuation finale reste celle du passage", () => {
+  const appliquer = (contenu: string, claim: string, suggestedText: string, kind = "citation") => {
+    const livre = [piece(1, contenu)];
+    const plan = preparerCorrections(
+      rapport([constat({ claim, suggestedText, kind: kind as FactFinding["kind"] })]),
+      livre,
+      [fait("f1", "La tour mesure 237 mètres.")],
+      "fr",
+    );
+    expect(plan.nonCorriges).toEqual([]);
+    const sortie = appliquerEditions(livre as never, [plan.corrections[0]!.edition], {
+      langue: "fr",
+    });
+    return sortie.updated[0]?.content;
+  };
+  it("passage sans point, proposition avec point : jamais « .. »", () => {
+    expect(
+      appliquer(
+        "Début. La tour mesure 273 mètres. Fin.",
+        "La tour mesure 273 mètres",
+        "La tour mesure 237 mètres.",
+      ),
+    ).toBe("Début. La tour mesure 237 mètres. Fin.");
+  });
+  it("passage avec point, proposition sans point : le point n'est pas perdu", () => {
+    expect(
+      appliquer(
+        "Début. La tour mesure 273 mètres. Fin.",
+        "La tour mesure 273 mètres.",
+        "La tour mesure 237 mètres",
+      ),
+    ).toBe("Début. La tour mesure 237 mètres. Fin.");
+  });
+  it("garde le « … » ou le « ? » du passage", () => {
+    expect(appliquer("Début. Il hésita… Fin.", "Il hésita…", "Il attendit.")).toBe(
+      "Début. Il attendit… Fin.",
+    );
+    expect(appliquer("Début. Il hésita\u202f? Fin.", "Il hésita\u202f?", "Il attendit.")).toBe(
+      "Début. Il attendit\u202f? Fin.",
+    );
+  });
+});
+
+describe("PR 56 point 9 : double application", () => {
+  const livre = [piece(1, "Début. Il a 5 chats. Fin.")];
+  const r = rapport([constat({ claim: "Il a 5 chats", suggestedText: "Il a 5 chats noirs" })]);
+  const faits = [fait("f", "Il a 5 chats noirs.")];
+
+  it("rejouer le même plan ne change rien", () => {
+    const plan = preparerCorrections(r, livre, faits, "fr");
+    expect(plan.corrections).toHaveLength(1);
+    const edits = plan.corrections.map((c) => c.edition);
+    const une = appliquerEditions(livre as never, edits, { langue: "fr" });
+    expect(une.updated[0]?.content).toBe("Début. Il a 5 chats noirs. Fin.");
+    const apres = livre.map((p) => ({ ...p, content: une.updated[0]!.content }));
+    const deux = appliquerEditions(apres as never, edits, { langue: "fr" });
+    expect(deux.updated).toEqual([]);
+    expect(deux.applied).toBe(0);
+    expect(verifierCorrections(plan, apres, "fr").etat).toBe("reussi");
+  });
+  it("une pièce qui contient déjà le nouveau texte n'est pas modifiée", () => {
+    const deja = [piece(1, "Début. Il a 5 chats noirs. Fin.")];
+    const plan = preparerCorrections(r, deja, faits, "fr");
+    expect(plan.corrections).toEqual([]);
+    expect(plan.nonCorriges[0]?.motif).toBe("sans-effet");
+  });
+});

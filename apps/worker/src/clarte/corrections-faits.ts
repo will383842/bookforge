@@ -528,6 +528,14 @@ function avantDeSuppression(
   return "aucune espace voisine à retirer sans laisser de trou";
 }
 
+/** La proposition finit comme le passage remplacé : ni « .. », ni point perdu. */
+function garderPonctuationFinale(passage: string, proposition: string): string {
+  const fin = /[.!?…]+$/;
+  const voulue = fin.exec(passage)?.[0] ?? "";
+  const nue = proposition.trimEnd().replace(fin, "");
+  return nue + voulue;
+}
+
 /**
  * Rend le couple `before`/`after` à poser dans l'édition : le passage `[debut, fin[` et son
  * remplacement, élargis au besoin du texte voisin (même ligne) jusqu'à ce que `before` soit
@@ -546,7 +554,12 @@ function ancrerSansAmbiguite(
   let b = fin;
   for (let tour = 0; tour <= 160; tour += 1) {
     const before = contenu.slice(a, b);
-    if (compter(contenu, before) === 1) {
+    const rejouee =
+      contenu.slice(0, a) +
+      (contenu.slice(a, debut) + after + contenu.slice(fin, b)) +
+      contenu.slice(b);
+    // Unique avant, et absent après : rejouer l'édition sur le texte corrigé ne retrouve rien.
+    if (compter(contenu, before) === 1 && !rejouee.includes(before)) {
       return { before, after: contenu.slice(a, debut) + after + contenu.slice(fin, b) };
     }
     if (tour % 2 === 0 && b < ligne1) b += 1;
@@ -631,16 +644,17 @@ export function preparerCorrections(
     let before = loc.texte;
     let after: string;
     if (proposition !== undefined) {
+      const alignee = garderPonctuationFinale(loc.texte, proposition);
       const refus = controlerValeurs(
         c,
-        proposition,
+        alignee,
         loc.texte,
         faits,
         debutDePhraseA(contenu, debut, true),
         langue,
       );
       if (refus !== null) return refuser(c, "valeur-absente-des-faits", refus);
-      after = normaliserTypographie(proposition, langue);
+      after = normaliserTypographie(alignee, langue);
     } else if (c.recommendation === "supprimer") {
       const r = avantDeSuppression(contenu, debut, fin);
       if (typeof r === "string") return refuser(c, "phrase-incomplete", r);
@@ -662,6 +676,13 @@ export function preparerCorrections(
         "sans-effet",
         "la proposition est identique au passage, ou n'en diffère que par la typographie",
       );
+    }
+    if (
+      proposition !== undefined &&
+      contenu.slice(debut, debut + after.length) === after &&
+      after !== before
+    ) {
+      return refuser(c, "sans-effet", "le texte proposé est déjà en place à cet endroit");
     }
     const ancre = ancrerSansAmbiguite(contenu, debut, fin, after);
     if (ancre === null) {
