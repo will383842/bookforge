@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   etatsDesJuges,
   suiteApresAccord,
+  verdictDecisifDuJuge,
   verdictsArbitrables,
   type VerdictDeJuge,
 } from "./etat-juges";
@@ -147,5 +148,52 @@ describe("invariants sur toutes les combinaisons", () => {
       }
     }
     expect(combinaisons).toBe(375);
+  });
+});
+
+describe("3e passage, D3 : un seul départage du verdict décisif", () => {
+  const t0 = new Date("2026-12-19T10:00:00Z");
+  const t1 = new Date("2026-12-19T11:00:00Z");
+  const a: VerdictDeJuge & { id: string } = {
+    id: "a",
+    judgeKey: "H",
+    loop: 2,
+    passed: true,
+    humanOverride: false,
+    textHash: T,
+    createdAt: t0,
+  };
+  const b: VerdictDeJuge & { id: string } = {
+    ...a,
+    id: "b",
+    passed: false,
+    createdAt: t1,
+  };
+
+  it("même empreinte, même boucle : le plus récent (createdAt) décide, dans les deux ordres de lignes", () => {
+    expect(verdictDecisifDuJuge([a, b], T, "H")?.verdict.id).toBe("b");
+    expect(verdictDecisifDuJuge([b, a], T, "H")?.verdict.id).toBe("b");
+    expect(etatsDesJuges([a, b], T, ["H"])).toEqual(etatsDesJuges([b, a], T, ["H"]));
+    expect(verdictsArbitrables([a, b], T, ["H"]).map((x) => x.id)).toEqual(["b"]);
+    expect(verdictsArbitrables([b, a], T, ["H"]).map((x) => x.id)).toEqual(["b"]);
+  });
+
+  it("même boucle et même date : l'identifiant le plus grand décide, dans les deux ordres", () => {
+    const c = { ...a, id: "c", passed: false };
+    const d = { ...a, id: "d", passed: false };
+    expect(verdictDecisifDuJuge([c, d], T, "H")?.verdict.id).toBe("d");
+    expect(verdictDecisifDuJuge([d, c], T, "H")?.verdict.id).toBe("d");
+  });
+
+  it("la boucle la plus haute prime sur la date ; l'empreinte du texte courant prime sur tout", () => {
+    const tard = { ...a, id: "z", loop: 1, createdAt: new Date("2027-01-01T00:00:00Z") };
+    expect(verdictDecisifDuJuge([tard, a], T, "H")?.verdict.id).toBe("a");
+    const autreTexte = { ...a, id: "y", loop: 9, textHash: AUTRE };
+    expect(verdictDecisifDuJuge([autreTexte, a], T, "H")?.verdict.id).toBe("a");
+    expect(verdictDecisifDuJuge([autreTexte, a], T, "H")?.surCeTexte).toBe(true);
+  });
+
+  it("aucun verdict : rien", () => {
+    expect(verdictDecisifDuJuge([], T, "H")).toBeUndefined();
   });
 });

@@ -916,11 +916,11 @@ describe("2e passage, B2 : boucles épuisées, seul l'accord sur un juge bloquan
     const runId = await decor(client, true, ALPHA);
     await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
     await ecrire(client, await livreDuRun(client, runId), `${ALPHA} Une phrase de Will.`);
-    await arbitrateVerdicts(client, {
-      runId,
-      targetId: TARGET,
-      judgeKeys: ["L-lecteur"],
-      accept: true,
+    // Aucun bouton n'existe pour un juge non bloquant (3e passage, D3) : l'accord est posé à
+    // la main, comme l'aurait fait une version d'avant. Il ne change rien à la décision.
+    await client.verdict.updateMany({
+      where: { runId, targetId: TARGET, judgeKey: "L-lecteur" },
+      data: { humanOverride: true, textHash: empreinteTexte(`${ALPHA} Une phrase de Will.`) },
     });
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, deuxRefus);
     expect(reprise.resultat.converged).toBe(false);
@@ -1029,5 +1029,54 @@ describe("2e passage, M3 : un texte réécrit après l'accord est rejugé", () =
     const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
     expect(appels(reprise.deps, BLOQUANTS)).toBe(4);
     expect(reprise.resultat.converged).toBe(true);
+  }, 120_000);
+});
+
+describe("3e passage, D3 : un accord n'est posé que sur un verdict que le bouton offre", () => {
+  it("un accord visant un verdict qui n'est plus décisif est refusé avec un message clair", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE);
+    const decisifs = await arbitrables(client, runId);
+    expect(decisifs).toEqual(["H-harmonie"]);
+    // Le verdict de la boucle 2 (autre texte) n'est pas le verdict décisif du juge.
+    const ancien = await client.verdict.findFirstOrThrow({
+      where: { runId, targetId: TARGET, judgeKey: "H-harmonie", loop: 2 },
+    });
+    await expect(
+      arbitrateVerdicts(client, {
+        runId,
+        targetId: TARGET,
+        judgeKeys: ["H-harmonie"],
+        verdictId: ancien.id,
+        accept: true,
+      }),
+    ).rejects.toThrow(/n'est plus décisif/);
+    expect(await client.verdict.count({ where: { runId, humanOverride: true } })).toBe(0);
+
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: TARGET,
+      judgeKeys: ["H-harmonie"],
+      accept: true,
+    });
+    // Déjà accepté : plus aucun verdict à accepter pour ce juge.
+    await expect(
+      arbitrateVerdicts(client, {
+        runId,
+        targetId: TARGET,
+        judgeKeys: ["H-harmonie"],
+        accept: true,
+      }),
+    ).rejects.toThrow(/aucun verdict/);
+    // Un juge non bloquant n'a pas de bouton.
+    await expect(
+      arbitrateVerdicts(client, {
+        runId,
+        targetId: TARGET,
+        judgeKeys: ["L-lecteur"],
+        accept: true,
+      }),
+    ).rejects.toThrow(/aucun verdict/);
   }, 120_000);
 });

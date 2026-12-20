@@ -56,3 +56,21 @@ describe("arbitrer-chapitre : la sélection est celle du tribunal et de l'écran
     expect(selectionnerArbitrables(verdicts, defs, undefined).map((x) => x.id)).toEqual(["a2"]);
   });
 });
+
+describe("arbitrer-chapitre : même départage que le tribunal (PR 64, 3e passage, D3)", () => {
+  it("deux verdicts de même boucle : le plus récent décide, dans les deux ordres de lignes", () => {
+    const ancien = v({
+      id: "a",
+      judgeKey: "H-harmonie",
+      passed: true,
+      createdAt: new Date("2026-12-19T10:00:00Z"),
+    });
+    const recent = v({
+      id: "b",
+      judgeKey: "H-harmonie",
+      createdAt: new Date("2026-12-19T11:00:00Z"),
+    });
+    expect(selectionnerArbitrables([ancien, recent], DEFS, T).map((x) => x.id)).toEqual(["b"]);
+    expect(selectionnerArbitrables([recent, ancien], DEFS, T).map((x) => x.id)).toEqual(["b"]);
+  });
+});

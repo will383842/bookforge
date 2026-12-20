@@ -1516,7 +1516,14 @@ async function empreinteDuTextePresente(
  */
 export async function arbitrateVerdicts(
   prisma: PrismaClient,
-  input: { runId: string; targetId: string; judgeKeys: readonly string[]; accept: boolean },
+  input: {
+    runId: string;
+    targetId: string;
+    judgeKeys: readonly string[];
+    accept: boolean;
+    /** Le verdict que l'écran ou le script a montré ; refusé s'il n'est plus décisif. */
+    verdictId?: string;
+  },
 ): Promise<{ overridden: number }> {
   if (!input.accept) return { overridden: 0 };
   const derniers = await prisma.verdict.findMany({
@@ -1527,24 +1534,75 @@ export async function arbitrateVerdicts(
     },
     orderBy: { loop: "desc" },
   });
-  // Le DERNIER verdict de chaque juge porte l'override — c'est lui que le rapport et la
-  // reprise lisent (docs/08 §4 : « overrides humains » dans le rapport qualité).
-  const vus = new Set<string>();
-  let overridden = 0;
+  const jugeClarte = derniers.find((v) => CLES_CLARTE.has(v.judgeKey));
   // `clarte-1` : l'accord vaut pour le texte RÉELLEMENT présenté, celui de la base à cet
   // instant (la meilleure version restaurée, ou celle que Will a retouchée) — pas pour celui
   // que le verdict avait jugé. L'ancienne chaîne ne pose aucune empreinte (PR 64, point 1).
-  const jugeClarte = derniers.find((v) => CLES_CLARTE.has(v.judgeKey));
   const empreinte =
     jugeClarte === undefined
       ? undefined
       : await empreinteDuTextePresente(prisma, input.runId, input.targetId, jugeClarte.language);
+  if (jugeClarte !== undefined && empreinte !== undefined) {
+    // 3e passage, D3 : l'accord est posé sur le verdict que `verdictsArbitrables` rend — le même
+    // que montrent l'écran et le script — jamais sur un verdict déjà accepté ni sur un verdict
+    // qui n'est plus décisif pour le texte présent.
+    const tous = await prisma.verdict.findMany({
+      where: {
+        runId: input.runId,
+        targetId: input.targetId,
+        judgeKey: { in: [...CLES_CLARTE] },
+        loop: { lte: MAX_JUDGE_LOOPS },
+      },
+    });
+    const definitions = await prisma.judgeDefinition.findMany({
+      where: { key: { in: [...CLES_CLARTE] }, language: jugeClarte.language },
+      select: { key: true, blocking: true },
+    });
+    const bloquants = definitions.filter((juge) => juge.blocking).map((juge) => juge.key);
+    const offerts = verdictsArbitrables(tous, empreinte, bloquants);
+    const aPoser: typeof offerts = [];
+    for (const judgeKey of new Set(input.judgeKeys)) {
+      const offert = offerts.find((verdict) => verdict.judgeKey === judgeKey);
+      if (offert === undefined) {
+        throw new BookForgeError(
+          "ILLEGAL_TRANSITION",
+          `Il n'y a aucun verdict à accepter pour ${judgeKey} sur le texte présent : il est déjà ` +
+            `accepté, ou ce juge ne bloque pas, ou son verdict ne porte pas sur ce texte.`,
+          { judgeKey, targetId: input.targetId },
+        );
+      }
+      if (
+        input.verdictId !== undefined &&
+        input.verdictId !== offert.id &&
+        tous.some((verdict) => verdict.id === input.verdictId && verdict.judgeKey === judgeKey)
+      ) {
+        throw new BookForgeError(
+          "ILLEGAL_TRANSITION",
+          `Le verdict ${input.verdictId} de ${judgeKey} n'est plus décisif pour le texte présent ` +
+            `(le verdict à accepter est ${offert.id}) : rechargez la page qualité.`,
+          { judgeKey, verdictId: input.verdictId },
+        );
+      }
+      aPoser.push(offert);
+    }
+    for (const verdict of aPoser) {
+      await prisma.verdict.update({
+        where: { id: verdict.id },
+        data: { humanOverride: true, textHash: empreinte },
+      });
+    }
+    return { overridden: aPoser.length };
+  }
+  // Ancienne chaîne : le DERNIER verdict de chaque juge porte l'override — c'est lui que le
+  // rapport et la reprise lisent (docs/08 §4 : « overrides humains » dans le rapport qualité).
+  const vus = new Set<string>();
+  let overridden = 0;
   for (const verdict of derniers) {
     if (vus.has(verdict.judgeKey)) continue;
     vus.add(verdict.judgeKey);
     await prisma.verdict.update({
       where: { id: verdict.id },
-      data: { humanOverride: true, ...(empreinte === undefined ? {} : { textHash: empreinte }) },
+      data: { humanOverride: true },
     });
     overridden += 1;
   }

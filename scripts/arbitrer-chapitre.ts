@@ -81,6 +81,7 @@ async function principal(): Promise<void> {
         humanOverride: true,
         textHash: true,
         language: true,
+        createdAt: true,
       },
       orderBy: [{ loop: "desc" }, { judgeKey: "asc" }],
     });

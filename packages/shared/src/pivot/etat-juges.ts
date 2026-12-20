@@ -21,21 +21,46 @@ export interface VerdictDeJuge {
   humanOverride: boolean;
   /** `null` : verdict d'avant les empreintes, il ne vaut pour aucun texte. */
   textHash?: string | null;
+  /** Identifiant et date : le départage final (PR 64, 3e passage, D3). */
+  id?: string;
+  createdAt?: Date | string | number | null;
 }
 
 export type EtatJuge = "accepte" | "refuse" | "jamais_entendu";
 
-/** Le dernier verdict (boucle la plus haute ; à égalité, le plus tard dans la liste). */
+function horodatage(valeur: Date | string | number | null | undefined): number {
+  if (valeur === undefined || valeur === null) return 0;
+  const t = new Date(valeur).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+/**
+ * LE départage (PR 64, 3e passage, D3) : `a` décide-t-il avant `b` ? Boucle décroissante, puis
+ * `createdAt` décroissant, puis `id` décroissant. Utilisé par le tribunal, l'écran, le script
+ * d'arbitrage et `arbitrateVerdicts` : l'ordre des lignes ne change JAMAIS le verdict décisif.
+ */
+export function decideAvant(a: VerdictDeJuge, b: VerdictDeJuge): boolean {
+  if (a.loop !== b.loop) return a.loop > b.loop;
+  const ta = horodatage(a.createdAt);
+  const tb = horodatage(b.createdAt);
+  if (ta !== tb) return ta > tb;
+  return (a.id ?? "") > (b.id ?? "");
+}
+
+/** Le verdict décisif d'une liste (même juge) : le premier au sens de `decideAvant`. */
 function dernier<T extends VerdictDeJuge>(liste: readonly T[]): T | undefined {
   let retenu: T | undefined;
   for (const verdict of liste) {
-    if (retenu === undefined || verdict.loop >= retenu.loop) retenu = verdict;
+    if (retenu === undefined || decideAvant(verdict, retenu)) retenu = verdict;
   }
   return retenu;
 }
 
-/** Le verdict qui décide de l'état d'un juge, et s'il porte sur le texte courant. */
-function verdictDecisif<T extends VerdictDeJuge>(
+/**
+ * Le verdict qui décide de l'état d'un juge : l'empreinte du texte courant d'abord, puis le
+ * départage de `decideAvant`. `surCeTexte` dit s'il porte sur le texte courant.
+ */
+export function verdictDecisifDuJuge<T extends VerdictDeJuge>(
   verdicts: readonly T[],
   empreinte: string,
   judgeKey: string,
@@ -46,13 +71,12 @@ function verdictDecisif<T extends VerdictDeJuge>(
   const autre = dernier(siens);
   return autre === undefined ? undefined : { verdict: autre, surCeTexte: false };
 }
-
 function etatDe<T extends VerdictDeJuge>(
   verdicts: readonly T[],
   empreinte: string,
   judgeKey: string,
 ): EtatJuge {
-  const decisif = verdictDecisif(verdicts, empreinte, judgeKey);
+  const decisif = verdictDecisifDuJuge(verdicts, empreinte, judgeKey);
   if (decisif === undefined) return "jamais_entendu";
   const { verdict, surCeTexte } = decisif;
   // L'accord ne vaut que pour le texte sur lequel il a été donné.
@@ -82,7 +106,7 @@ export function verdictsArbitrables<T extends VerdictDeJuge>(
   const retenus: T[] = [];
   for (const cle of jugesBloquants) {
     if (etatDe(verdicts, empreinte, cle) !== "refuse") continue;
-    const decisif = verdictDecisif(verdicts, empreinte, cle);
+    const decisif = verdictDecisifDuJuge(verdicts, empreinte, cle);
     if (decisif !== undefined) retenus.push(decisif.verdict);
   }
   return retenus;

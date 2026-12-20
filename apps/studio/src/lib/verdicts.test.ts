@@ -253,3 +253,30 @@ describe("l'écran offre le bouton d'arbitrage sur les mêmes verdicts que le tr
     ]);
   });
 });
+
+describe("l'écran départage comme le tribunal (PR 64, 3e passage, D3)", () => {
+  const CIBLE = "chapitre:2";
+  const ACTUEL = "empreinte-du-texte-actuel";
+  const empreintes = new Map([[`fr:${CIBLE}`, ACTUEL]]);
+  const chaine = new Map([
+    ["H-harmonie", true],
+    ["L-lecteur", false],
+  ]);
+  const lu = (patch: Partial<VerdictLu>): VerdictLu =>
+    verdict({ targetId: CIBLE, judgeKey: "H-harmonie", loop: 2, textHash: ACTUEL, ...patch });
+  const t0 = new Date("2026-12-19T10:00:00Z");
+  const t1 = new Date("2026-12-19T11:00:00Z");
+
+  it("deux verdicts de même boucle : le même verdict décide dans les deux ordres de lignes", () => {
+    const ancien = lu({ id: "a", passed: true, createdAt: t0 });
+    const recent = lu({ id: "b", passed: false, createdAt: t1 });
+    for (const lignes of [
+      [ancien, recent],
+      [recent, ancien],
+    ]) {
+      const [cible] = synthetiserQualite(lignes, [], [], empreintes, chaine);
+      expect(cible?.verdicts.map((l) => [l.id, l.arbitrable])).toEqual([["b", true]]);
+      expect(cible?.passed).toBe(false);
+    }
+  });
+});

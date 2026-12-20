@@ -15,6 +15,7 @@ export interface VerdictAArbitrer {
   passed: boolean;
   humanOverride: boolean;
   textHash: string | null;
+  createdAt?: Date;
 }
 
 /**

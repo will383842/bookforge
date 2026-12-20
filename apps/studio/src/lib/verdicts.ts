@@ -7,7 +7,7 @@
  * dans la couche de base, elle n'avait aucun test — et elle mentait de trois façons.
  */
 
-import { chargeSchema, verdictsArbitrables } from "@bookforge/shared";
+import { chargeSchema, decideAvant, verdictsArbitrables } from "@bookforge/shared";
 
 /** Un reproche, dans les mots de l'écran (docs/08 §2 : `chargeSchema`). */
 export interface ChargeLue {
@@ -33,6 +33,8 @@ export interface VerdictLu {
   charges: unknown;
   /** Empreinte du texte jugé ; absente ou nulle pour un verdict d'avant (D-196). */
   textHash?: string | null;
+  /** Départage final des verdicts de même boucle (PR 64, 3e passage, D3). */
+  createdAt?: Date | string | number | null;
 }
 
 /**
@@ -198,8 +200,12 @@ export function synthetiserQualite(
       const parJuge = new Map<string, VerdictLu>();
       for (const verdict of liste) {
         const connu = parJuge.get(verdict.judgeKey);
-        if (connu === undefined || verdict.loop > connu.loop)
-          parJuge.set(verdict.judgeKey, verdict);
+        // Les juges de la chaîne `clarte-1` : le départage du tribunal (`decideAvant`). Les
+        // autres gardent la règle d'avant (boucle seule, le premier rencontré à égalité).
+        const prime =
+          connu === undefined ||
+          (chaine.has(verdict.judgeKey) ? decideAvant(verdict, connu) : verdict.loop > connu.loop);
+        if (prime) parJuge.set(verdict.judgeKey, verdict);
       }
       return parJuge;
     };
