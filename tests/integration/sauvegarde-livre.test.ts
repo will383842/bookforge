@@ -45,6 +45,7 @@ import {
   ENVELOPPE_SAUVEGARDE_NANO,
   creerSauvegardeLivre,
   lireReprise,
+  livreDejaCommence,
   sortiesDeReprise,
   type SauvegardeLivre,
 } from "../../scripts/lib/ecrire-livre";
@@ -885,4 +886,36 @@ describe("PR 63 point 8 : une ancienne archive non effacée n'est qu'un avertiss
     expect(p1.sauvegardeur.echecsDeSuite).toBe(0);
     expect(p1.notees.length).toBe(4);
   }, 300_000);
+});
+
+describe("PR 63 point 9 : « livre déjà commencé » se lit dans la base ou les archives", () => {
+  it("un livre sans dépense ni archive est neuf, même après le passage 1", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    expect(await livreDejaCommence(db, livre, { passage: 1, archives: 0 })).toBe(false);
+    // Un passage de relais (2 et plus) a forcément un passé : sans archive, la reprise s'arrête.
+    expect(await livreDejaCommence(db, livre, { passage: 2, archives: 0 })).toBe(true);
+  });
+
+  it("une dépense dans la base : le livre est commencé, même au passage 1", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    await payer(creerGardeDepense(db, { bookId: livre }), runId, 1n * D, 1n * D);
+    expect(await livreDejaCommence(db, livre, { passage: 1, archives: 0 })).toBe(true);
+  });
+
+  it("une archive : le livre est commencé", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    expect(await livreDejaCommence(db, livre, { passage: 1, archives: 1 })).toBe(true);
+  });
+
+  it("passage 1, dépense dans la base, aucune archive : la reprise s'arrête, jamais « livre tout neuf »", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    await payer(creerGardeDepense(db, { bookId: livre }), runId, 1n * D, 1n * D);
+    const depot = new DepotMemoire();
+    // Sans `dejaCommence` : lu dans la base et les archives, comme le fait le script.
+    await expect(glue(db, options, livre, 1, depot).reprendre({})).rejects.toThrow();
+  }, 240_000);
 });

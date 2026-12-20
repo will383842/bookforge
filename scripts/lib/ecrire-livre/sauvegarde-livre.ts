@@ -32,6 +32,24 @@ import { ouverturesAProvisionner } from "./ouvertures";
 import { creerSauvegardeur, type Sauvegardeur } from "./sauvegardeur";
 import type { PortSauvegarde } from "./ecrire-livre";
 
+/**
+ * « Le livre a déjà commencé » (PR 63, point 9) : une archive existe, OU la base porte déjà de la
+ * dépense, OU c'est un passage de relais (2 et plus : il a forcément un passé). Le numéro de passage
+ * seul ne suffit plus à dire « livre tout neuf » : un livre relancé au passage 1 avec un passé dans
+ * la base ne repart pas de zéro en silence.
+ */
+export async function livreDejaCommence(
+  prisma: PrismaClient,
+  livre: string,
+  vu: { passage: number; archives: number },
+): Promise<boolean> {
+  if (vu.archives > 0 || vu.passage > 1) return true;
+  const runs = (
+    await prisma.pipelineRun.findMany({ where: { bookId: livre }, select: { id: true } })
+  ).map((r) => r.id);
+  return runs.length > 0 && (await prisma.llmCall.count({ where: { runId: { in: runs } } })) > 0;
+}
+
 export interface ResultatReprise {
   /** Nom de l'archive restaurée ; nul = livre tout neuf (aucune archive). */
   nom: string | null;
@@ -75,7 +93,8 @@ export interface OptionsSauvegardeLivre {
 }
 
 export interface SauvegardeLivre extends PortSauvegarde {
-  reprendre(options: { dejaCommence: boolean }): Promise<ResultatReprise>;
+  /** `dejaCommence` omis : lu dans la base et les archives (`livreDejaCommence`). */
+  reprendre(options: { dejaCommence?: boolean }): Promise<ResultatReprise>;
   /** Nom de l'archive la plus récente connue de ce passage. */
   readonly derniere: string | null;
   /** Le commit de départ du livre (celui du manifeste restauré, sinon le courant). */
@@ -162,7 +181,13 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
     },
     commitDuLivre,
 
-    async reprendre({ dejaCommence }): Promise<ResultatReprise> {
+    async reprendre(entree): Promise<ResultatReprise> {
+      const dejaCommence =
+        entree.dejaCommence ??
+        (await livreDejaCommence(o.prisma, o.livre, {
+          passage: o.passage,
+          archives: (await o.depot.lister(o.livre)).length,
+        }));
       const dossier = await mkdtemp(join(tmpdir(), "bookforge-reprise-"));
       try {
         const reprise = await choisirReprise({

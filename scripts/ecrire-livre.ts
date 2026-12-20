@@ -226,7 +226,8 @@ async function reprendre(): Promise<number> {
       paiement: () => paiementEnregistre(prisma, e.livre),
       noterSauvegarde: () => {},
     });
-    const r = await sauvegarde.reprendre({ dejaCommence: e.passage > 1 });
+    // « Déjà commencé » se lit dans la base ou les archives (PR 63, point 9), pas dans le seul numéro.
+    const r = await sauvegarde.reprendre({});
     if (r.nom === null) {
       process.stdout.write("Livre tout neuf : aucune sauvegarde à restaurer.\n");
       return 0;
