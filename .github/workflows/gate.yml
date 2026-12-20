@@ -122,6 +122,7 @@ jobs:
             ["vitest.json", "tests/integration/sauvegarde-livre.test.ts"],
             ["vitest.json", "tests/integration/ecrire-livre-sortie.test.ts"],
             ["vitest.json", "scripts/lib/ecrire-livre/executeur.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/simulation-argent.test.ts"],
             ["livre-dor.json", "tests/livre-dor/livre-dor.test.ts"],
           ];
           let erreurs = 0;
