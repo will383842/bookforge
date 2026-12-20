@@ -7524,7 +7524,7 @@ de tests supposaient Windows et échouaient sous Linux : `banc-cablage.test.ts` 
 créée en 0600, comme l'exige `secrets.ts`) et `up-demarrage.test.ts` (racine temporaire au
 lieu de `/donnees`). Leurs assertions sont inchangées.
 
-## D-161 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
+## D-175 — Source GitHub de la console (3.8b) : porte d'entrée, jeton, lecture, commandes
 
 ## 3.8e — Mes livres, Suivi, accords (écarts et choix)
 
