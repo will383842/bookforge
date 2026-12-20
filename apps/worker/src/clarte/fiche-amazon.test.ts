@@ -178,6 +178,67 @@ describe("fiche Amazon : balisage strict", () => {
   });
 });
 
+describe("fiche Amazon : champs d'une ligne", () => {
+  it("aucune balise dans titre, sous-titre, auteur, mots-clés, catégories, même permise", () => {
+    expect(erreurs(entree({ titre: "Un <b>potager</b>" })).join(" ")).toMatch(/titre/i);
+    expect(erreurs(entree({ sousTitre: "a<br>b" })).join(" ")).toMatch(/sous-titre/i);
+    expect(erreurs(entree({ auteur: "<i>Camille</i>" })).join(" ")).toMatch(/auteur/i);
+    expect(erreurs(entree({ motsCles: ["<b>x</b>", ...MOTS.slice(1)] })).join(" ")).toMatch(/mot/i);
+    expect(erreurs(entree({ categories: ["<u>Jardin</u>", "Autre"] })).join(" ")).toMatch(/cat/i);
+  });
+
+  it("un chevron suivi d'un chiffre ou d'une espace reste du texte", () => {
+    expect(composerFicheAmazon(entree({ titre: "Moins de 5 <6 minutes, a < b" })).ok).toBe(true);
+  });
+
+  it.each(["\u0085", "\u2028", "\u2029"])("séparateur de ligne %j refusé dans un champ", (c) => {
+    expect(erreurs(entree({ titre: `a${c}b` })).join(" ")).toMatch(/titre/i);
+    expect(erreurs(entree({ motsCles: [`a${c}b`, ...MOTS.slice(1)] })).join(" ")).toMatch(/mot/i);
+  });
+
+  it("un champ fait seulement de signes invisibles est vide", () => {
+    for (const v of ["\u200b", "\ufeff\u200b", "\u200b \u2060"]) {
+      expect(erreurs(entree({ titre: v })).join(" ")).toMatch(/titre : vide/i);
+      expect(erreurs(entree({ auteur: v })).join(" ")).toMatch(/auteur : vide/i);
+      expect(erreurs(entree({ motsCles: [v, ...MOTS.slice(1)] })).join(" ")).toMatch(/vide/i);
+    }
+    expect(composerFicheAmazon(entree({ sousTitre: "\u200b" })).ok).toBe(true);
+  });
+
+  it("doublons après réduction des espaces multiples et insécables", () => {
+    expect(
+      erreurs(entree({ motsCles: ["semis  de   printemps", "semis de\u00a0printemps", "a"] })).join(
+        " ",
+      ),
+    ).toMatch(/doublon/i);
+    expect(
+      erreurs(entree({ categories: ["Maison  jardin", "maison\u00a0jardin"] })).join(" "),
+    ).toMatch(/doublon/i);
+  });
+});
+
+describe("fiche Amazon : longueurs à confirmer", () => {
+  it("description de plus de 4 000 signes : avertissement, pas d'erreur", () => {
+    const d = `<p>${"a".repeat(4001)}</p>`;
+    const { avertissements } = composerOk(entree({ descriptionHtml: d }));
+    expect(avertissements.join(" ")).toMatch(/limite à confirmer chez Amazon/);
+    expect(avertissements.join(" ")).toMatch(/description/i);
+  });
+  it("description à 4 000 signes : rien", () => {
+    const d = `<p>${"a".repeat(3993)}</p>`;
+    expect(d).toHaveLength(4000);
+    expect(composerOk(entree({ descriptionHtml: d })).avertissements).toEqual([]);
+  });
+  it("mot-clé de plus de 50 signes : avertissement", () => {
+    const { avertissements } = composerOk(entree({ motsCles: ["a".repeat(51), ...MOTS.slice(1)] }));
+    expect(avertissements.join(" ")).toMatch(/limite à confirmer chez Amazon/);
+    expect(avertissements.join(" ")).toMatch(/mots-clés/i);
+    expect(
+      composerOk(entree({ motsCles: ["a".repeat(50), ...MOTS.slice(1)] })).avertissements,
+    ).toEqual([]);
+  });
+});
+
 describe("fiche Amazon : refus", () => {
   it("titre, auteur et description vides", () => {
     const e = erreurs(entree({ titre: "  ", auteur: "", descriptionHtml: null }));

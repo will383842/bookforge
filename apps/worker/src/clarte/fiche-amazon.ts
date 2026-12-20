@@ -47,11 +47,21 @@ const NOM_MARCHE: Record<string, string> = {
 };
 
 const SANS_ACCENTS = /[\u0300-\u036f]/g;
-const CONTROLE_UNE_LIGNE = /[\u0000-\u001f\u007f]/;
+const CONTROLE_UNE_LIGNE = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/;
+const INVISIBLES = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+const BALISE_OU_DECLARATION = /<(?=[A-Za-z/!?])/;
+const LIMITE_DESCRIPTION = 4000;
+const LIMITE_MOT_CLE = 50;
+const A_CONFIRMER = "limite à confirmer chez Amazon";
 const CONTROLE_DESCRIPTION = /[\u0000-\u0008\u000b-\u001f\u007f]/;
 
-const normaliserRetours = (s: string): string => s.replace(/\r\n?/g, "\n").trim();
-const cle = (s: string): string => s.normalize("NFD").replace(SANS_ACCENTS, "").toLowerCase();
+const normaliserRetours = (s: string): string => {
+  const propre = s.replace(/\r\n?/g, "\n").trim();
+  // Un champ fait seulement de signes invisibles est vide.
+  return propre.replace(INVISIBLES, "").trim() === "" ? "" : propre;
+};
+const cle = (s: string): string =>
+  s.normalize("NFD").replace(SANS_ACCENTS, "").replace(/\s+/g, " ").trim().toLowerCase();
 const longueur = (s: string): number => Array.from(s).length;
 
 /**
@@ -149,7 +159,9 @@ function controlerChampUneLigne(nom: string, valeur: string): string[] {
   }
   if (valeur.startsWith("##"))
     e.push(`${nom} : une ligne commençant par « ## » casserait la lecture.`);
-  e.push(...erreursHtml(nom, valeur));
+  if (BALISE_OU_DECLARATION.test(valeur)) {
+    e.push(`${nom} : aucune balise HTML n'est permise dans ce champ.`);
+  }
   return e;
 }
 
@@ -170,6 +182,11 @@ function controlerListe(
   propres.forEach((p, i) => {
     const lieu = `${nom} n° ${i + 1}`;
     if (p === "") e.push(`${lieu} : vide.`);
+    if (nom === "Mots-clés" && longueur(p) > LIMITE_MOT_CLE) {
+      avertissements.push(
+        `${lieu} : ${longueur(p)} signes, au-delà de ${LIMITE_MOT_CLE} (${A_CONFIRMER}).`,
+      );
+    }
     e.push(...controlerChampUneLigne(lieu, p));
     if (/[·•|]/.test(p)) {
       e.push(
@@ -237,6 +254,11 @@ export function composerFicheAmazon(entree: EntreeFicheAmazon): ResultatFicheAma
       erreurs.push("Description : une ligne commençant par « ## » casserait la lecture.");
     }
     erreurs.push(...erreursHtml("Description", description));
+    if (longueur(description) > LIMITE_DESCRIPTION) {
+      avertissements.push(
+        `Description : ${longueur(description)} signes, au-delà de ${LIMITE_DESCRIPTION} (${A_CONFIRMER}).`,
+      );
+    }
   }
 
   const motsCles = controlerListe(
