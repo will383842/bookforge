@@ -1724,3 +1724,33 @@ describe("PR 56 neuvième passage, point 5 : l'ancre n'est plus unique après un
     expect(contenu.split(e?.before ?? "§")).toHaveLength(2);
   });
 });
+
+describe("PR 56 dixième passage, point 1 : ancre restée double (D-190)", () => {
+  it("aucune correction ne suffit seule : toutes celles qui touchent l'ancre sont écartées", () => {
+    const contenu = "Voir Dupond ici.\n\nVoir  Dupond ici.\n\nVoir Dupond  ici.";
+    const p = prep(
+      rapport([
+        constat({
+          claim: "Voir Dupond ici.",
+          kind: "nom-propre",
+          suggestedText: "Voir Dupont ici.",
+        }),
+        constat({ claim: "Voir  Dupond ici.", suggestedText: "Voir Dupond ici." }),
+        constat({ claim: "Voir Dupond  ici.", suggestedText: "Voir Dupond ici." }),
+      ]),
+      [piece(1, contenu)],
+      [fait("f", "Voir Dupont ici.")],
+      "fr",
+    );
+    const av = p.nonCorriges.find((n) => n.motif === "a-valider")?.aValider;
+    expect(av).toBeDefined();
+    // Quelles que soient les corrections retenues, l'ancre est unique une fois posées.
+    let apres = contenu;
+    for (const c of p.corrections) apres = apres.replace(c.edition.before, c.edition.after);
+    expect(apres.split(av?.avant ?? "§")).toHaveLength(2);
+    // Les corrections écartées le disent.
+    const ecartees = p.nonCorriges.filter((n) => n.motif === "passage-ambigu");
+    expect(ecartees.length + p.corrections.length).toBe(2);
+    expect(ecartees.length).toBeGreaterThan(0);
+  });
+});

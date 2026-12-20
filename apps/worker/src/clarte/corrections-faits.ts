@@ -761,7 +761,45 @@ export function preparerCorrections(
         change = true;
         break;
       }
-      if (r !== null && w.entree.aValider !== undefined && w.entree.aValider.avant !== r.before) {
+      if (r === null) {
+        // Aucune correction seule ne suffit : on écarte celles dont la zone touche l'ancre ou la
+        // proposition (sinon la plus proche), puis on recommence. Plus aucune correction et
+        // l'ancre toujours double : la proposition elle-même est retirée (PR 56 dixième passage).
+        const chapitre = gardes.filter((g) => g.correction.position === w.position);
+        const passage = contenuDe(w.position).slice(w.pDebut, w.pFin);
+        const touchent = chapitre.filter(
+          (g) =>
+            (g.debut <= w.pFin && w.pDebut <= g.fin) ||
+            g.correction.edition.before.includes(passage) ||
+            g.correction.edition.after.includes(passage),
+        );
+        const proche = [...chapitre].sort(
+          (x, y) => Math.abs(x.debut - w.pDebut) - Math.abs(y.debut - w.pDebut),
+        )[0];
+        const aEcarter = touchent.length > 0 ? touchent : proche === undefined ? [] : [proche];
+        if (aEcarter.length === 0) {
+          nonCorriges.splice(nonCorriges.indexOf(w.entree), 1);
+          enAttente.splice(enAttente.indexOf(w), 1);
+          nonCorriges.push({
+            claim: w.entree.claim,
+            location: w.entree.location,
+            motif: "passage-ambigu",
+            detail:
+              "le passage à remplacer n'est pas unique dans la pièce, aucune correction ne l'explique",
+          });
+        }
+        for (const g of aEcarter) {
+          refuser(
+            g.correction.constat,
+            "passage-ambigu",
+            `elle rend ambiguë l'ancre de la proposition en attente « ${w.entree.claim} »`,
+          );
+          gardes.splice(gardes.indexOf(g), 1);
+        }
+        change = true;
+        break;
+      }
+      if (w.entree.aValider !== undefined && w.entree.aValider.avant !== r.before) {
         w.entree.aValider.avant = r.before;
         w.entree.aValider.apres = r.after;
         change = true;
