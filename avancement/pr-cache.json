@@ -75,19 +75,19 @@
     "state": "MERGED"
   },
   "bookforge#16": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T23:26:29Z",
+    "state": "MERGED"
   },
   "bookforge#25": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T23:39:35Z",
+    "state": "MERGED"
   },
   "bookforge#32": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-20T00:11:41Z",
+    "state": "MERGED"
   },
   "bookforge#31": {
     "isDraft": true,
@@ -135,14 +135,14 @@
     "state": "MERGED"
   },
   "bookforge#36": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T23:43:19Z",
+    "state": "MERGED"
   },
   "bookforge#33": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-20T00:06:17Z",
+    "state": "MERGED"
   },
   "bookforge#35": {
     "isDraft": true,
@@ -150,9 +150,9 @@
     "state": "OPEN"
   },
   "bookforge#37": {
-    "isDraft": true,
-    "mergedAt": null,
-    "state": "OPEN"
+    "isDraft": false,
+    "mergedAt": "2026-12-19T23:27:17Z",
+    "state": "MERGED"
   },
   "bookforge#34": {
     "isDraft": false,
@@ -165,6 +165,31 @@
     "state": "MERGED"
   },
   "bookforge#38": {
+    "isDraft": false,
+    "mergedAt": "2026-12-20T00:05:17Z",
+    "state": "MERGED"
+  },
+  "bookforge#42": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#41": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#43": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#39": {
+    "isDraft": true,
+    "mergedAt": null,
+    "state": "OPEN"
+  },
+  "bookforge#44": {
     "isDraft": true,
     "mergedAt": null,
     "state": "OPEN"

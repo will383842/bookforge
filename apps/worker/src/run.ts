@@ -37,6 +37,102 @@ import { estArretDur, phraseArretArgent } from "./arret-argent";
 
 /* ================================================================= lancement */
 
+/** Plafond d'un run français quand personne n'en a choisi (D-173). */
+export const PLAFOND_DEFAUT_USD = "60.00";
+
+/** Génération de modèles d'un livre, posée au PREMIER run (D-173). */
+export type GenerationModeles = "anciens" | "nouveaux";
+
+function objetJson(valeur: unknown): Record<string, unknown> {
+  return typeof valeur === "object" && valeur !== null && !Array.isArray(valeur)
+    ? (valeur as Record<string, unknown>)
+    : {};
+}
+
+/**
+ * Livre neuf (aucun run) = nouveaux modèles ; livre commencé = ce que dit son PREMIER run
+ * (`costTokens.modeles`), « anciens » s'il n'en porte pas. Ainsi un livre commencé avant le
+ * changement garde ses modèles jusqu'au bout, mises à jour comprises, et un marqueur absurde
+ * ne change jamais le modèle par accident.
+ */
+export function generationDeModeles(premierRun: { costTokens: unknown } | null): GenerationModeles {
+  if (premierRun === null) return "nouveaux";
+  return objetJson(premierRun.costTokens)["modeles"] === "nouveaux" ? "nouveaux" : "anciens";
+}
+
+/**
+ * Pose le marqueur dans `PipelineRun.costTokens` (JSON libre, aucune migration). Pas dans
+ * `scope` : son schéma est strict et ses lecteurs (`remarques.ts`, `editions.ts`) refuseraient
+ * ou ignoreraient tout le périmètre à la moindre clé inconnue.
+ */
+export function costTokensAvecModeles(
+  costTokens: unknown,
+  generation: GenerationModeles,
+): Record<string, unknown> {
+  return { ...objetJson(costTokens), modeles: generation };
+}
+
+const MONTANT = /^\d{1,10}(\.\d{1,2})?$/;
+
+function montantDecimal(valeur: string | number): string | null {
+  const texte =
+    typeof valeur === "number" ? (Number.isFinite(valeur) ? String(valeur) : "") : valeur;
+  if (!MONTANT.test(texte)) return null;
+  const [entier = "0", decimales = ""] = texte.split(".");
+  const complet = `${entier}.${decimales.padEnd(2, "0")}`;
+  return Number(entier) === 0 && Number(decimales || "0") === 0 ? null : complet;
+}
+
+/**
+ * Le plafond à poser sur un run : valeur choisie, sinon celle du dernier run du livre, sinon
+ * 60,00 $. Sans plafond la garde d'argent répond `plafond_absent` et le livre n'avance pas :
+ * aucun lancement n'en laisse donc un vide.
+ */
+export function plafondDuRun(
+  choisi: string | number | undefined,
+  dernier: { toString(): string } | string | null | undefined,
+): string {
+  if (choisi !== undefined) {
+    const valide = montantDecimal(choisi);
+    if (valide === null) {
+      throw new BookForgeError(
+        "CONFIG_INVALID",
+        "Le plafond de dépense doit être un montant en dollars supérieur à 0, avec deux décimales au plus.",
+      );
+    }
+    return valide;
+  }
+  if (dernier !== null && dernier !== undefined) {
+    const repris = montantDecimal(dernier.toString());
+    if (repris !== null) return repris;
+  }
+  return PLAFOND_DEFAUT_USD;
+}
+
+/**
+ * Pour la passerelle : la génération de modèles d'un run, lue dans son marqueur et mémorisée.
+ * Une étape reprise relit le même run, donc garde le modèle du début de son livre. Une panne de
+ * lecture remonte (la passerelle retombe sur les anciens modèles) et n'est jamais mémorisée.
+ */
+export function modelesDuRunDepuisBase(
+  prisma: PrismaClient,
+): (runId: string | undefined) => Promise<GenerationModeles> {
+  const memoire = new Map<string, GenerationModeles>();
+  return async (runId) => {
+    if (runId === undefined) return "anciens";
+    const connu = memoire.get(runId);
+    if (connu !== undefined) return connu;
+    const run = await prisma.pipelineRun.findUnique({
+      where: { id: runId },
+      select: { costTokens: true },
+    });
+    if (run === null) return "anciens";
+    const generation = generationDeModeles(run);
+    memoire.set(runId, generation);
+    return generation;
+  };
+}
+
 export interface LaunchRunInput {
   bookId: string;
   /** `full` par défaut : la génération initiale de docs/06 §2. */
@@ -50,6 +146,11 @@ export interface LaunchRunInput {
    * est exact : c'est bien lui que le run exécute.
    */
   until?: readonly string[];
+  /**
+   * Plafond de dépense du run, en dollars (2.4-b). Absent : celui du dernier run du livre, sinon
+   * 60,00 $. Une valeur choisie n'est jamais écrasée ; nulle, négative ou illisible = refus.
+   */
+  maxCostUsd?: string | number;
 }
 
 export interface LaunchedRun {
@@ -131,7 +232,22 @@ export async function launchRun(prisma: PrismaClient, input: LaunchRunInput): Pr
           steps: subPlan(complet.steps, input.until),
         });
 
+  // Plafond et modèles : décidés AVANT la transaction (lectures seules), posés AVEC le run.
+  const dernierRun = await prisma.pipelineRun.findFirst({
+    where: { bookId: book.id },
+    orderBy: { createdAt: "desc" },
+    select: { maxCostUsd: true },
+  });
+  const maxCostUsd = plafondDuRun(input.maxCostUsd, dernierRun?.maxCostUsd);
+
   const run = await prisma.$transaction(async (tx) => {
+    // Le premier run du livre décide de ses modèles ; les suivants l'héritent.
+    const premier = await tx.pipelineRun.findFirst({
+      where: { bookId: book.id },
+      orderBy: { createdAt: "asc" },
+      select: { costTokens: true },
+    });
+    const generation = generationDeModeles(premier);
     // L'Edition naît AVEC le run (docs/04 : `PipelineRun.editionId`, `Edition.status:
     // building`). Elle est le foyer du rapport qualité (docs/08 §4) et du gel des prompts —
     // sans elle, le double jury n'aurait nulle part où archiver le document même sur lequel
@@ -151,6 +267,8 @@ export async function launchRun(prisma: PrismaClient, input: LaunchRunInput): Pr
         kind: input.kind ?? "full",
         status: "running",
         plan,
+        maxCostUsd,
+        costTokens: costTokensAvecModeles(null, generation) as never,
       },
     });
     await tx.stepState.createMany({
@@ -545,6 +663,44 @@ export async function claimStep(
     },
   });
   return pris.count === 1 ? "claimed" : "taken";
+}
+
+/**
+ * Valeur de `LlmCall.outcome` d'une réponse PAYÉE mais REFUSÉE ensuite (2.4-b). La colonne est
+ * un texte libre (aucune migration) : la ligne reste au journal, donc dans la dépense, mais
+ * `reponseDejaPayee` ne la relit plus jamais.
+ */
+export const REPONSE_REFUSEE = "refusee";
+
+/**
+ * Retire à des réponses DÉJÀ PAYÉES le droit d'être relues (2.4-b).
+ *
+ * Une réponse que `controlerStructure` ou la persistance a refusée restait journalisée `ok` ;
+ * « Reprendre » efface le message d'erreur, la demande redevient identique à la première, et
+ * les réponses refusées étaient relues sans un appel — le livre restait coincé. On ne compte
+ * donc pas sur le message d'erreur : la ligne elle-même est marquée, AVANT `failStep`.
+ *
+ * `request` restreint le marquage à la demande refusée (un refus de structure) ; sans lui,
+ * toutes les réponses `ok` de l'étape sont neutralisées (`retry-step` : une réponse neuve).
+ * Rend le nombre de lignes marquées. Une panne remonte : se taire laisserait la boucle ouverte.
+ */
+export async function neutraliserReponses(
+  prisma: PrismaClient,
+  runId: string,
+  stepKey: string,
+  restreindre: { promptKey?: string; request?: string } = {},
+): Promise<number> {
+  const marquees = await prisma.llmCall.updateMany({
+    where: {
+      runId,
+      stepKey,
+      outcome: "ok",
+      ...(restreindre.promptKey === undefined ? {} : { promptKey: restreindre.promptKey }),
+      ...(restreindre.request === undefined ? {} : { request: restreindre.request }),
+    },
+    data: { outcome: REPONSE_REFUSEE },
+  });
+  return marquees.count;
 }
 
 /**

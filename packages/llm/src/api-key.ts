@@ -81,6 +81,8 @@ export interface ApiKeyOptions {
   garde?: GardeDepense;
   /** Résolution intention → modèle (défaut : anciens modèles ; `resolveModelNouveauLivre` pour un livre neuf). */
   modelResolver?: GatewayOptions["modelResolver"];
+  /** Génération de modèles par run (2.4-b) : voir `GatewayOptions.modelesDuRun`. */
+  modelesDuRun?: GatewayOptions["modelesDuRun"];
 }
 
 /** Ce que l'appelant fournit à la conversation : la meta, la clé de prompt et l'effort. */
@@ -684,6 +686,7 @@ export function createApiKeyGateway(options: ApiKeyOptions): LlmGateway {
     queue: options.queue,
     availableModels: options.availableModels,
     modelResolver: options.modelResolver,
+    modelesDuRun: options.modelesDuRun,
     timeoutMs: options.timeoutMs,
     now: options.now,
     sleep: options.sleep,

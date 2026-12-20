@@ -76,20 +76,26 @@ describe("les onglets d'un livre", () => {
     for (const onglet of ONGLETS_CONSOLE) expect(typeof onglet.disponible).toBe("boolean");
   });
 
-  it("n'affiche aucun onglet neuf dont la page manque (hors suivi), et garde les anciens", () => {
+  it("n'affiche aucun onglet neuf dont la page manque (hors suivi et lire), et garde les anciens", () => {
     const anciens = [
       { cle: "", libelle: "Manuscrit" },
       { cle: "couverture", libelle: "Couverture" },
     ];
     const { nouveaux, anciens: gardes } = ongletsVisibles(anciens);
-    // « couverture » est déjà un ancien onglet : pas de doublon ; « suivi » (3.8e) et « schémas » (3.8g) sont neufs.
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "schemas"]);
+    // « couverture » est déjà un ancien onglet : pas de doublon ; les autres sont neufs.
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "lire", "schemas", "amazon"]);
     expect(gardes).toEqual(anciens);
   });
 
   it("affiche un onglet neuf disponible qui n'existait pas avant", () => {
     const { nouveaux } = ongletsVisibles([{ cle: "", libelle: "Manuscrit" }]);
-    expect(nouveaux.map((onglet) => onglet.cle)).toEqual(["suivi", "schemas", "couverture"]);
+    expect(nouveaux.map((onglet) => onglet.cle)).toEqual([
+      "suivi",
+      "lire",
+      "schemas",
+      "couverture",
+      "amazon",
+    ]);
   });
 });
 
