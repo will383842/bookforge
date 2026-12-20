@@ -37,7 +37,6 @@ import {
   FormatInconnuError,
   GouttiereInstableError,
   buildPrintHtml,
-  coverPageCountMismatch,
   estimatePageCount,
   formatDuLivre,
   gutterIn,
@@ -68,6 +67,7 @@ import {
 } from "./qr-pages";
 import { planDesVisuels, type RunContext } from "./context";
 import { reserverCodeCampagne } from "./editions";
+import { controlerLaCouverture } from "./recalcul-couverture";
 import type { ExecutorDeps } from "./execute";
 
 /* ================================================================== matière */
@@ -926,6 +926,7 @@ export async function runPrintFabrication(
     const estimation = estimatePageCount(
       motsAssembles(ctx),
       assemblerPieces(ctx, { copyrightInclus: false }).length + 2,
+      format.id,
     );
     try {
       const { resultat, passes } = await stabiliserGouttiere(estimation, (pagesSuppose) =>
@@ -960,14 +961,28 @@ export async function runPrintFabrication(
   const controles: { check: string; ok: boolean; detail: string; blocking?: boolean }[] = [
     ...checks,
   ];
-  if (typeof reference === "number") {
-    const motif = coverPageCountMismatch(reference, pageCount);
-    controles.push({
-      check: "full-wrap composé sur le pageCount réel (docs/13 §2)",
-      ok: motif === undefined,
-      detail: motif ?? `référence ${reference}, réel ${pageCount} : dans la tolérance du dos`,
-    });
-  }
+  /**
+   * Hors tolérance, la couverture est recomposée UNE fois sur le compte réel (tâche 6.10,
+   * D-188), sans appel payant : la composition I6 déjà payée est relue. La tolérance du dos
+   * ne change pas ; une recomposition encore hors tolérance, ou qui échoue, reste rouge.
+   */
+  const langueCouverture = ctx.step.locale ?? "fr";
+  const couverture = await controlerLaCouverture({
+    reference: typeof reference === "number" ? reference : undefined,
+    pageCount,
+    recomposer: async (compteReel) => {
+      const { runCoverRender } = await import("./visuals");
+      deps.log.info(
+        { pageCountReel: compteReel, pageCountCompose: reference },
+        "couverture recomposée sur le compte de pages réel (hors tolérance du dos)",
+      );
+      const sorties = new Map(ctx.outputs);
+      sorties.set(`FABRICATION:${langueCouverture}:print`, { pageCount: compteReel });
+      const recomposee = await runCoverRender(deps, runId, { ...ctx, outputs: sorties });
+      return recomposee.pageCountReference;
+    },
+  });
+  if (couverture.controle !== undefined) controles.push(couverture.controle);
   /**
    * Le PDF d'impression compose les QR en VECTORIEL (docs/09 §6). Ils sont recomposés ici
    * avec le format `p` — le suffixe d'URL distingue un scan venu du papier d'un scan venu
