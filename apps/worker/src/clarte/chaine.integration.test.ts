@@ -119,6 +119,15 @@ beforeAll(async () => {
         "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
         // Sans E10, la phrase-choc que le juge cite d'ordinaire n'est plus dans le texte.
         "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
+        // 6.2-B2 : les schémas sortent du modèle de 6.2-A (et non plus de Mermaid), le juge
+        // d'image les accepte.
+        "I2-concepteur-schema@I2-visuel-1": lire("I2-clarte-regle.json") as never,
+        "I2-concepteur-schema@I2-visuel-2": lire("I2-clarte-cycle.json") as never,
+        "I5-juge-visuel@J11-schema-regle-3-2-1-essai-1": lire("J11-clarte-accepte.json") as never,
+        "I5-juge-visuel@J11-schema-cycle-de-restauration-essai-1": {
+          ...(lire("J11-clarte-accepte.json") as object),
+          figKey: "schema-cycle-de-restauration",
+        } as never,
         // Les cinq juges de chapitre de la chaîne (5.2-B) : verdicts de jeu d'essai.
         "L12-clarte": lire("L12-clarte.json") as never,
         "H-harmonie": lire("H-harmonie.json") as never,
@@ -143,11 +152,12 @@ beforeAll(async () => {
       },
     };
     const deps: ExecutorDeps = { prisma: client, gateway, templates: TEMPLATES, log };
-    // Le périmètre est le manuscrit complet (gate du lot 3) : les visuels, la couverture et la
-    // fabrication ont leurs propres outils et leurs propres tests.
+    // Le périmètre est le manuscrit complet (gate du lot 3). En `clarte-1` les schémas sont
+    // dessinés et jugés AVANT l'assemblage (6.2-B2) : le livre ne passe donc le manuscrit qu'en
+    // traversant I1 à I5. La couverture (I6) et la fabrication ont leurs propres tests.
     const resultat = await driveRun(deps, lance.runId, {
       maxSteps: 400,
-      stopBefore: (pas) => pas.key === "I1",
+      stopBefore: (pas) => pas.key === "I6",
     });
     executees = resultat.executed;
     echecs = resultat.failed;
@@ -221,6 +231,9 @@ describe("clarte-1 : fiche refusée, reprise, puis le livre va au bout", () => {
     const client = exige(ctx, prisma, "base");
     expect(executees).toContain("MANUSCRIT-COMPLET");
     expect(executees).toContain("DOUBLE-JURY");
+    // 6.2-B2 : les schémas sont jugés avant l'assemblage, puis contrôlés après le double jury.
+    expect(executees.indexOf("I5")).toBeLessThan(executees.indexOf("ASSEMBLAGE"));
+    expect(executees.indexOf("DOUBLE-JURY")).toBeLessThan(executees.indexOf("CONTROLE-SCHEMAS"));
     const etats = await client.stepState.findMany({
       where: {
         runId: exige(ctx, runId, "run"),

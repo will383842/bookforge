@@ -23,6 +23,21 @@ import { consignesClarte, empreinteClarte } from "./clarte/consignes";
 import { controlerFiches } from "./clarte/fiche";
 import { plageHistoires } from "./clarte/recette";
 import {
+  DessinARefaireError,
+  consigneDuSchema,
+  rendreSchema,
+  sortieSchemaSchema,
+  type SortieSchema,
+} from "./clarte/schemas";
+import {
+  figKeysRetirees,
+  figuresEcarteesAvecMessage,
+  MAX_SCHEMAS,
+  memeFigureEcartee,
+  passageDeLaFigure,
+  schemaAuDela,
+} from "./clarte/schemas-livre";
+import {
   collecterRemarques,
   empreinteRemarques,
   lintDemandeAvecRemarques,
@@ -62,6 +77,7 @@ import {
   type PromptTemplate,
 } from "@bookforge/prompts";
 import {
+  STEP_FAILURE_THRESHOLD,
   validerReponse,
   type LlmGateway,
   type LlmRequest,
@@ -69,11 +85,14 @@ import {
   type LlmTool,
   type MotifGarde,
 } from "@bookforge/llm";
+import type { ResultatControle } from "@bookforge/visuals";
 import { motifDeLErreur } from "./arret-argent";
 import type { PrismaClient } from "@bookforge/db";
 import {
   budgetDOuverture,
   exigencesDuLivre,
+  optionsDeDessinDuLivre,
+  POSITION_CHAPITRE_1,
   histoiresConnues,
   identifiantsCites,
   narrationPourPrompt,
@@ -481,6 +500,11 @@ export interface ExecutorDeps {
    * la repayer. Faux par défaut : le mode simulé ne change pas. `main.ts` l'active en mode réel.
    */
   reutiliserReponses?: boolean;
+  /**
+   * Contrôle mesuré d'un schéma dessiné (Chromium). Remplaçable en test ; par défaut celui de
+   * `@bookforge/visuals` (6.2-B2).
+   */
+  controlerSchema?: (svg: string) => Promise<ResultatControle>;
 }
 
 /**
@@ -702,11 +726,30 @@ export async function buildContext(
       })),
       piecesSource,
       remarques,
+      ...(options.chaine === "clarte-1"
+        ? { figuresEcartees: await figuresEcarteesDuLivre(prisma, run.book.id, outputs) }
+        : {}),
       launchBrief: briefValide(run.book.launchBrief, options.chaine === "clarte-1"),
       bookType: run.book.bookType,
       recette: recetteDuProfil(run.book.narration),
     },
   };
+}
+
+/**
+ * Les figures écartées du livre : celles dont l'asset est écarté (avec leur message), plus celles
+ * retirées sans asset (refus du concepteur, plafond) lues dans les sorties héritées (message inconnu).
+ */
+async function figuresEcarteesDuLivre(
+  prisma: PrismaClient,
+  bookId: string,
+  outputs: ReadonlyMap<string, unknown>,
+): Promise<Map<string, string | null>> {
+  const carte = await figuresEcarteesAvecMessage(prisma, bookId);
+  for (const figKey of await figKeysRetirees(prisma, bookId, outputs)) {
+    if (!carte.has(figKey)) carte.set(figKey, null);
+  }
+  return carte;
 }
 
 /**
@@ -859,6 +902,16 @@ export async function executeStep(
         });
         return { status: "awaiting_human", reused: false, message: error.message };
       }
+      if (error instanceof DessinARefaireError) {
+        // Dessin refusé au rendu : un essai de plus (la reprise normale), jamais un retrait ici. Le
+        // compte des refus vit dans `output` ; la tentative est rendue, comme à I2 : un dessin
+        // refusé ne grève pas le budget des pannes (et des pannes passées ne le raccourcissent pas).
+        await markStep(prisma, runId, step.key, "pending", {
+          error: error.message,
+          decrementAttempt: true,
+        });
+        return { status: "retry", reused: false, message: error.message };
+      }
       throw error;
     }
   }
@@ -881,13 +934,23 @@ export async function executeStep(
   // des visuels ne remplit pas est « sans objet » — l'étape se termine sans appel ni gabarit
   // compilé, donc sans un point de quota. Ce n'est ni un échec ni un trou : A5 est l'autorité
   // sur ce qui existe, le plan de run n'est que la réservation.
+  // « clarte-1 » : au plus MAX_SCHEMAS schémas ; les suivants sont sans objet (6.2-B2).
+  const rangSchema = /^I2:visuel:(\d+)$/.exec(step.key);
+  const auDelaDuPlafond =
+    ctx.options.chaine === "clarte-1" && rangSchema !== null && schemaAuDela(Number(rangSchema[1]));
   if (
-    /^(?:I2:visuel|I3:graphique|I4:illustration):\d+$/.test(step.key) &&
-    visuelPlanifie(ctx, step.key) === undefined
+    (/^(?:I2:visuel|I3:graphique|I4:illustration):\d+$/.test(step.key) &&
+      visuelPlanifie(ctx, step.key) === undefined) ||
+    auDelaDuPlafond
   ) {
     if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
     await markStep(prisma, runId, step.key, "done", {
-      output: { sansObjet: true, raison: "Aucun visuel de ce type dans le plan A5." },
+      output: {
+        sansObjet: true,
+        raison: auDelaDuPlafond
+          ? `Plus de ${MAX_SCHEMAS} schémas dans le plan A5 : au plus ${MAX_SCHEMAS} par livre.`
+          : "Aucun visuel de ce type dans le plan A5.",
+      },
       error: null,
     });
     log.info({ step: step.key }, "créneau visuel sans objet : le plan A5 ne le remplit pas");
@@ -909,6 +972,12 @@ export async function executeStep(
       "avec une figure muette.";
     await markStep(prisma, runId, step.key, "failed", { error: message });
     return { status: "failed", reused: false, message };
+  }
+
+  // « clarte-1 » (6.2-B2) : le concepteur de schémas a son chemin dédié (consigne en code,
+  // sortie schéma ou refus). Même gabarit `I2`, même prise de l'étape, même empreinte.
+  if (ctx.options.chaine === "clarte-1" && /^I2:visuel:\d+$/.test(step.key)) {
+    return executerConcepteurSchema(deps, runId, step, ctx, template);
   }
 
   // ------------------------------------------------------------- idempotence
@@ -1133,6 +1202,247 @@ export async function executeStep(
   return { status: "done", reused: false };
 }
 
+/* ======================================= I2 en « clarte-1 » : le concepteur de schémas */
+
+/** Change si le sens de la consigne change : fait repayer I2 plutôt que réutiliser un vieux schéma. */
+export const VERSION_SCHEMAS = "schemas-1";
+
+/** Les mots du passage que le schéma doit reprendre : ceux du message et du titre planifiés. */
+function motsDuMessage(titre: string, message: string): string[] {
+  const mots = `${titre} ${message}`
+    .split(/[^\p{L}\p{N}'-]+/u)
+    .map((m) => m.trim())
+    .filter((m) => m.length >= 5);
+  return [...new Set(mots.map((m) => m.toLowerCase()))].slice(0, 8);
+}
+
+/**
+ * `I2:visuel:n` en `clarte-1` : la demande est construite EN CODE (`consigneDuSchema`), la sortie
+ * est un schéma du modèle de 6.2-A OU un refus motivé. Garde la clé de gabarit I2, la prise
+ * atomique, l'empreinte, la longueur bornée et l'archivage de la demande. Un schéma qui ne se
+ * dessine pas (texte trop long, chevauchement) est refusé SANS nouvel appel payé pour le
+ * constater, et la reprise reçoit la raison. NB : le gel du lancement montre encore le gabarit
+ * Mermaid (D-197).
+ */
+/** Les dessins refusés déjà comptés pour cette étape (relus de `StepState.output`). */
+export function dessinsRefusesDe(sortie: unknown): number {
+  if (typeof sortie !== "object" || sortie === null) return 0;
+  const n = (sortie as { dessinsRefuses?: unknown }).dessinsRefuses;
+  return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+/** Le motif du dernier dessin refusé (pas d'une panne), relu de `StepState.output`. */
+function dernierRefusDe(sortie: unknown): string | undefined {
+  if (typeof sortie !== "object" || sortie === null) return undefined;
+  const m = (sortie as { dernierRefus?: unknown }).dernierRefus;
+  return typeof m === "string" && m !== "" ? m : undefined;
+}
+
+async function executerConcepteurSchema(
+  deps: ExecutorDeps,
+  runId: string,
+  step: RunPlanStep,
+  ctx: RunContext,
+  template: PromptTemplate,
+): Promise<StepOutcome> {
+  const { prisma } = deps;
+  const visuel = visuelPlanifie(ctx, step.key);
+  if (visuel === undefined) throw new Error(`I2 sans visuel planifié : ${step.key}`);
+  const piece = ctx.pieces.find(
+    (p) => p.position === POSITION_CHAPITRE_1 + visuel.chapterPosition - 1,
+  );
+  const passage = passageDeLaFigure(piece?.content ?? "", visuel.figKey);
+  const format = optionsDeDessinDuLivre(ctx, "imprime");
+  const mots = motsDuMessage(visuel.title, visuel.singleMessage);
+
+  const existant = await prisma.stepState.findUnique({
+    where: { runId_stepKey: { runId, stepKey: step.key } },
+    select: { status: true, inputHash: true, error: true, attempt: true, output: true },
+  });
+
+  // Une figure déjà écartée ne se redessine pas : aucun appel payé, le rendu la retirera du texte.
+  if (memeFigureEcartee(ctx.figuresEcartees, visuel.figKey, visuel.singleMessage)) {
+    // Déjà faite : on ne la rejoue pas (la passe de rendu retirera la balise remise au texte).
+    if (existant?.status === "done") return { status: "done", reused: true };
+    if ((await claimStep(prisma, runId, step.key)) === "taken") return dejaPrise(deps, step);
+    await markStep(prisma, runId, step.key, "done", {
+      output: {
+        figKey: visuel.figKey,
+        refus: "Figure déjà écartée du livre : elle ne revient pas.",
+      },
+      error: null,
+    });
+    return { status: "done", reused: false };
+  }
+
+  const inputHash = computeInputHash(step.key, {
+    version: VERSION_SCHEMAS,
+    figKey: visuel.figKey,
+    message: visuel.singleMessage,
+    passage,
+    mots: mots.join("|"),
+    largeurMm: String(Math.round(format.largeurMm * 10) / 10),
+    hauteurMm: String(Math.round(format.hauteurMaxMm * 10) / 10),
+  });
+  if (
+    existant?.status === "done" &&
+    !needsRerun({ inputHash: existant.inputHash, status: "done" }, inputHash)
+  ) {
+    deps.log.info(
+      { step: step.key },
+      "étape déjà faite avec les mêmes entrées : artefact réutilisé",
+    );
+    return { status: "done", reused: true };
+  }
+  const prise = await claimStep(prisma, runId, step.key, {
+    rejouer: existant?.status === "done",
+    inputHash,
+  });
+  if (prise === "taken") return dejaPrise(deps, step);
+
+  const consigne = [
+    consigneDuSchema({
+      figKey: visuel.figKey,
+      message: visuel.singleMessage,
+      passage,
+      motsDuPassage: mots,
+    }),
+    "",
+    "## Papier du livre",
+    `Le schéma est dessiné pour une colonne de ${format.largeurMm.toFixed(1)} mm de large et ` +
+      `${format.hauteurMaxMm.toFixed(1)} mm de haut au plus : des textes courts, lisibles en petit.`,
+  ].join("\n");
+  // Seul un dessin REFUSÉ est rappelé au modèle, et il l'est depuis `output.dernierRefus` (écrit
+  // à ce moment-là), jamais depuis `error` : une panne de l'outil de mesure ne change donc pas la
+  // demande suivante, et la réponse déjà payée est relue au lieu d'être repayée (finitions, point 2).
+  const dernierRefus = dernierRefusDe(existant?.output);
+  const compiled = rappelDeLEchec({ content: consigne } as never, {
+    error: dernierRefus ?? null,
+  }).content;
+  if (
+    compiled.length > (template.maxChars ?? Infinity) ||
+    compiled.length < (template.minChars ?? 0)
+  ) {
+    const message = `VÉRIF-PROMPTS — la demande du schéma (${compiled.length} signes) sort des bornes du gabarit (${template.minChars ?? 0} à ${template.maxChars ?? "?"}).`;
+    await markStep(prisma, runId, step.key, "failed", { error: message });
+    return { status: "failed", reused: false, message };
+  }
+
+  const dejaPayee =
+    deps.reutiliserReponses === true && existant?.status !== "done"
+      ? await reponseDejaPayee(prisma, {
+          runId,
+          stepKey: step.key,
+          promptKey: template.key,
+          compiled,
+          outputSchema: sortieSchemaSchema,
+          tools: undefined,
+        })
+      : undefined;
+  const result: LlmResult<unknown> =
+    dejaPayee !== undefined
+      ? {
+          ok: true,
+          data: dejaPayee,
+          usage: {
+            durationMs: 0,
+            resolvedModel: "reponse-reutilisee",
+            fellBack: false,
+            schemaRetries: 0,
+            networkRetries: 0,
+          },
+        }
+      : await deps.gateway.run({
+          promptKey: template.key,
+          compiled,
+          model: template.model,
+          outputSchema: sortieSchemaSchema,
+          meta: {
+            runId,
+            stepKey: step.key,
+            context: `run ${runId} — étape ${step.key}`,
+          },
+          priority: "background",
+        });
+  if (!result.ok) {
+    if (result.failure.kind === "quota_exhausted") {
+      await markStep(prisma, runId, step.key, "pending", { error: null, decrementAttempt: true });
+      return {
+        status: "paused_quota",
+        reused: false,
+        message: result.failure.message,
+        ...(result.failure.motif === undefined ? {} : { motifGarde: result.failure.motif }),
+      };
+    }
+    const statut = await failStep(prisma, runId, step.key, result.failure.message);
+    return {
+      status: statut === "pending" ? "retry" : "failed",
+      reused: false,
+      message: result.failure.message,
+    };
+  }
+
+  // La passerelle valide déjà la forme ; on la revérifie ici : une sortie au format Mermaid
+  // (ancienne chaîne) ne doit JAMAIS être acceptée comme un schéma du modèle (PR 61, point 10).
+  const lue = sortieSchemaSchema.safeParse(result.data);
+  const sortie = (lue.success ? lue.data : { figKey: visuel.figKey }) as SortieSchema;
+  let defaut: string | undefined;
+  if (!lue.success) {
+    defaut = `La sortie n'est ni un schéma du modèle ni un refus motivé : ${lue.error.issues[0]?.message ?? "forme inattendue"}.`;
+  } else if (sortie.figKey !== visuel.figKey) {
+    defaut = `Le schéma porte la clé « ${sortie.figKey} » : ce créneau est celui de « ${visuel.figKey} ».`;
+  } else if ("schema" in sortie) {
+    let rendu: Awaited<ReturnType<typeof rendreSchema>>;
+    try {
+      rendu = await rendreSchema(sortie.schema, format, {
+        ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
+      });
+    } catch (erreur) {
+      // L'outil de mesure est tombé (police non chargée, navigateur absent) : c'est une PANNE,
+      // pas un dessin impossible. Elle suit la reprise normale et ne retire jamais rien ; la
+      // réponse payée reste relisible (elle n'est pas neutralisée).
+      const message = `Mesure du schéma impossible : ${errorMessage(erreur)}`;
+      deps.log.warn({ step: step.key, figKey: visuel.figKey }, message);
+      const statut = await failStep(prisma, runId, step.key, message);
+      return { status: statut === "pending" ? "retry" : "failed", reused: false, message };
+    }
+    if (!rendu.ok) defaut = rendu.consigne;
+  }
+  if (defaut !== undefined) {
+    // Payée mais REFUSÉE : sa ligne de journal ne doit plus être relue (2.4-b).
+    await neutraliserReponses(prisma, runId, step.key, {
+      promptKey: template.key,
+      request: compiled,
+    });
+    // Dessin impossible TROIS fois (texte trop long, chevauchement) : le schéma est retiré et le
+    // livre continue, comme après trois refus du juge. Une PANNE (réseau, quota, plafond, réponse
+    // absente) est traitée plus haut et ne passe jamais ici : elle suit la reprise normale.
+    // Le compte des SEULS dessins refusés vit dans ce qui est déjà enregistré (`output`, sans
+    // migration) : `attempt` compte aussi les pannes et ne dit rien du dessin.
+    const refuses = dessinsRefusesDe(existant?.output) + 1;
+    if (refuses >= STEP_FAILURE_THRESHOLD) {
+      const refus = `Le schéma n'a pas pu être dessiné après ${refuses} essais : ${defaut}`;
+      deps.log.warn({ step: step.key, figKey: visuel.figKey }, refus);
+      await markStep(prisma, runId, step.key, "done", {
+        inputHash,
+        output: { figKey: visuel.figKey, refus },
+        error: null,
+      });
+      return { status: "done", reused: false };
+    }
+    // Nouvel essai : le dessin refusé est noté, et l'essai ne grève pas le budget des pannes.
+    const motif = `Dessin impossible ${refuses}/${STEP_FAILURE_THRESHOLD} — ${defaut}`;
+    await markStep(prisma, runId, step.key, "pending", {
+      output: { figKey: visuel.figKey, dessinsRefuses: refuses, dernierRefus: motif },
+      error: motif,
+      decrementAttempt: true,
+    });
+    return { status: "retry", reused: false, message: defaut };
+  }
+  await markStep(prisma, runId, step.key, "done", { inputHash, output: sortie, error: null });
+  return { status: "done", reused: false };
+}
+
 /**
  * Un autre moteur tenait déjà cette étape.
  *
@@ -1335,6 +1645,12 @@ async function runMechanicalStep(
     case "J11-COUVERTURE": {
       const { runCoverJudge } = await import("./visuals");
       return runCoverJudge(deps, runId, ctx);
+    }
+
+    case "CONTROLE-SCHEMAS": {
+      // 6.2-B2 : rejuge les seuls schémas dont le passage a changé depuis le jugement d'I5.
+      const { runControleSchemas } = await import("./visuals");
+      return runControleSchemas(deps, runId, ctx);
     }
 
     case "CONTROLE-MARQUE": {

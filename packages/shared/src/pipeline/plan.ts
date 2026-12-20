@@ -560,7 +560,15 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // docs/06 §2 : « W4 harmonisation → W5 vérif faits → W6 typographie (sur le manuscrit
   // COMPLET assemblé) ». L'assemblage est explicite : sans lui, W4 recevrait des morceaux
   // et « harmoniserait » ce qu'il aurait sous la main.
-  push(mecanique("ASSEMBLAGE", ["Z8", ...dernierePiece], { cost: 0.5 }));
+  // « clarte-1 » (6.2-B2, D-197) : les schémas sont dessinés et jugés AVANT l'assemblage, qui
+  // attend donc I5. Un schéma retiré change le texte d'un chapitre : mieux vaut que ce soit
+  // avant W4-W6 qu'après. Un plan sans l'option garde exactement ses dépendances d'avant.
+  const schemasAvantAssemblage = options.chaine === "clarte-1";
+  push(
+    mecanique("ASSEMBLAGE", ["Z8", ...dernierePiece, ...(schemasAvantAssemblage ? ["I5"] : [])], {
+      cost: 0.5,
+    }),
+  );
   push(llm("W4", "W4-harmonisateur", ["ASSEMBLAGE"], { cost: 2 }));
   push(llm("W5", "W5-verificateur-final-faits", ["W4"], { cost: 2 }));
   push(llm("W6", "W6-polisseur-typographique", ["W5"]));
@@ -590,6 +598,9 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
 
   /* -------------------------------------------------------- visuels et couverture */
 
+  // La porte des visuels : le double jury (ou le contrôle de marque) AVANT, la dernière pièce
+  // en `clarte-1` (les schémas partent plus tôt). `avantVisuels` reste celle de la couverture.
+  const porteVisuels = schemasAvantAssemblage ? dernierePiece : avantVisuels;
   push(llm("I1", "I1-directeur-artistique", ["A5"]));
   /**
    * UN CRÉNEAU PAR VISUEL ET PAR TYPE — la levée de DT-20.
@@ -614,13 +625,13 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   const illustrations: string[] = [];
   for (let n = 1; n <= visuels; n += 1) {
     const schema = `I2:visuel:${n}`;
-    push(llm(schema, "I2-concepteur-schema", ["I1", ...avantVisuels], { cost: 0.8 }));
+    push(llm(schema, "I2-concepteur-schema", ["I1", ...porteVisuels], { cost: 0.8 }));
     const renduSchema = `RENDU:visuel:${n}`;
     push({ key: renduSchema, queue: "render", cost: 0.5, mechanical: true, dependsOn: [schema] });
     rendus.push(renduSchema);
 
     const graphique = `I3:graphique:${n}`;
-    push(llm(graphique, "I3-concepteur-graphique", ["I1", ...avantVisuels]));
+    push(llm(graphique, "I3-concepteur-graphique", ["I1", ...porteVisuels]));
     // Le graphique se REND comme les schémas : sans cette étape, la spec Chart.js d'I3
     // restait un JSON en base et le « graphique » du livre n'existait jamais en pixels.
     const renduGraphique = `RENDU:graphique:${n}`;
@@ -634,7 +645,7 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     rendus.push(renduGraphique);
 
     const illustration = `I4:illustration:${n}`;
-    push(llm(illustration, "I4-prompteur-illustration", ["I1", ...avantVisuels]));
+    push(llm(illustration, "I4-prompteur-illustration", ["I1", ...porteVisuels]));
     illustrations.push(illustration);
   }
   // I5 n'est PAS un appel unique : c'est le contrôle J11 de docs/11 §1.4 — chaque image
@@ -647,11 +658,21 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
   // `I3 → avantVisuels`. Le laisser sans dépendance le ferait partir en tête de run.
   const avantJ11 = [...rendus, ...illustrations];
   push(
-    mecanique("I5", avantJ11.length > 0 ? avantJ11 : ["I1", ...avantVisuels], {
+    mecanique("I5", avantJ11.length > 0 ? avantJ11 : ["I1", ...porteVisuels], {
       cost: 3,
       queue: "llm",
     }),
   );
+  // Rejuge les seuls schémas dont le passage a changé depuis I5 (assemblage, W4-W6, double
+  // jury). Mécanique, file des appels (ses juges sont payés).
+  if (schemasAvantAssemblage) {
+    push(
+      mecanique("CONTROLE-SCHEMAS", ["I5", ...new Set(["DOUBLE-JURY", ...avantVisuels])], {
+        cost: 1.5,
+        queue: "llm",
+      }),
+    );
+  }
   push(llm("I6", "I6-prompteur-couverture", ["I1", "Z1", ...avantVisuels]));
   push({ key: "COUVERTURE", queue: "render", cost: 1, mechanical: true, dependsOn: ["I6"] });
   // docs/11 §4.5 : « le full-wrap déplié passe le contrôle multimodal J11 comme les
@@ -682,6 +703,8 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
    * un EPUB français fabriqué sans une seule image de couverture, qu'epubcheck accepte
    * sans broncher. L'arête directe survit à la coupe, elle.
    */
+  // `CONTROLE-SCHEMAS` (clarte-1) : la fabrication n'attend pas seulement I5, mais le contrôle
+  // qui rejuge les schémas dont le passage a changé depuis (6.2-B2).
   const avantFabrication = [
     "PLAGIAT",
     "I5",
@@ -689,6 +712,7 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     "J11-COUVERTURE",
     ...avantVisuels,
     ...bancEssai,
+    ...(schemasAvantAssemblage ? ["CONTROLE-SCHEMAS"] : []),
   ];
   const fabricationsFr: string[] = [];
   for (const format of options.formats) {
@@ -767,7 +791,16 @@ export function buildRunPlan(input: BuildRunPlanInput): RunPlan {
     // jury et le contrôle de marque, pas seulement le manuscrit assemblé. Traduire un
     // texte que le double jury va refuser dépenserait du quota sur une version morte
     // (relecture lot 7, I5) — et docs/06 §2 place la traduction après la fabrication FR.
-    push(llm(`T1:${locale}`, "T1-bible-traduction", [...avantVisuels], { locale }));
+    // « clarte-1 » : un schéma peut être retiré ou rejugé jusqu'à CONTROLE-SCHEMAS ; la bible de
+    // traduction attend donc aussi lui (PR 61, point 7).
+    push(
+      llm(
+        `T1:${locale}`,
+        "T1-bible-traduction",
+        [...avantVisuels, ...(schemasAvantAssemblage ? ["CONTROLE-SCHEMAS"] : [])],
+        { locale },
+      ),
+    );
     const chapitresTraduits: string[] = [];
     // Les chapitres se traduisent EN SÉQUENCE, comme ils s'écrivent (docs/06 §2) :
     // docs/12 §1.2 exige « des résumés de continuité EN », et des T2 tous parallèles sur

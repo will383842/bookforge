@@ -1,0 +1,27 @@
+{
+  "figKey": "fig-prepare",
+  "schema": {
+    "modele": "etapes",
+    "titre": { "id": "titre", "texte": "Préparer un rendez-vous" },
+    "message": { "id": "message", "texte": "Trois gestes suffisent." },
+    "altText": {
+      "id": "alt",
+      "texte": "Trois étapes à la suite : écrire son but, penser à l'autre, préparer."
+    },
+    "legende": { "id": "legende", "texte": "Préparer un rendez-vous en trois gestes." },
+    "etapes": [
+      {
+        "titre": { "id": "e0", "texte": "Écris ton but" },
+        "detail": { "id": "d0", "texte": "En une phrase." }
+      },
+      {
+        "titre": { "id": "e1", "texte": "Pense à l'autre" },
+        "detail": { "id": "d1", "texte": "Ses craintes." }
+      },
+      {
+        "titre": { "id": "e2", "texte": "Prépare" },
+        "detail": { "id": "d2", "texte": "Trois questions." }
+      }
+    ]
+  }
+}

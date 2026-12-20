@@ -170,6 +170,10 @@ function porteUneDonnee(depuis: string, vers: string): boolean {
   // ne transporte aucune donnée. Les compter reprendrait le chapitre 1 seul en réécrivant — et
   // en faisant payer — le chapitre 2 (PR 47, second passage, point 2).
   if (depuis === "CHECKPOINT-DEBUT" || vers === "CHECKPOINT-DEBUT") return false;
+  // « clarte-1 » (6.2-B2) : `I5 → ASSEMBLAGE` ne dit que « les schémas avant l'assemblage ».
+  // Aucune donnée n'y passe : propager par là relançait W4, W5, W6, le jury et les corrections
+  // globales du livre entier pour rafraîchir une figure (PR 61, point 6).
+  if (depuis === "I5" && vers === "ASSEMBLAGE") return false;
   // La chaîne séquentielle des chapitres : le jugement du chapitre i n'est une entrée du
   // chapitre j que lorsqu'il s'agit du même chapitre.
   const jugementDe = /^TRIBUNAL:chapitre:(\d+)$/.exec(depuis);

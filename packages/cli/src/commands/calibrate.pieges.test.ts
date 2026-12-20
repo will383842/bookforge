@@ -156,11 +156,18 @@ describe("le livre piégé livré", () => {
     }
   });
 
-  it("ne laisse en attente que le schéma (6.2-B2) : la voix a son juge", () => {
+  it("ne laisse aucun piège en attente : le chiffre du schéma est branché (6.2-B2), la voix a son juge", () => {
     const attente = lot.pieges
       .filter((p) => p.piege.enAttenteDuJuge !== undefined)
       .map((p) => p.id);
-    expect(attente).toEqual(["piege-chiffre-schema"]);
+    expect(attente).toEqual([]);
+  });
+
+  it("pose le chiffre du schéma : 42 % dans le texte, 24 % dans le schéma lié donné aux juges d'exactitude", () => {
+    const p = lot.pieges.find((x) => x.id === "piege-chiffre-schema");
+    expect(p?.text).toContain("42 %");
+    expect(p?.extraContext).toContain("24 %");
+    expect(juresDuPiege(p!.piege)).toEqual(["J3-exactitude", "X-exactitude"]);
   });
 
   it("rattache chaque piège exécutable à un juge de clarté, en gardant l'ancien (sauf la langue : J9 seul, D-171)", () => {
@@ -197,16 +204,38 @@ describe("calibrate --pieges (faux juge)", () => {
   it("réussit quand le faux juge trouve tous les défauts avec la bonne citation", async () => {
     const { code, sortie } = await lancer({});
     expect(code, sortie).toBe(0);
-    expect(sortie).toMatch(/\d+ piège\(s\) réussi\(s\), 0 en échec, 1 non exécuté\(s\)/);
+    expect(sortie).toMatch(/\d+ piège\(s\) réussi\(s\), 0 en échec, 0 non exécuté\(s\)/);
   });
 
-  it("affiche « non exécuté » et jamais « réussi » pour les défauts en attente du juge", async () => {
-    const { sortie } = await lancer({});
-    for (const id of ["piege-chiffre-schema"]) {
-      const ligne = sortie.split("\n").find((l) => l.includes(id)) ?? "";
-      expect(ligne).toContain("non exécuté");
-      expect(ligne).not.toMatch(/RÉUSSI/);
-    }
+  it("exécute le piège du chiffre de schéma avec les deux juges d'exactitude, sans appel payant", async () => {
+    const { code, sortie } = await lancer({});
+    expect(code, sortie).toBe(0);
+    const ligne = sortie.split("\n").find((l) => l.includes("piege-chiffre-schema")) ?? "";
+    expect(ligne).not.toContain("non exécuté");
+    expect(sortie).toContain("piege-chiffre-schema (J3-exactitude) : 3/3");
+    expect(sortie).toContain("piege-chiffre-schema (X-exactitude) : 3/3");
+  });
+
+  it("échoue quand un juge d'exactitude ne voit pas l'écart entre le texte et le schéma", async () => {
+    const { code, sortie } = await lancer({
+      aveugle: (juge, id) => juge === "X-exactitude" && id === "piege-chiffre-schema",
+    });
+    expect(code, sortie).toBe(1);
+    expect(sortie).toContain("ÉCHEC piege-chiffre-schema");
+  });
+
+  it("donne le schéma lié aux juges d'exactitude (contexte), pas aux juges de texte seul", async () => {
+    const interieure = faussePasserelle({});
+    const vus: { juge: string; demande: string }[] = [];
+    const espion: LlmGateway = {
+      run: async (request) => {
+        vus.push({ juge: request.promptKey, demande: request.compiled });
+        return interieure.run(request);
+      },
+    };
+    await lancer({}, { gateway: espion });
+    const exactitude = vus.filter((v) => v.demande.includes("ont capté à eux seuls 42 %"));
+    expect(exactitude.some((v) => v.demande.includes("entrée : 24 %"))).toBe(true);
   });
 
   it("échoue quand le faux juge rate un piège", async () => {
@@ -476,10 +505,10 @@ describe("D-171 : corrections de la relecture", () => {
     expect(src).not.toMatch(/export const JUGES_CLARTE_CLES\s*=/);
   });
 
-  it("le piège chiffre-schéma renvoie au bon lot (6.2-B2), pas à 5.4", () => {
+  it("le piège chiffre-schéma est branché (6.2-B2) : plus aucune attente de juge, un vrai juge de la base", () => {
     const p = lot.pieges.find((x) => x.id === "piege-chiffre-schema");
-    expect(p?.piege.enAttenteDuJuge).toContain("6.2-B2");
-    expect(p?.piege.enAttenteDuJuge).not.toContain("5.4");
+    expect(p?.piege.enAttenteDuJuge).toBeUndefined();
+    expect(JUDGE_SEEDS.some((j) => j.key === p?.piege.juge && j.language === "fr")).toBe(true);
   });
 
   it("les témoins : les juges texte seul ne reçoivent ni contrat de lecture ni contexte", async () => {

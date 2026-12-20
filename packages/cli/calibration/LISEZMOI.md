@@ -82,8 +82,10 @@ Règles de l'épreuve :
 - réussites exigées sur trois : **3** pour le fait faux (`273` pages au lieu de `237`) et la
   contradiction, **2** pour les autres ;
 - un témoin refusé (refus bloquant ou appel en échec) fait échouer la commande ;
-- un défaut qu'aucun juge actuel ne reçoit (`piege-voix-differente`, `piege-chiffre-schema`)
-  est « en attente du juge » : affiché « non exécuté », **jamais** « réussi » ;
+- un défaut qu'aucun juge actuel ne reçoit est « en attente du juge » : affiché « non exécuté »,
+  **jamais** « réussi ». Aucun piège n'est en attente aujourd'hui : `piege-voix-differente` a son
+  juge, et `piege-chiffre-schema` (42 % dans le texte, 24 % dans le schéma lié) est jugé par les
+  juges d'exactitude, qui reçoivent le schéma lié en contexte ;
 - code de sortie non nul au moindre échec. Sans `pieges`, rien ne change : ces fichiers sont
   ignorés par l'étalonnage habituel.
 
