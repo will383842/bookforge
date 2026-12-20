@@ -3,6 +3,7 @@ import { Badge, Carte, EtatVide } from "@/components/ui";
 import { Feuilleter } from "@/components/feuilleter";
 import { chargerEditions } from "@/lib/donnees";
 import { libelleEdition, libelleExport } from "@/lib/libelles";
+import { urlDuFichier } from "@/lib/url-fichier";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,18 @@ export default async function OngletExports({
                 {fichier.epubcheckOk === false && <Badge ton="danger">epubcheck : refusé</Badge>}
                 {fichier.epubcheckOk === null && fichier.type === "epub" && (
                   <Badge ton="alerte">epubcheck NON EXÉCUTÉ</Badge>
+                )}
+                {/* Anciens livres : les fichiers déjà exportés restent téléchargeables (3.8k).
+                    La route `/fichier` ne sert que PDF, EPUB et images, sous `assets/` et `exports/`. */}
+                {/\.(pdf|epub)$/i.test(fichier.filePath) && (
+                  <a
+                    href={urlDuFichier(fichier.filePath)}
+                    download
+                    data-testid="telecharger-export"
+                    className="text-base font-bold text-accent-fort underline underline-offset-4"
+                  >
+                    Télécharger
+                  </a>
                 )}
                 <code className="w-full break-all text-xs text-encre-douce">
                   {fichier.filePath}

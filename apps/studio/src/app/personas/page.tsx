@@ -7,8 +7,6 @@ import {
   type CarteNarration,
   type CartePersona,
 } from "@/lib/donnees-personas";
-import { PERSONNES } from "@/lib/personas";
-import { CreationNarration, CreationPersona } from "./formulaire";
 
 export const dynamic = "force-dynamic";
 
@@ -61,12 +59,10 @@ export default async function Personas(): Promise<ReactNode> {
           <h2 className="font-edition text-2xl">Personas ({personas.length})</h2>
         </div>
 
-        <CreationPersona personnes={PERSONNES} />
-
         {personas.length === 0 ? (
           <EtatVide
             titre="Aucun persona"
-            explication="Un livre ne peut pas être lancé sans auteur : créez-en un ci-dessus, ou relancez les seeds (`bookforge seed`) pour retrouver le persona d'exemple."
+            explication="Les personas sont en lecture seule : relance les seeds (`bookforge seed`) pour retrouver le persona d'exemple."
           />
         ) : (
           <ul className="grid gap-4 lg:grid-cols-2" data-testid="cartes-personas">
@@ -81,8 +77,6 @@ export default async function Personas(): Promise<ReactNode> {
 
       <section className="space-y-4">
         <h2 className="font-edition text-2xl">Profils de narration ({narrations.length})</h2>
-
-        <CreationNarration />
 
         {narrations.length === 0 ? (
           <EtatVide

@@ -9,7 +9,7 @@ import {
   Progression,
   VignetteCouverture,
 } from "@/components/ui";
-import { BookPlus, Library, PenLine, RefreshCw, Trash2 } from "lucide-react";
+import { BookPlus, Library, PenLine, Trash2 } from "lucide-react";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import {
   listerLaCorbeilleDuStudio,
@@ -19,9 +19,7 @@ import {
   type CarteLivre,
   type RepriseEnCours,
 } from "@/lib/donnees";
-import { rappelsDeLaBibliotheque } from "@/lib/donnees-mises-a-jour";
-import { libelleEdition, libelleTypeDeRun, nomDeLangue } from "@/lib/libelles";
-import type { EtatRappel } from "@/lib/rappels";
+import { libelleEdition, nomDeLangue } from "@/lib/libelles";
 import { FiltreLangue, LanguesDuLivre } from "@/app/filtre-langue";
 import { lireBaseLocale } from "@/lib/source/local";
 
@@ -44,12 +42,7 @@ export async function AncienneBibliotheque({
 }): Promise<ReactNode> {
   // Lecture seule (3.8k, D-178) : base éteinte = un message simple, jamais une erreur brute.
   const lecture = await lireBaseLocale(() =>
-    Promise.all([
-      listerLivres(),
-      reprisesEnCours(),
-      rappelsDeLaBibliotheque(),
-      listerLaCorbeilleDuStudio(),
-    ]),
+    Promise.all([listerLivres(), reprisesEnCours(), listerLaCorbeilleDuStudio()]),
   );
   if (!lecture.ok) {
     return (
@@ -58,7 +51,7 @@ export async function AncienneBibliotheque({
       </AppelAAgir>
     );
   }
-  const [livres, reprises, rappels, corbeille] = lecture.valeur;
+  const [livres, reprises, corbeille] = lecture.valeur;
 
   /**
    * LE FILTRE DE LANGUE (D-100). Les langues viennent des livres RÉELS, jamais d'une liste
@@ -132,7 +125,7 @@ export async function AncienneBibliotheque({
           icone={Library}
         />
       ) : (
-        <Grille livres={visibles} rappels={rappels} langue={langueActive} />
+        <Grille livres={visibles} langue={langueActive} />
       )}
 
       {/* LA CORBEILLE (docs/18 §4). Repliée et en bas : elle ne doit pas peser sur la
@@ -258,11 +251,9 @@ function PremierLancement(): ReactNode {
  */
 function Grille({
   livres,
-  rappels,
   langue,
 }: {
   livres: CarteLivre[];
-  rappels: Map<string, EtatRappel>;
   /** La langue filtrée, ou `null` pour toutes. */
   langue: string | null;
 }): ReactNode {
@@ -291,8 +282,6 @@ function Grille({
       data-testid="grille-livres"
     >
       {cartes.map(({ livre, langue: langueCarte }) => {
-        const rappel = rappels.get(livre.id);
-        const echu = rappel !== undefined && rappel.echu && rappel.kindPropose !== null;
         const avancement =
           livre.motsObjectif === 0 ? 0 : Math.min(1, livre.motsEcrits / livre.motsObjectif);
         const edition = langueCarte === null ? undefined : livre.editionParLangue[langueCarte];
@@ -308,23 +297,6 @@ function Grille({
                       pas encore composée retombe sur celle du livre — montrer un cadre
                       vide serait pire. */}
                   <VignetteCouverture titre={livre.title} image={couverture} />
-                  {/* Le badge de mise à jour est POSÉ sur la couverture : c'est le seul
-                    statut qui appelle une action, il doit se voir sans lire la carte. */}
-                  {/* Le libellé est celui de docs/15 §3, mot pour mot : « mise à jour
-                    disponible ». Je l'avais raccourci en « À mettre à jour » pour tenir sur
-                    la vignette — le test l'a rattrapé, et il avait raison. Un libellé
-                    contractuel ne se raccourcit pas pour des raisons de mise en page ; c'est
-                    la mise en page qui s'adapte, ici en bandeau de pied de vignette. */}
-                  {echu && (
-                    <Badge
-                      ton="alerte"
-                      icone={RefreshCw}
-                      className="absolute inset-x-2 bottom-2 justify-center shadow-sm"
-                      data-testid={`badge-maj-${livre.id}`}
-                    >
-                      Mise à jour disponible
-                    </Badge>
-                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -388,27 +360,6 @@ function Grille({
                 </div>
               </Carte>
             </Link>
-
-            {/* LE BOUTON DU RUN ADAPTÉ (docs/15 §3). HORS de la carte cliquable : un lien
-              dans un lien n'est ni valide en HTML ni atteignable au clavier, et docs/14 §3.6
-              fait de la navigation clavier une exigence contractuelle.
-
-              Il ne lance rien : il MÈNE au menu « Mettre à jour ». « Jamais de lancement
-              automatique — c'est vous qui déclenchez, quota oblige » : un bouton qui
-              déclencherait depuis l'accueil dépenserait une fenêtre sur un clic mal placé. */}
-            {echu && rappel !== undefined && rappel.kindPropose !== null && (
-              <Link
-                href={{
-                  pathname: `/livre/${livre.id}/mises-a-jour`,
-                  query: { kind: rappel.kindPropose },
-                }}
-                data-testid={`bouton-maj-${livre.id}`}
-              >
-                <Bouton variante="secondaire" taille="petit" icone={RefreshCw} className="w-full">
-                  {libelleTypeDeRun(rappel.kindPropose)}
-                </Bouton>
-              </Link>
-            )}
           </li>
         );
       })}

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { Route } from "next";
+import Link from "next/link";
 import { AncienneBibliotheque } from "@/lib/livres/ancienne-bibliotheque";
 
 export const dynamic = "force-dynamic";
@@ -14,5 +16,16 @@ export default async function AnciensLivresPage({
   searchParams: Promise<{ langue?: string }>;
 }): Promise<ReactNode> {
   const { langue } = await searchParams;
-  return <AncienneBibliotheque langue={langue} />;
+  return (
+    <div className="space-y-6">
+      <Link
+        href={"/" as Route}
+        data-testid="retour-mes-livres"
+        className="text-base font-bold text-accent-fort underline underline-offset-4"
+      >
+        ← Mes livres
+      </Link>
+      <AncienneBibliotheque langue={langue} />
+    </div>
+  );
 }

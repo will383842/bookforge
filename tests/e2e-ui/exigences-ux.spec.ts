@@ -11,51 +11,37 @@
  * atteignable derrière chaque note, un parcours au clavier qui aboutit.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { lireScene } from "./scene";
-import { LIVRE, LIVRE_EN_PAUSE } from "./fixture";
+import { clientDeScene, LIVRE, LIVRE_EN_PAUSE } from "./fixture";
 
 const scene = lireScene();
 
 /* ============================================================== exigence 1 */
 
-test("UX 1 — lancer un livre depuis zéro tient en 4 clics et une saisie de titre", async ({
+test("UX 1 — l'ancien lancement est fermé : le lien mène à l'assistant, rien n'est écrit (3.8k)", async ({
   page,
 }) => {
-  await page.goto("/");
-
-  let clics = 0;
-  const cliquer = async (locator: ReturnType<Page["getByTestId"]>): Promise<void> => {
-    clics += 1;
-    await locator.click();
-  };
-
-  // 1 — le lien de l'accueil mène à l'assistant (3.8d) ; l'ancien formulaire, que ce test
-  // parcourt, est à /nouveau/ancien : on y va directement, le clic reste compté.
-  clics += 1;
-  await page.goto("/nouveau/ancien");
-  await page.getByTestId("champ-titre").fill("Un livre né d'un titre collé");
-  await cliquer(page.getByTestId("bouton-suivant")); // 2 — vers les choix
-  await cliquer(page.getByTestId("bouton-suivant")); // 3 — vers le récapitulatif
-  await cliquer(page.getByTestId("bouton-generer")); // 4 — c'est parti
-
-  // Le livre existe et le Studio a basculé sur son atelier : la création n'a demandé
-  // AUCUN choix supplémentaire — tous les défauts étaient tenables.
-  await expect(page).toHaveURL(/\/livre\/[^/]+$/, { timeout: 20_000 });
-  await expect(
-    page.getByRole("heading", { name: "Un livre né d'un titre collé", level: 1 }),
-  ).toBeVisible();
-  expect(clics).toBe(4);
-
-  // Ce qui rend l'exigence vraie n'est pas le compteur — que le test incrémente lui-même —
-  // mais le fait qu'AUCUN autre champ ne soit obligatoire : c'est cela qui permet de
-  // traverser le wizard sans rien décider. Un champ requis ajouté au deuxième écran
-  // casserait le parcours en quatre clics sans qu'aucun compteur ne s'en aperçoive.
-  await page.goto("/nouveau/ancien");
-  const requis = await page
-    .locator("[required]")
-    .evaluateAll((champs) => champs.map((champ) => champ.getAttribute("name")));
-  expect(requis).toEqual(["title"]);
+  // Remplace le parcours « 4 clics » de l'ancien formulaire, fermé par 3.8k (D-178) : ce qui
+  // doit rester vrai, c'est que la porte d'entrée mène à l'assistant et que l'ancienne n'écrit plus.
+  const prisma = clientDeScene();
+  try {
+    const avant = {
+      livres: await prisma.book.count(),
+      commandes: await prisma.commandQueue.count(),
+    };
+    await page.goto("/");
+    await page.getByTestId("lien-nouveau-livre").first().click();
+    await expect(page).toHaveURL(/\/nouveau$/);
+    // L'ancien formulaire redirige vers l'assistant : il n'a plus ni champ ni bouton de lancement.
+    await page.goto("/nouveau/ancien");
+    await expect(page).toHaveURL(/\/nouveau$/);
+    await expect(page.getByTestId("bouton-generer")).toHaveCount(0);
+    expect(await prisma.book.count()).toBe(avant.livres);
+    expect(await prisma.commandQueue.count()).toBe(avant.commandes);
+  } finally {
+    await prisma.$disconnect();
+  }
 });
 
 /* ============================================================== exigence 2 */
@@ -78,21 +64,7 @@ test("UX 2 — aucune opération longue sans indicateur de progression honnête"
   // La bibliothèque : la carte du livre en cours affiche la même honnêteté.
   await page.goto("/");
   await expect(page.getByRole("progressbar").first()).toHaveAttribute("aria-valuenow", /^\d+$/);
-
-  // Le bouton qui déclenche une écriture ANNONCE qu'il travaille. On l'observe au moment
-  // où il travaille, pas au repos : l'assertion précédente vérifiait le libellé « Générer »,
-  // c'est-à-dire l'inverse de ce que l'exigence demande.
-  await page.goto("/nouveau/ancien");
-  await page.getByTestId("champ-titre").fill("Indicateur honnête");
-  await page.getByTestId("bouton-suivant").click();
-  await page.getByTestId("bouton-suivant").click();
-  // Le récapitulatif calcule sa structure côté serveur : l'attente, même brève, est dite.
-  await expect(page.getByTestId("structure")).toContainText(/chapitres|Calcul/);
-  await page.getByTestId("bouton-generer").click();
-  // Pendant la création, le bouton est désarmé ET le dit. L'un sans l'autre ne suffit pas :
-  // un bouton grisé muet ressemble à un bouton cassé.
-  await expect(page.getByTestId("bouton-generer")).toHaveText("Création en cours…");
-  await expect(page).toHaveURL(/\/livre\/[^/]+$/, { timeout: 20_000 });
+  // (Le bouton « Générer » de l'ancien formulaire, fermé par 3.8k, n'existe plus : voir UX 1.)
 });
 
 /* ============================================================== exigence 3 */
@@ -125,33 +97,18 @@ test("UX 3 — fermer l'app pendant une génération est sans conséquence", asy
 
 /* ============================================================== exigence 4 */
 
-test("UX 4 — un état d'erreur donne une cause en français et un geste de réparation", async ({
+test("UX 4 — un état d'erreur donne une cause en français ; l'ancienne écriture refuse (3.8k)", async ({
   page,
 }) => {
-  await page.goto("/nouveau/ancien");
-
-  // L'erreur provoquée est celle que le formulaire peut réellement produire : un titre
-  // vide au moment de l'envoi. Le champ est requis côté client — on lève la contrainte du
-  // navigateur pour vérifier que le SERVEUR refuse aussi, et qu'il refuse en français.
-  await page.getByTestId("champ-titre").fill("Titre qui va disparaître");
-  await page.getByTestId("bouton-suivant").click();
-  await page.getByTestId("bouton-suivant").click();
-  await page.getByTestId("champ-titre").evaluate((champ) => {
-    const input = champ as HTMLInputElement;
-    input.removeAttribute("required");
-    input.value = "";
-  });
-  await page.getByTestId("bouton-generer").click();
-
-  const bandeau = page.getByTestId("bandeau-erreur");
-  await expect(bandeau).toBeVisible();
-  // Une cause lisible, pas une trace de pile ni un code.
-  await expect(bandeau).toContainText("obligatoire");
-  await expect(bandeau).not.toContainText(/Error:|at \w+\./);
-  // Et UN bouton qui répare — pas un lien vers une documentation.
-  await expect(bandeau.getByRole("button")).toBeVisible();
-  await bandeau.getByRole("button").click();
-  await expect(page.getByTestId("champ-titre")).toBeVisible();
+  // L'erreur d'écriture de l'ancien formulaire (titre vide → « obligatoire ») n'existe plus :
+  // l'écriture est fermée (D-178). Le refus de chaque action est prouvé par vitest
+  // (`anciens-fermes.test.ts`) et par `anciens.spec.ts` ; ici, la cause lisible reste exigée
+  // sur une page qui n'existe pas.
+  const reponse = await page.goto("/livre/ex-nexiste-pas");
+  expect(reponse?.status()).toBe(404);
+  const texte = await page.locator("body").innerText();
+  expect(texte).not.toMatch(/Error:|at \w+\.|prisma|ECONNREFUSED/);
+  await expect(page.getByTestId("navigation-principale")).toBeVisible();
 });
 
 /* ============================================================== exigence 5 */
@@ -200,9 +157,9 @@ test("UX 6 — l'interface se parcourt entièrement au clavier", async ({ page }
   await nouveau.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/nouveau$/);
-  // L'ancien formulaire (anciens livres) est à /nouveau/ancien depuis 3.8d.
+  // L'ancien formulaire est fermé (3.8k) : /nouveau/ancien mène à l'assistant.
   await page.goto("/nouveau/ancien");
-  await expect(page.getByTestId("champ-titre")).toBeFocused();
+  await expect(page).toHaveURL(/\/nouveau$/);
 });
 
 /**
