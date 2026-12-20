@@ -80,7 +80,10 @@ export interface ResultatCorrections {
 /** Espaces d'une phrase ou entre milliers : ordinaire, insécable, fine insécable, fine. */
 const ESP = " \u00a0\u202f\u2009";
 const ESPACES_MILLIERS = /[ \u00a0\u202f\u2009]/g;
-const NOMBRE = /\d+(?:[ \u00a0\u202f\u2009]\d{3})*(?:[.,]\d+)?/g;
+/** Français et autres langues : milliers par espace, décimale « , » ou « . ». */
+const NOMBRE = /\d+(?:[ \u00a0\u202f\u2009]\d{3}(?!\d))*(?:[.,]\d+)?/g;
+/** Anglais : milliers par virgule (ou espace), décimale « . » seulement. */
+const NOMBRE_EN = /\d{1,3}(?:[,\u00a0\u202f\u2009 ]\d{3}(?!\d))+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 const MOT = /[\p{L}\p{M}]+/gu;
 const GRAVITE: Record<FactFinding["severity"], number> = { mineur: 0, important: 1, majeur: 2 };
 const FIN_PHRASE = /[.!?…]/;
@@ -151,7 +154,12 @@ function occurrences(source: string, forme: string): number[] {
   return trouvees;
 }
 
-function nombresDe(texte: string): Set<string> {
+/** Les nombres d'un texte, lus d'un seul bloc selon la langue : « 1,200,000 » est un nombre en anglais. */
+function nombresDe(texte: string, langue: string): Set<string> {
+  if (/^en/i.test(langue)) {
+    const trouves = texte.match(NOMBRE_EN) ?? [];
+    return new Set(trouves.map((n) => n.replace(/[,\u00a0\u202f\u2009 ]/g, "")));
+  }
   const trouves = texte.match(NOMBRE) ?? [];
   return new Set(trouves.map((n) => n.replace(ESPACES_MILLIERS, "").replace(",", ".")));
 }
@@ -580,8 +588,8 @@ function controlerValeurs(
   }
   // Les nombres de la zone remplacée, une fois les dates de la ligne retirées.
   const resteZone = ligneApres.reste.slice(lignes.apres.deb, lignes.apres.fin);
-  const nombresFaits = nombresDe(texteFaits);
-  for (const n of nombresDe(resteZone)) {
+  const nombresFaits = nombresDe(texteFaits, langue);
+  for (const n of nombresDe(resteZone, langue)) {
     if (!nombresFaits.has(n)) return `le nombre « ${n} » ne figure dans aucun fait retenu`;
   }
   const motsPassage = motsDe(passage);

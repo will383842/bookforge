@@ -1696,3 +1696,46 @@ describe("PR 56 troisième passage, point 4 : une année n'est pas une quantité
     expect(p.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 troisième passage, point 5 : nombres comparés entiers, selon la langue", () => {
+  const ville = (claim: string, suggestedText: string, fe: string, langue = "en") =>
+    sur(
+      "Start. The city has 900,000 residents. End.",
+      { claim, suggestedText },
+      [fait("v", fe)],
+      langue,
+    );
+  it("« 1,200,000 » est lu d'un seul bloc en anglais", () => {
+    const ok = ville(
+      "The city has 900,000 residents.",
+      "The city has 1,200,000 residents.",
+      "The city has 1,200,000 residents.",
+    );
+    expect(ok.corrections).toHaveLength(1);
+  });
+  it("« 1,200 residents » ne correspond pas à « 1,200,000 »", () => {
+    const p = ville(
+      "The city has 900,000 residents.",
+      "The city has 1,200 residents.",
+      "The city has 1,200,000 residents.",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("« 1.200 » n'est pas « 1,200 » en anglais", () => {
+    const p = ville(
+      "The city has 900,000 residents.",
+      "The city has 1.200 residents.",
+      "The city has 1,200 residents.",
+    );
+    expect(p.corrections).toEqual([]);
+  });
+  it("l'espace fine U+2009 est admise entre milliers", () => {
+    const p = sur(
+      "Début. La ville compte 900 000 habitants. Fin.",
+      { claim: "900 000 habitants", suggestedText: "1\u2009200 habitants" },
+      [fait("v", "La ville compte 1 200 habitants.")],
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+});
