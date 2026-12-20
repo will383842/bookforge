@@ -1276,6 +1276,12 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
 
+## 3.3-c — accord de la commande « lancer » et du bref (D-189)
+
+- Fait : limites lues dans le bref ; promesse et place d'Axion-IA.com (commande, bref, assistant, récapitulatif) ; anciens brouillons toujours lus ; types de l'assistant acceptés par le moteur ; test d'accord aux limites exactes (dans les `exigences` de `gate.yml`) ; parcours Playwright mis à jour.
+- Décisions : D-189.
+- Dette : Playwright non exécuté hors du contrôle complet (pas de base ici) ; branchement du lancement = 3.3-b.
+
 ## 4a.4-B — branchement de la chaîne « clarte-1 »
 
 - Fait : test d'or de l'ancienne chaîne (avant tout code), option `chaine` relue par `optionsFromBook`, bloc de consignes A4/E2/E3/passes, contrôle des fiches d'A4 avec reprise, plan sans E8/E10, `punchLines` sans liste, `ctx.launchBrief`/`bookType`/`recette`. D-187.
@@ -1311,3 +1317,6 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : les onze points, un test rouge avant chaque correction. Reprise du juge (verdict `passed` relu, reprise à la régénération, régénération payée relue) ; figure écartée jamais reproposée (`chapterVisuals`, I2, rendu, Studio) ; dessin impossible trois fois = retrait, une panne ne retire rien ; retrait prudent du renvoi (liste fermée, avant et après la balise) et doute écrit au journal du livre ; `update-visuals` sans W4-W6 ni jury (arête I5 vers ASSEMBLAGE = ordre) ; autres langues (T1 attend `CONTROLE-SCHEMAS`, balise et légende ôtées partout) ; piège `chiffre-schema` branché (simulé) ; `figKey` validée et fichiers écrits sous nom temporaire ; tests faibles renforcés. D-197 mise à jour en une seule version.
 - Décisions : D-197.
 - Dette : la phrase de renvoi n'est cherchée qu'en français ; légende d'une autre langue reconnue seulement au format « Figure N — » ; une décision « replier-sur-gabarit » n'est pas conservée au verdict (une reprise après elle repasse par la régénération) ; le piège `chiffre-schema` n'est pas étalonné.
+
+- Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
+- Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
