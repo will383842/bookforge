@@ -34,6 +34,25 @@ function sortie(fiches: Array<Clarte | undefined>, extra: object = {}): ChapterB
 
 const connues = ["h1", "h2"];
 
+describe("controlerFiches numérote par position (PR 51, point 11)", () => {
+  it("des briefs rendus dans le désordre : le numéro cité et les « rien » suivent la position", () => {
+    const base = sortie([clarte({ reprend: "rien" }), clarte({}), clarte({ prepare: "rien" })]);
+    const [un, deux, trois] = base.briefs;
+    if (un === undefined || deux === undefined || trois === undefined) throw new Error("briefs");
+    // Même contenu, autre ordre dans le tableau : le rang ne dit plus la position.
+    const desordre = { ...base, briefs: [trois, un, deux] };
+    expect(controlerFiches(desordre, { histoiresConnues: [] })).toEqual([]);
+
+    const sansFiche = {
+      ...base,
+      briefs: [trois, { ...deux, brief: { ...deux.brief, clarte: undefined } }, un],
+    };
+    expect(controlerFiches(sansFiche, { histoiresConnues: [] })).toEqual([
+      "Chapitre 2 : la fiche de clarté est absente.",
+    ]);
+  });
+});
+
 describe("controlerFiches : moule sans tension entre chapitres (PR 51, point 1)", () => {
   it("accepte « rien » pour reprend et prepare à tous les chapitres", () => {
     const s = sortie([

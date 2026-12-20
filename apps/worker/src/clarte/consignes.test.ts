@@ -243,6 +243,44 @@ describe("la fiche est une matière, pas une consigne (PR 51, point 9)", () => {
   });
 });
 
+describe("mineurs (PR 51, point 11)", () => {
+  it("une passe sur une pièce sans chapitre ne cite aucune fiche", () => {
+    const bloc =
+      consignesClarte("W1:piece:preambule:boucle:1", contexte("E3:chapitre:1", true)) ?? "";
+    expect(bloc).toContain("CONSIGNES DE CE LIVRE");
+    expect(bloc).toContain("facile à lire dès 12 ans");
+    expect(bloc).not.toMatch(/fiche/i);
+  });
+
+  it("une passe sur un chapitre cite toujours sa fiche", () => {
+    const bloc = consignesClarte("W1:chapitre:1:boucle:1", contexte("E3:chapitre:1", true)) ?? "";
+    expect(bloc).toMatch(/fiche/i);
+  });
+
+  it("« n'invente aucune histoire » précise qu'une scène annoncée comme telle reste permise", () => {
+    for (const cle of ["A4", "E2:chapitre:1", "E3:chapitre:1"]) {
+      const bloc = consignesClarte(cle, contexte(cle, true)) ?? "";
+      expect(bloc, cle).toMatch(/invente aucune/);
+      expect(bloc, cle).toMatch(/scène imaginée et annoncée comme telle reste permise/);
+    }
+  });
+
+  it("`geste` n'est demandé que si le moule admet les actions", () => {
+    const avec = contexte("A4", true);
+    const sans = contexte("A4", true);
+    const sansAction = {
+      ...sans.mold,
+      structure: { ...sans.mold.structure, requiresAction: false },
+    };
+    const avecAction = {
+      ...avec.mold,
+      structure: { ...avec.mold.structure, requiresAction: true },
+    };
+    expect(consignesClarte("A4", { ...avec, mold: avecAction })).toContain('"geste"');
+    expect(consignesClarte("A4", { ...sans, mold: sansAction })).not.toContain("geste");
+  });
+});
+
 describe("consignesClarte", () => {
   it("sans l'option : aucun bloc, empreinte vide", () => {
     for (const cle of ["A4", "E2:chapitre:1", "E3:chapitre:1", "W1:chapitre:1:boucle:1"]) {

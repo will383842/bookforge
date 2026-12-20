@@ -31,11 +31,12 @@ export function controlerFiches(
 ): string[] {
   const defauts: string[] = [];
   const connues = new Set(options.histoiresConnues);
-  const dernier = sortie.briefs.length;
+  const dernier = Math.max(0, ...sortie.briefs.map((b) => b.position));
   const tension = options.tensionEntreChapitres !== false;
 
-  for (const [index, entree] of sortie.briefs.entries()) {
-    const n = index + 1;
+  for (const entree of sortie.briefs) {
+    // Le numéro cité est la POSITION du chapitre, pas son rang dans le tableau.
+    const n = entree.position;
     const fiche = entree.brief.clarte;
     if (!fiche) {
       defauts.push(`Chapitre ${n} : la fiche de clarté est absente.`);

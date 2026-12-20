@@ -7,8 +7,10 @@
  * dépense. Les instantanés (`__snapshots__/`) ne se mettent JAMAIS à jour pour faire passer
  * un changement : on corrige le code, pas l'instantané.
  *
- * Il a été écrit et validé AVANT tout changement de la chaîne ; il couvre aussi le passage
- * par `optionsFromBook` (une option absente ne doit pas apparaître dans l'objet).
+ * Il a été écrit et validé AVANT tout changement de la chaîne. Il construit ses options avec
+ * `launchOptionsSchema` et NE passe PAS par `optionsFromBook` : ce passage-là est couvert par
+ * `options.test.ts` (une option absente ne doit pas apparaître dans l'objet) et par
+ * `preuves.integration.test.ts` (demande et empreinte par `executeStep`).
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";

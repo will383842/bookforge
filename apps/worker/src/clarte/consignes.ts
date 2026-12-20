@@ -21,7 +21,7 @@ const PRIORITE =
   "mais ne l'emportent jamais sur les interdits, les faits et les sources, les balises, le format JSON, " +
   "la longueur, l'ouverture recopiée et la règle de renvoi entre chapitres.";
 
-const FORME_FICHE = (tension: boolean): string => `"clarte": {
+const FORME_FICHE = (tension: boolean, actions: boolean): string => `"clarte": {
   "principe": "une phrase : l'idée à retenir du chapitre",
   "questionLecteur": "une phrase : la question que le lecteur se pose à ce moment du livre",
   "reponse": "une phrase : la réponse que donne le chapitre",
@@ -38,19 +38,19 @@ const FORME_FICHE = (tension: boolean): string => `"clarte": {
   "histoiresReservees": ["identifiant d'histoire, tel que fourni, réservé à CE chapitre seul"],
   "motsExpliques": [{ "mot": "…", "explication": "…", "exempleLocal": false }],
   "personnagesDebut": ["facultatif"], "personnagesFin": ["facultatif"],
-  "ideeRecue": "facultatif", "limite": "facultatif", "geste": "facultatif"
+  "ideeRecue": "facultatif", "limite": "facultatif"${actions ? ', "geste": "facultatif : le pas d\'action concret du chapitre"' : ""}
 }`;
 
-const BLOC_A4 = (tension: boolean): string =>
+const BLOC_A4 = (tension: boolean, actions: boolean): string =>
   [
     PRIORITE,
     "",
     "Chaque brief de chapitre porte, dans son objet `brief`, une fiche `clarte` : le chapitre répond à UNE question du lecteur, et rien d'autre ne s'y ajoute. Forme exacte :",
-    FORME_FICHE(tension),
+    FORME_FICHE(tension, actions),
     "",
     "Règles de la fiche :",
     "- une phrase par champ, en français simple, facile à lire dès 12 ans ;",
-    "- une histoire n'est réservée qu'à UN seul chapitre ; n'utilise que les identifiants des histoires fournies ;",
+    "- une histoire n'est réservée qu'à UN seul chapitre ; n'utilise que les identifiants des histoires fournies et n'invente aucune histoire (une scène imaginée et annoncée comme telle reste permise) ;",
     "- un mot technique n'est expliqué qu'une fois dans tout le livre, dans le chapitre où il apparaît en premier ;",
     "- `exempleLocal` vaut true quand l'exemple est propre à un pays ou à une culture (il sera adapté à la traduction) ;",
     tension
@@ -102,10 +102,13 @@ const REGLES_CHAPITRE = (tension: boolean, dernier: boolean): string[] => [
   REGLE_12_ANS,
 ];
 
-const REGLES_PASSE = [
+const REGLES_PASSE_CHAPITRE = [
   "- Ne défais pas la fiche du chapitre : la réponse à la question du lecteur, les mots expliqués à leur première apparition et les seules histoires réservées restent en place.",
   "- Le texte reste facile à lire dès 12 ans.",
 ];
+
+/** Une pièce sans chapitre (préambule, introduction…) n'a pas de fiche à ne pas défaire. */
+const REGLES_PASSE_PIECE = ["- Le texte reste facile à lire dès 12 ans."];
 
 /** Le chapitre visé par une clé d'étape (`E3:chapitre:2`, `W1:chapitre:2:boucle:1`). */
 function chapitreDeLaCle(stepKey: string): number | undefined {
@@ -170,7 +173,7 @@ function texteFiche(fiche: FicheClarte, pourOuverture: boolean): string {
 export function consignesClarte(stepKey: string, ctx: RunContext): string | null {
   if (ctx.options.chaine !== CHAINE_CLARTE_1) return null;
   const tension = ctx.mold.structure.allowsCrossChapterTension;
-  if (stepKey === "A4") return `\n\n${BLOC_A4(tension)}`;
+  if (stepKey === "A4") return `\n\n${BLOC_A4(tension, ctx.mold.structure.requiresAction)}`;
 
   const estOuverture = /^E2:chapitre:\d+$/.test(stepKey);
   const estChapitre = /^E3:chapitre:\d+$/.test(stepKey);
@@ -188,7 +191,9 @@ export function consignesClarte(stepKey: string, ctx: RunContext): string | null
       ? REGLES_OUVERTURE(tension)
       : estChapitre
         ? REGLES_CHAPITRE(tension, n === ctx.plan.chapterCount)
-        : REGLES_PASSE),
+        : n === undefined
+          ? REGLES_PASSE_PIECE
+          : REGLES_PASSE_CHAPITRE),
   ];
   if (fiche !== undefined) lignes.push("", texteFiche(fiche, estOuverture));
   return `\n\n${lignes.join("\n")}`;
