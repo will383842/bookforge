@@ -1899,3 +1899,33 @@ describe("PR 56 troisième passage, point 9 : tests de garde", () => {
     expect(p.nonCorriges.map((n) => n.motif)).toContain("chevauchement");
   });
 });
+
+describe("PR 56 troisième passage, point 10 : saisons et jours en lettres", () => {
+  it.each([
+    ["Ouverte en hiver.", "Ouverte au printemps."],
+    ["Ouverte un lundi.", "Ouverte un mardi."],
+    ["Opened in winter.", "Opened in summer."],
+    ["Opened on Monday.", "Opened on Tuesday."],
+  ])("« %s » → « %s » : nouveau dans la proposition, refusé", (avant, apres) => {
+    const langue = /^Opened/.test(avant) ? "en" : "fr";
+    const p = sur(
+      `Début. ${avant} Fin.`,
+      { claim: avant, suggestedText: apres },
+      [fait("d", apres)],
+      langue,
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("une saison ou un jour déjà dans le passage reste admis", () => {
+    const p = sur(
+      "Début. Ouverte en hiver, le 5 mars 2020. Fin.",
+      {
+        claim: "Ouverte en hiver, le 5 mars 2020.",
+        suggestedText: "Ouverte en hiver, le 4 mars 2021.",
+      },
+      [fait("d", "Ouverte le 4 mars 2021.")],
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+});

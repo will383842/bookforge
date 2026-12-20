@@ -552,6 +552,15 @@ function refusLangueNonLue(
   return null;
 }
 
+/** Saisons et jours en lettres : jamais nouveaux dans une proposition, même nommés par un fait. */
+const TEMPS_EN_LETTRES = new Set(
+  (
+    "printemps été automne hiver spring summer autumn fall winter " +
+    "lundi mardi mercredi jeudi vendredi samedi dimanche " +
+    "monday tuesday wednesday thursday friday saturday sunday"
+  ).split(" "),
+);
+
 /** Contrôle des valeurs d'une proposition. Rend le motif de refus, ou null. */
 function controlerValeurs(
   constat: FactFinding,
@@ -594,6 +603,12 @@ function controlerValeurs(
     const l = d.lectures[0] ?? {};
     if (l.j === undefined && l.m === undefined && !anneeRemplacee) {
       return `l'année « ${d.texte} » ne remplace pas une année de date : une année n'est pas une quantité`;
+    }
+  }
+  const dansPassage = motsDe(passage);
+  for (const mot of motsDe(proposition)) {
+    if (TEMPS_EN_LETTRES.has(mot) && !dansPassage.has(mot)) {
+      return `le mot « ${mot} » (saison ou jour en lettres) est nouveau dans la proposition`;
     }
   }
   if (!/^(fr|en)/i.test(langue)) {
