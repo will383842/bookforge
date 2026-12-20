@@ -1217,3 +1217,7 @@ Décisions : D-173 corrigé et complété. Dette : point 7 (`maxCostUsd` dans le
 ## 3.8e — corrections PR 25 (routine)
 
 Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par intention, remarque gardée jusqu'à l'acceptation, cache, origine invalide, livres illisibles de la vraie source, date de lecture. Tests unitaires verts ; Playwright non lancé ici (pas de base) : à valider par le contrôle complet.
+
+## 6.8 — corrections PR 39 (routine)
+
+Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, encre à 7,14 mm) avec test d'encre du folio sur les quatre formats ; message clair au-delà de 700 pages ; contrôles rouges aux paliers 200 et 450 pages ; `zoneTexteMm` supprimée ; quatre modèles dessinés au poche (textes courts, aucun refus toléré) ; liste des formats non recopiée (`lancer`) ; poche ajouté au test worker ; marges et `figureMaxIn` figés pour les trois anciens formats ; quatrième du poche composée avec de vrais textes. Décisions : D-174 complété. Dette : protection des schémas non branchée (6.2-B2) ; estimation des pages selon le format (6.10).

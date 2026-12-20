@@ -63,8 +63,10 @@ export const TRIM_FORMATS: Readonly<Record<TrimFormatId, TrimFormat>> = {
     lignePt: 17.25,
     figureMaxIn: 5.2,
   },
-  // Poche : corps de 9 pt (plancher), colonne de 55 signes à 150 pages, 50 à 700 pages
-  // (mesure dans D-174). Marges extérieures à 0,375 po, le minimum KDP avec fond perdu.
+  // Poche : corps de 9 pt (plancher). Colonne mesurée au rendu réel : 55 signes à 150 pages,
+  // 53 à 400, 51 à 700, 49 au-delà (refusé par le contrôle d'empagement, voir D-174). Marge
+  // extérieure 0,375 po (minimum KDP avec fond perdu) ; marge basse 0,65 po pour que l'encre
+  // du folio reste à 6,85 mm du bord au moins (mesuré : 7,14 mm).
   "4.33x7.09": {
     id: "4.33x7.09",
     libelle: "Poche, 11 × 18 cm",

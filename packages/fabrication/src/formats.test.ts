@@ -137,8 +137,20 @@ describe("format poche : colonne et corps", () => {
       corpsPt: 10,
       lignePt: 16.5,
       marges: { topIn: 0.55, bottomIn: 0.7, outerIn: 0.4 },
+      figureMaxIn: 4.9,
     });
-    expect(TRIM_FORMATS["5.5x8.5"]).toMatchObject({ corpsPt: 10.25, lignePt: 17.25 });
+    expect(TRIM_FORMATS["5.5x8.5"]).toMatchObject({
+      corpsPt: 10.25,
+      lignePt: 17.25,
+      marges: { topIn: 0.575, bottomIn: 0.725, outerIn: 0.45 },
+      figureMaxIn: 5.2,
+    });
+    expect(TRIM_FORMATS["6x9"]).toMatchObject({
+      corpsPt: 10.5,
+      lignePt: 18,
+      marges: { topIn: 0.6, bottomIn: 0.75, outerIn: 0.5 },
+      figureMaxIn: 5.5,
+    });
   });
 });
 

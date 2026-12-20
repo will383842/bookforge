@@ -7837,15 +7837,23 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 
 ## D-174 — Format poche 11 × 18 cm côté moteur (6.8)
 
-**Quoi.** Clé `4.33x7.09` (« Poche, 11 × 18 cm ») ajoutée à `TRIM_FORMAT_IDS` et `TRIM_FORMATS` ; acceptée par `scripts/lib/livre-github/lancer.ts`. Marges haute 0,5, basse 0,6, extérieure 0,375 po ; corps 9 pt, interligne 14,5 pt ; figure 3,9 po au plus.
+**Quoi.** Clé `4.33x7.09` (« Poche, 11 × 18 cm ») ajoutée à `TRIM_FORMAT_IDS` et `TRIM_FORMATS` ; acceptée par `scripts/lib/livre-github/lancer.ts`. Marges haute 0,5, basse 0,65, extérieure 0,375 po ; corps 9 pt, interligne 14,5 pt ; figure 3,9 po au plus.
 
 **Minimums KDP (aides G201834180 et GVBQ3CMEQW3W2VL6, lues le 20/12).** Largeur 4 à 8,5 po, hauteur 6 à 11,69 po, marges extérieures 0,375 po avec fond perdu, reliure 0,375 / 0,5 / 0,625 / 0,75 / 0,875 par paliers. Un test compare les quatre formats et `gouttiereIn` page par page à ces valeurs. Retirés de `A_CONFIRMER` : les marges et les bornes de gouttière (prouvées). Reste : le nombre maximal de pages d'une taille personnalisée (non publié).
 
-**Mesure réelle de la colonne (corps 9 pt, 0,5 em par signe, comme le contrôle d'empagement).** 55 signes jusqu'à 150 pages, 52 jusqu'à 400, 50 jusqu'à 700. Au-delà de 700 pages : 49 signes (gouttière 0,875 po), donc sous les 50 visés ; le corps reste à 9 pt, le contrôle d'empagement des autres formats (50-85) n'est pas relâché. Le rendu réel (Chromium) passe sans contrôle rouge à 120, 200 et 450 pages.
+**Mesure réelle de la colonne (corps 9 pt, 0,5 em par signe, comme le contrôle d'empagement).** 55 signes jusqu'à 150 pages, 53 jusqu'à 400, 51 jusqu'à 700 (mesuré sur le rendu réel, Chromium). Au-delà de 700 pages : 49 signes (gouttière 0,875 po), sous le plancher de 50. Le rendu réel (Chromium) passe sans contrôle rouge à 120, 200 et 450 pages.
 
-**Choix.** Couverture : aucune modification, la géométrie dérive déjà de la table ; test ajouté pour le poche (dos de 24 à 500 pages, code-barres dans la quatrième, texte de dos interdit si dos mince). Schémas : `zoneTexteDuFormat(format, pages)` ajoutée dans `packages/visuals/src/modeles/format.ts`, qui lit les marges de `formats.ts` (aucune marge copiée en plus). L'ancienne `zoneTexteMm` (marges codées) est gardée telle quelle : ses tests existants fixent ses valeurs et la supprimer les affaiblirait ; elle est plus prudente. À supprimer quand ses appelants passeront à `zoneTexteDuFormat`. Un schéma trop chargé pour le poche reste refusé (`TexteTropLongError`, consigne de raccourcir), jamais rétréci.
+**Choix.** Couverture : aucune modification, la géométrie dérive déjà de la table ; test ajouté pour le poche (dos de 24 à 500 pages, code-barres dans la quatrième, texte de dos interdit si dos mince). Schémas : `zoneTexteDuFormat(format, pages)` ajoutée dans `packages/visuals/src/modeles/format.ts`, qui lit les marges de `formats.ts` (aucune marge copiée en plus). L'ancienne `zoneTexteMm` (marges codées) est SUPPRIMÉE (correction PR 39) : ses tests sont passés à `zoneTexteDuFormat` sur les formats réels, avec une gouttière de 200 pages (0,625 po) plus exigeante que l'ancienne. Un schéma trop chargé pour le poche reste refusé (`TexteTropLongError`, consigne de raccourcir), jamais rétréci.
 
 **Impact.** Les trois formats existants et un livre sans format ne changent pas (valeurs figées par test, rendu réel inchangé). Aucun fichier interdit touché.
+
+**Corrections de la PR 39 (arbitrage du pilote, 20/12).**
+
+- **Folio.** Mesuré sur rendu réel, l'encre du folio du poche était à 6,61 mm du bord bas (minimum KDP 6,35 mm). `bottomIn` du poche passe de 0,6 à 0,65 po : 7,14 mm. Nouveau test sur les QUATRE formats : encre du folio à 6,85 mm au moins (mesure `folios` de `renderPrintPdf`, sur pixels). Mesures : 5×8 7,67 mm ; 5,5×8,5 7,67 mm ; 6×9 7,94 mm ; poche 7,14 mm. Les trois anciens formats ne bougent pas.
+- **Poche de plus de 700 pages.** Le contrôle d'empagement (50 à 85 signes) n'est PAS relâché : le livre ne sort pas. Un livre fait au plus 50 000 mots, donc ce cas n'arrive pas par la console. Si cela arrive, le contrôle rouge dit « le livre est trop long pour le format poche, choisis un format plus grand » (testé en rendu réel à 750 pages ; 700 pages passe).
+- **Protection des schémas : PAS ENCORE EFFECTIVE.** `zoneTexteDuFormat` n'est appelée que par des tests. La chaîne en service raisonne encore en 6×9 (`packages/visuals/src/postprocess.ts`, gabarit `I2-concepteur-schema.md`, `apps/worker/src/context.ts`, `J18-juge-maquette.md`) : un schéma conçu pour 6×9 est réduit au poche. Le branchement est ajouté à la tâche 6.2-B2.
+- **Schémas au poche.** Les quatre modèles se dessinent réellement au poche (700 pages, zone la plus étroite) avec des textes courts : tout refus fait échouer le test. Les textes longs sont refusés avec consigne de raccourcir.
+- **Estimation des pages** (`packages/fabrication/src/pages.ts`, indépendante du format) : tâche à part, 6.10 (calcul selon le format, recalcul de la couverture hors tolérance).
 
 ## D-173 — Réponse déjà payée réutilisée, modèles par livre, plafond toujours posé (tâche 2.4-b)
 

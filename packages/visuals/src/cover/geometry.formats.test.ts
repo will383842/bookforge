@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { KDP_SPECS, FormatInconnuError } from "@bookforge/fabrication";
+import type { CoverDirection } from "@bookforge/shared";
+import { coverDirectionSchema } from "@bookforge/shared";
+import { ARCHETYPES } from "./charte.js";
+import { composeCover } from "./compose.js";
+import { checkBarcodeZone, checkSafetyMargins } from "./invariants.js";
+import { disposerBlocs, type ContenusCouverture } from "./mise-en-page.js";
 import { expectedCoverGeometry, expectedCoverGeometryForFormat } from "./geometry.js";
 
 const MM = 25.4;
@@ -74,4 +80,60 @@ describe("géométrie de couverture selon le format du livre", () => {
       expectedCoverGeometryForFormat({ trimFormat: "7x10", pageCount: 150, paper: "white" }),
     ).toThrow(FormatInconnuError);
   });
+});
+
+const direction: CoverDirection = coverDirectionSchema.parse({
+  name: "Épure utile",
+  concept: "Un dégradé calme, le titre en pleine page.",
+  symbolique: "La sérénité d'un fichier sauvegardé.",
+  palette: ["#12263a", "#3d6b9e", "#f7f5f0"],
+  titleFont: "Source Serif 4",
+  bodyFont: "Source Sans 3",
+  backgroundBrief: "Dégradé bleu nuit vers bleu acier, aucun texte.",
+  thumbnailArgument: "Un seul mot lisible à 80 px : le titre.",
+  comparablesReference: ["Guides pratiques sobres du rayon informatique"],
+  risk: "Trop discret face aux couvertures criardes de la niche.",
+});
+
+/** De VRAIS textes de quatrième : accroche, puces, argumentaire, preuve, biographie, pied. */
+const CONTENUS: ContenusCouverture = {
+  title: "Sauvegarder ses fichiers sans y penser",
+  subtitle: "La règle 3-2-1 en une soirée",
+  authorName: "Camille Verne",
+  banner: "Guide pratique",
+  spineText: "Sauvegarder ses fichiers",
+  publisher: "Bee Éditions",
+  back: {
+    category: "Informatique pratique",
+    hook: "Et si la prochaine panne ne vous coûtait rien ?",
+    pitch: "Pour celles et ceux qui remettent la sauvegarde à demain depuis des années.",
+    bullets: ["Sauvegardez en 10 minutes", "Restaurez sans sueur froide", "Vérifiez sans y penser"],
+    proof: "« La règle 3-2-1 tient en une soirée. » Chapitre 2",
+    bio: "L'auteur accompagne des indépendants dans leur informatique quotidienne.",
+    footer: "Bee Éditions",
+  },
+};
+
+describe("poche : la quatrième composée avec de vrais textes", () => {
+  it.each([24, 120, 300, 500])(
+    "%i pages : tout texte dans la surface de sécurité, rien sur le code-barres",
+    (pageCount) => {
+      const { geometry } = expectedCoverGeometryForFormat({
+        trimFormat: "4.33x7.09",
+        pageCount,
+        paper: "white",
+      });
+      for (const archetype of ARCHETYPES) {
+        const blocs = disposerBlocs(geometry, archetype, CONTENUS);
+        expect(blocs.some((b) => b.panel === "back" && b.kind === "text")).toBe(true);
+        expect(checkSafetyMargins(blocs, geometry), `${archetype}`).toEqual([]);
+        expect(checkBarcodeZone(blocs, geometry), `${archetype}`).toEqual([]);
+        const { svg } = composeCover(direction, geometry, blocs, {
+          fontFamily: "Source Sans 3",
+          textColor: "#f7f5f0",
+        });
+        expect(svg).toContain("layer:back.");
+      }
+    },
+  );
 });
