@@ -152,6 +152,32 @@ describe("fiche Amazon : nom d'inspiration coupé par du HTML", () => {
   });
 });
 
+describe("fiche Amazon : balisage strict", () => {
+  const desc = (d: string) => erreurs(entree({ descriptionHtml: d })).join(" ");
+  it.each([
+    ["script non fermé", "<p>a</p><script src=x"],
+    ["balise à espace de noms", "<p>a<o:p>b</o:p></p>"],
+    ["balise à tiret bas", "<p>a<my_tag>b</p>"],
+    ["doctype", "<!DOCTYPE html><p>a</p>"],
+    ["cdata", "<p>a</p><![CDATA[x]]>"],
+    ["attribut sur balise permise", '<p onclick="x()">a</p>'],
+    ["instruction", "<?xml version='1.0'?><p>a</p>"],
+    ["balise permise non fermée", "<p>a</p><b"],
+  ])("%s : refusé", (_n, d) => {
+    expect(desc(d).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "<p>a<br/>b</p>",
+    "<p>a<br />b</p>",
+    "<p>a<br>b</p>",
+    "<p>a < b et 5 <6</p>",
+    "<p>1 < 2</p>",
+  ])("%s : accepté", (d) => {
+    expect(composerFicheAmazon(entree({ descriptionHtml: d })).ok).toBe(true);
+  });
+});
+
 describe("fiche Amazon : refus", () => {
   it("titre, auteur et description vides", () => {
     const e = erreurs(entree({ titre: "  ", auteur: "", descriptionHtml: null }));

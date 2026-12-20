@@ -54,17 +54,38 @@ const normaliserRetours = (s: string): string => s.replace(/\r\n?/g, "\n").trim(
 const cle = (s: string): string => s.normalize("NFD").replace(SANS_ACCENTS, "").toLowerCase();
 const longueur = (s: string): number => Array.from(s).length;
 
-/** Erreurs de balisage HTML : balise hors liste permise, commentaire. */
+/**
+ * Erreurs de balisage HTML. Tout `<` suivi d'une lettre, de `/`, `!` ou `?` doit former EXACTEMENT
+ * une balise permise sans attribut (`<br/>` et `<br />` compris) ; sinon refus. Un `<` suivi d'une
+ * espace ou d'un chiffre reste du texte.
+ */
 function erreursHtml(nom: string, texte: string): string[] {
   const sortie: string[] = [];
   if (texte.includes("<!--")) sortie.push(`${nom} : un commentaire HTML est refusé.`);
   const permises: readonly string[] = KDP_ALLOWED_HTML_TAGS;
   const vues = new Set<string>();
-  for (const m of texte.matchAll(/<\/?([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])[^>]*>/g)) {
-    const balise = m[1]!.toLowerCase();
-    if (!permises.includes(balise) && !vues.has(balise)) {
-      vues.add(balise);
-      sortie.push(`${nom} : la balise <${balise}> n'est pas permise par Amazon.`);
+  for (const m of texte.matchAll(/<(?=[A-Za-z/!?])/g)) {
+    const reste = texte.slice(m.index);
+    if (reste.startsWith("<!--")) continue;
+    const bien = /^<(\/?)([A-Za-z][A-Za-z0-9]*)\s*(\/?)>/.exec(reste);
+    if (bien !== null) {
+      const balise = bien[2]!.toLowerCase();
+      if (!permises.includes(balise)) {
+        if (!vues.has(balise)) {
+          vues.add(balise);
+          sortie.push(`${nom} : la balise <${balise}> n'est pas permise par Amazon.`);
+        }
+        continue;
+      }
+      // Seul `<br/>` s'écrit avec une barre finale.
+      if (bien[3] === "" || (bien[1] === "" && balise === "br")) continue;
+    }
+    const extrait = reste.slice(0, 20).replace(/\n/g, " ");
+    if (!vues.has(`mal:${extrait}`)) {
+      vues.add(`mal:${extrait}`);
+      sortie.push(
+        `${nom} : « ${extrait} » n'est pas une balise permise sans attribut (balise inconnue, attribut, non fermée, commentaire ou déclaration).`,
+      );
     }
   }
   return sortie;
