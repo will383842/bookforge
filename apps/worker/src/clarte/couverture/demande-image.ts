@@ -29,27 +29,39 @@ function normaliser(s: string): string {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/’/g, "'");
 }
 
+/** Espaces superflus retirés ; vide = absent. */
+function nettoyer(s: string | undefined): string | undefined {
+  if (s === undefined) return undefined;
+  const n = s.trim().replace(/[ \t]+/g, " ");
+  return n.length === 0 ? undefined : n;
+}
+
 function echapperRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Vrai si `nom` figure dans `texte` comme mot entier (ou suite de mots entiers). */
 function contientNom(texte: string, nom: string): boolean {
-  const n = normaliser(nom).trim().replace(/\s+/g, " ");
+  const n = normaliser(nom).replace(/-/g, " ").trim().replace(/\s+/g, " ");
   if (n.length === 0) return false;
   const motif = new RegExp(
     `(?<![\\p{L}\\p{N}])${echapperRegex(n).replace(/ /g, "\\s+")}(?![\\p{L}\\p{N}])`,
     "u",
   );
-  return motif.test(normaliser(texte));
+  return motif.test(normaliser(texte).replace(/-/g, " "));
 }
 
-function calculerEmpreinte(e: EntreeDemande): string {
+function calculerEmpreinte(
+  e: EntreeDemande,
+  titre: string,
+  sousTitre: string | undefined,
+  auteur: string,
+): string {
   const canon = JSON.stringify({
     mode: e.mode,
-    titre: e.titre,
-    sousTitre: e.sousTitre ?? null,
-    auteur: e.auteur,
+    titre,
+    sousTitre: sousTitre ?? null,
+    auteur,
     largeurPx: e.cotes.largeurPx,
     hauteurPx: e.cotes.hauteurPx,
   });
@@ -58,9 +70,18 @@ function calculerEmpreinte(e: EntreeDemande): string {
 
 export function preparerDemandeImage(e: EntreeDemande): ResultatDemande {
   const erreurs: string[] = [];
-  const titre = e.titre.trim();
-  const auteur = e.auteur.trim();
-  const sousTitre = e.sousTitre?.trim();
+  const titre = nettoyer(e.titre) ?? "";
+  const auteur = nettoyer(e.auteur) ?? "";
+  const sousTitre = nettoyer(e.sousTitre);
+  for (const [libelle, brut] of [
+    ["titre", e.titre],
+    ["sous-titre", e.sousTitre],
+    ["nom d'auteur", e.auteur],
+  ] as const) {
+    if (brut !== undefined && /[\r\n]/.test(brut.trim())) {
+      erreurs.push(`Le ${libelle} ne doit pas contenir de retour à la ligne.`);
+    }
+  }
   const idee = e.idee.trim();
 
   if (titre.length === 0) erreurs.push("Le titre est vide.");
@@ -123,5 +144,9 @@ export function preparerDemandeImage(e: EntreeDemande): ResultatDemande {
       "Laisse une zone libre, calme et uniforme, dans le tiers supérieur : le titre y sera posé après coup par un autre outil.",
     );
   }
-  return { ok: true, texte: lignes.join("\n"), empreinte: calculerEmpreinte(e) };
+  return {
+    ok: true,
+    texte: lignes.join("\n"),
+    empreinte: calculerEmpreinte(e, titre, sousTitre, auteur),
+  };
 }

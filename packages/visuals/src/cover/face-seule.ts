@@ -56,7 +56,9 @@ export function jugerFace(
 
   const largeurIn = (g.pageWidthMm + g.bleedMm) / MM_PAR_POUCE;
   const hauteurIn = g.heightMm / MM_PAR_POUCE;
-  const dpiEffectif = Math.min(image.largeurPx / largeurIn, image.hauteurPx / hauteurIn);
+  // Arrondi au millième : 1538 px / 5,125 in = 299,99999999999994 ne doit pas refuser l'image exacte.
+  const dpiEffectif =
+    Math.round(Math.min(image.largeurPx / largeurIn, image.hauteurPx / hauteurIn) * 1000) / 1000;
 
   if (!FORMATS_FOND_IMPORTE.includes(image.format as (typeof FORMATS_FOND_IMPORTE)[number])) {
     seulementTaille = false;

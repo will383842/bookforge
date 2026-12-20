@@ -159,7 +159,9 @@ describe("dos, arrière et code-barres", () => {
 
   it("fond sans texte : un titre démesuré est refusé, pas coupé", () => {
     const f: Face = { ...sansTexte, titre: "Mot ".repeat(200) };
-    expect(() => assemblerCouverture(f, geo("5x8", 200), null, arriere)).toThrow(/titre|face/i);
+    expect(() =>
+      assemblerCouverture(f, geo("5x8", 200), null, arriere, cotesFace(geo("5x8", 200))),
+    ).toThrow(/titre|face/i);
   });
 });
 
@@ -178,6 +180,7 @@ describe("exporterEbookFaceSeule", () => {
       g,
       null,
       arriere,
+      cotesFace(g),
     );
     const jpg = await exporterEbookFaceSeule(c);
     const meta = await sharp(jpg).metadata();
@@ -201,6 +204,7 @@ describe("exporterEbookFaceSeule", () => {
       g,
       null,
       arriere,
+      cotesFace(g),
     );
     const meta = await sharp(await exporterEbookFaceSeule(c)).metadata();
     expect([meta.width, meta.height]).toEqual([1600, 2560]);

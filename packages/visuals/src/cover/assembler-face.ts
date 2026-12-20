@@ -21,6 +21,7 @@ import {
   type CoverGeometry,
 } from "@bookforge/shared";
 import { KDP_SPECS } from "@bookforge/fabrication";
+import { DPI_CIBLE, jugerFace } from "./face-seule.js";
 import { composeCover, paveDeTexte, type ComposedCover } from "./compose.js";
 import { frontOnlySvg } from "./exports.js";
 import { checkSafetyMargins } from "./invariants.js";
@@ -63,8 +64,16 @@ export function assemblerCouverture(
   g: CoverGeometry,
   dos: { texte: string } | null,
   arriere: { accroche: string; texte: string },
+  image: { largeurPx: number; hauteurPx: number },
+  dpiMinimum: number = DPI_CIBLE,
 ): ComposedCover {
   verifierImage(face.imageUri);
+  // Une image refusée n'est jamais assemblée ni recadrée en silence.
+  const format = /^data:(image\/[a-z]+);/.exec(face.imageUri)?.[1] ?? "";
+  const jugement = jugerFace({ ...image, format }, g, dpiMinimum);
+  if (!jugement.accepte) {
+    throw new Error(`Image de face refusée : ${jugement.raisons.join(" ")}`);
+  }
   const accroche = arriere.accroche.trim();
   const texteArriere = arriere.texte.trim();
   if (accroche.length === 0 && texteArriere.length === 0) {
