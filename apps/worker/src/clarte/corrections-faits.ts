@@ -571,6 +571,7 @@ function avantDeSuppression(
   contenu: string,
   debut: number,
   fin: number,
+  langue: string,
 ): { before: string; debut: number; fin: number } | string {
   // `lastIndexOf` rend -1 en début de pièce : le paragraphe commence alors à 0, pas à 1.
   const sep = contenu.lastIndexOf("\n\n", debut - 1);
@@ -611,6 +612,16 @@ function avantDeSuppression(
     .replace(ESP_SUITE, "")
     .replace(/^[«“"‘'(\[]+/u, "")
     .trimStart();
+  if (/^[—–-]/u.test(suite)) {
+    return "la suite du paragraphe commence par un tiret : incise (« dit-il ») qui perdrait sa phrase";
+  }
+  if (
+    !langue.toLowerCase().startsWith("fr") &&
+    /[!?]/u.test(span.charAt(j)) &&
+    /["“”«»]/u.test(span)
+  ) {
+    return "citation finissant par « ! » ou « ? » : la suite (« she said ») en dépend hors français";
+  }
   const initiale = suite.charAt(0);
   if (initiale !== "" && /\p{Ll}/u.test(initiale)) {
     return "la suite du paragraphe commence par une minuscule : la phrase n'est pas indépendante";
@@ -771,7 +782,7 @@ export function preparerCorrections(
       if (refus !== null) return refuser(c, "valeur-absente-des-faits", refus);
       after = normaliserTypographie(alignee, langue);
     } else if (c.recommendation === "supprimer") {
-      const r = avantDeSuppression(contenu, debut, fin);
+      const r = avantDeSuppression(contenu, debut, fin, langue);
       if (typeof r === "string") return refuser(c, "phrase-incomplete", r);
       before = r.before;
       debut = r.debut;

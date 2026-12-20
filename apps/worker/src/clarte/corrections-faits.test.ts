@@ -1222,3 +1222,28 @@ describe("PR 56 second passage, point 4 : mots courants et élisions en début d
     expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
   });
 });
+
+describe("PR 56 second passage, point 5 : pas de suppression avant une incise", () => {
+  const supprimer = (contenu: string, claim: string, langue = "fr") =>
+    sur(contenu, { claim, recommendation: "supprimer" }, FAITS, langue);
+  it.each(["—", "–", "-"])("la suite commence par un tiret « %s » : refusé", (tiret) => {
+    const p = supprimer(`Début. Phrase fausse. ${tiret} dit-il. Fin.`, "Phrase fausse.");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+  });
+  it("citation finissant par « ! » ou « ? » hors français : refusée", () => {
+    for (const fin of ["!", "?"]) {
+      const p = supprimer(`Start. "Is it false${fin}" She left. End.`, `"Is it false${fin}"`, "en");
+      expect(p.corrections).toEqual([]);
+      expect(p.nonCorriges[0]?.motif).toBe("phrase-incomplete");
+    }
+  });
+  it("en français, la même citation entre guillemets est supprimable", () => {
+    const p = supprimer("Début. « Est-ce faux ? » Elle partit. Fin.", "« Est-ce faux ? »");
+    expect(p.corrections).toHaveLength(1);
+  });
+  it("hors français, une phrase sans guillemets finissant par « ! » reste supprimable", () => {
+    const p = supprimer("Start. It is false! She left. End.", "It is false!", "en");
+    expect(p.corrections).toHaveLength(1);
+  });
+});
