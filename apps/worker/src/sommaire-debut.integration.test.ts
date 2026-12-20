@@ -741,8 +741,12 @@ describe("l'auteur peut retirer une remarque", () => {
   });
 });
 
-describe("PR 47 point 8 : remove-remark contrôle « étape en cours » sous le verrou du run", () => {
-  it("une étape passée `running` (transaction pas encore validée) pendant le retrait : le retrait attend le verrou, voit l'étape, et refuse", async (ctx) => {
+describe("PR 47 point 8 : remove-remark relit les étapes SOUS le verrou du run, quand un autre écrivain le tient", () => {
+  // Ce que ce test PROUVE : `remove-remark` prend le verrou du run (`FOR UPDATE`) avant de lire
+  // les étapes, donc il attend un écrivain qui le tient et voit son état validé. Ce qu'il ne
+  // prouve PAS : le vrai `claimStep` ne prend pas ce verrou ; ici l'« autre exécuteur » le prend
+  // lui-même. La fenêtre restante est notée dans D-182.
+  it("un écrivain tient le verrou du run et passe une étape `running` : le retrait attend ce verrou, voit l'étape validée, et refuse", async (ctx) => {
     const client = exige(ctx, prisma, "base");
     const bookId = await livre(client, { checkpointToc: true });
     const { runId, editionId } = await runALaPorte(client, bookId, "CHECKPOINT-1");
