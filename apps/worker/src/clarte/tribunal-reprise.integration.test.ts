@@ -220,12 +220,20 @@ const ETAPE: RunPlanStep = {
   chapterIndex: 1,
 };
 
-async function decor(client: PrismaClient, clarte: boolean, texte: string): Promise<string> {
+async function decor(
+  client: PrismaClient,
+  clarte: boolean,
+  texte: string,
+  moule?: string,
+): Promise<string> {
   const livre = await client.book.create({
     data: {
       title: clarte ? "Livre clarté" : "Livre ancien",
       personaId: personaId ?? "",
-      moldId: moldId ?? "",
+      moldId:
+        moule === undefined
+          ? (moldId ?? "")
+          : (await client.mold.findFirstOrThrow({ where: { key: moule } })).id,
       audience: "grand-public",
       sliders: { technicite: 40, ton: 55, densite: 50, humour: 25 },
       brand: "aucune",
@@ -699,5 +707,110 @@ describe("7. le rapport qualité lit les juges de la chaîne dans le registre", 
     const seuil = JUDGE_SEEDS.find((s) => s.key === "J4-coherence" && s.language === "fr")?.rubric
       .threshold;
     expect(report.scores.find((s) => s.judgeKey === "J4-coherence")?.threshold).toBe(seuil);
+  }, 120_000);
+});
+
+/* ------------------------------------------------- 9. la chaîne est vraiment branchée */
+
+describe("9. runChapterTribunal branche les juges, les contextes et les passes de la chaîne", () => {
+  it("L-lecteur ne bloque pas, prouvé par le seed : son refus ne déclenche aucune passe", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const seeds = JUDGE_SEEDS.filter((s) => s.language === "fr");
+    expect(seeds.find((s) => s.key === "L-lecteur")?.blocking).toBe(false);
+    for (const cle of ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix"]) {
+      expect(seeds.find((s) => s.key === cle)?.blocking, cle).toBe(true);
+    }
+    const definition = await client.judgeDefinition.findFirstOrThrow({
+      where: { key: "L-lecteur", language: "fr" },
+    });
+    expect(definition.blocking).toBe(false);
+
+    const runId = await decor(client, true, ALPHA);
+    const jeu: Scenario = { note: (cle) => (cle === "L-lecteur" ? 2 : 9) };
+    const { deps, resultat } = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+    expect(resultat.converged).toBe(true);
+    expect(resultat.loops).toBe(1);
+    expect(
+      appels(deps, ["W1-chirurgien-du-fond", "W2-styliste", "W3-simplificateur-radical"]),
+    ).toBe(0);
+    const lecteur = await client.verdict.findFirstOrThrow({
+      where: { runId, judgeKey: "L-lecteur" },
+    });
+    expect(lecteur.passed).toBe(false);
+  }, 120_000);
+
+  it("chaque juge bloquant refusé fait jouer SA passe (decideLoopClarte), le texte change, la boucle 2 converge", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const attendu: Record<string, string> = {
+      "L12-clarte": "W3-simplificateur-radical",
+      "H-harmonie": "W1-chirurgien-du-fond",
+      "X-exactitude": "W1-chirurgien-du-fond",
+      "V-voix": "W2-styliste",
+    };
+    for (const [refusant, passe] of Object.entries(attendu)) {
+      const runId = await decor(client, true, ALPHA);
+      const jeu: Scenario = {
+        note: (cle, compiled) => (cle === refusant && compiled.includes("marque alpha") ? 5 : 9),
+      };
+      const { deps, resultat } = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, jeu);
+      expect(resultat.converged, refusant).toBe(true);
+      expect(resultat.loops, refusant).toBe(2);
+      expect(appels(deps, [passe]), refusant).toBe(1);
+      expect(await texteEnBase(client, runId), refusant).toContain("marque bravo");
+    }
+  }, 180_000);
+
+  it("chaque juge reçoit SON contexte (contexteDuJugeClarte) et le contrat de lecture n'est servi qu'à X", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    const espion: { cle: string; compiled: string }[] = [];
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, { note: () => 9, espion });
+    const vu = (cle: string): string => espion.find((e) => e.cle === cle)?.compiled ?? "";
+    // Texte seul : ni bible, ni faits, ni voix, ni contrat de lecture.
+    for (const cle of ["L12-clarte", "L-lecteur"]) {
+      expect(vu(cle), cle).not.toContain("CONTRAT DE LECTURE");
+      expect(vu(cle), cle).not.toContain("BIBLE DU LIVRE");
+      expect(vu(cle), cle).not.toContain("FAITS UTILISABLES");
+    }
+    expect(vu("H-harmonie")).toContain("BIBLE DU LIVRE");
+    expect(vu("H-harmonie")).toContain("RÉSUMÉS DES CHAPITRES PRÉCÉDENTS");
+    expect(vu("X-exactitude")).toContain("FAITS UTILISABLES");
+    expect(vu("X-exactitude")).toContain("CONTRAT DE LECTURE");
+    expect(vu("V-voix")).toContain("VOIX DE L'AUTEUR");
+    expect(vu("H-harmonie")).not.toContain("CONTRAT DE LECTURE");
+    expect(vu("V-voix")).not.toContain("CONTRAT DE LECTURE");
+  }, 120_000);
+
+  it("moule fiction : en clarte-1, aucun juge fiction ne remplace les cinq juges (substituerFiction)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA, "fiction");
+    const { deps, resultat } = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, { note: () => 9 });
+    expect(resultat.converged).toBe(true);
+    expect(resultat.verdictsRendered).toBe(5);
+    const fiction = ["J-F1-intrigue", "J-F2-personnages", "J-F3-continuite", "J-F4-emotion"];
+    expect(appels(deps, [...fiction, "J-F5-prose"])).toBe(0);
+    const cles = (await client.verdict.findMany({ where: { runId } })).map((v) => v.judgeKey);
+    expect(cles.sort()).toEqual([...JUGES_CHAPITRE_CLARTE].sort());
+  }, 120_000);
+
+  it("TÉMOIN ancienne chaîne, moule fiction : les juges fiction remplacent J1, J3 et J14", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, false, ALPHA, "fiction");
+    const fiction = [
+      "J-F1-intrigue",
+      "J-F2-personnages",
+      "J-F3-continuite",
+      "J-F4-emotion",
+      "J-F5-prose",
+    ];
+    const cles = [
+      ...JUGES_CHAPITRE_ANCIENS.filter(
+        (c) => !["J1-enfant", "J3-exactitude", "J14-transformation"].includes(c),
+      ),
+      ...fiction,
+    ];
+    const { deps } = await jouer(client, runId, cles, { note: () => 9 });
+    expect(appels(deps, fiction)).toBe(5);
+    expect(appels(deps, ["J1-enfant", "J3-exactitude", "J14-transformation"])).toBe(0);
   }, 120_000);
 });

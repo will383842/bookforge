@@ -23,7 +23,7 @@ import { createMockGateway, type MockFixture } from "@bookforge/llm";
 import { loadTemplates } from "@bookforge/prompts";
 import { buildContext, upsertPiece, type ExecutorDeps } from "../execute";
 import { launchRun } from "../run";
-import { runChapterTribunal } from "../tribunal";
+import { arbitrateVerdicts, runChapterTribunal } from "../tribunal";
 import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE, empreinteTexte } from "./juges";
 
 const log = createLogger({ name: "clarte-tribunal-integration", level: "error" });
@@ -277,6 +277,26 @@ describe("tribunal de chapitre, limite de boucles", () => {
     expect(r.converged).toBe(false);
     expect(r.verdictsRendered).toBe(0);
     expect(r.failedJudges).toEqual(["V-voix"]);
+    expect(await client.verdict.count({ where: { runId } })).toBe(15);
+
+    // Et l'accord de Will est joué JUSQU'AU BOUT (PR 64, point 9) : il vaut pour le texte
+    // présenté, la reprise converge sans repayer un seul juge.
+    await arbitrateVerdicts(client, {
+      runId,
+      targetId: "chapitre:1",
+      judgeKeys: ["V-voix"],
+      accept: true,
+    });
+    await client.pipelineRun.update({
+      where: { id: runId },
+      data: { status: "running", pausedReason: null },
+    });
+    const reprise = executeur(JUGES_CHAPITRE_CLARTE);
+    const { ctx: ctxReprise } = await buildContext(reprise, runId, ETAPE);
+    const fin = await runChapterTribunal(reprise, runId, ctxReprise, 1);
+    expect(fin.converged).toBe(true);
+    expect(fin.arbitrated).toBe(true);
+    expect(fin.verdictsRendered).toBe(0);
     expect(await client.verdict.count({ where: { runId } })).toBe(15);
   });
 });
