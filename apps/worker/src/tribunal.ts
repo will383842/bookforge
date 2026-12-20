@@ -2159,7 +2159,7 @@ export function lireEtalonnage(
  * Les métriques de lisibilité viennent des sorties des étapes TRIBUNAL — elles y ont été
  * archivées précisément pour ce moment.
  */
-async function ecrireRapportQualite(
+export async function ecrireRapportQualite(
   deps: ExecutorDeps,
   runId: string,
   ctx: RunContext,
@@ -2187,12 +2187,24 @@ async function ecrireRapportQualite(
     where: { runId, language: locale, NOT: { targetId: { contains: ":refus:" } } },
   });
 
-  const tous = await loadJudges(
+  // `clarte-1` : les juges de la chaîne s'ajoutent à ceux d'avant, seuils et caractère bloquant
+  // lus dans le registre (PR 64, point 7). Sans eux, leurs refus ne comptaient pour rien et leur
+  // seuil retombait sur la valeur par défaut.
+  const anciens = await loadJudges(
     prisma,
     [...new Set([...CHAPTER_JUDGES, ...DOUBLE_JURY_JUDGES, ...MANUSCRIPT_EXTRA_JUDGES])],
     ctx.mold,
     locale,
   );
+  // `clarte-1` : les juges de la chaîne s'ajoutent à ceux d'avant, seuils et caractère bloquant
+  // lus dans le registre (PR 64, point 7). Sans eux, leurs refus ne comptaient pour rien et leur
+  // seuil retombait sur la valeur par défaut.
+  const tous = estClarte(ctx.options)
+    ? [
+        ...anciens,
+        ...(await loadJudges(prisma, jugesDuChapitre(ctx.options), ctx.mold, locale, false)),
+      ]
+    : anciens;
 
   // Les métriques mécaniques archivées par chaque étape TRIBUNAL, converties vers le
   // miroir zod de la colonne (`readabilityMetricsSchema`) : le paquet tribunal mesure,

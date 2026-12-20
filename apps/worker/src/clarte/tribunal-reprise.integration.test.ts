@@ -22,7 +22,12 @@ import { createMockGateway, createPrismaJournal, type MockFixture } from "@bookf
 import { loadTemplates } from "@bookforge/prompts";
 import { buildContext, upsertPiece, type ExecutorDeps } from "../execute";
 import { launchRun } from "../run";
-import { arbitrateVerdicts, runChapterTribunal, runRejudgeDiff } from "../tribunal";
+import {
+  arbitrateVerdicts,
+  ecrireRapportQualite,
+  runChapterTribunal,
+  runRejudgeDiff,
+} from "../tribunal";
 import { JUGES_CHAPITRE_ANCIENS, JUGES_CHAPITRE_CLARTE, empreinteTexte } from "./juges";
 
 const log = createLogger({ name: "clarte-reprise-integration", level: "error" });
@@ -635,5 +640,64 @@ describe("5. le re-jugement sur diff ne consomme pas de boucle du chapitre", () 
     expect(suite.resultat.converged).toBe(true);
     expect(suite.resultat.verdictsRendered).toBe(0);
     expect(suite.resultat.loops).toBe(4);
+  }, 120_000);
+});
+
+/* --------------------------------------------------------------- 7. rapport qualité */
+
+describe("7. le rapport qualité lit les juges de la chaîne dans le registre", () => {
+  async function rapport(clarte: boolean, refus: readonly string[], consultatif: string) {
+    const client = prisma as PrismaClient;
+    const runId = await decor(client, clarte, ALPHA);
+    const cles = clarte ? JUGES_CHAPITRE_CLARTE : JUGES_CHAPITRE_ANCIENS;
+    for (const cle of cles) {
+      await client.verdict.create({
+        data: {
+          runId,
+          judgeKey: cle,
+          language: "fr",
+          targetType: "chapter_version",
+          targetId: TARGET,
+          loop: 1,
+          score: refus.includes(cle) || cle === consultatif ? 4 : 9,
+          charges: [],
+          passed: !(refus.includes(cle) || cle === consultatif),
+          textHash: empreinteTexte(ALPHA),
+        },
+      });
+    }
+    const deps = executeur(cles, { note: () => 9 });
+    const { ctx } = await buildContext(deps, runId, ETAPE);
+    await ecrireRapportQualite(deps, runId, ctx, { run: false, judgeKeys: [], passed: false });
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    const edition = await client.edition.findUniqueOrThrow({ where: { id: run.editionId ?? "" } });
+    return {
+      report: edition.qualityReport as {
+        scores: { judgeKey: string; threshold: number }[];
+        totals: { blockingFailures: number };
+      },
+    };
+  }
+
+  it("clarte-1 : seuils du registre, refus bloquants comptés, lecteur consultatif non compté", async (ctx) => {
+    exige(ctx, prisma, "base");
+    const { report } = await rapport(true, ["V-voix"], "L-lecteur");
+    // Un refus bloquant (V-voix) ; le refus du lecteur, non bloquant, ne compte pas.
+    expect(report.totals.blockingFailures).toBe(1);
+    for (const cle of JUGES_CHAPITRE_CLARTE) {
+      const seuil = JUDGE_SEEDS.find((s) => s.key === cle && s.language === "fr")?.rubric.threshold;
+      const score = report.scores.find((s) => s.judgeKey === cle);
+      expect(seuil, cle).toBeDefined();
+      expect(score?.threshold, cle).toBe(seuil);
+    }
+  }, 120_000);
+
+  it("TÉMOIN ancienne chaîne : même rapport qu'avant (un refus bloquant, seuils du registre)", async (ctx) => {
+    exige(ctx, prisma, "base");
+    const { report } = await rapport(false, ["J4-coherence"], "J15-tension");
+    expect(report.totals.blockingFailures).toBeGreaterThanOrEqual(1);
+    const seuil = JUDGE_SEEDS.find((s) => s.key === "J4-coherence" && s.language === "fr")?.rubric
+      .threshold;
+    expect(report.scores.find((s) => s.judgeKey === "J4-coherence")?.threshold).toBe(seuil);
   }, 120_000);
 });
