@@ -1407,4 +1407,26 @@ describe("4e passage, m5 : le message d'arbitrage dit le vrai nombre de boucles"
     expect(run.pausedReason).toContain("après 3 boucles et une relecture du texte retouché");
     expect(run.pausedReason).not.toContain("4 boucles");
   }, 240_000);
+
+  it("relecture COMPLÈTE refusée, puis reprise simple : le message garde « et une relecture du texte retouché »", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const runId = await decor(client, true, ALPHA);
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, CONVERGE_EN_3);
+    await ecrire(
+      client,
+      await livreDuRun(client, runId),
+      `${await texteEnBase(client, runId)}${RETOUCHE}`,
+    );
+    // Tous les juges bloquants refusent le texte retouché : la relecture est complète.
+    const refuse: Scenario = { note: (cle) => (cle === "L-lecteur" ? 9 : 4) };
+    await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refuse);
+    const premier = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(premier.pausedReason).toContain("après 3 boucles et une relecture du texte retouché");
+    // Reprise simple, rien n'a changé : aucun appel, et le message ne perd pas la relecture.
+    const reprise = await jouer(client, runId, JUGES_CHAPITRE_CLARTE, refuse);
+    expect(appels(reprise.deps, TOUS_LES_JUGES)).toBe(0);
+    const run = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.pausedReason).toContain("après 3 boucles et une relecture du texte retouché");
+    expect(run.pausedReason).not.toContain("4 boucles");
+  }, 240_000);
 });

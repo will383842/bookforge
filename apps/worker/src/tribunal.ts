@@ -459,6 +459,9 @@ export async function runChapterTribunal(
         runId,
         targetId,
         refusNonArbitres.map((v) => v.judgeKey),
+        derniereBoucleTous,
+        // Une relecture du texte retouché (boucle au-delà de MAX) reste dite telle quelle (m5).
+        clarte && derniereBoucle > MAX_JUDGE_LOOPS,
       );
       return {
         converged: false,
