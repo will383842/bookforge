@@ -1080,7 +1080,12 @@ export async function renderPrintPdf(
          * marge oubliée, un thème qui ne s'applique pas, un bloc devenu pleine page.
          */
         ok: mesures.signesParLigne >= 50 && mesures.signesParLigne <= 85,
-        detail: `${mesures.signesParLigne} signes par ligne mesurés sur le bloc de texte`,
+        detail:
+          `${mesures.signesParLigne} signes par ligne mesurés sur le bloc de texte` +
+          (mesures.signesParLigne < 50 && html.includes("size: 4.33in")
+            ? " : le livre est trop long pour le format poche (la reliure de plus de 700 " +
+              "pages mange la colonne), choisis un format plus grand."
+            : ""),
       },
       {
         // Le minimum KDP se vérifie EN PRODUCTION, pas seulement dans un test
