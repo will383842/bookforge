@@ -1100,7 +1100,13 @@ async function appliquerPasse(
       "passe",
     ),
   };
-  const stepKey = `${pass}:${cible.cle}:boucle:${Math.max(1, boucle)}`;
+  // `clarte-1` : la W3 d'entrée (boucle 0) a sa propre clé ; la W3 de fin de boucle 1 garde la
+  // clé de la boucle 1. Sans cela, une coupure sur la seconde passait pour déjà jouée (PR 64,
+  // deuxième passage, M1). L'ancienne chaîne garde sa clé d'avant, à l'octet.
+  const stepKey =
+    boucle === 0 && estClarte(ctx.options)
+      ? `${pass}:${cible.cle}:entree`
+      : `${pass}:${cible.cle}:boucle:${Math.max(1, boucle)}`;
   // Avant de payer : le 2026-08-12, trois prompts W1 hors borne ont brûlé 75 minutes de
   // délai pour rendre des réponses vides, faute que ce chemin lise le garde-fou.
   exigerPromptConforme(template, compiled, stepKey);
@@ -1438,7 +1444,7 @@ async function w3DEntreeDejaTraitee(
 ): Promise<boolean> {
   const { prisma } = deps;
   const passe = await prisma.llmCall.findFirst({
-    where: { runId, stepKey: clePasseChapitre("W3", chapterIndex, 1), outcome: "ok" },
+    where: { runId, stepKey: `W3:chapitre:${chapterIndex}:entree`, outcome: "ok" },
     select: { id: true },
   });
   if (passe !== null) return true;
