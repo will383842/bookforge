@@ -376,7 +376,7 @@ describe("sauvegarde automatique : coupure, restauration, plafond", () => {
 });
 
 describe("sauvegarde automatique : dépôt", () => {
-  it("livre tout neuf : la première sauvegarde est déposée AVANT la marque d'ouverture", async (ctx) => {
+  it("livre tout neuf : la marque d'ouverture est posée AVANT l'envoi de la première sauvegarde (PR 63, 2e passage, point 1)", async (ctx) => {
     const { db, options } = pret(ctx);
     const { livre } = await livreEtRun(db);
     const depot = new DepotMemoire();
@@ -392,7 +392,7 @@ describe("sauvegarde automatique : dépôt", () => {
       },
     }) as DepotMemoire;
     await glue(db, options, livre, 1, espion).ouvrir();
-    expect(ordre).toEqual(["deposer", "marquerOuverture"]);
+    expect(ordre).toEqual(["marquerOuverture", "deposer"]);
   }, 240_000);
 
   it("la marque d'ouverture échoue : l'ouverture échoue, donc aucun appel ne peut partir", async (ctx) => {
@@ -639,9 +639,9 @@ describe("PR 63 point 1 : une marque d'ouverture sur chaque sauvegarde", () => {
     expect(connue >= reel).toBe(true);
   }, 300_000);
 
-  it("marque impossible = sauvegarde en échec : la base de l'enveloppe n'avance pas", async (ctx) => {
+  it("marque impossible = sauvegarde en échec, rien envoyé, et la restauration couvre la dépense réelle", async (ctx) => {
     const { db, options } = pret(ctx);
-    const { livre } = await livreEtRun(db, "100.00");
+    const { livre, runId } = await livreEtRun(db, "100.00");
     const depot = new DepotMemoire();
     let marques = 0;
     const casse = new Proxy(depot, {
@@ -660,9 +660,19 @@ describe("PR 63 point 1 : une marque d'ouverture sur chaque sauvegarde", () => {
     const p1 = glue(db, options, livre, 1, casse);
     await p1.ouvrir();
     const avant = p1.notees.length;
+    const garde = creerGardeDepense(db, { bookId: livre });
+    let reel = await payer(garde, runId, 3n * D, 3n * D);
     expect(await p1.sauvegardeur.demander()).toBe(false);
     expect(p1.notees.length).toBe(avant);
-  }, 240_000);
+    expect((await depot.lister(livre)).length).toBe(1); // pas d'envoi sans marque
+    reel += await payer(garde, runId, 2n * D, 2n * D);
+
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot);
+    await p2.reprendre({ dejaCommence: true });
+    const connue = await depenseTotaleNano(db, livre);
+    expect(connue >= reel).toBe(true);
+  }, 300_000);
 
   it("la fin propre ferme TOUTES les marques du passage", async (ctx) => {
     const { db, options } = pret(ctx);
@@ -918,4 +928,133 @@ describe("PR 63 point 9 : « livre déjà commencé » se lit dans la base ou le
     // Sans `dejaCommence` : lu dans la base et les archives, comme le fait le script.
     await expect(glue(db, options, livre, 1, depot).reprendre({})).rejects.toThrow();
   }, 240_000);
+});
+
+/**
+ * PR 63, deuxième passage, point 1 : la marque est posée AVANT l'envoi de l'archive. Principe :
+ * après une coupure, l'argent connu n'est jamais inférieur à l'argent dépensé. Chaque test va
+ * JUSQU'À la restauration et compare l'argent réel à l'argent connu.
+ */
+describe("PR 63 (2e passage) point 1 : la marque précède l'envoi", () => {
+  type Pannes = {
+    /** `deposer` réussit, puis la machine « meurt » avant la fin de la sauvegarde. */
+    mortApresEnvoi?: () => boolean;
+    /** La marque d'ouverture est refusée (compte les appels, refuse selon la fonction). */
+    marqueRefusee?: (appel: number) => boolean;
+    /** Le retéléchargement de contrôle échoue. */
+    relectureImpossible?: () => boolean;
+  };
+  function avecPannes(depot: DepotMemoire, pannes: Pannes): DepotMemoire {
+    let marques = 0;
+    return new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "marquerOuverture") {
+          return async (...a: [string, string, number]) => {
+            marques += 1;
+            if (pannes.marqueRefusee?.(marques)) throw new Error("réseau (marque)");
+            return cible.marquerOuverture(...a);
+          };
+        }
+        if (cle === "deposer") {
+          return async (...a: Parameters<DepotMemoire["deposer"]>) => {
+            const r = await cible.deposer(...a);
+            if (pannes.mortApresEnvoi?.()) throw new Error("la machine meurt");
+            return r;
+          };
+        }
+        if (cle === "telecharger") {
+          return async (l: string, nom: string, dest: string) => {
+            if (pannes.relectureImpossible?.()) throw new Error("réseau (relecture)");
+            return cible.telecharger(l, nom, dest);
+          };
+        }
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+  }
+
+  /** Ouvre, dépense 3 $, tente une sauvegarde (en panne), dépense 2 $, perd la machine, reprend. */
+  async function scenario(db: PrismaClient, options: BackupOptions, pannes: Pannes) {
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    let actif = false;
+    const casse = avecPannes(depot, {
+      mortApresEnvoi: () => actif && (pannes.mortApresEnvoi?.() ?? false),
+      marqueRefusee: (n) => actif && (pannes.marqueRefusee?.(n) ?? false),
+      relectureImpossible: () => actif && (pannes.relectureImpossible?.() ?? false),
+    });
+    const p1 = glue(db, options, livre, 1, casse);
+    await p1.ouvrir();
+    const garde = creerGardeDepense(db, { bookId: livre });
+    let reel = await payer(garde, runId, 3n * D, 3n * D);
+    actif = true;
+    const reussie = await p1.sauvegardeur.demander();
+    actif = false;
+    reel += await payer(garde, runId, 2n * D, 2n * D);
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot);
+    await p2.reprendre({ dejaCommence: true });
+    const connue = await depenseTotaleNano(db, livre);
+    return { reel, connue, reussie, depot, livre };
+  }
+
+  it("la machine meurt entre l'envoi et la fin : l'archive restaurable porte sa marque", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const r = await scenario(db, options, { mortApresEnvoi: () => true });
+    expect(r.reussie).toBe(false);
+    expect(r.reel).toBe(5n * D);
+    expect(r.connue >= r.reel).toBe(true);
+  }, 300_000);
+
+  it("la marque est refusée une fois : la sauvegarde échoue, et la reprise couvre la dépense", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const r = await scenario(db, options, { marqueRefusee: () => true });
+    expect(r.reussie).toBe(false);
+    expect(r.reel).toBe(5n * D);
+    expect(r.connue >= r.reel).toBe(true);
+  }, 300_000);
+
+  it("la relecture est impossible une fois : l'archive envoyée est marquée, la reprise couvre la dépense", async (ctx) => {
+    const { db, options } = pret(ctx);
+    let une = true;
+    const r = await scenario(db, options, {
+      relectureImpossible: () => {
+        const v = une;
+        une = false;
+        return v;
+      },
+    });
+    expect(r.reussie).toBe(false);
+    expect(r.reel).toBe(5n * D);
+    expect(r.connue >= r.reel).toBe(true);
+  }, 300_000);
+
+  it("une marque sans archive reste ignorée : l'envoi échoue après la marque, aucune provision en trop", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const sansEnvoi = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "deposer") return async () => Promise.reject(new Error("envoi coupé"));
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+    // Départ normal (sur le dépôt sain), puis une sauvegarde dont l'envoi échoue après sa marque.
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    await p1.sauvegarderFin({ finale: false, propre: true }); // ferme toutes les marques
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, sansEnvoi);
+    await p2.reprendre({ dejaCommence: true });
+    expect(await p2.sauvegardeur.demander()).toBe(false);
+    expect((await depot.listerOuvertures(livre)).some((o) => o.passage === 2 && !o.fermee)).toBe(
+      true,
+    );
+    await perdreLaMachine(db);
+    const p3 = glue(db, options, livre, 3, depot);
+    // La marque du passage 2 vise une archive absente : elle est ignorée.
+    expect((await p3.reprendre({ dejaCommence: true })).provisions).toBe(0);
+  }, 300_000);
 });

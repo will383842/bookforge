@@ -4,8 +4,8 @@
  *
  *   reprendre : restaure la plus récente archive valide, puis ajoute une PROVISION par ouverture
  *               non fermée (jamais deux fois la même), puis sauvegarde pour que la provision survive ;
- *   ouvrir    : livre neuf = Release et première sauvegarde AVANT toute marque ; puis la marque
- *               d'ouverture, AVANT le premier appel. Échec = aucune ouverture = aucun appel ;
+ *   ouvrir    : livre neuf = première sauvegarde (sa marque est posée AVANT son envoi, PR 63 2e
+ *               passage), AVANT le premier appel. Échec = aucune ouverture = aucun appel ;
  *   sauvegarderFin : sauvegarde de fin (pause, relais, livre fini), et ferme l'ouverture si le
  *               passage finit proprement (aucun appel en vol).
  *
@@ -14,7 +14,7 @@
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   choisirReprise,
   deposerAvecRotation,
@@ -157,16 +157,17 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
         migrationsAppliquees,
       });
       try {
+        // PR 63 (2e passage), point 1 : la marque est posée AVANT l'envoi, sur le nom de l'archive
+        // (celui du fichier). Marque impossible = rien n'est envoyé = sauvegarde en échec. Une marque
+        // sans archive reste ignorée à la reprise ; une archive sans marque serait restaurable sans
+        // que la reprise sache qu'un passage s'est ouvert au-dessus d'elle.
+        await marquer(basename(fichier));
         const depose = await deposerAvecRotation({ depot: o.depot, livre: o.livre, fichier });
         derniere = depose.nom;
         for (const a of depose.avertissements) avertir(a);
       } finally {
         await rm(fichier, { force: true });
       }
-      // PR 63, point 1 : la dépense d'après CETTE archive est inconnue d'elle ; la marque dit « un
-      // passage s'est ouvert au-dessus ». Posée AVANT de noter la sauvegarde : marque impossible =
-      // sauvegarde en échec (la base de l'enveloppe n'avance pas).
-      await marquer(derniere);
       o.noterSauvegarde(depense);
     },
     ...(o.programmer === undefined ? {} : { programmer: o.programmer }),
