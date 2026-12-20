@@ -1,0 +1,39 @@
+{
+  "criterionScores": [
+    {
+      "criterion": "voix",
+      "score": 9,
+      "reason": "Grille « Fidélité à la voix de l'auteur » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    },
+    {
+      "criterion": "recette",
+      "score": 9,
+      "reason": "Grille « Respect de la recette » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    },
+    {
+      "criterion": "tics",
+      "score": 9,
+      "reason": "Grille « Absence de tics de machine » : le passage tient (jeu d'essai de la chaîne clarte-1)."
+    }
+  ],
+  "charges": [
+    {
+      "criterion": "voix",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "chapitre",
+      "explanation": "Remarque mineure, citée mot pour mot.",
+      "suggestion": "Aucune urgence."
+    },
+    {
+      "criterion": "voix",
+      "severity": "mineur",
+      "quote": "sauvegarde",
+      "location": "chapitre",
+      "explanation": "Remarque mineure, citée mot pour mot.",
+      "suggestion": "Aucune urgence."
+    }
+  ],
+  "strengths": ["Texte clair et concret."],
+  "summary": "Verdict de jeu d'essai, sans valeur de qualité."
+}

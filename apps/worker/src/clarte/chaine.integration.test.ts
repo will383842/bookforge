@@ -119,6 +119,12 @@ beforeAll(async () => {
         "A4-briefs-chapitres": lire("A4-clarte-complet.json") as never,
         // Sans E10, la phrase-choc que le juge cite d'ordinaire n'est plus dans le texte.
         "J13-buzz": lire("J13-clarte-sans-e10.json") as never,
+        // Les cinq juges de chapitre de la chaîne (5.2-B) : verdicts de jeu d'essai.
+        "L12-clarte": lire("L12-clarte.json") as never,
+        "H-harmonie": lire("H-harmonie.json") as never,
+        "X-exactitude": lire("X-exactitude.json") as never,
+        "V-voix": lire("V-voix.json") as never,
+        "L-lecteur": lire("L-lecteur.json") as never,
       },
     });
     const gateway: LlmGateway = {

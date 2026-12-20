@@ -27,6 +27,7 @@ import {
   getRuntime,
   getPaths,
   PHRASE_ARBITRAGE,
+  empreinteTexte,
   naturePause,
   type CommandName,
   type CommandPayload,
@@ -40,7 +41,7 @@ import {
   enCoursDeFabrication,
   type StatutLivre,
 } from "./etat";
-import { synthetiserQualite, type CibleJugee } from "./verdicts";
+import { synthetiserQualite, verdictActuel, type CibleJugee } from "./verdicts";
 
 /**
  * Les décisions PURES vivent dans `etat.ts` et `verdicts.ts`, sans `server-only`, pour
@@ -344,8 +345,9 @@ export async function compteursDuLivre(bookId: string): Promise<CompteursDuLivre
       select: {
         id: true,
         kind: true,
+        position: true,
         currentVersionId: true,
-        currentVersion: { select: { wordCount: true } },
+        currentVersion: { select: { wordCount: true, content: true } },
       },
     }),
     db.verdict.aggregate({
@@ -362,13 +364,30 @@ export async function compteursDuLivre(bookId: string): Promise<CompteursDuLivre
   // « Validé » = toutes les notes de sa dernière boucle passent. C'est la même règle que
   // l'onglet Qualité : deux définitions du mot « validé » sur deux écrans, et l'un des
   // deux ment forcément.
-  const verdicts =
-    versionsCourantes.length === 0
+  //
+  // `clarte-1` : la cible du Tribunal est `chapitre:<position - 1>` et chaque verdict porte
+  // l'empreinte du texte jugé. Un verdict d'un autre texte ne valide pas le chapitre (PR 64,
+  // point 8). L'ancienne chaîne garde sa lecture d'avant.
+  const enClarte = await livreEnClarte(db, bookId);
+  const empreintes = new Map<string, string>();
+  if (enClarte) {
+    for (const piece of chapitresSeuls) {
+      const contenu = piece.currentVersion?.content;
+      if (contenu !== undefined)
+        empreintes.set(`chapitre:${piece.position - 1}`, empreinteTexte(contenu));
+    }
+  }
+  const cibles = [...versionsCourantes, ...empreintes.keys()];
+  const lus =
+    cibles.length === 0
       ? []
       : await db.verdict.findMany({
-          where: { targetId: { in: versionsCourantes }, targetType: "chapter_version" },
-          select: { targetId: true, judgeKey: true, loop: true, passed: true },
+          where: { targetId: { in: cibles }, targetType: "chapter_version" },
+          select: { targetId: true, judgeKey: true, loop: true, passed: true, textHash: true },
         });
+  const verdicts = lus.filter((verdict) =>
+    verdictActuel(verdict, empreintes.get(verdict.targetId)),
+  );
 
   const parCible = new Map<string, Map<string, { loop: number; passed: boolean }>>();
   for (const verdict of verdicts) {
@@ -816,6 +835,17 @@ export async function chargerEditions(bookId: string) {
 }
 
 /**
+ * Le livre suit-il la chaîne `clarte-1` ? Seule cette chaîne date ses verdicts par le texte
+ * (D-196) : l'ancienne chaîne écrit une empreinte aussi, mais elle ne s'y fie pas, et l'écran
+ * ne doit pas non plus (PR 64, point 8).
+ */
+async function livreEnClarte(db: PrismaClient, bookId: string): Promise<boolean> {
+  const livre = await db.book.findUnique({ where: { id: bookId }, select: { launchBrief: true } });
+  const brief = livre?.launchBrief as { chaine?: unknown } | null | undefined;
+  return brief?.chaine === "clarte-1";
+}
+
+/**
  * Le rapport qualité d'un livre (onglet Qualité, exigence UX 5).
  *
  * On lit les verdicts du dernier run QUI EN A RENDU. Prendre le dernier run tout court
@@ -849,9 +879,23 @@ export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
         kind: true,
         language: true,
         versions: { select: { id: true } },
+        currentVersion: { select: { content: true } },
       },
     }),
   ]);
+
+  // L'empreinte du texte ACTUEL de chaque chapitre : un verdict d'un autre texte n'est pas
+  // affiché comme actuel (PR 64, point 8). Cible du Tribunal : `chapitre:<position - 1>`.
+  const empreintes = new Map<string, string>();
+  const enClarte = await livreEnClarte(db, bookId);
+  for (const chapitre of enClarte ? chapitres : []) {
+    const contenu = chapitre.currentVersion?.content;
+    if (chapitre.kind !== "chapitre" || contenu === undefined) continue;
+    empreintes.set(
+      `${chapitre.language}:chapitre:${chapitre.position - 1}`,
+      empreinteTexte(contenu),
+    );
+  }
 
   return synthetiserQualite(
     verdicts,
@@ -865,7 +909,22 @@ export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
     chapitres.flatMap((chapitre) =>
       chapitre.versions.map((version) => ({ id: version.id, chapterId: chapitre.id })),
     ),
+    empreintes,
+    await jugesDeLaChaine(db, enClarte),
   );
+}
+
+/** Les cinq juges du chapitre en `clarte-1` (les mêmes que `JUGES_CHAPITRE_CLARTE` du worker). */
+const JUGES_CLARTE = ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix", "L-lecteur"];
+
+/** Clé → bloquant, lu dans les définitions de juges ; vide hors `clarte-1` (règle d'avant). */
+async function jugesDeLaChaine(db: PrismaClient, enClarte: boolean): Promise<Map<string, boolean>> {
+  if (!enClarte) return new Map();
+  const definitions = await db.judgeDefinition.findMany({
+    where: { key: { in: JUGES_CLARTE } },
+    select: { key: true, blocking: true },
+  });
+  return new Map(definitions.map((juge) => [juge.key, juge.blocking]));
 }
 
 /**

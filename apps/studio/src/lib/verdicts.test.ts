@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chargesSchema } from "@bookforge/shared";
-import { lireCharges, synthetiserQualite, type VerdictLu } from "./verdicts";
+import { lireCharges, synthetiserQualite, verdictActuel, type VerdictLu } from "./verdicts";
 
 /**
  * LA SYNTHÈSE DES VERDICTS — c'est elle qui écrit « Accepté » ou « Recalé » sur l'écran
@@ -148,5 +148,135 @@ describe("synthetiserQualite — la note et le verdict affichés", () => {
       [...VERSIONS, { id: "version-1", chapterId: "chap-1" }],
     );
     expect(cibles.map((c) => c.libelle)).toEqual([...cibles.map((c) => c.libelle)].sort());
+  });
+});
+
+describe("un verdict d'un ancien texte n'est pas affiché comme actuel (PR 64, point 8)", () => {
+  const CIBLE = "chapitre:2";
+  const ACTUEL = "empreinte-du-texte-actuel";
+  const ANCIEN = "empreinte-d-un-ancien-texte";
+  const empreintes = new Map([[`fr:${CIBLE}`, ACTUEL]]);
+  const lu = (patch: Partial<VerdictLu>): VerdictLu =>
+    verdict({ targetId: CIBLE, judgeKey: "H-harmonie", ...patch });
+
+  it("un verdict sans empreinte vaut comme avant, avec ou sans texte actuel connu", () => {
+    expect(verdictActuel({ textHash: null }, ACTUEL)).toBe(true);
+    expect(verdictActuel({}, ACTUEL)).toBe(true);
+    expect(verdictActuel({ textHash: ANCIEN }, undefined)).toBe(true);
+    const cibles = synthetiserQualite([lu({ passed: true, textHash: null })], [], [], empreintes);
+    expect(cibles[0]?.passed).toBe(true);
+    expect(cibles[0]?.aRejuger).toBe(false);
+  });
+
+  it("le verdict d'un autre texte n'est pas « Accepté » : la cible attend un nouveau jugement", () => {
+    const cibles = synthetiserQualite(
+      [lu({ passed: true, score: 9, textHash: ANCIEN })],
+      [],
+      [],
+      empreintes,
+    );
+    expect(cibles[0]?.passed).toBe(false);
+    expect(cibles[0]?.aRejuger).toBe(true);
+    expect(cibles[0]?.verdicts[0]?.perime).toBe(true);
+  });
+
+  it("un refus d'un ancien texte ne recale pas le texte actuel, et sa note n'entre pas dans la moyenne", () => {
+    const cibles = synthetiserQualite(
+      [
+        lu({ id: "a", loop: 1, passed: false, score: 3, textHash: ANCIEN }),
+        lu({ id: "b", loop: 2, passed: true, score: 9, textHash: ACTUEL }),
+      ],
+      [],
+      [],
+      empreintes,
+    );
+    expect(cibles[0]?.passed).toBe(true);
+    expect(cibles[0]?.score).toBe(9);
+    expect(cibles[0]?.verdicts).toHaveLength(1);
+    expect(cibles[0]?.verdicts[0]?.perime).toBe(false);
+  });
+});
+
+describe("l'écran offre le bouton d'arbitrage sur les mêmes verdicts que le tribunal (PR 64, 2e passage, point 3)", () => {
+  const CIBLE = "chapitre:2";
+  const ACTUEL = "empreinte-du-texte-actuel";
+  const ANCIEN = "empreinte-d-un-ancien-texte";
+  const empreintes = new Map([[`fr:${CIBLE}`, ACTUEL]]);
+  const chaine = new Map([
+    ["L12-clarte", true],
+    ["H-harmonie", true],
+    ["V-voix", true],
+    ["L-lecteur", false],
+  ]);
+  const lu = (patch: Partial<VerdictLu>): VerdictLu =>
+    verdict({ targetId: CIBLE, judgeKey: "H-harmonie", ...patch });
+  const arbitrables = (verdicts: VerdictLu[]): string[] =>
+    (synthetiserQualite(verdicts, [], [], empreintes, chaine)[0]?.verdicts ?? [])
+      .filter((ligne) => ligne.arbitrable)
+      .map((ligne) => ligne.id);
+
+  it("un refus sur le texte actuel est arbitrable", () => {
+    expect(arbitrables([lu({ id: "h", passed: false, textHash: ACTUEL })])).toEqual(["h"]);
+  });
+
+  it("un accord donné sur un autre texte redevient arbitrable", () => {
+    expect(
+      arbitrables([lu({ id: "h", passed: false, humanOverride: true, textHash: ANCIEN })]),
+    ).toEqual(["h"]);
+  });
+
+  it("un accord valable pour le texte actuel ne l'est pas", () => {
+    expect(
+      arbitrables([lu({ id: "h", passed: false, humanOverride: true, textHash: ACTUEL })]),
+    ).toEqual([]);
+  });
+
+  it("le lecteur, non bloquant, n'offre aucun bouton", () => {
+    expect(
+      arbitrables([lu({ id: "l", judgeKey: "L-lecteur", passed: false, textHash: ACTUEL })]),
+    ).toEqual([]);
+  });
+
+  it("verdict sans empreinte : comme avant (refus non arbitré seulement)", () => {
+    const [cible] = synthetiserQualite(
+      [
+        lu({ id: "a", passed: false, textHash: null }),
+        lu({ id: "b", judgeKey: "J4", passed: true }),
+      ],
+      [],
+      [],
+      new Map(),
+    );
+    expect(cible?.verdicts.map((ligne) => [ligne.id, ligne.arbitrable])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+  });
+});
+
+describe("l'écran départage comme le tribunal (PR 64, 3e passage, D3)", () => {
+  const CIBLE = "chapitre:2";
+  const ACTUEL = "empreinte-du-texte-actuel";
+  const empreintes = new Map([[`fr:${CIBLE}`, ACTUEL]]);
+  const chaine = new Map([
+    ["H-harmonie", true],
+    ["L-lecteur", false],
+  ]);
+  const lu = (patch: Partial<VerdictLu>): VerdictLu =>
+    verdict({ targetId: CIBLE, judgeKey: "H-harmonie", loop: 2, textHash: ACTUEL, ...patch });
+  const t0 = new Date("2026-12-19T10:00:00Z");
+  const t1 = new Date("2026-12-19T11:00:00Z");
+
+  it("deux verdicts de même boucle : le même verdict décide dans les deux ordres de lignes", () => {
+    const ancien = lu({ id: "a", passed: true, createdAt: t0 });
+    const recent = lu({ id: "b", passed: false, createdAt: t1 });
+    for (const lignes of [
+      [ancien, recent],
+      [recent, ancien],
+    ]) {
+      const [cible] = synthetiserQualite(lignes, [], [], empreintes, chaine);
+      expect(cible?.verdicts.map((l) => [l.id, l.arbitrable])).toEqual([["b", true]]);
+      expect(cible?.passed).toBe(false);
+    }
   });
 });

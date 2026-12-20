@@ -90,7 +90,7 @@ export default async function OngletQualite({
             </div>
             <div className="flex items-center gap-2">
               <Badge ton={cible.passed ? "succes" : "alerte"}>
-                {cible.passed ? "Accepté" : "Recalé"}
+                {cible.aRejuger ? "À rejuger" : cible.passed ? "Accepté" : "Recalé"}
               </Badge>
               <span className="font-edition text-2xl tabular-nums">{cible.score.toFixed(2)}</span>
             </div>
@@ -109,6 +109,7 @@ export default async function OngletQualite({
                     >
                       {verdict.score.toFixed(1)}
                     </span>
+                    {verdict.perime && <Badge ton="alerte">Ancien texte</Badge>}
                     {verdict.humanOverride && <Badge ton="accent">Arbitrage humain</Badge>}
                     <span className="text-encre-douce">
                       {verdict.charges.length === 0
@@ -146,7 +147,7 @@ export default async function OngletQualite({
                   {/* Le geste que docs/08 §2.3 promet, sur les seuls verdicts où il a un
                       sens : un refus que personne n'a encore tranché. L'offrir sur un
                       verdict accepté serait une invitation à défaire ce qui va bien. */}
-                  {!verdict.passed && !verdict.humanOverride && (
+                  {verdict.arbitrable && (
                     <ArbitrageDuVerdict
                       bookId={id}
                       verdictId={verdict.id}
