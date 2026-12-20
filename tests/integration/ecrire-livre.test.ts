@@ -296,6 +296,30 @@ describe("ecrireLivre contre une vraie base", () => {
     expect(await db.pipelineRun.count({ where: { bookId: livre } })).toBe(1);
   }, 240_000);
 
+  it("une ligne CommandQueue restée « processing » est orpheline : la demande est rejouée", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    await markRun(db, runId, "paused_user", "en pause");
+    const id = `cmd-orphelin-${compteur}x`;
+    await db.commandQueue.create({
+      data: {
+        id,
+        command: "resume-run",
+        payload: { command: "resume-run", bookId: livre },
+        status: "processing",
+        startedAt: new Date(),
+      },
+    });
+    const r = await ecrireLivre(dependances(creerMoteurPrisma(db, executeur(db)), [], { t: 0 }), {
+      livre,
+      commande: commande(livre, id),
+      echeance: echeancesDepuis(0),
+      passage: 1,
+    });
+    expect(r.issue).toBe("termine");
+    expect((await db.commandQueue.findUniqueOrThrow({ where: { id } })).status).toBe("done");
+  }, 240_000);
+
   it("« reprendre » réveille un run en pause utilisateur", async (ctx) => {
     const db = exige(ctx);
     const { livre, runId } = await nouveauLivre(db);

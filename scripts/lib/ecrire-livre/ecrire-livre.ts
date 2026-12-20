@@ -12,7 +12,7 @@ import { LIVRE_RE } from "./entrees";
 import { PASSAGES_MAX, type Echeances } from "./echeances";
 import type { MotifLivre } from "./garde-livre";
 import type { SondeAttente } from "./attente";
-import { raisonAvecCode, type CleRaison } from "./raisons";
+import { estPauseDeRelais, raisonAvecCode, type CleRaison } from "./raisons";
 
 export type Issue =
   | "termine"
@@ -118,16 +118,23 @@ export async function ecrireLivre(
 
   // 2. L'appliquer une seule fois.
   const appliquee = await deps.moteur.appliquer(commande, entree.passage);
-  if (appliquee.deja && entree.passage === 1) {
-    log("commande déjà traitée");
-    return fin("arrete", false, MESSAGE_DEJA_TRAITEE);
-  }
-  if (appliquee.refusee === true || appliquee.runId === null) {
-    return fin("arrete", false, appliquee.message);
-  }
+  if (appliquee.runId === null) return fin("arrete", false, appliquee.message);
   const runId = appliquee.runId;
   // « Arrêter » est une pause posée par `appliquer` : rien n'est piloté, rien n'est dépensé.
   if (commande.type === "arreter") return fin("arrete", false, appliquee.message);
+
+  // Une demande en double, refusée ou sans effet ne fige JAMAIS le livre : si le run attend à cause
+  // de l'échéance ou d'une demande, ce passage continue l'écriture (le relais de 3.1). Un run en
+  // pause utilisateur, ou en pause pour une autre raison, n'est pas touché. Aux passages suivants
+  // du relais, la commande est déjà appliquée par construction : on continue.
+  const sansEffet = appliquee.refusee === true || (appliquee.deja && entree.passage === 1);
+  if (sansEffet) {
+    const etat = await deps.moteur.lireRun(runId);
+    if (!(etat.status === "paused_quota" && estPauseDeRelais(etat.pausedReason))) {
+      log(appliquee.deja ? "commande déjà traitée" : "commande sans effet");
+      return fin("arrete", false, appliquee.deja ? MESSAGE_DEJA_TRAITEE : appliquee.message);
+    }
+  }
 
   // 3. Reprendre les étapes coupées (bail 0 : un seul passage existe par livre), puis piloter.
   await deps.moteur.recuperer(runId);

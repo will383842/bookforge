@@ -67,10 +67,16 @@ export function creerMoteurPrisma(
           },
         });
       } catch (erreur) {
-        if ((erreur as { code?: string }).code === "P2002") {
+        if ((erreur as { code?: string }).code !== "P2002") throw erreur;
+        // Les passages d'un même livre sont EN SÉRIE : une ligne restée `processing` est celle
+        // d'un passage mort en route. Elle est rejouée ; `done` et `failed` sont définitifs.
+        const ligne = await prisma.commandQueue.findUnique({
+          where: { id: commande.id },
+          select: { status: true },
+        });
+        if (ligne?.status !== "processing") {
           return { deja: true, message: "Cette demande a déjà été traitée.", runId };
         }
-        throw erreur;
       }
       if (nom === null) {
         await prisma.commandQueue.update({

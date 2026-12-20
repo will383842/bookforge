@@ -792,3 +792,51 @@ describe("le relais reprend vraiment (garde réelle, horloge simulée)", () => {
     expect(new Set(payes).size).toBe(ETAPES.length);
   });
 });
+
+describe("demande en double, refusée ou sans effet : le livre n'est jamais figé", () => {
+  const entree = {
+    livre: "livre-essai",
+    commande: commande(),
+    echeance: ech,
+    passage: 1,
+  };
+  const pauses: [string, { status: string; pausedReason: string | null }, boolean][] = [
+    ["échéance", { status: "paused_quota", pausedReason: "[echeance] Passage terminé." }, true],
+    [
+      "demande en attente",
+      { status: "paused_quota", pausedReason: "[commande_en_attente] Une demande attend." },
+      true,
+    ],
+    ["pause utilisateur", { status: "paused_user", pausedReason: "[echeance] x" }, false],
+    ["crédits", { status: "paused_quota", pausedReason: "[credits] Épuisés." }, false],
+    [
+      "raison sans code (mot « echeance » cité)",
+      { status: "paused_quota", pausedReason: "voir echeance" },
+      false,
+    ],
+    ["run qui tourne", { status: "running", pausedReason: null }, false],
+  ];
+  for (const [nom, statut, continue_] of pauses) {
+    it(`doublon sur un run en pause « ${nom} » : ${continue_ ? "le passage continue l'écriture" : "il n'écrit rien"}`, async () => {
+      const m = moteurSimule({
+        pilotages: [async () => termine],
+        deja: true,
+        statut: () => statut,
+      });
+      const r = await ecrireLivre(deps(m), entree);
+      expect(m.journal.includes("piloter")).toBe(continue_);
+      expect(r.issue).toBe(continue_ ? "termine" : "arrete");
+    });
+  }
+
+  it("demande refusée par le moteur sur un run en pause d'échéance : le passage continue aussi", async () => {
+    const m = moteurSimule({
+      pilotages: [async () => termine],
+      statut: () => ({ status: "paused_quota", pausedReason: "[echeance] x" }),
+    });
+    const base = m.appliquer;
+    m.appliquer = async (c, p) => ({ ...(await base(c, p)), refusee: true, message: "refusée" });
+    const r = await ecrireLivre(deps(m), entree);
+    expect(r.issue).toBe("termine");
+  });
+});

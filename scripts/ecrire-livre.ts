@@ -28,7 +28,11 @@ import {
   creerSondeAttente,
   echeancesDepuis,
   ecrireLivre,
+  estDoublon,
   lireEntrees,
+  nomDePassage,
+  passageEnAttenteParmi,
+  type LignePassage,
   sortiesSures,
   verifierPaiement,
   type Issue,
@@ -64,10 +68,12 @@ function env(nom: string): string {
   return process.env[nom] ?? "";
 }
 
-/** Passages en attente, du même livre, hors celui-ci. `run-name` = « livre <livre> · <commande> ». */
-async function passageEnAttente(livre: string): Promise<boolean> {
-  const propre = env("GITHUB_RUN_ID");
-  let total = false;
+/**
+ * Passages en attente, du même livre, hors celui-ci et hors ceux qui portent le nom de la commande
+ * en cours. `run-name` = « livre <livre> · <commande> ».
+ */
+async function passageEnAttente(livre: string, nom: string): Promise<boolean> {
+  const propre = Number(env("GITHUB_RUN_ID"));
   for (const statut of ["queued", "pending", "waiting"]) {
     const { stdout } = await gh(
       "gh",
@@ -85,16 +91,10 @@ async function passageEnAttente(livre: string): Promise<boolean> {
       ],
       { timeout: 20_000 },
     );
-    const lignes = JSON.parse(stdout) as { databaseId: number; displayTitle: string }[];
-    if (
-      lignes.some(
-        (l) => String(l.databaseId) !== propre && l.displayTitle.startsWith(`livre ${livre} · `),
-      )
-    ) {
-      total = true;
-    }
+    const lignes = JSON.parse(stdout) as LignePassage[];
+    if (passageEnAttenteParmi(lignes, { livre, propreId: propre, nom })) return true;
   }
-  return total;
+  return false;
 }
 
 async function relayer(commande: string, passage: number): Promise<void> {
@@ -147,8 +147,9 @@ async function preparer(): Promise<number> {
     process.stderr.write(`Refus : ${e.raison}\n`);
     return 1;
   }
-  // Une demande déjà passée une fois (premier passage) ne repart pas : le formulaire GitHub
-  // contourne la console, c'est donc ici le premier contrôle (le second est `CommandQueue.id`).
+  // Une demande déjà passée une fois (premier passage) n'est PAS un échec : le livre ne doit jamais
+  // rester figé par une demande en double. La preuve est la ligne `CommandQueue` (tâche d'écriture,
+  // qui décide s'il faut continuer). Ici : un simple avis, sans jamais faire échouer la tâche.
   if (e.passage === 1) {
     try {
       const { stdout } = await gh(
@@ -159,25 +160,18 @@ async function preparer(): Promise<number> {
           "--workflow",
           WORKFLOW,
           "--json",
-          "databaseId,displayTitle",
+          "databaseId,displayTitle,conclusion,status",
           "--limit",
           "100",
         ],
         { timeout: 20_000 },
       );
-      const memes = (JSON.parse(stdout) as { databaseId: number; displayTitle: string }[]).filter(
-        (l) =>
-          String(l.databaseId) !== env("GITHUB_RUN_ID") &&
-          l.displayTitle === `livre ${e.livre} · ${e.idCommande}`,
-      );
-      if (memes.length > 0) {
-        process.stderr.write("Cette demande a déjà été traitée.\n");
-        return 1;
+      const lignes = JSON.parse(stdout) as LignePassage[];
+      if (estDoublon(lignes, Number(env("GITHUB_RUN_ID")), nomDePassage(e.livre, e.idCommande))) {
+        process.stdout.write("Avis : cette demande a déjà un passage ; la file tranchera.\n");
       }
     } catch {
-      process.stderr.write(
-        "Avertissement : lecture des passages impossible, contrôle repris plus loin.\n",
-      );
+      process.stderr.write("Avertissement : lecture des passages impossible.\n");
     }
   }
   if (!COMMIT_RE.test(env("GITHUB_SHA"))) {
@@ -218,7 +212,7 @@ async function ecrire(): Promise<number> {
 
     const echeance = echeancesDepuis(debut);
     const sonde = creerSondeAttente({
-      lister: () => passageEnAttente(e.livre),
+      lister: () => passageEnAttente(e.livre, nomDePassage(e.livre, e.idCommande)),
       maintenant: Date.now,
       avertir: (m) => process.stderr.write(`Avertissement : ${m}\n`),
     });
