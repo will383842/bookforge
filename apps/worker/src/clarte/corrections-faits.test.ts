@@ -1676,6 +1676,40 @@ describe("PR 56 neuvième passage, point 4 : la bonne correction est écartée, 
   });
 });
 
+describe("PR 56 onzième passage, point 2 : contrôle final des ancres", () => {
+  it("borne de boucle épuisée : la proposition dont l'ancre est devenue double est retirée", () => {
+    const contenu = "Voir Dupond ici.\n\nVoir  Dupond ici.";
+    const r = {
+      ...rapport([
+        constat({ claim: "Voir  Dupond ici.", suggestedText: "Voir Dupond ici." }),
+        constat({ claim: "Voir Dupond", kind: "nom-propre", suggestedText: "Voir Dupont" }),
+      ]),
+    };
+    const lancer = (tours?: number) =>
+      preparerCorrections(
+        { ...r, findings: r.findings.map((f) => ({ factId: "f", ...f })) } as FactCheckReport,
+        [piece(1, contenu)],
+        [fait("f", "Voir Dupont ici.")],
+        "fr",
+        tours === undefined ? undefined : { tours },
+      );
+    const normal = lancer();
+    const bride = lancer(0);
+    // Sans borne, la boucle règle le cas ; bridée à zéro tour, le contrôle final le règle aussi.
+    expect(bride.nonCorriges.some((n) => n.motif === "a-valider")).toBe(false);
+    expect(bride.nonCorriges.map((n) => n.motif)).toContain("passage-ambigu");
+    for (const p of [normal, bride]) {
+      for (const n of p.nonCorriges.filter((x) => x.motif === "a-valider")) {
+        const apres = p.corrections.reduce(
+          (t, c) => t.replace(c.edition.before, c.edition.after),
+          contenu,
+        );
+        expect(apres.split(n.aValider?.avant ?? "§")).toHaveLength(2);
+      }
+    }
+  });
+});
+
 describe("PR 56 neuvième passage, point 5 : virgule ajoutée ou retirée, texte inchangé", () => {
   it.each([
     ["Viens manger Paul.", "Viens manger, Paul."],

@@ -417,6 +417,8 @@ export function preparerCorrections(
   pieces: readonly PieceACorriger[],
   faits: readonly FaitPourPrompt[],
   langue: string,
+  /** `tours` : borne de la boucle des ancres, injectable pour le test du contrôle final. */
+  options: { tours?: number } = {},
 ): PlanCorrections {
   const nonCorriges: ConstatNonCorrige[] = [];
   const avertissements: string[] = [];
@@ -637,7 +639,8 @@ export function preparerCorrections(
     gardes
       .filter((g) => g !== sauf && g.correction.position === position)
       .map((g) => ({ a: g.debut, b: g.fin, after: g.correction.edition.after }));
-  for (let tour = 0; tour <= candidats.length + enAttente.length + 2; tour += 1) {
+  const toursMax = options.tours ?? candidats.length + enAttente.length + 3;
+  for (let tour = 0; tour < toursMax; tour += 1) {
     let change = false;
     for (const cand of gardes) {
       const { position, edition } = cand.correction;
@@ -720,17 +723,8 @@ export function preparerCorrections(
           (x, y) => Math.abs(x.debut - w.pDebut) - Math.abs(y.debut - w.pDebut),
         )[0];
         const aEcarter = touchent.length > 0 ? touchent : proche === undefined ? [] : [proche];
-        if (aEcarter.length === 0) {
-          nonCorriges.splice(nonCorriges.indexOf(w.entree), 1);
-          enAttente.splice(enAttente.indexOf(w), 1);
-          nonCorriges.push({
-            claim: w.entree.claim,
-            location: w.entree.location,
-            motif: "passage-ambigu",
-            detail:
-              "le passage à remplacer n'est pas unique dans la pièce, aucune correction ne l'explique",
-          });
-        }
+        // Aucune correction à écarter : le contrôle final, après la boucle, retire la proposition.
+        if (aEcarter.length === 0) break;
         for (const g of aEcarter) {
           refuser(
             g.correction.constat,
@@ -749,6 +743,31 @@ export function preparerCorrections(
       }
     }
     if (!change) break;
+  }
+
+  // Contrôle final : chaque ancre en attente est refaite sur le texte corrigé. Une ancre encore
+  // double (borne de boucle épuisée, ou aucune correction ne l'explique) retire la proposition.
+  for (const w of [...enAttente]) {
+    if (
+      ancrerSansAmbiguite(
+        contenuDe(w.position),
+        w.pDebut,
+        w.pFin,
+        w.proposition,
+        zones(w.position),
+      ) !== null
+    ) {
+      continue;
+    }
+    nonCorriges.splice(nonCorriges.indexOf(w.entree), 1);
+    enAttente.splice(enAttente.indexOf(w), 1);
+    nonCorriges.push({
+      claim: w.entree.claim,
+      location: w.entree.location,
+      motif: "passage-ambigu",
+      detail:
+        "le passage à remplacer n'est plus unique une fois les corrections automatiques posées",
+    });
   }
 
   for (const u of rapport.unverifiable) {
