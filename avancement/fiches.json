@@ -216,6 +216,19 @@
      "partiel": true
     },
     {
+     "id": "3.3c",
+     "titre": "Formulaire et lancement d'accord sur les mêmes limites",
+     "statut": "en_cours",
+     "repo": "bookforge",
+     "pr": 52,
+     "poids": 1,
+     "dep": "3.3",
+     "qui": "Sonnet (cloud), relu par Opus",
+     "concretement": "Ce que tu saisis dans la console est accepté tel quel au lancement : mêmes longueurs, même promesse, même place pour Axion-IA.com.",
+     "pourquoi": "Évite qu'un livre bien rempli soit refusé au moment de partir.",
+     "date_prevue": "2026-12-23"
+    },
+    {
      "id": "3.4",
      "titre": "Sécurité des réponses et des clés",
      "statut": "a_faire",
@@ -232,7 +245,7 @@
     {
      "id": "3.5",
      "titre": "Réponses aujourd'hui sans effet",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 47,
      "poids": 4,
@@ -240,9 +253,8 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Tes notes arrivent au rédacteur. Refuser le sommaire refait le sommaire.",
      "pourquoi": "L'écran et le moteur doivent dire la même chose.",
-     "date_fait": null,
-     "date_prevue": "2026-12-22",
-     "partiel": true
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-22"
     },
     {
      "id": "3.6",
@@ -429,7 +441,7 @@
     {
      "id": "3.8k",
      "titre": "Console : anciens livres consultables",
-     "statut": "en_audit",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": 46,
      "poids": 2,
@@ -524,7 +536,7 @@
      "titre": "Fiche détaillée de chaque chapitre",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": 26,
+     "pr": 51,
      "poids": 3,
      "dep": "2.1, 1.7",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -648,16 +660,17 @@
     {
      "id": "5.3",
      "titre": "Corrections limitées",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 53,
      "poids": 6,
      "dep": "5.2, 4b.1",
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Une correction par chapitre et une par groupe de trois, puis question à toi.",
      "pourquoi": "Ne jamais tourner en rond.",
      "date_fait": null,
-     "date_prevue": "2026-12-26"
+     "date_prevue": "2026-12-26",
+     "partiel": true
     },
     {
      "id": "5.4",
@@ -676,16 +689,17 @@
     {
      "id": "5.5",
      "titre": "Faits faux réellement corrigés",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 56,
      "poids": 2,
      "dep": "5.2",
      "qui": "Sonnet (cloud)",
      "concretement": "Le passage exact est remplacé, puis revérifié.",
      "pourquoi": "Aujourd'hui, la vérification finale ne change pas toujours le texte.",
      "date_fait": null,
-     "date_prevue": "2026-12-26"
+     "date_prevue": "2026-12-26",
+     "partiel": true
     },
     {
      "id": "5.6",
@@ -798,16 +812,17 @@
     {
      "id": "6.6",
      "titre": "Fiche Amazon et page pour Google, Bing et les IA",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 55,
      "poids": 2,
      "dep": "2.2, 4a.1",
      "qui": "Sonnet (cloud)",
      "concretement": "Sujet clair, vrais mots des lecteurs, bons prix, questions-réponses.",
      "pourquoi": "Être trouvé.",
      "date_fait": null,
-     "date_prevue": "2026-12-26"
+     "date_prevue": "2026-12-26",
+     "partiel": true
     },
     {
      "id": "6.7",
@@ -854,7 +869,7 @@
     {
      "id": "6.10",
      "titre": "Nombre de pages estimé selon la taille",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 1,

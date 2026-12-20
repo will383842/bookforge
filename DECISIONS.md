@@ -8004,6 +8004,25 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 
 **Écarts (choix les plus simples, notés).** (a) `readySteps` ne lance plus une étape dont un ANCÊTRE attend (`pending` ou `running`) : sans cela, après un refus de la promesse, A1 (qui ne dépend que de R1 à R6, restées `done`) partait pendant que S5 se refaisait. Aucun effet sur un run ordinaire. (b) `collecterRemarques` lit les `remarques` de tout kind de run (le refus s'écrit dans le run complet) ; `reason` seul ne devient remarque que pour `update-chapter`. Le test « un autre kind est ignoré » est remplacé par ce nouveau contrat. (c) `remarquesPour` ne reconnaissait pas les vraies clés `A1:candidat:N` (3.5-a n'ajoutait donc rien à A1) : corrigé, anciennes clés gardées. (d) Le persisteur A3 retire les termes non approuvés absents de la nouvelle bible ; A4 remplaçait déjà ses lignes (upsert par position). (e) Un refus à `CHECKPOINT-1` ou `CHECKPOINT-DEBUT` sans remarque est refusé (il redonnerait le même résultat). (f) `COMMAND_NAMES` passe à 11 : test de comptage mis à jour. (g) Le test des 51 chapitres désigne maintenant ses 51 chapitres (règle du livre fini).
 
+**Impact.** Aucune migration (`Book.checkpointTrial` existait). Plans sans `checkpointTrial` identiques. Non fait : texte du Studio pour `CHECKPOINT-DEBUT` (narration.ts), écran de retrait de remarque, introduction provisoire.
+
+## D-184 — 3.1 : écrire un livre sur GitHub (pilote `ecrireLivre` et `livre.yml`)
+
+**Quoi.** (1) `scripts/lib/ecrire-livre/` : `ecrireLivre(deps, { livre, commande, echeance, passage })` rend `{ issue, progres, message? }`. Ordre : valider la commande, l'appliquer UNE fois (`CommandQueue.id` = identifiant de la commande, doublon au passage 1 = « Cette demande a déjà été traitée. », aux passages suivants la suite continue), `recoverRun(..., { leaseMs: 0 })` AVANT `driveRun`, pilotage avec la garde de 2.4. (2) Échéances depuis le début du job : 4 h 45 (garde : plus d'appel, motif `echeance`), 5 h (`stopBefore` : plus d'étape), 5 h 35 (arrêt forcé, relais), `timeout-minutes: 350`. (3) Relais `gh workflow run livre.yml` avec `passage + 1`, 6 passages au plus, seulement si une étape ou un verdict de plus est enregistré dans ce passage ; sinon `panne` (« Le livre n'avance plus : je m'arrête pour ne pas dépenser pour rien. »). Crédits, plafond, attente de l'auteur, arrêt, passage en attente : pas de relais. (4) Après un refus de garde, la vraie raison est écrite dans `pausedReason` par `updateMany` conditionné à `status: "paused_quota"`. (5) Sonde « un passage attend » (arbitrage 5) : `gh run list` par `run-name`, au plus une fois par minute, entre deux étapes ET avant chaque appel payant ; une erreur de lecture ne bloque pas, avertissement après 5 échecs de suite. (6) `livre.yml` : deux entrées (`commande`, `passage`), jamais d'entrée dans un `run:`, `run-name` = livre et identifiant de commande, `queue: max` sans `cancel-in-progress`, `permissions: {}` global puis permissions par tâche, `if: github.ref == 'refs/heads/main'`, environnement `livres`, secrets seulement sur l'étape qui en a besoin (« api » : trois clés ; « forfait » : le jeton du forfait), actions figées par empreinte, première tâche sans secret qui n'écrit dans `GITHUB_OUTPUT` que des valeurs strictes.
+
+**Pourquoi.** Consignes vague 5 (tâche 3.1 et arbitrages 3 à 7, 9), `CONSIGNE-3-8B.md` points A à F.
+
+**Écarts (choix les plus simples, notés).** (a) LEVÉ (PR 48, point 1) : `commande_en_attente` est dans `MotifGarde` (`packages/llm`, retouche de 2.4 faite) ; la garde d'enveloppe (`creerGardeLivre`) lève `echeance` ou `commande_en_attente`, deux attentes de quota réveillables : même voie « quota », aucune tentative perdue. (b) Permissions de la tâche d'écriture : `contents: read` et `actions: write` (arbitrage 7, minimales), au lieu de `contents: write` de la consigne ; 3.2-b les relèvera si la sauvegarde pousse une branche. (c) Pas d'entrée `type`, `paiement`, `commit` : la première tâche les déduit (arbitrage 3). Le paiement se recoupe avec le bref enregistré du livre dans le script d'écriture. Le « commit de départ gardé » est une fonction pure (`choisirCommit`) ; son enregistrement entre deux passages revient à 3.2-b. (d) Seules « arrêter » et « reprendre » sont branchées au moteur ; les autres commandes (dont « lancer ») répondent « Cette action n'est pas encore disponible. » : c'est 3.3-b. (e) L'identifiant de livre doit respecter `^[a-z0-9-]{1,40}$` (consigne) ; un identifiant de console plus large est refusé. (f) Empreintes des actions : écrites de mémoire à l'origine ; les quatre ont été vérifiées par le pilote (arbitrage de la PR 48, pas par ce travail : le dépôt n'ouvre pas les autres dépôts). Le nom du jeton du forfait (`CLAUDE_CODE_OAUTH_TOKEN`) reste à confirmer.
+
+**Corrections de la PR 48 (arbitrage du pilote, prioritaire sur `CONSIGNES-VAGUE-5.md` § 3.1).** (1) `commande_en_attente` entre dans `MotifGarde` (`packages/llm`, retouche de 2.4 faite : l'écart (a) est levé) ; `echeance` n'est plus un arrêt dur : `echeance` et `commande_en_attente` donnent `paused_quota` et le passage suivant reprend seul ; la raison de pause commence par un code fixe (`scripts/lib/ecrire-livre/raisons.ts`), lu par égalité de préfixe. (2) `arreter` est une étape sans secret ; `paiement` est lu dans le bref enregistré par une étape sans secret après les migrations ; sans paiement ou sans étape d'écriture exécutée, le job ÉCHOUE (message fixe). (3) La commande n'est plus dans aucun `env:` : le script lit `inputs` dans `GITHUB_EVENT_PATH`. (4) « Arrêter » = `pause-run` (`paused_user`, y compris depuis `paused_quota`), « reprendre » continue le même run. (5) Le `runId` du dernier run du livre est transmis. (6) Doublon = passage de numéro inférieur, même nom, non échoué ; la sonde ignore les passages portant le nom de la commande en cours ; une ligne `CommandQueue` « processing » est rejouée ; une demande sans effet ne fige pas un livre en pause d'échéance ou de demande. (7) `passage` > 1 : `github-actions[bot]` et `run_attempt` = 1. (8) Relais = étape à part sans clé, commandée par la sortie `relais`, commande par l'entrée standard, trois essais, code seul en erreur. (9) Journaux par liste blanche (`journal.ts`). (10) Garde aussi en forfait (`avantForfait`), fenêtre fermée ≠ « crédits épuisés », motif remis à zéro par étape, `GH_TOKEN`/`GITHUB_TOKEN` retirés de l'environnement du SDK. (11) Heure de départ en toute première étape. (12) Arrêt forcé : 30 s au plus avant la fermeture de la base. (13) Les fichiers de test de 3.1 sont dans `exigences` de `gate.yml`.
+
+**Second passage de la PR 48 (arbitrage du pilote).** (1) Le relais envoie à `gh workflow run --json` un objet PLAT de textes (`{"commande":"…","passage":"2"}`) dont chaque clé est une entrée `workflow_dispatch` de `livre.yml` (test lu dans le fichier). (2) Quand la coupure vient de la sonde ou de la limite d'étape, le pilote pose `paused_quota` avec `commande_en_attente` ou `echeance` AVANT d'envoyer le relais (`Moteur.mettreEnPause`) ; un run « running » au début d'un passage est orphelin (un seul passage par livre) et se continue ; une pause utilisateur n'est jamais reprise par une demande sans effet ; « arrêter » reçu pendant ces pauses donne `paused_user`. (3) Nouvelle issue `refusee` (job en échec, message simple) pour une commande refusée ou « pas encore disponible » et pour « arrêter » sans livre trouvé ; restent verts : une demande déjà traitée, « arrêter » un livre déjà arrêté ou terminé ; une demande refusée qui a quand même continué l'écriture garde l'issue de l'écriture, avec le refus dans le message. (4) `passageAutorise` est refait au début de l'écriture et avant le relais avec l'acteur et la tentative de l'exécution EN COURS ; le numéro de passage ne vient plus d'une sortie de `preparer`. (5) Test de bout en bout sur la vraie base (`tests/integration/relais-bout-en-bout.test.ts`) : vraie garde, vrai `driveRun`, passerelle factice. (6) L'issue « attend_auteur » ne cite que le code de la raison ; `poserRaison` écrit aussi le code des arrêts d'argent ; l'étape « Arrêter » n'a plus `GH_TOKEN` ; `DEBUT_MS` absent ou illisible = erreur ; `avantForfait` est branché par `brancherAvantForfait` (testé) ; le test du rejet non géré rougit sans le correctif.
+
+**Accepté tel quel (PR 48, second passage).** Une demande en double pendant une pause `echeance` peut ouvrir une seconde suite de passages, en série (même file par livre), donc sans double paiement ; le plafond d'argent reste la vraie limite.
+
+**À faire AVANT tout vrai livre** (rien de tout cela n'est fait) : (i) commit de départ gardé d'un passage à l'autre et base sauvegardée/restaurée (3.2-b) ; (ii) empreinte et plafond contrôlés dès la première tâche (3.3-b) ; (iii) environnement `livres` limité à `main`, créé AVANT d'y poser une clé ; aucune clé au niveau du dépôt.
+
+**Impact.** Aucune migration. Nouveau test d'intégration ajouté à `exigences` de `gate.yml`. Non fait : la base d'un passage est neuve (docker) : la sauvegarde et la reprise de la base entre deux passages sont 3.2 ; sans elles un relais repart d'une base vide. `livre.yml` n'a jamais été exécuté.
 **Compléments (corrections PR 47).** (1) Refuser le début écarte les verdicts du chapitre 1 du run en renommant leur `targetId` en `chapitre:1:refus:<n>` (rien n'est effacé, `humanOverride` compris) et neutralise les réponses des passes et des juges du chapitre 1 ; le rapport qualité et le Studio ignorent les cibles « refus ». (2) `rejouerEtapes` neutralise les réponses `ok` des étapes remises en attente, dans la même transaction. (3) Une commande est reconnue par `<commandId>:` dans les remarques de TOUS les runs du livre, avant le choix de la porte ; hors porte finale, un run actif n'est ni annulé ni remplacé. (4) I1 est remise en attente avec le sommaire. (5) `readySteps` bloque aussi derrière un ancêtre `failed` ou `skipped`. (6) Avec l'accord du début, `MOULE:*:chapitre:1` attend `CHECKPOINT-DEBUT`. (7) A3 ne retire des termes que si le glossaire reçu n'est pas vide, en une transaction. (8) `remove-remark` contrôle l'étape en cours dans la transaction, sous le verrou du run. (9) Les suites d'au moins deux mots à majuscule de `inspiredBy` sont aussi interdites.
 
 **Impact.** Aucune migration (`Book.checkpointTrial` existait). Plans sans `checkpointTrial` identiques. Non fait : texte du Studio pour `CHECKPOINT-DEBUT` (narration.ts), écran de retrait de remarque, introduction provisoire.
@@ -8022,7 +8041,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 
 ## D-181 — Écran « Langues » (3.8j)
 
-Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
+Choix et écarts : voir D-186, partie « Langues (3.8j) ».
 
 ## D-177 ter — Styles et papiers à source unique, Nouveau livre lit les Réglages (PR 31)
 
@@ -8062,3 +8081,83 @@ Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
 - Les paramètres sont un ajustement empirique sur ces rendus (le 5×8 et le poche partagent 225 mots par page sans que la géométrie l'explique entièrement). À refaire si le thème `print.css` change.
 
 **Impact.** Aucun appel payant, aucune migration. Un livre sans format est estimé comme avant. Pour un livre à format, l'estimation n'est plus celle d'avant : première passe de gouttière, dos de la première couverture et reprise des anciennes couvertures changent (la couverture est recomposée sur le compte réel au lieu de rester rouge). Fichiers interdits non touchés (`run`, `context`, `execute`, `tribunal`, `commands`, `packages/shared/src/pipeline/**`, gabarits).
+
+## D-186 — Finitions de la console : livre illisible, essais Langues, formats, décisions reportées
+
+**Quoi.**
+
+- _Mes livres_ : un livre GitHub que la source n'a pas pu lire (`problemes` de `listerIllisibles`, `listerLivres` inchangé) est dit à l'écran : avis en haut de la liste, sous TOUS les filtres, « N livre(s) n'a/n'ont pas pu être lu(s) cette fois-ci », « La liste ci-dessous n'est pas complète », avec « Réessayer » (relecture serveur, double clic sans effet). La carte d'erreur porte le même texte et le même bouton. Jamais une liste vide ou incomplète sans le dire.
+- _Langues_ : la source factice sait refuser APRÈS coup une demande d'ajout contenant une langue donnée (`languesRefuseesTardivement`, néerlandais en test). Essais ajoutés : refus avec sa raison, nouvelle demande après un refus (nouvel identifiant, autre langue acceptée), réseau coupé (« Rien n'est parti », saisie gardée, réessai sans doublon). Aucun défaut de code révélé. `langues.spec.ts` ignore le `favicon.ico` en 404, comme `mes-livres.spec.ts`.
+- _Formats_ : essais Playwright qui choisissent le poche 11 × 18 cm dans Nouveau livre (récapitulatif) et dans Réglages (enregistré, relu), à 390 px. « Trois formats » était faux : il y en a QUATRE avec le poche (corrigé dans la décision 7 ci-dessous).
+- Les notes de dossier de 3.8d (Nouveau livre) et de 3.8j (Langues) sont reportées ci-dessous, puis leurs fichiers supprimés.
+
+**Pourquoi.** Consignes d'écrans (règles 11 et 15) : pas de liste incomplète sans le dire, essais de refus et de hors ligne ; DECISIONS.md est le seul registre.
+
+**Impact.** apps/studio et tests/e2e-ui seulement. Aucun test affaibli.
+
+### Nouveau livre (3.8d, reporté)
+
+1. **Registres des types et des styles.** Le registre partagé (tâches 4a.1 et 4a.3) n'existe pas. `registres.ts` porte les six types et les cinq styles de `CORRECTIONS.md`. Chaque type est relié à un moule de `MOLD_KEYS` et les bornes de longueur sont gardées par un test contre `@bookforge/shared`. À remplacer, dans ce seul fichier, quand le registre existera.
+2. **Place d'Axion-IA.com.** L'écran la fait choisir (consigne 5), mais `commandeSchema` n'a qu'un booléen `mentionAxionIa`. La place est gardée dans le brouillon et montrée au récapitulatif avec la mention « la place n'est pas encore transmise au moteur ». Il faut un champ dans le contrat (`packages/shared`, zone à écrivain unique).
+3. **Titre au caractère près.** Le brouillon garde le titre tel quel. Seule la commande, par `commandeSchema`, retire les espaces au début et à la fin.
+4. **Estimation du coût.** Aucun estimateur n'existe. Repère de `moteur.md` : 35 à 70 $ pour 25 000 mots, marqué supposé, mis à l'échelle de la longueur. Affiché « estimation ». Le plafond reste le garde-fou.
+5. **Lancement non branché.** `lancementBranche()` renvoie `false` : ni `lib/source/actions.ts` (3.8b) ni `livre.yml` n'existent sur cette branche. Aucun bouton « Lancer le livre ». La commande `lancer` est déjà construite et validée (`construireCommandeLancer`, testée) : le branchement ajoutera seulement l'appel à `envoyerCommande` et passera le drapeau à `true`.
+6. **Identifiant de commande.** Créé une seule fois avec le brouillon (`idCommande`) et impossible à changer par l'enregistrement : double clic et nouvel essai ne font qu'une commande.
+7. **Format papier par défaut.** 5,5 × 8,5 pouces, proposé parmi QUATRE formats (poche 4,33 × 7,09 pouces = 11 × 18 cm, 5 × 8, 5,5 × 8,5, 6 × 9) ; la note d'origine disait « trois » avant l'ajout du poche. Le format habituel de Will est encore à confirmer (PLAN.md, « avant le premier vrai livre »).
+8. **Adresse de l'ancien formulaire.** `/nouveau` devient l'assistant ; l'ancien formulaire est à `/nouveau/ancien` (fichiers `formulaire.tsx` et `actions.ts` inchangés). Les tests `parcours.spec.ts` et `exigences-ux.spec.ts` ouvrent encore `/nouveau` pour l'ancien formulaire : ils ne sont pas dans la liste des fichiers autorisés et doivent viser `/nouveau/ancien` (à faire par l'orchestrateur ou 3.8k).
+9. **Contrôle de version des brouillons.** Comme les fiches auteur : un enregistrement venu d'un onglet qui connaît une version plus ancienne est refusé, le texte saisi reste, et « Garder mon texte » l'enregistre par-dessus.
+
+## Corrections de la relecture de la PR 36
+
+10. **Conflit entre deux onglets.** En conflit, plus aucun envoi (minuterie, « Continuer », départ de la page, démontage) : la version de l'autre onglet n'est adoptée qu'au clic sur « Garder mon texte », qui envoie TOUTES les réponses de l'écran. « Prendre l'autre version » recharge depuis le disque.
+11. **Enregistrement.** Choix : envoi immédiat. Texte : à la sortie du champ, sinon après 600 ms. Au départ de la page : `fetch` « keepalive » vers `/nouveau/enregistrer` (même contrôle que l'action, demande refusée si elle ne vient pas de la même origine) ; alerte `beforeunload` tant que quelque chose attend. Un lot de plus de 60 Ko ne part pas ainsi : l'alerte prend le relais.
+12. **Valeur refusée.** Le serveur trie champ par champ : les bonnes réponses sont enregistrées, les refusées sont nommées à l'écran (`refus`). Si TOUT est refusé, l'enregistrement échoue avec la phrase qui nomme les champs.
+13. **Lecture du disque.** « Absent » (le fichier n'existe pas), « abîmé » (contenu faux, mis de côté) et « indisponible » (le disque n'a pas répondu) sont trois cas distincts ; le troisième dit de réessayer, jamais que le brouillon a disparu.
+14. **Contrat.** Au récapitulatif, `verifierLancement` relit le brouillon SUR LE DISQUE et le passe dans `construireCommandeLancer` (donc `commandeSchema`). « Ton livre est prêt » n'est dit qu'après un « oui » ; sinon la raison est affichée.
+15. **Source unique des styles : à brancher après la fusion de la PR 30** (`packages/shared/src/questionnaire/styles.ts`). `registres.ts` reste la seule source locale d'ici là. Les clés de papier `5x8`, `5.5x8.5`, `6x9` sont celles de la PR 18 (le poche `4.33x7.09` s'y est ajouté ensuite). La lecture des Réglages (auteur, paiement, plafond et papier par défaut) se fera dans la PR 31, comme décidé.
+16. **Non fait** : `lancement.test.ts` reste figé sur `false` ; il sera complété quand l'envoi sera branché (tâche 3.3-b), avec le test « double clic et rechargement = une seule commande ».
+
+### Langues (3.8j, reporté)
+
+1. **Verrou** : l'ajout et la mise à jour exigent `empreinteLivre` non nulle ET l'état général
+   « terminé » (règle de `lib/source/commandes.ts`). Français fini mais livre encore au travail :
+   message distinct du message exact « Disponible quand le livre français est terminé ».
+2. **« Pas encore prête »** : le registre L1 ne porte aucun drapeau « moteur » ; le moteur
+   multilingue n'est pas branché. La logique accepte donc un ensemble `nonPretes` (vide
+   aujourd'hui) : ces langues sont visibles, non sélectionnables, jamais acceptées par
+   `preparerAjout`. À alimenter quand le moteur dira ce qu'il gère.
+3. **Alias** : l'exemple partagé stocke le norvégien sous `no`, le registre sous `nb`. Les doublons
+   se jugent sur le code canonique (`codeCanonique`). La commande envoie le code du registre.
+4. **Prix** : aucun prix estimé n'existe dans le contrat pour un ajout, ni nombre de lecteurs ni
+   durée. L'écran affiche « Prix estimé : non mesuré » et le plafond (20 $ par défaut, jamais
+   obligatoire de le garder). Le prix d'une mise à jour vient de `estimationMiseAJourCentimes`,
+   « non mesuré » si nul, jamais 0.
+5. **Titre traduit** : l'outil ne propose pas encore de titre. Will le saisit et coche « Je valide
+   ce titre », ou laisse l'outil le proposer (`titreTraduit: null`, à valider avant publication).
+6. **Plafond** : 0,01 $ à 1 000 $ par langue, centimes entiers, sans passer par un flottant.
+7. **Un identifiant par intention** : réutilisé tant que le contenu de la demande ne change pas ;
+   double clic bloqué par un verrou local en plus du verrou de la source.
+8. **Import relatif** `shared-pur.ts` : `@bookforge/shared` tire `node:fs` et casse la compilation
+   d'un composant client ; `packages/shared` (zone single-writer) n'a pas de sous-chemin pour
+   `langues.ts` et `console/commandes.ts`. Repli : import relatif de ces deux fichiers purs.
+
+Corrections de la relecture (PR 29) :
+
+- **Issue d'une commande** : lue dans `commandesTraitees` avec `lib/lecture/issue.ts` repris à
+  l'identique de 8f (aucune seconde logique). L'écran dit « Acceptée » ou « refusée avec la
+  raison » ; la logique est dans `suivi.ts` (pur, testé). Le module de 8f n'a pas été modifié.
+- **Identifiant** : un par intention, oublié dès que l'issue est connue (`Intentions`).
+- **« Pas encore prête »** : le registre L1 (`packages/shared/src/langues.ts`) ne porte aucun
+  drapeau « moteur prêt » ; la branche reste donc inatteignable dans l'écran réel, et le dit ici.
+- **Donnée ancienne** : date et heure complètes ; « GitHub injoignable » quand elle vient du
+  cache, « Pas d'internet » seulement si le réseau de l'utilisateur est coupé.
+- `apps/studio/package.json` : l'écart avec `lot-1-clarte` (`--hostname 127.0.0.1`, script
+  `connexion:github`) vient de la PR 24 (écoute locale) : gardé volontairement.
+- `shared-pur.ts` : l'import relatif reste une dette acceptée (pas de sous-chemin client-safe
+  dans `packages/shared`, zone single-writer).
+
+Non fait ou non branché :
+
+- **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
+- Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
+  points de 3.8j.

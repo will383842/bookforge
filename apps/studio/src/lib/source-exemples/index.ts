@@ -38,6 +38,11 @@ export interface OptionsSourceExemples {
    * suit la commande jusqu'à son issue au lieu de s'arrêter à « envoyée ».
    */
   refusTardif?: readonly string[];
+  /**
+   * Langues que le moteur factice refuse APRÈS coup : une demande d'ajout qui en contient une
+   * est envoyée, puis refusée avec sa raison. Les autres langues passent.
+   */
+  languesRefuseesTardivement?: readonly string[];
   /** Livres servis « depuis le cache » (hors ligne, donnée ancienne), pour prouver les gestes désactivés. */
   livresDuCache?: readonly string[];
   /** Livres dont la lecture échoue : la liste les signale, les autres restent. */
@@ -89,6 +94,7 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
   const identifiants = new Map<string, number>();
   const tardifs = new Set(options.refusTardif ?? []);
   const duCache = new Set(options.livresDuCache ?? []);
+  const languesRefusees = new Set(options.languesRefuseesTardivement ?? []);
   /** Commandes envoyées dont la trace n'est pas encore écrite dans l'état du livre. */
   const enAttente: { livre: string; id: string; refus: boolean; lecturesRestantes: number }[] = [];
 
@@ -211,7 +217,10 @@ export function creerSourceExemples(options: OptionsSourceExemples = {}): Source
       const passage = recues.length;
       identifiants.set(commande.id, passage);
       if (commande.type !== "lancer") {
-        const refus = tardifs.has(commande.livre);
+        const refus =
+          tardifs.has(commande.livre) ||
+          (commande.type === "ajouter_langues" &&
+            commande.langues.some((l) => languesRefusees.has(l.code)));
         enAttente.push({
           livre: commande.livre,
           id: commande.id,
@@ -259,6 +268,8 @@ export const ID_LIVRE_DU_CACHE = "ex-credits-epuises";
 export const ID_LIVRE_ILLISIBLE = "ex-illisible";
 /** Livre dont le moteur refuse APRÈS coup une commande envoyée (preuve du suivi jusqu'à l'issue). */
 export const ID_LIVRE_REFUS_TARDIF = "ex-plafond-atteint";
+/** Langue que le moteur factice refuse après coup (essais de l'onglet Langues). */
+export const LANGUE_REFUSEE_PAR_LE_MOTEUR = "nl";
 export const ID_LIVRE_PERIME = "ex-accord-perime";
 
 /**
@@ -279,5 +290,6 @@ export function creerSourceDeTest(): SourceExemples {
     changeAuPremierEnvoi: [ID_LIVRE_PERIME],
     refusTardif: [ID_LIVRE_REFUS_TARDIF],
     livresDuCache: [ID_LIVRE_DU_CACHE],
+    languesRefuseesTardivement: [LANGUE_REFUSEE_PAR_LE_MOTEUR],
   });
 }

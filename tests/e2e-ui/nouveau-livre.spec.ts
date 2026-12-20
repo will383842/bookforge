@@ -617,6 +617,32 @@ test("un réglage changé se retrouve dans le NOUVEAU livre, et pas dans un brou
   expect(erreurs).toEqual([]);
 });
 
+test("format poche 11 × 18 cm : proposé, choisi au clavier, repris au récapitulatif, 390 px sans débordement", async ({
+  page,
+}) => {
+  const erreurs = surveillerConsole(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await commencer(page);
+  await remplirJusquAuRecap(page, "Format poche");
+  await page.getByRole("button", { name: "Retour" }).click();
+  await page.getByRole("button", { name: "Retour" }).click();
+  const papier = page.getByLabel("Taille du papier");
+  await expect(papier.locator("option", { hasText: "11 × 18 cm" })).toHaveCount(1);
+  await papier.selectOption("4.33x7.09");
+  await expect(papier).toHaveValue("4.33x7.09");
+  await continuer(page);
+  await continuer(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Tout est bon ?" })).toBeVisible();
+  await expect(page.getByTestId("recapitulatif")).toContainText(
+    "4,33 × 7,09 pouces (11 × 18 cm), format poche",
+  );
+  const deborde = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(deborde).toBe(false);
+  expect(erreurs).toEqual([]);
+});
+
 test("réglages illisibles : valeurs habituelles ET un message simple à l'écran", async ({
   page,
 }) => {

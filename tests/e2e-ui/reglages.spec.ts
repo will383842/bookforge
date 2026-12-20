@@ -166,3 +166,26 @@ test("390 px : pas de défilement horizontal", async ({ page }) => {
   );
   expect(ecart).toBeLessThanOrEqual(0);
 });
+
+test("format poche 11 × 18 cm : proposé, choisi au clavier, enregistré, relu, 390 px", async ({
+  page,
+}) => {
+  const erreurs = surveillerErreurs(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await ouvrir(page);
+  const papier = page.getByLabel("Taille du papier par défaut");
+  await expect(papier.locator("option", { hasText: "11 × 18 cm" })).toHaveCount(1);
+  await papier.focus();
+  await papier.selectOption("4.33x7.09");
+  await enregistrer(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(retour(page)).toContainText("enregistrés");
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("Taille du papier par défaut")).toHaveValue("4.33x7.09");
+  const deborde = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(deborde).toBe(false);
+  expect(erreurs).toEqual([]);
+});
