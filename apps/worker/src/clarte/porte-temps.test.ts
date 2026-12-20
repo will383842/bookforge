@@ -218,3 +218,37 @@ describe("PR 56 cinquième passage, point 3 : tout mot du temps gèle son voisin
     ).toBeNull();
   });
 });
+
+describe("PR 56 cinquième passage, point 4 : lexique du temps élargi", () => {
+  it.each([
+    ["yesterday", "She left yesterday, quietly.", "She left tomorrow, quietly.", "en"],
+    ["tomorrow", "Il part demain, sans bruit.", "Il part tomorrow, sans bruit.", "fr"],
+    ["matin", "Il part le matin, très tôt.", "Il part le soir, très tôt.", "fr"],
+    ["minuit", "Il part à minuit, très tôt.", "Il part à midi, très tôt.", "fr"],
+    [
+      "morning",
+      "He left in the morning, quite early.",
+      "He left in the evening, quite early.",
+      "en",
+    ],
+    ["midnight", "He left at midnight, quite early.", "He left at noon, quite early.", "en"],
+    ["récemment", "Il est parti récemment, sans bruit.", "Il est parti jadis, sans bruit.", "fr"],
+    ["recently", "He left recently, without noise.", "He left jadis, without noise.", "en"],
+    [
+      "heures",
+      "Il a attendu deux heures, sans bruit.",
+      "Il a attendu deux minutes, sans bruit.",
+      "fr",
+    ],
+    [
+      "minutes",
+      "Il a attendu des minutes, sans bruit.",
+      "Il a attendu des secondes, sans bruit.",
+      "fr",
+    ],
+    ["hours", "He waited for hours, without noise.", "He waited for minutes, without noise.", "en"],
+    ["seconds", "He waited seconds, without noise.", "He waited hours, without noise.", "en"],
+  ])("un mot changé à côté de « %s » est refusé", (_nom, avant, apres, langue) => {
+    expect(porteDuTemps(avant, apres, langue, [])).toContain(MSG);
+  });
+});

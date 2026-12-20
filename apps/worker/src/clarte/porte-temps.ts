@@ -148,13 +148,14 @@ const LEXIQUE_FR = new Set(
   (
     "siecle decennie annee an trimestre semestre mois semaine jour saison debut fin mi avant apres " +
     "vers depuis jusque jusqu veille lendemain hier demain dernier derniere prochain prochaine " +
-    "av apr j.-c"
+    "av apr j.-c matin soir midi minuit recemment jadis heure minute seconde"
   ).split(" "),
 );
 const LEXIQUE_EN = new Set(
   (
     "century decade year ago late early before after since until last next bc ad week month day " +
-    "season quarter mid"
+    "season quarter mid yesterday tomorrow morning evening noon midnight recently hour minute " +
+    "second"
   ).split(" "),
 );
 
