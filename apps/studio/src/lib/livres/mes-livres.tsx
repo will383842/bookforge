@@ -227,7 +227,8 @@ function Liste({
                         {i.titre ?? "Un livre"}
                       </h2>
                       <p className="text-base">
-                        Ce livre n'a pas pu être lu cette fois-ci. Tes autres livres restent lisibles.
+                        Ce livre n'a pas pu être lu cette fois-ci. Tes autres livres restent
+                        lisibles.
                       </p>
                       <BoutonReessayer />
                     </section>

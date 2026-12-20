@@ -134,9 +134,7 @@ test("un livre illisible est dit aussi sous un filtre, avec « Réessayer » au 
   expect(erreurs).toEqual([]);
 });
 
-test("390 px : l'avis de livre illisible ne fait pas défiler à l'horizontale", async ({
-  page,
-}) => {
+test("390 px : l'avis de livre illisible ne fait pas défiler à l'horizontale", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/");
   await expect(page.getByTestId("avis-illisibles")).toBeVisible();

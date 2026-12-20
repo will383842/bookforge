@@ -1251,3 +1251,7 @@ Fait : source unique des styles (registre commun) et des papiers (gardée contre
 ## 6.8 — corrections PR 39 (routine)
 
 Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, encre à 7,14 mm) avec test d'encre du folio sur les quatre formats ; message clair au-delà de 700 pages ; contrôles rouges aux paliers 200 et 450 pages ; `zoneTexteMm` supprimée ; quatre modèles dessinés au poche (textes courts, aucun refus toléré) ; liste des formats non recopiée (`lancer`) ; poche ajouté au test worker ; marges et `figureMaxIn` figés pour les trois anciens formats ; quatrième du poche composée avec de vrais textes. Décisions : D-174 complété. Dette : protection des schémas non branchée (6.2-B2) ; estimation des pages selon le format (6.10).
+
+## Finitions console (D-186)
+
+Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, « Réessayer ») ; essais Langues (refus avec raison, nouvelle demande, réseau coupé) ; essais du format poche 11 × 18 cm (Nouveau livre, Réglages) ; décisions de 3.8d et 3.8j reportées dans DECISIONS.md, « trois formats » corrigé en quatre, deux fichiers de notes supprimés. Décisions : D-186. Dette : aucune nouvelle ; contrôle complet (gate.yml) à lire sur la PR.
