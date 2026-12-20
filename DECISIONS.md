@@ -8162,6 +8162,45 @@ Non fait ou non branché :
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
 
+## D-193 — Fiche Amazon au format de la console (6.6-A, partie A)
+
+**Quoi.** `apps/worker/src/clarte/fiche-amazon.ts` compose, de façon pure, le Markdown que lit
+`apps/studio/src/lib/amazon-console/fiche.ts` (sections `## Titre`, `## Sous-titre`, `## Auteur`,
+`## Description`, `## Mots-clés`, `## Catégories`, `## Prix conseillé`, noms français pour toutes
+les langues). Toutes les erreurs sont rendues d'un coup ; `chercherInspirations` doit rendre
+`reussi` (un contrôle `non_fait` bloque). `cheminFicheAmazon` rend `amazon/fiche-<code>.md`
+(code validé par `codeLangueSchema`, invalide : exception). Aucun prix calculé ni par défaut.
+
+**Pourquoi.** Le lecteur existait sans producteur ; `metadonnees.md` du kit KDP est d'un autre
+format et n'est pas touché.
+
+**Écart.** Un seul mot-clé ou une seule catégorie s'écrit sans puce : le lecteur ne retire les
+puces qu'à partir de deux lignes. Un élément commençant par `- ` ou `* ` est refusé.
+
+**Impact.** Aucun branchement (partie B : `runKdpKit`, prix retenus à la place de
+`PRIX_EBOOK_FR/EN`, relecture argent, publication sous `cheminFicheAmazon`). Fiche d'avancement :
+`partiel`, jamais « fait ».
+
+**Correction (arbitrage du pilote, PR 55).** (1) Le contrôle d'inspiration lit aussi, pour chaque
+champ, une version sans balises : entités décodées (nommées courantes, décimales, hexadécimales),
+blocs et `<br>` remplacés par une espace, balises en ligne (`b`, `i`, `em`, `u`) retirées sans espace ;
+`Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`, `Alba<br>Voisin`, `Al<b>ba</b> Voisin` sont refusés.
+(2) Tout `<` suivi d'une lettre, de `/`, `!` ou `?` doit former exactement une balise permise sans
+attribut (`<br/>`, `<br />` gardés) ; `<script src=x`, `<o:p>`, `<my_tag>`, `<!DOCTYPE>`, `<![CDATA[`,
+`<p onclick=…>` sont refusés ; un `<` suivi d'une espace ou d'un chiffre reste du texte.
+(3) Titre, sous-titre, auteur, mots-clés, catégories : aucune balise. (4) U+0085, U+2028, U+2029
+refusés dans les champs d'une ligne ; un champ fait de signes invisibles est vide. (5) Doublons
+comparés après réduction des espaces multiples et insécables. (6) Avertissement (pas d'erreur) si la
+description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez
+Amazon ». Reste à faire en partie B (6.6-B) : liste d'inspirations illisible = `undefined` jamais
+`[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77
+partout ; dire si le prix est TTC.
+
+**Complément (vérification de la PR 55).** Le texte lu pour les noms d'inspiration décode aussi les
+lettres accentuées en entités, les espaces nommées et les entités sans point-virgule, et retire les
+signes invisibles. Un champ sans rien de visible est vide ; deux mots-clés qui ne diffèrent que par un
+signe invisible sont des doublons.
+
 ## D-192 — Une liste unique et courte de corrections (5.3-A, partie A)
 
 - **Quoi** : `apps/worker/src/clarte/choix-corrections.ts` (module pur, non branché) : reçoit les
