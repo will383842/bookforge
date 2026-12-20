@@ -1,12 +1,13 @@
 /**
  * LES ARRÊTS D'ARGENT : un run arrêté par la garde pour `plafond`, `plafond_absent`,
- * `modele_sans_prix` ou `echeance` ne repart JAMAIS seul.
+ * ou `modele_sans_prix` ne repart JAMAIS seul.
  *
  * Une fenêtre Claude fermée se rouvre toute seule : le run attend (`paused_quota`) et le battement
  * le réveille. Un plafond ne se rouvre pas : le réveiller ne ferait que redemander une réserve
- * refusée, et le jour où le plafond change, repayer sans que personne l'ait décidé. Ces quatre
+ * refusée, et le jour où le plafond change, repayer sans que personne l'ait décidé. Ces trois
  * motifs mettent donc le run en `paused_user` (aucun réveil), avec le motif écrit dans la raison
- * de pause. `reserve_impossible` (base en panne) reste une attente réveillable.
+ * de pause. `reserve_impossible` (base en panne), `echeance` et `commande_en_attente` (un passage GitHub
+ * s'arrête pour le suivant, D-184) restent des attentes réveillables : le relais reprend.
  */
 
 import { BookForgeError } from "@bookforge/shared";
@@ -16,7 +17,6 @@ export const MOTIFS_ARRET_DUR: ReadonlySet<MotifGarde> = new Set<MotifGarde>([
   "plafond",
   "plafond_absent",
   "modele_sans_prix",
-  "echeance",
 ]);
 
 export function estArretDur(motif: unknown): motif is MotifGarde {

@@ -898,3 +898,114 @@ Relecture Opus de `c29167f3`. La base est déjà fusionnée dans la branche. **A
 6. **Mineurs à faire aussi** : le journal ne sort qu'un code, jamais `pausedReason` ; `poserRaison` écrit aussi le code des arrêts durs ; `GH_TOKEN` retiré de l'étape « Arrêter » ; `DEBUT_MS` absent ou illisible = erreur dans GitHub, sans repli muet ; un test pour `lireEvenement` et un pour le branchement `avantForfait` ; le test du rejet non géré doit rougir sans le correctif ; commentaires périmés et écart (a) de D-184 corrigés.
 
 **Accepté tel quel, à écrire dans D-184** : une demande en double pendant une pause `echeance` peut ouvrir une seconde suite de passages, en série, donc sans double paiement ; le plafond d'argent reste la vraie limite.
+
+## PR 51
+
+Branche `claude/tache-4a-4b-chaine`, tâche 4a.4-B (D-187). Deux relectures Sonnet et une Opus sur `62c6dde3` : les dix étapes sont faites, l'ancienne chaîne est intacte, mais le bloc de clarté contredit des gabarits existants. Non fusionnable en l'état.
+
+**Arbitrage du pilote.** Un test rouge avant chaque point de code. Aucun gabarit modifié. Le test d'or et son instantané ne changent pas.
+
+Fichiers autorisés en plus de la consigne : `apps/worker/src/clarte/fiche.ts` et ses tests.
+
+1. **BLOQUANT, renvois entre chapitres.** Le bloc exige « prépare le suivant » et « donne envie de lire la suite » même quand `ctx.mold.structure.allowsCrossChapterTension` est faux (cinq moules, dont `guide`), où les gabarits l'interdisent.
+   - Moule sans tension : A4 demande « rien » pour `reprend` et `prepare` ; E2 et E3 disent « la question se résout avant la fin du chapitre, aucun renvoi à un autre chapitre ». `controlerFiches` accepte alors « rien » partout.
+   - Moule avec tension : règles actuelles, sauf au dernier chapitre, où E3 conclut le livre au lieu d'annoncer une suite.
+   - Un test par cas : sans tension, avec tension, dernier chapitre.
+2. **BLOQUANT, E2 et E3 reçoivent le même bloc.** Sépare les règles.
+   - E2 (ouverture) : nomme le sujet, reste concret, finit sur la question du lecteur, ne donne pas la réponse. La réponse de la fiche ne lui est montrée qu'avec « pour ta gouverne, ne la donne pas encore ».
+   - E3 (chapitre) : après l'ouverture recopiée, répond sans faire attendre, puis suit la fiche ; ne réexplique pas un mot déjà expliqué dans l'ouverture.
+   - La phrase de priorité est bornée : le bloc ne l'emporte jamais sur les interdits, les faits et les sources, les balises, le format JSON, la longueur, l'ouverture recopiée et la règle de renvoi entre chapitres.
+3. **Histoires réservées, une seule source.** En `clarte-1`, `histoiresDuChapitre` sert le texte de toutes les histoires de `clarte.histoiresReservees`, pas seulement celles citées dans `openingStory`. Le contrôle d'A4 refuse un identifiant d'histoire présent dans `openingStory` et absent de la fiche du chapitre. Test avec deux histoires réservées, dont une seule en ouverture.
+4. **Histoires connues, une seule fonction.** Une fonction unique dans `context.ts` rend les identifiants d'histoires connus du livre ; le contrôle d'A4 l'appelle. La tâche 4a.2-B y ajoutera les récits de l'auteur sans toucher à `execute.ts`. Si R4 n'a aucune histoire lisible, le message le dit clairement.
+5. **A5 ne reçoit pas les fiches.** En `clarte-1`, retire `clarte`, `registre` et `elementsTitre` de ce que reçoit A5 (limite 62 000 caractères). Vérifie les autres lecteurs de `{{chapterBriefs}}`. Test de taille à 20 chapitres avec des fiches longues, pour A4, A5, E2 et E3.
+6. **Empreinte.** Le texte des règles est provisoire ; le retoucher ne doit pas faire repayer un livre en cours. L'empreinte contient une constante `VERSION_CLARTE` et la fiche du chapitre, pas le texte des règles. Un commentaire dit quand changer la version. Tests : même empreinte si seules les règles changent ; empreinte différente si la fiche ou la version change.
+7. **Brief illisible.** En `clarte-1`, un `launchBrief` présent mais invalide arrête le livre avec `CONFIG_INVALID` et un message clair, jamais un repli silencieux.
+8. **Chaîne changée en cours de route.** Les options sont relues dans le livre à chaque étape, alors que le plan est figé. Si le plan figé et l'option se contredisent (E8 ou E10 au plan avec `clarte-1`, ou l'inverse), le plan figé l'emporte. Test des deux sens.
+9. **La fiche est une matière, pas une consigne.** Elle est délimitée et présentée comme telle, hors de la phrase de priorité, et les `{{ }}` y sont neutralisés comme dans `remarques.ts`.
+10. **Preuves manquantes.** Un test passe par `executeStep` sans l'option et compare demande et empreinte à des valeurs figées. Un test passe par `appliquerPasse` en `clarte-1` et trouve le bloc dans la demande.
+11. **Mineurs.** `controlerFiches` numérote par `position`, pas par rang. Les passes sur une pièce sans chapitre ne citent aucune fiche. « N'invente aucune histoire » précise qu'une scène imaginée et annoncée comme telle reste permise. `geste` n'est demandé que si `actionPolicy` admet les actions. Corrige l'en-tête du test d'or, qui annonce un passage par `optionsFromBook`.
+
+Accepté : l'ordre gabarit, bloc, rappel d'échec, remarques de l'auteur (D-187 b) ; `nombreHistoires` et `nombreTitre` laissés à 4a.3-B et 4a.1-B.
+
+Complète D-187 avec ces choix.
+
+## PR 53
+
+**Arbitrage du pilote.** Module `choix-corrections.ts`, branche `claude/tache-5-3a-choix-corrections`.
+
+1. IMPORTANT. Avec `bloquantsSeulement`, l'éligibilité regarde la gravité MAXIMALE du groupe (hôte et `aussi`), pas celle de l'hôte seul. Cas à prouver : un `important` de `X-exactitude` absorbe un `majeur` de `V-voix` sur le même passage ; le groupe doit être retenu au second tour.
+2. Deux reproches ne fusionnent que si leurs passages se recouvrent au même endroit du texte (positions dans le texte normalisé), jamais parce qu'une courte citation se retrouve ailleurs. Si une citation existe plusieurs fois, comparer toutes ses positions.
+3. Tests à ajouter : `bloquantsSeulement` avec `maximum` ; une citation courte présente à deux endroits ; une citation C qui contient A et B disjoints (résultat déterministe, aucun reproche perdu).
+
+## PR 54
+
+**Arbitrage du pilote.** Module `citations-sources.ts`, branche `claude/tache-5-5a2-citations`.
+
+1. IMPORTANT. Le test de performance ne construit jamais les fenêtres (paragraphes de 24 mots). Le refaire avec 50 000 mots de texte libre en longs paragraphes et 100 sources de 60 mots, sous 5 s. Le code doit passer largement : indexer les fenêtres une seule fois (par exemple celles des sources dans une `Map`, puis un seul parcours du texte), jamais une construction par source.
+2. Une même copie n'est signalée qu'une fois : un passage inclus dans une copie plus longue au même endroit du texte n'est pas signalé en plus. Deux copies à deux endroits différents du texte restent deux constats (il faut corriger les deux).
+3. `seuilCopieMots` non entier, inférieur à 1, `NaN` ou infini : `RangeError` en français, jamais une détection éteinte en silence.
+
+## PR 55
+
+**Arbitrage du pilote.** Module `fiche-amazon.ts`, branche `claude/tache-6-6a-fiche-amazon`.
+
+1. IMPORTANT. Un nom d'inspiration passe s'il est coupé par du HTML : `Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`, `Alba<br>Voisin`. Contrôler AUSSI une version sans balises, entités décodées (nommées courantes, décimales, hexadécimales), avec les balises de bloc et `<br>` remplacées par une espace et les balises en ligne retirées sans espace (`Al<b>ba</b> Voisin` doit être vu). Un test par cas.
+2. IMPORTANT. Refuser tout `<` suivi d'une lettre, de `/`, `!` ou `?` qui ne forme pas EXACTEMENT une balise permise sans attribut : `<script src=x` non fermé, `<o:p>`, `<my_tag>`, `<!DOCTYPE html>`, `<![CDATA[x]]>`, `<p onclick="x()">`. Garder `<br/>` et `<br />`. Un « < » suivi d'une espace ou d'un chiffre reste du texte.
+3. Titre, sous-titre, auteur, mots-clés, catégories : aucune balise, même permise ailleurs.
+4. Champs d'une ligne : refuser aussi U+0085, U+2028, U+2029 ; un champ fait seulement de signes invisibles (U+200B, U+FEFF…) est vide.
+5. Doublons : comparer après réduction des espaces multiples et insécables.
+6. Longueurs : avertissement (pas d'erreur) si la description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez Amazon ».
+
+À reprendre dans la partie B (6.6-B) : liste d'inspirations illisible = `undefined`, jamais `[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77 partout ; dire si le prix est TTC.
+
+## Complément à la tâche 3.2-b (restes de la PR 48)
+
+**Arbitrage du pilote.** La relecture de la PR 48 est favorable. Ces restes se traitent dans 3.2-b (D-194), en plus de la section 3.2-b de `CONSIGNES-VAGUE-5.md`.
+
+1. Pause à la limite d'étape : si aucun relais ne part (pas de progrès, 6e passage, relais en échec), la raison enregistrée le dit et demande « Reprendre » ; elle ne dit jamais « le livre reprend seul ».
+2. Arrêt forcé à 5 h 35 sans relais possible : le run passe en pause avec sa raison, il ne reste pas `running` sans passage vivant.
+3. Livre terminé avant le relais : succès et sauvegarde finale, jamais « le livre n'avance plus ».
+4. Relancer un job dont la demande a été refusée redonne le même refus avec un code de sortie non nul, maintenant que la base est conservée.
+5. Tests manquants : code de sortie 1 pour une issue `refusee` ; résultat de `controlerExecution` réellement pris en compte ; une coupure par `stopBefore` sur vraie base.
+6. `choisirCommit` : l'ordre « sauvegarder, puis marquer en pause, puis relayer » est vérifié par un test ; une sauvegarde ratée empêche le relais.
+
+## PR 56
+
+### Second passage (20/12/2026) : SEULS ces points restent à faire, les dix points plus bas sont acquis
+
+**Arbitrage du pilote.** Principe : dans le doute, le module refuse et signale. Une correction refusée se voit, une date fausse dans le livre ne se voit pas. Tête de départ : `77c24ecc`. Un test rouge avant chaque correction.
+
+1. **Date inventée (bloquant).** Faits : « Ouverte le 4 mars 2021 ». Aujourd'hui « Ouverte en juin » devient « Ouverte en avril » ; « 4 juin 2020 » avec un passage réduit à « 2020 » devient « 4 juin 2021 » ; « 4 juin 2019 » avec un passage « 4 juin » devient « 4 mars 2019 ». À faire :
+   - lire les dates sur la LIGNE APRÈS remplacement, pas seulement dans la proposition ; toute date qui touche la zone remplacée est contrôlée en entier : chacun de ses éléments écrits (jour, mois, année) doit venir d'UNE MÊME date des faits ;
+   - un mois seul, abrégé (« avr. », « Apr. ») ou avec l'année seule compte comme une date partielle et suit la même règle ; « may » et « mars » ne comptent que s'ils sont à côté d'un nombre ou après « en », « in », « de », « of », « le » ;
+   - les nombres d'une date des faits ne servent pas de preuve pour un nombre qui n'est pas une date (« 4 salariés » n'est pas prouvé par « 4 mars ») ;
+   - langue du livre autre que le français ou l'anglais : toute proposition où un nombre de jour ou une année est à côté d'un mot en lettres qui ne figure pas dans le passage d'origine est refusée ; limite écrite en tête du module.
+2. **Atténuation refusée à tort (bloquant).** « La tour mesure 273 mètres, un record mondial. » vers « La tour mesure 273 mètres » doit être posée. La garde « déjà en place » ne vaut que si `after.length > before.length`.
+3. **Guillemet orphelin (bloquant).** Refuser (`phrase-incomplete`) toute suppression dont les guillemets (« », “ ”, ") ou les parenthèses ne sont pas équilibrés dans le passage supprimé. Deux tests : ouvrant seul et fermant seul.
+4. **Nom propre en début de phrase.** Les mots de `COURANTS` sont admis en début de phrase ; compléter avec les élisions (c, s, j, m, t, qu, d, l, n). « Zarbi » reste refusé dans les trois positions.
+5. **Incise après suppression.** Refuser si la suite commence par un tiret, ou si la citation supprimée finit par « ! » ou « ? » hors français.
+6. **Ponctuation finale.** Ni double ni perdue : « 237 mètres. » » suivi d'un point, « J.-C. », et proposition qui finit par » sans point. En cas de doute, refuser.
+7. **Mots composés et intervalles.** Le trait d'union compte comme une lettre ou un chiffre aux bords : « Dupont » n'est pas trouvé dans « Dupont-Martin », ni « 1939 » dans « 1939-1945 ».
+8. **Bords du passage.** Les espaces au début et à la fin du passage cité sont ignorés. Une date de fait au format `2021-03-04T00:00:00Z` est lue.
+9. **Corrections voisines.** Deux corrections dont les zones élargies se touchent : la seconde n'est PAS posée et reste signalée, au lieu d'être posée avec un état `echoue`. Écris cette règle en tête du module.
+10. **Tests manquants.** Date en chiffres ambiguë refusée (`03/04/2021`) ; nombre prolongé à droite (« 1 » dans « 1 200 »). Chacun doit rougir quand on retire sa règle.
+11. **D-190** : remettre la numérotation du complément en ordre.
+
+Fin : `origin/lot-1-clarte` fusionnée dans la branche, contrôle complet vert, plus aucun envoi ensuite.
+
+### Premier passage (fait)
+
+**Arbitrage du pilote.** Module `corrections-faits.ts`, branche `claude/tache-5-5a1-corrections-faits`. Principe : au moindre doute, ne pas corriger et le dire dans `nonCorriges`. Chaque cas cité devient un test, joué de bout en bout (`preparerCorrections`, `appliquerEditions`, `verifierCorrections`).
+
+1. BLOQUANT. Proposition identique au passage, ou différente seulement par la typographie : le constat va dans `nonCorriges` avec son motif. `verifierCorrections` ne rend jamais `reussi` pour une édition sans effet.
+2. BLOQUANT. Nom propre inventé. Le début de phrase se juge à la place réelle dans le livre, pas dans la proposition seule ; un point d'abréviation (« M. », « Dr. ») ne commence pas une phrase. Pour un constat `nom-propre`, tous les mots à majuscule sont contrôlés, le premier compris. Pour les autres constats, un premier mot de phrase à majuscule absent du passage d'origine et du fait est refusé, sauf mot courant d'une courte liste (articles, pronoms, prépositions…). Cas : « Dupont » → « Zarbi » ; « M. Zarbi » ; « Zarbi a fondé cette école. » ; « Paris » → « Lyon ».
+3. IMPORTANT. Une date se compare entière. Jour, mois et année de la proposition doivent venir de la MÊME date du fait ; mois en lettres compris ; `03/04/2021` se lit en jour/mois si le livre est en français, et une date en chiffres ambiguë dans une autre langue est refusée. « 03 » et « 3 » sont égaux.
+4. IMPORTANT. Suppression refusée si la suite du paragraphe commence par une minuscule (guillemet ouvrant éventuel ignoré). Couvrir « … », « ! », « ? » et le cas anglais `"…!" she said.`.
+5. IMPORTANT. Guillemet fermant français : reconnaître une espace ordinaire, insécable ou fine avant « » ».
+6. IMPORTANT. Aucun remplacement si un chiffre ou une lettre touche le passage, ni si un nombre plus long l'englobe (« 200 euros » dans « 1 200 euros », « 5 salariés » dans « 15 salariés »). Une telle occurrence ne compte pas non plus dans la recherche d'unicité.
+7. Ponctuation finale : la proposition garde celle du passage remplacé ; jamais « .. » ni point perdu.
+8. Début de pièce : `lastIndexOf` à -1 donne la position 0.
+9. Double application : avant d'appliquer, une pièce qui contient déjà le nouveau texte à cet endroit n'est pas modifiée ; rejouer le même plan ne change rien (« 5 chats » → « 5 chats noirs »).
+10. Tests manquants, à prouver en retirant la règle puis en la remettant : balises `{{…}}`, `date` du fait, `!ancienPresent`, tri de `positionsARelire`, abréviation, minuscule initiale, plusieurs phrases, saut de ligne proposé, unicité du `before`. Le test « occurrence unique même si `location` dit autre chose » doit avoir une vraie attente. Le rapport du test de départ passe par `factCheckReportSchema.parse`.
+
+Limites à écrire en tête du module : espace entre deux nombres lue comme un seul nombre ; variantes typographiques ailleurs dans le livre non signalées.
