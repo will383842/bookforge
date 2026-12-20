@@ -1,0 +1,226 @@
+/**
+ * LA SAUVEGARDE D'UN LIVRE DANS UN PASSAGE (tâche 3.2-b, D-194) : le branchement réel entre le
+ * sauvegardeur (rythme), l'archive du livre (3.2-a), le dépôt GitHub (3.2-a) et la garde d'argent.
+ *
+ *   reprendre : restaure la plus récente archive valide, puis ajoute une PROVISION par ouverture
+ *               non fermée (jamais deux fois la même), puis sauvegarde pour que la provision survive ;
+ *   ouvrir    : livre neuf = Release et première sauvegarde AVANT toute marque ; puis la marque
+ *               d'ouverture, AVANT le premier appel. Échec = aucune ouverture = aucun appel ;
+ *   sauvegarderFin : sauvegarde de fin (pause, relais, livre fini), et ferme l'ouverture si le
+ *               passage finit proprement (aucun appel en vol).
+ *
+ * La dépense notée avec chaque sauvegarde est mesurée AVANT le dump : le dump contient au moins
+ * ce qu'elle compte, donc « depuis la dernière sauvegarde » ne sous-estime jamais.
+ */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  choisirReprise,
+  deposerAvecRotation,
+  restaurerLivreDepuisSauvegarde,
+  sauvegarderLivre,
+  verifierArchiveLivre,
+  type BackupOptions,
+  type DepotSauvegardes,
+  type ManifesteLivre,
+  type PrismaClient,
+} from "@bookforge/db";
+import { ajouterProvisions, depenseTotaleNano } from "../../../apps/worker/src/garde-depense";
+import { choisirCommit } from "./entrees";
+import { ouverturesAProvisionner } from "./ouvertures";
+import { creerSauvegardeur, type Sauvegardeur } from "./sauvegardeur";
+import type { PortSauvegarde } from "./ecrire-livre";
+
+export interface ResultatReprise {
+  /** Nom de l'archive restaurée ; nul = livre tout neuf (aucune archive). */
+  nom: string | null;
+  manifeste: ManifesteLivre | null;
+  provisions: number;
+  avertissements: string[];
+}
+
+export interface OptionsSauvegardeLivre {
+  prisma: PrismaClient;
+  livre: string;
+  passage: number;
+  /** Commit courant du code (celui de l'exécution). */
+  commit: string;
+  /** Commit de départ déjà enregistré par le livre (étape « reprendre » d'un passage précédent). */
+  commitEnregistre?: string | null;
+  /** Archive déjà restaurée par l'étape « reprendre » du même job. */
+  derniere?: string | null;
+  depot: DepotSauvegardes;
+  options: BackupOptions;
+  /** Lu APRÈS la restauration (le bref est dans la base). Forfait : aucune provision. */
+  paiement: () => Promise<"api" | "forfait">;
+  /** La dépense mesurée avant le dump d'une sauvegarde vérifiée (base de l'enveloppe). */
+  noterSauvegarde: (depenseNano: bigint) => void;
+  avertir?: (message: string) => void;
+  programmer?: (fn: () => void, ms: number) => () => void;
+  attendre?: (ms: number) => Promise<void>;
+}
+
+export interface SauvegardeLivre extends PortSauvegarde {
+  reprendre(options: { dejaCommence: boolean }): Promise<ResultatReprise>;
+  /** Nom de l'archive la plus récente connue de ce passage. */
+  readonly derniere: string | null;
+  /** Le commit de départ du livre (celui du manifeste restauré, sinon le courant). */
+  commitDuLivre(): string;
+  readonly sauvegardeur: Sauvegardeur;
+}
+
+export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre {
+  const avertir = o.avertir ?? (() => {});
+  let derniere = o.derniere ?? null;
+  let commitEnregistre = o.commitEnregistre ?? null;
+  let ouverture: { sauvegarde: string; passage: number } | null = null;
+  let dernierInstant = 0;
+
+  const livresDansBase = async (): Promise<string[]> =>
+    (await o.prisma.book.findMany({ select: { id: true } })).map((l) => l.id);
+  const migrationsAppliquees = async (): Promise<string[]> =>
+    (
+      await o.prisma.$queryRaw<{ migration_name: string }[]>`
+        SELECT migration_name FROM _prisma_migrations
+        WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+        ORDER BY migration_name`
+    ).map((l) => l.migration_name);
+
+  const commitDuLivre = (): string => {
+    const c = choisirCommit({
+      passage: o.passage,
+      commitCourant: o.commit,
+      commitEnregistre,
+    });
+    if (!c.ok) throw new Error("Le commit de départ du livre est illisible.");
+    return c.commit;
+  };
+
+  /** Deux archives du même passage ne portent jamais le même identifiant (il est à la seconde). */
+  const instantSuivant = (): Date => {
+    dernierInstant = Math.max(Date.now(), dernierInstant + 1000);
+    return new Date(dernierInstant);
+  };
+
+  const sauvegardeur = creerSauvegardeur({
+    executer: async ({ finale }) => {
+      const depense = await depenseTotaleNano(o.prisma, o.livre);
+      const { fichier } = await sauvegarderLivre({
+        livre: o.livre,
+        commit: commitDuLivre(),
+        passage: o.passage,
+        finale,
+        depenseNanoUsd: depense.toString(),
+        options: { ...o.options, now: instantSuivant() },
+        livresDansBase,
+        migrationsAppliquees,
+      });
+      try {
+        const depose = await deposerAvecRotation({ depot: o.depot, livre: o.livre, fichier });
+        derniere = depose.nom;
+      } finally {
+        await rm(fichier, { force: true });
+      }
+      o.noterSauvegarde(depense);
+    },
+    ...(o.programmer === undefined ? {} : { programmer: o.programmer }),
+    ...(o.attendre === undefined ? {} : { attendre: o.attendre }),
+    avertir,
+  });
+
+  return {
+    sauvegardeur,
+    get derniere() {
+      return derniere;
+    },
+    commitDuLivre,
+
+    async reprendre({ dejaCommence }): Promise<ResultatReprise> {
+      const dossier = await mkdtemp(join(tmpdir(), "bookforge-reprise-"));
+      try {
+        const reprise = await choisirReprise({
+          depot: o.depot,
+          livre: o.livre,
+          dossierTemporaire: dossier,
+          verifier: (fichier) =>
+            verifierArchiveLivre(fichier, o.options.exec ? { exec: o.options.exec } : {}),
+          dejaCommence,
+        });
+        if (reprise === null)
+          return { nom: null, manifeste: null, provisions: 0, avertissements: [] };
+        const manifeste = await restaurerLivreDepuisSauvegarde({
+          fichier: reprise.fichier,
+          livre: o.livre,
+          options: o.options,
+          livresPresents: async () => o.prisma.book.count(),
+          livresApres: livresDansBase,
+        });
+        derniere = reprise.nom;
+        commitEnregistre = manifeste.commit;
+
+        let provisions = 0;
+        if ((await o.paiement()) === "api") {
+          provisions = await ajouterProvisions(
+            o.prisma,
+            o.livre,
+            ouverturesAProvisionner({
+              ouvertures: await o.depot.listerOuvertures(o.livre),
+              restauree: reprise.nom,
+              sauvegardes: await o.depot.lister(o.livre),
+            }),
+          );
+        }
+        // La base de l'enveloppe : ce que la base restaurée (provisions comprises) connaît.
+        o.noterSauvegarde(await depenseTotaleNano(o.prisma, o.livre));
+        // Les provisions ne sont dans aucune archive : sans cette sauvegarde, une nouvelle coupure
+        // les ferait recalculer (c'est sûr, mais l'argent incertain resterait invisible).
+        if (provisions > 0 && !(await sauvegardeur.fin({ finale: false }))) {
+          avertir("Les provisions n'ont pas pu être sauvegardées : elles seront recalculées.");
+        }
+        return { nom: reprise.nom, manifeste, provisions, avertissements: reprise.avertissements };
+      } finally {
+        await rm(dossier, { recursive: true, force: true });
+      }
+    },
+
+    async ouvrir(): Promise<void> {
+      if (ouverture !== null) return;
+      const deja =
+        derniere === null
+          ? []
+          : (await o.depot.listerOuvertures(o.livre)).filter(
+              (m) => m.sauvegarde === derniere && m.passage === o.passage,
+            );
+      if (derniere === null || deja.length > 0) {
+        // Livre tout neuf : sa Release et sa première sauvegarde, AVANT toute marque.
+        // Ouverture déjà posée au même endroit (passage rejoué) : une archive fraîche d'abord, pour
+        // que les deux ouvertures ne se confondent pas.
+        if (!(await sauvegardeur.fin({ finale: false }))) {
+          throw new Error("La première sauvegarde du livre est impossible.");
+        }
+      }
+      if (derniere === null) throw new Error("Aucune sauvegarde sur laquelle s'ouvrir.");
+      await o.depot.marquerOuverture(o.livre, derniere, o.passage);
+      ouverture = { sauvegarde: derniere, passage: o.passage };
+    },
+
+    demarrer: () => sauvegardeur.demarrer(),
+    arreter: () => sauvegardeur.arreter(),
+    abandonnee: () => sauvegardeur.abandonnee,
+
+    async sauvegarderFin({ finale, propre }): Promise<boolean> {
+      const ok = await sauvegardeur.fin({ finale });
+      if (ok && propre && ouverture !== null) {
+        try {
+          await o.depot.fermerOuverture(o.livre, ouverture.sauvegarde, ouverture.passage);
+          ouverture = null;
+        } catch {
+          // Une ouverture laissée ouverte coûte au pire une provision de trop : jamais une perte.
+          avertir("L'ouverture du passage n'a pas pu être fermée.");
+        }
+      }
+      return ok;
+    },
+  };
+}

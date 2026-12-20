@@ -58,8 +58,24 @@ export function langueDeLEtape(language: string | null, stepKey: string | null):
   return ETAPE_DE_LANGUE.exec(stepKey ?? "")?.[1] ?? "fr";
 }
 
+/** L'enveloppe de dépense depuis la dernière sauvegarde vérifiée : 6 $ (tâche 3.2-b, D-194). */
+export const ENVELOPPE_SAUVEGARDE_NANO = 6_000_000_000n;
+/** Tours « demander une sauvegarde, puis réessayer » avant de renoncer (aucun appel ne part). */
+const TOURS_SAUVEGARDE_MAX = 5;
+
+/** Interne : la réserve dépasserait l'enveloppe, la transaction est annulée, rien n'est écrit. */
+class SauvegardeRequise extends Error {}
+
 export interface OptionsGardeDepense {
   bookId: string;
+  /**
+   * Enveloppe de dépense (3.2-b). Refuse que « dépensé ou réservé depuis la dernière sauvegarde
+   * vérifiée » dépasse `limiteNano` (6 $) : elle demande alors une sauvegarde, ATTEND HORS
+   * TRANSACTION (le verrou du livre est libre), puis recalcule. `demander` rend faux = aucune
+   * sauvegarde possible = `reserve_impossible`, aucun appel. Une seule réserve plus grande que
+   * l'enveloppe passe quand rien n'est en attente de sauvegarde (sinon le livre serait bloqué).
+   */
+  sauvegarde?: { limiteNano?: bigint; demander: () => Promise<boolean> };
   /** Date limite : passée, plus aucun appel ne part (`echeance`). */
   echeance?: Date;
   /** Enveloppe en nano-dollars : le plafond effectif est le plus petit de elle et du run. */
@@ -104,10 +120,82 @@ export async function depenseParLangue(
   return parLangue;
 }
 
+/** Dépense totale du livre (tous les runs, toutes les langues), en nano-dollars. */
+export async function depenseTotaleNano(tx: Tx | PrismaClient, bookId: string): Promise<bigint> {
+  let total = 0n;
+  for (const nano of (await depenseParLangue(tx, bookId)).values()) total += nano;
+  return total;
+}
+
+/** « Dépense incertaine après une coupure » : la somme des provisions, à afficher à part. */
+export async function depenseIncertaine(tx: Tx | PrismaClient, bookId: string): Promise<bigint> {
+  const lignes = await tx.$queryRaw<{ montant: string }[]>`
+    SELECT l."reservedUsd"::text AS "montant"
+    FROM "LlmCall" l JOIN "PipelineRun" r ON r.id = l."runId"
+    WHERE r."bookId" = ${bookId} AND l."outcome" = 'provision' AND l."reservedUsd" IS NOT NULL`;
+  let total = 0n;
+  for (const l of lignes) total += decimalVersNano(l.montant) ?? 0n;
+  return total;
+}
+
+/**
+ * Une provision par ouverture non fermée retrouvée à la reprise (tâche 3.2-b) : peut-être de
+ * l'argent non dépensé, mais jamais moins que ce qu'une machine perdue a pu dépenser. Rattachée
+ * au dernier run du livre ; l'identité de l'ouverture est dans `promptKey` : une seule fois.
+ * Rend le nombre de lignes ajoutées.
+ */
+export async function ajouterProvisions(
+  prisma: PrismaClient,
+  bookId: string,
+  ouvertures: { sauvegarde: string; passage: number }[],
+  montantNano: bigint = ENVELOPPE_SAUVEGARDE_NANO,
+): Promise<number> {
+  if (ouvertures.length === 0) return 0;
+  const run = await prisma.pipelineRun.findFirst({
+    where: { bookId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (run === null) return 0;
+  const runs = (await prisma.pipelineRun.findMany({ where: { bookId }, select: { id: true } })).map(
+    (r) => r.id,
+  );
+  let ajoutees = 0;
+  for (const o of ouvertures) {
+    const promptKey = `provision:${o.passage}:${o.sauvegarde}`;
+    const dejaLa = await prisma.llmCall.findFirst({
+      where: { promptKey, outcome: "provision", runId: { in: runs } },
+      select: { id: true },
+    });
+    if (dejaLa !== null) continue;
+    await prisma.llmCall.create({
+      data: {
+        runId: run.id,
+        promptKey,
+        model: "provision",
+        request: "",
+        response: "",
+        durationMs: 0,
+        mode: "api",
+        outcome: "provision",
+        reservedUsd: nanoVersDecimal(montantNano),
+      },
+    });
+    ajoutees += 1;
+  }
+  return ajoutees;
+}
+
+export type GardeDepenseAvecEnveloppe = GardeDepense & {
+  /** La dépense totale mesurée AVANT le dump d'une sauvegarde vérifiée : la base de l'enveloppe. */
+  noterSauvegarde(depenseNano: bigint): void;
+};
+
 export function creerGardeDepense(
   prisma: PrismaClient,
   options: OptionsGardeDepense,
-): GardeDepense {
+): GardeDepenseAvecEnveloppe {
+  let depenseALaSauvegarde: bigint | null = null;
   const maintenant = options.now ?? ((): Date => new Date());
   let dernierRefus: MotifGarde | null = null;
 
@@ -116,67 +204,98 @@ export function creerGardeDepense(
     return erreur;
   };
 
+  const reserverUneFois = async (demande: DemandeReserve): Promise<string> =>
+    prisma.$transaction(
+      async (tx) => {
+        // Sérialise les appels du même livre : le verrou tient jusqu'à la fin de la transaction.
+        await tx.$queryRaw`SELECT id FROM "Book" WHERE id = ${options.bookId} FOR UPDATE`;
+
+        if (demande.runId === undefined) throw erreurMotif("reserve_impossible");
+        const run = await tx.pipelineRun.findFirst({
+          where: { id: demande.runId, bookId: options.bookId },
+          select: { maxCostUsd: true },
+        });
+        if (run === null) throw erreurMotif("reserve_impossible");
+        if (run.maxCostUsd === null) throw erreurMotif("plafond_absent");
+
+        const langue = langueDeLEtape(null, demande.stepKey ?? null);
+        // Français : le plafond du run. Autre langue : son propre plafond, plus bas.
+        let plafond =
+          langue === "fr" ? decimalVersNano(run.maxCostUsd.toString()) : PLAFOND_LANGUE_DEFAUT_NANO;
+        if (plafond === null) throw erreurMotif("reserve_impossible");
+        if (options.enveloppe !== undefined && options.enveloppe < plafond) {
+          plafond = options.enveloppe;
+        }
+        const parLangue = await depenseParLangue(tx, options.bookId);
+        const depense = parLangue.get(langue) ?? 0n;
+        if (depense + demande.montantMax > plafond) {
+          throw erreurPlafond(plafond, depense, demande.montantMax);
+        }
+
+        if (options.sauvegarde !== undefined) {
+          let total = 0n;
+          for (const nano of parLangue.values()) total += nano;
+          const depuis = total - (depenseALaSauvegarde ?? 0n);
+          const limite = options.sauvegarde.limiteNano ?? ENVELOPPE_SAUVEGARDE_NANO;
+          if (depuis > 0n && depuis + demande.montantMax > limite) {
+            throw new SauvegardeRequise();
+          }
+        }
+
+        const ligne = await tx.llmCall.create({
+          data: {
+            runId: demande.runId,
+            stepKey: demande.stepKey ?? null,
+            promptKey: demande.promptKey,
+            model: demande.model,
+            request: "",
+            response: "",
+            durationMs: 0,
+            mode: "api",
+            compte: COMPTES.has(demande.compte) ? demande.compte : null,
+            language: langue,
+            reservedUsd: nanoVersDecimal(demande.montantMax),
+            outcome: "reservee",
+          },
+          select: { id: true },
+        });
+        return ligne.id;
+      },
+      { maxWait: TRANSACTION_MAX_WAIT_MS, timeout: TRANSACTION_TIMEOUT_MS },
+    );
+
   return {
     get dernierRefus() {
       return dernierRefus;
+    },
+
+    noterSauvegarde(depenseNano: bigint): void {
+      depenseALaSauvegarde = depenseNano;
     },
 
     async reserver(demande: DemandeReserve): Promise<string> {
       if (options.echeance !== undefined && maintenant() > options.echeance) {
         throw refuser(erreurMotif("echeance"));
       }
-      try {
-        return await prisma.$transaction(
-          async (tx) => {
-            // Sérialise les appels du même livre : le verrou tient jusqu'à la fin de la transaction.
-            await tx.$queryRaw`SELECT id FROM "Book" WHERE id = ${options.bookId} FOR UPDATE`;
-
-            if (demande.runId === undefined) throw erreurMotif("reserve_impossible");
-            const run = await tx.pipelineRun.findFirst({
-              where: { id: demande.runId, bookId: options.bookId },
-              select: { maxCostUsd: true },
-            });
-            if (run === null) throw erreurMotif("reserve_impossible");
-            if (run.maxCostUsd === null) throw erreurMotif("plafond_absent");
-
-            const langue = langueDeLEtape(null, demande.stepKey ?? null);
-            // Français : le plafond du run. Autre langue : son propre plafond, plus bas.
-            let plafond =
-              langue === "fr"
-                ? decimalVersNano(run.maxCostUsd.toString())
-                : PLAFOND_LANGUE_DEFAUT_NANO;
-            if (plafond === null) throw erreurMotif("reserve_impossible");
-            if (options.enveloppe !== undefined && options.enveloppe < plafond) {
-              plafond = options.enveloppe;
+      for (let tour = 1; ; tour += 1) {
+        try {
+          return await reserverUneFois(demande);
+        } catch (erreur) {
+          if (erreur instanceof SauvegardeRequise && options.sauvegarde !== undefined) {
+            // Hors transaction : le verrou du livre est libre pendant que la sauvegarde se fait.
+            let sauvee = false;
+            if (tour < TOURS_SAUVEGARDE_MAX) {
+              try {
+                sauvee = await options.sauvegarde.demander();
+              } catch {
+                sauvee = false;
+              }
             }
-            const depense = (await depenseParLangue(tx, options.bookId)).get(langue) ?? 0n;
-            if (depense + demande.montantMax > plafond) {
-              throw erreurPlafond(plafond, depense, demande.montantMax);
-            }
-
-            const ligne = await tx.llmCall.create({
-              data: {
-                runId: demande.runId,
-                stepKey: demande.stepKey ?? null,
-                promptKey: demande.promptKey,
-                model: demande.model,
-                request: "",
-                response: "",
-                durationMs: 0,
-                mode: "api",
-                compte: COMPTES.has(demande.compte) ? demande.compte : null,
-                language: langue,
-                reservedUsd: nanoVersDecimal(demande.montantMax),
-                outcome: "reservee",
-              },
-              select: { id: true },
-            });
-            return ligne.id;
-          },
-          { maxWait: TRANSACTION_MAX_WAIT_MS, timeout: TRANSACTION_TIMEOUT_MS },
-        );
-      } catch (erreur) {
-        throw refuser(erreur instanceof ErreurGarde ? erreur : erreurMotif("reserve_impossible"));
+            if (sauvee) continue;
+            throw refuser(erreurMotif("reserve_impossible"));
+          }
+          throw refuser(erreur instanceof ErreurGarde ? erreur : erreurMotif("reserve_impossible"));
+        }
       }
     },
 

@@ -66,6 +66,26 @@ export interface Moteur {
   compterProgres(runId: string): Promise<number>;
 }
 
+/**
+ * La sauvegarde automatique d'un passage (3.2-b, D-194). Facultative : sans elle, le pilote se
+ * comporte comme en 3.1 (les tests du déroulé n'ont pas besoin d'archive).
+ */
+export interface PortSauvegarde {
+  /** AVANT le premier appel : première sauvegarde (livre neuf) puis marque d'ouverture. Échec = aucun appel. */
+  ouvrir(): Promise<void>;
+  /** Lance la sauvegarde toutes les 20 minutes. */
+  demarrer(): void;
+  /** Arrête le minuteur et attend la sauvegarde en cours. */
+  arreter(): Promise<void>;
+  /** Deux échecs de suite : le passage s'arrête proprement. */
+  abandonnee(): boolean;
+  /**
+   * Sauvegarde de fin (pause, relais, livre fini). `propre` : aucun appel en vol, l'ouverture du
+   * passage est alors fermée. Rend faux si la sauvegarde a échoué (même après ses essais).
+   */
+  sauvegarderFin(options: { finale: boolean; propre: boolean }): Promise<boolean>;
+}
+
 export interface DepsEcrireLivre {
   moteur: Moteur;
   garde: { dernierMotif(): MotifLivre | null; reinitialiser?(): void };
@@ -73,6 +93,8 @@ export interface DepsEcrireLivre {
   maintenant: () => number;
   /** `gh workflow run livre.yml` avec `passage`. */
   relayer: (passage: number) => Promise<void>;
+  /** Sauvegarde automatique (3.2-b). */
+  sauvegarde?: PortSauvegarde;
   /** Se résout à l'arrêt forcé (5 h 35). */
   force: Promise<void>;
   /** Attente en millisecondes (défaut : `setTimeout`) ; injectable pour les tests. */

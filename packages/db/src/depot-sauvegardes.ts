@@ -53,6 +53,17 @@ export interface DepotSauvegardes {
   supprimer(livre: string, nom: string): Promise<void>;
   /** Note qu'un passage s'ouvre au-dessus de `sauvegarde`, AVANT son premier appel payant. */
   marquerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void>;
+  /** 3.2-b : les ouvertures notées du livre, fermées ou non, dans l'ordre où elles ont été posées. */
+  listerOuvertures(livre: string): Promise<Ouverture[]>;
+  /** 3.2-b : ferme une ouverture (le passage a fini proprement). Inconnue = refus ; rejouée = sans effet. */
+  fermerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void>;
+}
+
+export interface Ouverture {
+  /** Nom de l'archive au-dessus de laquelle le passage s'est ouvert (`….tar.gz`). */
+  sauvegarde: string;
+  passage: number;
+  fermee: boolean;
 }
 
 function refus(message: string, details: Record<string, unknown> = {}): never {
@@ -98,6 +109,13 @@ function marqueOuverture(sauvegarde: string, passage: number): string {
   return `ouverture-${passage}-${sauvegarde.replace(/\.tar\.gz$/, "")}.json`;
 }
 
+function marqueFermeture(sauvegarde: string, passage: number): string {
+  return marqueOuverture(sauvegarde, passage).replace(/^ouverture-/, "fermeture-");
+}
+
+/** `ouverture-<passage>-<archive sans extension>.json` (ou `fermeture-…`) → ses parties. */
+const MARQUE = /^(ouverture|fermeture)-(\d+)-((?:sauvegarde|finale)-[A-Za-z0-9._-]+)\.json$/;
+
 const plusRecentD = (a: SauvegardeListee, b: SauvegardeListee) =>
   b.creeLe.getTime() - a.creeLe.getTime() || (a.nom < b.nom ? 1 : -1);
 
@@ -107,7 +125,10 @@ export class DepotMemoire implements DepotSauvegardes {
   /** Pannes à provoquer dans les tests. */
   readonly pannes = { deposer: false, corrompreTelechargement: false };
   private readonly fichiers = new Map<string, Map<string, { donnees: Buffer; creeLe: Date }>>();
-  private readonly marques = new Map<string, { sauvegarde: string; passage: number }[]>();
+  private readonly marques = new Map<
+    string,
+    { sauvegarde: string; passage: number; fermee: boolean }[]
+  >();
   private readonly prive: boolean;
   private readonly now: () => Date;
 
@@ -177,13 +198,32 @@ export class DepotMemoire implements DepotSauvegardes {
     if (l.some((m) => m.sauvegarde === sauvegarde && m.passage === passage)) {
       refus(`La marque d'ouverture du passage ${passage} existe déjà.`);
     }
-    l.push({ sauvegarde, passage });
+    l.push({ sauvegarde, passage, fermee: false });
     this.marques.set(livre, l);
+  }
+
+  async listerOuvertures(livre: string): Promise<Ouverture[]> {
+    verifierLivre(livre);
+    return (this.marques.get(livre) ?? []).map((m) => ({ ...m }));
+  }
+
+  async fermerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void> {
+    this.exigerPrive();
+    verifierLivre(livre);
+    marqueOuverture(sauvegarde, passage);
+    const marque = (this.marques.get(livre) ?? []).find(
+      (m) => m.sauvegarde === sauvegarde && m.passage === passage,
+    );
+    if (!marque) refus(`Aucune ouverture du passage ${passage} sur ${sauvegarde} à fermer.`);
+    marque.fermee = true;
   }
 
   /** Marques d'ouverture enregistrées (tests). */
   ouvertures(livre: string): { sauvegarde: string; passage: number }[] {
-    return [...(this.marques.get(livre) ?? [])];
+    return (this.marques.get(livre) ?? []).map(({ sauvegarde, passage }) => ({
+      sauvegarde,
+      passage,
+    }));
   }
 }
 
@@ -501,6 +541,45 @@ export class DepotGitHub implements DepotSauvegardes {
         await this.televerser(livre, fichier, nom);
       } catch (erreur) {
         // Commande rejouée après un arrêt brutal : si la marque est déjà là, c'est un succès.
+        if (!(await this.pieceExiste(livre, nom))) throw erreur;
+      }
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+
+  async listerOuvertures(livre: string): Promise<Ouverture[]> {
+    const id = await this.release(livre, false);
+    if (id === undefined) return [];
+    const pieces = await this.assets(id);
+    const fermees = new Set<string>();
+    const ouvertes: { sauvegarde: string; passage: number }[] = [];
+    for (const piece of pieces) {
+      const m = MARQUE.exec(piece.name);
+      if (m === null) continue;
+      const sauvegarde = `${m[3]}.tar.gz`;
+      const passage = Number(m[2]);
+      if (m[1] === "fermeture") fermees.add(`${passage}|${sauvegarde}`);
+      else ouvertes.push({ sauvegarde, passage });
+    }
+    return ouvertes.map((o) => ({ ...o, fermee: fermees.has(`${o.passage}|${o.sauvegarde}`) }));
+  }
+
+  async fermerOuverture(livre: string, sauvegarde: string, passage: number): Promise<void> {
+    const nom = marqueFermeture(sauvegarde, passage);
+    const ouverture = marqueOuverture(sauvegarde, passage);
+    await this.exigerPrive();
+    if (!(await this.pieceExiste(livre, ouverture))) {
+      refus(`Aucune ouverture du passage ${passage} sur ${sauvegarde} à fermer.`);
+    }
+    const scratch = await mkdtemp(join(tmpdir(), "bookforge-fermeture-"));
+    try {
+      const fichier = join(scratch, nom);
+      await writeFile(fichier, `${JSON.stringify({ version: 1, livre, sauvegarde, passage })}\n`);
+      try {
+        await this.televerser(livre, fichier, nom);
+      } catch (erreur) {
+        // Fermeture rejouée après un arrêt brutal : si la marque est déjà là, c'est un succès.
         if (!(await this.pieceExiste(livre, nom))) throw erreur;
       }
     } finally {

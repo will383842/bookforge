@@ -13,6 +13,7 @@ export {
   restaurerLivre as restaurerLivreDepuisSauvegarde,
   verifierArchiveLivre,
   manifesteLivreSchema,
+  executer,
   type ManifesteLivre,
 } from "./etat-livre";
 export * from "./depot-sauvegardes";

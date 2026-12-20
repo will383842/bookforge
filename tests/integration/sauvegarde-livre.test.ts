@@ -1,0 +1,574 @@
+/**
+ * LA SAUVEGARDE AUTOMATIQUE ET L'ENVELOPPE DE DÉPENSE contre une vraie base (tâche 3.2-b, D-194).
+ * Tests écrits AVANT le code. Aucun appel payant, aucun réseau : le dépôt est en mémoire, mais
+ * le dump, l'archive, la restauration et la garde d'argent sont les vrais.
+ *
+ * Le dump passe par `docker compose exec` quand le contrôle complet le permet ; sinon (poste sans
+ * Docker) par un `pg_dump`/`psql` de la machine, vers la même base de test. Sans l'un ni l'autre,
+ * chaque test est IGNORÉ avec sa raison : la porte de `gate.yml` exige qu'il ne le soit pas.
+ *
+ * Prouvé : coupure après l'appel + restauration + plafond toujours respecté ; deux coupures de
+ * suite = deux provisions ; sauvegarde pendant une écriture = restauration cohérente ; dernière
+ * archive abîmée = la précédente ; envoi coupé = aucune ancienne supprimée ; quatrième dépôt =
+ * trois restent plus la finale ; l'attente d'une sauvegarde se fait hors transaction.
+ */
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
+import { ErreurGarde, nanoVersDecimal, type GardeDepense } from "@bookforge/llm";
+import { createPaths, errorMessage, type BookForgePaths } from "@bookforge/shared";
+import {
+  DepotMemoire,
+  executer,
+  runSeeds,
+  type BackupOptions,
+  type PrismaClient,
+  type RunCommand,
+} from "@bookforge/db";
+import {
+  createTestClient,
+  dbPackageRoot,
+  ensureTestDatabase,
+  migrateTestDatabase,
+  resetTestDatabase,
+  testDatabaseUrl,
+} from "@bookforge/db/testing";
+import {
+  ajouterProvisions,
+  creerGardeDepense,
+  depenseIncertaine,
+  depenseTotaleNano,
+} from "../../apps/worker/src/garde-depense";
+import {
+  ENVELOPPE_SAUVEGARDE_NANO,
+  creerSauvegardeLivre,
+  type SauvegardeLivre,
+} from "../../scripts/lib/ecrire-livre";
+
+const REPO_ROOT = resolve(dbPackageRoot(), "..", "..");
+const COMMIT = "a".repeat(40);
+const D = 1_000_000_000n;
+
+let prisma: PrismaClient | undefined;
+let paths: BookForgePaths | undefined;
+let racine: string | undefined;
+let execDump: RunCommand | undefined;
+let indisponible: string | undefined;
+let compteur = 0;
+let personaId = "";
+let moldId = "";
+
+/** Un `pg_dump`/`psql` de la machine à la place de `docker compose exec` (poste sans Docker). */
+function execHote(url: string): RunCommand {
+  const u = new URL(url);
+  const reseau = ["--host", u.hostname, "--port", u.port || "5432"];
+  return (commande, args, options) => {
+    if (commande !== "docker") return executer(commande, args, options);
+    const i = args.findIndex((a) => a === "pg_dump" || a === "psql");
+    return executer(args[i]!, [...reseau, ...args.slice(i + 1)], options);
+  };
+}
+
+function sonde(commande: string, args: string[]): boolean {
+  try {
+    return spawnSync(commande, args, { stdio: "ignore", timeout: 20_000 }).status === 0;
+  } catch {
+    return false;
+  }
+}
+
+beforeAll(async () => {
+  const url = testDatabaseUrl();
+  if (!url) {
+    indisponible = "aucune base de test configurée (TEST_DATABASE_URL / DATABASE_URL).";
+    return;
+  }
+  if (!(await ensureTestDatabase())) {
+    indisponible = "base de test injoignable (docker compose up -d)";
+    return;
+  }
+  try {
+    migrateTestDatabase();
+    prisma = createTestClient();
+    await resetTestDatabase(prisma);
+    await runSeeds(prisma, { onWarning: () => {} });
+    personaId = (await prisma.authorPersona.findFirstOrThrow()).id;
+    moldId = (await prisma.mold.findUniqueOrThrow({ where: { key: "guide" } })).id;
+  } catch (erreur) {
+    indisponible = `socle de test indisponible : ${errorMessage(erreur)}`;
+    prisma = undefined;
+    return;
+  }
+  const docker = sonde("docker", ["compose", "exec", "-T", "postgres", "true"]);
+  if (docker) execDump = executer;
+  else if (sonde("pg_dump", ["--version"]) && sonde("psql", ["--version"]))
+    execDump = execHote(url);
+  else indisponible = "ni « docker compose » ni pg_dump/psql : pas de dump possible.";
+  racine = await mkdtemp(join(tmpdir(), "bookforge-sauvegarde-livre-"));
+  paths = createPaths(racine);
+  paths.ensureBaseDirs();
+}, 240_000);
+
+afterAll(async () => {
+  await prisma?.$disconnect();
+  if (racine) await rm(racine, { recursive: true, force: true });
+});
+
+function pret(ctx: TestContext): { db: PrismaClient; options: BackupOptions } {
+  if (indisponible !== undefined) ctx.skip(indisponible);
+  const url = testDatabaseUrl();
+  if (!prisma || !paths || !url || !execDump) throw new Error("socle non monté");
+  return { db: prisma, options: { paths, databaseUrl: url, repoRoot: REPO_ROOT, exec: execDump } };
+}
+
+/**
+ * Un livre dans une base propre : l'archive d'un livre exige que la base ne contienne que lui.
+ * Chaque test repart donc d'une base vidée puis réensemencée.
+ */
+async function livreEtRun(db: PrismaClient, plafond: string | null = "10.00") {
+  await resetTestDatabase(db);
+  await runSeeds(db, { onWarning: () => {} });
+  personaId = (await db.authorPersona.findFirstOrThrow()).id;
+  moldId = (await db.mold.findUniqueOrThrow({ where: { key: "guide" } })).id;
+  compteur += 1;
+  const book = await db.book.create({
+    data: {
+      id: `livre-sauvegarde-${compteur}`,
+      title: `Livre sauvegarde n°${compteur}`,
+      personaId,
+      moldId,
+      audience: "grand-public",
+      sliders: { technicite: 40, ton: 55, densite: 50, humour: 25 },
+      brand: "aucune",
+      targetWords: 5_000,
+      forcedChapters: 3,
+      locales: ["fr"],
+      formats: ["ebook"],
+      status: "draft",
+      launchBrief: { mode: "api" },
+    },
+  });
+  const run = await db.pipelineRun.create({
+    data: {
+      bookId: book.id,
+      kind: "full",
+      scope: {},
+      plan: { steps: [] },
+      status: "running",
+      ...(plafond === null ? {} : { maxCostUsd: plafond }),
+    },
+  });
+  return { livre: book.id, runId: run.id };
+}
+
+/** Un « appel payé » : réserve puis solde. Rend ce qui a été réellement dépensé. */
+async function payer(garde: GardeDepense, runId: string, reserve: bigint, cout: bigint) {
+  const id = await garde.reserver({
+    runId,
+    stepKey: "E3:chapitre:1",
+    promptKey: "E3-test",
+    compte: "A",
+    model: "claude-sonnet-5-5",
+    montantMax: reserve,
+  });
+  await garde.solder(id, {
+    cout,
+    jetons: {
+      inputTokens: 1,
+      outputTokens: 1,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+    } as never,
+    recherchesWeb: 0,
+    dureeMs: 1,
+  });
+  return cout;
+}
+
+/** La machine est perdue : plus aucune donnée dans la base (le dépôt, lui, survit). */
+async function perdreLaMachine(db: PrismaClient): Promise<void> {
+  await resetTestDatabase(db);
+}
+
+function glue(
+  db: PrismaClient,
+  options: BackupOptions,
+  livre: string,
+  passage: number,
+  depot: DepotMemoire,
+  extra: Partial<Parameters<typeof creerSauvegardeLivre>[0]> = {},
+): SauvegardeLivre & { notees: bigint[] } {
+  const notees: bigint[] = [];
+  const s = creerSauvegardeLivre({
+    prisma: db,
+    livre,
+    passage,
+    commit: COMMIT,
+    depot,
+    options,
+    paiement: async () => "api",
+    noterSauvegarde: (n) => notees.push(n),
+    attendre: async () => {},
+    ...extra,
+  });
+  return Object.assign(s, { notees });
+}
+
+describe("sauvegarde automatique : coupure, restauration, plafond", () => {
+  it("coupure APRÈS l'appel : la restauration ne perd pas de plafond (la provision couvre la dépense perdue)", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "10.00");
+    const depot = new DepotMemoire();
+
+    // Passage 1 : livre tout neuf → Release et première sauvegarde AVANT le premier appel.
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    expect((await depot.lister(livre)).length).toBe(1);
+    expect(depot.ouvertures(livre)).toHaveLength(1);
+    const garde1 = creerGardeDepense(db, { bookId: livre });
+    const reellementDepense = await payer(garde1, runId, 3n * D, 3n * D);
+
+    // La machine meurt AVANT toute nouvelle sauvegarde : les 3 $ ne sont plus nulle part.
+    await perdreLaMachine(db);
+
+    // Passage 2 : reprise.
+    const p2 = glue(db, options, livre, 2, depot);
+    const reprise = await p2.reprendre({ dejaCommence: true });
+    expect(reprise.provisions).toBe(1);
+    // La base restaurée ignore les 3 $ mais porte la provision : le connu couvre le réel.
+    const connu = await depenseTotaleNano(db, livre);
+    expect(connu).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+    expect(connu >= reellementDepense).toBe(true);
+    expect(await depenseIncertaine(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+
+    // Le plafond (10 $) tient : 6 $ connus + 5 $ = refus ; 6 $ connus + 3 $ = passe.
+    const garde2 = creerGardeDepense(db, { bookId: livre });
+    const refus = await garde2
+      .reserver({
+        runId,
+        stepKey: "E3:chapitre:2",
+        promptKey: "E3-test",
+        compte: "A",
+        model: "claude-sonnet-5-5",
+        montantMax: 5n * D,
+      })
+      .catch((e: unknown) => e);
+    expect(refus).toBeInstanceOf(ErreurGarde);
+    expect((refus as ErreurGarde).motifGarde).toBe("plafond");
+    await expect(payer(garde2, runId, 3n * D, 3n * D)).resolves.toBe(3n * D);
+  }, 240_000);
+
+  it("deux coupures de suite = deux provisions, jamais deux fois la même", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    await glue(db, options, livre, 1, depot).ouvrir(); // passage 1 : ouvre, puis meurt
+    await perdreLaMachine(db);
+
+    const p2 = glue(db, options, livre, 2, depot);
+    expect((await p2.reprendre({ dejaCommence: true })).provisions).toBe(1);
+    await p2.ouvrir(); // passage 2 : ouvre, puis meurt aussi
+    await perdreLaMachine(db);
+
+    const p3 = glue(db, options, livre, 3, depot);
+    expect((await p3.reprendre({ dejaCommence: true })).provisions).toBe(1);
+    // Deux ouvertures non fermées de suite : deux provisions de 6 $ dans la base.
+    expect(await depenseIncertaine(db, livre)).toBe(2n * ENVELOPPE_SAUVEGARDE_NANO);
+    const lignes = await db.llmCall.count({ where: { outcome: "provision" } });
+    expect(lignes).toBe(2);
+  }, 300_000);
+
+  it("une provision n'est ajoutée qu'une fois par ouverture", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const ouvertures = [
+      { sauvegarde: "sauvegarde-x-2026-12-19T100000-p1.tar.gz", passage: 1, fermee: false },
+    ];
+    expect(await ajouterProvisions(db, livre, ouvertures)).toBe(1);
+    expect(await ajouterProvisions(db, livre, ouvertures)).toBe(0);
+    const ligne = await db.llmCall.findFirstOrThrow({ where: { outcome: "provision", runId } });
+    expect(ligne.costUsd).toBeNull();
+    expect(ligne.reservedUsd?.toString()).toBe("6");
+    expect(ligne.request).toBe("");
+  });
+
+  it("un passage qui finit proprement ferme son ouverture : plus de provision", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    expect(await p1.sauvegarderFin({ finale: false, propre: true })).toBe(true);
+    expect((await depot.listerOuvertures(livre)).every((o) => o.fermee)).toBe(true);
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot);
+    expect((await p2.reprendre({ dejaCommence: true })).provisions).toBe(0);
+  }, 240_000);
+
+  it("une fin NON propre (appel en vol) ne ferme rien : si la fin est illisible, la provision revient", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    expect(await p1.sauvegarderFin({ finale: false, propre: false })).toBe(true);
+    expect((await depot.listerOuvertures(livre)).some((o) => !o.fermee)).toBe(true);
+  }, 240_000);
+
+  it("dernière archive abîmée = la précédente est utilisée, et son ouverture est provisionnée", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir(); // B1 + ouverture (B1, 1)
+    expect(await p1.sauvegarderFin({ finale: false, propre: false })).toBe(true); // B2, non fermée
+    const [recente, ancienne] = await depot.lister(livre);
+    expect(ancienne).toBeDefined();
+
+    // B2 est abîmée au téléchargement.
+    const abimee = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "telecharger") {
+          return async (l: string, nom: string, dest: string) => {
+            if (nom === recente!.nom) return writeFile(dest, "pas une archive");
+            return cible.telecharger(l, nom, dest);
+          };
+        }
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, abimee);
+    const reprise = await p2.reprendre({ dejaCommence: true });
+    expect(reprise.nom).toBe(ancienne!.nom);
+    expect(reprise.avertissements.length).toBeGreaterThan(0);
+    // L'ouverture (B1, 1) est sur la restaurée : une provision.
+    expect(reprise.provisions).toBe(1);
+  }, 300_000);
+
+  it("aucune archive valide alors que le livre a commencé : arrêt, jamais un départ de zéro", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    await glue(db, options, livre, 1, depot).ouvrir();
+    await perdreLaMachine(db);
+    depot.pannes.corrompreTelechargement = true;
+    await expect(
+      glue(db, options, livre, 2, depot).reprendre({ dejaCommence: true }),
+    ).rejects.toThrow();
+  }, 240_000);
+
+  it("forfait : rien ne se paie, donc aucune provision", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    await glue(db, options, livre, 1, depot, { paiement: async () => "forfait" }).ouvrir();
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot, { paiement: async () => "forfait" });
+    expect((await p2.reprendre({ dejaCommence: true })).provisions).toBe(0);
+  }, 240_000);
+});
+
+describe("sauvegarde automatique : dépôt", () => {
+  it("livre tout neuf : la première sauvegarde est déposée AVANT la marque d'ouverture", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db);
+    const depot = new DepotMemoire();
+    const ordre: string[] = [];
+    const espion = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        if (typeof v !== "function") return v;
+        return (...a: unknown[]) => {
+          if (cle === "deposer" || cle === "marquerOuverture") ordre.push(String(cle));
+          return (v as (...x: unknown[]) => unknown).apply(cible, a);
+        };
+      },
+    }) as DepotMemoire;
+    await glue(db, options, livre, 1, espion).ouvrir();
+    expect(ordre).toEqual(["deposer", "marquerOuverture"]);
+  }, 240_000);
+
+  it("la marque d'ouverture échoue : l'ouverture échoue, donc aucun appel ne peut partir", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db);
+    const depot = new DepotMemoire();
+    const casse = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "marquerOuverture") return async () => Promise.reject(new Error("réseau"));
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+    await expect(glue(db, options, livre, 1, casse).ouvrir()).rejects.toThrow();
+  }, 240_000);
+
+  it("envoi coupé : aucune ancienne sauvegarde n'est supprimée", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db);
+    const depot = new DepotMemoire();
+    const p = glue(db, options, livre, 1, depot);
+    await p.ouvrir();
+    for (let i = 0; i < 2; i += 1)
+      expect(await p.sauvegarderFin({ finale: false, propre: false })).toBe(true);
+    const avant = (await depot.lister(livre)).map((s) => s.nom);
+    expect(avant).toHaveLength(3);
+    depot.pannes.deposer = true;
+    expect(await p.sauvegarderFin({ finale: false, propre: false })).toBe(false);
+    expect((await depot.lister(livre)).map((s) => s.nom)).toEqual(avant);
+  }, 300_000);
+
+  it("quatrième dépôt : trois ordinaires restent, plus la finale, qui n'est jamais supprimée", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db);
+    const depot = new DepotMemoire();
+    const p = glue(db, options, livre, 1, depot);
+    await p.ouvrir();
+    expect(await p.sauvegarderFin({ finale: true, propre: true })).toBe(true);
+    for (let i = 0; i < 3; i += 1)
+      expect(await p.sauvegarderFin({ finale: false, propre: false })).toBe(true);
+    const liste = await depot.lister(livre);
+    expect(liste.filter((s) => !s.finale)).toHaveLength(3);
+    expect(liste.filter((s) => s.finale)).toHaveLength(1);
+  }, 400_000);
+
+  it("sauvegarde pendant une écriture : la restauration est cohérente (aucune ligne à moitié écrite)", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "1000.00");
+    const depot = new DepotMemoire();
+    const p = glue(db, options, livre, 1, depot);
+    await p.ouvrir();
+    const garde = creerGardeDepense(db, { bookId: livre });
+    let continuer = true;
+    const ecrivain = (async () => {
+      while (continuer) await payer(garde, runId, 2n * D, 1n * D);
+    })();
+    const sauvee = await p.sauvegarderFin({ finale: false, propre: false });
+    continuer = false;
+    await ecrivain;
+    expect(sauvee).toBe(true);
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot);
+    await p2.reprendre({ dejaCommence: true });
+    const lignes = await db.llmCall.findMany({ where: { reservedUsd: { not: null } } });
+    for (const l of lignes.filter((x) => x.outcome !== "provision")) {
+      // `reservee` = pas de coût ; `soldee` = un coût : jamais l'un sans l'autre.
+      expect(l.outcome === "soldee" ? l.costUsd !== null : l.costUsd === null).toBe(true);
+    }
+  }, 300_000);
+});
+
+describe("enveloppe de dépense : 6 $ depuis la dernière sauvegarde vérifiée", () => {
+  const demande = (runId: string, montantMax: bigint) => ({
+    runId,
+    stepKey: "E3:chapitre:1",
+    promptKey: "E3-test",
+    compte: "A",
+    model: "claude-sonnet-5-5",
+    montantMax,
+  });
+
+  it("au-delà de 6 $, la garde demande une sauvegarde, attend HORS transaction, puis continue", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    let demandes = 0;
+    let verrouLibre = false;
+    const garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: {
+        demander: async () => {
+          demandes += 1;
+          // Pendant l'attente, le verrou du livre doit être LIBRE (sinon tout le livre se bloque).
+          await db.$transaction(
+            async (tx) => {
+              await tx.$queryRaw`SELECT id FROM "Book" WHERE id = ${livre} FOR UPDATE NOWAIT`;
+              verrouLibre = true;
+            },
+            { timeout: 5_000 },
+          );
+          garde.noterSauvegarde(await depenseTotaleNano(db, livre));
+          return true;
+        },
+      },
+    });
+    garde.noterSauvegarde(0n);
+    await payer(garde, runId, 4n * D, 4n * D);
+    expect(demandes).toBe(0);
+    // 4 $ depuis la sauvegarde + 3 $ = 7 $ > 6 $ : sauvegarde d'abord.
+    await payer(garde, runId, 3n * D, 3n * D);
+    expect(demandes).toBe(1);
+    expect(verrouLibre).toBe(true);
+    expect(await depenseTotaleNano(db, livre)).toBe(7n * D);
+  });
+
+  it("sauvegarde impossible : aucun appel, aucune réserve écrite (`reserve_impossible`)", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: { demander: async () => false },
+    });
+    garde.noterSauvegarde(0n);
+    await payer(garde, runId, 4n * D, 4n * D);
+    const refus = await garde.reserver(demande(runId, 3n * D)).catch((e: unknown) => e);
+    expect(refus).toBeInstanceOf(ErreurGarde);
+    expect((refus as ErreurGarde).motifGarde).toBe("reserve_impossible");
+    expect(garde.dernierRefus).toBe("reserve_impossible");
+    expect(await depenseTotaleNano(db, livre)).toBe(4n * D);
+  });
+
+  it("une seule réserve plus grande que l'enveloppe passe quand rien n'est en attente de sauvegarde", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: { demander: async () => false },
+    });
+    garde.noterSauvegarde(0n);
+    await expect(garde.reserver(demande(runId, 8n * D))).resolves.toEqual(expect.any(String));
+  });
+
+  it("le plafond du run passe avant l'enveloppe : plafond atteint = refus `plafond`, sans sauvegarde", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "5.00");
+    let demandes = 0;
+    const garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: {
+        demander: async () => {
+          demandes += 1;
+          return true;
+        },
+      },
+    });
+    garde.noterSauvegarde(0n);
+    const refus = await garde.reserver(demande(runId, 7n * D)).catch((e: unknown) => e);
+    expect((refus as ErreurGarde).motifGarde).toBe("plafond");
+    expect(demandes).toBe(0);
+  });
+
+  it("une provision compte dans le plafond, comme une réserve", async (ctx) => {
+    const { db } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "10.00");
+    await db.llmCall.create({
+      data: {
+        runId,
+        promptKey: "provision",
+        model: "provision",
+        request: "",
+        response: "",
+        durationMs: 0,
+        mode: "api",
+        outcome: "provision",
+        reservedUsd: nanoVersDecimal(ENVELOPPE_SAUVEGARDE_NANO),
+      },
+    });
+    expect(await depenseTotaleNano(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+    const garde = creerGardeDepense(db, { bookId: livre });
+    const refus = await garde.reserver(demande(runId, 5n * D)).catch((e: unknown) => e);
+    expect((refus as ErreurGarde).motifGarde).toBe("plafond");
+  });
+});
