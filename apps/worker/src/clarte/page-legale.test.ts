@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { composerPageLegale, type DonneesLegales } from "./page-legale.js";
+import { markdownToXhtml } from "../../../../packages/fabrication/src/epub/xhtml.js";
+import {
+  composerPageLegale,
+  echapperMarkdown,
+  isbnValide,
+  type DonneesLegales,
+} from "./page-legale.js";
 
 const MENTION =
   "Texte généré avec l'assistance d'une intelligence artificielle, sous supervision humaine.";
@@ -14,6 +20,9 @@ const complet: DonneesLegales = {
   depotLegal: { mois: 12, annee: 2026 },
   prix: "14,90 €",
   impressionALaDemande: true,
+  imprimeur: "Imprimerie Exemple",
+  paysImpression: "France",
+  achevementTirage: { mois: 12, annee: 2026 },
   mentionIa: MENTION,
 };
 const nul = (r: ReturnType<typeof composerPageLegale>) => {
@@ -50,9 +59,19 @@ describe("composerPageLegale", () => {
       depotLegal: undefined,
       prix: undefined,
       impressionALaDemande: false,
+      imprimeur: undefined,
+      paysImpression: undefined,
+      achevementTirage: undefined,
     });
     expect(r.erreurs).toEqual([]);
-    expect(r.absents).toEqual(["adresse de l'éditeur", "ISBN", "dépôt légal", "prix"]);
+    expect(r.absents).toEqual([
+      "adresse de l'éditeur",
+      "ISBN",
+      "dépôt légal",
+      "prix",
+      "imprimeur ou pays d'impression",
+      "date d'achèvement du tirage",
+    ]);
     const c = nul(r).contenu;
     expect(c).not.toMatch(/ISBN|Dépôt légal|Prix|à venir|adresse|demande/i);
     expect(c).toContain("Éditions Exemple");
@@ -154,5 +173,66 @@ describe("composerPageLegale", () => {
 
   it("déterministe", () => {
     expect(composerPageLegale(complet)).toEqual(composerPageLegale({ ...complet }));
+  });
+
+  it("papier : imprimeur/pays et date d'achèvement absents sont signalés, sans bloquer", () => {
+    const r = composerPageLegale({
+      ...complet,
+      imprimeur: undefined,
+      paysImpression: undefined,
+      achevementTirage: undefined,
+    });
+    expect(r.page).not.toBeNull();
+    expect(r.absents).toEqual(["imprimeur ou pays d'impression", "date d'achèvement du tirage"]);
+    expect(composerPageLegale({ ...complet, paysImpression: undefined }).absents).toEqual([]);
+    expect(composerPageLegale({ ...complet, imprimeur: undefined }).absents).toEqual([]);
+  });
+
+  it("ebook : imprimeur et achèvement ne sont pas exigés", () => {
+    const r = composerPageLegale({
+      ...complet,
+      support: "ebook",
+      imprimeur: undefined,
+      paysImpression: undefined,
+      achevementTirage: undefined,
+    });
+    expect(r.absents).toEqual([]);
+  });
+
+  it("ISBN-13 : préfixe 978 ou 979 exigé", () => {
+    expect(isbnValide("9782070368228")).toBe(true);
+    expect(isbnValide("9791032305058")).toBe(true);
+    // clé de contrôle correcte mais préfixe 123
+    expect(isbnValide("1234567890128")).toBe(false);
+    expect(composerPageLegale({ ...complet, isbn: "1234567890128" }).page).toBeNull();
+  });
+});
+
+describe("échappement Markdown : le texte affiché reste identique", () => {
+  const texte = (md: string): string =>
+    markdownToXhtml(md)
+      .replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .trim();
+  it.each([
+    "Tom & Jerry",
+    "&amp; littéral",
+    "&lt;b&gt;",
+    "# Titre qui ressemble à un titre",
+    "## Deux",
+    "- tiret en début",
+    "+ plus en début",
+    "1. numéroté",
+    "12) numéroté",
+    "> citation",
+    "a * b _ c ` d",
+    "Fin # normale - normale",
+  ])("« %s »", (brut) => {
+    const affiche = texte(echapperMarkdown(brut));
+    expect(affiche).toBe(brut);
   });
 });

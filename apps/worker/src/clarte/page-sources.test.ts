@@ -154,4 +154,59 @@ describe("composerPageSources", () => {
     for (const permut of [[...faits].reverse(), [faits[2]!, faits[0]!, faits[3]!, faits[1]!]])
       expect(composerPageSources(permut, "fr")).toEqual(composerPageSources(faits, "fr"));
   });
+
+  it("même fait, verdict nul puis rendu : le verdict rendu est gardé, quel que soit l'ordre", () => {
+    for (const ordre of [
+      [fait("a", { verdict: null }), fait("a", { verdict: "confirme" })],
+      [fait("a", { verdict: "confirme" }), fait("a", { verdict: null })],
+    ]) {
+      const r = composerPageSources(ordre, "fr");
+      expect(r.erreurs).toEqual([]);
+      expect(r.page).not.toBeNull();
+    }
+  });
+
+  it("même fait, verdict nul seul : toujours bloquant", () => {
+    expect(composerPageSources([fait("a", { verdict: null })], "fr").erreurs.length).toBe(1);
+  });
+
+  it("deux faits de même adresse : renseignements de l'un ou de l'autre, sans dépendre de l'ordre", () => {
+    const a = fait("a", {
+      sourceUrl: "https://e.test/s",
+      sourceTitle: null,
+      sourceDate: "2024-01-01",
+    });
+    const b = fait("b", {
+      sourceUrl: "https://e.test/s",
+      sourceTitle: "Vrai titre",
+      sourceDate: null,
+    });
+    const r1 = composerPageSources([a, b], "fr");
+    const r2 = composerPageSources([b, a], "fr");
+    expect(r1).toEqual(r2);
+    const c = page(r1).contenu;
+    expect(c).toContain("Vrai titre");
+    expect(c).toContain("2024-01-01");
+    expect(c.split("\n").length).toBe(1);
+  });
+
+  it("deux faits de même adresse, renseignements différents : choix stable", () => {
+    const a = fait("a", { sourceUrl: "https://e.test/s", sourceTitle: "Titre B" });
+    const b = fait("b", { sourceUrl: "https://e.test/s", sourceTitle: "Titre A" });
+    expect(composerPageSources([a, b], "fr")).toEqual(composerPageSources([b, a], "fr"));
+  });
+
+  it("adresse avec identifiant ou mot de passe : jamais imprimée", () => {
+    for (const u of ["https://user:secret@e.test/x", "https://token@e.test/x"]) {
+      const r = composerPageSources([fait("a", { sourceUrl: u }), fait("b")], "fr");
+      const tout = JSON.stringify(r);
+      expect(tout).not.toMatch(/secret|token@|user:/);
+      expect(r.absents.join(" ")).toContain("« a »");
+    }
+  });
+
+  it("& dans un titre : même texte une fois converti", () => {
+    const c = page(composerPageSources([fait("a", { sourceTitle: "Tom & Jerry" })], "fr")).contenu;
+    expect(c).toContain("Tom \\& Jerry");
+  });
 });

@@ -133,4 +133,20 @@ describe("deduireDeclarationIa : cohérence texte et valeurs", () => {
   it("déterministe", () => {
     expect(ok(base)).toEqual(ok({ ...base }));
   });
+
+  it("aucune mention d'un contrôle humain : aucun fait enregistré ne la prouve", () => {
+    for (const langue of ["fr", "en"] as const)
+      for (const traduction of ["aucune", "ia"] as const) {
+        const r = ok({ ...base, langue, traduction, couverture: "ia", imagesInterieures: ["ia"] });
+        const tout = `${r.declaration.statement}\n${r.mentionLivre}`;
+        expect(tout).not.toMatch(/humain|human|supervis|dirigé|validé|judged|validated|directed/i);
+      }
+  });
+
+  it("chaque phrase est accordée en genre et en nombre (français)", () => {
+    const r = ok({ ...base, texte: "humain", couverture: "humain", traduction: "humain" });
+    expect(r.declaration.statement).toBe(
+      "Texte : non généré par IA. Images : non générées par IA. Traduction : non générée par IA.",
+    );
+  });
 });
