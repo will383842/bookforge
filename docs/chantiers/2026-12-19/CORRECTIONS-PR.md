@@ -1118,3 +1118,29 @@ Quatre relectures : une OUI, trois NON. Migration, sauvegardes et ancienne chaî
 **Test général** : engendrer au moins 2 000 lignes à partir de gabarits (date, quantité, lexique du temps, français et anglais) et vérifier que toute correction acceptée qui change une date donne exactement la date d'un fait. Graine fixe, aucune dépendance nouvelle.
 
 **Reste du troisième passage** : ajouter le test de borne du point 9 (`g.debut <= cand.fin`, qui rougit avec `<`). D-190 est réécrite en une seule version. Le module n'est toujours branché nulle part.
+
+## PR 64, deuxième passage
+
+Relecture Opus de `09868f24` : points 2, 4, 5, 6, 7, 10, 11 bons. Trois défauts bloquants rejoués avec des juges simulés, plus trois mineurs. Cause commune : `accordPourLeTexte` conclut dès qu'un accord existe et qu'aucun refus ne porte sur le texte courant.
+
+**Arbitrage du pilote.** Tout ce qui suit vaut pour `clarte-1` seulement ; l'ancienne chaîne reste strictement identique.
+
+1. **Règle fermée : l'état de chaque juge BLOQUANT**, calculé par UNE fonction pure testée :
+   - `accepte` : son dernier verdict sur l'empreinte du texte courant a passé ou porte l'accord de Will ; ou, sans verdict sur ce texte, son dernier verdict (toutes empreintes) a passé.
+   - `refuse` : son dernier verdict (sur ce texte, sinon toutes empreintes) est un refus sans accord qui vaille pour le texte courant. Un accord donné sur un AUTRE texte ne vaut rien.
+   - `jamais_entendu` : aucun verdict.
+   - Seul l'accord donné sur un juge bloquant compte ; un accord sur `L-lecteur` ne change rien à la décision.
+2. **Quand conclure.** Tant que la dernière boucle permise n'est pas complète (tous les juges bloquants entendus), l'accord ne conclut JAMAIS : le flux normal reprend, les verdicts du même texte et de la même boucle sont repris sans repayer, un verdict accepté par Will y compte comme passé, et seuls les juges manquants sont appelés. Boucles épuisées et complètes : tous `accepte` → convergence avec `arbitrated: true` ; sinon arbitrage redemandé pour les seuls juges `refuse`, sans appel payé.
+3. **Jamais d'arbitrage sans bouton.** La liste des verdicts arbitrables vient de la même fonction pour le tribunal, la page qualité du Studio et `scripts/arbitrer-chapitre.ts`. Un accord périmé (texte changé depuis) redevient arbitrable. Chaque juge nommé dans une demande d'arbitrage doit avoir un verdict que l'écran ET le script savent accepter : à prouver par un test. Si le Studio ne peut pas importer la fonction du worker, la mettre dans un module pur de `packages/shared` (import relatif, jamais la racine côté navigateur).
+4. **M1** : en `clarte-1`, la W3 de fin de boucle a une clé distincte de la W3 d'entrée ; une coupure sur elle la fait rejouer avant de rejuger.
+5. **M2** : réglé par le point 3 (version restaurée d'une boucle antérieure : même réponse à l'écran et dans le script).
+6. **M3** : réglé par le point 2 (texte réécrit après l'accord : il est rejugé).
+7. **`readingContract`** : l'écart est ACCEPTÉ. L12 et `L-lecteur` lisent le texte seul, comme un vrai lecteur. Retirer « à confirmer » de D-196.
+8. **`runRejudgeDiff`** : vérifier s'il pose `paused_user` en cours de passage ; si oui et si `clarte-1` peut y arriver, même correction qu'au point 5 du premier passage ; sinon l'écrire dans D-196.
+
+**Tests rouges d'abord**, sur `runChapterTribunal` avec juges et base simulés :
+- B1 : boucle 1, L12 passe, H refuse, quota sur X ; OUI sur H ; reprise → X, V appelés, pas de convergence avant.
+- B2 : boucles épuisées, H et V refusent, texte retouché ; OUI sur V seul → H redemandé. Même cas avec un OUI sur `L-lecteur` seul → H et V redemandés.
+- B3 : OUI sur H, puis texte changé → arbitrage redemandé, ET un verdict arbitrable existe pour l'écran et pour le script ; le second OUI fait converger.
+- M1, M2, M3, un test chacun.
+- Un test général : toutes les combinaisons d'états de trois juges (passé, refusé, accepté sur ce texte, accepté sur un autre texte, jamais entendu) et de boucle (en cours, épuisée) ; invariants : jamais de convergence avec un juge bloquant refusé ou jamais entendu ; jamais d'arbitrage sans verdict arbitrable.
