@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FactCheckReport, FactFinding } from "@bookforge/shared";
+import { factCheckReportSchema, type FactCheckReport, type FactFinding } from "@bookforge/shared";
 import { appliquerEditions, extraireEditions } from "../edits.js";
 import type { FaitPourPrompt } from "./faits.js";
 import {
@@ -61,13 +61,15 @@ const LIVRE = [
 
 describe("preparerCorrections : le défaut de W5", () => {
   it("témoin : extraireEditions ignore le rapport, preparerCorrections le corrige", () => {
-    const r = rapport([
-      constat({
-        claim: "La tour mesure 273 mètres de haut.",
-        factId: "f1",
-        suggestedText: "La tour mesure 237 mètres de haut.",
-      }),
-    ]);
+    const r = factCheckReportSchema.parse(
+      rapport([
+        constat({
+          claim: "La tour mesure 273 mètres de haut.",
+          factId: "f1",
+          suggestedText: "La tour mesure 237 mètres de haut.",
+        }),
+      ]),
+    );
     expect(extraireEditions(r)).toEqual([]);
     const plan = preparerCorrections(r, LIVRE, FAITS, "fr");
     expect(plan.corrections).toHaveLength(1);
@@ -228,12 +230,15 @@ describe("localisation", () => {
   });
   it("une occurrence unique l'emporte sur location", () => {
     const plan = preparerCorrections(
-      rapport([{ ...f("chapitre 2"), claim: "Autre début.", suggestedText: "Autre début." }]),
+      rapport([{ ...f("chapitre 1"), claim: "Autre début.", suggestedText: "Autre début 6." }]),
       deux,
       faits,
       "fr",
     );
-    expect(plan.corrections[0]?.position ?? plan.nonCorriges[0]?.motif).toBeDefined();
+    expect(plan.nonCorriges).toEqual([]);
+    expect(plan.corrections).toHaveLength(1);
+    expect(plan.corrections[0]?.position).toBe(2);
+    expect(plan.corrections[0]?.edition.chapterId).toBe("2");
   });
   it("passage introuvable", () => {
     const plan = preparerCorrections(
@@ -811,5 +816,175 @@ describe("PR 56 point 9 : double application", () => {
     const plan = preparerCorrections(r, deja, faits, "fr");
     expect(plan.corrections).toEqual([]);
     expect(plan.nonCorriges[0]?.motif).toBe("sans-effet");
+  });
+});
+
+describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
+  const un = (
+    contenu: string,
+    surcharge: Partial<FactFinding> & { claim: string },
+    faits: FaitPourPrompt[] = FAITS,
+    langue = "fr",
+  ) => preparerCorrections(rapport([constat(surcharge)]), [piece(1, contenu)], faits, langue);
+
+  it("balise {{…}} dans le passage : zone protégée ; à côté d'elle, corrigé", () => {
+    const dans = un("Début. Il y a 273 pages {{fig:carte}} ici. Fin.", {
+      claim: "273 pages {{fig:carte}} ici.",
+      suggestedText: "237 pages ici.",
+    });
+    expect(dans.nonCorriges[0]?.motif).toBe("zone-protegee");
+    const cote = un(
+      "Début. Il y a 273 pages. Fin. {{fig:carte}}",
+      {
+        claim: "Il y a 273 pages.",
+        suggestedText: "Il y a 237 pages.",
+      },
+      [fait("f", "Il y a 237 pages.")],
+    );
+    expect(cote.corrections).toHaveLength(1);
+  });
+  it("balise proposée : zone protégée", () => {
+    const p = un(
+      "Début. Il y a 273 pages. Fin.",
+      {
+        claim: "Il y a 273 pages.",
+        suggestedText: "Il y a 237 pages {{fig:carte}}.",
+      },
+      [fait("f", "Il y a 237 pages.")],
+    );
+    expect(p.nonCorriges[0]?.motif).toBe("zone-protegee");
+  });
+  it("saut de ligne proposé : refusé", () => {
+    const p = un(
+      "Début. Il y a 273 pages. Fin.",
+      {
+        claim: "Il y a 273 pages.",
+        suggestedText: "Il y a 237 pages.\n\nNouveau paragraphe.",
+      },
+      [fait("f", "Il y a 237 pages. Nouveau paragraphe.")],
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("zone-protegee");
+  });
+  it("le champ date du fait fournit l'année et la date entière", () => {
+    const faits = [fait("f", "Ouverture du pont.", "2021-04-03")];
+    const p = un(
+      "Début. Il a ouvert en 2020. Fin.",
+      {
+        claim: "Il a ouvert en 2020.",
+        suggestedText: "Il a ouvert en 2021.",
+      },
+      faits,
+    );
+    expect(p.corrections).toHaveLength(1);
+    const q = un(
+      "Début. Il a ouvert en 2020. Fin.",
+      {
+        claim: "Il a ouvert en 2020.",
+        suggestedText: "Il a ouvert en 2022.",
+      },
+      faits,
+    );
+    expect(q.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("verifierCorrections : le nouveau texte présent mais l'ancien resté = echoue", () => {
+    const plan = {
+      corrections: [
+        {
+          position: 1,
+          edition: { chapterId: "1", before: "Il a 5 chats", after: "Il a 6 chats" },
+          constat: constat({ claim: "Il a 5 chats" }),
+        },
+      ],
+      nonCorriges: [],
+      avertissements: [],
+    };
+    const res = verifierCorrections(
+      plan,
+      [piece(1, "Il a 6 chats. Plus loin : Il a 5 chats.")],
+      "fr",
+    );
+    expect(res.etat).toBe("echoue");
+    expect(res.restants[0]?.motif).toBe("passage-introuvable");
+  });
+  it("positionsARelire : triées, sans doublon", () => {
+    const mk = (position: number, avant: string, apres: string) => ({
+      position,
+      edition: { chapterId: String(position), before: avant, after: apres },
+      constat: constat({ claim: avant }),
+    });
+    const plan = {
+      corrections: [
+        mk(3, "trois a", "trois b"),
+        mk(1, "un a", "un b"),
+        mk(3, "trois c", "trois d"),
+        mk(2, "deux a", "deux b"),
+      ],
+      nonCorriges: [],
+      avertissements: [],
+    };
+    const apres = [piece(3, "trois b trois d"), piece(1, "un b"), piece(2, "deux b")];
+    const res = verifierCorrections(plan, apres, "fr");
+    expect(res.etat).toBe("reussi");
+    expect(res.positionsARelire).toEqual([1, 2, 3]);
+  });
+  it("suppression après une abréviation : refusée", () => {
+    const p = un("Début. Il parle à Dr. Une phrase fausse. Fin.", {
+      claim: "Une phrase fausse.",
+      recommendation: "supprimer",
+    });
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.detail).toContain("abréviation");
+  });
+  it("une abréviation hors « M. » (« Dr. ») ne commence pas non plus une phrase", () => {
+    const livre = [piece(1, "Début. Le maire a salué Dr. Martin hier. Fin.")];
+    const p = preparerCorrections(
+      rapport([constat({ claim: "Martin", suggestedText: "Il", kind: "citation" })]),
+      livre,
+      FAITS,
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+  });
+  it("suppression d'un passage à initiale minuscule : refusée", () => {
+    const p = un("Début. une phrase fausse. Fin.", {
+      claim: "une phrase fausse.",
+      recommendation: "supprimer",
+    });
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.detail).toContain("majuscule");
+  });
+  it("suppression de plusieurs phrases à la fois : refusée", () => {
+    const p = un("Début. Phrase une. Phrase deux. Fin.", {
+      claim: "Phrase une. Phrase deux.",
+      recommendation: "supprimer",
+    });
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.detail).toContain("plusieurs phrases");
+  });
+  it("passage présent deux fois dans la même pièce : ambigu", () => {
+    const p = un(
+      "Début. Il a 5 chats. Milieu. Il a 5 chats. Fin.",
+      {
+        claim: "Il a 5 chats.",
+        suggestedText: "Il a 6 chats.",
+      },
+      [fait("f", "Il a 6 chats.")],
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("passage-ambigu");
+  });
+  it("le before posé est unique dans la pièce, même si le passage est une sous-chaîne répétée", () => {
+    const livre = [piece(1, "Début. Il a 15 chats. Il a 5 chats. Fin.")];
+    const plan = preparerCorrections(
+      rapport([constat({ claim: "5 chats.", suggestedText: "6 chats." })]),
+      livre,
+      [fait("f", "Il a 6 chats.")],
+      "fr",
+    );
+    expect(plan.corrections).toHaveLength(1);
+    const edition = plan.corrections[0]!.edition;
+    expect(livre[0]!.content.split(edition.before)).toHaveLength(2);
   });
 });

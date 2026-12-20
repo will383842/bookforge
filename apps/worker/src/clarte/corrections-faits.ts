@@ -13,6 +13,10 @@
  * - Supprimer une phrase peut laisser « Ce chiffre… » orphelin dans la suivante : d'où
  *   `positionsARelire`.
  * - Un mot à majuscule est comparé mot à mot, sans lemmatisation ni accords.
+ * - Une espace entre deux nombres est lue comme un seul nombre (« 1 200 ») : deux nombres
+ *   écrits de suite à trois chiffres passent pour un seul.
+ * - Les variantes typographiques ailleurs dans le livre ne sont pas signalées : seul le passage
+ *   cité est corrigé.
  */
 
 import type { FactCheckReport, FactFinding } from "@bookforge/shared";
