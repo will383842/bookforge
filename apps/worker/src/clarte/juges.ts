@@ -25,6 +25,7 @@ import {
 import type { RunContext } from "../context";
 import { faitsUtilisables, type FaitR2, type FaitR3 } from "./faits";
 import { histoiresDuLivre, type HistoireR4, type RecitAuteur } from "./histoires";
+import { nomAuteurAffiche } from "./controles-marque";
 
 /** Juges de CHAPITRE d'avant (docs/08 §3 : « ChapterVersion : J1-J10, J14, J15 »). */
 export const JUGES_CHAPITRE_ANCIENS = [
@@ -212,7 +213,7 @@ function recetteSansNom(ctx: RunContext): string | undefined {
 function contexteVoix(ctx: RunContext): string {
   const blocs = [
     "VOIX DE L'AUTEUR — c'est CE style guide que le texte doit servir, et non le bon goût " +
-      `général. Auteur : ${ctx.persona.penName}.\n` +
+      `général. Auteur : ${nomAuteurAffiche(ctx)}.\n` +
       JSON.stringify(ctx.persona.styleGuide, null, 2) +
       "\n\nEXTRAITS D'ÉTALONNAGE DE CET AUTEUR :\n" +
       JSON.stringify(ctx.persona.sampleTexts, null, 2),

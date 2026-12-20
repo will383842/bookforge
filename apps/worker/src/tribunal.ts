@@ -73,6 +73,7 @@ import {
   type ExecutorDeps,
 } from "./execute";
 import { consignesClarte } from "./clarte/consignes";
+import { nomAuteurAffiche } from "./clarte/controles-marque";
 import {
   JUGES_CHAPITRE_ANCIENS,
   JUGES_CHAPITRE_CLARTE,
@@ -1190,7 +1191,7 @@ export function contexteDuJuge(
   if (judgeKey === "J8-voix-auteur") {
     blocs.push(
       "VOIX DE L'AUTEUR — c'est CE style guide que le texte doit servir, et non le bon goût " +
-        `général. Auteur : ${ctx.persona.penName}.\n` +
+        `général. Auteur : ${nomAuteurAffiche(ctx)}.\n` +
         JSON.stringify(ctx.persona.styleGuide, null, 2) +
         "\n\nEXTRAITS D'ÉTALONNAGE DE CET AUTEUR :\n" +
         JSON.stringify(ctx.persona.sampleTexts, null, 2),

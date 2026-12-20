@@ -198,15 +198,16 @@ export const marketStudySchema = z
      */
     homonymes: z
       .array(
-        z
-          .object({
-            titre: z.string().min(1),
-            auteur: z.string().min(1).optional(),
-            url: httpUrlSchema.optional(),
-          })
-          .strict(),
+        z.object({
+          titre: z.string().min(1),
+          auteur: z.string().nullish(),
+          // Adresse non vérifiée ici : `alerteHomonymes` (worker) ignore une URL non http.
+          url: z.string().nullish(),
+        }),
       )
-      .optional(),
+      .optional()
+      // Une alerte facultative mal formée ne doit JAMAIS invalider S3 (étape chère).
+      .catch(undefined),
     /** Exigé non vide par la passerelle dès qu'un schéma déclare `sources` (docs/05). */
     sources: z.array(consultedSourceSchema).min(1),
   })

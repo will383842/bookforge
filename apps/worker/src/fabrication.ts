@@ -130,7 +130,12 @@ export function checkQr(
   blocking: boolean;
 } {
   const base = { check: "QR et invitations (docs/09 §6)", blocking: true };
-  if (ctx.options.brand === "aucune" || ctx.options.brand === undefined) {
+  const placeDuLivre = placeMarqueDuLivre(ctx);
+  const sansMarque =
+    placeDuLivre === null
+      ? ctx.options.brand === "aucune" || ctx.options.brand === undefined
+      : placeDuLivre === "aucune";
+  if (sansMarque) {
     return {
       ...base,
       // Au niveau « aucune », l'ABSENCE est l'exigence, et on la vérifie plutôt que de la
@@ -151,7 +156,7 @@ export function checkQr(
    * établi ; il ne le remplace pas.
    */
   // Place « fin » (« clarte-1 ») : seule la page finale porte un QR.
-  const attendus = placeMarqueDuLivre(ctx) === "fin" ? ["axion-ia"] : ["page-5", "axion-ia"];
+  const attendus = placeDuLivre === "fin" ? ["axion-ia"] : ["page-5", "axion-ia"];
   const presents = qr.pages.map((page) => page.cle);
   const manquants = attendus.filter((cle) => !presents.includes(cle as "page-5"));
   return {

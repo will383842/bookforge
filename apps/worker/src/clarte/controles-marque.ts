@@ -9,6 +9,7 @@
  */
 import { BRIEF_PLACES_MARQUE, CHAINE_CLARTE_1, marketStudySchema } from "@bookforge/shared";
 import type { RunContext } from "../context";
+import { neutraliser } from "./recette";
 
 export type PlaceDeMarque = (typeof BRIEF_PLACES_MARQUE)[number];
 
@@ -45,7 +46,7 @@ export function nomAuteurAffiche(
 ): string {
   if (ctx.options.chaine !== CHAINE_CLARTE_1) return ctx.persona.penName;
   const nom = ctx.launchBrief?.nomAuteur;
-  return typeof nom === "string" && nom.trim() !== "" ? nom : ctx.persona.penName;
+  return typeof nom === "string" && nom.trim() !== "" ? nom.trim() : ctx.persona.penName;
 }
 
 /** Caractères invisibles qu'un texte peut glisser dans un nom pour échapper à un scan. */
@@ -117,18 +118,37 @@ export function alerteHomonymes(ctx: Pick<RunContext, "options" | "outputs">): s
     (ctx.outputs.get("S3") as { homonymes?: unknown } | null | undefined)?.homonymes,
   );
   if (!lu.success || lu.data === undefined) return [];
-  return lu.data.map(
-    (h) =>
-      `Un livre porte déjà ce titre : « ${h.titre} »${h.auteur === undefined ? "" : ` (${h.auteur})`}` +
-      `${h.url === undefined ? "" : `, ${h.url}`}. Le titre n'est pas changé : à toi de décider.`,
-  );
+  return lu.data.map((h) => {
+    const auteur = typeof h.auteur === "string" && h.auteur.trim() !== "" ? h.auteur.trim() : null;
+    const url = urlHttpValide(h.url);
+    return (
+      `Un livre porte déjà ce titre : « ${h.titre} »${auteur === null ? "" : ` (${auteur})`}` +
+      `${url === null ? "" : `, ${url}`}. Le titre n'est pas changé : à toi de décider.`
+    );
+  });
+}
+
+/** Une adresse http(s) lisible, sinon null (l'alerte reste, sans l'adresse). */
+function urlHttpValide(url: string | null | undefined): string | null {
+  if (typeof url !== "string") return null;
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Titre sur une seule ligne, borné, neutralisé, entre guillemets JSON : jamais une consigne. */
+function titreSurUneLigne(titre: string): string {
+  return JSON.stringify(neutraliser(titre.replace(/\s+/g, " ").trim().slice(0, 200)));
 }
 
 /** Le bloc de S3 (sous l'option) : chercher les livres de même titre. */
 export function blocHomonymes(titre: string): string {
   return [
     "CONSIGNES DE CE LIVRE (ne touchent ni au format JSON, ni aux sources) :",
-    `Cherche aussi si un livre publié porte déjà exactement le titre « ${titre} » (titre complet, pas un mot du titre).`,
+    `Cherche aussi si un livre publié porte déjà exactement le titre ${titreSurUneLigne(titre)} (titre complet, pas un mot du titre).`,
     'Dans la réponse, ajoute `"homonymes": [{ "titre": "…", "auteur": "facultatif", "url": "facultatif" }]`, avec l\'adresse réellement ouverte. Liste vide s\'il n\'y en a aucun.',
     "Ne propose pas d'autre titre : l'auteur décide.",
   ].join("\n");
