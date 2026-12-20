@@ -234,3 +234,32 @@ describe("PR 61 finitions, point 1 : la phrase de renvoi n'est ôtée que si ell
     expect(r.phrase).toBe("Regarde le schéma ci-dessous.");
   });
 });
+
+describe("PR 61, dernières corrections, point 2 : une phrase de renvoi voisine d'autres éléments reste", () => {
+  const F = "fig-f";
+  const garde = (t: string) => {
+    const r = chercherRenvoi(t, F);
+    expect(r.phrase).toBeUndefined();
+    expect(r.doute).toBe(true);
+  };
+  it("une autre balise {{fig:}} dans le MÊME paragraphe que la balise retirée : phrase gardée", () => {
+    garde(`Intro.\n\nVoir le schéma ci-dessous.\n\n{{fig:${F}}}\n{{fig:autre-figure}}\n\nSuite.`);
+    garde(
+      `Intro.\n\n{{fig:autre-figure}}\n{{fig:${F}}}\n\nLe schéma suivant résume tout.\n\nSuite.`,
+    );
+  });
+  it("une phrase indentée sous une puce fait partie de la liste : gardée", () => {
+    garde(`Intro.\n\n- Premier geste.\n\n  Voir le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`);
+    garde(
+      `Intro.\n\n{{fig:${F}}}\n\n- Premier geste.\n\n    Le schéma ci-dessus résume tout.\n\nSuite.`,
+    );
+  });
+  it("une puce n'est jamais un renvoi pur (les formes exactes sont ancrées au premier mot) : la puce « - Voir le schéma ci-dessous. » est gardée, la même phrase sans puce est retirée", () => {
+    garde(`Intro.\n\n- Voir le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`);
+    const sans = chercherRenvoi(
+      `Intro.\n\nVoir le schéma ci-dessous.\n\n{{fig:${F}}}\n\nSuite.`,
+      F,
+    );
+    expect(sans.phrase).toBe("Voir le schéma ci-dessous.");
+  });
+});

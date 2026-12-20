@@ -148,6 +148,15 @@ const ELEMENT_DE_LISTE = /^\s*(?:[-*+•–—]|\d+[.)])\s/u;
 
 const LIGNE_LEGENDE = /^\s*[*_]*\s*(?:Figure|Fig\.)\s*\d*\s*[—–:-]/u;
 
+const PARAGRAPHE_INDENTE = /^(?: {2,}|\t)/u;
+
+/** Un paragraphe indenté qui suit une puce (liste « lâche ») appartient à la liste. */
+function estSousUnElementDeListe(paragraphes: string[], j: number): boolean {
+  let k = j;
+  while (k >= 0 && PARAGRAPHE_INDENTE.test(paragraphes[k] ?? "")) k -= 1;
+  return k >= 0 && k !== j && ELEMENT_DE_LISTE.test(paragraphes[k] ?? "");
+}
+
 export interface RenvoiCherche {
   /** L'unique phrase qui ne fait que renvoyer au schéma (avant OU après la balise). */
   phrase?: string;
@@ -169,6 +178,10 @@ export function chercherRenvoi(contenu: string, figKey: string): RenvoiCherche {
   const lignes = (paragraphes[rang] as string).split("\n");
   const seule = lignes.some((l) => l.trim() === balise);
   if (!seule) return { doute: true, baliseDansPhrase: true };
+  // Une autre balise de figure dans le MÊME paragraphe : la phrase voisine peut viser celle-là.
+  if (lignes.some((l) => l.includes("{{fig:") && !l.includes(balise))) {
+    return { doute: true, baliseDansPhrase: false };
+  }
   const candidates: string[] = [];
   for (const j of [rang - 1, rang + 1]) {
     const paragraphe = paragraphes[j];
@@ -178,10 +191,11 @@ export function chercherRenvoi(contenu: string, figKey: string): RenvoiCherche {
       .filter((l) => !LIGNE_LEGENDE.test(l))
       .join("\n")
       .trim();
-    // PR 61, finitions, point 1 : la phrase doit être SEULE dans son paragraphe, ce paragraphe ne
-    // doit pas être un élément de liste, et aucune autre balise de figure ne doit se trouver dans
-    // ce paragraphe ni dans le précédent ou le suivant (hors celle du schéma retiré).
-    if (ELEMENT_DE_LISTE.test(sansLegende)) continue;
+    // PR 61, finitions, point 1 : la phrase doit être SEULE dans son paragraphe, et aucune autre
+    // balise de figure ne doit se trouver dans ce paragraphe ni dans le précédent ou le suivant
+    // (hors celle du schéma retiré). Une puce n'est jamais un renvoi pur (les formes exactes sont
+    // ancrées au premier mot) ; reste la suite indentée d'une puce, qui fait partie de la liste.
+    if (estSousUnElementDeListe(paragraphes, j)) continue;
     const autreBalise = [j - 1, j, j + 1].some(
       (k) => k !== rang && (paragraphes[k] ?? "").includes("{{fig:"),
     );
