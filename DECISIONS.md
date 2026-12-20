@@ -7846,6 +7846,7 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 **Choix.** Couverture : aucune modification, la géométrie dérive déjà de la table ; test ajouté pour le poche (dos de 24 à 500 pages, code-barres dans la quatrième, texte de dos interdit si dos mince). Schémas : `zoneTexteDuFormat(format, pages)` ajoutée dans `packages/visuals/src/modeles/format.ts`, qui lit les marges de `formats.ts` (aucune marge copiée en plus). L'ancienne `zoneTexteMm` (marges codées) est gardée telle quelle : ses tests existants fixent ses valeurs et la supprimer les affaiblirait ; elle est plus prudente. À supprimer quand ses appelants passeront à `zoneTexteDuFormat`. Un schéma trop chargé pour le poche reste refusé (`TexteTropLongError`, consigne de raccourcir), jamais rétréci.
 
 **Impact.** Les trois formats existants et un livre sans format ne changent pas (valeurs figées par test, rendu réel inchangé). Aucun fichier interdit touché.
+
 ## D-173 — Réponse déjà payée réutilisée, modèles par livre, plafond toujours posé (tâche 2.4-b)
 
 **Quoi.**
