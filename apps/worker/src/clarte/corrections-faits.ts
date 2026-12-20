@@ -33,7 +33,8 @@ export type MotifNonCorrige =
   | "sans-proposition"
   | "constat-contradictoire"
   | "chevauchement"
-  | "non-tranche";
+  | "non-tranche"
+  | "sans-effet";
 
 export interface CorrectionFait {
   position: number;
@@ -258,6 +259,14 @@ function avantDeSuppression(
   return "aucune espace voisine à retirer sans laisser de trou";
 }
 
+/** Vrai si `after` ne change rien à `before`, typographie normalisée comprise. */
+function sansEffet(before: string, after: string, langue: string): boolean {
+  return (
+    before === after ||
+    normaliserTypographie(before, langue) === normaliserTypographie(after, langue)
+  );
+}
+
 /* ---------------------------------------------------------- préparation */
 
 interface Candidate {
@@ -342,6 +351,13 @@ export function preparerCorrections(
       );
     }
 
+    if (sansEffet(before, after, langue)) {
+      return refuser(
+        c,
+        "sans-effet",
+        "la proposition est identique au passage, ou n'en diffère que par la typographie",
+      );
+    }
     if (compter(contenu, before) !== 1) {
       return refuser(c, "passage-ambigu", "le passage à remplacer n'est pas unique dans la pièce");
     }
@@ -422,6 +438,15 @@ export function verifierCorrections(
   const relire = new Set<number>();
 
   for (const { position, edition, constat } of plan.corrections) {
+    if (sansEffet(edition.before, edition.after, langue)) {
+      restants.push({
+        claim: constat.claim,
+        location: constat.location,
+        motif: "sans-effet",
+        detail: "l'édition ne change rien : elle ne peut pas compter comme appliquée",
+      });
+      continue;
+    }
     const contenu = piecesApres.find((p) => p.position === position)?.content;
     const ancien = [edition.before, normaliserTypographie(edition.before, langue)];
     const nouveau = [edition.after, normaliserTypographie(edition.after, langue)];

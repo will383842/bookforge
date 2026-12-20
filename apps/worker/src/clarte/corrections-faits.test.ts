@@ -463,3 +463,46 @@ describe("verifierCorrections", () => {
     expect(verifierCorrections(plan, livre, "fr").etat).toBe("echoue");
   });
 });
+
+describe("PR 56 point 1 : une édition sans effet n'est jamais une correction", () => {
+  const livre = [piece(1, "Début. L’éditeur a 5 salariés. La tour mesure 273 mètres. Fin.")];
+  const plan = (claim: string, suggestedText: string) =>
+    preparerCorrections(
+      rapport([constat({ claim, suggestedText })]),
+      livre,
+      [fait("f1", "La tour mesure 273 mètres. L’éditeur a 5 salariés.")],
+      "fr",
+    );
+
+  it("proposition identique au passage : non corrigé, motif sans-effet", () => {
+    const p = plan("La tour mesure 273 mètres.", "La tour mesure 273 mètres.");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges.map((n) => n.motif)).toEqual(["sans-effet"]);
+  });
+  it("proposition qui ne diffère que par la typographie : idem", () => {
+    const p = plan("L'éditeur a 5 salariés.", "L'éditeur a 5 salariés.");
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("sans-effet");
+  });
+  it("verifierCorrections ne rend jamais reussi pour une édition sans effet", () => {
+    const sansEffet = {
+      corrections: [
+        {
+          position: 1,
+          edition: {
+            chapterId: "1",
+            before: "La tour mesure 273 mètres.",
+            after: "La tour mesure 273 mètres.",
+          },
+          constat: constat({ claim: "La tour mesure 273 mètres." }),
+        },
+      ],
+      nonCorriges: [],
+      avertissements: [],
+    };
+    const res = verifierCorrections(sansEffet, livre, "fr");
+    expect(res.etat).toBe("echoue");
+    expect(res.restants[0]?.motif).toBe("sans-effet");
+    expect(res.positionsARelire).toEqual([]);
+  });
+});
