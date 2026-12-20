@@ -1202,6 +1202,34 @@ describe("rendu d'un schéma impossible : trois essais avant le retrait (PR 61 f
     expect(statuts).toEqual(["retry", "retry", "done"]);
     expect(await client.asset.count({ where: { bookId, figKey: REGLE, type: "schema" } })).toBe(0);
   }, 180_000);
+
+  it("PR 61, dernières corrections, point 3 : les refus se comptent dans `output`, pas dans `attempt` (des pannes déjà passées ne retirent rien)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre rendu après pannes");
+    const { gateway } = passerelle(() => ({ ok: true, data: lire("I2-clarte-regle.json") }));
+    await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"));
+    // Trois tentatives déjà consommées par des PANNES : aucun dessin n'a encore été refusé.
+    await client.stepState.update({
+      where: { runId_stepKey: { runId, stepKey: "RENDU:visuel:1" } },
+      data: { attempt: 3 },
+    });
+    const defaut = async () => ({
+      ok: false,
+      textesMesures: 2,
+      problemes: [{ type: "chevauchement" as const, detail: "« a » chevauche « b »" }],
+    });
+    const premier = await executeStep(
+      { ...deps, controlerSchema: defaut },
+      runId,
+      etape("RENDU:visuel:1"),
+    );
+    expect(premier.status).toBe("retry");
+    expect(await contenuDuChapitre(client, bookId, 3)).toContain(`{{fig:${REGLE}}}`);
+    const ligne = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "RENDU:visuel:1" } },
+    });
+    expect((ligne.output as { dessinsRefuses?: number } | null)?.dessinsRefuses).toBe(1);
+  }, 180_000);
 });
 
 describe("juge de couverture : « passed » sans la décision « accepter » est refusé en clarte-1 (PR 61 finitions, point 6)", () => {

@@ -903,13 +903,14 @@ export async function executeStep(
         return { status: "awaiting_human", reused: false, message: error.message };
       }
       if (error instanceof DessinARefaireError) {
-        // Dessin refusé au rendu : un essai de plus (la reprise normale), jamais un retrait ici.
-        const statut = await failStep(prisma, runId, step.key, error.message);
-        return {
-          status: statut === "pending" ? "retry" : "failed",
-          reused: false,
-          message: error.message,
-        };
+        // Dessin refusé au rendu : un essai de plus (la reprise normale), jamais un retrait ici. Le
+        // compte des refus vit dans `output` ; la tentative est rendue, comme à I2 : un dessin
+        // refusé ne grève pas le budget des pannes (et des pannes passées ne le raccourcissent pas).
+        await markStep(prisma, runId, step.key, "pending", {
+          error: error.message,
+          decrementAttempt: true,
+        });
+        return { status: "retry", reused: false, message: error.message };
       }
       throw error;
     }
@@ -1224,7 +1225,7 @@ function motsDuMessage(titre: string, message: string): string[] {
  * Mermaid (D-197).
  */
 /** Les dessins refusés déjà comptés pour cette étape (relus de `StepState.output`). */
-function dessinsRefusesDe(sortie: unknown): number {
+export function dessinsRefusesDe(sortie: unknown): number {
   if (typeof sortie !== "object" || sortie === null) return 0;
   const n = (sortie as { dessinsRefuses?: unknown }).dessinsRefuses;
   return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;

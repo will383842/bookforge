@@ -91,7 +91,13 @@ import {
 } from "./clarte/schemas-livre";
 import { erreurQuota } from "./arret-argent";
 import { neutraliserReponses } from "./run";
-import { exigerPromptConforme, reponseDejaPayee, specialiser, type ExecutorDeps } from "./execute";
+import {
+  dessinsRefusesDe,
+  exigerPromptConforme,
+  reponseDejaPayee,
+  specialiser,
+  type ExecutorDeps,
+} from "./execute";
 
 /* ================================================================== outillage */
 
@@ -664,14 +670,19 @@ async function rendreSchemaClarte(
     ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
   });
   if (!rendu.ok) {
-    // Un défaut de dessin (pas une panne) : même règle des trois essais qu'ailleurs. Les deux
-    // premiers rejouent l'étape (elle reste en attente), le troisième retire, le livre continue.
+    // Un défaut de dessin (pas une panne) : même règle des trois essais qu'à I2. Les deux premiers
+    // rejouent l'étape (elle reste en attente), le troisième retire, le livre continue. Seuls les
+    // dessins REFUSÉS se comptent, dans `output` (comme à I2) : `attempt` compte aussi les pannes.
     const etat = await prisma.stepState.findUnique({
       where: { runId_stepKey: { runId, stepKey: ctx.step.key } },
-      select: { attempt: true },
+      select: { output: true },
     });
-    const essai = Math.max(1, etat?.attempt ?? 1);
+    const essai = dessinsRefusesDe(etat?.output) + 1;
     if (essai < MAX_REFUS_SCHEMA) {
+      await prisma.stepState.update({
+        where: { runId_stepKey: { runId, stepKey: ctx.step.key } },
+        data: { output: { figKey: visuel.figKey, dessinsRefuses: essai } },
+      });
       throw new DessinARefaireError(
         `Dessin impossible ${essai}/${MAX_REFUS_SCHEMA} — ${rendu.consigne}`,
       );
