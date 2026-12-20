@@ -8190,6 +8190,27 @@ Non fait ou non branché :
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
 
+## D-190 — Corrections de faits issues de W5 (5.5-A1, partie A)
+
+**Quoi.** Module pur `apps/worker/src/clarte/corrections-faits.ts` : `preparerCorrections` transforme chaque constat de W5 en édition ancrée (`AnchoredEdit`, `chapterId` = position), ou en `ConstatNonCorrige` avec un motif ; `verifierCorrections` contrôle après application. Rien n'est perdu en silence.
+
+**Règle (PR 56, neuvième et dixième passages, qui remplacent les précédentes).** UNE seule correction automatique : la typographie. Tout le reste est « à valider » (motif `a-valider`), toute suppression comprise : reconnaître une fin de phrase demande de comprendre la phrase, on retire le cas au lieu d'allonger la liste. Plus aucun lexique.
+
+1. **Typographie.** Une seule fonction (`normaliserLigne`) rend l'avant et l'après identiques caractère par caractère. Elle ne touche que guillemets, apostrophes, espaces (insécables, fines, répétées, devant `; : ! ? »`, après `«`), « ... » et « … ». Jamais la casse, les accents, les tirets, la virgule, le point, ni « oe » / « œ ». Un caractère modifié qui touche un chiffre : « à valider ». Une adresse (débuts reconnus : tout `schéma://`, `www.`, `mailto:`, `tel:`, `sms:`, `geo:`, `urn:`, `data:`, `magnet:`, `xmpp:`, e-mail ; un « : » collé à un caractère non blanc au bord du passage est aussi « à valider ») web ou un e-mail (avec ou sans préfixe : `exemple.fr/page?ref=abc`) cherché sur la LIGNE entière : dès qu'une adresse touche le passage, même par un simple morceau (`page?ref=abc`, `x;id=1`), le constat est « à valider », proposition posée telle quelle, sans typographie (« http://a.fr » ne devient jamais « http ://a.fr »).
+2. **Suppression : toujours « à valider ».** La proposition dit « suppression du passage » et montre le passage exact. Code retiré (dixième passage, `corrections-faits.ts` : 844 → 813 lignes) : `ABREVIATIONS`, `pointAbrege`, `desequilibre`, `garderPonctuationFinale`, refus « point au milieu d'une phrase », bords de phrase, `incertain`, `positionsARelire`. La proposition de W5 passe telle quelle en « à valider » ; seul reste le refus de la double ponctuation (la proposition finit par une ponctuation et le livre a déjà `.`, `!`, `?` ou `…` juste après ; motif `phrase-incomplete`, détail « double ponctuation »).
+
+**Limite assumée.** Un nom propre, même corrigé d'une seule lettre, est toujours « à valider » : le reconnaître à coup sûr demande de comprendre la phrase (« — Votre frère », « XVIIe siècle »). Conséquence : plus de propositions à valider, aucune altération silencieuse.
+
+**Contrat `aValider`.** `ConstatNonCorrige.aValider` : `position`, `passage`, `proposition` (d'origine, avant élargissement), `avant` et `apres` (l'ancre unique, vérifiée sur le texte APRÈS les corrections automatiques, élargie sinon), `factId`, `phraseFait` (« aucun » sans fait), `source`. Accepter pose `apres` à la place de `avant`. Toute correction automatique, suppression comprise, dans le PARAGRAPHE (la ligne) d'une proposition en attente est retenue et devient « à valider ». Une correction automatique qui rend une ancre ambiguë sans élargissement possible n'est pas posée (`passage-ambigu`) ; quand l'ancre d'une proposition n'est plus unique, on écarte la correction dont le retrait la rend unique (pas la première du chapitre) et le motif nomme la proposition ; si aucune ne suffit seule, on écarte en `passage-ambigu` toutes celles dont la zone touche l'ancre ou la proposition (sinon la plus proche) et on recommence ; plus aucune correction et l'ancre toujours double : la proposition elle-même est retirée (`passage-ambigu`). `verifierCorrections` : un constat à valider reste dans `restants`, l'état n'est jamais `reussi` tant qu'il n'est pas tranché.
+
+**Preuve.** `a-valider.general.test.ts` : 3 000 corrections à graine fixe, oracle écrit à part (typographie canonique ; après les corrections automatiques, lettres, chiffres, points, virgules et tirets identiques, sans exception) ; chaque condition retirée seule fait rougir le test. Contre-exemples dans `a-valider.test.ts` et, par `preparerCorrections`, dans `corrections-faits.test.ts` (relecture, virgules, adresses, ancres). Contrôle final des ancres (onzième passage) : après la boucle, chaque ancre en attente est refaite sur le texte corrigé ; si elle est double, la proposition est retirée en `passage-ambigu` (borne de boucle injectable pour le test). Le contrôle « ancre unique » seul est redondant avec le contrôle `rejouee` : mutation équivalente, assumée.
+
+**Passage et phrase.** Passage retrouvé au caractère près puis après `normaliserTypographie` (espaces aux bords ignorées), jamais plus lâchement ; aucune lettre, chiffre ni trait d'union ne touche le passage.
+
+**Corrections voisines.** Deux corrections dont les zones élargies se touchent : seule la plus grave (à égalité la première) est posée, l'autre reste en `chevauchement`. Une `sourcee` avec `sourcer`/`attenuer` est aussi `constat-contradictoire`.
+
+**Impact / dette.** Partie A seulement : aucun branchement (`persist.ts`, `execute.ts`) ; fiche d'avancement : `partiel`. **Pour 5.5-B** : les constats `a-valider` sont montrés dans la page de qualité (avant, après, preuve, « Accepter » / « Garder mon texte ») ; accepter pose `apres` à la place de `avant` puis fait relire le chapitre ; un livre n'est pas déclaré prêt tant qu'il en reste.
+
 ## D-195 — Chaîne « clarte-1 » : la recette de style part dans les demandes (4a.3-B)
 
 Base : `claude/tache-4a-4b-chaine` (PR 51) ; les recettes des profils (4a.3-A) y sont déjà.
@@ -8339,3 +8360,15 @@ Sous l'option `chaine: "clarte-1"` seulement. Sans elle : Mermaid, plan et empre
 **Pourquoi.** Sans tri, Postgres rendait tantôt l'ordre d'insertion, tantôt celui de l'index. La demande envoyée et son empreinte changeaient donc sans raison : `preuves.integration.test.ts` échouait par moments, et un livre repris après une coupure pouvait repayer une réponse déjà payée.
 
 **Impact.** Valeurs figées inchangées, aucune migration. Un test impose un ordre différent de l'insertion et de l'alphabet.
+
+## D-204 — Le dépôt passe en public (20/12/2026)
+
+**Quoi.** `will383842/bookforge` est public depuis le 20/12/2026, 08:37 UTC, sur ordre de Will.
+
+**Pourquoi.** Le quota de minutes GitHub Actions des dépôts privés était épuisé : plus aucun contrôle ne démarrait depuis 03:22 UTC. En public, les minutes sont gratuites et illimitées.
+
+**Vérifié avant.** Tout l'historique (144 refs), les PR et leurs commentaires : aucune vraie clé (les 20 trouvées sont des valeurs de test), aucun `.env`, bases en localhost seulement, aucun déclencheur `pull_request_target`. Will a accepté en connaissance de cause que les extraits du Second (fichiers `reviews/le-second-*`) et les adresses des commits deviennent visibles.
+
+**Protections.** Jeton des workflows en lecture seule ; toute PR venue de l'extérieur attend une approbation avant de lancer un contrôle ; analyse des secrets et blocage des envois contenant une clé ; signalement privé des failles ; wiki fermé. Les secrets du dépôt ne sont jamais passés aux PR de forks.
+
+**Impact.** Ne plus jamais pousser de clé, d'extrait de livre d'un tiers ni de donnée personnelle : tout est public.
