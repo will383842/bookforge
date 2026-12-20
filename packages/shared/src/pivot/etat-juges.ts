@@ -20,7 +20,7 @@ export interface VerdictDeJuge {
   passed: boolean;
   humanOverride: boolean;
   /** `null` : verdict d'avant les empreintes, il ne vaut pour aucun texte. */
-  textHash: string | null;
+  textHash?: string | null;
 }
 
 export type EtatJuge = "accepte" | "refuse" | "jamais_entendu";

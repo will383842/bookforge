@@ -196,3 +196,60 @@ describe("un verdict d'un ancien texte n'est pas affiché comme actuel (PR 64, p
     expect(cibles[0]?.verdicts[0]?.perime).toBe(false);
   });
 });
+
+describe("l'écran offre le bouton d'arbitrage sur les mêmes verdicts que le tribunal (PR 64, 2e passage, point 3)", () => {
+  const CIBLE = "chapitre:2";
+  const ACTUEL = "empreinte-du-texte-actuel";
+  const ANCIEN = "empreinte-d-un-ancien-texte";
+  const empreintes = new Map([[`fr:${CIBLE}`, ACTUEL]]);
+  const chaine = new Map([
+    ["L12-clarte", true],
+    ["H-harmonie", true],
+    ["V-voix", true],
+    ["L-lecteur", false],
+  ]);
+  const lu = (patch: Partial<VerdictLu>): VerdictLu =>
+    verdict({ targetId: CIBLE, judgeKey: "H-harmonie", ...patch });
+  const arbitrables = (verdicts: VerdictLu[]): string[] =>
+    (synthetiserQualite(verdicts, [], [], empreintes, chaine)[0]?.verdicts ?? [])
+      .filter((ligne) => ligne.arbitrable)
+      .map((ligne) => ligne.id);
+
+  it("un refus sur le texte actuel est arbitrable", () => {
+    expect(arbitrables([lu({ id: "h", passed: false, textHash: ACTUEL })])).toEqual(["h"]);
+  });
+
+  it("un accord donné sur un autre texte redevient arbitrable", () => {
+    expect(
+      arbitrables([lu({ id: "h", passed: false, humanOverride: true, textHash: ANCIEN })]),
+    ).toEqual(["h"]);
+  });
+
+  it("un accord valable pour le texte actuel ne l'est pas", () => {
+    expect(
+      arbitrables([lu({ id: "h", passed: false, humanOverride: true, textHash: ACTUEL })]),
+    ).toEqual([]);
+  });
+
+  it("le lecteur, non bloquant, n'offre aucun bouton", () => {
+    expect(
+      arbitrables([lu({ id: "l", judgeKey: "L-lecteur", passed: false, textHash: ACTUEL })]),
+    ).toEqual([]);
+  });
+
+  it("verdict sans empreinte : comme avant (refus non arbitré seulement)", () => {
+    const [cible] = synthetiserQualite(
+      [
+        lu({ id: "a", passed: false, textHash: null }),
+        lu({ id: "b", judgeKey: "J4", passed: true }),
+      ],
+      [],
+      [],
+      new Map(),
+    );
+    expect(cible?.verdicts.map((ligne) => [ligne.id, ligne.arbitrable])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+  });
+});

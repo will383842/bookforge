@@ -24,8 +24,9 @@
  * Sans `--pour-de-vrai`, il ne fait que LISTER ce qu'il poserait.
  */
 
-import { commandPayloadSchema } from "@bookforge/shared";
+import { commandPayloadSchema, empreinteTexte } from "@bookforge/shared";
 import { disconnectPrisma, getPrisma } from "@bookforge/db";
+import { selectionnerArbitrables } from "./lib/arbitrage-chapitre";
 
 function lireArguments(argv: string[]): Record<string, string> {
   const paires: Record<string, string> = {};
@@ -66,9 +67,9 @@ async function principal(): Promise<void> {
       select: { id: true, bookId: true, status: true, pausedReason: true },
     });
 
-    // La DERNIÈRE boucle, et elle seule : c'est celle que le Tribunal relit pour décider du
-    // gel (`derniereBoucle` dans tribunal.ts). Un refus de boucle 1 réglé en boucle 2 n'a
-    // plus de portée, et l'arbitrer masquerait le seul chiffre qui compte.
+    // Le périmètre est calculé par `selectionnerArbitrables` : en `clarte-1` c'est la fonction
+    // du tribunal et de l'écran (un accord périmé redevient arbitrable) ; sinon la règle
+    // d'avant : refus bloquants non arbitrés de la DERNIÈRE boucle (`derniereBoucle` du tribunal).
     const toutes = await prisma.verdict.findMany({
       where: { runId, targetId },
       select: {
@@ -78,24 +79,40 @@ async function principal(): Promise<void> {
         score: true,
         passed: true,
         humanOverride: true,
+        textHash: true,
+        language: true,
       },
       orderBy: [{ loop: "desc" }, { judgeKey: "asc" }],
     });
     const derniereBoucle = toutes.reduce((max, verdict) => Math.max(max, verdict.loop), 0);
-    const refus = toutes.filter(
-      (verdict) => verdict.loop === derniereBoucle && !verdict.passed && !verdict.humanOverride,
-    );
 
     // `blocking` vit sur la définition du juge, pas sur le verdict : c'est elle qui dit si
-    // un refus gèle le run. On ne lit que la langue du run en cours (fr) — un juge bloquant
-    // dans une langue et pas dans l'autre serait un défaut de seed, pas un cas à couvrir.
+    // un refus gèle le run. On ne lit que la langue du run en cours (fr).
     const definitions = await prisma.judgeDefinition.findMany({
-      where: { key: { in: [...new Set(refus.map((verdict) => verdict.judgeKey))] } },
+      where: { key: { in: [...new Set(toutes.map((verdict) => verdict.judgeKey))] } },
       select: { key: true, blocking: true },
     });
     const bloquant = new Map(definitions.map((juge) => [juge.key, juge.blocking]));
 
-    const aArbitrer = refus.filter((verdict) => bloquant.get(verdict.judgeKey) === true);
+    // L'empreinte du texte PRÉSENT (celui que Will a sous les yeux) : chapitre `chapitre:N` =
+    // position N + 1.
+    const index = /^chapitre:(\d+)$/.exec(targetId)?.[1];
+    const chapitre =
+      index === undefined || toutes[0] === undefined
+        ? null
+        : await prisma.chapter.findFirst({
+            where: {
+              bookId: run.bookId,
+              language: toutes[0].language,
+              position: Number(index) + 1,
+            },
+            select: { currentVersion: { select: { content: true } } },
+          });
+    const contenu = chapitre?.currentVersion?.content;
+    const empreinte = contenu === undefined ? undefined : empreinteTexte(contenu);
+
+    const aArbitrer = selectionnerArbitrables(toutes, bloquant, empreinte);
+    const refus = aArbitrer;
     const parJuge = new Map<string, (typeof aArbitrer)[number]>();
     for (const verdict of aArbitrer) {
       // `arbitrateVerdicts` couvre TOUTES les boucles du juge sur la cible en un appel

@@ -147,7 +147,7 @@ export default async function OngletQualite({
                   {/* Le geste que docs/08 §2.3 promet, sur les seuls verdicts où il a un
                       sens : un refus que personne n'a encore tranché. L'offrir sur un
                       verdict accepté serait une invitation à défaire ce qui va bien. */}
-                  {!verdict.passed && !verdict.humanOverride && (
+                  {verdict.arbitrable && (
                     <ArbitrageDuVerdict
                       bookId={id}
                       verdictId={verdict.id}

@@ -910,7 +910,21 @@ export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
       chapitre.versions.map((version) => ({ id: version.id, chapterId: chapitre.id })),
     ),
     empreintes,
+    await jugesDeLaChaine(db, enClarte),
   );
+}
+
+/** Les cinq juges du chapitre en `clarte-1` (les mêmes que `JUGES_CHAPITRE_CLARTE` du worker). */
+const JUGES_CLARTE = ["L12-clarte", "H-harmonie", "X-exactitude", "V-voix", "L-lecteur"];
+
+/** Clé → bloquant, lu dans les définitions de juges ; vide hors `clarte-1` (règle d'avant). */
+async function jugesDeLaChaine(db: PrismaClient, enClarte: boolean): Promise<Map<string, boolean>> {
+  if (!enClarte) return new Map();
+  const definitions = await db.judgeDefinition.findMany({
+    where: { key: { in: JUGES_CLARTE } },
+    select: { key: true, blocking: true },
+  });
+  return new Map(definitions.map((juge) => [juge.key, juge.blocking]));
 }
 
 /**

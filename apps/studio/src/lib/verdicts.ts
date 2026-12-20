@@ -7,7 +7,7 @@
  * dans la couche de base, elle n'avait aucun test — et elle mentait de trois façons.
  */
 
-import { chargeSchema } from "@bookforge/shared";
+import { chargeSchema, verdictsArbitrables } from "@bookforge/shared";
 
 /** Un reproche, dans les mots de l'écran (docs/08 §2 : `chargeSchema`). */
 export interface ChargeLue {
@@ -88,6 +88,8 @@ export interface CibleJugee {
     humanOverride: boolean;
     /** Verdict d'un ancien texte : montré, jamais compté comme actuel. */
     perime: boolean;
+    /** Le bouton d'arbitrage est offert : MÊME règle que le tribunal et le script (PR 64). */
+    arbitrable: boolean;
     charges: ChargeLue[];
   }[];
 }
@@ -140,6 +142,12 @@ export function synthetiserQualite(
    * Absente : tous les verdicts valent, comme avant.
    */
   empreintes: ReadonlyMap<string, string> = new Map(),
+  /**
+   * Les juges de la chaîne `clarte-1` : clé → bloquant ou non. Un juge listé, avec une
+   * empreinte du texte actuel connue, est arbitrable selon `verdictsArbitrables` (même fonction
+   * que le tribunal) ; tout autre verdict garde la règle d'avant : refus non arbitré.
+   */
+  chaine: ReadonlyMap<string, boolean> = new Map(),
 ): CibleJugee[] {
   // Un verdict vise une VERSION de chapitre, pas le chapitre : sans cette table, l'écran
   // afficherait des identifiants opaques là où l'utilisateur cherche « Chapitre 3 ».
@@ -207,6 +215,21 @@ export function synthetiserQualite(
       .sort((a, b) => a.judgeKey.localeCompare(b.judgeKey, "fr"));
     if (retenus.length === 0 && perimes.length === 0) continue;
 
+    const bloquants = [...chaine].filter(([, bloquant]) => bloquant).map(([cle]) => cle);
+    const idsArbitrables = new Set(
+      empreinte === undefined
+        ? []
+        : verdictsArbitrables(
+            tous.filter((verdict) => chaine.has(verdict.judgeKey)),
+            empreinte,
+            bloquants,
+          ).map((verdict) => verdict.id),
+    );
+    const arbitrable = (verdict: VerdictLu): boolean =>
+      empreinte !== undefined && chaine.has(verdict.judgeKey)
+        ? idsArbitrables.has(verdict.id)
+        : !verdict.passed && !verdict.humanOverride;
+
     const ligne = (verdict: VerdictLu, perime: boolean) => ({
       id: verdict.id,
       judgeKey: verdict.judgeKey,
@@ -215,6 +238,7 @@ export function synthetiserQualite(
       loop: verdict.loop,
       humanOverride: verdict.humanOverride,
       perime,
+      arbitrable: arbitrable(verdict),
       charges: lireCharges(verdict.charges),
     });
     cible.verdicts = [
