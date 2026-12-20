@@ -82,7 +82,17 @@ describe("porte du temps : test général sur des lignes engendrées", () => {
 
     for (let n = 0; n < NB; n += 1) {
       const langue: "fr" | "en" = hasard() < 0.5 ? "fr" : "en";
-      const gabarit = choisir(["date", "date", "date", "voisin", "lexique", "quantite", "deux"]);
+      const gabarit = choisir([
+        "date",
+        "date",
+        "date",
+        "voisin",
+        "lexique",
+        "quantite",
+        "deux",
+        "annee-quantite",
+        "duree",
+      ]);
       const forme: Forme = choisir(["jma", "ma", "ea"]);
       const ancienne = unJour();
       const faitJour = unJour();
@@ -98,7 +108,17 @@ describe("porte du temps : test général sur des lignes engendrées", () => {
         dates: [lire(d, f)],
       });
       const faits: Fait[] = [];
-      const typeFaits = choisir(["un", "un", "deux", "double", "chiffres", "aucun"]);
+      const typeFaits = choisir([
+        "un",
+        "un",
+        "deux",
+        "double",
+        "chiffres",
+        "aucun",
+        "plage",
+        "qualificatif",
+        "de-annee",
+      ]);
       const formeFait: Forme = hasard() < 0.7 ? forme : choisir(["jma", "ma", "ea"]);
       if (typeFaits === "un") faits.push(ecrireFait(faitJour, formeFait));
       else if (typeFaits === "deux") {
@@ -109,6 +129,34 @@ describe("porte du temps : test général sur des lignes engendrées", () => {
           texte: `${ecrire(lire(faitJour, formeFait), formeFait, langue)} et ${ecrire(lire(autre, formeFait), formeFait, langue)}.`,
           dates: [lire(faitJour, formeFait), lire(autre, formeFait)],
         });
+      } else if (
+        typeFaits === "plage" ||
+        typeFaits === "qualificatif" ||
+        typeFaits === "de-annee"
+      ) {
+        // Faits qui NE prouvent rien (PR 56 5e passage, point 1) : plage, qualificatif, seconde
+        // année écrite « de AAAA ». Leur date est lisible, mais le fait n'est pas net.
+        const d = lire(faitJour, formeFait);
+        const ecrite = ecrire(d, formeFait, langue);
+        let texte: string;
+        if (typeFaits === "plage") {
+          const mois = (langue === "fr" ? MOIS_FR : MOIS_EN)[(faitJour.m ?? 1) - 1] ?? "";
+          texte =
+            langue === "fr"
+              ? `Le salon s'est tenu du 1 au ${faitJour.j} ${mois} ${faitJour.a}.`
+              : `The fair ran from ${mois} 1 to ${mois} ${faitJour.j}, ${faitJour.a}.`;
+        } else if (typeFaits === "qualificatif") {
+          const q = choisir(
+            langue === "fr" ? ["avant", "fin", "après"] : ["before", "late", "after"],
+          );
+          texte = `${langue === "fr" ? "Ouvert" : "Opened"} ${q} ${ecrite}.`;
+        } else {
+          texte =
+            langue === "fr"
+              ? `Ouvert ${ecrite}, selon le rapport de ${1990 + entier(40)}.`
+              : `Opened ${ecrite}, according to the report of ${1990 + entier(40)}.`;
+        }
+        faits.push({ texte, dates: ["chiffres"] });
       } else if (typeFaits === "chiffres") {
         faits.push({
           texte: `Ouvert ${String(faitJour.j).padStart(2, "0")}/${String(faitJour.m).padStart(2, "0")}/${faitJour.a}.`,
@@ -123,6 +171,8 @@ describe("porte du temps : test général sur des lignes engendrées", () => {
       let nouvelles: D[] = [];
       let voisinTemps = false;
       let lexiqueChange = false;
+      let anneeQuantite = false;
+      let dureeChangee = false;
       let quantite: { nouveau: string; mot: string } | null = null;
       const mot = (l: string[]): string => l.join(" ");
       const tempsListe = langue === "fr" ? TEMPS_VOISINS : TEMPS_VOISINS_EN;
@@ -153,8 +203,9 @@ describe("porte du temps : test général sur des lignes engendrées", () => {
         lexiqueChange = true;
       } else if (gabarit === "quantite") {
         const unite = langue === "fr" ? "élèves" : "pupils";
-        const avantN = 1000 + entier(1100);
-        const apresN = hasard() < 0.5 ? 1000 + entier(1100) : avantN + 1;
+        // Hors de 1000 à 2100 : dans cet intervalle, c'est une année (gabarit « annee-quantite »).
+        const avantN = 2200 + entier(1100);
+        const apresN = hasard() < 0.5 ? 2200 + entier(1100) : avantN + 1;
         const w = mot(avantMots);
         // Quantité sans date ; parfois collée à une date inchangée plus loin.
         const suite = hasard() < 0.3 ? ` ${ecrire(ancien, forme, langue)}` : "";
@@ -170,6 +221,24 @@ describe("porte du temps : test général sur des lignes engendrées", () => {
             texte: `${langue === "fr" ? "En" : "In"} ${apresN}.`,
             dates: [{ a: apresN }],
           });
+      } else if (gabarit === "annee-quantite") {
+        // Un nombre de 1000 à 2100 est TOUJOURS une année : jamais corrigé comme une quantité.
+        const avantN = 1000 + entier(1100);
+        const apresN = avantN + 1 + entier(50);
+        const unite = langue === "fr" ? "exemplaires" : "copies";
+        avant = `${mot(avantMots)} ${langue === "fr" ? "tiré à" : "printed at"} ${avantN} ${unite}.`;
+        apres = `${mot(avantMots)} ${langue === "fr" ? "tiré à" : "printed at"} ${apresN} ${unite}.`;
+        faits.length = 0;
+        faits.push({ texte: `${apresN} ${unite}.`, dates: [] });
+        anneeQuantite = true;
+      } else if (gabarit === "duree") {
+        // « Dix ans plus tard » → « plus tôt » : tout mot du temps gèle son voisinage.
+        const n = choisir(langue === "fr" ? ["Dix", "Trois", "Vingt"] : ["Ten", "Three", "Twenty"]);
+        const u = choisir(langue === "fr" ? ["ans", "jours", "mois"] : ["years", "days", "months"]);
+        const [p1, p2] = langue === "fr" ? ["plus tard", "plus tôt"] : ["later", "earlier"];
+        avant = `${n} ${u} ${p1}, ${mot(apresMots)}.`;
+        apres = `${n} ${u} ${p2}, ${mot(apresMots)}.`;
+        dureeChangee = true;
       } else {
         // Deux dates changées d'un coup (ou deux dates dont une seule change).
         const autreAvant = lire(unJour(), forme);
@@ -214,6 +283,8 @@ describe("porte du temps : test général sur des lignes engendrées", () => {
       }
       // Un seul bloc : deux dates changées d'un coup ne passent jamais.
       expect(nouvelles.length, ligne).toBeLessThanOrEqual(1);
+      if (anneeQuantite) expect.fail(`année prise pour une quantité et acceptée : ${ligne}`);
+      if (dureeChangee) expect.fail(`durée changée et acceptée : ${ligne}`);
       if (lexiqueChange) expect.fail(`mot du temps changé et accepté : ${ligne}`);
       if (voisinTemps) expect.fail(`mot du temps voisin d'une date et accepté : ${ligne}`);
       if (gabarit === "voisin") expect.fail(`mot voisin d'une date changé et accepté : ${ligne}`);
