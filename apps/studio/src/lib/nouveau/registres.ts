@@ -80,10 +80,13 @@ export const TYPES_LIVRE: readonly TypeLivre[] = [
 export { CLE_STYLE_MODELE } from "../styles-presentation";
 export { FORMATS_PAPIER, FORMAT_PAPIER_DEFAUT } from "../papiers";
 
-export const PLACES_AXION: readonly { cle: string; libelle: string }[] = [
+/**
+ * Les places d'Axion-IA.com sont celles du bref (`BRIEF_PLACES_MARQUE`, D-189) : l'assistant
+ * envoie la clé choisie telle quelle. « aucune » n'est pas une place : c'est la case éteinte.
+ */
+export const PLACES_AXION: readonly { cle: "fin" | "livre"; libelle: string }[] = [
   { cle: "fin", libelle: "À la fin, dans la page de l'auteur" },
-  { cle: "introduction", libelle: "Dans l'introduction" },
-  { cle: "au-fil-du-livre", libelle: "Au fil du livre, dans deux exemples au plus" },
+  { cle: "livre", libelle: "Dans tout le livre, au fil des chapitres" },
 ];
 
 export const PAIEMENTS: readonly {

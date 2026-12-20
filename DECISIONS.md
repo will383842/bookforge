@@ -8190,6 +8190,60 @@ Non fait ou non branché :
 - Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
   points de 3.8j.
 
+## D-189 — Accord entre la commande « lancer », l'assistant et le bref (3.3-c)
+
+Quoi : ce que l'assistant « Nouveau livre » accepte, `briefDepuisLancer` l'accepte aussi ; aucun refus surprise après l'envoi, aucun texte coupé.
+
+1. **Limites, une seule source.** `LIMITES_LANCER` (`console/commandes.ts`) LIT les limites dans `launchBriefSchema` (sujet, lecteur, promesse 500 ; auteur 120 ; style 80 ; 30 histoires de 2 000). `launch-brief.ts` est interdit pour cette tâche : la lecture passe par le schéma lui-même, un test fige les valeurs. L'assistant (`LIMITES` de `brouillon.ts`) et `lancer.ts` réutilisent cette source. `MAX_LANCER_JSON` (60 000) devenait inatteignable avec 30 × 2 000 : il vaut maintenant le double des textes permis plus une marge, en filet de sécurité. Le test « plus de 60 000 caractères refusé » est remplacé par un test des limites par champ (et un livre permis rempli de retours à la ligne reste accepté).
+2. **Ancien brouillon trop long.** Il s'ouvre : le schéma de lecture garde les anciennes bornes (2 000, 5 000, 50 histoires, 200 pour l'auteur). `erreursEcran` dit de combien il dépasse ; rien n'est coupé.
+3. **Place d'Axion-IA.com.** `placeMarque` facultatif (valeurs de `BRIEF_PLACES_MARQUE`). Absent : `mentionAxionIa` vrai = `fin`, faux ou absent = `aucune` (`placeMarqueDeLancer`). `mentionAxionIa` n'a plus de valeur par défaut (il faut savoir s'il est présent) ; deux réponses contraires sont refusées au niveau de `commandeSchema`, avec une phrase claire. `briefDepuisLancer` met la place dans le bref et rend `brand` et `brandMentions` comme `questionnaireVersLivre` (un test compare les deux). L'assistant propose `fin` et `livre`, envoie la place et la case. Les anciennes places `introduction` et `au-fil-du-livre` n'ont pas d'équivalent : le brouillon s'ouvre et l'écran demande de rechoisir.
+4. **Promesse.** `promesse` facultative (500) dans `lancer` et dans l'assistant (écran du sujet), montrée au récapitulatif. Vide : absente de la commande, le sujet sert de promesse et l'avis reste. Remplie : telle quelle, sans avis. Le brouillon lui donne `""` par défaut (schéma strict).
+5. **Écart trouvé par le test d'accord.** L'assistant envoie une clé de TYPE (`guide-pratique`, `histoires-et-lecons`…), le moteur n'acceptait que les moules (`guide`, `essai`…) : toute commande de l'assistant aurait été refusée. `briefDepuisLancer` accepte maintenant les six types (rendus en moule dans `options.typeLivre`) et toujours les moules.
+6. **Textes trop longs, côté moteur** : refus nommés (champ, longueur, maximum, sans recopier le texte) faits avant le schéma ; mêmes phrases qu'avant.
+
+Impact : `commandes.ts`, `lancer.ts`, `apps/studio/src/lib/nouveau/**`, assistant, `tests/e2e-ui/nouveau-livre.spec.ts`. Test d'accord `accord-lancer.integration.test.ts` ajouté aux `exigences` de `gate.yml`. Le lancement n'est pas branché (3.3-b).
+
+D-189, suite (parcours Playwright) : le test « Ton livre est prêt n'apparaît que si le contrat accepte la commande » remplissait 20 histoires de 4 000 caractères pour faire refuser la commande après l'assistant. Avec des limites alignées, ce cas n'existe plus (l'assistant refuse d'abord) ; le test vérifie maintenant l'inverse aux limites exactes (30 × 2 000, textes de 500). Le refus du contrat reste couvert par les tests unitaires de `commande.test.ts`. Le test « texte trop long » est repris avec les nouveaux nombres (550 caractères, maximum 500).
+
+## D-193 — Fiche Amazon au format de la console (6.6-A, partie A)
+
+**Quoi.** `apps/worker/src/clarte/fiche-amazon.ts` compose, de façon pure, le Markdown que lit
+`apps/studio/src/lib/amazon-console/fiche.ts` (sections `## Titre`, `## Sous-titre`, `## Auteur`,
+`## Description`, `## Mots-clés`, `## Catégories`, `## Prix conseillé`, noms français pour toutes
+les langues). Toutes les erreurs sont rendues d'un coup ; `chercherInspirations` doit rendre
+`reussi` (un contrôle `non_fait` bloque). `cheminFicheAmazon` rend `amazon/fiche-<code>.md`
+(code validé par `codeLangueSchema`, invalide : exception). Aucun prix calculé ni par défaut.
+
+**Pourquoi.** Le lecteur existait sans producteur ; `metadonnees.md` du kit KDP est d'un autre
+format et n'est pas touché.
+
+**Écart.** Un seul mot-clé ou une seule catégorie s'écrit sans puce : le lecteur ne retire les
+puces qu'à partir de deux lignes. Un élément commençant par `- ` ou `* ` est refusé.
+
+**Impact.** Aucun branchement (partie B : `runKdpKit`, prix retenus à la place de
+`PRIX_EBOOK_FR/EN`, relecture argent, publication sous `cheminFicheAmazon`). Fiche d'avancement :
+`partiel`, jamais « fait ».
+
+**Correction (arbitrage du pilote, PR 55).** (1) Le contrôle d'inspiration lit aussi, pour chaque
+champ, une version sans balises : entités décodées (nommées courantes, décimales, hexadécimales),
+blocs et `<br>` remplacés par une espace, balises en ligne (`b`, `i`, `em`, `u`) retirées sans espace ;
+`Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`, `Alba<br>Voisin`, `Al<b>ba</b> Voisin` sont refusés.
+(2) Tout `<` suivi d'une lettre, de `/`, `!` ou `?` doit former exactement une balise permise sans
+attribut (`<br/>`, `<br />` gardés) ; `<script src=x`, `<o:p>`, `<my_tag>`, `<!DOCTYPE>`, `<![CDATA[`,
+`<p onclick=…>` sont refusés ; un `<` suivi d'une espace ou d'un chiffre reste du texte.
+(3) Titre, sous-titre, auteur, mots-clés, catégories : aucune balise. (4) U+0085, U+2028, U+2029
+refusés dans les champs d'une ligne ; un champ fait de signes invisibles est vide. (5) Doublons
+comparés après réduction des espaces multiples et insécables. (6) Avertissement (pas d'erreur) si la
+description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez
+Amazon ». Reste à faire en partie B (6.6-B) : liste d'inspirations illisible = `undefined` jamais
+`[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77
+partout ; dire si le prix est TTC.
+
+**Complément (vérification de la PR 55).** Le texte lu pour les noms d'inspiration décode aussi les
+lettres accentuées en entités, les espaces nommées et les entités sans point-virgule, et retire les
+signes invisibles. Un champ sans rien de visible est vide ; deux mots-clés qui ne diffèrent que par un
+signe invisible sont des doublons.
+
 ## D-196 — Tribunal de chapitre en « clarte-1 » : quatre juges, un lecteur, verdicts datés par le texte (5.2-B)
 
 - **Quoi** : (1) migration `20261220020000_verdict_text_hash` : `Verdict.textHash String?` (nul = verdict d'avant, aucune reprise de données). (2) `clarte/juges.ts` : `jugesDuChapitre(options)` rend les douze juges d'avant sans l'option, et `L12-clarte`, `H-harmonie`, `X-exactitude`, `V-voix`, `L-lecteur` en `clarte-1` ; `contexteDuJugeClarte(cle, ctx, n)` décide ce que chacun reçoit (L12 et le lecteur : le texte seul, ni fiche ni promesse ; H : bible, résumés précédents, fiche ; X : faits utilisables et histoires avec statut, un fait réfuté n'y figure jamais, même en clair ; V : voix de l'auteur et recette sans nom). (3) `empreinteTexte` : UNE fonction, sha256 hexadécimal du texte tel quel (5.7 la réutilisera). (4) `runChapterTribunal` : en `clarte-1`, un verdict ne compte que si son `textHash` est l'empreinte du texte jugé (après le garde-fou de lisibilité) ; texte corrigé = tous les juges repassent ; même texte = rien de repayé. Les verdicts périmés restent comptés dans le compteur de boucles : il ne repart pas de zéro ; si trois boucles sont consommées et que le texte a changé, arbitrage humain sans appel payé. (5) `L-lecteur` ne bloque pas (`blocking: false` de sa définition) ; les quatre autres bloquent. (6) Pièces liminaires, `runRejudgeDiff`, `runDoubleJury` écrivent aussi `textHash`, sans changer leurs juges (suite en 5.3 et 5.4) ; le tribunal de chapitre l'écrit aussi sans l'option, sans effet sur sa reprise.
