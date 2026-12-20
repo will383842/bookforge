@@ -928,3 +928,60 @@ Fichiers autorisés en plus de la consigne : `apps/worker/src/clarte/fiche.ts` e
 Accepté : l'ordre gabarit, bloc, rappel d'échec, remarques de l'auteur (D-187 b) ; `nombreHistoires` et `nombreTitre` laissés à 4a.3-B et 4a.1-B.
 
 Complète D-187 avec ces choix.
+
+## PR 53
+
+**Arbitrage du pilote.** Module `choix-corrections.ts`, branche `claude/tache-5-3a-choix-corrections`.
+
+1. IMPORTANT. Avec `bloquantsSeulement`, l'éligibilité regarde la gravité MAXIMALE du groupe (hôte et `aussi`), pas celle de l'hôte seul. Cas à prouver : un `important` de `X-exactitude` absorbe un `majeur` de `V-voix` sur le même passage ; le groupe doit être retenu au second tour.
+2. Deux reproches ne fusionnent que si leurs passages se recouvrent au même endroit du texte (positions dans le texte normalisé), jamais parce qu'une courte citation se retrouve ailleurs. Si une citation existe plusieurs fois, comparer toutes ses positions.
+3. Tests à ajouter : `bloquantsSeulement` avec `maximum` ; une citation courte présente à deux endroits ; une citation C qui contient A et B disjoints (résultat déterministe, aucun reproche perdu).
+
+## PR 54
+
+**Arbitrage du pilote.** Module `citations-sources.ts`, branche `claude/tache-5-5a2-citations`.
+
+1. IMPORTANT. Le test de performance ne construit jamais les fenêtres (paragraphes de 24 mots). Le refaire avec 50 000 mots de texte libre en longs paragraphes et 100 sources de 60 mots, sous 5 s. Le code doit passer largement : indexer les fenêtres une seule fois (par exemple celles des sources dans une `Map`, puis un seul parcours du texte), jamais une construction par source.
+2. Une même copie n'est signalée qu'une fois : un passage inclus dans une copie plus longue au même endroit du texte n'est pas signalé en plus. Deux copies à deux endroits différents du texte restent deux constats (il faut corriger les deux).
+3. `seuilCopieMots` non entier, inférieur à 1, `NaN` ou infini : `RangeError` en français, jamais une détection éteinte en silence.
+
+## PR 55
+
+**Arbitrage du pilote.** Module `fiche-amazon.ts`, branche `claude/tache-6-6a-fiche-amazon`.
+
+1. IMPORTANT. Un nom d'inspiration passe s'il est coupé par du HTML : `Alba <b>Voisin</b>`, `Alba&nbsp;Voisin`, `Alba<br>Voisin`. Contrôler AUSSI une version sans balises, entités décodées (nommées courantes, décimales, hexadécimales), avec les balises de bloc et `<br>` remplacées par une espace et les balises en ligne retirées sans espace (`Al<b>ba</b> Voisin` doit être vu). Un test par cas.
+2. IMPORTANT. Refuser tout `<` suivi d'une lettre, de `/`, `!` ou `?` qui ne forme pas EXACTEMENT une balise permise sans attribut : `<script src=x` non fermé, `<o:p>`, `<my_tag>`, `<!DOCTYPE html>`, `<![CDATA[x]]>`, `<p onclick="x()">`. Garder `<br/>` et `<br />`. Un « < » suivi d'une espace ou d'un chiffre reste du texte.
+3. Titre, sous-titre, auteur, mots-clés, catégories : aucune balise, même permise ailleurs.
+4. Champs d'une ligne : refuser aussi U+0085, U+2028, U+2029 ; un champ fait seulement de signes invisibles (U+200B, U+FEFF…) est vide.
+5. Doublons : comparer après réduction des espaces multiples et insécables.
+6. Longueurs : avertissement (pas d'erreur) si la description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « limite à confirmer chez Amazon ».
+
+À reprendre dans la partie B (6.6-B) : liste d'inspirations illisible = `undefined`, jamais `[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77 partout ; dire si le prix est TTC.
+
+## Complément à la tâche 3.2-b (restes de la PR 48)
+
+**Arbitrage du pilote.** La relecture de la PR 48 est favorable. Ces restes se traitent dans 3.2-b (D-194), en plus de la section 3.2-b de `CONSIGNES-VAGUE-5.md`.
+
+1. Pause à la limite d'étape : si aucun relais ne part (pas de progrès, 6e passage, relais en échec), la raison enregistrée le dit et demande « Reprendre » ; elle ne dit jamais « le livre reprend seul ».
+2. Arrêt forcé à 5 h 35 sans relais possible : le run passe en pause avec sa raison, il ne reste pas `running` sans passage vivant.
+3. Livre terminé avant le relais : succès et sauvegarde finale, jamais « le livre n'avance plus ».
+4. Relancer un job dont la demande a été refusée redonne le même refus avec un code de sortie non nul, maintenant que la base est conservée.
+5. Tests manquants : code de sortie 1 pour une issue `refusee` ; résultat de `controlerExecution` réellement pris en compte ; une coupure par `stopBefore` sur vraie base.
+6. `choisirCommit` : l'ordre « sauvegarder, puis marquer en pause, puis relayer » est vérifié par un test ; une sauvegarde ratée empêche le relais.
+
+## PR 56
+
+**Arbitrage du pilote.** Module `corrections-faits.ts`, branche `claude/tache-5-5a1-corrections-faits`. Principe : au moindre doute, ne pas corriger et le dire dans `nonCorriges`. Chaque cas cité devient un test, joué de bout en bout (`preparerCorrections`, `appliquerEditions`, `verifierCorrections`).
+
+1. BLOQUANT. Proposition identique au passage, ou différente seulement par la typographie : le constat va dans `nonCorriges` avec son motif. `verifierCorrections` ne rend jamais `reussi` pour une édition sans effet.
+2. BLOQUANT. Nom propre inventé. Le début de phrase se juge à la place réelle dans le livre, pas dans la proposition seule ; un point d'abréviation (« M. », « Dr. ») ne commence pas une phrase. Pour un constat `nom-propre`, tous les mots à majuscule sont contrôlés, le premier compris. Pour les autres constats, un premier mot de phrase à majuscule absent du passage d'origine et du fait est refusé, sauf mot courant d'une courte liste (articles, pronoms, prépositions…). Cas : « Dupont » → « Zarbi » ; « M. Zarbi » ; « Zarbi a fondé cette école. » ; « Paris » → « Lyon ».
+3. IMPORTANT. Une date se compare entière. Jour, mois et année de la proposition doivent venir de la MÊME date du fait ; mois en lettres compris ; `03/04/2021` se lit en jour/mois si le livre est en français, et une date en chiffres ambiguë dans une autre langue est refusée. « 03 » et « 3 » sont égaux.
+4. IMPORTANT. Suppression refusée si la suite du paragraphe commence par une minuscule (guillemet ouvrant éventuel ignoré). Couvrir « … », « ! », « ? » et le cas anglais `"…!" she said.`.
+5. IMPORTANT. Guillemet fermant français : reconnaître une espace ordinaire, insécable ou fine avant « » ».
+6. IMPORTANT. Aucun remplacement si un chiffre ou une lettre touche le passage, ni si un nombre plus long l'englobe (« 200 euros » dans « 1 200 euros », « 5 salariés » dans « 15 salariés »). Une telle occurrence ne compte pas non plus dans la recherche d'unicité.
+7. Ponctuation finale : la proposition garde celle du passage remplacé ; jamais « .. » ni point perdu.
+8. Début de pièce : `lastIndexOf` à -1 donne la position 0.
+9. Double application : avant d'appliquer, une pièce qui contient déjà le nouveau texte à cet endroit n'est pas modifiée ; rejouer le même plan ne change rien (« 5 chats » → « 5 chats noirs »).
+10. Tests manquants, à prouver en retirant la règle puis en la remettant : balises `{{…}}`, `date` du fait, `!ancienPresent`, tri de `positionsARelire`, abréviation, minuscule initiale, plusieurs phrases, saut de ligne proposé, unicité du `before`. Le test « occurrence unique même si `location` dit autre chose » doit avoir une vraie attente. Le rapport du test de départ passe par `factCheckReportSchema.parse`.
+
+Limites à écrire en tête du module : espace entre deux nombres lue comme un seul nombre ; variantes typographiques ailleurs dans le livre non signalées.

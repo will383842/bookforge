@@ -1249,6 +1249,15 @@ Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par in
 Fait : refus du sommaire / de la promesse à CHECKPOINT-1 dans le même run (`rejouerEtapes`), accord « début » (`CHECKPOINT-DEBUT`), `approve-checkpoint.partie`, commande `remove-remark`, refus d'une remarque citant un nom d'inspiration (règle partagée), `readySteps` attend les ancêtres rejoués, correctif `$&` de edits.ts, routage réel de A1. Test d'intégration `sommaire-debut.integration.test.ts` ajouté à la porte.
 Décisions : D-182. Dette : texte Studio de CHECKPOINT-DEBUT, écran de retrait, introduction provisoire (fiche à part).
 
+## 3.1 — écrire un livre sur GitHub (branche claude/tache-3-1-livre-github)
+
+Fait : `scripts/lib/ecrire-livre/` (échéances, garde d'enveloppe, sonde « un passage attend », entrées strictes, `ecrireLivre`, moteur Prisma), `scripts/ecrire-livre.ts` (preparer / ecrire), `.github/workflows/livre.yml`, tests unitaires (46), test du YAML (11), test d'intégration contre une vraie base (4, ajouté aux exigences de `gate.yml`).
+Décisions : D-184. Dette : sauvegarde/reprise de la base entre passages (3.2), commandes autres que arrêter/reprendre (3.3-b), empreintes des actions et nom du jeton du forfait à vérifier, motif `commande_en_attente` à ajouter au paquet llm.
+
+## 3.1 — corrections PR 48 (routine)
+
+Fait : les 14 points de `CORRECTIONS-PR.md` § PR 48 (voir D-184 : relais qui reprend, arrêt = pause, commande hors `env:`, journaux par liste blanche, garde en forfait, arrêt forcé borné, étapes arrêter/paiement/relais). Dette : sauvegarde de la base entre passages (3.2-b), plafond/empreinte à la première tâche (3.3-b), environnement `livres` à créer avant toute clé ; `livre.yml` jamais exécuté.
+
 ## 3.8i — raccordement styles, papiers et Réglages (PR 31)
 
 Fait : source unique des styles (registre commun) et des papiers (gardée contre le moteur), anciennes clés de brouillon migrées, Nouveau livre lit les Réglages (message si illisibles), essais Playwright complétés. Décisions : D-3.8i-c. Dette : pas de réglage « nombre de mots » ; format poche en attente de la PR 39 ; e-mail d'alerte toujours non branché.
@@ -1278,3 +1287,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Fait : les 11 points de « PR 51 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction, un commit par point. Aucun gabarit modifié, test d'or et instantané inchangés.
 - Décisions : D-187 complétée (11 points). `empreinteClarte` change de signature (étape + contexte) ; `VERSION_CLARTE` remplace le texte des règles dans l'empreinte.
 - Dette : texte des règles toujours provisoire (essai 1.7) ; valeurs figées de `preuves.integration.test.ts` mesurées sur le code actuel, non recoupées avec un commit d'avant 4a.4-B.
+
+## 3.1 — corrections PR 48, second passage (relais, livre figé, jobs verts sans effet)
+
+- Fait : les 6 points de « PR 48, second passage » et la note finale (D-184), un test rouge avant chaque correction. Relais en objet plat de textes ; pause posée avant le relais et run « running » orphelin repris ; issue `refusee` (job en échec) ; contrôle du passage refait par l'exécution en cours ; test de bout en bout sur la vraie base (vraie garde, vrai `driveRun`) ; mineurs (journal par code, `poserRaison` des arrêts durs, `GH_TOKEN` retiré de « Arrêter », `DEBUT_MS` sans repli, tests `lireEvenement` et `avantForfait`, rejet non géré rouge sans correctif, commentaires et écart (a) de D-184).
+- Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
+- Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.

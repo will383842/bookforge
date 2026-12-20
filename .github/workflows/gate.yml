@@ -108,6 +108,12 @@ jobs:
             ["vitest.json", "apps/worker/src/reponse-refusee.integration.test.ts"],
             ["vitest.json", "apps/worker/src/clarte/chaine.integration.test.ts"],
             ["vitest.json", "apps/worker/src/clarte/preuves.integration.test.ts"],
+            ["vitest.json", "tests/integration/ecrire-livre.test.ts"],
+            ["vitest.json", "tests/integration/ecrire-livre-workflow.test.ts"],
+            ["vitest.json", "tests/integration/relais-bout-en-bout.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/ecrire-livre.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/passages.test.ts"],
+            ["vitest.json", "scripts/lib/ecrire-livre/evenement.test.ts"],
             ["livre-dor.json", "tests/livre-dor/livre-dor.test.ts"],
           ];
           let erreurs = 0;

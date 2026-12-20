@@ -12,7 +12,12 @@ import { BookForgeError } from "@bookforge/shared";
 import type { LlmTokens } from "./types";
 
 export type MotifGarde =
-  "plafond" | "plafond_absent" | "reserve_impossible" | "modele_sans_prix" | "echeance";
+  | "plafond"
+  | "plafond_absent"
+  | "reserve_impossible"
+  | "modele_sans_prix"
+  | "echeance"
+  | "commande_en_attente";
 
 export interface DemandeReserve {
   runId?: string;
@@ -76,6 +81,8 @@ export function messageGarde(motif: MotifGarde): string {
       return "Ce modèle n'a pas de prix connu : aucun appel envoyé.";
     case "echeance":
       return "L'échéance de ce livre est passée : aucun appel envoyé.";
+    case "commande_en_attente":
+      return "Une demande attend pour ce livre : ce passage s'arrête, aucun appel envoyé.";
     case "plafond":
       return "Plafond atteint : aucun appel envoyé.";
   }
