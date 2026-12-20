@@ -174,9 +174,9 @@
     {
      "id": "3.1",
      "titre": "Le livre s'écrit sur GitHub et repart seul",
-     "statut": "a_faire",
+     "statut": "en_audit",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 48,
      "poids": 6,
      "dep": "2.3, 2.4",
      "qui": "Sonnet (cloud), relu par Opus",
@@ -232,17 +232,16 @@
     {
      "id": "3.5",
      "titre": "Réponses aujourd'hui sans effet",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
-     "pr": 22,
+     "pr": 47,
      "poids": 4,
      "dep": "1.1, 2.1",
      "qui": "Sonnet (cloud)",
      "concretement": "Tes notes arrivent au rédacteur. Refuser le sommaire refait le sommaire.",
      "pourquoi": "L'écran et le moteur doivent dire la même chose.",
-     "date_fait": null,
-     "date_prevue": "2026-12-22",
-     "partiel": true
+     "date_fait": "2026-12-20",
+     "date_prevue": "2026-12-22"
     },
     {
      "id": "3.6",
@@ -373,7 +372,7 @@
     {
      "id": "3.8g",
      "titre": "Console : schémas et couverture",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 35,
      "poids": 2,
@@ -381,7 +380,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Voir les schémas, demander à en refaire un, déposer l'image de couverture.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-26"
     },
     {
@@ -401,7 +400,7 @@
     {
      "id": "3.8i",
      "titre": "Console : dépenses, réglages et styles",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 31,
      "poids": 2,
@@ -409,13 +408,13 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Dépense par livre et par mois, plafonds, styles d'écriture.",
      "pourquoi": "",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-26"
     },
     {
      "id": "3.8j",
      "titre": "Console : ajouter une langue",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 29,
      "poids": 3,
@@ -423,7 +422,7 @@
      "qui": "Sonnet (cloud)",
      "concretement": "Sur un livre terminé : choisir une ou plusieurs langues, voir le prix, lancer, suivre chacune.",
      "pourquoi": "Une langue ne part que si tu la demandes.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-26"
     },
     {
@@ -431,7 +430,7 @@
      "titre": "Console : anciens livres consultables",
      "statut": "en_cours",
      "repo": "bookforge",
-     "pr": null,
+     "pr": 46,
      "poids": 2,
      "dep": "3.8b",
      "qui": "Sonnet (cloud)",
@@ -826,7 +825,7 @@
     {
      "id": "6.8",
      "titre": "Format poche (11 × 18 cm)",
-     "statut": "en_cours",
+     "statut": "fait",
      "repo": "bookforge",
      "pr": 39,
      "poids": 2,
@@ -834,7 +833,7 @@
      "qui": "Sonnet (cloud), relu par Opus",
      "concretement": "Un quatrième format, plus petit, avec marges, dos et schémas adaptés.",
      "pourquoi": "Demande de Will : pouvoir choisir des dimensions plus petites.",
-     "date_fait": null,
+     "date_fait": "2026-12-20",
      "date_prevue": "2026-12-21"
     },
     {
@@ -854,7 +853,7 @@
     {
      "id": "6.10",
      "titre": "Nombre de pages estimé selon la taille",
-     "statut": "a_faire",
+     "statut": "en_cours",
      "repo": "bookforge",
      "pr": null,
      "poids": 1,

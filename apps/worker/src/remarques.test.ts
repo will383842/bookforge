@@ -208,12 +208,17 @@ describe("collecterRemarques — jamais de silence (PR 22 §3, §7)", () => {
     expect(avertissements).toEqual([]);
   });
 
-  it("ne lit que les runs update-chapter : un autre kind est ignoré, même avec des remarques", () => {
+  it("lit les remarques de TOUT kind de run (3.5-b : le refus du sommaire écrit dans le run `full`), mais `reason` seul ne devient remarque que pour update-chapter", () => {
     const runs = [
       {
         kind: "full",
         createdAt: new Date("2026-12-01"),
-        scope: { remarques: [r("a", "promesse", "NON")] },
+        scope: { remarques: [r("a", "sommaire", "DU RUN COMPLET")] },
+      },
+      {
+        kind: "full",
+        createdAt: new Date("2026-12-01"),
+        scope: { reason: "motif d'un run complet", chapterPositions: [1] },
       },
       {
         kind: "update-chapter",
@@ -221,7 +226,7 @@ describe("collecterRemarques — jamais de silence (PR 22 §3, §7)", () => {
         scope: { remarques: [r("b", "promesse", "OUI")] },
       },
     ];
-    expect(collecterRemarques(runs).map((x) => x.texte)).toEqual(["OUI"]);
+    expect(collecterRemarques(runs).map((x) => x.texte)).toEqual(["DU RUN COMPLET", "OUI"]);
   });
 });
 

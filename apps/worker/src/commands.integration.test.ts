@@ -1110,6 +1110,11 @@ describe("approve-checkpoint — l'écran le plus important (docs/14 §2, ADR-9)
       })),
     });
     const { runId, editionId } = await runAuCheckpoint(client, bookId);
+    // Depuis 3.5-b, un refus au livre fini nomme ses chapitres : ici, les 51.
+    const tous = await client.chapter.findMany({
+      where: { bookId, kind: "chapitre" },
+      select: { id: true },
+    });
 
     await poser(client, {
       command: "approve-checkpoint",
@@ -1117,6 +1122,7 @@ describe("approve-checkpoint — l'écran le plus important (docs/14 §2, ADR-9)
       editionId,
       decision: "reject",
       note: "Tout est trop long.",
+      targets: tous.map((c) => c.id),
     });
     const traitee = await traiterProchaineCommande(deps());
 

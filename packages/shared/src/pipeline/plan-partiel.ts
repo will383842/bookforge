@@ -166,6 +166,10 @@ const PORTES = new Set(["DOUBLE-JURY", "CONTROLE-MARQUE", "TRIBUNAL:pieces", "RE
  * ne sont pas réécrits ; c'est l'harmonisation globale qui rattrape la continuité.
  */
 function porteUneDonnee(depuis: string, vers: string): boolean {
+  // L'accord du début n'est qu'une porte : `TRIBUNAL:chapitre:1 → CHECKPOINT-DEBUT → E2:chapitre:2`
+  // ne transporte aucune donnée. Les compter reprendrait le chapitre 1 seul en réécrivant — et
+  // en faisant payer — le chapitre 2 (PR 47, second passage, point 2).
+  if (depuis === "CHECKPOINT-DEBUT" || vers === "CHECKPOINT-DEBUT") return false;
   // La chaîne séquentielle des chapitres : le jugement du chapitre i n'est une entrée du
   // chapitre j que lorsqu'il s'agit du même chapitre.
   const jugementDe = /^TRIBUNAL:chapitre:(\d+)$/.exec(depuis);

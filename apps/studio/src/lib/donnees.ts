@@ -303,7 +303,7 @@ export async function chargerRun(runId: string) {
 export async function chargerVerdicts(runId: string) {
   const db = prisma();
   return db.verdict.findMany({
-    where: { runId },
+    where: { runId, NOT: { targetId: { contains: ":refus:" } } },
     orderBy: [{ targetId: "asc" }, { loop: "asc" }, { judgeKey: "asc" }],
   });
 }
@@ -348,7 +348,10 @@ export async function compteursDuLivre(bookId: string): Promise<CompteursDuLivre
         currentVersion: { select: { wordCount: true } },
       },
     }),
-    db.verdict.aggregate({ where: { run: { bookId } }, _max: { loop: true } }),
+    db.verdict.aggregate({
+      where: { run: { bookId }, NOT: { targetId: { contains: ":refus:" } } },
+      _max: { loop: true },
+    }),
   ]);
 
   const chapitresSeuls = chapitres.filter((piece) => piece.kind === "chapitre");
@@ -829,7 +832,9 @@ export async function chargerEditions(bookId: string) {
 export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
   const db = prisma();
   const run = await db.pipelineRun.findFirst({
-    where: { bookId, verdicts: { some: {} } },
+    // Les cibles « :refus: » (verdicts écartés par un refus du début) ne comptent pas : un run
+    // qui n'en porte que de telles lignes ne doit pas masquer le run qui a vraiment jugé.
+    where: { bookId, verdicts: { some: { NOT: { targetId: { contains: ":refus:" } } } } },
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });
@@ -837,7 +842,7 @@ export async function chargerQualite(bookId: string): Promise<CibleJugee[]> {
 
   const [verdicts, chapitres] = await Promise.all([
     db.verdict.findMany({
-      where: { runId: run.id },
+      where: { runId: run.id, NOT: { targetId: { contains: ":refus:" } } },
       orderBy: [{ targetId: "asc" }, { loop: "asc" }, { judgeKey: "asc" }],
     }),
     db.chapter.findMany({

@@ -1163,6 +1163,17 @@ Playwright de la porte d'entrée. Tests vitest ciblés : 242 verts dans `apps/st
 console injoignable depuis un autre appareil) à faire ; l'hôte des URL signées de Release est
 à confirmer au premier essai réel ; `livre.yml` doit lire `etat.json` à la racine de la branche.
 
+### 3.8i — Dépenses, Réglages, Styles (brouillon)
+
+**Fait.** Tests écrits avant le code (agrégat en centimes entiers, réglages et leur dépôt, connexion GitHub, cartes de styles). Écrans `/depenses`, `/reglages`, `/styles`, specs Playwright. Totaux égaux à la somme des livres ; mois « non mesuré » ; livre manquant signalé ; aucun champ de clé.
+**Décisions.** Voir D-177 dans DECISIONS.md.
+**Dette.** Source factice de 3.8e à adopter après sa fusion ; la source GitHub n'indique pas les livres illisibles ; les specs e2e ont été jouées à la main hors gate (pas de base ici).
+
+### 3.8i-b — Corrections de la PR 31
+
+**Fait.** Livres illisibles comptés dans le total ; plafond par langue ; conflit à deux boutons ; panne console gardée ; collage sans coupure ; valeur « Actuellement » à jour ; auteur archivé gardé ; plafond strict ; papiers de la PR 18 ; limite GitHub distincte d'une coupure ; états d'attente ; serveur dédié pour les tests navigateur.
+**Décisions.** D-177 bis. **Dette.** Registre de styles unique après la PR 30 ; réglages à brancher dans la PR 36 ; forme d'attente non prouvée par un test.
+
 ## 2026-12-19 · 3.8h Amazon : corrections PR 32
 
 Fait : refusion lot-1-clarte, PR 16, 3.8e ; lien produit ; envoi retrouvé après F5 et nouvel essai
@@ -1208,6 +1219,10 @@ Fait : `scripts/lib/livre-github/` (lancer, moteur, etat, resume) et leurs tests
 
 Six points de relecture faits (voir D-161) : refaire_chapitre par état, répartition qui dépasse, refus nommés, NUL/liste fermée, NFC une fois, phrase 429.
 
+## 6.8 — format poche, côté moteur (branche claude/tache-6-8-format-poche)
+
+Fait : clé `4.33x7.09`, test des minimums KDP pour tous les formats, `A_CONFIRMER` réduit, géométrie de couverture testée, `zoneTexteDuFormat`, lancer.ts. Décision D-174. Dette : `zoneTexteMm` à retirer ; poche de plus de 700 pages = colonne de 49 signes ; pages maximales d'une taille personnalisée non publiées.
+
 ## 3.8g — corrections de la PR 35
 
 Fait : fusions (lot-1-clarte, PR 16, PR 25), suivi jusqu'à l'issue, incertaine gardée, remarque gardée, vues à jour sans rechargement, moitié droite exacte, contrôle d'image (en-tête, pixels), dépôt gardé, e2e resserrés (commande reçue contrôlée). Voir D-169. Dette : aucune connue ; contrôle complet à lire dans la CI.
@@ -1232,3 +1247,25 @@ Fait : fusions (lot-1-clarte, PR 16), suivi jusqu'à l'issue, identifiant par in
 ## 3.8k — anciens livres en lecture seule (branche claude/tache-3-8k-anciens-livres)
 
 Fait : refus serveur de toutes les anciennes écritures (D-178), page `/anciens`, base éteinte et base vide, téléchargement des exports, tests vitest de refus, essais Playwright (port 4803) avec nombre de lignes identique avant/après. Dette : les rapports du Studio (`lib/donnees.ts`) gardent leurs fonctions d'écriture non appelées (`poserCommande`) ; à retirer avec la base locale.
+## 3.5-b — sommaire, promesse, début, retrait (branche claude/tache-3-5b-sommaire-debut)
+
+Fait : refus du sommaire / de la promesse à CHECKPOINT-1 dans le même run (`rejouerEtapes`), accord « début » (`CHECKPOINT-DEBUT`), `approve-checkpoint.partie`, commande `remove-remark`, refus d'une remarque citant un nom d'inspiration (règle partagée), `readySteps` attend les ancêtres rejoués, correctif `$&` de edits.ts, routage réel de A1. Test d'intégration `sommaire-debut.integration.test.ts` ajouté à la porte.
+Décisions : D-182. Dette : texte Studio de CHECKPOINT-DEBUT, écran de retrait, introduction provisoire (fiche à part).
+
+## 3.8i — raccordement styles, papiers et Réglages (PR 31)
+
+Fait : source unique des styles (registre commun) et des papiers (gardée contre le moteur), anciennes clés de brouillon migrées, Nouveau livre lit les Réglages (message si illisibles), essais Playwright complétés. Décisions : D-3.8i-c. Dette : pas de réglage « nombre de mots » ; format poche en attente de la PR 39 ; e-mail d'alerte toujours non branché.
+
+## 6.8 — corrections PR 39 (routine)
+
+Fait : fusion de lot-1-clarte ; folio du poche remonté (`bottomIn` 0,65 po, encre à 7,14 mm) avec test d'encre du folio sur les quatre formats ; message clair au-delà de 700 pages ; contrôles rouges aux paliers 200 et 450 pages ; `zoneTexteMm` supprimée ; quatre modèles dessinés au poche (textes courts, aucun refus toléré) ; liste des formats non recopiée (`lancer`) ; poche ajouté au test worker ; marges et `figureMaxIn` figés pour les trois anciens formats ; quatrième du poche composée avec de vrais textes. Décisions : D-174 complété. Dette : protection des schémas non branchée (6.2-B2) ; estimation des pages selon le format (6.10).
+
+## Finitions console (D-186)
+
+Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, « Réessayer ») ; essais Langues (refus avec raison, nouvelle demande, réseau coupé) ; essais du format poche 11 × 18 cm (Nouveau livre, Réglages) ; décisions de 3.8d et 3.8j reportées dans DECISIONS.md, « trois formats » corrigé en quatre, deux fichiers de notes supprimés. Décisions : D-186. Dette : aucune nouvelle ; contrôle complet (gate.yml) à lire sur la PR.
+
+## 3.5-b — corrections PR 47 (sommaire et début refusés dans le même run)
+
+- Fait : points 1 à 10 de « PR 47 » (docs/chantiers/2026-12-19/CORRECTIONS-PR.md), un test rouge avant chaque correction. Verdicts du chapitre 1 écartés par renommage de `targetId` (`chapitre:1:refus:<n>`), réponses payées neutralisées dans `rejouerEtapes`, commande rejouée reconnue dans tous les runs, I1 remise en attente, ancêtres tombés dans `readySteps`, gabarits MOULE du chapitre 1 derrière CHECKPOINT-DEBUT, A3 atomique et sans vidage, `remove-remark` sous verrou, noms propres de `inspiredBy`, docs/06 et D-182.
+- Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
+- Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.

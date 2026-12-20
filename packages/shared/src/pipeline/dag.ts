@@ -86,17 +86,50 @@ function statusIndex(states: readonly StepView[]): Map<string, StepStatus> {
 }
 
 /**
- * Étapes réellement lançables : `pending` dont TOUTES les dépendances sont `done`.
+ * Étapes réellement lançables : `pending` dont TOUTES les dépendances sont `done`, et dont
+ * aucun ANCÊTRE n'attend encore (`pending` ou `running`).
  *
  * `failed` et `skipped` ne débloquent pas : une étape dont la dépendance a échoué ne doit
  * pas partir avec une entrée absente — c'est ainsi qu'une branche s'arrête sans arrêter
  * les autres (docs/06 §5).
+ *
+ * Le second critère ne change RIEN à un run ordinaire (une dépendance `done` a eu tous ses
+ * ancêtres `done`). Il sert au rejeu : quand l'auteur refuse la promesse, S5 est remise en
+ * attente alors que R1 à R6 restent `done` ; sans lui, A1 (qui ne dépend que de R1 à R6)
+ * partirait pendant que S5 se refait, avec l'ancienne promesse ou sans elle.
  */
 export function readySteps(plan: readonly PlanStep[], states: readonly StepView[]): PlanStep[] {
   const status = statusIndex(states);
+  const byKey = new Map(plan.map((step) => [step.key, step]));
+  const attend = (key: string): boolean => {
+    const s = status.get(key) ?? "pending";
+    return s === "pending" || s === "running";
+  };
+  // PR 47, point 5 : un ancêtre tombé (`failed`/`skipped`) bloque aussi une étape remise en
+  // attente. Dans un run ordinaire, une dépendance `done` n'a jamais d'ancêtre tombé : rien ne
+  // change.
+  const tombe = (key: string): boolean => {
+    const s = status.get(key);
+    return s === "failed" || s === "skipped";
+  };
+  const memo = new Map<string, boolean>();
+  /** Vrai si un ancêtre (direct ou non) de `key` attend encore. */
+  const ancetreEnAttente = (key: string): boolean => {
+    const connu = memo.get(key);
+    if (connu !== undefined) return connu;
+    memo.set(key, false); // coupe les cycles éventuels ; `validatePlan` les refuse déjà
+    const resultat = (byKey.get(key)?.dependsOn ?? []).some(
+      (dependance) => attend(dependance) || tombe(dependance) || ancetreEnAttente(dependance),
+    );
+    memo.set(key, resultat);
+    return resultat;
+  };
   return plan.filter((step) => {
     if ((status.get(step.key) ?? "pending") !== "pending") return false;
-    return (step.dependsOn ?? []).every((dependency) => status.get(dependency) === "done");
+    if (!(step.dependsOn ?? []).every((dependency) => status.get(dependency) === "done")) {
+      return false;
+    }
+    return !ancetreEnAttente(step.key);
   });
 }
 

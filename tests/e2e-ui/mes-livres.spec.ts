@@ -110,10 +110,38 @@ test("un livre illisible montre une carte d'erreur, les autres restent", async (
   await page.goto("/");
   const erreur = page.getByTestId("carte-erreur-ex-illisible");
   await expect(erreur).toBeVisible();
-  await expect(erreur).toContainText("ne s'ouvre pas pour le moment");
+  await expect(erreur).toContainText("Ce livre n'a pas pu être lu cette fois-ci");
+  await expect(erreur.getByRole("button", { name: "Réessayer" })).toBeVisible();
   // Aucun détail technique : ni chemin, ni hôte, ni message de bibliothèque.
   await expect(erreur).not.toContainText(/github\.com|https?:|\/|undefined|Error/i);
   await expect(page.getByTestId("carte-ex-termine")).toBeVisible();
+});
+
+test("un livre illisible est dit aussi sous un filtre, avec « Réessayer » au clavier", async ({
+  page,
+}) => {
+  const erreurs = surveiller(page);
+  await page.goto("/?filtre=termines");
+  const avis = page.getByTestId("avis-illisibles");
+  await expect(avis).toBeVisible();
+  await expect(avis).toContainText("1 livre n'a pas pu être lu cette fois-ci");
+  await expect(avis).not.toContainText(/github\.com|https?:|undefined|Error/i);
+  const bouton = avis.getByRole("button", { name: "Réessayer" });
+  await bouton.focus();
+  await expect(bouton).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(avis).toBeVisible();
+  expect(erreurs).toEqual([]);
+});
+
+test("390 px : l'avis de livre illisible ne fait pas défiler à l'horizontale", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  await expect(page.getByTestId("avis-illisibles")).toBeVisible();
+  const deborde = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(deborde).toBe(false);
 });
 
 test("les filtres rangent chaque livre une fois et comptent juste", async ({ page }) => {
@@ -131,7 +159,7 @@ test("les filtres rangent chaque livre une fois et comptent juste", async ({ pag
   await expect(page.getByTestId("carte-ex-ancien")).toBeVisible();
 });
 
-test("un livre terminé montre ses langues faites ; « Ajouter une langue » reste masqué", async ({
+test("un livre terminé montre ses langues faites ; « Ajouter une langue » mène à l'onglet Langues", async ({
   page,
 }) => {
   await page.goto("/");
@@ -141,8 +169,14 @@ test("un livre terminé montre ses langues faites ; « Ajouter une langue » res
   // Norvégien en cours, allemand à mettre à jour : pas « faits ».
   await expect(langues).not.toContainText("NO");
   await expect(langues).not.toContainText("DE");
-  // L'onglet Langues n'existe pas encore (3.8j) : le bouton est masqué, jamais factice.
-  await expect(page.getByText("Ajouter une langue")).toHaveCount(0);
+  // L'onglet Langues existe (3.8j) : le lien est là et mène à lui, jamais factice.
+  await expect(
+    page.getByTestId("carte-ex-termine").getByRole("link", { name: /Ajouter une langue/ }),
+  ).toHaveAttribute("href", "/livre/ex-termine/langues");
+  // Un livre non terminé ne le propose pas.
+  await expect(page.getByTestId("carte-ex-en-cours").getByText("Ajouter une langue")).toHaveCount(
+    0,
+  );
 });
 
 test("« Anciens livres » mène à l'ancienne liste, sans mélanger les nouveaux livres", async ({

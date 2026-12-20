@@ -20,7 +20,7 @@ function complet(): Brouillon {
     sujet: "Apprendre à négocier sans se justifier.",
     lecteur: "Un indépendant qui vend ses services.",
     typeCle: "histoires-et-lecons",
-    styleCle: "williams-jullin",
+    styleCle: "voix-de-l-auteur",
   };
 }
 
@@ -161,5 +161,38 @@ describe("brouillon", () => {
     expect(ecranBloquant(complet())).toBeNull();
     expect(ecranBloquant({ ...complet(), typeCle: null })).toBe("type");
     expect(ecranBloquant(base())).toBe("titre");
+  });
+});
+
+describe("valeurs de départ venues des réglages", () => {
+  it("sans valeurs de départ : les valeurs actuelles", () => {
+    const b = brouillonVide("b-test0001", "2026-12-19T10:00:00.000Z", "c-test0001");
+    expect(b.plafondCentimes).toBe(6000);
+    expect(b.formatPapier).toBe("5.5x8.5");
+    expect(b.paiement).toBe("credits_api");
+    expect(b.auteurId).toBeNull();
+    expect(b.auteurNom).toBe("");
+  });
+  it("les valeurs données remplacent seulement ce qu'elles nomment", () => {
+    const b = brouillonVide("b-test0001", "2026-12-19T10:00:00.000Z", "c-test0001", {
+      plafondCentimes: 4500,
+      formatPapier: "6x9",
+      paiement: "forfait_max",
+      auteurId: "a-1",
+      auteurNom: "Will",
+    });
+    expect(b).toMatchObject({
+      plafondCentimes: 4500,
+      formatPapier: "6x9",
+      paiement: "forfait_max",
+      auteurId: "a-1",
+      auteurNom: "Will",
+      longueur: 25_000,
+    });
+  });
+  it("un ancien brouillon à clé de style d'avant ne plante pas : style à redemander", () => {
+    const b = { ...base(), styleCle: "franc-qui-bouscule" };
+    expect(erreursEcran(b, "style").styleCle).toMatch(/n'existe plus/);
+    expect(erreursEcran({ ...base(), styleCle: "voix-de-l-auteur" }, "style")).toEqual({});
   });
 });

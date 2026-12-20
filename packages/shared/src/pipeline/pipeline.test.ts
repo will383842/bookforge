@@ -228,6 +228,51 @@ describe("étapes lançables (docs/06 §1 : dépendances `done`)", () => {
     expect(prets.map((s) => s.key)).toEqual(["S4"]);
   });
 
+  it("n'avance pas devant un ANCÊTRE remis en attente (rejeu d'une étape `done`, 3.5-b)", () => {
+    // S1 → S2 → S3 : S2 est rejouée (remise `pending`), S3 est restée `pending`. Même si une
+    // dépendance directe de S3 était `done`, tant qu'un ancêtre attend, rien ne part.
+    const chaine: PlanStep[] = [
+      { key: "A" },
+      { key: "B", dependsOn: ["A"] },
+      { key: "C", dependsOn: ["B"] },
+      { key: "D", dependsOn: ["A", "C"] },
+    ];
+    expect(
+      readySteps(chaine, etats({ A: "done", B: "pending", C: "done" })).map((s) => s.key),
+    ).toEqual(["B"]);
+    expect(readySteps(chaine, etats({ A: "done", B: "running", C: "done" }))).toEqual([]);
+    expect(
+      readySteps(chaine, etats({ A: "done", B: "done", C: "done" })).map((s) => s.key),
+    ).toEqual(["D"]);
+  });
+
+  it("une étape remise en attente ne part pas si un ANCÊTRE est `failed` ou `skipped` (PR 47, point 5)", () => {
+    // A → B → C : A est tombée, B est restée `done` (rejeu), C a été remise en attente.
+    const chaine: PlanStep[] = [
+      { key: "A" },
+      { key: "B", dependsOn: ["A"] },
+      { key: "C", dependsOn: ["B"] },
+    ];
+    expect(readySteps(chaine, etats({ A: "failed", B: "done", C: "pending" }))).toEqual([]);
+    expect(readySteps(chaine, etats({ A: "skipped", B: "done", C: "pending" }))).toEqual([]);
+  });
+
+  it("un run ordinaire est inchangé par la règle des ancêtres tombés (PR 47, point 5)", () => {
+    const chaine: PlanStep[] = [
+      { key: "A" },
+      { key: "B", dependsOn: ["A"] },
+      { key: "C", dependsOn: ["B"] },
+      { key: "X" },
+      { key: "Y", dependsOn: ["X"] },
+    ];
+    // Branche X tombée : Y ne part pas (comme avant) ; la branche A → B → C avance normalement.
+    expect(readySteps(chaine, etats({ A: "done", X: "failed" })).map((s) => s.key)).toEqual(["B"]);
+    expect(
+      readySteps(chaine, etats({ A: "done", B: "done", X: "skipped" })).map((s) => s.key),
+    ).toEqual(["C"]);
+    expect(readySteps(chaine, etats({})).map((s) => s.key)).toEqual(["A", "X"]);
+  });
+
   it("ne relance pas une étape déjà en cours ou terminée", () => {
     expect(readySteps(PLAN, etats({ S1: "running" }))).toEqual([]);
     expect(readySteps(PLAN, etats({ S1: "done", S2: "running" }))).toEqual([]);

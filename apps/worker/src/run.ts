@@ -179,6 +179,8 @@ export function optionsFromBook(book: {
   formats: string[];
   forcedChapters: number | null;
   checkpointToc: boolean;
+  /** `Book.checkpointTrial` : l'accord « début » (3.5-b). Absent = éteint. */
+  checkpointTrial?: boolean;
   coverMode: string | null;
   mold: { key: string };
 }): LaunchOptions {
@@ -198,6 +200,7 @@ export function optionsFromBook(book: {
     brand: book.brand ?? undefined,
     brandMentions: book.brandMentions ?? undefined,
     checkpointToc: book.checkpointToc,
+    checkpointTrial: book.checkpointTrial === true ? true : undefined,
     cover: book.coverMode ?? undefined,
   });
 }
@@ -628,6 +631,98 @@ export async function markStep(
   });
 }
 
+/** Le client d'une transaction Prisma (ce que reçoit `$transaction(async (tx) => …)`). */
+export type ClientTransaction = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+
+/**
+ * REJOUE des étapes : `done`, `failed` ou `skipped` redeviennent `pending`, avec `attempt: 0`,
+ * `error`, `inputHash` et `output` nuls (3.5-b).
+ *
+ * C'est la SEULE fonction autorisée à faire `done → pending` (docs/06 §1 : la machine à états
+ * l'interdit, et `markStep` le refuse toujours). Elle ne le fait que dans la transaction de
+ * l'appelant, sous un verrou sur le run, et jamais s'il reste une étape `running` dans ce
+ * run : on ne remet pas en attente ce qu'un exécuteur est en train de produire.
+ *
+ * Rend `{ ok: false, enCours }` sans rien écrire, ou `{ ok: true, remises }` (les clés
+ * réellement remises, dans l'ordre demandé, sans les clés absentes du run).
+ */
+export async function rejouerEtapes(
+  tx: ClientTransaction,
+  runId: string,
+  cles: readonly string[],
+): Promise<{ ok: true; remises: string[] } | { ok: false; enCours: string[] }> {
+  await tx.$queryRaw`SELECT id FROM "PipelineRun" WHERE id = ${runId} FOR UPDATE`;
+  const enCours = await tx.stepState.findMany({
+    where: { runId, status: "running" },
+    select: { stepKey: true },
+    orderBy: { stepKey: "asc" },
+  });
+  if (enCours.length > 0) return { ok: false, enCours: enCours.map((e) => e.stepKey) };
+
+  const presentes = new Set(
+    (
+      await tx.stepState.findMany({
+        where: { runId, stepKey: { in: [...cles] } },
+        select: { stepKey: true },
+      })
+    ).map((e) => e.stepKey),
+  );
+  const remises = cles.filter((cle) => presentes.has(cle));
+  // SQL direct : mettre une colonne `Json` à NULL passe par `Prisma.DbNull`, que ce paquet
+  // n'exporte pas ; et l'écriture reste ainsi lisible d'un seul regard.
+  if (remises.length > 0) {
+    await tx.$executeRaw`
+      UPDATE "StepState"
+         SET "status" = 'pending', "attempt" = 0, "error" = NULL, "inputHash" = NULL,
+             "output" = NULL, "artifactRef" = NULL, "startedAt" = NULL, "endedAt" = NULL,
+             "updatedAt" = now()
+       WHERE "runId" = ${runId}
+         AND "stepKey" = ANY(${remises}::text[])
+         AND "status" IN ('done', 'failed', 'skipped')`;
+  }
+  // Une réponse déjà payée d'une étape remise en attente ne doit jamais être resservie (PR 47,
+  // point 2) : même fonction que `retry-step`, dans la même transaction.
+  for (const cle of remises) await neutraliserReponses(tx, runId, cle);
+  return { ok: true, remises };
+}
+
+/**
+ * Après le refus du début (PR 47, point 1) : le nouveau chapitre 1 doit être jugé de nouveau.
+ * Les verdicts du chapitre 1 de CE run sont écartés en renommant leur `targetId`
+ * (`chapitre:1:refus:<n>`) — rien n'est effacé, `humanOverride` compris : le tribunal ne les
+ * relit plus (il filtre sur `chapitre:1`), le rapport qualité et le Studio les ignorent
+ * (filtre `NOT contains ":refus:"`). Les réponses payées des passes et des juges du chapitre 1 sont
+ * neutralisées, pour qu'aucune ancienne réponse ne soit resservie. À appeler DANS la
+ * transaction du refus, après `rejouerEtapes` (qui tient le verrou du run).
+ */
+export async function ecarterChapitreUn(
+  tx: ClientTransaction,
+  runId: string,
+): Promise<{ ecartes: number; numero: number }> {
+  const deja = await tx.verdict.findMany({
+    where: { runId, targetId: { startsWith: "chapitre:1:refus:" } },
+    select: { targetId: true },
+    distinct: ["targetId"],
+  });
+  const numero = deja.length + 1;
+  const { count } = await tx.verdict.updateMany({
+    where: { runId, targetType: "chapter_version", targetId: "chapitre:1" },
+    data: { targetId: `chapitre:1:refus:${numero}` },
+  });
+  await tx.llmCall.updateMany({
+    where: {
+      runId,
+      outcome: "ok",
+      OR: [
+        { stepKey: { contains: ":chapitre:1:boucle:" } },
+        { stepKey: { contains: ":rediff:chapitre:1:" } },
+      ],
+    },
+    data: { outcome: REPONSE_REFUSEE },
+  });
+  return { ecartes: count, numero };
+}
+
 /**
  * PREND une étape de façon atomique, ou déclare qu'un autre l'a déjà prise.
  *
@@ -685,7 +780,7 @@ export const REPONSE_REFUSEE = "refusee";
  * Rend le nombre de lignes marquées. Une panne remonte : se taire laisserait la boucle ouverte.
  */
 export async function neutraliserReponses(
-  prisma: PrismaClient,
+  prisma: PrismaClient | ClientTransaction,
   runId: string,
   stepKey: string,
   restreindre: { promptKey?: string; request?: string } = {},
