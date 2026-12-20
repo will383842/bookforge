@@ -8184,6 +8184,7 @@ Non fait ou non branché :
   autres disjointes (résultat déterministe, aucun reproche perdu).
 - **Impact** : aucun (aucun fichier existant modifié hors ce journal). Le nombre de tours se lit en
   base (partie B, après 5.2-B et 4b.1). Fiche d'avancement : `partiel`, jamais « fait ».
+
 ## D-191 — 5.5-A2 : citations et copies comparées aux sources enregistrées
 
 - **Quoi** : `apps/worker/src/clarte/citations-sources.ts`, module pur. Il compare les passages cités du livre (guillemets `«»`, `“”`, `""`, blocs `>`, au moins 5 mots) aux citations enregistrées des sources (`Fact.sourceQuote`). Un passage est exact, déformé (4 mots consécutifs communs et 70 % de sous-suite commune) ou non rattaché. Il cherche aussi les copies hors guillemets (25 mots consécutifs).
