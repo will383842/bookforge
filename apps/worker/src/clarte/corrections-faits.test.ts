@@ -156,7 +156,9 @@ describe("valeurs", () => {
         [fait("f5", "La tour Berto se visite.")],
         "fr",
       );
-    expect(r("La tour Aldo se visite.").nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
+    // Troisième passage : « Aldo » est déjà dans le passage, donc jamais nouveau ; un nom
+    // inventé reste refusé.
+    expect(r("La tour Carlo se visite.").nonCorriges[0]?.motif).toBe("valeur-absente-des-faits");
     expect(r("La tour Berto se visite.").corrections).toHaveLength(1);
   });
   it("pose `$&` tel quel", () => {
@@ -1737,5 +1739,46 @@ describe("PR 56 troisième passage, point 5 : nombres comparés entiers, selon l
       [fait("v", "La ville compte 1 200 habitants.")],
     );
     expect(p.corrections).toHaveLength(1);
+  });
+});
+
+describe("PR 56 troisième passage, point 6 : un mot déjà dans le passage n'est jamais nouveau", () => {
+  it("« Cette école fut fondée par Dupont. » → « …par Durand. » passe, constat nom-propre compris", () => {
+    const p = sur(
+      "Début. Cette école fut fondée par Dupont. Fin.",
+      {
+        claim: "Cette école fut fondée par Dupont.",
+        suggestedText: "Cette école fut fondée par Durand.",
+        kind: "nom-propre",
+      },
+      [fait("e", "L'école fut fondée par Durand.")],
+    );
+    expect(p.corrections).toHaveLength(1);
+  });
+  it("la majuscule ne compte pas dans la comparaison", () => {
+    const p = sur(
+      "Début. Le fondateur, dupont, partit. Fin.",
+      {
+        claim: "Le fondateur, dupont, partit.",
+        suggestedText: "Le fondateur, Dupont, partit.",
+        kind: "nom-propre",
+      },
+      [fait("e", "Rien de pertinent.")],
+    );
+    expect(p.nonCorriges.map((n) => n.motif)).not.toContain("valeur-absente-des-faits");
+  });
+  it("« Zarbi » reste refusé partout, nom-propre ou non", () => {
+    for (const kind of ["nom-propre", "nombre"] as const) {
+      const p = sur(
+        "Début. Cette école fut fondée par Dupont. Fin.",
+        {
+          claim: "Cette école fut fondée par Dupont.",
+          suggestedText: "Cette école fut fondée par Zarbi.",
+          kind,
+        },
+        [fait("e", "L'école fut fondée par Durand.")],
+      );
+      expect(p.corrections).toEqual([]);
+    }
   });
 });

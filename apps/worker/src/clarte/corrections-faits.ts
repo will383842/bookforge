@@ -593,11 +593,11 @@ function controlerValeurs(
     if (!nombresFaits.has(n)) return `le nombre « ${n} » ne figure dans aucun fait retenu`;
   }
   const motsPassage = motsDe(passage);
-  const strict = constat.kind === "nom-propre";
+  // Un mot déjà présent dans le passage, ou dans les faits, n'est jamais nouveau (majuscule
+  // ignorée). Un mot courant en début de phrase non plus. Tout autre mot à majuscule est refusé.
   for (const { mot, initial } of motsAMajuscule(resteZone, debutEstPhrase)) {
-    if (motsFaits.has(mot)) continue;
-    if (!strict && motsPassage.has(mot)) continue;
-    if (!strict && initial && COURANTS.has(mot)) continue;
+    if (motsFaits.has(mot) || motsPassage.has(mot)) continue;
+    if (initial && COURANTS.has(mot)) continue;
     return `le mot « ${mot} » ne figure ni dans les faits retenus ni dans le passage d'origine`;
   }
   return null;
