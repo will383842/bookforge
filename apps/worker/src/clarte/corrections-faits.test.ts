@@ -93,7 +93,7 @@ const planManuel = (
 
 const FAITS = [fait("f1", "La tour mesure Dupont mètres de haut.", "2021-03-04")];
 const LIVRE = [
-  piece(1, "Introduction du bazar. La tour mesure Dupond mètres de haut. Suite du paragraphe."),
+  piece(1, "Introduction du bazar. La tour mesure Dupont  mètres de haut. Suite du paragraphe."),
 ];
 
 describe("preparerCorrections : le défaut de W5", () => {
@@ -101,7 +101,7 @@ describe("preparerCorrections : le défaut de W5", () => {
     const r = factCheckReportSchema.parse(
       rapport([
         constat({
-          claim: "La tour mesure Dupond mètres de haut.",
+          claim: "La tour mesure Dupont  mètres de haut.",
           factId: "f1",
           suggestedText: "La tour mesure Dupont mètres de haut.",
         }),
@@ -115,35 +115,30 @@ describe("preparerCorrections : le défaut de W5", () => {
   });
 });
 
-describe("valeurs : ce qui reste automatique et ce qui part à l'auteur (D-190)", () => {
-  const livreNom = [piece(1, "Introduction. La tour Dupond est célèbre. Suite du paragraphe.")];
+describe("valeurs : ce qui reste automatique et ce qui part à l'auteur (D-190, huitième passage)", () => {
+  // Une espace en double : de la typographie pure, seule correction de ce bloc posée sans l'auteur.
+  const livreNom = [piece(1, "Introduction. La tour  Dupond est célèbre. Suite du paragraphe.")];
   const avec = (
+    claim: string,
     suggestedText: string,
     faits = [fait("f1", "La tour Dupont est célèbre.")],
     extra: Partial<FactFinding> = {},
   ) =>
     preparerCorrections(
-      rapport([
-        constat({
-          claim: "La tour Dupond est célèbre.",
-          kind: "nom-propre",
-          factId: "f1",
-          suggestedText,
-          ...extra,
-        }),
-      ]),
+      rapport([constat({ claim, kind: "nom-propre", factId: "f1", suggestedText, ...extra })]),
       livreNom,
       faits,
       "fr",
     );
+  const NOM = "La tour  Dupond est célèbre.";
 
-  it("un nom propre corrigé d'après le fait cité est posé seul", () => {
-    const plan = avec("La tour Dupont est célèbre.");
+  it("la typographie pure est posée seule", () => {
+    const plan = avec(NOM, "La tour Dupond est célèbre.");
     expect(plan.corrections).toHaveLength(1);
     expect(plan.nonCorriges).toEqual([]);
   });
-  it("un nom propre absent du fait cité part à l'auteur", () => {
-    const plan = avec("La tour Zarbi est célèbre.");
+  it("un nom propre corrigé d'une lettre, même cité par le fait, part à l'auteur", () => {
+    const plan = avec(NOM, "La tour Dupont est célèbre.");
     expect(plan.corrections).toEqual([]);
     expect(plan.nonCorriges[0]?.motif).toBe("a-valider");
   });
@@ -164,14 +159,10 @@ describe("valeurs : ce qui reste automatique et ce qui part à l'auteur (D-190)"
     expect(plan.nonCorriges).toHaveLength(1);
     expect(plan.nonCorriges[0]?.motif).toBe("a-valider");
   });
-  it("aucun fait cité : à valider, phrase du fait « aucun »", () => {
+  it("aucun fait cité : un nom propre est à valider, phrase du fait « aucun »", () => {
     const plan = preparerCorrections(
       rapport([
-        constat({
-          claim: "La tour Dupond est célèbre.",
-          kind: "nom-propre",
-          suggestedText: "La tour Dupont est célèbre.",
-        }),
+        constat({ claim: NOM, kind: "nom-propre", suggestedText: "La tour Dupont est célèbre." }),
       ]),
       livreNom,
       [fait("f1", "La tour Dupont est célèbre.")],
@@ -181,25 +172,33 @@ describe("valeurs : ce qui reste automatique et ce qui part à l'auteur (D-190)"
     expect(plan.nonCorriges[0]?.aValider?.phraseFait).toBe("aucun");
     expect(plan.nonCorriges[0]?.aValider?.factId).toBeUndefined();
   });
+  it("aucun fait cité : la typographie reste posée seule", () => {
+    const plan = preparerCorrections(
+      rapport([constat({ claim: NOM, suggestedText: "La tour Dupond est célèbre." })]),
+      livreNom,
+      [],
+      "fr",
+    );
+    expect(plan.corrections).toHaveLength(1);
+  });
   it("un identifiant de fait inconnu : à valider, aucun fait", () => {
-    const plan = avec("La tour Dupont est célèbre.", undefined, { factId: "zzz" });
+    const plan = avec(NOM, "La tour Dupont est célèbre.", undefined, { factId: "zzz" });
     expect(plan.nonCorriges[0]?.motif).toBe("a-valider");
     expect(plan.nonCorriges[0]?.aValider?.phraseFait).toBe("aucun");
   });
-  it("se limite au fait désigné par factId", () => {
+  it("« Dupond » → « Dupont » est à valider, quel que soit le fait désigné", () => {
     const faits = [fait("f1", "Rien ici."), fait("f2", "La tour Dupont est célèbre.")];
-    expect(avec("La tour Dupont est célèbre.", faits, { factId: "f1" }).nonCorriges[0]?.motif).toBe(
-      "a-valider",
-    );
-    expect(avec("La tour Dupont est célèbre.", faits, { factId: "f2" }).corrections).toHaveLength(
-      1,
-    );
+    for (const factId of ["f1", "f2"]) {
+      expect(
+        avec(NOM, "La tour Dupont est célèbre.", faits, { factId }).nonCorriges[0]?.motif,
+      ).toBe("a-valider");
+    }
   });
-  it("langue autre que le français et l'anglais : à valider", () => {
+  it("langue autre que le français et l'anglais : à valider aussi", () => {
     const plan = preparerCorrections(
       rapport([
         constat({
-          claim: "La tour Dupond est célèbre.",
+          claim: NOM,
           kind: "nom-propre",
           factId: "f1",
           suggestedText: "La tour Dupont est célèbre.",
@@ -212,12 +211,12 @@ describe("valeurs : ce qui reste automatique et ce qui part à l'auteur (D-190)"
     expect(plan.nonCorriges[0]?.motif).toBe("a-valider");
   });
   it("le constat à valider porte tous les champs d'un écran avant / après / preuve", () => {
-    const plan = avec("La tour Zarbi est célèbre.");
+    const plan = avec(NOM, "La tour Zarbi est célèbre.");
     expect(plan.nonCorriges[0]).toMatchObject({
       motif: "a-valider",
       aValider: {
         position: 1,
-        passage: "La tour Dupond est célèbre.",
+        passage: NOM,
         proposition: "La tour Zarbi est célèbre.",
         factId: "f1",
         phraseFait: "La tour Dupont est célèbre.",
@@ -235,7 +234,7 @@ describe("valeurs : ce qui reste automatique et ce qui part à l'auteur (D-190)"
     expect(plan.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("une proposition identique au passage reste sans-effet, jamais à valider", () => {
-    const plan = avec("La tour Dupond est célèbre.");
+    const plan = avec(NOM, NOM);
     expect(plan.nonCorriges[0]?.motif).toBe("sans-effet");
   });
   it("pose `$&` tel quel", () => {
@@ -250,11 +249,11 @@ describe("valeurs : ce qui reste automatique et ce qui part à l'auteur (D-190)"
 
 describe("verifierCorrections : un constat à valider n'est jamais « réussi »", () => {
   it("reste dans restants, l'état est echoue tant qu'il n'est pas tranché", () => {
-    const livre = [piece(1, "Introduction. La tour Dupond est célèbre. Suite.")];
+    const livre = [piece(1, "Introduction. La tour Dupont  est célèbre. Suite.")];
     const plan = preparerCorrections(
       rapport([
         constat({
-          claim: "La tour Dupond est célèbre.",
+          claim: "La tour Dupont  est célèbre.",
           factId: "f1",
           suggestedText: "La tour Zarbi est célèbre.",
         }),
@@ -304,14 +303,14 @@ describe("suppression", () => {
 
 describe("localisation", () => {
   const deux = [
-    piece(1, "Intro. Le chiffre Aldo revient. Suite.", "Alpha"),
-    piece(2, "Autre intro. Le chiffre Aldo revient. Suite. Et Boris part.", "Beta"),
+    piece(1, "Intro. Le chiffre  Aldo revient. Suite.", "Alpha"),
+    piece(2, "Autre intro. Le chiffre  Aldo revient. Suite. Et  Boris part.", "Beta"),
   ];
   const f = (location: string) =>
     constat({
-      claim: "Le chiffre Aldo revient.",
+      claim: "Le chiffre  Aldo revient.",
       location,
-      suggestedText: "Le chiffre Aldi revient.",
+      suggestedText: "Le chiffre Aldo revient.",
     });
   const faits = [fait("f6", "Le chiffre Aldi revient. Et Boria part.")];
 
@@ -325,7 +324,7 @@ describe("localisation", () => {
   });
   it("une occurrence unique l'emporte sur location", () => {
     const plan = prep(
-      rapport([{ ...f("chapitre 1"), claim: "Et Boris part.", suggestedText: "Et Boria part." }]),
+      rapport([{ ...f("chapitre 1"), claim: "Et  Boris part.", suggestedText: "Et Boris part." }]),
       deux,
       faits,
       "fr",
@@ -345,10 +344,10 @@ describe("localisation", () => {
     expect(plan.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("trouve une apostrophe droite dans claim face à une courbe dans le livre", () => {
-    const livre = [piece(1, "Intro. L’éditeur Aldo vient. Suite.")];
+    const livre = [piece(1, "Intro. L’éditeur  Aldo vient. Suite.")];
     const plan = prep(
       rapport([
-        constat({ claim: "L'éditeur Aldo vient.", suggestedText: "L'éditeur Aldi vient." }),
+        constat({ claim: "L'éditeur  Aldo vient.", suggestedText: "L'éditeur Aldo vient." }),
       ]),
       livre,
       [fait("f7", "Il a Aldi salariés.")],
@@ -363,7 +362,7 @@ describe("autres refus", () => {
     const plan = prep(
       rapport([
         constat({
-          claim: "La tour mesure Dupond mètres de haut.",
+          claim: "La tour mesure Dupont  mètres de haut.",
           status: "sourcee",
           recommendation: "conserver",
         }),
@@ -378,7 +377,7 @@ describe("autres refus", () => {
     const plan = prep(
       rapport([
         constat({
-          claim: "La tour mesure Dupond mètres de haut.",
+          claim: "La tour mesure Dupont  mètres de haut.",
           status: "sourcee",
           recommendation: "supprimer",
         }),
@@ -410,13 +409,13 @@ describe("autres refus", () => {
     expect(plan.nonCorriges.map((n) => n.motif)).toEqual(["sans-proposition", "sans-proposition"]);
   });
   it.each([
-    ["titre", "# Un titre de Dupond pages\n\nTexte."],
-    ["tableau", "Texte.\n\n| a | Dupond pages |\n| - | - |"],
-    ["liste", "Texte.\n\n- Il y a Dupond pages"],
-    ["citation", "Texte.\n\n> Il y a Dupond pages"],
-    ["balise", "Texte. Il y a Dupond pages {{fig:carte}} ici."],
+    ["titre", "# Un titre de Dupont  pages\n\nTexte."],
+    ["tableau", "Texte.\n\n| a | Dupont  pages |\n| - | - |"],
+    ["liste", "Texte.\n\n- Il y a Dupont  pages"],
+    ["citation", "Texte.\n\n> Il y a Dupont  pages"],
+    ["balise", "Texte. Il y a Dupont  pages {{fig:carte}} ici."],
   ])("zone protégée : %s", (_nom, contenu) => {
-    const claim = contenu.includes("{{") ? "Il y a Dupond pages {{fig:carte}}" : "Dupond pages";
+    const claim = contenu.includes("{{") ? "Il y a Dupont  pages {{fig:carte}}" : "Dupont  pages";
     const plan = prep(
       rapport([constat({ claim, suggestedText: claim.replace("Dupond", "Dupont") })]),
       [piece(1, contenu)],
@@ -427,15 +426,15 @@ describe("autres refus", () => {
     expect(plan.nonCorriges[0]?.motif).toBe("zone-protegee");
   });
   it("chevauchement : garde la plus grave, à égalité la première", () => {
-    const livre = [piece(1, "Intro. Le total est de Dupond pages au cœur du livre. Suite.")];
+    const livre = [piece(1, "Intro. Le total est de Dupont  pages au cœur du livre. Suite.")];
     const faits = [fait("f9", "Le total est de Dupont pages.")];
     const a = constat({
-      claim: "Le total est de Dupond pages",
+      claim: "Le total est de Dupont  pages",
       suggestedText: "Le total est de Dupont pages",
       severity: "mineur",
     });
     const b = constat({
-      claim: "Dupond pages au cœur du livre",
+      claim: "Dupont  pages au cœur du livre",
       suggestedText: "Dupont pages au cœur du livre",
       severity: "majeur",
     });
@@ -478,7 +477,7 @@ describe("autres refus", () => {
   it("ne modifie pas ses entrées", () => {
     const r = rapport([
       constat({
-        claim: "La tour mesure Dupond mètres de haut.",
+        claim: "La tour mesure Dupont  mètres de haut.",
         suggestedText: "La tour mesure Dupont mètres de haut.",
       }),
     ]);
@@ -507,11 +506,11 @@ describe("verifierCorrections", () => {
   it("bout en bout : préparer, appliquer, vérifier", () => {
     const livre = [
       piece(2, "Autre. Suite."),
-      piece(1, "Introduction. La tour mesure Dupond mètres de haut. Phrase fausse. Suite."),
+      piece(1, "Introduction. La tour mesure Dupont  mètres de haut. Phrase fausse. Suite."),
     ];
     const r = rapport([
       constat({
-        claim: "La tour mesure Dupond mètres de haut.",
+        claim: "La tour mesure Dupont  mètres de haut.",
         suggestedText: "La tour mesure Dupont mètres de haut.",
       }),
       constat({ claim: "Phrase fausse.", recommendation: "supprimer", severity: "mineur" }),
@@ -537,7 +536,7 @@ describe("verifierCorrections", () => {
   it("correction absente : echoue", () => {
     const r = rapport([
       constat({
-        claim: "La tour mesure Dupond mètres de haut.",
+        claim: "La tour mesure Dupont  mètres de haut.",
         suggestedText: "La tour mesure Dupont mètres de haut.",
       }),
     ]);
@@ -568,17 +567,17 @@ describe("verifierCorrections", () => {
 });
 
 describe("PR 56 point 1 : une édition sans effet n'est jamais une correction", () => {
-  const livre = [piece(1, "Intro. L’éditeur Aldo vient. La tour mesure Dupond mètres. Suite.")];
+  const livre = [piece(1, "Intro. L’éditeur Aldo vient. La tour mesure Dupont  mètres. Suite.")];
   const plan = (claim: string, suggestedText: string) =>
     prep(
       rapport([constat({ claim, suggestedText })]),
       livre,
-      [fait("f1", "La tour mesure Dupond mètres. L’éditeur Aldo vient.")],
+      [fait("f1", "La tour mesure Dupont  mètres. L’éditeur Aldo vient.")],
       "fr",
     );
 
   it("proposition identique au passage : non corrigé, motif sans-effet", () => {
-    const p = plan("La tour mesure Dupond mètres.", "La tour mesure Dupond mètres.");
+    const p = plan("La tour mesure Dupont  mètres.", "La tour mesure Dupont  mètres.");
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges.map((n) => n.motif)).toEqual(["sans-effet"]);
   });
@@ -594,10 +593,10 @@ describe("PR 56 point 1 : une édition sans effet n'est jamais une correction", 
           position: 1,
           edition: {
             chapterId: "1",
-            before: "La tour mesure Dupond mètres.",
-            after: "La tour mesure Dupond mètres.",
+            before: "La tour mesure Dupont  mètres.",
+            after: "La tour mesure Dupont  mètres.",
           },
-          constat: constat({ claim: "La tour mesure Dupond mètres." }),
+          constat: constat({ claim: "La tour mesure Dupont  mètres." }),
         },
       ],
       nonCorriges: [],
@@ -721,17 +720,17 @@ describe("PR 56 point 6 : un chiffre ou une lettre qui touche le passage l'écar
     expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("une occurrence écartée ne compte pas dans l'unicité, et seule l'autre est remplacée", () => {
-    const livre = [piece(1, "Intro. Il vit à Paris-Aldo. Elle vit à Aldo. Suite.")];
+    const livre = [piece(1, "Intro. Il vit à Paris-Aldo. Elle vit à  Aldo. Suite.")];
     const p = prep(
-      rapport([constat({ claim: "Aldo", kind: "nom-propre", suggestedText: "Aldi" })]),
+      rapport([constat({ claim: "à  Aldo", suggestedText: "à Aldo" })]),
       livre,
-      [fait("f1", "Elle vit à Aldi.")],
+      [fait("f1", "Elle vit à Aldo.")],
       "fr",
     );
     expect(p.nonCorriges).toEqual([]);
     const sortie = appliquerEditions(livre as never, [p.corrections[0]!.edition], { langue: "fr" });
     expect(sortie.rejected).toEqual([]);
-    expect(sortie.updated[0]?.content).toBe("Intro. Il vit à Paris-Aldo. Elle vit à Aldi. Suite.");
+    expect(sortie.updated[0]?.content).toBe("Intro. Il vit à Paris-Aldo. Elle vit à Aldo. Suite.");
   });
 });
 
@@ -753,8 +752,8 @@ describe("PR 56 point 7 : la ponctuation finale reste celle du passage", () => {
   it("passage sans point, proposition avec point : jamais « .. »", () => {
     expect(
       appliquer(
-        "Intro. La tour mesure Dupond mètres. Suite.",
-        "La tour mesure Dupond mètres",
+        "Intro. La tour mesure Dupont  mètres. Suite.",
+        "La tour mesure Dupont  mètres",
         "La tour mesure Dupont mètres.",
       ),
     ).toBe("Intro. La tour mesure Dupont mètres. Suite.");
@@ -762,19 +761,19 @@ describe("PR 56 point 7 : la ponctuation finale reste celle du passage", () => {
   it("passage avec point, proposition sans point : le point n'est pas perdu", () => {
     expect(
       appliquer(
-        "Intro. La tour mesure Dupond mètres. Suite.",
-        "La tour mesure Dupond mètres.",
+        "Intro. La tour mesure Dupont  mètres. Suite.",
+        "La tour mesure Dupont  mètres.",
         "La tour mesure Dupont mètres",
       ),
     ).toBe("Intro. La tour mesure Dupont mètres. Suite.");
   });
   it("garde le « … » ou le « ? » du passage", () => {
-    expect(appliquer("Intro. Elle vit Aldo… Suite.", "Elle vit Aldo…", "Elle vit Aldi.")).toBe(
-      "Intro. Elle vit Aldi… Suite.",
+    expect(appliquer("Intro. Elle  vit Aldo… Suite.", "Elle  vit Aldo…", "Elle vit Aldo.")).toBe(
+      "Intro. Elle vit Aldo… Suite.",
     );
     expect(
-      appliquer("Intro. Elle vit Aldo\u202f? Suite.", "Elle vit Aldo\u202f?", "Elle vit Aldi."),
-    ).toBe("Intro. Elle vit Aldi\u202f? Suite.");
+      appliquer("Intro. Elle  vit Aldo\u202f? Suite.", "Elle  vit Aldo\u202f?", "Elle vit Aldo."),
+    ).toBe("Intro. Elle vit Aldo\u202f? Suite.");
   });
 });
 
@@ -815,15 +814,15 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
   ) => prep(rapport([constat(surcharge)]), [piece(1, contenu)], faits, langue);
 
   it("balise {{…}} dans le passage : zone protégée ; à côté d'elle, corrigé", () => {
-    const dans = un("Intro. Elle compte Dupond pages {{fig:carte}} ici. Suite.", {
-      claim: "Dupond pages {{fig:carte}} ici.",
+    const dans = un("Intro. Elle compte Dupont  pages {{fig:carte}} ici. Suite.", {
+      claim: "Dupont  pages {{fig:carte}} ici.",
       suggestedText: "Dupont pages ici.",
     });
     expect(dans.nonCorriges[0]?.motif).toBe("zone-protegee");
     const cote = un(
-      "Intro. Elle compte Dupond pages. Suite. {{fig:carte}}",
+      "Intro. Elle compte Dupont  pages. Suite. {{fig:carte}}",
       {
-        claim: "Elle compte Dupond pages.",
+        claim: "Elle compte Dupont  pages.",
         suggestedText: "Elle compte Dupont pages.",
       },
       [fait("f", "Elle compte Dupont pages.")],
@@ -832,9 +831,9 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
   });
   it("balise proposée : zone protégée", () => {
     const p = un(
-      "Intro. Il y a Dupond pages. Suite.",
+      "Intro. Il y a Dupont  pages. Suite.",
       {
-        claim: "Il y a Dupond pages.",
+        claim: "Il y a Dupont  pages.",
         suggestedText: "Il y a Dupont pages {{fig:carte}}.",
       },
       [fait("f", "Il y a Dupont pages.")],
@@ -843,9 +842,9 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
   });
   it("saut de ligne proposé : refusé", () => {
     const p = un(
-      "Intro. Il y a Dupond pages. Suite.",
+      "Intro. Il y a Dupont  pages. Suite.",
       {
-        claim: "Il y a Dupond pages.",
+        claim: "Il y a Dupont  pages.",
         suggestedText: "Il y a Dupont pages.\n\nNouveau paragraphe.",
       },
       [fait("f", "Il y a Dupont pages. Nouveau paragraphe.")],
@@ -894,12 +893,13 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(res.etat).toBe("reussi");
     expect(res.positionsARelire).toEqual([1, 2, 3]);
   });
-  it("suppression après une abréviation : refusée", () => {
+  it("suppression après une abréviation : à valider (bords incertains)", () => {
     const p = un("Intro. Il parle à Dr. Une phrase fausse. Suite.", {
       claim: "Une phrase fausse.",
       recommendation: "supprimer",
     });
     expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
     expect(p.nonCorriges[0]?.detail).toContain("abréviation");
   });
   it("suppression d'un passage à initiale minuscule : refusée", () => {
@@ -931,11 +931,11 @@ describe("PR 56 point 10 : règles prouvées une à une (voir D-190)", () => {
     expect(p.nonCorriges[0]?.motif).toBe("passage-ambigu");
   });
   it("le before posé est unique dans la pièce, même si le passage est une sous-chaîne répétée", () => {
-    const livre = [piece(1, "Intro. Il vit à Sud-Aldo. Il vit à Aldo. Suite.")];
+    const livre = [piece(1, "Intro. Il vit à Sud-Aldo. Il vit à  Aldo. Suite.")];
     const plan = prep(
-      rapport([constat({ claim: "Aldo.", kind: "nom-propre", suggestedText: "Aldi." })]),
+      rapport([constat({ claim: " Aldo.", suggestedText: " Aldo." })]),
       livre,
-      [fait("f", "Il vit à Aldi.")],
+      [fait("f", "Il vit à Aldo.")],
       "fr",
     );
     expect(plan.corrections).toHaveLength(1);
@@ -955,21 +955,21 @@ const sur = (
 
 describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est posée", () => {
   it("« …, un record mondial » devient « … mètres » : proposé à l'auteur, avec une ancre qui s'applique", () => {
-    const contenu = "Intro. La tour mesure Dupond mètres, un record mondial. Suite.";
+    const contenu = "Intro. La tour mesure Dupont  mètres, un record mondial. Suite.";
     const p = sur(
       contenu,
       {
-        claim: "La tour mesure Dupond mètres, un record mondial",
-        suggestedText: "La tour mesure Dupond mètres",
+        claim: "La tour mesure Dupont  mètres, un record mondial",
+        suggestedText: "La tour mesure Dupont  mètres",
       },
-      [fait("t", "La tour mesure Dupond mètres.")],
+      [fait("t", "La tour mesure Dupont  mètres.")],
     );
     expect(p.corrections).toEqual([]);
     expect(p.nonCorriges).toHaveLength(1);
     expect(p.nonCorriges[0]?.motif).toBe("a-valider");
     const av = p.nonCorriges[0]?.aValider;
-    expect(av?.avant).toBe("La tour mesure Dupond mètres, un record mondial");
-    expect(av?.apres).toBe("La tour mesure Dupond mètres");
+    expect(av?.avant).toBe("La tour mesure Dupont  mètres, un record mondial");
+    expect(av?.apres).toBe("La tour mesure Dupont  mètres");
     const res = appliquerEditions(
       [
         {
@@ -983,7 +983,7 @@ describe("PR 56 second passage, point 2 : une atténuation qui raccourcit est po
       ],
       [{ chapterId: "1", before: av?.avant ?? "", after: av?.apres ?? "" }],
     );
-    expect(res.updated[0]?.content).toBe("Intro. La tour mesure Dupond mètres. Suite.");
+    expect(res.updated[0]?.content).toBe("Intro. La tour mesure Dupont  mètres. Suite.");
   });
   it("le texte déjà en place plus long reste refusé", () => {
     const p = sur(
@@ -1061,8 +1061,8 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
     sur(contenu, { claim, suggestedText }, faits);
   it("« Dupont mètres. » » suivi d'un point : refusé", () => {
     const p = remplacer(
-      "Intro. Il dit « La tour mesure Dupond mètres ». Suite.",
-      "La tour mesure Dupond mètres ».",
+      "Intro. Il dit « La tour mesure Dupont  mètres ». Suite.",
+      "La tour mesure Dupont  mètres ».",
       "La tour mesure Dupont mètres. »",
     );
     expect(p.corrections).toEqual([]);
@@ -1079,9 +1079,9 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("une abréviation (« etc. ») conservée quand le passage la finissait déjà", () => {
     const p = sur(
-      "Intro. Il a Dupond pages, 5 cartes, etc. Suite.",
+      "Intro. Il a Dupont  pages, 5 cartes, etc. Suite.",
       {
-        claim: "Il a Dupond pages, 5 cartes, etc.",
+        claim: "Il a Dupont  pages, 5 cartes, etc.",
         suggestedText: "Il a Dupont pages, 5 cartes, etc.",
       },
       [fait("e", "Il a Dupont pages, 5 cartes, etc.")],
@@ -1091,8 +1091,8 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("proposition qui finit par » sans point alors que le passage en avait un : refusée", () => {
     const p = remplacer(
-      "Intro. Il dit « La tour mesure Dupond mètres. » Suite.",
-      "La tour mesure Dupond mètres. »",
+      "Intro. Il dit « La tour mesure Dupont  mètres. » Suite.",
+      "La tour mesure Dupont  mètres. »",
       "La tour mesure Dupont mètres »",
     );
     expect(p.corrections).toEqual([]);
@@ -1100,8 +1100,8 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("même ponctuation et mêmes fermants : posée telle quelle", () => {
     const p = remplacer(
-      "Intro. Il dit « La tour mesure Dupond mètres.\u00a0» Suite.",
-      "La tour mesure Dupond mètres.\u00a0»",
+      "Intro. Il dit « La tour mesure Dupont  mètres.\u00a0» Suite.",
+      "La tour mesure Dupont  mètres.\u00a0»",
       "La tour mesure Dupont mètres.\u00a0»",
     );
     expect(p.corrections).toHaveLength(1);
@@ -1109,8 +1109,8 @@ describe("PR 56 second passage, point 6 : ponctuation finale ni double ni perdue
   });
   it("point déjà présent après le passage : pas de double point", () => {
     const p = remplacer(
-      "Intro. Il dit La tour mesure Dupond mètres.. Suite.",
-      "La tour mesure Dupond mètres.",
+      "Intro. Il dit La tour mesure Dupont  mètres.. Suite.",
+      "La tour mesure Dupont  mètres.",
       "La tour mesure Dupont mètres.",
     );
     expect(p.corrections).toEqual([]);
@@ -1138,9 +1138,9 @@ describe("PR 56 second passage, point 7 : mots composés et intervalles", () => 
   });
   it("un mot ou un nombre seul, ou séparé par des espaces, reste trouvé", () => {
     const p = sur(
-      "Intro. Pour Aldo - puis pour Berto. Suite.",
-      { claim: "Aldo", kind: "nom-propre", suggestedText: "Aldi" },
-      [fait("g", "Pour Aldi.")],
+      "Intro. Pour  Aldo - puis pour Berto. Suite.",
+      { claim: "Pour  Aldo - puis", suggestedText: "Pour Aldo - puis" },
+      [fait("g", "Pour Aldo.")],
     );
     expect(p.corrections).toHaveLength(1);
   });
@@ -1149,14 +1149,14 @@ describe("PR 56 second passage, point 7 : mots composés et intervalles", () => 
 describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heure", () => {
   it("les espaces au début et à la fin du passage cité sont ignorés", () => {
     for (const claim of [
-      " Il a Aldo chats. ",
-      "\u00a0Il a Aldo chats.\u202f",
-      "\tIl a Aldo chats.\n",
+      " Il a  Aldo chats. ",
+      "\u00a0Il a  Aldo chats.\u202f",
+      "\tIl a  Aldo chats.\n",
     ]) {
       const p = sur(
-        "Intro. Il a Aldo chats. Suite.",
-        { claim, suggestedText: "Il a Aldi chats." },
-        [fait("c", "Il a Aldi chats.")],
+        "Intro. Il a  Aldo chats. Suite.",
+        { claim, suggestedText: "Il a Aldo chats." },
+        [fait("c", "Il a Aldo chats.")],
       );
       expect(p.nonCorriges).toEqual([]);
       expect(p.corrections).toHaveLength(1);
@@ -1167,25 +1167,25 @@ describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heur
 describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
   const mk = (claim: string, suggestedText: string) =>
     constat({ claim, suggestedText, kind: "nombre" });
-  const livre = [piece(1, "Intro. Il a Aria chats MAria chats. Suite.")];
+  const livre = [piece(1, "Intro. Il a Aria  chats MAria  chats. Suite.")];
   const faits = [fait("f", "Il a Arie chats MArie chats.")];
 
   it("zones élargies qui se touchent : la seconde n'est pas posée, elle est signalée", () => {
     const plan = prep(
-      rapport([mk("Aria chats", "Arie chats"), mk("MAria chats", "MArie chats")]),
+      rapport([mk("Aria  chats", "Aria chats"), mk("MAria  chats", "MAria chats")]),
       livre,
       faits,
       "fr",
     );
     expect(plan.corrections).toHaveLength(1);
-    expect(plan.corrections[0]?.constat.claim).toBe("Aria chats");
+    expect(plan.corrections[0]?.constat.claim).toBe("Aria  chats");
     expect(plan.nonCorriges).toHaveLength(1);
-    expect(plan.nonCorriges[0]?.claim).toBe("MAria chats");
+    expect(plan.nonCorriges[0]?.claim).toBe("MAria  chats");
     expect(plan.nonCorriges[0]?.motif).toBe("chevauchement");
   });
   it("le plan posé s'applique sans échec et se vérifie « reussi » pour ce qui est posé", () => {
     const plan = prep(
-      rapport([mk("Aria chats", "Arie chats"), mk("MAria chats", "MArie chats")]),
+      rapport([mk("Aria  chats", "Aria chats"), mk("MAria  chats", "MAria chats")]),
       livre,
       faits,
       "fr",
@@ -1198,11 +1198,11 @@ describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
   });
   it("deux corrections éloignées sont posées toutes les deux", () => {
     const plan = prep(
-      rapport([mk("Aria chats", "Arie chats"), mk("MAria chiens", "MArie chiens")]),
+      rapport([mk("Aria  chats", "Aria chats"), mk("MAria  chiens", "MAria chiens")]),
       [
         piece(
           1,
-          "Intro. Il a Aria chats. Plus loin, au milieu de rien du tout, il a MAria chiens. Suite.",
+          "Intro. Il a Aria  chats. Plus loin, au milieu de rien du tout, il a MAria  chiens. Suite.",
         ),
       ],
       [fait("f", "Il a Arie chats et MArie chiens.")],
@@ -1223,12 +1223,16 @@ describe("PR 56 troisième passage, point 9 : tests de garde", () => {
     expect(p.nonCorriges[0]?.motif).toBe("passage-introuvable");
   });
   it("deux corrections dont les zones se recouvrent d'un mot : la seconde n'est pas posée", () => {
-    const livre = "Intro. Il a Ario chats noirs et Orio chiens blancs. Suite.";
+    const livre = "Intro. Il a Ario  chats noirs et Orio  chiens blancs. Suite.";
     const r = rapport([
-      constat({ claim: "Ario chats noirs", suggestedText: "Erio chats noirs", severity: "mineur" }),
       constat({
-        claim: "noirs et Orio chiens",
-        suggestedText: "noirs et Urio chiens",
+        claim: "Ario  chats noirs",
+        suggestedText: "Ario chats noirs",
+        severity: "mineur",
+      }),
+      constat({
+        claim: "noirs et Orio  chiens",
+        suggestedText: "noirs et Orio chiens",
         severity: "mineur",
       }),
     ]);
@@ -1239,21 +1243,26 @@ describe("PR 56 troisième passage, point 9 : tests de garde", () => {
 });
 
 describe("PR 56 quatrième passage : borne du chevauchement (point 9 du troisième passage)", () => {
-  const livre = [piece(1, "Intro. Voici (Ario chats)(Mario chiens) Suite.")];
+  const livre = [piece(1, "Intro. Voici (Ario  chats)(Mario  chiens) Suite.")];
   const faits = [fait("f", "Il a Erio chats et Merio chiens.")];
   const chats = (severity: FactFinding["severity"]) =>
-    constat({ claim: "(Ario chats)", suggestedText: "(Erio chats)", kind: "nombre", severity });
+    constat({ claim: "(Ario  chats)", suggestedText: "(Ario chats)", kind: "nombre", severity });
   const chiens = (severity: FactFinding["severity"]) =>
-    constat({ claim: "(Mario chiens)", suggestedText: "(Merio chiens)", kind: "nombre", severity });
+    constat({
+      claim: "(Mario  chiens)",
+      suggestedText: "(Mario chiens)",
+      kind: "nombre",
+      severity,
+    });
 
   it("zone gardée avant celle qui la suit sans espace : la seconde n'est pas posée", () => {
     const p = prep(rapport([chats("important"), chiens("mineur")]), livre, faits, "fr");
-    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["(Ario chats)"]);
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["(Ario  chats)"]);
     expect(p.nonCorriges.map((n) => n.motif)).toEqual(["chevauchement"]);
   });
   it("zone gardée après celle qui la précède sans espace : la seconde n'est pas posée", () => {
     const p = prep(rapport([chats("mineur"), chiens("important")]), livre, faits, "fr");
-    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["(Mario chiens)"]);
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["(Mario  chiens)"]);
     expect(p.nonCorriges.map((n) => n.motif)).toEqual(["chevauchement"]);
   });
 });
@@ -1330,35 +1339,197 @@ describe("PR 56 septième passage : ancre unique et propositions voisines (D-190
     );
     expect(res.updated[0]?.content).toBe("Intro. Il a 1 250 euros et 300 euros. Suite.");
   });
+});
 
-  const contenu = "Intro. Il a 5 chats et vit avec Boris. Elle vit à Aldo. Suite.";
-  const faitsVoisins = [fait("f", "Il a 6 chats et vit avec Boria. Elle vit à Aldi.")];
-  const trois = [
-    constat({ claim: "Il a 5 chats", suggestedText: "Il a 6 chats" }),
-    constat({ claim: "Boris", kind: "nom-propre", suggestedText: "Boria" }),
-    constat({ claim: "Elle vit à Aldo", kind: "nom-propre", suggestedText: "Elle vit à Aldi" }),
-  ];
+describe("PR 56 huitième passage : paragraphe, bords incertains, ancre après corrections (D-190)", () => {
+  const LIEN = [fait("f", "Il a 6 chats. Voir Dupont ici.")];
+  const cinq = constat({ claim: "Il a 5 chats", suggestedText: "Il a 6 chats" });
+  const typo = (claim: string, suggestedText: string) => constat({ claim, suggestedText });
 
-  it("une correction automatique dans la phrase d'une proposition en attente devient « à valider »", () => {
-    const p = prep(rapport(trois), [piece(1, contenu)], faitsVoisins, "fr");
-    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["Elle vit à Aldo"]);
+  it("une correction automatique dans le paragraphe d'une proposition en attente est retenue", () => {
+    const contenu = "Intro. Il a 5 chats. Elle  vit à Aldo. Suite.\n\nAutre  paragraphe ici.";
+    const p = prep(
+      rapport([
+        cinq,
+        typo("Elle  vit à Aldo.", "Elle vit à Aldo."),
+        typo("Autre  paragraphe ici.", "Autre paragraphe ici."),
+      ]),
+      [piece(1, contenu)],
+      LIEN,
+      "fr",
+    );
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["Autre  paragraphe ici."]);
     expect(p.nonCorriges.map((n) => [n.claim, n.motif])).toEqual([
       ["Il a 5 chats", "a-valider"],
-      ["Boris", "a-valider"],
+      ["Elle  vit à Aldo.", "a-valider"],
     ]);
     const retenue = p.nonCorriges[1]?.aValider;
-    expect(retenue?.passage).toBe("Boris");
-    expect(retenue?.proposition).toBe("Boria");
-    expect(retenue?.avant).toBeTruthy();
+    expect(retenue?.passage).toBe("Elle  vit à Aldo.");
+    expect(retenue?.proposition).toBe("Elle vit à Aldo.");
+  });
+  it("une suppression dans ce paragraphe est retenue aussi", () => {
+    const p = prep(
+      rapport([cinq, constat({ claim: "Phrase fausse.", recommendation: "supprimer" })]),
+      [piece(1, "Intro. Il a 5 chats. Phrase fausse. Suite.")],
+      LIEN,
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges.map((n) => n.motif)).toEqual(["a-valider", "a-valider"]);
+    expect(p.nonCorriges[1]?.aValider?.proposition).toBe("");
+  });
+  it("une proposition en attente dans un autre chapitre ne retient rien", () => {
+    const p = prep(
+      rapport([cinq, typo("Elle  vit là.", "Elle vit là.")]),
+      [piece(1, "Intro. Il a 5 chats. Suite."), piece(2, "Intro. Elle  vit là. Suite.")],
+      LIEN,
+      "fr",
+    );
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["Elle  vit là."]);
   });
   it("sans proposition en attente, la même correction reste automatique", () => {
-    const p = prep(rapport([trois[1]!]), [piece(1, contenu)], faitsVoisins, "fr");
+    const p = prep(
+      rapport([typo("Elle  vit là.", "Elle vit là.")]),
+      [piece(1, "Intro. Elle  vit là. Suite.")],
+      LIEN,
+      "fr",
+    );
     expect(p.corrections).toHaveLength(1);
     expect(p.nonCorriges).toEqual([]);
   });
   it("le plan avec propositions en attente n'est jamais « reussi »", () => {
-    const p = prep(rapport(trois), [piece(1, contenu)], faitsVoisins, "fr");
-    const apres = [piece(1, "Intro. Il a 5 chats et vit avec Boris. Elle vit à Aldi. Suite.")];
-    expect(verifierCorrections(p, apres, "fr").etat).toBe("echoue");
+    const p = prep(rapport([cinq]), [piece(1, "Intro. Il a 5 chats. Suite.")], LIEN, "fr");
+    expect(verifierCorrections(p, [piece(1, "Intro. Il a 5 chats. Suite.")], "fr").etat).toBe(
+      "echoue",
+    );
+  });
+
+  it.each([
+    [
+      "abréviation dans la phrase",
+      "Intro. Il parle à M. Martin hier. Autre. Suite.",
+      "Il parle à M. Martin hier.",
+    ],
+    [
+      "lettre seule suivie d'un point",
+      "Intro. Voir le plan B. Autre phrase. Suite.",
+      "Voir le plan B.",
+    ],
+    [
+      "abréviation juste avant",
+      "Intro. Il parle à Mme. Une phrase fausse. Suite.",
+      "Une phrase fausse.",
+    ],
+    [
+      "lettre seule juste avant",
+      "Intro. Voir le plan B. Une phrase fausse. Suite.",
+      "Une phrase fausse.",
+    ],
+  ])("suppression, bords incertains (%s) : à valider", (_nom, contenu, claim) => {
+    const p = prep(
+      rapport([constat({ claim, recommendation: "supprimer" })]),
+      [piece(1, contenu)],
+      LIEN,
+      "fr",
+    );
+    expect(p.corrections).toEqual([]);
+    expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    expect(p.nonCorriges[0]?.aValider?.proposition).toBe("");
+  });
+
+  it("une correction automatique qui rend l'ancre d'une autre double est élargie ou retenue", () => {
+    const contenu = "Intro. La  fin. Milieu fixe. La fin. Suite.";
+    const p = prep(
+      rapport([
+        typo("La  fin.", "La fin."),
+        constat({ claim: "La fin.", recommendation: "supprimer" }),
+      ]),
+      [piece(1, contenu)],
+      LIEN,
+      "fr",
+    );
+    const editions = p.corrections.map((c) => c.edition);
+    const res = appliquerEditions(
+      [
+        {
+          position: 1,
+          kind: "chapitre",
+          title: "C",
+          content: contenu,
+          wordCount: 0,
+          summary: null,
+        },
+      ],
+      editions,
+    );
+    expect(res.rejected).toEqual([]);
+    expect(res.updated[0]?.content).toBe("Intro. La fin. Milieu fixe. Suite.");
+  });
+  it("l'ancre d'une proposition en attente reste unique après les corrections automatiques", () => {
+    const contenu = "Intro. Voir Dupond ici. Suite.\n\nVoir  Dupond ici.";
+    const p = prep(
+      rapport([
+        constat({
+          claim: "Voir Dupond ici.",
+          kind: "nom-propre",
+          suggestedText: "Voir Dupont ici.",
+        }),
+        typo("Voir  Dupond ici.", "Voir Dupond ici."),
+      ]),
+      [piece(1, contenu)],
+      LIEN,
+      "fr",
+    );
+    expect(p.corrections).toHaveLength(1);
+    const av = p.nonCorriges[0]?.aValider;
+    expect(av?.proposition).toBe("Voir Dupont ici.");
+    expect(av?.avant).not.toBe("Voir Dupond ici.");
+    const apresAuto = contenu.replace(
+      p.corrections[0]!.edition.before,
+      p.corrections[0]!.edition.after,
+    );
+    expect(apresAuto.split(av?.avant ?? "§")).toHaveLength(2);
+    expect(apresAuto.replace(av?.avant ?? "§", av?.apres ?? "")).toBe(
+      "Intro. Voir Dupont ici. Suite.\n\nVoir Dupond ici.",
+    );
+  });
+});
+
+describe("PR 56 huitième passage : tous les contre-exemples jouent aussi par preparerCorrections", () => {
+  const CAS = [
+    ["Smith isn't guilty.", "Smith is guilty."],
+    ["I can't go.", "I can go."],
+    ["Il fait 5 degrés.", "Il fait -5 degrés."],
+    ["Il fait -5 degrés.", "Il fait 5 degrés."],
+    ["Il pèse 1,5 kg.", "Il pèse 1-5 kg."],
+    ["Il est peut-être coupable.", "Il est coupable."],
+    ["Il y vit des 1950.", "Il y vit dès 1950."],
+    ["Un pêcheur.", "Un pécheur."],
+    ["— Votre frère.", "— Notre frère."],
+    ["Il voit **Votre** frère.", "Il voit **Notre** frère."],
+    ["« Votre frère. »", "« Notre frère. »"],
+    ["Voir le plan B.", "Voir le plan C."],
+    ["Au XVIIe siècle.", "Au XVIIIe siècle."],
+    ["Au XIVe siècle.", "Au XVe siècle."],
+    ["Louis XIV régna.", "Louis XV régna."],
+    ["Un Million de morts.", "Un Billion de morts."],
+    ["M. Martin vint.", "M. Marlin vint."],
+    ["Avant la guerre.", "Après la guerre."],
+    ["Built in 1205 BC.", "Built in 1250 BC."],
+    ["Zehn Jahre später.", "Zehn Jahre früher."],
+    ["Le coefficient est bas.", "Le cœfficient est bas."],
+    ["Voir Dupond.", "Voir Dupont."],
+  ] as const;
+  it.each(CAS)("%s → %s : jamais posée seule", (avant, apres) => {
+    for (const langue of ["fr", "en", "de"]) {
+      const p = prep(
+        rapport([constat({ claim: avant, suggestedText: apres })]),
+        [piece(1, `Intro. ${avant} Suite.`)],
+        [fait("f", apres)],
+        langue,
+      );
+      expect(p.corrections).toEqual([]);
+      expect(p.nonCorriges[0]?.motif).toBe("a-valider");
+    }
   });
 });
