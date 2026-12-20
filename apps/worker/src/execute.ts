@@ -75,6 +75,7 @@ import {
   type LlmTool,
   type MotifGarde,
 } from "@bookforge/llm";
+import type { ResultatControle } from "@bookforge/visuals";
 import { motifDeLErreur } from "./arret-argent";
 import type { PrismaClient } from "@bookforge/db";
 import {
@@ -483,7 +484,7 @@ export interface ExecutorDeps {
    * Contrôle mesuré d'un schéma dessiné (Chromium). Remplaçable en test ; par défaut celui de
    * `@bookforge/visuals` (6.2-B2).
    */
-  controlerSchema?: (svg: string) => Promise<import("@bookforge/visuals").ResultatControle>;
+  controlerSchema?: (svg: string) => Promise<ResultatControle>;
 }
 
 /**
