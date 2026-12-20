@@ -1204,6 +1204,7 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 6.8 — format poche, côté moteur (branche claude/tache-6-8-format-poche)
 
 Fait : clé `4.33x7.09`, test des minimums KDP pour tous les formats, `A_CONFIRMER` réduit, géométrie de couverture testée, `zoneTexteDuFormat`, lancer.ts. Décision D-174. Dette : `zoneTexteMm` à retirer ; poche de plus de 700 pages = colonne de 49 signes ; pages maximales d'une taille personnalisée non publiées.
+
 ## 2.4-b — réponse déjà payée réutilisée, modèles par livre, plafond (branche claude/tache-2-4b-reponse-reutilisee)
 
 Fait : après une coupure entre la réponse payée et l'enregistrement, la reprise relit la réponse du journal au lieu de la repayer (demande strictement identique, schéma revalidé, mode réel seulement) ; `language` transmis ; livre neuf = nouveaux modèles, livre commencé = anciens (marqueur `costTokens.modeles`, sans migration) ; tout lancement de run pose `maxCostUsd` (60 $ par défaut, valeur choisie jamais écrasée). Tests : 8 + 14 + 4 + 12 (dont intégration ajoutée à `gate.yml`). Décision D-173. Dette : passes W et juges hors périmètre (reprise propre) ; plafond par langue toujours non réglable par livre.
