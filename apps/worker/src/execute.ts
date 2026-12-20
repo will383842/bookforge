@@ -73,6 +73,8 @@ import type { PrismaClient } from "@bookforge/db";
 import {
   budgetDOuverture,
   exigencesDuLivre,
+  histoiresConnues,
+  identifiantsCites,
   narrationPourPrompt,
   premierePage,
   resolveVariables,
@@ -217,21 +219,31 @@ function controlerStructure(ctx: RunContext, promptKey: string, output: unknown)
 }
 
 /** Contrôle des fiches de clarté d'A4 ; rien à contrôler sans l'option. */
-function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
+export function controlerFichesA4(ctx: RunContext, output: unknown): string[] {
   if (ctx.options.chaine !== "clarte-1") return [];
   const lu = chapterBriefsSchema.safeParse(output);
   // Une sortie hors schéma a déjà été refusée par la passerelle ; on ne double pas son message.
   if (!lu.success) return [];
-  const r4 = ctx.outputs.get("R4") as { stories?: unknown } | null | undefined;
-  const histoiresConnues = Array.isArray(r4?.stories)
-    ? (r4.stories as { id?: unknown }[])
-        .map((h) => h?.id)
-        .filter((id): id is string => typeof id === "string")
-    : [];
-  return controlerFiches(lu.data, {
-    histoiresConnues,
+  const connues = histoiresConnues(ctx);
+  const defauts = controlerFiches(lu.data, {
+    histoiresConnues: connues,
     tensionEntreChapitres: ctx.mold.structure.allowsCrossChapterTension,
   });
+  // Une seule source (fiche) : une histoire citée en ouverture doit être réservée au chapitre.
+  for (const entree of lu.data.briefs) {
+    const ouverture = entree.brief.openingStory;
+    const reservees = entree.brief.clarte?.histoiresReservees;
+    if (typeof ouverture !== "string" || reservees === undefined) continue;
+    for (const id of identifiantsCites(ouverture, connues)) {
+      if (!reservees.includes(id)) {
+        defauts.push(
+          `Chapitre ${entree.position} : l'histoire « ${id} » est citée dans l'ouverture ` +
+            `mais absente de \`histoiresReservees\` : la fiche est la seule source.`,
+        );
+      }
+    }
+  }
+  return defauts;
 }
 
 /**

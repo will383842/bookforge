@@ -19,6 +19,7 @@
 import {
   BookForgeError,
   chapterBodyWords,
+  ficheClarteSchema,
   DEFAULT_JUDGE_THRESHOLD,
   pieceWordBudget,
   TARGET_WORDS_DEFAULT,
@@ -1587,6 +1588,25 @@ const AUCUNE_HISTOIRE_RESERVEE =
   "AUCUNE histoire de la réserve n'est réservée à ce chapitre : n'en prends aucune. " +
   "Toute scène imaginée s'annonce (« Imaginez… »).";
 
+/**
+ * Les identifiants d'histoires que le livre connaît, lus dans la réserve R4 : LA fonction
+ * unique (PR 51, point 4). Le contrôle d'A4 l'appelle ; la tâche 4a.2-B y ajoutera les récits
+ * de l'auteur sans toucher à `execute.ts`. Vide si R4 n'a aucune histoire lisible.
+ */
+export function histoiresConnues(ctx: RunContext): string[] {
+  const reserve = (ctx.outputs.get("R4") as { stories?: unknown } | null | undefined)?.stories;
+  if (!Array.isArray(reserve)) return [];
+  return (reserve as { id?: unknown }[])
+    .map((h) => h?.id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+/** Parmi `ids`, ceux que `texte` cite par leur identifiant (casse, accents et ponctuation tolérés). */
+export function identifiantsCites(texte: string, ids: readonly string[]): string[] {
+  const t = normaliser(texte);
+  return ids.filter((id) => contientMots(t, normaliser(id)));
+}
+
 /** Les `openingStory` de TOUS les briefs du livre, quelle que soit la forme de la sortie A4. */
 function ouverturesDuLivre(ctx: RunContext): string[] {
   const a4 = fromStep("A4")(ctx) as { briefs?: unknown; chapters?: unknown } | unknown[] | null;
@@ -1611,9 +1631,20 @@ function ouverturesDuLivre(ctx: RunContext): string[] {
  * donnerait au chapitre l'histoire d'un autre.
  */
 function histoiresDuChapitre(ctx: RunContext): string {
-  const brief = briefDuChapitre(ctx) as { brief?: { openingStory?: unknown } } | null;
+  const brief = briefDuChapitre(ctx) as {
+    brief?: { openingStory?: unknown; clarte?: unknown };
+  } | null;
   const reserve = (fromStep("R4")(ctx) as { stories?: unknown } | undefined)?.stories;
   const liste = Array.isArray(reserve) ? (reserve as { id?: unknown; title?: unknown }[]) : [];
+  // « clarte-1 » : UNE seule source, la fiche du chapitre. Toutes ses histoires réservées sont
+  // servies, citées en ouverture ou non ; une fiche sans histoire n'en sert aucune, jamais la
+  // réserve entière (PR 51, point 3).
+  if (ctx.options.chaine === "clarte-1") {
+    const reservees = ficheClarteSchema.safeParse(brief?.brief?.clarte);
+    const ids = reservees.success ? reservees.data.histoiresReservees : [];
+    const servies = liste.filter((h) => typeof h.id === "string" && ids.includes(h.id));
+    return servies.length === 0 ? AUCUNE_HISTOIRE_RESERVEE : JSON.stringify(servies, null, 2);
+  }
   const ouverture = brief?.brief?.openingStory;
   if (typeof ouverture !== "string" || ouverture.trim().length === 0) {
     return AUCUNE_HISTOIRE_RESERVEE;
