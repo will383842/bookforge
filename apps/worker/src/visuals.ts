@@ -10,7 +10,7 @@
  */
 
 import type { LlmResult } from "@bookforge/llm";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import {
@@ -157,27 +157,64 @@ interface FichiersVisuel {
  * resvg ne la fait pas et colle les mots — « Trois copies au total » devenait
  * « Troiscopiesautotal ». Le SVG écrit à côté reste, lui, parfaitement portable.
  */
-async function ecrireFichiersDepuisSvg(
+/**
+ * Une clé de figure sûre pour NOMMER un fichier : lettres, chiffres, `_` et `-`, 64 signes au plus.
+ * Plus large que `figKeySchema` (qui garde les clés existantes valides) mais jamais un séparateur
+ * de chemin, un point ni un espace : vérifiée AVANT toute écriture (PR 61, point 9).
+ */
+const FIGKEY_FICHIER = /^[A-Za-z0-9_-]{1,64}$/;
+function exigerFigKeyDeFichier(figKey: string): void {
+  if (!FIGKEY_FICHIER.test(figKey)) {
+    throw new BookForgeError(
+      "CONFIG_INVALID",
+      `Clé de figure refusée pour nommer un fichier : « ${figKey.slice(0, 80)} » (lettres, chiffres, _ et -, 64 signes au plus).`,
+      {},
+    );
+  }
+}
+
+/**
+ * Écrit les trois fichiers d'un dessin SOUS UN NOM TEMPORAIRE, appelle `avantRenommage` (où
+ * l'appelant remet `approved` à faux), PUIS renomme. Une coupure entre l'écriture et le
+ * renommage laisse l'ancienne image en place, jamais une image neuve encore « approuvée ».
+ */
+export async function ecrireFichiersDepuisSvg(
   bookId: string,
   figKey: string,
   svg: string,
+  avantRenommage?: (fichiers: FichiersVisuel) => Promise<void>,
 ): Promise<FichiersVisuel> {
+  exigerFigKeyDeFichier(figKey);
   const dossier = dossierVisuels(bookId);
   const svgPath = join(dossier, `${figKey}.svg`);
   const pngPath = join(dossier, `${figKey}.png`);
   const einkPath = join(dossier, `${figKey}.eink.png`);
   const png = await svgToPngViaNavigateur(await getRenderBrowser(), svg);
   const eink = await toEinkVariant(png);
-  writeFileSync(svgPath, svg, "utf8");
-  writeFileSync(pngPath, png);
-  writeFileSync(einkPath, eink.png);
-  return {
-    svgPath,
-    pngPath,
-    einkPath,
-    einkContrast: eink.contrastRatio,
-    einkReadable: eink.readable,
-  };
+  const marque = `.tmp-${process.pid}-${Date.now().toString(36)}`;
+  const temporaires: [string, string][] = [
+    [`${svgPath}${marque}`, svgPath],
+    [`${pngPath}${marque}`, pngPath],
+    [`${einkPath}${marque}`, einkPath],
+  ];
+  try {
+    writeFileSync(`${svgPath}${marque}`, svg, "utf8");
+    writeFileSync(`${pngPath}${marque}`, png);
+    writeFileSync(`${einkPath}${marque}`, eink.png);
+    const fichiers: FichiersVisuel = {
+      svgPath,
+      pngPath,
+      einkPath,
+      einkContrast: eink.contrastRatio,
+      einkReadable: eink.readable,
+    };
+    if (avantRenommage !== undefined) await avantRenommage(fichiers);
+    for (const [temporaire, final] of temporaires) renameSync(temporaire, final);
+    return fichiers;
+  } catch (erreur) {
+    for (const [temporaire] of temporaires) rmSync(temporaire, { force: true });
+    throw erreur;
+  }
 }
 
 async function ecrireFichiersDepuisPng(
@@ -185,6 +222,7 @@ async function ecrireFichiersDepuisPng(
   figKey: string,
   png: Buffer,
 ): Promise<Omit<FichiersVisuel, "svgPath">> {
+  exigerFigKeyDeFichier(figKey);
   const dossier = dossierVisuels(bookId);
   const pngPath = join(dossier, `${figKey}.png`);
   const einkPath = join(dossier, `${figKey}.eink.png`);
@@ -586,19 +624,27 @@ async function rendreSchemaClarte(
     );
     return { sansObjet: true, retire: true, refus: rendu.consigne, figKey: visuel.figKey };
   }
-  const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, visuel.figKey, rendu.svg);
-  const assetId = await upsertAsset(deps, {
-    bookId: ctx.bookId,
-    figKey: visuel.figKey,
-    chapterPosition: visuel.chapterPosition,
-    type: "schema",
-    source: "modele",
-    sourceCode: JSON.stringify(sortie),
-    filePath: fichiers.pngPath,
-    altText: sortie.schema.altText.texte,
-    caption: sortie.schema.legende.texte,
-    einkChecked: fichiers.einkReadable,
-  });
+  let assetId = "";
+  const fichiers = await ecrireFichiersDepuisSvg(
+    ctx.bookId,
+    visuel.figKey,
+    rendu.svg,
+    async (prevus) => {
+      // `approved` repasse à faux AVANT que les nouveaux fichiers prennent la place des anciens.
+      assetId = await upsertAsset(deps, {
+        bookId: ctx.bookId,
+        figKey: visuel.figKey,
+        chapterPosition: visuel.chapterPosition,
+        type: "schema",
+        source: "modele",
+        sourceCode: JSON.stringify(sortie),
+        filePath: prevus.pngPath,
+        altText: sortie.schema.altText.texte,
+        caption: sortie.schema.legende.texte,
+        einkChecked: prevus.einkReadable,
+      });
+    },
+  );
   deps.log.info({ runId, figKey: visuel.figKey }, "schéma dessiné (modèle, PNG 300 DPI + e-ink)");
   return {
     sansObjet: false,
@@ -697,18 +743,19 @@ async function regenererSchemaClarte(
     ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
   });
   if (!rendu.ok) return "refus";
-  const fichiers = await ecrireFichiersDepuisSvg(ctx.bookId, visuel.figKey, rendu.svg);
-  await deps.prisma.asset.update({
-    where: { id: asset.id },
-    data: {
-      source: "modele",
-      sourceCode: JSON.stringify(sortie),
-      filePath: fichiers.pngPath,
-      altText: sortie.schema.altText.texte,
-      caption: sortie.schema.legende.texte,
-      einkChecked: fichiers.einkReadable,
-      approved: false,
-    },
+  await ecrireFichiersDepuisSvg(ctx.bookId, visuel.figKey, rendu.svg, async (prevus) => {
+    await deps.prisma.asset.update({
+      where: { id: asset.id },
+      data: {
+        source: "modele",
+        sourceCode: JSON.stringify(sortie),
+        filePath: prevus.pngPath,
+        altText: sortie.schema.altText.texte,
+        caption: sortie.schema.legende.texte,
+        einkChecked: prevus.einkReadable,
+        approved: false,
+      },
+    });
   });
   return "ok";
 }

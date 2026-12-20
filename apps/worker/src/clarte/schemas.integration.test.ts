@@ -9,7 +9,7 @@
  * Aucun appel payant : passerelle simulée. Sans base joignable chaque test s'arrête par
  * `ctx.skip` et apparaît IGNORÉ ; la porte `gate.yml` exige qu'il ne le soit pas.
  */
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,7 +31,12 @@ import { driveRun } from "../drive";
 import { buildContext, executeStep, type ExecutorDeps } from "../execute";
 import { resolveVariables } from "../context";
 import { launchRun } from "../run";
-import { runControleSchemas, runJ11Control, runVisualRender } from "../visuals";
+import {
+  ecrireFichiersDepuisSvg,
+  runControleSchemas,
+  runJ11Control,
+  runVisualRender,
+} from "../visuals";
 import { figKeysEcartees, retirerSchemaDuLivre } from "./schemas-livre";
 
 const log = createLogger({ name: "clarte-schemas-integration", level: "error" });
@@ -885,4 +890,52 @@ describe("autres langues : le retrait ôte la balise et la légende partout (PR 
     await retirerSchemaDuLivre(client, { bookId, figKey: REGLE });
     expect(await client.chapterVersion.count({ where: { chapter: { bookId } } })).toBe(avant);
   }, 120_000);
+});
+
+describe("solidité des fichiers d'un schéma (PR 61, point 9)", () => {
+  const svg = (couleur: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="${couleur}"/></svg>`;
+
+  it.each(["../evil", "a/b", "a\\b", "", "x".repeat(65), "é", "a b", "."])(
+    "la clé %j est refusée AVANT toute écriture de fichier",
+    async (cle) => {
+      let hook = false;
+      await expect(
+        ecrireFichiersDepuisSvg("livre-test-cle", cle, svg("red"), async () => {
+          hook = true;
+        }),
+      ).rejects.toThrow(/figKey|clé/i);
+      expect(hook).toBe(false);
+    },
+    30_000,
+  );
+
+  it("les clés existantes (minuscules, chiffres, tirets) et les `_` passent", async () => {
+    for (const cle of ["schema-regle-3-2-1", "ok_cle-1", "A1", "x".repeat(64)]) {
+      const f = await ecrireFichiersDepuisSvg("livre-test-cle", cle, svg("blue"));
+      expect(existsSync(f.pngPath)).toBe(true);
+    }
+  }, 60_000);
+
+  it("nom temporaire puis renommage, APRÈS que l'approbation est retirée", async () => {
+    const premier = await ecrireFichiersDepuisSvg("livre-test-ordre", "fig-ordre", svg("red"));
+    const ancien = readFileSync(premier.pngPath);
+    let vuAuMomentDuHook: Buffer | undefined;
+    let temporairesVus: string[] = [];
+    const second = await ecrireFichiersDepuisSvg(
+      "livre-test-ordre",
+      "fig-ordre",
+      svg("lime"),
+      async () => {
+        // L'ancienne image est encore en place : rien n'a été écrasé avant le hook.
+        vuAuMomentDuHook = readFileSync(premier.pngPath);
+        temporairesVus = readdirSync(dirname(premier.pngPath)).filter((n) => n.includes(".tmp-"));
+      },
+    );
+    expect(vuAuMomentDuHook?.equals(ancien)).toBe(true);
+    expect(temporairesVus.length).toBeGreaterThan(0);
+    expect(readFileSync(second.pngPath).equals(ancien)).toBe(false);
+    // Aucun fichier temporaire ne traîne après le renommage.
+    expect(readdirSync(dirname(second.pngPath)).filter((n) => n.includes(".tmp-"))).toEqual([]);
+  }, 60_000);
 });
