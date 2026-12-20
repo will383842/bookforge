@@ -1633,7 +1633,11 @@ export async function arbitrateVerdicts(
     },
     orderBy: { loop: "desc" },
   });
-  const jugeClarte = derniers.find((v) => CLES_CLARTE.has(v.judgeKey));
+  // Un juge de la chaîne `clarte-1` est nommé, qu'il ait déjà un verdict ou non : sans verdict, la
+  // demande est refusée plus bas (aucun bouton), jamais ignorée en silence.
+  const jugeClarte = input.judgeKeys.some((cle) => CLES_CLARTE.has(cle))
+    ? { language: derniers[0]?.language ?? "fr" }
+    : undefined;
   // `clarte-1` : l'accord vaut pour le texte RÉELLEMENT présenté, celui de la base à cet
   // instant (la meilleure version restaurée, ou celle que Will a retouchée) — pas pour celui
   // que le verdict avait jugé. L'ancienne chaîne ne pose aucune empreinte (PR 64, point 1).
