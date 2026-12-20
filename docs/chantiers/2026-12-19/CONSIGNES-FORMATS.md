@@ -28,3 +28,12 @@ Après 6.8, 3.3-b et les écrans 3.8d et 3.8e. Branche `claude/tache-6-9-changer
 5. Schéma illisible à cette taille : la fabrication s'arrête en le nommant.
 6. Écrans : format poche dans « Nouveau livre » ; bouton « Changer la taille du papier » sur la page du livre, avec confirmation. Un test compare la liste de l'écran à `TRIM_FORMAT_IDS`.
 7. Refus pendant qu'un livre est en cours d'écriture, avec une phrase simple.
+
+## 6.10 Estimer les pages selon le format
+
+Après 6.8 et 3.5-b. Branche `claude/tache-6-10-estimation-pages`.
+
+1. `packages/fabrication/src/pages.ts` estime le nombre de pages sans tenir compte du format : 18 000 mots donnent 99 pages estimées, 84 réelles au poche et 71 en 6×9. L'écart toléré est de ±8 (`fabrication.ts:964`) : une première fabrication peut sortir rouge sans défaut du livre.
+2. Estimer selon le format, étalonné sur des rendus réels des quatre formats à 5 000, 25 000 et 50 000 mots.
+3. Si le nombre réel sort quand même de la tolérance, recalculer dos, marges et couverture avec le nombre réel, une seule fois, sans appel payant.
+4. Le contrôle et sa tolérance ne sont pas relâchés.
