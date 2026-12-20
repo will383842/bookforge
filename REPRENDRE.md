@@ -11,11 +11,11 @@
 
 - **Ordre de Will (19/12) : autopilot de bout en bout, sans s'arrêter**, décisions selon les recommandations, tout tester aussi par l'interface, maximum dans le cloud. Maquette et quatre schémas tenus pour validés.
 - Fusionnées : #1 à #45, #47 à #55, #57 à #60, #62, #65, #66. Dernier contrôle complet VERT de la base : `74118956` ; à refaire après le prochain lot de fusions.
-- #56 (5.5-A1) : septième passage relu NON (`2976619`), HUITIÈME passage en cours (`trig_01GN5X4AYGpQAGSUQZ4rqgRu`) : deux corrections automatiques seulement (typographie, phrase entière supprimée) ; les noms propres sont toujours proposés à l'auteur.
+- #56 (5.5-A1) : huitième passage livré (`cd2af2b`), relecture Opus en cours. Deux corrections automatiques seulement (typographie, phrase entière supprimée) ; les noms propres sont toujours proposés à l'auteur.
 - #67 (contrôle en routine) : passage provisoire, 5 704 tests réussis, 8 échecs dus à Docker absent du conteneur ; seuil d'étapes corrigé (`228c363`). Ce n'est pas un contrôle vert, il n'autorise aucune fusion.
 - #63 (3.2-b) : deuxième passage LIVRÉ (`31bf260`) ; audit Opus argent et données en cours.
-- #61 (6.2-B2) : finitions relues NON (`ba43154` : graphique régénéré qui ressert sans fin une mauvaise réponse), dernières corrections en cours (`trig_01UwwgXaRtmszsxxunnKyZ8f`, section « PR 61, dernières corrections »). Ensuite : vérification ciblée, complet vert, fusion.
-- #64 (5.2-B, seule migration) : relue NON, TROISIÈME passage presque fini (`c1053a6`, `trig_01Lfq2VdUj1nAu6YU4wyQH2q`) ; ensuite relecture Opus ciblée.
+- #61 (6.2-B2) : dernières corrections livrées (`c73a6ef`), vérification Opus en cours. Ensuite : complet vert, fusion.
+- #64 (5.2-B) : troisième passage livré (`3da6580`), relecture Opus en cours. Avant fusion : raccourcir ou découper le test de parcours (~7 min). Ensuite : complet vert, fusion.
 - Ensuite : 3.3-b, puis #46 (complet vert, retenue jusqu'à 3.3-b), puis 6.9 ; 4a.2-B, 4a.1-B, 4a.5 ; puis 4b.1-B, 5.3-B, 5.4-B (pièges au § 13 de `CONSIGNES-VAGUE-8.md`).
 - `claude/livre-yml-vers-main` est à rafraîchir après 3.2-b et 3.3-b.
 - Arbitrages des PR : `docs/chantiers/2026-12-19/CORRECTIONS-PR.md`.
