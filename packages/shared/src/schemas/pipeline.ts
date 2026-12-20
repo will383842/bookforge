@@ -335,6 +335,8 @@ export const COMMAND_NAMES = [
    * porte : les demandes SUIVANTES ne la contiennent plus. Rien n'est rejoué ni payé.
    */
   "remove-remark",
+  /** Changer le plafond du dernier run d'un livre, total ou d'une langue (3.3-b b1, D-203 §4). */
+  "set-cap",
 ] as const;
 export const commandNameSchema = z.enum(COMMAND_NAMES);
 export type CommandName = z.output<typeof commandNameSchema>;
@@ -377,6 +379,22 @@ export const commandPayloadSchema = z
      * Absent = le sommaire (le cas le plus courant). Sans effet ailleurs.
      */
     partie: z.enum(["promesse", "sommaire"]).optional(),
+    /** Plafond de dépense du run à créer (`start-run`), en dollars, décimal en texte (D-203 §3). */
+    maxCostUsd: z
+      .string()
+      .regex(/^\d{1,7}(\.\d{1,2})?$/)
+      .optional(),
+    /** `set-cap` : nouveau plafond TOTAL du livre, en dollars. */
+    totalUsd: z
+      .string()
+      .regex(/^\d{1,7}(\.\d{1,2})?$/)
+      .optional(),
+    /** `set-cap` : la langue dont on change le plafond (avec `capUsd`). */
+    langue: z.string().min(2).max(12).optional(),
+    capUsd: z
+      .string()
+      .regex(/^\d{1,7}(\.\d{1,2})?$/)
+      .optional(),
     /** Remarque visée par `remove-remark`. */
     remarqueId: z.string().min(1).max(100).optional(),
     /** Décision d'arbitrage humain (docs/08 §2 : aucun abaissement de seuil). */

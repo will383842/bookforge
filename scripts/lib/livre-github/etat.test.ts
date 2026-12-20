@@ -408,3 +408,55 @@ describe("accents et guillemets", () => {
     expect(e.derniereNouvelle?.texte).toBe("Chapitre 2 envoyé — « bravo »");
   });
 });
+
+describe("construireEtat : plafond par langue (D-203 §4 point 5)", () => {
+  const langue = (code: string, plafondCentimes?: number) => ({
+    code,
+    nom: code,
+    etat: "en_cours" as const,
+    titreTraduit: null,
+    empreinteFrancaisTraduit: E1,
+    avancement: 0,
+    ...(plafondCentimes === undefined ? {} : { plafondCentimes }),
+    estimationMiseAJourCentimes: null,
+    ficheAmazon: null,
+  });
+  const depense = (extra: Record<string, number>) => ({
+    totalUsd: 0,
+    parEtape: {},
+    parLangue: {},
+    parCompte: {},
+    ...extra,
+  });
+
+  it("une langue sans plafond stocké vaut 2 000 centimes ; le total = français + langues", () => {
+    const e = construireEtat(
+      base({
+        statut: "termine",
+        empreinteLivre: E1,
+        depense: {
+          ...depense({ plafondFrancaisCentimes: 6000 }),
+          totalUsd: 0.1,
+          parEtape: { ecriture: 0.1 },
+          parLangue: { fr: 0.08, en: 0.01, es: 0.01 },
+          parCompte: { A: 0.1 },
+        },
+        langues: [langue("en", 1500), langue("es")],
+      }),
+    );
+    expect(e.langues.map((l) => l.plafondCentimes)).toEqual([1500, 2000]);
+    expect(e.depense.plafondCentimes).toBe(6000 + 1500 + 2000);
+  });
+  it("sans langue : le total est le plafond français", () => {
+    const e = construireEtat(base({ depense: depense({ plafondFrancaisCentimes: 6000 }) }));
+    expect(e.depense.plafondCentimes).toBe(6000);
+  });
+  it("le plafond donné de deux façons, ou d'aucune : refus", () => {
+    expect(() =>
+      construireEtat(
+        base({ depense: depense({ plafondFrancaisCentimes: 6000, plafondCentimes: 6000 }) }),
+      ),
+    ).toThrow(/plafond/);
+    expect(() => construireEtat(base({ depense: depense({}) }))).toThrow(/plafond/);
+  });
+});

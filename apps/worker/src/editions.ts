@@ -43,6 +43,7 @@ import {
 import { decimalVersNano } from "@bookforge/llm";
 import type { Prisma, PrismaClient } from "@bookforge/db";
 import { langueDeLEtape } from "./garde-depense";
+import { costTokensAvecPlafondsLangues, plafondsLanguesDuRun } from "./plafond";
 import { costTokensAvecModeles, generationDeModeles, optionsFromBook, plafondDuRun } from "./run";
 import { POSITION_PREMIER_CHAPITRE } from "./persist";
 
@@ -725,8 +726,9 @@ export async function launchUpdateRun(
   const dernierRun = await prisma.pipelineRun.findFirst({
     where: { bookId: book.id },
     orderBy: { createdAt: "desc" },
-    select: { maxCostUsd: true },
+    select: { maxCostUsd: true, costTokens: true },
   });
+  const plafondsLangues = plafondsLanguesDuRun(dernierRun?.costTokens);
 
   // 2.4-b : une mise à jour garde les modèles du DÉBUT de son livre, et pose toujours un plafond.
   const premierRun = await prisma.pipelineRun.findFirst({
@@ -757,7 +759,10 @@ export async function launchUpdateRun(
         plan: plan as never,
         status: "running",
         maxCostUsd,
-        costTokens: costTokensAvecModeles(null, generation) as never,
+        costTokens: costTokensAvecPlafondsLangues(
+          costTokensAvecModeles(null, generation),
+          plafondsLangues,
+        ) as never,
       },
       select: { id: true },
     });
