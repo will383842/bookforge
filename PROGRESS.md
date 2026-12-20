@@ -1254,6 +1254,10 @@ Décisions : D-182. Dette : texte Studio de CHECKPOINT-DEBUT, écran de retrait,
 Fait : `scripts/lib/ecrire-livre/` (échéances, garde d'enveloppe, sonde « un passage attend », entrées strictes, `ecrireLivre`, moteur Prisma), `scripts/ecrire-livre.ts` (preparer / ecrire), `.github/workflows/livre.yml`, tests unitaires (46), test du YAML (11), test d'intégration contre une vraie base (4, ajouté aux exigences de `gate.yml`).
 Décisions : D-184. Dette : sauvegarde/reprise de la base entre passages (3.2), commandes autres que arrêter/reprendre (3.3-b), empreintes des actions et nom du jeton du forfait à vérifier, motif `commande_en_attente` à ajouter au paquet llm.
 
+## 3.1 — corrections PR 48 (routine)
+
+Fait : les 14 points de `CORRECTIONS-PR.md` § PR 48 (voir D-184 : relais qui reprend, arrêt = pause, commande hors `env:`, journaux par liste blanche, garde en forfait, arrêt forcé borné, étapes arrêter/paiement/relais). Dette : sauvegarde de la base entre passages (3.2-b), plafond/empreinte à la première tâche (3.3-b), environnement `livres` à créer avant toute clé ; `livre.yml` jamais exécuté.
+
 ## 3.8i — raccordement styles, papiers et Réglages (PR 31)
 
 Fait : source unique des styles (registre commun) et des papiers (gardée contre le moteur), anciennes clés de brouillon migrées, Nouveau livre lit les Réglages (message si illisibles), essais Playwright complétés. Décisions : D-3.8i-c. Dette : pas de réglage « nombre de mots » ; format poche en attente de la PR 39 ; e-mail d'alerte toujours non branché.
