@@ -30,6 +30,16 @@ export function contientMotsEntiers(texte: string, nom: string): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}])${echappe}(?![\\p{L}\\p{N}])`, "u").test(texte);
 }
 
+/**
+ * Les noms propres d'une référence libre (« à la manière de Marc Dupont ») : les suites d'AU
+ * MOINS DEUX mots à majuscule. Un mot seul n'est jamais extrait (« Marc », « À »), pour ne pas
+ * alerter sur un prénom ou une majuscule de début de phrase.
+ */
+export function nomsPropres(texte: string): string[] {
+  const suites = texte.match(/\p{Lu}[\p{L}'’-]*(?:[ \u00a0]+\p{Lu}[\p{L}'’-]*)+/gu);
+  return suites === null ? [] : suites;
+}
+
 /** Aucun nom d'inspiration dans le texte produit. */
 export function controleInspiration(
   nom: string,
