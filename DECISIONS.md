@@ -7844,6 +7844,7 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 - **Comparaison avant/après retirée** : `SourceLivres.lireTexte` ne sait servir qu'une version (pas de version précédente). Code mort supprimé (`comparaison.ts`). À rebrancher quand la source saura rendre une version précédente.
 - **Écart de périmètre (nécessaire au point 7)** : `app/livre/[id]/layout.tsx` ne renvoie plus 404 pour un identifiant qui n'est pas un cuid (livre GitHub), et `lib/source/index.ts` choisit une source factice en mémoire (`lib/lecture/source-e2e.ts`) si `BOOKFORGE_CONSOLE_SOURCE=exemples`, refusée en production sans `BOOKFORGE_E2E=1`. 3.8e livrera sa propre version de ces deux points : elle prime à la fusion.
 - **Hérités de 3.8b remis d'accord avec le contrat fusionné** : fixture de pièce avec empreinte réelle ; phrase « Commande trop longue » quand le contrat refuse un « lancer » trop gros.
+
 ## D-173 — Réponse déjà payée réutilisée, modèles par livre, plafond toujours posé (tâche 2.4-b)
 
 **Quoi.**

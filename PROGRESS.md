@@ -1204,6 +1204,7 @@ Six points de relecture faits (voir D-161) : refaire_chapitre par état, répart
 ## 3.8f — corrections de la PR 33
 
 Fait : points 1 à 9 (sélection contre la source, bouton « donnée ancienne » coupé, lien au clavier, verrou seulement pendant l'envoi, sondage lisible, comparaison retirée, e2e sur serveur dédié sans test sauté, texte relu côté serveur, listes d'onglets exactes). Dette : comparaison avant/après (source sans version précédente), `issue.ts` inchangé pour la PR 29.
+
 ## 2.4-b — réponse déjà payée réutilisée, modèles par livre, plafond (branche claude/tache-2-4b-reponse-reutilisee)
 
 Fait : après une coupure entre la réponse payée et l'enregistrement, la reprise relit la réponse du journal au lieu de la repayer (demande strictement identique, schéma revalidé, mode réel seulement) ; `language` transmis ; livre neuf = nouveaux modèles, livre commencé = anciens (marqueur `costTokens.modeles`, sans migration) ; tout lancement de run pose `maxCostUsd` (60 $ par défaut, valeur choisie jamais écrasée). Tests : 8 + 14 + 4 + 12 (dont intégration ajoutée à `gate.yml`). Décision D-173. Dette : passes W et juges hors périmètre (reprise propre) ; plafond par langue toujours non réglable par livre.
