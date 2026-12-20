@@ -1306,6 +1306,12 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-184 complétée (dont la double demande pendant une pause `echeance`, acceptée).
 - Dette : `livre.yml` n'a jamais été exécuté ; sauvegarde et restauration de la base entre passages (3.2-b), empreinte et plafond dès la première tâche (3.3-b), environnement `livres` à créer avant toute clé.
 
+## 5.5-A1 — corrections PR 56, quatrième passage (la porte du temps)
+
+- Fait : section « PR 56, quatrième passage ». Tests rouges d'abord (32 refus, accepts, borne `g.debut <= cand.fin` du point 9, qui rougit avec `<`), puis `porte-temps.ts` (`porteDuTemps`, branchée avant tous les contrôles de valeurs de `corrections-faits.ts`), puis le test général (2 400 lignes engendrées, graine fixe, sans dépendance). Retirés : `refusDate`, repérage en vrac des mois, années lues comme quantités.
+- Décisions : D-190 réécrite en une seule version (porte du temps, lectures retenues). Tests anciens changés parce que la section les contredit : mots de remplissage « Début »/« Fin »/« il y a » (mots du temps), dates en chiffres, « en année » et « mois année » sans fait de même forme, « Mars », « sept », « march », « may », « J.-C. », deux blocs dans une date.
+- Dette : branchement (partie B) ; refus de trop assumés (paragraphe entier = ligne, mots courants du lexique comme « an », « jour », « fin ») ; `datesDe` à retirer au branchement.
+
 ## 5.5-A1 — corrections PR 56, troisième passage (une règle pour les dates)
 
 - Fait : les 11 points de « PR 56, troisième passage », un test rouge avant chaque correction, un commit par point. `datesDe` et une seule règle (dates de la ligne avant/après, chaque date nouvelle = UN fait) ; mars/mai/sept/march/may selon la langue et la casse ; autres langues refusées pour les dates, mois et années ; année ≠ quantité ; nombres lus d'un bloc selon la langue, signe et « % » ; mot déjà dans le passage jamais nouveau ; point au milieu d'une phrase, équilibre, NFC ; saisons et jours en lettres.
