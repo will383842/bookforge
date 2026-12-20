@@ -154,7 +154,8 @@ test.describe("Lire : livres GitHub (serveur dédié, source factice)", () => {
 
   test.afterAll(() => {
     serveur?.kill();
-    if (dossier !== "") rmSync(dossier, { recursive: true, force: true });
+    if (dossier !== "")
+      rmSync(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   test("sommaire, chapitre suivant et précédent, sans erreur, 1 280 et 390 px", async ({

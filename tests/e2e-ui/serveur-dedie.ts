@@ -64,7 +64,7 @@ export async function demarrerServeurDedie(
         // déjà arrêté
       }
     }
-    rmSync(dossier, { recursive: true, force: true });
+    rmSync(dossier, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   const fin = Date.now() + 60_000;
   for (;;) {
