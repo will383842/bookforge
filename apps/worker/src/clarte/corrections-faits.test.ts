@@ -1827,3 +1827,38 @@ describe("PR 56 dixième passage, point 5 : le contrôle `rejouee` est prouvé",
     expect(contenu.split(r?.before ?? "§")).toHaveLength(2);
   });
 });
+
+describe("PR 56 dixième passage, point 6 : une correction automatique rend l'ancre d'une autre double, elle est élargie", () => {
+  it("deux corrections typographiques dans des paragraphes différents : les deux sont posées", () => {
+    const contenu = "Alors Voir  tout ici.\n\nVoir   tout ici.";
+    const p = prep(
+      rapport([
+        constat({ claim: "Voir  tout", suggestedText: "Voir tout" }),
+        constat({ claim: "Voir   tout", suggestedText: "Voir  tout" }),
+      ]),
+      [piece(1, contenu)],
+      [fait("f", "Rien.")],
+      "fr",
+    );
+    expect(p.nonCorriges).toEqual([]);
+    expect(p.corrections).toHaveLength(2);
+    const premiere = p.corrections.find((c) => c.constat.claim === "Voir  tout");
+    // Élargie : « Voir  tout » seul serait double une fois l'autre correction posée.
+    expect(premiere?.edition.before.length).toBeGreaterThan("Voir  tout".length);
+    const res = appliquerEditions(
+      [
+        {
+          position: 1,
+          kind: "chapitre",
+          title: "C",
+          content: contenu,
+          wordCount: 0,
+          summary: null,
+        },
+      ],
+      p.corrections.map((c) => c.edition),
+    );
+    expect(res.updated[0]?.content).toBe("Alors Voir tout ici.\n\nVoir  tout ici.");
+    expect(verifierCorrections(p, res.updated, "fr").etat).toBe("reussi");
+  });
+});
