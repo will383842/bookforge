@@ -47,6 +47,17 @@ describe("câblage de main.ts — les branchements que rien d'autre ne vérifie"
     expect(CODE).toContain("resumeRun(");
   });
 
+  it("2.4-b : modèles par livre et réponses déjà payées sont BRANCHÉS, en mode réel seulement", () => {
+    // Sans la première ligne, tout part encore sur les anciens modèles ; sans la seconde, une
+    // coupure entre la réponse payée et l'enregistrement repaie l'appel.
+    expect(CODE).toMatch(/modelesDuRun:\s*modelesDuRunDepuisBase\(prisma\)/);
+    expect(CODE).toMatch(
+      /reutiliserReponses:\s*choisie\.mode === "api-key" \|\| choisie\.mode === "claude-max"/,
+    );
+    // Le mode simulé et la passerelle injectée (tests) ne réutilisent rien.
+    expect(CODE).not.toMatch(/reutiliserReponses:\s*true/);
+  });
+
   it("tout ce qui est ouvert est refermé — sinon le port 4781 reste pris", () => {
     for (const fermeture of ["commandes.close()", "websocket.close()", "prisma.$disconnect()"]) {
       expect(CODE, `fermeture manquante : ${fermeture}`).toContain(fermeture);

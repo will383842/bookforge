@@ -59,6 +59,17 @@ import {
 import { appliquerEditions, exigerApplication, type AnchoredEdit } from "./edits";
 import { erreurQuota } from "./arret-argent";
 import { exigerPromptConforme, specialiser, upsertPiece, type ExecutorDeps } from "./execute";
+import {
+  cleBancJ16,
+  cleJugeChapitre,
+  cleJugeDeLangue,
+  cleJugeJ16,
+  cleJugeJury2,
+  cleJugePieces,
+  cleJugeRejugement,
+  clePasseChapitre,
+  clePassePiece,
+} from "./cles-etapes";
 import { markRun } from "./run";
 
 /* ============================================================== les juges actifs */
@@ -98,6 +109,16 @@ const FICTION_JUDGES = [
   "J-F4-emotion",
   "J-F5-prose",
 ] as const;
+
+/** Tous les juges que ce fichier peut appeler : sert au test qui range leurs clés par langue. */
+export const CLES_DE_JUGES: readonly string[] = [
+  ...new Set<string>([
+    ...CHAPTER_JUDGES,
+    ...DOUBLE_JURY_JUDGES,
+    ...MANUSCRIPT_EXTRA_JUDGES,
+    ...FICTION_JUDGES,
+  ]),
+];
 
 interface ActiveJudge extends JudgeInfo {
   threshold: number;
@@ -162,12 +183,6 @@ async function loadJudges(
 }
 
 /* ================================================================ cibles jugées */
-
-/** Le numéro court d'un juge — `J6-ennui` → `J6` — pour les stepKeys de docs/04. */
-function judgeNum(key: string): string {
-  const match = /^(J-?F?\d+)/.exec(key);
-  return match?.[1] ?? key;
-}
 
 /** Extraits d'étalonnage autorisés (N.7) : les sample texts du persona, s'il en a. */
 function calibrationExcerpts(ctx: RunContext): string[] {
@@ -432,7 +447,7 @@ export async function runChapterTribunal(
         const dejaAppliquee = await prisma.llmCall.findFirst({
           where: {
             runId,
-            stepKey: `${pass}:chapitre:${chapterIndex}:boucle:${derniereBoucle}`,
+            stepKey: clePasseChapitre(pass, chapterIndex, derniereBoucle),
             outcome: "ok",
           },
           select: { id: true },
@@ -506,7 +521,7 @@ export async function runChapterTribunal(
           calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
           extraContext: contexteDuJuge(juge.key, ctx),
         },
-        meta: { runId, stepKey: `${judgeNum(juge.key)}:chapitre:${chapterIndex}:boucle:${boucle}` },
+        meta: { runId, stepKey: cleJugeChapitre(juge.key, chapterIndex, boucle) },
         threshold: juge.threshold,
       });
 
@@ -1366,7 +1381,7 @@ export async function runPiecesTribunal(
           const dejaAppliquee = await prisma.llmCall.findFirst({
             where: {
               runId,
-              stepKey: `${pass}:piece:${piece.kind}:boucle:${derniereBoucle}`,
+              stepKey: clePassePiece(pass, piece.kind, derniereBoucle),
               outcome: "ok",
             },
             select: { id: true },
@@ -1410,7 +1425,7 @@ export async function runPiecesTribunal(
           // de mémoire — précisément ce qu'il existe pour empêcher.
           extraContext: contexteDuJuge(juge.key, ctx),
         },
-        meta: { runId, stepKey: `${judgeNum(juge.key)}:pieces:boucle:${boucle}` },
+        meta: { runId, stepKey: cleJugePieces(juge.key, boucle) },
         threshold: juge.threshold,
       });
       exigerVerdict(outcome, `Pièces liminaires : ${juge.key} n'a pas rendu de verdict`);
@@ -1653,7 +1668,7 @@ export async function runRejudgeDiff(
           calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
           extraContext: contexteDuJuge(juge.key, ctx),
         },
-        meta: { runId, stepKey: `${judgeNum(juge.key)}:rediff:chapitre:${chapterIndex}:boucle:1` },
+        meta: { runId, stepKey: cleJugeRejugement(juge.key, chapterIndex) },
         threshold: juge.threshold,
       });
       exigerVerdict(
@@ -1768,7 +1783,7 @@ export async function runDoubleJury(
         calibrationExcerpts: juge.rubric.comparative ? calibrationExcerpts(ctx) : undefined,
         extraContext: contexteDuJuge(juge.key, ctx, coutures),
       },
-      meta: { runId, stepKey: `${judgeNum(juge.key)}:jury2:boucle:1` },
+      meta: { runId, stepKey: cleJugeJury2(juge.key) },
       threshold: juge.threshold,
     });
     exigerVerdict(outcome, `Double jury : ${juge.key} n'a pas rendu de verdict`);
@@ -2048,14 +2063,14 @@ export async function runArtifactBench(
 
     const bench = await runBench(artifact, cases, runners, {
       runId,
-      stepKey: `J16:banc:${artifact.id}`,
+      stepKey: cleBancJ16(artifact.id),
     });
 
     const texteJuge = buildBenchJudgeText(artifact, cases, bench);
     const outcome = await runJudge(gateway, {
       judge: j16,
       target: { targetType: "artifact", targetId: artifact.id, text: texteJuge },
-      meta: { runId, stepKey: `J16:artifact:${artifact.id}:boucle:${loop}` },
+      meta: { runId, stepKey: cleJugeJ16(artifact.id, loop) },
       threshold: j16.threshold,
     });
     exigerVerdict(outcome, `J16 n'a pas rendu de verdict sur « ${artifact.title} »`);
@@ -2179,7 +2194,7 @@ export async function runLocaleTribunal(
         calibrationExcerpts: undefined,
         extraContext: contexteDuJuge(juge.key, ctx),
       },
-      meta: { runId, stepKey: `${judgeNum(juge.key)}:${locale}:boucle:1` },
+      meta: { runId, stepKey: cleJugeDeLangue(juge.key, locale) },
       threshold: juge.threshold,
     });
     exigerVerdict(outcome, `Tribunal ${locale} : ${juge.key} n'a pas rendu de verdict`);

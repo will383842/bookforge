@@ -7835,6 +7835,75 @@ Aucun test existant affaibli (seules des gardes de type de tests ont été adapt
 
 **Impact.** Aucun branchement : 3.3-b les utilisera. Aucun schéma partagé modifié.
 
+## D-173 — Réponse déjà payée réutilisée, modèles par livre, plafond toujours posé (tâche 2.4-b)
+
+**Quoi.**
+
+1. **Réutilisation.** `ExecutorDeps.reutiliserReponses` (faux par défaut ; `main.ts` l'active en
+   `api-key` et `claude-max`, jamais en simulé ni en passerelle injectée). Avant l'appel,
+   `reponseDejaPayee` cherche dans `LlmCall` la dernière ligne du même `runId`, `stepKey`,
+   `promptKey`, `outcome: "ok"` et `request` STRICTEMENT égale (égalité de texte côté base). Elle
+   n'est utilisée que si sa réponse passe encore le schéma de sortie. Toute panne de lecture =
+   on repaie. `language` (`step.locale`) est transmis à l'appel et écrit dans la ligne de journal.
+2. **Échec de structure ou de persistance : la réponse refusée est MARQUÉE** (correction de
+   l'audit « argent », 20/12 ; le « rien à ajouter » initial était faux). Une réponse refusée par
+   `controlerStructure` ou par la persistance restait `ok` au journal : « Reprendre » efface
+   l'erreur, la demande redevient identique et les réponses refusées étaient relues sans appel.
+   Désormais `neutraliserReponses` (`run.ts`) passe la ligne à `outcome: "refusee"` (colonne
+   texte, sans migration ; la ligne reste au journal, donc dans la dépense) AVANT `failStep`.
+   `retry-step` neutralise de même toutes les lignes `ok` de l'étape : « réessayer » veut un appel
+   neuf, y compris sur une étape `done`. Tests d'intégration sur les vrais chemins
+   (`reponse-refusee.integration.test.ts` : `driveRun`, `resume-run`, `retry-step`, `recoverRun`).
+3. **Modèles par livre, sans migration.** Marqueur `PipelineRun.costTokens.modeles`
+   (`"nouveaux"`/`"anciens"`), posé au lancement : livre sans aucun run = `nouveaux` ; sinon la
+   valeur du PREMIER run du livre, `anciens` s'il n'en porte pas. Les mises à jour héritent donc du
+   début de leur livre, et une étape reprise relit le même run. La passerelle lit le marqueur avant
+   chaque appel (`GatewayOptions.modelesDuRun`, mémorisé par run) ; panne de lecture = anciens.
+4. **Plafond.** `launchRun` et `launchUpdateRun` posent toujours `maxCostUsd` : valeur choisie
+   (`input.maxCostUsd`, jamais écrasée), sinon celle du dernier run du livre, sinon 60,00 $.
+   Nul, négatif ou illisible = refus, aucun run créé. `plafond_absent` ne peut plus venir d'un
+   lancement du moteur.
+
+**Pourquoi `costTokens` et non `scope`.** `scope` a un schéma strict lu par `remarques.ts`,
+`editions.ts` et `commands.ts` : une clé inconnue ferait ignorer tout le périmètre (remarques
+comprises) ou le refuserait. `costTokens` est un JSON libre dont les lecteurs
+(`compterLesPauses`, `incrementerLesPausesQuota`) conservent ou ignorent les clés inconnues (test).
+`costTokensSchema` (strict) n'est appliqué à aucune ligne lue ; il n'a pas été modifié
+(`packages/shared` hors périmètre).
+
+**Écarts de périmètre (minimes, nécessaires).** `packages/llm/src/types.ts` (`LlmMeta.language`
+facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gateway.ts`.
+
+**Limites.**
+
+- Ne couvre pas les passes W ni les juges : ils ont leur propre reprise juge par juge
+  (`tribunal.ts`, `runJudgeLoop`).
+- Une étape déjà `done` rejouée volontairement (entrée changée) ne relit jamais l'ancienne
+  réponse : seule une étape laissée inachevée par une coupure le fait. Deux refus successifs
+  identiques sans remarque produiraient la même demande ; les remarques de 3.5 changent la demande.
+- Un livre créé hors `launchRun` (insertion directe en base) n'a pas de run : son premier
+  lancement est `nouveaux`.
+- Non vérifié ici : un appel réel (aucun appel payant fait).
+
+**D-173, corrections de l'audit « argent » de la PR 38.**
+
+- **Modèles du forfait.** `createClaudeMaxGateway` reçoit `modelResolver` et `modelesDuRun` ;
+  `passerelleDuMode` les lui transmet : un livre n'a plus deux modèles en `claude-max`. Le câblage
+  est prouvé par le `model` réellement demandé au SDK (agent et API), pas par la construction.
+- **Validation partagée.** `validerReponse` (`gateway.ts`) est LA validation, appelée par la
+  passerelle et par `reponseDejaPayee` : une clé en trop retirée par la passerelle est acceptée
+  aussi à la relecture. **Limite écrite :** une réponse acceptée APRÈS une relance de schéma n'est
+  pas réutilisée : elle est journalisée `schema_retry`, que `reponseDejaPayee` ne lit jamais (test) ;
+  après une coupure on la repaie. Limite assumée.
+- **Langue des clés.** `garde-depense.ts` reconnaît la langue dans toute clé `PREFIXE:langue[:…]`
+  (avant : liste de préfixes, `J1:en:boucle:1` était compté en français). Les clés d'étape par
+  langue vivent dans `cles-etapes.ts`, utilisé par `tribunal.ts`, `traduction.ts`, `maquette.ts` ;
+  un test parcourt ces constructeurs et le plan réel, en français et en anglais.
+- **Reporté à 3.3-b : `maxCostUsd` dans les mises à jour** (`commands.ts:801`) et plafond d'un
+  ancien livre sans plafond via cette commande. `launchUpdateRun` en pose déjà un (60 $ par défaut).
+- Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
+  `neutraliserReponses` (3.5-b les reprend).
+
 ## D-3.8e-PR25 — Suivi : corrections de la relecture de la PR 25
 
 **Quoi.** (1) Une commande envoyée est suivie jusqu'à son issue : l'état du livre est relu (5 s puis toutes les 20 s, 12 lectures au plus, jamais onglet caché) et `commandesTraitees` est rapprochée par identifiant avec `lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f (aucune seconde logique). Après la borne : « actualise ». (2) Un identifiant par intention : le même seulement pour un nouvel essai strictement identique après « incertaine » ; sinon un nouvel identifiant demandé au serveur. Plus de repli sur l'identifiant d'une autre commande. (3) La remarque gardée localement est effacée seulement à l'issue « acceptée », aussi dans « À revoir : partie ». (4) Donnée du cache : gestes et réponses désactivés, avec la raison. (5) Livres illisibles : la vraie source les rend déjà dans `problemes` (3.8b fusionnée) ; l'écran les affiche, la détection par `"listerIllisibles" in s` ne sert plus qu'à la source d'exemples, typée. (6) Date de dernière lecture : `null` quand aucune lecture n'a réussi. (7) Origine invalide : message propre, jamais « Ancien livre ».
