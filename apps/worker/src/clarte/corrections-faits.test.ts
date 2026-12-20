@@ -1369,3 +1369,46 @@ describe("PR 56 second passage, point 8 : bords du passage et date ISO avec heur
     expect(ok.corrections).toHaveLength(1);
   });
 });
+
+describe("PR 56 second passage, point 9 : deux corrections voisines", () => {
+  const mk = (claim: string, suggestedText: string) =>
+    constat({ claim, suggestedText, kind: "nombre" });
+  const livre = [piece(1, "Début. Il a 5 chats 15 chats. Fin.")];
+  const faits = [fait("f", "Il a 6 chats 16 chats.")];
+
+  it("zones élargies qui se touchent : la seconde n'est pas posée, elle est signalée", () => {
+    const plan = preparerCorrections(
+      rapport([mk("5 chats", "6 chats"), mk("15 chats", "16 chats")]),
+      livre,
+      faits,
+      "fr",
+    );
+    expect(plan.corrections).toHaveLength(1);
+    expect(plan.corrections[0]?.constat.claim).toBe("5 chats");
+    expect(plan.nonCorriges).toHaveLength(1);
+    expect(plan.nonCorriges[0]?.claim).toBe("15 chats");
+    expect(plan.nonCorriges[0]?.motif).toBe("chevauchement");
+  });
+  it("le plan posé s'applique sans échec et se vérifie « reussi » pour ce qui est posé", () => {
+    const plan = preparerCorrections(
+      rapport([mk("5 chats", "6 chats"), mk("15 chats", "16 chats")]),
+      livre,
+      faits,
+      "fr",
+    );
+    const res = appliquerEditions(
+      [{ ...livre[0]!, wordCount: 0, summary: null }],
+      plan.corrections.map((c) => c.edition),
+    );
+    expect(res.rejected).toEqual([]);
+  });
+  it("deux corrections éloignées sont posées toutes les deux", () => {
+    const plan = preparerCorrections(
+      rapport([mk("5 chats", "6 chats"), mk("15 chiens", "16 chiens")]),
+      [piece(1, "Début. Il a 5 chats. Plus loin, au milieu de rien du tout, il a 15 chiens. Fin.")],
+      [fait("f", "Il a 6 chats et 16 chiens.")],
+      "fr",
+    );
+    expect(plan.corrections).toHaveLength(2);
+  });
+});

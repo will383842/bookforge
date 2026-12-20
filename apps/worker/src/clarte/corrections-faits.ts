@@ -8,6 +8,12 @@
  * Module pur : ni base, ni réseau, ni horloge, ni appel IA. Les entrées ne sont pas modifiées.
  * Principe : en cas de doute, ne pas corriger et le dire. Une correction fausse abîme un livre.
  *
+ * Corrections voisines : deux corrections dont les zones élargies (le passage et le texte voisin
+ * ajouté pour que `before` soit unique) se touchent ou se recouvrent ne sont jamais posées
+ * ensemble. La plus grave, à égalité la première du rapport, est posée ; l'autre reste signalée
+ * dans `nonCorriges` (motif `chevauchement`), au lieu d'être posée puis de faire échouer
+ * `verifierCorrections`.
+ *
  * Limites :
  * - Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus. Toute
  *   proposition où un nombre de jour (1 à 2 chiffres) ou une année (4 chiffres) est à côté d'un
@@ -704,7 +710,7 @@ function ancrerSansAmbiguite(
   debut: number,
   fin: number,
   after: string,
-): { before: string; after: string } | null {
+): { before: string; after: string; a: number; b: number } | null {
   const ligne0 = contenu.lastIndexOf("\n", debut - 1) + 1;
   const l1 = contenu.indexOf("\n", fin);
   const ligne1 = l1 === -1 ? contenu.length : l1;
@@ -718,7 +724,7 @@ function ancrerSansAmbiguite(
       contenu.slice(b);
     // Unique avant, et absent après : rejouer l'édition sur le texte corrigé ne retrouve rien.
     if (compter(contenu, before) === 1 && !rejouee.includes(before)) {
-      return { before, after: contenu.slice(a, debut) + after + contenu.slice(fin, b) };
+      return { before, after: contenu.slice(a, debut) + after + contenu.slice(fin, b), a, b };
     }
     if (tour % 2 === 0 && b < ligne1) b += 1;
     else if (a > ligne0) a -= 1;
@@ -866,8 +872,8 @@ export function preparerCorrections(
     after = ancre.after;
     candidats.push({
       rang,
-      debut,
-      fin,
+      debut: ancre.a,
+      fin: ancre.b,
       correction: {
         position: loc.piece.position,
         edition: { chapterId: String(loc.piece.position), before, after },
@@ -887,15 +893,15 @@ export function preparerCorrections(
     const gene = gardes.some(
       (g) =>
         g.correction.position === cand.correction.position &&
-        g.debut < cand.fin &&
-        cand.debut < g.fin,
+        g.debut <= cand.fin &&
+        cand.debut <= g.fin,
     );
     if (gene) {
       const c = cand.correction.constat;
       refuser(
         c,
         "chevauchement",
-        "une correction plus grave ou plus précoce porte déjà sur ce passage",
+        "une correction plus grave ou plus précoce porte sur ce passage ou sur le texte voisin",
       );
     } else gardes.push(cand);
   }
