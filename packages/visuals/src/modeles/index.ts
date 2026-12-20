@@ -7,6 +7,11 @@ export {
   type ModeDessin,
   type OptionsDessin,
 } from "./dessiner.js";
-export { controlerSchema, fermerControle, type ResultatControle } from "./controle.js";
+export {
+  controlerSchema,
+  fermerControle,
+  PoliceNonChargeeError,
+  type ResultatControle,
+} from "./controle.js";
 export { TexteTropLongError, couper, largeurTexte } from "./mesure.js";
 export { zoneTexteDuFormat, type ZoneTexte } from "./format.js";

@@ -1202,6 +1202,13 @@ function motsDuMessage(titre: string, message: string): string[] {
  * constater, et la reprise reçoit la raison. NB : le gel du lancement montre encore le gabarit
  * Mermaid (D-197).
  */
+/** Les dessins refusés déjà comptés pour cette étape (relus de `StepState.output`). */
+function dessinsRefusesDe(sortie: unknown): number {
+  if (typeof sortie !== "object" || sortie === null) return 0;
+  const n = (sortie as { dessinsRefuses?: unknown }).dessinsRefuses;
+  return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
+}
+
 async function executerConcepteurSchema(
   deps: ExecutorDeps,
   runId: string,
@@ -1221,7 +1228,7 @@ async function executerConcepteurSchema(
 
   const existant = await prisma.stepState.findUnique({
     where: { runId_stepKey: { runId, stepKey: step.key } },
-    select: { status: true, inputHash: true, error: true, attempt: true },
+    select: { status: true, inputHash: true, error: true, attempt: true, output: true },
   });
 
   // Une figure déjà écartée ne se redessine pas : aucun appel payé, le rendu la retirera du texte.
@@ -1350,9 +1357,20 @@ async function executerConcepteurSchema(
   } else if (sortie.figKey !== visuel.figKey) {
     defaut = `Le schéma porte la clé « ${sortie.figKey} » : ce créneau est celui de « ${visuel.figKey} ».`;
   } else if ("schema" in sortie) {
-    const rendu = await rendreSchema(sortie.schema, format, {
-      ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
-    });
+    let rendu: Awaited<ReturnType<typeof rendreSchema>>;
+    try {
+      rendu = await rendreSchema(sortie.schema, format, {
+        ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
+      });
+    } catch (erreur) {
+      // L'outil de mesure est tombé (police non chargée, navigateur absent) : c'est une PANNE,
+      // pas un dessin impossible. Elle suit la reprise normale et ne retire jamais rien ; la
+      // réponse payée reste relisible (elle n'est pas neutralisée).
+      const message = `Mesure du schéma impossible : ${errorMessage(erreur)}`;
+      deps.log.warn({ step: step.key, figKey: visuel.figKey }, message);
+      const statut = await failStep(prisma, runId, step.key, message);
+      return { status: statut === "pending" ? "retry" : "failed", reused: false, message };
+    }
     if (!rendu.ok) defaut = rendu.consigne;
   }
   if (defaut !== undefined) {
@@ -1364,14 +1382,11 @@ async function executerConcepteurSchema(
     // Dessin impossible TROIS fois (texte trop long, chevauchement) : le schéma est retiré et le
     // livre continue, comme après trois refus du juge. Une PANNE (réseau, quota, plafond, réponse
     // absente) est traitée plus haut et ne passe jamais ici : elle suit la reprise normale.
-    const courant = await prisma.stepState.findUnique({
-      where: { runId_stepKey: { runId, stepKey: step.key } },
-      select: { status: true, attempt: true },
-    });
-    const tentatives =
-      courant?.status === "pending" ? courant.attempt + 1 : (courant?.attempt ?? 1);
-    if (tentatives >= STEP_FAILURE_THRESHOLD) {
-      const refus = `Le schéma n'a pas pu être dessiné après ${tentatives} essais : ${defaut}`;
+    // Le compte des SEULS dessins refusés vit dans ce qui est déjà enregistré (`output`, sans
+    // migration) : `attempt` compte aussi les pannes et ne dit rien du dessin.
+    const refuses = dessinsRefusesDe(existant?.output) + 1;
+    if (refuses >= STEP_FAILURE_THRESHOLD) {
+      const refus = `Le schéma n'a pas pu être dessiné après ${refuses} essais : ${defaut}`;
       deps.log.warn({ step: step.key, figKey: visuel.figKey }, refus);
       await markStep(prisma, runId, step.key, "done", {
         inputHash,
@@ -1380,8 +1395,13 @@ async function executerConcepteurSchema(
       });
       return { status: "done", reused: false };
     }
-    const statut = await failStep(prisma, runId, step.key, defaut);
-    return { status: statut === "pending" ? "retry" : "failed", reused: false, message: defaut };
+    // Nouvel essai : le dessin refusé est noté, et l'essai ne grève pas le budget des pannes.
+    await markStep(prisma, runId, step.key, "pending", {
+      output: { figKey: visuel.figKey, dessinsRefuses: refuses },
+      error: `Dessin impossible ${refuses}/${STEP_FAILURE_THRESHOLD} — ${defaut}`,
+      decrementAttempt: true,
+    });
+    return { status: "retry", reused: false, message: defaut };
   }
   await markStep(prisma, runId, step.key, "done", { inputHash, output: sortie, error: null });
   return { status: "done", reused: false };

@@ -26,7 +26,7 @@ import {
 } from "@bookforge/db/testing";
 import { loadTemplates } from "@bookforge/prompts";
 import { createMockGateway, createPrismaJournal } from "@bookforge/llm";
-import { fermerControle, closeRenderBrowser } from "@bookforge/visuals";
+import { fermerControle, closeRenderBrowser, PoliceNonChargeeError } from "@bookforge/visuals";
 import { driveRun } from "../drive";
 import { buildContext, executeStep, type ExecutorDeps } from "../execute";
 import { planDesVisuels, resolveVariables } from "../context";
@@ -781,6 +781,66 @@ describe("dessin impossible trois fois : le schéma est retiré, une panne ne re
     const r = await runVisualRender(deps, runId, c, 1);
     expect(r.sansObjet).toBe(true);
     expect(await contenuDuChapitre(client, bookId, 3)).not.toContain(`{{fig:${REGLE}}}`);
+  }, 180_000);
+
+  it("panne, panne, dessin impossible : nouvel essai, pas de retrait ; seuls les dessins refusés comptent, et le compte survit à la reprise (PR 61, 2e passage, point 1)", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livrePret(client, "Livre panne puis impossible");
+    const suite = [
+      () => ({ ok: false, failure: { kind: "network_error", message: "réseau coupé" } }),
+      () => ({ ok: false, failure: { kind: "network_error", message: "réseau coupé" } }),
+      () => ({ ok: true, data: impossible() }),
+      () => ({ ok: true, data: impossible() }),
+      () => ({ ok: true, data: impossible() }),
+    ];
+    let n = 0;
+    const { gateway } = passerelle(() => suite[n++]!() as never);
+    const statuts: string[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      statuts.push((await executeStep({ ...deps, gateway }, runId, etape("I2:visuel:1"))).status);
+      if (i === 2) {
+        // Aucun retrait après le premier dessin impossible, malgré trois essais consommés.
+        expect(await contenuDuChapitre(client, bookId, 3)).toContain(`{{fig:${REGLE}}}`);
+        const etat = await client.stepState.findUniqueOrThrow({
+          where: { runId_stepKey: { runId, stepKey: "I2:visuel:1" } },
+        });
+        expect(etat.status).toBe("pending");
+      }
+    }
+    expect(statuts).toEqual(["retry", "retry", "retry", "retry", "done"]);
+    const fini = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "I2:visuel:1" } },
+    });
+    expect(JSON.stringify(fini.output)).toContain("refus");
+  }, 180_000);
+
+  it("une police non chargée est une panne, pas un texte illisible : la mesure lève au lieu de refuser le dessin", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape } = await livrePret(client, "Livre police absente");
+    const { gateway } = passerelle(() => ({ ok: true, data: lire("I2-clarte-regle.json") }));
+    const issues: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      issues.push(
+        (
+          await executeStep(
+            {
+              ...deps,
+              gateway,
+              controlerSchema: async () => {
+                throw new PoliceNonChargeeError("police des schémas non chargée");
+              },
+            },
+            runId,
+            etape("I2:visuel:1"),
+          )
+        ).status,
+      );
+    }
+    expect(issues).toEqual(["retry", "retry", "failed"]);
+    const etat = await client.stepState.findUniqueOrThrow({
+      where: { runId_stepKey: { runId, stepKey: "I2:visuel:1" } },
+    });
+    expect(JSON.stringify(etat.output ?? null)).not.toContain("refus");
   }, 180_000);
 
   it("une panne (réseau, quota) n'est PAS un dessin impossible : elle ne retire jamais rien", async (ctx) => {

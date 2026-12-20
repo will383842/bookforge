@@ -62,7 +62,20 @@ export async function fermerControle(): Promise<void> {
   await b.close();
 }
 
+/**
+ * La police des schémas n'a pas pu être chargée dans le navigateur : la mesure serait fausse.
+ * C'est une PANNE de l'outil, pas un défaut du dessin : l'appelant la rejoue, il ne retire
+ * jamais un schéma pour elle (PR 61, deuxième passage, point 1).
+ */
+export class PoliceNonChargeeError extends Error {
+  constructor(message = "police des schémas non chargée : mesure impossible") {
+    super(message);
+    this.name = "PoliceNonChargeeError";
+  }
+}
+
 interface Mesure {
+  policeAbsente?: boolean;
   textes: number;
   problemes: Probleme[];
 }
@@ -77,7 +90,7 @@ const SCRIPT_MESURE = String.raw`(async () => {
   const police = [400, 600, 700].every((p) => document.fonts.check(p + ' 10px "IBM Plex Sans"', "aé"));
   const TOL = 0.15;
   const problemes = [];
-  if (!police) problemes.push({ type: "illisible", detail: "police des schémas non chargée : mesure impossible" });
+  if (!police) return { policeAbsente: true, textes: 0, problemes };
   const racine = document.querySelector("svg");
   if (racine === null) return { textes: 0, problemes: [{ type: "illisible", detail: "pas de <svg>" }] };
   const vb = racine.viewBox.baseVal;
@@ -137,6 +150,7 @@ export async function controlerSchema(svg: string): Promise<ResultatControle> {
   try {
     await page.setContent(`<!doctype html><body style="margin:0">${svg}</body>`);
     const mesure = (await page.evaluate(SCRIPT_MESURE)) as Mesure;
+    if (mesure.policeAbsente === true) throw new PoliceNonChargeeError();
     return {
       ok: mesure.problemes.length === 0,
       textesMesures: mesure.textes,
