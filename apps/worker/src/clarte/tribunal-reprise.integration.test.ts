@@ -9,7 +9,7 @@
  * `gate.yml` exige qu'il ne le soit pas.
  */
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { createLogger, errorMessage, type RunPlanStep } from "@bookforge/shared";
+import { BookForgeError, createLogger, errorMessage, type RunPlanStep } from "@bookforge/shared";
 import { runSeeds, type PrismaClient } from "@bookforge/db";
 import { JUDGE_SEEDS } from "@bookforge/db/seed";
 import {
@@ -1368,14 +1368,25 @@ describe("4e passage, m1 : la relecture par empreinte est propre à clarte-1", (
       },
     });
     await ecrire(client, await livreDuRun(client, runId), `${ALPHA}${" Une phrase de Will."}`);
-    let appelsPayes = -1;
+    // Les `deps` sont créées HORS du `try` : le compte des appels se lit sur elles, que la reprise
+    // lève ou non. Le témoin doit lever exactement « Boucle de Tribunal épuisée » (ancienne chaîne :
+    // la boucle 4 existe déjà), sans payer un seul juge et sans toucher au run.
+    const avant = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    const deps = executeur(JUGES_CHAPITRE_ANCIENS, { note: NOTE_PAR_DEFAUT });
+    const { ctx: contexte } = await buildContext(deps, runId, ETAPE);
+    let erreur: unknown;
     try {
-      const reprise = await jouer(client, runId, JUGES_CHAPITRE_ANCIENS, { note: NOTE_PAR_DEFAUT });
-      appelsPayes = appels(reprise.deps, TOUS_LES_JUGES);
-    } catch {
-      appelsPayes = 0;
+      await runChapterTribunal(deps, runId, contexte, 1);
+    } catch (e) {
+      erreur = e;
     }
-    expect(appelsPayes).toBe(0);
+    expect(erreur).toBeInstanceOf(BookForgeError);
+    expect((erreur as BookForgeError).code).toBe("ILLEGAL_TRANSITION");
+    expect((erreur as BookForgeError).message).toContain("Boucle de Tribunal épuisée");
+    expect(appels(deps, TOUS_LES_JUGES)).toBe(0);
+    const apres = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(apres.pausedReason).toBe(avant.pausedReason);
+    expect(apres.status).toBe(avant.status);
   }, 240_000);
 });
 
