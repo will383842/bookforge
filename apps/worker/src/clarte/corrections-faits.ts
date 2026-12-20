@@ -8,10 +8,11 @@
  * Module pur : ni base, ni réseau, ni horloge, ni appel IA. Les entrées ne sont pas modifiées.
  * Principe : en cas de doute, ne pas corriger et le dire. Une correction fausse abîme un livre.
  *
- * Temps : la porte du temps (`porte-temps.ts`) passe avant tous les autres contrôles. Une
- * correction qui touche au temps n'est acceptée que sous UNE forme exacte (une date canonique
- * remplacée par la date entière d'un fait) ; tout le reste est refusé et signalé (« date ou durée
- * à vérifier à la main »).
+ * À valider (D-190) : aucune correction qui touche un nombre ou le temps n'est posée seule. La
+ * ligne avant et la ligne après sont comparées mot à mot (`a-valider.ts`) ; dès qu'une condition
+ * de la règle est vraie, le constat reste dans `nonCorriges` avec le motif `a-valider` et tous les
+ * champs d'un écran « avant / après / preuve ». Ne restent automatiques qu'un nom propre ou un
+ * terme corrigé d'après le fait cité, la typographie et la suppression d'une phrase entière.
  *
  * Corrections voisines : deux corrections dont les zones élargies (le passage et le texte voisin
  * ajouté pour que `before` soit unique) se touchent ou se recouvrent ne sont jamais posées
@@ -20,15 +21,8 @@
  * `verifierCorrections`.
  *
  * Limites :
- * - Langue du livre autre que le français ou l'anglais : aucun constat de type date ; aucune
- *   correction dans laquelle une année apparaît ou disparaît ; tout mot nouveau à côté d'un nombre
- *   est refusé. Les mois d'une autre langue sont des mots du temps, jamais une date canonique.
- * - Un nombre écrit en toutes lettres (« deux cents ») n'est pas contrôlé.
  * - Supprimer une phrase peut laisser « Ce chiffre… » orphelin dans la suivante : d'où
  *   `positionsARelire`.
- * - Un mot à majuscule est comparé mot à mot, sans lemmatisation ni accords.
- * - Une espace entre deux nombres est lue comme un seul nombre (« 1 200 ») : deux nombres
- *   écrits de suite à trois chiffres passent pour un seul.
  * - Les variantes typographiques ailleurs dans le livre ne sont pas signalées : seul le passage
  *   cité est corrigé.
  */
@@ -39,7 +33,7 @@ import type { PieceEcrite } from "../context.js";
 import { resoudrePiece, type AnchoredEdit } from "../edits.js";
 import type { FaitPourPrompt } from "./faits.js";
 import type { EtatControle } from "./inspiration.js";
-import { porteDuTemps, retirerDatesCanoniques } from "./porte-temps.js";
+import { aValider } from "./a-valider.js";
 
 export type PieceACorriger = Pick<PieceEcrite, "position" | "kind" | "title" | "content">;
 
@@ -48,7 +42,7 @@ export type MotifNonCorrige =
   | "passage-ambigu"
   | "phrase-incomplete"
   | "zone-protegee"
-  | "valeur-absente-des-faits"
+  | "a-valider"
   | "sans-proposition"
   | "constat-contradictoire"
   | "chevauchement"
@@ -66,6 +60,24 @@ export interface ConstatNonCorrige {
   location: string;
   motif: MotifNonCorrige;
   detail: string;
+  /**
+   * Champs du motif `a-valider` : tout ce qu'il faut pour afficher « avant / après / preuve » et
+   * deux boutons. `phraseFait` vaut « aucun » quand aucun fait n'est cité.
+   */
+  aValider?: {
+    /** Position du chapitre. */
+    position: number;
+    /** Le passage exact, tel qu'il est dans le livre. */
+    passage: string;
+    /** Le texte exact qui serait posé à la place du passage. */
+    proposition: string;
+    /** Identifiant du fait cité (absent si aucun). */
+    factId?: string;
+    /** Phrase du fait cité, ou « aucun ». */
+    phraseFait: string;
+    /** Source du fait, si connue. */
+    source?: string;
+  };
 }
 
 export interface PlanCorrections {
@@ -85,15 +97,9 @@ export interface ResultatCorrections {
 /** Espaces d'une phrase ou entre milliers : ordinaire, insécable, fine insécable, fine. */
 const ESP = " \u00a0\u202f\u2009";
 const ESPACES_MILLIERS = /[ \u00a0\u202f\u2009]/g;
-/** Français et autres langues : milliers par espace, décimale « , » ou « . ». */
-const NOMBRE = /\d+(?:[ \u00a0\u202f\u2009]\d{3}(?!\d))*(?:[.,]\d+)?/g;
-/** Anglais : milliers par virgule (ou espace), décimale « . » seulement. */
-const NOMBRE_EN = /\d{1,3}(?:[,\u00a0\u202f\u2009 ]\d{3}(?!\d))+(?:\.\d+)?|\d+(?:\.\d+)?/g;
-const MOT = /[\p{L}\p{M}]+/gu;
 const GRAVITE: Record<FactFinding["severity"], number> = { mineur: 0, important: 1, majeur: 2 };
 const FIN_PHRASE = /[.!?…]/;
 const FERMANTS = /[»”"’')\]]/;
-const OUVRANTS = /[«“"‘'(\[\s]/;
 const ABREVIATIONS = new Set([
   "m",
   "mm",
@@ -157,380 +163,6 @@ function occurrences(source: string, forme: string): number[] {
     i = source.indexOf(forme, i + 1);
   }
   return trouvees;
-}
-
-/**
- * Les nombres d'un texte, lus d'un seul bloc selon la langue (« 1,200,000 » est un nombre en
- * anglais), avec leur signe et leur « % ». La clé porte les trois : « 5 », « -5 » et « 5 % » sont
- * trois nombres différents. `deb` et `fin` situent le nombre dans le texte.
- */
-function nombresDe(texte: string, langue: string): { cle: string; deb: number; fin: number }[] {
-  const anglais = /^en/i.test(langue);
-  const sortie: { cle: string; deb: number; fin: number }[] = [];
-  const re = new RegExp(anglais ? NOMBRE_EN : NOMBRE);
-  for (const m of texte.matchAll(re)) {
-    const deb = m.index ?? 0;
-    const fin = deb + m[0].length;
-    const valeur = anglais
-      ? m[0].replace(/[,\u00a0\u202f\u2009 ]/g, "")
-      : m[0].replace(ESPACES_MILLIERS, "").replace(",", ".");
-    const signe =
-      /[-\u2212]$/.test(texte.slice(0, deb)) &&
-      !/[\p{L}\p{N}][-\u2212]$/u.test(texte.slice(0, deb));
-    const pct = new RegExp(`^[${ESP}]*%`).test(texte.slice(fin));
-    sortie.push({ cle: `${signe ? "-" : ""}${valeur}${pct ? " %" : ""}`, deb, fin });
-  }
-  return sortie;
-}
-
-const COURANTS = new Set(
-  (
-    "le la les l c s j m t qu un une des du de d à au aux en et ou mais donc or ni car ce cet cette ces il elle ils " +
-    "elles on nous vous je tu y se sa son ses mon ma mes ton ta tes notre nos votre vos leur leurs " +
-    "dans sur sous par pour avec sans chez vers entre selon si comme quand lorsque puis ensuite alors " +
-    "aussi cependant pourtant ainsi enfin cela ceci ça qui que dont où tout tous toute toutes plus " +
-    "moins très pas ne n peu chaque plusieurs après avant depuis pendant lors " +
-    "the a an and but or so yet he she it they we you i in on at of to for with by from this that " +
-    "these those his her their its our your my there then when while as if because however although " +
-    "after before during since until about each every some many most all no not also still just only"
-  ).split(" "),
-);
-
-/**
- * Vrai si la position `i` de `texte` commence une phrase. Les espaces, guillemets ouvrants et
- * fermants avant elle sont ignorés ; un point d'abréviation (« M. », « Dr. ») ne termine pas
- * la phrase. `parDefaut` vaut pour le début du texte : il se juge à la place réelle du livre.
- */
-function debutDePhraseA(texte: string, i: number, parDefaut: boolean): boolean {
-  let j = i - 1;
-  while (j >= 0) {
-    const c = texte.charAt(j);
-    if (c === "\n") return true;
-    if (OUVRANTS.test(c) || FERMANTS.test(c)) j -= 1;
-    else break;
-  }
-  if (j < 0) return parDefaut;
-  const c = texte.charAt(j);
-  if (!FIN_PHRASE.test(c)) return false;
-  if (c === ".") {
-    const mot = /(\p{L}+)$/u.exec(texte.slice(0, j))?.[1]?.toLowerCase();
-    if (mot !== undefined && (mot.length === 1 || ABREVIATIONS.has(mot))) return false;
-  }
-  return true;
-}
-
-/** Mots à majuscule (minuscules pour la comparaison), avec leur rang de début de phrase. */
-function motsAMajuscule(
-  texte: string,
-  debutEstPhrase: boolean,
-): { mot: string; initial: boolean }[] {
-  const sortie: { mot: string; initial: boolean }[] = [];
-  for (const m of texte.matchAll(MOT)) {
-    const mot = m[0];
-    const debut = m.index ?? 0;
-    const premier = mot.charAt(0);
-    if (premier === premier.toLowerCase()) continue;
-    sortie.push({ mot: mot.toLowerCase(), initial: debutDePhraseA(texte, debut, debutEstPhrase) });
-  }
-  return sortie;
-}
-
-function motsDe(texte: string): Set<string> {
-  return new Set((texte.match(MOT) ?? []).map((m) => m.toLowerCase()));
-}
-
-/* ------------------------------------------------------------------ dates */
-
-/** Une façon de lire une date : chaque partie peut manquer. */
-export interface LectureDate {
-  j?: number;
-  m?: number;
-  a?: number;
-}
-
-/** Une expression de date entière, avec sa place dans le texte (début inclus, fin exclue). */
-export interface ExprDate {
-  texte: string;
-  /** Vide : date impossible. Deux lectures ou plus : date en chiffres ambiguë. */
-  lectures: LectureDate[];
-  deb: number;
-  fin: number;
-}
-
-const MOIS: Record<string, number> = {
-  janvier: 1,
-  février: 2,
-  fevrier: 2,
-  mars: 3,
-  avril: 4,
-  mai: 5,
-  juin: 6,
-  juillet: 7,
-  août: 8,
-  aout: 8,
-  septembre: 9,
-  octobre: 10,
-  novembre: 11,
-  décembre: 12,
-  decembre: 12,
-  january: 1,
-  february: 2,
-  march: 3,
-  april: 4,
-  may: 5,
-  june: 6,
-  july: 7,
-  august: 8,
-  september: 9,
-  october: 10,
-  november: 11,
-  december: 12,
-  janv: 1,
-  févr: 2,
-  fevr: 2,
-  avr: 4,
-  juil: 7,
-  sept: 9,
-  déc: 12,
-  dec: 12,
-  jan: 1,
-  feb: 2,
-  apr: 4,
-  jun: 6,
-  jul: 7,
-  aug: 8,
-  sep: 9,
-  oct: 10,
-  nov: 11,
-};
-const MOIS_RE = Object.keys(MOIS)
-  .sort((x, y) => y.length - x.length)
-  .join("|");
-const SANS_LETTRE_AVANT = "(?<![\\p{L}\\d])";
-const SANS_LETTRE_APRES = "(?![\\p{L}\\d])";
-const RE_ISO = new RegExp(
-  `${SANS_LETTRE_AVANT}(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:T\\d{1,2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}(?::?\\d{2})?)?)?${SANS_LETTRE_APRES}`,
-  "gu",
-);
-const RE_NUM = new RegExp(
-  `${SANS_LETTRE_AVANT}(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})${SANS_LETTRE_APRES}`,
-  "gu",
-);
-const RE_JOUR_MOIS = new RegExp(
-  `${SANS_LETTRE_AVANT}(\\d{1,2})(?:er|st|nd|rd|th)?\\s+(?:of\\s+)?(${MOIS_RE})(\\.?)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
-  "giu",
-);
-const RE_MOIS_ANNEE = new RegExp(
-  `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?),?\\s+(\\d{4})${SANS_LETTRE_APRES}`,
-  "giu",
-);
-const RE_MOIS_JOUR = new RegExp(
-  `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?)\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s+(\\d{4})(?!\\d))?${SANS_LETTRE_APRES}`,
-  "giu",
-);
-const RE_MOIS_SEUL = new RegExp(
-  `${SANS_LETTRE_AVANT}(${MOIS_RE})(\\.?)${SANS_LETTRE_APRES}`,
-  "giu",
-);
-/**
- * Un nom de mois est-il un mois ? « mars » et « mai » minuscules, oui, toujours. « Mars » et
- * « Mai » avec majuscule seulement voisins d'un nombre de date (jour avant, année après), ce que
- * les motifs à jour ou à année garantissent : seul le mois isolé les écarte. « sept » sans point
- * seulement suivi d'une année. En anglais « march » et « may » minuscules sont des mots.
- */
-function moisReconnu(brut: string, point: string, annee: boolean, isole: boolean): boolean {
-  const nom = brut.toLowerCase();
-  const majuscule = brut !== nom;
-  if (nom === "march" || nom === "may") return majuscule;
-  if ((nom === "mars" || nom === "mai") && majuscule) return !isole;
-  if (nom === "sept") return point === "." || annee;
-  return true;
-}
-/** Année écrite d'un bloc (1000 à 2100), sans séparateur ni décimale à côté. */
-const RE_ANNEE = new RegExp(
-  `(?<![\\d\\p{L}])(?<!\\d[${ESP}.,])(?:1\\d{3}|20\\d{2}|2100)(?!\\d)(?![.,]\\d)(?![${ESP}]\\d{3}(?!\\d))`,
-  "gu",
-);
-
-const blanchir = (texte: string, debut: number, longueur: number): string =>
-  texte.slice(0, debut) + " ".repeat(longueur) + texte.slice(debut + longueur);
-
-function lireDates(
-  brut: string,
-  langue: string,
-): { dates: ExprDate[]; reste: string; texte: string } {
-  const texte = brut.normalize("NFC");
-  const dates: ExprDate[] = [];
-  let reste = texte;
-  const francais = langue.toLowerCase().startsWith("fr");
-  const valide = (j: number, m: number): boolean => m >= 1 && m <= 12 && j >= 1 && j <= 31;
-  const consommer = (re: RegExp, lire: (m: RegExpExecArray) => LectureDate[] | null): void => {
-    for (const m of [...reste.matchAll(re)] as RegExpExecArray[]) {
-      const lectures = lire(m);
-      if (lectures === null) continue;
-      const deb = m.index ?? 0;
-      dates.push({ texte: m[0], lectures, deb, fin: deb + m[0].length });
-      reste = blanchir(reste, deb, m[0].length);
-    }
-  };
-  const avecAnnee = (j: number | undefined, mo: number, a: string | undefined): LectureDate =>
-    ({
-      ...(j === undefined ? {} : { j }),
-      m: mo,
-      ...(a === undefined ? {} : { a: Number(a) }),
-    }) as LectureDate;
-
-  consommer(RE_ISO, (m) => {
-    const [a, mo, j] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    return valide(j, mo) ? [{ j, m: mo, a }] : [];
-  });
-  consommer(RE_NUM, (m) => {
-    const [x, y, a] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    const lectures: LectureDate[] = [];
-    if (valide(x, y)) lectures.push({ j: x, m: y, a });
-    if (!francais && valide(y, x) && x !== y) lectures.push({ j: y, m: x, a });
-    return lectures;
-  });
-  consommer(RE_JOUR_MOIS, (m) => {
-    if (!moisReconnu(m[2] ?? "", m[3] ?? "", m[4] !== undefined, false)) return null;
-    const j = Number(m[1]);
-    const mo = MOIS[(m[2] ?? "").toLowerCase()] ?? 0;
-    return valide(j, mo) ? [avecAnnee(j, mo, m[4])] : [];
-  });
-  consommer(RE_MOIS_ANNEE, (m) =>
-    moisReconnu(m[1] ?? "", m[2] ?? "", true, false)
-      ? [avecAnnee(undefined, MOIS[(m[1] ?? "").toLowerCase()] ?? 0, m[3])]
-      : null,
-  );
-  if (!francais) {
-    consommer(RE_MOIS_JOUR, (m) => {
-      if (!moisReconnu(m[1] ?? "", m[2] ?? "", m[4] !== undefined, false)) return null;
-      const j = Number(m[3]);
-      const mo = MOIS[(m[1] ?? "").toLowerCase()] ?? 0;
-      return valide(j, mo) ? [avecAnnee(j, mo, m[4])] : [];
-    });
-  }
-  // Mois seul (« en juin », « avr. ») : date partielle, refusée comme toute date incomplète.
-  consommer(RE_MOIS_SEUL, (m) =>
-    moisReconnu(m[1] ?? "", m[2] ?? "", false, true)
-      ? [{ m: MOIS[(m[1] ?? "").toLowerCase()] ?? 0 }]
-      : null,
-  );
-  consommer(RE_ANNEE, (m) => [{ a: Number(m[0]) }]);
-  dates.sort((x, y) => x.deb - y.deb);
-  return { dates, reste, texte };
-}
-
-/**
- * Les expressions de date entières d'un texte (jour, mois, année, chaque partie pouvant
- * manquer). Une date en chiffres ambiguë hors français a deux lectures ; impossible, aucune.
- */
-export function datesDe(texte: string, langue: string): ExprDate[] {
-  return lireDates(texte, langue).dates;
-}
-
-/**
- * Langue du livre autre que le français ou l'anglais : les mois ne sont pas lus par les contrôles
- * de mots, donc on refuse au lieu de deviner. Pas de constat `date` ; tout mot nouveau voisin
- * d'un nombre est refusé. Les dates elles-mêmes passent par la porte du temps, dans toutes les
- * langues servies.
- */
-const anneesDe = (texte: string): string[] => (texte.match(RE_ANNEE) ?? []).sort();
-
-function refusLangueNonLue(
-  constat: FactFinding,
-  passage: string,
-  proposition: string,
-  langue: string,
-): string | null {
-  if (constat.kind === "date") {
-    return `constat de type date refusé : la langue « ${langue} » n'est pas lue`;
-  }
-  if (anneesDe(passage).join() !== anneesDe(proposition).join()) {
-    return `une année apparaît ou disparaît : la langue « ${langue} » n'est pas lue`;
-  }
-  const dansPassage = motsDe(passage);
-  const APRES = /(?<![\p{L}\d])\d+\.?\s*(\p{L}+)/gu;
-  const AVANT = /(\p{L}+)\.?\s*\d+(?![\p{L}\d])/gu;
-  for (const re of [APRES, AVANT]) {
-    for (const m of proposition.matchAll(re)) {
-      const mot = (m[1] ?? "").toLowerCase();
-      if (!dansPassage.has(mot)) {
-        return `le mot « ${mot} » à côté d'un nombre ne figure pas dans le passage d'origine (langue « ${langue} » non lue)`;
-      }
-    }
-  }
-  return null;
-}
-
-/** Saisons et jours en lettres : jamais nouveaux dans une proposition, même nommés par un fait. */
-const TEMPS_EN_LETTRES = new Set(
-  (
-    "printemps été automne hiver spring summer autumn fall winter " +
-    "lundi mardi mercredi jeudi vendredi samedi dimanche " +
-    "monday tuesday wednesday thursday friday saturday sunday"
-  ).split(" "),
-);
-
-/** Contrôle des valeurs d'une proposition. Rend le motif de refus, ou null. */
-function controlerValeurs(
-  constat: FactFinding,
-  proposition: string,
-  passage: string,
-  faits: readonly FaitPourPrompt[],
-  debutEstPhrase: boolean,
-  langue: string,
-  lignes: { avant: LigneRemplacee; apres: LigneRemplacee },
-): string | null {
-  const pertinents =
-    constat.factId === undefined ? faits : faits.filter((f) => f.id === constat.factId);
-  if (constat.factId !== undefined && pertinents.length === 0) {
-    return `le fait « ${constat.factId} » n'existe pas dans les faits fournis`;
-  }
-  // La porte du temps passe avant tout : une correction qui touche au temps n'est acceptée que
-  // sous une forme exacte (voir `porte-temps.ts`).
-  const porte = porteDuTemps(
-    lignes.avant.texte,
-    lignes.apres.texte,
-    langue,
-    pertinents.map((f) => ({ claim: f.claim, ...(f.date === undefined ? {} : { date: f.date }) })),
-  );
-  if (porte !== null) return porte;
-  if (constat.factId !== undefined && pertinents.length === 0) {
-    return `le fait « ${constat.factId} » n'existe pas dans les faits fournis`;
-  }
-  // Les nombres d'une date ne prouvent pas un nombre qui n'est pas une date : faits et ligne sont
-  // lus sans leurs dates canoniques (la porte a déjà jugé les dates).
-  const texteFaits = pertinents.map((f) => ` \n ${retirerDatesCanoniques(f.claim)}`).join("");
-  const motsFaits = motsDe(pertinents.map((f) => f.claim).join(" \n "));
-  const resteApres = retirerDatesCanoniques(lignes.apres.texte);
-  const dansPassage = motsDe(passage);
-  for (const mot of motsDe(proposition)) {
-    if (TEMPS_EN_LETTRES.has(mot) && !dansPassage.has(mot)) {
-      return `le mot « ${mot} » (saison ou jour en lettres) est nouveau dans la proposition`;
-    }
-  }
-  if (!/^(fr|en)/i.test(langue)) {
-    const refus = refusLangueNonLue(constat, passage, proposition, langue);
-    if (refus !== null) return refus;
-  }
-  // Les nombres de la zone remplacée, une fois les dates de la ligne retirées : chacun doit être
-  // dans les faits tel quel, signe et « % » compris.
-  const nombresFaits = new Set(nombresDe(texteFaits, langue).map((n) => n.cle));
-  for (const n of nombresDe(resteApres, langue)) {
-    if (n.fin <= lignes.apres.deb || n.deb >= lignes.apres.fin) continue;
-    if (!nombresFaits.has(n.cle)) return `le nombre « ${n.cle} » ne figure dans aucun fait retenu`;
-  }
-  const motsPassage = motsDe(passage);
-  const resteZone = resteApres.slice(lignes.apres.deb, lignes.apres.fin);
-  // Un mot déjà présent dans le passage, ou dans les faits, n'est jamais nouveau (majuscule
-  // ignorée). Un mot courant en début de phrase non plus. Tout autre mot à majuscule est refusé.
-  for (const { mot, initial } of motsAMajuscule(resteZone, debutEstPhrase)) {
-    if (motsFaits.has(mot) || motsPassage.has(mot)) continue;
-    if (initial && COURANTS.has(mot)) continue;
-    return `le mot « ${mot} » ne figure ni dans les faits retenus ni dans le passage d'origine`;
-  }
-  return null;
 }
 
 /** Retrouve l'unique passage visé : au caractère près, puis après normalisation. */
@@ -697,29 +329,12 @@ function avantDeSuppression(
   return "aucune espace voisine à retirer sans laisser de trou";
 }
 
-interface LigneRemplacee {
-  texte: string;
-  deb: number;
-  fin: number;
-}
-
-/** La ligne du livre (NFC) avec `nouveau` à la place de `[debut, fin[`, et la zone dans cette ligne. */
-function ligneApresRemplacement(
-  contenu: string,
-  debut: number,
-  fin: number,
-  nouveau: string,
-): LigneRemplacee {
+/** La ligne du livre (NFC) avec `nouveau` à la place de `[debut, fin[`. */
+function ligneAvant(contenu: string, debut: number, fin: number, nouveau: string): string {
   const l0 = contenu.lastIndexOf("\n", debut - 1) + 1;
   const l1 = contenu.indexOf("\n", fin);
   const finLigne = l1 === -1 ? contenu.length : l1;
-  const avant = contenu.slice(l0, debut).normalize("NFC");
-  const zone = nouveau.normalize("NFC");
-  return {
-    texte: avant + zone + contenu.slice(fin, finLigne).normalize("NFC"),
-    deb: avant.length,
-    fin: avant.length + zone.length,
-  };
+  return (contenu.slice(l0, debut) + nouveau + contenu.slice(fin, finLigne)).normalize("NFC");
 }
 
 const FERMANTS_FIN = `((?:[${ESP}]*[»”"’')\\]])*)`;
@@ -875,6 +490,8 @@ export function preparerCorrections(
 
     let before = loc.texte;
     let after: string;
+    let raisonAValider: string | null = null;
+    let fait: FaitPourPrompt | undefined;
     if (proposition !== undefined) {
       const alignee = garderPonctuationFinale(loc.texte, proposition);
       if (alignee === null) {
@@ -912,20 +529,15 @@ export function preparerCorrections(
           "la proposition finit par un point alors que la phrase continue en minuscule : point au milieu d'une phrase",
         );
       }
-      const refus = controlerValeurs(
-        c,
-        alignee,
-        loc.texte,
-        faits,
-        debutDePhraseA(contenu, debut, true),
-        langue,
-        {
-          avant: ligneApresRemplacement(contenu, debut, fin, contenu.slice(debut, fin)),
-          apres: ligneApresRemplacement(contenu, debut, fin, alignee),
-        },
-      );
-      if (refus !== null) return refuser(c, "valeur-absente-des-faits", refus);
       after = normaliserTypographie(alignee, langue);
+      const cites = faits.filter((f) => f.id === c.factId);
+      raisonAValider = aValider(
+        ligneAvant(contenu, debut, fin, contenu.slice(debut, fin)),
+        ligneAvant(contenu, debut, fin, alignee),
+        langue,
+        cites,
+      );
+      fait = cites[0];
     } else if (c.recommendation === "supprimer") {
       const r = avantDeSuppression(contenu, debut, fin, langue);
       if (typeof r === "string") return refuser(c, "phrase-incomplete", r);
@@ -959,6 +571,23 @@ export function preparerCorrections(
     const ancre = ancrerSansAmbiguite(contenu, debut, fin, after);
     if (ancre === null) {
       return refuser(c, "passage-ambigu", "le passage à remplacer n'est pas unique dans la pièce");
+    }
+    if (raisonAValider !== null) {
+      nonCorriges.push({
+        claim: c.claim,
+        location: c.location,
+        motif: "a-valider",
+        detail: raisonAValider,
+        aValider: {
+          position: loc.piece.position,
+          passage: loc.texte,
+          proposition: after,
+          ...(fait === undefined ? {} : { factId: fait.id }),
+          phraseFait: fait?.claim ?? "aucun",
+          ...(fait === undefined || fait.sourceUrl === "" ? {} : { source: fait.sourceUrl }),
+        },
+      });
+      return;
     }
     before = ancre.before;
     after = ancre.after;

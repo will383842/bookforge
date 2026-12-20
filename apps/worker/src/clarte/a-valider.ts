@@ -116,28 +116,33 @@ const NOMBRES_LETTRES = liste(
     "tien twintig honderd duizend um dois quatro cinco sete oito dez vinte cem",
 );
 
-const MOTS_TEMPS_NOMBRES: ReadonlySet<string> = new Set([
-  ...MOIS,
-  ...JOURS_SAISONS,
-  ...DUREES,
-  ...NOMBRES_LETTRES,
-]);
+const MOTS_TEMPS: ReadonlySet<string> = new Set([...MOIS, ...JOURS_SAISONS, ...DUREES]);
+const MOTS_NOMBRES: ReadonlySet<string> = new Set(NOMBRES_LETTRES);
 
 const RE_ROMAIN = /^[IVXLCDM]+(?:e|er|ere|eme|ème|th|st|nd|rd)?$/;
 const RE_ORDINAL_LETTRES = /ieme$|^\p{L}+aines?$/u;
 const SYMBOLES = /[%€$£¥°‰]/g;
 
-/** Mot du temps ou nombre (chiffre, lettres, romain) : l'oubli ici est rattrapé par la condition 3. */
-function estTempsOuNombre(mot: string, precedent: string): boolean {
-  if (/\d/.test(mot) || mot.toLowerCase() === "dès") return true;
-  if (RE_ROMAIN.test(mot)) return true;
+/** Mot du temps : lexique, ou nombre de quatre chiffres lu comme une année. L'oubli est rattrapé par la condition 3. */
+function estTemps(mot: string, precedent: string): boolean {
+  if (/^\d{4}$/.test(mot) || mot.toLowerCase() === "dès") return true;
   const n = sansAccent(mot);
-  if (MOTS_TEMPS_NOMBRES.has(n) || MOTS_TEMPS_NOMBRES.has(sansS(n))) return true;
-  if (RE_ORDINAL_LETTRES.test(n) && n.length > 5) return true;
+  if (MOTS_TEMPS.has(n) || MOTS_TEMPS.has(sansS(n))) return true;
   // « été » seul est un participe : saison seulement après « l' », « cet » ou « d' ».
-  if (n === "ete" && ["l", "cet", "d"].includes(sansAccent(precedent))) return true;
-  return false;
+  return n === "ete" && ["l", "cet", "d"].includes(sansAccent(precedent));
 }
+
+/** Nombre : chiffre, nombre en lettres, ordinal en lettres, centaine, chiffre romain. */
+function estNombre(mot: string): boolean {
+  if (/\d/.test(mot) || RE_ROMAIN.test(mot)) return true;
+  const n = sansAccent(mot);
+  if (MOTS_NOMBRES.has(n) || MOTS_NOMBRES.has(sansS(n))) return true;
+  return RE_ORDINAL_LETTRES.test(n) && n.length > 5;
+}
+
+/** Mot du temps ou nombre (condition 1). */
+const estTempsOuNombre = (mot: string, precedent: string): boolean =>
+  estNombre(mot) || estTemps(mot, precedent);
 
 /** Mots d'ordre, de temps ou de négation : jamais des mots-outils libres (condition 4). */
 const ORDRE_NEGATION: ReadonlySet<string> = new Set(
@@ -336,7 +341,7 @@ export function aValider(
         [phraseA(tB, posB), posB],
       ];
       const parleDuTemps = phrases.some(([p]) =>
-        jetons(p).some((k, i, l) => estTempsOuNombre(k.t, l[i - 1]?.t ?? "")),
+        jetons(p).some((k, i, l) => estTemps(k.t, l[i - 1]?.t ?? "")),
       );
       if (parleDuTemps) {
         const proprePartout =

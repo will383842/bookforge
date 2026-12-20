@@ -34,11 +34,14 @@ const TEMPS = new Set(
   (
     "mars mai avril janvier juin hier demain depuis avant apres pendant siecle siecles nuit nuits " +
     "ans an annee annees tard tot heure heures min jour jours mois semaine quinquennat septennat " +
-    "dix trois cinq douze trente quarante vingt dizaine trentaine mil cent " +
     "march april january june yesterday tomorrow since before after during century nights night " +
-    "years year later earlier days day months hour hours week ten three five twelve thirty forty " +
-    "xiv xv"
+    "years year later earlier days day months hour hours week"
   ).split(" "),
+);
+const NOMBRES = new Set(
+  "dix trois cinq douze trente quarante vingt dizaine trentaine mil cent ten three five twelve thirty forty xiv xv dozen".split(
+    " ",
+  ),
 );
 const ORDRE_NEG = new Set(
   "ne n pas plus jamais sans not no never without avant apres before after depuis since".split(" "),
@@ -212,12 +215,13 @@ function juger(cas: readonly Cas[], sans: ReadonlySet<number>): Verdict {
       violations.push(`${v} : « ${c.avant} » → « ${c.apres} »`);
     };
     if (c.fait === null) note("V4");
-    if (changes.some((m) => /\d/.test(m) || TEMPS.has(m) || ORDRE_NEG.has(m))) note("V1");
+    if (changes.some((m) => /\d/.test(m) || NOMBRES.has(m) || TEMPS.has(m) || ORDRE_NEG.has(m)))
+      note("V1");
     if (/[%€£]/.test(c.avant) !== /[%€£]/.test(c.apres)) note("V1 symbole");
     if (ajoutes.some((m) => !OUTILS.has(m) && !motsFait.has(m))) note("V2");
     const phrases = [c.avant, c.apres];
     const phraseTemps = phrases.some((ph) =>
-      mots(ph).some((m) => /\d/.test(m) || TEMPS.has(sansAccent(m))),
+      mots(ph).some((m) => /^\d{4}$/.test(m) || TEMPS.has(sansAccent(m))),
     );
     if (phraseTemps && changes.some((m) => !NOMS_PROPRES.has(m))) note("V3");
   }
