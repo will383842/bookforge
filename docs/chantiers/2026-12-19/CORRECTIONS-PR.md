@@ -1144,3 +1144,19 @@ Relecture Opus de `09868f24` : points 2, 4, 5, 6, 7, 10, 11 bons. Trois défauts
 - B3 : OUI sur H, puis texte changé → arbitrage redemandé, ET un verdict arbitrable existe pour l'écran et pour le script ; le second OUI fait converger.
 - M1, M2, M3, un test chacun.
 - Un test général : toutes les combinaisons d'états de trois juges (passé, refusé, accepté sur ce texte, accepté sur un autre texte, jamais entendu) et de boucle (en cours, épuisée) ; invariants : jamais de convergence avec un juge bloquant refusé ou jamais entendu ; jamais d'arbitrage sans verdict arbitrable.
+
+## PR 56, cinquième passage
+
+Relecture Opus de `ae2a0982` : les 51 anciens contre-exemples sont refusés, les corrections banales passent. Trois trous restent, rejoués.
+
+**Arbitrage du pilote.** On ne rallonge pas les listes : on ferme. Un refus de trop est accepté, une date fausse non.
+
+1. **Le fait subit la même rigueur que le livre** (`datesDuFait`, `preuveDeDate`). Un fait ne prouve une date que si, cette date ôtée, il ne contient AUCUN mot du temps, AUCUN autre nombre de 1000 à 2100, et si `voisinFautif` appliqué au fait rend null. À refuser : « s'est tenu du 3 au 5 mai 2021 » ; « from May 3 to May 5, 2021 » ; « avant mars 2021 » ; « fin mars 2021 » ; « la veille du 4 mars 2021 » ; « après le 4 mars 2021 » ; « Fermé en 1990, le musée avait ouvert vers 1985 » ; « en 1250 av. J.-C. » ; « 1250 BC ».
+2. **Un nombre de 1000 à 2100 sans séparateur de milliers est TOUJOURS une année**, jamais une quantité, quel que soit le mot qui suit. Le changer hors d'une date canonique prouvée = refus. À refuser : « de 1914 à 1917 » → 1919 ; « from 1914 to 1917 » ; « entre 1850 et 1860, » ; « La Constitution de 1958 » → 1962 ; « tiré en 1500 exemplaires » → 2000. Pour les autres quantités, le mot qui suit doit être non vide, ni ponctuation, et identique dans le fait : mot vide = jamais une preuve.
+3. **Tout mot du temps gèle son voisinage** : la règle 4 s'applique aux deux mots de chaque côté de tout mot du temps reconnu, pas seulement des dates canoniques. À refuser : « Dix ans plus tard » → « plus tôt » ; « Two years later » → « earlier » ; « une dizaine d'années » → « une vingtaine d'années » ; « une dizaine de jours » → « une quinzaine de jours ».
+4. **Lexique** : ajouter « yesterday » et « tomorrow », plus, une seule fois et sans chercher l'exhaustivité : matin, soir, midi, minuit, morning, evening, noon, midnight, récemment, jadis, recently ; heure(s), minute(s), seconde(s), hour(s), minute(s), second(s) comme unités de durée.
+5. **Tests trompeurs** : `porte-temps.test.ts` (« deux dates dans un fait ») et `corrections-faits.test.ts` (« Mar 9, 2021 mêle deux faits ») sont refusés pour « plus d'un bloc ». Ne changer qu'un morceau (« 3 mars 2021 » → « 4 mars 2021 » ; « Mar 4, 2021 » → « Mar 9, 2021 ») et vérifier le DÉTAIL du refus.
+6. **Test général** : ajouter des gabarits de faits avec plage, qualificatif, année en « de AAAA », seconde année, et des phrases « plus tard / plus tôt ». Il doit rougir si on retire le point 1, 2 ou 3.
+7. **D-190** : écrire les limites restantes, sans les corriger : Moyen Âge/Renaissance, fêtes, nineties, mensuel/annuel, « centaine » → « dizaine », « moitié » → « quart », « mètres » → « kilomètres » quand seule l'unité est citée, champ `date` d'un fait dont la phrase ne parle pas de l'événement. Pour 5.5-B : `factId` obligatoire dès qu'une correction touche un nombre.
+
+Les corrections banales déjà acceptées par les tests le restent, sauf celles que les points 1 à 4 refusent expressément : les lister dans le compte rendu.
