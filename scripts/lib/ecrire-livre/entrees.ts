@@ -45,6 +45,7 @@ export function lireEntrees(entrees: { commande: string; passage: string }): Res
   }
   const c = lireCommande(brut);
   if (c === null) return refus("La demande est invalide.");
+  if (!("livre" in c)) return refus("Cette demande ne concerne aucun livre.");
   if (!LIVRE_RE.test(c.livre)) return refus("Identifiant de livre refusé.");
   if (!ID_RE.test(c.id)) return refus("Identifiant de demande refusé.");
   if (!TYPE_RE.test(c.type)) return refus("Type de demande refusé.");

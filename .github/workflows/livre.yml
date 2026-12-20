@@ -1,0 +1,139 @@
+# Écrire un livre sur GitHub (tâche 3.1, D-184). NE SE LANCE JAMAIS À LA MAIN POUR TESTER :
+# chaque passage peut dépenser de l'argent réel. Seule la console envoie `commande`.
+#
+# Deux entrées seulement : `commande` (JSON, lu par `lireCommande`) et `passage` (réservé au relais).
+# Aucune entrée n'est jamais écrite dans un `run:` : tout passe par `env:`.
+# GitHub ne propose `workflow_dispatch` que si ce fichier existe sur la branche par défaut (main).
+name: livre
+
+run-name: livre ${{ fromJSON(inputs.commande).livre }} · ${{ fromJSON(inputs.commande).id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commande:
+        description: "Commande de la console (JSON)"
+        required: true
+        type: string
+      passage:
+        description: "Numéro du passage (réservé au relais ; vide au premier)"
+        required: false
+        default: ""
+        type: string
+
+# Même file par livre : un arrêt ou une baisse de plafond attend son tour, et le passage en cours
+# le voit (sonde « un passage attend »). `queue: max`, SANS `cancel-in-progress` (refusé par GitHub).
+concurrency:
+  group: livre-${{ fromJSON(inputs.commande).livre }}
+  queue: max
+
+# Aucune permission au niveau du workflow : chaque tâche demande les siennes.
+permissions: {}
+
+env:
+  # Valeurs PUBLIQUES, identiques à .env.example et à gate.yml. Aucun secret ici.
+  DATABASE_URL: postgresql://bookforge:bookforge@localhost:5433/bookforge?schema=public
+  REDIS_URL: redis://localhost:6380
+
+jobs:
+  # Première tâche : AUCUN secret. Elle valide la commande et déduit livre, type, paiement.
+  preparer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      livre: ${{ steps.lire.outputs.livre }}
+      type: ${{ steps.lire.outputs.type }}
+      commande: ${{ steps.lire.outputs.commande }}
+      passage: ${{ steps.lire.outputs.passage }}
+      paiement: ${{ steps.lire.outputs.paiement }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+      - name: Valider la commande
+        id: lire
+        env:
+          COMMANDE: ${{ inputs.commande }}
+          PASSAGE: ${{ inputs.passage }}
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm exec tsx scripts/ecrire-livre.ts preparer
+
+  # Tâche d'écriture : le seul endroit où un secret existe, et seulement à l'étape qui en a besoin.
+  ecrire:
+    needs: preparer
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    environment: livres
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+      - name: Générer le client Prisma
+        run: pnpm --filter @bookforge/db run generate
+      - name: Démarrer Postgres et Redis
+        run: docker compose up -d --wait
+      - name: Installer les outils (epubcheck, etc.)
+        run: node scripts/install-tools.mjs
+      - name: Installer Chromium pour Playwright
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Appliquer les migrations
+        run: pnpm --filter @bookforge/db run migrate:deploy
+      - name: Début du passage
+        id: debut
+        run: echo "ms=$(date +%s)000" >> "$GITHUB_OUTPUT"
+
+      # Écriture « api » : les trois clés, rien d'autre.
+      - name: Écrire le livre (api)
+        if: needs.preparer.outputs.paiement == 'api'
+        env:
+          COMMANDE: ${{ inputs.commande }}
+          PASSAGE: ${{ needs.preparer.outputs.passage }}
+          PAIEMENT: ${{ needs.preparer.outputs.paiement }}
+          DEBUT_MS: ${{ steps.debut.outputs.ms }}
+          GH_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY_2: ${{ secrets.ANTHROPIC_API_KEY_2 }}
+          ANTHROPIC_API_KEY_3: ${{ secrets.ANTHROPIC_API_KEY_3 }}
+        run: pnpm exec tsx scripts/ecrire-livre.ts ecrire
+
+      # Écriture « forfait » : seulement le jeton du forfait (`verifierEnvironnementForfait` refuse toute clé).
+      - name: Écrire le livre (forfait)
+        if: needs.preparer.outputs.paiement == 'forfait'
+        env:
+          COMMANDE: ${{ inputs.commande }}
+          PASSAGE: ${{ needs.preparer.outputs.passage }}
+          PAIEMENT: ${{ needs.preparer.outputs.paiement }}
+          DEBUT_MS: ${{ steps.debut.outputs.ms }}
+          GH_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: pnpm exec tsx scripts/ecrire-livre.ts ecrire

@@ -1,0 +1,254 @@
+/**
+ * ÉCRIRE UN LIVRE DANS UN JOB GITHUB (tâche 3.1, D-184). Appelé par `.github/workflows/livre.yml`.
+ *
+ *   preparer : première tâche, SANS secret. Valide `COMMANDE` et `PASSAGE`, refuse un passage
+ *              initial dont la demande a déjà un passage, n'écrit dans `GITHUB_OUTPUT` que des
+ *              valeurs strictes (livre, type, commande, passage, paiement).
+ *   ecrire   : tâche d'écriture (clés « api » ou jeton du forfait). Lit tout par `env:`.
+ *
+ * Entrées : variables d'environnement seulement, jamais un argument venu d'une entrée GitHub.
+ * Journaux : clés d'étapes, durées et montants. Jamais un titre, une remarque ni un texte.
+ */
+import { execFile } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { promisify } from "node:util";
+import { createPrismaClient } from "@bookforge/db";
+import { createPrismaJournal } from "@bookforge/llm";
+import { createLogger, getRuntime, type BookForgeConfig } from "@bookforge/shared";
+import { loadTemplates } from "@bookforge/prompts";
+import { creerGardeDepense } from "../apps/worker/src/garde-depense";
+import { passerelleDuMode } from "../apps/worker/src/passerelle";
+import { modelesDuRunDepuisBase } from "../apps/worker/src/run";
+import type { ExecutorDeps } from "../apps/worker/src/execute";
+import {
+  COMMIT_RE,
+  ECHEANCE_FORCE_MS,
+  PAIEMENTS,
+  creerGardeLivre,
+  creerSondeAttente,
+  echeancesDepuis,
+  ecrireLivre,
+  lireEntrees,
+  sortiesSures,
+  verifierPaiement,
+  type Issue,
+  type Paiement,
+} from "./lib/ecrire-livre";
+import { creerMoteurPrisma } from "./lib/ecrire-livre/moteur-prisma";
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * `gh` ne reçoit JAMAIS les clés : son environnement est reconstruit (chemin, maison, jeton du
+ * workflow). L'étape d'écriture porte les clés, ses enfants non.
+ */
+function gh(commande: string, args: string[], options: { timeout: number }) {
+  const sobre: Record<string, string> = {};
+  for (const nom of ["PATH", "HOME", "GH_TOKEN", "GITHUB_REPOSITORY", "GH_REPO"]) {
+    const v = process.env[nom];
+    if (v !== undefined) sobre[nom] = v;
+  }
+  if (sobre["GH_REPO"] === undefined && sobre["GITHUB_REPOSITORY"] !== undefined) {
+    sobre["GH_REPO"] = sobre["GITHUB_REPOSITORY"];
+  }
+  return execFileAsync(commande, args, { ...options, env: sobre });
+}
+const WORKFLOW = "livre.yml";
+const MODES: Record<Paiement, BookForgeConfig["llm"]["mode"]> = {
+  api: "api-key",
+  forfait: "claude-max",
+  simule: "mock",
+};
+
+function env(nom: string): string {
+  return process.env[nom] ?? "";
+}
+
+/** Passages en attente, du même livre, hors celui-ci. `run-name` = « livre <livre> · <commande> ». */
+async function passageEnAttente(livre: string): Promise<boolean> {
+  const propre = env("GITHUB_RUN_ID");
+  let total = false;
+  for (const statut of ["queued", "pending", "waiting"]) {
+    const { stdout } = await gh(
+      "gh",
+      [
+        "run",
+        "list",
+        "--workflow",
+        WORKFLOW,
+        "--status",
+        statut,
+        "--json",
+        "databaseId,displayTitle",
+        "--limit",
+        "50",
+      ],
+      { timeout: 20_000 },
+    );
+    const lignes = JSON.parse(stdout) as { databaseId: number; displayTitle: string }[];
+    if (
+      lignes.some(
+        (l) => String(l.databaseId) !== propre && l.displayTitle.startsWith(`livre ${livre} · `),
+      )
+    ) {
+      total = true;
+    }
+  }
+  return total;
+}
+
+async function relayer(commande: string, passage: number): Promise<void> {
+  await gh(
+    "gh",
+    [
+      "workflow",
+      "run",
+      WORKFLOW,
+      "--ref",
+      env("GITHUB_REF_NAME") || "main",
+      "-f",
+      `commande=${commande}`,
+      "-f",
+      `passage=${passage}`,
+    ],
+    { timeout: 30_000 },
+  );
+}
+
+function ecrireSorties(texte: string): void {
+  const fichier = env("GITHUB_OUTPUT");
+  if (fichier !== "") appendFileSync(fichier, texte);
+}
+
+async function preparer(): Promise<number> {
+  const e = lireEntrees({ commande: env("COMMANDE"), passage: env("PASSAGE") });
+  if (!e.ok) {
+    process.stderr.write(`Refus : ${e.raison}\n`);
+    return 1;
+  }
+  // Une demande déjà passée une fois (premier passage) ne repart pas : le formulaire GitHub
+  // contourne la console, c'est donc ici le premier contrôle (le second est `CommandQueue.id`).
+  if (e.passage === 1) {
+    try {
+      const { stdout } = await gh(
+        "gh",
+        [
+          "run",
+          "list",
+          "--workflow",
+          WORKFLOW,
+          "--json",
+          "databaseId,displayTitle",
+          "--limit",
+          "100",
+        ],
+        { timeout: 20_000 },
+      );
+      const memes = (JSON.parse(stdout) as { databaseId: number; displayTitle: string }[]).filter(
+        (l) =>
+          String(l.databaseId) !== env("GITHUB_RUN_ID") &&
+          l.displayTitle === `livre ${e.livre} · ${e.idCommande}`,
+      );
+      if (memes.length > 0) {
+        process.stderr.write("Cette demande a déjà été traitée.\n");
+        return 1;
+      }
+    } catch {
+      process.stderr.write(
+        "Avertissement : lecture des passages impossible, contrôle repris plus loin.\n",
+      );
+    }
+  }
+  if (!COMMIT_RE.test(env("GITHUB_SHA"))) {
+    process.stderr.write("Refus : commit courant illisible.\n");
+    return 1;
+  }
+  ecrireSorties(sortiesSures(e));
+  process.stdout.write(`Passage ${e.passage} accepté (${e.type}).\n`);
+  return 0;
+}
+
+async function ecrire(): Promise<number> {
+  const debut = Number(env("DEBUT_MS")) || Date.now();
+  const e = lireEntrees({ commande: env("COMMANDE"), passage: env("PASSAGE") });
+  if (!e.ok) {
+    process.stderr.write(`Refus : ${e.raison}\n`);
+    return 1;
+  }
+  const demande = (PAIEMENTS as readonly string[]).includes(env("PAIEMENT"))
+    ? (env("PAIEMENT") as Paiement)
+    : null;
+  const prisma = createPrismaClient();
+  try {
+    const livre = await prisma.book.findUnique({
+      where: { id: e.livre },
+      select: { launchBrief: true },
+    });
+    const brief = (livre?.launchBrief ?? null) as { mode?: string } | null;
+    const enregistre: Paiement | null =
+      brief?.mode === "api" || brief?.mode === "forfait" ? brief.mode : null;
+    const p = verifierPaiement(demande, enregistre);
+    if (!p.ok) {
+      process.stderr.write(`Refus : ${p.raison}\n`);
+      return 1;
+    }
+
+    const echeance = echeancesDepuis(debut);
+    const sonde = creerSondeAttente({
+      lister: () => passageEnAttente(e.livre),
+      maintenant: Date.now,
+      avertir: (m) => process.stderr.write(`Avertissement : ${m}\n`),
+    });
+    const runtime = getRuntime();
+    const config = { ...runtime.config, llm: { ...runtime.config.llm, mode: MODES[p.paiement] } };
+    const interne = creerGardeDepense(prisma, {
+      bookId: e.livre,
+      echeance: new Date(echeance.garde),
+    });
+    const garde = creerGardeLivre(interne, { echeance, maintenant: Date.now, sonde });
+    const log = createLogger({ name: "ecrire-livre", level: "info" });
+    const choisie = await passerelleDuMode(config, {
+      secretsDir: runtime.paths.secrets,
+      journal: createPrismaJournal(prisma, (m) => log.warn(m)),
+      garde,
+      modelesDuRun: modelesDuRunDepuisBase(prisma),
+    });
+    const executeur: ExecutorDeps = {
+      prisma,
+      gateway: choisie.gateway,
+      templates: new Map(loadTemplates().map((t) => [t.key, t])),
+      log,
+      reutiliserReponses: choisie.mode === "api-key" || choisie.mode === "claude-max",
+    };
+    const moteur = creerMoteurPrisma(prisma, executeur, {
+      onProgress: (cle, statut) => process.stdout.write(`étape ${cle} : ${statut}\n`),
+    });
+    const force = new Promise<void>((resolve) => {
+      const attente = Math.max(0, echeance.force - Date.now());
+      setTimeout(resolve, Math.min(attente, ECHEANCE_FORCE_MS)).unref();
+    });
+    const sortie = await ecrireLivre(
+      {
+        moteur,
+        garde,
+        sonde,
+        maintenant: Date.now,
+        relayer: (passage) => relayer(env("COMMANDE"), passage),
+        force,
+        log: (m) => process.stdout.write(`${m}\n`),
+      },
+      { livre: e.livre, commande: env("COMMANDE"), echeance, passage: e.passage },
+    );
+    process.stdout.write(
+      `Issue : ${sortie.issue}${sortie.message === undefined ? "" : ` — ${sortie.message}`}\n`,
+    );
+    // « panne » seule fait échouer le job : les autres issues sont des fins normales.
+    return (["panne"] as Issue[]).includes(sortie.issue) ? 1 : 0;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+const mode = process.argv[2];
+const code = mode === "preparer" ? await preparer() : mode === "ecrire" ? await ecrire() : 2;
+process.exit(code);

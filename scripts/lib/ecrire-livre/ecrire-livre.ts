@@ -108,7 +108,7 @@ export async function ecrireLivre(
   }
   const commande = lireCommande(brut);
   if (commande === null) return fin("panne", false, "La demande est invalide.");
-  if (!LIVRE_RE.test(entree.livre) || commande.livre !== entree.livre) {
+  if (!("livre" in commande) || !LIVRE_RE.test(entree.livre) || commande.livre !== entree.livre) {
     return fin("panne", false, "Cette demande ne concerne pas ce livre.");
   }
 
@@ -127,25 +127,24 @@ export async function ecrireLivre(
   await deps.moteur.recuperer(runId);
   const avant = await deps.moteur.compterProgres(runId);
 
-  let cause: "etape" | "attente" | null = null;
+  const arret: { cause: "etape" | "attente" | null } = { cause: null };
   const stopBefore = (stepKey: string): boolean => {
     void stepKey;
     if (deps.sonde.signal()) {
-      cause = "attente";
+      arret.cause = "attente";
       return true;
     }
     void deps.sonde.verifier();
     if (deps.maintenant() >= entree.echeance.etape) {
-      cause = "etape";
+      arret.cause = "etape";
       return true;
     }
     return false;
   };
 
-  const FORCE = Symbol("force");
-  const course = await Promise.race([
+  const course: ResultatPilotage | "force" = await Promise.race([
     deps.moteur.piloter(runId, { stopBefore }),
-    deps.force.then(() => FORCE),
+    deps.force.then((): "force" => "force"),
   ]);
   const apres = await deps.moteur.compterProgres(runId);
   const progres = apres > avant;
@@ -158,13 +157,13 @@ export async function ecrireLivre(
     return fin("a_relancer", true);
   };
 
-  if (course === FORCE) {
+  if (course === "force") {
     log("arrêt forcé à l'échéance");
     return relais("force");
   }
   const r = course;
-  if (cause === null && r.interrupted && deps.maintenant() >= entree.echeance.etape)
-    cause = "etape";
+  if (arret.cause === null && r.interrupted && deps.maintenant() >= entree.echeance.etape)
+    arret.cause = "etape";
 
   if (r.status === "completed") return fin("termine", progres);
   if (r.status === "failed") {
@@ -194,11 +193,11 @@ export async function ecrireLivre(
   }
 
   // Interrompu : par la limite d'étape, par un passage en attente, ou par le run lui-même.
-  if (cause === "attente") return fin("commande_en_attente", progres);
+  if (arret.cause === "attente") return fin("commande_en_attente", progres);
   const run = await deps.moteur.lireRun(runId);
   if (run.status === "cancelled") return fin("arrete", progres);
   if (run.status === "paused_user")
     return fin("attend_auteur", progres, run.pausedReason ?? undefined);
-  if (cause === "etape") return relais("etape");
+  if (arret.cause === "etape") return relais("etape");
   return fin("panne", progres, MESSAGE_PANNE);
 }

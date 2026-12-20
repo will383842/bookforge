@@ -1,0 +1,128 @@
+/**
+ * `livre.yml` relu par un test (tâche 3.1, D-184) : le fichier ne doit jamais perdre ses garde-fous.
+ * Lecture TEXTE du YAML (aucune dépendance de plus) : chaque règle est une assertion lisible.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const yml = readFileSync(join(__dirname, "../../.github/workflows/livre.yml"), "utf8");
+const lignes = yml.split("\n");
+const code = lignes.filter((l) => !l.trim().startsWith("#")).join("\n");
+
+/** Le texte d'une tâche (de `  nom:` jusqu'à la suivante). */
+function tache(nom: string): string {
+  const debut = lignes.findIndex((l) => l === `  ${nom}:`);
+  expect(debut, `tâche ${nom}`).toBeGreaterThan(-1);
+  const suite = lignes.slice(debut + 1).findIndex((l) => /^ {2}[a-z-]+:$/.test(l));
+  return lignes.slice(debut, suite === -1 ? undefined : debut + 1 + suite).join("\n");
+}
+
+describe("livre.yml", () => {
+  it("deux entrées seulement : commande et passage", () => {
+    const entrees = code.slice(code.indexOf("inputs:"), code.indexOf("concurrency:"));
+    const noms = [...entrees.matchAll(/^ {6}([a-z]+):$/gm)].map((m) => m[1]);
+    expect(noms).toEqual(["commande", "passage"]);
+  });
+
+  it("aucune entrée dans un `run:` (elles passent par `env:`)", () => {
+    const blocs = [...code.matchAll(/^ +run: ?(.*)$/gm)].map((m) => m[1] ?? "");
+    for (const b of blocs) {
+      expect(b).not.toMatch(/\$\{\{/);
+    }
+    // Aucun bloc `run: |` ne contient d'expression non plus.
+    expect(code).not.toMatch(/run: \|\n(?:(?! {0,7}\S).*\n)*?.*\$\{\{/);
+  });
+
+  it("même file par livre, `queue: max`, sans `cancel-in-progress`", () => {
+    expect(code).toMatch(
+      /concurrency:\n {2}group: livre-\$\{\{ fromJSON\(inputs\.commande\)\.livre \}\}\n {2}queue: max/,
+    );
+    expect(code).not.toContain("cancel-in-progress");
+  });
+
+  it("le nom du passage ne porte que l'identifiant du livre et celui de la commande", () => {
+    const rn = lignes.find((l) => l.startsWith("run-name:"))!;
+    expect(rn).toBe(
+      "run-name: livre ${{ fromJSON(inputs.commande).livre }} · ${{ fromJSON(inputs.commande).id }}",
+    );
+  });
+
+  it("aucune permission globale ; chaque tâche a les siennes, minimales", () => {
+    expect(code).toMatch(/^permissions: \{\}$/m);
+    expect(tache("preparer")).toMatch(/permissions:\n {6}contents: read\n {6}actions: read/);
+    expect(tache("ecrire")).toMatch(/permissions:\n {6}contents: read\n {6}actions: write/);
+    expect(code).not.toMatch(/contents: write/);
+  });
+
+  it("toute tâche est limitée à main, et l'écriture lit ses secrets dans l'environnement `livres`", () => {
+    for (const nom of ["preparer", "ecrire"]) {
+      expect(tache(nom)).toContain("if: github.ref == 'refs/heads/main'");
+    }
+    expect(tache("ecrire")).toContain("environment: livres");
+    expect(tache("ecrire")).toContain("timeout-minutes: 350");
+  });
+
+  it("la première tâche n'a aucun secret ; aucun secret au niveau du job ou du workflow", () => {
+    expect(tache("preparer")).not.toContain("secrets.");
+    const avantJobs = code.slice(0, code.indexOf("\njobs:"));
+    expect(avantJobs).not.toContain("secrets.");
+    const ecrire = tache("ecrire");
+    const avantEtapes = ecrire.slice(0, ecrire.indexOf("steps:"));
+    expect(avantEtapes).not.toContain("secrets.");
+  });
+
+  it("secrets séparés : « api » reçoit les trois clés, « forfait » seulement le jeton du forfait", () => {
+    const ecrire = tache("ecrire");
+    const api = ecrire.slice(
+      ecrire.indexOf("Écrire le livre (api)"),
+      ecrire.indexOf("Écrire le livre (forfait)"),
+    );
+    const forfait = ecrire.slice(ecrire.indexOf("Écrire le livre (forfait)"));
+    expect([...api.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1])).toEqual([
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_API_KEY_2",
+      "ANTHROPIC_API_KEY_3",
+    ]);
+    expect([...forfait.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1])).toEqual([
+      "CLAUDE_CODE_OAUTH_TOKEN",
+    ]);
+    expect(api).toContain("needs.preparer.outputs.paiement == 'api'");
+    expect(forfait).toContain("needs.preparer.outputs.paiement == 'forfait'");
+    // Aucun autre secret nulle part dans le fichier.
+    expect(new Set([...code.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]))).toEqual(
+      new Set([
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_API_KEY_2",
+        "ANTHROPIC_API_KEY_3",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+      ]),
+    );
+  });
+
+  it("toutes les actions sont figées par une empreinte de 40 caractères", () => {
+    const usages = [...code.matchAll(/uses: (\S+)/g)].map((m) => m[1]!);
+    expect(usages.length).toBeGreaterThan(0);
+    for (const u of usages) expect(u).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+  });
+
+  it("le déclenchement est manuel seulement ; rien n'écrit dans GITHUB_ENV ni n'affiche la commande", () => {
+    expect(code).toMatch(/^on:\n {2}workflow_dispatch:/m);
+    expect(code).not.toMatch(/^ {2}(push|pull_request|schedule):/m);
+    expect(code).not.toContain("GITHUB_ENV");
+    expect(code).not.toMatch(/echo .*COMMANDE/);
+    expect(code).not.toContain("upload-artifact");
+  });
+
+  it("l'extraction se fait sur la branche par défaut, l'installation suit le mode complet de gate.yml", () => {
+    const ecrire = tache("ecrire");
+    for (const marque of [
+      "docker compose up -d --wait",
+      "scripts/install-tools.mjs",
+      "playwright install --with-deps chromium",
+      "migrate:deploy",
+    ]) {
+      expect(ecrire).toContain(marque);
+    }
+  });
+});
