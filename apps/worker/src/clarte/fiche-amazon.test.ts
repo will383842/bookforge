@@ -139,8 +139,46 @@ describe("fiche Amazon : nom d'inspiration coupé par du HTML", () => {
     ["entité hexadécimale", "<p>Méthode Alba&#x20;Voisin.</p>"],
     ["entité nommée de lettre", "<p>Méthode Alba Vois&#x69;n.</p>"],
     ["blocs voisins", "<p>Alba</p><p>Voisin</p>"],
+    ["espace demi-cadratin", "<p>Alba&ensp;Voisin</p>"],
+    ["espace fine", "<p>Alba&thinsp;Voisin</p>"],
+    ["insécable sans point-virgule", "<p>Alba&nbspVoisin</p>"],
+    ["entité décimale sans point-virgule", "<p>Alba&#32Voisin</p>"],
+    ["signe invisible", "<p>Al\u200bba Voisin</p>"],
+    ["trait d'union conditionnel", "<p>Al\u00adba Voisin</p>"],
+    ["signe invisible en entité décimale", "<p>Al&#8203;ba Voisin</p>"],
+    ["trait conditionnel en entité décimale", "<p>Al&#173;ba Voisin</p>"],
+    ["antiliant nommé", "<p>Alba&zwnj; Voisin</p>"],
+    ["isolant de sens", "<p>Al\u2066ba Voisin</p>"],
   ])("%s : refusé", (_nom, html) => {
     expect(avec(html)).toMatch(/Alba Voisin/);
+  });
+
+  it.each([
+    "&Eacute;lodie Noël",
+    "Élodie No&euml;l",
+    "&#201;lodie No&#235;l",
+    "&eacutelodie No&euml;l",
+    "&Eacute;lodie <b>No&euml;l</b>",
+  ])("lettres accentuées en entités, %s : refusé", (nom) => {
+    const r = erreurs(
+      entree({ descriptionHtml: `<p>Comme ${nom}.</p>`, nomsInspiration: ["Élodie Noël"] }),
+    );
+    expect(r.join(" ")).toMatch(/Élodie Noël/);
+  });
+
+  it("ligature en entité : refusée", () => {
+    const r = erreurs(
+      entree({ descriptionHtml: "<p>C&oelig;ur Voisin</p>", nomsInspiration: ["Cœur Voisin"] }),
+    );
+    expect(r.join(" ")).toMatch(/Cœur Voisin/);
+  });
+
+  it("signe invisible dans le titre ou un mot-clé : refusé", () => {
+    const noms = { nomsInspiration: ["Alba Voisin"] };
+    expect(erreurs(entree({ titre: "Al\u200bba Voisin", ...noms })).join(" ")).toMatch(/Alba/);
+    expect(
+      erreurs(entree({ motsCles: ["Alba Voi\u00adsin", ...MOTS.slice(1)], ...noms })).join(" "),
+    ).toMatch(/Alba/);
   });
 
   it("un autre nom ne déclenche rien", () => {
@@ -163,6 +201,7 @@ describe("fiche Amazon : balisage strict", () => {
     ["attribut sur balise permise", '<p onclick="x()">a</p>'],
     ["instruction", "<?xml version='1.0'?><p>a</p>"],
     ["balise permise non fermée", "<p>a</p><b"],
+    ["barre finale hors br", "<p/>a"],
   ])("%s : refusé", (_n, d) => {
     expect(desc(d).length).toBeGreaterThan(0);
   });
@@ -197,12 +236,35 @@ describe("fiche Amazon : champs d'une ligne", () => {
   });
 
   it("un champ fait seulement de signes invisibles est vide", () => {
-    for (const v of ["\u200b", "\ufeff\u200b", "\u200b \u2060"]) {
+    for (const v of [
+      "\u200b",
+      "\ufeff\u200b",
+      "\u200b \u2060",
+      "\u2066",
+      "\u180e",
+      "\u3164",
+      "\u2800",
+      "&nbsp;",
+      "&#8203;",
+    ]) {
       expect(erreurs(entree({ titre: v })).join(" ")).toMatch(/titre : vide/i);
       expect(erreurs(entree({ auteur: v })).join(" ")).toMatch(/auteur : vide/i);
       expect(erreurs(entree({ motsCles: [v, ...MOTS.slice(1)] })).join(" ")).toMatch(/vide/i);
     }
     expect(composerFicheAmazon(entree({ sousTitre: "\u200b" })).ok).toBe(true);
+  });
+
+  it.each(["<p></p>", "&nbsp;", "<p>&nbsp;</p>\n<p>\u200b</p>"])(
+    "description %j sans texte visible : vide",
+    (d) => {
+      expect(erreurs(entree({ descriptionHtml: d })).join(" ")).toMatch(/description : vide/i);
+    },
+  );
+
+  it("doublon caché par un signe invisible", () => {
+    expect(erreurs(entree({ motsCles: ["semis", "se\u200bmis", "a"] })).join(" ")).toMatch(
+      /doublon/i,
+    );
   });
 
   it("doublons après réduction des espaces multiples et insécables", () => {

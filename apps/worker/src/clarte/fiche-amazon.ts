@@ -48,7 +48,8 @@ const NOM_MARCHE: Record<string, string> = {
 
 const SANS_ACCENTS = /[\u0300-\u036f]/g;
 const CONTROLE_UNE_LIGNE = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/;
-const INVISIBLES = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+/** Signes qui ne se voient pas : ceux qu'Unicode dit ignorables, plus le braille vide. */
+const INVISIBLES = /\p{Default_Ignorable_Code_Point}|\u2800/gu;
 const BALISE_OU_DECLARATION = /<(?=[A-Za-z/!?])/;
 const LIMITE_DESCRIPTION = 4000;
 const LIMITE_MOT_CLE = 50;
@@ -57,11 +58,21 @@ const CONTROLE_DESCRIPTION = /[\u0000-\u0008\u000b-\u001f\u007f]/;
 
 const normaliserRetours = (s: string): string => {
   const propre = s.replace(/\r\n?/g, "\n").trim();
-  // Un champ fait seulement de signes invisibles est vide.
-  return propre.replace(INVISIBLES, "").trim() === "" ? "" : propre;
+  // Un champ sans rien de visible (signes invisibles, `&nbsp;`, `<p></p>`) est vide. Une balise
+  // refusée sans texte reste telle quelle : l'erreur doit la nommer.
+  return propre.replace(INVISIBLES, "").trim() === "" ||
+    (erreursHtml("", propre).length === 0 && sansBalises(propre) === "")
+    ? ""
+    : propre;
 };
 const cle = (s: string): string =>
-  s.normalize("NFD").replace(SANS_ACCENTS, "").replace(/\s+/g, " ").trim().toLowerCase();
+  s
+    .replace(INVISIBLES, "")
+    .normalize("NFD")
+    .replace(SANS_ACCENTS, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 const longueur = (s: string): number => Array.from(s).length;
 
 /**
@@ -102,13 +113,25 @@ function erreursHtml(nom: string, texte: string): string[] {
 }
 
 const ENTITES_NOMMEES: Record<string, string> = {
-  nbsp: "\u00a0",
+  nbsp: " ",
+  ensp: " ",
+  emsp: " ",
+  emsp13: " ",
+  emsp14: " ",
+  numsp: " ",
+  puncsp: " ",
+  thinsp: " ",
+  hairsp: " ",
   amp: "&",
   lt: "<",
   gt: ">",
   quot: '"',
   apos: "'",
   shy: "",
+  zwnj: "",
+  zwj: "",
+  lrm: "",
+  rlm: "",
   ndash: "–",
   mdash: "—",
   lsquo: "‘",
@@ -116,17 +139,26 @@ const ENTITES_NOMMEES: Record<string, string> = {
   laquo: "«",
   raquo: "»",
   hellip: "…",
-  eacute: "é",
-  egrave: "è",
-  ecirc: "ê",
-  agrave: "à",
-  acirc: "â",
-  ccedil: "ç",
-  ocirc: "ô",
-  icirc: "î",
-  ucirc: "û",
-  ugrave: "ù",
+  szlig: "ß",
+  oslash: "ø",
+  Oslash: "Ø",
+  oelig: "œ",
+  OElig: "Œ",
+  aelig: "æ",
+  AElig: "Æ",
 };
+/** Lettre + accent (`Eacute`, `euml`, `ntilde`…) : toutes les lettres, sans liste à tenir. */
+const ACCENTS_NOMMES: Record<string, string> = {
+  acute: "\u0301",
+  grave: "\u0300",
+  circ: "\u0302",
+  uml: "\u0308",
+  tilde: "\u0303",
+  cedil: "\u0327",
+  ring: "\u030a",
+  caron: "\u030c",
+};
+const ENTITE_ACCENT = /&([A-Za-z])(acute|grave|circ|uml|tilde|cedil|ring|caron);?/g;
 const INLINE = new Set(["b", "i", "em", "u"]);
 
 function pointDeCode(n: number): string {
@@ -135,17 +167,25 @@ function pointDeCode(n: number): string {
 
 /** Texte lu par un humain : blocs et <br> = espace, balises en ligne retirées, entités décodées. */
 function sansBalises(texte: string): string {
-  return texte
-    .replace(/<\/?([A-Za-z][A-Za-z0-9-]*)[^>]*>/g, (_m, nom: string) =>
-      INLINE.has(nom.toLowerCase()) ? "" : " ",
-    )
-    .replace(/&(?:#(\d+)|#[xX]([0-9A-Fa-f]+)|([A-Za-z][A-Za-z0-9]*));/g, (m, d, h, n) => {
-      if (d !== undefined) return pointDeCode(Number.parseInt(d as string, 10));
-      if (h !== undefined) return pointDeCode(Number.parseInt(h as string, 16));
-      return ENTITES_NOMMEES[n as string] ?? m;
-    })
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    texte
+      .replace(/<\/?([A-Za-z][A-Za-z0-9-]*)[^>]*>/g, (_m, nom: string) =>
+        INLINE.has(nom.toLowerCase()) ? "" : " ",
+      )
+      // Un navigateur lit aussi `&nbsp`, `&eacute` et `&#32` sans point-virgule.
+      .replace(ENTITE_ACCENT, (_m, lettre: string, accent: string) =>
+        `${lettre}${ACCENTS_NOMMES[accent] ?? ""}`.normalize("NFC"),
+      )
+      .replace(/&(?:nbsp|(shy));?/g, (_m, cesure) => (cesure === undefined ? " " : ""))
+      .replace(/&(?:#(\d+);?|#[xX]([0-9A-Fa-f]+);?|([A-Za-z][A-Za-z0-9]*);)/g, (m, d, h, n) => {
+        if (d !== undefined) return pointDeCode(Number.parseInt(d as string, 10));
+        if (h !== undefined) return pointDeCode(Number.parseInt(h as string, 16));
+        return ENTITES_NOMMEES[n as string] ?? m;
+      })
+      .replace(INVISIBLES, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 function aLigneTitre(texte: string): boolean {

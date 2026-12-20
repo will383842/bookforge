@@ -8153,3 +8153,8 @@ description dépasse 4 000 signes ou un mot-clé 50 signes, avec la mention « l
 Amazon ». Reste à faire en partie B (6.6-B) : liste d'inspirations illisible = `undefined` jamais
 `[]` ; plancher de prix réel par marché pour le taux de 70 % (2,69 sur amazon.fr) au lieu de 1,77
 partout ; dire si le prix est TTC.
+
+**Complément (vérification de la PR 55).** Le texte lu pour les noms d'inspiration décode aussi les
+lettres accentuées en entités, les espaces nommées et les entités sans point-virgule, et retire les
+signes invisibles. Un champ sans rien de visible est vide ; deux mots-clés qui ne diffèrent que par un
+signe invisible sont des doublons.
