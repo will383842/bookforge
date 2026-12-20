@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expectedCoverGeometryForFormat } from "./geometry.js";
+import { TRIM_FORMAT_IDS } from "@bookforge/fabrication";
 import { confirmationComplete, cotesFace, jugerFace } from "./face-seule.js";
 
 const geo = (trimFormat: string, pageCount = 200) =>
@@ -82,6 +83,25 @@ describe("jugerFace", () => {
   it("cotes nulles ou négatives : refus sans plantage", () => {
     const j = jugerFace({ largeurPx: 0, hauteurPx: 0, format: "image/png" }, g, 300);
     expect(j.accepte).toBe(false);
+  });
+});
+
+describe("image exacte (arrondi, 7.1-A point 1)", () => {
+  it.each([...TRIM_FORMAT_IDS])("%s : l'image aux cotes exactes est acceptée à 300 DPI", (id) => {
+    const g = geo(id);
+    const { largeurPx, hauteurPx } = cotesFace(g);
+    const j = jugerFace({ largeurPx, hauteurPx, format: "image/png" }, g, 300);
+    expect(j.raisons).toEqual([]);
+    expect(j.accepte).toBe(true);
+    expect(j.dpiEffectif).toBeGreaterThanOrEqual(300);
+  });
+
+  it("une image réellement trop petite d'un pixel reste refusée", () => {
+    const g = geo("5x8");
+    const { largeurPx, hauteurPx } = cotesFace(g);
+    expect(
+      jugerFace({ largeurPx: largeurPx - 2, hauteurPx, format: "image/png" }, g, 300).accepte,
+    ).toBe(false);
   });
 });
 

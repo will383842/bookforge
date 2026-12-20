@@ -103,4 +103,32 @@ describe("preparerDemandeImage", () => {
     ];
     for (const v of variantes) expect(ok(v).empreinte).not.toBe(a);
   });
+
+  it("normalise titre, sous-titre et auteur avant l'empreinte (espaces, vide = absent)", () => {
+    const a = ok(base).empreinte;
+    expect(
+      ok({ ...base, titre: "  Le   Jardin des Marées ", auteur: " Camille  Durand " }).empreinte,
+    ).toBe(a);
+    expect(ok({ ...base, sousTitre: "   " }).empreinte).toBe(
+      ok({ ...base, sousTitre: undefined }).empreinte,
+    );
+  });
+
+  it("refuse un retour à la ligne dans titre, sous-titre ou auteur", () => {
+    for (const champ of ["titre", "sousTitre", "auteur"] as const) {
+      const r = preparerDemandeImage({ ...base, [champ]: "Ligne un\nLigne deux" });
+      expect(r.ok).toBe(false);
+    }
+  });
+
+  it("« Jean Paul » et « Jean-Paul » sont le même nom interdit", () => {
+    expect(
+      preparerDemandeImage({ ...base, idee: "Style de Jean-Paul", nomsInterdits: ["Jean Paul"] })
+        .ok,
+    ).toBe(false);
+    expect(
+      preparerDemandeImage({ ...base, idee: "Style de Jean Paul", nomsInterdits: ["Jean-Paul"] })
+        .ok,
+    ).toBe(false);
+  });
 });

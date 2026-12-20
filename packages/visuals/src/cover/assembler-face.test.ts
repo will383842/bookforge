@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { rectsOverlap, type CoverGeometry } from "@bookforge/shared";
 import { expectedCoverGeometryForFormat } from "./geometry.js";
+import { cotesFace } from "./face-seule.js";
 import { assemblerCouverture, exporterEbookFaceSeule, type Face } from "./assembler-face.js";
 import { frontOnlySvg } from "./exports.js";
 
@@ -35,7 +36,13 @@ describe("assemblerCouverture : les deux chemins complets jusqu'au SVG", () => {
     "texte incorporé, %s : image sur la face, aucun texte posé",
     (f) => {
       const g = geo(f, 200);
-      const c = assemblerCouverture(incorpore, g, { texte: "Le Jardin des Marées" }, arriere);
+      const c = assemblerCouverture(
+        incorpore,
+        g,
+        { texte: "Le Jardin des Marées" },
+        arriere,
+        cotesFace(g),
+      );
       expect(c.svg.startsWith("<svg")).toBe(true);
       expect(c.svg).toContain(IMG);
       expect(c.widthMm).toBe(g.widthMm);
@@ -50,7 +57,7 @@ describe("assemblerCouverture : les deux chemins complets jusqu'au SVG", () => {
 
   it("fond sans texte : titre, sous-titre et auteur posés par l'outil dans la surface de sécurité", () => {
     const g = geo("6x9", 200);
-    const c = assemblerCouverture(sansTexte, g, null, arriere);
+    const c = assemblerCouverture(sansTexte, g, null, arriere, cotesFace(g));
     const face = couches(c.svg, "front").join("");
     expect(face).toContain("Le Jardin des");
     expect(face).toContain("Marées");
@@ -61,28 +68,46 @@ describe("assemblerCouverture : les deux chemins complets jusqu'au SVG", () => {
 
   it("la face rendue est exportable en SVG de face", () => {
     const g = geo("5x8", 200);
-    const c = assemblerCouverture(incorpore, g, null, arriere);
+    const c = assemblerCouverture(incorpore, g, null, arriere, cotesFace(g));
     expect(frontOnlySvg(c)).toContain("viewBox");
   });
 });
 
 describe("dos, arrière et code-barres", () => {
   it("dos épais : le texte de dos est posé ; dos fin : aucun texte de dos", () => {
-    const epais = assemblerCouverture(incorpore, geo("6x9", 300), { texte: "Mon livre" }, arriere);
+    const epais = assemblerCouverture(
+      incorpore,
+      geo("6x9", 300),
+      { texte: "Mon livre" },
+      arriere,
+      cotesFace(geo("6x9", 300)),
+    );
     expect(couches(epais.svg, "spine").join("")).toContain("Mon livre");
-    const fin = assemblerCouverture(incorpore, geo("6x9", 40), { texte: "Mon livre" }, arriere);
+    const fin = assemblerCouverture(
+      incorpore,
+      geo("6x9", 40),
+      { texte: "Mon livre" },
+      arriere,
+      cotesFace(geo("6x9", 40)),
+    );
     expect(couches(fin.svg, "spine").join("")).not.toContain("<text");
     expect(fin.svg).not.toContain("Mon livre");
   });
 
   it("dos nul : aucun texte de dos", () => {
-    const c = assemblerCouverture(sansTexte, geo("6x9", 300), null, arriere);
+    const c = assemblerCouverture(
+      sansTexte,
+      geo("6x9", 300),
+      null,
+      arriere,
+      cotesFace(geo("6x9", 300)),
+    );
     expect(couches(c.svg, "spine").join("")).not.toContain("<text");
   });
 
   it("zone du code-barres : couche vide, et aucun texte ne la touche", () => {
     const g = geo("6x9", 200);
-    const c = assemblerCouverture(incorpore, g, null, arriere);
+    const c = assemblerCouverture(incorpore, g, null, arriere, cotesFace(g));
     expect(c.svg).toMatch(/<g id="layer:back\.barcode-safe" data-panel="back"><\/g>/);
     expect(c.svg).toContain('id="layer:barcode-cartouche"');
     const zone = g.barcodeZone;
@@ -103,12 +128,20 @@ describe("dos, arrière et code-barres", () => {
 
   it("arrière trop long : erreur, jamais coupé", () => {
     const long = { accroche: "Accroche", texte: "Beaucoup de mots dans ce texte. ".repeat(200) };
-    expect(() => assemblerCouverture(incorpore, geo("5x8", 200), null, long)).toThrow(/arrière/i);
+    expect(() =>
+      assemblerCouverture(incorpore, geo("5x8", 200), null, long, cotesFace(geo("5x8", 200))),
+    ).toThrow(/arrière/i);
   });
 
   it("arrière vide : erreur", () => {
     expect(() =>
-      assemblerCouverture(incorpore, geo("5x8", 200), null, { accroche: "", texte: "" }),
+      assemblerCouverture(
+        incorpore,
+        geo("5x8", 200),
+        null,
+        { accroche: "", texte: "" },
+        cotesFace(geo("5x8", 200)),
+      ),
     ).toThrow(/arrière/i);
   });
 
@@ -119,6 +152,7 @@ describe("dos, arrière et code-barres", () => {
         geo("5x8", 200),
         null,
         arriere,
+        cotesFace(geo("5x8", 200)),
       ),
     ).toThrow(/image/i);
   });
@@ -170,5 +204,26 @@ describe("exporterEbookFaceSeule", () => {
     );
     const meta = await sharp(await exporterEbookFaceSeule(c)).metadata();
     expect([meta.width, meta.height]).toEqual([1600, 2560]);
+  });
+});
+
+describe("jugement de l'image avant assemblage (7.1-A, point 2)", () => {
+  it("image trop petite : refusée, jamais assemblée", () => {
+    const g = geo("6x9", 200);
+    expect(() =>
+      assemblerCouverture(incorpore, g, null, arriere, { largeurPx: 1024, hauteurPx: 1546 }),
+    ).toThrow(/trop petite/i);
+  });
+
+  it("proportions incompatibles : refusée, jamais recadrée en silence", () => {
+    const g = geo("6x9", 200);
+    expect(() =>
+      assemblerCouverture(incorpore, g, null, arriere, { largeurPx: 2775, hauteurPx: 1838 }),
+    ).toThrow(/proportions/i);
+  });
+
+  it("image aux cotes exactes : assemblée", () => {
+    const g = geo("5x8", 200);
+    expect(() => assemblerCouverture(incorpore, g, null, arriere, cotesFace(g))).not.toThrow();
   });
 });
