@@ -140,6 +140,7 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
       try {
         const depose = await deposerAvecRotation({ depot: o.depot, livre: o.livre, fichier });
         derniere = depose.nom;
+        for (const a of depose.avertissements) avertir(a);
       } finally {
         await rm(fichier, { force: true });
       }

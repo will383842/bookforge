@@ -235,7 +235,7 @@ export async function deposerAvecRotation(params: {
   fichier: string;
   dossierTemporaire?: string;
   garder?: number;
-}): Promise<{ nom: string; supprimees: string[] }> {
+}): Promise<{ nom: string; supprimees: string[]; avertissements: string[] }> {
   const { depot, livre } = params;
   const garder = params.garder ?? SAUVEGARDES_GARDEES;
   const localSha = await sha256Fichier(params.fichier);
@@ -257,13 +257,26 @@ export async function deposerAvecRotation(params: {
     await rm(scratch, { recursive: true, force: true });
   }
 
-  const ordinaires = (await depot.lister(livre)).filter((s) => !s.finale);
+  // La nouvelle archive est déposée ET vérifiée : ce qui suit (le ménage) n'est JAMAIS un échec de
+  // la sauvegarde qui vient de réussir. Une ancienne archive non effacée est un avertissement.
   const supprimees: string[] = [];
-  for (const ancienne of ordinaires.slice(garder)) {
-    await depot.supprimer(livre, ancienne.nom);
-    supprimees.push(ancienne.nom);
+  const avertissements: string[] = [];
+  try {
+    const ordinaires = (await depot.lister(livre)).filter((s) => !s.finale);
+    for (const ancienne of ordinaires.slice(garder)) {
+      try {
+        await depot.supprimer(livre, ancienne.nom);
+        supprimees.push(ancienne.nom);
+      } catch {
+        avertissements.push(`Une ancienne sauvegarde n'a pas pu être effacée (${ancienne.nom}).`);
+      }
+    }
+  } catch {
+    avertissements.push(
+      "Les anciennes sauvegardes n'ont pas pu être listées : aucune n'est effacée.",
+    );
   }
-  return { nom: deposee.nom, supprimees };
+  return { nom: deposee.nom, supprimees, avertissements };
 }
 
 /* ----------------------------------------------------------------------- reprise */

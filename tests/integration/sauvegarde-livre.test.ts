@@ -861,3 +861,28 @@ describe("PR 63 point 7 : une grosse réserve unique est sauvegardée avant l'ap
     expect(demandes).toBe(0);
   });
 });
+
+describe("PR 63 point 8 : une ancienne archive non effacée n'est qu'un avertissement", () => {
+  it("la suppression échoue : la sauvegarde qui vient de réussir reste réussie", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const casse = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "supprimer") return async () => Promise.reject(new Error("réseau"));
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+    const avertissements: string[] = [];
+    const p1 = glue(db, options, livre, 1, casse, { avertir: (m) => avertissements.push(m) });
+    await p1.ouvrir();
+    for (let i = 0; i < 3; i += 1) expect(await p1.sauvegardeur.demander()).toBe(true);
+    // Quatre archives ordinaires : la plus ancienne devait partir, la suppression a échoué.
+    expect((await depot.lister(livre)).length).toBe(4);
+    expect(avertissements.some((m) => /ancienne/i.test(m))).toBe(true);
+    expect(avertissements.join(" ")).not.toContain("réseau");
+    expect(p1.sauvegardeur.echecsDeSuite).toBe(0);
+    expect(p1.notees.length).toBe(4);
+  }, 300_000);
+});
