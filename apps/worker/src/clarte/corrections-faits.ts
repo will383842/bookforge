@@ -8,11 +8,10 @@
  * Module pur : ni base, ni réseau, ni horloge, ni appel IA. Les entrées ne sont pas modifiées.
  * Principe : en cas de doute, ne pas corriger et le dire. Une correction fausse abîme un livre.
  *
- * À valider (D-190) : aucune correction qui touche un nombre ou le temps n'est posée seule. La
- * ligne avant et la ligne après sont comparées mot à mot (`a-valider.ts`) ; dès qu'une condition
- * de la règle est vraie, le constat reste dans `nonCorriges` avec le motif `a-valider` et tous les
- * champs d'un écran « avant / après / preuve ». Ne restent automatiques qu'un nom propre ou un
- * terme corrigé d'après le fait cité, la typographie et la suppression d'une phrase entière.
+ * À valider (D-190) : seules la typographie pure et la suppression d'une phrase entière (bords
+ * sûrs) sont posées seules. Tout le reste, noms propres compris, garde le motif `a-valider` avec
+ * tous les champs d'un écran « avant / après / preuve ». Une correction automatique dans le
+ * paragraphe d'une proposition en attente est retenue.
  *
  * Corrections voisines : deux corrections dont les zones élargies (le passage et le texte voisin
  * ajouté pour que `before` soit unique) se touchent ou se recouvrent ne sont jamais posées

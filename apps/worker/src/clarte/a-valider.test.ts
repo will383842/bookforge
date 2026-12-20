@@ -68,6 +68,7 @@ const A_VALIDER: Cas[] = [
   ["Son père.", "Leur père.", "son → leur"],
   ["Dupont a battu Durand.", "Durand a battu Dupont.", "permutation"],
   ["Il vit à Paris.", "Il vit à Lyon.", "Paris → Lyon"],
+  ["Oui, bien sûr.", "Oui. bien sûr.", "virgule → point"],
   ["Il a 250 euros.", "Il a 2500 euros.", "chiffre ajouté"],
   ["Elle court terriblement.", "Elle court tellement.", "mot commun"],
   ["Une bête.", "Une bête rare.", "mot ajouté"],
