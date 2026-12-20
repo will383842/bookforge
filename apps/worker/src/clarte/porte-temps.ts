@@ -461,7 +461,7 @@ function motSuivant(texte: string, toks: readonly Tok[], i: number): string {
   return sansAccent(suite.t);
 }
 
-/** Règle 3 : un nombre ajouté se trouve dans un fait, suivi du MÊME mot. */
+/** Règle 3 : un nombre ajouté se trouve dans un fait, suivi du MÊME mot (non vide). */
 function nombresProuves(
   apres: string,
   B: readonly Tok[],
@@ -476,6 +476,8 @@ function nombresProuves(
       const t = B[i]?.t ?? "";
       if (!estNombre(t)) continue;
       const suivant = motSuivant(texteB, B, i);
+      // Un mot vide (ponctuation, fin de texte) n'est jamais une preuve.
+      if (suivant === "") return refus(`le nombre « ${t} » n'est suivi d'aucun mot`);
       const trouve = lus.some(({ texte, toks }) =>
         toks.some((k, j) => valeur(k.t) === valeur(t) && motSuivant(texte, toks, j) === suivant),
       );
@@ -562,8 +564,15 @@ export function porteDuTemps(
   const datesA = datesCanoniques(textesA, A);
   const datesB = datesCanoniques(textesB, B);
 
+  // Un nombre de 1000 à 2100 sans séparateur de milliers est TOUJOURS une année : s'il change, il
+  // doit être dans une date canonique prouvée, sinon la correction est refusée.
+  const anneeDansBloc = blocs.some(
+    (b) =>
+      A.slice(b.a0, b.a1).some((k) => estAnneeProbable(k.t)) ||
+      B.slice(b.b0, b.b1).some((k) => estAnneeProbable(k.t)),
+  );
   const ligneTemporelle =
-    tempsA.size > 0 || tempsB.size > 0 || datesA.length > 0 || datesB.length > 0;
+    anneeDansBloc || tempsA.size > 0 || tempsB.size > 0 || datesA.length > 0 || datesB.length > 0;
   const touche = blocs.some(
     (b) => motTempsOuNombre(A, tempsA, b.a0, b.a1) || motTempsOuNombre(B, tempsB, b.b0, b.b1),
   );

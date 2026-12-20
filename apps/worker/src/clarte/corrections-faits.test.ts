@@ -2127,9 +2127,9 @@ describe("PR 56 quatrième passage : la porte du temps (D-190)", () => {
     ],
     [
       "quantité sans date, même mot",
-      "Elle compte 1500 élèves.",
-      "Elle compte 1950 élèves.",
-      [fait("e", "1950 élèves.")],
+      "Elle compte 500 élèves.",
+      "Elle compte 950 élèves.",
+      [fait("e", "950 élèves.")],
     ],
     [
       "nom propre loin d'une date inchangée",

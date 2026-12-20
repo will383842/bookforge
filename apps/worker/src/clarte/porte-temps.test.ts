@@ -65,10 +65,10 @@ describe("porteDuTemps : une fonction pure, une seule forme acceptée", () => {
   });
   it("sans mot du temps : un nombre ajouté doit être suivi du même mot dans un fait", () => {
     expect(
-      porteDuTemps("Il a 1500 élèves.", "Il a 1950 élèves.", "fr", faits("1950 élèves.")),
+      porteDuTemps("Il a 500 élèves.", "Il a 950 élèves.", "fr", faits("950 élèves.")),
     ).toBeNull();
     expect(
-      porteDuTemps("Il a 1500 élèves.", "Il a 1950 profs.", "fr", faits("1950 élèves.")),
+      porteDuTemps("Il a 500 élèves.", "Il a 950 profs.", "fr", faits("950 élèves.")),
     ).toContain(MSG);
   });
   it("les dates inchangées gardent leurs deux mots voisins", () => {
@@ -120,5 +120,70 @@ describe("PR 56 cinquième passage, point 1 : le fait subit la même rigueur que
   });
   it("un fait net, sans mot du temps, prouve toujours sa date", () => {
     expect(fr("Le salon a ouvert le 5 mai 2021.")).toBeNull();
+  });
+});
+
+describe("PR 56 cinquième passage, point 2 : 1000 à 2100 sans séparateur est une année", () => {
+  it.each([
+    ["de 1914 à 1917", "Il a servi de 1914 à 1917.", "Il a servi de 1914 à 1919.", "1919", "fr"],
+    [
+      "from 1914 to 1917",
+      "He served from 1914 to 1917.",
+      "He served from 1914 to 1919.",
+      "1919",
+      "en",
+    ],
+    [
+      "entre 1850 et 1860,",
+      "Né entre 1850 et 1860, il part.",
+      "Né entre 1850 et 1865, il part.",
+      "1865",
+      "fr",
+    ],
+    [
+      "La Constitution de 1958",
+      "La Constitution de 1958 pose.",
+      "La Constitution de 1962 pose.",
+      "1962",
+      "fr",
+    ],
+    [
+      "tiré en 1500 exemplaires",
+      "Tiré à 1500 exemplaires.",
+      "Tiré à 2000 exemplaires.",
+      "2000 exemplaires",
+      "fr",
+    ],
+    [
+      "1500 élèves vers 1950 élèves",
+      "Elle compte 1500 élèves.",
+      "Elle compte 1950 élèves.",
+      "1950 élèves",
+      "fr",
+    ],
+  ])("refuse : %s", (_nom, avant, apres, fait, langue) => {
+    expect(porteDuTemps(avant, apres, langue, faits(`${fait}.`))).toContain(MSG);
+  });
+  it("refuse une quantité dont le mot suivant est vide (point, fin de texte)", () => {
+    expect(porteDuTemps("Il en a 15.", "Il en a 16.", "fr", faits("Il en a 16."))).toContain(MSG);
+    expect(porteDuTemps("Il en a 15", "Il en a 16", "fr", faits("Il en a 16"))).toContain(MSG);
+  });
+  it("une quantité de moins de quatre chiffres, même mot, reste acceptée", () => {
+    expect(
+      porteDuTemps(
+        "Elle compte 150 élèves.",
+        "Elle compte 195 élèves.",
+        "fr",
+        faits("195 élèves."),
+      ),
+    ).toBeNull();
+    expect(
+      porteDuTemps(
+        "Elle compte 2 500 élèves.",
+        "Elle compte 2 950 élèves.",
+        "fr",
+        faits("2 950 élèves."),
+      ),
+    ).toBeNull();
   });
 });
