@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { ONGLETS_CONSOLE } from "@/lib/navigation";
 import { ActualisationDoucePage } from "./actualisation-ecran";
+import { BoutonReessayer } from "./bouton-reessayer";
 import { FILTRES, compterParFiltre, filtrerLivres, resumerCarte, type CleFiltre } from "./cartes";
 import { formaterDateHeure } from "./dates";
 import type { LectureLivres } from "./serveur";
@@ -95,6 +96,24 @@ function Liste({
         depuisCache={lecture.depuisCache || lecture.horsLigne}
       />
 
+      {lecture.illisibles.length > 0 && (
+        <section
+          role="group"
+          aria-label="Livres qui n'ont pas pu être lus"
+          data-testid="avis-illisibles"
+          className="flex flex-wrap items-center gap-3 rounded-[var(--radius-carte)] border-2 border-danger bg-danger-doux p-4"
+        >
+          <TriangleAlert aria-hidden className="size-6 shrink-0 text-danger" />
+          <p className="min-w-0 flex-1 text-base">
+            {lecture.illisibles.length === 1
+              ? "1 livre n'a pas pu être lu cette fois-ci."
+              : `${lecture.illisibles.length} livres n'ont pas pu être lus cette fois-ci.`}{" "}
+            La liste ci-dessous n'est pas complète. Tes autres livres restent lisibles.
+          </p>
+          <BoutonReessayer />
+        </section>
+      )}
+
       {total === 0 ? (
         <EtatVide
           titre="Aucun livre pour l'instant"
@@ -131,7 +150,7 @@ function Liste({
             </ul>
           </nav>
 
-          {visibles.length === 0 && lecture.illisibles.length === 0 ? (
+          {visibles.length === 0 && (lecture.illisibles.length === 0 || filtre !== "toutes") ? (
             <EtatVide
               titre="Aucun livre dans ce filtre"
               explication="Choisis un autre filtre pour voir tes livres."
@@ -208,9 +227,10 @@ function Liste({
                         {i.titre ?? "Un livre"}
                       </h2>
                       <p className="text-base">
-                        Ce livre ne s'ouvre pas pour le moment. Tes autres livres restent lisibles.
+                        Ce livre n'a pas pu être lu cette fois-ci. Tes autres livres restent
+                        lisibles.
                       </p>
-                      <p className="text-base text-encre-douce">Réessaie avec Actualiser.</p>
+                      <BoutonReessayer />
                     </section>
                   </li>
                 ))}

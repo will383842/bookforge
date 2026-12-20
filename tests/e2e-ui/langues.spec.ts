@@ -73,7 +73,7 @@ const EN_COURS = "/livre/ex-en-cours/langues";
 function surveillerConsole(page: Page): string[] {
   const erreurs: string[] = [];
   page.on("console", (m) => {
-    if (m.type() === "error") erreurs.push(m.text());
+    if (m.type() === "error" && !m.location().url.endsWith("/favicon.ico")) erreurs.push(m.text());
   });
   page.on("pageerror", (e) => erreurs.push(e.message));
   return erreurs;
@@ -152,6 +152,88 @@ test.describe("langues", () => {
       "215 caractères, 15 de trop (maximum 200)",
     );
     await expect(page.locator("#titre-es")).toHaveValue("x".repeat(215));
+  });
+
+  /** Choisit une langue, lance, confirme, puis relit l'état jusqu'à ce que `attendu` apparaisse. */
+  async function demanderEtSuivre(
+    page: Page,
+    langue: RegExp,
+    code: string,
+    attendu: string,
+  ): Promise<void> {
+    await page.getByTestId("ajouter-langue").click();
+    await page.getByLabel(langue).check();
+    await page
+      .getByTestId(`choix-${code}`)
+      .getByLabel(/Laisser l'outil proposer/)
+      .check();
+    await page.getByTestId("lancer-langues").click();
+    await page.getByRole("button", { name: "Oui, lancer" }).click();
+    await expect(page.getByTestId("etat-reponse-envoyee")).toContainText(
+      "En attente de prise en compte",
+    );
+    await expect(async () => {
+      const bouton = page.getByTestId("verifier-envoi");
+      if (await bouton.isVisible()) await bouton.click();
+      await expect(page.getByTestId(attendu)).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 15_000 });
+  }
+
+  test("demande refusée par le moteur : la raison s'affiche, jamais « acceptée »", async ({
+    page,
+  }) => {
+    const erreurs = surveillerConsole(page);
+    await page.goto(TERMINE);
+    await demanderEtSuivre(page, /néerlandais/i, "nl", "refus-maj");
+    await expect(page.getByTestId("refus-maj")).toContainText(
+      "Le moteur n'a pas pu prendre cette demande en compte pour ce livre.",
+    );
+    await expect(page.getByTestId("demande-acceptee")).toHaveCount(0);
+    await expect(page.getByTestId("etat-reponse-envoyee")).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await sansDebordement(page);
+    const texte = (await page.getByTestId("langues").innerText()).toLowerCase();
+    expect(texte).not.toMatch(/github\.com|api\.|\/home\/|undefined|\[object/);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("nouvelle demande après un refus : elle part avec son propre identifiant et est acceptée", async ({
+    page,
+  }) => {
+    const erreurs = surveillerConsole(page);
+    await page.goto(TERMINE);
+    await demanderEtSuivre(page, /néerlandais/i, "nl", "refus-maj");
+    // Même langue de nouveau : le refus est définitif, la demande repart (nouvel identifiant)
+    // et reçoit sa propre issue, sans être prise pour un doublon de la première.
+    await demanderEtSuivre(page, /néerlandais/i, "nl", "refus-maj");
+    // Une autre langue passe, et l'ancien refus disparaît.
+    await demanderEtSuivre(page, /portugais/i, "pt-BR", "demande-acceptee");
+    await expect(page.getByTestId("refus-maj")).toHaveCount(0);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("réseau coupé : envoi non parti, dit simplement, texte gardé, réessai sans doublon", async ({
+    page,
+    context,
+  }) => {
+    await page.goto(TERMINE);
+    await page.getByTestId("ajouter-langue").click();
+    await page.getByLabel(/espagnol/i).check();
+    await page.locator("#titre-es").fill("Cultivar un huerto pequeño");
+    await page.getByTestId("choix-es").getByLabel("Je valide ce titre.").check();
+    await page.getByTestId("lancer-langues").click();
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Oui, lancer" }).click();
+    const refus = page.getByTestId("refus-ajout");
+    await expect(refus).toContainText("Envoi impossible pour le moment. Rien n'est parti");
+    await expect(refus).not.toContainText(/fetch|https?:|undefined|Error|NetworkError/i);
+    // Rien n'a disparu : la demande et le titre saisi sont encore là.
+    await expect(page.locator("#titre-es")).toHaveValue("Cultivar un huerto pequeño");
+    await context.setOffline(false);
+    await page.getByTestId("lancer-langues").click();
+    await page.getByRole("button", { name: "Oui, lancer" }).click();
+    await expect(page.getByTestId("etat-reponse-envoyee")).toHaveCount(1);
+    await expect(page.getByTestId("refus-ajout")).toHaveCount(0);
   });
 
   test("390 px : aucun défilement horizontal, cibles tactiles", async ({ page }) => {

@@ -8022,7 +8022,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 
 ## D-181 — Écran « Langues » (3.8j)
 
-Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
+Choix et écarts : voir D-186, partie « Langues (3.8j) ».
 
 ## D-177 ter — Styles et papiers à source unique, Nouveau livre lit les Réglages (PR 31)
 
@@ -8039,3 +8039,83 @@ Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
 - **Pourquoi** : l'image est créée par l'auteur dans ChatGPT. La console doit dire quelle image est attendue, et refuser une image faite pour une ancienne demande.
 - **Règle** : ce n'est pas un quatrième accord. « À toi de jouer » porte un accord OU une image, jamais les deux.
 - **Impact** : les anciens états et les anciennes commandes restent lisibles. Le branchement et l'écran viennent avec 7.1-B.
+
+## D-186 — Finitions de la console : livre illisible, essais Langues, formats, décisions reportées
+
+**Quoi.**
+
+- _Mes livres_ : un livre GitHub que la source n'a pas pu lire (`problemes` de `listerIllisibles`, `listerLivres` inchangé) est dit à l'écran : avis en haut de la liste, sous TOUS les filtres, « N livre(s) n'a/n'ont pas pu être lu(s) cette fois-ci », « La liste ci-dessous n'est pas complète », avec « Réessayer » (relecture serveur, double clic sans effet). La carte d'erreur porte le même texte et le même bouton. Jamais une liste vide ou incomplète sans le dire.
+- _Langues_ : la source factice sait refuser APRÈS coup une demande d'ajout contenant une langue donnée (`languesRefuseesTardivement`, néerlandais en test). Essais ajoutés : refus avec sa raison, nouvelle demande après un refus (nouvel identifiant, autre langue acceptée), réseau coupé (« Rien n'est parti », saisie gardée, réessai sans doublon). Aucun défaut de code révélé. `langues.spec.ts` ignore le `favicon.ico` en 404, comme `mes-livres.spec.ts`.
+- _Formats_ : essais Playwright qui choisissent le poche 11 × 18 cm dans Nouveau livre (récapitulatif) et dans Réglages (enregistré, relu), à 390 px. « Trois formats » était faux : il y en a QUATRE avec le poche (corrigé dans la décision 7 ci-dessous).
+- Les notes de dossier de 3.8d (Nouveau livre) et de 3.8j (Langues) sont reportées ci-dessous, puis leurs fichiers supprimés.
+
+**Pourquoi.** Consignes d'écrans (règles 11 et 15) : pas de liste incomplète sans le dire, essais de refus et de hors ligne ; DECISIONS.md est le seul registre.
+
+**Impact.** apps/studio et tests/e2e-ui seulement. Aucun test affaibli.
+
+### Nouveau livre (3.8d, reporté)
+
+1. **Registres des types et des styles.** Le registre partagé (tâches 4a.1 et 4a.3) n'existe pas. `registres.ts` porte les six types et les cinq styles de `CORRECTIONS.md`. Chaque type est relié à un moule de `MOLD_KEYS` et les bornes de longueur sont gardées par un test contre `@bookforge/shared`. À remplacer, dans ce seul fichier, quand le registre existera.
+2. **Place d'Axion-IA.com.** L'écran la fait choisir (consigne 5), mais `commandeSchema` n'a qu'un booléen `mentionAxionIa`. La place est gardée dans le brouillon et montrée au récapitulatif avec la mention « la place n'est pas encore transmise au moteur ». Il faut un champ dans le contrat (`packages/shared`, zone à écrivain unique).
+3. **Titre au caractère près.** Le brouillon garde le titre tel quel. Seule la commande, par `commandeSchema`, retire les espaces au début et à la fin.
+4. **Estimation du coût.** Aucun estimateur n'existe. Repère de `moteur.md` : 35 à 70 $ pour 25 000 mots, marqué supposé, mis à l'échelle de la longueur. Affiché « estimation ». Le plafond reste le garde-fou.
+5. **Lancement non branché.** `lancementBranche()` renvoie `false` : ni `lib/source/actions.ts` (3.8b) ni `livre.yml` n'existent sur cette branche. Aucun bouton « Lancer le livre ». La commande `lancer` est déjà construite et validée (`construireCommandeLancer`, testée) : le branchement ajoutera seulement l'appel à `envoyerCommande` et passera le drapeau à `true`.
+6. **Identifiant de commande.** Créé une seule fois avec le brouillon (`idCommande`) et impossible à changer par l'enregistrement : double clic et nouvel essai ne font qu'une commande.
+7. **Format papier par défaut.** 5,5 × 8,5 pouces, proposé parmi QUATRE formats (poche 4,33 × 7,09 pouces = 11 × 18 cm, 5 × 8, 5,5 × 8,5, 6 × 9) ; la note d'origine disait « trois » avant l'ajout du poche. Le format habituel de Will est encore à confirmer (PLAN.md, « avant le premier vrai livre »).
+8. **Adresse de l'ancien formulaire.** `/nouveau` devient l'assistant ; l'ancien formulaire est à `/nouveau/ancien` (fichiers `formulaire.tsx` et `actions.ts` inchangés). Les tests `parcours.spec.ts` et `exigences-ux.spec.ts` ouvrent encore `/nouveau` pour l'ancien formulaire : ils ne sont pas dans la liste des fichiers autorisés et doivent viser `/nouveau/ancien` (à faire par l'orchestrateur ou 3.8k).
+9. **Contrôle de version des brouillons.** Comme les fiches auteur : un enregistrement venu d'un onglet qui connaît une version plus ancienne est refusé, le texte saisi reste, et « Garder mon texte » l'enregistre par-dessus.
+
+## Corrections de la relecture de la PR 36
+
+10. **Conflit entre deux onglets.** En conflit, plus aucun envoi (minuterie, « Continuer », départ de la page, démontage) : la version de l'autre onglet n'est adoptée qu'au clic sur « Garder mon texte », qui envoie TOUTES les réponses de l'écran. « Prendre l'autre version » recharge depuis le disque.
+11. **Enregistrement.** Choix : envoi immédiat. Texte : à la sortie du champ, sinon après 600 ms. Au départ de la page : `fetch` « keepalive » vers `/nouveau/enregistrer` (même contrôle que l'action, demande refusée si elle ne vient pas de la même origine) ; alerte `beforeunload` tant que quelque chose attend. Un lot de plus de 60 Ko ne part pas ainsi : l'alerte prend le relais.
+12. **Valeur refusée.** Le serveur trie champ par champ : les bonnes réponses sont enregistrées, les refusées sont nommées à l'écran (`refus`). Si TOUT est refusé, l'enregistrement échoue avec la phrase qui nomme les champs.
+13. **Lecture du disque.** « Absent » (le fichier n'existe pas), « abîmé » (contenu faux, mis de côté) et « indisponible » (le disque n'a pas répondu) sont trois cas distincts ; le troisième dit de réessayer, jamais que le brouillon a disparu.
+14. **Contrat.** Au récapitulatif, `verifierLancement` relit le brouillon SUR LE DISQUE et le passe dans `construireCommandeLancer` (donc `commandeSchema`). « Ton livre est prêt » n'est dit qu'après un « oui » ; sinon la raison est affichée.
+15. **Source unique des styles : à brancher après la fusion de la PR 30** (`packages/shared/src/questionnaire/styles.ts`). `registres.ts` reste la seule source locale d'ici là. Les clés de papier `5x8`, `5.5x8.5`, `6x9` sont celles de la PR 18 (le poche `4.33x7.09` s'y est ajouté ensuite). La lecture des Réglages (auteur, paiement, plafond et papier par défaut) se fera dans la PR 31, comme décidé.
+16. **Non fait** : `lancement.test.ts` reste figé sur `false` ; il sera complété quand l'envoi sera branché (tâche 3.3-b), avec le test « double clic et rechargement = une seule commande ».
+
+### Langues (3.8j, reporté)
+
+1. **Verrou** : l'ajout et la mise à jour exigent `empreinteLivre` non nulle ET l'état général
+   « terminé » (règle de `lib/source/commandes.ts`). Français fini mais livre encore au travail :
+   message distinct du message exact « Disponible quand le livre français est terminé ».
+2. **« Pas encore prête »** : le registre L1 ne porte aucun drapeau « moteur » ; le moteur
+   multilingue n'est pas branché. La logique accepte donc un ensemble `nonPretes` (vide
+   aujourd'hui) : ces langues sont visibles, non sélectionnables, jamais acceptées par
+   `preparerAjout`. À alimenter quand le moteur dira ce qu'il gère.
+3. **Alias** : l'exemple partagé stocke le norvégien sous `no`, le registre sous `nb`. Les doublons
+   se jugent sur le code canonique (`codeCanonique`). La commande envoie le code du registre.
+4. **Prix** : aucun prix estimé n'existe dans le contrat pour un ajout, ni nombre de lecteurs ni
+   durée. L'écran affiche « Prix estimé : non mesuré » et le plafond (20 $ par défaut, jamais
+   obligatoire de le garder). Le prix d'une mise à jour vient de `estimationMiseAJourCentimes`,
+   « non mesuré » si nul, jamais 0.
+5. **Titre traduit** : l'outil ne propose pas encore de titre. Will le saisit et coche « Je valide
+   ce titre », ou laisse l'outil le proposer (`titreTraduit: null`, à valider avant publication).
+6. **Plafond** : 0,01 $ à 1 000 $ par langue, centimes entiers, sans passer par un flottant.
+7. **Un identifiant par intention** : réutilisé tant que le contenu de la demande ne change pas ;
+   double clic bloqué par un verrou local en plus du verrou de la source.
+8. **Import relatif** `shared-pur.ts` : `@bookforge/shared` tire `node:fs` et casse la compilation
+   d'un composant client ; `packages/shared` (zone single-writer) n'a pas de sous-chemin pour
+   `langues.ts` et `console/commandes.ts`. Repli : import relatif de ces deux fichiers purs.
+
+Corrections de la relecture (PR 29) :
+
+- **Issue d'une commande** : lue dans `commandesTraitees` avec `lib/lecture/issue.ts` repris à
+  l'identique de 8f (aucune seconde logique). L'écran dit « Acceptée » ou « refusée avec la
+  raison » ; la logique est dans `suivi.ts` (pur, testé). Le module de 8f n'a pas été modifié.
+- **Identifiant** : un par intention, oublié dès que l'issue est connue (`Intentions`).
+- **« Pas encore prête »** : le registre L1 (`packages/shared/src/langues.ts`) ne porte aucun
+  drapeau « moteur prêt » ; la branche reste donc inatteignable dans l'écran réel, et le dit ici.
+- **Donnée ancienne** : date et heure complètes ; « GitHub injoignable » quand elle vient du
+  cache, « Pas d'internet » seulement si le réseau de l'utilisateur est coupé.
+- `apps/studio/package.json` : l'écart avec `lot-1-clarte` (`--hostname 127.0.0.1`, script
+  `connexion:github`) vient de la PR 24 (écoute locale) : gardé volontairement.
+- `shared-pur.ts` : l'import relatif reste une dette acceptée (pas de sous-chemin client-safe
+  dans `packages/shared`, zone single-writer).
+
+Non fait ou non branché :
+
+- **e2e** : les parcours de `tests/e2e-ui/langues.spec.ts` tournent sur la source factice depuis 3.8e ; issue acceptée, refus avec sa raison, nouvelle demande après refus et réseau coupé sont couverts (D-186).
+- Fiche d'une langue (texte face au français, couverture, Amazon, fichiers) : hors des cinq
+  points de 3.8j.
