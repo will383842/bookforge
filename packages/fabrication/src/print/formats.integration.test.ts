@@ -239,8 +239,12 @@ describe.each(TRIM_FORMAT_IDS)("gouttière au-delà de 150 pages, format %s (ren
       expect(gouttiereIn(pages)).toBe(attendue);
       const browser = await getRenderBrowser();
       const html = buildPrintHtml(LIVRE, new Map(), { format, pageCountOverride: pages });
-      const { geometrie } = await renderPrintPdf(browser, html);
+      const { geometrie, checks } = await renderPrintPdf(browser, html);
       expect(geometrie.length).toBeGreaterThan(4);
+      // Aucun contrôle rouge non plus aux paliers de gouttière 200 et 450 pages.
+      expect(
+        checks.filter((c) => !c.ok && c.blocking !== false).map((c) => `${c.check} — ${c.detail}`),
+      ).toEqual([]);
       for (const g of geometrie) {
         const interieur = g.page % 2 === 1 ? g.gaucheIn : g.droiteIn;
         expect(interieur, `gouttière page ${String(g.page)}`).toBeGreaterThan(
@@ -251,4 +255,31 @@ describe.each(TRIM_FORMAT_IDS)("gouttière au-delà de 150 pages, format %s (ren
     },
     240_000,
   );
+});
+
+describe("poche au-delà de 700 pages (rendu réel)", () => {
+  it("le contrôle d'empagement reste rouge et dit de choisir un format plus grand", async () => {
+    const browser = await getRenderBrowser();
+    const html = buildPrintHtml(LIVRE, new Map(), {
+      format: TRIM_FORMATS["4.33x7.09"],
+      pageCountOverride: 750,
+    });
+    const { checks } = await renderPrintPdf(browser, html);
+    const empagement = checks.find((c) => c.check.startsWith("empagement"));
+    expect(empagement?.ok).toBe(false);
+    expect(empagement?.detail).toContain("trop long pour le format poche");
+    expect(empagement?.detail).toContain("choisis un format plus grand");
+  }, 240_000);
+
+  it("à 700 pages, la colonne reste dans les bornes (50 signes au moins)", async () => {
+    const browser = await getRenderBrowser();
+    const html = buildPrintHtml(LIVRE, new Map(), {
+      format: TRIM_FORMATS["4.33x7.09"],
+      pageCountOverride: 700,
+    });
+    const { checks } = await renderPrintPdf(browser, html);
+    const empagement = checks.find((c) => c.check.startsWith("empagement"));
+    console.log(`SIGNES poche 700 pages: ${empagement?.detail ?? ""}`);
+    expect(empagement?.ok).toBe(true);
+  }, 240_000);
 });
