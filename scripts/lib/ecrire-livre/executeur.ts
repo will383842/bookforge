@@ -41,11 +41,38 @@ export function environnementGhSobre(env: Env): Record<string, string> {
   return sobre;
 }
 
-/** Même contrat que `RunCommand` de la sauvegarde, avec un environnement imposé. */
-export function creerExecuteur(env: Record<string, string>): RunCommand {
+/**
+ * Durée maximale d'une commande de la sauvegarde (PR 63, point 5). Un `gh`, un `docker` ou un `tar`
+ * qui ne rend jamais la main gèlerait le passage jusqu'à l'arrêt forcé, sans sauvegarde de fin.
+ */
+export const DELAIS_COMMANDES_MS: Readonly<Record<string, number>> = {
+  gh: 10 * 60_000,
+  docker: 15 * 60_000,
+  tar: 10 * 60_000,
+};
+const DELAI_DEFAUT_MS = 10 * 60_000;
+
+export interface OptionsExecuteur {
+  /** Durées par nom de commande (défaut : `DELAIS_COMMANDES_MS`, puis 10 minutes). */
+  delaisMs?: Readonly<Record<string, number>>;
+}
+
+/** Même contrat que `RunCommand` de la sauvegarde, avec un environnement imposé et une durée maximale. */
+export function creerExecuteur(
+  env: Record<string, string>,
+  executeur: OptionsExecuteur = {},
+): RunCommand {
+  const delais = executeur.delaisMs ?? DELAIS_COMMANDES_MS;
   return (command, args, options) =>
     new Promise((resolve) => {
       const enfant = spawn(command, [...args], { cwd: options.cwd, env, windowsHide: true });
+      const delai = delais[command] ?? DELAI_DEFAUT_MS;
+      let expire = false;
+      const minuteur = setTimeout(() => {
+        expire = true;
+        enfant.kill("SIGKILL");
+      }, delai);
+      minuteur.unref();
       let stdout = "";
       let stderr = "";
       let fichierFerme: Promise<void> = Promise.resolve();
@@ -64,8 +91,17 @@ export function creerExecuteur(env: Record<string, string>): RunCommand {
         stderr += `\n${e.message}`;
       });
       if (options.input !== undefined) enfant.stdin?.end(options.input);
-      enfant.on("error", (e) => resolve({ ok: false, stdout, stderr: e.message }));
+      const delaiDepasse = `${command} : durée maximale de ${Math.round(delai / 1000)} s dépassée, commande arrêtée.`;
+      enfant.on("error", (e) => {
+        clearTimeout(minuteur);
+        resolve({ ok: false, stdout, stderr: e.message });
+      });
       enfant.on("close", (code) => {
+        clearTimeout(minuteur);
+        if (expire) {
+          resolve({ ok: false, stdout, stderr: delaiDepasse });
+          return;
+        }
         fichierFerme.then(
           () => resolve({ ok: code === 0, stdout, stderr }),
           (e: Error) => resolve({ ok: false, stdout, stderr: `${stderr}\n${e.message}`.trim() }),

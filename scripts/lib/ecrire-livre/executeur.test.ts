@@ -1,7 +1,11 @@
 /** Les enfants de la sauvegarde ne reçoivent jamais une clé (tâche 3.2-b, D-194). */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   NOMS_SECRETS,
+  DELAIS_COMMANDES_MS,
   creerExecuteur,
   environnementGhSobre,
   environnementSansSecrets,
@@ -46,5 +50,45 @@ describe("environnement des processus enfants", () => {
     expect(r.stdout.trim()).toBe("oui:absente");
     const rate = await exec("sh", ["-c", "exit 3"], {});
     expect(rate.ok).toBe(false);
+  });
+});
+
+describe("PR 63 point 5 : durée maximale des commandes", () => {
+  const env = { PATH: process.env["PATH"] ?? "" };
+
+  it("`gh`, `docker` et `tar` ont une durée maximale par défaut", () => {
+    expect(Object.keys(DELAIS_COMMANDES_MS).sort()).toEqual(["docker", "gh", "tar"]);
+    for (const d of Object.values(DELAIS_COMMANDES_MS)) {
+      expect(d).toBeGreaterThan(0);
+      expect(d).toBeLessThanOrEqual(30 * 60_000);
+    }
+  });
+
+  it("une commande qui dépasse sa durée est tuée : échec net, message clair, sans attendre", async () => {
+    const exec = creerExecuteur(env, { delaisMs: { sleep: 150 } });
+    const debut = Date.now();
+    const r = await exec("sleep", ["30"], {});
+    expect(r.ok).toBe(false);
+    expect(r.stderr).toContain("sleep");
+    expect(r.stderr).toMatch(/durée maximale/);
+    expect(Date.now() - debut).toBeLessThan(5_000);
+  });
+
+  it("une commande rapide n'est pas touchée", async () => {
+    const exec = creerExecuteur(env, { delaisMs: { sh: 5_000 } });
+    const r = await exec("sh", ["-c", "echo ok"], {});
+    expect(r).toMatchObject({ ok: true, stdout: "ok\n" });
+  });
+
+  it("avec un fichier de sortie aussi : l'échec est dit", async () => {
+    const exec = creerExecuteur(env, { delaisMs: { sh: 150 } });
+    const dossier = await mkdtemp(join(tmpdir(), "bookforge-delai-"));
+    try {
+      const r = await exec("sh", ["-c", "sleep 30"], { stdoutFile: join(dossier, "sortie") });
+      expect(r.ok).toBe(false);
+      expect(r.stderr).toMatch(/durée maximale/);
+    } finally {
+      await rm(dossier, { recursive: true, force: true });
+    }
   });
 });
