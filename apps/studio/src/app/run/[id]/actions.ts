@@ -1,91 +1,38 @@
 "use server";
 
 /**
- * Les commandes du tableau de bord (docs/14 §2 : « Boutons : pause, voir les prompts
- * compilés, arrêter proprement »).
+ * Commandes d'un run ancien : ARRÊTER et METTRE EN PAUSE seulement (3.8k, D-178).
  *
- * Elles étaient `disabled` : trois boutons qui portaient le nom d'une action et ne la
- * faisaient pas. Un bouton grisé sans explication est une promesse rompue à chaque regard.
- *
- * « Arrêter proprement » est la seule action DESTRUCTIVE du Studio : docs/14 §1 exige une
- * confirmation pour celles-ci, et elle est côté client, dans le composant. Ici, on vérifie
- * ce que le client ne peut pas garantir : que le run existe et qu'il est encore arrêtable.
+ * La reprise relance une dépense : elle est refusée par `commanderUnRunAncien`, quel que soit
+ * l'état. La logique (et ses tests) vit dans `lib/source/gestes-anciens.ts` ; ici, seulement les
+ * vraies lectures et la pose de la commande.
  */
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
-import { poserCommande, prisma } from "@/lib/donnees";
+import { poserCommande, prisma } from "../../../lib/donnees";
+import { commanderUnRunAncien, type ResultatGeste } from "../../../lib/source/gestes-anciens";
 
-const commandeSchema = z
-  .object({
-    runId: z.string().min(1),
-    geste: z.enum(["pause", "reprise", "arret"]),
-  })
-  .strict();
-
-export type ResultatCommandeRun = { erreur?: string; message?: string };
-
-/** Ce qu'on peut demander à un run selon son état — le reste n'aurait aucun sens. */
-const GESTES_POSSIBLES: Record<string, ("pause" | "reprise" | "arret")[]> = {
-  running: ["pause", "arret"],
-  paused_quota: ["arret"],
-  paused_user: ["reprise", "arret"],
-  // `failed` n'est pas une fin : la reprise après correction rouvre le run là où il est
-  // tombé, sans repayer les étapes acquises (docs/06 §5). Sans cette ligne, la reprise
-  // existerait dans le worker et aucun bouton ne l'atteindrait.
-  failed: ["reprise"],
-};
+export type ResultatCommandeRun = ResultatGeste;
 
 export async function commanderLeRun(
   _precedent: ResultatCommandeRun | undefined,
   donnees: FormData,
 ): Promise<ResultatCommandeRun> {
-  const parse = commandeSchema.safeParse({
-    runId: donnees.get("runId"),
-    geste: donnees.get("geste"),
-  });
-  if (!parse.success) {
-    return { erreur: "La commande n'a pas pu être enregistrée." };
+  const resultat = await commanderUnRunAncien(
+    {
+      lireRun: (runId) =>
+        prisma().pipelineRun.findUnique({
+          where: { id: runId },
+          select: { id: true, bookId: true, status: true },
+        }),
+      poserCommande: (commande) => poserCommande(commande),
+      restaurer: () => Promise.reject(new Error("non applicable")),
+    },
+    { runId: donnees.get("runId"), geste: donnees.get("geste") },
+  );
+  if (resultat.message !== undefined) {
+    const runId = donnees.get("runId");
+    if (typeof runId === "string") revalidatePath(`/run/${runId}`);
   }
-
-  try {
-    const run = await prisma().pipelineRun.findUnique({
-      where: { id: parse.data.runId },
-      select: { id: true, bookId: true, status: true },
-    });
-    if (run === null) return { erreur: "Cette génération n'existe pas." };
-
-    const possibles = GESTES_POSSIBLES[run.status] ?? [];
-    if (!possibles.includes(parse.data.geste)) {
-      return {
-        erreur: `Cette génération est « ${run.status} » : ce geste ne s'y applique pas. Rechargez la page.`,
-      };
-    }
-
-    await poserCommande({
-      command:
-        parse.data.geste === "pause"
-          ? "pause-run"
-          : parse.data.geste === "reprise"
-            ? "resume-run"
-            : "cancel-run",
-      bookId: run.bookId,
-      runId: run.id,
-    });
-    revalidatePath(`/run/${run.id}`);
-  } catch (erreur) {
-    return {
-      erreur:
-        erreur instanceof Error
-          ? `La commande n'a pas pu être enregistrée : ${erreur.message}`
-          : "La commande n'a pas pu être enregistrée.",
-    };
-  }
-
-  return {
-    message:
-      parse.data.geste === "arret"
-        ? "Arrêt demandé. Le worker terminera l'étape en cours puis s'arrêtera — rien n'est perdu."
-        : "Demande enregistrée. Le worker la prendra à son prochain passage.",
-  };
+  return resultat;
 }

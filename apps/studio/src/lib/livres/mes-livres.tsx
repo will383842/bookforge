@@ -59,7 +59,7 @@ export function MesLivres({
 
       <p>
         <Link
-          href={"/?vue=anciens" as Route}
+          href={"/anciens" as Route}
           data-testid="entree-anciens-livres"
           className="inline-flex min-h-11 items-center font-bold text-accent-fort underline underline-offset-4"
         >

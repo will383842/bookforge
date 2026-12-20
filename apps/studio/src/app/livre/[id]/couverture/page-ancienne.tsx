@@ -167,11 +167,17 @@ export async function OngletCouvertureAncien({
             qu'après avoir regardé celle qu'on a. Le placer en tête inviterait à écraser
             avant d'avoir vu.
           */}
-          <ImporterFond
-            bookId={id}
-            editionId={edition.id}
-            libelleEdition={`${nomDeLangue(edition.language).toLowerCase()} · ${edition.versionLabel}`}
-          />
+          {livre?.archive === true ? (
+            <p className="text-sm text-encre-douce" data-testid="couverture-archivee">
+              Ce livre est archivé. Restaure-le pour changer sa couverture.
+            </p>
+          ) : (
+            <ImporterFond
+              bookId={id}
+              editionId={edition.id}
+              libelleEdition={`${nomDeLangue(edition.language).toLowerCase()} · ${edition.versionLabel}`}
+            />
+          )}
 
           {composition !== null && Object.keys(composition.fichiers).length > 0 && (
             <Carte>

@@ -706,18 +706,22 @@ export interface EnteteLivre {
   statut: string;
   /** Le run en cours, s'il y en a un — le bouton « suivre la génération ». */
   runEnCours: string | null;
+  archive: boolean;
 }
 
 /** L'en-tête de l'atelier : ce que la coque affiche pour les neuf onglets. */
 export async function enteteLivre(bookId: string): Promise<EnteteLivre | null> {
   const db = prisma();
+  // Un livre ARCHIVÉ s'ouvre encore (cf. `chargerLivre`) : sans cela la page répond 404 et le
+  // bouton « Restaurer » (3.8k, D-178) devient inatteignable.
   const livre = await db.book.findFirst({
-    where: { id: bookId, deletedAt: null },
+    where: { id: bookId },
     select: {
       id: true,
       title: true,
       subtitle: true,
       status: true,
+      deletedAt: true,
       persona: { select: { penName: true } },
       mold: { select: { name: true } },
       runs: {
@@ -737,6 +741,7 @@ export async function enteteLivre(bookId: string): Promise<EnteteLivre | null> {
     moule: livre.mold.name,
     statut: livre.status,
     runEnCours: livre.runs[0]?.id ?? null,
+    archive: livre.deletedAt !== null,
   };
 }
 

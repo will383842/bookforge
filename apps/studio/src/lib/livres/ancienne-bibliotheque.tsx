@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  AppelAAgir,
   Badge,
   Bouton,
   Carte,
   EtatVide,
-  BandeauErreur,
   Progression,
   VignetteCouverture,
 } from "@/components/ui";
-import { BookPlus, Library, PenLine, RefreshCw, Sparkles, Trash2 } from "lucide-react";
-import { Reparer } from "@/components/reparer";
+import { BookPlus, Library, PenLine, Trash2 } from "lucide-react";
 import { StatutLivreBadge } from "@/components/statut-livre";
 import {
   listerLaCorbeilleDuStudio,
@@ -20,10 +19,10 @@ import {
   type CarteLivre,
   type RepriseEnCours,
 } from "@/lib/donnees";
-import { rappelsDeLaBibliotheque } from "@/lib/donnees-mises-a-jour";
-import { libelleEdition, libelleTypeDeRun, nomDeLangue } from "@/lib/libelles";
-import type { EtatRappel } from "@/lib/rappels";
+import { libelleEdition, nomDeLangue } from "@/lib/libelles";
 import { FiltreLangue, LanguesDuLivre } from "@/app/filtre-langue";
+import { lireBaseLocale } from "@/lib/source/local";
+import { phraseDeReprise } from "@/lib/source/textes-anciens";
 
 /**
  * L'ANCIENNE BIBLIOTHÈQUE, déplacée ici par 3.8e (docs/14 §2). Elle liste les anciens livres de la
@@ -42,28 +41,18 @@ export async function AncienneBibliotheque({
 }: {
   langue?: string | undefined;
 }): Promise<ReactNode> {
-  let livres: CarteLivre[];
-  let reprises: RepriseEnCours[];
-  /** Les rappels programmés échus (docs/15 §3) — le badge « mise à jour disponible ». */
-  let rappels: Map<string, EtatRappel>;
-  let corbeille: { id: string; title: string; deletedAt: Date }[];
-  try {
-    [livres, reprises, rappels, corbeille] = await Promise.all([
-      listerLivres(),
-      reprisesEnCours(),
-      rappelsDeLaBibliotheque(),
-      listerLaCorbeilleDuStudio(),
-    ]);
-  } catch {
-    // Exigence UX 4 : cause en français simple + action de réparation en UN bouton.
+  // Lecture seule (3.8k, D-178) : base éteinte = un message simple, jamais une erreur brute.
+  const lecture = await lireBaseLocale(() =>
+    Promise.all([listerLivres(), reprisesEnCours(), listerLaCorbeilleDuStudio()]),
+  );
+  if (!lecture.ok) {
     return (
-      <BandeauErreur
-        cause="La base de données ne répond pas."
-        reparation="Les services Docker sont probablement arrêtés. `bookforge up` les relance et recrée ce qui manque."
-        action={<Reparer commande="bookforge up" libelle="Copier la commande de réparation" />}
-      />
+      <AppelAAgir titre="La base des anciens livres est éteinte" ton="calme" testid="base-eteinte">
+        <p>{lecture.message}</p>
+      </AppelAAgir>
     );
   }
+  const [livres, reprises, corbeille] = lecture.valeur;
 
   /**
    * LE FILTRE DE LANGUE (D-100). Les langues viennent des livres RÉELS, jamais d'une liste
@@ -102,16 +91,19 @@ export async function AncienneBibliotheque({
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-edition text-3xl font-semibold tracking-tight">Bibliothèque</h1>
+          <h1 className="font-edition text-3xl font-semibold tracking-tight">Anciens livres</h1>
           {/* Le compte parle de VERSIONS, puisque la grille en montre une par carte : dire
               « 1 livre » devant deux vignettes serait un compte faux. Le nombre de livres
               suit, parce que c'est lui qui dit ce qu'on a écrit. */}
           <p className="mt-1 text-encre-douce">
             {livres.length === 0
-              ? "Aucun livre pour l'instant."
+              ? "Aucun ancien livre."
               : langueActive === null
                 ? `${versionsVisibles} version${versionsVisibles > 1 ? "s" : ""} — ${livres.length} livre${livres.length > 1 ? "s" : ""} dans l'atelier.`
                 : `${versionsVisibles} version${versionsVisibles > 1 ? "s" : ""} en ${nomDeLangue(langueActive).toLowerCase()}, sur ${livres.length} livre${livres.length > 1 ? "s" : ""}.`}
+          </p>
+          <p className="mt-1 text-encre-douce" data-testid="note-lecture-seule">
+            Lecture seule : tu peux lire et télécharger, rien ne se lance ni ne se modifie ici.
           </p>
         </div>
         <Link href="/nouveau" data-testid="lien-nouveau-livre">
@@ -130,11 +122,11 @@ export async function AncienneBibliotheque({
       ) : visibles.length === 0 ? (
         <EtatVide
           titre={`Aucun livre en ${nomDeLangue(langueActive ?? "").toLowerCase()}`}
-          explication="Un livre reçoit son édition traduite au moment où vous lancez la traduction, depuis son onglet « Traduction »."
+          explication="Aucun ancien livre n'a d'édition dans cette langue. Les anciens livres se lisent et se téléchargent, rien ne s'y lance."
           icone={Library}
         />
       ) : (
-        <Grille livres={visibles} rappels={rappels} langue={langueActive} />
+        <Grille livres={visibles} langue={langueActive} />
       )}
 
       {/* LA CORBEILLE (docs/18 §4). Repliée et en bas : elle ne doit pas peser sur la
@@ -161,14 +153,14 @@ export async function AncienneBibliotheque({
                   </span>
                 </span>
                 <Link href={`/livre/${livre.id}`} data-testid={`corbeille-${livre.id}`}>
-                  <Bouton variante="discret">Ouvrir pour restaurer</Bouton>
+                  <Bouton variante="discret">Ouvrir</Bouton>
                 </Link>
               </li>
             ))}
           </ul>
           <p className="mt-3 text-sm text-encre-douce">
-            Rien n'est effacé tant que vous ne videz pas la corbeille :{" "}
-            <code>bookforge corbeille --vider --yes</code> — une sauvegarde est faite avant.
+            Rien n'est effacé ici. Tu peux restaurer un livre depuis sa page ; la corbeille ne se
+            vide qu'en ligne de commande, avec une sauvegarde avant.
           </p>
         </details>
       )}
@@ -180,9 +172,8 @@ export async function AncienneBibliotheque({
  * LA BANNIÈRE DE REPRISE (exigence UX 3) : « fermer l'app pendant une génération est SANS
  * CONSÉQUENCE — bannière de reprise au retour ».
  *
- * Elle ne relance rien : le worker n'a jamais cessé de travailler (docs/02 §2). Elle
- * DIT que le travail a continué et rouvre le suivi — c'est la seule chose qui manquait à
- * l'utilisateur pour le savoir, et sans elle l'exigence serait vraie sans être vérifiable.
+ * Elle ne relance rien et ne promet aucun geste fermé (3.8k) : elle montre les générations
+ * en cours et rouvre le suivi, en lecture seule.
  */
 function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactNode {
   return (
@@ -194,7 +185,7 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
         {reprises.length === 1
           ? "Une génération est en cours."
           : `${reprises.length} générations sont en cours.`}{" "}
-        Elles ont continué pendant que l'application était fermée.
+        Elles sont affichées en lecture seule : rien ne se lance ici.
       </p>
       <ul className="space-y-2">
         {reprises.map((reprise) => (
@@ -210,16 +201,9 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
                   : `en pause quota, reprise à ${reprise.reprise.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`}
               </span>
             )}
-            {/* Trois attentes derrière `paused_user`, trois phrases. « Vous l'avez
-                demandée » sur un livre TERMINÉ arrêté au point de contrôle était faux :
-                personne ne l'avait demandée, et c'est le livre qui attendait son auteur. */}
             {reprise.statut === "paused_user" && (
-              <span className="text-encre-douce">
-                {reprise.nature === "validation"
-                  ? "terminé — attend votre validation"
-                  : reprise.nature === "arbitrage"
-                    ? "arrêté — un verdict à trancher"
-                    : "en pause — vous l'avez demandée"}
+              <span className="text-encre-douce" data-testid="phrase-reprise">
+                {phraseDeReprise(reprise.statut, reprise.nature)}
               </span>
             )}
             <Link
@@ -227,7 +211,7 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
               data-testid="lien-reprise"
               className="text-accent underline"
             >
-              Reprendre le suivi →
+              Voir le suivi →
             </Link>
           </li>
         ))}
@@ -236,52 +220,14 @@ function BanniereDeReprise({ reprises }: { reprises: RepriseEnCours[] }): ReactN
   );
 }
 
-/** Le premier lancement : trois cartes qui expliquent, pas un vide (docs/14 §1). */
+/** Base vide : un état clair, pas une invitation à lancer depuis l'ancien chemin. */
 function PremierLancement(): ReactNode {
-  const etapes = [
-    {
-      icone: BookPlus,
-      titre: "1 — Vous collez un titre",
-      texte:
-        "Trois questions, soixante secondes. Les choix ont des défauts intelligents : vous pouvez tout garder.",
-    },
-    {
-      icone: Library,
-      titre: "2 — L'usine écrit et juge",
-      texte:
-        "Recherche, plan, chapitres, Tribunal de dix-sept juges, visuels, couverture, fabrication. Vous suivez la timeline, ou vous fermez l'app.",
-    },
-    {
-      icone: Sparkles,
-      titre: "3 — Vous validez",
-      texte:
-        "Une lecture guidée de trente minutes : l'essentiel du livre, les faits critiques, la couverture en situation. Puis vous décidez.",
-    },
-  ];
   return (
-    <div className="space-y-6" data-testid="premier-lancement">
-      <div className="grid gap-4 md:grid-cols-3">
-        {etapes.map((etape) => (
-          <Carte key={etape.titre} className="space-y-2">
-            <etape.icone aria-hidden className="size-5 text-accent" />
-            <h2 className="font-edition text-lg">{etape.titre}</h2>
-            <p className="text-sm text-encre-douce">{etape.texte}</p>
-          </Carte>
-        ))}
-      </div>
-      <EtatVide
-        titre="Commencez par un titre"
-        explication="C'est la seule chose obligatoire. Tout le reste a un défaut raisonnable que vous pourrez changer plus tard."
-        icone={Sparkles}
-        action={
-          <Link href="/nouveau">
-            <Bouton icone={BookPlus} taille="grand">
-              Créer mon premier livre
-            </Bouton>
-          </Link>
-        }
-      />
-    </div>
+    <EtatVide
+      titre="Aucun ancien livre"
+      explication="La base locale ne contient aucun livre. Les nouveaux livres se lancent depuis « Nouveau livre » et se suivent dans « Mes livres »."
+      icone={Library}
+    />
   );
 }
 
@@ -298,11 +244,9 @@ function PremierLancement(): ReactNode {
  */
 function Grille({
   livres,
-  rappels,
   langue,
 }: {
   livres: CarteLivre[];
-  rappels: Map<string, EtatRappel>;
   /** La langue filtrée, ou `null` pour toutes. */
   langue: string | null;
 }): ReactNode {
@@ -331,8 +275,6 @@ function Grille({
       data-testid="grille-livres"
     >
       {cartes.map(({ livre, langue: langueCarte }) => {
-        const rappel = rappels.get(livre.id);
-        const echu = rappel !== undefined && rappel.echu && rappel.kindPropose !== null;
         const avancement =
           livre.motsObjectif === 0 ? 0 : Math.min(1, livre.motsEcrits / livre.motsObjectif);
         const edition = langueCarte === null ? undefined : livre.editionParLangue[langueCarte];
@@ -348,23 +290,6 @@ function Grille({
                       pas encore composée retombe sur celle du livre — montrer un cadre
                       vide serait pire. */}
                   <VignetteCouverture titre={livre.title} image={couverture} />
-                  {/* Le badge de mise à jour est POSÉ sur la couverture : c'est le seul
-                    statut qui appelle une action, il doit se voir sans lire la carte. */}
-                  {/* Le libellé est celui de docs/15 §3, mot pour mot : « mise à jour
-                    disponible ». Je l'avais raccourci en « À mettre à jour » pour tenir sur
-                    la vignette — le test l'a rattrapé, et il avait raison. Un libellé
-                    contractuel ne se raccourcit pas pour des raisons de mise en page ; c'est
-                    la mise en page qui s'adapte, ici en bandeau de pied de vignette. */}
-                  {echu && (
-                    <Badge
-                      ton="alerte"
-                      icone={RefreshCw}
-                      className="absolute inset-x-2 bottom-2 justify-center shadow-sm"
-                      data-testid={`badge-maj-${livre.id}`}
-                    >
-                      Mise à jour disponible
-                    </Badge>
-                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -428,27 +353,6 @@ function Grille({
                 </div>
               </Carte>
             </Link>
-
-            {/* LE BOUTON DU RUN ADAPTÉ (docs/15 §3). HORS de la carte cliquable : un lien
-              dans un lien n'est ni valide en HTML ni atteignable au clavier, et docs/14 §3.6
-              fait de la navigation clavier une exigence contractuelle.
-
-              Il ne lance rien : il MÈNE au menu « Mettre à jour ». « Jamais de lancement
-              automatique — c'est vous qui déclenchez, quota oblige » : un bouton qui
-              déclencherait depuis l'accueil dépenserait une fenêtre sur un clic mal placé. */}
-            {echu && rappel !== undefined && rappel.kindPropose !== null && (
-              <Link
-                href={{
-                  pathname: `/livre/${livre.id}/mises-a-jour`,
-                  query: { kind: rappel.kindPropose },
-                }}
-                data-testid={`bouton-maj-${livre.id}`}
-              >
-                <Bouton variante="secondaire" taille="petit" icone={RefreshCw} className="w-full">
-                  {libelleTypeDeRun(rappel.kindPropose)}
-                </Bouton>
-              </Link>
-            )}
           </li>
         );
       })}

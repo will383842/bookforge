@@ -184,11 +184,11 @@ test("« Anciens livres » mène à l'ancienne liste, sans mélanger les nouveau
 }) => {
   await page.goto("/");
   await page.getByTestId("entree-anciens-livres").click();
-  await expect(page).toHaveURL(/vue=anciens/);
+  await expect(page).toHaveURL(/\/anciens$/);
   await expect(page.getByTestId("retour-mes-livres")).toBeVisible();
   await expect(page.getByTestId("carte-ex-termine")).toHaveCount(0);
   // La base est éteinte ici : message simple en français, la coque reste.
-  await expect(page.getByTestId("bandeau-erreur")).toContainText("base de données");
+  await expect(page.getByTestId("base-eteinte")).toContainText("ne répond pas");
   await expect(page.getByTestId("navigation-principale")).toBeVisible();
 });
 
@@ -203,7 +203,7 @@ test("au clavier : on atteint une carte et on l'ouvre avec Entrée", async ({ pa
 test.describe("téléphone, 390 px", () => {
   test.use({ viewport: { width: 390, height: 800 } });
   test("aucun défilement horizontal, filtres et cartes lisibles", async ({ page }) => {
-    for (const route of ["/", "/?filtre=a_toi_de_jouer", "/?vue=anciens"]) {
+    for (const route of ["/", "/?filtre=a_toi_de_jouer", "/anciens"]) {
       await page.goto(route);
       const ecart = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

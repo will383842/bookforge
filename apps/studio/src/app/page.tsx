@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Route } from "next";
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AppelAAgir } from "@/components/ui";
 import { AncienneBibliotheque } from "@/lib/livres/ancienne-bibliotheque";
 import { filtreValide } from "@/lib/livres/cartes";
@@ -24,19 +24,12 @@ export default async function MesLivresPage({
 }): Promise<ReactNode> {
   const { filtre, vue, langue } = await searchParams;
 
-  // `?langue=` est le filtre de l'ancienne bibliothèque : il reste dans sa vue.
+  // Les anciens livres ont leur écran, en lecture seule (3.8k). Les anciens liens y mènent.
   if (vue === "anciens" || langue !== undefined) {
-    return (
-      <div className="space-y-6">
-        <Link
-          href={"/" as Route}
-          data-testid="retour-mes-livres"
-          className="text-base font-bold text-accent-fort underline underline-offset-4"
-        >
-          ← Mes livres
-        </Link>
-        <AncienneBibliotheque langue={langue} />
-      </div>
+    redirect(
+      langue === undefined
+        ? "/anciens"
+        : (`/anciens?langue=${encodeURIComponent(langue)}` as Route),
     );
   }
 

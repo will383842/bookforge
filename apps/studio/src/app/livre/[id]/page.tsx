@@ -8,8 +8,6 @@ import { libellePiece } from "@/lib/libelles";
 import { origineEffective } from "@/lib/livres/serveur";
 import { Archiver } from "./archiver";
 import { Diff } from "./diff";
-import { Editeur } from "./editeur";
-import { Regenerer } from "./regenerer";
 
 export const dynamic = "force-dynamic";
 
@@ -34,20 +32,21 @@ export default async function OngletManuscrit({
   const { id } = await params;
   // Un livre GitHub n'a pas de manuscrit dans la base locale : son accueil est le suivi.
   if ((await origineEffective(id)) === "github") redirect(`/livre/${id}/suivi` as Route);
-  const [pieces, qualite, livre] = await Promise.all([
+  const [pieces, qualite, etatArchive] = await Promise.all([
     chargerPieces(id, "fr"),
     chargerQualite(id),
-    // Seulement l'état d'archivage : la carte du livre est déjà chargée par le layout, et
-    // la recharger entière ici doublerait une requête lourde pour un booléen.
     etatDArchivage(id),
   ]);
 
   if (pieces.length === 0) {
     return (
-      <EtatVide
-        titre="Le manuscrit n'est pas encore écrit"
-        explication="La génération produit les pièces une par une : préambule, introduction, chapitres, conclusion. Elles apparaîtront ici au fur et à mesure."
-      />
+      <div className="space-y-6">
+        <EtatVide
+          titre="Le manuscrit n'est pas encore écrit"
+          explication="La génération produit les pièces une par une : préambule, introduction, chapitres, conclusion. Elles apparaîtront ici au fur et à mesure."
+        />
+        <Archiver bookId={id} archive={etatArchive.archive} />
+      </div>
     );
   }
 
@@ -181,31 +180,12 @@ export default async function OngletManuscrit({
                     />
                   );
                 })()}
-
-              {/* L'ÉDITEUR (docs/14 §2, docs/06 §5). Il vient AVANT « régénérer » : corriger
-                  soi-même ne coûte rien, régénérer coûte du quota — et l'ordre des boutons
-                  est une recommandation qui ne se dit pas. */}
-              {piece.currentVersion !== null && (
-                <Editeur
-                  bookId={id}
-                  chapterId={piece.id}
-                  contenu={piece.currentVersion.content}
-                  numeroVersion={piece.currentVersion.number}
-                  producedBy={piece.currentVersion.producedBy}
-                />
-              )}
-
-              {piece.kind === "chapitre" && (
-                <Regenerer bookId={id} position={piece.position} titre={piece.title} />
-              )}
             </article>
           );
         })}
       </div>
-
-      {/* La corbeille (docs/18 §4). En BAS de page et non dans l'en-tête : on ouvre un
-          livre pour le lire, pas pour l'archiver. */}
-      <Archiver bookId={id} archive={livre.archive} />
+      {/* Restaurer un livre archivé : seul geste de la corbeille qui reste (D-178). */}
+      <Archiver bookId={id} archive={etatArchive.archive} />
     </div>
   );
 }

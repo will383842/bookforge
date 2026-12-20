@@ -14,7 +14,6 @@ import {
 import { lireCouverture } from "@/lib/couverture";
 import { Apercu } from "@/components/apercu";
 import { libelleEdition } from "@/lib/libelles";
-import { Decision } from "./decision";
 
 export const dynamic = "force-dynamic";
 
@@ -96,11 +95,6 @@ export default async function PointDeControle({
 
   const couverture = edition.covers[0];
   const composition = lireCouverture(couverture?.layers);
-
-  const cibles = piecesFr.map((piece) => ({
-    valeur: piece.id,
-    libelle: `${piece.title} (${piece.kind})`,
-  }));
 
   return (
     <div className="space-y-12" data-testid="ecran-checkpoint">
@@ -376,13 +370,6 @@ export default async function PointDeControle({
           </ul>
         </Carte>
       </section>
-
-      <Decision
-        bookId={id}
-        editionId={edition.id}
-        cibles={cibles}
-        dejaDecide={edition.status === "awaiting_review" ? null : edition.status}
-      />
     </div>
   );
 }

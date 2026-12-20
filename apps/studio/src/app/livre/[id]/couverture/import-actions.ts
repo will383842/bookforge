@@ -107,9 +107,13 @@ export async function importerFondCouverture(
     const db = prisma();
     const edition = await db.edition.findFirst({
       where: { id: editionId, bookId },
-      select: { id: true },
+      select: { id: true, book: { select: { deletedAt: true } } },
     });
     if (edition === null) return { erreur: "Édition introuvable pour ce livre." };
+    // Un livre archivé ne reçoit plus rien : le refus tombe avant toute écriture.
+    if (edition.book.deletedAt !== null) {
+      return { erreur: "Ce livre est archivé. Restaure-le avant de changer sa couverture." };
+    }
 
     const design = await db.coverDesign.findFirst({
       where: { editionId: edition.id },
