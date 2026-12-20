@@ -665,6 +665,59 @@ describe("reprise du juge d'image (PR 61, point 1)", () => {
   }, 240_000);
 });
 
+describe("régénération impossible : elle compte un essai, retrait après trois seulement (PR 61, 2e passage, point 3)", () => {
+  const impossible = () => {
+    const brut = JSON.parse(JSON.stringify(lire("I2-clarte-regle.json")));
+    brut.schema.etapes[0].titre.texte =
+      "Un titre bien trop long pour tenir dans la colonne. ".repeat(12);
+    return brut;
+  };
+  const autreCle = () => ({ ...(lire("I2-clarte-regle.json") as object), figKey: "autre-cle" });
+
+  it("un dessin impossible, puis un bon dessin accepté : rien n'est retiré", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre regen impossible");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    const regens = [impossible, () => lire("I2-clarte-regle.json")];
+    let r = 0;
+    const { gateway, appels } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: regens[r++]!() }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const res = (await runJ11Control({ ...deps, gateway }, runId, c5)) as { retires?: string[] };
+    expect(res.retires).toEqual([]);
+    expect(appels.filter((a) => a.promptKey === "I2-concepteur-schema")).toHaveLength(2);
+    const asset = await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } });
+    expect(asset.type).toBe("schema");
+    expect(asset.approved).toBe(true);
+  }, 240_000);
+
+  it("trois essais impossibles de suite : retrait, et le compte survit à la coupure", async (ctx) => {
+    const client = exige(ctx, prisma, "base");
+    const { runId, deps, etape, bookId } = await livreAvecRegle(client, "Livre regen trois");
+    await semerVerdict(client, runId, REGLE, 1, false);
+    const mauvais = [autreCle, impossible];
+    let m = 0;
+    const { gateway, appels } = passerelle((appel) =>
+      appel.promptKey === "I2-concepteur-schema"
+        ? { ok: true, data: mauvais[m++]!() }
+        : { ok: true, data: verdict(REGLE, true) },
+    );
+    const { ctx: c5 } = await buildContext({ ...deps, gateway }, runId, etape("I5"));
+    const res = (await runJ11Control({ ...deps, gateway }, runId, c5)) as { retires?: string[] };
+    // Verdict 1 (semé) + deux essais impossibles = trois essais : retrait.
+    expect(appels.filter((a) => a.promptKey === "I2-concepteur-schema")).toHaveLength(2);
+    expect(appels.filter((a) => a.promptKey === "I5-juge-visuel")).toHaveLength(0);
+    expect(res.retires).toEqual([REGLE]);
+    expect(await client.verdict.count({ where: { runId, targetId: REGLE } })).toBe(3);
+    expect((await client.asset.findFirstOrThrow({ where: { bookId, figKey: REGLE } })).type).toBe(
+      "schema_ecarte",
+    );
+  }, 240_000);
+});
+
 describe("une figure écartée ne revient pas (PR 61, point 2)", () => {
   /** Le livre avec « règle » rendue puis retirée (trois refus), message retenu. */
   async function livreAvecRegleEcartee(client: PrismaClient, titre: string) {

@@ -668,7 +668,7 @@ async function regenererSchemaClarte(
   brief: string | undefined,
   /** Clé distincte par essai : la régénération 1 et la 2 ne se confondent jamais au journal. */
   suffixeCle: string,
-): Promise<"ok" | "refus"> {
+): Promise<"ok" | "refus" | { impossible: string }> {
   const template = deps.templates.get("I2-concepteur-schema");
   if (template === undefined || asset.figKey === null) {
     throw new BookForgeError(
@@ -738,11 +738,18 @@ async function regenererSchemaClarte(
     );
   }
   const sortie = result.data as SortieSchema;
-  if ("refus" in sortie || sortie.figKey !== visuel.figKey) return "refus";
+  // Le concepteur qui renonce : le schéma est retiré. Une mauvaise clé ou un dessin impossible
+  // n'est PAS une renonciation : cela compte un essai, le retrait vient après trois seulement.
+  if ("refus" in sortie) return "refus";
+  if (sortie.figKey !== visuel.figKey) {
+    return {
+      impossible: `Le schéma porte la clé « ${sortie.figKey} » : ce créneau est celui de « ${visuel.figKey} ».`,
+    };
+  }
   const rendu = await rendreSchema(sortie.schema, format, {
     ...(deps.controlerSchema === undefined ? {} : { controler: deps.controlerSchema }),
   });
-  if (!rendu.ok) return "refus";
+  if (!rendu.ok) return { impossible: rendu.consigne };
   await ecrireFichiersDepuisSvg(ctx.bookId, visuel.figKey, rendu.svg, async (prevus) => {
     await deps.prisma.asset.update({
       where: { id: asset.id },
@@ -828,6 +835,28 @@ async function jugerJusquAuRetrait(
       options.resultat.regenerated += 1;
       aRegenerer = false;
       if (refait === "refus") break;
+      if (typeof refait === "object") {
+        // Dessin impossible : un essai de plus, écrit comme un verdict refusé (il survit à la
+        // coupure et se relit à la reprise, avec son correctif), sans jugement ni appel de juge.
+        essai += 1;
+        brief = refait.impossible;
+        await prisma.verdict.create({
+          data: {
+            runId,
+            judgeKey: "J11-visuel",
+            language: ctx.step.locale ?? "fr",
+            targetType: "asset",
+            targetId: options.cible,
+            loop: essai,
+            score: 0,
+            charges: [{ correction: refait.impossible }] as never,
+            passed: false,
+          },
+        });
+        if (essai >= MAX_REFUS_SCHEMA) break;
+        aRegenerer = true;
+        continue;
+      }
       const frais = await prisma.asset.findFirst({ where: { id: asset.id } });
       if (frais !== null)
         asset = { ...asset, filePath: frais.filePath, sourceCode: frais.sourceCode };
