@@ -86,6 +86,11 @@ const REGLES_OUVERTURE = (tension: boolean, avecRecette: boolean): string[] => [
     : "- Reste concret : une situation, un geste, un objet que le lecteur reconnaît.",
   "- Finis sur la question du lecteur de ce chapitre.",
   "- Ne donne pas la réponse : le chapitre la donne.",
+  ...(avecRecette
+    ? [
+        "- Le champ « Place du principe » de la recette concerne le chapitre, pas l'ouverture : l'ouverture pose la question et ne donne pas la réponse, quel que soit le style.",
+      ]
+    : []),
   "- Explique chaque mot de la fiche à sa première apparition, sans jargon.",
   "- N'utilise que les histoires réservées à ce chapitre ; n'en invente aucune (une scène imaginée et annoncée comme telle reste permise).",
   ...(tension
