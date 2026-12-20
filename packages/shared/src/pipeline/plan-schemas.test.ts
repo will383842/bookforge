@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { validatePlan } from "./dag";
 import { buildRunPlan } from "./plan";
+import { buildUpdateRunPlan } from "./plan-partiel";
 import { launchOptionsSchema } from "../schemas/launch";
 import { moldConfigSchema, moldStructureSchema } from "../schemas/mold";
 
@@ -98,5 +99,49 @@ describe("plan clarte-1 : schémas avant l'assemblage", () => {
     expect(a.steps.find((s) => s.key === "I2:visuel:1")?.dependsOn).toEqual(
       expect.arrayContaining(["I1", "CONTROLE-MARQUE"]),
     );
+  });
+});
+
+describe("update-visuals : une mise à jour de schémas ne relance pas tout le livre (PR 61, point 6)", () => {
+  const maj = (extra: Record<string, unknown>, figKeys: string[]) =>
+    buildUpdateRunPlan({
+      options: launchOptionsSchema.parse({
+        title: "Livre",
+        forcedChapters: 3,
+        formats: ["ebook", "print"],
+        ...extra,
+      }),
+      mold: moule,
+      kind: "update-visuals",
+      scope: { figKeys },
+      visualPlan: [{ figKey: "fig-a", type: "schema" }],
+    }).steps.map((s) => s.key);
+
+  const livraison = [
+    "FABRICATION:fr:ebook",
+    "FABRICATION:fr:print",
+    "KIT-KDP:fr",
+    "PAQUET-WEB:fr",
+    "CHECKPOINT-FINAL",
+  ];
+
+  it("ancienne chaîne : la liste exacte (rendu, I5, fabrication)", () => {
+    expect(maj({}, ["fig-a"])).toEqual(["I2:visuel:1", "RENDU:visuel:1", "I5", ...livraison]);
+  });
+
+  it("clarte-1 : la liste exacte, ni W4, W5, W6, ni jury, ni correction globale", () => {
+    expect(maj({ chaine: "clarte-1" }, ["fig-a"])).toEqual([
+      "I2:visuel:1",
+      "RENDU:visuel:1",
+      "I5",
+      "CONTROLE-SCHEMAS",
+      ...livraison,
+    ]);
+  });
+
+  it("clarte-1 avec une langue traduite : les étapes de traduction restent hors du plan", () => {
+    const etapes = maj({ chaine: "clarte-1", locales: ["fr", "en"] }, ["fig-a"]);
+    expect(etapes).not.toContain("T1:en");
+    expect(etapes.filter((k) => /^(ASSEMBLAGE|W4|W5|W6|DOUBLE-JURY|U1|U5)/.test(k))).toEqual([]);
   });
 });
