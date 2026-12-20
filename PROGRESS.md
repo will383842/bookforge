@@ -1321,3 +1321,9 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 
 - Vague 8, lot A4 (partiel) : `clarte/controle-final.ts` et son test (lecture du livre avec schémas, bilan des 16 points) ; pur, non branché. Contrôles 5.5-A1, 5.5-A2 et 5.7 non branchés : restent `non_fait`.
 - Lot A3 (vague 8, partiel) : `clarte/tours.ts` et son test, décision des tours de correction (1, 1, 2), pas encore branché dans `tribunal.ts` (5.3-B).
+
+## 5.5-A1 — corrections PR 56, cinquième passage (on ferme, on ne rallonge pas)
+
+- Fait : les 7 points de « PR 56, cinquième passage », un test rouge avant chaque correction, un commit par point. Le fait subit la même rigueur que le livre (`faitNet`) ; un nombre de 1000 à 2100 sans séparateur est toujours une année ; un mot vide ne prouve jamais une quantité ; tout mot du temps gèle ses deux voisins ; lexique élargi ; deux tests trompeurs refaits (détail vérifié) ; test général étendu, il rougit sans les points 1, 2 ou 3 (vérifié par mutation).
+- Décisions : D-190 complétée en une seule version, avec les limites restantes (Moyen Âge, fêtes, fréquences, centaine/dizaine, unités citées seules, champ `date` hors sujet) et la consigne pour 5.5-B (`factId` obligatoire dès qu'un nombre change). Tests anciens changés parce que la section les refuse expressément : « 1500 élèves » vers « 1950 élèves » devenu « 500 » vers « 950 » (2 tests) ; « Paris » / « il est allé à Paris hier », « He may leave » et « Mars attaque la Terre » : mot corrigé éloigné du mot du temps (4 tests).
+- Dette : branchement (partie B) ; refus de trop assumés (voir D-190).
