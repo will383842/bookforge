@@ -152,6 +152,9 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
 
   await page.getByLabel("De quoi parle le livre ?").fill("Apprendre à négocier sans se justifier.");
   await page.getByLabel("Pour qui est ce livre ?").fill("Un indépendant qui vend ses services.");
+  await page
+    .getByLabel(/qu'est-ce que le lecteur saura faire/)
+    .fill("Négocier un tarif sans s'excuser ni baisser son prix.");
   await continuer(page);
 
   await expect(page.getByRole("radio", { name: /Changer sa façon de voir/ })).toBeVisible();
@@ -186,7 +189,8 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await axion.check();
   await continuer(page);
   await expect(page.getByTestId("erreur")).toContainText("où parler");
-  await page.getByRole("radio", { name: /À la fin/ }).check();
+  await expect(page.getByRole("radio")).toHaveCount(2);
+  await page.getByRole("radio", { name: /Dans tout le livre/ }).check();
   await continuer(page);
 
   await page.getByLabel("Nombre de mots visé").fill("30000");
@@ -201,6 +205,8 @@ test("parcours complet à la souris : neuf écrans, récapitulatif, lancement no
   await expect(recap).toContainText(titre);
   await expect(recap).toContainText("Camille Essai");
   await expect(recap).toContainText("D'après « Un livre que j'aime », de Quelqu'un d'autre");
+  await expect(recap).toContainText("Négocier un tarif sans s'excuser ni baisser son prix.");
+  await expect(recap).toContainText(/Dans tout le livre/i);
   await expect(recap).toContainText("30 000 mots");
   await expect(recap).toContainText("75,50 $");
   await expect(page.getByTestId("estimation")).toContainText("estimation");
@@ -314,10 +320,11 @@ test("un texte trop long est nommé avec son dépassement, et rien n'est coupé"
   await expect(page.getByLabel("Titre du livre")).toHaveValue("T".repeat(230));
   await page.getByLabel("Titre du livre").fill("Titre correct");
   await continuer(page);
-  await page.getByLabel("De quoi parle le livre ?").fill("s".repeat(2050));
+  await page.getByLabel("De quoi parle le livre ?").fill("s".repeat(550));
   await page.getByLabel("Pour qui est ce livre ?").fill("Un lecteur.");
   await continuer(page);
-  await expect(page.getByTestId("erreur")).toContainText("50 de trop (maximum 2000)");
+  await expect(page.getByTestId("erreur")).toContainText("50 de trop (maximum 500)");
+  await expect(page.getByLabel("De quoi parle le livre ?")).toHaveValue("s".repeat(550));
   expect(erreurs).toEqual([]);
 });
 
@@ -532,11 +539,39 @@ test("supprimer une histoire non vide demande confirmation ; annuler laisse le t
   await expect(page.getByLabel("Histoire 1")).toHaveCount(0);
 });
 
-test("« Ton livre est prêt » n'apparaît que si le contrat accepte la commande ; sinon la raison", async ({
+test("« Ton livre est prêt » apparaît quand le contrat accepte la commande, même aux limites exactes", async ({
   page,
 }) => {
   await commencer(page);
   await page.getByLabel("Titre du livre").fill("Contrat");
+  await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
+  await continuer(page);
+  await page.getByLabel("De quoi parle le livre ?").fill("s".repeat(500));
+  await page.getByLabel("Pour qui est ce livre ?").fill("l".repeat(500));
+  await page.getByLabel(/qu'est-ce que le lecteur saura faire/).fill("p".repeat(500));
+  await continuer(page);
+  await page.getByRole("radio", { name: /Guide pratique/ }).check();
+  await continuer(page);
+  await page.getByRole("radio", { name: /Williams Jullin/ }).check();
+  await continuer(page);
+  // 30 histoires de 2 000 caractères : les limites exactes du bref (D-189). Au-delà,
+  // l'assistant refuse lui-même (écran des histoires) : le contrat ne peut plus refuser seul.
+  for (let i = 1; i <= 30; i++) {
+    await page.getByRole("button", { name: "Ajouter une histoire" }).click();
+    await page.getByLabel(`Histoire ${i}`, { exact: true }).fill("a".repeat(2000));
+  }
+  await expect(statut(page)).toHaveAttribute("data-statut", "enregistre");
+  for (let i = 0; i < 4; i++) await continuer(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Tout est bon ?" })).toBeVisible();
+  await expect(page.getByTestId("refus-contrat")).toHaveCount(0);
+  await expect(page.getByTestId("lancement-absent")).toBeVisible();
+});
+
+test("une commande que le contrat refuse montre la raison, jamais « Ton livre est prêt »", async ({
+  page,
+}) => {
+  await commencer(page);
+  await page.getByLabel("Titre du livre").fill("Contrat refusé");
   await page.getByLabel("Nom de l'auteur").fill("Camille Essai");
   await continuer(page);
   await page.getByLabel("De quoi parle le livre ?").fill("Un sujet.");
@@ -546,10 +581,11 @@ test("« Ton livre est prêt » n'apparaît que si le contrat accepte la command
   await continuer(page);
   await page.getByRole("radio", { name: /Williams Jullin/ }).check();
   await continuer(page);
-  // 20 histoires de 4 000 caractères : chacune est permise, l'ensemble dépasse la commande.
-  for (let i = 1; i <= 20; i++) {
+  // Filet de sécurité (D-189) : chaque histoire est permise, mais un caractère de contrôle
+  // s'écrit sur six caractères en JSON, donc l'ensemble dépasse la taille de la commande.
+  for (let i = 1; i <= 12; i++) {
     await page.getByRole("button", { name: "Ajouter une histoire" }).click();
-    await page.getByLabel(`Histoire ${i}`, { exact: true }).fill("a".repeat(4000));
+    await page.getByLabel(`Histoire ${i}`, { exact: true }).fill("\u0001".repeat(2000));
   }
   await expect(statut(page)).toHaveAttribute("data-statut", "enregistre");
   for (let i = 0; i < 4; i++) await continuer(page);

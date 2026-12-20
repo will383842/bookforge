@@ -8212,6 +8212,21 @@ Non fait ou non branché :
 
 **Impact / dette.** Partie A seulement : aucun branchement (`persist.ts`, `execute.ts`), donc le livre n'est toujours pas corrigé ; fiche d'avancement : `partiel`. Partie B : persisteur propre à W5 en `clarte-1`, vérifier que les identifiants de faits donnés à W5 sont ceux de `faits`, et compter dans le plafond les appels de `runRejudgeDiff`. Limites : espace entre deux nombres lue comme un seul ; variantes typographiques ailleurs dans le livre non signalées ; les cas de refus de trop non cités sont voulus (« Mai » en tête de phrase anglaise, « été » nouveau, « fall »…).
 
+## D-189 — Accord entre la commande « lancer », l'assistant et le bref (3.3-c)
+
+Quoi : ce que l'assistant « Nouveau livre » accepte, `briefDepuisLancer` l'accepte aussi ; aucun refus surprise après l'envoi, aucun texte coupé.
+
+1. **Limites, une seule source.** `LIMITES_LANCER` (`console/commandes.ts`) LIT les limites dans `launchBriefSchema` (sujet, lecteur, promesse 500 ; auteur 120 ; style 80 ; 30 histoires de 2 000). `launch-brief.ts` est interdit pour cette tâche : la lecture passe par le schéma lui-même, un test fige les valeurs. L'assistant (`LIMITES` de `brouillon.ts`) et `lancer.ts` réutilisent cette source. `MAX_LANCER_JSON` (60 000) devenait inatteignable avec 30 × 2 000 : il vaut maintenant le double des textes permis plus une marge, en filet de sécurité. Le test « plus de 60 000 caractères refusé » est remplacé par un test des limites par champ (et un livre permis rempli de retours à la ligne reste accepté).
+2. **Ancien brouillon trop long.** Il s'ouvre : le schéma de lecture garde les anciennes bornes (2 000, 5 000, 50 histoires, 200 pour l'auteur). `erreursEcran` dit de combien il dépasse ; rien n'est coupé.
+3. **Place d'Axion-IA.com.** `placeMarque` facultatif (valeurs de `BRIEF_PLACES_MARQUE`). Absent : `mentionAxionIa` vrai = `fin`, faux ou absent = `aucune` (`placeMarqueDeLancer`). `mentionAxionIa` n'a plus de valeur par défaut (il faut savoir s'il est présent) ; deux réponses contraires sont refusées au niveau de `commandeSchema`, avec une phrase claire. `briefDepuisLancer` met la place dans le bref et rend `brand` et `brandMentions` comme `questionnaireVersLivre` (un test compare les deux). L'assistant propose `fin` et `livre`, envoie la place et la case. Les anciennes places `introduction` et `au-fil-du-livre` n'ont pas d'équivalent : le brouillon s'ouvre et l'écran demande de rechoisir.
+4. **Promesse.** `promesse` facultative (500) dans `lancer` et dans l'assistant (écran du sujet), montrée au récapitulatif. Vide : absente de la commande, le sujet sert de promesse et l'avis reste. Remplie : telle quelle, sans avis. Le brouillon lui donne `""` par défaut (schéma strict).
+5. **Écart trouvé par le test d'accord.** L'assistant envoie une clé de TYPE (`guide-pratique`, `histoires-et-lecons`…), le moteur n'acceptait que les moules (`guide`, `essai`…) : toute commande de l'assistant aurait été refusée. `briefDepuisLancer` accepte maintenant les six types (rendus en moule dans `options.typeLivre`) et toujours les moules.
+6. **Textes trop longs, côté moteur** : refus nommés (champ, longueur, maximum, sans recopier le texte) faits avant le schéma ; mêmes phrases qu'avant.
+
+Impact : `commandes.ts`, `lancer.ts`, `apps/studio/src/lib/nouveau/**`, assistant, `tests/e2e-ui/nouveau-livre.spec.ts`. Test d'accord `accord-lancer.integration.test.ts` ajouté aux `exigences` de `gate.yml`. Le lancement n'est pas branché (3.3-b).
+
+D-189, suite (parcours Playwright) : le test « Ton livre est prêt n'apparaît que si le contrat accepte la commande » remplissait 20 histoires de 4 000 caractères pour faire refuser la commande après l'assistant. Avec des limites alignées, ce cas n'existe plus (l'assistant refuse d'abord) ; le test vérifie maintenant l'inverse aux limites exactes (30 × 2 000, textes de 500). Le refus du contrat reste couvert par les tests unitaires de `commande.test.ts`. Le test « texte trop long » est repris avec les nouveaux nombres (550 caractères, maximum 500).
+
 ## D-193 — Fiche Amazon au format de la console (6.6-A, partie A)
 
 **Quoi.** `apps/worker/src/clarte/fiche-amazon.ts` compose, de façon pure, le Markdown que lit
