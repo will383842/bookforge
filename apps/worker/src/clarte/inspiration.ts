@@ -25,22 +25,41 @@ export interface ResultatInspiration {
   detail: string;
 }
 
-/** Casse, accents et apostrophes typographiques neutralisés ; espaces et retours unifiés. */
+/**
+ * Casse, accents, apostrophes et tirets neutralisés ; espaces et retours unifiés ;
+ * « œ » = « oe », « æ » = « ae ». Les tirets de liaison (‐ ‑ ‒ − et le demi-cadratin entre
+ * deux lettres) deviennent « - » ; les tirets de ponctuation (— ―) restent tels quels.
+ */
 function normaliser(texte: string): string {
   return texte
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .replace(/[’‘`]/g, "'")
+    .replace(/[\u2010\u2011\u2012\u2212]/g, "-")
+    .replace(/(?<=\p{L})\u2013(?=\p{L})/gu, "-")
     .replace(/\s+/g, " ")
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae");
 }
 
-/** Vrai si `nom` apparaît comme suite de MOTS ENTIERS dans `texte` (déjà normalisés). */
+/**
+ * Vrai si `nom` apparaît comme suite de MOTS ENTIERS dans `texte` (déjà normalisés).
+ * Les mots du nom se lient par une espace OU un trait d'union (« Jean Paul » = « Jean-Paul »).
+ * Un nom qui n'est qu'un morceau d'un nom composé (« Marc » dans « Marc-Antoine ») n'est pas
+ * une alerte : la borne refuse une lettre ou un chiffre, ou un trait d'union suivi d'une lettre.
+ */
 function contientMotsEntiers(texte: string, nom: string): boolean {
   const n = nom.trim();
   if (n === "") return false;
-  const echappe = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${echappe}(?![\\p{L}\\p{N}])`, "u").test(texte);
+  const corps = n
+    .split(/[ -]+/)
+    .filter((m) => m !== "")
+    .map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[ -]");
+  const lettre = "[\\p{L}\\p{N}]";
+  const motif = `(?<!${lettre})(?<!${lettre}-)${corps}(?!${lettre})(?!-${lettre})`;
+  return new RegExp(motif, "u").test(texte);
 }
 
 export function chercherInspirations(
@@ -54,7 +73,7 @@ export function chercherInspirations(
       detail: "liste des inspirations illisible : recherche non faite",
     };
   }
-  if (textes.length === 0) {
+  if (textes.length === 0 || textes.every((t) => t.texte.trim() === "")) {
     return { etat: "non_fait", trouves: [], detail: "aucun texte fourni : recherche non faite" };
   }
   if (noms.length === 0) {

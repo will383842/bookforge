@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 import { normaliserTypographie } from "@bookforge/shared";
-import type { PieceEcrite } from "../context.js";
+import { pivotWordCount, type PieceEcrite } from "../context.js";
 import { appliquerEditions, resoudrePiece, type AnchoredEdit } from "../edits.js";
 
 export interface RefusOrthographe {
@@ -66,6 +66,8 @@ const NEGATIONS = new Set([
   "guère",
   "guere",
   "nullement",
+  "aucunement",
+  "ni",
   "non",
   "sans",
   "not",
@@ -86,6 +88,53 @@ function negations(s: string): string[] {
 
 const egales = (a: string[], b: string[]): boolean => a.join("\u0000") === b.join("\u0000");
 
+/**
+ * Abréviations et initiales dont le point ne termine pas la phrase : « M. », « Mme. »,
+ * « Dr. », « J. K. ». Le nom propre qui suit reste donc protégé. (« Point » n'y est pas :
+ * seul le point de ponctuation compte ici.)
+ */
+const ABREVIATIONS = new Set([
+  "m",
+  "mm",
+  "mme",
+  "mmes",
+  "mlle",
+  "mlles",
+  "me",
+  "mes",
+  "dr",
+  "drs",
+  "pr",
+  "prof",
+  "mgr",
+  "mr",
+  "mrs",
+  "ms",
+  "st",
+  "ste",
+  "sts",
+  "stes",
+  "cdt",
+  "gal",
+  "col",
+  "lt",
+  "capt",
+  "sgt",
+  "hon",
+  "rev",
+  "jr",
+  "sr",
+]);
+
+/** Vrai si le texte (sans espaces finaux) se termine par « Abréviation. » ou « X. » (initiale). */
+function finitParAbreviation(avantPoint: string): boolean {
+  const m = /(?:^|[^\p{L}\p{M}])([\p{L}\p{M}]{1,5})$/u.exec(avantPoint);
+  if (m === null) return false;
+  const mot = m[1] ?? "";
+  if (ABREVIATIONS.has(mot.toLowerCase())) return true;
+  return /^\p{Lu}$/u.test(mot); // initiale : une seule majuscule
+}
+
 /** Un mot à majuscule qui n'est pas en début de phrase, dans `prefixe + fragment`. */
 function majusculeHorsDebut(prefixe: string, fragment: string): boolean {
   const re = /\p{Lu}[\p{L}\p{M}'’-]*/gu;
@@ -95,8 +144,10 @@ function majusculeHorsDebut(prefixe: string, fragment: string): boolean {
     if (m.index + m[0].length <= prefixe.length) continue; // hors du fragment
     const precedent = tout.slice(0, m.index);
     const sansEspaces = precedent.replace(/[ \t\u00a0\u202f>*_\-#"«“‘'(\[]+$/u, "");
-    const debutDePhrase =
-      sansEspaces.trim() === "" || /[.!?…]$/u.test(sansEspaces) || /\n$/u.test(sansEspaces);
+    const finPhrase =
+      /[!?…]$/u.test(sansEspaces) ||
+      (sansEspaces.endsWith(".") && !finitParAbreviation(sansEspaces.slice(0, -1)));
+    const debutDePhrase = sansEspaces.trim() === "" || finPhrase || /\n$/u.test(sansEspaces);
     if (!debutDePhrase) return true;
   }
   return false;
@@ -112,14 +163,88 @@ function dansBalise(contenu: string, debut: number, fin: number): boolean {
   return false;
 }
 
-/** Vrai si la position est à l'intérieur d'un passage entre guillemets. */
+const SAUT_PARAGRAPHE = /\n[ \t]*\n/g;
+
+/** Bornes du paragraphe (séparé par une ligne vide) qui contient la position. */
+function bornesParagraphe(contenu: string, position: number): { debut: number; fin: number } {
+  let debut = 0;
+  let fin = contenu.length;
+  for (const m of contenu.matchAll(SAUT_PARAGRAPHE)) {
+    const finSaut = m.index + m[0].length;
+    if (finSaut <= position) debut = finSaut;
+    else if (m.index >= position) {
+      fin = m.index;
+      break;
+    }
+  }
+  return { debut, fin };
+}
+
+/**
+ * Vrai si la position est dans un passage entre guillemets, ou dans un paragraphe dont les
+ * guillemets droits sont en nombre impair (on ne sait plus où la citation s'arrête).
+ * Gère « », ‹ ›, „ “ (allemand), “ ” (anglais) ; les guillemets droits se comptent par paragraphe.
+ */
 function dansCitation(contenu: string, debut: number): boolean {
-  const avant = contenu.slice(0, debut);
-  const compte = (c: string): number => avant.split(c).length - 1;
-  if (compte("«") > compte("»")) return true;
-  if (compte("“") > compte("”")) return true;
-  if (compte('"') % 2 === 1) return true;
+  const { debut: dp, fin: fp } = bornesParagraphe(contenu, debut);
+  const droits = (contenu.slice(dp, fp).match(/"/g) ?? []).length;
+  if (droits % 2 === 1) return true;
+  if ((contenu.slice(dp, debut).match(/"/g) ?? []).length % 2 === 1) return true;
+  let fr = 0;
+  let simple = 0;
+  let de = 0;
+  let en = 0;
+  for (const c of contenu.slice(0, debut)) {
+    if (c === "«") fr++;
+    else if (c === "»") fr = Math.max(0, fr - 1);
+    else if (c === "‹") simple++;
+    else if (c === "›") simple = Math.max(0, simple - 1);
+    else if (c === "„") de++;
+    else if (c === "“") {
+      if (de > 0) de--;
+      else en++;
+    } else if (c === "”") {
+      if (de > 0) de--;
+      else en = Math.max(0, en - 1);
+    }
+  }
+  return fr + simple + de + en > 0;
+}
+
+const estLettreOuChiffre = (c: string | undefined): boolean =>
+  c !== undefined && /[\p{L}\p{M}\p{N}]/u.test(c);
+
+/** Dernier caractère avant `i` et premier à partir de `j` (code points entiers). */
+const avant = (t: string, i: number): string | undefined => Array.from(t.slice(0, i)).pop();
+const apres = (t: string, j: number): string | undefined => Array.from(t.slice(j, j + 2))[0];
+
+/** L'ancre commence et finit sur des bornes de mots (lettres, chiffres, accents compris). */
+function surMotsEntiers(contenu: string, debut: number, fin: number, ancre: string): boolean {
+  const premier = Array.from(ancre)[0];
+  const dernier = Array.from(ancre).pop();
+  if (estLettreOuChiffre(premier) && estLettreOuChiffre(avant(contenu, debut))) return false;
+  if (estLettreOuChiffre(dernier) && estLettreOuChiffre(apres(contenu, fin))) return false;
+  return true;
+}
+
+/** Vrai si `après` se lit déjà dans le texte, en mots entiers, à l'endroit de l'ancre. */
+function dejaFaite(contenu: string, debut: number, fin: number, after: string): boolean {
+  if (after === "") return false;
+  let i = contenu.indexOf(after);
+  while (i !== -1) {
+    const j = i + after.length;
+    if (i < fin && j > debut && surMotsEntiers(contenu, i, j, after)) return true;
+    i = contenu.indexOf(after, i + 1);
+  }
   return false;
+}
+
+/** Vrai si l'ancre est dans une adresse du texte ou collée à un nombre. */
+function dansAdresseOuNombre(contenu: string, debut: number, fin: number): boolean {
+  for (const m of contenu.matchAll(/https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+/giu)) {
+    if (debut < m.index + m[0].length && fin > m.index) return true;
+  }
+  return /\p{N}/u.test(avant(contenu, debut) ?? "") || /\p{N}/u.test(apres(contenu, fin) ?? "");
 }
 
 /** Vrai si la ligne qui contient la position est un titre (`# …`). */
@@ -178,7 +303,11 @@ export function garderFautesSures(
       refus(edit, "la retouche change une adresse");
       continue;
     }
-    if (/[«»“”"]/.test(before) || /[«»“”"]/.test(after)) {
+    if (/[\r\n\u2028\u2029]/.test(before) || /[\r\n\u2028\u2029]/.test(after)) {
+      refus(edit, "la retouche contient un retour à la ligne");
+      continue;
+    }
+    if (/[«»“”„‹›"]/.test(before) || /[«»“”„‹›"]/.test(after)) {
       refus(edit, "la retouche touche à des guillemets");
       continue;
     }
@@ -207,6 +336,25 @@ export function garderFautesSures(
     const debut = contenu.indexOf(ancre);
     const fin = debut + ancre.length;
 
+    if (!surMotsEntiers(contenu, debut, fin, ancre)) {
+      refus(edit, "l'ancre n'est pas sur des mots entiers (partie d'un mot plus long)");
+      continue;
+    }
+    if (
+      dejaFaite(
+        contenu,
+        debut,
+        fin,
+        contenu.includes(before) ? after : normaliserTypographie(after, langue),
+      )
+    ) {
+      refus(edit, "retouche déjà faite : le texte porte déjà le remplacement");
+      continue;
+    }
+    if (dansAdresseOuNombre(contenu, debut, fin)) {
+      refus(edit, "la retouche est dans une adresse ou collée à un nombre");
+      continue;
+    }
     if (dansBalise(contenu, debut, fin)) {
       refus(edit, "la retouche est à l'intérieur d'une balise {{…}}");
       continue;
@@ -264,7 +412,7 @@ export function appliquerOrthographe(
     const nouveau = modifs.get(p.position);
     if (nouveau === undefined) return { ...p };
     const content = normaliserTypographie(nouveau, langue);
-    return { ...p, content, wordCount: mots(content).length };
+    return { ...p, content, wordCount: pivotWordCount(content) };
   });
 
   return {

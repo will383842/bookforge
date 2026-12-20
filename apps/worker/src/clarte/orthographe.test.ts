@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PieceEcrite } from "../context.js";
+import { pivotWordCount } from "../context.js";
 import { appliquerOrthographe, garderFautesSures } from "./orthographe.js";
 
 function piece(content: string, position = 1, title = "Un chapitre"): PieceEcrite {
@@ -14,7 +15,7 @@ const motifs = (r: ReturnType<typeof garderFautesSures>) => r.refusees.map((x) =
 
 describe("garderFautesSures — ce qui est gardé", () => {
   it("garde un accord simple", () => {
-    const p = [piece("Les chats mangent des souris grises.")];
+    const p = [piece("Les chats mangent des souris grise.")];
     const r = garderFautesSures(p, [edit("des souris grise", "des souris grises")]);
     expect(r.refusees).toHaveLength(0);
     expect(r.gardees).toHaveLength(1);
@@ -156,5 +157,165 @@ describe("appliquerOrthographe", () => {
     const c = appliquerOrthographe([piece("Un chien.")], [], "fr").attestation.empreinteAvant;
     expect(a).toBe(b);
     expect(a).not.toBe(c);
+  });
+});
+
+describe("rejeu : l'ancre tombe sur des mots entiers, une retouche faite reste sans effet", () => {
+  it("chat → chats rejoué ne donne pas « chatss »", () => {
+    const e = [edit("chat", "chats")];
+    const un = appliquerOrthographe([piece("Un chat dort.")], e, "fr");
+    expect(un.pieces[0]?.content).toBe("Un chats dort.");
+    const deux = appliquerOrthographe(un.pieces, e, "fr");
+    expect(deux.pieces[0]?.content).toBe("Un chats dort.");
+    expect(deux.attestation.appliquees).toBe(0);
+    expect(deux.attestation.refusees).toHaveLength(1);
+  });
+
+  it("il va → il va bien rejoué ne double pas « bien »", () => {
+    const e = [edit("il va", "il va bien")];
+    const un = appliquerOrthographe([piece("Comme il va, tout va.")], e, "fr");
+    const deux = appliquerOrthographe(un.pieces, e, "fr");
+    expect(deux.pieces[0]?.content).toBe(un.pieces[0]?.content);
+    expect(deux.pieces[0]?.content).not.toMatch(/bien bien/);
+    const direct = appliquerOrthographe([piece("Alors il va bien.")], e, "fr");
+    expect(direct.pieces[0]?.content).toBe("Alors il va bien.");
+    expect(direct.attestation.appliquees).toBe(0);
+  });
+
+  it("bornes Unicode : accents et chiffres comptent comme lettres", () => {
+    for (const [texte, avant, apres] of [
+      ["Un été calme.", "ete", "été"],
+      ["Un étés calme.", "été", "étés"],
+      ["Le chat2 dort.", "chat", "chats"],
+      ["Il est naïve ici.", "naïv", "naïf"],
+    ] as const) {
+      const r = garderFautesSures([piece(texte)], [edit(avant, apres)]);
+      expect(r.gardees, texte).toHaveLength(0);
+    }
+    const ok = garderFautesSures([piece("Un chat, deux.")], [edit("chat", "chats")]);
+    expect(ok.gardees).toHaveLength(1);
+  });
+});
+
+describe("abréviations et initiales : le point n'est pas une fin de phrase", () => {
+  for (const [nom, texte, avant, apres] of [
+    ["M.", "Hier, M. Parix est venu.", "Parix", "Paris"],
+    ["Mme.", "Hier, Mme. Durnad est venue.", "Durnad", "Durand"],
+    ["Dr.", "Hier, Dr. Marttin est venu.", "Marttin", "Martin"],
+    ["J. K.", "Elle lit J. K. Rowlng demain.", "Rowlng", "Rowling"],
+  ] as const) {
+    it(`protège le nom propre après « ${nom} »`, () => {
+      const r = garderFautesSures([piece(texte)], [edit(avant, apres)]);
+      expect(r.gardees).toHaveLength(0);
+      expect(r.refusees[0]?.motif).toMatch(/majuscule/);
+    });
+  }
+  it("après une vraie fin de phrase, la majuscule reste du début de phrase", () => {
+    const r = garderFautesSures(
+      [piece("Il dort. Parix est loin.")],
+      [edit("Parix est", "Paris est")],
+    );
+    expect(r.gardees).toHaveLength(1);
+  });
+});
+
+describe("contexte : adresse ou nombre collé", () => {
+  for (const [nom, texte, avant, apres] of [
+    ["dans une adresse web", "Voir https://exemple.fr/chat ici.", "chat", "chats"],
+    ["dans une adresse mail", "Écrire à chat.jean@exemple.fr vite.", "jean", "jeans"],
+    ["dans www", "Voir www.exemple.fr/pagee ici.", "pagee", "page"],
+    ["collé à un nombre (avant)", "Il pèse 12kg exactement.", "kg", "kgs"],
+    ["collé à un nombre (après)", "Il y a 3chats ici.", "chats", "chat"],
+  ] as const) {
+    it(`refuse : ${nom}`, () => {
+      const r = garderFautesSures([piece(texte)], [edit(avant, apres)]);
+      expect(r.gardees, nom).toHaveLength(0);
+      expect(r.refusees).toHaveLength(1);
+    });
+  }
+});
+
+describe("guillemets droits comptés par paragraphe, autres guillemets", () => {
+  it("nombre impair de guillemets droits dans le paragraphe : refusé", () => {
+    const r = garderFautesSures(
+      [piece('Un chat mangents ici. Il dit "bonjour.\n\nAutre paragraphe mangents.')],
+      [edit("chat mangents", "chat mangent")],
+    );
+    expect(r.gardees).toHaveLength(0);
+  });
+  it("le déséquilibre d'un paragraphe ne bloque pas un autre paragraphe équilibré", () => {
+    const r = garderFautesSures(
+      [piece('Il dit "bonjour.\n\nLes chats mangents ici, "ok" voilà.')],
+      [edit("mangents", "mangent")],
+    );
+    expect(r.gardees).toHaveLength(1);
+  });
+  it("dans une paire droite : refusé", () => {
+    const r = garderFautesSures(
+      [piece('Il dit "les chats mangents" puis part.')],
+      [edit("mangents", "mangent")],
+    );
+    expect(r.gardees).toHaveLength(0);
+  });
+  for (const [nom, texte] of [
+    ["„ “", "Er sagte „die Katzen mangents“ dann."],
+    ["“ ”", "He said “the cats mangents” then."],
+    ["‹ ›", "Il dit ‹ les chats mangents › puis."],
+    ["« »", "Il dit « les chats mangents » puis."],
+  ] as const) {
+    it(`dans ${nom} : refusé`, () => {
+      const r = garderFautesSures([piece(texte)], [edit("mangents", "mangent")]);
+      expect(r.gardees).toHaveLength(0);
+    });
+  }
+  it("après la fermeture de „ “ : accepté", () => {
+    const r = garderFautesSures(
+      [piece("Er sagte „ja“ und les chats mangents.")],
+      [edit("mangents", "mangent")],
+    );
+    expect(r.gardees).toHaveLength(1);
+  });
+  it("ancre ou remplacement contenant „ ‹ ›", () => {
+    expect(
+      garderFautesSures([piece("Un chat dort.")], [edit("chat", "‹chat")]).gardees,
+    ).toHaveLength(0);
+    expect(
+      garderFautesSures([piece("Un chat dort.")], [edit("chat", "chat„")]).gardees,
+    ).toHaveLength(0);
+  });
+});
+
+describe("retours à la ligne", () => {
+  it("ancre ou remplacement avec retour à la ligne : refusé", () => {
+    const p = [piece("Un chat dort\net mangents.")];
+    expect(garderFautesSures(p, [edit("dort\net", "dort et")]).gardees).toHaveLength(0);
+    expect(garderFautesSures(p, [edit("mangents", "mangent\n")]).gardees).toHaveLength(0);
+  });
+});
+
+describe("négations : ni, aucunement, nullement ; « point » reste un nom courant", () => {
+  for (const [mot, remplace] of [
+    ["ni", "et"],
+    ["aucunement", "assurément"],
+    ["nullement", "vraiment"],
+  ] as const) {
+    it(`refuse un changement de « ${mot} »`, () => {
+      const r = garderFautesSures([piece(`Il n'est ${mot} grand.`)], [edit(mot, remplace)]);
+      expect(r.gardees).toHaveLength(0);
+      expect(r.refusees[0]?.motif).toMatch(/négation/);
+    });
+  }
+  it("« point » n'est pas une négation", () => {
+    const r = garderFautesSures([piece("Un point de vue.")], [edit("point", "points")]);
+    expect(r.gardees).toHaveLength(1);
+  });
+});
+
+describe("wordCount : le compteur du moteur", () => {
+  it("la pièce corrigée porte pivotWordCount(contenu)", () => {
+    const texte = "Les chats mangents — des souris, vite !\n\nUn deux-trois quatre.";
+    const r = appliquerOrthographe([piece(texte)], [edit("mangents", "mangent")], "fr");
+    const c = r.pieces[0];
+    expect(c?.wordCount).toBe(pivotWordCount(c?.content ?? ""));
   });
 });

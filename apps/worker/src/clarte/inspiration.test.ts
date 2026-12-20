@@ -64,4 +64,51 @@ describe("chercherInspirations", () => {
   it("nom vide ignoré", () => {
     expect(chercherInspirations(t("Du texte."), ["  "]).etat).toBe("reussi");
   });
+
+  it("textes tous vides : non fait, jamais réussi", () => {
+    const r = chercherInspirations(
+      [
+        { ou: "a", texte: "" },
+        { ou: "b", texte: "  \n " },
+      ],
+      ["Jean Dupont"],
+    );
+    expect(r.etat).toBe("non_fait");
+    expect(chercherInspirations(t(""), []).etat).toBe("non_fait");
+  });
+
+  it("un texte vide parmi d'autres non vides : recherche faite", () => {
+    const textes = [
+      { ou: "a", texte: "" },
+      { ou: "b", texte: "Voir Jean Dupont." },
+    ];
+    expect(chercherInspirations(textes, ["Jean Dupont"]).etat).toBe("echoue");
+    expect(chercherInspirations(textes, ["Paul Durand"]).etat).toBe("reussi");
+  });
+
+  it("tirets unifiés : trait d'union, insécable, demi-cadratin entre lettres", () => {
+    for (const tiret of ["-", "\u2010", "\u2011", "\u2012", "\u2013", "\u2212"]) {
+      expect(chercherInspirations(t(`Voir Jean${tiret}Paul.`), ["Jean-Paul"]).etat).toBe("echoue");
+      expect(chercherInspirations(t("Voir Jean-Paul."), [`Jean${tiret}Paul`]).etat).toBe("echoue");
+    }
+  });
+
+  it("« œ » = « oe », « æ » = « ae »", () => {
+    expect(chercherInspirations(t("Voir Mme Cœur."), ["Mme Coeur"]).etat).toBe("echoue");
+    expect(chercherInspirations(t("Voir Mme Coeur."), ["Mme Cœur"]).etat).toBe("echoue");
+    expect(chercherInspirations(t("Voir Œdipe."), ["Oedipe"]).etat).toBe("echoue");
+    expect(chercherInspirations(t("Voir Æthelstan."), ["Aethelstan"]).etat).toBe("echoue");
+  });
+
+  it("« Marc » dans « Marc-Antoine » n'est pas une alerte ; « Marc » seul l'est", () => {
+    expect(chercherInspirations(t("Voir Marc-Antoine."), ["Marc"]).etat).toBe("reussi");
+    expect(chercherInspirations(t("Voir Jean-Marc."), ["Marc"]).etat).toBe("reussi");
+    expect(chercherInspirations(t("Voir Marc - un ami."), ["Marc"]).etat).toBe("echoue");
+    expect(chercherInspirations(t("Voir Marc, un ami."), ["Marc"]).etat).toBe("echoue");
+  });
+
+  it("« Jean Paul » et « Jean-Paul » sont le même nom", () => {
+    expect(chercherInspirations(t("Voir Jean Paul."), ["Jean-Paul"]).etat).toBe("echoue");
+    expect(chercherInspirations(t("Voir Jean-Paul."), ["Jean Paul"]).etat).toBe("echoue");
+  });
 });
