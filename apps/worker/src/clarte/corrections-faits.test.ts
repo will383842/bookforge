@@ -1584,3 +1584,39 @@ describe("PR 56 neuvième passage, point 3 : aucune typographie dans une adresse
     expect(apres).toContain(proposition.match(/https?:\/\/\S+|\S+@\S+/)?.[0] ?? "§");
   });
 });
+
+describe("PR 56 neuvième passage, point 4 : la bonne correction est écartée, le motif dit la cause", () => {
+  const LIEN4 = [fait("f", "Voir Dupont ici.")];
+  const typo4 = (claim: string, suggestedText: string) => constat({ claim, suggestedText });
+  const proposition = constat({
+    claim: "Voir Dupond ici.",
+    kind: "nom-propre",
+    suggestedText: "Voir Dupont ici.",
+  });
+  // Sans la correction « Voir  Dupond ici. », l'ancre de la proposition est unique. La correction
+  // inoffensive « Autre  paragraphe ici. » vient d'abord dans le rapport et dans le chapitre.
+  const contenu = "Autre  paragraphe ici.\n\nVoir Dupond ici.\n\nVoir  Dupond ici.";
+
+  it("retient la correction dont le retrait rend l'ancre unique, pas la première du chapitre", () => {
+    const p = prep(
+      rapport([
+        typo4("Autre  paragraphe ici.", "Autre paragraphe ici."),
+        proposition,
+        typo4("Voir  Dupond ici.", "Voir Dupond ici."),
+      ]),
+      [piece(1, contenu)],
+      LIEN4,
+      "fr",
+    );
+    expect(p.corrections.map((c) => c.constat.claim)).toEqual(["Autre  paragraphe ici."]);
+    const ecartee = p.nonCorriges.find((n) => n.claim === "Voir  Dupond ici.");
+    expect(ecartee?.motif).toBe("passage-ambigu");
+    expect(ecartee?.detail).toContain("Voir Dupond ici.");
+    const av = p.nonCorriges.find((n) => n.motif === "a-valider")?.aValider;
+    const apresAuto = contenu.replace(
+      p.corrections[0]?.edition.before ?? "§",
+      p.corrections[0]?.edition.after ?? "",
+    );
+    expect(apresAuto.split(av?.avant ?? "§")).toHaveLength(2);
+  });
+});

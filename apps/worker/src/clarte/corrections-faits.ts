@@ -735,12 +735,27 @@ export function preparerCorrections(
         w.proposition,
         zones(w.position),
       );
-      const victime = gardes.find((g) => g.correction.position === w.position);
+      // La correction écartée est celle dont le retrait rend l'ancre unique, pas la première du
+      // chapitre (PR 56 neuvième passage, point 4).
+      const victime =
+        r === null
+          ? gardes.find(
+              (g) =>
+                g.correction.position === w.position &&
+                ancrerSansAmbiguite(
+                  contenuDe(w.position),
+                  w.pDebut,
+                  w.pFin,
+                  w.proposition,
+                  zones(w.position, g),
+                ) !== null,
+            )
+          : undefined;
       if (r === null && victime !== undefined) {
         refuser(
           victime.correction.constat,
           "passage-ambigu",
-          "elle rend ambiguë l'ancre d'une proposition en attente",
+          `elle rend ambiguë l'ancre de la proposition en attente « ${w.entree.claim} »`,
         );
         gardes.splice(gardes.indexOf(victime), 1);
         change = true;
