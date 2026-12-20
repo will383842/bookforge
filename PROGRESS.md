@@ -1276,6 +1276,12 @@ Fait : « Mes livres » dit tout livre illisible (avis sous tous les filtres, «
 - Décisions : D-182 complétée. Le test existant sur `nomsInterditsDuLivre` attend maintenant aussi « Marc Dupont » (extraction voulue, pas une fausse alerte).
 - Dette : 3 tests `runJ11Control` échouent dans cet environnement (navigateur Playwright absent), sans lien avec ce lot.
 
+## 6.10 — estimer les pages selon le format (branche claude/tache-6-10-estimation-pages)
+
+- Fait : `estimatePageCount` prend le format (modèle par chapitres pairs, étalonné sur 60 rendus réels des quatre formats à 5 000 à 50 000 mots) ; recalcul de la couverture sur le nombre réel, une seule fois, sans appel payant, tolérance ±8 inchangée ; test d'intégration d'étalonnage dans la liste « exigences » du gate.
+- Décisions : D-188 (mesures, limites chiffrées).
+- Dette : `context.ts` garde l'ancien calcul (hors périmètre) ; texte d'étalonnage synthétique, deux vrais livres hors tolérance (+8 à +9 et −10 à −28) ; recalcul non essayé de bout en bout sur une vraie base.
+
 ## 3.1 — corrections PR 48, second passage (relais, livre figé, jobs verts sans effet)
 
 - Fait : les 6 points de « PR 48, second passage » et la note finale (D-184), un test rouge avant chaque correction. Relais en objet plat de textes ; pause posée avant le relais et run « running » orphelin repris ; issue `refusee` (job en échec) ; contrôle du passage refait par l'exécution en cours ; test de bout en bout sur la vraie base (vraie garde, vrai `driveRun`) ; mineurs (journal par code, `poserRaison` des arrêts durs, `GH_TOKEN` retiré de « Arrêter », `DEBUT_MS` sans repli, tests `lireEvenement` et `avantForfait`, rejet non géré rouge sans correctif, commentaires et écart (a) de D-184).

@@ -340,3 +340,29 @@ Relecture : Sonnet exactitude, Sonnet données/reprise, 1 Opus.
 ## Ajout à 6.2-B2 (relecture de la PR 39)
 
 Le schéma est conçu et dessiné pour le format de papier du livre, jamais pour un 6×9 supposé. Passer la zone de texte réelle (`zoneTexteDuFormat`) à `packages/visuals/src/postprocess.ts`, au concepteur de schémas (I2), au juge de maquette (J18) et à `apps/worker/src/context.ts`. Test : un livre au format poche reçoit un schéma dont les textes imprimés restent au-dessus du minimum lisible. Les gabarits existants ne changent pas pour un livre lancé sans l'option `chaine`.
+
+## Complément du pilote pour le temps 2 (20/12/2026, l'emporte sur ce qui précède)
+
+Commun aux trois tâches :
+
+- Elles partent ensemble de `origin/claude/tache-4a-4b-chaine` (PR 51, contrôle complet en cours). Avant le contrôle complet final : `git fetch`, puis **fusionne** `origin/lot-1-clarte` dans ta branche (pas de rebase, pas de push forcé). Si la PR 51 a reçu de nouveaux commits entre-temps, fusionne-la d'abord.
+- Décisions : 4a.3-B = D-195, 5.2-B = D-196, 6.2-B2 = D-197.
+- Le contrôle de la base demande que tout nouveau test d'intégration soit inscrit dans la liste `exigences` de `.github/workflows/gate.yml` : ajout d'une ligne autorisé.
+- `ancienne-chaine.test.ts` : instantanés inchangés. `empreinteClarte` et `VERSION_CLARTE` (`clarte/consignes.ts`) : lis leur commentaire avant de toucher aux blocs.
+
+4a.3-B, en plus :
+
+1. La recette entre dans l'empreinte des étapes où elle est servie (son contenu change ce qui est écrit), alors que le texte des règles n'y entre pas. Test : deux styles = deux empreintes ; règle reformulée = même empreinte.
+2. Tests manquants de la PR 51 : le raccordement de `alignerChaine` (`execute.ts`, vers l.741) et le second argument de `briefValide` (vers l.689). Chaque test doit rougir si le raccordement est retiré. `execute.ts` n'est pas modifié.
+3. Contradiction dans les règles d'E3. Arbitrage : la question du chapitre est posée tôt et reçoit sa réponse claire DANS le chapitre ; seule la tension entre chapitres reste ouverte, par la dernière phrase qui donne envie de lire la suite. Réécris les trois règles dans ce sens, à formulation provisoire. `VERSION_CLARTE` ne change pas : aucun livre n'est encore écrit en `clarte-1`.
+
+5.2-B, en plus :
+
+1. C'est la seule migration ouverte. Vérifie `gh pr list` avant de la créer.
+2. Le sha256 du texte jugé est calculé par UNE fonction exportée de `clarte/juges.ts` (ou la fonction existante si elle est déjà dans le dépôt) : 5.7 la réutilisera.
+
+6.2-B2, en plus :
+
+1. `context.ts` est autorisé, seulement pour passer la zone de texte réelle (`zoneTexteDuFormat`).
+2. Elle est la seule à modifier `execute.ts`, `plan.ts`, `visuals.ts`, `fabrication.ts` pendant ce temps 2. Elle ne touche ni à `tribunal.ts` ni à `clarte/consignes.ts`.
+3. Juger les schémas avant `ASSEMBLAGE` ne change le plan que pour `clarte-1` ; un plan archivé sans `CONTROLE-SCHEMAS` finit normalement.
