@@ -198,10 +198,26 @@ describe("ouvertures à provisionner", () => {
     ).toEqual([o(C, 3)]);
   });
 
-  it("jamais sur une sauvegarde plus ancienne (le travail est dans celle qu'on restaure)", () => {
+  it("une marque plus ancienne n'ajoute rien : chaque sauvegarde porte la sienne (PR 63)", () => {
+    // Le passage 1 a posé une marque sur A, puis une sur B (sa sauvegarde périodique). On restaure B :
+    // la marque de B vaut une provision, celle de A n'ajoute rien (son travail est dans B).
+    expect(
+      ouverturesAProvisionner({ ouvertures: [o(A, 1), o(B, 1)], restauree: B, sauvegardes: liste }),
+    ).toEqual([o(B, 1)]);
+    // Une marque SEULE sur une sauvegarde plus ancienne (passage clos ailleurs) n'ajoute rien.
     expect(
       ouverturesAProvisionner({ ouvertures: [o(A, 1)], restauree: B, sauvegardes: liste }),
     ).toEqual([]);
+  });
+
+  it("une coupure = une provision : plusieurs marques du même passage n'en comptent qu'une (PR 63)", () => {
+    expect(
+      ouverturesAProvisionner({
+        ouvertures: [o(B, 2), o(C, 2)],
+        restauree: B,
+        sauvegardes: liste,
+      }),
+    ).toEqual([o(C, 2)]);
   });
 
   it("une ouverture fermée n'ajoute rien", () => {

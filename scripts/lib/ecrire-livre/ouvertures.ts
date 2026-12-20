@@ -23,5 +23,16 @@ export function ouverturesAProvisionner(options: {
   const rang = options.sauvegardes.findIndex((s) => s.nom === options.restauree);
   if (rang < 0) return [];
   const concernees = new Set(options.sauvegardes.slice(0, rang + 1).map((s) => s.nom));
-  return options.ouvertures.filter((o) => !o.fermee && concernees.has(o.sauvegarde));
+  // Chaque sauvegarde d'un passage porte sa marque (PR 63) : une coupure ne compte qu'UNE provision
+  // par passage (la marque la plus récente), jamais une par marque.
+  const parPassage = new Map<number, Ouverture>();
+  for (const o of options.ouvertures) {
+    if (o.fermee || !concernees.has(o.sauvegarde)) continue;
+    const vue = parPassage.get(o.passage);
+    const rangO = options.sauvegardes.findIndex((s) => s.nom === o.sauvegarde);
+    const rangVue =
+      vue === undefined ? Infinity : options.sauvegardes.findIndex((s) => s.nom === vue.sauvegarde);
+    if (rangO < rangVue) parPassage.set(o.passage, o);
+  }
+  return [...parPassage.values()];
 }

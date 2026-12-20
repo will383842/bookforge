@@ -74,7 +74,8 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
   const avertir = o.avertir ?? (() => {});
   let derniere = o.derniere ?? null;
   let commitEnregistre = o.commitEnregistre ?? null;
-  let ouverture: { sauvegarde: string; passage: number } | null = null;
+  /** Les marques posées par CE passage (une par sauvegarde déposée) : la fin propre les ferme toutes. */
+  const marques: string[] = [];
   let dernierInstant = 0;
 
   const livresDansBase = async (): Promise<string[]> =>
@@ -103,6 +104,13 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
     return new Date(dernierInstant);
   };
 
+  const marquer = async (archive: string | null): Promise<void> => {
+    if (archive === null) throw new Error("Aucune sauvegarde sur laquelle s'ouvrir.");
+    if (marques.includes(archive)) return;
+    await o.depot.marquerOuverture(o.livre, archive, o.passage);
+    marques.push(archive);
+  };
+
   const sauvegardeur = creerSauvegardeur({
     executer: async ({ finale }) => {
       const depense = await depenseTotaleNano(o.prisma, o.livre);
@@ -122,6 +130,10 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
       } finally {
         await rm(fichier, { force: true });
       }
+      // PR 63, point 1 : la dépense d'après CETTE archive est inconnue d'elle ; la marque dit « un
+      // passage s'est ouvert au-dessus ». Posée AVANT de noter la sauvegarde : marque impossible =
+      // sauvegarde en échec (la base de l'enveloppe n'avance pas).
+      await marquer(derniere);
       o.noterSauvegarde(depense);
     },
     ...(o.programmer === undefined ? {} : { programmer: o.programmer }),
@@ -185,7 +197,8 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
     },
 
     async ouvrir(): Promise<void> {
-      if (ouverture !== null) return;
+      // Une archive déposée par ce passage porte déjà sa marque (posée avec le dépôt).
+      if (derniere !== null && marques.includes(derniere)) return;
       const deja =
         derniere === null
           ? []
@@ -193,16 +206,14 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
               (m) => m.sauvegarde === derniere && m.passage === o.passage,
             );
       if (derniere === null || deja.length > 0) {
-        // Livre tout neuf : sa Release et sa première sauvegarde, AVANT toute marque.
-        // Ouverture déjà posée au même endroit (passage rejoué) : une archive fraîche d'abord, pour
-        // que les deux ouvertures ne se confondent pas.
+        // Livre tout neuf : sa Release et sa première sauvegarde (qui porte sa marque), AVANT tout
+        // appel. Ouverture déjà posée au même endroit (passage rejoué) : une archive fraîche d'abord.
         if (!(await sauvegardeur.fin({ finale: false }))) {
           throw new Error("La première sauvegarde du livre est impossible.");
         }
+        return;
       }
-      if (derniere === null) throw new Error("Aucune sauvegarde sur laquelle s'ouvrir.");
-      await o.depot.marquerOuverture(o.livre, derniere, o.passage);
-      ouverture = { sauvegarde: derniere, passage: o.passage };
+      await marquer(derniere);
     },
 
     demarrer: () => sauvegardeur.demarrer(),
@@ -211,13 +222,15 @@ export function creerSauvegardeLivre(o: OptionsSauvegardeLivre): SauvegardeLivre
 
     async sauvegarderFin({ finale, propre }): Promise<boolean> {
       const ok = await sauvegardeur.fin({ finale });
-      if (ok && propre && ouverture !== null) {
-        try {
-          await o.depot.fermerOuverture(o.livre, ouverture.sauvegarde, ouverture.passage);
-          ouverture = null;
-        } catch {
-          // Une ouverture laissée ouverte coûte au pire une provision de trop : jamais une perte.
-          avertir("L'ouverture du passage n'a pas pu être fermée.");
+      if (ok && propre) {
+        // Fin propre (aucun appel en vol) : TOUTES les marques du passage se ferment.
+        for (const archive of marques) {
+          try {
+            await o.depot.fermerOuverture(o.livre, archive, o.passage);
+          } catch {
+            // Une ouverture laissée ouverte coûte au pire une provision de trop : jamais une perte.
+            avertir("Une ouverture du passage n'a pas pu être fermée.");
+          }
         }
       }
       return ok;

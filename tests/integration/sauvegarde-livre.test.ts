@@ -572,3 +572,124 @@ describe("enveloppe de dépense : 6 $ depuis la dernière sauvegarde vérifiée"
     expect((refus as ErreurGarde).motifGarde).toBe("plafond");
   });
 });
+
+/**
+ * PR 63, point 1 : CHAQUE sauvegarde porte sa marque d'ouverture. Avant, une seule marque était
+ * posée (sur l'archive de départ) : après une coupure survenue APRÈS une sauvegarde périodique ou
+ * celle de l'enveloppe, la marque était « plus ancienne que l'archive restaurée » et la dépense
+ * perdue n'était pas provisionnée (jusqu'à 6 $ oubliés). Chaque test montre la dépense RÉELLE et la
+ * dépense CONNUE après la coupure.
+ */
+describe("PR 63 point 1 : une marque d'ouverture sur chaque sauvegarde", () => {
+  it("coupure APRÈS une sauvegarde périodique : la dépense connue couvre la dépense réelle", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    const garde = creerGardeDepense(db, { bookId: livre });
+    let reel = await payer(garde, runId, 3n * D, 3n * D);
+    expect(await p1.sauvegardeur.demander()).toBe(true); // sauvegarde périodique : connaît 3 $
+    reel += await payer(garde, runId, 2n * D, 2n * D); // 2 $ de plus, jamais sauvegardés
+    expect(reel).toBe(5n * D);
+
+    await perdreLaMachine(db); // coupure
+    const p2 = glue(db, options, livre, 2, depot);
+    await p2.reprendre({ dejaCommence: true });
+    const connue = await depenseTotaleNano(db, livre);
+    // L'archive restaurée connaît 3 $ ; la provision couvre ce qui a pu être dépensé depuis.
+    expect(connue).toBe(3n * D + ENVELOPPE_SAUVEGARDE_NANO);
+    expect(connue >= reel).toBe(true);
+  }, 300_000);
+
+  it("coupure APRÈS la sauvegarde de l'enveloppe : la dépense connue couvre la dépense réelle", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre, runId } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    let garde: ReturnType<typeof creerGardeDepense> | undefined;
+    const p1 = glue(db, options, livre, 1, depot, {
+      noterSauvegarde: (n) => garde?.noterSauvegarde(n),
+    });
+    garde = creerGardeDepense(db, {
+      bookId: livre,
+      sauvegarde: { demander: () => p1.sauvegardeur.demander() },
+    });
+    await p1.ouvrir();
+    let reel = await payer(garde, runId, 4n * D, 4n * D);
+    // 4 $ + 3 $ > 6 $ : la garde sauvegarde d'abord (l'archive connaît 4 $), puis l'appel part.
+    reel += await payer(garde, runId, 3n * D, 3n * D);
+    expect(reel).toBe(7n * D);
+    expect((await depot.lister(livre)).length).toBe(2); // départ + enveloppe
+
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, depot);
+    await p2.reprendre({ dejaCommence: true });
+    const connue = await depenseTotaleNano(db, livre);
+    expect(connue).toBe(4n * D + ENVELOPPE_SAUVEGARDE_NANO);
+    expect(connue >= reel).toBe(true);
+  }, 300_000);
+
+  it("marque impossible = sauvegarde en échec : la base de l'enveloppe n'avance pas", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    let marques = 0;
+    const casse = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "marquerOuverture") {
+          return async (...a: [string, string, number]) => {
+            marques += 1;
+            if (marques > 1) throw new Error("réseau");
+            return cible.marquerOuverture(...a);
+          };
+        }
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+    const p1 = glue(db, options, livre, 1, casse);
+    await p1.ouvrir();
+    const avant = p1.notees.length;
+    expect(await p1.sauvegardeur.demander()).toBe(false);
+    expect(p1.notees.length).toBe(avant);
+  }, 240_000);
+
+  it("la fin propre ferme TOUTES les marques du passage", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    expect(await p1.sauvegardeur.demander()).toBe(true);
+    expect((await depot.listerOuvertures(livre)).filter((o) => !o.fermee).length).toBe(2);
+    expect(await p1.sauvegarderFin({ finale: false, propre: true })).toBe(true);
+    expect((await depot.listerOuvertures(livre)).every((o) => o.fermee)).toBe(true);
+  }, 240_000);
+
+  it("une coupure = UNE provision, même avec plusieurs marques du même passage", async (ctx) => {
+    const { db, options } = pret(ctx);
+    const { livre } = await livreEtRun(db, "100.00");
+    const depot = new DepotMemoire();
+    const p1 = glue(db, options, livre, 1, depot);
+    await p1.ouvrir();
+    expect(await p1.sauvegardeur.demander()).toBe(true);
+    expect(await p1.sauvegardeur.demander()).toBe(true);
+    const [recente] = await depot.lister(livre);
+    const abimee = new Proxy(depot, {
+      get(cible, cle, recepteur) {
+        if (cle === "telecharger") {
+          return async (l: string, nom: string, dest: string) =>
+            nom === recente!.nom
+              ? writeFile(dest, "pas une archive")
+              : cible.telecharger(l, nom, dest);
+        }
+        const v = Reflect.get(cible, cle, recepteur) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+      },
+    }) as DepotMemoire;
+    await perdreLaMachine(db);
+    const p2 = glue(db, options, livre, 2, abimee);
+    expect((await p2.reprendre({ dejaCommence: true })).provisions).toBe(1);
+    expect(await depenseIncertaine(db, livre)).toBe(ENVELOPPE_SAUVEGARDE_NANO);
+  }, 300_000);
+});

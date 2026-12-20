@@ -188,9 +188,9 @@ Autorisés : fichiers de 3.1, `garde-depense.ts`, `tests/integration/sauvegarde-
 1. Sauvegarde toutes les 20 min pendant l'écriture (une seule à la fois ; une demande pendant une sauvegarde en programme une autre), à chaque pause, avant le relais et à la fin (`finale`). Deux échecs de suite : arrêt propre.
 2. **Enveloppe de dépense**, pour que le plafond tienne même après une machine perdue :
    - la garde refuse que « dépensé ou réservé depuis la dernière sauvegarde vérifiée » dépasse 6 $ ; elle demande alors une sauvegarde, attend, puis continue. Cette attente se fait hors transaction ;
-   - à chaque démarrage, AVANT le premier appel, `marquerOuverture(sauvegarde, passage)`. Échec : pas d'appel ;
+   - à chaque démarrage, AVANT le premier appel, `marquerOuverture(sauvegarde, passage)`, puis une marque sur CHAQUE nouvelle archive déposée (PR 63, point 1 ; écart dit dans D-194). Échec : pas d'appel, ou sauvegarde en échec ;
    - un passage qui a déposé une sauvegarde de fin propre, sans appel en vol, ferme son ouverture ;
-   - à la reprise, chaque ouverture non fermée sur la sauvegarde restaurée, ou sur une plus récente devenue illisible, ajoute une ligne `LlmCall` `outcome: "provision"`, `reservedUsd` = 6 $, rattachée au run. Une seule fois par ouverture ;
+   - à la reprise, chaque ouverture non fermée sur la sauvegarde restaurée, ou sur une plus récente devenue illisible, ajoute une ligne `LlmCall` `outcome: "provision"`, `reservedUsd` = 6 $, rattachée au run. Une seule fois par ouverture, et une seule par coupure (PR 63) ;
    - cette provision est peut-être de l'argent non dépensé : l'afficher à part, « dépense incertaine après une coupure ».
 3. Un livre tout neuf crée sa Release et sa première sauvegarde avant le premier appel.
 
