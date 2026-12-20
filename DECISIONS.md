@@ -8005,6 +8005,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
 **Écart.** Le test « un studio déjà construit n'est pas reconstruit » fournit désormais un état enregistré identique à l'actuel (sans état, `up` recompile par principe) ; son assertion n'est pas affaiblie.
 
 **Impact.** Seul `packages/cli` change. Premier `up` après cette mise à jour : une recompilation. Les modifications hors `apps/studio` et `packages` (ex. `package.json` racine) ne sont pas suivies.
+
 ## D-181 — Écran « Langues » (3.8j)
 
 Choix et écarts : `apps/studio/src/lib/langues-console/NOTES.md`.
