@@ -205,7 +205,12 @@ describe("ecrireLivre contre une vraie base", () => {
     expect(premier.issue).not.toBe("arrete");
     // Un run « running » en début de passage est orphelin et se continue : pour prouver le doublon,
     // le livre est ici en pause utilisateur (« arrêter » reçu entre-temps).
-    await markRun(db, runId, "paused_user", "Arrêt demandé par l'auteur.");
+    // (Depuis 3.2-b, un pilotage coupé sans motif met le run en pause au lieu de le laisser
+    // « running » : l'arrêt de l'auteur est posé directement, comme le ferait `pause-run`.)
+    await db.pipelineRun.update({
+      where: { id: runId },
+      data: { status: "paused_user", pausedReason: "Arrêt demandé par l'auteur." },
+    });
     const second = await ecrireLivre(dependances(moteur, relais, { t: 0 }), entree);
     expect(second.issue).toBe("arrete");
     expect(second.message).toBe(MESSAGE_DEJA_TRAITEE);
@@ -425,5 +430,90 @@ describe("ecrireLivre contre une vraie base", () => {
       passage: 1,
     });
     expect(r.issue).toBe("termine");
+  }, 240_000);
+  it("relancer un job dont la demande a été refusée redonne le MÊME refus, avec l'issue « refusee » (PR 48, point 4)", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    const moteur = creerMoteurPrisma(db, executeur(db));
+    // Le livre attend l'auteur : la demande refusée ne continue donc pas l'écriture.
+    await db.pipelineRun.update({
+      where: { id: runId },
+      data: { status: "paused_user", pausedReason: "À toi de jouer." },
+    });
+    const id = `cmd-refus-${compteur}x`;
+    // Une action que le moteur ne branche pas encore : refusée, et marquée « failed » dans la file.
+    const demande = JSON.stringify({
+      version: 1,
+      id,
+      livre,
+      type: "changer_plafond",
+      plafondCentimes: 8000,
+    });
+    const entree = { livre, commande: demande, echeance: echeancesDepuis(0), passage: 1 };
+    const premier = await ecrireLivre(dependances(moteur, [], { t: 0 }), entree);
+    expect(premier.issue).toBe("refusee");
+    expect(premier.message).toBeTruthy();
+    expect((await db.commandQueue.findUniqueOrThrow({ where: { id } })).status).toBe("failed");
+
+    // Le même job relancé (la base est conservée entre deux passages) : le même refus, pas « déjà traitée ».
+    const second = await ecrireLivre(dependances(moteur, [], { t: 0 }), entree);
+    expect(second.issue).toBe("refusee");
+    expect(second.message).toBe(premier.message);
+    expect(second.message).not.toBe(MESSAGE_DEJA_TRAITEE);
+    expect(await db.commandQueue.count({ where: { id } })).toBe(1);
+  });
+
+  it("la limite d'étape de `ecrireLivre` coupe réellement un livre, sur une vraie base : pause d'échéance, rien n'est refait", async (ctx) => {
+    const db = exige(ctx);
+    const { livre, runId } = await nouveauLivre(db);
+    const exec = executeur(db);
+    const transport = (exec.gateway as unknown as { transport: { callCount(k: string): number } })
+      .transport;
+    const horloge = { t: 0 };
+    let terminees = 0;
+    // Aucun enrobage de `stopBefore` : c'est le `stopBefore` de `ecrireLivre` lui-même qui coupe,
+    // dès que l'horloge dépasse 5 h, après quatre étapes terminées.
+    const moteur = creerMoteurPrisma(db, exec, {
+      onProgress: (_cle, statut) => {
+        if (statut === "done" && ++terminees >= 4) horloge.t = ECHEANCE_ETAPE_MS + 1;
+      },
+    });
+    const relais: number[] = [];
+    const entree = {
+      livre,
+      commande: commande(livre, `cmd-coupure-${compteur}x`),
+      echeance: echeancesDepuis(0),
+    };
+    const premier = await ecrireLivre(dependances(moteur, relais, horloge), {
+      ...entree,
+      passage: 1,
+    });
+    expect(premier.issue).toBe("a_relancer");
+    expect(relais).toEqual([2]);
+    const run = await db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(run.status).toBe("paused_quota");
+    expect(codeDeRaison(run.pausedReason)).toBe("echeance");
+    const faites = await db.stepState.findMany({
+      where: { runId, status: "done" },
+      select: { stepKey: true },
+    });
+    expect(faites.length).toBeGreaterThanOrEqual(4);
+    const appelsAvant = transport.callCount("E3-redacteur-chapitre");
+
+    // Passage suivant : le livre se termine, sans rien refaire de ce qui est fait.
+    horloge.t = 0;
+    terminees = Number.NEGATIVE_INFINITY;
+    const second = await ecrireLivre(dependances(moteur, relais, horloge), {
+      ...entree,
+      passage: 2,
+    });
+    expect(second.issue).toBe("termine");
+    const doublons = await db.chapterVersion.groupBy({
+      by: ["chapterId", "producedBy"],
+      where: { chapter: { bookId: livre } },
+      _count: { _all: true },
+    });
+    expect(doublons.filter((d) => d._count._all > 1)).toEqual([]);
+    expect(transport.callCount("E3-redacteur-chapitre")).toBeGreaterThanOrEqual(appelsAvant);
   }, 240_000);
 });

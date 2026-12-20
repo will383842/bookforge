@@ -17,6 +17,13 @@ import { recoverRun } from "../../../apps/worker/src/run";
 import type { Moteur } from "./ecrire-livre";
 
 const MESSAGE_PAS_ENCORE = "Cette action n'est pas encore disponible.";
+const MESSAGE_REFUS_PERDU = "Cette demande a été refusée.";
+
+/** Le message du refus gardé dans la ligne de file (sinon un message fixe : jamais du texte libre). */
+function refusEnregistre(payload: unknown): string {
+  const refus = (payload as { refus?: unknown } | null)?.refus;
+  return typeof refus === "string" && refus.length > 0 ? refus : MESSAGE_REFUS_PERDU;
+}
 
 export function creerMoteurPrisma(
   prisma: PrismaClient,
@@ -34,6 +41,18 @@ export function creerMoteurPrisma(
       select: { id: true },
     });
     return run?.id ?? null;
+  }
+
+  /** La demande est refusée : `failed`, avec le message du refus pour le rejouer à l'identique. */
+  async function refuserCommande(
+    id: string,
+    payload: Record<string, unknown>,
+    message: string,
+  ): Promise<void> {
+    await prisma.commandQueue.update({
+      where: { id },
+      data: { status: "failed", payload: { ...payload, refus: message } as never },
+    });
   }
 
   return {
@@ -74,17 +93,19 @@ export function creerMoteurPrisma(
         // d'un passage mort en route. Elle est rejouée ; `done` et `failed` sont définitifs.
         const ligne = await prisma.commandQueue.findUnique({
           where: { id: commande.id },
-          select: { status: true },
+          select: { status: true, payload: true },
         });
+        if (ligne?.status === "failed") {
+          // Une demande REFUSÉE reste refusée : le même message, la même issue (le job échoue
+          // encore). La base est conservée d'un passage à l'autre, la ligne est donc retrouvée.
+          return { deja: false, message: refusEnregistre(ligne.payload), runId, refusee: true };
+        }
         if (ligne?.status !== "processing") {
           return { deja: true, message: "Cette demande a déjà été traitée.", runId };
         }
       }
       if (nom === null) {
-        await prisma.commandQueue.update({
-          where: { id: commande.id },
-          data: { status: "failed" },
-        });
+        await refuserCommande(commande.id, payload, MESSAGE_PAS_ENCORE);
         return { deja: false, message: MESSAGE_PAS_ENCORE, runId, refusee: true };
       }
       if (commande.type === "arreter" && runId !== null) {
@@ -123,10 +144,9 @@ export function creerMoteurPrisma(
         { ...deps, commandId: commande.id },
         { id: commande.id, command: payload.command, payload },
       );
-      await prisma.commandQueue.update({
-        where: { id: commande.id },
-        data: { status: sortie.status === "failed" ? "failed" : "done" },
-      });
+      if (sortie.status === "failed") await refuserCommande(commande.id, payload, sortie.message);
+      else
+        await prisma.commandQueue.update({ where: { id: commande.id }, data: { status: "done" } });
       if (sortie.status === "failed") {
         return { deja: false, message: sortie.message, runId, refusee: true };
       }

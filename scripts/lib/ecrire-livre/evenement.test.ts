@@ -3,7 +3,7 @@
  * (PR 48, second passage, points 4 et 6). Aucun réseau, aucune base.
  */
 import { describe, expect, it } from "vitest";
-import { controlerExecution, lireDebutMs, lireEvenement } from "./index";
+import { controlerExecution, lireDebutMs, lireEvenement, lireReprise } from "./index";
 
 const BOT = "github-actions[bot]";
 const lire = (contenu: string) => () => contenu;
@@ -87,5 +87,26 @@ describe("lireDebutMs : l'heure de départ vient de GitHub, sans repli muet", ()
       const r = lireDebutMs({ DEBUT_MS: v });
       expect(r.ok, `valeur ${String(v)}`).toBe(false);
     }
+  });
+});
+
+describe("ce que « reprendre » transmet à l'écriture (3.2-b)", () => {
+  it("absent : livre tout neuf ; présent et conforme : repris tel quel", () => {
+    expect(lireReprise({})).toEqual({ ok: true, derniere: null, commitLivre: null });
+    const nom = "sauvegarde-livre-essai-2026-12-19T100000-p1.tar.gz";
+    expect(lireReprise({ REPRISE: nom, COMMIT_LIVRE: "a".repeat(40) })).toEqual({
+      ok: true,
+      derniere: nom,
+      commitLivre: "a".repeat(40),
+    });
+    expect(lireReprise({ REPRISE: "finale-x.tar.gz" }).ok).toBe(true);
+  });
+
+  it("une valeur piégée est refusée, jamais corrigée", () => {
+    for (const nom of ["$(id).tar.gz", "../sauvegarde-x.tar.gz", "sauvegarde-x.tar.gz; ls", "x"]) {
+      expect(lireReprise({ REPRISE: nom }).ok).toBe(false);
+    }
+    expect(lireReprise({ COMMIT_LIVRE: "abc" }).ok).toBe(false);
+    expect(lireReprise({ COMMIT_LIVRE: `${"a".repeat(39)}$` }).ok).toBe(false);
   });
 });

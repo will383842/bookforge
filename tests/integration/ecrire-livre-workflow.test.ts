@@ -60,14 +60,42 @@ describe("livre.yml", () => {
     expect(tache("ecrire")).toMatch(/- name: Heure de départ\n {8}id: debut/);
   });
 
-  it("« arrêter » est une étape à part, sans aucun secret ni clé", () => {
+  it("« arrêter » est une étape à part, sans aucun secret ni clé ; elle sauvegarde la pause (3.2-b)", () => {
     const e = etape("Arrêter le livre");
     expect(e).toContain("needs.preparer.outputs.type == 'arreter'");
     expect(e).not.toMatch(/secrets\.|API_KEY|OAUTH/);
-    // Aucun jeton non plus : cette étape ne parle qu'à la base.
-    expect(e).not.toContain("GH_TOKEN");
-    expect(e).not.toContain("github.token");
+    // Depuis 3.2-b, la pause est SAUVEGARDÉE (Release GitHub) : le jeton du workflow, rien d'autre.
+    expect(e).toContain("GH_TOKEN: ${{ github.token }}");
+    expect(e).toContain("REPRISE: ${{ steps.reprise.outputs.reprise }}");
     expect(e).toContain("scripts/ecrire-livre.ts arreter");
+  });
+
+  it("la reprise de la sauvegarde : après les migrations, AVANT toute lecture de la base, sans aucun secret (3.2-b)", () => {
+    const noms = ordre();
+    const i = noms.indexOf("Reprendre le livre depuis sa sauvegarde");
+    expect(i).toBeGreaterThan(noms.indexOf("Appliquer les migrations"));
+    for (const apres of [
+      "Arrêter le livre",
+      "Lire le paiement du livre",
+      "Écrire le livre (api)",
+      "Écrire le livre (forfait)",
+    ]) {
+      expect(i, apres).toBeLessThan(noms.indexOf(apres));
+    }
+    const e = etape("Reprendre le livre depuis sa sauvegarde");
+    expect(e).toMatch(/id: reprise/);
+    expect(e).not.toMatch(/secrets\.|API_KEY|OAUTH/);
+    expect(e).toContain("GH_TOKEN: ${{ github.token }}");
+    expect(e).toContain("scripts/ecrire-livre.ts reprendre");
+    expect(e).not.toContain("if:");
+  });
+
+  it("l'écriture reçoit l'archive restaurée et le commit de départ, par `env:` et sous forme de sortie contrôlée", () => {
+    for (const nom of ["Écrire le livre (api)", "Écrire le livre (forfait)"]) {
+      const e = etape(nom);
+      expect(e).toContain("REPRISE: ${{ steps.reprise.outputs.reprise }}");
+      expect(e).toContain("COMMIT_LIVRE: ${{ steps.reprise.outputs.commit_livre }}");
+    }
   });
 
   it("le paiement est lu dans le bref du livre par une étape sans secret, après les migrations et avant toute écriture", () => {
@@ -163,8 +191,10 @@ describe("livre.yml", () => {
   it("aucune permission globale ; chaque tâche a les siennes, minimales", () => {
     expect(code).toMatch(/^permissions: \{\}$/m);
     expect(tache("preparer")).toMatch(/permissions:\n {6}contents: read\n {6}actions: read/);
-    expect(tache("ecrire")).toMatch(/permissions:\n {6}contents: read\n {6}actions: write/);
-    expect(code).not.toMatch(/contents: write/);
+    // 3.2-b : l'écriture dépose les sauvegardes dans une Release (`contents: write`) ; seule elle.
+    expect(tache("ecrire")).toMatch(/permissions:\n {6}contents: write\n {6}actions: write/);
+    expect(tache("preparer")).not.toMatch(/contents: write/);
+    expect([...code.matchAll(/contents: write/g)]).toHaveLength(1);
   });
 
   it("toute tâche est limitée à main, et l'écriture lit ses secrets dans l'environnement `livres`", () => {

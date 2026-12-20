@@ -31,6 +31,13 @@ export type Issue =
 export const DELAI_FIN_PILOTAGE_MS = 30_000;
 
 export const MESSAGE_DEJA_TRAITEE = "Cette demande a déjà été traitée.";
+export const MESSAGE_SAUVEGARDE =
+  "La sauvegarde du livre a échoué : je m'arrête sans relais pour ne pas dépenser ce qui ne serait pas gardé.";
+export const MESSAGE_OUVERTURE = "La sauvegarde du livre n'est pas prête : aucun appel envoyé.";
+export const MESSAGE_RELAIS =
+  "Le relais n'a pas pu partir : le livre est en pause, relance « Reprendre » depuis la console.";
+export const MESSAGE_PILOTAGE =
+  "Le pilotage du livre a échoué : le livre est en pause, relance « Reprendre » depuis la console.";
 export const MESSAGE_PANNE = "Le livre n'avance plus : je m'arrête pour ne pas dépenser pour rien.";
 const MESSAGE_PASSAGES =
   "Le livre a déjà eu le maximum de passages : je m'arrête pour ne pas dépenser pour rien.";
@@ -66,6 +73,30 @@ export interface Moteur {
   compterProgres(runId: string): Promise<number>;
 }
 
+/**
+ * La sauvegarde automatique d'un passage (3.2-b, D-194). Facultative : sans elle, le pilote se
+ * comporte comme en 3.1 (les tests du déroulé n'ont pas besoin d'archive).
+ */
+export interface PortSauvegarde {
+  /**
+   * AVANT le premier appel : première sauvegarde (livre neuf) puis marque d'ouverture. Échec = aucun
+   * appel. `etatNouveau` : la base a changé depuis la dernière archive (refus conservé dans la file) :
+   * une archive fraîche d'abord, pour que ce refus ne soit pas rejoué après une coupure.
+   */
+  ouvrir(options?: { etatNouveau?: boolean }): Promise<void>;
+  /** Lance la sauvegarde toutes les 20 minutes. */
+  demarrer(): void;
+  /** Arrête le minuteur et attend la sauvegarde en cours. */
+  arreter(): Promise<void>;
+  /** Deux échecs de suite : le passage s'arrête proprement. */
+  abandonnee(): boolean;
+  /**
+   * Sauvegarde de fin (pause, relais, livre fini). `propre` : aucun appel en vol, l'ouverture du
+   * passage est alors fermée. Rend faux si la sauvegarde a échoué (même après ses essais).
+   */
+  sauvegarderFin(options: { finale: boolean; propre: boolean }): Promise<boolean>;
+}
+
 export interface DepsEcrireLivre {
   moteur: Moteur;
   garde: { dernierMotif(): MotifLivre | null; reinitialiser?(): void };
@@ -73,6 +104,8 @@ export interface DepsEcrireLivre {
   maintenant: () => number;
   /** `gh workflow run livre.yml` avec `passage`. */
   relayer: (passage: number) => Promise<void>;
+  /** Sauvegarde automatique (3.2-b). */
+  sauvegarde?: PortSauvegarde;
   /** Se résout à l'arrêt forcé (5 h 35). */
   force: Promise<void>;
   /** Attente en millisecondes (défaut : `setTimeout`) ; injectable pour les tests. */
@@ -95,10 +128,19 @@ export interface SortiePassage {
   message?: string;
 }
 
+/** « panne » et « refusee » font échouer le job ; toute autre issue est une fin normale (PR 48, point 5). */
+export function codeDeSortie(issue: Issue): 0 | 1 {
+  return issue === "panne" || issue === "refusee" ? 1 : 0;
+}
+
 const TEXTES: Record<CleRaison, string> = {
   plafond: "Plafond de dépense atteint : augmente le plafond pour reprendre.",
   plafond_absent: "Aucun plafond n'est défini pour ce livre : fixe un plafond pour reprendre.",
   echeance: "Passage terminé à l'échéance : le livre reprend seul au passage suivant.",
+  echeance_sans_relais:
+    "Le passage s'est arrêté sans relais : le livre ne reprendra pas seul. Clique sur « Reprendre » pour continuer.",
+  sauvegarde_impossible:
+    "La sauvegarde du livre a échoué : rien n'a été relancé. Clique sur « Reprendre » pour continuer depuis la dernière sauvegarde.",
   commande_en_attente: "Une demande attend : ce passage s'est arrêté pour la laisser passer.",
   reserve_impossible: "La réserve d'argent n'a pas pu être enregistrée : aucun appel envoyé.",
   modele_sans_prix: "Un modèle n'a pas de prix connu : aucun appel envoyé.",
@@ -108,6 +150,9 @@ const TEXTES: Record<CleRaison, string> = {
 const RAISONS = Object.fromEntries(
   (Object.keys(TEXTES) as CleRaison[]).map((k) => [k, raisonAvecCode(k, TEXTES[k])]),
 ) as Record<CleRaison, string>;
+
+/** La raison d'une pause d'échéance dont le relais n'est finalement pas parti (étape « relayer »). */
+export const RAISON_SANS_RELAIS = RAISONS.echeance_sans_relais;
 
 export async function ecrireLivre(
   deps: DepsEcrireLivre,
@@ -144,12 +189,6 @@ export async function ecrireLivre(
       : fin("refusee", false, appliquee.message);
   }
   const runId = appliquee.runId;
-  // « Arrêter » est une pause posée par `appliquer` : rien n'est piloté, rien n'est dépensé.
-  if (commande.type === "arreter") {
-    return appliquee.refusee === true
-      ? fin("refusee", false, appliquee.message)
-      : fin("arrete", false, appliquee.message);
-  }
 
   // Une demande en double, refusée ou sans effet ne fige JAMAIS le livre : si le run attend à cause
   // de l'échéance ou d'une demande, ce passage continue l'écriture (le relais de 3.1). Un run en
@@ -170,14 +209,50 @@ export async function ecrireLivre(
     if (appliquee.refusee === true) refus = appliquee.message;
   }
 
+  // « Arrêter » : la pause est posée dans la base, PUIS sauvegardée (le passage suivant la retrouve).
+  const clore = async (
+    issue: Issue,
+    progres: boolean,
+    message?: string,
+    options: { finale?: boolean; propre?: boolean } = {},
+  ): Promise<SortiePassage> => {
+    const sauvee =
+      deps.sauvegarde === undefined ||
+      (await deps.sauvegarde.sauvegarderFin({
+        finale: options.finale === true,
+        propre: options.propre ?? true,
+      }));
+    return sauvee ? fin(issue, progres, message) : fin("panne", progres, MESSAGE_SAUVEGARDE);
+  };
+
+  if (commande.type === "arreter") {
+    if (appliquee.refusee === true) return fin("refusee", false, appliquee.message);
+    if (appliquee.deja) return fin("arrete", false, appliquee.message);
+    return clore("arrete", false, appliquee.message);
+  }
+
   // 3. Reprendre les étapes coupées (bail 0 : un seul passage existe par livre), puis piloter.
   await deps.moteur.recuperer(runId);
   const avant = await deps.moteur.compterProgres(runId);
 
-  const arret: { cause: "etape" | "attente" | null } = { cause: null };
+  // 3 bis. La sauvegarde : ouverture AVANT le premier appel (échec = aucun appel), puis minuteur.
+  if (deps.sauvegarde !== undefined) {
+    try {
+      await deps.sauvegarde.ouvrir(refus === "" ? undefined : { etatNouveau: true });
+    } catch {
+      return fin("panne", false, MESSAGE_OUVERTURE);
+    }
+    deps.sauvegarde.demarrer();
+  }
+
+  const arret: { cause: "etape" | "attente" | "sauvegarde" | null } = { cause: null };
   const stopBefore = (stepKey: string): boolean => {
     void stepKey;
     deps.garde.reinitialiser?.();
+    if (deps.sauvegarde?.abandonnee() === true) {
+      arret.cause = "sauvegarde";
+      return true;
+    }
     if (deps.sonde.signal()) {
       arret.cause = "attente";
       return true;
@@ -192,87 +267,141 @@ export async function ecrireLivre(
 
   const pilotage = deps.moteur.piloter(runId, { stopBefore });
   // Un rejet tardif (base fermée, étape coupée) ne doit JAMAIS rester non géré.
+  let pilotageFini = false;
   const fin_pilotage = pilotage.then(
-    () => undefined,
-    () => undefined,
+    () => {
+      pilotageFini = true;
+    },
+    () => {
+      pilotageFini = true;
+    },
   );
-  const course: ResultatPilotage | "force" = await Promise.race([
+  const course: ResultatPilotage | "force" | "rejet" = await Promise.race([
     pilotage,
     deps.force.then((): "force" => "force"),
-  ]);
+  ]).catch((): "rejet" => "rejet");
   if (course === "force") {
     // `stopBefore` refuse désormais toute nouvelle étape : on laisse AU PLUS 30 secondes à
     // l'étape en cours pour finir avant que l'appelant ferme la base.
     const attendre = deps.attendre ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     await Promise.race([fin_pilotage, attendre(DELAI_FIN_PILOTAGE_MS)]);
   }
+  await deps.sauvegarde?.arreter();
+  if (course === "rejet") {
+    // PR 63, point 4 : le pilotage a levé (base fermée, étape coupée). Pause propre, puis sauvegarde
+    // de fin (un appel a pu rester en vol : l'ouverture reste ouverte), puis sortie en erreur.
+    // Jamais le message de l'erreur : il peut citer un chemin ou un jeton.
+    await deps.moteur
+      .mettreEnPause(runId, RAISONS.echeance_sans_relais)
+      .catch(() => log("pause impossible après l'échec du pilotage"));
+    await deps.sauvegarde?.sauvegarderFin({ finale: false, propre: false });
+    return fin("panne", false, MESSAGE_PILOTAGE);
+  }
   const apres = await deps.moteur.compterProgres(runId);
   const progres = apres > avant;
+  // Un appel encore en vol (arrêt forcé) : la sauvegarde de fin ne ferme pas l'ouverture.
+  const propre = course !== "force" || pilotageFini;
 
-  const relais = async (raisonPanne: string): Promise<SortiePassage> => {
+  const terminerLivre = (): Promise<SortiePassage> =>
+    clore("termine", progres, undefined, { finale: true, propre });
+
+  /** Pause posée : sur un run « running » (mettre) ou déjà en attente de quota (poser). */
+  const pauser = async (via: "mettre" | "poser", raison: string): Promise<void> => {
+    if (via === "mettre") await deps.moteur.mettreEnPause(runId, raison);
+    else await deps.moteur.poserRaison(runId, raison);
+  };
+
+  /**
+   * Fin d'un passage qui devrait être relayé. L'ordre est celui de la PR 48 (point 6) :
+   * SAUVEGARDER, puis MARQUER EN PAUSE, puis RELAYER. Une sauvegarde ratée empêche le relais ;
+   * la raison enregistrée ne promet jamais « le livre reprend seul » quand aucun relais ne part.
+   */
+  const sortirParRelais = async (via: "mettre" | "poser"): Promise<SortiePassage> => {
+    const sauvee =
+      deps.sauvegarde === undefined ||
+      (await deps.sauvegarde.sauvegarderFin({ finale: false, propre }));
+    const relaiera = sauvee && progres && entree.passage < PASSAGES_MAX;
+    await pauser(
+      via,
+      !sauvee
+        ? RAISONS.sauvegarde_impossible
+        : relaiera
+          ? RAISONS.echeance
+          : RAISONS.echeance_sans_relais,
+    );
+    if (!sauvee) return fin("panne", progres, MESSAGE_SAUVEGARDE);
     if (!progres) return fin("panne", false, MESSAGE_PANNE);
     if (entree.passage >= PASSAGES_MAX) return fin("panne", true, MESSAGE_PASSAGES);
-    void raisonPanne;
-    await deps.relayer(entree.passage + 1);
+    try {
+      await deps.relayer(entree.passage + 1);
+    } catch {
+      // Le relais n'est pas parti : la raison ne promet plus rien (le job échoue, le livre reste reprenable).
+      await deps.moteur.poserRaison(runId, RAISONS.echeance_sans_relais);
+      return fin("panne", true, MESSAGE_RELAIS);
+    }
     return fin("a_relancer", true);
   };
 
   if (course === "force") {
     log("arrêt forcé à l'échéance");
-    return relais("force");
+    // Le livre peut venir de se terminer : c'est alors un succès, jamais « le livre n'avance plus ».
+    if ((await deps.moteur.lireRun(runId)).status === "completed") return terminerLivre();
+    return sortirParRelais("mettre");
   }
   const r = course;
   if (arret.cause === null && r.interrupted && deps.maintenant() >= entree.echeance.etape)
     arret.cause = "etape";
 
-  if (r.status === "completed") return fin("termine", progres);
+  if (r.status === "completed") return terminerLivre();
   if (r.status === "failed") {
-    return fin("panne", progres, `Une étape a échoué (${r.failed[0]?.stepKey ?? "?"}).`);
+    return clore("panne", progres, `Une étape a échoué (${r.failed[0]?.stepKey ?? "?"}).`);
   }
 
   const motif = deps.garde.dernierMotif();
   if (r.status === "paused_quota") {
     if (motif === "commande_en_attente") {
       await deps.moteur.poserRaison(runId, RAISONS.commande_en_attente);
-      return fin("commande_en_attente", progres);
+      return clore("commande_en_attente", progres);
     }
     if (motif === "plafond" || motif === "plafond_absent") {
       await deps.moteur.poserRaison(runId, RAISONS[motif]);
-      return fin("plafond", progres);
+      return clore("plafond", progres);
     }
-    if (motif === "echeance") {
-      await deps.moteur.poserRaison(runId, RAISONS.echeance);
-      return relais("echeance");
-    }
+    if (motif === "echeance") return sortirParRelais("poser");
     if (motif !== null) {
       await deps.moteur.poserRaison(
         runId,
         RAISONS[motif as CleRaison] ?? RAISONS.reserve_impossible,
       );
-      return fin("panne", progres, MESSAGE_PANNE);
+      return clore("panne", progres, MESSAGE_PANNE);
     }
     if (entree.paiement === "forfait") {
       await deps.moteur.poserRaison(runId, RAISONS.fenetre_fermee);
-      return fin("fenetre_fermee", progres);
+      return clore("fenetre_fermee", progres);
     }
     await deps.moteur.poserRaison(runId, RAISONS.credits);
-    return fin("credits", progres);
+    return clore("credits", progres);
   }
 
-  // Interrompu : par la limite d'étape, par un passage en attente, ou par le run lui-même.
+  // Interrompu : par la limite d'étape, par un passage en attente, par la sauvegarde ou par le run.
+  if (arret.cause === "sauvegarde") {
+    // Deux échecs de suite : arrêt propre, sans relais (ce qui est payé doit être gardé d'abord).
+    await deps.moteur.mettreEnPause(runId, RAISONS.sauvegarde_impossible);
+    await deps.sauvegarde?.sauvegarderFin({ finale: false, propre });
+    return fin("panne", progres, MESSAGE_SAUVEGARDE);
+  }
   if (arret.cause === "attente") {
     await deps.moteur.mettreEnPause(runId, RAISONS.commande_en_attente);
-    return fin("commande_en_attente", progres);
+    return clore("commande_en_attente", progres);
   }
   const run = await deps.moteur.lireRun(runId);
-  if (run.status === "cancelled") return fin("arrete", progres);
+  if (run.status === "completed") return terminerLivre();
+  if (run.status === "cancelled") return clore("arrete", progres);
   if (run.status === "paused_user")
     // Le CODE seul : jamais `pausedReason` (texte libre, lisible par quiconque lit le journal).
-    return fin("attend_auteur", progres, codeDeRaison(run.pausedReason) ?? undefined);
-  if (arret.cause === "etape") {
-    // La pause d'abord : si le relais échoue, le livre reste « en pause d'échéance », reprenable.
-    await deps.moteur.mettreEnPause(runId, RAISONS.echeance);
-    return relais("etape");
-  }
-  return fin("panne", progres, MESSAGE_PANNE);
+    return clore("attend_auteur", progres, codeDeRaison(run.pausedReason) ?? undefined);
+  if (arret.cause === "etape") return sortirParRelais("mettre");
+  // Aucun motif connu : le run ne doit pas rester « running » sans passage vivant.
+  await deps.moteur.mettreEnPause(runId, RAISONS.echeance_sans_relais);
+  return clore("panne", progres, MESSAGE_PANNE);
 }
