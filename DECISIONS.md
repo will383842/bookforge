@@ -7903,6 +7903,7 @@ facultatif) et `api-key.ts` (une ligne : passer `modelesDuRun`) en plus de `gate
   ancien livre sans plafond via cette commande. `launchUpdateRun` en pose déjà un (60 $ par défaut).
 - Non fait ici : `commands.ts` et `execute.ts` ne sont touchés qu'aux points d'appel de
   `neutraliserReponses` (3.5-b les reprend).
+
 ## D-3.8e-PR25 — Suivi : corrections de la relecture de la PR 25
 
 **Quoi.** (1) Une commande envoyée est suivie jusqu'à son issue : l'état du livre est relu (5 s puis toutes les 20 s, 12 lectures au plus, jamais onglet caché) et `commandesTraitees` est rapprochée par identifiant avec `lib/lecture/issue.ts`, repris à l'identique de la PR 3.8f (aucune seconde logique). Après la borne : « actualise ». (2) Un identifiant par intention : le même seulement pour un nouvel essai strictement identique après « incertaine » ; sinon un nouvel identifiant demandé au serveur. Plus de repli sur l'identifiant d'une autre commande. (3) La remarque gardée localement est effacée seulement à l'issue « acceptée », aussi dans « À revoir : partie ». (4) Donnée du cache : gestes et réponses désactivés, avec la raison. (5) Livres illisibles : la vraie source les rend déjà dans `problemes` (3.8b fusionnée) ; l'écran les affiche, la détection par `"listerIllisibles" in s` ne sert plus qu'à la source d'exemples, typée. (6) Date de dernière lecture : `null` quand aucune lecture n'a réussi. (7) Origine invalide : message propre, jamais « Ancien livre ».
