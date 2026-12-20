@@ -5,7 +5,7 @@
  */
 import { schemaModeleSchema } from "@bookforge/shared";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import type { Browser } from "playwright";
+import type { Browser, Page } from "playwright";
 import { controlerSchema, dessiner, fermerControle, PoliceNonChargeeError } from "./index.js";
 import { utiliserLanceur } from "./controle.js";
 
@@ -61,12 +61,8 @@ describe("controlerSchema : la police embarquée illisible est une panne, pas un
     const vrai = await chromium.launch({ headless: true });
     const ouvrir = vrai.newPage.bind(vrai);
     (vrai as unknown as { newPage: unknown }).newPage = async (...args: unknown[]) => {
-      const page = await (ouvrir as (...a: unknown[]) => Promise<import("playwright").Page>)(
-        ...args,
-      );
-      await page.addInitScript(() => {
-        document.fonts.check = () => false;
-      });
+      const page = await (ouvrir as (...a: unknown[]) => Promise<Page>)(...args);
+      await page.addInitScript("document.fonts.check = () => false;");
       // Le script d'amorce ne vaut qu'après une navigation (le `setContent` d'une page vierge
       // remplace l'objet `document.fonts`).
       await page.goto("about:blank");

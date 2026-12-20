@@ -8325,6 +8325,12 @@ Sous l'option `chaine: "clarte-1"` seulement. Sans elle : Mermaid, plan et empre
     - _`rendreSchemaClarte`._ Un dessin refusé au rendu est repris (`DessinARefaireError`, reconnue par son type) : deux rejeux, retrait au troisième essai. Le rejeu relit les mêmes données ; il ne protège que d'une mesure instable.
     - _Juge de couverture._ En `clarte-1` SEULEMENT, `passed: true` avec une décision autre que « accepter » est refusé (même fonction `imageAcceptee`). L'ancienne chaîne garde `passed` seul : ses reprises et verdicts déjà en base n'ont pas été rejugés avec une règle qu'elle n'a jamais eue.
     - _Tests ajoutés (chacun rougit sans la ligne protégée)._ Police illisible au vrai contrôleur (`controle-police.test.ts`), `approved` remis à faux avant le remplacement des pixels par `runChartRender`, empreinte propre de `CONTROLE-SCHEMAS` relue à la reprise.
+14. _Dernières corrections (PR 61)._
+    - _Graphique régénéré._ En `clarte-1`, une clé par essai (`I3:graphique:n:regen:<cible>:<essai>`) ; une réponse aux chiffres non sourcés est neutralisée (`neutraliserReponses`) AVANT l'erreur, donc jamais resservie à la reprise. La relecture d'une réponse payée est réservée à `clarte-1` ; l'ancienne chaîne garde sa clé fixe `:regen` et ne relit rien.
+    - _Renvoi à un schéma retiré._ Une autre balise `{{fig:` dans le MÊME paragraphe que la balise retirée interdit aussi la suppression ; la suite indentée d'une puce (liste lâche) est dans la liste, donc gardée. La garde `ELEMENT_DE_LISTE` posée directement sur la phrase ne servait à rien (les formes exactes de renvoi sont ancrées au premier mot, une puce ne passe jamais) : retirée, un test le protège.
+    - _Trois essais au rendu._ Les dessins refusés se comptent dans `StepState.output.dessinsRefuses` (comme à I2), plus dans `attempt` ; la tentative est rendue (`decrementAttempt`), donc des pannes passées ne raccourcissent pas le budget.
+    - _Juge de couverture._ En `clarte-1`, le verdict enregistré porte la décision effective (`passed: false` si refusée, code-barres compris), puisque la console compte `passed`. L'ancienne chaîne enregistre `passed` tel quel.
+    - _Police absente._ Aucune altération du SVG n'atteint `policeAbsente` dans Chromium (police cassée = `NetworkError`) ; le test réel force `document.fonts.check` à répondre « non » dans un vrai Chromium et exige `PoliceNonChargeeError` ; il rougit sans le garde.
 
 ## D-201 — Le glossaire est lu dans un ordre fixe
 
